@@ -13,12 +13,14 @@
       <h1>Emberwake</h1>
       <p class="sub">A co-op prototype of fire, frost &amp; questionable alchemy</p>
       <div class="menu">
-        <button id="btn-host" class="big">Host a game</button>
-        <div class="join-row">
-          <input id="join-code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false" />
-          <button id="btn-join" class="big">Join</button>
-        </div>
-        <button id="btn-continue" class="hidden">Continue saved world (host)</button>
+        <button id="btn-new" class="big">New campaign</button>
+        <button id="btn-cont-solo" class="hidden"></button>
+        <button id="btn-cont-multi" class="hidden"></button>
+      </div>
+      <h3 class="sect">Join a friend's campaign</h3>
+      <div class="join-row">
+        <input id="join-code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false" />
+        <button id="btn-join" class="big">Join</button>
       </div>
       <fieldset class="netmode">
         <legend>Connection</legend>
@@ -26,28 +28,73 @@
         <label><input type="radio" name="net" value="manual" /> <b>Manual</b> <small>Exchange connection codes by copy &amp; paste. No server at all.</small></label>
         <label><input type="radio" name="net" value="tabs" /> <b>Local tabs</b> <small>Several tabs of this browser on one computer. For testing.</small></label>
       </fieldset>
-      <p class="hint">1–4 players. The host's browser runs the world. Play solo by hosting and not inviting anyone.</p>
+      <p class="hint">Solo, or 2–4 players. In multiplayer the host's browser runs the world and keeps the save.</p>
+    </div>
+  </div>
+
+  <!-- New campaign: solo or multiplayer -->
+  <div id="newgame" class="screen hidden">
+    <div class="card mode-card">
+      <h2>New campaign</h2>
+      <div class="modes">
+        <div class="mode" data-m="solo">
+          <div class="glyph">☗</div><h3>Solo</h3>
+          <p>Your own story. Choose a hero or create your own. Nobody else can join this campaign.</p>
+        </div>
+        <div class="mode" data-m="multi">
+          <div class="glyph">☗☗</div><h3>Multiplayer</h3>
+          <p>Invite friends. Everyone creates a character at the same time in the lobby, then the campaign starts. Progress is saved in your browser.</p>
+        </div>
+      </div>
+      <div id="multi-opts" class="hidden">
+        <div class="row"><b>Players to invite:</b> <span id="ng-slots" class="seg"></span> <small id="ng-slots-note"></small></div>
+        <fieldset class="netmode">
+          <legend>Connection</legend>
+          <label><input type="radio" name="hnet" value="peerjs" checked /> <b>Online</b> <small>Friends join with a room code.</small></label>
+          <label><input type="radio" name="hnet" value="manual" /> <b>Manual</b> <small>Exchange connection codes by copy &amp; paste. No server at all.</small></label>
+          <label><input type="radio" name="hnet" value="tabs" /> <b>Local tabs</b> <small>Several tabs of this browser. For testing.</small></label>
+        </fieldset>
+      </div>
+      <p id="ng-warn" class="need hidden"></p>
+      <div class="row end">
+        <button id="ng-back">Back</button>
+        <button id="ng-go" class="big" disabled>Next</button>
+      </div>
     </div>
   </div>
 
   <!-- Character creation -->
   <div id="create" class="screen hidden">
     <div class="card create-card">
-      <h2>Create your character</h2>
-      <div class="row">
-        <label class="name-label">Name <input id="cc-name" maxlength="16" autocomplete="off" /></label>
-        <button id="cc-random" title="Random name">🎲</button>
-        <div id="cc-colors"></div>
+      <h2 id="cc-title">Choose your character</h2>
+      <div class="tabs"><button data-tab="hero" class="sel">Heroes with a story</button><button data-tab="custom">Create your own</button></div>
+      <div id="cc-heroes"></div>
+      <div id="cc-custom" class="hidden">
+        <div class="row">
+          <label class="name-label">Name <input id="cc-name" maxlength="16" autocomplete="off" /></label>
+          <button id="cc-random" title="Random name">🎲</button>
+          <div id="cc-colors"></div>
+        </div>
+        <div id="cc-classes"></div>
+        <div class="cc-bottom">
+          <div id="cc-attrs"></div>
+          <div id="cc-summary"></div>
+        </div>
       </div>
-      <div id="cc-classes"></div>
-      <div class="cc-bottom">
-        <div id="cc-attrs"></div>
-        <div id="cc-summary"></div>
-      </div>
+      <p id="cc-error" class="need hidden"></p>
       <div class="row end">
+        <span id="cc-status" class="subtle"></span>
         <button id="cc-back">Back</button>
         <button id="cc-go" class="big">Begin</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Multiplayer lobby (host and guests) -->
+  <div id="lobby" class="screen hidden">
+    <div class="card lobby-card">
+      <h2 id="lb-title">Lobby</h2>
+      <div id="lb-body"></div>
     </div>
   </div>
 

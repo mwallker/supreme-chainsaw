@@ -15,19 +15,36 @@ python3 -m http.server 8080      # or: npm start
 
 It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to reach the page and each other.
 
-## Multiplayer
+## Solo and multiplayer campaigns
 
-The host's browser runs the authoritative simulation. Clients send *intents* (move, attack, combine…); the host validates them and streams per-entity JSON diffs back at 10 Hz. Choose a connection mode on the title screen:
+**New campaign** on the title screen asks first: **Solo** or **Multiplayer**.
+
+- **Solo** — choose a hero with a story or create your own character, and play. No room is opened and nobody can join, even with a code.
+- **Multiplayer** — choose how many players to invite (1–3, so 2–4 in total) and a connection mode. This opens a **lobby**:
+  1. The host shares the room code (or manual invite codes).
+  2. Everyone who joins creates a character at the same time as the others: a hero with a story, or their own. A hero picked by one player shows as taken for everyone else.
+  3. **Start campaign** unlocks when every slot is filled and everyone is ready. The host can change the number of slots or remove a player while waiting.
+
+**Heroes with a story** (`js/data/heroes.js`) are pre-made characters: class, attribute spread, a keepsake item and a backstory, which also shows on the character sheet (`P`). Custom characters follow the usual rules (see *Character creation* below). The host rebuilds or clamps every character it receives, so a client cannot send itself extra points.
+
+### Saves and returning players
+
+- **Only the host saves.** The solo campaign and the multiplayer campaign each have their own save in the host's browser (`localStorage`). They save every minute and from the Party panel, and appear as **Continue solo / multiplayer campaign** on the title screen.
+- Every browser keeps a random **player token**; the save records which token plays which character. When you continue a multiplayer campaign, the lobby reopens with the saved party. Returning players get their own characters automatically and skip character creation. New players create a character.
+- **The host decides who plays whom.** In the lobby, a list next to each player assigns any saved character, or "a new character". In game, the Party panel (`N`) has **Give to…** to move a player onto an offline character, and **Kick**. Assignments are saved for the next session.
+- A player who drops mid-game rejoins with the same code and gets their character back. A new connection from the same browser replaces a stale one.
+
+## Networking
+
+The host's browser runs the authoritative simulation. Clients send *intents* (move, attack, combine…); the host validates them and streams per-entity JSON diffs back at 10 Hz. Connection modes:
 
 | Mode | How players find each other | Servers involved |
 |---|---|---|
 | **Online** | Host gets a 5-letter room code | Public PeerJS broker for the WebRTC handshake only (+ public STUN). All game traffic is direct peer-to-peer. |
-| **Manual** | Host creates an invite code in the Party panel (`N`), friend pastes it and sends back a reply code | None (public STUN only) |
-| **Local tabs** | Room code; open more tabs of the same browser | None (`BroadcastChannel`) — for testing |
+| **Manual** | Host creates an invite code per player in the lobby, friend pastes it and sends back a reply code | None (public STUN only) |
+| **Local tabs** | Room code; open more tabs of the same browser (each tab is its own player) | None (`BroadcastChannel`) — for testing |
 
-- 1–4 players; a 5th is turned away. Players can drop in mid-game and rejoin with the same name to get their character back.
 - A heartbeat frees the slot of anyone who disappears without saying goodbye.
-- The host can **save** the world (Party panel; also autosaves every minute) and **continue** later from the title screen.
 - Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
 
 ## The campaign: three levels
