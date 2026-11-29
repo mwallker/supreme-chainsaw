@@ -5,6 +5,11 @@ import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
 import { LEVELS } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
+import { hx, hz, hexRange, neighbors } from './hex.js';
+
+/** World-space distance between two tile centres (hex layout). */
+const wd = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by));
+const LAND_LEVELS = 6; // elevation levels between the shore and the foothills
 
 export function generateLevel(levelIdx) {
   const def = LEVELS[levelIdx];
@@ -18,7 +23,7 @@ export function generateLevel(levelIdx) {
 
   // ---------- terrain
   const hs = new Float32Array(W * H), ms = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { hs[idx(x, y)] = fbm(x / 16, y / 16, seed, 4); ms[idx(x, y)] = fbm(x / 13 + 50, y / 13 + 50, seed + 777, 3); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const wx = hx(x, y), wz = hz(x, y); hs[idx(x, y)] = fbm(wx / 16, wz / 16, seed, 4); ms[idx(x, y)] = fbm(wx / 13 + 50, wz / 13 + 50, seed + 777, 3); }
   const sorted = Array.from(hs).sort((a, b) => a - b), q = (p) => sorted[Math.floor(p * (sorted.length - 1))];
   const msorted = Array.from(ms).sort((a, b) => a - b);
   const th = { deep: q(tf.deep), shallow: q(tf.shallow), sand: q(tf.sand), rocky: q(tf.rocky), mount: q(tf.mount), forest: msorted[Math.floor(tf.forest * msorted.length)] };
@@ -44,6 +49,9 @@ export function generateLevel(levelIdx) {
     path.push([x, y]);
   }
   const road = new Set();
+  const smooth = new Set(); // tiles that must stay walkable without cliffs (road, sites, camps)
+  const flat = []; // [tile, reference tile]: levelled to the reference's height
+  const sink = new Set(); // wet sites sit in a hollow at water level
   const carve = (cx, cy) => { for (const [ox, oy] of [[0, 0], [0, 1]]) { const i = idx(cx + ox, cy + oy); const t = tiles[i]; tiles[i] = t === T.DEEP || t === T.SHALLOW ? T.FLOOR : T.DIRT; road.add(i); } };
   path.forEach(([px, py]) => carve(px, py));
 
@@ -51,7 +59,7 @@ export function generateLevel(levelIdx) {
   const occupied = new Set();
   const reserved = new Set(); // no scatter here
   const obj = (type, ox, oy, extra = {}) => { const e = { kind: 'object', type, x: ox, y: oy, ...extra }; entities.push(e); occupied.add(idx(ox, oy)); return e; };
-  const reserve = (cx, cy, r) => { for (let yy = cy - r; yy <= cy + r; yy++) for (let xx = cx - r; xx <= cx + r; xx++) if (Math.hypot(xx - cx, yy - cy) <= r + 0.5) reserved.add(idx(xx, yy)); };
+  const reserve = (cx, cy, r) => { for (const [xx, yy] of hexRange(cx, cy, r + 1)) if (wd(xx, yy, cx, cy) <= r + 0.5) reserved.add(idx(xx, yy)); };
   const free = (fx, fy) => fx > 2 && fy > 2 && fx < W - 3 && fy < H - 3 && TILES[tiles[idx(fx, fy)]].pass && !occupied.has(idx(fx, fy));
   const near = (cx, cy, r, avoidRoad = true) => {
     for (let t = 0; t < 60; t++) {
@@ -64,9 +72,9 @@ export function generateLevel(levelIdx) {
 
   // ---------- start camp
   const [sx, sy] = path[0];
-  if (def.village) buildVillage(tiles, W, sx, sy, obj, entities, occupied);
+  if (def.village) buildVillage(tiles, W, sx, sy, obj, entities, occupied, flat);
   else {
-    for (let yy = sy - 4; yy <= sy + 4; yy++) for (let xx = sx - 4; xx <= sx + 4; xx++) if (Math.hypot(xx - sx, yy - sy) < 4.6 && !road.has(idx(xx, yy))) tiles[idx(xx, yy)] = T.DIRT;
+    for (const [xx, yy] of hexRange(sx, sy, 5)) if (wd(xx, yy, sx, sy) < 4.6 && !road.has(idx(xx, yy))) { tiles[idx(xx, yy)] = T.DIRT; flat.push([idx(xx, yy), idx(sx, sy)]); }
     obj('campfire', sx, sy - 2, { lit: true });
     obj('alchemy', sx - 2, sy + 2);
     obj('workbench', sx + 2, sy + 2);
@@ -91,9 +99,14 @@ export function generateLevel(levelIdx) {
       continue;
     }
     const r = enc.boss ? 6 : 5;
-    for (let yy = cy - r; yy <= cy + r; yy++) for (let xx = cx - r; xx <= cx + r; xx++) {
-      const d = Math.hypot(xx - cx, yy - cy), i = idx(xx, yy);
-      if (d > r + 0.3 || road.has(i)) continue;
+    const flatSite = ['ruin', 'crypt', 'camp'].includes(enc.clear), wetSite = ['bog', 'marsh', 'icepool'].includes(enc.clear);
+    for (const [xx, yy] of hexRange(cx, cy, r + 1)) {
+      const d = wd(xx, yy, cx, cy), i = idx(xx, yy);
+      if (d > r + 0.3) continue;
+      smooth.add(i);
+      if (flatSite) flat.push([i, idx(cx, cy)]);
+      if (wetSite && d < 3) sink.add(i);
+      if (road.has(i)) continue;
       let t = T.GRASS;
       switch (enc.clear) {
         case 'grass': t = R() < 0.15 ? T.DIRT : T.GRASS; break;
@@ -134,12 +147,12 @@ export function generateLevel(levelIdx) {
   reserve(ex, ey, 2);
 
   // ---------- scatter resources
-  const nearWater = (xx, yy) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const t = tiles[idx(xx + dx, yy + dy)]; if (t === T.SHALLOW || t === T.DEEP) return true; } return false; };
+  const nearWater = (xx, yy) => { for (const [ax, ay] of hexRange(xx, yy, 2)) { const t = tiles[idx(ax, ay)]; if (t === T.SHALLOW || t === T.DEEP) return true; } return false; };
   for (let yy = 3; yy < H - 3; yy++) for (let xx = 3; xx < W - 3; xx++) {
     const i = idx(xx, yy);
     if (occupied.has(i) || reserved.has(i)) continue;
     let roadNear = false;
-    for (let dy = -1; dy <= 1 && !roadNear; dy++) for (let dx = -1; dx <= 1; dx++) if (road.has(idx(xx + dx, yy + dy))) { roadNear = true; break; }
+    for (const [ax, ay] of hexRange(xx, yy, 1)) if (road.has(idx(ax, ay))) { roadNear = true; break; }
     if (roadNear) continue;
     const t = tiles[i], r = R();
     if (t === T.FOREST) {
@@ -161,14 +174,55 @@ export function generateLevel(levelIdx) {
     }
   }
   for (const e of entities) if (e.kind === 'enemy') { e.hx = e.x; e.hy = e.y; }
-  return { W, H, tiles, entities, spawn, info };
+  for (const i of road) smooth.add(i);
+  for (const i of reserved) smooth.add(i);
+  const elev = buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges: road });
+  return { W, H, tiles, elev, entities, spawn, info };
 }
 
-function buildVillage(tiles, W, cx, cy, obj, entities, occupied) {
+/**
+ * Integer height levels from the terrain noise: water at 0, land rising in terraces towards the
+ * hills, mountains towering above. Gentle slopes (1 level per hex) are walkable, steeper steps are
+ * cliffs. Roads, camps and encounter sites are relaxed so they never contain a cliff.
+ */
+function buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges }) {
+  const N = W * H, el = new Uint8Array(N);
+  const span = th.mount - th.sand;
+  for (let i = 0; i < N; i++) {
+    const t = tiles[i], h = hs[i];
+    if (t === T.DEEP || t === T.SHALLOW || h < th.sand) { el[i] = 0; continue; }
+    // a slightly convex curve: flat lowlands, steeper hills
+    const k = Math.min(1, Math.max(0, (h - th.sand) / span));
+    el[i] = Math.round(Math.pow(k, 1.25) * LAND_LEVELS);
+    if (t === T.MOUNTAIN) el[i] = Math.min(15, LAND_LEVELS + 2 + Math.round(Math.max(0, h - th.mount) * 40));
+  }
+  for (const i of bridges) if (hs[i] < th.shallow) el[i] = 0; // causeways across water stay low
+  for (const i of sink) el[i] = 0;
+  for (const [i, ref] of flat) el[i] = el[ref];
+  // relax: inside the smooth area no neighbouring pair may differ by more than one level
+  const pass = (i) => TILES[tiles[i]].pass;
+  for (let iter = 0, changed = true; changed && iter < 40; iter++) {
+    changed = false;
+    for (const i of smooth) {
+      if (!pass(i)) continue;
+      const x = i % W, y = (i / W) | 0;
+      for (const [nx, ny] of neighbors(x, y)) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = nx + ny * W;
+        if (!pass(j)) continue;
+        if (el[j] > el[i] + 1) { el[j] = el[i] + 1; changed = true; }
+        else if (el[i] > el[j] + 1) { el[i] = el[j] + 1; changed = true; }
+      }
+    }
+  }
+  return el;
+}
+
+function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat) {
   const idx = (x, y) => x + y * W;
-  for (let y = cy - 11; y <= cy + 11; y++) for (let x = cx - 11; x <= cx + 11; x++) {
-    const d = Math.hypot(x - cx, y - cy);
-    if (d <= 10.5 && x > 2 && y > 2) tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS;
+  for (const [x, y] of hexRange(cx, cy, 13)) {
+    const d = wd(x, y, cx, cy);
+    if (d <= 10.5 && x > 2 && y > 2) { tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS; flat.push([idx(x, y), idx(cx, cy)]); }
   }
   const house = (x0, y0, w, h, door) => {
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) tiles[idx(x, y)] = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1 ? T.WALL : T.FLOOR;

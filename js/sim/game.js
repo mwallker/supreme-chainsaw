@@ -1,12 +1,13 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
-import { Emitter, cheb, roll, ri, chance, clamp } from '../util.js';
+import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
+import { stepAway } from './hex.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
-import { WorldMap, buildIndex, findPath, los, walkable, isCreature, encodeTiles, decodeTiles } from './map.js';
+import { WorldMap, buildIndex, findPath, los, walkable, isCreature } from './map.js';
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
@@ -36,7 +37,7 @@ export class Game {
     this.maxPlayers = opts.maxPlayers || 4; // solo campaigns use 1; multiplayer: 1 + invited players
     if (opts.save) {
       const s = opts.save;
-      this.map = new WorldMap(s.W, s.H, decodeTiles(s.tiles));
+      this.map = WorldMap.decode(s.W, s.H, s.tiles);
       this.state = s.state;
       this.state.players = {};
       this.state.combat = null;
@@ -58,7 +59,7 @@ export class Game {
     const w = generateLevel(i);
     const S = this.state;
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
-    this.map = new WorldMap(w.W, w.H, w.tiles);
+    this.map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     S.entities = {};
     S.surfaces = {};
     S.combat = null;
@@ -72,7 +73,7 @@ export class Game {
     this.rt.clear();
     this.timers = [];
     for (const e of w.entities) this.addEnt(e);
-    for (const [x, y, r] of w.info.oil || []) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r && this.map.tilePass(x + dx, y + dy)) S.surfaces[this.map.idx(x + dx, y + dy)] = { type: 'oil', t: -1 };
+    for (const [x, y, r] of w.info.oil || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.tilePass(ox, oy)) S.surfaces[this.map.idx(ox, oy)] = { type: 'oil', t: -1 };
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
@@ -116,7 +117,7 @@ export class Game {
     if (S.combat) return this.tell(pid, 'Not during a fight.');
     const boss = info.encounters.find((x) => x.boss);
     if (boss && !this.encounterCleared(boss.id)) return this.tell(pid, `The waygate is dark. ${boss.name} still guards it.`);
-    const away = this.players().filter((p) => p.online && Math.max(Math.abs(p.x - info.exit.x), Math.abs(p.y - info.exit.y)) > 5);
+    const away = this.players().filter((p) => p.online && dist(p.x, p.y, info.exit.x, info.exit.y) > 5);
     if (away.length) return this.tell(pid, `Gather the party first (waiting for ${away.map((p) => p.name).join(', ')}).`);
     if (S.level + 1 >= LEVELS.length) {
       if (!S.victory) { S.victory = true; this.log('✦ The Barrow King is no more. You have completed all three levels of the prototype!', 'good'); this.fx({ type: 'banner', text: 'Victory' }); }
@@ -236,7 +237,7 @@ export class Game {
   }
 
   serialize() {
-    return { v: 1, W: this.map.W, H: this.map.H, tiles: encodeTiles(Array.from(this.map.tiles)), state: this.state };
+    return { v: 1, W: this.map.W, H: this.map.H, tiles: this.map.encode(), state: this.state };
   }
 
   // ---------- players ----------
@@ -284,11 +285,8 @@ export class Game {
     }
   }
   freeTileNear(x, y) {
-    for (let r = 0; r < 8; r++)
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        const nx = x + dx, ny = y + dy;
-        if (walkable(this.map, this.index, nx, ny) && !this.index.creatures.has(this.map.idx(nx, ny))) return [nx, ny];
-      }
+    for (const [nx, ny] of circleTiles(x, y, 8))
+      if (walkable(this.map, this.index, nx, ny) && !this.index.creatures.has(this.map.idx(nx, ny))) return [nx, ny];
     return [x, y];
   }
 
@@ -312,7 +310,7 @@ export class Game {
     const [nx, ny] = r.path[0];
     const combat = this.inCombat(e);
     const occ = this.index.creatures.get(this.map.idx(nx, ny));
-    if (!walkable(this.map, this.index, nx, ny) || (combat && occ && occ !== e)) { r.path = []; r.queued = null; return false; }
+    if (!walkable(this.map, this.index, nx, ny) || dist(e.x, e.y, nx, ny) > 1 || !this.map.canStep(e.x, e.y, nx, ny) || (combat && occ && occ !== e)) { r.path = []; r.queued = null; return false; }
     const px = e.x, py = e.y;
     this.place(e, nx, ny);
     r.path.shift();
@@ -327,7 +325,7 @@ export class Game {
   }
   /** Ensure e is within range of (x,y); if not, walk there and re-issue the action. Returns true if ready now. */
   approach(pid, e, a, x, y, range, cost = 0, needLos = false) {
-    const ok = () => cheb(e.x, e.y, x, y) <= range && (!needLos || los(this.map, this.index, e.x, e.y, x, y));
+    const ok = () => dist(e.x, e.y, x, y) <= range && (!needLos || los(this.map, this.index, e.x, e.y, x, y));
     if (ok()) return true;
     if (a._arrived) { this.tell(pid, "Can't reach that from here."); return false; }
     const combat = this.inCombat(e);
@@ -342,15 +340,23 @@ export class Game {
     return false;
   }
   knockback(t, fx, fy, n) {
-    const dx = Math.sign(t.x - fx), dy = Math.sign(t.y - fy);
     for (let i = 0; i < n; i++) {
-      const nx = t.x + dx, ny = t.y + dy;
-      if (!walkable(this.map, this.index, nx, ny) || this.index.creatures.has(this.map.idx(nx, ny))) {
+      // push along the line from the source; keep the direction for every step
+      const [nx, ny] = stepAway(t.x, t.y, fx, fy);
+      fx = t.x; fy = t.y;
+      const rise = this.map.el(nx, ny) - this.map.el(t.x, t.y);
+      if (!walkable(this.map, this.index, nx, ny) || rise > 1 || this.index.creatures.has(this.map.idx(nx, ny))) {
         dealDamage(this, t, ri(2, 4), 'physical', null);
         this.float(t, 'Slammed!', '#ffd27f');
         break;
       }
       this.place(t, nx, ny);
+      if (rise < -1) { // shoved off a ledge
+        dealDamage(this, t, ri(2, 3) * -rise, 'physical', null);
+        this.float(t, 'Fell!', '#ffd27f');
+        surfaceEffect(this, t, 'enter');
+        break;
+      }
       surfaceEffect(this, t, 'enter');
       if (t.dead || t.downed) break;
     }
@@ -365,11 +371,11 @@ export class Game {
     for (const id of enemyIds) this.activateEncounter(this.ent(id)?.grp);
     for (const id of enemyIds) if (live(this.ent(id))) set.add(id);
     if (!set.size) return;
-    for (const id of [...set]) { const a = this.ent(id); for (const o of Object.values(S.entities)) if (live(o) && o.grp && o.grp !== a.grp && cheb(o.x, o.y, a.x, a.y) <= 6) this.activateEncounter(o.grp); }
+    for (const id of [...set]) { const a = this.ent(id); for (const o of Object.values(S.entities)) if (live(o) && o.grp && o.grp !== a.grp && dist(o.x, o.y, a.x, a.y) <= 6) this.activateEncounter(o.grp); }
     const all = Object.values(S.entities).filter((e) => live(e) && !this.inCombat(e));
     for (const id of [...set]) {
       const a = this.ent(id);
-      for (const o of all) if (o.grp === a.grp || cheb(o.x, o.y, a.x, a.y) <= 6) set.add(o.id);
+      for (const o of all) if (o.grp === a.grp || dist(o.x, o.y, a.x, a.y) <= 6) set.add(o.id);
     }
     const newcomers = [...set].filter((id) => !S.combat || !S.combat.order.includes(id)).map((id) => this.ent(id));
     for (const e of newcomers) { e.ap = 0; e.mp = 0; const r = this.rtOf(e.id); r.path = []; r.queued = null; }
@@ -554,7 +560,7 @@ export class Game {
       let foes = [];
       if (target?.kind === 'enemy') foes = [target];
       else if (s.target === 'tile') foes = this.creaturesAt(a.x, a.y).filter((c) => c.kind === 'enemy');
-      else if (s.id === 'cleave') for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) foes.push(...this.creaturesAt(e.x + dx, e.y + dy).filter((c) => c.kind === 'enemy'));
+      else if (s.id === 'cleave') for (const [cx, cy] of circleTiles(e.x, e.y, 1)) foes.push(...this.creaturesAt(cx, cy).filter((c) => c.kind === 'enemy'));
       if (foes.length && s.id !== 'rain') {
         this.startCombat(foes.map((f) => f.id), e.id);
         if (this.state.combat?.active !== e.id) return;
@@ -569,14 +575,14 @@ export class Game {
     if (!s || String(a.ref).startsWith('eq:')) return this.tell(pid, 'Pick an item from your bags to throw.');
     if (!this.map.inb(a.x, a.y)) return;
     const range = throwRange(e);
-    if (cheb(e.x, e.y, a.x, a.y) > range) {
+    if (dist(e.x, e.y, a.x, a.y) > range) {
       if (this.inCombat(e)) return this.tell(pid, `Out of throwing range (${range}).`);
       if (!this.approach(pid, e, a, a.x, a.y, range)) return;
     }
     if (!this.inCombat(e)) {
       const r = ITEMS[s.id].throw?.r || 0;
       const foes = [];
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) foes.push(...this.creaturesAt(a.x + dx, a.y + dy).filter((c) => c.kind === 'enemy'));
+      for (const [cx, cy] of circleTiles(a.x, a.y, r)) foes.push(...this.creaturesAt(cx, cy).filter((c) => c.kind === 'enemy'));
       if (foes.length) { this.startCombat(foes.map((f) => f.id), e.id); if (this.state.combat?.active !== e.id) return; }
     }
     if (!this.spendAp(pid, e, throwAp(e))) return;
@@ -586,7 +592,7 @@ export class Game {
   }
   resolveThrow(e, item, x, y) {
     const def = ITEMS[item.id];
-    const d = cheb(e.x, e.y, x, y);
+    const d = dist(e.x, e.y, x, y);
     this.fx({ type: 'throw', fx: e.x, fy: e.y, tx: x, ty: y, c: def.c, i: def.i, ms: 220 + d * 45 });
     const t = def.throw;
     this.later(220 + d * 45, () => {
@@ -594,16 +600,15 @@ export class Game {
         this.fx({ type: 'splash', x, y, r: t.r || 0, c: def.c });
         if (t.explosion) explosion(this, x, y, t.r, t.dmg, t.type, e);
         else if (t.dmg) {
-          for (let dy = -(t.r || 0); dy <= (t.r || 0); dy++) for (let dx = -(t.r || 0); dx <= (t.r || 0); dx++) {
-            if (dx * dx + dy * dy > (t.r || 0) * ((t.r || 0) + 1)) continue;
-            for (const c of this.creaturesAt(x + dx, y + dy)) dealDamage(this, c, roll(t.dmg), t.type, e, { noStatus: !!t.el });
-            for (const o of this.objectsAt(x + dx, y + dy)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(t.dmg), t.type);
+          for (const [ax, ay] of circleTiles(x, y, t.r || 0)) {
+            for (const c of this.creaturesAt(ax, ay)) dealDamage(this, c, roll(t.dmg), t.type, e, { noStatus: !!t.el });
+            for (const o of this.objectsAt(ax, ay)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(t.dmg), t.type);
           }
         }
         if (t.liquid) applyArea(this, x, y, t.r, t.liquid, { src: e });
         if (t.el) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
-        if (t.heal) for (let dy = -t.r; dy <= t.r; dy++) for (let dx = -t.r; dx <= t.r; dx++) for (const c of this.creaturesAt(x + dx, y + dy)) heal(this, c, roll(t.heal));
-        if (t.heal) for (const p of this.players()) if (p.downed && cheb(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal));
+        if (t.heal) for (const [ax, ay] of circleTiles(x, y, t.r)) for (const c of this.creaturesAt(ax, ay)) heal(this, c, roll(t.heal));
+        if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal));
       } else {
         const c = this.creaturesAt(x, y)[0];
         if (c) dealDamage(this, c, roll(def.throwDmg || [1, 1]), 'physical', e);
@@ -711,7 +716,7 @@ export class Game {
       case 'give': {
         const t = this.ent(a.to);
         if (!t || t.kind !== 'player' || t === e) return;
-        if (cheb(e.x, e.y, t.x, t.y) > 6) return this.tell(pid, 'Too far away to hand that over.');
+        if (dist(e.x, e.y, t.x, t.y) > 6) return this.tell(pid, 'Too far away to hand that over.');
         const it = takeFromSlot(e, +a.ref, 9999);
         if (!it) return;
         const left = addItem(t, it.id, it.q, it.d);
@@ -721,7 +726,7 @@ export class Game {
       }
       case 'buy': {
         const npc = this.ent(a.npc);
-        if (!npc || cheb(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
+        if (!npc || dist(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
         const entry = SHOP.find(([id]) => id === a.id);
         if (!entry) return;
         const q = clamp(+a.q || 1, 1, 20), cost = entry[1] * q;
@@ -732,7 +737,7 @@ export class Game {
       }
       case 'sell': {
         const npc = this.ent(a.npc);
-        if (!npc || cheb(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
+        if (!npc || dist(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
         const s = e.inv[+a.ref];
         if (!s || s.id === 'gold') return;
         const it = takeFromSlot(e, +a.ref, a.all ? 9999 : 1);
@@ -782,7 +787,7 @@ export class Game {
   cmdTake(pid, e, a) {
     const t = this.ent(a.from);
     if (!t || !t.items) return;
-    if (cheb(t.x, t.y, e.x, e.y) > 1) return this.tell(pid, 'Too far away.');
+    if (dist(t.x, t.y, e.x, e.y) > 1) return this.tell(pid, 'Too far away.');
     if (t.locked) return;
     const idxs = a.all ? t.items.map((_, i) => i) : [+a.idx];
     for (const i of idxs) {
@@ -838,7 +843,7 @@ export class Game {
       for (const e of Object.values(this.state.entities)) {
         if (e.kind !== 'enemy' || e.dead || this.inCombat(e)) continue;
         const range = ENEMIES[e.type].aggro || 5;
-        for (const p of ps) if (cheb(p.x, p.y, e.x, e.y) <= range && los(this.map, this.index, e.x, e.y, p.x, p.y)) { this.pendingAggro.add(e.id); break; }
+        for (const p of ps) if (dist(p.x, p.y, e.x, e.y) <= range && los(this.map, this.index, e.x, e.y, p.x, p.y)) { this.pendingAggro.add(e.id); break; }
       }
     }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }

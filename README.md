@@ -2,7 +2,7 @@
 
 A **3D** browser prototype of an open-world RPG with **turn-based action-point combat**, a deep **crafting & item interaction** system and **peer-to-peer co-op for up to 4 players** (one player hosts — no dedicated server).
 
-No build step and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is a tactical diorama — tiled terrain with height, low-poly procedural models, dynamic shadows, fire light, rotatable camera.
+No build step and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is a tactical diorama on a hidden **hex grid**: smooth hilly terrain with real elevation (slopes, cliffs, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera.
 
 ## Run it
 
@@ -85,7 +85,7 @@ It plays full Level I→III campaigns for party sizes 1–4 across 13 class mixe
 - A per-party-size multiplier evens out sizes, normalised so the two kinds of knob don't drift.
 - Step sizes adapt (halving on overshoot), because boss fights are cliff-like.
 
-The report also switches one side's tactics off at a time — smart players vs the plain enemy AI, and players without item/surface tactics vs smart enemies — to show what each side's play contributes. See **[docs/BALANCE.md](docs/BALANCE.md)** for the current numbers. At the time of writing every encounter is within a few points of its target and 88% of campaigns are completed. Without item and surface tactics, players complete only 42%.
+The report also switches one side's tactics off at a time — smart players vs the plain enemy AI, and players without item/surface tactics vs smart enemies — to show what each side's play contributes. See **[docs/BALANCE.md](docs/BALANCE.md)** for the current numbers. The levels were retuned after the move to the hex grid with elevation. At the time of writing most encounters are within a few points of their target (Storm Cultists and Wisp Pools run 8–13 points under), and 84% of smart-vs-smart campaigns are completed. On the square grid, players without item and surface tactics completed only 42%. On the hex terrain they complete 87%, so surface combos currently matter much less to the bots' results than they used to — worth a look when balancing next.
 
 ## Character creation
 
@@ -102,7 +102,7 @@ Name, colour, one of four backgrounds, and 3 free attribute points across **Migh
 
 - Exploration is real-time; combat is turn-based and starts when enemies spot you or you strike first (you then act first).
 - Each turn gives **+4 AP**, unused AP carries over up to **6**.
-- Moving: 1 AP per 3 tiles (4 with high Finesse, halved while *Oiled*). Attack 2 AP, throw 2 AP, item use / interaction / crafting 1 AP, skills 1–3 AP with cooldowns.
+- Moving: 1 AP per 3 tiles (hexes) (4 with high Finesse, halved while *Oiled*). Attack 2 AP, throw 2 AP, item use / interaction / crafting 1 AP, skills 1–3 AP with cooldowns.
 - Statuses: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled. They interact: Wet + shock → Stunned, Wet/Chilled + frost → Frozen, physical hits shatter Frozen targets for +50%, Oiled + fire → flare-up, water puts out Burning.
 - Downed allies are revived by a healing potion or *Mend*; if everyone falls the party wakes up in the village.
 
@@ -117,6 +117,8 @@ Attacks and attack spells roll to hit, and **light is a core input**:
 | Target in **☀ Lit** / **◐ Dim** / **● Dark** | 0 / −15% / −35% |
 | Attacker in darkness, target lit | +10% (unseen) |
 | Target frozen or stunned | +50% |
+| **High ground** (ranged & spells) | +6% per level above the target, max +18%; −6% per level below |
+| High ground (melee) | ±5% |
 | Darkvision (wolves, skeletons, slimes, wisps; *Nightsight Draught*) | treats dark as dim and dim as lit |
 
 The result is clamped to 5–95%.
@@ -138,6 +140,15 @@ In the UI:
 - Targeting colours your range by light level.
 - `L` toggles a light-map overlay.
 - The clock and your own light level are on the HUD.
+
+## Terrain: hexes, height & line of sight
+
+- The map is a **hex grid** (pointy-top, "odd-r" offset rows; `js/sim/hex.js`). Every tile has 6 neighbours exactly one step apart, so distances, ranges and blast radii are true hex circles. The grid is never drawn — you see continuous terrain, and only targeting highlights follow tiles.
+- Every tile has an integer **elevation** (0–15). Neighbours at most one level apart are a walkable slope; two or more levels is a **cliff** that pathfinding routes around. Climbing is slightly dearer for the pathfinder, so routes prefer level ground (it costs no extra AP).
+- Level generation turns the terrain noise into 7 land levels plus towering mountains. Roads, camps and encounter sites are relaxed so they never contain a cliff, and the village, camps and ruins are levelled. Wet sites (bogs, wisp pools) sit in hollows at water level. Every enemy and the waygate are reachable from the start (tested).
+- **Line of sight is 3D**: a ray from the viewer's eyes (elevation + 2) to the target's body (elevation + 1.5) is blocked by anything rising to meet it — hills and ridges, walls (+5), mountains (+3), trees (+7) and boulders (+2). From higher ground you can see over boulders and low ridges. Aggro, ranged attacks, skills and bots all use it.
+- **High ground** improves hit chance (see the table above). Player bots look for high ground when they pick a firing position.
+- **Shield Bash** knockback pushes along the line from the attacker. A target shoved against a rise of two or more levels is *Slammed*. A target shoved off a ledge **falls**: 2–3 damage per level dropped.
 
 ## Elements & surfaces
 
@@ -181,7 +192,8 @@ js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
-             worldgen.js, map.js (A*, line of sight), entities.js
+             worldgen.js (terrain, elevation), map.js (elevation, A*, 3D line of sight), hex.js (hex
+             grid math), entities.js
   net/       transport.js (PeerJS / manual WebRTC / BroadcastChannel + chunking), session.js (host diffing, client replica)
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
@@ -196,8 +208,11 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 
 ## Rendering notes
 
-- The simulation is a tile grid; the renderer maps tile `(x, y)` to world `(x+0.5, height, y+0.5)`. Clicking raycasts against creatures, props and tree/rock instances first, then the terrain heightfield.
-- Static scenery (≈12k terrain columns, ~1k trees, grass tufts) uses `InstancedMesh`, so draw calls stay low. Dynamic lights are a pool of 6 point lights assigned to the nearest fires.
+- The simulation is a hex grid; the renderer maps tile `(x, y)` to world `(hx, height, hz)` (`hx = x + 0.5 + (y odd ? 0.5 : 0)`, `hz = y·√3/2 + 0.5`), so neighbouring tiles are 1 unit apart.
+- **The grid is invisible.** Terrain is one mesh on a fine regular lattice that has nothing to do with the hexes. Each lattice point blends the heights and colours of the nearby hexes with a smooth kernel: exactly the tile's own value at its centre, an even mix at shared edges and corners. Elevation level = 0.45 world units. Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are posts joined by straight segments rather than hex blocks.
+- Clicking raycasts against creatures, props and tree/rock instances first, then marches the ray over the height field.
+- **Smooth movement.** The host moves creatures one tile at a time, and clients receive those steps in uneven 10 Hz bursts. The renderer queues visited tile centres per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so hex paths get rounded corners instead of zig-zags. Measured frame-to-frame speed variation is ~8% on the host and ~20% on clients, against ~70% for the old per-frame exponential lerp.
+- Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 6 point lights assigned to the nearest fires.
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 
 ## Known limitations (it's a prototype)

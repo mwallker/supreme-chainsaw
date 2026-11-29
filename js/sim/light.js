@@ -2,6 +2,7 @@
 // Pure functions of (state, map) so host (authoritative rolls) and clients (UI previews) agree.
 import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
+import { hexRange, hexDist } from './hex.js';
 
 export const LIT = 2, DIM = 1, DARK = 0;
 export const LIGHT_NAMES = ['Dark', 'Dim', 'Lit'];
@@ -96,14 +97,12 @@ export function lightMap(state, map) {
   const L = c && c.map === map ? c.L : new Uint8Array(W * H);
   L.set(b.base);
   for (const [sx, sy, b, d] of src) {
-    for (let y = Math.max(0, sy - d); y <= Math.min(H - 1, sy + d); y++)
-      for (let x = Math.max(0, sx - d); x <= Math.min(W - 1, sx + d); x++) {
-        const r = Math.hypot(x - sx, y - sy);
-        if (r > d + 0.5) continue;
-        const lv = r <= b + 0.5 ? LIT : DIM;
-        const k = x + y * W;
-        if (lv > L[k]) L[k] = lv;
-      }
+    for (const [x, y] of hexRange(sx, sy, d)) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const lv = hexDist(x, y, sx, sy) <= b ? LIT : DIM;
+      const k = x + y * W;
+      if (lv > L[k]) L[k] = lv;
+    }
   }
   for (const [k, s] of Object.entries(state.surfaces)) {
     if (s.type === 'smoke') L[k] = DARK;
@@ -133,6 +132,12 @@ export function hitChance(state, map, att, tgt, kind = 'melee') {
   if (seen < LIT) parts.push([`target ${seen === DIM ? 'in dim light' : 'in darkness'}${hasDarkvision(att) ? ' (darkvision)' : ''}`, LIGHT_PENALTY[seen]]);
   if (la === DARK && lt === LIT && !hasDarkvision(tgt)) parts.push(['you are unseen in the dark', 10]);
   if (tgt.st?.frozen || tgt.st?.stunned) parts.push(['target helpless', 50]);
+  // elevation: shooting down from a height is easier, shooting up a slope harder
+  const de = map.el ? map.el(att.x, att.y) - map.el(tgt.x, tgt.y) : 0;
+  if (de) {
+    const per = kind === 'melee' ? 5 : 6, cap = kind === 'melee' ? 5 : 18;
+    parts.push([de > 0 ? 'high ground' : 'target above you', Math.sign(de) * Math.min(cap, Math.abs(de) * per)]);
+  }
   const sum = parts.reduce((a, [, v]) => a + v, 0);
   return { chance: Math.max(5, Math.min(95, sum)), parts, light: lt };
 }

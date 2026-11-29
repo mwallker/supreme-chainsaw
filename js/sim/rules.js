@@ -4,7 +4,8 @@ import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
-import { ri, chance, circleTiles } from '../util.js';
+import { ri, chance, circleTiles, dist } from '../util.js';
+import { neighbors } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
 
@@ -128,9 +129,7 @@ function floodSame(G, x, y, pred, limit) {
   while (q.length && out.length < limit) {
     const [cx, cy] = q.shift();
     out.push([cx, cy]);
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = cx + dx, ny = cy + dy;
+    for (const [nx, ny] of neighbors(cx, cy)) {
         if (!map.inb(nx, ny)) continue;
         const k = map.idx(nx, ny);
         if (seen.has(k)) continue;
@@ -284,10 +283,10 @@ export function tickSurfaces(G) {
   for (const ob of Object.values(state.entities)) {
     if (ob.type === 'burning_tree') {
       // spread to neighbours
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!(dx || dy) || !chance(0.12)) continue;
-        for (const n of G.objectsAt(ob.x + dx, ob.y + dy)) if (n.type === 'tree') { n.type = 'burning_tree'; n.burn = 3; }
-        if (chance(0.3)) applyElement(G, ob.x + dx, ob.y + dy, 'fire', { ignite: true });
+      for (const [nx, ny] of neighbors(ob.x, ob.y)) {
+        if (!chance(0.16)) continue;
+        for (const n of G.objectsAt(nx, ny)) if (n.type === 'tree') { n.type = 'burning_tree'; n.burn = 3; }
+        if (chance(0.3)) applyElement(G, nx, ny, 'fire', { ignite: true });
       }
       if (--ob.burn <= 0) { ob.type = 'burnt_tree'; delete ob.burn; }
     }
@@ -343,7 +342,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   G.onDamage?.(src, t, dmg, type);
   G.float(t, (o.crit ? 'Crit ' : '') + dmg, DMG_COLOR[type] || '#fff');
   if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y });
-  if (t.kind === 'enemy' && (src?.kind === 'player' || G.players().some((p) => Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) <= 12))) G.aggro(t);
+  if (t.kind === 'enemy' && (src?.kind === 'player' || G.players().some((p) => dist(p.x, p.y, t.x, t.y) <= 12))) G.aggro(t);
   if (!o.noStatus && type !== 'physical') elementHit(G, t, type);
   if (type === 'physical' && dmg >= 4 && chance(0.35) && !ENEMIES[t.type]?.res?.poison) {
     // bleeding creatures splash blood (which conducts and freezes!)

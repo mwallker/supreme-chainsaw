@@ -1,5 +1,5 @@
 // Skills: data + cast logic. target: 'self' | 'enemy' | 'ally' | 'tile'
-import { ri, roll, chance, circleTiles, cheb } from '../util.js';
+import { ri, roll, chance, circleTiles, dist } from '../util.js';
 import { dealDamage, applyElement, applyArea, addStatus, heal, elementHit } from './rules.js';
 import { weaponOf, statMult } from './entities.js';
 import { ITEMS } from '../data/items.js';
@@ -93,7 +93,7 @@ export function skillError(state, map, index, e, sk, { x, y, target }, losFn) {
   if (s.target === 'ally' && (!target || target.kind !== 'player' || target.dead)) return 'Target an ally';
   const tx = target ? target.x : x, ty = target ? target.y : y;
   const range = s.id === 'aimed_shot' ? weaponOf(e).range : s.range;
-  if (cheb(e.x, e.y, tx, ty) > range) return 'Out of range';
+  if (dist(e.x, e.y, tx, ty) > range) return 'Out of range';
   if (s.los && losFn && !losFn(e.x, e.y, tx, ty)) return 'No line of sight';
   return null;
 }

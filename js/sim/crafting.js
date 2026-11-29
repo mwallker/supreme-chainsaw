@@ -2,7 +2,7 @@
 import { ITEMS, COAT, itemName } from '../data/items.js';
 import { RECIPES, RECIPE_BY_ID, STATION_TOOLS } from '../data/recipes.js';
 import { OBJECTS } from '../data/objects.js';
-import { cheb } from '../util.js';
+import { dist } from '../util.js';
 import { countItem, takeItem, addItem, hasToolItem } from './entities.js';
 
 /** Resolve a slot reference ('3' inventory index or 'eq:weapon') to a stack. */
@@ -14,7 +14,7 @@ export function stackAt(e, ref) {
 export function nearStation(state, e, station) {
   for (const o of Object.values(state.entities)) {
     if (o.kind !== 'object' || OBJECTS[o.type]?.station !== station) continue;
-    if (cheb(o.x, o.y, e.x, e.y) > 2) continue;
+    if (dist(o.x, o.y, e.x, e.y) > 2) continue;
     if ((station === 'forge' || station === 'campfire') && !o.lit) continue;
     return true;
   }

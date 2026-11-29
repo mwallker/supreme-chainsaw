@@ -13,7 +13,8 @@ import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countIte
 import { findPath, los, walkable, isCreature } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
-import { esc, cheb, circleTiles } from '../util.js';
+import { esc, dist, circleTiles } from '../util.js';
+import { hx, hz } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -142,13 +143,13 @@ export class UI {
     }
     if (this.container) {
       const c = S.entities[this.container];
-      if (!c || cheb(c.x, c.y, me.x, me.y) > 1 || (c.type === 'pile' && !c.items?.length)) this.hide('container');
+      if (!c || dist(c.x, c.y, me.x, me.y) > 1 || (c.type === 'pile' && !c.items?.length)) this.hide('container');
       else {
         const cs = JSON.stringify(c.items);
         if (force || cs !== this.sig.c) { this.sig.c = cs; this.renderPanel('container'); }
       }
     }
-    if (this.shop) { const n = S.entities[this.shop]; if (!n || cheb(n.x, n.y, me.x, me.y) > 2) this.hide('shop'); }
+    if (this.shop) { const n = S.entities[this.shop]; if (!n || dist(n.x, n.y, me.x, me.y) > 2) this.hide('shop'); }
     const alive = Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp);
     const oSig = JSON.stringify([S.level, S.victory, [...new Set(alive)]]);
     if (oSig !== this.sig.o) { this.sig.o = oSig; this.renderObjective(new Set(alive)); }
@@ -183,7 +184,7 @@ export class UI {
         const ref = ev.dataTransfer.getData('text/plain');
         if (ref !== '' && !ref.startsWith('eq:')) this.send({ type: 'give', ref: +ref, to: el.dataset.eid });
       };
-      el.onclick = () => { const p = this.S.entities[el.dataset.eid]; if (p && p.id !== me.id) { this.r.cam.ox = p.x - me.x; this.r.cam.oy = p.y - me.y; } else { this.r.cam.ox = this.r.cam.oy = 0; } };
+      el.onclick = () => { const p = this.S.entities[el.dataset.eid]; if (p && p.id !== me.id) { this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y); this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y); } else { this.r.cam.ox = this.r.cam.oy = 0; } };
     });
   }
   renderTurnbar() {
@@ -580,6 +581,11 @@ export class UI {
       <li>Light comes from the time of day (day → dusk → night), campfires, forges, burning ground, trees and creatures, glowing imps and wisps — and a <b>lit torch in your off-hand</b>. Forests and interiors are darker.</li>
       <li>Water puts out torches and fires. Steam clouds dim the light; <b>smoke bombs</b> make a pool of darkness. Wolves, skeletons, slimes and wisps see in the dark — so can you, with a <b>Nightsight Draught</b>.</li>
       <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
+      <h3>Terrain, height &amp; line of sight</h3>
+      <ul><li>The ground rises and falls: hover a spot to see its height. Gentle slopes can be walked; a step of two or more levels is a <b>cliff</b>, which you have to walk around.</li>
+      <li><b>High ground</b>: ranged attacks and spells get +6% per level you stand above the target (up to +18%), −6% per level below. Melee gets ±5%.</li>
+      <li>Sight lines run over the terrain: hills and ridges block them, trees and walls always do, and from higher ground you can see — and shoot — over boulders.</li>
+      <li>A Shield Bash that shoves someone off a ledge makes them fall: extra damage per level dropped.</li></ul>
       <h3>Multiplayer</h3>
       <ul><li>The host's browser simulates the world; up to 3 friends connect directly to it. Share the room code (Online/Local tabs) or exchange codes (Manual).</li>
       <li>Combat pulls in the whole party. Use <kbd>Right-click → Ping</kbd> to mark a spot for friends.</li></ul>
@@ -645,7 +651,9 @@ export class UI {
     const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
     if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.t > 0 ? ` <span class="d">(${s.t} rounds)</span>` : ''}`);
     const lv = lightAt(v.state, v.map, x, y);
-    L.push(`<span class="d">${TILES[v.map.tile(x, y)].n}${s?.base && !s.e ? ' (water)' : ''}</span> · <span style="color:${['#7f8cff', '#c9b98a', '#ffe08a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}${lv < 2 ? ` (${LIGHT_PENALTY[lv]}% to hit targets here)` : ''}</span>`);
+    const me = this.me(), de = me ? v.map.el(x, y) - v.map.el(me.x, me.y) : 0;
+    const elev = `height ${v.map.el(x, y)}${de ? ` (${de > 0 ? '+' : ''}${de})` : ''}`;
+    L.push(`<span class="d">${TILES[v.map.tile(x, y)].n}${s?.base && !s.e ? ' (water)' : ''} · ${elev}</span> · <span style="color:${['#7f8cff', '#c9b98a', '#ffe08a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}${lv < 2 ? ` (${LIGHT_PENALTY[lv]}% to hit targets here)` : ''}</span>`);
     if (this.pathInfo) L.push(this.pathInfo);
     if (this.targetInfo) L.push(this.targetInfo.replace('Left-click: attack', this.touchMode ? 'Tap again: attack' : 'Left-click: attack'));
     if (this.touchMode && this.armed === `${x},${y}`) L.push(`<b style="color:#ffd86b">Tap again to ${this.targeting ? 'confirm' : 'do it'} · long-press for options</b>`);
@@ -811,9 +819,8 @@ export class UI {
       const key = `${x},${y},${me.x},${me.y},${this.targeting.kind},${this.targeting.id || this.targeting.ref}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const range = [];
-        for (let dy = -spec.range; dy <= spec.range; dy++) for (let dx = -spec.range; dx <= spec.range; dx++) range.push([me.x + dx, me.y + dy]);
-        const inRange = cheb(me.x, me.y, x, y) <= spec.range;
+        const range = circleTiles(me.x, me.y, spec.range);
+        const inRange = dist(me.x, me.y, x, y) <= spec.range;
         const sight = !spec.los || los(v.map, v.index, me.x, me.y, x, y);
         this.r.overlay = { rangeTiles: range, aoe: circleTiles(x, y, spec.aoe), valid: inRange && sight, light: true };
         this.ovValid = inRange ? (sight ? '' : 'No line of sight') : 'Out of range';

@@ -12,6 +12,9 @@ import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/sess
 import { Channel } from '../js/net/transport.js';
 import { HEROES, heroChar, sanitizeChar } from '../js/data/heroes.js';
 import { Emitter } from '../js/util.js';
+import { WorldMap, buildIndex, findPath, los } from '../js/sim/map.js';
+import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex } from '../js/sim/hex.js';
+import { generateLevel } from '../js/sim/worldgen.js';
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -27,6 +30,105 @@ test('level 1 generates with village, encounters, exit', () => {
   assert.ok(ents.some((e) => e.type === 'forge'));
   assert.ok(ents.some((e) => e.kind === 'npc'));
   console.log('   entities:', ents.length, 'enemies:', ents.filter((e) => e.kind === 'enemy').length, 'json KB:', (JSON.stringify(G.state).length / 1024) | 0);
+});
+
+test('hex grid: 6 neighbours one step apart, ranges, lines, world mapping', () => {
+  for (const y of [6, 7]) for (const [nx, ny] of neighbors(5, y)) {
+    assert.equal(hexDist(5, y, nx, ny), 1);
+    assert.ok(Math.abs(Math.hypot(hx(nx, ny) - hx(5, y), hz(nx, ny) - hz(5, y)) - 1) < 1e-9, 'neighbour centres are 1 apart');
+  }
+  assert.deepEqual([0, 1, 2, 3].map((r) => hexRange(10, 10, r).length), [1, 7, 19, 37]);
+  const line = hexLine(2, 3, 13, 9);
+  for (let i = 1; i < line.length; i++) assert.equal(hexDist(...line[i - 1], ...line[i]), 1);
+  assert.deepEqual(line.at(-1), [13, 9]);
+  assert.deepEqual(worldToHex(hx(8, 5) + 0.2, hz(8, 5) - 0.2), [8, 5]);
+});
+
+/** A flat 30×20 grass map with an empty index, for terrain rule tests. */
+function arena() {
+  const W = 30, H = 20, map = new WorldMap(W, H, new Uint8Array(W * H).fill(T.GRASS), new Uint8Array(W * H).fill(1));
+  return { map, index: buildIndex({ entities: {} }, map), set: (x, y, el) => { map.elev[map.idx(x, y)] = el; } };
+}
+
+test('elevation: gentle slopes are walkable, cliffs are not; it survives encode/decode', () => {
+  const { map, index, set } = arena();
+  // a wall of cliffs (3 levels up) across the map with one ramp gap at row 10
+  for (let y = 0; y < 20; y++) for (let x = 15; x < 30; x++) set(x, y, 4);
+  for (const x of [13, 14]) set(x, 10, x === 13 ? 2 : 3);
+  const path = findPath(map, index, 5, 10, 20, 10);
+  assert.ok(path, 'reachable over the ramp');
+  let px = 5, py = 10;
+  for (const [x, y] of path) { assert.ok(map.canStep(px, py, x, y), `no cliff step ${px},${py}→${x},${y}`); px = x; py = y; }
+  assert.ok(path.some(([x, y]) => x === 14 && y === 10), 'takes the ramp');
+  set(13, 10, 1); // ramp broken: now a 2-level step
+  assert.equal(findPath(map, index, 5, 10, 20, 10), null);
+  const back = WorldMap.decode(map.W, map.H, map.encode());
+  assert.deepEqual(Array.from(back.elev), Array.from(map.elev));
+  assert.deepEqual(Array.from(back.tiles), Array.from(map.tiles));
+});
+
+test('line of sight is 3D: hills block it, high ground sees over boulders', () => {
+  const { map, set } = arena();
+  const idx = (sight) => ({ ...buildIndex({ entities: {} }, map), sight });
+  assert.ok(los(map, idx(new Map()), 5, 10, 12, 10), 'open ground');
+  set(8, 10, 3); // a 2-level hump in between
+  assert.ok(!los(map, idx(new Map()), 5, 10, 12, 10), 'hill blocks');
+  set(5, 10, 4); // climb higher than the hump
+  assert.ok(los(map, idx(new Map()), 5, 10, 12, 10), 'seen from above');
+  set(8, 10, 1); set(5, 10, 1);
+  const boulder = new Map([[map.idx(8, 10), 2]]);
+  assert.ok(!los(map, idx(boulder), 5, 10, 12, 10), 'boulder blocks on level ground');
+  set(5, 10, 3);
+  assert.ok(los(map, idx(boulder), 5, 10, 12, 10), 'high ground sees over the boulder');
+});
+
+test('generated levels: hills and some cliffs, but every enemy and the exit are reachable', () => {
+  for (let L = 0; L < 3; L++) {
+    const w = generateLevel(L), map = new WorldMap(w.W, w.H, w.tiles, w.elev);
+    const levels = new Set(w.elev);
+    assert.ok(levels.size >= 6, 'several height levels');
+    const index = buildIndex({ entities: Object.fromEntries(w.entities.map((e, i) => [i, e])) }, map);
+    const seen = new Set([map.idx(w.spawn.x, w.spawn.y)]), q = [[w.spawn.x, w.spawn.y]];
+    while (q.length) {
+      const [x, y] = q.pop();
+      for (const [nx, ny] of neighbors(x, y)) {
+        const k = map.idx(nx, ny);
+        if (seen.has(k) || !map.tilePass(nx, ny) || index.blockers.has(k) || !map.canStep(x, y, nx, ny)) continue;
+        seen.add(k); q.push([nx, ny]);
+      }
+    }
+    for (const e of w.entities) if (e.kind === 'enemy') assert.ok(seen.has(map.idx(e.x, e.y)), `level ${L}: enemy ${e.type} reachable`);
+    const ex = w.info.exit;
+    assert.ok(neighbors(ex.x, ex.y).some(([x, y]) => seen.has(map.idx(x, y))), `level ${L}: exit reachable`);
+  }
+});
+
+test('high ground: better odds shooting down, worse shooting up; shoved off a ledge hurts', () => {
+  const G = new Game({ level: 0 });
+  const me = G.ent(G.addPlayer('a', char('elementalist')).eid);
+  const b = G.addEnt(makeEnemy('bandit', me.x + 4, me.y, 'x'));
+  const flat = hitChance(G.state, G.map, me, b, 'ranged').chance;
+  const el = (e, v) => { G.map.elev[G.map.idx(e.x, e.y)] = v; };
+  el(b, G.map.el(me.x, me.y)); // level with each other
+  const level = hitChance(G.state, G.map, me, b, 'ranged');
+  el(me, G.map.el(b.x, b.y) + 2);
+  const up = hitChance(G.state, G.map, me, b, 'ranged');
+  assert.ok(up.chance > level.chance && up.parts.some(([l]) => l === 'high ground'), `high ground ${up.chance} > ${level.chance}`);
+  const down = hitChance(G.state, G.map, b, me, 'ranged');
+  assert.ok(down.chance < level.chance, 'shooting uphill is harder');
+  assert.ok(flat > 0);
+  // knockback over a 3-level drop: falls and takes damage
+  const ix = G.map.idx(b.x, b.y);
+  G.map.tiles[ix] = T.GRASS;
+  const [nx, ny] = neighbors(b.x, b.y)[0];
+  for (const [x, y] of [[b.x, b.y], [nx, ny]]) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; }
+  for (const o of G.objectsAt(nx, ny)) G.removeEnt(o.id);
+  G.map.elev[ix] = 5; G.map.elev[G.map.idx(nx, ny)] = 2;
+  G.dirtyIndex = true;
+  const hp = b.hp;
+  G.knockback(b, b.x - 1, b.y, 1);
+  assert.deepEqual([b.x, b.y], [nx, ny]);
+  assert.ok(b.hp < hp, 'fall damage');
 });
 
 test('players join, max 4, reconnect by name', () => {
