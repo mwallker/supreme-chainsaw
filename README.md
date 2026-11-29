@@ -85,7 +85,7 @@ It plays full Level I→III campaigns for party sizes 1–4 across 13 class mixe
 - A per-party-size multiplier evens out sizes, normalised so the two kinds of knob don't drift.
 - Step sizes adapt (halving on overshoot), because boss fights are cliff-like.
 
-The report also switches one side's tactics off at a time — smart players vs the plain enemy AI, and players without item/surface tactics vs smart enemies — to show what each side's play contributes. See **[docs/BALANCE.md](docs/BALANCE.md)** for the current numbers. The levels were retuned after the move to the hex grid with elevation. At the time of writing most encounters are within a few points of their target (Storm Cultists and Wisp Pools run 8–13 points under), and 84% of smart-vs-smart campaigns are completed. On the square grid, players without item and surface tactics completed only 42%. On the hex terrain they complete 87%, so surface combos currently matter much less to the bots' results than they used to — worth a look when balancing next.
+The report also switches one side's tactics off at a time — smart players vs the plain enemy AI, and players without item/surface tactics vs smart enemies — to show what each side's play contributes. See **[docs/BALANCE.md](docs/BALANCE.md)** for the current numbers. The levels were retuned for the half-metre cell grid with elevation, outcrops and climbing. At the time of writing most encounters are within a few points of their target (Cinder Imps run 9 under) and 90% of smart-vs-smart campaigns are completed. Without item and surface tactics, players complete only 42%.
 
 ## Character creation
 
