@@ -244,7 +244,7 @@ export class UI {
   myLightHtml(me) {
     const lv = lightAt(this.S, this.v.map, me.x, me.y);
     const tip = ['You stand in darkness: enemies without darkvision have −35% to hit you, and you get +10% against lit targets.', 'You stand in dim light: enemies have −15% to hit you.', 'You stand in full light: easy to see, easy to hit.'][lv];
-    return `<span data-tip="${esc(tip + ' Press L to show the light map.')}" style="color:${['#9aa6ff', '#d8c99a', '#ffe08a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}</span>`;
+    return `<span data-tip="${esc(tip + ' Press L to show the light map.')}" style="color:${['#4a55b8', '#8a6d2a', '#b0700a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}</span>`;
   }
 
   // ================================================================ inventory
