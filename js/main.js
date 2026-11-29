@@ -125,7 +125,7 @@ function creationTaken(taken, status) {
 }
 function ccError(msg) { $('#cc-error').classList.toggle('hidden', !msg); $('#cc-error').textContent = msg || ''; }
 function renderCreation() {
-  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.tab === cc.tab));
+  document.querySelectorAll('.cc-tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.tab === cc.tab));
   $('#cc-heroes').classList.toggle('hidden', cc.tab !== 'hero');
   $('#cc-custom').classList.toggle('hidden', cc.tab !== 'custom');
   const taken = new Set(ccOpts?.taken || []);
@@ -165,7 +165,7 @@ function currentChar() {
   return { name, cls: cc.cls, color: cc.color, attrs: finalAttrs() };
 }
 function initCreation() {
-  document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { cc.tab = b.dataset.tab; ccError(null); renderCreation(); }));
+  document.querySelectorAll('.cc-tabs button').forEach((b) => (b.onclick = () => { cc.tab = b.dataset.tab; ccError(null); renderCreation(); }));
   $('#cc-random').onclick = () => { cc.name = pick(NAMES); $('#cc-name').value = cc.name; };
   $('#cc-name').oninput = () => (cc.name = $('#cc-name').value);
   $('#cc-back').onclick = () => ccOpts?.onBack?.();
@@ -285,7 +285,7 @@ function renderHostLobby(lobby) {
   h += `<div class="row"><b>Invited players:</b> <span class="seg">${[1, 2, 3].map((n) => `<button data-slots="${n}" class="${n === info.slots ? 'sel' : ''}" ${n < info.members.length - 1 ? 'disabled' : ''}>${n}</button>`).join('')}</span> <small>${info.slots + 1} players in total.</small></div>`;
   // members
   const savedOpts = (pid, cur) => info.saved.length ? `<select data-assign="${pid}">${pid === HOST_PID ? '' : `<option value="">— creates a new character —</option>`}${info.saved.map((c) => `<option value="${c.eid}" ${cur === c.eid ? 'selected' : ''}>${esc(c.name)} (Lv ${c.level} ${CLASSES[c.cls].n})${c.by && c.by !== pid ? ' — taken' : ''}</option>`).join('')}${pid === HOST_PID ? `<option value="" ${cur == null ? 'selected' : ''}>— a new character —</option>` : ''}</select>` : '';
-  const ready = (c) => c ? '<span class="tag ok">ready</span>' : '<span class="tag">creating a character…</span>';
+  const ready = (c) => c ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>';
   info.members.forEach((m, i) => {
     h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'You (host)' : `Player ${i + 1}`} ${ready(m.char)}<br>${m.char ? charLine(m.char) : ''}</span>`;
     h += savedOpts(m.pid, m.char?.eid ?? null);
@@ -422,7 +422,7 @@ function renderClientLobby(cs, create) {
   else if (mine?.char) h += `<p>You will play <b>${esc(mine.char.name)}</b>.</p>`;
   else h += '<p>Create your character while the others do the same.</p>';
   L.members.forEach((m, i) => {
-    h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'Host' : m.pid === L.you ? 'You' : `Player ${i + 1}`} ${m.char ? '<span class="tag ok">ready</span>' : '<span class="tag">creating a character…</span>'}<br>${charLine(m.char)}</span></div>`;
+    h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'Host' : m.pid === L.you ? 'You' : `Player ${i + 1}`} ${m.char ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>'}<br>${charLine(m.char)}</span></div>`;
   });
   for (let i = L.members.length - 1; i < L.slots; i++) h += `<div class="lb-row empty">${portrait(null)}<span class="nm">Free slot — waiting for a player…</span></div>`;
   h += `<div class="row end"><button id="lb-leave">Leave</button>${mine?.char?.saved ? '' : `<button id="lb-edit" class="big">${mine?.char ? 'Change character' : 'Create character'}</button>`}</div>`;
