@@ -85,7 +85,7 @@ It plays full Level I→III campaigns for party sizes 1–4 across 13 class mixe
 - A per-party-size multiplier evens out sizes, normalised so the two kinds of knob don't drift.
 - Step sizes adapt (halving on overshoot), because boss fights are cliff-like.
 
-The report also switches one side's tactics off at a time — smart players vs the plain enemy AI, and players without item/surface tactics vs smart enemies — to show what each side's play contributes. See **[docs/BALANCE.md](docs/BALANCE.md)** for the current numbers. The levels were retuned for the half-metre cell grid with elevation, outcrops and climbing. At the time of writing most encounters are within a few points of their target (Cinder Imps run 9 under) and 90% of smart-vs-smart campaigns are completed. Without item and surface tactics, players complete only 42%.
+The report also switches one side's tactics off at a time — smart players vs the plain enemy AI, and players without item/surface tactics vs smart enemies — to show what each side's play contributes. See **[docs/BALANCE.md](docs/BALANCE.md)** for the current numbers. The levels were retuned for the half-metre cell grid with elevation, outcrops and climbing. At the time of writing every encounter is within about 8 points of its target (The Warlord runs 8 under) and 82% of smart-vs-smart campaigns are completed. Without item and surface tactics, players complete only 35%.
 
 ## Character creation
 
