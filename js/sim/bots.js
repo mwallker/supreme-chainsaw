@@ -272,7 +272,7 @@ export function candidates(G, e) {
       if (d >= Math.min(moveTiles, 16)) continue;
       for (const [nx, ny] of neighbors(x, y)) {
         const k = G.map.idx(nx, ny);
-        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny, G.index.climb) || block.has(k)) continue;
+        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
         seen.add(k); q.push([nx, ny, d + 1]);
       }
     }
@@ -359,7 +359,7 @@ function positionMove(G, e) {
     if (d >= maxTiles) continue;
     for (const [nx, ny] of neighbors(x, y)) {
       const k = G.map.idx(nx, ny);
-      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny, G.index.climb) || block.has(k)) continue;
+      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
       seen.set(k, d + 1);
       q.push([nx, ny, d + 1]);
     }

@@ -316,7 +316,7 @@ export class Game {
       if (!r.path.length && r.queued) { const q = r.queued; r.queued = null; if (q.pid) this.handleAction(q.pid, q.a); }
       return true;
     }
-    if (!walkable(this.map, this.index, nx, ny) || hexDist(e.x, e.y, nx, ny) > 1 || !this.map.canStep(e.x, e.y, nx, ny, this.index.climb) || (combat && crowded(this.map, this.index, nx, ny, e))) { r.path = []; r.queued = null; return false; }
+    if (!walkable(this.map, this.index, nx, ny) || hexDist(e.x, e.y, nx, ny) > 1 || !this.map.canStep(e.x, e.y, nx, ny) || (combat && crowded(this.map, this.index, nx, ny, e))) { r.path = []; r.queued = null; return false; }
     const px = e.x, py = e.y;
     this.place(e, nx, ny);
     r.path.shift();

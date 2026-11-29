@@ -218,8 +218,9 @@ export class Renderer {
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
       // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
-      wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 8000, { receive: true }),
-      wallSeg: P(new THREE.BoxGeometry(0.42, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 16000, { receive: true }),
+      // walls: one block per wall segment, plus a round post at each joint
+      wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 600, { receive: true }),
+      wallSeg: P(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 300, { receive: true }),
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.surf = {};
@@ -373,22 +374,9 @@ export class Renderer {
     // ---- grass, flowers, walls
     const tuft = this.p.tuft, flower = this.p.flower, wall = this.p.wall, seg = this.p.wallSeg;
     tuft.begin(); flower.begin(); wall.begin(); seg.begin();
-    const isW = (ax, ay) => map.inb(ax, ay) && map.tile(ax, ay) === T.WALL;
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9), wx = hx(x, y), wz = hz(x, y), base = this.hts[i];
-        if (t === T.WALL) {
-          // solid masonry: every wall cell is a flush post, joined to each wall neighbour by a block of
-          // the same height and thickness, so a wall reads as one continuous mass
-          const stone = C.set('#8a7f70').multiplyScalar(0.88 + hash(Math.floor(wx), Math.floor(wz), 9) * 0.14).getHex();
-          const topY = base + 1.35;
-          wall.add(wx, base - 0.4, wz, 1, topY - base + 0.4, 1, 0, stone);
-          for (const [nx, ny] of neighbors(x, y).slice(0, 3)) { // E, NE, NW: each joint once
-            if (!isW(nx, ny)) continue;
-            const ot = this.hts[map.idx(nx, ny)], b0 = Math.min(base, ot) - 0.4;
-            seg.add((wx + hx(nx, ny)) / 2, b0, (wz + hz(nx, ny)) / 2, 1, Math.max(base, ot) + 1.35 - b0, CELL, Math.atan2(hx(nx, ny) - wx, hz(nx, ny) - wz), stone);
-          }
-        }
         if ((t === T.GRASS || t === T.FOREST) && h0 < (this.lowPower ? 0.08 : 0.15)) {
           const n = 1 + Math.floor(hash(x, y, 13) * 3);
           for (let k = 0; k < n; k++) {
@@ -398,7 +386,18 @@ export class Renderer {
           if (t === T.GRASS && hash(x, y, 21) < 0.3) { const px = wx + (hash(x, y, 22) - 0.5) * 0.4, pz = wz + (hash(x, y, 23) - 0.5) * 0.4; flower.add(px, this.gy(px, pz) + 0.08, pz, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]); }
         }
       }
-    tuft.end(); flower.end(); wall.end(); seg.end();
+    tuft.end(); flower.end();
+    // walls: free geometry from the level (straight segments at any angle), not from the cells
+    wall.begin(); seg.begin();
+    for (const [ax, az, bx, bz, h, th] of this.view.state.levelInfo?.walls || []) {
+      const len = Math.hypot(bx - ax, bz - az);
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 0; k <= 4; k++) { const g = this.gy(ax + ((bx - ax) * k) / 4, az + ((bz - az) * k) / 4); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+      const stone = C.set('#8a7f70').multiplyScalar(0.86 + hash(Math.round(ax * 7), Math.round(az * 7), 9) * 0.16).getHex();
+      seg.add((ax + bx) / 2, lo - 0.4, (az + bz) / 2, th, hi + h - lo + 0.4, len, Math.atan2(bx - ax, bz - az), stone);
+      for (const [px, pz] of [[ax, az], [bx, bz]]) wall.add(px, this.gy(px, pz) - 0.4, pz, th / 0.42, h + 0.4 + (hi - lo), th / 0.42, 0, stone);
+    }
+    wall.end(); seg.end();
     const water = new THREE.Mesh(new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
     water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
@@ -451,8 +450,9 @@ export class Renderer {
       }
       const g = buildObject(e, open, climb);
       g.position.set(hx(e.x, e.y), this.th(e.x, e.y), hz(e.x, e.y));
+      // props sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = climb.yaw;
-      else g.rotation.y += (hash(e.x, e.y, 5) - 0.5) * (e.type === 'exit' ? 0 : 0.6);
+      else if (e.type !== 'exit') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.scene.add(g);

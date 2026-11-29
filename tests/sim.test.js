@@ -47,21 +47,23 @@ test('hex grid: 6 neighbours one step apart, ranges, lines, world mapping', () =
 /** A flat 30×20 grass map with an empty index, for terrain rule tests. */
 function arena() {
   const W = 30, H = 20, map = new WorldMap(W, H, new Uint8Array(W * H).fill(T.GRASS), new Uint8Array(W * H).fill(1));
-  return { map, index: buildIndex({ entities: {} }, map), set: (x, y, el) => { map.elev[map.idx(x, y)] = el; } };
+  // terrain edits invalidate the baked navigation grid; the next buildIndex bakes it again
+  return { map, index: buildIndex({ entities: {} }, map), set: (x, y, el) => { map.elev[map.idx(x, y)] = el; map.invalidateNav(); } };
 }
 
 test('elevation: gentle slopes are walkable, cliffs are not; it survives encode/decode', () => {
-  const { map, index, set } = arena();
+  const { map, set } = arena();
+  const bake = () => buildIndex({ entities: {} }, map);
   // a wall of cliffs (3 levels up) across the map with one ramp gap at row 10
   for (let y = 0; y < 20; y++) for (let x = 15; x < 30; x++) set(x, y, 4);
   for (const x of [13, 14]) set(x, 10, x === 13 ? 2 : 3);
-  const path = findPath(map, index, 5, 10, 20, 10);
+  const path = findPath(map, bake(), 5, 10, 20, 10);
   assert.ok(path, 'reachable over the ramp');
   let px = 5, py = 10;
   for (const [x, y] of path) { assert.ok(map.canStep(px, py, x, y), `no cliff step ${px},${py}→${x},${y}`); px = x; py = y; }
   assert.ok(path.some(([x, y]) => x === 14 && y === 10), 'takes the ramp');
   set(13, 10, 1); // ramp broken: now a 2-level step
-  assert.equal(findPath(map, index, 5, 10, 20, 10), null);
+  assert.equal(findPath(map, bake(), 5, 10, 20, 10), null);
   const back = WorldMap.decode(map.W, map.H, map.encode());
   assert.deepEqual(Array.from(back.elev), Array.from(map.elev));
   assert.deepEqual(Array.from(back.tiles), Array.from(map.tiles));
@@ -120,7 +122,8 @@ test('climbing: scaffolds and ledges get you up cliffs, at the cost of extra mov
   assert.ok(path, 'scaffold lets you climb');
   const climbs = path.filter(([x, y], i) => i && x === path[i - 1][0] && y === path[i - 1][1]).length;
   assert.equal(climbs, 2, 'the climb costs extra steps');
-  assert.ok(map.canStep(14, 10, 15, 10, withAid.climb));
+  assert.ok(map.canStep(14, 10, 15, 10), 'baked: the scaffold cell can step up');
+  assert.ok(!map.canStep(13, 10, 14, 10) || map.el(13, 10) === map.el(14, 10), 'only next to the aid');
   // in a game: a scaffold that burns collapses
   const G = new Game({ level: 0 });
   const sc = Object.values(G.state.entities).find((e) => e.type === 'scaffold');
@@ -130,6 +133,37 @@ test('climbing: scaffolds and ledges get you up cliffs, at the cost of extra mov
   assert.ok(!G.index.climb.has(G.map.idx(sc.x, sc.y)), 'a burning scaffold cannot be climbed');
   for (let i = 0; i < 4; i++) G.realtimeRound();
   assert.ok(!G.ent(sc.id), 'it collapses');
+});
+
+test('walls are free geometry; the cell grid is baked from them, and every prop can be reached', () => {
+  const G = new Game({ level: 0 });
+  const walls = G.state.levelInfo.walls;
+  assert.ok(walls.length >= 10, 'house walls');
+  const angle = (w) => Math.atan2(w[3] - w[1], w[2] - w[0]);
+  const off = walls.filter((w) => Math.abs(Math.sin(angle(w) * 2)) > 0.05);
+  assert.ok(off.length >= 4, 'walls run at any angle, not along the grid');
+  // cells under walls are blocked and are never under a prop
+  for (const e of Object.values(G.state.entities)) assert.notEqual(G.map.tile(e.x, e.y), T.WALL, `${e.type} not inside a wall`);
+  // every container and station has a reachable cell next to it
+  const me = G.ent(G.addPlayer('a', char('ranger')).eid);
+  for (const o of Object.values(G.state.entities).filter((e) => e.kind === 'object' && ['chest', 'workbench', 'forge', 'alchemy', 'well', 'campfire'].includes(e.type) && Math.hypot(e.x - me.x, e.y - me.y) < 60)) {
+    assert.ok(findPath(G.map, G.index, me.x, me.y, o.x, o.y, { range: 1, maxNodes: 20000 }), `${o.type} at ${o.x},${o.y} reachable`);
+  }
+});
+
+test('the navigation grid is baked once per level and patched locally when objects change', () => {
+  const G = new Game({ level: 0 });
+  const nav = (G.index, G.map.nav);
+  assert.equal(nav.bakes, 1);
+  const tree = Object.values(G.state.entities).find((e) => e.type === 'tree');
+  assert.ok(!G.map.nav.walk[G.map.idx(tree.x, tree.y)], 'trees block');
+  G.removeEnt(tree.id);
+  G.index; // next lookup syncs
+  assert.ok(G.map.nav.walk[G.map.idx(tree.x, tree.y)], 'felled: walkable again');
+  assert.equal(G.map.nav.bakes, 1, 'no full re-bake');
+  G.loadLevel(1);
+  G.index;
+  assert.notEqual(G.map.nav, nav, 'a new level bakes a new grid');
 });
 
 test('high ground: better odds shooting down, worse shooting up; shoved off a ledge hurts', () => {

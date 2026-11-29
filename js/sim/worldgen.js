@@ -40,7 +40,7 @@ export function generateLevel(levelIdx) {
   const spawn = conv({ ...c.spawn });
   const roadF = new Uint8Array(N), resF = new Uint8Array(N);
   for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
-  straightenWalls(W, H, tiles, c.shapes);
+  info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
 }
@@ -51,33 +51,63 @@ export function generateLevel(levelIdx) {
  * climbs it) and more stand along the road. Some of the natural cliffs also get ledges.
  */
 /**
- * Walls laid out on the coarse grid come out jagged; redraw them as thin straight walls on the fine
- * grid: house rectangles (with their door) and the round walls of crypts and ruins.
+ * Walls are free 3D geometry: straight segments at any angle (house rectangles, slightly turned,
+ * with a door; polygon rings for crypts and broken ruins). They are what you see. The cell grid
+ * only follows from them: every cell whose centre lies under a wall is marked as wall, which
+ * blocks movement and sight when the navigation grid is baked.
+ * Returns the segments [ax, az, bx, bz, height, thickness] for the renderer.
  */
-function straightenWalls(W, H, tiles, shapes) {
-  const orig = tiles.slice();
-  const wallNear = (x, y) => hexRange(x, y, 2).some(([ax, ay]) => ax >= 0 && ay >= 0 && ax < W && ay < H && orig[ax + ay * W] === T.WALL);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = x + y * W, wx = fx(x, y), wz = fz(x, y);
-      for (const sh of shapes) {
-        if (sh.type === 'rect') {
-          if (wx < sh.ax - 1.2 || wx > sh.bx + 1.2 || wz < sh.az - 1.2 || wz > sh.bz + 1.2) continue;
-          const inside = wx >= sh.ax && wx <= sh.bx && wz >= sh.az && wz <= sh.bz;
-          const edge = Math.min(Math.abs(wx - sh.ax), Math.abs(wx - sh.bx), Math.abs(wz - sh.az), Math.abs(wz - sh.bz));
-          const door = Math.hypot(wx - sh.door[0], wz - sh.door[1]) < 0.7;
-          if (inside) tiles[i] = edge < 0.3 && !door ? T.WALL : T.FLOOR;
-          else if (orig[i] === T.WALL) tiles[i] = T.GRASS;
-        } else {
-          const d = Math.hypot(wx - sh.x, wz - sh.z);
-          if (d > sh.r + 1.2 || d < sh.r - 1.2) continue;
-          // a thin round wall wherever the coarse wall stood (its gaps stay gaps)
-          if (Math.abs(d - sh.r) <= 0.3 && TILES[orig[i]].pass !== undefined && wallNear(x, y) && orig[i] !== T.SHALLOW) tiles[i] = T.WALL;
-          else if (orig[i] === T.WALL) tiles[i] = T.FLOOR;
-        }
+function buildWalls(W, H, tiles, shapes, roadF, entities) {
+  const segs = [], T_ = 0.42;
+  const cellAt = (x, z) => worldToHex(x, z);
+  const nearRoad = (x, z) => { const [cx, cy] = cellAt(x, z); return hexRange(cx, cy, 3).some(([ax, ay]) => ax >= 0 && ay >= 0 && ax < W && ay < H && roadF[ax + ay * W]); };
+  for (const sh of shapes) {
+    if (sh.type === 'rect') {
+      const cx = (sh.ax + sh.bx) / 2, cz = (sh.az + sh.bz) / 2, hw = (sh.bx - sh.ax) / 2, hd = (sh.bz - sh.az) / 2;
+      const c = Math.cos(sh.rot), s = Math.sin(sh.rot);
+      const P = (u, v) => [cx + u * c - v * s, cz + u * s + v * c];
+      // the door goes in the side nearest the door point, centred on it, 1.4 m wide
+      const du = (sh.door[0] - cx) * c + (sh.door[1] - cz) * s, dv = -(sh.door[0] - cx) * s + (sh.door[1] - cz) * c;
+      const sides = [[[-hw, -hd], [hw, -hd]], [[hw, -hd], [hw, hd]], [[hw, hd], [-hw, hd]], [[-hw, hd], [-hw, -hd]]];
+      const dist = (sd) => { const [[u0, v0], [u1, v1]] = sd; return u0 === u1 ? Math.abs(du - u0) : Math.abs(dv - v0); };
+      const doorSide = sides.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+      for (const sd of sides) {
+        const [[u0, v0], [u1, v1]] = sd;
+        if (sd !== doorSide) { segs.push([...P(u0, v0), ...P(u1, v1), 1.5, T_]); continue; }
+        const along = u0 === u1 ? (dv - v0) / (v1 - v0) : (du - u0) / (u1 - u0), len = Math.hypot(u1 - u0, v1 - v0);
+        const g0 = Math.max(0, along - 0.7 / len), g1 = Math.min(1, along + 0.7 / len);
+        const L = (t) => P(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t);
+        if (g0 > 0.05) segs.push([...L(0), ...L(g0), 1.5, T_]);
+        if (g1 < 0.95) segs.push([...L(g1), ...L(1), 1.5, T_]);
+      }
+    } else {
+      // a polygon ring; segments the road runs through are left out (that's the way in)
+      const n = Math.max(10, Math.round((2 * Math.PI * sh.r) / 1.25));
+      for (let i = 0; i < n; i++) {
+        const a0 = sh.rot + (i / n) * Math.PI * 2, a1 = sh.rot + ((i + 1) / n) * Math.PI * 2;
+        const x0 = sh.x + Math.cos(a0) * sh.r, z0 = sh.z + Math.sin(a0) * sh.r, x1 = sh.x + Math.cos(a1) * sh.r, z1 = sh.z + Math.sin(a1) * sh.r;
+        if (nearRoad((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+        const h = sh.broken ? 0.5 + hash01(i, sh.x) * 1.2 : 1.7;
+        if (sh.broken && hash01(i + 7, sh.z) < 0.45) continue;
+        segs.push([x0, z0, x1, z1, h, sh.broken ? 0.5 : T_]);
       }
     }
+  }
+  // rasterise: cells under a wall become wall; walls never swallow anything standing there
+  const taken = new Set(entities.map((e) => e.x + e.y * W));
+  for (const [ax, az, bx, bz, , th] of segs) {
+    const r = th / 2 + 0.2, len2 = (bx - ax) ** 2 + (bz - az) ** 2;
+    const [c0x, c0y] = cellAt(Math.min(ax, bx) - 1, Math.min(az, bz) - 1), [c1x, c1y] = cellAt(Math.max(ax, bx) + 1, Math.max(az, bz) + 1);
+    for (let y = Math.max(0, c0y); y <= Math.min(H - 1, c1y); y++)
+      for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
+        const px = fx(x, y), pz = fz(x, y);
+        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
+        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && TILES[tiles[x + y * W]].pass) tiles[x + y * W] = T.WALL;
+      }
+  }
+  return segs.map((sg) => sg.map((v) => Math.round(v * 100) / 100));
 }
+const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed }) {
   const rng = mulberry32(seed + 31), R = () => rng();
@@ -119,15 +149,15 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed }) {
     }
   }
   // more along the road (away from the village, camps and sites)
-  for (let n = 0, t = 0; n < 10 && t < 400; t++) {
+  for (let n = 0, t = 0; n < 14 && t < 600; t++) {
     const [x, y] = [3 + Math.floor(R() * (W - 6)), 3 + Math.floor(R() * (H - 6))];
-    if (!nearRoad(x, y, 18) || hexRange(x, y, 6).some(([ax, ay]) => inb(ax, ay) && resF[idx(ax, ay)])) continue;
+    if (!nearRoad(x, y, 24) || hexRange(x, y, 6).some(([ax, ay]) => inb(ax, ay) && resF[idx(ax, ay)])) continue;
     if (outcrop(x, y, 2 + Math.floor(R() * 3), 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y)) n++;
   }
   // ledges up some of the natural cliffs
   for (let y = 2; y < H - 2; y++)
     for (let x = 2; x < W - 2; x++) {
-      if (!open(x, y) || used.has(idx(x, y)) || R() > 0.04 || aidNear(x, y, 14)) continue;
+      if (!open(x, y) || used.has(idx(x, y)) || R() > 0.08 || aidNear(x, y, 12)) continue;
       const e0 = elev[idx(x, y)];
       if (!neighbors(x, y).some(([nx, ny]) => open(nx, ny) && elev[idx(nx, ny)] - e0 > CLIMB && elev[idx(nx, ny)] - e0 <= CLIMB_AID)) continue;
       const e = { kind: 'object', type: 'ledge', x, y };
@@ -238,16 +268,16 @@ function generateCoarse(levelIdx) {
         case 'bog': t = d < 2.6 ? T.SHALLOW : T.GRASS; break;
         case 'camp': t = d < 3.5 ? T.DIRT : T.GRASS; break;
         case 'marsh': t = marshNoise(xx, yy) > 0.52 ? T.SHALLOW : R() < 0.5 ? T.SAND : T.GRASS; break;
-        case 'ruin': t = d > r - 0.8 && R() < 0.35 ? T.WALL : T.FLOOR; break;
+        case 'ruin': t = T.FLOOR; break;
         case 'icepool': t = d < 2.4 ? T.SHALLOW : T.FLOOR; break;
-        case 'crypt': t = d > r - 0.7 ? T.WALL : T.FLOOR; break;
+        case 'crypt': t = T.FLOOR; break;
       }
       tiles[i] = t;
     }
     // keep the road open through walls
     for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const [ox, oy] of [[0, 0], [0, 1], [0, -1]]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
     reserve(cx, cy, r + 1);
-    if (enc.clear === 'crypt' || enc.clear === 'ruin') shapes.push({ type: 'ring', x: hx(cx, cy), z: hz(cx, cy), r: r - 0.25 });
+    if (enc.clear === 'crypt' || enc.clear === 'ruin') shapes.push({ type: 'ring', x: hx(cx, cy), z: hz(cx, cy), r: r - 0.35, broken: enc.clear === 'ruin', rot: R() * Math.PI });
     const entry = path[Math.max(0, pi - r - 4)];
     info.encounters.push({ id: enc.id, name: enc.name, x: cx, y: cy, entry: [entry[0], entry[1]], boss: !!enc.boss });
     // enemies (base group; per-player extras are added when the fight begins)
@@ -350,10 +380,11 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
     const d = wd(x, y, cx, cy);
     if (d <= 10.5 && x > 2 && y > 2) { tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS; flat.push([idx(x, y), idx(cx, cy)]); }
   }
+  let turn = 0;
   const house = (x0, y0, w, h, door) => {
-    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)] });
-    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) tiles[idx(x, y)] = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1 ? T.WALL : T.FLOOR;
-    tiles[idx(door[0], door[1])] = T.FLOOR;
+    // walls are free geometry (see buildWalls); here the house only gets its floor
+    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: [0.1, -0.07, 0.05][turn++ % 3] });
+    for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) tiles[idx(x, y)] = T.FLOOR;
   };
   house(cx - 10, cy - 9, 6, 5, [cx - 7, cy - 5]);
   house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6]);
