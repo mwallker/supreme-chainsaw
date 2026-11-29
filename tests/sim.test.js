@@ -8,6 +8,10 @@ import { matchCombination } from '../js/sim/crafting.js';
 import { applyElement } from '../js/sim/rules.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
 import { T } from '../js/data/tiles.js';
+import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
+import { Channel } from '../js/net/transport.js';
+import { HEROES, heroChar, sanitizeChar } from '../js/data/heroes.js';
+import { Emitter } from '../js/util.js';
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -341,6 +345,135 @@ test('headless engine: bots on both sides resolve a whole fight instantly and de
   assert.ok(a.rounds >= 1);
   assert.ok(a.ms < 2000, `fast (${a.ms}ms)`);
   assert.deepEqual([a.rounds, a.cleared, a.hp], [b.rounds, b.cleared, b.hp], 'same seed, same fight');
+});
+
+test('characters from the network are sanitized; heroes are rebuilt from their definition', () => {
+  const c = sanitizeChar({ name: '  Evil   <b>  ', cls: 'god', attrs: { might: 99, finesse: 99, intellect: 99, vigor: 99 }, color: 'red' });
+  assert.equal(c.cls, 'sellsword');
+  assert.equal(Object.values(c.attrs).reduce((a, b) => a + b, 0), 15 + 3, 'base + FREE_POINTS');
+  assert.equal(c.color, '#4fa3ff');
+  const h = sanitizeChar({ hero: 'pell', attrs: { intellect: 50 } });
+  assert.deepEqual(h, heroChar('pell'));
+  for (const id of Object.keys(HEROES)) {
+    const G = new Game({ seed: 1 });
+    const e = G.ent(G.addPlayer('a', heroChar(id)).eid);
+    assert.equal(e.hero, id);
+    assert.ok(HEROES[id].keep.every(([it]) => e.inv.some((s) => s?.id === it)), `${id} has keepsakes`);
+  }
+});
+
+test('addPlayer: max players, resume by eid, fresh names, unique heroes', () => {
+  const G = new Game({ seed: 2, maxPlayers: 2 });
+  const a = G.addPlayer('a', heroChar('orla')).eid;
+  assert.ok(G.addPlayer('b', heroChar('orla')).error, 'hero taken');
+  assert.ok(G.addPlayer('b', char('ranger', 'B')).eid);
+  assert.match(G.addPlayer('c', char('ranger', 'C')).error, /2 players max/);
+  G.removePlayer('a');
+  assert.ok(G.addPlayer('c', char('ranger', 'Orla Fenwick'), { fresh: true }).error, 'no takeover by name');
+  assert.equal(G.addPlayer('c', {}, { eid: a }).eid, a, 'resume by eid');
+  assert.ok(G.addPlayer('d', {}, { eid: a }).error, 'already played');
+});
+
+// in-memory network for the lobby tests
+const pair = () => { let a, b; a = new Channel((s) => b.receive(s), () => b.closed()); b = new Channel((s) => a.receive(s), () => a.closed()); return [a, b]; };
+const clients = [];
+function connect(transport, token) {
+  const [hostSide, clientSide] = pair();
+  const cs = new ClientSession(clientSide);
+  cs.got = [];
+  for (const t of ['lobby', 'welcome', 'reject', 'pickError', 'reassign']) cs.on(t, (x) => cs.got.push([t, x]));
+  clients.push(cs);
+  transport.emit('conn', hostSide);
+  cs.hello(token);
+  return cs;
+}
+const last = (cs, t) => [...cs.got].reverse().find((g) => g[0] === t)?.[1];
+
+test('solo campaign: nobody can join', () => {
+  const t = new Emitter();
+  const s = new HostSession({ slots: 0 });
+  s.attach(t);
+  const c = connect(t, 'x1');
+  assert.match(last(c, 'reject'), /solo/);
+  assert.ok(s.setHostChar(heroChar('isolde')).error === undefined);
+  assert.ok(s.start(new Game({ seed: 3 })).eid);
+  assert.equal(s.game.maxPlayers, 1);
+  assert.deepEqual(Object.keys(s.owners), [HOST_TOKEN]);
+});
+
+test('multiplayer lobby: invite N players, everyone creates in parallel, then the campaign starts', () => {
+  const t = new Emitter();
+  const s = new HostSession({ slots: 2 });
+  s.attach(t);
+  const c1 = connect(t, 'tok1');
+  assert.equal(last(c1, 'lobby').slots, 2);
+  assert.match(s.canStart().error, /your own character/);
+  s.setHostChar(heroChar('brenna'));
+  c1.pick(heroChar('brenna'));
+  assert.match(last(c1, 'pickError'), /already been chosen/);
+  assert.ok(last(c1, 'lobby').heroesTaken.includes('brenna'));
+  c1.pick(char('alchemist', 'Mira'));
+  assert.match(s.canStart().error, /1 more player/);
+  const c2 = connect(t, 'tok2');
+  assert.match(s.canStart().error, /finish their character/);
+  c2.pick({ name: 'Mira', cls: 'ranger' });
+  assert.match(last(c2, 'pickError'), /taken/);
+  c2.pick(heroChar('orla'));
+  const c3 = connect(t, 'tok3');
+  assert.match(last(c3, 'reject'), /full/);
+  const r = s.start(new Game({ seed: 4 }));
+  assert.ok(r.eid, r.error);
+  assert.ok([c1, c2].every((c) => c.got.some((g) => g[0] === 'welcome')), 'both welcomed');
+  assert.equal(s.game.players().filter((p) => p.online).length, 3);
+  assert.equal(s.game.ent(c2.myEid).hero, 'orla');
+  assert.deepEqual(Object.keys(s.owners).sort(), [HOST_TOKEN, 'tok1', 'tok2'].sort());
+  s.saved = { world: JSON.parse(JSON.stringify(s.game.serialize())), owners: { ...s.owners }, e1: c1.myEid, e2: c2.myEid };
+  lobbySave = s.saved;
+});
+let lobbySave = null;
+
+test('continue: same players get their characters back; host can reassign; reconnect mid-game', () => {
+  const { world, owners, e1, e2 } = lobbySave;
+  const t = new Emitter();
+  const s = new HostSession({ game: new Game({ save: world }), slots: 2, owners });
+  s.attach(t);
+  assert.equal(s.hostEid, owners[HOST_TOKEN], 'host gets their character');
+  const c2 = connect(t, 'tok2'), c1 = connect(t, 'tok1');
+  const me = (c) => last(c, 'lobby').members.find((m) => m.pid === last(c, 'lobby').you);
+  assert.equal(me(c1).char.eid, e1);
+  assert.equal(me(c2).char.eid, e2);
+  // the host swaps them
+  s.assign(me(c1).pid, e2);
+  assert.equal(me(c2).char, null, 'the previous player of that character goes back to choosing');
+  assert.match(s.canStart().error, /finish their character/);
+  s.assign(me(c2).pid, e1);
+  assert.ok(s.start().eid);
+  assert.equal(c1.myEid, e2);
+  assert.equal(c2.myEid, e1);
+  assert.equal(s.owners.tok1, e2);
+  // c2 drops; comes back with the same token and goes straight into the world as the same character
+  c2.ch.close();
+  assert.equal(s.game.ent(e1).online, false);
+  const c2b = connect(t, 'tok2');
+  assert.equal(c2b.myEid, e1);
+  // mid-game reassign: c2 leaves, host moves c1 onto c2's character
+  c2b.ch.close();
+  assert.ok(s.reassign(me(c1).pid, e1).eid);
+  assert.equal(c1.myEid, e1);
+  assert.equal(s.game.ent(e2).online, false);
+  // the same browser connects again while the old connection still looks alive: the new one replaces it
+  const c1b = connect(t, 'tok1');
+  assert.match(last(c1, 'reject'), /again/);
+  assert.equal(c1b.myEid, e1);
+  // a stranger joins the free slot and creates a new character in the running world
+  const c4 = connect(t, 'tok4');
+  assert.equal(last(c4, 'lobby').phase, 'play');
+  c4.pick(char('elementalist', 'Nova'));
+  assert.ok(s.game.ent(c4.myEid).name === 'Nova');
+  // kick
+  s.kick(last(c4, 'lobby').you);
+  assert.match(last(c4, 'reject'), /removed/);
+  for (const c of clients) c.ch.close();
 });
 
 for (const [name, fn] of tests) {

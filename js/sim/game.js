@@ -3,7 +3,8 @@ import { Emitter, cheb, roll, ri, chance, clamp } from '../util.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
-import { ATTRS } from '../data/classes.js';
+import { ATTRS, CLASSES } from '../data/classes.js';
+import { sanitizeChar } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
 import { WorldMap, buildIndex, findPath, los, walkable, isCreature, encodeTiles, decodeTiles } from './map.js';
 import { generateLevel } from './worldgen.js';
@@ -32,6 +33,7 @@ export class Game {
     this.headless = !!opts.headless; // bots/balance: instant movement, no timers, turn-driven combat
     this.enemyBrain = opts.enemyBrain || 'smart';
     this.botPlayers = new Set(); // player entity ids driven by the player bot
+    this.maxPlayers = opts.maxPlayers || 4; // solo campaigns use 1; multiplayer: 1 + invited players
     if (opts.save) {
       const s = opts.save;
       this.map = new WorldMap(s.W, s.H, decodeTiles(s.tiles));
@@ -238,19 +240,35 @@ export class Game {
   }
 
   // ---------- players ----------
-  addPlayer(pid, char) {
-    const name = String(char.name || 'Wanderer').slice(0, 16);
+  /**
+   * Put a player in control of a character.
+   * - opts.eid: take over that existing (offline) character — used when the host knows who owns it.
+   * - opts.fresh: always create a new character (no takeover of an offline one with the same name).
+   * - otherwise an offline character with the same name is resumed (legacy behaviour, used by tools/tests).
+   */
+  addPlayer(pid, char, opts = {}) {
     const online = this.players().filter((p) => p.online);
-    if (online.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { error: `A player named ${name} is already here.` };
-    let e = this.players().find((p) => !p.online && p.name.toLowerCase() === name.toLowerCase());
+    let e = null;
+    if (opts.eid != null) {
+      e = this.ent(opts.eid);
+      if (!e || e.kind !== 'player') return { error: 'That character is not in this world.' };
+      if (e.online) return { error: `${e.name} is already being played.` };
+    } else {
+      char = sanitizeChar(char);
+      const name = char.name;
+      const taken = opts.fresh ? this.players() : online;
+      if (taken.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { error: `A character named ${name} already exists in this world.` };
+      if (char.hero && this.players().some((p) => p.hero === char.hero)) return { error: `${name} is already part of this party.` };
+      if (!opts.fresh) e = this.players().find((p) => !p.online && p.name.toLowerCase() === name.toLowerCase());
+    }
+    if (online.length >= this.maxPlayers) return { error: `Game is full (${this.maxPlayers} player${this.maxPlayers === 1 ? '' : 's'} max).` };
     if (!e) {
-      if (online.length >= 4) return { error: 'Game is full (4 players max).' };
       const sp = this.freeTileNear(this.state.spawn.x, this.state.spawn.y);
-      e = this.addEnt(makePlayer({ ...char, name }, sp[0], sp[1]));
-      this.log(`${name} the ${char.cls[0].toUpperCase() + char.cls.slice(1)} joins the party.`, 'good');
-    } else this.log(`${name} has returned.`, 'good');
+      e = this.addEnt(makePlayer(char, sp[0], sp[1]));
+      this.log(`${e.name} the ${CLASSES[e.cls].n} joins the party.`, 'good');
+    } else this.log(`${e.name} has returned.`, 'good');
     e.online = true; e.pid = pid;
-    this.state.players[pid] = { eid: e.id, name };
+    this.state.players[pid] = { eid: e.id, name: e.name };
     if (this.state.combat && !this.inCombat(e)) { this.state.combat.order.push(e.id); e.ap = 0; }
     return { eid: e.id };
   }
