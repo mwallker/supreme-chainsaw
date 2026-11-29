@@ -2,6 +2,7 @@
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES } from '../data/classes.js';
+import { HEROES } from '../data/heroes.js';
 
 export const MAX_SLOTS = 32;
 
@@ -23,8 +24,10 @@ export function makePlayer(char, x, y) {
     ap: 0, mp: 0, st: {}, inv: [], eq: { weapon: null, offhand: null, armor: null },
     skills: c.skills.map((id) => ({ id, cd: 0 })), passive: c.passive || null,
   };
+  if (char.hero && HEROES[char.hero]) e.hero = char.hero;
   for (const [slot, id] of Object.entries(c.eq)) e.eq[slot] = { id, q: 1 };
   for (const [id, q] of c.inv) addItem(e, id, q);
+  for (const [id, q] of (e.hero ? HEROES[e.hero].keep : [])) addItem(e, id, q);
   e.maxHp = maxHp(e);
   e.hp = e.maxHp;
   return e;

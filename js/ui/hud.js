@@ -4,6 +4,7 @@ import { ITEMS, COAT, itemName, SHOP, sellPrice, RARITY, rarityOf, itemKind } fr
 import { OBJECTS, objName } from '../data/objects.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES, ATTRS } from '../data/classes.js';
+import { HEROES } from '../data/heroes.js';
 import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
@@ -152,7 +153,10 @@ export class UI {
     const oSig = JSON.stringify([S.level, S.victory, [...new Set(alive)]]);
     if (oSig !== this.sig.o) { this.sig.o = oSig; this.renderObjective(new Set(alive)); }
     const nSig = JSON.stringify([S.players, S.time]);
-    if (nSig !== this.sig.n) { this.sig.n = nSig; if (this.isOpen('net')) this.renderPanel('net'); this.renderNetInfo(); this.renderActions(); }
+    if (nSig !== this.sig.n) { this.sig.n = nSig; this.renderNetInfo(); this.renderActions(); }
+    // the party panel only when the party changes (not every clock tick: it has dropdowns)
+    const ppSig = JSON.stringify([S.players, S.maxPlayers, players.map((p) => [p.id, p.name, p.level, p.online])]);
+    if (ppSig !== this.sig.pp) { this.sig.pp = ppSig; if (this.isOpen('net')) this.renderPanel('net'); }
     this.pathCache = null;
   }
 
@@ -209,8 +213,10 @@ export class UI {
   renderNetInfo() {
     const n = this.v.net || {};
     const count = Object.keys(this.S.players || {}).length;
-    let html = `<span>${count}/4 players</span>`;
-    if (this.v.isHost && n.code && n.mode !== 'manual') html = `Room <b>${n.code}</b> · ${html}`;
+    const max = this.S.maxPlayers || 4;
+    let html = `<span>${count}/${max} players</span>`;
+    if (this.v.solo) html = 'Solo campaign';
+    else if (this.v.isHost && n.code && n.mode !== 'manual') html = `Room <b>${n.code}</b> · ${html}`;
     else if (this.v.isHost && n.mode === 'manual') html = `Manual invites · ${html}`;
     else html = `Connected · ${html}`;
     const ph = phaseOf(this.S.time ?? 540);
@@ -430,6 +436,7 @@ export class UI {
         <h2>${esc(me.name)}</h2>
         <div class="lvl"><span>Level ${me.level} ${cls.n}</span></div>
       </div>
+      ${me.hero && HEROES[me.hero] ? `<p class="bio"><b>${esc(HEROES[me.hero].title)}.</b> ${esc(HEROES[me.hero].bio)}</p>` : ''}
       <div class="doll">
         <div class="doll-col">${eq('armor', '⛊', 'Armor')}</div>
         <div class="doll-fig" style="--pc:${me.color}">
@@ -485,20 +492,45 @@ export class UI {
   renderNet(body) {
     const n = this.v.net || {};
     const players = Object.values(this.S.entities).filter((e) => e.kind === 'player');
+    const session = this.v.session;
     let html = '';
-    if (this.v.isHost) {
-      html += `<p>You are the <b>host</b>. The world runs in this browser tab — keep it open.</p>`;
-      if (n.mode === 'peerjs' || n.mode === 'tabs') html += `<p>Room code: <b class="gold" style="font-size:20px;letter-spacing:3px;user-select:text">${n.code}</b> <button id="copy-code">Copy</button><br><span class="subtle">${n.mode === 'tabs' ? 'Open this page in another tab of this browser, choose "Local tabs" and join with the code.' : 'Friends choose "Online" on the title screen and enter this code.'}</span></p>`;
+    if (this.v.solo) {
+      html += `<p>This is a <b>solo campaign</b>: nobody else can join it. It is saved in this browser (every minute, and with the button below).</p>`;
+    } else if (this.v.isHost) {
+      html += `<p>You are the <b>host</b>. The world runs in this browser tab — keep it open. Progress is saved here only.</p>`;
+      if (n.mode === 'peerjs' || n.mode === 'tabs') html += `<p>Room code: <b class="gold" style="font-size:20px;letter-spacing:3px;user-select:text">${n.code}</b> <button id="copy-code">Copy</button><br><span class="subtle">Players who drop out rejoin with this code and get their own character back.</span></p>`;
       if (n.mode === 'manual') html += `<p><b>Manual invite</b> — one code exchange per player.</p><button id="mk-invite">Create invite code</button><div id="invite-area"></div>`;
       if (n.error) html += `<p class="need">${esc(n.error)}</p>`;
     } else html += `<p>Connected to the host.</p>`;
-    html += `<h4>Party (${Object.keys(this.S.players).length}/4 online)</h4>` + players.map((p) => `<div class="list-row"><span class="ic" style="color:${p.color}">${CLASSES[p.cls].glyph}</span><span class="nm">${esc(p.name)} <span class="subtle">Lv ${p.level} ${CLASSES[p.cls].n}</span></span>${p.online ? '<span class="have">online</span>' : '<span class="subtle">offline</span>'}</div>`).join('');
-    html += `<div class="row end">${this.v.isHost ? '<button id="save-btn">Save world</button>' : ''}<button id="leave-btn">Leave</button></div>`;
-    if (this.v.isHost) html += `<p class="subtle">Saved worlds can be resumed from the title screen. Players rejoin by using the same character name.</p>`;
+    if (!this.v.solo) {
+      const ctl = session ? session.controllers() : {};
+      const guests = session ? [...session.guests.values()].filter((g) => g.inGame) : [];
+      html += `<h4>Party (${Object.keys(this.S.players).length}/${this.S.maxPlayers || 4} online)</h4>` + players.map((p) => {
+        const pid = ctl[p.id];
+        let right = p.online ? `<span class="have">${p.id === this.v.myEid ? 'you' : 'online'}</span>` : '<span class="subtle">offline</span>';
+        if (session) {
+          if (pid && pid !== 'host') right += ` <button data-kick="${pid}" title="Remove this player from the game">Kick</button>`;
+          if (!p.online) {
+            const who = [['host', 'me (host)'], ...guests.map((g) => [g.pid, `the player of ${this.S.entities[g.eid]?.name ?? '?'}`])];
+            right += ` <select data-give="${p.id}" title="Who plays this character"><option value="">Give to…</option>${who.map(([pid, nm]) => `<option value="${pid}">${esc(nm)}</option>`).join('')}</select>`;
+          }
+        }
+        return `<div class="list-row"><span class="ic" style="color:${p.color}">${CLASSES[p.cls].glyph}</span><span class="nm">${esc(p.name)} <span class="subtle">Lv ${p.level} ${CLASSES[p.cls].n}</span></span>${right}</div>`;
+      }).join('');
+      if (session) html += `<p class="subtle">Returning players are recognised by their browser and get their own character back. "Give to…" moves a player onto an offline character; next session they keep it.</p>`;
+    }
+    html += `<div class="row end">${this.v.isHost ? '<button id="save-btn">Save campaign</button>' : ''}<button id="leave-btn">Leave</button></div>`;
     body.innerHTML = html;
     if ($('#copy-code', body)) $('#copy-code', body).onclick = () => navigator.clipboard?.writeText(n.code).then(() => this.toast('Copied!', 'info'));
-    if ($('#save-btn', body)) $('#save-btn', body).onclick = () => this.toast(this.v.save() ? 'World saved.' : 'Saving is unavailable in this browser (storage blocked).', 'info');
+    if ($('#save-btn', body)) $('#save-btn', body).onclick = () => this.toast(this.v.save() ? 'Campaign saved.' : 'Saving is unavailable in this browser (storage blocked).', 'info');
     $('#leave-btn', body).onclick = () => { if (confirm('Leave the game?')) location.reload(); };
+    body.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => { if (confirm('Remove this player from the game?')) session.kick(b.dataset.kick); }));
+    body.querySelectorAll('[data-give]').forEach((sel) => (sel.onchange = () => {
+      if (!sel.value) return;
+      const r = session.assign(sel.value, sel.dataset.give);
+      if (r.error) this.toast(r.error);
+      this.renderPanel('net');
+    }));
     if ($('#mk-invite', body)) $('#mk-invite', body).onclick = async () => {
       const area = $('#invite-area', body);
       area.innerHTML = '<p class="subtle">Generating… (gathering network routes)</p>';
