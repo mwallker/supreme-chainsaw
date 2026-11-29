@@ -13,8 +13,16 @@ export const shuffle = (a) => {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** Hex distance between two tiles, and all tiles within distance r (r=0 → 1 tile, r=1 → 7). */
-export { hexDist as dist, hexRange as circleTiles } from './sim/hex.js';
+import { hexDist, hexRange, CELL } from './sim/hex.js';
+/** Distance between two cells in world units (metres). Neighbouring cells are 0.5 apart. */
+export const dist = (ax, ay, bx, by) => hexDist(ax, ay, bx, by) * CELL;
+/** Cells whose centre lies within r world units of cell (x, y). */
+export const withinRange = (x, y, r) => hexRange(x, y, Math.floor(r / CELL + 1e-9));
+/**
+ * The cells an area effect of radius r covers. Radii are in metres, measured to the edge of the
+ * area: r=0 is a small splash (~0.75 m), r=1 a 1.75 m circle, r=2 2.75 m.
+ */
+export const circleTiles = (x, y, r) => hexRange(x, y, Math.round(2 * r + 1));
 
 export class Emitter {
   constructor() { this.h = {}; }

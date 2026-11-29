@@ -11,7 +11,7 @@ import { STATUS, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
-import { hx, hz, HEX_R, worldToHex, hexDist, neighbors } from '../sim/hex.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, hexDist, hexRange, neighbors } from '../sim/hex.js';
 import { ELEV } from '../sim/map.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
@@ -218,8 +218,8 @@ export class Renderer {
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
       // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
-      wall: P(new THREE.CylinderGeometry(0.24, 0.27, 1, 8).translate(0, 0.5, 0), lam('#ffffff', { flatShading: true }), 2500, { receive: true }),
-      wallSeg: P(new THREE.BoxGeometry(0.34, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 5000, { receive: true }),
+      wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 8000, { receive: true }),
+      wallSeg: P(new THREE.BoxGeometry(0.42, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 16000, { receive: true }),
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.surf = {};
@@ -236,7 +236,8 @@ export class Renderer {
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock];
     // hover outline (follows the ground) + active turn ring
-    this.hoverMesh = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(18 * 3), 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75, depthTest: false }));
+    // hover marker: a soft circle on the ground (or around a creature's feet) — no grid shapes
+    this.hoverMesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
     this.hoverMesh.renderOrder = 5;
     this.hoverMesh.frustumCulled = false;
     this.scene.add(this.hoverMesh);
@@ -304,7 +305,7 @@ export class Renderer {
       }
     // ---- lattice
     const S = this.lowPower ? LATTICE * 1.35 : LATTICE;
-    const WX = W + 1, WZ = H * (Math.sqrt(3) / 2) + 1;
+    const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
     const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
     const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3);
@@ -312,18 +313,25 @@ export class Renderer {
       for (let i = 0; i < NX; i++) {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
-        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0;
-        for (const [tx, ty] of [[cx, cy], ...neighbors(cx, cy)]) {
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99;
+        // blend the cells within a metre so the half-metre grid never shows in the ground; where the
+        // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
+        for (const [tx, ty] of hexRange(cx, cy, 2)) {
           const d2 = ((px - hx(tx, ty)) ** 2 + (pz - hz(tx, ty)) ** 2);
           if (d2 >= 1) continue;
           const w = (1 - d2) * (1 - d2);
           const k = map.inb(tx, ty) ? map.idx(tx, ty) : -1;
           const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
           ws += w; h += w * th; m += isM ? w : 0;
+          if (k >= 0) { const e = map.elev[k]; if (e < lo) lo = e; if (e > hi) hi = e; }
+          const d0 = d2 / 0.2;
+          if (d0 < 1) { const w0 = (1 - d0) * (1 - d0); ws0 += w0; h0 += w0 * th; }
           if (k >= 0) { r += w * cols[k * 3]; g += w * cols[k * 3 + 1]; b += w * cols[k * 3 + 2]; } else { r += w * 0.4; g += w * 0.38; b += w * 0.35; }
         }
         if (!ws) { ws = 1; h = 0; }
         h /= ws; m /= ws;
+        const cliff = Math.min(1, Math.max(0, hi - lo - 1.2));
+        if (cliff && ws0) h += (h0 / ws0 - h) * cliff;
         // mountains get a rugged, peaky surface on top of their tile height
         if (m > 0) h += m * m * (0.4 + hash(i, j, 4) * 1.1);
         const n = (hash(i, j, 7) - 0.5) * 0.04;
@@ -331,6 +339,17 @@ export class Renderer {
         LH[vi] = h;
         pos.set([px, h, pz], vi * 3);
         col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
+      }
+    // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
+    const rock = new THREE.Color('#77706a');
+    for (let j = 1; j < NZ - 1; j++)
+      for (let i = 1; i < NX - 1; i++) {
+        const vi = j * NX + i;
+        const gx = (LH[vi + 1] - LH[vi - 1]) / (2 * S), gz = (LH[vi + NX] - LH[vi - NX]) / (2 * S);
+        const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
+        if (!st || LH[vi] < 0) continue;
+        const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
+        col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
       }
     const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
     let q = 0;
@@ -355,35 +374,33 @@ export class Renderer {
     const tuft = this.p.tuft, flower = this.p.flower, wall = this.p.wall, seg = this.p.wallSeg;
     tuft.begin(); flower.begin(); wall.begin(); seg.begin();
     const isW = (ax, ay) => map.inb(ax, ay) && map.tile(ax, ay) === T.WALL;
-    const wallNb = (ax, ay) => neighbors(ax, ay).filter(([bx, by]) => isW(bx, by));
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9), wx = hx(x, y), wz = hz(x, y), base = this.hts[i];
         if (t === T.WALL) {
-          const stone = C.set('#8a7f70').multiplyScalar(0.85 + h0 * 0.2).getHex();
-          wall.add(wx, base - 0.3, wz, 1, 1.5 + h0 * 0.12, 1, h0 * 3, stone);
-          const mine = wallNb(x, y);
+          // solid masonry: every wall cell is a flush post, joined to each wall neighbour by a block of
+          // the same height and thickness, so a wall reads as one continuous mass
+          const stone = C.set('#8a7f70').multiplyScalar(0.88 + hash(Math.floor(wx), Math.floor(wz), 9) * 0.14).getHex();
+          const topY = base + 1.35;
+          wall.add(wx, base - 0.4, wz, 1, topY - base + 0.4, 1, 0, stone);
           for (const [nx, ny] of neighbors(x, y).slice(0, 3)) { // E, NE, NW: each joint once
             if (!isW(nx, ny)) continue;
-            // three walls touching each other: skip the triangle's long side so walls run in lines
-            const theirs = wallNb(nx, ny), da = mine.length, db = theirs.length;
-            if (mine.some(([cx, cy]) => theirs.some(([ex, ey]) => ex === cx && ey === cy) && wallNb(cx, cy).length < Math.min(da, db))) continue;
-            const ot = this.hts[map.idx(nx, ny)], b0 = Math.min(base, ot) - 0.3;
-            seg.add((wx + hx(nx, ny)) / 2, b0, (wz + hz(nx, ny)) / 2, 1, Math.max(base, ot) + 1.1 - b0, 1, Math.atan2(hx(nx, ny) - wx, hz(nx, ny) - wz), stone);
+            const ot = this.hts[map.idx(nx, ny)], b0 = Math.min(base, ot) - 0.4;
+            seg.add((wx + hx(nx, ny)) / 2, b0, (wz + hz(nx, ny)) / 2, 1, Math.max(base, ot) + 1.35 - b0, CELL, Math.atan2(hx(nx, ny) - wx, hz(nx, ny) - wz), stone);
           }
         }
-        if ((t === T.GRASS || t === T.FOREST) && h0 < (this.lowPower ? 0.3 : 0.55)) {
+        if ((t === T.GRASS || t === T.FOREST) && h0 < (this.lowPower ? 0.08 : 0.15)) {
           const n = 1 + Math.floor(hash(x, y, 13) * 3);
           for (let k = 0; k < n; k++) {
-            const px = wx + (hash(x, y, 20 + k) - 0.5) * 0.8, pz = wz + (hash(x, y, 30 + k) - 0.5) * 0.8;
+            const px = wx + (hash(x, y, 20 + k) - 0.5) * 0.5, pz = wz + (hash(x, y, 30 + k) - 0.5) * 0.5;
             tuft.add(px, this.gy(px, pz), pz, 1, 0.7 + hash(x, y, 40 + k) * 0.8, 1, 0, C.set(TILES[t].c).multiplyScalar(1.25 + hash(x, y, 50 + k) * 0.3).getHex());
           }
-          if (t === T.GRASS && hash(x, y, 21) < 0.08) { const px = wx + (hash(x, y, 22) - 0.5) * 0.6, pz = wz + (hash(x, y, 23) - 0.5) * 0.6; flower.add(px, this.gy(px, pz) + 0.08, pz, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]); }
+          if (t === T.GRASS && hash(x, y, 21) < 0.3) { const px = wx + (hash(x, y, 22) - 0.5) * 0.4, pz = wz + (hash(x, y, 23) - 0.5) * 0.4; flower.add(px, this.gy(px, pz) + 0.08, pz, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]); }
         }
       }
     tuft.end(); flower.end(); wall.end(); seg.end();
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(W + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
-    water.position.set(W / 2, WATER_Y, WZ / 2);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
+    water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
     this.scene.add(water);
     this.water = water;
@@ -424,9 +441,18 @@ export class Renderer {
       let r = this.dyn.get(e.id);
       if (r && r.key === key) continue;
       if (r) this.scene.remove(r.g);
-      const g = buildObject(e, open);
+      let climb = null;
+      if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
+        // face the highest neighbouring cell and reach up to it
+        const map = this.view.map, base = this.th(e.x, e.y);
+        let best = null;
+        for (const [nx, ny] of neighbors(e.x, e.y)) if (map.inb(nx, ny) && (!best || this.th(nx, ny) > best[2])) best = [nx, ny, this.th(nx, ny)];
+        climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
+      }
+      const g = buildObject(e, open, climb);
       g.position.set(hx(e.x, e.y), this.th(e.x, e.y), hz(e.x, e.y));
-      g.rotation.y += (hash(e.x, e.y, 5) - 0.5) * (e.type === 'exit' ? 0 : 0.6);
+      if (climb) g.rotation.y = climb.yaw;
+      else g.rotation.y += (hash(e.x, e.y, 5) - 0.5) * (e.type === 'exit' ? 0 : 0.6);
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.scene.add(g);
@@ -484,9 +510,9 @@ export class Renderer {
     for (const [k, s] of Object.entries(S.surfaces)) {
       const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
       if (s.type === 'smoke') {
-        for (let i = 0; i < 3; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.5, sy + 0.3 + i * 0.35, wz + (hash(x, y, i + 3) - 0.5) * 0.5, 1 + i * 0.25, 0.85, 1 + i * 0.25, hash(x, y, i + 7) * 6);
+        for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
-        for (let i = 0; i < 2; i++) this.p.steam.add(wx + (hash(x, y, i) - 0.5) * 0.4, sy + 0.35 + i * 0.3, wz + (hash(x, y, i + 3) - 0.5) * 0.4, 1 + i * 0.3, 0.8, 1 + i * 0.3);
+        if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
       } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : SURF_OP[s.type]]);
       if (s.e) elec.push([x, y, '#f5d020', 1]);
       if (s.type === 'fire') this.fireTiles.push([x, y]);
@@ -553,12 +579,12 @@ export class Renderer {
     for (const [x, y] of this.fireTiles || []) {
       if (!near(x, y)) continue;
       const sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
-      for (let i = 0; i < 3; i++) flame(wx + (hash(x, y, i) - 0.5) * 0.55, sy, wz + (hash(x, y, i + 5) - 0.5) * 0.55, 0.9 + hash(x, y, i + 9) * 0.6, i + x);
+      flame(wx + (hash(x, y, 0) - 0.5) * 0.3, sy, wz + (hash(x, y, 5) - 0.5) * 0.3, 0.9 + hash(x, y, 9) * 0.6, x + y);
       lightCands.push([wx, sy + 0.6, wz, 1]);
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
-        if (e.type === 'burning_tree' && near(e.x, e.y)) {
+        if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
           const y = this.th(e.x, e.y), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
           for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.6, i);
           lightCands.push([wx, y + 1.2, wz, 1.4]);
@@ -613,7 +639,7 @@ export class Renderer {
     else this.rangeL.clear();
     if (ov?.aoe) this.aoeL.set(ov.aoe.map(([x, y]) => [x, y, ov.valid === false ? '#ff4040' : '#ffc850', 0.5]));
     else this.aoeL.clear();
-    if (ov?.path) ov.path.forEach(([x, y], i) => path.add(hx(x, y), this.surfY(x, y) + 0.03, hz(x, y), i === ov.path.length - 1 ? 1.8 : 1, 1, i === ov.path.length - 1 ? 1.8 : 1, 0, i < ov.reach ? '#78e68c' : '#ff5a5a'));
+    if (ov?.path) ov.path.forEach(([x, y], i) => (i % 2 && i !== ov.path.length - 1) || path.add(hx(x, y), this.surfY(x, y) + 0.03, hz(x, y), i === ov.path.length - 1 ? 1.8 : 1, 1, i === ov.path.length - 1 ? 1.8 : 1, 0, i < ov.reach ? '#78e68c' : '#ff5a5a'));
     path.end();
   }
 
@@ -645,7 +671,18 @@ export class Renderer {
     for (let t = 0.5; t < 250; t += 0.25) { if (above(t) <= 0) { t1 = t; break; } t0 = t; }
     if (!t1) { t1 = Math.max(0, (WATER_Y - o.y) / d.y); t0 = t1; }
     for (let k = 0; k < 12 && t1 - t0 > 1e-3; k++) { const m = (t0 + t1) / 2; if (above(m) > 0) t0 = m; else t1 = m; }
-    return worldToHex(o.x + d.x * t1, o.z + d.z * t1);
+    const px = o.x + d.x * t1, pz = o.z + d.z * t1;
+    this.pickPt = [px, pz];
+    // pointing near a creature's feet counts as pointing at the creature (bodies are wider than a cell)
+    let best = null, bd = 0.5;
+    for (const [id, r] of this.creatures) {
+      const e = this.view.state.entities[id];
+      if (!e || e.dead) continue;
+      const dd = Math.hypot(r.g.position.x - px, r.g.position.z - pz);
+      if (dd < bd) { bd = dd; best = e; }
+    }
+    if (best) return [best.x, best.y];
+    return worldToHex(px, pz);
   }
   /** Tile → CSS pixel position. */
   tileToScreen(x, y, lift = 0.5) {
@@ -839,18 +876,18 @@ export class Renderer {
    */
   moveCreatures(S, dt) {
     const map = this.view.map, combat = !!S.combat;
-    const pace = combat ? 1000 / 170 : 1000 / 135; // tiles per second, matching the host's step rate
+    const pace = (combat ? 1000 / 85 : 1000 / 68) * CELL; // metres per second, matching the host's step rate
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') continue;
       const tx = hx(e.x, e.y), tz = hz(e.x, e.y), key = map.idx(e.x, e.y);
       let p = this.rpos.get(e.id);
       if (!p) { this.rpos.set(e.id, (p = { x: tx, z: tz, cx: tx, cz: tz, q: [], key, lx: e.x, ly: e.y })); continue; }
       if (key !== p.key) {
-        if (hexDist(p.lx, p.ly, e.x, e.y) > 4 || p.q.length > 10) { p.q = []; p.x = p.cx = tx; p.z = p.cz = tz; }
+        if (hexDist(p.lx, p.ly, e.x, e.y) > 8 || p.q.length > 20) { p.q = []; p.x = p.cx = tx; p.z = p.cz = tz; }
         else p.q.push([tx, tz]);
         p.key = key; p.lx = e.x; p.ly = e.y;
       }
-      let step = pace * (1 + 0.6 * Math.max(0, p.q.length - 1)) * dt;
+      let step = pace * (1 + 0.35 * Math.max(0, p.q.length - 2)) * dt;
       while (step > 0 && p.q.length) {
         const [qx, qz] = p.q[0], d = Math.hypot(qx - p.cx, qz - p.cz);
         if (d <= step) { p.cx = qx; p.cz = qz; step -= d; p.q.shift(); }
@@ -905,8 +942,8 @@ export class Renderer {
       this.lightOvT = now;
       const L = lightMap(S, v.map), items = [];
       const [cx, cy] = worldToHex(this.cam.x, this.cam.y);
-      for (let y = Math.max(0, cy - 28); y < Math.min(v.map.H, cy + 28); y++)
-        for (let x = Math.max(0, cx - 24); x < Math.min(v.map.W, cx + 24); x++) {
+      for (let y = Math.max(0, cy - 56); y < Math.min(v.map.H, cy + 56); y++)
+        for (let x = Math.max(0, cx - 48); x < Math.min(v.map.W, cx + 48); x++) {
           const l = L[v.map.idx(x, y)];
           if (l < 2 && v.map.tilePass(x, y)) items.push([x, y, l ? '#5a6488' : '#1a2a9a', 0.45]);
         }
@@ -923,21 +960,16 @@ export class Renderer {
     this.updateFlames(S, t);
     this.updateOverlay();
     if (this.hover && v.map.inb(...this.hover)) {
+      const [x, y] = this.hover;
+      const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
+      const r = c && this.creatures.get(c.id);
+      // around a creature: follow its feet; on the ground: a small circle where you point
+      const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
+      const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
-      const [x, y] = this.hover, key = x + ',' + y;
-      if (key !== this.hoverKey) {
-        // outline the hex, bent over its slopes: corners plus mid-edge points
-        this.hoverKey = key;
-        const pa = this.hoverMesh.geometry.attributes.position, cx = hx(x, y), cz = hz(x, y);
-        for (let k = 0; k < 6; k++) {
-          const k1 = (k + 1) % 6, c0 = CORNER[k], c1 = CORNER[k1];
-          for (let j = 0; j < 3; j++) {
-            const f = j / 3, px = cx + (c0[0] + (c1[0] - c0[0]) * f) * 0.94, pz = cz + (c0[1] + (c1[1] - c0[1]) * f) * 0.94;
-            pa.setXYZ(k * 3 + j, px, Math.max(this.gy(px, pz), WATER_Y) + 0.05, pz);
-          }
-        }
-        pa.needsUpdate = true;
-      }
+      this.hoverMesh.position.set(px, Math.max(this.gy(px, pz), WATER_Y) + 0.06, pz);
+      const pulse = 1 + Math.sin(t * 5) * 0.06;
+      this.hoverMesh.scale.set(rad * pulse, 1, rad * pulse);
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
@@ -1076,10 +1108,31 @@ function buildCreature(e) {
   return r;
 }
 
-function buildObject(e, open) {
+function buildObject(e, open, climb) {
   const g = new THREE.Group();
   const stone = lam('#7d7a75'), wood = lam('#7a5130'), dark = lam('#3a2a1a');
   switch (e.type) {
+    case 'scaffold': case 'burning_scaffold': {
+      // a timber frame against the rock face (+z points at the cliff), a ladder up the front
+      const H = climb.h + 0.35, w = e.type === 'burning_scaffold' ? lam('#3b2a1a') : wood, plank = e.type === 'burning_scaffold' ? lam('#2d2016') : lam('#9a6b3e');
+      for (const [px, pz] of [[-0.3, -0.15], [0.3, -0.15], [-0.3, 0.3], [0.3, 0.3]]) g.add(mesh(new THREE.BoxGeometry(0.07, H, 0.07), w, px, H / 2, pz));
+      for (let y = 0.45; y < H; y += 0.45) {
+        g.add(mesh(new THREE.BoxGeometry(0.66, 0.05, 0.05), w, 0, y, -0.15), mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), w, -0.3, y - 0.2, 0.08, 0.6, 0, 0));
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.7, 0.05, 0.55), plank, 0, H - 0.3, 0.1)); // landing at the top
+      for (let y = 0.2; y < H - 0.2; y += 0.22) g.add(mesh(new THREE.BoxGeometry(0.36, 0.035, 0.04), w, 0, y, -0.26)); // ladder rungs
+      g.add(mesh(new THREE.BoxGeometry(0.04, H, 0.04), w, -0.18, H / 2, -0.27), mesh(new THREE.BoxGeometry(0.04, H, 0.04), w, 0.18, H / 2, -0.27));
+      break;
+    }
+    case 'ledge': {
+      // stone steps climbing into the rock face (+z)
+      const n = Math.max(2, Math.round(climb.h / 0.3));
+      for (let i = 0; i < n; i++) {
+        const k = (i + 1) / n;
+        g.add(mesh(new THREE.BoxGeometry(0.5 - i * 0.03, 0.14, 0.26), lam('#8d877e', { flatShading: true }), (hash(e.x, i, 3) - 0.5) * 0.12, k * climb.h - 0.05, -0.15 + k * 0.45, 0, (hash(e.x, e.y, i) - 0.5) * 0.4, 0));
+      }
+      break;
+    }
     case 'well':
       g.add(mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.5, 14, 1, true), lam('#8a8680', { side: THREE.DoubleSide }), 0, 0.25, 0));
       g.add(mesh(new THREE.CircleGeometry(0.4, 14).rotateX(-Math.PI / 2), lam('#1d4a70'), 0, 0.3, 0));

@@ -10,11 +10,11 @@ import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
 import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
-import { findPath, los, walkable, isCreature } from '../sim/map.js';
+import { findPath, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
-import { esc, dist, circleTiles } from '../util.js';
-import { hx, hz } from '../sim/hex.js';
+import { esc, dist, circleTiles, withinRange } from '../util.js';
+import { hx, hz, CELL } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -244,7 +244,7 @@ export class UI {
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span>${[...Array(6)].map((_, i) => `<span class="pip ${i < me.ap ? 'on' : ''}"></span>`).join('')}<span>${me.ap} AP · move ${me.mp + me.ap * moveRange(me)} tiles</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span>${[...Array(6)].map((_, i) => `<span class="pip ${i < me.ap ? 'on' : ''}"></span>`).join('')}<span>${me.ap} AP · move ${((me.mp + me.ap * moveRange(me)) * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 
@@ -454,7 +454,7 @@ export class UI {
       </div>
       <div class="sect stats">
         <span>Health <b>${me.hp}/${me.maxHp}</b></span><span>Armor <b>${armorOf(me)}</b></span>
-        <span>AP <b>6 max, +4/turn</b></span><span>Move <b>${moveRange(me)} tiles/AP</b></span>
+        <span>AP <b>6 max, +4/turn</b></span><span>Move <b>${moveRange(me) * CELL} m/AP</b></span>
         <span>Weapon <b>${w.dmg.map((d) => Math.round(d * statMult(me, w.stat))).join('–')}</b> ${w.type || 'physical'}</span><span>Crit <b>${Math.round(critChance(me) * 100)}%</b></span>
         <span>Throw range <b>${throwRange(me)}</b></span><span>Throw cost <b>${throwAp(me)} AP</b></span>
       </div>
@@ -557,7 +557,7 @@ export class UI {
       <li><b>One finger</b> drags the camera, <b>two fingers</b> pinch to zoom and twist to rotate. ◎ recentres, ☀ shows the light map. Tap an item for its actions; tap an empty crafting slot to add an ingredient.</li></ul>
       <h3>Turn-based combat</h3>
       <ul><li>Combat starts when enemies spot you (or you attack). Every action costs <b>AP</b>: you get +4 per turn and can bank up to 6.</li>
-      <li>Moving costs 1 AP per ${3} tiles. Attacks 2 AP, throws 2 AP, items 1 AP. <kbd>1</kbd>–<kbd>5</kbd> pick attack/skills, <kbd>Space</kbd> ends your turn.</li>
+      <li>Moving costs 1 AP per 3 m (4 m with high Finesse). Cliffs need a scaffold or rock ledges to climb, and climbing takes extra movement. Attacks 2 AP, throws 2 AP, items 1 AP. <kbd>1</kbd>–<kbd>5</kbd> pick attack/skills, <kbd>Space</kbd> ends your turn.</li>
       <li>Downed allies can be revived with a healing potion (use it on them) or Mend. Rest at a lit campfire to recover.</li></ul>
       <h3>Elements &amp; surfaces</h3>
       <ul><li><b>Oil + fire</b> → the whole slick ignites. <b>Poison + fire</b> → explosion.</li>
@@ -582,7 +582,8 @@ export class UI {
       <li>Water puts out torches and fires. Steam clouds dim the light; <b>smoke bombs</b> make a pool of darkness. Wolves, skeletons, slimes and wisps see in the dark — so can you, with a <b>Nightsight Draught</b>.</li>
       <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
       <h3>Terrain, height &amp; line of sight</h3>
-      <ul><li>The ground rises and falls: hover a spot to see its height. Gentle slopes can be walked; a step of two or more levels is a <b>cliff</b>, which you have to walk around.</li>
+      <ul><li>The ground rises and falls: hover a spot to see its height. Gentle slopes can be walked; a step of two or more levels is a <b>cliff</b>.</li>
+      <li>Climb cliffs and rock outcrops at a <b>scaffold</b> or <b>rock ledges</b>; a climb costs an extra metre of movement. Scaffolds are wood: set one on fire and nobody climbs it again.</li>
       <li><b>High ground</b>: ranged attacks and spells get +6% per level you stand above the target (up to +18%), −6% per level below. Melee gets ±5%.</li>
       <li>Sight lines run over the terrain: hills and ridges block them, trees and walls always do, and from higher ground you can see — and shoot — over boulders.</li>
       <li>A Shield Bash that shoves someone off a ledge makes them fall: extra damage per level dropped.</li></ul>
@@ -819,7 +820,7 @@ export class UI {
       const key = `${x},${y},${me.x},${me.y},${this.targeting.kind},${this.targeting.id || this.targeting.ref}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const range = circleTiles(me.x, me.y, spec.range);
+        const range = withinRange(me.x, me.y, spec.range);
         const inRange = dist(me.x, me.y, x, y) <= spec.range;
         const sight = !spec.los || los(v.map, v.index, me.x, me.y, x, y);
         this.r.overlay = { rangeTiles: range, aoe: circleTiles(x, y, spec.aoe), valid: inRange && sight, light: true };
@@ -833,14 +834,15 @@ export class UI {
       const key = `${x},${y},${me.x},${me.y},${me.ap},${me.mp}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const keys = new Set(v.index.creatures.keys());
-        keys.delete(v.map.idx(me.x, me.y));
+        const keys = new Set();
+        for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
         const path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
         const reach = me.mp + me.ap * moveRange(me);
         const n = Math.min(path.length, reach);
         const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me));
         this.r.overlay = { path, reach };
-        this.pathPreviewInfo = path.length ? (path.length > reach ? `<span class="need">Too far (${path.length} tiles, can move ${reach})</span>` : `Move ${path.length} tiles: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+        const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
+        this.pathPreviewInfo = path.length ? (path.length > reach ? `<span class="need">Too far (${m(path.length)}, can move ${m(reach)})</span>` : `Move ${m(path.length)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
       }
       this.pathInfo = this.pathPreviewInfo;
     } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; }

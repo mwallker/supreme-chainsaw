@@ -1,13 +1,13 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
 import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
-import { stepAway } from './hex.js';
+import { stepAway, hexDist, hexRings, STEPS } from './hex.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
-import { WorldMap, buildIndex, findPath, los, walkable, isCreature } from './map.js';
+import { WorldMap, buildIndex, findPath, los, walkable, isCreature, footprint, crowded } from './map.js';
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
@@ -98,7 +98,7 @@ export class Game {
     const n = this.partySize();
     const info = S.levelInfo.encounters.find((e) => e.id === grp);
     for (let k = 1; k < n; k++) for (const type of def.perPlayer || []) {
-      const p = this.freeTileNear(info.x + ri(-2, 2), info.y + ri(-2, 2));
+      const p = this.freeTileNear(info.x + ri(-4, 4), info.y + ri(-4, 4));
       const e = this.addEnt(makeEnemy(type, p[0], p[1], grp, { enc: grp }));
       e.hx = p[0]; e.hy = p[1];
     }
@@ -217,9 +217,10 @@ export class Game {
     const a = this.index.at.get(this.map.idx(x, y));
     return a ? a.filter((e) => e.kind === 'object') : [];
   }
+  /** Cells taken up by the bodies of living creatures (each blocks its cell and the ring around it). */
   creatureKeys(except) {
-    const s = new Set(this.index.creatures.keys());
-    if (except) s.delete(this.map.idx(except.x, except.y));
+    const s = new Set();
+    for (const c of this.index.creatures.values()) if (c !== except) footprint(this.map, c.x, c.y, s);
     return s;
   }
   hostile(a, b) { return isCreature(b) && b.kind !== 'npc' && !b.dead && (a.kind === 'player') !== (b.kind === 'player'); }
@@ -284,9 +285,10 @@ export class Game {
       if (this.state.combat?.active === e.id) this.endTurn(e.id);
     }
   }
+  /** The nearest walkable cell to (x, y) with room for a body. */
   freeTileNear(x, y) {
-    for (const [nx, ny] of circleTiles(x, y, 8))
-      if (walkable(this.map, this.index, nx, ny) && !this.index.creatures.has(this.map.idx(nx, ny))) return [nx, ny];
+    for (const [nx, ny] of hexRings(x, y, 16))
+      if (walkable(this.map, this.index, nx, ny) && !crowded(this.map, this.index, nx, ny)) return [nx, ny];
     return [x, y];
   }
 
@@ -304,13 +306,17 @@ export class Game {
     r.next = this.now() + this.ms(30);
     if (this.headless) { while (r.path.length) if (!this.stepAlong(e, r)) break; }
   }
-  /** Advance one tile along e's path (surface effects apply per tile). Returns false when movement stops. */
+  /** Advance one cell along e's path (surface effects apply per cell). Returns false when movement stops. */
   stepAlong(e, r) {
     if (e.dead || e.downed || e.st.frozen || e.st.stunned) { r.path = []; r.queued = null; return false; }
     const [nx, ny] = r.path[0];
     const combat = this.inCombat(e);
-    const occ = this.index.creatures.get(this.map.idx(nx, ny));
-    if (!walkable(this.map, this.index, nx, ny) || dist(e.x, e.y, nx, ny) > 1 || !this.map.canStep(e.x, e.y, nx, ny) || (combat && occ && occ !== e)) { r.path = []; r.queued = null; return false; }
+    if (nx === e.x && ny === e.y) { // a climb: the path repeats the cell while scaling the cliff
+      r.path.shift();
+      if (!r.path.length && r.queued) { const q = r.queued; r.queued = null; if (q.pid) this.handleAction(q.pid, q.a); }
+      return true;
+    }
+    if (!walkable(this.map, this.index, nx, ny) || hexDist(e.x, e.y, nx, ny) > 1 || !this.map.canStep(e.x, e.y, nx, ny, this.index.climb) || (combat && crowded(this.map, this.index, nx, ny, e))) { r.path = []; r.queued = null; return false; }
     const px = e.x, py = e.y;
     this.place(e, nx, ny);
     r.path.shift();
@@ -339,13 +345,14 @@ export class Game {
     this.startPath(e, path, { pid, a: { ...a, _arrived: true } });
     return false;
   }
+  /** Shove t n metres away from (fx, fy). */
   knockback(t, fx, fy, n) {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n * STEPS; i++) {
       // push along the line from the source; keep the direction for every step
       const [nx, ny] = stepAway(t.x, t.y, fx, fy);
       fx = t.x; fy = t.y;
       const rise = this.map.el(nx, ny) - this.map.el(t.x, t.y);
-      if (!walkable(this.map, this.index, nx, ny) || rise > 1 || this.index.creatures.has(this.map.idx(nx, ny))) {
+      if (!walkable(this.map, this.index, nx, ny) || rise > 1 || crowded(this.map, this.index, nx, ny, t)) {
         dealDamage(this, t, ri(2, 4), 'physical', null);
         this.float(t, 'Slammed!', '#ffd27f');
         break;
@@ -814,8 +821,12 @@ export class Game {
       if (!r.path.length || now < r.next) continue;
       const e = this.ent(id);
       if (!e) { r.path = []; r.queued = null; continue; }
-      r.next = now + this.ms(this.inCombat(e) ? 170 : 135);
-      this.stepAlong(e, r);
+      // one cell every 85 ms in combat / 68 ms exploring (2 cells per metre); catch up within a tick
+      const step = this.ms(this.inCombat(e) ? 85 : 68);
+      for (let k = 0; k < 4 && r.path.length && now >= r.next; k++) {
+        r.next = Math.max(r.next + step, now - step);
+        if (!this.stepAlong(e, r)) break;
+      }
     }
     // AI turn
     const c = this.state.combat;
@@ -859,10 +870,10 @@ export class Game {
         if (e.kind !== 'enemy' || e.dead || this.inCombat(e) || !chance(0.2)) continue;
         const r = this.rtOf(e.id);
         if (r.path.length) continue;
-        const tx = e.hx + ri(-3, 3), ty = e.hy + ri(-3, 3);
+        const tx = e.hx + ri(-6, 6), ty = e.hy + ri(-6, 6);
         if (!walkable(this.map, this.index, tx, ty)) continue;
         const p = findPath(this.map, this.index, e.x, e.y, tx, ty, { maxNodes: 200 });
-        if (p && p.length <= 6) this.startPath(e, p, null);
+        if (p && p.length <= 12) this.startPath(e, p, null);
       }
     }
     if (this.state.combat) this.checkCombatEnd();

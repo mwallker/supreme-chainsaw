@@ -11,7 +11,7 @@ import { PeerHost, peerConnect, ManualHost, manualAnswer, TabsHost, tabsConnect 
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { esc, randomCode, pick } from './util.js';
-import { hx, hz, ROW } from './sim/hex.js';
+import { hx, hz, ROW, CELL } from './sim/hex.js';
 
 const $ = (s) => document.querySelector(s);
 const NAMES = ['Aldric', 'Brenna', 'Corvin', 'Dagny', 'Ember', 'Fenna', 'Garrick', 'Hollis', 'Isolde', 'Jory', 'Kestrel', 'Lirael', 'Maren', 'Niall', 'Orla', 'Pell', 'Quill', 'Rook', 'Sable', 'Tamsin', 'Ulric', 'Vesna', 'Wren', 'Yara'];
@@ -490,13 +490,13 @@ function enterGame(view) {
       mctx.fillStyle = '#7fd8ff'; mctx.fillRect(info.exit.x * sc - 2.5, info.exit.y * scy - 2.5, 5, 5);
     }
     for (const e of Object.values(S.entities)) {
-      if (e.kind === 'enemy' && !e.dead && ps.some((p) => Math.abs(p.x - e.x) < 14 && Math.abs(p.y - e.y) < 14)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+      if (e.kind === 'enemy' && !e.dead && ps.some((p) => Math.abs(p.x - e.x) < 28 && Math.abs(p.y - e.y) < 28)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
       else if (e.kind === 'npc') { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
     }
     for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
     const R = 13 / renderer.cam.zoom;
     mctx.strokeStyle = 'rgba(255,255,255,0.6)'; mctx.lineWidth = 1;
-    mctx.beginPath(); mctx.arc(renderer.cam.x * sc, renderer.cam.y * sc, R * sc, 0, 7); mctx.stroke();
+    mctx.beginPath(); mctx.arc((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * sc, (R / CELL) * sc, 0, 7); mctx.stroke();
   };
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {

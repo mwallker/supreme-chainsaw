@@ -5,13 +5,137 @@ import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
 import { LEVELS } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
-import { hx, hz, hexRange, neighbors } from './hex.js';
+import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, hexDist, neighbors, worldToHex, worldToHex1 } from './hex.js';
+import { CLIMB, CLIMB_AID } from './map.js';
 
-/** World-space distance between two tile centres (hex layout). */
+/** World-space distance between two tile centres of the coarse layout. */
 const wd = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by));
 const LAND_LEVELS = 6; // elevation levels between the shore and the foothills
 
+/**
+ * A level is laid out on a coarse 1 m hex grid (roads, sites, scatter — the numbers the encounters
+ * were designed with), then resampled onto the simulation's fine half-metre cell grid, where rock
+ * outcrops with scaffolds and ledges are added.
+ */
 export function generateLevel(levelIdx) {
+  const c = generateCoarse(levelIdx);
+  const def = LEVELS[levelIdx];
+  const W = 2 * c.W + 1, H = 2 * c.H, N = W * H;
+  const tiles = new Uint8Array(N), elev = new Uint8Array(N), coarseOf = new Int32Array(N);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let [cx, cy] = worldToHex1(fx(x, y), fz(x, y));
+      cx = Math.max(0, Math.min(c.W - 1, cx)); cy = Math.max(0, Math.min(c.H - 1, cy));
+      const ci = cx + cy * c.W, i = x + y * W;
+      coarseOf[i] = ci; tiles[i] = c.tiles[ci]; elev[i] = c.elev[ci];
+    }
+  const toFine = (x, y) => worldToHex(hx(x, y), hz(x, y));
+  for (const e of c.entities) { [e.x, e.y] = toFine(e.x, e.y); if (e.hx != null) { e.hx = e.x; e.hy = e.y; } }
+  const conv = (o) => { [o.x, o.y] = toFine(o.x, o.y); return o; };
+  const info = c.info;
+  info.encounters.forEach((en) => { conv(en); en.entry = toFine(...en.entry); });
+  info.checkpoints.forEach(conv);
+  conv(info.exit);
+  if (info.oil) info.oil = info.oil.map(([x, y, r]) => [...toFine(x, y), r]);
+  const spawn = conv({ ...c.spawn });
+  const roadF = new Uint8Array(N), resF = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
+  straightenWalls(W, H, tiles, c.shapes);
+  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
+  return { W, H, tiles, elev, entities: c.entities, spawn, info };
+}
+
+/**
+ * Rock outcrops: raised patches with cliff sides, each with one way up — a wooden scaffold (camps,
+ * ruins; it burns) or rock ledges. One overlooks every encounter site (high ground for whoever
+ * climbs it) and more stand along the road. Some of the natural cliffs also get ledges.
+ */
+/**
+ * Walls laid out on the coarse grid come out jagged; redraw them as thin straight walls on the fine
+ * grid: house rectangles (with their door) and the round walls of crypts and ruins.
+ */
+function straightenWalls(W, H, tiles, shapes) {
+  const orig = tiles.slice();
+  const wallNear = (x, y) => hexRange(x, y, 2).some(([ax, ay]) => ax >= 0 && ay >= 0 && ax < W && ay < H && orig[ax + ay * W] === T.WALL);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = x + y * W, wx = fx(x, y), wz = fz(x, y);
+      for (const sh of shapes) {
+        if (sh.type === 'rect') {
+          if (wx < sh.ax - 1.2 || wx > sh.bx + 1.2 || wz < sh.az - 1.2 || wz > sh.bz + 1.2) continue;
+          const inside = wx >= sh.ax && wx <= sh.bx && wz >= sh.az && wz <= sh.bz;
+          const edge = Math.min(Math.abs(wx - sh.ax), Math.abs(wx - sh.bx), Math.abs(wz - sh.az), Math.abs(wz - sh.bz));
+          const door = Math.hypot(wx - sh.door[0], wz - sh.door[1]) < 0.7;
+          if (inside) tiles[i] = edge < 0.3 && !door ? T.WALL : T.FLOOR;
+          else if (orig[i] === T.WALL) tiles[i] = T.GRASS;
+        } else {
+          const d = Math.hypot(wx - sh.x, wz - sh.z);
+          if (d > sh.r + 1.2 || d < sh.r - 1.2) continue;
+          // a thin round wall wherever the coarse wall stood (its gaps stay gaps)
+          if (Math.abs(d - sh.r) <= 0.3 && TILES[orig[i]].pass !== undefined && wallNear(x, y) && orig[i] !== T.SHALLOW) tiles[i] = T.WALL;
+          else if (orig[i] === T.WALL) tiles[i] = T.FLOOR;
+        }
+      }
+    }
+}
+
+function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed }) {
+  const rng = mulberry32(seed + 31), R = () => rng();
+  const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+  const idx = (x, y) => x + y * W;
+  const used = new Set();
+  for (const e of entities) for (const [x, y] of hexRange(e.x, e.y, e.kind === 'object' ? 1 : 2)) used.add(idx(x, y));
+  const nearRoad = (x, y, r) => hexRange(x, y, r).some(([ax, ay]) => inb(ax, ay) && roadF[idx(ax, ay)]);
+  const open = (x, y) => inb(x, y) && TILES[tiles[idx(x, y)]].pass && !TILES[tiles[idx(x, y)]].water;
+  const aids = [];
+  const aidNear = (x, y, r) => aids.some((a) => hexDist(a.x, a.y, x, y) <= r);
+  const outcrop = (cx, cy, rad, rise, type, towardX, towardY) => {
+    const disc = hexRange(cx, cy, rad);
+    if (!disc.every(([x, y]) => open(x, y) && !used.has(idx(x, y)) && !roadF[idx(x, y)])) return false;
+    if (nearRoad(cx, cy, rad + 2)) return false;
+    const rim = hexRange(cx, cy, rad + 1).filter(([x, y]) => hexDist(x, y, cx, cy) === rad + 1);
+    let base = 0;
+    for (const [x, y] of [...disc, ...rim]) if (inb(x, y)) base = Math.max(base, elev[idx(x, y)]);
+    const top = Math.min(20, base + rise);
+    // the way up: the free rim cell nearest the given point, climbing onto the disc next to it
+    const cand = rim.filter(([x, y]) => open(x, y) && !used.has(idx(x, y)) && top - elev[idx(x, y)] <= CLIMB_AID)
+      .sort((a, b) => Math.hypot(fx(...a) - fx(towardX, towardY), fz(...a) - fz(towardX, towardY)) - Math.hypot(fx(...b) - fx(towardX, towardY), fz(...b) - fz(towardX, towardY)));
+    if (!cand.length) return false;
+    for (const [x, y] of disc) { elev[idx(x, y)] = top; if (hexDist(x, y, cx, cy) === rad && R() < 0.5) tiles[idx(x, y)] = T.ROCKY; used.add(idx(x, y)); }
+    const [ax, ay] = cand[0];
+    const e = { kind: 'object', type, x: ax, y: ay };
+    entities.push(e); aids.push(e);
+    for (const [x, y] of hexRange(ax, ay, 1)) used.add(idx(x, y));
+    return true;
+  };
+  // one outcrop overlooking each encounter site, 4–5.5 m from its centre
+  for (const en of info.encounters) {
+    const def = LEVELS.flatMap((l) => l.encounters).find((d) => d.id === en.id);
+    const type = def && ['camp', 'ruin', 'crypt'].includes(def.clear) ? 'scaffold' : 'ledge';
+    for (let t = 0; t < 120; t++) {
+      const a = R() * Math.PI * 2, d = 4 + R() * (1.5 + t / 40);
+      const [cx, cy] = worldToHex(fx(en.x, en.y) + Math.cos(a) * d, fz(en.x, en.y) + Math.sin(a) * d);
+      if (inb(cx, cy) && outcrop(cx, cy, 2 + (R() < 0.5 ? 1 : 0), 3 + (R() < 0.4 ? 1 : 0), type, en.x, en.y)) break;
+    }
+  }
+  // more along the road (away from the village, camps and sites)
+  for (let n = 0, t = 0; n < 10 && t < 400; t++) {
+    const [x, y] = [3 + Math.floor(R() * (W - 6)), 3 + Math.floor(R() * (H - 6))];
+    if (!nearRoad(x, y, 18) || hexRange(x, y, 6).some(([ax, ay]) => inb(ax, ay) && resF[idx(ax, ay)])) continue;
+    if (outcrop(x, y, 2 + Math.floor(R() * 3), 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y)) n++;
+  }
+  // ledges up some of the natural cliffs
+  for (let y = 2; y < H - 2; y++)
+    for (let x = 2; x < W - 2; x++) {
+      if (!open(x, y) || used.has(idx(x, y)) || R() > 0.04 || aidNear(x, y, 14)) continue;
+      const e0 = elev[idx(x, y)];
+      if (!neighbors(x, y).some(([nx, ny]) => open(nx, ny) && elev[idx(nx, ny)] - e0 > CLIMB && elev[idx(nx, ny)] - e0 <= CLIMB_AID)) continue;
+      const e = { kind: 'object', type: 'ledge', x, y };
+      entities.push(e); aids.push(e); used.add(idx(x, y));
+    }
+}
+
+function generateCoarse(levelIdx) {
   const def = LEVELS[levelIdx];
   const { W, H, seed } = def;
   const rng = mulberry32(seed);
@@ -52,6 +176,7 @@ export function generateLevel(levelIdx) {
   const smooth = new Set(); // tiles that must stay walkable without cliffs (road, sites, camps)
   const flat = []; // [tile, reference tile]: levelled to the reference's height
   const sink = new Set(); // wet sites sit in a hollow at water level
+  const shapes = []; // walled structures, redrawn straight on the fine grid
   const carve = (cx, cy) => { for (const [ox, oy] of [[0, 0], [0, 1]]) { const i = idx(cx + ox, cy + oy); const t = tiles[i]; tiles[i] = t === T.DEEP || t === T.SHALLOW ? T.FLOOR : T.DIRT; road.add(i); } };
   path.forEach(([px, py]) => carve(px, py));
 
@@ -72,7 +197,7 @@ export function generateLevel(levelIdx) {
 
   // ---------- start camp
   const [sx, sy] = path[0];
-  if (def.village) buildVillage(tiles, W, sx, sy, obj, entities, occupied, flat);
+  if (def.village) buildVillage(tiles, W, sx, sy, obj, entities, occupied, flat, shapes);
   else {
     for (const [xx, yy] of hexRange(sx, sy, 5)) if (wd(xx, yy, sx, sy) < 4.6 && !road.has(idx(xx, yy))) { tiles[idx(xx, yy)] = T.DIRT; flat.push([idx(xx, yy), idx(sx, sy)]); }
     obj('campfire', sx, sy - 2, { lit: true });
@@ -122,6 +247,7 @@ export function generateLevel(levelIdx) {
     // keep the road open through walls
     for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const [ox, oy] of [[0, 0], [0, 1], [0, -1]]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
     reserve(cx, cy, r + 1);
+    if (enc.clear === 'crypt' || enc.clear === 'ruin') shapes.push({ type: 'ring', x: hx(cx, cy), z: hz(cx, cy), r: r - 0.25 });
     const entry = path[Math.max(0, pi - r - 4)];
     info.encounters.push({ id: enc.id, name: enc.name, x: cx, y: cy, entry: [entry[0], entry[1]], boss: !!enc.boss });
     // enemies (base group; per-player extras are added when the fight begins)
@@ -177,7 +303,7 @@ export function generateLevel(levelIdx) {
   for (const i of road) smooth.add(i);
   for (const i of reserved) smooth.add(i);
   const elev = buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges: road });
-  return { W, H, tiles, elev, entities, spawn, info };
+  return { W, H, tiles, elev, entities, spawn, info, road, reserved, shapes };
 }
 
 /**
@@ -218,13 +344,14 @@ function buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges }) {
   return el;
 }
 
-function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat) {
+function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
   const idx = (x, y) => x + y * W;
   for (const [x, y] of hexRange(cx, cy, 13)) {
     const d = wd(x, y, cx, cy);
     if (d <= 10.5 && x > 2 && y > 2) { tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS; flat.push([idx(x, y), idx(cx, cy)]); }
   }
   const house = (x0, y0, w, h, door) => {
+    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)] });
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) tiles[idx(x, y)] = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1 ? T.WALL : T.FLOOR;
     tiles[idx(door[0], door[1])] = T.FLOOR;
   };

@@ -13,7 +13,7 @@ import { Channel } from '../js/net/transport.js';
 import { HEROES, heroChar, sanitizeChar } from '../js/data/heroes.js';
 import { Emitter } from '../js/util.js';
 import { WorldMap, buildIndex, findPath, los } from '../js/sim/map.js';
-import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex } from '../js/sim/hex.js';
+import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, CELL } from '../js/sim/hex.js';
 import { generateLevel } from '../js/sim/worldgen.js';
 let passed = 0;
 const tests = [];
@@ -35,13 +35,13 @@ test('level 1 generates with village, encounters, exit', () => {
 test('hex grid: 6 neighbours one step apart, ranges, lines, world mapping', () => {
   for (const y of [6, 7]) for (const [nx, ny] of neighbors(5, y)) {
     assert.equal(hexDist(5, y, nx, ny), 1);
-    assert.ok(Math.abs(Math.hypot(hx(nx, ny) - hx(5, y), hz(nx, ny) - hz(5, y)) - 1) < 1e-9, 'neighbour centres are 1 apart');
+    assert.ok(Math.abs(Math.hypot(hx(nx, ny) - hx(5, y), hz(nx, ny) - hz(5, y)) - CELL) < 1e-9, 'neighbour centres are half a metre apart');
   }
   assert.deepEqual([0, 1, 2, 3].map((r) => hexRange(10, 10, r).length), [1, 7, 19, 37]);
   const line = hexLine(2, 3, 13, 9);
   for (let i = 1; i < line.length; i++) assert.equal(hexDist(...line[i - 1], ...line[i]), 1);
   assert.deepEqual(line.at(-1), [13, 9]);
-  assert.deepEqual(worldToHex(hx(8, 5) + 0.2, hz(8, 5) - 0.2), [8, 5]);
+  assert.deepEqual(worldToHex(hx(8, 5) + 0.1, hz(8, 5) - 0.1), [8, 5]);
 });
 
 /** A flat 30×20 grass map with an empty index, for terrain rule tests. */
@@ -93,14 +93,43 @@ test('generated levels: hills and some cliffs, but every enemy and the exit are 
       const [x, y] = q.pop();
       for (const [nx, ny] of neighbors(x, y)) {
         const k = map.idx(nx, ny);
-        if (seen.has(k) || !map.tilePass(nx, ny) || index.blockers.has(k) || !map.canStep(x, y, nx, ny)) continue;
+        if (seen.has(k) || !map.tilePass(nx, ny) || index.blockers.has(k) || !map.canStep(x, y, nx, ny, index.climb)) continue;
         seen.add(k); q.push([nx, ny]);
       }
     }
     for (const e of w.entities) if (e.kind === 'enemy') assert.ok(seen.has(map.idx(e.x, e.y)), `level ${L}: enemy ${e.type} reachable`);
+    const aids = w.entities.filter((e) => e.type === 'scaffold' || e.type === 'ledge');
+    assert.ok(aids.length >= 8 && aids.some((e) => e.type === 'scaffold'), `level ${L}: scaffolds and ledges (${aids.length})`);
+    // every outcrop top next to a climbing aid can be reached, and only by climbing
+    for (const a of aids) {
+      const up = neighbors(a.x, a.y).find(([x, y]) => map.el(x, y) - map.el(a.x, a.y) > 1 && map.tilePass(x, y));
+      if (up) assert.ok(seen.has(map.idx(...up)), `level ${L}: ledge top reachable`);
+    }
     const ex = w.info.exit;
     assert.ok(neighbors(ex.x, ex.y).some(([x, y]) => seen.has(map.idx(x, y))), `level ${L}: exit reachable`);
   }
+});
+
+test('climbing: scaffolds and ledges get you up cliffs, at the cost of extra movement; fire takes scaffolds down', () => {
+  const { map, set } = arena();
+  for (let y = 0; y < 20; y++) for (let x = 15; x < 30; x++) set(x, y, 5); // a 4-level cliff
+  const mk = (entities) => buildIndex({ entities }, map);
+  assert.equal(findPath(map, mk({}), 5, 10, 20, 10), null, 'no way up without help');
+  const withAid = mk({ s: { kind: 'object', type: 'scaffold', x: 14, y: 10 } });
+  const path = findPath(map, withAid, 5, 10, 20, 10);
+  assert.ok(path, 'scaffold lets you climb');
+  const climbs = path.filter(([x, y], i) => i && x === path[i - 1][0] && y === path[i - 1][1]).length;
+  assert.equal(climbs, 2, 'the climb costs extra steps');
+  assert.ok(map.canStep(14, 10, 15, 10, withAid.climb));
+  // in a game: a scaffold that burns collapses
+  const G = new Game({ level: 0 });
+  const sc = Object.values(G.state.entities).find((e) => e.type === 'scaffold');
+  assert.ok(sc, 'level 1 has a scaffold');
+  applyElement(G, sc.x, sc.y, 'fire', { ignite: true });
+  assert.equal(sc.type, 'burning_scaffold');
+  assert.ok(!G.index.climb.has(G.map.idx(sc.x, sc.y)), 'a burning scaffold cannot be climbed');
+  for (let i = 0; i < 4; i++) G.realtimeRound();
+  assert.ok(!G.ent(sc.id), 'it collapses');
 });
 
 test('high ground: better odds shooting down, worse shooting up; shoved off a ledge hurts', () => {
@@ -292,9 +321,10 @@ test('light: day/night, forest canopy, campfire radius', () => {
   assert.equal(lightAt(S, M, forest[0], forest[1]) <= DIM, true, 'forest canopy is dim at noon');
   S.time = 23 * 60;
   assert.equal(phaseOf(S.time), 'night');
-  assert.equal(lightAt(S, M, fire.x + 1, fire.y), LIT, 'next to the campfire is lit');
-  assert.equal(lightAt(S, M, fire.x + 5, fire.y), DIM, 'edge of campfire light is dim');
-  assert.equal(lightAt(S, M, fire.x + 9, fire.y), DARK, 'beyond it is dark');
+  // radii in metres: cells are half a metre
+  assert.equal(lightAt(S, M, fire.x + 2, fire.y), LIT, 'next to the campfire is lit');
+  assert.equal(lightAt(S, M, fire.x + 10, fire.y), DIM, 'edge of campfire light is dim');
+  assert.equal(lightAt(S, M, fire.x + 18, fire.y), DARK, 'beyond it is dark');
 });
 
 test('light: held torch lights you up, water puts it out, smoke blinds', () => {
@@ -321,9 +351,9 @@ test('hit chance: darkness penalty, darkvision, unseen bonus', () => {
   const G = new Game({ seed: 7 });
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
-  G.place(me, me.x + 15, me.y + 15);
-  const bandit = G.addEnt(makeEnemy('bandit', me.x + 1, me.y, 'gh'));
-  const wolf = G.addEnt(makeEnemy('wolf', me.x, me.y + 1, 'gh'));
+  G.place(me, me.x + 30, me.y + 30);
+  const bandit = G.addEnt(makeEnemy('bandit', me.x + 2, me.y, 'gh'));
+  const wolf = G.addEnt(makeEnemy('wolf', me.x, me.y + 2, 'gh'));
   G.state.time = 12 * 60;
   const day = hitChance(G.state, G.map, me, bandit).chance;
   G.state.time = 0;
@@ -333,8 +363,8 @@ test('hit chance: darkness penalty, darkvision, unseen bonus', () => {
   assert.equal(day - hitChance(G.state, G.map, me, bandit).chance, 15, 'nightsight turns dark into dim');
   delete me.st.nightsight;
   assert.equal(hitChance(G.state, G.map, wolf, me).parts.some(([l]) => l.includes('darkvision')), true, 'wolves see in the dark');
-  // attacker in darkness, target 5 tiles away lit by its own burning
-  G.place(bandit, me.x + 5, me.y);
+  // attacker in darkness, target 5 m away lit by its own burning
+  G.place(bandit, me.x + 10, me.y);
   bandit.st.burning = 2;
   const h = hitChance(G.state, G.map, me, bandit);
   assert.ok(h.parts.some(([l]) => l.includes('unseen')), 'unseen bonus');

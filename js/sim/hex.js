@@ -1,14 +1,21 @@
-// Hex grid math. The map is stored as a W×H array addressed by (x, y) = (column, row) in
-// "odd-r" offset layout: pointy-top hexes, odd rows shifted half a hex to the right.
-// Neighbouring hex centres are exactly 1 world unit apart.
+// Hex grid math. The simulation's map is a fine, invisible hex grid used for pathfinding, areas,
+// line of sight and "what stands where"; the world itself is ordinary continuous 3D. Cells are
+// stored as a W×H array addressed by (x, y) = (column, row) in "odd-r" offset layout: pointy-top
+// hexes, odd rows shifted half a cell to the right. Neighbouring cell centres are CELL world units
+// apart, so one world unit ("metre") is two steps.
 //
-//   world x = x + 0.5 + (y & 1) / 2        world z = y * √3/2 + 0.5
+//   world x = (x + 0.5 + (y & 1) / 2) · CELL        world z = (y · √3/2 + 0.5) · CELL
 
-export const ROW = Math.sqrt(3) / 2; // vertical distance between rows
-export const HEX_R = 1 / Math.sqrt(3); // centre → corner
+export const CELL = 0.5; // world units between neighbouring cells
+export const STEPS = 1 / CELL; // cells per world unit
+export const ROW = Math.sqrt(3) / 2; // vertical distance between rows, in cells
+export const HEX_R = CELL / Math.sqrt(3); // centre → corner, world units
 
-export const hx = (x, y) => x + 0.5 + (y & 1) * 0.5;
-export const hz = (x, y) => y * ROW + 0.5;
+export const hx = (x, y) => (x + 0.5 + (y & 1) * 0.5) * CELL;
+export const hz = (x, y) => (y * ROW + 0.5) * CELL;
+// the same layout at unit spacing (level generation lays out the map on a coarse 1-unit grid)
+export const hx1 = (x, y) => x + 0.5 + (y & 1) * 0.5;
+export const hz1 = (x, y) => y * ROW + 0.5;
 
 // odd-r neighbour offsets, by row parity. Order: E, NE, NW, W, SW, SE (z grows "south").
 const NB = [
@@ -32,7 +39,7 @@ export function hexDist(ax, ay, bx, by) {
   return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) >> 1;
 }
 
-/** All tiles within hex distance r of (x, y), centre first. r=0 → 1 tile, r=1 → 7, r=2 → 19. */
+/** All cells within hex distance r (in steps) of (x, y), centre first. r=0 → 1, r=1 → 7, r=2 → 19. */
 export function hexRange(x, y, r) {
   const out = [[x, y]];
   if (r <= 0) return out;
@@ -71,8 +78,15 @@ export function hexLine(ax, ay, bx, by) {
   return out;
 }
 
-/** World (x, z) → tile containing it. */
-export function worldToHex(wx, wz) {
+/** Cells within distance d of (x, y) sorted nearest first. */
+export function hexRings(x, y, r) {
+  return hexRange(x, y, r).sort((a, b) => hexDist(x, y, a[0], a[1]) - hexDist(x, y, b[0], b[1]));
+}
+
+/** World (x, z) → cell containing it. */
+export const worldToHex = (wx, wz) => worldToHex1(wx / CELL, wz / CELL);
+/** Same, on the unit-spaced layout. */
+export function worldToHex1(wx, wz) {
   const r = (wz - 0.5) / ROW;
   const q = wx - 0.5 - r / 2;
   const [rq, rr] = cubeRound(q, r);

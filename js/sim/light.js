@@ -2,7 +2,7 @@
 // Pure functions of (state, map) so host (authoritative rolls) and clients (UI previews) agree.
 import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
-import { hexRange, hexDist } from './hex.js';
+import { hexRange, hexDist, STEPS } from './hex.js';
 
 export const LIT = 2, DIM = 1, DARK = 0;
 export const LIGHT_NAMES = ['Dark', 'Dim', 'Lit'];
@@ -41,7 +41,7 @@ export function lightSources(state, map) {
     if (e.kind === 'object') {
       if (e.type === 'campfire' && e.lit) out.push([e.x, e.y, 3, 6]);
       else if (e.type === 'forge' && e.lit) out.push([e.x, e.y, 2, 4]);
-      else if (e.type === 'burning_tree') out.push([e.x, e.y, 2, 5]);
+      else if (e.type === 'burning_tree' || e.type === 'burning_scaffold') out.push([e.x, e.y, 2, 5]);
       continue;
     }
     if (e.dead) continue;
@@ -76,7 +76,7 @@ export function lightMap(state, map) {
   for (const id in state.entities) {
     const e = state.entities[id];
     if (e.kind === 'object') {
-      if (e.type === 'burning_tree' || ((e.type === 'campfire' || e.type === 'forge') && e.lit)) { mix(e.x); mix(e.y); mix(e.type.length); }
+      if (e.type === 'burning_tree' || e.type === 'burning_scaffold' || ((e.type === 'campfire' || e.type === 'forge') && e.lit)) { mix(e.x); mix(e.y); mix(e.type.length); }
     } else if (!e.dead && (e.st?.burning || e.eq?.offhand?.id === 'lit_torch' || ENEMIES[e.type]?.glow)) { mix(e.x * 1031 + e.y); mix(e.st?.burning ? 3 : 1); }
   }
   for (const k in state.surfaces) {
@@ -97,9 +97,10 @@ export function lightMap(state, map) {
   const L = c && c.map === map ? c.L : new Uint8Array(W * H);
   L.set(b.base);
   for (const [sx, sy, b, d] of src) {
-    for (const [x, y] of hexRange(sx, sy, d)) {
+    // radii are in metres; cells are half a metre apart
+    for (const [x, y] of hexRange(sx, sy, Math.round(d * STEPS + 1))) {
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const lv = hexDist(x, y, sx, sy) <= b ? LIT : DIM;
+      const lv = hexDist(x, y, sx, sy) <= b * STEPS + 1 ? LIT : DIM;
       const k = x + y * W;
       if (lv > L[k]) L[k] = lv;
     }

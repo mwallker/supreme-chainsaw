@@ -1,12 +1,17 @@
 // Grid map, spatial index, pathfinding and line of sight. Shared by host and clients.
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
-import { neighbors, hexDist, hexLine } from './hex.js';
+import { neighbors, hexDist, hexLine, STEPS } from './hex.js';
 
-// Elevation: every tile has an integer height level. Neighbours more than CLIMB levels apart are a
-// cliff (can't step across). Line of sight is traced in 3D over the terrain and obstacles.
+// Elevation: every cell has an integer height level. Neighbours more than CLIMB levels apart are a
+// cliff: you can't step across unless a climbing aid (a scaffold or rock ledges) stands on one of
+// the two cells, which lets you scale up to CLIMB_AID levels. Line of sight is traced in 3D over the
+// terrain and obstacles.
 export const ELEV = 0.45; // world units per level (renderer)
 export const CLIMB = 1;
+export const CLIMB_AID = 6;
+export const CLIMB_STEPS = 2; // a climb costs this many extra steps of movement (and time)
+export const CLIMBERS = new Set(['scaffold', 'ledge']);
 export const EYE = 2; // eye height of a viewer, in levels
 export const BODY = 1.5; // height aimed at on a target, in levels
 const TILE_SIGHT_H = { [T.MOUNTAIN]: 3, [T.WALL]: 5 }; // obstacle height above the tile's ground
@@ -29,8 +34,11 @@ export class WorldMap {
     const i = x + y * this.W;
     return this.elev[i] + (TILE_SIGHT_H[this.tiles[i]] || 0);
   }
-  /** Can a creature step between these two neighbouring tiles (no cliff in between)? */
-  canStep(x0, y0, x1, y1) { return Math.abs(this.el(x0, y0) - this.el(x1, y1)) <= CLIMB; }
+  /** Can a creature step between these two neighbouring cells? `climb`: cells with a climbing aid. */
+  canStep(x0, y0, x1, y1, climb) {
+    const d = Math.abs(this.el(x0, y0) - this.el(x1, y1));
+    return d <= CLIMB || (!!climb && d <= CLIMB_AID && (climb.has(this.idx(x0, y0)) || climb.has(this.idx(x1, y1))));
+  }
   /** Tiles and elevation packed into one string (tile + 10 × level per char). */
   encode() {
     let s = '';
@@ -49,7 +57,7 @@ export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
 /** Builds lookups: entities per tile, tiles blocked by objects, tiles blocking sight, tiles held by living creatures. */
 export function buildIndex(state, map) {
-  const at = new Map(), blockers = new Set(), sight = new Map(), creatures = new Map();
+  const at = new Map(), blockers = new Set(), sight = new Map(), creatures = new Map(), climb = new Set();
   for (const e of Object.values(state.entities)) {
     const k = map.idx(e.x, e.y);
     let a = at.get(k);
@@ -59,10 +67,26 @@ export function buildIndex(state, map) {
       const d = OBJECTS[e.type];
       if (d?.block) blockers.add(k);
       if (d?.sight) sight.set(k, Math.max(sight.get(k) || 0, OBJ_SIGHT_H[e.type] ?? 4));
+      if (CLIMBERS.has(e.type)) climb.add(k);
     } else if (e.kind === 'npc') blockers.add(k);
     else if (isCreature(e) && !e.dead && !e.downed) creatures.set(k, e);
   }
-  return { at, blockers, sight, creatures };
+  return { at, blockers, sight, creatures, climb };
+}
+
+/** Cells a creature's body takes up: its own and the ring around it (bodies are ~1 m wide). */
+export function footprint(map, x, y, out = new Set()) {
+  out.add(map.idx(x, y));
+  for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) out.add(map.idx(nx, ny));
+  return out;
+}
+/** Is (x, y) inside the body of a living creature other than `except`? */
+export function crowded(map, index, x, y, except) {
+  for (const [nx, ny] of [[x, y], ...neighbors(x, y)]) {
+    const c = index.creatures.get(map.idx(nx, ny));
+    if (c && c !== except) return true;
+  }
+  return false;
 }
 
 export function walkable(map, index, x, y) {
@@ -106,15 +130,18 @@ class Heap {
 }
 
 /**
- * A* on the hex grid (cliffs can't be crossed; climbing is slightly dearer so paths prefer level ground). Returns list of [x,y] steps (excluding start) or null.
- * opts.range: stop when hex distance to target <= range (target tile may be blocked)
- * opts.blockCreatures: Set/Map of tile keys occupied by creatures (ignored: self tile)
+ * A* on the cell grid. Cliffs can only be crossed at climbing aids; going uphill is slightly dearer so
+ * paths prefer level ground. Returns the list of [x,y] steps (excluding start) or null. A climb
+ * appears in the path as the same cell repeated CLIMB_STEPS extra times: it costs that much more
+ * movement, and the climber pauses there.
+ * opts.range: stop within this many metres of the target (the target cell may be blocked)
+ * opts.blockCreatures: Set/Map of cell keys taken up by creatures
  * opts.cost(x,y): extra cost for a tile (AI hazard avoidance)
  * opts.needLos: goal tile must have LOS to target
  */
 export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
-  const range = opts.range || 0;
-  const maxNodes = opts.maxNodes || 6000;
+  const range = Math.floor((opts.range || 0) * STEPS + 1e-9); // metres → steps
+  const maxNodes = (opts.maxNodes || 6000) * 4; // finer grid: more nodes for the same distance
   const W = map.W;
   const goal = (x, y) => hexDist(x, y, tx, ty) <= range && (!opts.needLos || los(map, index, x, y, tx, ty));
   if (goal(sx, sy)) return [];
@@ -138,16 +165,25 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
     if (goal(cur.x, cur.y)) {
       const path = [];
       let k = cur.k;
-      while (k !== start) { path.push([k % W, (k / W) | 0]); k = came.get(k); }
+      while (k !== start) {
+        const p = came.get(k), c = [k % W, (k / W) | 0];
+        path.push(c);
+        if (Math.abs(el[k] - el[p]) > CLIMB) for (let i = 0; i < CLIMB_STEPS; i++) path.push(c);
+        k = p;
+      }
       return path.reverse();
     }
     const gc = g.get(cur.k);
-    const ce = el[cur.k];
+    const ce = el[cur.k], aidHere = index.climb?.has(cur.k);
     for (const [nx, ny] of neighbors(cur.x, cur.y)) {
       if (!passable(nx, ny)) continue;
-      const nk = nx + ny * W, de = el[nk] - ce;
-      if (de > CLIMB || de < -CLIMB) continue; // cliff
-      const ng = gc + 1 + (de > 0 ? 0.25 : 0) + (opts.cost ? opts.cost(nx, ny) : 0);
+      const nk = nx + ny * W, de = el[nk] - ce, ad = de < 0 ? -de : de;
+      let extra = de > 0 ? 0.25 : 0;
+      if (ad > CLIMB) {
+        if (ad > CLIMB_AID || !(aidHere || index.climb?.has(nk))) continue; // cliff
+        extra = CLIMB_STEPS + 0.5;
+      }
+      const ng = gc + 1 + extra + (opts.cost ? opts.cost(nx, ny) : 0);
       if (ng < (g.get(nk) ?? Infinity)) {
         g.set(nk, ng); came.set(nk, cur.k);
         open.push({ k: nk, x: nx, y: ny, f: ng + h(nx, ny) });

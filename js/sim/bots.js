@@ -9,7 +9,7 @@ import { weaponOf, moveRange, statMult, critChance, armorOf, resistOf, throwRang
 import { findPath, los, walkable, isCreature } from './map.js';
 import { surfaceAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight } from './light.js';
-import { dist, circleTiles } from '../util.js';
+import { dist, circleTiles, withinRange } from '../util.js';
 import { neighbors } from './hex.js';
 
 // Damage estimates for skills: [min, max, type, scaling stat]
@@ -74,6 +74,7 @@ function creatureValue(att, c, dmg, sv = 0) {
 // ---------------------------------------------------------------- surface chain prediction
 function flood(G, x, y, pred, limit) {
   const { map, state } = G;
+  limit *= 4; // cells are half a metre
   const out = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
   while (q.length && out.length < limit) {
     const [cx, cy] = q.shift();
@@ -230,11 +231,11 @@ export function candidates(G, e) {
     for (const t of foes) tiles.set(G.map.idx(t.x, t.y), [t.x, t.y, t]);
     if (s.target === 'tile') {
       const r = s.range;
-      for (const [x, y] of circleTiles(e.x, e.y, r)) {
+      for (const [x, y] of withinRange(e.x, e.y, r)) {
         if (!G.map.inb(x, y)) continue;
         const k = G.map.idx(x, y), sf = G.state.surfaces[k];
         const barrel = G.objectsAt(x, y).some((o) => o.type === 'barrel' && (o.liquid === 'oil' || o.liquid === 'powder'));
-        if ((sf && ['oil', 'poison', 'water', 'blood'].includes(sf.type)) || barrel || (G.map.tiles[k] === 1 && (x + y) % 3 === 0)) if (!tiles.has(k)) tiles.set(k, [x, y, null]);
+        if ((sf && ['oil', 'poison', 'water', 'blood'].includes(sf.type)) || barrel || (G.map.tiles[k] === 1 && (x + y) % 6 === 0)) if (!tiles.has(k)) tiles.set(k, [x, y, null]);
       }
     }
     for (const [x, y, t0] of tiles.values()) {
@@ -268,10 +269,10 @@ export function candidates(G, e) {
     while (q.length && !safe) {
       const [x, y, d] = q.shift();
       if (d > 0 && cost(x, y) === 0) { safe = [x, y, d]; break; }
-      if (d >= Math.min(moveTiles, 8)) continue;
+      if (d >= Math.min(moveTiles, 16)) continue;
       for (const [nx, ny] of neighbors(x, y)) {
         const k = G.map.idx(nx, ny);
-        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
+        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny, G.index.climb) || block.has(k)) continue;
         seen.add(k); q.push([nx, ny, d + 1]);
       }
     }
@@ -325,7 +326,7 @@ function positionMove(G, e) {
   const foes = all.filter((c) => alive(c) && side(c) !== side(e));
   if (!foes.length) return null;
   const w = weaponOf(e);
-  const maxTiles = Math.min(12, e.mp + e.ap * moveRange(e));
+  const maxTiles = Math.min(24, e.mp + e.ap * moveRange(e));
   if (maxTiles <= 0) return null;
   let reach = w.range;
   for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === 'tile' || s.target === 'enemy') reach = Math.max(reach, Math.min(s.range, 7)); }
@@ -358,7 +359,7 @@ function positionMove(G, e) {
     if (d >= maxTiles) continue;
     for (const [nx, ny] of neighbors(x, y)) {
       const k = G.map.idx(nx, ny);
-      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
+      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny, G.index.climb) || block.has(k)) continue;
       seen.set(k, d + 1);
       q.push([nx, ny, d + 1]);
     }

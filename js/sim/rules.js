@@ -5,7 +5,7 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { ri, chance, circleTiles, dist } from '../util.js';
-import { neighbors } from './hex.js';
+import { neighbors, hexRange, hx, hz } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
 
@@ -125,6 +125,7 @@ const DUR = { water: 6, blood: 6, oil: 7, poison: 5, fire: 3, ice: 4, steam: 3, 
 
 function floodSame(G, x, y, pred, limit) {
   const { map, state } = G;
+  limit *= 4; // limits were set for 1 m tiles; cells are half a metre
   const out = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
   while (q.length && out.length < limit) {
     const [cx, cy] = q.shift();
@@ -197,7 +198,13 @@ export function applyElement(G, x, y, el, o = {}) {
       }
       if (cur === 'poison') {
         const tiles = floodSame(G, x, y, (q) => q?.type === 'poison', 40);
-        tiles.forEach(([tx, ty]) => { setSurf(G, map.idx(tx, ty), 'fire', DUR.fire); poisonBlast(G, tx, ty); });
+        // one blast per square metre of poison (cells are half a metre; blasts overlap anyway)
+        const blasted = new Set();
+        tiles.forEach(([tx, ty]) => {
+          setSurf(G, map.idx(tx, ty), 'fire', DUR.fire);
+          const b = Math.floor(hx(tx, ty)) + ',' + Math.floor(hz(tx, ty));
+          if (!blasted.has(b)) { blasted.add(b); poisonBlast(G, tx, ty); }
+        });
         G.log(`The poison cloud explodes!`, 'fire');
         return;
       }
@@ -258,6 +265,7 @@ function poisonBlast(G, x, y) {
 function burnObjects(G, x, y) {
   for (const ob of G.objectsAt(x, y)) {
     if (ob.type === 'tree') { ob.type = 'burning_tree'; ob.burn = 3; G.log('A tree catches fire!', 'fire'); }
+    else if (ob.type === 'scaffold') { ob.type = 'burning_scaffold'; ob.burn = 2; G.dirtyIndex = true; G.log('The scaffold catches fire!', 'fire'); }
     else if ((ob.type === 'campfire' || ob.type === 'forge') && !ob.lit) { ob.lit = true; G.log(`The ${OBJECTS[ob.type].n.toLowerCase()} is lit.`); }
     else if (ob.type === 'barrel' && (ob.liquid === 'oil' || ob.liquid === 'powder')) G.later(180, () => damageObject(G, ob, 99, 'fire'));
     else if (ob.type === 'crate') G.later(200, () => damageObject(G, ob, 99, 'fire'));
@@ -283,13 +291,14 @@ export function tickSurfaces(G) {
   for (const ob of Object.values(state.entities)) {
     if (ob.type === 'burning_tree') {
       // spread to neighbours
-      for (const [nx, ny] of neighbors(ob.x, ob.y)) {
-        if (!chance(0.16)) continue;
-        for (const n of G.objectsAt(nx, ny)) if (n.type === 'tree') { n.type = 'burning_tree'; n.burn = 3; }
-        if (chance(0.3)) applyElement(G, nx, ny, 'fire', { ignite: true });
+      for (const [nx, ny] of hexRange(ob.x, ob.y, 3)) { // within ~1.5 m
+        if (nx === ob.x && ny === ob.y) continue;
+        if (chance(0.14)) for (const n of G.objectsAt(nx, ny)) if (n.type === 'tree' || n.type === 'scaffold') { n.type = n.type === 'tree' ? 'burning_tree' : 'burning_scaffold'; n.burn = 3; G.dirtyIndex = true; }
+        if (chance(0.05)) applyElement(G, nx, ny, 'fire', { ignite: true });
       }
       if (--ob.burn <= 0) { ob.type = 'burnt_tree'; delete ob.burn; }
     }
+    if (ob.type === 'burning_scaffold' && --ob.burn <= 0) { G.removeEnt(ob.id); G.log('The scaffold collapses.'); continue; }
     if (ob.type === 'bush' && ob.picked) { if (--ob.picked <= 0) delete ob.picked; }
   }
 }

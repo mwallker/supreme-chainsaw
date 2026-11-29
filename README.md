@@ -2,7 +2,7 @@
 
 A **3D** browser prototype of an open-world RPG with **turn-based action-point combat**, a deep **crafting & item interaction** system and **peer-to-peer co-op for up to 4 players** (one player hosts — no dedicated server).
 
-No build step and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is a tactical diorama on a hidden **hex grid**: smooth hilly terrain with real elevation (slopes, cliffs, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera.
+No build step and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is ordinary continuous 3D — smooth hilly terrain with real elevation (slopes, rock outcrops, cliffs you climb by scaffolds and ledges, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera. Underneath, an invisible half-metre **hex cell grid** handles pathfinding, areas and what stands where.
 
 ## Run it
 
@@ -102,7 +102,7 @@ Name, colour, one of four backgrounds, and 3 free attribute points across **Migh
 
 - Exploration is real-time; combat is turn-based and starts when enemies spot you or you strike first (you then act first).
 - Each turn gives **+4 AP**, unused AP carries over up to **6**.
-- Moving: 1 AP per 3 tiles (hexes) (4 with high Finesse, halved while *Oiled*). Attack 2 AP, throw 2 AP, item use / interaction / crafting 1 AP, skills 1–3 AP with cooldowns.
+- Moving: 1 AP per 3 m (4 m with high Finesse, halved while *Oiled*); climbing a scaffold or ledges costs an extra metre. Attack 2 AP, throw 2 AP, item use / interaction / crafting 1 AP, skills 1–3 AP with cooldowns.
 - Statuses: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled. They interact: Wet + shock → Stunned, Wet/Chilled + frost → Frozen, physical hits shatter Frozen targets for +50%, Oiled + fire → flare-up, water puts out Burning.
 - Downed allies are revived by a healing potion or *Mend*; if everyone falls the party wakes up in the village.
 
@@ -141,14 +141,20 @@ In the UI:
 - `L` toggles a light-map overlay.
 - The clock and your own light level are on the HUD.
 
-## Terrain: hexes, height & line of sight
+## Terrain: height, climbing & line of sight
 
-- The map is a **hex grid** (pointy-top, "odd-r" offset rows; `js/sim/hex.js`). Every tile has 6 neighbours exactly one step apart, so distances, ranges and blast radii are true hex circles. The grid is never drawn — you see continuous terrain, and only targeting highlights follow tiles.
-- Every tile has an integer **elevation** (0–15). Neighbours at most one level apart are a walkable slope; two or more levels is a **cliff** that pathfinding routes around. Climbing is slightly dearer for the pathfinder, so routes prefer level ground (it costs no extra AP).
-- Level generation turns the terrain noise into 7 land levels plus towering mountains. Roads, camps and encounter sites are relaxed so they never contain a cliff, and the village, camps and ruins are levelled. Wet sites (bogs, wisp pools) sit in hollows at water level. Every enemy and the waygate are reachable from the start (tested).
-- **Line of sight is 3D**: a ray from the viewer's eyes (elevation + 2) to the target's body (elevation + 1.5) is blocked by anything rising to meet it — hills and ridges, walls (+5), mountains (+3), trees (+7) and boulders (+2). From higher ground you can see over boulders and low ridges. Aggro, ranged attacks, skills and bots all use it.
-- **High ground** improves hit chance (see the table above). Player bots look for high ground when they pick a firing position.
-- **Shield Bash** knockback pushes along the line from the attacker. A target shoved against a rise of two or more levels is *Slammed*. A target shoved off a ledge **falls**: 2–3 damage per level dropped.
+- **The world is continuous; the grid is internal.** The simulation keeps a fine **hex cell grid** with cells **half a metre** apart (pointy-top, "odd-r" offset rows; `js/sim/hex.js`). It is used only for pathfinding, area effects, surfaces, light and "what stands where", and it is never drawn. All gameplay distances are in metres: weapon and skill ranges, throw range, movement (3 m per AP), light radii, aggro range, blast radii (`dist()`, `withinRange()` and `circleTiles()` in `js/util.js` convert).
+- **Bodies are bigger than cells.** In combat a creature takes up its cell and the ring around it, so others stay about a metre away. Melee reach (1 m) is exactly "next to each other". Outside combat, people walk through each other.
+- Levels are laid out on a coarse 1 m grid (roads, sites, scatter: the layout the encounters were designed with). That layout is resampled onto the fine grid. Houses, crypts and ruins are then redrawn there as straight walls and true circles.
+- **Elevation.** Every cell has an integer height level (0.45 m each). A step of one level is a walkable slope. Two or more levels is a **cliff**, and pathfinding routes around it. Roads, camps and encounter sites never contain a cliff; the village, camps and ruins are levelled. Wet sites sit in hollows at water level.
+- **Rock outcrops, scaffolds and ledges.** Each level has raised rock outcrops: one overlooking every encounter site, and more along the road. Each outcrop has one way up: a wooden **scaffold** (camps, ruins, crypts) or **rock ledges**. Some natural cliffs also get ledges.
+  - A climbing aid on either side of a cliff lets you scale up to 6 levels.
+  - A climb costs 2 extra steps (1 m) of movement, and the climber pauses on the face.
+  - Scaffolds are wood: fire sets them alight, a burning scaffold can't be climbed, and it collapses after two rounds. Burn one to strand an archer on top.
+  - Bots climb too, and ranged bots look for high ground.
+- **Line of sight is 3D**: a ray from the viewer's eyes (elevation + 2 levels) to the target's body (+1.5) is blocked by anything that rises to meet it. That includes hills, outcrops and cliffs, walls (+5), mountains (+3), trees (+7) and boulders (+2). From higher ground you can see over boulders and low ridges.
+- **High ground** improves hit chance (see the table above).
+- **Shield Bash** knockback pushes along the line from the attacker. A target shoved into a rise is *Slammed*. A target shoved off a ledge **falls**: 2–3 damage per level dropped.
 
 ## Elements & surfaces
 
@@ -192,8 +198,8 @@ js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
-             worldgen.js (terrain, elevation), map.js (elevation, A*, 3D line of sight), hex.js (hex
-             grid math), entities.js
+             worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
+             A*, 3D line of sight), hex.js (cell grid math), entities.js
   net/       transport.js (PeerJS / manual WebRTC / BroadcastChannel + chunking), session.js (host diffing, client replica)
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
@@ -208,10 +214,10 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 
 ## Rendering notes
 
-- The simulation is a hex grid; the renderer maps tile `(x, y)` to world `(hx, height, hz)` (`hx = x + 0.5 + (y odd ? 0.5 : 0)`, `hz = y·√3/2 + 0.5`), so neighbouring tiles are 1 unit apart.
-- **The grid is invisible.** Terrain is one mesh on a fine regular lattice that has nothing to do with the hexes. Each lattice point blends the heights and colours of the nearby hexes with a smooth kernel: exactly the tile's own value at its centre, an even mix at shared edges and corners. Elevation level = 0.45 world units. Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are posts joined by straight segments rather than hex blocks.
+- The renderer maps cell `(x, y)` to world `(hx, height, hz)` with `hx = (x + 0.5 + (y odd ? 0.5 : 0))·0.5`, `hz = (y·√3/2 + 0.5)·0.5`.
+- **No grid shapes on screen.** Terrain is one mesh on a regular lattice that has nothing to do with the cells. Each lattice point blends the heights and colours of the cells within a metre. Where heights jump by a cliff, a tight kernel keeps the face steep, and steep ground is coloured as bare rock. Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are continuous masonry. The hover marker is a circle on the ground, or a ring around a creature's feet: there is no cell outline. Pointing near a creature's feet selects it.
 - Clicking raycasts against creatures, props and tree/rock instances first, then marches the ray over the height field.
-- **Smooth movement.** The host moves creatures one tile at a time, and clients receive those steps in uneven 10 Hz bursts. The renderer queues visited tile centres per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so hex paths get rounded corners instead of zig-zags. Measured frame-to-frame speed variation is ~8% on the host and ~20% on clients, against ~70% for the old per-frame exponential lerp.
+- **Smooth movement.** The host moves creatures one cell at a time: every 68 ms exploring, 85 ms in combat (several cells per tick when needed). Clients receive those steps in uneven 10 Hz bursts. The renderer queues visited cell centres per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so paths get rounded corners instead of zig-zags. Measured frame-to-frame speed variation is ~4% on the host and ~9% on clients, against ~70% for the old per-frame exponential lerp.
 - Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 6 point lights assigned to the nearest fires.
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 
