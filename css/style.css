@@ -404,9 +404,12 @@ body.touch .slot:hover { transform: none; filter: none; }
 .mode h3 { margin: 6px 0; font-family: Georgia, serif; }
 .mode p { margin: 0; color: var(--dim); font-size: 12.5px; }
 .seg { display: inline-flex; gap: 4px; }
-.seg button.sel { border-color: var(--accent); background: linear-gradient(#6b5232, #4a3a24); }
 .cc-tabs { display: flex; gap: 6px; margin: 4px 0 10px; }
-.cc-tabs button.sel { border-color: var(--accent); background: linear-gradient(#6b5232, #4a3a24); }
+/* selected tab / count: the glowing "primary" sprite; the others stay dark and dimmed */
+.cc-tabs button, .seg button { opacity: 0.7; }
+.cc-tabs button.sel, .seg button.sel { opacity: 1; border-image-source: url(../img/ui/slot_legendary.png); filter: drop-shadow(0 0 6px rgba(255,170,50,0.5)); font-weight: bold; }
+.cc-tabs button.sel:hover:not(:disabled), .seg button.sel:hover:not(:disabled) { border-image-source: url(../img/ui/slot_legendary.png); }
+.cc-tabs button:hover:not(:disabled), .seg button:hover:not(:disabled) { opacity: 1; }
 #cc-heroes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .hero { border: 1px solid var(--edge); border-radius: 10px; padding: 10px; cursor: pointer; background: rgba(255,255,255,0.02); }
 .hero:hover { border-color: var(--edge2); }
