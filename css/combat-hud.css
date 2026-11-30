@@ -114,7 +114,7 @@
   display: flex;
   gap: 0;
   max-width: 100%;
-  padding: 2px;
+  padding: 7px 6px 2px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
@@ -161,20 +161,35 @@
 .skill-slot .key {
   position: absolute;
   z-index: 1;
-  top: 4px;
-  left: 4px;
-  padding: 0 3px;
+  top: -5px;
+  left: -4px;
+  display: grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
+  border: 1px solid #b38855;
   border-radius: 4px;
-  background: #241a15e8;
+  background: #2b211b;
   color: #fff4d8;
-  font: 700 9px/1.35 system-ui, sans-serif;
+  font: 700 9px/1 system-ui, sans-serif;
 }
 .skill-cost {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
+  height: 12px;
+  margin-top: -5px;
+  padding: 0 4px;
+  border: 1px solid #a98253;
+  border-radius: 4px;
+  background: linear-gradient(#39302a, #1d1715);
+  box-shadow: 0 1px 2px #0009;
 }
+.skill-cost:empty { display: none; }
 .skill-cost i { width: clamp(6px, calc(var(--skill-size) / 7), 8px); }
 .skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
 .skill-slot.cooling .skill-cost { opacity: .55; }
