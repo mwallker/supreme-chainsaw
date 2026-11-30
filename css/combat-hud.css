@@ -114,7 +114,7 @@
   display: flex;
   gap: 0;
   max-width: 100%;
-  padding: 7px 6px 2px;
+  padding: 10px 8px 2px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
@@ -122,6 +122,8 @@
 }
 
 .skill-slot, .skill-slot:hover:not(:disabled) {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-rows: var(--skill-size) 9px;
   justify-items: center;
@@ -129,29 +131,57 @@
   width: var(--skill-size);
   padding: 0;
   border: 0;
+  border-image: none;
   background: none;
   color: #311d13;
 }
+.skill-slot[data-action-type]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--skill-size) * -.34);
+  left: calc(var(--skill-size) * -.34);
+  width: calc(var(--skill-size) * 1.68);
+  aspect-ratio: 1;
+  background: url(../img/ui/hud/skills/active-glow.png) center / contain no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+.skill-slot[data-action-type]:hover:not(:disabled, .cooling)::before { opacity: .62; }
+.skill-slot[data-action-type].selected:not(:disabled, .cooling)::before,
+.skill-slot[data-action-type]:focus-visible::before { opacity: 1; }
+#actions .skill-slot:focus-visible { outline: none; }
+
 .skill-face {
   display: grid;
   place-items: center;
   position: relative;
   width: 100%;
-  background: var(--tile, url(../img/ui/hud/skills/empty-smoked.png)) center / 100% 100% no-repeat;
   border-radius: 6px;
   filter: drop-shadow(0 2px 2px #0009);
 }
-.skill-slot.martial { --tile: url(../img/ui/hud/skills/martial.png); }
-.skill-slot.protection { --tile: url(../img/ui/hud/skills/protection.png); }
-.skill-slot.arcane { --tile: url(../img/ui/hud/skills/arcane.png); }
-.skill-slot.healing, .skill-slot.alchemy { --tile: url(../img/ui/hud/skills/healing.png); }
-.skill-slot.fire { --tile: url(../img/ui/hud/skills/fire.png); }
-.skill-slot:hover:not(:disabled, .cooling) .skill-face,
-.skill-slot.selected:not(.cooling) .skill-face, .skill-slot:focus-visible .skill-face {
-  outline: 2px solid #ffe6a7;
-  outline-offset: -3px;
+.skill-slot.empty .skill-face { background: url(../img/ui/hud/skills/empty-smoked.png) center / 100% 100% no-repeat; }
+.skill-slot[data-action-type] .skill-face, .skill-tip-icon {
+  position: relative;
+  isolation: isolate;
 }
-.skill-slot:hover:not(:disabled, .cooling) .skill-face { filter: brightness(1.15) drop-shadow(0 2px 2px #0009); }
+.skill-slot[data-action-type] .skill-face::before, .skill-tip-icon::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  clip-path: inset(12% round 3px);
+  background: var(--slot-glass) center / 100% 100% no-repeat;
+  filter: var(--slot-tint, none);
+}
+.skill-slot[data-action-type] .skill-face::after, .skill-tip-icon::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid transparent;
+  border-image: url(../img/ui/hud/skills/martial.png) 16 / 14% stretch;
+}
 .skill-slot:disabled { opacity: 1; filter: grayscale(.8) brightness(.63); }
 .skill-slot .skill-icon {
   width: 61%;
@@ -214,6 +244,142 @@
   font-weight: 800;
   text-shadow: 0 1px 2px #000;
 }
+
+#tip.skill-tooltip {
+  --glass-edge: #8e6e49;
+  --glass-base: #252024;
+  box-sizing: border-box;
+  width: 304px;
+  max-width: calc(100vw - 16px);
+  padding: 11px 12px 12px;
+  border: 1px solid transparent;
+  border-image: none;
+  border-radius: 7px;
+  background: linear-gradient(155deg, #33292b 0%, #211d21 55%, var(--glass-base) 100%);
+  color: #ebdcc5;
+  font-size: 13px;
+  line-height: 1.4;
+  filter: drop-shadow(0 6px 12px #080708b3);
+}
+
+#tip.skill-tooltip::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--glass-edge);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #c7a37135;
+  pointer-events: none;
+}
+
+#tip.skill-tooltip.above > .arrow {
+  display: block;
+  top: auto;
+  bottom: -6px;
+  left: var(--tip-arrow-x);
+  width: 10px;
+  height: 10px;
+  border-right: 1px solid var(--glass-edge);
+  border-bottom: 1px solid var(--glass-edge);
+  background: var(--glass-base);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+:where(.skill-slot, .skill-tip)[data-action-type] {
+  --glass-image: url(../img/ui/hud/skills/damage-glass.jpg);
+  --glass-size: 416%;
+  --glass-x: 1%;
+  --glass-header-y: 25%;
+  --glass-accent: #e8dccb;
+  --slot-glass: url(../img/ui/hud/skills/martial.png);
+}
+[data-action-type="physical"] { --glass-accent: #e4e9ef; --slot-tint: grayscale(1) brightness(1.05); }
+[data-action-type="frost"] { --glass-x: 33.5%; --glass-accent: #b7eeff; --slot-tint: hue-rotate(-19deg) saturate(.62) brightness(1.43); }
+[data-action-type="water"] { --glass-x: 66.5%; --glass-accent: #9dc8ff; }
+[data-action-type="air"] { --glass-x: 99%; --glass-accent: #c6e5e9; --glass-filter: saturate(.62) hue-rotate(-16deg); --slot-tint: hue-rotate(-27deg) saturate(.34) brightness(1.33); }
+[data-action-type="holy"] { --glass-accent: #ffedc8; --slot-tint: saturate(.24) brightness(1.43); }
+[data-action-type="necrotic"] { --glass-x: 33.5%; --glass-accent: #d3b8c5; --slot-tint: saturate(.38) brightness(.53); }
+[data-action-type="shock"] { --glass-x: 66.5%; --glass-accent: #ffe96f; --slot-tint: hue-rotate(19deg) brightness(1.13); }
+[data-action-type="infernal"] { --glass-x: 99%; --glass-accent: #ffa0a7; --slot-tint: hue-rotate(-14deg) brightness(.46); }
+[data-action-type="arcane"] { --glass-x: 99%; --glass-accent: #e1c4ff; }
+[data-action-type="poison"] { --glass-x: 50%; --glass-accent: #c0eb86; --glass-filter: hue-rotate(26deg); --slot-glass: url(../img/ui/hud/skills/healing.png); }
+[data-action-type="fire"] { --glass-x: 99%; --glass-accent: #ffb18a; }
+[data-action-type="utility"] { --glass-filter: brightness(.46) saturate(.35); --slot-tint: grayscale(1) brightness(.51); }
+:is([data-action-type="frost"], [data-action-type="water"], [data-action-type="air"]) {
+  --slot-glass: url(../img/ui/hud/skills/protection.png);
+}
+:is([data-action-type="arcane"], [data-action-type="necrotic"]) {
+  --slot-glass: url(../img/ui/hud/skills/arcane.png);
+}
+:is([data-action-type="fire"], [data-action-type="infernal"]) {
+  --slot-glass: url(../img/ui/hud/skills/fire.png);
+}
+:is([data-action-type="arcane"], [data-action-type="poison"], [data-action-type="fire"]) {
+  --glass-image: url(../img/ui/hud/skills/tooltip-glass.jpg);
+  --glass-size: 312%;
+}
+:is([data-action-type="holy"], [data-action-type="necrotic"], [data-action-type="shock"], [data-action-type="infernal"], [data-action-type="poison"], [data-action-type="fire"]) {
+  --glass-header-y: 75%;
+}
+
+.skill-tip-header {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 5px 9px;
+  align-items: center;
+}
+
+.skill-tip-header::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px -9px 4px auto;
+  width: min(252px, 90%);
+  border-top-right-radius: 4px;
+  background: var(--glass-image) var(--glass-x) var(--glass-header-y) / var(--glass-size) auto no-repeat;
+  filter: var(--glass-filter, none);
+  mask-image: linear-gradient(to bottom left, transparent 4%, #000 88%),
+    linear-gradient(to right, transparent, #0002 20%, #0007 46%, #000d 70%, #000 90%);
+  mask-composite: intersect;
+  opacity: .52;
+  pointer-events: none;
+}
+
+.skill-tip-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.skill-tip-icon .skill-icon { width: 65%; height: 65%; object-fit: contain; }
+#tip .skill-tip-header h4 { margin: 0; color: var(--glass-accent); font: 600 18px/1.1 Georgia, serif; }
+
+.skill-tip-divider {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.skill-tip-divider::before,
+.skill-tip-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #ab835c80;
+}
+
+.skill-tip p { margin: 8px 0 0; }
+.skill-tip .skill-tip-details { color: #d3b88f; font-size: 12px; }
+.skill-tip-gems { display: flex; gap: 3px; }
+.skill-tip-gems i {
+  width: 11px;
+  aspect-ratio: 1;
+  background: url(../img/ui/hud/ap/filled.png) center / contain no-repeat;
+}
+.skill-tip.cooling .skill-tip-gems i { background-image: url(../img/ui/hud/ap/cooldown.png); }
+.skill-tip .skill-tip-recovery { margin: 7px 0 0; color: #ffd2a8; font-weight: 700; }
 
 #end-turn-control { justify-self: end; }
 #end-turn-control.ready {

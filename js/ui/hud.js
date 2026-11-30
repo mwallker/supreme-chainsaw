@@ -24,17 +24,34 @@ const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harves
 const HUD_ART = './img/ui/hud';
 const HOTBAR_SLOTS = 15;
 const CLASS_PORTRAITS = { sellsword: 'dwarf', ranger: 'elf', alchemist: 'mage', elementalist: 'mage' };
-const SKILL_SCHOOLS = {
-  cleave: 'martial', shield_bash: 'protection',
-  frost_nova: 'protection', rally: 'healing',
-  aimed_shot: 'martial', flare_shot: 'fire',
-  dash: 'martial', mend: 'healing',
-  acid_splash: 'alchemy', firebolt: 'fire',
-  frost_ray: 'protection', lightning: 'arcane', rain: 'protection', spit: 'alchemy',
+const DAMAGE_NAMES = {
+  physical: 'Physical', poison: 'Poison', fire: 'Fire', frost: 'Frost',
+  water: 'Water', air: 'Air', arcane: 'Arcane', necrotic: 'Necrotic',
+  shock: 'Lightning', infernal: 'Infernal', holy: 'Holy',
 };
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
 const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
+
+function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
+  const details = [];
+  if (damageType) details.push(`${DAMAGE_NAMES[damageType] ?? damageType} damage`);
+  else if (effectType) details.push(`${DAMAGE_NAMES[effectType] ?? effectType} effect`);
+  details.push(range ? `${range}-tile range` : 'Self');
+  details.push(cooldown ? `${cooldown}-turn cooldown` : 'No cooldown');
+  return `<div class="skill-tip${cd > 0 ? ' cooling' : ''}" data-action-type="${actionType}">
+    <header class="skill-tip-header">
+      <span class="skill-tip-icon">${skillIcon(icon)}</span>
+      <h4>${esc(name)}</h4>
+      <div class="skill-tip-divider">
+        <span class="skill-tip-gems" role="img" aria-label="${ap} AP">${'<i></i>'.repeat(ap)}</span>
+      </div>
+    </header>
+    <p>${esc(detail)}</p>
+    <p class="skill-tip-details">${esc(details.join(' · '))}</p>
+    ${cd > 0 ? `<p class="skill-tip-recovery">Ready in ${cd} ${cd === 1 ? 'turn' : 'turns'}</p>` : ''}
+  </div>`;
+}
 
 export class UI {
   constructor(view, renderer) {
@@ -276,17 +293,26 @@ export class UI {
     const me = this.me();
     const inC = this.inCombat(), mine = this.myTurn();
     const w = weaponOf(me);
+    const weaponType = w.type || 'physical';
     const end = $('#endturn');
     const endControl = $('#end-turn-control');
     const move = me.mp + me.ap * moveRange(me);
     endControl.classList.toggle('hidden', !inC);
     end.disabled = !mine || me.downed;
     const attackIcon = w.ammo ? 'bow' : w.ranged ? 'staff' : me.eq.weapon ? 'axe' : 'fists';
-    const items = [{ key: '1', name: 'Attack', icon: attackIcon, school: 'martial', ap: w.ap, tip: `<h4>Attack</h4>${esc(w.n || 'Fists')}: ${w.dmg[0]}-${w.dmg[1]} ${w.type || 'physical'}, range ${w.range}.<br><span class="d">Left-click an enemy also attacks.</span>`, act: () => this.startTargeting({ kind: 'attack' }), id: 'attack' }];
+    const items = [{
+      key: '1', name: 'Attack', icon: attackIcon, damageType: weaponType, ap: w.ap, range: w.range,
+      detail: `${w.n || 'Fists'} deals ${w.dmg[0]}–${w.dmg[1]} damage. Left-clicking an enemy also attacks.`,
+      act: () => this.startTargeting({ kind: 'attack' }), id: 'attack',
+    }];
     me.skills.forEach((sk, i) => {
       const s = SKILLS[sk.id];
-      const cooldown = sk.cd > 0 ? `<br><b>Ready in ${sk.cd} ${sk.cd === 1 ? 'turn' : 'turns'}</b>` : '';
-      items.push({ key: i < 8 ? String(i + 2) : '', name: s.n, icon: sk.id, school: SKILL_SCHOOLS[sk.id] || 'arcane', ap: s.ap, cd: sk.cd, tip: `<h4 style="color:${s.c}">${s.n}</h4>${esc(s.d)}<br><span class="d">${s.ap} AP · cooldown ${s.cd} · range ${s.range || 'self'}</span>${cooldown}`, act: () => this.useSkill(sk.id), id: 'skill:' + sk.id });
+      items.push({
+        key: i < 8 ? String(i + 2) : '', name: s.n, icon: sk.id,
+        damageType: s.damageType === 'weapon' ? weaponType : s.damageType, effectType: s.effectType,
+        ap: s.ap, range: skillRange(me, sk.id), cooldown: s.cd, cd: sk.cd, detail: s.d,
+        act: () => this.useSkill(sk.id), id: 'skill:' + sk.id,
+      });
     });
     const readyToEnd = inC && !end.disabled && (me.st.frozen || me.st.stunned || (move <= 0 && !items.some((it) => !it.cd && it.ap <= me.ap)));
     endControl.classList.toggle('ready', Boolean(readyToEnd));
@@ -301,8 +327,9 @@ export class UI {
       const focused = actions.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
       actions.innerHTML = items.map((it, i) => {
         const cooling = it.cd > 0;
+        const actionType = esc(it.damageType ?? it.effectType ?? 'utility');
         const label = `${it.name}, ${it.ap} AP${cooling ? `, cooldown ${it.cd}` : ''}`;
-        return `<button class="skill-slot ${it.school} ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(it.tip)}" ${inC && !mine ? 'disabled' : cooling ? 'aria-disabled="true"' : ''}>
+        return `<button class="skill-slot ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''}" data-action-type="${actionType}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(skillTip(it, actionType))}" ${inC && !mine ? 'disabled' : cooling ? 'aria-disabled="true"' : ''}>
           <span class="skill-face" aria-hidden="true">
             ${it.key ? `<span class="key">${it.key}</span>` : ''}
             ${skillIcon(it.icon)}
@@ -730,15 +757,36 @@ export class UI {
     document.addEventListener('mousemove', (ev) => {
       if (this.touchMode) return; // taps fire emulated mouse events; touch gets info via taps and long-press instead
       const el = ev.target.closest?.('[data-tip]');
-      if (el && el.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.classList.contains('slot') ? el : null);
+      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot') ? el : null);
       else if (ev.target !== this.r.cv) tip.classList.add('hidden');
     });
+    const actions = $('#actions');
+    actions.addEventListener('focusin', (ev) => {
+      const el = ev.target;
+      if (el.matches('.skill-slot[data-tip]:focus-visible')) this.showTip(el.dataset.tip, 0, 0, el);
+    });
+    actions.addEventListener('focusout', () => { if (tip.classList.contains('skill-tooltip')) tip.classList.add('hidden'); });
+    actions.addEventListener('scroll', () => { if (tip.classList.contains('skill-tooltip')) tip.classList.add('hidden'); });
   }
   showTip(html, x, y, anchor = null) {
     const tip = $('#tip');
     if (tip.dataset.html !== html) { tip.innerHTML = html + '<i class="arrow"></i>'; tip.dataset.html = html; }
-    tip.classList.remove('hidden', 'side-l', 'side-r');
+    const isSkill = anchor?.classList.contains('skill-slot') ?? false;
+    tip.classList.toggle('skill-tooltip', isSkill);
+    tip.classList.remove('hidden', 'side-l', 'side-r', 'above');
     const w = tip.offsetWidth, h = tip.offsetHeight;
+    if (isSkill) {
+      const r = anchor.getBoundingClientRect();
+      const dock = anchor.parentElement.getBoundingClientRect();
+      const center = (Math.max(r.left, dock.left) + Math.min(r.right, dock.right)) / 2;
+      const left = Math.max(8, Math.min(innerWidth - w - 8, center - w / 2));
+      const top = r.top - h - 9;
+      tip.style.left = left + 'px';
+      tip.style.top = Math.max(4, top) + 'px';
+      tip.style.setProperty('--tip-arrow-x', Math.max(14, Math.min(w - 14, center - left)) + 'px');
+      tip.classList.toggle('above', top >= 4);
+      return;
+    }
     if (anchor) {
       // pin beside the slot with the pointer arrow, preferring the left (like a backpack tooltip)
       const r = anchor.getBoundingClientRect(), gap = 14;
@@ -1043,6 +1091,10 @@ export class UI {
     addEventListener('keydown', (ev) => {
       if (!this.me() || ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
       const k = ev.key.toLowerCase();
+      if (ev.target.tagName === 'BUTTON' && (k === 'enter' || k === ' ')) {
+        if (ev.repeat) ev.preventDefault();
+        return;
+      }
       this.keys.add(k);
       if (k === 'enter') { chat.focus(); ev.preventDefault(); return; }
       if (k === 'escape') {
@@ -1060,7 +1112,10 @@ export class UI {
       else if (k === 'n') this.toggle('net');
       else if (k === 'f') { this.r.cam.ox = this.r.cam.oy = 0; }
       else if (k === 'l') { this.r.showLight = !this.r.showLight; this.toast(this.r.showLight ? 'Light map on: blue = dark, grey = dim.' : 'Light map off.', 'info'); }
-      else if (k === ' ') { ev.preventDefault(); if (this.inCombat() && this.myTurn()) this.send({ type: 'endTurn' }); }
+      else if (k === ' ') {
+        ev.preventDefault();
+        if (!ev.repeat && this.inCombat() && this.myTurn()) $('#endturn').click();
+      }
       else if (k === '+' || k === '=') this.r.cam.zoom = Math.min(2.2, this.r.cam.zoom * 1.1);
       else if (k === '-') this.r.cam.zoom = Math.max(0.5, this.r.cam.zoom / 1.1);
       else if (/^[1-9]$/.test(k)) { const it = this.actionItems?.[+k - 1]; if (it) it.act(); }
