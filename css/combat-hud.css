@@ -199,23 +199,25 @@
   justify-content: center;
   gap: 2px;
   width: 96px;
-  aspect-ratio: 260 / 225;
+  aspect-ratio: 320 / 278;
   padding: 0;
   border: 0;
   background: url(../img/ui/hud/end-turn/button.png) center / contain no-repeat;
   color: #32251b;
-  clip-path: polygon(25% 1%, 75% 1%, 100% 50%, 75% 99%, 25% 99%, 0 50%);
+  clip-path: polygon(25.47% 1.09%, 74.53% 1.09%, 99.06% 50%, 74.53% 98.91%, 25.47% 98.91%, .94% 50%);
   font-size: 12px;
   font-weight: 800;
   line-height: 1;
 }
 .end-arrow { font-size: 26px; line-height: .8; }
-.hex-end:hover:not(:disabled), .hex-end:focus-visible, .ready .hex-end {
-  background: url(../img/ui/hud/end-turn/button-hover.png) center / contain no-repeat;
+.hex-end:hover:not(:disabled), .hex-end:focus-visible, .ready .hex-end:not(:disabled) {
+  background-image: url(../img/ui/hud/end-turn/button-hover.png);
 }
 .hex-end:disabled {
-  filter: grayscale(1) brightness(.72);
-  opacity: .92;
+  background-image: url(../img/ui/hud/end-turn/button-disabled.png);
+  color: #9c9996;
+  filter: none;
+  opacity: 1;
 }
 
 #turnbar {
