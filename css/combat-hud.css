@@ -192,30 +192,31 @@
   filter: drop-shadow(0 0 5px #ffdf8e) drop-shadow(0 0 9px #ffb84a);
 }
 
-.hex-end {
-  display: grid;
-  place-items: center;
+.end-turn-button {
   width: 96px;
-  aspect-ratio: 320 / 278;
-  padding: 0;
-  border: 0;
-  background: url(../img/ui/hud/end-turn/button.png) center / contain no-repeat;
-  color: #32251b;
-  clip-path: polygon(25.47% 1.09%, 74.53% 1.09%, 99.06% 50%, 74.53% 98.91%, 25.47% 98.91%, .94% 50%);
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid #d1a668;
+  border-radius: 6px;
+  background: linear-gradient(#5e4230, #35251d);
+  box-shadow: inset 0 1px 0 #ffe4af35, 0 2px 4px #0009;
+  color: #fff1d6;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.hex-end::before {
-  content: '';
-  width: 51%;
-  aspect-ratio: 153 / 59;
-  background: currentColor;
-  mask: url(../img/ui/hud/end-turn/next-turn-icon.png) center / contain no-repeat;
+.end-turn-button:hover:not(:disabled), .ready .end-turn-button:not(:disabled) {
+  background: linear-gradient(#815738, #503421);
+  border-color: #ffe0a0;
 }
-.hex-end:hover:not(:disabled), .hex-end:focus-visible, .ready .hex-end:not(:disabled) {
-  background-image: url(../img/ui/hud/end-turn/button-hover.png);
+.end-turn-button:focus-visible {
+  outline: 2px solid #ffe0a0;
+  outline-offset: 2px;
 }
-.hex-end:disabled {
-  background-image: url(../img/ui/hud/end-turn/button-disabled.png);
-  color: #9c9996;
+.end-turn-button:disabled {
+  border-color: #494644;
+  background: #272625;
+  box-shadow: none;
+  color: #a19e99;
   filter: none;
   opacity: 1;
 }
@@ -308,7 +309,7 @@
   .hero-hp { font-size: 8px; }
   #apbar { font-size: 10px; gap: 2px 5px; }
   .ap-gems { --tray-width: 122px; }
-  .hex-end { width: 66px; }
+  .end-turn-button { width: 66px; font-size: 12px; }
   #turnbar { top: 3px; max-width: calc(100% - 12px); gap: 4px; padding: 3px 6px; }
   .turn-token { flex-basis: 38px; width: 38px; }
   .turn-portrait { height: 41px; font-size: 16px; }
