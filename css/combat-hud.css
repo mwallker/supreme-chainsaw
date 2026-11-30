@@ -535,3 +535,121 @@
   #menubar { bottom: auto; }
   .targeting-hint { top: auto; }
 }
+
+#party {
+  position: absolute;
+  inset: 6px auto auto 6px;
+  z-index: 5;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  width: 226px;
+  max-height: max(86px, calc(100% - 386px));
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #98774b #23201e;
+}
+
+#party:empty { display: none; }
+
+.party-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid #93734f;
+  border-radius: 8px;
+  background:
+    linear-gradient(100deg, #242522 5%, #1b1a1bed 70%, #251f21b8),
+    url(../img/ui/hud/skills/empty-smoked.png) right center / 115px auto no-repeat #19171a;
+  box-shadow: inset 0 0 0 2px #171416, inset 0 0 0 3px #d4ae762b, 0 2px 4px #000a;
+  color: #f9edd8;
+}
+
+.party-card.current,
+.party-card:has(.party-center:focus-visible) {
+  border-color: #f1c281;
+  box-shadow: inset 0 0 0 2px #3d2920, 0 0 6px #efa442aa;
+}
+
+.party-card.drop {
+  border-color: #aae689;
+  box-shadow: inset 0 0 0 2px #273c27, 0 0 6px #80cf6a;
+}
+
+.party-center, .party-center:hover:not(:disabled) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.party-center:hover { box-shadow: inset 0 0 0 1px #e6bf84; }
+.party-center:focus-visible { outline: 2px solid #ffdf9a; outline-offset: 1px; }
+
+.party-content {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 7px;
+  align-items: start;
+  padding: 7px 8px 7px 6px;
+}
+
+.party-portrait { height: 49px; }
+.party-card.unavailable .party-portrait { filter: grayscale(.85); }
+
+.party-name {
+  color: #f9ddb0;
+  font: 700 18px/1 'Crimson Text', Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+.party-meta, .party-vitals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  color: #ded0b8;
+  font-size: 10px;
+}
+
+.party-meta { margin-block: 1px 3px; }
+.party-state {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #494143;
+  color: #fff0dd;
+}
+.party-state.down { background: #6d2d33; }
+
+.party-vitals {
+  flex-wrap: nowrap;
+  color: #fff4e0;
+  font-variant-numeric: tabular-nums;
+}
+.party-vitals .turn-health { flex: 1; height: 10px; }
+.party-vitals .turn-health::before { inset: 2px 3px; }
+.party-card .ap-gems { --tray-width: 90px; margin-top: 3px; }
+.party-info .chips:empty { display: none; }
+
+@media (max-width: 860px), (max-height: 500px) {
+  #game.in-combat #party { top: 64px; }
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  #party {
+    inset: 2px auto auto 2px;
+    width: 171px;
+    max-height: max(82px, calc(100% - 234px));
+    padding: 4px;
+    gap: 5px;
+  }
+  #game.in-combat #party { max-height: max(40px, calc(100% - 288px)); }
+  .party-content { grid-template-columns: 36px minmax(0, 1fr); gap: 5px; padding: 5px; }
+  .party-portrait { height: 39px; }
+  .party-name { font-size: 17px; }
+  .party-card .ap-gems { --tray-width: 78px; }
+}

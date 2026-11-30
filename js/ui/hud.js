@@ -9,7 +9,7 @@ import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
-import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
+import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult, maxAp } from '../sim/entities.js';
 import { findPath, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
@@ -32,6 +32,7 @@ const DAMAGE_NAMES = {
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
 const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
+const apGems = (ap, capacity) => Array.from({ length: capacity }, (_, i) => `<i class="${i < ap ? 'filled' : ''}"></i>`).join('');
 
 function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
   const type = damageType ?? effectType;
@@ -170,7 +171,10 @@ export class UI {
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
     const teammates = players.filter((p) => p.id !== me.id);
     const combat = S.combat;
-    const pSig = JSON.stringify([teammates.map((p) => [p.id, p.hp, p.maxHp, p.ap, p.st, p.downed, p.online, p.level, p.name]), combat?.active, combat?.order]);
+    const pSig = JSON.stringify(teammates.map((p) => [
+      p.id, p.name, p.cls, p.hero, p.color, p.level, p.hp, p.maxHp, p.ap, p.st, p.downed, p.online,
+      combat?.active === p.id, combat?.order.includes(p.id),
+    ]));
     if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(teammates); }
     const turnSig = JSON.stringify(combat ? [combat.round, combat.active, combat.order.map((id) => {
       const e = S.entities[id];
@@ -207,33 +211,64 @@ export class UI {
 
   renderParty(teammates) {
     teammates.sort((a, b) => a.id.localeCompare(b.id));
-    const c = this.S.combat;
-    $('#party').innerHTML = teammates.map((p) => `
-      <div class="pf ${c?.active === p.id ? 'active' : ''}" data-eid="${p.id}" data-tip="${esc(this.creatureTip(p))}">
-        <div class="por" style="background:${p.color}">${CLASSES[p.cls].glyph}</div>
-        <div class="info">
-          <div class="nm">${esc(p.name)} <small>Lv ${p.level} ${CLASSES[p.cls].n}</small>${p.online ? '' : '<span class="tag">offline</span>'}${p.downed ? '<span class="tag bad">DOWN</span>' : ''}</div>
-          <div class="bar"><i style="width:${(100 * p.hp) / p.maxHp}%"></i></div>
-          <div class="hpt">${p.hp} / ${p.maxHp} HP</div>
-          ${c && c.order.includes(p.id) ? `<div class="pips">${[...Array(6)].map((_, i) => `<span class="pip ${i < p.ap ? 'on' : ''}"></span>`).join('')}</div>` : ''}
-          <div class="chips">${statusChips(p)}</div>
+    const party = $('#party'), combat = this.S.combat;
+    const cards = new Map([...party.children].map((card) => [card.dataset.eid, card]));
+    const ids = new Set(teammates.map((p) => p.id));
+    for (const [id, card] of cards) if (!ids.has(id)) card.remove();
+    teammates.forEach((p, index) => {
+      // Keep the focus button and the drop target in place during combat updates.
+      const card = cards.get(p.id) || this.createPartyCard(p.id);
+      if (party.children[index] !== card) party.insertBefore(card, party.children[index] ?? null);
+      const active = combat?.active === p.id;
+      const portrait = portraitFor(p);
+      const capacity = maxAp(p);
+      card.classList.toggle('current', active);
+      card.classList.toggle('unavailable', p.downed || !p.online);
+      card.dataset.tip = this.creatureTip(p);
+      const button = $('button', card);
+      button.setAttribute('aria-label', `Center camera on ${p.name}`);
+      if (active) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+      $('.party-content', card).innerHTML = `
+        <div class="turn-portrait party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
+          ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-      </div>`).join('');
-    $$('#party .pf').forEach((el) => {
-      el.ondragover = (ev) => { ev.preventDefault(); el.classList.add('drop'); };
-      el.ondragleave = () => el.classList.remove('drop');
-      el.ondrop = (ev) => {
-        ev.preventDefault(); el.classList.remove('drop');
-        const ref = ev.dataTransfer.getData('text/plain');
-        if (ref !== '' && !ref.startsWith('eq:')) this.send({ type: 'give', ref: +ref, to: el.dataset.eid });
-      };
-      el.onclick = () => {
-        const p = this.S.entities[el.dataset.eid], me = this.me();
-        if (!p || !me) return;
-        this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y);
-        this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y);
-      };
+        <div class="party-info">
+          <div class="party-name">${esc(p.name)}</div>
+          <div class="party-meta">
+            <span>Lv ${p.level} ${CLASSES[p.cls].n}</span>
+            ${p.downed ? '<span class="party-state down">Down</span>' : ''}
+            ${p.online ? '' : '<span class="party-state">Offline</span>'}
+          </div>
+          <div class="party-vitals">
+            <div class="turn-health ally" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%"></div>
+            <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
+          </div>
+          ${combat?.order.includes(p.id) ? `<span class="ap-gems" role="img" aria-label="${p.ap} of ${capacity} action points">${apGems(p.ap, capacity)}</span>` : ''}
+          <div class="chips">${statusChips(p)}</div>
+        </div>`;
     });
+  }
+  createPartyCard(id) {
+    const card = document.createElement('article');
+    card.className = 'party-card';
+    card.dataset.eid = id;
+    card.innerHTML = '<div class="party-content"></div><button class="party-center" type="button"></button>';
+    card.ondragover = (ev) => { ev.preventDefault(); card.classList.add('drop'); };
+    card.ondragleave = (ev) => { if (!card.contains(ev.relatedTarget)) card.classList.remove('drop'); };
+    card.ondrop = (ev) => {
+      ev.preventDefault();
+      card.classList.remove('drop');
+      const ref = ev.dataTransfer.getData('text/plain');
+      if (/^\d+$/.test(ref)) this.send({ type: 'give', ref: +ref, to: id });
+    };
+    $('button', card).onclick = () => {
+      const p = this.S.entities[id], me = this.me();
+      if (!p || !me) return;
+      this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y);
+      this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y);
+    };
+    return card;
   }
   renderTurnbar() {
     const c = this.S.combat, tb = $('#turnbar');
@@ -348,7 +383,7 @@ export class UI {
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${apGems(me.ap, 6)}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 
@@ -758,7 +793,7 @@ export class UI {
     document.addEventListener('mousemove', (ev) => {
       if (this.touchMode) return; // taps fire emulated mouse events; touch gets info via taps and long-press instead
       const el = ev.target.closest?.('[data-tip]');
-      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot') ? el : null);
+      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot, .party-card') ? el : null);
       else if (ev.target !== this.r.cv) tip.classList.add('hidden');
     });
     const actions = $('#actions');
