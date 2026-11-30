@@ -152,6 +152,7 @@
   outline-offset: -3px;
 }
 .skill-slot:hover:not(:disabled, .cooling) .skill-face { filter: brightness(1.15) drop-shadow(0 2px 2px #0009); }
+.skill-slot:disabled { opacity: 1; filter: grayscale(.8) brightness(.63); }
 .skill-slot .skill-icon {
   width: 61%;
   height: 61%;
