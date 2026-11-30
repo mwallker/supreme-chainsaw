@@ -70,59 +70,69 @@ small { color: var(--dim); }
 /* ---------- game HUD ---------- */
 #game { position: fixed; inset: 0; }
 #view { position: absolute; inset: 0; cursor: crosshair; }
-#party { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
-.pf { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 6px 10px 6px 6px; min-width: 210px; }
+/* Layout follows the classic party-RPG HUD: portraits in a column down the left edge, the turn order across the top,
+   minimap + objectives top right, a wide hotbar bottom centre (AP orbs above it, End Turn to its right),
+   the log bottom left and a strip of menu buttons down the right edge. */
+#party { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+.pf { position: relative; display: flex; flex-direction: column; gap: 4px; align-items: center; width: 96px; cursor: pointer; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 6px 4px; }
 .pf.me { border-color: var(--edge2); }
 .pf.active { border-color: var(--gold); box-shadow: 0 0 12px rgba(242,201,76,0.5); }
 .pf.drop { border-color: var(--good); }
-.pf .por { width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 18px Georgia, serif; color: #1b1b1b; border: 2px solid rgba(255,255,255,0.6); flex: none; }
-.pf .info { flex: 1; }
-.pf .nm { font-weight: bold; font-size: 13px; }
-.pf .nm small { font-weight: normal; }
-.bar { height: 8px; background: #000a; border-radius: 4px; overflow: hidden; margin-top: 3px; position: relative; }
+.pf .pw { position: relative; flex: none; }
+.pf .por { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 24px Georgia, serif; color: #1b1b1b; border: 2px solid rgba(255,255,255,0.6); }
+.pf.me .por { width: 64px; height: 64px; font-size: 30px; }
+.pf .lvb { position: absolute; right: -4px; bottom: -2px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font: 600 12px Georgia, serif; background: #4a3626; color: #f4ecd8; border: 1px solid #c9a873; }
+.pf .info { width: 100%; text-align: center; }
+.pf .nm { font-weight: bold; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf .nm small { display: none; } /* level and class: the badge and the tooltip */
+.bar { height: 10px; background: #000a; border-radius: 5px; overflow: hidden; margin-top: 3px; position: relative; }
 .bar > i { display: block; height: 100%; background: linear-gradient(#6ee07a, #3aa04c); }
 .bar.xp > i { background: linear-gradient(#ffd86b, #c99a2e); }
 .pf .hpt { font-size: 10.5px; color: var(--dim); }
-.pips { display: flex; gap: 3px; margin-top: 3px; }
+.pips { display: flex; gap: 3px; margin-top: 3px; justify-content: center; }
 .pip { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #ffb347aa; }
 .pip.on { background: radial-gradient(#ffe7a3, #ff9a2e); border-color: #ffd27f; box-shadow: 0 0 4px #ff9a2e; }
-.chips { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 3px; }
+.chips { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 3px; justify-content: center; }
 .chip { font-size: 10px; padding: 0 5px; border-radius: 6px; color: #111; font-weight: bold; }
 .tag { font-size: 10px; padding: 0 5px; border-radius: 6px; background: #444; color: #ddd; margin-left: 4px; }
 .tag.bad { background: #7a2020; }
 
-#turnbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid #7a2a2a; border-radius: 12px; padding: 6px 10px; z-index: 5; }
+#turnbar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid #7a2a2a; border-radius: 12px; padding: 6px 12px 8px; z-index: 5; max-width: calc(100vw - 460px); }
 #turnbar .rnd { font: bold 12px Georgia, serif; color: #ff8a6b; margin-right: 6px; }
-.tchip { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 15px Georgia, serif; border: 2px solid #0008; position: relative; color: #1b1b1b; }
+.tchip { width: 40px; height: 40px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; font: bold 18px Georgia, serif; border: 2px solid #0008; position: relative; color: #1b1b1b; }
 .tchip.enemy { color: #fff; }
-.tchip.act { transform: scale(1.22); border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.tchip.act { transform: scale(1.2) translateY(3px); margin: 0 4px; border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
 .tchip.down { opacity: 0.35; }
 .tchip i { position: absolute; bottom: -4px; left: 3px; right: 3px; height: 3px; background: #000; border-radius: 2px; }
 .tchip i b { display: block; height: 100%; background: #e04848; border-radius: 2px; }
 .tchip.player i b { background: #4fd46b; }
 
-#topright { position: absolute; right: 10px; top: 10px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#topright { position: absolute; right: 12px; top: 12px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#game.right-open #topright { visibility: hidden; } /* the backpack takes this corner */
 #minimap { width: 200px; border: 1px solid var(--edge2); border-radius: 8px; background: #000; image-rendering: pixelated; cursor: pointer; }
 #netinfo { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; font-size: 12px; max-width: 220px; text-align: right; }
 #netinfo b { color: var(--gold); letter-spacing: 2px; user-select: text; }
 
-#menubar { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; z-index: 5; }
-#menubar button { width: 42px; height: 42px; font-size: 19px; padding: 0; border-radius: 10px; }
+#menubar { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+#menubar button { width: 46px; height: 46px; font-size: 20px; padding: 0; border-radius: 10px; }
 #menubar button.on { border-color: var(--accent); box-shadow: 0 0 10px #ffb34777; }
 
-#bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
-#apbar { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 4px 12px; font-size: 12px; }
+#bottom { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: stretch; gap: 6px; z-index: 5; }
+#apbar { align-self: flex-start; display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 4px 12px; font-size: 12px; }
 #apbar .pip { width: 16px; height: 16px; }
 #apbar .turn { font-weight: bold; color: var(--gold); }
-#actions { display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 6px; }
+#hotbar { position: relative; display: flex; }
+#actions { display: flex; gap: 5px; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 6px; }
+#endcol { position: absolute; left: 100%; bottom: 0; margin-left: 12px; } /* End Turn sits just right of the hotbar, without shifting it off-centre */
 .act { width: 54px; height: 54px; border-radius: 10px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; font-size: 22px; }
 .act small { position: absolute; bottom: 1px; right: 4px; font-size: 10px; color: var(--accent); }
 .act .key { position: absolute; top: 1px; left: 4px; font-size: 9px; color: var(--dim); }
 .act .cd { position: absolute; inset: 0; background: rgba(0,0,0,0.6); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
 .act.sel { border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
-.act.end { width: 74px; font-size: 13px; font-weight: bold; }
+.act.empty { pointer-events: none; }
+.act.end { width: 76px; height: 76px; border-radius: 50%; font-size: 14px; font-weight: bold; }
 
-#logbox { position: absolute; left: 10px; bottom: 10px; width: min(380px, 32vw); z-index: 5; display: flex; flex-direction: column; gap: 4px; }
+#logbox { position: absolute; left: 12px; bottom: 12px; width: min(380px, calc(50vw - 340px)); min-width: 220px; z-index: 5; display: flex; flex-direction: column; gap: 4px; }
 #log { max-height: 190px; overflow-y: auto; background: rgba(15,12,10,0.78); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; user-select: text; }
 #log div { margin: 1px 0; }
 #log .chat { color: #9fd0ff; }
@@ -143,8 +153,11 @@ small { color: var(--dim); }
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   position: absolute; pointer-events: auto; color: var(--text);
   border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 fill / 14px stretch;
-  filter: drop-shadow(0 12px 28px rgba(0,0,0,0.55)); display: flex; flex-direction: column; max-height: calc(100vh - 120px);
+  filter: drop-shadow(0 12px 28px rgba(0,0,0,0.55)); display: flex; flex-direction: column; max-height: calc(100vh - 150px);
 }
+/* docked like the sheets of a party RPG: character-side panels hug the portraits on the left, the backpack sits beside the menu strip on the right (centred panels are placed from JS) */
+.panel.dock-l { left: 124px; top: 16px; }
+.panel.dock-r { right: 76px; top: 16px; }
 .panel header { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 44px 8px; font: 600 24px Georgia, 'Times New Roman', serif; color: #4a3626; cursor: move; letter-spacing: 0.3px; }
 .panel header .hic { font-size: 24px; filter: saturate(0.6); }
 .panel header .x { position: absolute; right: -2px; top: -4px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
@@ -318,6 +331,10 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 
 /* full screens: parchment cards over a warm backdrop */
 .screen { background: radial-gradient(ellipse at 50% 25%, #6b4a2c 0%, #2b1e14 55%, #0f0b08 100%); }
+/* title: the menu hangs on the left of the screen, the way a main menu does */
+#title { justify-content: flex-start; padding-left: clamp(24px, 9vw, 160px); }
+.title-card { text-align: left; }
+.title-card .join-row input { text-align: left; }
 .card {
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   color: var(--text); background: none; border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 fill / 14px stretch;
@@ -352,7 +369,7 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
   background: none; border: 10px solid transparent; border-image: url(../img/ui/tooltip_body.png) 12 fill / 10px stretch; border-radius: 12px;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
 }
-.pf { padding: 0 4px 0 0; }
+.pf { padding: 0 0 2px; }
 .pf.me { border-color: transparent; }
 .pf.active, .pf.me.active { border-color: transparent; box-shadow: 0 0 0 2px #f2c94c, 0 0 14px rgba(242,201,76,0.6); }
 .pf.drop { border-color: transparent; box-shadow: 0 0 0 2px #6ee07a, 0 0 12px rgba(110,224,122,0.6); }
@@ -371,8 +388,9 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 .act, #menubar button { border: 0; border-image: none; border-radius: 10px; background: url(../img/ui/slot_common.png) 0 0 / 100% 100% no-repeat; text-shadow: 0 1px 2px #000; }
 .act:hover:not(:disabled), #menubar button:hover:not(:disabled) { border-image: none; background: url(../img/ui/slot_hover.png) 0 0 / 100% 100% no-repeat; }
 .act.sel, #menubar button.on, #menubar button.on:hover:not(:disabled) { border-image: none; background-image: url(../img/ui/slot_legendary.png); box-shadow: 0 0 12px rgba(255,170,50,0.6); }
-.act.end { background-image: url(../img/ui/slot_legendary.png); color: #fff3dc; }
-.act.end:hover:not(:disabled) { background: url(../img/ui/slot_legendary.png) 0 0 / 100% 100% no-repeat; filter: brightness(1.15); }
+.act.end { background-image: url(../img/ui/slot_legendary.png); color: #fff3dc; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.5)); }
+.act.end:hover:not(:disabled) { background: url(../img/ui/slot_legendary.png) 0 0 / 100% 100% no-repeat; filter: brightness(1.15) drop-shadow(0 3px 8px rgba(0,0,0,0.5)); }
+.act.empty { background-image: url(../img/ui/slot_empty.png); }
 .act .cd { border-radius: 10px; }
 #menubar button { filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45)); }
 #log { background: rgba(43,32,24,0.82); border: 2px solid #a3885f; border-radius: 12px; box-shadow: 0 0 0 1px #1d1510; }
@@ -476,10 +494,26 @@ body.touch .slot:hover { transform: none; filter: none; }
 .lb-tag.ok { color: var(--good); border-color: #3a6b40; }
 .bio { font-style: italic; color: var(--dim); font-size: 12.5px; margin: 8px 0 0; }
 
+/* mid-size windows: the log would run into the hotbar, so it moves up above it */
+@media (max-width: 1180px) and (min-width: 761px) and (min-height: 501px) {
+  #logbox { bottom: 132px; width: min(380px, 34vw); }
+  #log { max-height: 130px; }
+}
+/* low windows: compact portraits and a shorter log, so a party of four still clears the log */
+@media (max-height: 800px) and (min-width: 761px) {
+  .pf { gap: 2px; }
+  .pf .por { width: 44px; height: 44px; font-size: 20px; }
+  .pf.me .por { width: 54px; height: 54px; font-size: 25px; }
+  .pf .hpt { display: none; }
+  #party { gap: 8px; }
+  #log { max-height: 110px; }
+}
+
 @media (max-width: 760px), (max-height: 500px) {
   .screen { align-items: flex-start; padding: 12px 0; }
   .card { padding: 16px; border-radius: 10px; }
   .title-card h1 { font-size: 40px; }
+  #title { justify-content: center; padding-left: 0; }
   .create-card { width: calc(100vw - 16px); max-height: none; }
   #cc-classes { grid-template-columns: 1fr 1fr; gap: 8px; }
   .cls { padding: 8px; } .cls p { font-size: 12px; }
@@ -492,9 +526,11 @@ body.touch .slot:hover { transform: none; filter: none; }
   input, textarea { font-size: 16px; } /* no iOS zoom-on-focus */
 
   #party { top: 6px; left: 6px; gap: 4px; }
-  .pf { min-width: 0; width: 148px; padding: 4px 6px 4px 4px; gap: 6px; border-radius: 8px; }
-  .pf .por { width: 28px; height: 28px; font-size: 14px; }
-  .pf .nm { font-size: 11px; } .pf .nm small, .pf .hpt { display: none; }
+  .pf { width: 60px; padding: 2px 0; gap: 2px; border-radius: 8px; }
+  .pf .por, .pf.me .por { width: 36px; height: 36px; font-size: 17px; }
+  .pf.me .por { width: 42px; height: 42px; font-size: 20px; }
+  .pf .lvb { min-width: 16px; height: 16px; font-size: 10px; }
+  .pf .nm { display: none; } .pf .hpt { display: none; }
   .pf .pip { width: 8px; height: 8px; }
   .chip { font-size: 9px; }
   #topright { right: 6px; top: 6px; gap: 4px; }
@@ -511,9 +547,11 @@ body.touch .slot:hover { transform: none; filter: none; }
   #menubar { flex-direction: column; right: 6px; bottom: auto; top: 50%; transform: translateY(-40%); gap: 5px; }
   #menubar button { width: 42px; height: 42px; font-size: 18px; }
   #bottom { bottom: 6px; max-width: calc(100vw - 12px); gap: 4px; }
-  #actions { gap: 4px; padding: 4px; max-width: 100%; overflow-x: auto; }
+  #actions { gap: 4px; padding: 4px; min-width: 0; max-width: 100%; overflow-x: auto; }
   .act { width: 48px; height: 48px; font-size: 19px; flex: none; }
-  .act.end { width: 62px; font-size: 12px; }
+  .act.empty { display: none; }
+  #endcol { position: static; margin: 0 0 0 6px; align-self: flex-end; }
+  .act.end { width: 56px; height: 56px; font-size: 12px; }
   #apbar { font-size: 11px; padding: 3px 8px; gap: 5px; flex-wrap: wrap; justify-content: center; }
   #apbar .pip { width: 12px; height: 12px; }
   #logbox { left: 6px; right: 56px; width: auto; bottom: 146px; gap: 3px; }
@@ -538,4 +576,10 @@ body.touch .slot:hover { transform: none; filter: none; }
   #tip { max-width: 86vw; font-size: 12px; }
   #toasts { top: 96px; width: calc(100vw - 24px); }
   .targeting-hint { top: auto; bottom: 150px; max-width: calc(100vw - 24px); text-align: center; }
+}
+
+/* landscape phones: the menu strip wraps into two columns in the bottom-right corner, clear of the minimap, and the log stops short of it */
+@media (max-height: 500px) {
+  #menubar { top: auto; bottom: 6px; transform: none; flex-wrap: wrap-reverse; max-height: 190px; }
+  #logbox { right: 108px; }
 }

@@ -188,6 +188,18 @@ Example chains: emberroot → *mortar* → ember paste → coat arrows → shoot
 | `Enter` | chat · `WASD` pan · `Q`/`E` or middle-drag rotate camera · `F` recenter · `L` light map · wheel zoom · minimap click to look |
 | **Touch (phones/tablets)** | tap = click; in combat and while aiming, the first tap previews (path, AP, hit %) and a second tap on the same spot confirms · long-press = context menu (with tile info) · one finger pans, pinch zooms, twist rotates · ◎ recenter, ☀ light map · tap an empty crafting slot to add an ingredient |
 
+### Screen layout
+
+The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the model for the placement; the look is still the parchment skin):
+
+- **Left edge**: party portraits in a column (level badge on the portrait, HP bar and AP orbs below; click one to look at that hero, drag an item onto it to hand the item over). Character-side panels (Character, Crafting, Container, Merchant) open to the right of the column, one at a time.
+- **Top centre**: the turn order during combat, the active combatant enlarged.
+- **Top right**: minimap, clock and objectives. They make room while the Backpack is open (it docks on the right, next to the menu strip).
+- **Right edge**: a strip of menu buttons (backpack, crafting, character, party, help, recentre, light map).
+- **Bottom centre**: the hotbar (attack and skills, with empty slots up to ten), the AP orbs above its left end, and **End Turn** to its right in combat.
+- **Bottom left**: the message log and chat.
+- Phones get the same elements in a compact form, with panels as bottom sheets.
+
 ## Code layout
 
 ```

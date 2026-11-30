@@ -20,6 +20,7 @@ import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALT
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
+const HOTBAR_SLOTS = 10; // the action bar is drawn at least this wide
 
 export class UI {
   constructor(view, renderer) {
@@ -74,12 +75,14 @@ export class UI {
   }
 
   // ================================================================ panels
-  makePanel(id, title, pos, width, icon = '') {
+  /** dock: 'l' (left of the screen, next to the party portraits), 'r' (right, next to the menu strip) or 'c' (floating, centred).
+   *  Panels share a dock slot: opening one closes the other panels docked on the same side, like the sheets in Divinity. */
+  makePanel(id, title, dock, width, icon = '') {
     const p = document.createElement('div');
-    p.className = 'panel hidden';
+    p.className = `panel dock-${dock} hidden`;
     p.id = 'panel-' + id;
     p.style.width = width + 'px';
-    Object.assign(p.style, pos);
+    if (dock === 'c') Object.assign(p.style, { left: `calc(50% - ${width / 2}px)`, top: '64px' });
     p.innerHTML = `<header>${icon ? `<span class="hic">${icon}</span>` : ''}<span class="t">${title}</span><button class="x" aria-label="Close" title="Close"></button></header><div class="body"></div>`;
     $('#panels').appendChild(p);
     $('.x', p).onclick = () => this.hide(id);
@@ -92,17 +95,18 @@ export class UI {
       const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
       addEventListener('mousemove', mv); addEventListener('mouseup', up);
     };
-    this.panels[id] = { el: p, body: $('.body', p) };
+    this.panels[id] = { el: p, body: $('.body', p), dock };
     return p;
   }
   buildPanels() {
-    this.makePanel('inventory', 'Backpack', { right: '64px', top: '150px' }, 512, '🎒');
-    this.makePanel('craft', 'Crafting', { left: '240px', top: '90px' }, 460, '⚒');
-    this.makePanel('character', 'Character', { left: '240px', top: '70px' }, 400);
-    this.makePanel('help', 'How to play', { left: 'calc(50% - 300px)', top: '60px' }, 600);
-    this.makePanel('net', 'Party & Connection', { right: '64px', top: '200px' }, 380);
-    this.makePanel('container', 'Container', { left: 'calc(50% - 170px)', top: '160px' }, 340);
-    this.makePanel('shop', 'Merchant', { left: '240px', top: '90px' }, 380);
+    // left: the character-side sheets · right: the backpack · centre: everything else
+    this.makePanel('inventory', 'Backpack', 'r', 512, '🎒');
+    this.makePanel('craft', 'Crafting', 'l', 460, '⚒');
+    this.makePanel('character', 'Character', 'l', 400);
+    this.makePanel('help', 'How to play', 'c', 600);
+    this.makePanel('net', 'Party & Connection', 'c', 380);
+    this.makePanel('container', 'Container', 'l', 340);
+    this.makePanel('shop', 'Merchant', 'l', 380);
     this.renderHelp();
     $$('#menubar button[data-panel]').forEach((b) => (b.onclick = () => this.toggle(b.dataset.panel)));
     $('#menubar [data-act=center]').onclick = () => { this.r.cam.ox = this.r.cam.oy = 0; };
@@ -110,7 +114,9 @@ export class UI {
   }
   small() { return innerWidth < 760 || innerHeight < 500; }
   show(id) {
-    if (this.small()) for (const k of Object.keys(this.panels)) if (k !== id && this.isOpen(k)) this.hide(k); // bottom sheets: one at a time
+    const dock = this.panels[id].dock, small = this.small();
+    // bottom sheets (small screens): one at a time; otherwise one panel per docked side
+    for (const k of Object.keys(this.panels)) if (k !== id && this.isOpen(k) && (small || (dock !== 'c' && this.panels[k].dock === dock))) this.hide(k);
     this.panels[id].el.classList.remove('hidden'); this.renderPanel(id); this.syncMenu();
   }
   hide(id) {
@@ -121,7 +127,11 @@ export class UI {
   }
   toggle(id) { this.isOpen(id) ? this.hide(id) : this.show(id); }
   isOpen(id) { return !this.panels[id].el.classList.contains('hidden'); }
-  syncMenu() { $$('#menubar button[data-panel]').forEach((b) => b.classList.toggle('on', this.isOpen(b.dataset.panel))); }
+  syncMenu() {
+    $$('#menubar button[data-panel]').forEach((b) => b.classList.toggle('on', this.isOpen(b.dataset.panel)));
+    // the minimap and objectives make room for the right-hand panel
+    $('#game').classList.toggle('right-open', !this.small() && Object.keys(this.panels).some((k) => this.panels[k].dock === 'r' && this.isOpen(k)));
+  }
   renderPanel(id) {
     if (!this.me()) return;
     const f = { inventory: this.renderInventory, craft: this.renderCraft, character: this.renderCharacter, net: this.renderNet, container: this.renderContainer, shop: this.renderShop }[id];
@@ -167,7 +177,7 @@ export class UI {
     const c = this.S.combat;
     $('#party').innerHTML = players.map((p) => `
       <div class="pf ${p.id === me.id ? 'me' : ''} ${c?.active === p.id ? 'active' : ''}" data-eid="${p.id}" data-tip="${esc(this.creatureTip(p))}">
-        <div class="por" style="background:${p.color}">${CLASSES[p.cls].glyph}</div>
+        <div class="pw"><div class="por" style="background:${p.color}">${CLASSES[p.cls].glyph}</div><span class="lvb">${p.level}</span></div>
         <div class="info">
           <div class="nm">${esc(p.name)} <small>Lv ${p.level} ${CLASSES[p.cls].n}</small>${p.online ? '' : '<span class="tag">offline</span>'}${p.downed ? '<span class="tag bad">DOWN</span>' : ''}</div>
           <div class="bar"><i style="width:${(100 * p.hp) / p.maxHp}%"></i></div>
@@ -234,8 +244,11 @@ export class UI {
       items.push({ key: String(i + 2), ic: s.i, ap: s.ap, cd: sk.cd, color: s.c, tip: `<h4 style="color:${s.c}">${s.n}</h4>${esc(s.d)}<br><span class="d">${s.ap} AP · cooldown ${s.cd} · range ${s.range || 'self'}</span>`, act: () => this.useSkill(sk.id), id: 'skill:' + sk.id });
     });
     const t = this.targeting;
+    // a hotbar always has its full row of slots; the unused ones are empty
+    const empties = Math.max(0, HOTBAR_SLOTS - items.length);
     $('#actions').innerHTML = items.map((it, i) => `<button class="act ${t && ((t.kind === 'attack' && it.id === 'attack') || (t.kind === 'skill' && it.id === 'skill:' + t.id)) ? 'sel' : ''}" data-i="${i}" data-tip="${esc(it.tip)}" ${inC && !mine ? 'disabled' : ''}><span class="key">${it.key}</span><span style="color:${it.color || '#eadfcb'}">${it.ic}</span><small>${it.ap}</small>${it.cd ? `<span class="cd">${it.cd}</span>` : ''}</button>`).join('')
-      + (inC ? `<button class="act end" id="endturn" ${mine ? '' : 'disabled'} data-tip="End your turn (Space). Unused AP carries over (max 6).">End<br>Turn</button>` : '');
+      + '<span class="act empty"></span>'.repeat(empties);
+    $('#endcol').innerHTML = inC ? `<button class="act end" id="endturn" ${mine ? '' : 'disabled'} data-tip="End your turn (Space). Unused AP carries over (max 6).">End<br>Turn</button>` : '';
     $$('#actions .act[data-i]').forEach((b) => (b.onclick = () => items[+b.dataset.i].act()));
     if ($('#endturn')) $('#endturn').onclick = () => this.send({ type: 'endTurn' });
     this.actionItems = items;
