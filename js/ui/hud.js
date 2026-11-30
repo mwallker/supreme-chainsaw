@@ -16,6 +16,7 @@ import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, circleTiles, withinRange } from '../util.js';
 import { hx, hz, CELL } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
+import { skillIcon } from './skill-art.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -23,13 +24,13 @@ const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harves
 const HUD_ART = './img/ui/hud';
 const HOTBAR_SLOTS = 15;
 const CLASS_PORTRAITS = { sellsword: 'dwarf', ranger: 'elf', alchemist: 'mage', elementalist: 'mage' };
-const SKILL_ART = {
-  cleave: ['martial', 'impact'], shield_bash: ['protection', 'shield'],
-  frost_nova: ['protection'], rally: ['healing', 'heal'],
-  aimed_shot: ['martial', 'crosshair'], flare_shot: ['fire', 'flame'],
-  dash: ['martial', 'feather'], mend: ['healing', 'heal'],
-  acid_splash: ['alchemy'], firebolt: ['fire', 'flame'],
-  frost_ray: ['protection'], lightning: ['arcane'], rain: ['protection'],
+const SKILL_SCHOOLS = {
+  cleave: 'martial', shield_bash: 'protection',
+  frost_nova: 'protection', rally: 'healing',
+  aimed_shot: 'martial', flare_shot: 'fire',
+  dash: 'martial', mend: 'healing',
+  acid_splash: 'alchemy', firebolt: 'fire',
+  frost_ray: 'protection', lightning: 'arcane', rain: 'protection', spit: 'alchemy',
 };
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
@@ -280,11 +281,12 @@ export class UI {
     const move = me.mp + me.ap * moveRange(me);
     endControl.classList.toggle('hidden', !inC);
     end.disabled = !mine || me.downed;
-    const items = [{ key: '1', name: 'Attack', ic: me.eq.weapon ? ITEMS[me.eq.weapon.id].i : '✊', art: ['martial', w.ammo ? 'crosshair' : me.eq.weapon ? 'axe' : null], ap: w.ap, tip: `<h4>Attack</h4>${esc(w.n || 'Fists')}: ${w.dmg[0]}-${w.dmg[1]} ${w.type || 'physical'}, range ${w.range}.<br><span class="d">Left-click an enemy also attacks.</span>`, act: () => this.startTargeting({ kind: 'attack' }), id: 'attack' }];
+    const attackIcon = w.ammo ? 'bow' : w.ranged ? 'staff' : me.eq.weapon ? 'axe' : 'fists';
+    const items = [{ key: '1', name: 'Attack', icon: attackIcon, school: 'martial', ap: w.ap, tip: `<h4>Attack</h4>${esc(w.n || 'Fists')}: ${w.dmg[0]}-${w.dmg[1]} ${w.type || 'physical'}, range ${w.range}.<br><span class="d">Left-click an enemy also attacks.</span>`, act: () => this.startTargeting({ kind: 'attack' }), id: 'attack' }];
     me.skills.forEach((sk, i) => {
       const s = SKILLS[sk.id];
       const cooldown = sk.cd > 0 ? `<br><b>Ready in ${sk.cd} ${sk.cd === 1 ? 'turn' : 'turns'}</b>` : '';
-      items.push({ key: i < 8 ? String(i + 2) : '', name: s.n, ic: s.i, art: SKILL_ART[sk.id] || ['arcane'], ap: s.ap, cd: sk.cd, tip: `<h4 style="color:${s.c}">${s.n}</h4>${esc(s.d)}<br><span class="d">${s.ap} AP · cooldown ${s.cd} · range ${s.range || 'self'}</span>${cooldown}`, act: () => this.useSkill(sk.id), id: 'skill:' + sk.id });
+      items.push({ key: i < 8 ? String(i + 2) : '', name: s.n, icon: sk.id, school: SKILL_SCHOOLS[sk.id] || 'arcane', ap: s.ap, cd: sk.cd, tip: `<h4 style="color:${s.c}">${s.n}</h4>${esc(s.d)}<br><span class="d">${s.ap} AP · cooldown ${s.cd} · range ${s.range || 'self'}</span>${cooldown}`, act: () => this.useSkill(sk.id), id: 'skill:' + sk.id });
     });
     const readyToEnd = inC && !end.disabled && (me.st.frozen || me.st.stunned || (move <= 0 && !items.some((it) => !it.cd && it.ap <= me.ap)));
     endControl.classList.toggle('ready', Boolean(readyToEnd));
@@ -298,13 +300,12 @@ export class UI {
       const scrollLeft = actions.scrollLeft;
       const focused = actions.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
       actions.innerHTML = items.map((it, i) => {
-        const [school, icon] = it.art;
         const cooling = it.cd > 0;
         const label = `${it.name}, ${it.ap} AP${cooling ? `, cooldown ${it.cd}` : ''}`;
-        return `<button class="skill-slot ${school} ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(it.tip)}" ${inC && !mine ? 'disabled' : cooling ? 'aria-disabled="true"' : ''}>
+        return `<button class="skill-slot ${it.school} ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(it.tip)}" ${inC && !mine ? 'disabled' : cooling ? 'aria-disabled="true"' : ''}>
           <span class="skill-face" aria-hidden="true">
             ${it.key ? `<span class="key">${it.key}</span>` : ''}
-            ${icon ? `<img src="${HUD_ART}/skills/${icon}.png" alt="">` : `<span class="skill-glyph">${it.ic}</span>`}
+            ${skillIcon(it.icon)}
             ${cooling ? `<span class="cd">${it.cd}</span>` : ''}
           </span>
           <span class="skill-cost" aria-hidden="true">${'<i></i>'.repeat(it.ap)}</span>
@@ -535,8 +536,8 @@ export class UI {
       </div>
       <div class="sect">
         <h4>Skills</h4>
-        ${me.skills.map((sk) => { const s = SKILLS[sk.id]; return `<div class="skill-row"><span class="ic mini" style="color:${s.c}">${s.i}</span><div><b>${s.n}</b> <span class="subtle">${s.ap} AP · cd ${s.cd}</span><br>${esc(s.d)}</div></div>`; }).join('')}
-        ${me.passive === 'quick_toss' ? '<div class="skill-row"><span class="ic mini">➚</span><div><b>Quick Toss</b> <span class="subtle">passive</span><br>Throwing items costs only 1 AP.</div></div>' : ''}
+        ${me.skills.map((sk) => { const s = SKILLS[sk.id]; return `<div class="skill-row">${skillIcon(sk.id)}<div><b>${s.n}</b> <span class="subtle">${s.ap} AP · cd ${s.cd}</span><br>${esc(s.d)}</div></div>`; }).join('')}
+        ${me.passive === 'quick_toss' ? `<div class="skill-row">${skillIcon('quick_toss')}<div><b>Quick Toss</b> <span class="subtle">passive</span><br>Throwing items costs only 1 AP.</div></div>` : ''}
       </div>`;
     this.wireSlots(body);
     $$('button[data-a]', body).forEach((b) => (b.onclick = () => this.send({ type: 'allocate', attr: b.dataset.a })));

@@ -10,6 +10,7 @@ import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
+import { skillIcon } from './ui/skill-art.js';
 import { esc, randomCode, pick } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -136,7 +137,7 @@ function renderCreation() {
     <div class="cls ${id === cc.cls ? 'sel' : ''}" data-c="${id}">
       <div class="glyph" style="color:${id === cc.cls ? cc.color : '#eadfcb'}">${c.glyph}</div>
       <h3>${c.n}</h3><p>${esc(c.d)}</p>
-      <div class="sk">${c.skills.map((s) => SKILLS[s].i + ' ' + SKILLS[s].n).join('<br>')}</div>
+      <div class="sk">${c.skills.map((id) => `<span class="class-skill">${skillIcon(id)}${SKILLS[id].n}</span>`).join('')}</div>
     </div>`).join('');
   document.querySelectorAll('.cls').forEach((el) => (el.onclick = () => { cc.cls = el.dataset.c; cc.alloc = { might: 0, finesse: 0, intellect: 0, vigor: 0 }; renderCreation(); }));
   const base = CLASSES[cc.cls].attrs;
