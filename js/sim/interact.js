@@ -3,7 +3,7 @@
 import { ITEMS } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { T } from '../data/tiles.js';
-import { ri, chance } from '../util.js';
+import { ri, chance, dist } from '../util.js';
 import { surfaceAt, applyElement, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
 import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
@@ -181,7 +181,7 @@ export function runDefault(G, pid, e, t, opt) {
       return;
     case 'rest':
       if (G.state.combat) return G.tell(pid, "You can't rest during combat.");
-      for (const p of G.players()) if (Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) <= 4) { p.downed = false; p.hp = p.maxHp; p.st = {}; G.float(p, 'Rested', '#6ee07a'); }
+      for (const p of G.players()) if (dist(p.x, p.y, t.x, t.y) <= 4) { p.downed = false; p.hp = p.maxHp; p.st = {}; G.float(p, 'Rested', '#6ee07a'); }
       G.log(`${e.name} rests by the fire. Everyone nearby recovers.`, 'good');
       if (phaseOf(G.state.time) === 'night' || phaseOf(G.state.time) === 'dusk') {
         const base = Math.floor(G.state.time / 1440) * 1440, m = G.state.time - base;

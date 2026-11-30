@@ -11,6 +11,7 @@ import { PeerHost, peerConnect, ManualHost, manualAnswer, TabsHost, tabsConnect 
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { esc, randomCode, pick } from './util.js';
+import { hx, hz, ROW, CELL } from './sim/hex.js';
 
 const $ = (s) => document.querySelector(s);
 const NAMES = ['Aldric', 'Brenna', 'Corvin', 'Dagny', 'Ember', 'Fenna', 'Garrick', 'Hollis', 'Isolde', 'Jory', 'Kestrel', 'Lirael', 'Maren', 'Niall', 'Orla', 'Pell', 'Quill', 'Rook', 'Sable', 'Tamsin', 'Ulric', 'Vesna', 'Wren', 'Yara'];
@@ -453,12 +454,12 @@ function enterGame(view) {
   const renderer = new Renderer($('#view'), view);
   const ui = new UI(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');
-  let base = null, baseMap = null, sc = 1;
+  let base = null, baseMap = null, sc = 1, scy = 1; // rows are √3/2 apart in the world
   const rebuildBase = () => {
     const map = view.map;
     baseMap = map;
-    mm.width = 200; mm.height = Math.round((200 * map.H) / map.W);
-    sc = mm.width / map.W;
+    mm.width = 200; mm.height = Math.round((200 * map.H * ROW) / map.W);
+    sc = mm.width / map.W; scy = sc * ROW;
     base = document.createElement('canvas');
     base.width = map.W; base.height = map.H;
     const bctx = base.getContext('2d');
@@ -472,8 +473,9 @@ function enterGame(view) {
   mm.onclick = (ev) => {
     const me = view.state.entities[view.myEid];
     const r = mm.getBoundingClientRect();
-    renderer.cam.ox = (ev.clientX - r.left) / sc - me.x;
-    renderer.cam.oy = (ev.clientY - r.top) / sc - me.y;
+    const tx = Math.round((ev.clientX - r.left) / sc), ty = Math.round((ev.clientY - r.top) / scy);
+    renderer.cam.ox = hx(tx, ty) - hx(me.x, me.y);
+    renderer.cam.oy = hz(tx, ty) - hz(me.x, me.y);
   };
   const drawMini = () => {
     if (view.map !== baseMap) rebuildBase();
@@ -483,18 +485,18 @@ function enterGame(view) {
     const ps = Object.values(S.entities).filter((e) => e.kind === 'player');
     const alive = new Set(Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp));
     if (info) {
-      for (const c of info.checkpoints) { mctx.fillStyle = '#ffb347'; mctx.fillRect(c.x * sc - 2, c.y * sc - 2, 4, 4); }
-      for (const en of info.encounters) if (alive.has(en.id)) { mctx.strokeStyle = en.boss ? '#ff3030' : '#e06060'; mctx.lineWidth = en.boss ? 2 : 1.5; mctx.beginPath(); mctx.arc(en.x * sc, en.y * sc, en.boss ? 6 : 4.5, 0, 7); mctx.stroke(); }
-      mctx.fillStyle = '#7fd8ff'; mctx.fillRect(info.exit.x * sc - 2.5, info.exit.y * sc - 2.5, 5, 5);
+      for (const c of info.checkpoints) { mctx.fillStyle = '#ffb347'; mctx.fillRect(c.x * sc - 2, c.y * scy - 2, 4, 4); }
+      for (const en of info.encounters) if (alive.has(en.id)) { mctx.strokeStyle = en.boss ? '#ff3030' : '#e06060'; mctx.lineWidth = en.boss ? 2 : 1.5; mctx.beginPath(); mctx.arc(en.x * sc, en.y * scy, en.boss ? 6 : 4.5, 0, 7); mctx.stroke(); }
+      mctx.fillStyle = '#7fd8ff'; mctx.fillRect(info.exit.x * sc - 2.5, info.exit.y * scy - 2.5, 5, 5);
     }
     for (const e of Object.values(S.entities)) {
-      if (e.kind === 'enemy' && !e.dead && ps.some((p) => Math.abs(p.x - e.x) < 14 && Math.abs(p.y - e.y) < 14)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * sc - 1, 3, 3); }
-      else if (e.kind === 'npc') { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * sc - 1, 3, 3); }
+      if (e.kind === 'enemy' && !e.dead && ps.some((p) => Math.abs(p.x - e.x) < 28 && Math.abs(p.y - e.y) < 28)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+      else if (e.kind === 'npc') { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
     }
-    for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * sc, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
+    for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
     const R = 13 / renderer.cam.zoom;
     mctx.strokeStyle = 'rgba(255,255,255,0.6)'; mctx.lineWidth = 1;
-    mctx.beginPath(); mctx.arc(renderer.cam.x * sc, renderer.cam.y * sc, R * sc, 0, 7); mctx.stroke();
+    mctx.beginPath(); mctx.arc((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * sc, (R / CELL) * sc, 0, 7); mctx.stroke();
   };
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {

@@ -4,7 +4,7 @@ import { SKILLS } from './skills.js';
 import { weaponOf, moveRange } from './entities.js';
 import { findPath, los } from './map.js';
 import { surfaceAt } from './rules.js';
-import { cheb, chance } from '../util.js';
+import { dist, chance } from '../util.js';
 import { lightMap } from './light.js';
 
 export function aiStep(G, e) {
@@ -19,7 +19,7 @@ export function aiStep(G, e) {
   const sees = (f) => los(map, index, e.x, e.y, f.x, f.y);
   // prefer close, weak and well-lit targets (unless we see in the dark)
   const L = lightMap(G.state, map), dv = !!def.darkvision;
-  const score = (f) => cheb(e.x, e.y, f.x, f.y) + f.hp / 8 + (dv ? 0 : (2 - L[map.idx(f.x, f.y)]) * 1.5);
+  const score = (f) => dist(e.x, e.y, f.x, f.y) + f.hp / 8 + (dv ? 0 : (2 - L[map.idx(f.x, f.y)]) * 1.5);
   foes.sort((a, b) => score(a) - score(b));
 
   // 1) skills
@@ -27,14 +27,14 @@ export function aiStep(G, e) {
     const s = SKILLS[sk.id];
     if (sk.cd > 0 || s.ap > e.ap) continue;
     if (s.target === 'self') {
-      const adj = foes.some((f) => cheb(e.x, e.y, f.x, f.y) <= 1);
+      const adj = foes.some((f) => dist(e.x, e.y, f.x, f.y) <= 1);
       if ((sk.id === 'rally' && e.hp < e.maxHp * 0.5) || (sk.id === 'cleave' && adj)) {
         G.castSkill(e, sk, {});
         return 900;
       }
       continue;
     }
-    const t = foes.find((f) => cheb(e.x, e.y, f.x, f.y) <= s.range && (!s.los || sees(f)));
+    const t = foes.find((f) => dist(e.x, e.y, f.x, f.y) <= s.range && (!s.los || sees(f)));
     if (!t) continue;
     if (sk.id === 'rain' && (t.st.wet || !chance(0.5))) continue;
     if (s.target === 'ally') continue;
@@ -44,7 +44,7 @@ export function aiStep(G, e) {
   // 2) basic attack
   const w = weaponOf(e);
   if (e.ap >= w.ap) {
-    const t = foes.find((f) => cheb(e.x, e.y, f.x, f.y) <= w.range && (w.range <= 1 || sees(f)));
+    const t = foes.find((f) => dist(e.x, e.y, f.x, f.y) <= w.range && (w.range <= 1 || sees(f)));
     if (t) {
       e.ap -= w.ap;
       G.weaponStrike(e, t, 1);

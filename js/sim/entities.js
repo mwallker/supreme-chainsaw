@@ -39,10 +39,11 @@ export function maxHp(e) {
 }
 export const maxAp = () => 6;
 export const apRegen = () => 4;
+/** Movement per AP, in cells (2 cells = 1 m): 3 m, 4 m with high Finesse, halved while Oiled. */
 export function moveRange(e) {
   let r = e.kind === 'enemy' ? ENEMIES[e.type].move || 3 : 3 + (e.attrs.finesse >= 6 ? 1 : 0);
   if (e.st?.oiled) r = Math.max(1, Math.floor(r / 2));
-  return r;
+  return r * 2;
 }
 export function armorOf(e) {
   if (e.kind === 'enemy') return ENEMIES[e.type].armor || 0;
