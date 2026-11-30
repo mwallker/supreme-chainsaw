@@ -166,10 +166,10 @@
   left: 1px;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 14px;
+  width: 18px;
+  height: 16px;
   isolation: isolate;
-  background: #b38855;
+  background: linear-gradient(150deg, #f4d49d 12%, #b58a53 45%, #6c4a2e 88%);
   clip-path: var(--key-hex);
   color: #fff4d8;
   font: 700 9px/1 system-ui, sans-serif;
@@ -177,9 +177,9 @@
 .skill-slot .key::before {
   content: '';
   position: absolute;
-  inset: 1px;
+  inset: 2px;
   z-index: -1;
-  background: #2b211b;
+  background: linear-gradient(#3d2d23, #201713);
   clip-path: var(--key-hex);
 }
 .skill-cost {
@@ -189,13 +189,14 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  height: 12px;
+  height: 14px;
   margin-top: -10px;
   padding: 0 4px;
-  border: 1px solid #a98253;
-  border-radius: 4px;
+  border: 2px solid #a98253;
+  border-color: #e2bd84 #ac804b #6c4a2e #c29a65;
+  border-radius: 5px;
   background: linear-gradient(#39302a, #1d1715);
-  box-shadow: 0 1px 2px #0009;
+  box-shadow: inset 0 1px 1px #100c0a, 0 1px 2px #0009;
 }
 .skill-cost:empty { display: none; }
 .skill-cost i { width: clamp(6px, calc(var(--skill-size) / 7), 8px); }
