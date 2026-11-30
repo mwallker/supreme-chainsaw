@@ -1,0 +1,276 @@
+/* Stained-glass battle HUD */
+#bottom {
+  --skill-size: clamp(38px, 4.2vw, 62px);
+  position: absolute;
+  inset: auto 12px 10px;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 126px minmax(0, 1fr) 126px;
+  gap: 10px;
+  align-items: end;
+  pointer-events: none;
+}
+
+#hero-health, .skill-dock, .hex-end { pointer-events: auto; }
+
+#hero-health {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 686 / 736;
+  filter: drop-shadow(0 3px 4px #0009);
+}
+
+.hero-frame, .hero-portrait, .hero-hp { position: absolute; }
+.hero-frame { inset: 0; width: 100%; }
+.hero-portrait {
+  top: 12.36%;
+  left: 14.43%;
+  width: 71.72%;
+  height: 69.43%;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #192422;
+}
+
+.hero-hp {
+  left: 6.56%;
+  top: 85.33%;
+  width: 86.59%;
+  height: 9.51%;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  overflow: hidden;
+  color: #fff9e8;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 3px #000, 0 0 3px #000;
+}
+
+.hero-hp::before, .turn-health::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fill) center / 100% 100% no-repeat;
+  clip-path: inset(0 calc(100% - var(--hp)) 0 0);
+}
+
+.hero-hp { --fill: url(../img/ui/hud/hero/hp-fill.png); }
+.hero-hp span { position: relative; }
+
+.skill-dock {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+#apbar, #actions { pointer-events: auto; }
+
+#apbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  max-width: 100%;
+  border: 1px solid #957346;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: #171b20eb;
+  color: #fbedd7;
+  font-size: 11px;
+}
+
+#apbar .turn { font-weight: bold; color: #ffe4ae; }
+
+.ap-gems { display: inline-flex; gap: 3px; }
+.ap-gems i {
+  width: 16px;
+  aspect-ratio: 1;
+  background: url(../img/ui/hud/ap/empty.png) center / contain no-repeat;
+}
+.ap-gems .filled { background-image: url(../img/ui/hud/ap/filled.png); }
+
+#actions {
+  display: flex;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #98774b #23201e;
+}
+
+.skill-slot {
+  --tile: url(../img/ui/hud/skills/empty-smoked.png);
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--skill-size);
+  width: var(--skill-size);
+  height: var(--skill-size);
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: var(--tile) center / 100% 100% no-repeat;
+  color: #311d13;
+  filter: drop-shadow(0 2px 2px #0009);
+}
+.skill-slot.martial { --tile: url(../img/ui/hud/skills/martial.png); }
+.skill-slot.protection { --tile: url(../img/ui/hud/skills/protection.png); }
+.skill-slot.arcane { --tile: url(../img/ui/hud/skills/arcane.png); }
+.skill-slot.healing, .skill-slot.alchemy { --tile: url(../img/ui/hud/skills/healing.png); }
+.skill-slot.fire { --tile: url(../img/ui/hud/skills/fire.png); }
+.skill-slot:hover:not(:disabled), .skill-slot.selected, .skill-slot:focus-visible {
+  background: var(--tile) center / 100% 100% no-repeat;
+  outline: 2px solid #ffe6a7;
+  outline-offset: -2px;
+}
+.skill-slot:hover:not(:disabled) { filter: brightness(1.15) drop-shadow(0 2px 2px #0009); }
+.skill-slot img { width: 74%; height: 74%; object-fit: contain; }
+.skill-glyph { font-size: calc(var(--skill-size) * .45); line-height: 1; }
+.skill-slot .key, .skill-slot small {
+  position: absolute;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #241a15e8;
+  color: #fff4d8;
+  font: 700 9px/1.35 system-ui, sans-serif;
+}
+.skill-slot .key { top: 4px; left: 4px; }
+.skill-slot small { bottom: 4px; right: 4px; }
+.skill-slot .cd {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #140e17b0;
+  color: #fff9eb;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.hex-end {
+  justify-self: end;
+  width: 86px;
+  aspect-ratio: 450 / 380;
+  padding: 23% 0 0;
+  border: 0;
+  background: url(../img/ui/hud/end-turn/button.png) center / contain no-repeat;
+  color: #fff0d4;
+  clip-path: polygon(25% 2%, 75% 2%, 99% 50%, 75% 98%, 25% 98%, 1% 50%);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+.hex-end:hover:not(:disabled), .hex-end:focus-visible {
+  background: url(../img/ui/hud/end-turn/button-hover.png) center / contain no-repeat;
+}
+
+#turnbar {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 470px);
+  padding: 5px 7px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  transform: translateX(-50%);
+}
+
+#turnbar .rnd {
+  flex: none;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: #171b20e8;
+  color: #f6deb3;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.turn-token { position: relative; flex: 0 0 49px; width: 49px; }
+.turn-token.down { opacity: .55; }
+.turn-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 53px;
+  isolation: isolate;
+  color: #fff5e1;
+  font: 800 19px/1 system-ui, sans-serif;
+  text-shadow: 0 1px 3px #000;
+}
+
+.turn-portrait::before, .turn-portrait img {
+  position: absolute;
+  inset: 7% 11%;
+  width: 78%;
+  height: 86%;
+  clip-path: polygon(50% 0, 100% 24%, 100% 75%, 50% 100%, 0 75%, 0 24%);
+}
+.turn-portrait::before {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(0deg, #171b20, var(--portrait-color));
+}
+.turn-portrait img { object-fit: cover; }
+.turn-portrait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url(../img/ui/hud/initiative/frame.png) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.current .turn-portrait::after {
+  inset: -21% -20%;
+  background-image: url(../img/ui/hud/initiative/frame-active.png);
+}
+.turn-health {
+  --fill: url(../img/ui/hud/health/fill-enemy.png);
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 12px;
+  background: url(../img/ui/hud/health/track.png) center / 100% 100% no-repeat;
+}
+.turn-health.ally { --fill: url(../img/ui/hud/health/fill-ally.png); }
+.turn-health::before { inset: 3px 4px; border-radius: 999px; }
+
+#logbox { bottom: 151px; }
+#menubar { bottom: 92px; }
+.targeting-hint { top: 90px; }
+
+@media (max-width: 860px), (max-height: 500px) {
+  #bottom {
+    --skill-size: 43px;
+    inset: auto 6px 6px;
+    grid-template-columns: 74px minmax(0, 1fr) 66px;
+    gap: 3px;
+  }
+  .hero-hp { font-size: 8px; }
+  #apbar { padding: 3px 6px; font-size: 10px; gap: 3px 5px; }
+  .ap-gems i { width: 12px; }
+  .ap-gems { gap: 2px; }
+  .hex-end { width: 64px; font-size: 9px; }
+  #turnbar { top: 3px; max-width: calc(100% - 12px); gap: 4px; padding: 3px 6px; }
+  .turn-token { flex-basis: 38px; width: 38px; }
+  .turn-portrait { height: 41px; font-size: 16px; }
+  .turn-health { height: 10px; }
+  .turn-health::before { inset: 2px 3px; }
+  #logbox { bottom: 129px; }
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  #menubar { bottom: auto; }
+  .targeting-hint { top: auto; }
+}

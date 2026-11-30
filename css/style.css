@@ -91,15 +91,6 @@ small { color: var(--dim); }
 .tag { font-size: 10px; padding: 0 5px; border-radius: 6px; background: #444; color: #ddd; margin-left: 4px; }
 .tag.bad { background: #7a2020; }
 
-#turnbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid #7a2a2a; border-radius: 12px; padding: 6px 10px; z-index: 5; }
-#turnbar .rnd { font: bold 12px Georgia, serif; color: #ff8a6b; margin-right: 6px; }
-.tchip { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: bold 15px Georgia, serif; border: 2px solid #0008; position: relative; color: #1b1b1b; }
-.tchip.enemy { color: #fff; }
-.tchip.act { transform: scale(1.22); border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
-.tchip.down { opacity: 0.35; }
-.tchip i { position: absolute; bottom: -4px; left: 3px; right: 3px; height: 3px; background: #000; border-radius: 2px; }
-.tchip i b { display: block; height: 100%; background: #e04848; border-radius: 2px; }
-.tchip.player i b { background: #4fd46b; }
 
 #topright { position: absolute; right: 10px; top: 10px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 #minimap { width: 200px; border: 1px solid var(--edge2); border-radius: 8px; background: #000; image-rendering: pixelated; cursor: pointer; }
@@ -109,18 +100,6 @@ small { color: var(--dim); }
 #menubar { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; z-index: 5; }
 #menubar button { width: 42px; height: 42px; font-size: 19px; padding: 0; border-radius: 10px; }
 #menubar button.on { border-color: var(--accent); box-shadow: 0 0 10px #ffb34777; }
-
-#bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 5; }
-#apbar { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 4px 12px; font-size: 12px; }
-#apbar .pip { width: 16px; height: 16px; }
-#apbar .turn { font-weight: bold; color: var(--gold); }
-#actions { display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 6px; }
-.act { width: 54px; height: 54px; border-radius: 10px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; font-size: 22px; }
-.act small { position: absolute; bottom: 1px; right: 4px; font-size: 10px; color: var(--accent); }
-.act .key { position: absolute; top: 1px; left: 4px; font-size: 9px; color: var(--dim); }
-.act .cd { position: absolute; inset: 0; background: rgba(0,0,0,0.6); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #fff; }
-.act.sel { border-color: var(--gold); box-shadow: 0 0 10px var(--gold); }
-.act.end { width: 74px; font-size: 13px; font-weight: bold; }
 
 #logbox { position: absolute; left: 10px; bottom: 10px; width: min(380px, 32vw); z-index: 5; display: flex; flex-direction: column; gap: 4px; }
 #log { max-height: 190px; overflow-y: auto; background: rgba(15,12,10,0.78); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; user-select: text; }
@@ -348,7 +327,7 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 #cc-summary b { color: #3d2c1d; }
 
 /* HUD frames: dark tooltip sprite */
-.pf, #turnbar, #netinfo, #objective, #apbar, #actions, .toast, .targeting-hint {
+.pf, #netinfo, #objective, .toast, .targeting-hint {
   background: none; border: 10px solid transparent; border-image: url(../img/ui/tooltip_body.png) 12 fill / 10px stretch; border-radius: 12px;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
 }
@@ -358,22 +337,13 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 .pf.drop { border-color: transparent; box-shadow: 0 0 0 2px #6ee07a, 0 0 12px rgba(110,224,122,0.6); }
 .pf .por { border: 2px solid #c9a873; box-shadow: 0 0 0 2px #33281f, inset 0 -6px 10px rgba(0,0,0,0.25); }
 .bar { border-radius: 4px; box-shadow: inset 0 1px 2px rgba(0,0,0,0.6), 0 0 0 1px rgba(201,168,115,0.35); }
-#turnbar { padding: 0 2px; }
-#turnbar .rnd { font: 600 13px Georgia, serif; }
-.tchip { border: 2px solid #c9a873; box-shadow: 0 0 0 2px #33281f; }
-.tchip.act { border-color: #f2c94c; box-shadow: 0 0 0 2px #33281f, 0 0 12px #f2c94c; }
 #netinfo { padding: 0 2px; }
 #objective { padding: 0 2px; }
 #objective b { font-size: 13px; }
 #minimap { border: 3px solid #a3885f; border-radius: 12px; box-shadow: 0 0 0 2px #33281f, 0 4px 10px rgba(0,0,0,0.45); }
-#apbar { padding: 0 6px; }
-#actions { padding: 0; }
-.act, #menubar button { border: 0; border-image: none; border-radius: 10px; background: url(../img/ui/slot_common.png) 0 0 / 100% 100% no-repeat; text-shadow: 0 1px 2px #000; }
-.act:hover:not(:disabled), #menubar button:hover:not(:disabled) { border-image: none; background: url(../img/ui/slot_hover.png) 0 0 / 100% 100% no-repeat; }
-.act.sel, #menubar button.on, #menubar button.on:hover:not(:disabled) { border-image: none; background-image: url(../img/ui/slot_legendary.png); box-shadow: 0 0 12px rgba(255,170,50,0.6); }
-.act.end { background-image: url(../img/ui/slot_legendary.png); color: #fff3dc; }
-.act.end:hover:not(:disabled) { background: url(../img/ui/slot_legendary.png) 0 0 / 100% 100% no-repeat; filter: brightness(1.15); }
-.act .cd { border-radius: 10px; }
+#menubar button { border: 0; border-image: none; border-radius: 10px; background: url(../img/ui/slot_common.png) 0 0 / 100% 100% no-repeat; text-shadow: 0 1px 2px #000; }
+#menubar button:hover:not(:disabled) { border-image: none; background: url(../img/ui/slot_hover.png) 0 0 / 100% 100% no-repeat; }
+#menubar button.on, #menubar button.on:hover:not(:disabled) { border-image: none; background-image: url(../img/ui/slot_legendary.png); box-shadow: 0 0 12px rgba(255,170,50,0.6); }
 #menubar button { filter: drop-shadow(0 3px 6px rgba(0,0,0,0.45)); }
 #log { background: rgba(43,32,24,0.82); border: 2px solid #a3885f; border-radius: 12px; box-shadow: 0 0 0 1px #1d1510; }
 #chat { background: rgba(43,32,24,0.82); border: 2px solid #a3885f; border-radius: 10px; }
@@ -383,7 +353,7 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 .targeting-hint { padding: 0 6px; color: #ffe3a3; }
 
 /* ---------- light HUD: parchment frames and dark ink (tooltips and the context menu stay dark) ---------- */
-.pf, #turnbar, #netinfo, #objective, #apbar, #actions, .toast, .targeting-hint {
+.pf, #netinfo, #objective, .toast, .targeting-hint {
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   color: var(--text); border-image-source: url(../img/ui/panel.png); border-image-slice: 14 fill; border-image-width: 10px; border-width: 10px;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.4));
@@ -398,16 +368,10 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 .bar { background: rgba(61,44,29,0.3); box-shadow: inset 0 1px 2px rgba(0,0,0,0.35), 0 0 0 1px rgba(122,96,62,0.45); }
 .pip { border-color: #b4601c; background: rgba(255,255,255,0.35); }
 .pip.on { border-color: #b4601c; box-shadow: 0 0 4px rgba(232,150,44,0.8); }
-#turnbar .rnd { color: #a2381f; }
-.tchip { border-color: #fbf4e8; box-shadow: 0 0 0 2px #a3885f; }
-.tchip.act { border-color: #fff; box-shadow: 0 0 0 2px #e8962c, 0 0 12px #e8962c; }
-.tchip i { background: rgba(61,44,29,0.7); }
-#apbar .turn { color: #8f6408; }
 #netinfo b, #objective b { color: #8f6408; }
 #objective .done { color: #8a7a66; }
 #objective .open { color: #1d6f9a; }
 #minimap { border-color: #fbf4e8; box-shadow: 0 0 0 2px #a3885f, 0 4px 10px rgba(0,0,0,0.4); }
-#actions .act .key { color: #c9b48f; }
 .toast { color: #7a2418; }
 .toast.info { color: #245a28; }
 .targeting-hint { color: #6b4207; }
@@ -504,21 +468,10 @@ body.touch .slot:hover { transform: none; filter: none; }
   #objective div:not(.next):not(.open), #objective .subtle { display: none; }
   #game.in-combat #party, #game.in-combat #topright { top: 64px; }
   #game.in-combat #objective { display: none; }
-  #turnbar .rnd { font-size: 10px; margin-right: 2px; }
-  #turnbar { top: 4px; max-width: calc(100vw - 12px); overflow-x: auto; padding: 4px 6px; gap: 4px; }
-  .tchip { width: 28px; height: 28px; font-size: 12px; flex: none; }
-  .tchip.act { transform: scale(1.12); }
   #menubar { flex-direction: column; right: 6px; bottom: auto; top: 50%; transform: translateY(-40%); gap: 5px; }
   #menubar button { width: 42px; height: 42px; font-size: 18px; }
-  #bottom { bottom: 6px; max-width: calc(100vw - 12px); gap: 4px; }
-  #actions { gap: 4px; padding: 4px; max-width: 100%; overflow-x: auto; }
-  .act { width: 48px; height: 48px; font-size: 19px; flex: none; }
-  .act.end { width: 62px; font-size: 12px; }
-  #apbar { font-size: 11px; padding: 3px 8px; gap: 5px; flex-wrap: wrap; justify-content: center; }
-  #apbar .pip { width: 12px; height: 12px; }
   #logbox { left: 6px; right: 56px; width: auto; bottom: 146px; gap: 3px; }
-  .pf, #turnbar, #netinfo, #objective, #apbar, #actions, .toast, .targeting-hint { border-width: 8px; border-image-width: 8px; border-image-slice: 14 fill; }
-  #apbar { padding: 0 4px; }
+  .pf, #netinfo, #objective, .toast, .targeting-hint { border-width: 8px; border-image-width: 8px; border-image-slice: 14 fill; }
   .card { padding: 8px 10px; }
   #log { max-height: 50px; font-size: 11px; padding: 3px 6px; }
   #chat { font-size: 16px; padding: 3px 6px; }
