@@ -34,11 +34,8 @@ const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.c
 const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
 
 function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
-  const details = [];
-  if (damageType) details.push(`${DAMAGE_NAMES[damageType] ?? damageType} damage`);
-  else if (effectType) details.push(`${DAMAGE_NAMES[effectType] ?? effectType} effect`);
-  details.push(range ? `${range}-tile range` : 'Self');
-  details.push(cooldown ? `${cooldown}-turn cooldown` : 'No cooldown');
+  const type = damageType ?? effectType;
+  const typeLabel = type ? `${DAMAGE_NAMES[type] ?? type} ${damageType ? 'damage' : 'effect'}` : '';
   return `<div class="skill-tip${cd > 0 ? ' cooling' : ''}" data-action-type="${actionType}">
     <header class="skill-tip-header">
       <span class="skill-tip-icon">${skillIcon(icon)}</span>
@@ -48,7 +45,11 @@ function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, eff
       </div>
     </header>
     <p>${esc(detail)}</p>
-    <p class="skill-tip-details">${esc(details.join(' · '))}</p>
+    <div class="skill-tip-details">
+      ${typeLabel ? `<span class="skill-tip-type">${esc(typeLabel)}</span>` : ''}
+      <span>${range ? `${range}-tile range` : 'Self'}</span>
+      <span>${cooldown ? `${cooldown}-turn cooldown` : 'No cooldown'}</span>
+    </div>
     ${cd > 0 ? `<p class="skill-tip-recovery">Ready in ${cd} ${cd === 1 ? 'turn' : 'turns'}</p>` : ''}
   </div>`;
 }

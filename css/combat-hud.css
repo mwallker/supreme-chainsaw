@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Crimson Text';
+  src: url(../vendor/fonts/crimson-text-bold.woff2) format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 /* Stained-glass battle HUD */
 #bottom {
   --skill-size: clamp(38px, 4.2vw, 62px);
@@ -354,7 +362,14 @@
   height: 36px;
 }
 .skill-tip-icon .skill-icon { width: 65%; height: 65%; object-fit: contain; }
-#tip .skill-tip-header h4 { margin: 0; color: var(--glass-accent); font: 600 18px/1.1 Georgia, serif; }
+#tip .skill-tip-header h4 {
+  margin: 0;
+  color: var(--glass-accent);
+  font: 700 22px/1.05 'Crimson Text', Georgia, serif;
+  -webkit-text-stroke: 2px color-mix(in srgb, currentColor 70%, #251f25);
+  paint-order: stroke fill;
+  text-shadow: 0 -1px color-mix(in srgb, currentColor 64%, transparent), 0 2px #322830, 0 3px 4px #100b10;
+}
 
 .skill-tip-divider {
   grid-column: 1 / -1;
@@ -371,7 +386,14 @@
 }
 
 .skill-tip p { margin: 8px 0 0; }
-.skill-tip .skill-tip-details { color: #d3b88f; font-size: 12px; }
+.skill-tip-details {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+  color: #d3b88f;
+  font-size: 12px;
+}
+.skill-tip-type { color: var(--glass-accent); font-weight: 700; }
 .skill-tip-gems { display: flex; gap: 3px; }
 .skill-tip-gems i {
   width: 11px;
