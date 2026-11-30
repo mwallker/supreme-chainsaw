@@ -1,6 +1,6 @@
 // Host & client sessions: host-authoritative state replication via per-entity JSON diffs.
 import { Emitter } from '../util.js';
-import { WorldMap, encodeTiles, decodeTiles, buildIndex } from '../sim/map.js';
+import { WorldMap, buildIndex } from '../sim/map.js';
 import { sanitizeChar } from '../data/heroes.js';
 
 export const PROTOCOL = 4; // 4: lobby, tokens, character assignment
@@ -46,7 +46,7 @@ export class HostSession extends Emitter {
     // a new level means a new map: resend the world to everyone
     game.events.on('level', () => {
       const S = this.game.state;
-      const msg = { t: 'level', W: this.game.map.W, H: this.game.map.H, tiles: encodeTiles(Array.from(this.game.map.tiles)), snap: { e: S.entities, s: S.surfaces, g: globalsOf(S) } };
+      const msg = { t: 'level', W: this.game.map.W, H: this.game.map.H, tiles: this.game.map.encode(), snap: { e: S.entities, s: S.surfaces, g: globalsOf(S) } };
       for (const ch of this.conns.values()) ch.send(msg);
       this.rebaseCache();
       this.emit('level');
@@ -215,7 +215,7 @@ export class HostSession extends Emitter {
     this.setOwner(g.token, r.eid);
     this.conns.set(g.pid, g.ch);
     const S = this.game.state;
-    g.ch.send({ t: 'welcome', pid: g.pid, eid: r.eid, W: this.game.map.W, H: this.game.map.H, tiles: encodeTiles(Array.from(this.game.map.tiles)),
+    g.ch.send({ t: 'welcome', pid: g.pid, eid: r.eid, W: this.game.map.W, H: this.game.map.H, tiles: this.game.map.encode(),
       snap: { e: S.entities, s: S.surfaces, g: globalsOf(S) } });
     this.rebaseCache();
     return r;
@@ -322,7 +322,7 @@ export class ClientSession extends Emitter {
     switch (m.t) {
       case 'level':
         if (!this.state) return;
-        this.map = new WorldMap(m.W, m.H, decodeTiles(m.tiles));
+        this.map = WorldMap.decode(m.W, m.H, m.tiles);
         this.state = { entities: m.snap.e, surfaces: m.snap.s, ...m.snap.g };
         this._dirty = true;
         this.emit('level');
@@ -331,7 +331,7 @@ export class ClientSession extends Emitter {
       case 'welcome':
         this.pid = m.pid;
         this.myEid = m.eid;
-        this.map = new WorldMap(m.W, m.H, decodeTiles(m.tiles));
+        this.map = WorldMap.decode(m.W, m.H, m.tiles);
         this.state = { entities: m.snap.e, surfaces: m.snap.s, ...m.snap.g };
         this._dirty = true;
         this.emit('welcome');

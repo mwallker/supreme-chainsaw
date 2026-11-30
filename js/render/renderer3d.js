@@ -1,6 +1,8 @@
 // 3D renderer (Three.js). Same interface the UI expects from a renderer:
 //   cam {x,y,zoom,ox,oy,yaw,pitch}, screenToTile(), tileToScreen(), hover, overlay, addFx(), frame(), pan(), cv
-// The simulation is a tile grid; tile (x,y) maps to world (x+0.5, height, y+0.5).
+// The simulation is a hex grid (see sim/hex.js); tile (x,y) maps to world (hx(x,y), height, hz(x,y)).
+// The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
+// borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
@@ -9,8 +11,16 @@ import { STATUS, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, hexDist, hexRange, neighbors } from '../sim/hex.js';
+import { ELEV } from '../sim/map.js';
 
-const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.18, [T.MOUNTAIN]: 1.4, [T.FLOOR]: 0.1, [T.WALL]: 1.05 };
+const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
+const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
+const LATTICE = 0.34; // terrain mesh spacing (world units); unrelated to the hex layout so the grid never shows
+// hex corner k sits at angle k·60° (x = sin, z = cos): pointy ends along ±z, like a 6-sided THREE cylinder
+const CORNER = Array.from({ length: 6 }, (_, k) => [Math.sin((k * Math.PI) / 3) * HEX_R, Math.cos((k * Math.PI) / 3) * HEX_R]);
+// tiles sharing corner k of a hex (besides itself), as neighbour indices into hex.neighbors (E, NE, NW, W, SW, SE)
+const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const TILE_COL = { [T.WALL]: '#857a6c', [T.MOUNTAIN]: '#6d665d', [T.FLOOR]: '#8a6440' };
 const WATER_Y = -0.1;
 const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush']);
@@ -58,6 +68,57 @@ class Pool {
     this.mesh.boundingSphere = null; this.mesh.boundingBox = null;
   }
 }
+
+/**
+ * Terrain-hugging soft patches over a set of tiles (surfaces, range and light overlays). Each tile
+ * becomes a hexagon that follows the ground; corners fade out where the neighbours aren't part of
+ * the set, so puddles and highlights read as blobs rather than grid cells.
+ */
+class DecalLayer {
+  constructor(scene, r, mat, lift = 0.03) {
+    this.r = r; this.lift = lift;
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+    scene.add(this.mesh);
+  }
+  /** items: [[x, y, colour (THREE.Color or css), alpha]] */
+  set(items) {
+    const r = this.r, map = r.view.map, n = items.length;
+    const pos = new Float32Array(n * 13 * 3), col = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
+    const member = new Map(); // tile → colour; corners blend the colours of the tiles meeting there
+    for (const it of items) if (map.inb(it[0], it[1])) member.set(map.idx(it[0], it[1]), new THREE.Color(it[2]));
+    let v = 0, t = 0;
+    const B = new THREE.Color();
+    for (const [x, y, c, a = 1] of items) {
+      if (!map.inb(x, y)) continue;
+      const own = member.get(map.idx(x, y));
+      const cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y), base = v, lift = this.lift;
+      const put = (px, pz, cc, al) => { pos.set([px, Math.max(r.gy(px, pz), WATER_Y) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
+      put(cx, cz, own, a);
+      for (let k = 0; k < 6; k++) put(cx + CORNER[k][0] * INNER, cz + CORNER[k][1] * INNER, own, a);
+      for (let k = 0; k < 6; k++) {
+        let share = 1;
+        B.copy(own);
+        for (const j of CORNER_NB[k]) { const [nx, ny] = nb[j]; const o = map.inb(nx, ny) && member.get(map.idx(nx, ny)); if (o) { share++; B.add(o); } }
+        B.multiplyScalar(1 / share);
+        put(cx + CORNER[k][0], cz + CORNER[k][1], B, a * (share === 3 ? 1 : share === 2 ? 0.5 : 0));
+      }
+      for (let k = 0; k < 6; k++) {
+        const k1 = (k + 1) % 6, i0 = base + 1 + k, i1 = base + 1 + k1, o0 = base + 7 + k, o1 = base + 7 + k1;
+        idx.set([base, i0, i1, i0, o0, i1, i1, o0, o1], t); t += 9;
+      }
+    }
+    const g = this.mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, v * 4), 4));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.computeVertexNormals();
+    this.mesh.visible = v > 0;
+  }
+  clear() { if (this.mesh.visible) this.set([]); }
+}
+const decalMat = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
 const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3 pcolor; varying vec3 vC; varying float vA;
 void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
@@ -155,23 +216,31 @@ export class Renderer {
       flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
       flame: P(new THREE.ConeGeometry(0.11, 0.5, 6).translate(0, 0.25, 0), basic('#ffffff', { transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), 2500, { shadow: false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
-      elec: P(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#f5d020', { transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }), 1200, { shadow: false }),
-      range: P(new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.22, depthWrite: false }), 800, { shadow: false }),
-      lightOv: P(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.4, depthWrite: false }), 4000, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
-      aoe: P(new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2), basic('#ffc850', { transparent: true, opacity: 0.42, depthWrite: false }), 100, { shadow: false }),
+      // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
+      // walls: one block per wall segment, plus a round post at each joint
+      wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 600, { receive: true }),
+      wallSeg: P(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 300, { receive: true }),
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.surf = {};
-    for (const [type, col] of Object.entries(SURF_COL)) {
+    for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
-        ? basic('#e2440c', { transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false })
-        : new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: SURF_OP[type], depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2 });
-      this.surf[type] = new Pool(this.scene, new THREE.PlaneGeometry(1.02, 1.02).rotateX(-Math.PI / 2), m, 2500, { shadow: false, receive: true });
+        ? decalMat({ toneMapped: false })
+        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
+      this.surf[type].mesh.receiveShadow = true;
     }
+    this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
+    this.rangeL = new DecalLayer(this.scene, this, decalMat(), 0.06);
+    this.aoeL = new DecalLayer(this.scene, this, decalMat(), 0.07);
+    this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock];
-    // hover outline + active turn ring
-    this.hoverMesh = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 }));
+    // hover outline (follows the ground) + active turn ring
+    // hover marker: a soft circle on the ground (or around a creature's feet) — no grid shapes
+    this.hoverMesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
+    this.hoverMesh.renderOrder = 5;
+    this.hoverMesh.frustumCulled = false;
     this.scene.add(this.hoverMesh);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
     this.scene.add(this.ring);
@@ -209,54 +278,151 @@ export class Renderer {
     this.builtMap = this.view.map;
     this.buildTerrain();
     const me = this.view.state.entities[this.view.myEid];
-    if (me) { this.cam.x = me.x + 0.5; this.cam.y = me.y + 0.5; }
+    if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
   }
+  /** Height of a tile's flat top (world units). */
+  tileTop(map, x, y) {
+    const t = map.tile(x, y);
+    return map.el(x, y) * ELEV + TILE_H[t] + (t === T.ROCKY ? hash(x, y, 9) * 0.1 : 0);
+  }
+  /**
+   * The terrain is a fine regular lattice, unrelated to the hexes. Each lattice point blends the
+   * heights and colours of the hexes around it with a smooth kernel that is exactly the tile's own
+   * value at its centre and an even mix at shared edges and corners. Hills, slopes and cliffs follow
+   * the simulation's elevation while the grid itself never shows.
+   */
   buildTerrain() {
-    const map = this.view.map, W = map.W, H = map.H;
-    this.hts = new Float32Array(W * H);
-    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const mesh = new THREE.InstancedMesh(box, lam('#ffffff'), W * H);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(W * H * 3), 3);
-    mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false;
-    let i = 0;
-    const tuft = this.p.tuft, flower = this.p.flower;
-    tuft.begin(); flower.begin();
+    const map = this.view.map, W = map.W, H = map.H, N = W * H;
+    const top = new Float32Array(N), cols = new Float32Array(N * 3), mtn = new Uint8Array(N);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
-        const t = map.tile(x, y), h0 = hash(x, y, 9);
-        let h = TILE_H[t];
-        if (t === T.MOUNTAIN) h += hash(x, y, 4) * 1.3 + (map.tile(x - 1, y) === T.MOUNTAIN && map.tile(x + 1, y) === T.MOUNTAIN && map.tile(x, y - 1) === T.MOUNTAIN && map.tile(x, y + 1) === T.MOUNTAIN ? 0.8 : 0);
-        else if (t === T.ROCKY) h += h0 * 0.15;
-        this.hts[map.idx(x, y)] = h;
-        V.set(x + 0.5, -1.5, y + 0.5); S3.set(1, h + 1.5, 1); M4.compose(V, Q.identity(), S3);
-        mesh.setMatrixAt(i, M4);
-        C.set(TILE_COL[t] || TILES[t].c).multiplyScalar(t === T.MOUNTAIN || t === T.ROCKY || t === T.WALL ? 0.85 + h0 * 0.25 : 0.96 + h0 * 0.08);
-        if (t === T.MOUNTAIN && h > 2) C.lerp(new THREE.Color('#e9edf0'), 0.35);
-        mesh.setColorAt(i++, C);
-        if ((t === T.GRASS || t === T.FOREST) && h0 < (this.lowPower ? 0.3 : 0.55)) {
+        const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9);
+        top[i] = this.tileTop(map, x, y);
+        mtn[i] = t === T.MOUNTAIN ? 1 : 0;
+        C.set(TILE_COL[t] || TILES[t].c).multiplyScalar(t === T.MOUNTAIN || t === T.ROCKY || t === T.WALL ? 0.85 + h0 * 0.25 : 0.94 + h0 * 0.1);
+        if (t === T.MOUNTAIN && map.el(x, y) >= 11) C.lerp(new THREE.Color('#e9edf0'), 0.4);
+        if (t === T.GRASS || t === T.FOREST) C.offsetHSL(-0.01 * Math.min(4, map.el(x, y)), 0, 0.012 * map.el(x, y)); // drier, lighter uplands
+        cols.set([C.r, C.g, C.b], i * 3);
+      }
+    // ---- lattice
+    const S = this.lowPower ? LATTICE * 1.35 : LATTICE;
+    const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
+    const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
+    const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
+    const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3);
+    for (let j = 0; j < NZ; j++)
+      for (let i = 0; i < NX; i++) {
+        const px = i * S, pz = j * S;
+        const [cx, cy] = worldToHex(px, pz);
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99;
+        // blend the cells within a metre so the half-metre grid never shows in the ground; where the
+        // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
+        for (const [tx, ty] of hexRange(cx, cy, 2)) {
+          const d2 = ((px - hx(tx, ty)) ** 2 + (pz - hz(tx, ty)) ** 2);
+          if (d2 >= 1) continue;
+          const w = (1 - d2) * (1 - d2);
+          const k = map.inb(tx, ty) ? map.idx(tx, ty) : -1;
+          const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
+          ws += w; h += w * th; m += isM ? w : 0;
+          if (k >= 0) { const e = map.elev[k]; if (e < lo) lo = e; if (e > hi) hi = e; }
+          const d0 = d2 / 0.2;
+          if (d0 < 1) { const w0 = (1 - d0) * (1 - d0); ws0 += w0; h0 += w0 * th; }
+          if (k >= 0) { r += w * cols[k * 3]; g += w * cols[k * 3 + 1]; b += w * cols[k * 3 + 2]; } else { r += w * 0.4; g += w * 0.38; b += w * 0.35; }
+        }
+        if (!ws) { ws = 1; h = 0; }
+        h /= ws; m /= ws;
+        const cliff = Math.min(1, Math.max(0, hi - lo - 1.2));
+        if (cliff && ws0) h += (h0 / ws0 - h) * cliff;
+        // mountains get a rugged, peaky surface on top of their tile height
+        if (m > 0) h += m * m * (0.4 + hash(i, j, 4) * 1.1);
+        const n = (hash(i, j, 7) - 0.5) * 0.04;
+        const vi = j * NX + i;
+        LH[vi] = h;
+        pos.set([px, h, pz], vi * 3);
+        col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
+      }
+    // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
+    const rock = new THREE.Color('#77706a');
+    for (let j = 1; j < NZ - 1; j++)
+      for (let i = 1; i < NX - 1; i++) {
+        const vi = j * NX + i;
+        const gx = (LH[vi + 1] - LH[vi - 1]) / (2 * S), gz = (LH[vi + NX] - LH[vi - NX]) / (2 * S);
+        const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
+        if (!st || LH[vi] < 0) continue;
+        const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
+        col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
+      }
+    const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
+    let q = 0;
+    for (let j = 0; j < NZ - 1; j++)
+      for (let i = 0; i < NX - 1; i++) {
+        const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
+        idx.set([a, c, b, b, c, d], q); q += 6;
+      }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    mesh.receiveShadow = true; mesh.castShadow = true;
+    this.scene.add(mesh);
+    this.terrain = mesh;
+    // standing height at every hex centre, from the mesh itself
+    this.hts = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.hts[map.idx(x, y)] = this.gy(hx(x, y), hz(x, y));
+    // ---- grass, flowers, walls
+    const tuft = this.p.tuft, flower = this.p.flower, wall = this.p.wall, seg = this.p.wallSeg;
+    tuft.begin(); flower.begin(); wall.begin(); seg.begin();
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9), wx = hx(x, y), wz = hz(x, y), base = this.hts[i];
+        if ((t === T.GRASS || t === T.FOREST) && h0 < (this.lowPower ? 0.08 : 0.15)) {
           const n = 1 + Math.floor(hash(x, y, 13) * 3);
-          for (let k = 0; k < n; k++) tuft.add(x + 0.15 + hash(x, y, 20 + k) * 0.7, h, y + 0.15 + hash(x, y, 30 + k) * 0.7, 1, 0.7 + hash(x, y, 40 + k) * 0.8, 1, 0, C.set(TILES[t].c).multiplyScalar(1.25 + hash(x, y, 50 + k) * 0.3).getHex());
-          if (t === T.GRASS && hash(x, y, 21) < 0.08) flower.add(x + 0.2 + hash(x, y, 22) * 0.6, h + 0.08, y + 0.2 + hash(x, y, 23) * 0.6, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]);
+          for (let k = 0; k < n; k++) {
+            const px = wx + (hash(x, y, 20 + k) - 0.5) * 0.5, pz = wz + (hash(x, y, 30 + k) - 0.5) * 0.5;
+            tuft.add(px, this.gy(px, pz), pz, 1, 0.7 + hash(x, y, 40 + k) * 0.8, 1, 0, C.set(TILES[t].c).multiplyScalar(1.25 + hash(x, y, 50 + k) * 0.3).getHex());
+          }
+          if (t === T.GRASS && hash(x, y, 21) < 0.3) { const px = wx + (hash(x, y, 22) - 0.5) * 0.4, pz = wz + (hash(x, y, 23) - 0.5) * 0.4; flower.add(px, this.gy(px, pz) + 0.08, pz, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]); }
         }
       }
     tuft.end(); flower.end();
-    this.scene.add(mesh);
-    this.terrain = mesh;
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(W + 40, H + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
-    water.position.set(W / 2, WATER_Y, H / 2);
+    // walls: free geometry from the level (straight segments at any angle), not from the cells
+    wall.begin(); seg.begin();
+    for (const [ax, az, bx, bz, h, th] of this.view.state.levelInfo?.walls || []) {
+      const len = Math.hypot(bx - ax, bz - az);
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 0; k <= 4; k++) { const g = this.gy(ax + ((bx - ax) * k) / 4, az + ((bz - az) * k) / 4); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+      const stone = C.set('#8a7f70').multiplyScalar(0.86 + hash(Math.round(ax * 7), Math.round(az * 7), 9) * 0.16).getHex();
+      seg.add((ax + bx) / 2, lo - 0.4, (az + bz) / 2, th, hi + h - lo + 0.4, len, Math.atan2(bx - ax, bz - az), stone);
+      for (const [px, pz] of [[ax, az], [bx, bz]]) wall.add(px, this.gy(px, pz) - 0.4, pz, th / 0.42, h + 0.4 + (hi - lo), th / 0.42, 0, stone);
+    }
+    wall.end(); seg.end();
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
+    water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
     this.scene.add(water);
     this.water = water;
     this.terrainBuilt = true;
   }
-  /** Height creatures stand at on a tile. */
-  gy(x, y) {
+  /** Ground height at a hex centre. */
+  th(x, y) {
     const m = this.view.map;
-    x = Math.floor(x); y = Math.floor(y);
-    if (!m.inb(x, y)) return 0;
-    return this.hts[m.idx(x, y)];
+    return m.inb(x, y) ? this.hts[m.idx(x, y)] : 0;
   }
-  surfY(x, y) { return Math.max(this.gy(x, y), WATER_Y) + 0.025; }
+  /** Ground height at world position (wx, wz): exactly the terrain mesh's surface. */
+  gy(wx, wz) {
+    const L = this.lat;
+    if (!L) return 0;
+    const fx = Math.max(0, Math.min(L.NX - 1.001, wx / L.S)), fz = Math.max(0, Math.min(L.NZ - 1.001, wz / L.S));
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const a = L.h[j * L.NX + i], b = L.h[j * L.NX + i + 1], c = L.h[(j + 1) * L.NX + i], d = L.h[(j + 1) * L.NX + i + 1];
+    // same split as the mesh: triangles (a, c, b) and (b, c, d)
+    return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
+  /** Where liquids and highlights lie on a tile. */
+  surfTop(x, y) { return Math.max(this.th(x, y), WATER_Y); }
+  surfY(x, y) { return this.surfTop(x, y) + 0.025; }
 
   // ------------------------------------------------------------ world objects
   scanObjects(S) {
@@ -274,9 +440,19 @@ export class Renderer {
       let r = this.dyn.get(e.id);
       if (r && r.key === key) continue;
       if (r) this.scene.remove(r.g);
-      const g = buildObject(e, open);
-      g.position.set(e.x + 0.5, this.gy(e.x, e.y), e.y + 0.5);
-      g.rotation.y += (hash(e.x, e.y, 5) - 0.5) * (e.type === 'exit' ? 0 : 0.6);
+      let climb = null;
+      if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
+        // face the highest neighbouring cell and reach up to it
+        const map = this.view.map, base = this.th(e.x, e.y);
+        let best = null;
+        for (const [nx, ny] of neighbors(e.x, e.y)) if (map.inb(nx, ny) && (!best || this.th(nx, ny) > best[2])) best = [nx, ny, this.th(nx, ny)];
+        climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
+      }
+      const g = buildObject(e, open, climb);
+      g.position.set(hx(e.x, e.y), this.th(e.x, e.y), hz(e.x, e.y));
+      // props sit on their cell's centre; rotation and size are free
+      if (climb) g.rotation.y = climb.yaw;
+      else if (e.type !== 'exit') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.scene.add(g);
@@ -293,7 +469,7 @@ export class Renderer {
     for (const k of ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb']) p[k].begin();
     for (const e of Object.values(S.entities)) {
       if (e.kind !== 'object' || !STATIC.has(e.type)) continue;
-      const x = e.x + 0.5, z = e.y + 0.5, y = this.gy(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
+      const x = hx(e.x, e.y), z = hz(e.x, e.y), y = this.th(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
       const s = 0.85 + h * 0.45;
       switch (e.type) {
         case 'tree': case 'burning_tree': {
@@ -328,21 +504,22 @@ export class Renderer {
   }
   rebuildSurfaces(S) {
     const map = this.view.map;
-    for (const p of Object.values(this.surf)) p.begin();
-    this.p.steam.begin(); this.p.elec.begin(); this.p.smoke.begin();
+    const per = {}, elec = [];
+    this.p.steam.begin(); this.p.smoke.begin();
     this.fireTiles = [];
     for (const [k, s] of Object.entries(S.surfaces)) {
-      const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y);
+      const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
       if (s.type === 'smoke') {
-        for (let i = 0; i < 3; i++) this.p.smoke.add(x + 0.25 + hash(x, y, i) * 0.5, sy + 0.3 + i * 0.35, y + 0.25 + hash(x, y, i + 3) * 0.5, 1 + i * 0.25, 0.85, 1 + i * 0.25, hash(x, y, i + 7) * 6);
+        for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
-        for (let i = 0; i < 2; i++) this.p.steam.add(x + 0.3 + hash(x, y, i) * 0.4, sy + 0.35 + i * 0.3, y + 0.3 + hash(x, y, i + 3) * 0.4, 1 + i * 0.3, 0.8, 1 + i * 0.3);
-      } else if (this.surf[s.type]) this.surf[s.type].add(x + 0.5, sy + (s.type === 'ice' ? 0.01 : 0), y + 0.5);
-      if (s.e) this.p.elec.add(x + 0.5, sy + 0.02, y + 0.5);
+        if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
+      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : SURF_OP[s.type]]);
+      if (s.e) elec.push([x, y, '#f5d020', 1]);
       if (s.type === 'fire') this.fireTiles.push([x, y]);
     }
-    for (const p of Object.values(this.surf)) p.end();
-    this.p.steam.end(); this.p.elec.end(); this.p.smoke.end();
+    for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
+    elec.length ? this.elec.set(elec) : this.elec.clear();
+    this.p.steam.end(); this.p.smoke.end();
   }
 
   // ------------------------------------------------------------ creatures
@@ -353,8 +530,8 @@ export class Renderer {
     let ringAt = null;
     for (const e of Object.values(S.entities)) {
       if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
-      const p = this.rpos.get(e.id) || e;
-      if (Math.abs(p.x - tx) > 45 || Math.abs(p.y - ty) > 45) continue;
+      const p = this.rpos.get(e.id) || { x: hx(e.x, e.y), z: hz(e.x, e.y) };
+      if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
       seen.add(e.id);
       const key = [e.type, e.cls, e.color, e.eq?.offhand?.id].join('|');
       let r = this.creatures.get(e.id);
@@ -363,14 +540,14 @@ export class Renderer {
         r = buildCreature(e);
         r.key = key;
         r.g.userData.eid = e.id;
-        r.y = this.gy(p.x + 0.5, p.y + 0.5);
+        r.y = this.gy(p.x, p.z);
         r.face = hash(e.x, e.y, 3) * 6;
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
       }
-      const gx = p.x + 0.5, gz = p.y + 0.5;
-      const ground = this.gy(gx, gz);
-      r.y += (ground - r.y) * Math.min(1, dt * 10);
+      const gx = p.x, gz = p.z;
+      const ground = Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
+      r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
       if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
       let da = r.face - r.g.rotation.y;
@@ -393,7 +570,7 @@ export class Renderer {
   updateFlames(S, t) {
     const fl = this.p.flame;
     fl.begin();
-    const near = (x, y) => Math.abs(x - this.cam.x) < 32 && Math.abs(y - this.cam.y) < 32;
+    const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
     const flame = (x, y, z, s, i) => {
       const k = 0.75 + 0.35 * Math.sin(t * 11 + i * 1.7 + x * 3.1);
       fl.add(x, y, z, s, s * k * 1.3, s, 0, i % 3 === 0 ? '#ffb030' : i % 3 === 1 ? '#ff5a10' : '#e8340c');
@@ -401,20 +578,20 @@ export class Renderer {
     const lightCands = [];
     for (const [x, y] of this.fireTiles || []) {
       if (!near(x, y)) continue;
-      const sy = this.surfY(x, y);
-      for (let i = 0; i < 3; i++) flame(x + 0.2 + hash(x, y, i) * 0.6, sy, y + 0.2 + hash(x, y, i + 5) * 0.6, 0.9 + hash(x, y, i + 9) * 0.6, i + x);
-      lightCands.push([x + 0.5, sy + 0.6, y + 0.5, 1]);
+      const sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
+      flame(wx + (hash(x, y, 0) - 0.5) * 0.3, sy, wz + (hash(x, y, 5) - 0.5) * 0.3, 0.9 + hash(x, y, 9) * 0.6, x + y);
+      lightCands.push([wx, sy + 0.6, wz, 1]);
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
-        if (e.type === 'burning_tree' && near(e.x, e.y)) {
-          const y = this.gy(e.x, e.y);
-          for (let i = 0; i < 4; i++) flame(e.x + 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, e.y + 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.6, i);
-          lightCands.push([e.x + 0.5, y + 1.2, e.y + 0.5, 1.4]);
+        if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
+          const y = this.th(e.x, e.y), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
+          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.6, i);
+          lightCands.push([wx, y + 1.2, wz, 1.4]);
         } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
-          const y = this.gy(e.x, e.y) + (e.type === 'forge' ? 0.32 : 0.08);
-          for (let i = 0; i < 3; i++) flame(e.x + 0.38 + i * 0.12, y, e.y + 0.45 + (i % 2) * 0.1, e.type === 'forge' ? 0.7 : 1.3, i);
-          lightCands.push([e.x + 0.5, y + 0.6, e.y + 0.5, 1.3]);
+          const y = this.th(e.x, e.y) + (e.type === 'forge' ? 0.32 : 0.08), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
+          for (let i = 0; i < 3; i++) flame(wx - 0.12 + i * 0.12, y, wz - 0.05 + (i % 2) * 0.1, e.type === 'forge' ? 0.7 : 1.3, i);
+          lightCands.push([wx, y + 0.6, wz, 1.3]);
         }
       } else if (e.eq?.offhand?.id === 'lit_torch' && !e.dead && this.creatures.has(e.id)) {
         const r = this.creatures.get(e.id);
@@ -423,10 +600,10 @@ export class Renderer {
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
       if (e.kind !== 'object' && e.st?.burning && !e.dead) {
-        const p = this.rpos.get(e.id) || e;
-        const y = this.gy(p.x + 0.5, p.y + 0.5);
-        for (let i = 0; i < 3; i++) flame(p.x + 0.35 + i * 0.15, y + 0.4 + (i % 2) * 0.2, p.y + 0.5, 1.1, i);
-        lightCands.push([p.x + 0.5, y + 0.8, p.y + 0.5, 0.8]);
+        const p = this.rpos.get(e.id) || { x: hx(e.x, e.y), z: hz(e.x, e.y) };
+        const y = this.gy(p.x, p.z);
+        for (let i = 0; i < 3; i++) flame(p.x - 0.15 + i * 0.15, y + 0.4 + (i % 2) * 0.2, p.z, 1.1, i);
+        lightCands.push([p.x, y + 0.8, p.z, 0.8]);
       }
     }
     fl.end();
@@ -447,7 +624,7 @@ export class Renderer {
       l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6) * c[3];
     });
     // electricity flicker
-    this.p.elec.mesh.material.opacity = 0.12 + Math.random() * 0.35;
+    this.elec.mesh.material.opacity = 0.12 + Math.random() * 0.35;
   }
 
   // ------------------------------------------------------------ overlays
@@ -455,14 +632,15 @@ export class Renderer {
     const ov = this.overlay;
     if (ov === this.lastOv) return;
     this.lastOv = ov;
-    const { range, aoe, path } = this.p;
-    range.begin(); aoe.begin(); path.begin();
-    const L = ov?.light ? lightMap(this.view.state, this.view.map) : null;
-    if (ov?.rangeTiles) for (const [x, y] of ov.rangeTiles) if (this.view.map.inb(x, y)) range.add(x + 0.5, this.surfY(x, y) + 0.02, y + 0.5, 1, 1, 1, 0, L ? ['#2a3cff', '#8a94b8', '#fff2c0'][L[this.view.map.idx(x, y)]] : '#ffffff');
-    if (ov?.aoe) for (const [x, y] of ov.aoe) if (this.view.map.inb(x, y)) aoe.add(x + 0.5, this.surfY(x, y) + 0.03, y + 0.5);
-    aoe.mesh.material.color.set(ov?.valid === false ? '#ff4040' : '#ffc850');
-    if (ov?.path) ov.path.forEach(([x, y], i) => path.add(x + 0.5, this.surfY(x, y) + 0.03, y + 0.5, i === ov.path.length - 1 ? 1.8 : 1, 1, i === ov.path.length - 1 ? 1.8 : 1, 0, i < ov.reach ? '#78e68c' : '#ff5a5a'));
-    range.end(); aoe.end(); path.end();
+    const { path } = this.p, map = this.view.map;
+    path.begin();
+    const L = ov?.light ? lightMap(this.view.state, map) : null;
+    if (ov?.rangeTiles) this.rangeL.set(ov.rangeTiles.filter(([x, y]) => map.inb(x, y) && map.tilePass(x, y)).map(([x, y]) => [x, y, L ? ['#2a3cff', '#8a94b8', '#fff2c0'][L[map.idx(x, y)]] : '#ffffff', 0.26]));
+    else this.rangeL.clear();
+    if (ov?.aoe) this.aoeL.set(ov.aoe.map(([x, y]) => [x, y, ov.valid === false ? '#ff4040' : '#ffc850', 0.5]));
+    else this.aoeL.clear();
+    if (ov?.path) ov.path.forEach(([x, y], i) => (i % 2 && i !== ov.path.length - 1) || path.add(hx(x, y), this.surfY(x, y) + 0.03, hz(x, y), i === ov.path.length - 1 ? 1.8 : 1, 1, i === ov.path.length - 1 ? 1.8 : 1, 0, i < ov.reach ? '#78e68c' : '#ff5a5a'));
+    path.end();
   }
 
   // ------------------------------------------------------------ picking
@@ -486,28 +664,36 @@ export class Renderer {
         if (e) return [e.x, e.y];
       }
     }
-    const ray = this.raycaster.ray;
-    let hgt = 0, tx = 0, ty = 0;
-    for (let i = 0; i < 5; i++) {
-      const tt = (hgt - ray.origin.y) / ray.direction.y;
-      const px = ray.origin.x + ray.direction.x * tt, pz = ray.origin.z + ray.direction.z * tt;
-      tx = Math.floor(px); ty = Math.floor(pz);
-      const nh = Math.max(this.gy(tx, ty), WATER_Y);
-      if (Math.abs(nh - hgt) < 0.01) break;
-      hgt = nh;
+    // march the ray over the height field (ground or water surface, whichever is higher), then refine
+    const { origin: o, direction: d } = this.raycaster.ray;
+    const above = (t) => o.y + d.y * t - Math.max(this.gy(o.x + d.x * t, o.z + d.z * t), WATER_Y);
+    let t0 = 0, t1 = 0;
+    for (let t = 0.5; t < 250; t += 0.25) { if (above(t) <= 0) { t1 = t; break; } t0 = t; }
+    if (!t1) { t1 = Math.max(0, (WATER_Y - o.y) / d.y); t0 = t1; }
+    for (let k = 0; k < 12 && t1 - t0 > 1e-3; k++) { const m = (t0 + t1) / 2; if (above(m) > 0) t0 = m; else t1 = m; }
+    const px = o.x + d.x * t1, pz = o.z + d.z * t1;
+    this.pickPt = [px, pz];
+    // pointing near a creature's feet counts as pointing at the creature (bodies are wider than a cell)
+    let best = null, bd = 0.5;
+    for (const [id, r] of this.creatures) {
+      const e = this.view.state.entities[id];
+      if (!e || e.dead) continue;
+      const dd = Math.hypot(r.g.position.x - px, r.g.position.z - pz);
+      if (dd < bd) { bd = dd; best = e; }
     }
-    return [tx, ty];
+    if (best) return [best.x, best.y];
+    return worldToHex(px, pz);
   }
-  /** Tile coords (may be fractional, e.g. x+0.5) → CSS pixel position. */
+  /** Tile → CSS pixel position. */
   tileToScreen(x, y, lift = 0.5) {
-    V.set(x, this.gy(x, y) + lift, y).project(this.camera);
+    V.set(hx(x, y), this.th(x, y) + lift, hz(x, y)).project(this.camera);
     return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight, V.z < 1];
   }
 
   // ------------------------------------------------------------ effects
   addFx(f) {
     const now = performance.now();
-    const W = (x, y, lift = 0.8) => new THREE.Vector3(x + 0.5, this.gy(x + 0.5, y + 0.5) + lift, y + 0.5);
+    const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
     switch (f.type) {
       case 'float': this.addFloat(f); return;
@@ -519,7 +705,7 @@ export class Renderer {
       case 'debris': for (let i = 0; i < 16; i++) this.particle(W(f.x, f.y, 0.4), '#9a6a3a', 2.4, 0.8, 2, 12, -7); return;
       case 'craft': for (let i = 0; i < 14; i++) this.particle(W(f.x, f.y, 1), f.c || '#ffd86b', 0.9, 0.9, 1.2, 9); return;
       case 'levelup': for (let i = 0; i < 40; i++) this.particle(W(f.x, f.y, 0.2), '#ffd86b', 1.2, 1.4, 2.2, 10); return;
-      case 'rain': for (let i = 0; i < 90; i++) setTimeout(() => this.particle(new THREE.Vector3(f.x + 0.5 + (Math.random() - 0.5) * 5, 4, f.y + 0.5 + (Math.random() - 0.5) * 5), '#9fd0ff', 0.05, 0.6, -6, 7, 0), i * 8); return;
+      case 'rain': for (let i = 0; i < 90; i++) setTimeout(() => this.particle(new THREE.Vector3(hx(f.x, f.y) + (Math.random() - 0.5) * 5, this.th(f.x, f.y) + 4, hz(f.x, f.y) + (Math.random() - 0.5) * 5), '#9fd0ff', 0.05, 0.6, -6, 7, 0), i * 8); return;
       case 'proj': case 'throw': {
         const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, f.type === 'throw' ? 0.2 : 0.7);
         const dur = f.ms || 120 + a.distanceTo(b) * 40;
@@ -555,7 +741,7 @@ export class Renderer {
         const lines = (f.tiles || []).slice(0, 24).map(([x, y]) => {
           const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 5 }, () => new THREE.Vector3()));
           const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#fff59a', transparent: true }));
-          l.userData.c = [x + 0.5, this.surfY(x, y) + 0.08, y + 0.5];
+          l.userData.c = [hx(x, y), this.surfY(x, y) + 0.08, hz(x, y)];
           return l;
         });
         const grp = new THREE.Group(); lines.forEach((l) => grp.add(l));
@@ -594,7 +780,7 @@ export class Renderer {
       case 'swing': {
         const m = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.035, 4, 16, Math.PI * 0.9).rotateX(Math.PI / 2), basic('#ffffff', { transparent: true, depthWrite: false }));
         m.position.copy(W(f.x, f.y, 0.65));
-        const ang = f.tx != null ? Math.atan2(f.tx - f.x, f.ty - f.y) : 0;
+        const ang = f.tx != null ? Math.atan2(hx(f.tx, f.ty) - hx(f.x, f.y), hz(f.tx, f.ty) - hz(f.x, f.y)) : 0;
         add(m, 220, (k) => { m.rotation.y = ang - 0.9 + k * 1.4; m.material.opacity = 1 - k; });
         return;
       }
@@ -634,7 +820,7 @@ export class Renderer {
     d.textContent = f.text;
     d.style.color = f.c || '#fff';
     this.dom.appendChild(d);
-    this.floats.push({ d, x: f.x + 0.5, y: f.y + 0.5, t0: performance.now(), jitter: (Math.random() - 0.5) * 0.4 });
+    this.floats.push({ d, x: hx(f.x, f.y), y: hz(f.x, f.y), t0: performance.now(), jitter: (Math.random() - 0.5) * 0.4 });
   }
   showBanner(text) {
     const b = document.createElement('div');
@@ -651,9 +837,9 @@ export class Renderer {
     for (const [id, r] of this.creatures) {
       const e = S.entities[id];
       if (!e || e.dead) continue;
-      const p = this.rpos.get(id) || e;
-      if (Math.abs(p.x - this.cam.x) > 22 / Math.min(1, this.cam.zoom) || Math.abs(p.y - this.cam.y) > 22 / Math.min(1, this.cam.zoom)) continue;
-      V.set(p.x + 0.5, r.y + r.h + 0.25, p.y + 0.5).project(this.camera);
+      const p = r.g.position;
+      if (Math.abs(p.x - this.cam.x) > 22 / Math.min(1, this.cam.zoom) || Math.abs(p.z - this.cam.y) > 22 / Math.min(1, this.cam.zoom)) continue;
+      V.set(p.x, r.y + r.h + 0.25, p.z).project(this.camera);
       if (V.z > 1 || Math.abs(V.x) > 1.1 || Math.abs(V.y) > 1.1) continue;
       seen.add(id);
       let pl = this.plates.get(id);
@@ -681,31 +867,57 @@ export class Renderer {
     });
   }
 
+  // ------------------------------------------------------------ smooth movement
+  /**
+   * The simulation moves creatures one tile at a time (and the network delivers those steps in
+   * uneven bursts). Each creature's visual position walks the queue of visited tile centres at a
+   * steady pace — a bit faster when it falls behind — and eases towards that point, which rounds
+   * the corners of hex paths instead of zig-zagging.
+   */
+  moveCreatures(S, dt) {
+    const map = this.view.map, combat = !!S.combat;
+    const pace = (combat ? 1000 / 85 : 1000 / 68) * CELL; // metres per second, matching the host's step rate
+    for (const e of Object.values(S.entities)) {
+      if (e.kind === 'object') continue;
+      const tx = hx(e.x, e.y), tz = hz(e.x, e.y), key = map.idx(e.x, e.y);
+      let p = this.rpos.get(e.id);
+      if (!p) { this.rpos.set(e.id, (p = { x: tx, z: tz, cx: tx, cz: tz, q: [], key, lx: e.x, ly: e.y })); continue; }
+      if (key !== p.key) {
+        if (hexDist(p.lx, p.ly, e.x, e.y) > 8 || p.q.length > 20) { p.q = []; p.x = p.cx = tx; p.z = p.cz = tz; }
+        else p.q.push([tx, tz]);
+        p.key = key; p.lx = e.x; p.ly = e.y;
+      }
+      let step = pace * (1 + 0.35 * Math.max(0, p.q.length - 2)) * dt;
+      while (step > 0 && p.q.length) {
+        const [qx, qz] = p.q[0], d = Math.hypot(qx - p.cx, qz - p.cz);
+        if (d <= step) { p.cx = qx; p.cz = qz; step -= d; p.q.shift(); }
+        else { p.cx += ((qx - p.cx) / d) * step; p.cz += ((qz - p.cz) / d) * step; step = 0; }
+      }
+      const k = 1 - Math.exp(-dt * 16);
+      p.x += (p.cx - p.x) * k; p.z += (p.cz - p.z) * k;
+    }
+  }
+
   // ------------------------------------------------------------ main frame
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
     if (v.map !== this.builtMap) this.resetWorld();
     const S = v.state, t = now / 1000;
-    for (const e of Object.values(S.entities)) {
-      if (e.kind === 'object') continue;
-      let p = this.rpos.get(e.id);
-      if (!p) this.rpos.set(e.id, (p = { x: e.x, y: e.y }));
-      const dx = e.x - p.x, dy = e.y - p.y;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) { p.x = e.x; p.y = e.y; }
-      else { const k = Math.min(1, dt * 11); p.x += dx * k; p.y += dy * k; }
-    }
+    this.moveCreatures(S, dt);
     // camera
     const me = S.entities[v.myEid];
     if (me) {
-      const p = this.rpos.get(me.id) || me;
-      const tx = p.x + 0.5 + this.cam.ox, tz = p.y + 0.5 + this.cam.oy;
+      const p = this.rpos.get(me.id) || { x: hx(me.x, me.y), z: hz(me.x, me.y) };
+      const tx = p.x + this.cam.ox, tz = p.z + this.cam.oy;
       const k = Math.hypot(tx - this.cam.x, tz - this.cam.y) > 12 ? 1 : Math.min(1, dt * 7);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const ty = this.gy(this.cam.x, this.cam.y) * 0.5 + 0.3;
+    const gt = Math.max(this.gy(this.cam.x, this.cam.y), WATER_Y) * 0.8 + 0.3;
+    this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
+    const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
     let sx = 0, sy = 0;
     if (this.shake > 0.005) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake *= 0.88; } else this.shake = 0;
@@ -728,15 +940,15 @@ export class Renderer {
     this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
       this.lightOvT = now;
-      const L = lightMap(S, v.map), lo = this.p.lightOv;
-      lo.begin();
-      for (let y = Math.max(0, Math.floor(this.cam.y) - 24); y < Math.min(v.map.H, this.cam.y + 24); y++)
-        for (let x = Math.max(0, Math.floor(this.cam.x) - 24); x < Math.min(v.map.W, this.cam.x + 24); x++) {
+      const L = lightMap(S, v.map), items = [];
+      const [cx, cy] = worldToHex(this.cam.x, this.cam.y);
+      for (let y = Math.max(0, cy - 56); y < Math.min(v.map.H, cy + 56); y++)
+        for (let x = Math.max(0, cx - 48); x < Math.min(v.map.W, cx + 48); x++) {
           const l = L[v.map.idx(x, y)];
-          if (l < 2 && v.map.tilePass(x, y)) lo.add(x + 0.5, this.surfY(x, y) + 0.015, y + 0.5, 1, 1, 1, 0, l ? '#5a6488' : '#1a2a9a');
+          if (l < 2 && v.map.tilePass(x, y)) items.push([x, y, l ? '#5a6488' : '#1a2a9a', 0.45]);
         }
-      lo.end();
-    } else if (!this.showLight && this.p.lightOv.mesh.count) { this.p.lightOv.begin(); this.p.lightOv.end(); }
+      this.lightL.set(items);
+    } else if (!this.showLight) this.lightL.clear();
 
     if (now - this.lastScan > 250) {
       this.lastScan = now;
@@ -748,8 +960,16 @@ export class Renderer {
     this.updateFlames(S, t);
     this.updateOverlay();
     if (this.hover && v.map.inb(...this.hover)) {
+      const [x, y] = this.hover;
+      const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
+      const r = c && this.creatures.get(c.id);
+      // around a creature: follow its feet; on the ground: a small circle where you point
+      const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
+      const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
-      this.hoverMesh.position.set(this.hover[0] + 0.5, this.surfY(...this.hover) + 0.03, this.hover[1] + 0.5);
+      this.hoverMesh.position.set(px, Math.max(this.gy(px, pz), WATER_Y) + 0.06, pz);
+      const pulse = 1 + Math.sin(t * 5) * 0.06;
+      this.hoverMesh.scale.set(rad * pulse, 1, rad * pulse);
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
@@ -888,10 +1108,31 @@ function buildCreature(e) {
   return r;
 }
 
-function buildObject(e, open) {
+function buildObject(e, open, climb) {
   const g = new THREE.Group();
   const stone = lam('#7d7a75'), wood = lam('#7a5130'), dark = lam('#3a2a1a');
   switch (e.type) {
+    case 'scaffold': case 'burning_scaffold': {
+      // a timber frame against the rock face (+z points at the cliff), a ladder up the front
+      const H = climb.h + 0.35, w = e.type === 'burning_scaffold' ? lam('#3b2a1a') : wood, plank = e.type === 'burning_scaffold' ? lam('#2d2016') : lam('#9a6b3e');
+      for (const [px, pz] of [[-0.3, -0.15], [0.3, -0.15], [-0.3, 0.3], [0.3, 0.3]]) g.add(mesh(new THREE.BoxGeometry(0.07, H, 0.07), w, px, H / 2, pz));
+      for (let y = 0.45; y < H; y += 0.45) {
+        g.add(mesh(new THREE.BoxGeometry(0.66, 0.05, 0.05), w, 0, y, -0.15), mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), w, -0.3, y - 0.2, 0.08, 0.6, 0, 0));
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.7, 0.05, 0.55), plank, 0, H - 0.3, 0.1)); // landing at the top
+      for (let y = 0.2; y < H - 0.2; y += 0.22) g.add(mesh(new THREE.BoxGeometry(0.36, 0.035, 0.04), w, 0, y, -0.26)); // ladder rungs
+      g.add(mesh(new THREE.BoxGeometry(0.04, H, 0.04), w, -0.18, H / 2, -0.27), mesh(new THREE.BoxGeometry(0.04, H, 0.04), w, 0.18, H / 2, -0.27));
+      break;
+    }
+    case 'ledge': {
+      // stone steps climbing into the rock face (+z)
+      const n = Math.max(2, Math.round(climb.h / 0.3));
+      for (let i = 0; i < n; i++) {
+        const k = (i + 1) / n;
+        g.add(mesh(new THREE.BoxGeometry(0.5 - i * 0.03, 0.14, 0.26), lam('#8d877e', { flatShading: true }), (hash(e.x, i, 3) - 0.5) * 0.12, k * climb.h - 0.05, -0.15 + k * 0.45, 0, (hash(e.x, e.y, i) - 0.5) * 0.4, 0));
+      }
+      break;
+    }
     case 'well':
       g.add(mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.5, 14, 1, true), lam('#8a8680', { side: THREE.DoubleSide }), 0, 0.25, 0));
       g.add(mesh(new THREE.CircleGeometry(0.4, 14).rotateX(-Math.PI / 2), lam('#1d4a70'), 0, 0.3, 0));

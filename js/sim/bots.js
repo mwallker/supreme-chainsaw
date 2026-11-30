@@ -9,7 +9,8 @@ import { weaponOf, moveRange, statMult, critChance, armorOf, resistOf, throwRang
 import { findPath, los, walkable, isCreature } from './map.js';
 import { surfaceAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight } from './light.js';
-import { cheb, circleTiles } from '../util.js';
+import { dist, circleTiles, withinRange } from '../util.js';
+import { neighbors } from './hex.js';
 
 // Damage estimates for skills: [min, max, type, scaling stat]
 const SKILL_DMG = {
@@ -73,12 +74,12 @@ function creatureValue(att, c, dmg, sv = 0) {
 // ---------------------------------------------------------------- surface chain prediction
 function flood(G, x, y, pred, limit) {
   const { map, state } = G;
+  limit *= 4; // cells are half a metre
   const out = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
   while (q.length && out.length < limit) {
     const [cx, cy] = q.shift();
     out.push([cx, cy]);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const nx = cx + dx, ny = cy + dy;
+    for (const [nx, ny] of neighbors(cx, cy)) {
       if (!map.inb(nx, ny)) continue;
       const k = map.idx(nx, ny);
       if (seen.has(k)) continue;
@@ -156,7 +157,7 @@ function weaponValue(G, e, t, mult = 1) {
   return v * h;
 }
 function inReach(G, e, t, range, needLos) {
-  return cheb(e.x, e.y, t.x, t.y) <= range && (!needLos || los(G.map, G.index, e.x, e.y, t.x, t.y));
+  return dist(e.x, e.y, t.x, t.y) <= range && (!needLos || los(G.map, G.index, e.x, e.y, t.x, t.y));
 }
 function hazardCost(G, e) {
   const shockFoes = foesHave(G, e, ['lightning', 'shock_bomb', 'storm_staff']);
@@ -205,7 +206,7 @@ export function candidates(G, e) {
     if (sk.cd > 0 || s.ap > e.ap || s.req?.(e)) continue;
     if (s.target === 'self') {
       let v = 0;
-      if (sk.id === 'cleave') for (const t of foes) if (cheb(e.x, e.y, t.x, t.y) <= 1) v += weaponValue(G, e, t, 0.8);
+      if (sk.id === 'cleave') for (const t of foes) if (dist(e.x, e.y, t.x, t.y) <= 1) v += weaponValue(G, e, t, 0.8);
       if (sk.id === 'frost_nova') {
         const done = new Set();
         for (const [x, y] of circleTiles(e.x, e.y, 1)) {
@@ -219,7 +220,7 @@ export function candidates(G, e) {
     }
     if (s.target === 'ally') {
       for (const a of friends) {
-        if (cheb(e.x, e.y, a.x, a.y) > s.range) continue;
+        if (dist(e.x, e.y, a.x, a.y) > s.range) continue;
         const v = a.downed ? 30 : a.hp < a.maxHp * 0.5 ? Math.min(a.maxHp - a.hp, 10 * statMult(e, 'intellect')) * 1.1 : 0;
         if (v > 0) out.push({ v, ap: s.ap, kind: 'skill', id: sk.id, x: a.x, y: a.y, target: a });
       }
@@ -230,12 +231,11 @@ export function candidates(G, e) {
     for (const t of foes) tiles.set(G.map.idx(t.x, t.y), [t.x, t.y, t]);
     if (s.target === 'tile') {
       const r = s.range;
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        const x = e.x + dx, y = e.y + dy;
+      for (const [x, y] of withinRange(e.x, e.y, r)) {
         if (!G.map.inb(x, y)) continue;
         const k = G.map.idx(x, y), sf = G.state.surfaces[k];
         const barrel = G.objectsAt(x, y).some((o) => o.type === 'barrel' && (o.liquid === 'oil' || o.liquid === 'powder'));
-        if ((sf && ['oil', 'poison', 'water', 'blood'].includes(sf.type)) || barrel || (G.map.tiles[k] === 1 && (dx + dy) % 3 === 0)) if (!tiles.has(k)) tiles.set(k, [x, y, null]);
+        if ((sf && ['oil', 'poison', 'water', 'blood'].includes(sf.type)) || barrel || (G.map.tiles[k] === 1 && (x + y) % 6 === 0)) if (!tiles.has(k)) tiles.set(k, [x, y, null]);
       }
     }
     for (const [x, y, t0] of tiles.values()) {
@@ -269,10 +269,10 @@ export function candidates(G, e) {
     while (q.length && !safe) {
       const [x, y, d] = q.shift();
       if (d > 0 && cost(x, y) === 0) { safe = [x, y, d]; break; }
-      if (d >= Math.min(moveTiles, 8)) continue;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const nx = x + dx, ny = y + dy, k = G.map.idx(nx, ny);
-        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || block.has(k)) continue;
+      if (d >= Math.min(moveTiles, 16)) continue;
+      for (const [nx, ny] of neighbors(x, y)) {
+        const k = G.map.idx(nx, ny);
+        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
         seen.add(k); q.push([nx, ny, d + 1]);
       }
     }
@@ -294,7 +294,7 @@ export function candidates(G, e) {
         if (tap > e.ap) return;
         const t = d.throw;
         const cand = new Map();
-        for (const f of foes) if (cheb(e.x, e.y, f.x, f.y) <= tr) cand.set(G.map.idx(f.x, f.y), [f.x, f.y]);
+        for (const f of foes) if (dist(e.x, e.y, f.x, f.y) <= tr) cand.set(G.map.idx(f.x, f.y), [f.x, f.y]);
         for (const [x, y] of cand.values()) {
           let v = 0;
           const done = new Set();
@@ -310,7 +310,7 @@ export function candidates(G, e) {
       }
       if (d.use?.heal && e.ap >= 1 && e.hp < e.maxHp * 0.4) out.push({ v: Math.min(e.maxHp - e.hp, d.use.heal[1]) + (e.hp < e.maxHp * 0.25 ? 8 : 0), ap: 1, kind: 'use', ref: i });
       if (st.id === 'healing_potion') for (const a of friends) if (a.downed && a !== e) {
-        const path = cheb(e.x, e.y, a.x, a.y) <= 1 ? [] : findPath(G.map, G.index, e.x, e.y, a.x, a.y, { range: 1, blockCreatures: G.creatureKeys(e), maxNodes: 1500 });
+        const path = dist(e.x, e.y, a.x, a.y) <= 1 ? [] : findPath(G.map, G.index, e.x, e.y, a.x, a.y, { range: 1, blockCreatures: G.creatureKeys(e), maxNodes: 1500 });
         if (!path) continue;
         const mc = Math.ceil(Math.max(0, path.length - e.mp) / moveRange(e));
         if (mc + 1 <= e.ap) out.push({ v: 28 - mc, ap: mc + 1, kind: 'revive', ref: i, target: a });
@@ -326,12 +326,12 @@ function positionMove(G, e) {
   const foes = all.filter((c) => alive(c) && side(c) !== side(e));
   if (!foes.length) return null;
   const w = weaponOf(e);
-  const maxTiles = Math.min(12, e.mp + e.ap * moveRange(e));
+  const maxTiles = Math.min(24, e.mp + e.ap * moveRange(e));
   if (maxTiles <= 0) return null;
   let reach = w.range;
   for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === 'tile' || s.target === 'enemy') reach = Math.max(reach, Math.min(s.range, 7)); }
   const ranged = reach > 1;
-  foes.sort((a, b) => cheb(e.x, e.y, a.x, a.y) - cheb(e.x, e.y, b.x, b.y));
+  foes.sort((a, b) => dist(e.x, e.y, a.x, a.y) - dist(e.x, e.y, b.x, b.y));
   const block = G.creatureKeys(e), cost = hazardCost(G, e);
   if (!ranged) {
     for (const t of foes.slice(0, 3)) {
@@ -348,17 +348,18 @@ function positionMove(G, e) {
   while (q.length) {
     const [x, y, d] = q.shift();
     let sc = -cost(x, y) * 2 - d * 0.15;
-    const shots = foes.filter((f) => cheb(x, y, f.x, f.y) <= reach && los(G.map, G.index, x, y, f.x, f.y));
-    if (!shots.length) sc -= 6 + Math.min(...foes.map((f) => cheb(x, y, f.x, f.y))) * 0.5;
+    const shots = foes.filter((f) => dist(x, y, f.x, f.y) <= reach && los(G.map, G.index, x, y, f.x, f.y));
+    if (!shots.length) sc -= 6 + Math.min(...foes.map((f) => dist(x, y, f.x, f.y))) * 0.5;
     else sc += 4 + (dv ? 0 : L[G.map.idx(shots[0].x, shots[0].y)]);
-    const adj = foes.filter((f) => cheb(x, y, f.x, f.y) <= 1).length;
+    const adj = foes.filter((f) => dist(x, y, f.x, f.y) <= 1).length;
     sc -= adj * 4;
     sc += (2 - L[G.map.idx(x, y)]) * 0.8; // lurk in the dark
+    sc += Math.min(3, G.map.el(x, y) - G.map.el(e.x, e.y)) * 0.5; // take the high ground
     if (sc > bestS) { bestS = sc; best = [x, y]; }
     if (d >= maxTiles) continue;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const nx = x + dx, ny = y + dy, k = G.map.idx(nx, ny);
-      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || block.has(k)) continue;
+    for (const [nx, ny] of neighbors(x, y)) {
+      const k = G.map.idx(nx, ny);
+      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
       seen.set(k, d + 1);
       q.push([nx, ny, d + 1]);
     }
@@ -463,7 +464,7 @@ export function botPrep(G, e, { lootNear = true } = {}) {
   }
   if (dark && !e.st.nightsight) { const n = e.inv.findIndex((s) => s.id === 'nightsight'); if (n >= 0 && (!melee || e.cls === 'sellsword')) G.handleAction(pid, { type: 'use', ref: n }); }
   if (lootNear) for (const c of Object.values(G.state.entities)) {
-    if (!c.items?.length || c.locked || Math.max(Math.abs(c.x - e.x), Math.abs(c.y - e.y)) > 12) continue;
+    if (!c.items?.length || c.locked || dist(c.x, c.y, e.x, e.y) > 12) continue;
     if (c.kind === 'object' && c.type !== 'chest' && c.type !== 'pile') continue;
     G.place(e, ...G.freeTileNear(c.x, c.y));
     G.handleAction(pid, { type: 'take', from: c.id, all: true });

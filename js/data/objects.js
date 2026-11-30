@@ -16,6 +16,9 @@ export const OBJECTS = {
   crate: { n: 'Crate', block: true, hp: 8, destructible: true, d: 'Smash it open.' },
   chest: { n: 'Chest', block: true, container: true },
   pile: { n: 'Items', block: false, container: true },
+  scaffold: { n: 'Scaffold', block: false, d: 'Wooden scaffolding: climb it to get up the rock face. Wood burns.' },
+  burning_scaffold: { n: 'Burning Scaffold', block: false, d: 'Too hot to climb. It will collapse.' },
+  ledge: { n: 'Rock Ledges', block: false, d: 'Footholds and steps up the rock face: you can climb here.' },
   exit: { n: 'Waygate', block: true, d: 'Leads onward. The whole party must gather here — and the guardian must fall first.' },
 };
 export const BARREL_NAMES = { oil: 'Oil Barrel', water: 'Water Barrel', poison: 'Poison Barrel', powder: 'Powder Keg' };
