@@ -18,6 +18,14 @@
   width: 100%;
   aspect-ratio: 686 / 736;
   filter: drop-shadow(0 3px 4px #0009);
+  cursor: pointer;
+}
+
+.hero-status {
+  position: absolute;
+  inset: auto 0 100%;
+  justify-content: center;
+  margin: 0;
 }
 
 .hero-frame, .hero-portrait, .hero-hp { position: absolute; }
@@ -157,20 +165,27 @@
 
 .hex-end {
   justify-self: end;
-  width: 86px;
-  aspect-ratio: 450 / 380;
-  padding: 23% 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 96px;
+  aspect-ratio: 704 / 602;
+  padding: 0;
   border: 0;
   background: url(../img/ui/hud/end-turn/button.png) center / contain no-repeat;
-  color: #fff0d4;
-  clip-path: polygon(25% 2%, 75% 2%, 99% 50%, 75% 98%, 25% 98%, 1% 50%);
-  font-size: 11px;
+  color: #32251b;
+  clip-path: polygon(25% 1%, 75% 1%, 100% 50%, 75% 99%, 25% 99%, 0 50%);
+  font-size: 12px;
   font-weight: 800;
   line-height: 1;
 }
+.end-arrow { font-size: 26px; line-height: .8; }
 .hex-end:hover:not(:disabled), .hex-end:focus-visible {
   background: url(../img/ui/hud/end-turn/button-hover.png) center / contain no-repeat;
 }
+.hex-end:focus-visible { color: #0d524e; }
 
 #turnbar {
   position: absolute;
@@ -261,7 +276,8 @@
   #apbar { padding: 3px 6px; font-size: 10px; gap: 3px 5px; }
   .ap-gems i { width: 12px; }
   .ap-gems { gap: 2px; }
-  .hex-end { width: 64px; font-size: 9px; }
+  .hex-end { width: 66px; font-size: 9px; }
+  .end-arrow { font-size: 20px; }
   #turnbar { top: 3px; max-width: calc(100% - 12px); gap: 4px; padding: 3px 6px; }
   .turn-token { flex-basis: 38px; width: 38px; }
   .turn-portrait { height: 41px; font-size: 16px; }

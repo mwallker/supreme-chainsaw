@@ -33,6 +33,7 @@ const SKILL_ART = {
 };
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
+const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
 
 export class UI {
   constructor(view, renderer) {
@@ -50,6 +51,7 @@ export class UI {
     document.body.classList.toggle('touch', this.touchMode);
     this.buildPanels();
     $('#endturn').onclick = () => this.send({ type: 'endTurn' });
+    $('#hero-health').onclick = () => { this.r.cam.ox = this.r.cam.oy = 0; };
     this.bindInput();
     this.bindTips();
   }
@@ -147,15 +149,16 @@ export class UI {
     const S = this.S, me = this.me();
     if (!S || !me) return;
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
+    const teammates = players.filter((p) => p.id !== me.id);
     const combat = S.combat;
-    const pSig = JSON.stringify([players.map((p) => [p.id, p.hp, p.maxHp, p.ap, p.st, p.downed, p.online, p.level, p.name]), combat?.active, combat?.order]);
-    if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(players); }
+    const pSig = JSON.stringify([teammates.map((p) => [p.id, p.hp, p.maxHp, p.ap, p.st, p.downed, p.online, p.level, p.name]), combat?.active, combat?.order]);
+    if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(teammates); }
     const turnSig = JSON.stringify(combat ? [combat.round, combat.active, combat.order.map((id) => {
       const e = S.entities[id];
       return e ? [id, e.hp, e.maxHp, e.dead, e.downed, e.st, e.name] : null;
     })] : null);
     if (force || turnSig !== this.sig.turn) { this.sig.turn = turnSig; this.renderTurnbar(); }
-    const heroSig = JSON.stringify([me.id, me.name, me.cls, me.hero, me.hp, me.maxHp]);
+    const heroSig = JSON.stringify([me.id, me.name, me.cls, me.hero, me.level, me.hp, me.maxHp, me.st, me.downed]);
     if (force || heroSig !== this.sig.hero) { this.sig.hero = heroSig; this.renderHero(me); }
     const mSig = JSON.stringify([me, S.recipes, combat?.active, this.inCombat()]);
     if (force || mSig !== this.sig.m) {
@@ -183,30 +186,34 @@ export class UI {
     this.pathCache = null;
   }
 
-  renderParty(players) {
-    const me = this.me();
-    players.sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.id < b.id ? -1 : 1));
+  renderParty(teammates) {
+    teammates.sort((a, b) => a.id.localeCompare(b.id));
     const c = this.S.combat;
-    $('#party').innerHTML = players.map((p) => `
-      <div class="pf ${p.id === me.id ? 'me' : ''} ${c?.active === p.id ? 'active' : ''}" data-eid="${p.id}" data-tip="${esc(this.creatureTip(p))}">
+    $('#party').innerHTML = teammates.map((p) => `
+      <div class="pf ${c?.active === p.id ? 'active' : ''}" data-eid="${p.id}" data-tip="${esc(this.creatureTip(p))}">
         <div class="por" style="background:${p.color}">${CLASSES[p.cls].glyph}</div>
         <div class="info">
           <div class="nm">${esc(p.name)} <small>Lv ${p.level} ${CLASSES[p.cls].n}</small>${p.online ? '' : '<span class="tag">offline</span>'}${p.downed ? '<span class="tag bad">DOWN</span>' : ''}</div>
           <div class="bar"><i style="width:${(100 * p.hp) / p.maxHp}%"></i></div>
           <div class="hpt">${p.hp} / ${p.maxHp} HP</div>
           ${c && c.order.includes(p.id) ? `<div class="pips">${[...Array(6)].map((_, i) => `<span class="pip ${i < p.ap ? 'on' : ''}"></span>`).join('')}</div>` : ''}
-          <div class="chips">${Object.entries(p.st).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('')}</div>
+          <div class="chips">${statusChips(p)}</div>
         </div>
       </div>`).join('');
     $$('#party .pf').forEach((el) => {
-      el.ondragover = (ev) => { if (el.dataset.eid !== me.id) { ev.preventDefault(); el.classList.add('drop'); } };
+      el.ondragover = (ev) => { ev.preventDefault(); el.classList.add('drop'); };
       el.ondragleave = () => el.classList.remove('drop');
       el.ondrop = (ev) => {
         ev.preventDefault(); el.classList.remove('drop');
         const ref = ev.dataTransfer.getData('text/plain');
         if (ref !== '' && !ref.startsWith('eq:')) this.send({ type: 'give', ref: +ref, to: el.dataset.eid });
       };
-      el.onclick = () => { const p = this.S.entities[el.dataset.eid]; if (p && p.id !== me.id) { this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y); this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y); } else { this.r.cam.ox = this.r.cam.oy = 0; } };
+      el.onclick = () => {
+        const p = this.S.entities[el.dataset.eid], me = this.me();
+        if (!p || !me) return;
+        this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y);
+        this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y);
+      };
     });
   }
   renderTurnbar() {
@@ -230,11 +237,14 @@ export class UI {
     }).join('');
   }
   renderHero(me) {
-    $('#hero-health').innerHTML = `<img class="hero-portrait" src="${HUD_ART}/hero/${portraitFor(me)}.png" alt="${esc(me.name)}">
+    const panel = $('#hero-health');
+    panel.dataset.tip = this.creatureTip(me);
+    panel.innerHTML = `<img class="hero-portrait" src="${HUD_ART}/hero/${portraitFor(me)}.png" alt="${esc(me.name)}">
       <img class="hero-frame" src="${HUD_ART}/hero/frame.png" alt="">
       <div class="hero-hp" role="meter" aria-label="${esc(me.name)} HP" aria-valuemin="0" aria-valuemax="${me.maxHp}" aria-valuenow="${me.hp}" style="--hp:${hpPercent(me)}%">
         <span>${me.hp}/${me.maxHp}</span>
-      </div>`;
+      </div>
+      <div class="hero-status chips">${me.downed ? '<span class="tag bad">DOWN</span>' : ''}${statusChips(me)}</div>`;
   }
   renderObjective(alive) {
     const S = this.S, info = S.levelInfo;
@@ -298,7 +308,7 @@ export class UI {
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>${me.ap} AP · move ${((me.mp + me.ap * moveRange(me)) * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${((me.mp + me.ap * moveRange(me)) * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 

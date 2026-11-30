@@ -113,7 +113,9 @@
         <div id="apbar"></div>
         <div id="actions" role="group" aria-label="Combat actions"></div>
       </div>
-      <button id="endturn" class="hex-end hidden" data-tip="End your turn (Space). Unused AP carries over (max 6).">End turn</button>
+      <button id="endturn" class="hex-end hidden" aria-keyshortcuts="Space" data-tip="End your turn (Space). Unused AP carries over (max 6).">
+        <span class="end-arrow" aria-hidden="true">→</span><span>End turn</span>
+      </button>
     </div>
     <div id="logbox">
       <div id="log"></div>
