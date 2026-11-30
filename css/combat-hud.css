@@ -200,7 +200,7 @@
 .skill-cost:empty { display: none; }
 .skill-cost i { width: clamp(6px, calc(var(--skill-size) / 7), 8px); }
 .skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
-.skill-slot.cooling .skill-cost { opacity: .55; }
+.skill-slot.cooling .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
 .skill-slot .cd {
   position: absolute;
   inset: 3px;
