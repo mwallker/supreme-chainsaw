@@ -11,7 +11,7 @@
   pointer-events: none;
 }
 
-#hero-health, .skill-dock, .hex-end { pointer-events: auto; }
+#hero-health, .skill-dock, #end-turn-control { pointer-events: auto; }
 
 #hero-health {
   position: relative;
@@ -82,50 +82,63 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 10px;
+  gap: 3px 8px;
   max-width: 100%;
-  border: 1px solid #957346;
-  padding: 4px 9px;
-  border-radius: 10px;
-  background: #171b20eb;
   color: #fbedd7;
   font-size: 11px;
+  text-shadow: 0 1px 2px #140d09, 0 0 4px #140d09;
 }
 
 #apbar .turn { font-weight: bold; color: #ffe4ae; }
 
-.ap-gems { display: inline-flex; gap: 3px; }
-.ap-gems i {
-  width: 16px;
-  aspect-ratio: 1;
-  background: url(../img/ui/hud/ap/empty.png) center / contain no-repeat;
+.ap-gems {
+  --tray-width: 156px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  place-items: center;
+  width: var(--tray-width);
+  aspect-ratio: 1345 / 248;
+  padding-inline: calc(var(--tray-width) * .071);
+  background: url(../img/ui/hud/ap/tray.png) center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px #0009);
 }
-.ap-gems .filled { background-image: url(../img/ui/hud/ap/filled.png); }
+.ap-gems i, .skill-cost i {
+  aspect-ratio: 1;
+}
+.ap-gems i { width: 75%; }
+.ap-gems .filled, .skill-cost i {
+  background: url(../img/ui/hud/ap/filled.png) center / contain no-repeat;
+}
 
 #actions {
   display: flex;
-  gap: 3px;
+  gap: 0;
   max-width: 100%;
-  padding: 3px;
+  padding: 2px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: #98774b #23201e;
 }
 
-.skill-slot {
-  --tile: url(../img/ui/hud/skills/empty-smoked.png);
-  position: relative;
+.skill-slot, .skill-slot:hover:not(:disabled) {
   display: grid;
-  place-items: center;
+  grid-template-rows: var(--skill-size) 9px;
+  justify-items: center;
   flex: 0 0 var(--skill-size);
   width: var(--skill-size);
-  height: var(--skill-size);
   padding: 0;
   border: 0;
-  border-radius: 7px;
-  background: var(--tile) center / 100% 100% no-repeat;
+  background: none;
   color: #311d13;
+}
+.skill-face {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  background: var(--tile, url(../img/ui/hud/skills/empty-smoked.png)) center / 100% 100% no-repeat;
+  border-radius: 6px;
   filter: drop-shadow(0 2px 2px #0009);
 }
 .skill-slot.martial { --tile: url(../img/ui/hud/skills/martial.png); }
@@ -133,45 +146,60 @@
 .skill-slot.arcane { --tile: url(../img/ui/hud/skills/arcane.png); }
 .skill-slot.healing, .skill-slot.alchemy { --tile: url(../img/ui/hud/skills/healing.png); }
 .skill-slot.fire { --tile: url(../img/ui/hud/skills/fire.png); }
-.skill-slot:hover:not(:disabled), .skill-slot.selected, .skill-slot:focus-visible {
-  background: var(--tile) center / 100% 100% no-repeat;
+.skill-slot:hover:not(:disabled, .cooling) .skill-face,
+.skill-slot.selected:not(.cooling) .skill-face, .skill-slot:focus-visible .skill-face {
   outline: 2px solid #ffe6a7;
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
-.skill-slot:hover:not(:disabled) { filter: brightness(1.15) drop-shadow(0 2px 2px #0009); }
+.skill-slot:hover:not(:disabled, .cooling) .skill-face { filter: brightness(1.15) drop-shadow(0 2px 2px #0009); }
 .skill-slot img { width: 74%; height: 74%; object-fit: contain; }
 .skill-glyph { font-size: calc(var(--skill-size) * .45); line-height: 1; }
-.skill-slot .key, .skill-slot small {
+.skill-slot .key {
   position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: 4px;
   padding: 0 3px;
   border-radius: 4px;
   background: #241a15e8;
   color: #fff4d8;
   font: 700 9px/1.35 system-ui, sans-serif;
 }
-.skill-slot .key { top: 4px; left: 4px; }
-.skill-slot small { bottom: 4px; right: 4px; }
+.skill-cost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.skill-cost i { width: clamp(6px, calc(var(--skill-size) / 7), 8px); }
+.skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
+.skill-slot.cooling .skill-cost { opacity: .55; }
 .skill-slot .cd {
   position: absolute;
   inset: 3px;
   display: grid;
   place-items: center;
   border-radius: 5px;
-  background: #140e17b0;
+  background: #17151eb8;
   color: #fff9eb;
   font-size: 18px;
-  font-weight: bold;
+  font-weight: 800;
+  text-shadow: 0 1px 2px #000;
+}
+
+#end-turn-control { justify-self: end; }
+#end-turn-control.ready {
+  filter: drop-shadow(0 0 5px #ffdf8e) drop-shadow(0 0 9px #ffb84a);
 }
 
 .hex-end {
-  justify-self: end;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   width: 96px;
-  aspect-ratio: 704 / 602;
+  aspect-ratio: 260 / 225;
   padding: 0;
   border: 0;
   background: url(../img/ui/hud/end-turn/button.png) center / contain no-repeat;
@@ -182,10 +210,13 @@
   line-height: 1;
 }
 .end-arrow { font-size: 26px; line-height: .8; }
-.hex-end:hover:not(:disabled), .hex-end:focus-visible {
+.hex-end:hover:not(:disabled), .hex-end:focus-visible, .ready .hex-end {
   background: url(../img/ui/hud/end-turn/button-hover.png) center / contain no-repeat;
 }
-.hex-end:focus-visible { color: #0d524e; }
+.hex-end:disabled {
+  filter: grayscale(1) brightness(.72);
+  opacity: .92;
+}
 
 #turnbar {
   position: absolute;
@@ -273,9 +304,8 @@
     gap: 3px;
   }
   .hero-hp { font-size: 8px; }
-  #apbar { padding: 3px 6px; font-size: 10px; gap: 3px 5px; }
-  .ap-gems i { width: 12px; }
-  .ap-gems { gap: 2px; }
+  #apbar { font-size: 10px; gap: 2px 5px; }
+  .ap-gems { --tray-width: 122px; }
   .hex-end { width: 66px; font-size: 9px; }
   .end-arrow { font-size: 20px; }
   #turnbar { top: 3px; max-width: calc(100% - 12px); gap: 4px; padding: 3px 6px; }
