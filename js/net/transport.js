@@ -66,7 +66,7 @@ function loadPeerJS() {
       const s = document.createElement('script');
       s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
       s.onload = () => (window.Peer ? res(window.Peer) : rej(new Error('PeerJS failed to load')));
-      s.onerror = () => { peerjsLoading = null; rej(new Error('Could not load PeerJS (offline?). Try Manual or Local tabs mode.')); };
+      s.onerror = () => { peerjsLoading = null; rej(new Error('Could not reach the game service. Check your internet connection.')); };
       document.head.appendChild(s);
     });
   }
@@ -172,12 +172,12 @@ export class TabsHost extends Emitter {
   }
   close() { this.bc?.close(); }
 }
-export function tabsConnect(code) {
+export function tabsConnect(code, timeout = 2500) {
   return new Promise((res, rej) => {
     const me = 'c' + Math.random().toString(36).slice(2, 9);
     const bc = new BroadcastChannel(PREFIX + code);
     let ch = null;
-    const t = setTimeout(() => { bc.close(); rej(new Error('No host tab found with that code.')); }, 2500);
+    const t = setTimeout(() => { bc.close(); rej(new Error('No host tab found with that code.')); }, timeout);
     bc.onmessage = (ev) => {
       const m = ev.data;
       if (!m || m.to !== me) return;

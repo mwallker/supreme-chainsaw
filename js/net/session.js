@@ -18,7 +18,7 @@ const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.rec
  * back (`owners`: token -> entity id, saved with the world). The host can reassign characters at any time.
  */
 export class HostSession extends Emitter {
-  /** opts: { game (a loaded world, or null for a new campaign), slots (invited players), owners } */
+  /** opts: { game (a loaded world, or null for a new campaign), slots (max guests, default 3; 0 = solo), owners } */
   constructor(opts = {}) {
     super();
     this.slots = opts.slots ?? 3;
@@ -148,14 +148,6 @@ export class HostSession extends Emitter {
     this.changed();
     return {};
   }
-  setSlots(n) {
-    n = Math.max(1, Math.min(3, n | 0));
-    if (n < this.guests.size) return { error: 'Remove a player first.' };
-    this.slots = n;
-    if (this.game) this.game.maxPlayers = this.game.state.maxPlayers = n + 1;
-    this.changed();
-    return {};
-  }
   kick(pid) {
     const g = this.guests.get(pid);
     if (!g) return;
@@ -184,11 +176,10 @@ export class HostSession extends Emitter {
     this.emit('lobby');
     this.emit('players');
   }
-  /** Every slot is filled and everyone, host included, has a character. */
+  /** The host has a character and nobody who is already here is still creating theirs. Empty slots never block. */
   canStart() {
     if (this.phase !== 'lobby') return { error: 'Already started.' };
     if (this.hostEid == null && !this.hostChar) return { error: 'Choose your own character first.' };
-    if (this.guests.size < this.slots) return { error: `Waiting for ${this.slots - this.guests.size} more player${this.slots - this.guests.size === 1 ? '' : 's'} to join.` };
     const waiting = [...this.guests.values()].filter((g) => g.eid == null && !g.char).length;
     if (waiting) return { error: `Waiting for ${waiting} player${waiting === 1 ? '' : 's'} to finish their character.` };
     return {};

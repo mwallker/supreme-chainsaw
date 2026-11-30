@@ -14,21 +14,13 @@
       <p class="sub">A co-op prototype of fire, frost &amp; questionable alchemy</p>
       <div class="menu">
         <button id="btn-new" class="big">New campaign</button>
-        <button id="btn-cont-solo" class="hidden"></button>
-        <button id="btn-cont-multi" class="hidden"></button>
+        <button id="btn-continue" class="hidden">Continue campaign<small id="btn-continue-info"></small></button>
       </div>
       <h3 class="title-sect">Join a friend's campaign</h3>
       <div class="join-row">
         <input id="join-code" placeholder="Room code" maxlength="8" autocomplete="off" spellcheck="false" />
         <button id="btn-join" class="big">Join</button>
       </div>
-      <fieldset class="netmode">
-        <legend>Connection</legend>
-        <label><input type="radio" name="net" value="peerjs" checked /> <b>Online</b> <small>WebRTC peer-to-peer. A free public broker (PeerJS) only introduces players; all game traffic flows directly to the host.</small></label>
-        <label><input type="radio" name="net" value="manual" /> <b>Manual</b> <small>Exchange connection codes by copy &amp; paste. No server at all.</small></label>
-        <label><input type="radio" name="net" value="tabs" /> <b>Local tabs</b> <small>Several tabs of this browser on one computer. For testing.</small></label>
-      </fieldset>
-      <p class="hint">Solo, or 2–4 players. In multiplayer the host's browser runs the world and keeps the save.</p>
     </div>
   </div>
 
@@ -43,23 +35,11 @@
         </div>
         <div class="mode" data-m="multi">
           <div class="glyph">☗☗</div><h3>Multiplayer</h3>
-          <p>Invite friends. Everyone creates a character at the same time in the lobby, then the campaign starts. Progress is saved in your browser.</p>
+          <p>Play with friends, up to 4 players. You get a code to share; everyone picks a character while waiting.</p>
         </div>
       </div>
-      <div id="multi-opts" class="hidden">
-        <div class="row"><b>Players to invite:</b> <span id="ng-slots" class="seg"></span> <small id="ng-slots-note"></small></div>
-        <fieldset class="netmode">
-          <legend>Connection</legend>
-          <label><input type="radio" name="hnet" value="peerjs" checked /> <b>Online</b> <small>Friends join with a room code.</small></label>
-          <label><input type="radio" name="hnet" value="manual" /> <b>Manual</b> <small>Exchange connection codes by copy &amp; paste. No server at all.</small></label>
-          <label><input type="radio" name="hnet" value="tabs" /> <b>Local tabs</b> <small>Several tabs of this browser. For testing.</small></label>
-        </fieldset>
-      </div>
       <p id="ng-warn" class="need hidden"></p>
-      <div class="row end">
-        <button id="ng-back">Back</button>
-        <button id="ng-go" class="big" disabled>Next</button>
-      </div>
+      <div class="row end"><button id="ng-back">Back</button></div>
     </div>
   </div>
 

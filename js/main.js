@@ -7,7 +7,7 @@ import { ENEMIES } from './data/enemies.js';
 import { SKILLS } from './sim/skills.js';
 import { Game } from './sim/game.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
-import { PeerHost, peerConnect, ManualHost, manualAnswer, TabsHost, tabsConnect } from './net/transport.js';
+import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { esc, randomCode, pick } from './util.js';
@@ -17,88 +17,78 @@ const NAMES = ['Aldric', 'Brenna', 'Corvin', 'Dagny', 'Ember', 'Fenna', 'Garrick
 
 const screens = ['title', 'newgame', 'create', 'lobby', 'connecting', 'game'];
 function showScreen(id) { for (const s of screens) $('#' + s).classList.toggle('hidden', s !== id); }
-const radio = (name) => document.querySelector(`input[name=${name}]:checked`).value;
-const MODE_NAMES = { peerjs: 'Online', manual: 'Manual', tabs: 'Local tabs' };
 
 // ------------------------------------------------------------------ saves (host only) & player identity
-// One save per kind: the solo campaign and the multiplayer campaign this browser hosts.
-// A save holds the world plus `owners` (player token -> character id), so the same people get the same characters back.
-const SAVE_KEYS = { solo: 'emberwake-save-solo', multi: 'emberwake-save-multi' };
+// One campaign save per browser. It holds the world plus `owners` (player token -> character id),
+// so the same people get the same characters back.
+const SAVE_KEY = 'emberwake-save-v3';
+const OLD_KEYS = { solo: 'emberwake-save-solo', multi: 'emberwake-save-multi' };
 const LEGACY_KEY = 'emberwake-save-v2';
-function loadSave(kind) {
+function loadSave() {
   try {
-    const s = JSON.parse(localStorage.getItem(SAVE_KEYS[kind]));
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (s?.world) return s;
-    if (kind !== 'multi') return null;
-    const old = JSON.parse(localStorage.getItem(LEGACY_KEY)); // before solo/multiplayer: host matched by name
-    if (!old?.world) return null;
-    const host = Object.values(old.world.state.entities).find((e) => e.kind === 'player' && e.name === old.hostChar?.name);
-    return { v: 3, kind: 'multi', slots: 3, net: 'peerjs', owners: host ? { host: host.id } : {}, world: old.world, at: old.at };
+    // older versions kept a solo and a multiplayer save (or a host-only v2 save): take the newest
+    const found = [];
+    for (const kind of Object.keys(OLD_KEYS)) { const o = JSON.parse(localStorage.getItem(OLD_KEYS[kind])); if (o?.world) found.push({ ...o, kind }); }
+    const old = JSON.parse(localStorage.getItem(LEGACY_KEY));
+    if (old?.world) {
+      const host = Object.values(old.world.state.entities).find((e) => e.kind === 'player' && e.name === old.hostChar?.name);
+      found.push({ kind: 'multi', owners: host ? { host: host.id } : {}, world: old.world, at: old.at });
+    }
+    return found.sort((x, y) => (y.at || 0) - (x.at || 0))[0] || null;
   } catch { return null; }
 }
 function writeSave(kind, data) {
-  try { localStorage.setItem(SAVE_KEYS[kind], JSON.stringify({ v: 3, kind, at: Date.now(), ...data })); return true; } catch { return false; }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 4, kind, at: Date.now(), ...data })); return true; } catch { return false; }
 }
-/** A random id this browser keeps, so the host recognises a returning player. Per tab in Local tabs mode. */
-function playerToken(mode) {
+/** A random id this browser keeps, so the host recognises a returning player. Per tab when playing from tabs of one browser. */
+function playerToken(perTab) {
   const key = 'emberwake-token';
   try {
-    const store = mode === 'tabs' ? sessionStorage : localStorage;
+    const store = perTab ? sessionStorage : localStorage;
     let t = store.getItem(key);
     if (!t) { t = randomCode(10) + Date.now().toString(36); store.setItem(key, t); }
     return t;
   } catch { return 'anon-' + randomCode(10); }
 }
 const partyOf = (save) => Object.values(save.world.state.entities).filter((e) => e.kind === 'player');
-const saveLabel = (save) => `${partyOf(save).map((p) => p.name).join(', ')} · ${new Date(save.at).toLocaleString()}`;
+const saveLabel = (save) => `${save.kind === 'solo' ? 'Solo' : 'Multiplayer'}: ${partyOf(save).map((p) => p.name).join(', ')} · ${new Date(save.at).toLocaleString()}`;
+const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
 
-// ------------------------------------------------------------------ title
+// ------------------------------------------------------------------ title: new campaign / continue
 function initTitle() {
   const params = new URLSearchParams(location.hash.slice(1));
-  if (params.get('join')) $('#join-code').value = params.get('join').toUpperCase();
-  if (params.get('mode')) { const r = document.querySelector(`input[name=net][value=${params.get('mode')}]`); if (r) r.checked = true; }
-  const solo = loadSave('solo'), multi = loadSave('multi');
-  if (solo) { $('#btn-cont-solo').classList.remove('hidden'); $('#btn-cont-solo').innerHTML = `Continue solo campaign <small>(${esc(saveLabel(solo))})</small>`; }
-  if (multi) { $('#btn-cont-multi').classList.remove('hidden'); $('#btn-cont-multi').innerHTML = `Continue multiplayer campaign <small>(${esc(saveLabel(multi))})</small>`; }
+  const save = loadSave();
+  if (save) { $('#btn-continue').classList.remove('hidden'); $('#btn-continue-info').textContent = saveLabel(save); }
   $('#btn-new').onclick = () => openNewGame();
-  $('#btn-cont-solo').onclick = () => { const s = loadSave('solo'); if (s) startSolo(null, s); };
-  $('#btn-cont-multi').onclick = () => { const s = loadSave('multi'); if (s) openHostLobby({ slots: Math.max(1, Math.min(3, partyOf(s).length - 1 || s.slots || 1)), mode: s.net || 'peerjs', save: s }); };
+  $('#btn-continue').onclick = () => continueCampaign();
   $('#btn-join').onclick = () => {
     const code = $('#join-code').value.trim().toUpperCase();
-    const mode = radio('net');
-    if (!code && mode !== 'manual') { $('#join-code').focus(); $('#join-code').placeholder = 'Enter the host\'s code'; return; }
-    startClient(mode, code);
+    if (!code) { $('#join-code').focus(); return; }
+    startClient(code);
   };
   $('#join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-join').click(); });
+  if (params.get('join')) { // invite link
+    $('#join-code').value = params.get('join').toUpperCase();
+    history.replaceState(null, '', location.pathname + location.search);
+    startClient($('#join-code').value);
+  }
 }
 
 // ------------------------------------------------------------------ new campaign: solo or multiplayer
-const ng = { mode: null, slots: 1 };
 function openNewGame() {
-  ng.mode = null;
-  renderNewGame();
+  const old = loadSave();
+  $('#ng-warn').classList.toggle('hidden', !old);
+  if (old) $('#ng-warn').textContent = `Starting a new campaign replaces your saved one (${saveLabel(old)}).`;
   showScreen('newgame');
 }
-function renderNewGame() {
-  document.querySelectorAll('.mode').forEach((el) => el.classList.toggle('sel', el.dataset.m === ng.mode));
-  $('#multi-opts').classList.toggle('hidden', ng.mode !== 'multi');
-  $('#ng-slots').innerHTML = [1, 2, 3].map((n) => `<button data-n="${n}" class="${n === ng.slots ? 'sel' : ''}">${n}</button>`).join('');
-  $('#ng-slots-note').textContent = `${ng.slots + 1} players in total, you included.`;
-  document.querySelectorAll('#ng-slots button').forEach((b) => (b.onclick = () => { ng.slots = +b.dataset.n; renderNewGame(); }));
-  $('#ng-go').disabled = !ng.mode;
-  $('#ng-go').textContent = ng.mode === 'multi' ? 'Open lobby' : 'Choose your character';
-  const old = ng.mode && loadSave(ng.mode);
-  $('#ng-warn').classList.toggle('hidden', !old);
-  if (old) $('#ng-warn').textContent = `Starting a new ${ng.mode === 'solo' ? 'solo' : 'multiplayer'} campaign will replace the saved one (${saveLabel(old)}) once it begins.`;
-}
 function initNewGame() {
-  document.querySelectorAll('.mode').forEach((el) => (el.onclick = () => { ng.mode = el.dataset.m; renderNewGame(); }));
   $('#ng-back').onclick = () => showScreen('title');
-  $('#ng-go').onclick = () => {
-    if (ng.mode === 'solo') {
-      openCreation({ title: 'Solo campaign — choose your character', go: 'Begin adventure', onBack: () => showScreen('newgame'), onDone: (char) => startSolo(char, null) });
-    } else if (ng.mode === 'multi') openHostLobby({ slots: ng.slots, mode: radio('hnet'), save: null });
-  };
+  document.querySelectorAll('.mode').forEach((el) => (el.onclick = () => {
+    if (el.dataset.m === 'solo') openCreation({ title: 'Solo campaign — choose your character', go: 'Begin adventure', onBack: () => showScreen('newgame'), onDone: (char) => startSolo(char, null) });
+    else openHostLobby();
+  }));
 }
 
 // ------------------------------------------------------------------ character creation (heroes or custom)
@@ -203,6 +193,22 @@ function startTicker(session) {
 const charLine = (c) => c ? `<b>${esc(c.name)}</b> <span class="subtle">${c.level ? 'Lv ' + c.level + ' ' : ''}${CLASSES[c.cls].n}${c.hero ? ' · ' + esc(HEROES[c.hero].title) : ''}</span>` : '';
 const portrait = (c) => `<div class="por" style="background:${c ? c.color : '#554'}">${c ? CLASSES[c.cls].glyph : '?'}</div>`;
 
+/**
+ * Open the room: one short code, reachable from this browser (other tabs) and over the internet (peer-to-peer).
+ * The internet part starts in the background, so the code is usable immediately.
+ */
+function openRoom(session, net, changed) {
+  net.mode = 'room';
+  net.code = randomCode(5);
+  net.online = null; // null = still connecting
+  const tabs = new TabsHost(net.code);
+  session.attach(tabs);
+  tabs.start().catch(() => {});
+  const peer = new PeerHost(net.code);
+  session.attach(peer);
+  peer.start().then(() => { net.online = true; }).catch((err) => { net.online = false; net.error = err.message; }).finally(changed);
+}
+
 /** Enter the running world as the host (solo or multiplayer). */
 function runHostGame(session, meta, eid, loaded) {
   const game = session.game;
@@ -214,7 +220,7 @@ function runHostGame(session, meta, eid, loaded) {
     get index() { return game.index; },
     myEid: eid,
     send(a) { game.handleAction(HOST_PID, a); session.flush(); },
-    save() { return writeSave(meta.kind, { slots: session.slots, net: net.mode, owners: session.owners, world: game.serialize() }); },
+    save() { return writeSave(meta.kind, { owners: session.owners, world: game.serialize() }); },
   };
   const ui = enterGame(view);
   window.__host = { game, session };
@@ -224,15 +230,17 @@ function runHostGame(session, meta, eid, loaded) {
   session.on('state', () => ui.update());
   session.on('lobby', () => { if (ui.isOpen('net')) ui.renderPanel('net'); ui.renderNetInfo(); });
   session.on('reassign', (e) => { view.myEid = e; ui.update(true); ui.r.cam && (ui.r.cam.ox = ui.r.cam.oy = 0); });
+  net.changed = () => { if (ui.isOpen('net')) ui.renderPanel('net'); ui.renderNetInfo(); };
   game.drain();
   ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. Press H for help. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
   if (meta.kind === 'solo') ui.log('Solo campaign: the world is yours alone.', 'sys');
-  else if (net.code) ui.log(`Room ${net.code} stays open: a player who drops out can rejoin and gets their character back.`, 'good');
+  else if (net.code) ui.log(`Room ${net.code} is open: friends can join at any time, and a player who drops out gets their character back.`, 'good');
   startTicker(session);
   view.save();
   setInterval(() => view.save(), 60000);
   ui.renderNetInfo();
   ui.update(true);
+  if (meta.showCode) ui.toggle('net'); // the invitation popup: room code + party
 }
 
 // ------------------------------------------------------------------ solo
@@ -248,92 +256,66 @@ async function startSolo(char, save) {
   runHostGame(session, { kind: 'solo', net: { mode: 'solo' } }, r.eid, !!save);
 }
 
-// ------------------------------------------------------------------ multiplayer: host lobby
-async function openHostLobby({ slots, mode, save }) {
-  const game = save ? new Game({ save: save.world }) : null;
-  const session = new HostSession({ game, slots, owners: save?.owners });
-  const net = { mode, code: null, manual: null, error: null, starting: true };
-  const lobby = { session, net, save, inviteEl: null };
+// ------------------------------------------------------------------ continue: load the campaign right away, players join as it runs
+async function continueCampaign() {
+  const save = loadSave();
+  if (!save) return;
+  if (save.kind === 'solo') return startSolo(null, save);
+  connScreen('Loading campaign…', '<p class="subtle">Waking the world…</p>');
+  await new Promise((r) => setTimeout(r, 30));
+  const game = new Game({ save: save.world });
+  const session = new HostSession({ game, owners: save.owners });
+  if (session.hostEid == null) { const p = game.players()[0]; if (p) session.assign(HOST_PID, p.id); }
+  const net = {};
+  openRoom(session, net, () => net.changed?.());
+  const r = session.start();
+  if (r.error) return connError(r.error);
+  runHostGame(session, { kind: 'multi', net, showCode: true }, r.eid, true);
+}
+
+// ------------------------------------------------------------------ new multiplayer campaign: invite and wait
+function openHostLobby() {
+  const session = new HostSession({});
+  const net = {};
+  const lobby = { session, net };
   window.__host = { session }; // handy for debugging
   session.on('lobby', () => renderHostLobby(lobby));
   startTicker(session);
+  openRoom(session, net, () => renderHostLobby(lobby));
   showScreen('lobby');
-  renderHostLobby(lobby);
-  try {
-    if (mode === 'peerjs') { net.code = randomCode(5); const t = new PeerHost(net.code); await t.start(); session.attach(t); }
-    else if (mode === 'tabs') { net.code = randomCode(4); const t = new TabsHost(net.code); await t.start(); session.attach(t); }
-    else { net.manual = new ManualHost(); session.attach(net.manual); }
-  } catch (err) { net.error = err.message; }
-  net.starting = false;
   renderHostLobby(lobby);
 }
 function renderHostLobby(lobby) {
-  const { session, net, save } = lobby;
+  const { session, net } = lobby;
   if (session.phase !== 'lobby') return;
   const info = session.lobbyInfo();
-  const inLobby = !$('#lobby').classList.contains('hidden');
   creationTaken(info.heroesTaken.filter((h) => h !== session.hostChar?.hero));
-  if (!inLobby) return;
-  $('#lb-title').textContent = save ? 'Multiplayer lobby — continuing your campaign' : 'Multiplayer lobby — new campaign';
-  let h = '';
-  // connection
-  if (net.starting) h += '<p class="subtle">Opening the room…</p>';
-  else if (net.error) h += `<p class="need">Networking unavailable: ${esc(net.error)}</p><p class="subtle">Go back and try another connection mode.</p>`;
-  else if (net.code) h += `<p>Room code (${MODE_NAMES[net.mode]}): <b class="gold code">${net.code}</b> <button id="lb-copy">Copy</button><br><span class="subtle">${net.mode === 'tabs' ? 'Open this page in another tab, choose "Local tabs", enter the code and press Join.' : 'Friends choose "Online" on the title screen, enter this code and press Join.'}</span></p>`;
-  else if (net.manual) h += `<p><b>Manual invites</b> — one code exchange per player.</p><button id="lb-invite" ${info.members.length - 1 >= info.slots ? 'disabled' : ''}>Create invite code</button><div id="invite-area"></div>`;
-  // slots
-  h += `<div class="row"><b>Invited players:</b> <span class="seg">${[1, 2, 3].map((n) => `<button data-slots="${n}" class="${n === info.slots ? 'sel' : ''}" ${n < info.members.length - 1 ? 'disabled' : ''}>${n}</button>`).join('')}</span> <small>${info.slots + 1} players in total.</small></div>`;
-  // members
-  const savedOpts = (pid, cur) => info.saved.length ? `<select data-assign="${pid}">${pid === HOST_PID ? '' : `<option value="">— creates a new character —</option>`}${info.saved.map((c) => `<option value="${c.eid}" ${cur === c.eid ? 'selected' : ''}>${esc(c.name)} (Lv ${c.level} ${CLASSES[c.cls].n})${c.by && c.by !== pid ? ' — taken' : ''}</option>`).join('')}${pid === HOST_PID ? `<option value="" ${cur == null ? 'selected' : ''}>— a new character —</option>` : ''}</select>` : '';
-  const ready = (c) => c ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>';
+  if ($('#lobby').classList.contains('hidden')) return;
+  $('#lb-title').textContent = 'Invite your friends';
+  let h = `<p>Tell your friends this code: <b class="gold code">${net.code}</b> <button id="lb-copy">Copy code</button> <button id="lb-link">Copy invite link</button><br>
+    <span class="subtle">They press “Join a friend’s campaign” on the start screen and enter it. Everyone can pick a character while they wait.</span></p>`;
+  if (net.online === false) h += `<p class="need">No internet connection to the game service. Friends can only join from this browser for now.</p>`;
   info.members.forEach((m, i) => {
-    h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'You (host)' : `Player ${i + 1}`} ${ready(m.char)}<br>${m.char ? charLine(m.char) : ''}</span>`;
-    h += savedOpts(m.pid, m.char?.eid ?? null);
-    if (m.host) h += `<button id="lb-mychar">${!m.char ? 'Create character' : m.char.saved ? 'New character instead' : 'Change character'}</button>`;
-    else h += `<button data-kick="${m.pid}">Remove</button>`;
+    h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'You (host)' : `Player ${i + 1}`} ${m.char ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>'}<br>${charLine(m.char)}</span>`;
+    h += m.host ? `<button id="lb-mychar">${m.char ? 'Change character' : 'Choose your character'}</button>` : `<button data-kick="${m.pid}">Remove</button>`;
     h += '</div>';
   });
-  for (let i = info.members.length - 1; i < info.slots; i++) h += `<div class="lb-row empty">${portrait(null)}<span class="nm">Free slot — waiting for a player to join…</span></div>`;
-  if (info.saved.length) {
-    const free = info.saved.filter((c) => !c.by);
-    h += `<p class="subtle">Saved party: ${info.saved.map((c) => esc(c.name)).join(', ')}. Players are recognised by their browser and get their own character back; pick from the lists to reassign.${free.length ? ` Not playing this session: ${free.map((c) => esc(c.name)).join(', ')}.` : ''}</p>`;
-  }
+  if (info.members.length === 1) h += `<div class="lb-row empty">${portrait(null)}<span class="nm">Waiting for friends to join…</span></div>`;
   const can = session.canStart();
-  h += `<div class="row end"><span class="subtle">${esc(can.error || 'Everyone is ready.')}</span><button id="lb-leave">Leave</button><button id="lb-start" class="big" ${can.error ? 'disabled' : ''}>Start campaign</button></div>`;
+  h += `<div class="row end"><span class="subtle">${esc(can.error || (info.members.length > 1 ? 'Ready when you are — more players can still join later.' : 'You can start alone: friends can join while you play.'))}</span><button id="lb-leave">Leave</button><button id="lb-start" class="big" ${can.error ? 'disabled' : ''}>Start campaign</button></div>`;
   $('#lb-body').innerHTML = h;
-  if (lobby.inviteEl && $('#invite-area')) $('#invite-area').replaceWith(lobby.inviteEl); // keep a half-done code exchange
-  // wire up
-  $('#lb-copy') && ($('#lb-copy').onclick = () => navigator.clipboard?.writeText(net.code));
-  document.querySelectorAll('[data-slots]').forEach((b) => (b.onclick = () => session.setSlots(+b.dataset.slots)));
+  $('#lb-copy').onclick = () => navigator.clipboard?.writeText(net.code);
+  $('#lb-link').onclick = () => navigator.clipboard?.writeText(inviteLink(net.code));
   document.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => session.kick(b.dataset.kick)));
-  document.querySelectorAll('[data-assign]').forEach((sel) => (sel.onchange = () => {
-    const r = session.assign(sel.dataset.assign, sel.value === '' ? null : sel.value);
-    if (r.error) alert(r.error);
-    if (sel.dataset.assign === HOST_PID && sel.value === '') openHostCreation(lobby);
-  }));
   $('#lb-mychar').onclick = () => openHostCreation(lobby);
   $('#lb-leave').onclick = () => { if (confirm('Close the lobby?')) location.reload(); };
   $('#lb-start').onclick = () => startHostCampaign(lobby);
-  if ($('#lb-invite')) $('#lb-invite').onclick = () => makeInvite(lobby);
-}
-async function makeInvite(lobby) {
-  const area = $('#invite-area');
-  lobby.inviteEl = area;
-  area.innerHTML = '<p class="subtle">Generating… (gathering network routes)</p>';
-  const inv = await lobby.net.manual.createInvite();
-  area.innerHTML = `<p>1. Send this code to your friend:</p><textarea rows="4" readonly>${inv.code}</textarea><button class="cp">Copy</button>
-    <p>2. Paste their reply code here:</p><textarea class="ans" rows="4"></textarea><button class="acc">Connect</button>`;
-  area.querySelector('.cp').onclick = () => navigator.clipboard?.writeText(inv.code);
-  area.querySelector('.acc').onclick = async () => {
-    try { await inv.accept(area.querySelector('.ans').value); area.innerHTML = '<p class="have">Connecting… they will appear in the list.</p>'; }
-    catch (err) { alert('Invalid reply code: ' + err.message); }
-  };
 }
 function openHostCreation(lobby) {
   const { session } = lobby;
   openCreation({
     title: 'Your character', go: 'Done', taken: session.lobbyInfo().heroesTaken.filter((h) => h !== session.hostChar?.hero),
-    status: 'The others are choosing at the same time.',
+    status: 'Your friends are choosing at the same time.',
     onBack: () => { showScreen('lobby'); renderHostLobby(lobby); },
     onDone: (char) => {
       const r = session.setHostChar(char);
@@ -344,25 +326,32 @@ function openHostCreation(lobby) {
   });
 }
 async function startHostCampaign(lobby) {
-  const { session, net, save } = lobby;
+  const { session, net } = lobby;
   const can = session.canStart();
   if (can.error) return alert(can.error);
-  connScreen(save ? 'Loading campaign…' : 'Creating world…', '<p class="subtle">Raising mountains, planting herbs, hiding bandits…</p>');
+  connScreen('Creating world…', '<p class="subtle">Raising mountains, planting herbs, hiding bandits…</p>');
   await new Promise((r) => setTimeout(r, 30));
-  const r = session.start(session.game || new Game({}));
+  const r = session.start(new Game({}));
   if (r.error) { showScreen('lobby'); renderHostLobby(lobby); return alert(r.error); }
-  runHostGame(session, { kind: 'multi', net }, r.eid, !!save);
+  runHostGame(session, { kind: 'multi', net }, r.eid, false);
 }
 
 // ------------------------------------------------------------------ client
-async function startClient(mode, code) {
-  let ch;
+/** Try this browser's other tabs and the internet at the same time; the first to answer wins. */
+function connectToRoom(code) {
+  return new Promise((resolve, reject) => {
+    let done = false, failed = 0, peerErr = null;
+    const win = (ch, perTab) => { if (done) return ch.close(); done = true; resolve({ ch, perTab }); };
+    const fail = () => { if (++failed === 2 && !done) reject(peerErr); };
+    tabsConnect(code, 2500).then((ch) => win(ch, true), fail);
+    peerConnect(code).then((ch) => win(ch, false), (err) => { peerErr = err; fail(); });
+  });
+}
+async function startClient(code) {
+  let ch, perTab;
   try {
-    if (mode === 'manual') ch = await manualJoinFlow();
-    else {
-      connScreen('Connecting…', `<p>Looking for room <b>${esc(code)}</b>…</p>`);
-      ch = mode === 'tabs' ? await tabsConnect(code) : await peerConnect(code);
-    }
+    connScreen('Connecting…', `<p>Looking for room <b>${esc(code)}</b>…</p>`);
+    ({ ch, perTab } = await connectToRoom(code));
   } catch (err) { return connError(err.message); }
   connScreen('Joining…', '<p>Connected. Asking the host for a seat…</p>');
   const cs = new ClientSession(ch);
@@ -390,7 +379,7 @@ async function startClient(mode, code) {
   });
   cs.on('welcome', () => {
     const view = {
-      isHost: false, net: { mode, code },
+      isHost: false, net: { mode: 'room', code },
       get state() { return cs.state; },
       get map() { return cs.map; },
       get index() { return cs.index; },
@@ -411,7 +400,7 @@ async function startClient(mode, code) {
     ui.log('Disconnected from host.', 'bad');
     ui.toast('Disconnected from the host. Join again with the same code: you get your character back.');
   });
-  cs.hello(playerToken(mode));
+  cs.hello(playerToken(perTab));
 }
 function renderClientLobby(cs, create) {
   const L = cs.lobby, mine = L.members.find((m) => m.pid === L.you);
@@ -424,29 +413,11 @@ function renderClientLobby(cs, create) {
   L.members.forEach((m, i) => {
     h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'Host' : m.pid === L.you ? 'You' : `Player ${i + 1}`} ${m.char ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>'}<br>${charLine(m.char)}</span></div>`;
   });
-  for (let i = L.members.length - 1; i < L.slots; i++) h += `<div class="lb-row empty">${portrait(null)}<span class="nm">Free slot — waiting for a player…</span></div>`;
   h += `<div class="row end"><button id="lb-leave">Leave</button>${mine?.char?.saved ? '' : `<button id="lb-edit" class="big">${mine?.char ? 'Change character' : 'Create character'}</button>`}</div>`;
   $('#lb-body').innerHTML = h;
   $('#lb-leave').onclick = () => location.reload();
   if ($('#lb-edit')) $('#lb-edit').onclick = () => { if (mine?.char) cs.unpick(); create(); };
 }
-function manualJoinFlow() {
-  return new Promise((resolve, reject) => {
-    connScreen('Manual connection', `<p>1. Paste the <b>invite code</b> the host sent you:</p><textarea id="offer" rows="5"></textarea>
-      <div class="row end"><button id="mk-ans" class="big">Generate reply code</button></div><div id="ans-area"></div>`);
-    $('#mk-ans').onclick = async () => {
-      try {
-        $('#ans-area').innerHTML = '<p class="subtle">Working…</p>';
-        const { code, ready } = await manualAnswer($('#offer').value);
-        $('#ans-area').innerHTML = `<p>2. Send this <b>reply code</b> back to the host:</p><textarea rows="5" readonly>${code}</textarea>
-          <div class="row end"><button id="cp-ans">Copy</button></div><p class="subtle">3. Waiting for the host to accept…</p>`;
-        $('#cp-ans').onclick = () => navigator.clipboard?.writeText(code);
-        resolve(await ready);
-      } catch (err) { reject(new Error('That invite code did not work: ' + err.message)); }
-    };
-  });
-}
-
 // ------------------------------------------------------------------ game
 function enterGame(view) {
   showScreen('game');
