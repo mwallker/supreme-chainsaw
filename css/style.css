@@ -554,7 +554,8 @@ body.touch .slot:hover { transform: none; filter: none; }
   .act.end { width: 56px; height: 56px; font-size: 12px; }
   #apbar { font-size: 11px; padding: 3px 8px; gap: 5px; flex-wrap: wrap; justify-content: center; }
   #apbar .pip { width: 12px; height: 12px; }
-  #logbox { left: 6px; right: 56px; width: auto; bottom: 146px; gap: 3px; }
+  #logbox { left: 6px; right: 56px; width: auto; min-width: 0; bottom: 112px; gap: 3px; }
+  #apbar .subtle { display: none; } /* the long "Exploring…" hint would wrap into a tall block; the light level stays */
   .pf, #turnbar, #netinfo, #objective, #apbar, #actions, .toast, .targeting-hint { border-width: 8px; border-image-width: 8px; border-image-slice: 14 fill; }
   #apbar { padding: 0 4px; }
   .card { padding: 8px 10px; }
@@ -578,8 +579,14 @@ body.touch .slot:hover { transform: none; filter: none; }
   .targeting-hint { top: auto; bottom: 150px; max-width: calc(100vw - 24px); text-align: center; }
 }
 
-/* landscape phones: the menu strip wraps into two columns in the bottom-right corner, clear of the minimap, and the log stops short of it */
+/* landscape phones: the menu strip wraps into two columns in the bottom-right corner, clear of the minimap, and the log is a small box in the bottom-left corner */
 @media (max-height: 500px) {
   #menubar { top: auto; bottom: 6px; transform: none; flex-wrap: wrap-reverse; max-height: 190px; }
-  #logbox { right: 108px; }
+  #logbox { left: 72px; right: auto; width: 200px; bottom: 6px; }
+  #log { max-height: 66px; }
+}
+
+/* portrait phones in combat: the AP row wraps to two lines, so the log sits a bit higher */
+@media (max-width: 760px) and (min-height: 501px) {
+  #game.in-combat #logbox { bottom: 160px; }
 }
