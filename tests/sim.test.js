@@ -555,6 +555,22 @@ function connect(transport, token) {
 }
 const last = (cs, t) => [...cs.got].reverse().find((g) => g[0] === t)?.[1];
 
+test('multiplayer: the host can start alone, friends join the running campaign', () => {
+  const t = new Emitter();
+  const s = new HostSession({});
+  s.attach(t);
+  assert.match(s.canStart().error, /your own character/);
+  s.setHostChar(heroChar('garrick'));
+  assert.deepEqual(s.canStart(), {});
+  assert.ok(s.start(new Game({ seed: 9 })).eid);
+  assert.equal(s.game.maxPlayers, 4);
+  const c = connect(t, 'late');
+  assert.equal(last(c, 'lobby').phase, 'play');
+  c.pick(heroChar('wren'));
+  assert.equal(s.game.ent(c.myEid).hero, 'wren');
+  for (const x of clients) x.ch.close();
+});
+
 test('solo campaign: nobody can join', () => {
   const t = new Emitter();
   const s = new HostSession({ slots: 0 });
@@ -579,7 +595,7 @@ test('multiplayer lobby: invite N players, everyone creates in parallel, then th
   assert.match(last(c1, 'pickError'), /already been chosen/);
   assert.ok(last(c1, 'lobby').heroesTaken.includes('brenna'));
   c1.pick(char('alchemist', 'Mira'));
-  assert.match(s.canStart().error, /1 more player/);
+  assert.deepEqual(s.canStart(), {}, 'empty slots never block the start');
   const c2 = connect(t, 'tok2');
   assert.match(s.canStart().error, /finish their character/);
   c2.pick({ name: 'Mira', cls: 'ranger' });

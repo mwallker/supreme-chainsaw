@@ -217,8 +217,7 @@ export class UI {
     const max = this.S.maxPlayers || 4;
     let html = `<span>${count}/${max} players</span>`;
     if (this.v.solo) html = 'Solo campaign';
-    else if (this.v.isHost && n.code && n.mode !== 'manual') html = `Room <b>${n.code}</b> · ${html}`;
-    else if (this.v.isHost && n.mode === 'manual') html = `Manual invites · ${html}`;
+    else if (this.v.isHost && n.code) html = `Room <b>${n.code}</b> · ${html}`;
     else html = `Connected · ${html}`;
     const ph = phaseOf(this.S.time ?? 540);
     html = `<span data-tip="${esc(`<h4>${ph[0].toUpperCase() + ph.slice(1)}</h4>Day: lit · dawn/dusk: dim · night: dark. Forests and interiors are one step darker. Fires, torches and glowing creatures light their surroundings. Rest at a campfire to skip the night.`)}">${{ day: '☀', dawn: '🌅', dusk: '🌇', night: '☾' }[ph]} ${clockText(this.S.time ?? 540)}</span> · ` + html;
@@ -499,9 +498,8 @@ export class UI {
       html += `<p>This is a <b>solo campaign</b>: nobody else can join it. It is saved in this browser (every minute, and with the button below).</p>`;
     } else if (this.v.isHost) {
       html += `<p>You are the <b>host</b>. The world runs in this browser tab — keep it open. Progress is saved here only.</p>`;
-      if (n.mode === 'peerjs' || n.mode === 'tabs') html += `<p>Room code: <b class="gold" style="font-size:20px;letter-spacing:3px;user-select:text">${n.code}</b> <button id="copy-code">Copy</button><br><span class="subtle">Players who drop out rejoin with this code and get their own character back.</span></p>`;
-      if (n.mode === 'manual') html += `<p><b>Manual invite</b> — one code exchange per player.</p><button id="mk-invite">Create invite code</button><div id="invite-area"></div>`;
-      if (n.error) html += `<p class="need">${esc(n.error)}</p>`;
+      html += `<p>Room code: <b class="gold" style="font-size:20px;letter-spacing:3px;user-select:text">${n.code}</b> <button id="copy-code">Copy code</button> <button id="copy-link">Copy invite link</button><br><span class="subtle">Friends press “Join a friend’s campaign” and enter it, at any time. Players who drop out get their own character back.</span></p>`;
+      if (n.online === false) html += `<p class="need">No internet connection to the game service: friends can only join from this browser for now.</p>`;
     } else html += `<p>Connected to the host.</p>`;
     if (!this.v.solo) {
       const ctl = session ? session.controllers() : {};
@@ -523,6 +521,7 @@ export class UI {
     html += `<div class="row end">${this.v.isHost ? '<button id="save-btn">Save campaign</button>' : ''}<button id="leave-btn">Leave</button></div>`;
     body.innerHTML = html;
     if ($('#copy-code', body)) $('#copy-code', body).onclick = () => navigator.clipboard?.writeText(n.code).then(() => this.toast('Copied!', 'info'));
+    if ($('#copy-link', body)) $('#copy-link', body).onclick = () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}#join=${n.code}`).then(() => this.toast('Invite link copied!', 'info'));
     if ($('#save-btn', body)) $('#save-btn', body).onclick = () => this.toast(this.v.save() ? 'Campaign saved.' : 'Saving is unavailable in this browser (storage blocked).', 'info');
     $('#leave-btn', body).onclick = () => { if (confirm('Leave the game?')) location.reload(); };
     body.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => { if (confirm('Remove this player from the game?')) session.kick(b.dataset.kick); }));
@@ -532,18 +531,6 @@ export class UI {
       if (r.error) this.toast(r.error);
       this.renderPanel('net');
     }));
-    if ($('#mk-invite', body)) $('#mk-invite', body).onclick = async () => {
-      const area = $('#invite-area', body);
-      area.innerHTML = '<p class="subtle">Generating… (gathering network routes)</p>';
-      const inv = await n.manual.createInvite();
-      area.innerHTML = `<p>1. Send this code to your friend:</p><textarea rows="4" readonly>${inv.code}</textarea><button id="cp-off">Copy</button>
-        <p>2. Paste their reply code here:</p><textarea id="ans" rows="4"></textarea><button id="acc">Connect</button>`;
-      $('#cp-off', area).onclick = () => navigator.clipboard?.writeText(inv.code).then(() => this.toast('Copied!', 'info'));
-      $('#acc', area).onclick = async () => {
-        try { await inv.accept($('#ans', area).value); area.innerHTML = '<p class="have">Connecting… they will appear in the party list.</p>'; }
-        catch (err) { this.toast('Invalid reply code: ' + err.message); }
-      };
-    };
   }
   renderHelp() {
     this.panels.help.body.innerHTML = `<div class="help">
@@ -588,7 +575,7 @@ export class UI {
       <li>Sight lines run over the terrain: hills and ridges block them, trees and walls always do, and from higher ground you can see — and shoot — over boulders.</li>
       <li>A Shield Bash that shoves someone off a ledge makes them fall: extra damage per level dropped.</li></ul>
       <h3>Multiplayer</h3>
-      <ul><li>The host's browser simulates the world; up to 3 friends connect directly to it. Share the room code (Online/Local tabs) or exchange codes (Manual).</li>
+      <ul><li>The host's browser simulates the world; up to 3 friends connect directly to it. Share the room code (Party panel, N); friends can join at any time.</li>
       <li>Combat pulls in the whole party. Use <kbd>Right-click → Ping</kbd> to mark a spot for friends.</li></ul>
     </div>`;
   }
