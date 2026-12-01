@@ -679,6 +679,8 @@
 .party-health {
   position: relative;
   isolation: isolate;
+  z-index: 3;
+  transform: translateY(3px);
   display: grid;
   place-items: center;
   width: var(--party-edge-width);
