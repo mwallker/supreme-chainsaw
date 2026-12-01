@@ -547,7 +547,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  width: 205px;
+  width: 193px;
   max-height: max(86px, calc(100% - 386px));
   padding: 6px;
   overflow: auto;
@@ -559,13 +559,11 @@
 #party:empty { display: none; }
 
 .party-card {
-  --portrait-width: 102px;
-  --party-plate-width: 96px;
-  --party-name-width: 84px;
-  --party-name-height: 24px;
-  --party-meter-height: 17px;
+  --portrait-width: 90px;
+  --party-name-width: 66px;
+  --party-meter-width: 66px;
   display: grid;
-  grid-template-columns: max(var(--portrait-width), var(--party-plate-width)) minmax(0, 1fr);
+  grid-template-columns: var(--portrait-width) minmax(0, 1fr);
   gap: 7px;
   align-items: start;
 }
@@ -596,10 +594,11 @@
 .party-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: calc(var(--party-name-height) - 4px) auto calc(var(--party-meter-height) - 4px);
   justify-items: center;
   pointer-events: none;
 }
+
+.party-content > * { grid-area: 1 / 1; }
 
 .party-portrait {
   --portrait-window: polygon(24% 3%, 76% 3%, 97% 50%, 76% 97%, 24% 97%, 3% 50%);
@@ -644,12 +643,13 @@
   display: grid;
   place-items: center;
   align-self: start;
+  margin-top: 8px;
   width: var(--party-name-width);
-  height: var(--party-name-height);
-  padding: 2px 12px;
+  height: 20px;
+  padding: 1px 7px;
   z-index: 1;
   color: #211b15;
-  font: 700 13px/10px 'Crimson Text', Georgia, serif;
+  font: 700 12px/9px 'Crimson Text', Georgia, serif;
   text-align: center;
 }
 
@@ -677,12 +677,16 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  width: var(--party-plate-width);
-  height: var(--party-meter-height);
-  margin-top: -4px;
-  background: url(../img/ui/hud/party/health-track.png) center / 100% 100% no-repeat;
+  align-self: end;
+  margin-bottom: 13px;
+  width: var(--party-meter-width);
+  height: 14px;
+  border: 1px solid #b09a73;
+  border-radius: 2px;
+  clip-path: polygon(5% 0, 95% 0, 100% 25%, 100% 75%, 95% 100%, 5% 100%, 0 75%, 0 25%);
+  background: #2b2722;
   color: #fff8df;
-  font: 700 11px/1 system-ui, sans-serif;
+  font: 700 10px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px #1e1915, 0 0 2px #1e1915;
 }
@@ -690,19 +694,17 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 3px 4px;
+  inset: 1px;
   clip-path: inset(0 calc(100% - var(--hp)) 0 0);
-  border-radius: 2px;
-  background: url(../img/ui/hud/party/health-track.png) center / 125% 220% no-repeat #658d66;
-  background-blend-mode: soft-light;
+  background: #5a835b;
 }
-.party-health.low::before { background-color: #b66b59; }
+.party-health.low::before { background-color: #aa6152; }
 
 .party-statuses {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  margin-top: calc(var(--party-name-height) + 8px);
+  margin-top: 15px;
 }
 
 .party-status-icon {
@@ -736,17 +738,22 @@
 @media (max-width: 760px), (max-height: 500px) {
   #party {
     inset: 2px auto auto 2px;
-    width: 188px;
+    width: 178px;
     max-height: max(82px, calc(100% - 234px));
     padding: 4px;
     gap: 7px;
   }
   #game.in-combat #party { max-height: max(40px, calc(100% - 288px)); }
-  .party-card { --portrait-width: 94px; --party-plate-width: 88px; --party-name-width: 78px; gap: 6px; }
+  .party-card { --portrait-width: 84px; --party-name-width: 64px; --party-meter-width: 64px; gap: 6px; }
   .party-status-icon { width: 24px; font-size: 15px; }
 }
 
 @media (max-height: 430px) {
-  .party-card { --portrait-width: 72px; --party-name-width: 66px; --party-name-height: 22px; --party-meter-height: 16px; }
-  .party-name { padding: 2px 8px; font-size: 12px; line-height: 9px; }
+  .party-card { --portrait-width: 70px; --party-name-width: 58px; --party-meter-width: 62px; }
+  .party-name { margin-top: 7px; height: 18px; padding: 1px 5px; font-size: 11.5px; line-height: 8px; }
+  .party-health {
+    margin-bottom: 14px;
+    height: 12px;
+    clip-path: polygon(3% 0, 97% 0, 90% 100%, 10% 100%);
+  }
 }
