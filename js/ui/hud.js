@@ -32,6 +32,14 @@ const DAMAGE_NAMES = {
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
 const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
+const PARTY_STATUS_ICONS = {
+  wet: '≋', burning: '♨', chilled: '❄', frozen: '◇', shocked: 'ϟ',
+  stunned: '✴', poisoned: '☠︎', oiled: '●', resolute: '✚', nightsight: '☾',
+};
+
+function partyStatusIcon(icon, color, label) {
+  return `<span class="party-status-icon" role="img" aria-label="${esc(label)}" data-tip="${esc(esc(label))}" style="--status-color:${color}"><span aria-hidden="true">${icon}</span></span>`;
+}
 
 function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
   const type = damageType ?? effectType;
@@ -233,27 +241,31 @@ export class UI {
         </div>
         <div class="party-info">
           <div class="party-name">${esc(p.name)}</div>
-          <div class="party-meta">
-            <span>Lv ${p.level} ${CLASSES[p.cls].n}</span>
-            ${p.downed ? '<span class="party-state down">Down</span>' : ''}
-            ${p.online ? '' : '<span class="party-state">Offline</span>'}
-          </div>
           <div class="party-vitals">
             <div class="turn-health ally" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%"></div>
             <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
           </div>
-          <div class="chips">${statusChips(p)}</div>
         </div>`;
+      $('.party-statuses', card).innerHTML =
+        (p.downed ? partyStatusIcon('▼', '#ff928c', 'Down') : '') +
+        (p.online ? '' : partyStatusIcon('⊘', '#c4b8af', 'Offline')) +
+        Object.entries(p.st || {}).map(([id, turns]) => {
+          const status = STATUS[id];
+          return partyStatusIcon(PARTY_STATUS_ICONS[id], status.c, `${status.n} · ${turns} ${turns === 1 ? 'turn' : 'turns'}`);
+        }).join('');
     });
   }
   createPartyCard(id) {
     const card = document.createElement('article');
     card.className = 'party-card';
     card.dataset.eid = id;
-    card.innerHTML = '<div class="party-content"></div><button class="party-center" type="button"></button>';
-    card.ondragover = (ev) => { ev.preventDefault(); card.classList.add('drop'); };
-    card.ondragleave = (ev) => { if (!card.contains(ev.relatedTarget)) card.classList.remove('drop'); };
-    card.ondrop = (ev) => {
+    card.innerHTML = `<div class="party-face">
+      <div class="party-content"></div><button class="party-center" type="button"></button>
+    </div><div class="party-statuses"></div>`;
+    const face = $('.party-face', card);
+    face.ondragover = (ev) => { ev.preventDefault(); card.classList.add('drop'); };
+    face.ondragleave = (ev) => { if (!face.contains(ev.relatedTarget)) card.classList.remove('drop'); };
+    face.ondrop = (ev) => {
       ev.preventDefault();
       card.classList.remove('drop');
       const ref = ev.dataTransfer.getData('text/plain');
@@ -787,10 +799,14 @@ export class UI {
   bindTips() {
     const tip = $('#tip');
     document.addEventListener('touchstart', (ev) => { if (ev.target !== this.r.cv) tip.classList.add('hidden'); }, { passive: true });
+    $('#party').addEventListener('click', (ev) => {
+      const icon = ev.target.closest('.party-status-icon');
+      if (this.touchMode && icon) this.showTip(icon.dataset.tip, ev.clientX, ev.clientY, icon);
+    });
     document.addEventListener('mousemove', (ev) => {
       if (this.touchMode) return; // taps fire emulated mouse events; touch gets info via taps and long-press instead
       const el = ev.target.closest?.('[data-tip]');
-      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot, .party-card') ? el : null);
+      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot, .party-card, .party-status-icon') ? el : null);
       else if (ev.target !== this.r.cv) tip.classList.add('hidden');
     });
     const actions = $('#actions');
