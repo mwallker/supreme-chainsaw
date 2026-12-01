@@ -598,7 +598,7 @@
   display: grid;
   aspect-ratio: 2 / sqrt(3);
   grid-template-rows: var(--party-name-height) minmax(0, 1fr) var(--party-meter-height);
-  padding-block: 5px 5px;
+  padding-block: 3px;
   gap: 1px;
   justify-items: center;
   pointer-events: none;
