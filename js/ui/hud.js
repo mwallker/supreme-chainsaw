@@ -236,14 +236,12 @@ export class UI {
       if (active) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
       $('.party-content', card).innerHTML = `
+        <div class="party-name"><span>${esc(p.name).replace(' ', '<br>')}</span></div>
         <div class="turn-portrait party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-        <div class="party-info">
-          <div class="party-name"><span>${esc(p.name).replace(' ', '<br>')}</span></div>
-          <div class="turn-health ally party-health" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%">
-            <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
-          </div>
+        <div class="turn-health ally party-health" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%">
+          <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
         </div>`;
       $('.party-statuses', card).innerHTML =
         (p.downed ? partyStatusIcon('▼', '#ff928c', 'Down') : '') +

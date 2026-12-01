@@ -547,7 +547,7 @@
   display: grid;
   align-content: start;
   gap: 5px;
-  width: 186px;
+  width: 155px;
   max-height: max(86px, calc(100% - 386px));
   padding: 6px;
   overflow: auto;
@@ -560,7 +560,7 @@
 
 .party-card {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
+  grid-template-columns: 79px minmax(0, 1fr);
   gap: 5px;
   align-items: center;
 }
@@ -602,22 +602,24 @@
 
 .party-content {
   display: grid;
-  grid-template-columns: 29px minmax(0, 1fr);
-  gap: 3px;
-  align-items: center;
-  min-height: 42px;
-  padding: 2px 3px 2px 4px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 4px;
 }
 
-.party-portrait { height: 32px; font-size: 14px; }
+.party-portrait { width: 29px; height: 32px; font-size: 14px; }
 .party-card.unavailable .party-portrait { filter: grayscale(.85); }
 
 .party-name {
   display: grid;
   align-items: center;
   min-height: 24px;
+  max-width: 100%;
+  z-index: 1;
   color: #f9ddb0;
   font: 700 13px/12px 'Crimson Text', Georgia, serif;
+  text-align: center;
 }
 
 .party-name span {
@@ -634,7 +636,6 @@
   width: 49px;
   max-width: 100%;
   height: 10px;
-  margin-top: 1px;
   color: #fff4e0;
   font: 700 9px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -680,15 +681,14 @@
 @media (max-width: 760px), (max-height: 500px) {
   #party {
     inset: 2px auto auto 2px;
-    width: 164px;
+    width: 140px;
     max-height: max(82px, calc(100% - 234px));
     padding: 4px;
     gap: 5px;
   }
   #game.in-combat #party { max-height: max(40px, calc(100% - 288px)); }
-  .party-card { grid-template-columns: 100px minmax(0, 1fr); gap: 4px; }
-  .party-content { grid-template-columns: 26px minmax(0, 1fr); }
-  .party-portrait { height: 29px; }
+  .party-card { grid-template-columns: 74px minmax(0, 1fr); gap: 4px; }
+  .party-portrait { width: 26px; height: 29px; }
   .party-health { width: 42px; }
   .party-status-icon { width: 16px; height: 18px; font-size: 11px; }
 }
