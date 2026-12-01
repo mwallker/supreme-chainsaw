@@ -50,11 +50,13 @@ export function heroChar(id) {
   return { name: h.name, cls: h.cls, color: h.color, attrs: heroAttrs(id), hero: id };
 }
 
+const compactCharacterName = (name) => String(name ?? '').replace(/\s/g, '');
+
 export function normalizeCustomName(name) {
-  return Array.from(String(name ?? '').replace(/\s/g, '')).slice(0, 32).join('');
+  return Array.from(compactCharacterName(name)).slice(0, 16).join('');
 }
 
-export const characterNameKey = (name) => normalizeCustomName(name).toLowerCase();
+export const characterNameKey = (name) => compactCharacterName(name).toLowerCase();
 
 /**
  * Never trust a character sent over the network: rebuild heroes from their definition and clamp custom
