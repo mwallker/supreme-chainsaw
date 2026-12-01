@@ -547,7 +547,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  width: 205px;
+  width: 214px;
   max-height: max(86px, calc(100% - 386px));
   padding: 6px;
   overflow: auto;
@@ -559,9 +559,11 @@
 #party:empty { display: none; }
 
 .party-card {
-  --party-frame-width: 102px;
-  --party-name-width: 66px;
-  --party-meter-width: 66px;
+  --party-frame-width: 108px;
+  --party-edge-width: 76px;
+  --party-joint-width: calc(var(--party-frame-width) * .55);
+  --party-name-height: 24px;
+  --party-meter-height: 16px;
   display: grid;
   grid-template-columns: var(--party-frame-width) minmax(0, 1fr);
   gap: 7px;
@@ -574,8 +576,8 @@
   border-radius: 7px;
 }
 
-.party-card.current .party-content::after { filter: drop-shadow(0 0 4px #efb75c); }
-.party-card.drop .party-content::after { filter: drop-shadow(0 0 4px #a9fb8f); }
+.party-card.current .party-portrait { filter: drop-shadow(0 0 3px #efb75c); }
+.party-card.drop .party-portrait { filter: drop-shadow(0 0 4px #a9fb8f); }
 
 .party-center, .party-center:hover:not(:disabled) {
   position: absolute;
@@ -592,49 +594,48 @@
 .party-face:has(.party-center:focus-visible) .party-name { outline: 2px solid #fff4d5; outline-offset: 2px; }
 
 .party-content {
-  position: relative;
-  isolation: isolate;
   display: grid;
-  grid-template-rows: 20px minmax(0, 1fr) 14px;
+  grid-template-rows: var(--party-name-height) auto var(--party-meter-height);
   justify-items: center;
-  aspect-ratio: 2 / sqrt(3);
-  gap: 2px;
-  padding-block: 6px 7px;
   pointer-events: none;
 }
 
-.party-content::before, .party-content::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-}
-
-.party-content::before {
-  clip-path: polygon(24% 3%, 76% 3%, 97% 50%, 76% 97%, 24% 97%, 3% 50%);
-  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--portrait-color) 45%, #463632), #292621 75%);
-}
-
-.party-content::after {
-  background: url(../img/ui/hud/party/portrait-frame.png) center / 100% 100% no-repeat;
-  filter: drop-shadow(0 2px 2px #140b07);
-}
-
 .party-portrait {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 0;
+  --party-window: polygon(24% 3%, 76% 3%, 97% 50%, 76% 97%, 24% 97%, 3% 50%);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 100%;
   aspect-ratio: 2 / sqrt(3);
+  filter: drop-shadow(0 2px 2px #140b07);
   color: #fff1cd;
   font: 700 20px/1 Georgia, serif;
   text-shadow: 0 1px 3px #1d100b;
 }
 
+.party-portrait::before, .party-portrait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.party-portrait::before {
+  z-index: -1;
+  clip-path: var(--party-window);
+  background: color-mix(in srgb, var(--portrait-color) 45%, #463632);
+}
+
+.party-portrait::after {
+  background: url(../img/ui/hud/party/portrait-frame.png) center / 100% 100% no-repeat;
+}
+
 .party-portrait img {
-  width: 100%;
-  height: 100%;
-  clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%);
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  clip-path: polygon(23% 0, 77% 0, 100% 50%, 77% 100%, 23% 100%, 0 50%);
   object-fit: cover;
   object-position: center 50%;
 }
@@ -645,11 +646,12 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  width: var(--party-name-width);
-  padding: 1px 7px;
+  width: var(--party-edge-width);
+  padding: 2px 9px;
   z-index: 1;
+  top: -1px;
   color: #211b15;
-  font: 700 12px/9px 'Crimson Text', Georgia, serif;
+  font: 700 13px/10px 'Crimson Text', Georgia, serif;
   text-align: center;
 }
 
@@ -661,6 +663,20 @@
   background: url(../img/ui/hud/party/nameplate.png) center / 100% 100% no-repeat;
   transform: rotate(180deg);
 }
+
+.party-name::after, .party-health::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%;
+  width: var(--party-joint-width);
+  height: 4px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #6c4a31, #bd9a65 13%, #997346 48%, #c09b63 84%, #69482f);
+  border-block: 1px solid #674b34;
+}
+.party-name::after { bottom: -3px; }
+.party-health::after { top: -3px; }
 
 .party-name span {
   display: -webkit-box;
@@ -677,11 +693,9 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  width: var(--party-meter-width);
-  border: 1px solid #b09a73;
-  border-radius: 2px;
-  clip-path: polygon(5% 0, 95% 0, 100% 25%, 100% 75%, 95% 100%, 5% 100%, 0 75%, 0 25%);
-  background: #2b2722;
+  top: 1px;
+  width: var(--party-edge-width);
+  background: url(../img/ui/hud/party/health-track.png) center / 100% 100% no-repeat;
   color: #fff8df;
   font: 700 10px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -691,17 +705,17 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 1px;
+  inset: 3px 4px;
   clip-path: inset(0 calc(100% - var(--hp)) 0 0);
-  background: #5a835b;
+  background: #4f7753;
 }
-.party-health.low::before { background-color: #aa6152; }
+.party-health.low::before { background-color: #a55d4f; }
 
 .party-statuses {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  margin-top: 15px;
+  margin-top: calc(var(--party-name-height) + 10px);
 }
 
 .party-status-icon {
@@ -735,21 +749,40 @@
 @media (max-width: 760px), (max-height: 500px) {
   #party {
     inset: 2px auto auto 2px;
-    width: 188px;
+    width: 194px;
     max-height: max(82px, calc(100% - 234px));
     padding: 4px;
     gap: 7px;
   }
   #game.in-combat #party { max-height: max(40px, calc(100% - 288px)); }
-  .party-card { --party-frame-width: 94px; --party-name-width: 64px; --party-meter-width: 64px; gap: 6px; }
-  .party-status-icon { width: 24px; font-size: 15px; }
+  .party-card { --party-frame-width: 98px; --party-edge-width: 72px; gap: 6px; }
+  .party-status-icon { width: 22px; font-size: 14px; }
 }
 
 @media (max-height: 430px) {
-  .party-card { --party-frame-width: 84px; --party-name-width: 58px; --party-meter-width: 62px; }
-  .party-content { grid-template-rows: 18px minmax(0, 1fr) 12px; }
-  .party-name { padding: 1px 5px; font-size: 11.5px; line-height: 8px; }
-  .party-health {
-    clip-path: polygon(3% 0, 97% 0, 90% 100%, 10% 100%);
+  .party-card {
+    --party-frame-width: 71px;
+    --party-edge-width: 64px;
+    --party-name-height: 19px;
+    --party-meter-height: 13px;
   }
+  .party-name { padding: 1px 7px; font-size: 12px; line-height: 8px; }
+  .party-health::before { inset: 2px 4px; }
+}
+
+@media (min-width: 600px) and (max-height: 430px) {
+  #party {
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    width: max-content;
+    max-width: calc(100% - 150px);
+    overflow: auto hidden;
+  }
+  .party-card { grid-template-columns: var(--party-frame-width) 97px; }
+}
+
+@media (min-width: 600px) and (max-width: 690px) and (max-height: 430px) {
+  .party-card { grid-template-columns: var(--party-frame-width) 62px; }
+  .party-statuses { gap: 2px; margin-top: 20px; }
+  .party-status-icon { width: 19px; font-size: 12px; }
 }
