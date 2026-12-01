@@ -228,6 +228,7 @@ export class UI {
       if (party.children[index] !== card) party.insertBefore(card, party.children[index] ?? null);
       const active = combat?.active === p.id;
       const portrait = portraitFor(p);
+      const health = hpPercent(p);
       card.classList.toggle('current', active);
       card.classList.toggle('unavailable', p.downed || !p.online);
       card.dataset.tip = this.creatureTip(p);
@@ -240,7 +241,7 @@ export class UI {
         <div class="party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-        <div class="party-health" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%">
+        <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${health}%">
           <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
         </div>`;
       $('.party-statuses', card).innerHTML =
