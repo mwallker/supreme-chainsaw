@@ -237,10 +237,10 @@ export class UI {
       else button.removeAttribute('aria-current');
       $('.party-content', card).innerHTML = `
         <div class="party-name"><span>${esc(p.name)}</span></div>
-        <div class="turn-portrait party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
+        <div class="party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-        <div class="turn-health ally party-health" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%">
+        <div class="party-health" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%">
           <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
         </div>`;
       $('.party-statuses', card).innerHTML =
