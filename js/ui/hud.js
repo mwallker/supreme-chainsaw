@@ -240,9 +240,8 @@ export class UI {
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
         <div class="party-info">
-          <div class="party-name">${esc(p.name)}</div>
-          <div class="party-vitals">
-            <div class="turn-health ally" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%"></div>
+          <div class="party-name"><span>${esc(p.name).replace(' ', '<br>')}</span></div>
+          <div class="turn-health ally party-health" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%">
             <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
           </div>
         </div>`;
