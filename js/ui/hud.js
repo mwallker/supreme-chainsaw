@@ -229,6 +229,7 @@ export class UI {
       const active = combat?.active === p.id;
       const portrait = portraitFor(p);
       const health = hpPercent(p);
+      card.style.setProperty('--portrait-color', p.color);
       card.classList.toggle('current', active);
       card.classList.toggle('unavailable', p.downed || !p.online);
       card.dataset.tip = this.creatureTip(p);
@@ -238,7 +239,7 @@ export class UI {
       else button.removeAttribute('aria-current');
       $('.party-content', card).innerHTML = `
         <div class="party-name"><span>${esc(p.name)}</span></div>
-        <div class="party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
+        <div class="party-portrait" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
         <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${health}%">

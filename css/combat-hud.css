@@ -547,7 +547,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  width: 193px;
+  width: 205px;
   max-height: max(86px, calc(100% - 386px));
   padding: 6px;
   overflow: auto;
@@ -559,11 +559,11 @@
 #party:empty { display: none; }
 
 .party-card {
-  --portrait-width: 90px;
+  --party-frame-width: 102px;
   --party-name-width: 66px;
   --party-meter-width: 66px;
   display: grid;
-  grid-template-columns: var(--portrait-width) minmax(0, 1fr);
+  grid-template-columns: var(--party-frame-width) minmax(0, 1fr);
   gap: 7px;
   align-items: start;
 }
@@ -574,8 +574,8 @@
   border-radius: 7px;
 }
 
-.party-card.current .party-portrait { filter: drop-shadow(0 0 4px #efb75c); }
-.party-card.drop .party-portrait { filter: drop-shadow(0 0 4px #a9fb8f); }
+.party-card.current .party-content::after { filter: drop-shadow(0 0 4px #efb75c); }
+.party-card.drop .party-content::after { filter: drop-shadow(0 0 4px #a9fb8f); }
 
 .party-center, .party-center:hover:not(:disabled) {
   position: absolute;
@@ -592,46 +592,49 @@
 .party-face:has(.party-center:focus-visible) .party-name { outline: 2px solid #fff4d5; outline-offset: 2px; }
 
 .party-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  pointer-events: none;
-}
-
-.party-content > * { grid-area: 1 / 1; }
-
-.party-portrait {
-  --portrait-window: polygon(24% 3%, 76% 3%, 97% 50%, 76% 97%, 24% 97%, 3% 50%);
   position: relative;
   isolation: isolate;
   display: grid;
-  place-items: center;
-  width: var(--portrait-width);
+  grid-template-rows: 20px minmax(0, 1fr) 14px;
+  justify-items: center;
   aspect-ratio: 2 / sqrt(3);
+  gap: 2px;
+  padding-block: 6px 7px;
+  pointer-events: none;
+}
+
+.party-content::before, .party-content::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.party-content::before {
+  clip-path: polygon(24% 3%, 76% 3%, 97% 50%, 76% 97%, 24% 97%, 3% 50%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--portrait-color) 45%, #463632), #292621 75%);
+}
+
+.party-content::after {
+  background: url(../img/ui/hud/party/portrait-frame.png) center / 100% 100% no-repeat;
   filter: drop-shadow(0 2px 2px #140b07);
+}
+
+.party-portrait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  aspect-ratio: 2 / sqrt(3);
   color: #fff1cd;
-  font: 700 25px/1 Georgia, serif;
+  font: 700 20px/1 Georgia, serif;
   text-shadow: 0 1px 3px #1d100b;
 }
 
-.party-portrait::before, .party-portrait::after, .party-portrait img {
-  position: absolute;
-  inset: 0;
-}
-.party-portrait::before {
-  content: '';
-  z-index: -1;
-  clip-path: var(--portrait-window);
-  background: color-mix(in srgb, var(--portrait-color) 45%, #463632);
-}
-.party-portrait::after {
-  content: '';
-  background: url(../img/ui/hud/party/portrait-frame.png) center / 100% 100% no-repeat;
-}
 .party-portrait img {
   width: 100%;
   height: 100%;
-  clip-path: var(--portrait-window);
+  clip-path: polygon(24% 0, 76% 0, 100% 50%, 76% 100%, 24% 100%, 0 50%);
   object-fit: cover;
   object-position: center 50%;
 }
@@ -642,10 +645,7 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  align-self: start;
-  margin-top: 8px;
   width: var(--party-name-width);
-  height: 20px;
   padding: 1px 7px;
   z-index: 1;
   color: #211b15;
@@ -677,10 +677,7 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  align-self: end;
-  margin-bottom: 13px;
   width: var(--party-meter-width);
-  height: 14px;
   border: 1px solid #b09a73;
   border-radius: 2px;
   clip-path: polygon(5% 0, 95% 0, 100% 25%, 100% 75%, 95% 100%, 5% 100%, 0 75%, 0 25%);
@@ -738,22 +735,21 @@
 @media (max-width: 760px), (max-height: 500px) {
   #party {
     inset: 2px auto auto 2px;
-    width: 178px;
+    width: 188px;
     max-height: max(82px, calc(100% - 234px));
     padding: 4px;
     gap: 7px;
   }
   #game.in-combat #party { max-height: max(40px, calc(100% - 288px)); }
-  .party-card { --portrait-width: 84px; --party-name-width: 64px; --party-meter-width: 64px; gap: 6px; }
+  .party-card { --party-frame-width: 94px; --party-name-width: 64px; --party-meter-width: 64px; gap: 6px; }
   .party-status-icon { width: 24px; font-size: 15px; }
 }
 
 @media (max-height: 430px) {
-  .party-card { --portrait-width: 70px; --party-name-width: 58px; --party-meter-width: 62px; }
-  .party-name { margin-top: 7px; height: 18px; padding: 1px 5px; font-size: 11.5px; line-height: 8px; }
+  .party-card { --party-frame-width: 84px; --party-name-width: 58px; --party-meter-width: 62px; }
+  .party-content { grid-template-rows: 18px minmax(0, 1fr) 12px; }
+  .party-name { padding: 1px 5px; font-size: 11.5px; line-height: 8px; }
   .party-health {
-    margin-bottom: 14px;
-    height: 12px;
     clip-path: polygon(3% 0, 97% 0, 90% 100%, 10% 100%);
   }
 }
