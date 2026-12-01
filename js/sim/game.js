@@ -5,7 +5,7 @@ import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
-import { sanitizeChar } from '../data/heroes.js';
+import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
 import { WorldMap, buildIndex, findPath, los, walkable, isCreature, footprint, crowded } from './map.js';
 import { generateLevel } from './worldgen.js';
@@ -258,10 +258,11 @@ export class Game {
     } else {
       char = sanitizeChar(char);
       const name = char.name;
+      const key = characterNameKey(name);
       const taken = opts.fresh ? this.players() : online;
-      if (taken.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { error: `A character named ${name} already exists in this world.` };
+      if (taken.some((p) => characterNameKey(p.name) === key)) return { error: `A character named ${name} already exists in this world.` };
       if (char.hero && this.players().some((p) => p.hero === char.hero)) return { error: `${name} is already part of this party.` };
-      if (!opts.fresh) e = this.players().find((p) => !p.online && p.name.toLowerCase() === name.toLowerCase());
+      if (!opts.fresh) e = this.players().find((p) => !p.online && characterNameKey(p.name) === key);
     }
     if (online.length >= this.maxPlayers) return { error: `Game is full (${this.maxPlayers} player${this.maxPlayers === 1 ? '' : 's'} max).` };
     if (!e) {

@@ -236,7 +236,7 @@ export class UI {
       if (active) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
       $('.party-content', card).innerHTML = `
-        <div class="party-name"><span>${esc(p.name).replace(' ', '<br>')}</span></div>
+        <div class="party-name"><span>${esc(p.name)}</span></div>
         <div class="turn-portrait party-portrait" style="--portrait-color:${esc(p.color)}" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>

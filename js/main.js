@@ -1,6 +1,6 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
-import { HEROES, heroChar } from './data/heroes.js';
+import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
 import { TILES } from './data/tiles.js';
 import { ENEMIES } from './data/enemies.js';
@@ -153,13 +153,17 @@ function renderCreation() {
 function finalAttrs() { const b = CLASSES[cc.cls].attrs; return Object.fromEntries(Object.keys(b).map((k) => [k, b[k] + cc.alloc[k]])); }
 function currentChar() {
   if (cc.tab === 'hero') return cc.hero ? heroChar(cc.hero) : null;
-  const name = $('#cc-name').value.trim().slice(0, 16) || pick(NAMES);
+  const name = normalizeCustomName($('#cc-name').value) || pick(NAMES);
   return { name, cls: cc.cls, color: cc.color, attrs: finalAttrs() };
 }
 function initCreation() {
   document.querySelectorAll('.cc-tabs button').forEach((b) => (b.onclick = () => { cc.tab = b.dataset.tab; ccError(null); renderCreation(); }));
   $('#cc-random').onclick = () => { cc.name = pick(NAMES); $('#cc-name').value = cc.name; };
-  $('#cc-name').oninput = () => (cc.name = $('#cc-name').value);
+  $('#cc-name').oninput = ({ target, isComposing }) => {
+    if (isComposing) return;
+    cc.name = normalizeCustomName(target.value);
+    if (target.value !== cc.name) target.value = cc.name;
+  };
   $('#cc-back').onclick = () => ccOpts?.onBack?.();
   $('#cc-go').onclick = async () => {
     const char = currentChar();

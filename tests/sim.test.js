@@ -515,6 +515,9 @@ test('headless engine: bots on both sides resolve a whole fight instantly and de
 
 test('characters from the network are sanitized; heroes are rebuilt from their definition', () => {
   const c = sanitizeChar({ name: '  Evil   <b>  ', cls: 'god', attrs: { might: 99, finesse: 99, intellect: 99, vigor: 99 }, color: 'red' });
+  assert.equal(c.name, 'Evil<b>');
+  const longName = 'Ж'.repeat(31) + '𐐀';
+  assert.equal(sanitizeChar({ name: longName + 'я' }).name, longName);
   assert.equal(c.cls, 'sellsword');
   assert.equal(Object.values(c.attrs).reduce((a, b) => a + b, 0), 15 + 3, 'base + FREE_POINTS');
   assert.equal(c.color, '#4fa3ff');
