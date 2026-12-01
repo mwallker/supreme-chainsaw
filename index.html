@@ -94,7 +94,7 @@
     <section id="party" aria-label="Allies"></section>
     <div id="turnbar" class="hidden"></div>
     <div id="topright">
-      <canvas id="minimap" width="168" height="168"></canvas>
+      <div class="minimap-frame"><canvas id="minimap" width="168" height="168" aria-label="Map"></canvas></div>
       <div id="netinfo"></div>
       <div id="objective"></div>
     </div>
@@ -108,7 +108,6 @@
       <button data-act="light" data-tip="Light map (L)">☀</button>
     </div>
     <div id="bottom">
-      <div id="hero-health"></div>
       <div class="skill-dock">
         <div id="apbar"></div>
         <div id="actions" role="group" aria-label="Combat actions"></div>

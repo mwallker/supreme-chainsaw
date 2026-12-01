@@ -19,63 +19,10 @@
   pointer-events: none;
 }
 
-#hero-health, .skill-dock, #end-turn-control { pointer-events: auto; }
-
-#hero-health {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 686 / 736;
-  filter: drop-shadow(0 3px 4px #0009);
-  cursor: pointer;
-}
-
-.hero-status {
-  position: absolute;
-  inset: auto 0 100%;
-  justify-content: center;
-  margin: 0;
-}
-
-.hero-frame, .hero-portrait, .hero-hp { position: absolute; }
-.hero-frame { inset: 0; width: 100%; }
-.hero-portrait {
-  top: 12.36%;
-  left: 14.43%;
-  width: 71.72%;
-  height: 69.43%;
-  object-fit: cover;
-  border-radius: 50%;
-  background: #192422;
-}
-
-.hero-hp {
-  left: 6.56%;
-  top: 85.33%;
-  width: 86.59%;
-  height: 9.51%;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  overflow: hidden;
-  color: #fff9e8;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-  text-shadow: 0 1px 3px #000, 0 0 3px #000;
-}
-
-.hero-hp::before, .turn-health::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--fill) center / 100% 100% no-repeat;
-  clip-path: inset(0 calc(100% - var(--hp)) 0 0);
-}
-
-.hero-hp { --fill: url(../img/ui/hud/hero/hp-fill.png); }
-.hero-hp span { position: relative; }
+.skill-dock, #end-turn-control { pointer-events: auto; }
 
 .skill-dock {
+  grid-column: 2;
   min-width: 0;
   display: grid;
   justify-items: center;
@@ -228,16 +175,17 @@
   justify-content: center;
   gap: 2px;
   height: 14px;
-  margin-top: -10px;
-  padding: 0 4px;
-  border: 2px solid #a98253;
-  border-color: #e2bd84 #ac804b #6c4a2e #c29a65;
-  border-radius: 5px;
-  background: linear-gradient(#39302a, #1d1715);
-  box-shadow: inset 0 1px 1px #100c0a, 0 1px 2px #0009;
+  margin-top: -16px;
 }
 .skill-cost:empty { display: none; }
-.skill-cost i { width: clamp(6px, calc(var(--skill-size) / 7), 8px); }
+.skill-cost i {
+  width: clamp(10px, calc(var(--skill-size) / 5), 12px);
+  border: 1px solid #b9935f;
+  border-radius: 50%;
+  background-color: #241a17;
+  background-size: 75%;
+  box-shadow: 0 1px 2px #000b;
+}
 .skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
 .skill-slot.cooling .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
 .skill-slot .cd {
@@ -509,6 +457,14 @@
   height: 12px;
   background: url(../img/ui/hud/health/track.png) center / 100% 100% no-repeat;
 }
+.turn-health::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fill) center / 100% 100% no-repeat;
+  clip-path: inset(0 calc(100% - var(--hp)) 0 0);
+}
+
 .turn-health.ally { --fill: url(../img/ui/hud/health/fill-ally.png); }
 .turn-health::before { inset: 3px 4px; border-radius: 999px; }
 
@@ -523,7 +479,6 @@
     grid-template-columns: 74px minmax(0, 1fr) 66px;
     gap: 3px;
   }
-  .hero-hp { font-size: 8px; }
   #apbar { font-size: 10px; gap: 2px 5px; }
   .ap-gems { --tray-width: 122px; }
   .hex-end { width: 66px; }
@@ -542,7 +497,8 @@
 
 #party {
   position: absolute;
-  inset: 6px auto auto 6px;
+  inset: 50% auto auto 6px;
+  transform: translateY(-50%);
   z-index: 5;
   display: grid;
   align-content: start;
@@ -630,7 +586,7 @@
 .party-content::after {
   z-index: 2;
   pointer-events: none;
-  background: url(../img/ui/hud/party/portrait-frame.png) center / 100% 100% no-repeat;
+  background: url(../img/ui/hud/party/portrait-frame-dark.png) center / 100% 100% no-repeat;
 }
 
 .party-portrait img {
@@ -732,12 +688,12 @@
 }
 
 @media (max-width: 860px), (max-height: 500px) {
-  #game.in-combat #party { top: 64px; max-height: max(86px, calc(100% - 434px)); }
+  #game.in-combat #party { max-height: max(86px, calc(100% - 434px)); }
 }
 
 @media (max-width: 760px), (max-height: 500px) {
   #party {
-    inset: 2px auto auto 2px;
+    left: 2px;
     width: 194px;
     max-height: max(82px, calc(100% - 234px));
     padding: 4px;
@@ -757,21 +713,4 @@
   }
   .party-name { padding: 0 7px; font-size: 11px; line-height: 7px; }
   .party-health::before { inset: 2px 4px; }
-}
-
-@media (min-width: 600px) and (max-height: 430px) {
-  #party {
-    grid-auto-flow: column;
-    grid-auto-columns: max-content;
-    width: max-content;
-    max-width: calc(100% - 150px);
-    overflow: auto hidden;
-  }
-  .party-card { grid-template-columns: var(--party-frame-width) 97px; }
-}
-
-@media (min-width: 600px) and (max-width: 690px) and (max-height: 430px) {
-  .party-card { grid-template-columns: var(--party-frame-width) 60px; gap: 4px; }
-  .party-statuses { gap: 2px; margin-top: 4px; }
-  .party-status-icon { width: 18px; font-size: 12px; }
 }
