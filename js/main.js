@@ -1,6 +1,6 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
-import { HEROES, heroChar } from './data/heroes.js';
+import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
 import { TILES } from './data/tiles.js';
 import { ENEMIES } from './data/enemies.js';
@@ -10,6 +10,7 @@ import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
+import { skillIcon } from './ui/skill-art.js';
 import { esc, randomCode, pick } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -136,7 +137,7 @@ function renderCreation() {
     <div class="cls ${id === cc.cls ? 'sel' : ''}" data-c="${id}">
       <div class="glyph" style="color:${id === cc.cls ? cc.color : '#eadfcb'}">${c.glyph}</div>
       <h3>${c.n}</h3><p>${esc(c.d)}</p>
-      <div class="sk">${c.skills.map((s) => SKILLS[s].i + ' ' + SKILLS[s].n).join('<br>')}</div>
+      <div class="sk">${c.skills.map((id) => `<span class="class-skill">${skillIcon(id)}${SKILLS[id].n}</span>`).join('')}</div>
     </div>`).join('');
   document.querySelectorAll('.cls').forEach((el) => (el.onclick = () => { cc.cls = el.dataset.c; cc.alloc = { might: 0, finesse: 0, intellect: 0, vigor: 0 }; renderCreation(); }));
   const base = CLASSES[cc.cls].attrs;
@@ -152,13 +153,17 @@ function renderCreation() {
 function finalAttrs() { const b = CLASSES[cc.cls].attrs; return Object.fromEntries(Object.keys(b).map((k) => [k, b[k] + cc.alloc[k]])); }
 function currentChar() {
   if (cc.tab === 'hero') return cc.hero ? heroChar(cc.hero) : null;
-  const name = $('#cc-name').value.trim().slice(0, 16) || pick(NAMES);
+  const name = normalizeCustomName($('#cc-name').value) || pick(NAMES);
   return { name, cls: cc.cls, color: cc.color, attrs: finalAttrs() };
 }
 function initCreation() {
   document.querySelectorAll('.cc-tabs button').forEach((b) => (b.onclick = () => { cc.tab = b.dataset.tab; ccError(null); renderCreation(); }));
   $('#cc-random').onclick = () => { cc.name = pick(NAMES); $('#cc-name').value = cc.name; };
-  $('#cc-name').oninput = () => (cc.name = $('#cc-name').value);
+  $('#cc-name').oninput = ({ target, isComposing }) => {
+    if (isComposing) return;
+    cc.name = normalizeCustomName(target.value);
+    if (target.value !== cc.name) target.value = cc.name;
+  };
   $('#cc-back').onclick = () => ccOpts?.onBack?.();
   $('#cc-go').onclick = async () => {
     const char = currentChar();
