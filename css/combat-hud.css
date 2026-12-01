@@ -561,7 +561,7 @@
 .party-card {
   --party-frame-width: 108px;
   --party-edge-width: 70px;
-  --party-name-height: 22px;
+  --party-name-height: 18px;
   --party-meter-height: 14px;
   display: grid;
   grid-template-columns: var(--party-frame-width) minmax(0, 1fr);
@@ -653,7 +653,7 @@
   padding: 1px 8px;
   z-index: 1;
   color: #211b15;
-  font: 700 13px/10px 'Crimson Text', Georgia, serif;
+  font: 700 12px/8px 'Crimson Text', Georgia, serif;
   text-align: center;
 }
 
@@ -750,10 +750,10 @@
   .party-card {
     --party-frame-width: 78px;
     --party-edge-width: 64px;
-    --party-name-height: 17px;
+    --party-name-height: 15px;
     --party-meter-height: 13px;
   }
-  .party-name { padding: 1px 7px; font-size: 12px; line-height: 8px; }
+  .party-name { padding: 0 7px; font-size: 11px; line-height: 7px; }
   .party-health::before { inset: 2px 4px; }
 }
 
