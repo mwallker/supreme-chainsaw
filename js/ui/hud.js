@@ -9,7 +9,7 @@ import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
-import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult, maxAp } from '../sim/entities.js';
+import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
 import { findPath, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
@@ -32,7 +32,6 @@ const DAMAGE_NAMES = {
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
 const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
-const apGems = (ap, capacity) => Array.from({ length: capacity }, (_, i) => `<i class="${i < ap ? 'filled' : ''}"></i>`).join('');
 
 function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
   const type = damageType ?? effectType;
@@ -172,8 +171,8 @@ export class UI {
     const teammates = players.filter((p) => p.id !== me.id);
     const combat = S.combat;
     const pSig = JSON.stringify(teammates.map((p) => [
-      p.id, p.name, p.cls, p.hero, p.color, p.level, p.hp, p.maxHp, p.ap, p.st, p.downed, p.online,
-      combat?.active === p.id, combat?.order.includes(p.id),
+      p.id, p.name, p.cls, p.hero, p.color, p.level, p.hp, p.maxHp, p.st, p.downed, p.online,
+      combat?.active === p.id,
     ]));
     if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(teammates); }
     const turnSig = JSON.stringify(combat ? [combat.round, combat.active, combat.order.map((id) => {
@@ -221,7 +220,6 @@ export class UI {
       if (party.children[index] !== card) party.insertBefore(card, party.children[index] ?? null);
       const active = combat?.active === p.id;
       const portrait = portraitFor(p);
-      const capacity = maxAp(p);
       card.classList.toggle('current', active);
       card.classList.toggle('unavailable', p.downed || !p.online);
       card.dataset.tip = this.creatureTip(p);
@@ -244,7 +242,6 @@ export class UI {
             <div class="turn-health ally" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${hpPercent(p)}%"></div>
             <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
           </div>
-          ${combat?.order.includes(p.id) ? `<span class="ap-gems" role="img" aria-label="${p.ap} of ${capacity} action points">${apGems(p.ap, capacity)}</span>` : ''}
           <div class="chips">${statusChips(p)}</div>
         </div>`;
     });
@@ -383,7 +380,7 @@ export class UI {
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${apGems(me.ap, 6)}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 

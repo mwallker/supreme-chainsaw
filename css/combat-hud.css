@@ -632,7 +632,6 @@
 }
 .party-vitals .turn-health { flex: 1; height: 10px; }
 .party-vitals .turn-health::before { inset: 2px 3px; }
-.party-card .ap-gems { --tray-width: 90px; margin-top: 3px; }
 .party-info .chips:empty { display: none; }
 
 @media (max-width: 860px), (max-height: 500px) {
@@ -651,5 +650,4 @@
   .party-content { grid-template-columns: 36px minmax(0, 1fr); gap: 5px; padding: 5px; }
   .party-portrait { height: 39px; }
   .party-name { font-size: 17px; }
-  .party-card .ap-gems { --tray-width: 78px; }
 }
