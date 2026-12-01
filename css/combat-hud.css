@@ -201,11 +201,11 @@
   text-shadow: 0 1px 2px #000;
 }
 
-#tip.skill-tooltip {
+#tip {
   --glass-edge: #8e6e49;
   --glass-base: #252024;
   box-sizing: border-box;
-  width: 304px;
+  width: max-content;
   max-width: calc(100vw - 16px);
   padding: 11px 12px 12px;
   border: 1px solid transparent;
@@ -218,7 +218,43 @@
   filter: drop-shadow(0 6px 12px #080708b3);
 }
 
-#tip.skill-tooltip::after {
+#tip.skill-tooltip { width: 304px; }
+
+#tip:not(.skill-tooltip) {
+  background: linear-gradient(155deg, #33292b 0%, #211d21 55%, var(--glass-base) 100%);
+}
+
+.generic-tip-header {
+  position: relative;
+  isolation: isolate;
+  min-width: 210px;
+  padding: 2px 0 0;
+}
+.generic-tip-header::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px -9px 2px auto;
+  width: 90%;
+  background: url(../img/ui/hud/skills/damage-glass.jpg) 1% 25% / 416% auto no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 90%);
+  opacity: .52;
+  pointer-events: none;
+}
+#tip.item-tooltip .generic-tip-header::before {
+  background: url(../img/ui/hud/items/item-glass.png) center / cover no-repeat;
+}
+#tip .generic-tip-header h4 {
+  margin: 0 0 7px;
+  color: #e4e9ef;
+  font: 700 22px/1.05 'Crimson Text', Georgia, serif;
+  text-shadow: 0 2px #322830, 0 3px 4px #100b10;
+}
+#tip .generic-tip-header h4 small { color: #d3b88f; font: 12px 'Segoe UI', sans-serif; }
+.generic-tip-divider { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.generic-tip-divider::before { content: ''; flex: 1; height: 1px; background: #ab835c80; }
+
+#tip::after {
   content: '';
   position: absolute;
   inset: -1px;
@@ -227,6 +263,17 @@
   box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #c7a37135;
   pointer-events: none;
 }
+
+#tip:not(.skill-tooltip).side-l > .arrow,
+#tip:not(.skill-tooltip).side-r > .arrow {
+  width: 10px;
+  height: 10px;
+  background: var(--glass-base);
+  border: solid var(--glass-edge);
+  border-width: 1px 1px 0 0;
+}
+#tip:not(.skill-tooltip).side-l > .arrow { right: -6px; transform: rotate(45deg); }
+#tip:not(.skill-tooltip).side-r > .arrow { left: -6px; transform: rotate(-135deg); }
 
 #tip.skill-tooltip.above > .arrow {
   display: block;

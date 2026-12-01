@@ -130,7 +130,9 @@ small { color: var(--dim); }
 .panel {
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   position: absolute; pointer-events: auto; color: var(--text);
-  border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 fill / 14px stretch;
+  border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 / 14px stretch;
+  background: linear-gradient(155deg, #33292b, #211d21 55%, #252024);
+  background-clip: padding-box;
   filter: drop-shadow(0 12px 28px rgba(0,0,0,0.55)); display: flex; flex-direction: column; max-height: calc(100vh - 120px);
 }
 .panel header { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 44px 8px; font: 600 24px Georgia, 'Times New Roman', serif; color: #4a3626; cursor: move; letter-spacing: 0.3px; }
@@ -138,7 +140,7 @@ small { color: var(--dim); }
 .panel header .x { position: absolute; right: -2px; top: -4px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
   background: url(../img/ui/close.png) center / 100% 100% no-repeat; cursor: pointer; }
 .panel header .x:hover { background: url(../img/ui/close.png) center / 100% 100% no-repeat; filter: brightness(1.08) drop-shadow(0 0 4px rgba(180,96,28,0.6)); }
-.panel .body { padding: 6px 6px; overflow-y: auto; border: 12px solid transparent; border-image: url(../img/ui/panel_header.png) 12 fill / 12px stretch; scrollbar-color: #b89c71 transparent; }
+.panel .body { padding: 6px 6px; overflow-y: auto; border: 0; background: transparent; scrollbar-color: #8e6e49 transparent; }
 .panel button { color: #f3e6cf; }
 .panel h4 { margin: 10px 0 4px; font: 600 15px Georgia, serif; color: #5a4230; }
 .panel .subtle { color: var(--dim); }
@@ -482,3 +484,126 @@ body.touch .slot:hover { transform: none; filter: none; }
   #toasts { top: 96px; width: calc(100vw - 24px); }
   .targeting-hint { top: auto; bottom: 150px; max-width: calc(100vw - 24px); text-align: center; }
 }
+
+/* Popup panels share the dark glass, metal edge and divided heading of skill tips. */
+.panel {
+  --text: #ebdcc5; --dim: #c1ae92; --good: #8cda8c; --bad: #ff9185; --gold: #f0ca78; --accent: #e6b778;
+  border: 1px solid #8e6e49; border-image: none; border-radius: 7px;
+  padding: 11px 12px 12px;
+  box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #c7a37135;
+  color: var(--text);
+}
+.panel header {
+  isolation: isolate; overflow: hidden; min-height: 48px;
+  padding: 4px 44px 16px; color: #e4e9ef;
+  font: 700 24px/1.05 'Crimson Text', Georgia, serif;
+  text-shadow: 0 2px #322830, 0 3px 4px #100b10;
+}
+.panel header::before {
+  content: ''; position: absolute; z-index: -1; inset: -10px -8px 8px 30%;
+  background: url(../img/ui/hud/skills/damage-glass.jpg) 1% 25% / 416% auto no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 85%); opacity: .52; pointer-events: none;
+}
+#panel-inventory header::before {
+  background: url(../img/ui/hud/items/backpack-glass.png) center / cover no-repeat;
+}
+.panel header::after {
+  content: ''; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 11px;
+  background: linear-gradient(#ab835c80, #ab835c80) center / 100% 1px no-repeat;
+  pointer-events: none;
+}
+.panel header .x { top: 0; right: 0; }
+.panel .body { padding: 4px 6px; min-height: 0; }
+.panel h4, .panel .cs-head h2, .panel .stats b { color: #ebdcc5; }
+.panel .subtle, .panel small, .panel .help p, .panel .help li { color: #c1ae92; }
+.panel .help h3 { color: #e6b778; }
+.panel .help kbd { background: #383033; border-color: #8e6e49; color: #ebdcc5; }
+.panel .sect, .panel .recipe, .panel .result { background: #ffffff0d; }
+.panel .list-row:hover { background: #ffffff18; }
+.panel .bar { background: #100e12; }
+.panel .slot .ph { color: #c1ae92; }
+.panel input, .panel textarea, .panel select { background: #211d21; color: #ebdcc5; border-color: #8e6e49; }
+
+/* Backpack: metal-framed glass and item slots matching the inactive skill tiles. */
+#panel-inventory {
+  border-color: #786f67;
+  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580,
+    inset 0 0 0 5px #242127, 0 3px 10px #0008;
+}
+#panel-inventory::before {
+  content: ''; position: absolute; z-index: 3; inset: 3px; pointer-events: none;
+  background:
+    linear-gradient(135deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) top left / 20px 20px no-repeat,
+    linear-gradient(225deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) top right / 20px 20px no-repeat,
+    linear-gradient(45deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) bottom left / 20px 20px no-repeat,
+    linear-gradient(315deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) bottom right / 20px 20px no-repeat;
+}
+#panel-inventory header {
+  margin: -10px -11px 0;
+  padding: 8px 48px 16px;
+  min-height: 52px;
+  border-radius: 5px 5px 0 0;
+}
+#panel-inventory header::before {
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  mask-image: linear-gradient(to right, #0006, #000 65%);
+  opacity: .48;
+}
+#panel-inventory header::after { left: 0; right: 0; bottom: 0; height: 1px; }
+#panel-inventory header .x,
+#panel-inventory header .x:hover:not(:disabled) {
+  top: 8px; right: 10px; width: 30px; height: 30px;
+  border: 0; border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: none;
+}
+#panel-inventory header .x:hover:not(:disabled) { background: none; }
+#panel-inventory header .x::before, #panel-inventory header .x::after {
+  content: ''; position: absolute; left: 6.25px; top: 14px; width: 17.5px; height: 2.5px;
+  background: #e8dccb; border-radius: 1px; transform: rotate(45deg);
+}
+#panel-inventory header .x::after { transform: rotate(-45deg); }
+#panel-inventory header .x:hover:not(:disabled)::before,
+#panel-inventory header .x:hover:not(:disabled)::after { background: #ffe4b9; box-shadow: 0 0 5px #e6b778; }
+/* Keep the leadwork above the tint so it stays legible at inventory size. */
+.panel .slot:not(.empty), .panel .slot.empty, .panel .mini {
+  background-image: url(../img/ui/hud/items/slot-leading.png),
+    linear-gradient(145deg, var(--pane-light, #a49988), var(--pane-shade, #827469)),
+    url(../img/ui/hud/items/rarity-glass.png);
+  background-size: 100% 100%, 100% 100%, 200% 200%;
+  background-position: center, center, var(--pane-position, left top);
+  background-blend-mode: normal, screen, normal;
+  background-repeat: no-repeat;
+  border: 1px solid #aa9780;
+  border-radius: 2px;
+}
+.panel .slot.empty {
+  --pane-light: #635e59;
+  --pane-shade: #464247;
+  border-color: #827569;
+}
+.panel .r-rare {
+  --pane-light: #487bb2;
+  --pane-shade: #284f88;
+  --pane-position: right top;
+}
+.panel .r-epic {
+  --pane-light: #ab96af;
+  --pane-shade: #887389;
+  --pane-position: left bottom;
+}
+.panel .r-legendary {
+  --pane-light: #bfa783;
+  --pane-shade: #977d59;
+  --pane-position: right bottom;
+}
+.panel .slot.r-common:hover { filter: brightness(1.12); }
+.item-art {
+  display: inline-block; flex: none; width: 82%; height: 82%;
+  background-size: 400% 400%; background-repeat: no-repeat;
+  filter: drop-shadow(0 1px 2px #000b); pointer-events: none;
+}
+#ctx .ic:has(.item-art) { display: inline-flex; height: 20px; align-items: center; justify-content: center; vertical-align: middle; }
