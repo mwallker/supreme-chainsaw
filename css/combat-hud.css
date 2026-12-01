@@ -562,7 +562,7 @@
   --portrait-width: 102px;
   --party-plate-width: 96px;
   --party-name-width: 84px;
-  --party-name-height: 28px;
+  --party-name-height: 24px;
   --party-meter-height: 17px;
   display: grid;
   grid-template-columns: max(var(--portrait-width), var(--party-plate-width)) minmax(0, 1fr);
@@ -596,7 +596,7 @@
 .party-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: calc(var(--party-name-height) - 6px) auto calc(var(--party-meter-height) - 4px);
+  grid-template-rows: calc(var(--party-name-height) - 4px) auto calc(var(--party-meter-height) - 4px);
   justify-items: center;
   pointer-events: none;
 }
@@ -639,17 +639,27 @@
 .party-card.unavailable .party-portrait img { filter: saturate(.35); }
 
 .party-name {
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   align-self: start;
   width: var(--party-name-width);
   height: var(--party-name-height);
-  padding: 2px 12px 3px;
+  padding: 2px 12px;
   z-index: 1;
-  background: url(../img/ui/hud/party/nameplate.png) center / 100% 100% no-repeat;
   color: #211b15;
-  font: 700 14px/11px 'Crimson Text', Georgia, serif;
+  font: 700 13px/10px 'Crimson Text', Georgia, serif;
   text-align: center;
+}
+
+.party-name::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url(../img/ui/hud/party/nameplate.png) center / 100% 100% no-repeat;
+  transform: rotate(180deg);
 }
 
 .party-name span {
@@ -683,15 +693,16 @@
   inset: 3px 4px;
   clip-path: inset(0 calc(100% - var(--hp)) 0 0);
   border-radius: 2px;
-  background: url(../img/ui/hud/hero/hp-fill.png) center / 100% 100% no-repeat;
+  background: url(../img/ui/hud/party/health-track.png) center / 125% 220% no-repeat #658d66;
+  background-blend-mode: soft-light;
 }
-.party-health.low::before { filter: hue-rotate(-112deg) saturate(.9); }
+.party-health.low::before { background-color: #b66b59; }
 
 .party-statuses {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  margin-top: calc(var(--party-name-height) + 6px);
+  margin-top: calc(var(--party-name-height) + 8px);
 }
 
 .party-status-icon {
@@ -732,11 +743,10 @@
   }
   #game.in-combat #party { max-height: max(40px, calc(100% - 288px)); }
   .party-card { --portrait-width: 94px; --party-plate-width: 88px; --party-name-width: 78px; gap: 6px; }
-  .party-name { font-size: 13px; }
   .party-status-icon { width: 24px; font-size: 15px; }
 }
 
 @media (max-height: 430px) {
-  .party-card { --portrait-width: 72px; --party-name-width: 66px; --party-name-height: 24px; --party-meter-height: 16px; }
-  .party-name { padding: 2px 8px; font-size: 12px; line-height: 10px; }
+  .party-card { --portrait-width: 72px; --party-name-width: 66px; --party-name-height: 22px; --party-meter-height: 16px; }
+  .party-name { padding: 2px 8px; font-size: 12px; line-height: 9px; }
 }
