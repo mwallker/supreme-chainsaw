@@ -504,6 +504,8 @@ body.touch .slot:hover { transform: none; filter: none; }
 .panel {
   --text: #ebdcc5; --dim: #c1ae92; --good: #8cda8c; --bad: #ff9185; --gold: #f0ca78; --accent: #e6b778;
   border: 1px solid #8e6e49; border-image: none; border-radius: 7px;
+  background: linear-gradient(155deg, #33292b, #211d21 55%, #252024);
+  background-clip: padding-box;
   padding: 11px 12px 12px;
   box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #c7a37135;
   color: var(--text);
@@ -528,7 +530,7 @@ body.touch .slot:hover { transform: none; filter: none; }
   pointer-events: none;
 }
 .panel header .x { top: 0; right: 0; }
-.panel .body { padding: 4px 6px; min-height: 0; }
+.panel .body { padding: 4px 6px; min-height: 0; border: 0; background: transparent; }
 .panel h4, .panel .cs-head h2, .panel .stats b { color: #ebdcc5; }
 .panel .subtle, .panel small, .panel .help p, .panel .help li { color: #c1ae92; }
 .panel .help h3 { color: #e6b778; }
