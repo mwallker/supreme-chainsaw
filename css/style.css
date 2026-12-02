@@ -82,7 +82,27 @@ small { color: var(--dim); }
 
 
 #topright { position: absolute; right: 10px; top: 10px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-#minimap { width: 200px; border: 1px solid var(--edge2); border-radius: 8px; background: #000; image-rendering: pixelated; cursor: pointer; }
+.minimap-frame {
+  position: relative;
+  width: 200px;
+  aspect-ratio: 1;
+  padding: 8px;
+  filter: drop-shadow(0 3px 4px #0009);
+}
+.minimap-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, #171718 88%, #353538 89%, #aaa8aa 91%, #666569 94%, #a19fa1 96%, #3b3a3e 98%, #1c1c1e 99%),
+    url(../img/ui/hud/map-dark-texture.png) center / cover;
+  background-blend-mode: hard-light;
+  -webkit-mask: radial-gradient(circle closest-side, transparent 87%, #000 88% 98%, transparent 99%);
+  mask: radial-gradient(circle closest-side, transparent 87%, #000 88% 98%, transparent 99%);
+  pointer-events: none;
+}
+#minimap { display: block; width: 100%; height: 100%; border-radius: 50%; background: #171b20; image-rendering: pixelated; cursor: pointer; }
 #netinfo { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; font-size: 12px; max-width: 220px; text-align: right; }
 #netinfo b { color: var(--gold); letter-spacing: 2px; user-select: text; }
 
@@ -324,7 +344,7 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 #netinfo { padding: 0 2px; }
 #objective { padding: 0 2px; }
 #objective b { font-size: 13px; }
-#minimap { border: 3px solid #a3885f; border-radius: 12px; box-shadow: 0 0 0 2px #33281f, 0 4px 10px rgba(0,0,0,0.45); }
+
 #menubar button { border: 0; border-image: none; border-radius: 10px; background: url(../img/ui/slot_common.png) 0 0 / 100% 100% no-repeat; text-shadow: 0 1px 2px #000; }
 #menubar button:hover:not(:disabled) { border-image: none; background: url(../img/ui/slot_hover.png) 0 0 / 100% 100% no-repeat; }
 #menubar button.on, #menubar button.on:hover:not(:disabled) { border-image: none; background-image: url(../img/ui/slot_legendary.png); box-shadow: 0 0 12px rgba(255,170,50,0.6); }
@@ -346,7 +366,7 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 #netinfo b, #objective b { color: #8f6408; }
 #objective .done { color: #8a7a66; }
 #objective .open { color: #1d6f9a; }
-#minimap { border-color: #fbf4e8; box-shadow: 0 0 0 2px #a3885f, 0 4px 10px rgba(0,0,0,0.4); }
+
 .toast { color: #7a2418; }
 .toast.info { color: #245a28; }
 .targeting-hint { color: #6b4207; }
@@ -432,7 +452,7 @@ body.touch .slot:hover { transform: none; filter: none; }
 
   .chip { font-size: 9px; }
   #topright { right: 6px; top: 6px; gap: 4px; }
-  #minimap { width: 118px !important; }
+  .minimap-frame { width: 118px; padding: 5px; }
   #netinfo { font-size: 10.5px; max-width: 118px; padding: 3px 6px; }
   #objective { width: 118px; font-size: 10.5px; padding: 4px 6px; }
   #objective div:not(.next):not(.open), #objective .subtle { display: none; }

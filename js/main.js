@@ -430,12 +430,12 @@ function enterGame(view) {
   const renderer = new Renderer($('#view'), view);
   const ui = new UI(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');
-  let base = null, baseMap = null, sc = 1, scy = 1; // rows are √3/2 apart in the world
+  let base = null, baseMap = null, sc = 1, scy = 1, mapOffsetX = 0, mapOffsetY = 0;
   const rebuildBase = () => {
     const map = view.map;
     baseMap = map;
-    mm.width = 200; mm.height = Math.round((200 * map.H * ROW) / map.W);
-    sc = mm.width / map.W; scy = sc * ROW;
+    mm.width = 200; mm.height = 200;
+    sc = Math.max(mm.width / map.W, mm.height / (map.H * ROW)); scy = sc * ROW;
     base = document.createElement('canvas');
     base.width = map.W; base.height = map.H;
     const bctx = base.getContext('2d');
@@ -449,15 +449,22 @@ function enterGame(view) {
   mm.onclick = (ev) => {
     const me = view.state.entities[view.myEid];
     const r = mm.getBoundingClientRect();
-    const tx = Math.round((ev.clientX - r.left) / sc), ty = Math.round((ev.clientY - r.top) / scy);
+    const tx = Math.round(((ev.clientX - r.left) * mm.width / r.width + mapOffsetX) / sc);
+    const ty = Math.round(((ev.clientY - r.top) * mm.height / r.height + mapOffsetY) / scy);
     renderer.cam.ox = hx(tx, ty) - hx(me.x, me.y);
     renderer.cam.oy = hz(tx, ty) - hz(me.x, me.y);
   };
   const drawMini = () => {
     if (view.map !== baseMap) rebuildBase();
-    mctx.imageSmoothingEnabled = false;
-    mctx.drawImage(base, 0, 0, mm.width, mm.height);
     const S = view.state, info = S.levelInfo;
+    const player = S.entities[view.myEid];
+    mapOffsetX = Math.max(0, Math.min(view.map.W * sc - mm.width, player.x * sc - mm.width / 2));
+    mapOffsetY = Math.max(0, Math.min(view.map.H * scy - mm.height, player.y * scy - mm.height / 2));
+    mctx.clearRect(0, 0, mm.width, mm.height);
+    mctx.save();
+    mctx.translate(-mapOffsetX, -mapOffsetY);
+    mctx.imageSmoothingEnabled = false;
+    mctx.drawImage(base, 0, 0, view.map.W * sc, view.map.H * scy);
     const ps = Object.values(S.entities).filter((e) => e.kind === 'player');
     const alive = new Set(Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp));
     if (info) {
@@ -472,7 +479,8 @@ function enterGame(view) {
     for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
     const R = 13 / renderer.cam.zoom;
     mctx.strokeStyle = 'rgba(255,255,255,0.6)'; mctx.lineWidth = 1;
-    mctx.beginPath(); mctx.arc((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * sc, (R / CELL) * sc, 0, 7); mctx.stroke();
+    mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
+    mctx.restore();
   };
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {

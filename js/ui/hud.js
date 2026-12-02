@@ -31,7 +31,6 @@ const DAMAGE_NAMES = {
 };
 const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
-const statusChips = (e) => Object.entries(e.st || {}).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('');
 const PARTY_STATUS_ICONS = {
   wet: '≋', burning: '♨', chilled: '❄', frozen: '◇', shocked: 'ϟ',
   stunned: '✴', poisoned: '☠︎', oiled: '●', resolute: '✚', nightsight: '☾',
@@ -78,7 +77,6 @@ export class UI {
     document.body.classList.toggle('touch', this.touchMode);
     this.buildPanels();
     $('#endturn').onclick = () => this.send({ type: 'endTurn' });
-    $('#hero-health').onclick = () => { this.r.cam.ox = this.r.cam.oy = 0; };
     this.bindInput();
     this.bindTips();
   }
@@ -176,20 +174,18 @@ export class UI {
     const S = this.S, me = this.me();
     if (!S || !me) return;
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
-    const teammates = players.filter((p) => p.id !== me.id);
+    const partyPlayers = [me, ...players.filter((p) => p.id !== me.id).sort((a, b) => a.id.localeCompare(b.id))];
     const combat = S.combat;
-    const pSig = JSON.stringify(teammates.map((p) => [
+    const pSig = JSON.stringify(partyPlayers.map((p) => [
       p.id, p.name, p.cls, p.hero, p.color, p.level, p.hp, p.maxHp, p.st, p.downed, p.online,
       combat?.active === p.id,
     ]));
-    if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(teammates); }
+    if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(partyPlayers); }
     const turnSig = JSON.stringify(combat ? [combat.round, combat.active, combat.order.map((id) => {
       const e = S.entities[id];
       return e ? [id, e.hp, e.maxHp, e.dead, e.downed, e.st, e.name] : null;
     })] : null);
     if (force || turnSig !== this.sig.turn) { this.sig.turn = turnSig; this.renderTurnbar(); }
-    const heroSig = JSON.stringify([me.id, me.name, me.cls, me.hero, me.level, me.hp, me.maxHp, me.st, me.downed]);
-    if (force || heroSig !== this.sig.hero) { this.sig.hero = heroSig; this.renderHero(me); }
     const mSig = JSON.stringify([me, S.recipes, combat?.active, this.inCombat()]);
     if (force || mSig !== this.sig.m) {
       this.sig.m = mSig;
@@ -217,7 +213,6 @@ export class UI {
   }
 
   renderParty(teammates) {
-    teammates.sort((a, b) => a.id.localeCompare(b.id));
     const party = $('#party'), combat = this.S.combat;
     const cards = new Map([...party.children].map((card) => [card.dataset.eid, card]));
     const ids = new Set(teammates.map((p) => p.id));
@@ -231,7 +226,7 @@ export class UI {
       const health = hpPercent(p);
       card.style.setProperty('--portrait-color', p.color);
       card.classList.toggle('current', active);
-      card.classList.toggle('unavailable', p.downed || !p.online);
+      card.classList.toggle('unavailable', p.downed || (p.id !== this.v.myEid && !p.online));
       card.dataset.tip = this.creatureTip(p);
       const button = $('button', card);
       button.setAttribute('aria-label', `Center camera on ${p.name}`);
@@ -247,7 +242,7 @@ export class UI {
         </div>`;
       $('.party-statuses', card).innerHTML =
         (p.downed ? partyStatusIcon('▼', '#ff928c', 'Down') : '') +
-        (p.online ? '' : partyStatusIcon('⊘', '#c4b8af', 'Offline')) +
+        (p.online || p.id === this.v.myEid ? '' : partyStatusIcon('⊘', '#c4b8af', 'Offline')) +
         Object.entries(p.st || {}).map(([id, turns]) => {
           const status = STATUS[id];
           return partyStatusIcon(PARTY_STATUS_ICONS[id], status.c, `${status.n} · ${turns} ${turns === 1 ? 'turn' : 'turns'}`);
@@ -297,16 +292,6 @@ export class UI {
         <div class="turn-health ${isP ? 'ally' : ''}" role="meter" aria-label="HP" aria-valuemin="0" aria-valuemax="${e.maxHp}" aria-valuenow="${e.hp}" style="--hp:${hpPercent(e)}%"></div>
       </div>`;
     }).join('');
-  }
-  renderHero(me) {
-    const panel = $('#hero-health');
-    panel.dataset.tip = this.creatureTip(me);
-    panel.innerHTML = `<img class="hero-portrait" src="${HUD_ART}/hero/${portraitFor(me)}.png" alt="${esc(me.name)}">
-      <img class="hero-frame" src="${HUD_ART}/hero/frame.png" alt="">
-      <div class="hero-hp" role="meter" aria-label="${esc(me.name)} HP" aria-valuemin="0" aria-valuemax="${me.maxHp}" aria-valuenow="${me.hp}" style="--hp:${hpPercent(me)}%">
-        <span>${me.hp}/${me.maxHp}</span>
-      </div>
-      <div class="hero-status chips">${me.downed ? '<span class="tag bad">DOWN</span>' : ''}${statusChips(me)}</div>`;
   }
   renderObjective(alive) {
     const S = this.S, info = S.levelInfo;
