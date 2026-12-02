@@ -5,6 +5,7 @@
   <title>Emberwake — co-op RPG prototype</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/combat-hud.css" />
 </head>
 <body>
   <!-- Title -->
@@ -51,7 +52,7 @@
       <div id="cc-heroes"></div>
       <div id="cc-custom" class="hidden">
         <div class="row">
-          <label class="name-label">Name <input id="cc-name" maxlength="16" autocomplete="off" /></label>
+          <label class="name-label">Name <input id="cc-name" autocomplete="off" aria-description="One word, up to 16 characters" /></label>
           <button id="cc-random" title="Random name">🎲</button>
           <div id="cc-colors"></div>
         </div>
@@ -90,10 +91,10 @@
   <!-- Game -->
   <div id="game" class="hidden">
     <canvas id="view"></canvas>
-    <div id="party"></div>
+    <section id="party" aria-label="Allies"></section>
     <div id="turnbar" class="hidden"></div>
     <div id="topright">
-      <canvas id="minimap" width="168" height="168"></canvas>
+      <div class="minimap-frame"><canvas id="minimap" width="168" height="168" aria-label="Map"></canvas></div>
       <div id="netinfo"></div>
       <div id="objective"></div>
     </div>
@@ -107,10 +108,12 @@
       <button data-act="light" data-tip="Light map (L)">☀</button>
     </div>
     <div id="bottom">
-      <div id="apbar"></div>
-      <div id="hotbar">
-        <div id="actions"></div>
-        <div id="endcol"></div>
+      <div class="skill-dock">
+        <div id="apbar"></div>
+        <div id="actions" role="group" aria-label="Combat actions"></div>
+      </div>
+      <div id="end-turn-control" class="hidden">
+        <button id="endturn" class="hex-end" aria-label="End turn" aria-keyshortcuts="Space" data-tip="End your turn (Space). Unused AP carries over (max 6)."></button>
       </div>
     </div>
     <div id="logbox">

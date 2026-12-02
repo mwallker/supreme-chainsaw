@@ -50,6 +50,14 @@ export function heroChar(id) {
   return { name: h.name, cls: h.cls, color: h.color, attrs: heroAttrs(id), hero: id };
 }
 
+const compactCharacterName = (name) => String(name ?? '').replace(/\s/g, '');
+
+export function normalizeCustomName(name) {
+  return Array.from(compactCharacterName(name)).slice(0, 16).join('');
+}
+
+export const characterNameKey = (name) => compactCharacterName(name).toLowerCase();
+
 /**
  * Never trust a character sent over the network: rebuild heroes from their definition and clamp custom
  * characters to the creation rules (known class, each attribute ≥ class base, at most FREE_POINTS extra).
@@ -65,6 +73,6 @@ export function sanitizeChar(char = {}) {
     attrs[k] = base[k] + extra;
     left -= extra;
   }
-  const name = String(char.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Wanderer';
+  const name = normalizeCustomName(char.name) || 'Wanderer';
   return { name, cls, color: /^#[0-9a-f]{6}$/i.test(char.color) ? char.color : PLAYER_COLORS[0], attrs };
 }

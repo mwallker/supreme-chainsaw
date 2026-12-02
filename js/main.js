@@ -1,6 +1,6 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
-import { HEROES, heroChar } from './data/heroes.js';
+import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
 import { TILES } from './data/tiles.js';
 import { ENEMIES } from './data/enemies.js';
@@ -10,6 +10,7 @@ import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
+import { skillIcon } from './ui/skill-art.js';
 import { esc, randomCode, pick } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -136,7 +137,7 @@ function renderCreation() {
     <div class="cls ${id === cc.cls ? 'sel' : ''}" data-c="${id}">
       <div class="glyph" style="color:${id === cc.cls ? cc.color : '#eadfcb'}">${c.glyph}</div>
       <h3>${c.n}</h3><p>${esc(c.d)}</p>
-      <div class="sk">${c.skills.map((s) => SKILLS[s].i + ' ' + SKILLS[s].n).join('<br>')}</div>
+      <div class="sk">${c.skills.map((id) => `<span class="class-skill">${skillIcon(id)}${SKILLS[id].n}</span>`).join('')}</div>
     </div>`).join('');
   document.querySelectorAll('.cls').forEach((el) => (el.onclick = () => { cc.cls = el.dataset.c; cc.alloc = { might: 0, finesse: 0, intellect: 0, vigor: 0 }; renderCreation(); }));
   const base = CLASSES[cc.cls].attrs;
@@ -152,13 +153,17 @@ function renderCreation() {
 function finalAttrs() { const b = CLASSES[cc.cls].attrs; return Object.fromEntries(Object.keys(b).map((k) => [k, b[k] + cc.alloc[k]])); }
 function currentChar() {
   if (cc.tab === 'hero') return cc.hero ? heroChar(cc.hero) : null;
-  const name = $('#cc-name').value.trim().slice(0, 16) || pick(NAMES);
+  const name = normalizeCustomName($('#cc-name').value) || pick(NAMES);
   return { name, cls: cc.cls, color: cc.color, attrs: finalAttrs() };
 }
 function initCreation() {
   document.querySelectorAll('.cc-tabs button').forEach((b) => (b.onclick = () => { cc.tab = b.dataset.tab; ccError(null); renderCreation(); }));
   $('#cc-random').onclick = () => { cc.name = pick(NAMES); $('#cc-name').value = cc.name; };
-  $('#cc-name').oninput = () => (cc.name = $('#cc-name').value);
+  $('#cc-name').oninput = ({ target, isComposing }) => {
+    if (isComposing) return;
+    cc.name = normalizeCustomName(target.value);
+    if (target.value !== cc.name) target.value = cc.name;
+  };
   $('#cc-back').onclick = () => ccOpts?.onBack?.();
   $('#cc-go').onclick = async () => {
     const char = currentChar();
@@ -425,12 +430,12 @@ function enterGame(view) {
   const renderer = new Renderer($('#view'), view);
   const ui = new UI(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');
-  let base = null, baseMap = null, sc = 1, scy = 1; // rows are √3/2 apart in the world
+  let base = null, baseMap = null, sc = 1, scy = 1, mapOffsetX = 0, mapOffsetY = 0;
   const rebuildBase = () => {
     const map = view.map;
     baseMap = map;
-    mm.width = 200; mm.height = Math.round((200 * map.H * ROW) / map.W);
-    sc = mm.width / map.W; scy = sc * ROW;
+    mm.width = 200; mm.height = 200;
+    sc = Math.max(mm.width / map.W, mm.height / (map.H * ROW)); scy = sc * ROW;
     base = document.createElement('canvas');
     base.width = map.W; base.height = map.H;
     const bctx = base.getContext('2d');
@@ -444,15 +449,22 @@ function enterGame(view) {
   mm.onclick = (ev) => {
     const me = view.state.entities[view.myEid];
     const r = mm.getBoundingClientRect();
-    const tx = Math.round((ev.clientX - r.left) / sc), ty = Math.round((ev.clientY - r.top) / scy);
+    const tx = Math.round(((ev.clientX - r.left) * mm.width / r.width + mapOffsetX) / sc);
+    const ty = Math.round(((ev.clientY - r.top) * mm.height / r.height + mapOffsetY) / scy);
     renderer.cam.ox = hx(tx, ty) - hx(me.x, me.y);
     renderer.cam.oy = hz(tx, ty) - hz(me.x, me.y);
   };
   const drawMini = () => {
     if (view.map !== baseMap) rebuildBase();
-    mctx.imageSmoothingEnabled = false;
-    mctx.drawImage(base, 0, 0, mm.width, mm.height);
     const S = view.state, info = S.levelInfo;
+    const player = S.entities[view.myEid];
+    mapOffsetX = Math.max(0, Math.min(view.map.W * sc - mm.width, player.x * sc - mm.width / 2));
+    mapOffsetY = Math.max(0, Math.min(view.map.H * scy - mm.height, player.y * scy - mm.height / 2));
+    mctx.clearRect(0, 0, mm.width, mm.height);
+    mctx.save();
+    mctx.translate(-mapOffsetX, -mapOffsetY);
+    mctx.imageSmoothingEnabled = false;
+    mctx.drawImage(base, 0, 0, view.map.W * sc, view.map.H * scy);
     const ps = Object.values(S.entities).filter((e) => e.kind === 'player');
     const alive = new Set(Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp));
     if (info) {
@@ -467,7 +479,8 @@ function enterGame(view) {
     for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
     const R = 13 / renderer.cam.zoom;
     mctx.strokeStyle = 'rgba(255,255,255,0.6)'; mctx.lineWidth = 1;
-    mctx.beginPath(); mctx.arc((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * sc, (R / CELL) * sc, 0, 7); mctx.stroke();
+    mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
+    mctx.restore();
   };
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {

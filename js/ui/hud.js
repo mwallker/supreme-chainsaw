@@ -16,11 +16,50 @@ import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, circleTiles, withinRange } from '../util.js';
 import { hx, hz, CELL } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
+import { skillIcon } from './skill-art.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
-const HOTBAR_SLOTS = 10; // the action bar is drawn at least this wide
+const HUD_ART = './img/ui/hud';
+const HOTBAR_SLOTS = 15;
+const CLASS_PORTRAITS = { sellsword: 'dwarf', ranger: 'elf', alchemist: 'mage', elementalist: 'mage' };
+const DAMAGE_NAMES = {
+  physical: 'Physical', poison: 'Poison', fire: 'Fire', frost: 'Frost',
+  water: 'Water', air: 'Air', arcane: 'Arcane', necrotic: 'Necrotic',
+  shock: 'Lightning', infernal: 'Infernal', holy: 'Holy',
+};
+const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
+const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
+const PARTY_STATUS_ICONS = {
+  wet: '≋', burning: '♨', chilled: '❄', frozen: '◇', shocked: 'ϟ',
+  stunned: '✴', poisoned: '☠︎', oiled: '●', resolute: '✚', nightsight: '☾',
+};
+
+function partyStatusIcon(icon, color, label) {
+  return `<span class="party-status-icon" role="img" aria-label="${esc(label)}" data-tip="${esc(esc(label))}" style="--status-color:${color}"><span aria-hidden="true">${icon}</span></span>`;
+}
+
+function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
+  const type = damageType ?? effectType;
+  const typeLabel = type ? `${DAMAGE_NAMES[type] ?? type} ${damageType ? 'damage' : 'effect'}` : '';
+  return `<div class="skill-tip${cd > 0 ? ' cooling' : ''}" data-action-type="${actionType}">
+    <header class="skill-tip-header">
+      <span class="skill-tip-icon">${skillIcon(icon)}</span>
+      <h4>${esc(name)}</h4>
+      <div class="skill-tip-divider">
+        <span class="skill-tip-gems" role="img" aria-label="${ap} AP">${'<i></i>'.repeat(ap)}</span>
+      </div>
+    </header>
+    <p>${esc(detail)}</p>
+    <div class="skill-tip-details">
+      ${typeLabel ? `<span class="skill-tip-type">${esc(typeLabel)}</span>` : ''}
+      <span>${range ? `${range}-tile range` : 'Self'}</span>
+      <span>${cooldown ? `${cooldown}-turn cooldown` : 'No cooldown'}</span>
+    </div>
+    ${cd > 0 ? `<p class="skill-tip-recovery">Ready in ${cd} ${cd === 1 ? 'turn' : 'turns'}</p>` : ''}
+  </div>`;
+}
 
 export class UI {
   constructor(view, renderer) {
@@ -37,6 +76,7 @@ export class UI {
     this.touchMode = matchMedia('(pointer: coarse)').matches;
     document.body.classList.toggle('touch', this.touchMode);
     this.buildPanels();
+    $('#endturn').onclick = () => this.send({ type: 'endTurn' });
     this.bindInput();
     this.bindTips();
   }
@@ -75,7 +115,7 @@ export class UI {
   }
 
   // ================================================================ panels
-  /** dock: 'l' (left of the screen, next to the party portraits), 'r' (right, next to the menu strip) or 'c' (floating, centred).
+  /** dock: 'l' (left, to the right of the party portraits), 'r' (right edge) or 'c' (floating, centred).
    *  Panels share a dock slot: opening one closes the other panels docked on the same side, like the sheets in Divinity. */
   makePanel(id, title, dock, width, icon = '') {
     const p = document.createElement('div');
@@ -143,9 +183,19 @@ export class UI {
     const S = this.S, me = this.me();
     if (!S || !me) return;
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
-    const pSig = JSON.stringify([players.map((p) => [p.id, p.hp, p.maxHp, p.ap, p.st, p.downed, p.online, p.level, p.name]), S.combat?.active, S.combat?.order, S.combat?.round]);
-    if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(players); this.renderTurnbar(); }
-    const mSig = JSON.stringify([me, S.recipes, S.combat?.active, !!S.combat]);
+    const partyPlayers = [me, ...players.filter((p) => p.id !== me.id).sort((a, b) => a.id.localeCompare(b.id))];
+    const combat = S.combat;
+    const pSig = JSON.stringify(partyPlayers.map((p) => [
+      p.id, p.name, p.cls, p.hero, p.color, p.level, p.hp, p.maxHp, p.st, p.downed, p.online,
+      combat?.active === p.id,
+    ]));
+    if (force || pSig !== this.sig.p) { this.sig.p = pSig; this.renderParty(partyPlayers); }
+    const turnSig = JSON.stringify(combat ? [combat.round, combat.active, combat.order.map((id) => {
+      const e = S.entities[id];
+      return e ? [id, e.hp, e.maxHp, e.dead, e.downed, e.st, e.name] : null;
+    })] : null);
+    if (force || turnSig !== this.sig.turn) { this.sig.turn = turnSig; this.renderTurnbar(); }
+    const mSig = JSON.stringify([me, S.recipes, combat?.active, this.inCombat()]);
     if (force || mSig !== this.sig.m) {
       this.sig.m = mSig;
       this.renderActions();
@@ -171,31 +221,66 @@ export class UI {
     this.pathCache = null;
   }
 
-  renderParty(players) {
-    const me = this.me();
-    players.sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.id < b.id ? -1 : 1));
-    const c = this.S.combat;
-    $('#party').innerHTML = players.map((p) => `
-      <div class="pf ${p.id === me.id ? 'me' : ''} ${c?.active === p.id ? 'active' : ''}" data-eid="${p.id}" data-tip="${esc(this.creatureTip(p))}">
-        <div class="pw"><div class="por" style="background:${p.color}">${CLASSES[p.cls].glyph}</div><span class="lvb">${p.level}</span></div>
-        <div class="info">
-          <div class="nm">${esc(p.name)} <small>Lv ${p.level} ${CLASSES[p.cls].n}</small>${p.online ? '' : '<span class="tag">offline</span>'}${p.downed ? '<span class="tag bad">DOWN</span>' : ''}</div>
-          <div class="bar"><i style="width:${(100 * p.hp) / p.maxHp}%"></i></div>
-          <div class="hpt">${p.hp} / ${p.maxHp} HP</div>
-          ${c && c.order.includes(p.id) ? `<div class="pips">${[...Array(6)].map((_, i) => `<span class="pip ${i < p.ap ? 'on' : ''}"></span>`).join('')}</div>` : ''}
-          <div class="chips">${Object.entries(p.st).map(([s, n]) => `<span class="chip" style="background:${STATUS[s].c}">${STATUS[s].n} ${n}</span>`).join('')}</div>
+  renderParty(teammates) {
+    const party = $('#party'), combat = this.S.combat;
+    const cards = new Map([...party.children].map((card) => [card.dataset.eid, card]));
+    const ids = new Set(teammates.map((p) => p.id));
+    for (const [id, card] of cards) if (!ids.has(id)) card.remove();
+    teammates.forEach((p, index) => {
+      // Keep the focus button and the drop target in place during combat updates.
+      const card = cards.get(p.id) || this.createPartyCard(p.id);
+      if (party.children[index] !== card) party.insertBefore(card, party.children[index] ?? null);
+      const active = combat?.active === p.id;
+      const portrait = portraitFor(p);
+      const health = hpPercent(p);
+      card.style.setProperty('--portrait-color', p.color);
+      card.classList.toggle('current', active);
+      card.classList.toggle('unavailable', p.downed || (p.id !== this.v.myEid && !p.online));
+      card.dataset.tip = this.creatureTip(p);
+      const button = $('button', card);
+      button.setAttribute('aria-label', `Center camera on ${p.name}`);
+      if (active) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+      $('.party-content', card).innerHTML = `
+        <div class="party-name"><span>${esc(p.name)}</span></div>
+        <div class="party-portrait" aria-hidden="true">
+          ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-      </div>`).join('');
-    $$('#party .pf').forEach((el) => {
-      el.ondragover = (ev) => { if (el.dataset.eid !== me.id) { ev.preventDefault(); el.classList.add('drop'); } };
-      el.ondragleave = () => el.classList.remove('drop');
-      el.ondrop = (ev) => {
-        ev.preventDefault(); el.classList.remove('drop');
-        const ref = ev.dataTransfer.getData('text/plain');
-        if (ref !== '' && !ref.startsWith('eq:')) this.send({ type: 'give', ref: +ref, to: el.dataset.eid });
-      };
-      el.onclick = () => { const p = this.S.entities[el.dataset.eid]; if (p && p.id !== me.id) { this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y); this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y); } else { this.r.cam.ox = this.r.cam.oy = 0; } };
+        <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${health}%">
+          <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
+        </div>`;
+      $('.party-statuses', card).innerHTML =
+        (p.downed ? partyStatusIcon('▼', '#ff928c', 'Down') : '') +
+        (p.online || p.id === this.v.myEid ? '' : partyStatusIcon('⊘', '#c4b8af', 'Offline')) +
+        Object.entries(p.st || {}).map(([id, turns]) => {
+          const status = STATUS[id];
+          return partyStatusIcon(PARTY_STATUS_ICONS[id], status.c, `${status.n} · ${turns} ${turns === 1 ? 'turn' : 'turns'}`);
+        }).join('');
     });
+  }
+  createPartyCard(id) {
+    const card = document.createElement('article');
+    card.className = 'party-card';
+    card.dataset.eid = id;
+    card.innerHTML = `<div class="party-face">
+      <div class="party-content"></div><button class="party-center" type="button"></button>
+    </div><div class="party-statuses"></div>`;
+    const face = $('.party-face', card);
+    face.ondragover = (ev) => { ev.preventDefault(); card.classList.add('drop'); };
+    face.ondragleave = (ev) => { if (!face.contains(ev.relatedTarget)) card.classList.remove('drop'); };
+    face.ondrop = (ev) => {
+      ev.preventDefault();
+      card.classList.remove('drop');
+      const ref = ev.dataTransfer.getData('text/plain');
+      if (/^\d+$/.test(ref)) this.send({ type: 'give', ref: +ref, to: id });
+    };
+    $('button', card).onclick = () => {
+      const p = this.S.entities[id], me = this.me();
+      if (!p || !me) return;
+      this.r.cam.ox = hx(p.x, p.y) - hx(me.x, me.y);
+      this.r.cam.oy = hz(p.x, p.y) - hz(me.x, me.y);
+    };
+    return card;
   }
   renderTurnbar() {
     const c = this.S.combat, tb = $('#turnbar');
@@ -205,8 +290,16 @@ export class UI {
       const e = this.S.entities[id];
       if (!e || e.dead) return '';
       const isP = e.kind === 'player';
-      const col = isP ? e.color : ENEMIES[e.type].color;
-      return `<div class="tchip ${isP ? 'player' : 'enemy'} ${c.active === id ? 'act' : ''} ${e.downed ? 'down' : ''}" style="background:${col}" data-tip="${esc(this.creatureTip(e))}">${isP ? CLASSES[e.cls].glyph : ENEMIES[e.type].glyph}<i><b style="width:${(100 * e.hp) / e.maxHp}%"></b></i></div>`;
+      const portrait = isP ? portraitFor(e) : null;
+      const glyph = isP ? CLASSES[e.cls].glyph : ENEMIES[e.type].glyph;
+      const color = isP ? e.color : ENEMIES[e.type].color;
+      const active = c.active === id;
+      return `<div class="turn-token ${active ? 'current' : ''} ${e.downed ? 'down' : ''}" data-eid="${esc(id)}" data-tip="${esc(this.creatureTip(e))}" ${active ? 'aria-current="step"' : ''}>
+        <div class="turn-portrait" style="--portrait-color:${esc(color)}">
+          ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="${esc(e.name)}">` : `<span role="img" aria-label="${esc(e.name)}">${glyph}</span>`}
+        </div>
+        <div class="turn-health ${isP ? 'ally' : ''}" role="meter" aria-label="HP" aria-valuemin="0" aria-valuemax="${e.maxHp}" aria-valuenow="${e.hp}" style="--hp:${hpPercent(e)}%"></div>
+      </div>`;
     }).join('');
   }
   renderObjective(alive) {
@@ -238,25 +331,61 @@ export class UI {
     const me = this.me();
     const inC = this.inCombat(), mine = this.myTurn();
     const w = weaponOf(me);
-    const items = [{ key: '1', ic: me.eq.weapon ? ITEMS[me.eq.weapon.id].i : '✊', ap: w.ap, tip: `<h4>Attack</h4>${esc(w.n || 'Fists')}: ${w.dmg[0]}-${w.dmg[1]} ${w.type || 'physical'}, range ${w.range}.<br><span class="d">Left-click an enemy also attacks.</span>`, act: () => this.startTargeting({ kind: 'attack' }), id: 'attack' }];
+    const weaponType = w.type || 'physical';
+    const end = $('#endturn');
+    const endControl = $('#end-turn-control');
+    const move = me.mp + me.ap * moveRange(me);
+    endControl.classList.toggle('hidden', !inC);
+    end.disabled = !mine || me.downed;
+    const attackIcon = w.ammo ? 'bow' : w.ranged ? 'staff' : me.eq.weapon ? 'axe' : 'fists';
+    const items = [{
+      key: '1', name: 'Attack', icon: attackIcon, damageType: weaponType, ap: w.ap, range: w.range,
+      detail: `${w.n || 'Fists'} deals ${w.dmg[0]}–${w.dmg[1]} damage. Left-clicking an enemy also attacks.`,
+      act: () => this.startTargeting({ kind: 'attack' }), id: 'attack',
+    }];
     me.skills.forEach((sk, i) => {
       const s = SKILLS[sk.id];
-      items.push({ key: String(i + 2), ic: s.i, ap: s.ap, cd: sk.cd, color: s.c, tip: `<h4 style="color:${s.c}">${s.n}</h4>${esc(s.d)}<br><span class="d">${s.ap} AP · cooldown ${s.cd} · range ${s.range || 'self'}</span>`, act: () => this.useSkill(sk.id), id: 'skill:' + sk.id });
+      items.push({
+        key: i < 8 ? String(i + 2) : '', name: s.n, icon: sk.id,
+        damageType: s.damageType === 'weapon' ? weaponType : s.damageType, effectType: s.effectType,
+        ap: s.ap, range: skillRange(me, sk.id), cooldown: s.cd, cd: sk.cd, detail: s.d,
+        act: () => this.useSkill(sk.id), id: 'skill:' + sk.id,
+      });
     });
+    const readyToEnd = inC && !end.disabled && (me.st.frozen || me.st.stunned || (move <= 0 && !items.some((it) => !it.cd && it.ap <= me.ap)));
+    endControl.classList.toggle('ready', Boolean(readyToEnd));
+    end.dataset.tip = (readyToEnd ? 'No combat actions left. ' : '') + 'End your turn (Space). Unused AP carries over (max 6).';
     const t = this.targeting;
-    // a hotbar always has its full row of slots; the unused ones are empty
-    const empties = Math.max(0, HOTBAR_SLOTS - items.length);
-    $('#actions').innerHTML = items.map((it, i) => `<button class="act ${t && ((t.kind === 'attack' && it.id === 'attack') || (t.kind === 'skill' && it.id === 'skill:' + t.id)) ? 'sel' : ''}" data-i="${i}" data-tip="${esc(it.tip)}" ${inC && !mine ? 'disabled' : ''}><span class="key">${it.key}</span><span style="color:${it.color || '#eadfcb'}">${it.ic}</span><small>${it.ap}</small>${it.cd ? `<span class="cd">${it.cd}</span>` : ''}</button>`).join('')
-      + '<span class="act empty"></span>'.repeat(empties);
-    $('#endcol').innerHTML = inC ? `<button class="act end" id="endturn" ${mine ? '' : 'disabled'} data-tip="End your turn (Space). Unused AP carries over (max 6).">End<br>Turn</button>` : '';
-    $$('#actions .act[data-i]').forEach((b) => (b.onclick = () => items[+b.dataset.i].act()));
-    if ($('#endturn')) $('#endturn').onclick = () => this.send({ type: 'endTurn' });
+    const selected = t?.kind === 'skill' ? 'skill:' + t.id : t?.kind === 'attack' ? 'attack' : null;
+    const actionSig = JSON.stringify([inC, mine, selected, items.map(({ act, ...item }) => item)]);
+    if (actionSig !== this.sig.hotbar) {
+      this.sig.hotbar = actionSig;
+      const actions = $('#actions');
+      const scrollLeft = actions.scrollLeft;
+      const focused = actions.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
+      actions.innerHTML = items.map((it, i) => {
+        const cooling = it.cd > 0;
+        const actionType = esc(it.damageType ?? it.effectType ?? 'utility');
+        const label = `${it.name}, ${it.ap} AP${cooling ? `, cooldown ${it.cd}` : ''}`;
+        return `<button class="skill-slot ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''}" data-action-type="${actionType}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(skillTip(it, actionType))}" ${inC && !mine ? 'disabled' : cooling ? 'aria-disabled="true"' : ''}>
+          <span class="skill-face" aria-hidden="true">
+            ${it.key ? `<span class="key">${it.key}</span>` : ''}
+            ${skillIcon(it.icon)}
+            ${cooling ? `<span class="cd">${it.cd}</span>` : ''}
+          </span>
+          <span class="skill-cost" aria-hidden="true">${'<i></i>'.repeat(it.ap)}</span>
+        </button>`;
+      }).join('') + '<span class="skill-slot empty" aria-hidden="true"><span class="skill-face"></span></span>'.repeat(Math.max(0, HOTBAR_SLOTS - items.length));
+      $$('button[data-i]', actions).forEach((b) => (b.onclick = () => this.actionItems[+b.dataset.i].act()));
+      actions.scrollLeft = scrollLeft;
+      if (focused !== undefined) $(`button[data-i="${focused}"]`, actions)?.focus({ preventScroll: true });
+    }
     this.actionItems = items;
     // AP bar
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span>${[...Array(6)].map((_, i) => `<span class="pip ${i < me.ap ? 'on' : ''}"></span>`).join('')}<span>${me.ap} AP · move ${((me.mp + me.ap * moveRange(me)) * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 
@@ -472,8 +601,8 @@ export class UI {
       </div>
       <div class="sect">
         <h4>Skills</h4>
-        ${me.skills.map((sk) => { const s = SKILLS[sk.id]; return `<div class="skill-row"><span class="ic mini" style="color:${s.c}">${s.i}</span><div><b>${s.n}</b> <span class="subtle">${s.ap} AP · cd ${s.cd}</span><br>${esc(s.d)}</div></div>`; }).join('')}
-        ${me.passive === 'quick_toss' ? '<div class="skill-row"><span class="ic mini">➚</span><div><b>Quick Toss</b> <span class="subtle">passive</span><br>Throwing items costs only 1 AP.</div></div>' : ''}
+        ${me.skills.map((sk) => { const s = SKILLS[sk.id]; return `<div class="skill-row">${skillIcon(sk.id)}<div><b>${s.n}</b> <span class="subtle">${s.ap} AP · cd ${s.cd}</span><br>${esc(s.d)}</div></div>`; }).join('')}
+        ${me.passive === 'quick_toss' ? `<div class="skill-row">${skillIcon('quick_toss')}<div><b>Quick Toss</b> <span class="subtle">passive</span><br>Throwing items costs only 1 AP.</div></div>` : ''}
       </div>`;
     this.wireSlots(body);
     $$('button[data-a]', body).forEach((b) => (b.onclick = () => this.send({ type: 'allocate', attr: b.dataset.a })));
@@ -663,18 +792,43 @@ export class UI {
   bindTips() {
     const tip = $('#tip');
     document.addEventListener('touchstart', (ev) => { if (ev.target !== this.r.cv) tip.classList.add('hidden'); }, { passive: true });
+    $('#party').addEventListener('click', (ev) => {
+      const icon = ev.target.closest('.party-status-icon');
+      if (this.touchMode && icon) this.showTip(icon.dataset.tip, ev.clientX, ev.clientY, icon);
+    });
     document.addEventListener('mousemove', (ev) => {
       if (this.touchMode) return; // taps fire emulated mouse events; touch gets info via taps and long-press instead
       const el = ev.target.closest?.('[data-tip]');
-      if (el && el.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.classList.contains('slot') ? el : null);
+      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot, .party-card, .party-status-icon') ? el : null);
       else if (ev.target !== this.r.cv) tip.classList.add('hidden');
     });
+    const actions = $('#actions');
+    actions.addEventListener('focusin', (ev) => {
+      const el = ev.target;
+      if (el.matches('.skill-slot[data-tip]:focus-visible')) this.showTip(el.dataset.tip, 0, 0, el);
+    });
+    actions.addEventListener('focusout', () => { if (tip.classList.contains('skill-tooltip')) tip.classList.add('hidden'); });
+    actions.addEventListener('scroll', () => { if (tip.classList.contains('skill-tooltip')) tip.classList.add('hidden'); });
   }
   showTip(html, x, y, anchor = null) {
     const tip = $('#tip');
     if (tip.dataset.html !== html) { tip.innerHTML = html + '<i class="arrow"></i>'; tip.dataset.html = html; }
-    tip.classList.remove('hidden', 'side-l', 'side-r');
+    const isSkill = anchor?.classList.contains('skill-slot') ?? false;
+    tip.classList.toggle('skill-tooltip', isSkill);
+    tip.classList.remove('hidden', 'side-l', 'side-r', 'above');
     const w = tip.offsetWidth, h = tip.offsetHeight;
+    if (isSkill) {
+      const r = anchor.getBoundingClientRect();
+      const dock = anchor.parentElement.getBoundingClientRect();
+      const center = (Math.max(r.left, dock.left) + Math.min(r.right, dock.right)) / 2;
+      const left = Math.max(8, Math.min(innerWidth - w - 8, center - w / 2));
+      const top = r.top - h - 9;
+      tip.style.left = left + 'px';
+      tip.style.top = Math.max(4, top) + 'px';
+      tip.style.setProperty('--tip-arrow-x', Math.max(14, Math.min(w - 14, center - left)) + 'px');
+      tip.classList.toggle('above', top >= 4);
+      return;
+    }
     if (anchor) {
       // pin beside the slot with the pointer arrow, preferring the left (like a backpack tooltip)
       const r = anchor.getBoundingClientRect(), gap = 14;
@@ -760,6 +914,8 @@ export class UI {
   }
   useSkill(id) {
     const s = SKILLS[id];
+    const learned = this.me().skills.find((sk) => sk.id === id);
+    if (learned?.cd > 0) return this.toast(`${s.n} is on cooldown (${learned.cd}).`);
     if (s.target === 'self') { this.send({ type: 'skill', id }); return; }
     this.startTargeting({ kind: 'skill', id });
   }
@@ -977,6 +1133,10 @@ export class UI {
     addEventListener('keydown', (ev) => {
       if (!this.me() || ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
       const k = ev.key.toLowerCase();
+      if (ev.target.tagName === 'BUTTON' && (k === 'enter' || k === ' ')) {
+        if (ev.repeat) ev.preventDefault();
+        return;
+      }
       this.keys.add(k);
       if (k === 'enter') { chat.focus(); ev.preventDefault(); return; }
       if (k === 'escape') {
@@ -994,7 +1154,10 @@ export class UI {
       else if (k === 'n') this.toggle('net');
       else if (k === 'f') { this.r.cam.ox = this.r.cam.oy = 0; }
       else if (k === 'l') { this.r.showLight = !this.r.showLight; this.toast(this.r.showLight ? 'Light map on: blue = dark, grey = dim.' : 'Light map off.', 'info'); }
-      else if (k === ' ') { ev.preventDefault(); if (this.inCombat() && this.myTurn()) this.send({ type: 'endTurn' }); }
+      else if (k === ' ') {
+        ev.preventDefault();
+        if (!ev.repeat && this.inCombat() && this.myTurn()) $('#endturn').click();
+      }
       else if (k === '+' || k === '=') this.r.cam.zoom = Math.min(2.2, this.r.cam.zoom * 1.1);
       else if (k === '-') this.r.cam.zoom = Math.max(0.5, this.r.cam.zoom / 1.1);
       else if (/^[1-9]$/.test(k)) { const it = this.actionItems?.[+k - 1]; if (it) it.act(); }

@@ -10,7 +10,7 @@ import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js'
 import { T } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
 import { Channel } from '../js/net/transport.js';
-import { HEROES, heroChar, sanitizeChar } from '../js/data/heroes.js';
+import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
 import { Emitter } from '../js/util.js';
 import { WorldMap, buildIndex, findPath, los } from '../js/sim/map.js';
 import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, CELL } from '../js/sim/hex.js';
@@ -515,6 +515,10 @@ test('headless engine: bots on both sides resolve a whole fight instantly and de
 
 test('characters from the network are sanitized; heroes are rebuilt from their definition', () => {
   const c = sanitizeChar({ name: '  Evil   <b>  ', cls: 'god', attrs: { might: 99, finesse: 99, intellect: 99, vigor: 99 }, color: 'red' });
+  assert.equal(c.name, 'Evil<b>');
+  const longName = 'Ж'.repeat(15) + '𐐀';
+  assert.equal(sanitizeChar({ name: longName + 'я' }).name, longName);
+  assert.notEqual(characterNameKey(longName + 'я'), characterNameKey(longName));
   assert.equal(c.cls, 'sellsword');
   assert.equal(Object.values(c.attrs).reduce((a, b) => a + b, 0), 15 + 3, 'base + FREE_POINTS');
   assert.equal(c.color, '#4fa3ff');

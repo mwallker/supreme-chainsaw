@@ -1,7 +1,7 @@
 // Host & client sessions: host-authoritative state replication via per-entity JSON diffs.
 import { Emitter } from '../util.js';
 import { WorldMap, buildIndex } from '../sim/map.js';
-import { sanitizeChar } from '../data/heroes.js';
+import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 
 export const PROTOCOL = 4; // 4: lobby, tokens, character assignment
 export const HOST_PID = 'host';
@@ -116,9 +116,9 @@ export class HostSession extends Emitter {
     const others = [...this.guests.values()].filter((x) => x.pid !== pid && x.char).map((x) => x.char);
     if (pid !== HOST_PID && this.hostChar) others.push(this.hostChar);
     const saved = this.game ? this.game.players() : [];
-    const n = char.name.toLowerCase();
+    const n = characterNameKey(char.name);
     if (char.hero && (others.some((c) => c.hero === char.hero) || saved.some((p) => p.hero === char.hero))) return `${char.name} has already been chosen by someone else.`;
-    if (others.some((c) => c.name.toLowerCase() === n) || saved.some((p) => p.name.toLowerCase() === n)) return `The name ${char.name} is already taken in this party.`;
+    if (others.some((c) => characterNameKey(c.name) === n) || saved.some((p) => characterNameKey(p.name) === n)) return `The name ${char.name} is already taken in this party.`;
     return null;
   }
   setHostChar(char) {

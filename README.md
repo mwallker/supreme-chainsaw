@@ -190,14 +190,12 @@ Example chains: emberroot → *mortar* → ember paste → coat arrows → shoot
 
 ### Screen layout
 
-The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the model for the placement; the look is still the parchment skin):
+The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the model for the placement; the look is the parchment skin and the stained-glass combat HUD, see `docs/UI-HANDOFF.md`):
 
-- **Left edge**: party portraits in a column (level badge on the portrait, HP bar and AP orbs below; click one to look at that hero, drag an item onto it to hand the item over). Character-side panels (Character, Crafting, Container, Merchant) open to the right of the column, one at a time.
-- **Top centre**: the turn order during combat, the active combatant enlarged.
-- **Top right**: minimap, clock and objectives. They make room while the Backpack is open (it docks on the right, next to the menu strip).
-- **Right edge**: a strip of menu buttons (backpack, crafting, character, party, help, recentre, light map).
-- **Bottom centre**: the hotbar (attack and skills, with empty slots up to ten), the AP orbs above its left end, and **End Turn** to its right in combat.
-- **Bottom left**: the message log and chat.
+- **Left edge**: party portraits in a vertically centred column (click one to look at that hero, drag an item onto it to hand the item over).
+- **Left, next to the portraits**: character-side panels (Character, Crafting, Container, Merchant). **Right edge**: the Backpack. Each side shows one panel at a time; Help and Party open in the centre. The minimap and objectives hide while the Backpack is open.
+- **Top centre**: the turn order during combat. **Top right**: minimap, clock and objectives.
+- **Bottom centre**: the hotbar (attack and skills, with empty slots) with the AP gems above it; **End Turn** at its right. **Bottom left** above the dock: log and chat; the menu buttons are at the right.
 - Phones get the same elements in a compact form, with panels as bottom sheets.
 
 ## Code layout
