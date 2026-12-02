@@ -17,6 +17,7 @@ import { esc, dist, circleTiles, withinRange } from '../util.js';
 import { hx, hz, CELL } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
+import { itemIcon } from './item-art.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -401,12 +402,12 @@ export class UI {
     const d = ITEMS[s.id];
     const coat = s.d?.coat ? `coat" style="--coat:${COAT[s.d.coat].c}` : '';
     const pick = this.picking === String(ref) ? 'picking' : '';
-    return `<div class="slot r-${rarityOf(s)} ${coat} ${pick}" draggable="true" data-ref="${ref}" data-tip="${esc(this.itemTip(s))}" ${extra}><span class="g" style="color:${d.c}">${d.i}</span>${s.q > 1 ? `<span class="q">${s.q}</span>` : ''}</div>`;
+    return `<div class="slot r-${rarityOf(s)} ${coat} ${pick}" draggable="true" data-ref="${ref}" data-tip="${esc(this.itemTip(s))}" ${extra}>${itemIcon(s.id) || `<span class="g" style="color:${d.c}">${d.i}</span>`}${s.q > 1 ? `<span class="q">${s.q}</span>` : ''}</div>`;
   }
   // small item icon on a slot sprite, for list rows (shop, loot, recipes)
   iconHtml(id, cls = 'ic') {
     const d = ITEMS[id];
-    return `<span class="${cls} mini r-${rarityOf({ id })}" style="color:${d.c}">${d.i}</span>`;
+    return `<span class="${cls} mini r-${rarityOf({ id })}" style="color:${d.c}">${itemIcon(id) || d.i}</span>`;
   }
   renderInventory(body) {
     const me = this.me();
@@ -555,7 +556,7 @@ export class UI {
         const i = +el.dataset.craft;
         if (this.craftSlots[i]) { this.craftSlots[i] = null; this.renderPanel('craft'); return; }
         const used = new Set(this.craftSlots.filter(Boolean).map((c) => c.ref));
-        const opts = this.usableStacks().filter(({ ref }) => !used.has(ref)).map(({ ref, s }) => ({ ic: ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.setCraftSlot(i, ref) }));
+        const opts = this.usableStacks().filter(({ ref }) => !used.has(ref)).map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.setCraftSlot(i, ref) }));
         if (opts.length) this.showCtx(ev.clientX, ev.clientY, 'Put in slot', opts);
       };
     });
@@ -812,9 +813,30 @@ export class UI {
   }
   showTip(html, x, y, anchor = null) {
     const tip = $('#tip');
-    if (tip.dataset.html !== html) { tip.innerHTML = html + '<i class="arrow"></i>'; tip.dataset.html = html; }
     const isSkill = anchor?.classList.contains('skill-slot') ?? false;
+    if (tip.dataset.html !== html || tip.dataset.skill !== String(isSkill)) {
+      tip.innerHTML = html;
+      if (!isSkill) {
+        const title = tip.querySelector('h4');
+        const header = document.createElement('header');
+        header.className = 'generic-tip-header';
+        if (title) header.appendChild(title);
+        else {
+          const label = document.createElement('h4');
+          label.textContent = 'Information';
+          header.appendChild(label);
+        }
+        const divider = document.createElement('div');
+        divider.className = 'generic-tip-divider';
+        header.appendChild(divider);
+        tip.prepend(header);
+      }
+      tip.insertAdjacentHTML('beforeend', '<i class="arrow"></i>');
+      tip.dataset.html = html;
+      tip.dataset.skill = String(isSkill);
+    }
     tip.classList.toggle('skill-tooltip', isSkill);
+    tip.classList.toggle('item-tooltip', !isSkill && !!tip.querySelector('.it'));
     tip.classList.remove('hidden', 'side-l', 'side-r', 'above');
     const w = tip.offsetWidth, h = tip.offsetHeight;
     if (isSkill) {
@@ -880,12 +902,12 @@ export class UI {
       for (const { ref, s } of this.usableStacks()) {
         for (const rule of applyRulesFor(this.S, v.map, me, s, t, x, y)) {
           if (n++ > 14) break;
-          o.push({ ic: ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${rule.label} <span class="subtle">with ${esc(itemName(s))}</span>`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
+          o.push({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${rule.label} <span class="subtle">with ${esc(itemName(s))}</span>`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
         }
       }
     }
     const throwables = this.usableStacks().filter(({ ref, s }) => !ref.startsWith('eq:') && s.id !== 'gold' && (ITEMS[s.id].throw || ITEMS[s.id].throwDmg));
-    if (throwables.length) o.push({ ic: '➚', label: 'Throw here ▸', fn: () => this.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    if (throwables.length) o.push({ ic: '➚', label: 'Throw here ▸', fn: () => this.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
     if (walkable(v.map, v.index, x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
     o.push({ ic: '◎', label: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
     const title = at[0] ? (at[0].kind === 'object' ? objName(at[0]) : at[0].name) : TILES[v.map.tile(x, y)].n;
@@ -950,7 +972,7 @@ export class UI {
       for (const tg of [...at.filter((e) => e.kind !== 'npc'), null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
       if (!opts.length) { this.toast(`Using ${itemName(s)} there does nothing.`); return; }
       if (opts.length === 1) this.send({ type: 'apply', ref: t.ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
-      else this.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ic: ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
+      else this.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
     }
     this.cancelTargeting();
   }
@@ -1203,7 +1225,7 @@ export class UI {
     const opts = [];
     for (const tg of [...at, null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
     if (opts.length === 1) return this.send({ type: 'apply', ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
-    const menu = opts.map(({ rule, tg }) => ({ ic: ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
+    const menu = opts.map(({ rule, tg }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
     if (!ref.startsWith('eq:') && s.id !== 'gold') menu.push({ ic: '➚', label: 'Throw it here', fn: () => this.send({ type: 'throw', ref, x, y }) });
     if (!menu.length) return this.toast('Nothing to do with that there.');
     if (!opts.length) return menu[0].fn();
