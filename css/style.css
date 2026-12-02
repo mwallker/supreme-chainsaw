@@ -103,6 +103,7 @@ small { color: var(--dim); }
   pointer-events: none;
 }
 #minimap { display: block; width: 100%; height: 100%; border-radius: 50%; background: #171b20; image-rendering: pixelated; cursor: pointer; }
+#game.right-open #topright { visibility: hidden; } /* the backpack takes this corner */
 #netinfo { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; font-size: 12px; max-width: 220px; text-align: right; }
 #netinfo b { color: var(--gold); letter-spacing: 2px; user-select: text; }
 
@@ -131,8 +132,11 @@ small { color: var(--dim); }
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   position: absolute; pointer-events: auto; color: var(--text);
   border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 fill / 14px stretch;
-  filter: drop-shadow(0 12px 28px rgba(0,0,0,0.55)); display: flex; flex-direction: column; max-height: calc(100vh - 120px);
+  filter: drop-shadow(0 12px 28px rgba(0,0,0,0.55)); display: flex; flex-direction: column; max-height: calc(100vh - 190px);
 }
+/* docked like the sheets of a party RPG: character-side panels sit to the right of the portrait column on the left, the backpack on the right (centred panels are placed from JS) */
+.panel.dock-l { left: 232px; top: 16px; max-height: calc(100vh - 275px); } /* stops above the log */
+.panel.dock-r { right: 16px; top: 16px; }
 .panel header { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 44px 8px; font: 600 24px Georgia, 'Times New Roman', serif; color: #4a3626; cursor: move; letter-spacing: 0.3px; }
 .panel header .hic { font-size: 24px; filter: saturate(0.6); }
 .panel header .x { position: absolute; right: -2px; top: -4px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
@@ -306,6 +310,10 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 
 /* full screens: parchment cards over a warm backdrop */
 .screen { background: radial-gradient(ellipse at 50% 25%, #6b4a2c 0%, #2b1e14 55%, #0f0b08 100%); }
+/* title: the menu hangs on the left of the screen, the way a main menu does */
+#title { justify-content: flex-start; padding-left: clamp(24px, 9vw, 160px); }
+.title-card { text-align: left; }
+.title-card .join-row input { text-align: left; }
 .card {
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   color: var(--text); background: none; border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 fill / 14px stretch;
@@ -439,6 +447,7 @@ body.touch .slot:hover { transform: none; filter: none; }
   .screen { align-items: flex-start; padding: 12px 0; }
   .card { padding: 16px; border-radius: 10px; }
   .title-card h1 { font-size: 40px; }
+  #title { justify-content: center; padding-left: 0; }
   .create-card { width: calc(100vw - 16px); max-height: none; }
   #cc-classes { grid-template-columns: 1fr 1fr; gap: 8px; }
   .cls { padding: 8px; } .cls p { font-size: 12px; }
@@ -481,4 +490,12 @@ body.touch .slot:hover { transform: none; filter: none; }
   #tip { max-width: 86vw; font-size: 12px; }
   #toasts { top: 96px; width: calc(100vw - 24px); }
   .targeting-hint { top: auto; bottom: 150px; max-width: calc(100vw - 24px); text-align: center; }
+}
+
+/* landscape phones: keep the log a small box beside the portraits (not a strip across the view) and wrap the menu buttons into two small columns clear of the minimap and End Turn */
+@media (max-height: 500px) {
+  #logbox { left: 76px; right: auto; width: min(300px, 38vw); }
+  #game #menubar { top: auto; bottom: 74px; transform: none; flex-wrap: wrap-reverse; max-height: 150px; gap: 4px; } /* #game: outranks combat-hud.css, which loads later */
+  #game #menubar button { width: 34px; height: 34px; font-size: 15px; }
+  #game.in-combat #netinfo, #game #objective { display: none; } /* no room beside the menu buttons */
 }

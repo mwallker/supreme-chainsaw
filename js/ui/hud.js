@@ -115,12 +115,14 @@ export class UI {
   }
 
   // ================================================================ panels
-  makePanel(id, title, pos, width, icon = '') {
+  /** dock: 'l' (left, to the right of the party portraits), 'r' (right edge) or 'c' (floating, centred).
+   *  Panels share a dock slot: opening one closes the other panels docked on the same side, like the sheets in Divinity. */
+  makePanel(id, title, dock, width, icon = '') {
     const p = document.createElement('div');
-    p.className = 'panel hidden';
+    p.className = `panel dock-${dock} hidden`;
     p.id = 'panel-' + id;
     p.style.width = width + 'px';
-    Object.assign(p.style, pos);
+    if (dock === 'c') Object.assign(p.style, { left: `calc(50% - ${width / 2}px)`, top: '64px' });
     p.innerHTML = `<header>${icon ? `<span class="hic">${icon}</span>` : ''}<span class="t">${title}</span><button class="x" aria-label="Close" title="Close"></button></header><div class="body"></div>`;
     $('#panels').appendChild(p);
     $('.x', p).onclick = () => this.hide(id);
@@ -133,17 +135,18 @@ export class UI {
       const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
       addEventListener('mousemove', mv); addEventListener('mouseup', up);
     };
-    this.panels[id] = { el: p, body: $('.body', p) };
+    this.panels[id] = { el: p, body: $('.body', p), dock };
     return p;
   }
   buildPanels() {
-    this.makePanel('inventory', 'Backpack', { right: '64px', top: '150px' }, 512, '🎒');
-    this.makePanel('craft', 'Crafting', { left: '240px', top: '90px' }, 460, '⚒');
-    this.makePanel('character', 'Character', { left: '240px', top: '70px' }, 400);
-    this.makePanel('help', 'How to play', { left: 'calc(50% - 300px)', top: '60px' }, 600);
-    this.makePanel('net', 'Party & Connection', { right: '64px', top: '200px' }, 380);
-    this.makePanel('container', 'Container', { left: 'calc(50% - 170px)', top: '160px' }, 340);
-    this.makePanel('shop', 'Merchant', { left: '240px', top: '90px' }, 380);
+    // left: the character-side sheets · right: the backpack · centre: everything else
+    this.makePanel('inventory', 'Backpack', 'r', 512, '🎒');
+    this.makePanel('craft', 'Crafting', 'l', 460, '⚒');
+    this.makePanel('character', 'Character', 'l', 400);
+    this.makePanel('help', 'How to play', 'c', 600);
+    this.makePanel('net', 'Party & Connection', 'c', 380);
+    this.makePanel('container', 'Container', 'l', 340);
+    this.makePanel('shop', 'Merchant', 'l', 380);
     this.renderHelp();
     $$('#menubar button[data-panel]').forEach((b) => (b.onclick = () => this.toggle(b.dataset.panel)));
     $('#menubar [data-act=center]').onclick = () => { this.r.cam.ox = this.r.cam.oy = 0; };
@@ -151,7 +154,9 @@ export class UI {
   }
   small() { return innerWidth < 760 || innerHeight < 500; }
   show(id) {
-    if (this.small()) for (const k of Object.keys(this.panels)) if (k !== id && this.isOpen(k)) this.hide(k); // bottom sheets: one at a time
+    const dock = this.panels[id].dock, small = this.small();
+    // bottom sheets (small screens): one at a time; otherwise one panel per docked side
+    for (const k of Object.keys(this.panels)) if (k !== id && this.isOpen(k) && (small || (dock !== 'c' && this.panels[k].dock === dock))) this.hide(k);
     this.panels[id].el.classList.remove('hidden'); this.renderPanel(id); this.syncMenu();
   }
   hide(id) {
@@ -162,7 +167,11 @@ export class UI {
   }
   toggle(id) { this.isOpen(id) ? this.hide(id) : this.show(id); }
   isOpen(id) { return !this.panels[id].el.classList.contains('hidden'); }
-  syncMenu() { $$('#menubar button[data-panel]').forEach((b) => b.classList.toggle('on', this.isOpen(b.dataset.panel))); }
+  syncMenu() {
+    $$('#menubar button[data-panel]').forEach((b) => b.classList.toggle('on', this.isOpen(b.dataset.panel)));
+    // the minimap and objectives make room for the right-hand panel
+    $('#game').classList.toggle('right-open', !this.small() && Object.keys(this.panels).some((k) => this.panels[k].dock === 'r' && this.isOpen(k)));
+  }
   renderPanel(id) {
     if (!this.me()) return;
     const f = { inventory: this.renderInventory, craft: this.renderCraft, character: this.renderCharacter, net: this.renderNet, container: this.renderContainer, shop: this.renderShop }[id];
