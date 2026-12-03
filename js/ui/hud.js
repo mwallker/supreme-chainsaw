@@ -15,7 +15,7 @@ import { matchCombination, describeResult, recipeMissing, stackAt, toolName } fr
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, circleTiles, withinRange } from '../util.js';
 import { hx, hz, CELL } from '../sim/hex.js';
-import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
+import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
 
@@ -227,7 +227,7 @@ export class UI {
     const oSig = JSON.stringify([S.level, S.victory, [...new Set(alive)]]);
     if (oSig !== this.sig.o) { this.sig.o = oSig; if (this.isOpen('journal')) this.renderPanel('journal'); }
     const nSig = JSON.stringify([S.players, S.time]);
-    if (nSig !== this.sig.n) { this.sig.n = nSig; this.renderNetInfo(); this.renderActions(); }
+    if (nSig !== this.sig.n) { this.sig.n = nSig; this.renderActions(); }
     // the party panel only when the party changes (not every clock tick: it has dropdowns)
     const ppSig = JSON.stringify([S.players, S.maxPlayers, players.map((p) => [p.id, p.name, p.level, p.online])]);
     if (ppSig !== this.sig.pp) { this.sig.pp = ppSig; if (this.isOpen('net')) this.renderPanel('net'); }
@@ -328,19 +328,6 @@ export class UI {
       (S.victory ? '<div class="journal-gate">✦ Campaign complete!</div>' : '') +
       `<p class="subtle">Orange markers on the map show campfires where you can rest.</p></div>`;
   }
-  renderNetInfo() {
-    const n = this.v.net || {};
-    const count = Object.keys(this.S.players || {}).length;
-    const max = this.S.maxPlayers || 4;
-    let html = `<span>${count}/${max} players</span>`;
-    if (this.v.solo) html = 'Solo campaign';
-    else if (this.v.isHost && n.code) html = `Room <b>${n.code}</b> · ${html}`;
-    else html = `Connected · ${html}`;
-    const ph = phaseOf(this.S.time ?? 540);
-    html = `<span data-tip="${esc(`<h4>${ph[0].toUpperCase() + ph.slice(1)}</h4>Day: lit · dawn/dusk: dim · night: dark. Forests and interiors are one step darker. Fires, torches and glowing creatures light their surroundings. Rest at a campfire to skip the night.`)}">${{ day: '☀', dawn: '🌅', dusk: '🌇', night: '☾' }[ph]} ${clockText(this.S.time ?? 540)}</span> · ` + html;
-    $('#netinfo').innerHTML = html;
-  }
-
   renderActions() {
     const me = this.me();
     const inC = this.inCombat(), mine = this.myTurn();
