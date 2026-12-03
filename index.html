@@ -96,14 +96,15 @@
     <div id="topright">
       <div class="minimap-frame"><canvas id="minimap" width="168" height="168" aria-label="Map"></canvas></div>
       <div id="netinfo"></div>
-      <div id="objective"></div>
     </div>
     <div id="menubar">
       <button data-panel="inventory" data-tip="Inventory (I)">🎒</button>
       <button data-panel="craft" data-tip="Crafting &amp; recipes (C)">⚒</button>
       <button data-panel="character" data-tip="Character (P)">☺</button>
+      <button data-panel="journal" aria-label="Quest journal" data-tip="Quest journal (J)">📜</button>
       <button data-panel="net" data-tip="Party &amp; connection (N)">⛓</button>
       <button data-panel="help" data-tip="How to play (H)">?</button>
+      <button data-act="log" aria-label="Open chat and log" aria-controls="logbox" aria-expanded="false" data-tip="Chat &amp; log (Enter)">💬</button>
       <button data-act="center" data-tip="Recentre camera (F)">◎</button>
       <button data-act="light" data-tip="Light map (L)">☀</button>
     </div>
@@ -116,7 +117,7 @@
         <button id="endturn" class="hex-end" aria-label="End turn" aria-keyshortcuts="Space" data-tip="End your turn (Space). Unused AP carries over (max 6)."></button>
       </div>
     </div>
-    <div id="logbox">
+    <div id="logbox" class="hidden" aria-label="Chat and log">
       <div id="log"></div>
       <input id="chat" placeholder="Chat (Enter)" maxlength="200" autocomplete="off" />
     </div>

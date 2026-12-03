@@ -622,6 +622,7 @@ body.touch .slot:hover { transform: none; filter: none; }
 #panel-inventory { --panel-header-image: url(../img/ui/hud/items/backpack-glass.png); }
 #panel-craft { --panel-header-image: url(../img/ui/hud/panels/craft.webp); }
 #panel-character { --panel-header-image: url(../img/ui/hud/panels/character.webp); }
+#panel-journal { --panel-header-image: url(../img/ui/hud/panels/help.webp); }
 #panel-net { --panel-header-image: url(../img/ui/hud/panels/net.webp); }
 #panel-help { --panel-header-image: url(../img/ui/hud/panels/help.webp); }
 #panel-container { --panel-header-image: url(../img/ui/hud/panels/container.webp); }
@@ -630,3 +631,23 @@ body.touch .slot:hover { transform: none; filter: none; }
   .panel { border-width: 1px; }
   .panel .body { padding: 12px; }
 }
+
+/* Quest progress and chat share the dark, framed panel style. */
+.journal-eyebrow { color: #b69a73; font-size: 10px; font-weight: 700; letter-spacing: .12em; margin: 0 0 5px; }
+.journal h3 { margin: 0; color: #f1e4d0; font: 700 22px 'Crimson Text', Georgia, serif; }
+.journal h4 { margin: 18px 0 8px; }
+.journal-entry { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-bottom: 1px solid #ab835c40; }
+.journal-entry > span:first-child { color: #d3ae71; font-size: 17px; }
+.journal-entry > span:nth-child(2) { flex: 1; }
+.journal-entry small { color: #c1ae92; }
+.journal-entry.done { color: #9c948b; }
+.journal-entry.done > span:first-child { color: #8cbd8d; }
+.journal-entry.next { background: #d4ae6a12; }
+.journal-gate { color: #e6c58e; padding: 14px 10px 0; }
+#logbox { padding: 10px; gap: 8px; border: 1px solid #786f67; border-radius: 7px; background: linear-gradient(155deg, #33292b, #211d21 55%, #252024); box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #8e867580, 0 3px 10px #0008; }
+#logbox #log { max-height: 190px; padding: 4px; background: transparent; border: 0; box-shadow: none; color: #ebdcc5; }
+#logbox #log .sys { color: #c1ae92; }
+#logbox #log .chat { color: #a7d6ef; }
+#logbox #chat { opacity: 1; background: #211d21; border: 1px solid #8e6e49; color: #ebdcc5; box-shadow: none; border-radius: 4px; }
+#logbox #chat::placeholder { color: #b4a38d; }
+@media (max-width: 760px), (max-height: 500px) { #logbox #log { max-height: 90px; } }
