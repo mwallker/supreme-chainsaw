@@ -387,7 +387,6 @@ export class UI {
             ${it.key ? `<span class="key">${it.key}</span>` : ''}
             ${skillIcon(it.icon)}
             ${cooling ? `<span class="cd">${it.cd}</span>` : ''}
-            ${insufficient && !cooling ? '<span class="ap-short">AP</span>' : ''}
           </span>
           <span class="skill-cost" aria-hidden="true">${'<i></i>'.repeat(it.ap)}</span>
         </button>`;

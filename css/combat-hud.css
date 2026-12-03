@@ -189,7 +189,6 @@
 .skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
 .skill-slot.insufficient-ap .skill-face { filter: saturate(.4) brightness(.65); }
 .skill-slot.insufficient-ap .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
-.skill-slot .ap-short { position: absolute; right: 2px; bottom: 2px; padding: 1px 3px; border: 1px solid #bd8d6a; border-radius: 3px; background: #382221e8; color: #ffe4c5; font: 700 9px/1.2 system-ui, sans-serif; }
 .skill-slot.cooling .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
 .skill-slot .cd {
   position: absolute;
