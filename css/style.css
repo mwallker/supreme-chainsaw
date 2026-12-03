@@ -521,9 +521,6 @@ body.touch .slot:hover { transform: none; filter: none; }
   background: url(../img/ui/hud/skills/damage-glass.jpg) 1% 25% / 416% auto no-repeat;
   mask-image: linear-gradient(to right, transparent, #000 85%); opacity: .52; pointer-events: none;
 }
-#panel-inventory header::before {
-  background: url(../img/ui/hud/items/backpack-glass.png) center / cover no-repeat;
-}
 .panel header::after {
   content: ''; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 11px;
   background: linear-gradient(#ab835c80, #ab835c80) center / 100% 1px no-repeat;
@@ -541,50 +538,6 @@ body.touch .slot:hover { transform: none; filter: none; }
 .panel .slot .ph { color: #c1ae92; }
 .panel input, .panel textarea, .panel select { background: #211d21; color: #ebdcc5; border-color: #8e6e49; }
 
-/* Backpack: metal-framed glass and item slots matching the inactive skill tiles. */
-#panel-inventory {
-  border-color: #786f67;
-  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580,
-    inset 0 0 0 5px #242127, 0 3px 10px #0008;
-}
-#panel-inventory::before {
-  content: ''; position: absolute; z-index: 3; inset: 3px; pointer-events: none;
-  background:
-    linear-gradient(135deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) top left / 20px 20px no-repeat,
-    linear-gradient(225deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) top right / 20px 20px no-repeat,
-    linear-gradient(45deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) bottom left / 20px 20px no-repeat,
-    linear-gradient(315deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) bottom right / 20px 20px no-repeat;
-}
-#panel-inventory header {
-  margin: -10px -11px 0;
-  padding: 8px 48px 16px;
-  min-height: 52px;
-  border-radius: 5px 5px 0 0;
-}
-#panel-inventory header::before {
-  inset: 0;
-  background-position: center;
-  background-size: cover;
-  mask-image: linear-gradient(to right, #0006, #000 65%);
-  opacity: .48;
-}
-#panel-inventory header::after { left: 0; right: 0; bottom: 0; height: 1px; }
-#panel-inventory header .x,
-#panel-inventory header .x:hover:not(:disabled) {
-  top: 8px; right: 10px; width: 30px; height: 30px;
-  border: 0; border-radius: 0;
-  background: none;
-  box-shadow: none;
-  filter: none;
-}
-#panel-inventory header .x:hover:not(:disabled) { background: none; }
-#panel-inventory header .x::before, #panel-inventory header .x::after {
-  content: ''; position: absolute; left: 6.25px; top: 14px; width: 17.5px; height: 2.5px;
-  background: #e8dccb; border-radius: 1px; transform: rotate(45deg);
-}
-#panel-inventory header .x::after { transform: rotate(-45deg); }
-#panel-inventory header .x:hover:not(:disabled)::before,
-#panel-inventory header .x:hover:not(:disabled)::after { background: #ffe4b9; box-shadow: 0 0 5px #e6b778; }
 /* Keep the leadwork above the tint so it stays legible at inventory size. */
 .panel .slot:not(.empty), .panel .slot.empty, .panel .mini {
   background-image: url(../img/ui/hud/items/slot-leading.png),
@@ -624,3 +577,166 @@ body.touch .slot:hover { transform: none; filter: none; }
   filter: drop-shadow(0 1px 2px #000b); pointer-events: none;
 }
 #ctx .ic:has(.item-art) { display: inline-flex; height: 20px; align-items: center; justify-content: center; vertical-align: middle; }
+
+/* Shared panel frame. Each window supplies only its header illustration. */
+.panel {
+  padding: 0;
+  overflow: hidden;
+  border-color: #786f67;
+  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580, 0 3px 10px #0008;
+}
+.panel header {
+  flex: none;
+  min-height: 60px;
+  margin: 0;
+  padding: 10px 52px;
+  border-radius: 6px 6px 0 0;
+  border-bottom: 1px solid #ab835c80;
+}
+.panel header::before {
+  inset: 0;
+  background: var(--panel-header-image) center / cover no-repeat;
+  mask-image: linear-gradient(to right, #0006, #000 65%);
+  opacity: .48;
+}
+.panel header::after { display: none; }
+.panel header .x,
+.panel header .x:hover:not(:disabled) {
+  position: absolute;
+  top: 50%; right: 12px;
+  transform: translateY(-50%);
+  width: 36px; height: 36px;
+  padding: 0; border: 1px solid transparent; border-image: none;
+  border-radius: 5px; background: none; box-shadow: none; filter: none;
+}
+.panel header .x::before, .panel header .x::after {
+  content: ''; position: absolute; left: 9px; top: 16px;
+  width: 16px; height: 2px; border-radius: 1px;
+  background: #e8dccb; transform: rotate(45deg);
+}
+.panel header .x::after { transform: rotate(-45deg); }
+.panel header .x:hover:not(:disabled), .panel header .x:focus-visible {
+  border-color: #c7a371; background: #ffffff19; outline: none;
+}
+.panel .body { padding: 14px 16px 16px; }
+/* In-panel actions use the same dark glass and metal trim as their frame. */
+.panel .body button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid #8e6e49;
+  border-image: none;
+  border-radius: 5px;
+  background: linear-gradient(155deg, #423639, #292428 65%, #211d21);
+  box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #c7a37135;
+  color: #ebdcc5;
+  text-shadow: 0 1px 2px #100b10;
+  font: 600 13px/1.2 'Crimson Text', Georgia, serif;
+  cursor: pointer;
+}
+.panel .body button:hover:not(:disabled) {
+  border-color: #dbb987;
+  border-image: none;
+  background: linear-gradient(155deg, #5a4943, #393034 65%, #292328);
+}
+.panel .body button:focus-visible { outline: 2px solid #e6b778; outline-offset: 2px; }
+.panel .body button:active:not(:disabled) { background: #19161a; }
+.panel .body button.big {
+  border-color: #c99b60;
+  background: linear-gradient(155deg, #6e4a31, #493025 65%, #302225);
+  filter: none;
+}
+.panel .body button.big:hover:not(:disabled) { border-color: #f0ca78; background: linear-gradient(155deg, #89613f, #60402b 65%, #3b2927); filter: none; }
+.panel .body button:disabled { opacity: .48; filter: none; cursor: default; }
+.panel .body .recipe button, .panel .body .list-row button { flex: none; min-width: 60px; }
+.panel .body .attr-row button { min-width: 32px; padding-inline: 5px; }
+#panel-inventory { --panel-header-image: url(../img/ui/hud/items/backpack-glass.png); }
+#panel-craft { --panel-header-image: url(../img/ui/hud/panels/craft.webp); }
+#panel-character { --panel-header-image: url(../img/ui/hud/panels/character.webp); }
+#panel-journal { --panel-header-image: url(../img/ui/hud/panels/help.webp); }
+#panel-net { --panel-header-image: url(../img/ui/hud/panels/net.webp); }
+#panel-help { --panel-header-image: url(../img/ui/hud/panels/help.webp); }
+#panel-container { --panel-header-image: url(../img/ui/hud/panels/container.webp); }
+#panel-shop { --panel-header-image: url(../img/ui/hud/panels/shop.webp); }
+@media (max-width: 760px), (max-height: 500px) {
+  .panel { border-width: 1px; }
+  .panel .body { padding: 12px; }
+}
+
+/* Quest progress and chat share the dark, framed panel style. */
+.journal-eyebrow { color: #b69a73; font-size: 10px; font-weight: 700; letter-spacing: .12em; margin: 0 0 5px; }
+.journal h3 { margin: 0; color: #f1e4d0; font: 700 22px 'Crimson Text', Georgia, serif; }
+.journal h4 { margin: 18px 0 8px; }
+.journal-entry { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-bottom: 1px solid #ab835c40; }
+.journal-entry > span:first-child { color: #d3ae71; font-size: 17px; }
+.journal-entry > span:nth-child(2) { flex: 1; }
+.journal-entry small { color: #c1ae92; }
+.journal-entry.done { color: #9c948b; }
+.journal-entry.done > span:first-child { color: #8cbd8d; }
+.journal-entry.next { background: #d4ae6a12; }
+.journal-gate { color: #e6c58e; padding: 14px 10px 0; }
+#logbox { padding: 10px; gap: 8px; border: 1px solid #786f67; border-radius: 7px; background: linear-gradient(155deg, #33292b, #211d21 55%, #252024); box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #8e867580, 0 3px 10px #0008; }
+#logbox #log { max-height: 190px; padding: 4px; background: transparent; border: 0; box-shadow: none; color: #ebdcc5; }
+#logbox #log .sys { color: #c1ae92; }
+#logbox #log .chat { color: #a7d6ef; }
+#logbox #chat { opacity: 1; background: #211d21; border: 1px solid #8e6e49; color: #ebdcc5; box-shadow: none; border-radius: 4px; }
+#logbox #chat::placeholder { color: #b4a38d; }
+@media (max-width: 760px), (max-height: 500px) { #logbox #log { max-height: 90px; } }
+
+/* Startup screens use the same dark glass and metal frame as in-game panels. */
+.screen .card {
+  --text: #ebdcc5; --dim: #c1ae92; --good: #8cda8c; --bad: #ff9185; --gold: #f0ca78; --accent: #e6b778;
+  --edge: #66544a; --edge2: #a58562;
+  color: var(--text);
+  background: linear-gradient(155deg, #33292b, #211d21 55%, #252024);
+  border: 1px solid #786f67; border-image: none; border-radius: 7px;
+  padding: 22px 24px;
+  box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #8e867580, 0 18px 40px #0009;
+}
+.screen .card h2 {
+  color: #e4e9ef; font: 700 26px/1.1 'Crimson Text', Georgia, serif;
+  text-shadow: 0 2px #322830, 0 3px 4px #100b10;
+  padding-bottom: 12px; border-bottom: 1px solid #ab835c80;
+}
+.screen .card input, .screen .card textarea {
+  background: #211d21; color: #ebdcc5; border: 1px solid #8e6e49;
+}
+.screen .card input::placeholder { color: #b4a38d; }
+.screen .title-card h1 {
+  background: linear-gradient(#f4d49d, #c18b53); background-clip: text; -webkit-background-clip: text;
+  filter: drop-shadow(0 2px 2px #100b10);
+}
+.screen .card .mode, .screen .card .hero, .screen .card .lb-row {
+  border-color: #786351; background: #ffffff08;
+}
+.screen .card .mode:hover, .screen .card .hero:hover { border-color: #d3ae71; }
+.screen .card .mode.sel, .screen .card .hero.sel { border-color: #e6b778; background: #d4ae6a18; }
+.screen .card #cc-classes .cls {
+  border: 1px solid #786351; border-image: none; border-radius: 7px;
+  background: #ffffff08; padding: 10px;
+}
+.screen .card #cc-classes .cls.sel { border-color: #e6b778; background: #d4ae6a18; box-shadow: inset 0 0 0 1px #e6b77880; }
+.screen .card .cls h3, .screen .card #cc-summary b { color: var(--text); }
+.screen .card .cls .sk { color: var(--accent); }
+.screen .card .netmode { border: 1px solid #786351; border-image: none; border-radius: 7px; background: #ffffff08; padding: 8px 12px; }
+.screen .card .netmode legend { color: var(--text); }
+
+/* Feedback uses a dark surface and colors readable on that surface. */
+.toast, .toast.info, .targeting-hint {
+  background: linear-gradient(155deg, #33292b, #211d21 55%, #252024);
+  border: 1px solid #8e6e49; border-image: none; border-radius: 7px;
+  box-shadow: inset 0 0 0 2px #151216, 0 3px 10px #0008;
+  padding: 8px 12px;
+}
+.toast:not(.info) { color: #ffb6a7; }
+.toast.info { color: #b9e2b9; }
+.targeting-hint { color: #f0d7a8; }
+#logbox #log .good { color: #9cdd9e; }
+#logbox #log .bad { color: #ffaca2; }
+#logbox #log .fire { color: #ffb487; }
+#logbox #log .frost { color: #a8e3f4; }
+#logbox #log .shock { color: #f3df87; }
+#logbox #log .craft { color: #ebce9a; }
+#logbox #log .skill { color: #d4bdff; }
+@media (max-width: 760px), (max-height: 500px) {
+  .screen .card { padding: 16px; }
+}

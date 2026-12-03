@@ -15,7 +15,7 @@ import { matchCombination, describeResult, recipeMissing, stackAt, toolName } fr
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, circleTiles, withinRange } from '../util.js';
 import { hx, hz, CELL } from '../sim/hex.js';
-import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY, phaseOf, clockText } from '../sim/light.js';
+import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
 
@@ -41,7 +41,7 @@ function partyStatusIcon(icon, color, label) {
   return `<span class="party-status-icon" role="img" aria-label="${esc(label)}" data-tip="${esc(esc(label))}" style="--status-color:${color}"><span aria-hidden="true">${icon}</span></span>`;
 }
 
-function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType) {
+function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, effectType }, actionType, availableAP = null) {
   const type = damageType ?? effectType;
   const typeLabel = type ? `${DAMAGE_NAMES[type] ?? type} ${damageType ? 'damage' : 'effect'}` : '';
   return `<div class="skill-tip${cd > 0 ? ' cooling' : ''}" data-action-type="${actionType}">
@@ -59,6 +59,7 @@ function skillTip({ name, icon, detail, ap, range, cooldown, cd, damageType, eff
       <span>${cooldown ? `${cooldown}-turn cooldown` : 'No cooldown'}</span>
     </div>
     ${cd > 0 ? `<p class="skill-tip-recovery">Ready in ${cd} ${cd === 1 ? 'turn' : 'turns'}</p>` : ''}
+    ${availableAP != null && availableAP < ap ? `<p class="skill-tip-recovery">Not enough AP: ${availableAP} available, ${ap} required.</p>` : ''}
   </div>`;
 }
 
@@ -144,6 +145,7 @@ export class UI {
     this.makePanel('inventory', 'Backpack', 'r', 512, '🎒');
     this.makePanel('craft', 'Crafting', 'l', 460, '⚒');
     this.makePanel('character', 'Character', 'l', 400);
+    this.makePanel('journal', 'Quest Journal', 'l', 460, '📜');
     this.makePanel('help', 'How to play', 'c', 600);
     this.makePanel('net', 'Party & Connection', 'c', 380);
     this.makePanel('container', 'Container', 'l', 340);
@@ -151,6 +153,7 @@ export class UI {
     this.renderHelp();
     $$('#menubar button[data-panel]').forEach((b) => (b.onclick = () => this.toggle(b.dataset.panel)));
     $('#menubar [data-act=center]').onclick = () => { this.r.cam.ox = this.r.cam.oy = 0; };
+    $('#menubar [data-act=log]').onclick = () => this.setLogOpen($('#logbox').classList.contains('hidden'));
     $('#menubar [data-act=light]').onclick = (ev) => { this.r.showLight = !this.r.showLight; ev.currentTarget.classList.toggle('on', this.r.showLight); this.toast(this.r.showLight ? 'Light map on: blue = dark, grey = dim.' : 'Light map off.', 'info'); };
   }
   small() { return innerWidth < 760 || innerHeight < 500; }
@@ -167,6 +170,15 @@ export class UI {
     this.syncMenu();
   }
   toggle(id) { this.isOpen(id) ? this.hide(id) : this.show(id); }
+  setLogOpen(open) {
+    $('#logbox').classList.toggle('hidden', !open);
+    const button = $('#menubar [data-act=log]');
+    button.classList.toggle('on', open);
+    button.setAttribute('aria-expanded', String(open));
+    button.setAttribute('aria-label', open ? 'Close chat and log' : 'Open chat and log');
+    if (open) { const log = $('#log'); log.scrollTop = log.scrollHeight; }
+    else if (document.activeElement === $('#chat')) $('#chat').blur();
+  }
   isOpen(id) { return !this.panels[id].el.classList.contains('hidden'); }
   syncMenu() {
     $$('#menubar button[data-panel]').forEach((b) => b.classList.toggle('on', this.isOpen(b.dataset.panel)));
@@ -175,7 +187,7 @@ export class UI {
   }
   renderPanel(id) {
     if (!this.me()) return;
-    const f = { inventory: this.renderInventory, craft: this.renderCraft, character: this.renderCharacter, net: this.renderNet, container: this.renderContainer, shop: this.renderShop }[id];
+    const f = { inventory: this.renderInventory, craft: this.renderCraft, character: this.renderCharacter, journal: this.renderJournal, net: this.renderNet, container: this.renderContainer, shop: this.renderShop }[id];
     if (f) f.call(this, this.panels[id].body);
   }
 
@@ -213,9 +225,9 @@ export class UI {
     if (this.shop) { const n = S.entities[this.shop]; if (!n || dist(n.x, n.y, me.x, me.y) > 2) this.hide('shop'); }
     const alive = Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp);
     const oSig = JSON.stringify([S.level, S.victory, [...new Set(alive)]]);
-    if (oSig !== this.sig.o) { this.sig.o = oSig; this.renderObjective(new Set(alive)); }
+    if (oSig !== this.sig.o) { this.sig.o = oSig; if (this.isOpen('journal')) this.renderPanel('journal'); }
     const nSig = JSON.stringify([S.players, S.time]);
-    if (nSig !== this.sig.n) { this.sig.n = nSig; this.renderNetInfo(); this.renderActions(); }
+    if (nSig !== this.sig.n) { this.sig.n = nSig; this.renderActions(); }
     // the party panel only when the party changes (not every clock tick: it has dropdowns)
     const ppSig = JSON.stringify([S.players, S.maxPlayers, players.map((p) => [p.id, p.name, p.level, p.online])]);
     if (ppSig !== this.sig.pp) { this.sig.pp = ppSig; if (this.isOpen('net')) this.renderPanel('net'); }
@@ -247,7 +259,7 @@ export class UI {
         <div class="party-portrait" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-        <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${health}%">
+        <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}">
           <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
         </div>`;
       $('.party-statuses', card).innerHTML =
@@ -303,31 +315,19 @@ export class UI {
       </div>`;
     }).join('');
   }
-  renderObjective(alive) {
+  renderJournal(body) {
     const S = this.S, info = S.levelInfo;
-    if (!info) return;
+    if (!info) { body.textContent = 'No active objectives.'; return; }
+    const alive = new Set(Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp));
     const next = info.encounters.find((e) => alive.has(e.id));
     const boss = info.encounters.find((e) => e.boss);
     const open = !boss || !alive.has(boss.id);
-    $('#objective').innerHTML = `<b>${esc(info.name)}</b>` +
-      info.encounters.map((e) => `<div class="${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}">${alive.has(e.id) ? (e.boss ? '☠' : '⚔') : '✓'} ${esc(e.name)}${e === next ? ' <span class="subtle">← next</span>' : ''}</div>`).join('') +
-      `<div class="${open ? 'open' : ''}">${open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'}</div>` +
-      (S.victory ? '<div class="open">✦ Campaign complete!</div>' : '') +
-      `<div class="subtle">Orange ▪ on the map: campfires to rest at.</div>`;
+    body.innerHTML = `<div class="journal"><p class="journal-eyebrow">CURRENT CHAPTER</p><h3>${esc(info.name)}</h3><p class="subtle">Follow the road and clear the encounters to reach the Waygate.</p><h4>Objectives</h4>` +
+      info.encounters.map((e) => `<div class="journal-entry ${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}"><span aria-hidden="true">${alive.has(e.id) ? (e.boss ? '☠' : '◇') : '✓'}</span><span>${esc(e.name)}</span><small>${alive.has(e.id) ? (e === next ? 'Next' : 'Ahead') : 'Complete'}</small></div>`).join('') +
+      `<div class="journal-gate">${open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'}</div>` +
+      (S.victory ? '<div class="journal-gate">✦ Campaign complete!</div>' : '') +
+      `<p class="subtle">Orange markers on the map show campfires where you can rest.</p></div>`;
   }
-  renderNetInfo() {
-    const n = this.v.net || {};
-    const count = Object.keys(this.S.players || {}).length;
-    const max = this.S.maxPlayers || 4;
-    let html = `<span>${count}/${max} players</span>`;
-    if (this.v.solo) html = 'Solo campaign';
-    else if (this.v.isHost && n.code) html = `Room <b>${n.code}</b> · ${html}`;
-    else html = `Connected · ${html}`;
-    const ph = phaseOf(this.S.time ?? 540);
-    html = `<span data-tip="${esc(`<h4>${ph[0].toUpperCase() + ph.slice(1)}</h4>Day: lit · dawn/dusk: dim · night: dark. Forests and interiors are one step darker. Fires, torches and glowing creatures light their surroundings. Rest at a campfire to skip the night.`)}">${{ day: '☀', dawn: '🌅', dusk: '🌇', night: '☾' }[ph]} ${clockText(this.S.time ?? 540)}</span> · ` + html;
-    $('#netinfo').innerHTML = html;
-  }
-
   renderActions() {
     const me = this.me();
     const inC = this.inCombat(), mine = this.myTurn();
@@ -358,7 +358,7 @@ export class UI {
     end.dataset.tip = (readyToEnd ? 'No combat actions left. ' : '') + 'End your turn (Space). Unused AP carries over (max 6).';
     const t = this.targeting;
     const selected = t?.kind === 'skill' ? 'skill:' + t.id : t?.kind === 'attack' ? 'attack' : null;
-    const actionSig = JSON.stringify([inC, mine, selected, items.map(({ act, ...item }) => item)]);
+    const actionSig = JSON.stringify([inC, mine, me.ap, selected, items.map(({ act, ...item }) => item)]);
     if (actionSig !== this.sig.hotbar) {
       this.sig.hotbar = actionSig;
       const actions = $('#actions');
@@ -366,9 +366,10 @@ export class UI {
       const focused = actions.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
       actions.innerHTML = items.map((it, i) => {
         const cooling = it.cd > 0;
+        const insufficient = inC && mine && it.ap > me.ap;
         const actionType = esc(it.damageType ?? it.effectType ?? 'utility');
-        const label = `${it.name}, ${it.ap} AP${cooling ? `, cooldown ${it.cd}` : ''}`;
-        return `<button class="skill-slot ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''}" data-action-type="${actionType}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(skillTip(it, actionType))}" ${inC && !mine ? 'disabled' : cooling ? 'aria-disabled="true"' : ''}>
+        const label = `${it.name}, ${it.ap} AP${cooling ? `, cooldown ${it.cd}` : ''}${insufficient ? `, not enough AP (${me.ap} available)` : ''}`;
+        return `<button class="skill-slot ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''} ${insufficient ? 'insufficient-ap' : ''}" data-action-type="${actionType}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(skillTip(it, actionType, inC && mine ? me.ap : null))}" ${inC && !mine ? 'disabled' : cooling || insufficient ? 'aria-disabled="true"' : ''}>
           <span class="skill-face" aria-hidden="true">
             ${it.key ? `<span class="key">${it.key}</span>` : ''}
             ${skillIcon(it.icon)}
@@ -377,7 +378,7 @@ export class UI {
           <span class="skill-cost" aria-hidden="true">${'<i></i>'.repeat(it.ap)}</span>
         </button>`;
       }).join('') + '<span class="skill-slot empty" aria-hidden="true"><span class="skill-face"></span></span>'.repeat(Math.max(0, HOTBAR_SLOTS - items.length));
-      $$('button[data-i]', actions).forEach((b) => (b.onclick = () => this.actionItems[+b.dataset.i].act()));
+      $$('button[data-i]', actions).forEach((b) => (b.onclick = () => this.activateAction(+b.dataset.i)));
       actions.scrollLeft = scrollLeft;
       if (focused !== undefined) $(`button[data-i="${focused}"]`, actions)?.focus({ preventScroll: true });
     }
@@ -388,6 +389,14 @@ export class UI {
       const act = this.S.entities[this.S.combat.active];
       ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
+  }
+
+  activateAction(index) {
+    const it = this.actionItems?.[index];
+    if (!it) return;
+    if (this.inCombat() && !this.myTurn()) return this.toast("It's not your turn.");
+    if (this.inCombat() && this.myTurn() && this.me().ap < it.ap) return this.toast(`Not enough AP for ${it.name}: ${this.me().ap} available, ${it.ap} required.`);
+    it.act();
   }
 
   myLightHtml(me) {
@@ -680,7 +689,7 @@ export class UI {
       <h3>Basics</h3>
       <ul><li><b>Left-click</b> ground to walk; enemies to attack; chests, bushes, the merchant etc. to interact. With an axe/pickaxe in your bags, clicking a tree/rock chops/mines it.</li>
       <li><b>Right-click anything</b> for every option — including <b>using any of your items on it</b>.</li>
-      <li><kbd>I</kbd> inventory · <kbd>C</kbd> crafting · <kbd>P</kbd> character · <kbd>N</kbd> party · <kbd>H</kbd> help · <kbd>Enter</kbd> chat · <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> or middle-drag to rotate the camera · <kbd>F</kbd> recenter · wheel to zoom</li></ul>
+      <li><kbd>I</kbd> inventory · <kbd>C</kbd> crafting · <kbd>P</kbd> character · <kbd>J</kbd> quest journal · <kbd>N</kbd> party · <kbd>H</kbd> help · <kbd>Enter</kbd> chat · <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> or middle-drag to rotate the camera · <kbd>F</kbd> recenter · wheel to zoom</li></ul>
       <h3>Touch controls</h3>
       <ul><li><b>Tap</b> to walk, attack or interact. In combat (and when aiming a skill) the first tap shows the path, AP cost and hit chance — <b>tap the same spot again</b> to confirm.</li>
       <li><b>Long-press</b> anything for every option, including using your items on it (the touch version of right-click).</li>
@@ -703,7 +712,7 @@ export class UI {
       <li>Anything can be thrown. Flasks shatter into surfaces; bombs combine liquids and elements.</li></ul>
       <h3>The campaign</h3>
       <ul><li>Three levels: <b>The Greenwood Road</b> (day), <b>Smugglers' Marsh</b> (dusk into night, everything wet) and <b>The Frozen Barrow</b> (night, the dead see in the dark).</li>
-      <li>Follow the road east. Each level has four fights (the last is a boss guarding the <b>Waygate</b>) and a campfire midway to rest at. The objectives panel (top right) tracks them; red circles on the map mark fights still ahead.</li>
+      <li>Follow the road east. Each level has four fights (the last is a boss guarding the <b>Waygate</b>) and a campfire midway to rest at. The quest journal tracks them; red circles on the map mark fights still ahead.</li>
       <li>Fights scale with the number of players. When the boss falls, gather the whole party at the Waygate to travel on — characters keep their levels and gear.</li></ul>
       <h3>Light, darkness &amp; hitting</h3>
       <ul><li>Attacks and attack spells roll to hit. Base 90% melee / 85% ranged &amp; spells, ±2% per Finesse point of attacker and target.</li>
@@ -1160,7 +1169,7 @@ export class UI {
         return;
       }
       this.keys.add(k);
-      if (k === 'enter') { chat.focus(); ev.preventDefault(); return; }
+      if (k === 'enter') { this.setLogOpen(true); chat.focus(); ev.preventDefault(); return; }
       if (k === 'escape') {
         if (this.targeting) return this.cancelTargeting();
         if (!$('#ctx').classList.contains('hidden')) return this.hideCtx();
@@ -1172,6 +1181,7 @@ export class UI {
       if (k === 'i') this.toggle('inventory');
       else if (k === 'c') this.toggle('craft');
       else if (k === 'p') this.toggle('character');
+      else if (k === 'j') this.toggle('journal');
       else if (k === 'h' || k === '?') this.toggle('help');
       else if (k === 'n') this.toggle('net');
       else if (k === 'f') { this.r.cam.ox = this.r.cam.oy = 0; }
@@ -1182,7 +1192,7 @@ export class UI {
       }
       else if (k === '+' || k === '=') this.r.cam.zoom = Math.min(2.2, this.r.cam.zoom * 1.1);
       else if (k === '-') this.r.cam.zoom = Math.max(0.5, this.r.cam.zoom / 1.1);
-      else if (/^[1-9]$/.test(k)) { const it = this.actionItems?.[+k - 1]; if (it) it.act(); }
+      else if (/^[1-9]$/.test(k)) this.activateAction(+k - 1);
     });
     addEventListener('keyup', (ev) => this.keys.delete(ev.key.toLowerCase()));
     addEventListener('blur', () => this.keys.clear());

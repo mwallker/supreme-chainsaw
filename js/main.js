@@ -234,9 +234,9 @@ function runHostGame(session, meta, eid, loaded) {
   game.events.on('fx', (f) => ui.r.addFx(f));
   session.on('priv', (m) => ui.priv(m));
   session.on('state', () => ui.update());
-  session.on('lobby', () => { if (ui.isOpen('net')) ui.renderPanel('net'); ui.renderNetInfo(); });
+  session.on('lobby', () => { if (ui.isOpen('net')) ui.renderPanel('net'); });
   session.on('reassign', (e) => { view.myEid = e; ui.update(true); ui.r.cam && (ui.r.cam.ox = ui.r.cam.oy = 0); });
-  net.changed = () => { if (ui.isOpen('net')) ui.renderPanel('net'); ui.renderNetInfo(); };
+  net.changed = () => { if (ui.isOpen('net')) ui.renderPanel('net'); };
   game.drain();
   ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. Press H for help. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
   if (meta.kind === 'solo') ui.log('Solo campaign: the world is yours alone.', 'sys');
@@ -244,7 +244,6 @@ function runHostGame(session, meta, eid, loaded) {
   startTicker(session);
   view.save();
   setInterval(() => view.save(), 60000);
-  ui.renderNetInfo();
   ui.update(true);
   if (meta.showCode) ui.toggle('net'); // the invitation popup: room code + party
 }

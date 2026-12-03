@@ -187,6 +187,8 @@
   box-shadow: 0 1px 2px #000b;
 }
 .skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
+.skill-slot.insufficient-ap .skill-face { filter: saturate(.4) brightness(.65); }
+.skill-slot.insufficient-ap .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
 .skill-slot.cooling .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
 .skill-slot .cd {
   position: absolute;
@@ -687,21 +689,13 @@
   display: grid;
   place-items: center;
   width: var(--party-edge-width);
-  background: url(../img/ui/hud/party/health-track.png) center / 100% 100% no-repeat;
-  color: #fff8df;
+  background: url(../img/ui/hud/party/nameplate.png) center / 100% 100% no-repeat;
+  color: #211b15;
   font: 700 10px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px #1e1915, 0 0 2px #1e1915;
+  text-shadow: none;
 }
-.party-health::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 3px 4px;
-  clip-path: inset(0 calc(100% - var(--hp)) 0 0);
-  background: #4f7753;
-}
-.party-health.low::before { background-color: #a55d4f; }
+.party-health.low { color: #812c20; }
 
 .party-statuses {
   display: flex;
@@ -759,5 +753,4 @@
     --party-meter-height: 13px;
   }
   .party-name { padding: 0 7px; font-size: 11px; line-height: 7px; }
-  .party-health::before { inset: 2px 4px; }
 }
