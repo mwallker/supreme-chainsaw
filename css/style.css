@@ -521,9 +521,6 @@ body.touch .slot:hover { transform: none; filter: none; }
   background: url(../img/ui/hud/skills/damage-glass.jpg) 1% 25% / 416% auto no-repeat;
   mask-image: linear-gradient(to right, transparent, #000 85%); opacity: .52; pointer-events: none;
 }
-#panel-inventory header::before {
-  background: url(../img/ui/hud/items/backpack-glass.png) center / cover no-repeat;
-}
 .panel header::after {
   content: ''; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 11px;
   background: linear-gradient(#ab835c80, #ab835c80) center / 100% 1px no-repeat;
@@ -541,50 +538,6 @@ body.touch .slot:hover { transform: none; filter: none; }
 .panel .slot .ph { color: #c1ae92; }
 .panel input, .panel textarea, .panel select { background: #211d21; color: #ebdcc5; border-color: #8e6e49; }
 
-/* Backpack: metal-framed glass and item slots matching the inactive skill tiles. */
-#panel-inventory {
-  border-color: #786f67;
-  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580,
-    inset 0 0 0 5px #242127, 0 3px 10px #0008;
-}
-#panel-inventory::before {
-  content: ''; position: absolute; z-index: 3; inset: 3px; pointer-events: none;
-  background:
-    linear-gradient(135deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) top left / 20px 20px no-repeat,
-    linear-gradient(225deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) top right / 20px 20px no-repeat,
-    linear-gradient(45deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) bottom left / 20px 20px no-repeat,
-    linear-gradient(315deg, #bbb09c 0 2px, #4f4842 2px 4px, transparent 4px) bottom right / 20px 20px no-repeat;
-}
-#panel-inventory header {
-  margin: -10px -11px 0;
-  padding: 8px 48px 16px;
-  min-height: 52px;
-  border-radius: 5px 5px 0 0;
-}
-#panel-inventory header::before {
-  inset: 0;
-  background-position: center;
-  background-size: cover;
-  mask-image: linear-gradient(to right, #0006, #000 65%);
-  opacity: .48;
-}
-#panel-inventory header::after { left: 0; right: 0; bottom: 0; height: 1px; }
-#panel-inventory header .x,
-#panel-inventory header .x:hover:not(:disabled) {
-  top: 8px; right: 10px; width: 30px; height: 30px;
-  border: 0; border-radius: 0;
-  background: none;
-  box-shadow: none;
-  filter: none;
-}
-#panel-inventory header .x:hover:not(:disabled) { background: none; }
-#panel-inventory header .x::before, #panel-inventory header .x::after {
-  content: ''; position: absolute; left: 6.25px; top: 14px; width: 17.5px; height: 2.5px;
-  background: #e8dccb; border-radius: 1px; transform: rotate(45deg);
-}
-#panel-inventory header .x::after { transform: rotate(-45deg); }
-#panel-inventory header .x:hover:not(:disabled)::before,
-#panel-inventory header .x:hover:not(:disabled)::after { background: #ffe4b9; box-shadow: 0 0 5px #e6b778; }
 /* Keep the leadwork above the tint so it stays legible at inventory size. */
 .panel .slot:not(.empty), .panel .slot.empty, .panel .mini {
   background-image: url(../img/ui/hud/items/slot-leading.png),
@@ -624,3 +577,56 @@ body.touch .slot:hover { transform: none; filter: none; }
   filter: drop-shadow(0 1px 2px #000b); pointer-events: none;
 }
 #ctx .ic:has(.item-art) { display: inline-flex; height: 20px; align-items: center; justify-content: center; vertical-align: middle; }
+
+/* Shared panel frame. Each window supplies only its header illustration. */
+.panel {
+  padding: 0;
+  overflow: hidden;
+  border-color: #786f67;
+  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580, 0 3px 10px #0008;
+}
+.panel header {
+  flex: none;
+  min-height: 60px;
+  margin: 0;
+  padding: 10px 52px;
+  border-radius: 6px 6px 0 0;
+  border-bottom: 1px solid #ab835c80;
+}
+.panel header::before {
+  inset: 0;
+  background: var(--panel-header-image) center / cover no-repeat;
+  mask-image: linear-gradient(to right, #0006, #000 65%);
+  opacity: .48;
+}
+.panel header::after { display: none; }
+.panel header .x,
+.panel header .x:hover:not(:disabled) {
+  position: absolute;
+  top: 50%; right: 12px;
+  transform: translateY(-50%);
+  width: 36px; height: 36px;
+  padding: 0; border: 1px solid transparent; border-image: none;
+  border-radius: 5px; background: none; box-shadow: none; filter: none;
+}
+.panel header .x::before, .panel header .x::after {
+  content: ''; position: absolute; left: 9px; top: 16px;
+  width: 16px; height: 2px; border-radius: 1px;
+  background: #e8dccb; transform: rotate(45deg);
+}
+.panel header .x::after { transform: rotate(-45deg); }
+.panel header .x:hover:not(:disabled), .panel header .x:focus-visible {
+  border-color: #c7a371; background: #ffffff19; outline: none;
+}
+.panel .body { padding: 14px 16px 16px; }
+#panel-inventory { --panel-header-image: url(../img/ui/hud/items/backpack-glass.png); }
+#panel-craft { --panel-header-image: url(../img/ui/hud/panels/craft.webp); }
+#panel-character { --panel-header-image: url(../img/ui/hud/panels/character.webp); }
+#panel-net { --panel-header-image: url(../img/ui/hud/panels/net.webp); }
+#panel-help { --panel-header-image: url(../img/ui/hud/panels/help.webp); }
+#panel-container { --panel-header-image: url(../img/ui/hud/panels/container.webp); }
+#panel-shop { --panel-header-image: url(../img/ui/hud/panels/shop.webp); }
+@media (max-width: 760px), (max-height: 500px) {
+  .panel { border-width: 1px; }
+  .panel .body { padding: 12px; }
+}

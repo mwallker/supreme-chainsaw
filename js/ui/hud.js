@@ -247,7 +247,7 @@ export class UI {
         <div class="party-portrait" aria-hidden="true">
           ${portrait ? `<img src="${HUD_ART}/hero/${portrait}.png" alt="">` : CLASSES[p.cls].glyph}
         </div>
-        <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}" style="--hp:${health}%">
+        <div class="party-health${health <= 25 ? ' low' : ''}" role="meter" aria-label="${esc(p.name)} HP" aria-valuemin="0" aria-valuemax="${p.maxHp}" aria-valuenow="${p.hp}">
           <span aria-hidden="true">${p.hp}/${p.maxHp}</span>
         </div>`;
       $('.party-statuses', card).innerHTML =
