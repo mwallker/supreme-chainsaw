@@ -43,8 +43,8 @@ export const SKILLS = {
       if (!miss) for (const c of G.creaturesAt(x, y)) dealDamage(G, c, Math.round(ri(3, 5) * statMult(e, 'finesse')), this.damageType, e);
       applyElement(G, x, y, this.damageType, { ignite: true, src: e });
     } },
-  dash: { n: 'Dash', i: '»', c: '#8fd0ff', ap: 1, cd: 3, range: 0, target: 'self', d: '+6 tiles of free movement this turn.',
-    cast(G, e) { e.mp += 6; G.float(e, '+6 move', '#8fd0ff'); } },
+  dash: { n: 'Dash', i: '»', c: '#8fd0ff', ap: 1, cd: 3, range: 0, target: 'self', d: '+6 m of movement this turn.',
+    cast(G, e) { e.mp += 12; G.float(e, '+6 m move', '#8fd0ff'); } },
   mend: { n: 'Mend', i: '❤', c: '#ff8fb1', ap: 2, cd: 2, range: 5, target: 'ally', effectType: 'holy', d: 'Heal an ally (or yourself) for 8-12 (+Intellect). Revives downed allies.',
     cast(G, e, { target }) { G.fx({ type: 'proj', fx: e.x, fy: e.y, tx: target.x, ty: target.y, c: '#ff8fb1' }); heal(G, target, spell(e, 8, 12)); } },
   acid_splash: { attack: true, n: 'Acid Splash', i: '☣', c: '#8ee05a', ap: 2, cd: 2, range: 6, los: true, target: 'tile', damageType: 'poison', d: 'Poison damage and a puddle of poison. Poison + fire = explosion.',
