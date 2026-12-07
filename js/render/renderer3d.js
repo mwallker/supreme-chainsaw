@@ -12,7 +12,7 @@ import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
-import { ELEV, losPoint, reachLeft } from '../sim/map.js';
+import { ELEV, losPoint, reachLeft, blockedGap } from '../sim/map.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -827,12 +827,13 @@ export class Renderer {
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
       else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, value: (wx, wz) => {
-        // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve
-        const c = reachLeft(map, ar.g, ar.budget, wx, wz);
-        if (c <= -90) return c;
+        // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
+        // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
+        const gap = blockedGap(map, wx, wz), c = reachLeft(map, ar.g, ar.budget, wx, wz);
+        if (c <= -90) return gap < 0 ? Math.max(gap, -0.5) : -99;
         let sum = c, n = 1;
         for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
-        return sum / n;
+        return Math.min(sum / n, gap);
       } });
     }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });

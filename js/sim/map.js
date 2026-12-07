@@ -471,6 +471,20 @@ export function reachField(map, index, sx, sy, budget, block) {
   return g;
 }
 /**
+ * Signed distance (m) from a world point to the nearest ground that can't be stood on (walls, cliffs, water,
+ * tables, barrels and other solid objects): positive on open ground, negative inside. Walls are measured
+ * to their surface and cells as discs, so the outline of a hole is a rounded, smooth curve.
+ */
+export function blockedGap(map, wx, wz) {
+  const [cx, cy] = worldToHex(wx, wz), W = map.W, walk = map.nav.walk, K = 16;
+  // a soft minimum, so neighbouring cells blend into one rounded outline instead of a row of bumps
+  let sum = Math.exp(-K * Math.min(1, wallClearance(map, wx, wz) - 0.12)) + Math.exp(-K);
+  const ring = [[cx, cy]];
+  for (const [x, y] of neighbors(cx, cy)) { ring.push([x, y]); for (const [x2, y2] of neighbors(x, y)) ring.push([x2, y2]); }
+  for (const [x, y] of ring) if (!map.inb(x, y) || !walk[x + y * W]) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.2));
+  return -Math.log(sum) / K;
+}
+/**
  * Movement (metres) that would be left on reaching the world point (wx, wz): negative beyond the edge of
  * what `budget` steps allow, and -99 where it can't be walked at all (walls, cliffs, nothing reachable
  * nearby). Smooth across cells (each reachable cell nearby counts, plus the walk from it), so the edge
