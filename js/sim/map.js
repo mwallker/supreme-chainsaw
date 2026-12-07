@@ -475,13 +475,15 @@ export function reachField(map, index, sx, sy, budget, block) {
  * tables, barrels and other solid objects): positive on open ground, negative inside. Walls are measured
  * to their surface and cells as discs, so the outline of a hole is a rounded, smooth curve.
  */
+const WALL_CELL = 0.35; // m: an unwalkable cell this close to a wall surface is the wall's own footprint
 export function blockedGap(map, wx, wz) {
   const [cx, cy] = worldToHex(wx, wz), W = map.W, walk = map.nav.walk, K = 16;
   // a soft minimum, so neighbouring cells blend into one rounded outline instead of a row of bumps
   let sum = Math.exp(-K * Math.min(1, wallClearance(map, wx, wz) - 0.12)) + Math.exp(-K);
   const ring = [[cx, cy]];
   for (const [x, y] of neighbors(cx, cy)) { ring.push([x, y]); for (const [x2, y2] of neighbors(x, y)) ring.push([x2, y2]); }
-  for (const [x, y] of ring) if (!map.inb(x, y) || !walk[x + y * W]) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.2));
+  // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface, measured above, is straight
+  for (const [x, y] of ring) if (!map.inb(x, y) || (!walk[x + y * W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.2));
   return -Math.log(sum) / K;
 }
 /**
@@ -492,7 +494,8 @@ export function blockedGap(map, wx, wz) {
  */
 export function reachLeft(map, g, budget, wx, wz) {
   const [cx, cy] = worldToHex(wx, wz);
-  if (!map.inb(cx, cy) || !map.nav.walk[cx + cy * map.W] || wallClearance(map, wx, wz) < 0.12) return -99;
+  const wc = wallClearance(map, wx, wz);
+  if (!map.inb(cx, cy) || wc < 0.12 || (!map.nav.walk[cx + cy * map.W] && wallClearance(map, hx(cx, cy), hz(cx, cy)) > WALL_CELL)) return -99;
   let best = Infinity;
   for (const [x, y] of [[cx, cy], ...neighbors(cx, cy)]) {
     if (!map.inb(x, y)) continue;
