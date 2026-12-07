@@ -148,7 +148,7 @@ function renderCreation() {
   const attrs = finalAttrs();
   const c = CLASSES[cc.cls];
   const kit = [...Object.values(c.eq), ...c.inv.map(([id, q]) => (q > 1 ? `${q}× ` : '') + id)].map((x) => { const id = x.replace(/^\d+× /, ''); return x.replace(id, ITEMS[id].n); });
-  $('#cc-summary').innerHTML = `<b>${c.n}</b> · ${18 + attrs.vigor * 4} HP · 6 AP (+4/turn)${c.passive === 'quick_toss' ? ' · <b>Quick Toss</b>: throwing costs 1 AP' : ''}<br><br><b>Starting kit:</b> ${kit.join(', ')}<br><br><small>Everyone shares the village supply chest: axe, pickaxe, hammer, mortar, flasks… Combine, coat and throw everything.</small>`;
+  $('#cc-summary').innerHTML = `<b>${c.n}</b> · ${18 + attrs.vigor * 4} HP · 3 AP (+3/turn)${c.passive === 'quick_toss' ? ' · <b>Quick Toss</b>: throwing costs 1 AP' : ''}<br><br><b>Starting kit:</b> ${kit.join(', ')}<br><br><small>Everyone shares the village supply chest: axe, pickaxe, hammer, mortar, flasks… Combine, coat and throw everything.</small>`;
 }
 function finalAttrs() { const b = CLASSES[cc.cls].attrs; return Object.fromEntries(Object.keys(b).map((k) => [k, b[k] + cc.alloc[k]])); }
 function currentChar() {

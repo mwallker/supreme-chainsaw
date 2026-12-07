@@ -355,7 +355,7 @@ export class UI {
     });
     const readyToEnd = inC && !end.disabled && (me.st.frozen || me.st.stunned || (move <= 0 && !items.some((it) => !it.cd && it.ap <= me.ap)));
     endControl.classList.toggle('ready', Boolean(readyToEnd));
-    end.dataset.tip = (readyToEnd ? 'No combat actions left. ' : '') + 'End your turn (Space). Unused AP carries over (max 6).';
+    end.dataset.tip = (readyToEnd ? 'No combat actions left. ' : '') + 'End your turn (Space). Unused AP carries over (max 3).';
     const t = this.targeting;
     const selected = t?.kind === 'skill' ? 'skill:' + t.id : t?.kind === 'attack' ? 'attack' : null;
     const actionSig = JSON.stringify([inC, mine, me.ap, selected, items.map(({ act, ...item }) => item)]);
@@ -387,7 +387,7 @@ export class UI {
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 3 action points" data-tip="${me.ap}/3 AP">${Array.from({length: 3}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 
@@ -605,7 +605,7 @@ export class UI {
       </div>
       <div class="sect stats">
         <span>Health <b>${me.hp}/${me.maxHp}</b></span><span>Armor <b>${armorOf(me)}</b></span>
-        <span>AP <b>6 max, +4/turn</b></span><span>Speed <b>${speedOf(me)} m/turn</b></span>
+        <span>AP <b>3 max, +3/turn</b></span><span>Speed <b>${speedOf(me)} m/turn</b></span>
         <span>Weapon <b>${w.dmg.map((d) => Math.round(d * statMult(me, w.stat))).join('–')}</b> ${w.type || 'physical'}</span><span>Crit <b>${Math.round(critChance(me) * 100)}%</b></span>
         <span>Throw range <b>${throwRange(me)}</b></span><span>Throw cost <b>${throwAp(me)} AP</b></span>
       </div>
@@ -695,7 +695,7 @@ export class UI {
       <li><b>Long-press</b> anything for every option, including using your items on it (the touch version of right-click).</li>
       <li><b>One finger</b> drags the camera, <b>two fingers</b> pinch to zoom and twist to rotate. ◎ recentres, ☀ shows the light map. Tap an item for its actions; tap an empty crafting slot to add an ingredient.</li></ul>
       <h3>Turn-based combat</h3>
-      <ul><li>Combat starts when enemies spot you (or you attack). Every action costs <b>AP</b>: you get +4 per turn and can bank up to 6.</li>
+      <ul><li>Combat starts when enemies spot you (or you attack). Every action costs <b>AP</b>: you get 3 per turn (an attack is 2).</li>
       <li>Moving is free: each turn you can walk your Speed (6 m + 1 m per Finesse; halved while Oiled) without spending AP. Cliffs need a scaffold or rock ledges to climb, and climbing takes extra movement. Attacks 2 AP, throws 2 AP, items 1 AP. <kbd>1</kbd>–<kbd>5</kbd> pick attack/skills, <kbd>Space</kbd> ends your turn.</li>
       <li>Downed allies can be revived with a healing potion (use it on them) or Mend. Rest at a lit campfire to recover.</li></ul>
       <h3>Elements &amp; surfaces</h3>

@@ -95,7 +95,7 @@ Name, colour, one of four backgrounds, and 3 free attribute points across **Migh
 ## Combat — action points
 
 - Exploration is real-time; combat is turn-based and starts when enemies spot you or you strike first (you then act first).
-- Each turn gives **+4 AP**, unused AP carries over up to **6**.
+- Each turn gives **+3 AP** (the maximum): an attack or throw is 2, so a turn is typically one attack plus one small action, or one big skill.
 - Moving costs **no AP**. Each turn you may walk your **Speed**: 6 m + 1 m per point of Finesse (some enemies are faster or slower — wolves 12 m, slimes 4 m), halved while *Oiled*; unused movement does not carry over. Climbing a scaffold or ledges costs an extra metre of it. The Ranger's Dash adds 6 m. Attack 2 AP, throw 2 AP, item use / interaction / crafting 1 AP, skills 1–3 AP with cooldowns.
 - Statuses: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled. They interact: Wet + shock → Stunned, Wet/Chilled + frost → Frozen, physical hits shatter Frozen targets for +50%, Oiled + fire → flare-up, water puts out Burning.
 - Downed allies are revived by a healing potion or *Mend*; if everyone falls the party wakes up in the village.
