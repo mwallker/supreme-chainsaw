@@ -13,16 +13,40 @@ export const shuffle = (a) => {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-import { hexDist, hexRange, CELL } from './sim/hex.js';
-/** Distance between two cells in world units (metres). Neighbouring cells are 0.5 apart. */
-export const dist = (ax, ay, bx, by) => hexDist(ax, ay, bx, by) * CELL;
-/** Cells whose centre lies within r world units of cell (x, y). */
-export const withinRange = (x, y, r) => hexRange(x, y, Math.floor(r / CELL + 1e-9));
+import { hx, hz, hexRange, CELL } from './sim/hex.js';
 /**
- * The cells an area effect of radius r covers. Radii are in metres, measured to the edge of the
- * area: r=0 is a small splash (~0.75 m), r=1 a 1.75 m circle, r=2 2.75 m.
+ * Distances are real (Euclidean) distances between the world positions of cell centres, in metres.
+ * The hex grid only decides where things are; it no longer decides how far apart they are.
  */
-export const circleTiles = (x, y, r) => hexRange(x, y, Math.round(2 * r + 1));
+export const dist = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by));
+// cells within r metres of a cell, as offsets (they differ by row parity), memoised per radius
+const discCache = new Map();
+function discOffsets(parity, r) {
+  const key = parity + ':' + Math.round(r * 1000);
+  let d = discCache.get(key);
+  if (d) return d;
+  // a hex step is at most 2/√3 times its Euclidean length, so this many steps always cover the disc
+  const n = Math.ceil((r / CELL) * (2 / Math.sqrt(3)) + 1e-9), y0 = 10 + parity; // any row of that parity
+  const cx = hx(10, y0), cz = hz(10, y0);
+  d = hexRange(10, y0, n)
+    .map(([x, y]) => [x - 10, y - y0, Math.hypot(hx(x, y) - cx, hz(x, y) - cz)])
+    .filter((c) => c[2] <= r + 1e-6)
+    .sort((a, b) => a[2] - b[2])
+    .map((c) => [c[0], c[1]]);
+  discCache.set(key, d);
+  return d;
+}
+/** The cells whose centre lies within r metres of cell (x, y): a true circle, centre first. */
+export const discTiles = (x, y, r) => {
+  const off = discOffsets(y & 1, r), out = new Array(off.length);
+  for (let i = 0; i < off.length; i++) out[i] = [x + off[i][0], y + off[i][1]];
+  return out;
+};
+export const withinRange = (x, y, r) => discTiles(x, y, r);
+/** Radius in metres of the circle an area effect covers. Radii in the data are measured to the edge of the area: r=0 is a small splash (~0.6 m), r=1 a 1.6 m circle. */
+export const areaRadius = (r) => r + 0.6;
+/** The cells an area effect of radius r covers (see areaRadius). */
+export const circleTiles = (x, y, r) => discTiles(x, y, areaRadius(r));
 
 export class Emitter {
   constructor() { this.h = {}; }

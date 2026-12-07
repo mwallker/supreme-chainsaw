@@ -1,7 +1,7 @@
 // Grid map, spatial index, pathfinding and line of sight. Shared by host and clients.
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
-import { neighbors, nbOffsets, hexDist, hexLine, STEPS } from './hex.js';
+import { neighbors, nbOffsets, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
 
 // Elevation: every cell has an integer height level. Neighbours more than CLIMB levels apart are a
 // cliff: you can't step across unless a climbing aid (a scaffold or rock ledges) stands on one of
@@ -163,25 +163,42 @@ export function walkable(map, index, x, y) {
   return map.inb(x, y) && !!map.nav?.walk[map.idx(x, y)];
 }
 
+const LOS_STEP = 0.2; // metres between samples along a sight line (a cell is 0.5 m wide)
 /**
- * 3D line of sight from the eyes of a viewer at tile 0 to the body of a target at tile 1. Terrain
- * (hills, cliffs), walls, mountains and obstacles block it when they rise above the sight line, so
- * high ground sees over boulders and low ridges.
+ * 3D line of sight along the real straight line between two points: from the eyes of a viewer to
+ * the body of a target. Terrain (hills, cliffs), walls, mountains and obstacles block it when they
+ * rise above the sight line, so high ground sees over boulders and low ridges. The line is walked in
+ * world space, not cell by cell, so it is the same in every direction. Cells k0 (viewer) and k1
+ * (target) themselves never block.
  */
-export function los(map, index, x0, y0, x1, y1) {
-  const n = hexDist(x0, y0, x1, y1);
-  if (n <= 1) return true;
-  const a = map.el(x0, y0) + EYE, b = map.el(x1, y1) + BODY;
-  const line = hexLine(x0, y0, x1, y1);
+function sightClear(map, index, k0, ax, az, a, k1, bx, bz, b) {
+  const S = Math.hypot(bx - ax, bz - az);
+  if (S <= CELL * 1.01) return true;
+  const n = Math.ceil(S / LOS_STEP);
+  let lastK = -1;
   for (let i = 1; i < n; i++) {
-    const [x, y] = line[i];
-    const h = a + ((b - a) * i) / n;
+    const t = i / n, [x, y] = worldToHex(ax + (bx - ax) * t, az + (bz - az) * t);
+    if (!map.inb(x, y)) return false;
+    const k = x + y * map.W;
+    if (k === lastK || k === k0 || k === k1) { lastK = k; continue; }
+    lastK = k;
     let top = map.sightTop(x, y);
-    const o = index.sight.get(map.idx(x, y));
+    const o = index.sight.get(k);
     if (o) top = Math.max(top, map.el(x, y) + o);
-    if (top >= h) return false;
+    if (top >= a + (b - a) * t) return false;
   }
   return true;
+}
+/** Can the viewer on cell (x0, y0) see the body of whatever stands on cell (x1, y1)? */
+export function los(map, index, x0, y0, x1, y1) {
+  if (x0 === x1 && y0 === y1) return true;
+  return sightClear(map, index, x0 + y0 * map.W, hx(x0, y0), hz(x0, y0), map.el(x0, y0) + EYE, x1 + y1 * map.W, hx(x1, y1), hz(x1, y1), map.el(x1, y1) + BODY);
+}
+/** Same, towards an arbitrary point of the ground (overlays shade what the viewer can't see). */
+export function losPoint(map, index, x0, y0, wx, wz) {
+  const [x1, y1] = worldToHex(wx, wz);
+  if (!map.inb(x1, y1)) return false;
+  return sightClear(map, index, x0 + y0 * map.W, hx(x0, y0), hz(x0, y0), map.el(x0, y0) + EYE, x1 + y1 * map.W, wx, wz, map.el(x1, y1) + BODY);
 }
 
 // Binary heap keyed by f
@@ -199,25 +216,135 @@ class Heap {
   get size() { return this.a.length; }
 }
 
+// ---------------------------------------------------------------- paths
+//
+// A path is a list of waypoints, each a cell [x, y] (a truncated path may end on an exact point
+// [x, y, wx, wz] inside its cell). Consecutive waypoints are joined by straight segments in any
+// direction: the search runs on the cell grid, then the route is pulled taut (see `smooth`), so
+// creatures walk straight lines and round corners instead of zig-zagging along hex edges.
+// A climb is a short step up or down a cliff followed by the same waypoint repeated CLIMB_STEPS
+// times: the creature pauses there (that is what the climb costs).
+// Paths carry `start` (the cell they begin on) and `steps`, their real length in half-metre steps.
+
+const BODY_MARGIN = 0.2; // clearance (m) a straight leg keeps from blocked cells
+const LEG_STEP = 0.15; // sampling interval (m) when testing a straight leg
+export const pathMetres = (path) => (path ? path.steps * CELL : 0);
+
+/** Can a creature walk the straight line between two cell centres? Every cell it crosses must be
+ * a legal step (no cliffs, no climbs), free of `block`, with room to either side. */
+function legClear(map, nav, sx, sy, tx, ty, block) {
+  const ax = hx(sx, sy), az = hz(sx, sy), bx = hx(tx, ty), bz = hz(tx, ty);
+  const S = Math.hypot(bx - ax, bz - az);
+  if (S < 1e-6) return true;
+  const ux = (bx - ax) / S, uz = (bz - az) / S, n = Math.ceil(S / LEG_STEP), W = map.W;
+  let px = sx, py = sy;
+  for (let i = 1; i <= n; i++) {
+    const t = Math.min(S, i * LEG_STEP), wx = ax + ux * t, wz = az + uz * t;
+    const [x, y] = worldToHex(wx, wz);
+    if (x !== px || y !== py) {
+      if (!map.inb(x, y) || hexDist(px, py, x, y) !== 1) return false;
+      const o = nbOffsets(py);
+      let d = 0;
+      while (d < 6 && !(px + o[d][0] === x && py + o[d][1] === y)) d++;
+      const pk = px + py * W;
+      if (!(nav.moves[pk] & (1 << d)) || (nav.climbs[pk] & (1 << d)) || (block && block.has(x + y * W))) return false;
+      px = x; py = y;
+    }
+    // room to either side of the line, except right at its ends where the creature is already standing
+    if (t > 0.3 && t < S - 0.3) for (const side of [-BODY_MARGIN, BODY_MARGIN]) {
+      const [lx, ly] = worldToHex(wx - uz * side, wz + ux * side);
+      if (!map.inb(lx, ly) || !nav.walk[lx + ly * W]) return false;
+    }
+  }
+  return true;
+}
+
+/** Pull a cell-by-cell route taut: keep only the corners that are really needed. */
+function smooth(map, nav, start, cells, climbed, block) {
+  const pts = [start, ...cells], n = pts.length, out = [];
+  let i = 0;
+  while (i < n - 1) {
+    let lo = i + 1;
+    if (!climbed[lo]) {
+      // furthest cell on this stretch that can be walked to in a straight line (binary search; every
+      // accepted leg has been checked in full, so a non-monotonic miss only costs a corner)
+      let hi = n - 1;
+      for (let k = i + 2; k < n; k++) if (climbed[k]) { hi = k - 1; break; }
+      if (hi > lo) {
+        if (legClear(map, nav, pts[i][0], pts[i][1], pts[hi][0], pts[hi][1], block)) lo = hi;
+        else {
+          let h = hi;
+          while (h - lo > 1) {
+            const m = (lo + h) >> 1;
+            if (legClear(map, nav, pts[i][0], pts[i][1], pts[m][0], pts[m][1], block)) lo = m; else h = m;
+          }
+        }
+      }
+    }
+    out.push(pts[lo]);
+    if (climbed[lo]) for (let c = 0; c < CLIMB_STEPS; c++) out.push(pts[lo]);
+    i = lo;
+  }
+  return out;
+}
+
+/** Wrap waypoints with the cell they start from and their real length in steps. */
+export function makePath(start, way) {
+  let steps = 0, px = hx(start[0], start[1]), pz = hz(start[0], start[1]);
+  for (const w of way) {
+    const wx = w[2] ?? hx(w[0], w[1]), wz = w[3] ?? hz(w[0], w[1]);
+    const d = Math.hypot(wx - px, wz - pz);
+    steps += d < 1e-6 ? 1 : d * STEPS; // standing still on a waypoint is a pause on a climb: one step each
+    px = wx; pz = wz;
+  }
+  way.start = start; way.steps = steps;
+  return way;
+}
 /**
- * A* on the cell grid. Cliffs can only be crossed at climbing aids; going uphill is slightly dearer so
- * paths prefer level ground. Returns the list of [x,y] steps (excluding start) or null. A climb
- * appears in the path as the same cell repeated CLIMB_STEPS extra times: it costs that much more
- * movement, and the climber pauses there.
+ * The first `maxSteps` steps (half metres) of a path: the last leg is cut where the budget runs out,
+ * so a creature stops exactly as far as it can afford, not on the cell centre before. A climb is
+ * never cut: it is done with its pause or not at all.
+ */
+export function truncatePath(path, maxSteps) {
+  if (path.steps <= maxSteps + 1e-9) return path;
+  const out = [];
+  let px = hx(path.start[0], path.start[1]), pz = hz(path.start[0], path.start[1]), left = maxSteps;
+  for (let i = 0; i < path.length; i++) {
+    const w = path[i];
+    const wx = w[2] ?? hx(w[0], w[1]), wz = w[3] ?? hz(w[0], w[1]);
+    const d = Math.hypot(wx - px, wz - pz), len = d < 1e-6 ? 1 : d * STEPS;
+    if (len <= left + 1e-9) { out.push(w); left -= len; px = wx; pz = wz; continue; }
+    if (out.length && out[out.length - 1] === w) { const c = w; while (out.length && out[out.length - 1] === c) out.pop(); } // unpaid climb: not made
+    else if (d >= 1e-6 && path[i + 1] !== w && left > 0.2) { // cut a straight leg part-way
+      const f = left / len, cx = px + (wx - px) * f, cz = pz + (wz - pz) * f, [x, y] = worldToHex(cx, cz);
+      out.push([x, y, +cx.toFixed(3), +cz.toFixed(3)]);
+    }
+    break;
+  }
+  return makePath(path.start, out);
+}
+
+/**
+ * A* on the cell grid, then pulled taut into straight legs. Cliffs can only be crossed at climbing
+ * aids; going uphill is slightly dearer so routes prefer level ground. Returns the waypoints (see
+ * above, excluding the start) or null.
  * opts.range: stop within this many metres of the target (the target cell may be blocked)
  * opts.blockCreatures: Set/Map of cell keys taken up by creatures
  * opts.cost(x,y): extra cost for a tile (AI hazard avoidance)
  * opts.needLos: goal tile must have LOS to target
+ * opts.raw: skip the straightening and return the cell-by-cell route
  */
 export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
-  const range = Math.floor((opts.range || 0) * STEPS + 1e-9); // metres → steps
+  const range = opts.range || 0; // metres
   const maxNodes = (opts.maxNodes || 6000) * 4; // finer grid: more nodes for the same distance
   const W = map.W, nav = map.nav;
   if (!nav) return null;
-  const goal = (x, y) => hexDist(x, y, tx, ty) <= range && (!opts.needLos || los(map, index, x, y, tx, ty));
-  if (goal(sx, sy)) return [];
+  const gx = hx(tx, ty), gz = hz(tx, ty);
+  const dTo = (x, y) => Math.hypot(hx(x, y) - gx, hz(x, y) - gz);
+  const goal = (x, y) => dTo(x, y) <= range + 1e-9 && (!opts.needLos || los(map, index, x, y, tx, ty));
+  if (goal(sx, sy)) return makePath([sx, sy], []);
   const blockC = opts.blockCreatures;
-  const h = (x, y) => Math.max(0, hexDist(x, y, tx, ty) - range);
+  const h = (x, y) => Math.max(0, (dTo(x, y) - range) * STEPS);
   const el = map.elev, moves = nav.moves, climbs = nav.climbs;
   const start = sx + sy * W;
   const g = new Map([[start, 0]]), came = new Map();
@@ -227,15 +354,18 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
   while (open.size && n++ < maxNodes) {
     const cur = open.pop();
     if (goal(cur.x, cur.y)) {
-      const path = [];
+      const cells = [], up = [];
       let k = cur.k;
       while (k !== start) {
-        const p = came.get(k), c = [k % W, (k / W) | 0];
-        path.push(c);
-        if (Math.abs(el[k] - el[p]) > CLIMB) for (let i = 0; i < CLIMB_STEPS; i++) path.push(c);
+        const p = came.get(k);
+        cells.push([k % W, (k / W) | 0]);
+        up.push(Math.abs(el[k] - el[p]) > CLIMB);
         k = p;
       }
-      return path.reverse();
+      cells.reverse(); up.reverse();
+      const climbed = [false, ...up]; // climbed[i]: the step into route cell i (0 = start) is a climb
+      const way = opts.raw ? rawWay(cells, climbed) : smooth(map, nav, [sx, sy], cells, climbed, blockC);
+      return makePath([sx, sy], way);
     }
     const gc = g.get(cur.k), m = moves[cur.k], cm = climbs[cur.k], o = nbOffsets(cur.y), ce = el[cur.k];
     if (!m) continue;
@@ -252,4 +382,9 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
     }
   }
   return null;
+}
+function rawWay(cells, climbed) {
+  const out = [];
+  cells.forEach((c, i) => { out.push(c); if (climbed[i + 1]) for (let j = 0; j < CLIMB_STEPS; j++) out.push(c); });
+  return out;
 }

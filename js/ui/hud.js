@@ -13,8 +13,8 @@ import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countIte
 import { findPath, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
-import { esc, dist, circleTiles, withinRange } from '../util.js';
-import { hx, hz, CELL } from '../sim/hex.js';
+import { esc, dist, areaRadius } from '../util.js';
+import { hx, hz, CELL, entPos } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
@@ -1007,10 +1007,12 @@ export class UI {
       const key = `${x},${y},${me.x},${me.y},${this.targeting.kind},${this.targeting.id || this.targeting.ref}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const range = withinRange(me.x, me.y, spec.range);
         const inRange = dist(me.x, me.y, x, y) <= spec.range;
         const sight = !spec.los || los(v.map, v.index, me.x, me.y, x, y);
-        this.r.overlay = { rangeTiles: range, aoe: circleTiles(x, y, spec.aoe), valid: inRange && sight, light: true };
+        // the range circle belongs to the caster: it is only rebuilt when they, or the range, change
+        const rk = `${me.x},${me.y},${spec.range},${spec.los}`;
+        if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x: me.x, y: me.y, r: spec.range, los: !!spec.los, light: true }; }
+        this.r.overlay = { range: this.rangeOv, aoe: { x, y, r: areaRadius(spec.aoe) }, valid: inRange && sight };
         this.ovValid = inRange ? (sight ? '' : 'No line of sight') : 'Out of range';
       }
       const t = this.targeting;
@@ -1025,11 +1027,11 @@ export class UI {
         for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
         const path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
         const reach = me.mp + me.ap * moveRange(me);
-        const n = Math.min(path.length, reach);
-        const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me));
-        this.r.overlay = { path, reach };
+        const n = Math.min(path.steps || 0, reach);
+        const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me) - 1e-6);
+        this.r.overlay = { path, reach, from: entPos(me) };
         const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
-        this.pathPreviewInfo = path.length ? (path.length > reach ? `<span class="need">Too far (${m(path.length)}, can move ${m(reach)})</span>` : `Move ${m(path.length)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+        this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
       }
       this.pathInfo = this.pathPreviewInfo;
     } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; }

@@ -2,7 +2,7 @@
 // Pure functions of (state, map) so host (authoritative rolls) and clients (UI previews) agree.
 import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
-import { hexRange, hexDist, STEPS } from './hex.js';
+import { withinRange, dist } from '../util.js';
 
 export const LIT = 2, DIM = 1, DARK = 0;
 export const LIGHT_NAMES = ['Dark', 'Dim', 'Lit'];
@@ -97,10 +97,10 @@ export function lightMap(state, map) {
   const L = c && c.map === map ? c.L : new Uint8Array(W * H);
   L.set(b.base);
   for (const [sx, sy, b, d] of src) {
-    // radii are in metres; cells are half a metre apart
-    for (const [x, y] of hexRange(sx, sy, Math.round(d * STEPS + 1))) {
+    // radii are in metres: light falls off in a true circle, measured to the edge of the cell it reaches
+    for (const [x, y] of withinRange(sx, sy, d + 0.5)) {
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const lv = hexDist(x, y, sx, sy) <= b * STEPS + 1 ? LIT : DIM;
+      const lv = dist(x, y, sx, sy) <= b + 0.5 ? LIT : DIM;
       const k = x + y * W;
       if (lv > L[k]) L[k] = lv;
     }

@@ -4,8 +4,8 @@ import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
-import { ri, chance, circleTiles, dist } from '../util.js';
-import { neighbors, hexRange, hx, hz } from './hex.js';
+import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
+import { neighbors, hx, hz } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
 
@@ -291,7 +291,7 @@ export function tickSurfaces(G) {
   for (const ob of Object.values(state.entities)) {
     if (ob.type === 'burning_tree') {
       // spread to neighbours
-      for (const [nx, ny] of hexRange(ob.x, ob.y, 3)) { // within ~1.5 m
+      for (const [nx, ny] of withinRange(ob.x, ob.y, 1.5)) {
         if (nx === ob.x && ny === ob.y) continue;
         if (chance(0.14)) for (const n of G.objectsAt(nx, ny)) if (n.type === 'tree' || n.type === 'scaffold') { n.type = n.type === 'tree' ? 'burning_tree' : 'burning_scaffold'; n.burn = 3; G.dirtyIndex = true; }
         if (chance(0.05)) applyElement(G, nx, ny, 'fire', { ignite: true });
