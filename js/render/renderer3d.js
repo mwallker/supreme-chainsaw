@@ -12,7 +12,7 @@ import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
-import { ELEV, losPoint } from '../sim/map.js';
+import { ELEV, losPoint, reachLeft } from '../sim/map.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -204,6 +204,49 @@ class DiscLayer {
   clear() { this.mesh.visible = false; this.rim.visible = false; this.rimDark.visible = false; }
 }
 
+/**
+ * A shaded area on the ground defined by a function: value(wx, wz) gives the distance (m) inside its
+ * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
+ * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
+ */
+class FieldLayer {
+  constructor(scene, r, lift = 0.05) {
+    this.r = r; this.lift = lift;
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+  set({ x, z, radius, value, color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
+    const r = this.r, S = 0.16, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
+    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 4), on = new Uint8Array(n * n), c = C.set(color);
+    const cr = c.r, cg = c.g, cb = c.b;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const wx = x0 + i * S, wz = z0 + j * S, v = value(wx, wz), k = j * n + i;
+      pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], k * 3);
+      // inside: a light fill; along the edge: a bright strip; just outside it: a dark outline, so the edge reads on any ground
+      if (v >= band) col.set([cr, cg, cb, fill], k * 4);
+      else if (v >= 0) col.set([1, 1, 1, 0.95], k * 4);
+      else if (v > -0.16) col.set([0.02, 0.03, 0.05, 0.5], k * 4);
+      else col.set([0, 0, 0, 0], k * 4);
+      on[k] = col[k * 4 + 3] > 0 ? 1 : 0;
+    }
+    const idx = [];
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
+      if (on[a] || on[b] || on[d] || on[e]) idx.push(a, d, b, b, d, e);
+    }
+    const g = this.mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    g.computeBoundingSphere();
+    this.mesh.visible = idx.length > 0;
+  }
+  clear() { this.mesh.visible = false; }
+}
+
 const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3 pcolor; varying vec3 vC; varying float vA;
 void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
 const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
@@ -318,6 +361,7 @@ export class Renderer {
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
+    this.areaL = new FieldLayer(this.scene, this, 0.045);
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock];
     // hover outline (follows the ground) + active turn ring
@@ -716,7 +760,8 @@ export class Renderer {
    * overlay: { range: { x, y, r, los, light }, aoe: { x, y, r }, valid, path, from, reach }
    *   range  a circle of r metres around cell (x, y); shaded by light, dimmed where there is no line of sight
    *   aoe    the circle (radius r metres) an effect would cover
-   *   path   waypoints from `from` (world x, z), drawn as a dotted line; green up to `reach` steps, red beyond
+   *   area   where the creature on cell (x, y) can walk: { x, y, g (cost per cell), budget (steps) }
+   *   path   waypoints from `from` (world x, z), drawn as a dotted line; green up to `pathBudget` steps, red beyond
    */
   updateOverlay() {
     const ov = this.overlay;
@@ -742,6 +787,19 @@ export class Renderer {
         });
       }
     }
+    const ar = ov?.area || null;
+    if (ar !== this.lastArea) { // the movement area only changes with the creature, its points and the others around it
+      this.lastArea = ar;
+      if (!ar) this.areaL.clear();
+      else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, value: (wx, wz) => {
+        // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve
+        const c = reachLeft(map, ar.g, ar.budget, wx, wz);
+        if (c <= -90) return c;
+        let sum = c, n = 1;
+        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
+        return sum / n;
+      } });
+    }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });
     else this.aoeL.clear();
     const { path } = this.p;
@@ -752,11 +810,11 @@ export class Renderer {
       let along = 0, next = 0.2;
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
-        for (; next <= along + len; next += 0.34) { const f = (next - along) / len; dot(ax + (bx - ax) * f, az + (bz - az) * f, 1, next <= ov.reach * CELL + 1e-6); }
+        for (; next <= along + len; next += 0.34) { const f = (next - along) / len; dot(ax + (bx - ax) * f, az + (bz - az) * f, 1, next <= ov.pathBudget * CELL + 1e-6); }
         along += len;
       }
       const [ex, ez] = pts[pts.length - 1];
-      dot(ex, ez, 1.9, along <= ov.reach * CELL + 1e-6);
+      dot(ex, ez, 1.9, along <= ov.pathBudget * CELL + 1e-6);
     }
     path.end();
   }

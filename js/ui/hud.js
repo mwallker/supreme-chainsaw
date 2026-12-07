@@ -10,7 +10,7 @@ import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
 import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
-import { findPath, los, walkable, isCreature, footprint } from '../sim/map.js';
+import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, areaRadius } from '../util.js';
@@ -1019,22 +1019,37 @@ export class UI {
       const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
       const foe = rolls && this.hostileAt(x, y);
       this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
-    } else if (this.inCombat() && this.myTurn() && walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) {
-      const key = `${x},${y},${me.x},${me.y},${me.ap},${me.mp}`;
-      if (key !== this.ovKey) {
-        this.ovKey = key;
+    } else if (this.inCombat() && this.myTurn()) {
+      // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
+      const reach = me.mp + me.ap * moveRange(me);
+      const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
+      const ak = `${me.x},${me.y},${reach},${others}`;
+      if (ak !== this.areaKey) {
+        this.areaKey = ak;
         const keys = new Set();
         for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
-        const path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
-        const reach = me.mp + me.ap * moveRange(me);
-        const n = Math.min(path.steps || 0, reach);
-        const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me) - 1e-6);
-        this.r.overlay = { path, reach, from: entPos(me) };
-        const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
-        this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+        // shown a little short of the exact edge: real routes are straightened a touch less cleverly than the search
+        this.areaOv = reach > 0.5 ? { x: me.x, y: me.y, g: reachField(v.map, v.index, me.x, me.y, reach, keys), budget: reach * 0.96 } : null;
+      }
+      const key = `${x},${y},${me.x},${me.y},${me.ap},${me.mp},${ak}`;
+      if (key !== this.ovKey) {
+        this.ovKey = key;
+        let path = null;
+        if (walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) {
+          const keys = new Set();
+          for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
+          path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
+        }
+        this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
+        if (path) {
+          const n = Math.min(path.steps || 0, reach);
+          const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me) - 1e-6);
+          const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
+          this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+        } else this.pathPreviewInfo = '';
       }
       this.pathInfo = this.pathPreviewInfo;
-    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; }
+    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; this.areaKey = null; }
     if (!spec && this.canAct()) {
       const foe = this.hostileAt(x, y);
       if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;

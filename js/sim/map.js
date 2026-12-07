@@ -429,3 +429,63 @@ function rawWay(cells, climbed) {
   cells.forEach((c, i) => { out.push(c); if (climbed[i + 1]) for (let j = 0; j < CLIMB_STEPS; j++) out.push(c); });
   return out;
 }
+
+// ---------------------------------------------------------------- reachable area
+/**
+ * Everything a creature can walk to within `budget` steps (half metres) of movement: for every cell the
+ * length of the shortest any-angle route there, or Infinity. It is a Dijkstra search in which a cell may
+ * also be reached by a straight leg from its parent's parent (the same legs `findPath` straightens
+ * routes into: no walls, cliffs, climbs or blocked cells, a body's width of room), so the area bends
+ * round obstacles exactly as real routes do. Climbs cost their pause.
+ * block: Set of cell keys taken up by other creatures.
+ */
+export function reachField(map, index, sx, sy, budget, block) {
+  const nav = map.nav, W = map.W, N = W * map.H;
+  const g = new Float32Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const start = sx + sy * W;
+  if (!nav || !map.inb(sx, sy)) return g;
+  g[start] = 0; par[start] = start;
+  const open = new Heap();
+  open.push({ k: start, x: sx, y: sy, f: 0 });
+  while (open.size) {
+    const cur = open.pop();
+    if (done[cur.k]) continue;
+    done[cur.k] = 1;
+    const m = nav.moves[cur.k], cm = nav.climbs[cur.k], o = nbOffsets(cur.y), pk = par[cur.k], px = pk % W, py = (pk / W) | 0;
+    if (!m) continue;
+    for (let d = 0; d < 6; d++) {
+      if (!(m & (1 << d))) continue;
+      const nx = cur.x + o[d][0], ny = cur.y + o[d][1], nk = nx + ny * W;
+      if (done[nk] || (block && block.has(nk))) continue;
+      let cand = g[cur.k] + 1, via = cur.k;
+      if (cm & (1 << d)) cand += CLIMB_STEPS;
+      else if (pk !== cur.k) { // a straight leg from the parent's parent, when it is shorter and clear
+        const c2 = g[pk] + Math.hypot(hx(nx, ny) - hx(px, py), hz(nx, ny) - hz(px, py)) * STEPS;
+        if (c2 < cand - 1e-6 && c2 <= budget && legClear(map, nav, px, py, nx, ny, block)) { cand = c2; via = pk; }
+      }
+      if (cand > budget + 1e-6 || cand >= g[nk]) continue;
+      g[nk] = cand; par[nk] = via;
+      open.push({ k: nk, x: nx, y: ny, f: cand });
+    }
+  }
+  return g;
+}
+/**
+ * Movement (metres) that would be left on reaching the world point (wx, wz): negative beyond the edge of
+ * what `budget` steps allow, and -99 where it can't be walked at all (walls, cliffs, nothing reachable
+ * nearby). Smooth across cells (each reachable cell nearby counts, plus the walk from it), so the edge
+ * of the area is a clean curve and not a staircase of cells.
+ */
+export function reachLeft(map, g, budget, wx, wz) {
+  const [cx, cy] = worldToHex(wx, wz);
+  if (!map.inb(cx, cy) || !map.nav.walk[cx + cy * map.W] || wallClearance(map, wx, wz) < 0.12) return -99;
+  let best = Infinity;
+  for (const [x, y] of [[cx, cy], ...neighbors(cx, cy)]) {
+    if (!map.inb(x, y)) continue;
+    const c = g[x + y * map.W];
+    if (c === Infinity) continue;
+    const d = c * CELL + Math.hypot(wx - hx(x, y), wz - hz(x, y));
+    if (d < best) best = d;
+  }
+  return best === Infinity ? -99 : budget * CELL - best;
+}

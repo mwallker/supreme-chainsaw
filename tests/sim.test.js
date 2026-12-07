@@ -12,7 +12,7 @@ import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/sess
 import { Channel } from '../js/net/transport.js';
 import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
 import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.js';
-import { WorldMap, buildIndex, findPath, truncatePath, los } from '../js/sim/map.js';
+import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';
 import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R } from '../js/sim/hex.js';
 import { generateLevel } from '../js/sim/worldgen.js';
 let passed = 0;
@@ -753,6 +753,39 @@ test('routes keep a body\'s width from real walls: never through one, never graz
     assert.ok(worst > 0.1, `level ${level}: closest approach to a wall surface ${worst.toFixed(2)} m`);
     assert.ok(worstLong > 0.24, `level ${level}: a long straight leg comes within ${worstLong.toFixed(2)} m of a wall`);
   }
+});
+
+test('reachable area bends round obstacles and agrees with real routes', () => {
+  const G = new Game({ level: 0, headless: true });
+  void G.index;
+  const map = G.map, me = { x: G.state.spawn.x, y: G.state.spawn.y }, budget = 30;
+  const g = reachField(map, G.index, me.x, me.y, budget, null);
+  assert.equal(g[me.x + me.y * map.W], 0);
+  const cells = [];
+  for (let i = 0; i < g.length; i++) if (g[i] < Infinity) cells.push(i);
+  assert.ok(cells.length > 500, `${cells.length} cells reachable`);
+  let seed = 5;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  for (let i = 0; i < 60; i++) {
+    const k = cells[Math.floor(rnd() * cells.length)], x = k % map.W, y = (k / map.W) | 0;
+    assert.ok(g[k] <= budget + 1e-6, 'within budget');
+    assert.ok(g[k] >= dist(me.x, me.y, x, y) * 2 - 1e-6, 'never shorter than the straight line');
+    const p = findPath(map, G.index, me.x, me.y, x, y, { maxNodes: 20000 });
+    assert.ok(p, `a route to ${x},${y}`);
+    assert.ok(p.steps <= g[k] * 1.08 + 1, `route ${p.steps.toFixed(1)} vs area ${g[k].toFixed(1)} steps`);
+    assert.ok(p.steps >= g[k] * 0.95 - 1, `the area is not much longer than the route (${g[k].toFixed(1)} vs ${p.steps.toFixed(1)})`);
+  }
+  // nothing that is not walkable is in the area, and walls are not crossed: cells right behind a wall cost the way round
+  for (const k of cells) assert.ok(map.nav.walk[k], 'walkable');
+  // other creatures' bodies are obstacles
+  const block = new Set([me.x + 1 + me.y * map.W, me.x + 2 + me.y * map.W]);
+  const g2 = reachField(map, G.index, me.x, me.y, budget, block);
+  for (const k of block) assert.equal(g2[k], Infinity, 'a body blocks its cells');
+  // smooth values: reachLeft is continuous and negative beyond the edge, -99 on ground that cannot be walked
+  assert.ok(reachLeft(map, g, budget, hx(me.x, me.y), hz(me.x, me.y)) > budget * CELL - 0.01, 'all the movement left where you stand');
+  assert.equal(reachLeft(map, g, budget, hx(me.x, me.y) + 80, hz(me.x, me.y)), -99);
+  const far = cells.find((k) => g[k] > budget - 2), fx = hx(far % map.W, (far / map.W) | 0), fz = hz(far % map.W, (far / map.W) | 0);
+  assert.ok(Math.abs(reachLeft(map, g, budget, fx, fz) - (budget - g[far]) * CELL) < 0.3, 'about what is left at the edge');
 });
 
 test('truncating a path stops exactly where the movement budget ends', () => {
