@@ -7,7 +7,7 @@ import { CLASSES, ATTRS } from '../data/classes.js';
 import { HEROES } from '../data/heroes.js';
 import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
-import { STATUS } from '../sim/rules.js';
+import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
 import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
 import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
@@ -15,7 +15,7 @@ import { matchCombination, describeResult, recipeMissing, stackAt, toolName } fr
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, areaRadius } from '../util.js';
 import { hx, hz, CELL, entPos } from '../sim/hex.js';
-import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../sim/light.js';
+import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
 
@@ -783,17 +783,18 @@ export class UI {
     if (!v.map.inb(x, y)) return '';
     const L = [];
     const at = v.index.at.get(v.map.idx(x, y)) || [];
-    // only things that can be interacted with get a tooltip: creatures, loot, chests, stations, trees and rocks...
-    // never the ground, walls or mountains
-    const me = this.me();
     for (const e of at) {
       if (isCreature(e) && !e.dead) L.push(this.creatureTip(e));
-      else if (e.kind === 'enemy' && e.dead) { if (e.items?.length) L.push(`<h4>${esc(e.name)} (dead)</h4>Has loot.`); }
-      else if (e.kind === 'object' && (OBJECTS[e.type]?.d || defaultOptions(this.S, me, e).length)) L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
+      else if (e.kind === 'enemy' && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>${e.items?.length ? 'Has loot.' : ''}`);
+      else if (e.kind === 'object') L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
     }
-    // aiming a skill still says why a spot is out of range, and touch still asks for the confirming tap
-    if (!L.length && !this.targetInfo && !(this.touchMode && this.armed === `${x},${y}`)) return '';
-    if (this.pathInfo && L.length) L.push(this.pathInfo);
+    const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
+    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.t > 0 ? ` <span class="d">(${s.t} rounds)</span>` : ''}`);
+    const lv = lightAt(v.state, v.map, x, y);
+    const me = this.me(), de = me ? v.map.el(x, y) - v.map.el(me.x, me.y) : 0;
+    const elev = `height ${v.map.el(x, y)}${de ? ` (${de > 0 ? '+' : ''}${de})` : ''}`;
+    L.push(`<span class="d">${TILES[v.map.tile(x, y)].n}${s?.base && !s.e ? ' (water)' : ''} · ${elev}</span> · <span style="color:${['#7f8cff', '#c9b98a', '#ffe08a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}${lv < 2 ? ` (${LIGHT_PENALTY[lv]}% to hit targets here)` : ''}</span>`);
+    if (this.pathInfo) L.push(this.pathInfo);
     if (this.targetInfo) L.push(this.targetInfo.replace('Left-click: attack', this.touchMode ? 'Tap again: attack' : 'Left-click: attack'));
     if (this.touchMode && this.armed === `${x},${y}`) L.push(`<b style="color:#ffd86b">Tap again to ${this.targeting ? 'confirm' : 'do it'} · long-press for options</b>`);
     return L.join('<hr style="border:0;border-top:1px solid #5b4a36;margin:4px 0">');
@@ -998,6 +999,14 @@ export class UI {
   frame() {
     const me = this.me(), v = this.v;
     if (!me || !this.mouse) return;
+    // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it
+    if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
+      this.r.hover = null;
+      const tip = $('#tip');
+      if (this.tileTipHtml && tip.dataset.html === this.tileTipHtml) tip.classList.add('hidden');
+      this.tileTipHtml = null; this.tipKey = null;
+      return;
+    }
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
     this.r.hover = [x, y];
     this.pathInfo = this.targetInfo = null;
@@ -1059,7 +1068,7 @@ export class UI {
     if (this.mouseOnCanvas && $('#ctx').classList.contains('hidden')) {
       const k = `${x},${y}`;
       const now = performance.now();
-      if (k !== this.tipKey || now - (this.tipAt || 0) > 250) { this.tipKey = k; this.tipAt = now; const html = this.tileTip(x, y); if (html) this.showTip(html, this.mouse.x, this.mouse.y); else $('#tip').classList.add('hidden'); }
+      if (k !== this.tipKey || now - (this.tipAt || 0) > 250) { this.tipKey = k; this.tipAt = now; const html = this.tileTip(x, y); if (html) { this.showTip(html, this.mouse.x, this.mouse.y); this.tileTipHtml = html; } }
     }
   }
 
@@ -1141,6 +1150,7 @@ export class UI {
   bindInput() {
     this.bindTouch();
     const cv = this.r.cv;
+    document.addEventListener('mousemove', (ev) => { this.ptr = { x: ev.clientX, y: ev.clientY }; }, true); // where the pointer really is, over the canvas or not
     cv.addEventListener('mousemove', (ev) => { this.mouse = { x: ev.clientX, y: ev.clientY }; this.mouseOnCanvas = true; });
     cv.addEventListener('mouseleave', () => { this.mouseOnCanvas = false; $('#tip').classList.add('hidden'); });
     cv.addEventListener('mousedown', (ev) => {
