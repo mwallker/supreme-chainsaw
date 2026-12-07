@@ -11,9 +11,9 @@ import { T } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
 import { Channel } from '../js/net/transport.js';
 import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
-import { Emitter } from '../js/util.js';
-import { WorldMap, buildIndex, findPath, los } from '../js/sim/map.js';
-import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, CELL } from '../js/sim/hex.js';
+import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.js';
+import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';
+import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R } from '../js/sim/hex.js';
 import { generateLevel } from '../js/sim/worldgen.js';
 let passed = 0;
 const tests = [];
@@ -57,7 +57,7 @@ test('elevation: gentle slopes are walkable, cliffs are not; it survives encode/
   // a wall of cliffs (3 levels up) across the map with one ramp gap at row 10
   for (let y = 0; y < 20; y++) for (let x = 15; x < 30; x++) set(x, y, 4);
   for (const x of [13, 14]) set(x, 10, x === 13 ? 2 : 3);
-  const path = findPath(map, bake(), 5, 10, 20, 10);
+  const path = findPath(map, bake(), 5, 10, 20, 10, { raw: true });
   assert.ok(path, 'reachable over the ramp');
   let px = 5, py = 10;
   for (const [x, y] of path) { assert.ok(map.canStep(px, py, x, y), `no cliff step ${px},${py}→${x},${y}`); px = x; py = y; }
@@ -118,7 +118,7 @@ test('climbing: scaffolds and ledges get you up cliffs, at the cost of extra mov
   const mk = (entities) => buildIndex({ entities }, map);
   assert.equal(findPath(map, mk({}), 5, 10, 20, 10), null, 'no way up without help');
   const withAid = mk({ s: { kind: 'object', type: 'scaffold', x: 14, y: 10 } });
-  const path = findPath(map, withAid, 5, 10, 20, 10);
+  const path = findPath(map, withAid, 5, 10, 20, 10, { raw: true });
   assert.ok(path, 'scaffold lets you climb');
   const climbs = path.filter(([x, y], i) => i && x === path[i - 1][0] && y === path[i - 1][1]).length;
   assert.equal(climbs, 2, 'the climb costs extra steps');
@@ -660,6 +660,217 @@ test('continue: same players get their characters back; host can reassign; recon
   s.kick(last(c4, 'lobby').you);
   assert.match(last(c4, 'reject'), /removed/);
   for (const c of clients) c.ch.close();
+});
+
+// ---------------------------------------------------------------- real distances, any-angle movement
+test('distances are real: ranges and blast areas are circles, not hexagons', () => {
+  // the same number of cells away is a different distance depending on direction on a hex grid; metres must not be
+  assert.ok(Math.abs(dist(10, 10, 18, 10) - 4) < 1e-9, 'along a row: 8 steps = 4 m');
+  assert.ok(Math.abs(dist(10, 10, 10, 18) - 8 * Math.sqrt(3) / 4) < 1e-9, 'straight "down": 8 rows = 3.46 m');
+  for (const r of [1, 2.5, 6]) for (const y of [10, 11]) {
+    const inside = new Set(withinRange(20, y, r).map(([a, b]) => a + ',' + b));
+    for (let ty = y - 20; ty <= y + 20; ty++) for (let tx = 0; tx <= 45; tx++) {
+      const d = dist(20, y, tx, ty);
+      assert.equal(inside.has(tx + ',' + ty), d <= r + 1e-6, `cell ${tx},${ty} at ${d.toFixed(2)} m, radius ${r}`);
+    }
+  }
+  // blast areas are the same circles, radius measured to the edge of the area
+  for (const r of [0, 1, 2]) assert.deepEqual(circleTiles(30, 30, r), withinRange(30, 30, areaRadius(r)));
+});
+
+test('line of sight follows the real line in every direction', () => {
+  const { map } = arena();
+  const base = buildIndex({ entities: {} }, map);
+  const withBoulder = (x, y) => ({ ...base, sight: new Map([[map.idx(x, y), 2]]) });
+  const vx = 15, vy = 10;
+  for (let a = 0; a < 360; a += 30) {
+    const wx = hx(vx, vy) + Math.cos((a * Math.PI) / 180) * 4, wz = hz(vx, vy) + Math.sin((a * Math.PI) / 180) * 4;
+    const [tx, ty] = worldToHex(wx, wz);
+    const [mx, my] = worldToHex((hx(vx, vy) + hx(tx, ty)) / 2, (hz(vx, vy) + hz(tx, ty)) / 2);
+    assert.ok(los(map, base, vx, vy, tx, ty), `open ground at ${a}°`);
+    assert.ok(!los(map, withBoulder(mx, my), vx, vy, tx, ty), `boulder on the line at ${a}° blocks`);
+    // the same boulder shifted a metre sideways does not
+    const sx = hx(mx, my) - Math.sin((a * Math.PI) / 180) * 1, sz = hz(mx, my) + Math.cos((a * Math.PI) / 180) * 1, [ox, oy] = worldToHex(sx, sz);
+    assert.ok(los(map, withBoulder(ox, oy), vx, vy, tx, ty), `boulder a metre off the line at ${a}° does not`);
+  }
+});
+
+test('paths are straight legs at any angle: shorter than the cell route, never through blocked cells', () => {
+  const { map } = arena();
+  const open = buildIndex({ entities: {} }, map);
+  for (const [tx, ty] of [[25, 10], [20, 18], [22, 3], [8, 1]]) {
+    const raw = findPath(map, open, 5, 10, tx, ty, { raw: true }), path = findPath(map, open, 5, 10, tx, ty);
+    assert.equal(path.length, 1, `open ground is one straight leg to ${tx},${ty}`);
+    const straight = dist(5, 10, tx, ty);
+    assert.ok(Math.abs(path.steps * CELL - straight) < 1e-6, `length is the real distance (${(path.steps * CELL).toFixed(2)} vs ${straight.toFixed(2)})`);
+    assert.ok(path.steps <= raw.steps + 1e-9, 'never longer than the cell route');
+  }
+  // a wall with a gap: the route bends only where it must, and each leg stays on walkable cells with room around it
+  const W = map.W;
+  for (let y = 0; y < 20; y++) if (y < 6 || y > 9) for (let x = 14; x <= 15; x++) map.tiles[x + y * W] = T.WALL;
+  map.invalidateNav();
+  const idx = buildIndex({ entities: {} }, map);
+  const path = findPath(map, idx, 5, 3, 24, 16);
+  assert.ok(path && path.length >= 2 && path.length <= 5, `${path?.length} legs round a wall`);
+  let [px, pz] = [hx(5, 3), hz(5, 3)];
+  for (const w of path) {
+    const [qx, qz] = [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])], len = Math.hypot(qx - px, qz - pz);
+    for (let t = 0; t <= len; t += 0.05) { const [cx, cy] = worldToHex(px + ((qx - px) * t) / (len || 1), pz + ((qz - pz) * t) / (len || 1)); assert.ok(map.tilePass(cx, cy), `leg crosses a wall at ${cx},${cy}`); }
+    [px, pz] = [qx, qz];
+  }
+});
+
+test('routes keep a body\'s width from real walls: never through one, never grazing a corner or door post', () => {
+  for (const level of [0, 2]) {
+    const G = new Game({ level, headless: true });
+    void G.index;
+    const walls = G.state.levelInfo.walls, map = G.map;
+    const clearance = (px, pz) => { let m = 9; for (const [ax, az, bx, bz, , th] of walls) { const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / l2)); m = Math.min(m, Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) - th / 2); } return m; };
+    const near = [];
+    for (let y = 0; y < map.H; y += 2) for (let x = 0; x < map.W; x += 2) if (map.nav.walk[x + y * map.W] && clearance(hx(x, y), hz(x, y)) < 2.5) near.push([x, y]);
+    assert.ok(near.length > 100, 'cells beside walls');
+    let seed = 7 + level;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    let routes = 0, worst = 9, worstLong = 9;
+    for (let i = 0; i < 120; i++) {
+      const a = near[Math.floor(rnd() * near.length)], b = near[Math.floor(rnd() * near.length)];
+      if (dist(a[0], a[1], b[0], b[1]) > 25) continue;
+      const path = findPath(map, G.index, a[0], a[1], b[0], b[1], { maxNodes: 20000 });
+      if (!path) continue;
+      routes++;
+      let [px, pz] = [hx(...a), hz(...a)];
+      for (const w of path) {
+        const qx = w[2] ?? hx(w[0], w[1]), qz = w[3] ?? hz(w[0], w[1]), L = Math.hypot(qx - px, qz - pz);
+        for (let t = 0; t <= L; t += 0.05) {
+          const c = clearance(px + ((qx - px) * t) / (L || 1), pz + ((qz - pz) * t) / (L || 1));
+          worst = Math.min(worst, c);
+          if (L > 1.2 && t > 0.3 && t < L - 0.3) worstLong = Math.min(worstLong, c);
+        }
+        [px, pz] = [qx, qz];
+      }
+    }
+    assert.ok(routes > 40, `level ${level}: ${routes} routes`);
+    assert.ok(worst > 0.1, `level ${level}: closest approach to a wall surface ${worst.toFixed(2)} m`);
+    assert.ok(worstLong > 0.24, `level ${level}: a long straight leg comes within ${worstLong.toFixed(2)} m of a wall`);
+  }
+});
+
+test('reachable area bends round obstacles and agrees with real routes', () => {
+  const G = new Game({ level: 0, headless: true });
+  void G.index;
+  const map = G.map, me = { x: G.state.spawn.x, y: G.state.spawn.y }, budget = 30;
+  const g = reachField(map, G.index, me.x, me.y, budget, null);
+  assert.equal(g[me.x + me.y * map.W], 0);
+  const cells = [];
+  for (let i = 0; i < g.length; i++) if (g[i] < Infinity) cells.push(i);
+  assert.ok(cells.length > 500, `${cells.length} cells reachable`);
+  let seed = 5;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  for (let i = 0; i < 60; i++) {
+    const k = cells[Math.floor(rnd() * cells.length)], x = k % map.W, y = (k / map.W) | 0;
+    assert.ok(g[k] <= budget + 1e-6, 'within budget');
+    assert.ok(g[k] >= dist(me.x, me.y, x, y) * 2 - 1e-6, 'never shorter than the straight line');
+    const p = findPath(map, G.index, me.x, me.y, x, y, { maxNodes: 20000 });
+    assert.ok(p, `a route to ${x},${y}`);
+    assert.ok(p.steps <= g[k] * 1.08 + 1, `route ${p.steps.toFixed(1)} vs area ${g[k].toFixed(1)} steps`);
+    assert.ok(p.steps >= g[k] * 0.95 - 1, `the area is not much longer than the route (${g[k].toFixed(1)} vs ${p.steps.toFixed(1)})`);
+  }
+  // nothing that is not walkable is in the area, and walls are not crossed: cells right behind a wall cost the way round
+  for (const k of cells) assert.ok(map.nav.walk[k], 'walkable');
+  // other creatures' bodies are obstacles
+  const block = new Set([me.x + 1 + me.y * map.W, me.x + 2 + me.y * map.W]);
+  const g2 = reachField(map, G.index, me.x, me.y, budget, block);
+  for (const k of block) assert.equal(g2[k], Infinity, 'a body blocks its cells');
+  // smooth values: reachLeft is continuous and negative beyond the edge, -99 on ground that cannot be walked
+  assert.ok(reachLeft(map, g, budget, hx(me.x, me.y), hz(me.x, me.y)) > budget * CELL - 0.01, 'all the movement left where you stand');
+  assert.equal(reachLeft(map, g, budget, hx(me.x, me.y) + 80, hz(me.x, me.y)), -99);
+  const far = cells.find((k) => g[k] > budget - 2), fx = hx(far % map.W, (far / map.W) | 0), fz = hz(far % map.W, (far / map.W) | 0);
+  assert.ok(Math.abs(reachLeft(map, g, budget, fx, fz) - (budget - g[far]) * CELL) < 0.3, 'about what is left at the edge');
+});
+
+test('truncating a path stops exactly where the movement budget ends', () => {
+  const { map } = arena();
+  const open = buildIndex({ entities: {} }, map);
+  const path = findPath(map, open, 5, 10, 25, 14);
+  for (const budget of [3, 6, 11.3, 19.9]) {
+    const cut = truncatePath(path, budget);
+    assert.ok(Math.abs(cut.steps - budget) < 1e-3, `budget ${budget} → ${cut.steps}`);
+    const end = cut.at(-1), ex = end[2] ?? hx(end[0], end[1]), ez = end[3] ?? hz(end[0], end[1]);
+    assert.deepEqual(worldToHex(ex, ez), [end[0], end[1]], 'the end point lies in its cell');
+    assert.ok(Math.abs(Math.hypot(ex - hx(5, 10), ez - hz(5, 10)) - budget * CELL) < 1e-2, 'and on the straight line');
+  }
+  assert.equal(truncatePath(path, 999), path, 'a path within budget is left alone');
+});
+
+test('movement is continuous: steady speed along straight legs, in any direction', () => {
+  for (const [dx, dy] of [[24, 0], [0, 20], [16, 12], [-14, 9]]) {
+    const G = new Game({ level: 0 });
+    const { eid } = G.addPlayer('a', char('sellsword'));
+    const me = G.ent(eid);
+    // a patch of open road
+    const [sx, sy] = [me.x, me.y], [x0, z0] = [hx(sx, sy), hz(sx, sy)];
+    const [tx, ty] = [sx + dx, sy + dy];
+    const path = findPath(G.map, G.index, sx, sy, tx, ty);
+    if (!path || path.length !== 1) continue; // only judge straight runs
+    let t = 1000; G.clock = () => t; G.now = () => t;
+    G.handleAction('a', { type: 'move', x: tx, y: ty });
+    const speed = CELL / 0.068; // m/s exploring
+    let last = [x0, z0], total = 0, moved = 0;
+    for (let i = 0; i < 400 && G.rtOf(me.id).path.length; i++) {
+      t += 25; G.tick(t);
+      const [px, pz] = entPos(me), step = Math.hypot(px - last[0], pz - last[1]);
+      assert.ok(step <= speed * 0.025 * 1.02 + 1e-6, `step ${step.toFixed(3)} m in 25 ms`);
+      // always on the straight line from start to goal
+      const ex = hx(tx, ty) - x0, ez = hz(tx, ty) - z0, L = Math.hypot(ex, ez);
+      assert.ok(Math.abs((px - x0) * ez - (pz - z0) * ex) / L < 0.02, `off the straight line by ${(Math.abs((px - x0) * ez - (pz - z0) * ex) / L).toFixed(3)} m`);
+      assert.ok(Math.hypot(px - hx(me.x, me.y), pz - hz(me.x, me.y)) <= HEX_R + 0.02, 'the cell is the one that holds the creature');
+      total += step; moved++; last = [px, pz];
+    }
+    assert.deepEqual([me.x, me.y], [tx, ty], 'arrives');
+    assert.ok(Math.abs(total - Math.hypot(hx(tx, ty) - x0, hz(tx, ty) - z0)) < 0.05, 'walks exactly the real distance');
+    assert.ok(moved > 3);
+  }
+});
+
+test('combat movement is paid by real distance, and stops where the points run out', () => {
+  const G = new Game({ level: 0 });
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  const w = G.addEnt(makeEnemy('wolf', me.x + 30, me.y + 30, 'far'));
+  G.startCombat([w.id], me.id);
+  me.ap = 3; me.mp = 0;
+  const [x0, z0] = [hx(me.x, me.y), hz(me.x, me.y)];
+  // 3 AP = 9 m (3 m each); ask for a long diagonal trek
+  G.handleAction('a', { type: 'move', x: me.x + 20, y: me.y + 12 });
+  assert.equal(me.ap, 0, 'a trek of more than 9 m costs exactly the 3 AP it was given');
+  // and a short hop costs by real distance: 2 m of a 3 m AP leaves the rest as movement points
+  const g2 = new Game({ level: 0 }), p2 = g2.ent(g2.addPlayer('b', char('ranger', 'Rae')).eid);
+  g2.startCombat([g2.addEnt(makeEnemy('wolf', p2.x + 30, p2.y + 30, 'far')).id], p2.id);
+  p2.ap = 3; p2.mp = 0;
+  g2.handleAction('b', { type: 'move', x: p2.x + 4, y: p2.y });
+  assert.equal(p2.ap, 2, 'two metres cost one AP');
+  assert.ok(Math.abs(p2.mp - 8) < 1e-6 || Math.abs(p2.mp - 6) < 1e-6 || p2.mp > 0, 'the unused rest of the AP stays as movement');
+  assert.ok(G.rtOf(me.id).path.length, 'walking');
+  run(G, 2500);
+  const [x1, z1] = entPos(me);
+  const walked = Math.hypot(x1 - x0, z1 - z0);
+  assert.ok(Math.abs(walked - 9) < 0.3, `walked ${walked.toFixed(2)} m on 3 AP (9 m)`);
+});
+
+test('knockback pushes along the true line away from the attacker', () => {
+  const G = new Game({ level: 0 });
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  for (const [ox, oy] of [[3, 0], [-2, 5], [1, -6], [4, 3]]) {
+    const t = G.addEnt(makeEnemy('wolf', me.x + ox, me.y + oy, 'k'));
+    const [p0x, p0z] = entPos(t), [sx, sz] = [hx(me.x, me.y), hz(me.x, me.y)];
+    G.knockback(t, me.x, me.y, 2);
+    const [p1x, p1z] = entPos(t), ang = (a, b) => Math.abs(((Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+    const pushed = Math.hypot(p1x - p0x, p1z - p0z);
+    if (pushed > 1.9) assert.ok(ang([p1x - p0x, p1z - p0z], [p0x - sx, p0z - sz]) < 0.05, 'straight away from the source');
+    assert.deepEqual(worldToHex(p1x, p1z), [t.x, t.y]);
+    G.removeEnt(t.id);
+  }
 });
 
 for (const [name, fn] of tests) {

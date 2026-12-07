@@ -6,7 +6,7 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, moveRange, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
-import { findPath, los, walkable, isCreature } from './map.js';
+import { findPath, truncatePath, los, walkable, isCreature } from './map.js';
 import { surfaceAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight } from './light.js';
 import { dist, circleTiles, withinRange } from '../util.js';
@@ -194,8 +194,8 @@ export function candidates(G, e) {
     if (inReach(G, e, t, w.range, w.range > 1)) out.push({ v, ap: w.ap, kind: 'attack', target: t });
     else if (!w.ranged) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: G.creatureKeys(e), cost: hazardCost(G, e), maxNodes: 1500 });
-      if (path && path.length && path.length <= moveTiles) {
-        const mc = Math.ceil(Math.max(0, path.length - e.mp) / moveRange(e));
+      if (path && path.length && path.steps <= moveTiles + 1e-9) {
+        const mc = G.moveCost(e, path.steps);
         if (mc + w.ap <= e.ap) out.push({ v: v - 0.4 * mc, ap: mc + w.ap, kind: 'approach', target: t, path });
       }
     }
@@ -279,7 +279,7 @@ export function candidates(G, e) {
     if (safe) {
       const path = findPath(G.map, G.index, e.x, e.y, safe[0], safe[1], { blockCreatures: block, maxNodes: 800 });
       // active hazards (fire, poison, live current) are urgent; merely risky ground (water/oil a foe could ignite or electrify) is not
-      if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: Math.ceil(Math.max(0, path.length - e.mp) / moveRange(e)), kind: 'move', x: safe[0], y: safe[1], path });
+      if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: G.moveCost(e, path.steps), kind: 'move', x: safe[0], y: safe[1], path });
     }
   }
   // 4) throwables & consumables (players carry items)
@@ -310,9 +310,9 @@ export function candidates(G, e) {
       }
       if (d.use?.heal && e.ap >= 1 && e.hp < e.maxHp * 0.4) out.push({ v: Math.min(e.maxHp - e.hp, d.use.heal[1]) + (e.hp < e.maxHp * 0.25 ? 8 : 0), ap: 1, kind: 'use', ref: i });
       if (st.id === 'healing_potion') for (const a of friends) if (a.downed && a !== e) {
-        const path = dist(e.x, e.y, a.x, a.y) <= 1 ? [] : findPath(G.map, G.index, e.x, e.y, a.x, a.y, { range: 1, blockCreatures: G.creatureKeys(e), maxNodes: 1500 });
+        const path = dist(e.x, e.y, a.x, a.y) <= 1 ? Object.assign([], { steps: 0 }) : findPath(G.map, G.index, e.x, e.y, a.x, a.y, { range: 1, blockCreatures: G.creatureKeys(e), maxNodes: 1500 });
         if (!path) continue;
-        const mc = Math.ceil(Math.max(0, path.length - e.mp) / moveRange(e));
+        const mc = G.moveCost(e, path.steps);
         if (mc + 1 <= e.ap) out.push({ v: 28 - mc, ap: mc + 1, kind: 'revive', ref: i, target: a });
       }
     });
@@ -336,7 +336,7 @@ function positionMove(G, e) {
   if (!ranged) {
     for (const t of foes.slice(0, 3)) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: block, cost, maxNodes: 2500 });
-      if (path && path.length) return path.slice(0, maxTiles);
+      if (path && path.length) { const cut = truncatePath(path, maxTiles); if (cut.length) return cut; }
     }
     return null;
   }
@@ -366,7 +366,8 @@ function positionMove(G, e) {
   }
   if (!best || (best[0] === e.x && best[1] === e.y)) return null;
   const path = findPath(G.map, G.index, e.x, e.y, best[0], best[1], { blockCreatures: block, cost, maxNodes: 2500 });
-  return path && path.length ? path.slice(0, maxTiles) : null;
+  const cut = path && path.length ? truncatePath(path, maxTiles) : null;
+  return cut?.length ? cut : null;
 }
 
 // ---------------------------------------------------------------- execution
@@ -398,7 +399,7 @@ export function botStep(G, e) {
   try { path = positionMove(G, e); } finally { thawLight(G.state); }
   if (path) {
     if (e.kind === 'player') G.handleAction(e.pid, { type: 'move', x: path[path.length - 1][0], y: path[path.length - 1][1] });
-    else { G.payMove(e, path.length); G.startPath(e, path, null); }
+    else { G.payMove(e, path.steps); G.startPath(e, path, null); }
     if (JSON.stringify([e.ap, e.mp, e.x, e.y, e.inv?.length, r.path.length]) === before) return null;
     r.moved = (r.moved || 0) + 1;
     return r.moved > 2 ? null : 300;
@@ -424,7 +425,7 @@ function exec(G, e, c) {
   const w = weaponOf(e);
   switch (c.kind) {
     case 'attack': e.ap -= w.ap; G.weaponStrike(e, c.target, 1); return;
-    case 'approach': case 'move': G.payMove(e, c.path.length); G.startPath(e, c.path, null); return;
+    case 'approach': case 'move': G.payMove(e, c.path.steps); G.startPath(e, c.path, null); return;
     case 'skill': { const sk = e.skills.find((s) => s.id === c.id); G.castSkill(e, sk, { x: c.x, y: c.y, target: c.target }); return; }
   }
 }
