@@ -1017,7 +1017,7 @@ export class Renderer {
         if (d <= step) { p.cx = qx; p.cz = qz; step -= d; p.q.shift(); }
         else { p.cx += ((qx - p.cx) / d) * step; p.cz += ((qz - p.cz) / d) * step; step = 0; }
       }
-      const k = 1 - Math.exp(-dt * 16);
+      const k = 1 - Math.exp(-dt * 36); // a short ease: enough to hide the 10 Hz steps, too little to cut a corner through a wall
       p.x += (p.cx - p.x) * k; p.z += (p.cz - p.z) * k;
     }
   }

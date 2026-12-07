@@ -118,6 +118,44 @@ export class NavGrid {
   }
 }
 
+// Walls are free geometry (straight segments with a thickness), while the cell grid only blocks the
+// cells under them. A body is wider than the gap a walkable cell can leave to a wall, so routes also
+// keep their distance from the real wall surfaces.
+export const BODY_R = 0.28; // m: how close a creature's centre may come to a wall's surface on a straight leg
+const BUCKET = 2; // m
+const bucket = (x, z) => (Math.floor(x / BUCKET) + 8) * 4096 + (Math.floor(z / BUCKET) + 8);
+/** Index the level's wall segments [ax, az, bx, bz, height, thickness] and mark the cells that sit close to one. */
+function bakeWalls(map, walls) {
+  map.walls = walls;
+  map.wallGrid = null; map.tight = null;
+  if (!walls?.length) return;
+  const grid = new Map();
+  for (const w of walls) {
+    const pad = w[5] / 2 + BODY_R + 0.3;
+    for (let i = Math.floor((Math.min(w[0], w[2]) - pad) / BUCKET); i <= Math.floor((Math.max(w[0], w[2]) + pad) / BUCKET); i++)
+      for (let j = Math.floor((Math.min(w[1], w[3]) - pad) / BUCKET); j <= Math.floor((Math.max(w[1], w[3]) + pad) / BUCKET); j++) {
+        const k = (i + 8) * 4096 + (j + 8);
+        let a = grid.get(k);
+        if (!a) grid.set(k, (a = []));
+        a.push(w);
+      }
+  }
+  map.wallGrid = grid;
+  const tight = (map.tight = new Uint8Array(map.W * map.H));
+  for (let y = 0; y < map.H; y++) for (let x = 0; x < map.W; x++) if (grid.has(bucket(hx(x, y), hz(x, y))) && wallClearance(map, hx(x, y), hz(x, y)) < BODY_R + 0.05) tight[x + y * map.W] = 1;
+}
+/** Distance from a world point to the nearest wall surface (9 when none is close). */
+export function wallClearance(map, wx, wz) {
+  const list = map.wallGrid?.get(bucket(wx, wz));
+  if (!list) return 9;
+  let m = 9;
+  for (const [ax, az, bx, bz, , th] of list) {
+    const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((wx - ax) * (bx - ax) + (wz - az) * (bz - az)) / l2)) : 0;
+    m = Math.min(m, Math.hypot(wx - (ax + (bx - ax) * t), wz - (az + (bz - az) * t)) - th / 2);
+  }
+  return m;
+}
+
 export const isCreature = (e) => e.kind === 'player' || e.kind === 'enemy' || e.kind === 'npc';
 export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
@@ -127,6 +165,8 @@ export function buildIndex(state, map) {
   const ents = Object.values(state.entities);
   if (!map.nav) { map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);
+  const ws = state.levelInfo?.walls || null;
+  if (ws !== (map.walls || null)) bakeWalls(map, ws);
   for (const e of ents) {
     const k = map.idx(e.x, e.y);
     let a = at.get(k);
@@ -250,7 +290,8 @@ function legClear(map, nav, sx, sy, tx, ty, block) {
       if (!(nav.moves[pk] & (1 << d)) || (nav.climbs[pk] & (1 << d)) || (block && block.has(x + y * W))) return false;
       px = x; py = y;
     }
-    // room to either side of the line, except right at its ends where the creature is already standing
+    // room to either side of the line, and a body's width from real walls, except right at its ends where the creature is already standing
+    if (t > 0.3 && t < S - 0.3 && wallClearance(map, wx, wz) < BODY_R) return false;
     if (t > 0.3 && t < S - 0.3) for (const side of [-BODY_MARGIN, BODY_MARGIN]) {
       const [lx, ly] = worldToHex(wx - uz * side, wz + ux * side);
       if (!map.inb(lx, ly) || !nav.walk[lx + ly * W]) return false;
@@ -345,7 +386,7 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
   if (goal(sx, sy)) return makePath([sx, sy], []);
   const blockC = opts.blockCreatures;
   const h = (x, y) => Math.max(0, (dTo(x, y) - range) * STEPS);
-  const el = map.elev, moves = nav.moves, climbs = nav.climbs;
+  const el = map.elev, moves = nav.moves, climbs = nav.climbs, tight = map.tight;
   const start = sx + sy * W;
   const g = new Map([[start, 0]]), came = new Map();
   const open = new Heap();
@@ -373,7 +414,7 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
       if (!(m & (1 << d))) continue;
       const nx = cur.x + o[d][0], ny = cur.y + o[d][1], nk = nx + ny * W;
       if (blockC && blockC.has(nk)) continue;
-      const extra = cm & (1 << d) ? CLIMB_STEPS + 0.5 : el[nk] > ce ? 0.25 : 0;
+      const extra = (cm & (1 << d) ? CLIMB_STEPS + 0.5 : el[nk] > ce ? 0.25 : 0) + (tight && tight[nk] ? 0.6 : 0); // keep clear of walls where there is room
       const ng = gc + 1 + extra + (opts.cost ? opts.cost(nx, ny) : 0);
       if (ng < (g.get(nk) ?? Infinity)) {
         g.set(nk, ng); came.set(nk, cur.k);

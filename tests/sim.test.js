@@ -720,6 +720,41 @@ test('paths are straight legs at any angle: shorter than the cell route, never t
   }
 });
 
+test('routes keep a body\'s width from real walls: never through one, never grazing a corner or door post', () => {
+  for (const level of [0, 2]) {
+    const G = new Game({ level, headless: true });
+    void G.index;
+    const walls = G.state.levelInfo.walls, map = G.map;
+    const clearance = (px, pz) => { let m = 9; for (const [ax, az, bx, bz, , th] of walls) { const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / l2)); m = Math.min(m, Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) - th / 2); } return m; };
+    const near = [];
+    for (let y = 0; y < map.H; y += 2) for (let x = 0; x < map.W; x += 2) if (map.nav.walk[x + y * map.W] && clearance(hx(x, y), hz(x, y)) < 2.5) near.push([x, y]);
+    assert.ok(near.length > 100, 'cells beside walls');
+    let seed = 7 + level;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    let routes = 0, worst = 9, worstLong = 9;
+    for (let i = 0; i < 120; i++) {
+      const a = near[Math.floor(rnd() * near.length)], b = near[Math.floor(rnd() * near.length)];
+      if (dist(a[0], a[1], b[0], b[1]) > 25) continue;
+      const path = findPath(map, G.index, a[0], a[1], b[0], b[1], { maxNodes: 20000 });
+      if (!path) continue;
+      routes++;
+      let [px, pz] = [hx(...a), hz(...a)];
+      for (const w of path) {
+        const qx = w[2] ?? hx(w[0], w[1]), qz = w[3] ?? hz(w[0], w[1]), L = Math.hypot(qx - px, qz - pz);
+        for (let t = 0; t <= L; t += 0.05) {
+          const c = clearance(px + ((qx - px) * t) / (L || 1), pz + ((qz - pz) * t) / (L || 1));
+          worst = Math.min(worst, c);
+          if (L > 1.2 && t > 0.3 && t < L - 0.3) worstLong = Math.min(worstLong, c);
+        }
+        [px, pz] = [qx, qz];
+      }
+    }
+    assert.ok(routes > 40, `level ${level}: ${routes} routes`);
+    assert.ok(worst > 0.1, `level ${level}: closest approach to a wall surface ${worst.toFixed(2)} m`);
+    assert.ok(worstLong > 0.24, `level ${level}: a long straight leg comes within ${worstLong.toFixed(2)} m of a wall`);
+  }
+});
+
 test('truncating a path stops exactly where the movement budget ends', () => {
   const { map } = arena();
   const open = buildIndex({ entities: {} }, map);
