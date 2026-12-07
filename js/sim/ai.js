@@ -1,7 +1,7 @@
 // Simple enemy brain: use a skill if possible, else attack, else close distance (avoiding hazards).
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS } from './skills.js';
-import { weaponOf, moveRange } from './entities.js';
+import { weaponOf } from './entities.js';
 import { findPath, truncatePath, los } from './map.js';
 import { surfaceAt } from './rules.js';
 import { dist, chance } from '../util.js';
@@ -55,7 +55,7 @@ export function aiStep(G, e) {
   if (r.moved > 2) return null;
   let want = w.range;
   if (def.prefersRange) for (const sk of e.skills) if (SKILLS[sk.id].target !== 'self') want = Math.max(want, SKILLS[sk.id].range);
-  const maxTiles = e.mp + e.ap * moveRange(e);
+  const maxTiles = e.mp; // walking is free: only the movement left this turn limits it
   if (maxTiles <= 0) return null;
   const hazard = (x, y) => {
     const s = surfaceAt(G.state, map, map.idx(x, y));
