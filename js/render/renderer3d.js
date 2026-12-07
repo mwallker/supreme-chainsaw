@@ -135,27 +135,48 @@ class DiscLayer {
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
-    // a thin rim at exactly the radius, so the reach reads crisply even where the fill is dimmed
-    this.rim = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false }));
-    this.rim.frustumCulled = false;
-    this.rim.renderOrder = 3;
-    this.rim.visible = false;
-    scene.add(this.rim);
+    // the edge: a coloured band at exactly the radius over a wider dark one, so it reads on light and dark ground alike
+    const band = (color, opacity, order) => {
+      const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      m.frustumCulled = false; m.renderOrder = order; m.visible = false;
+      scene.add(m);
+      return m;
+    };
+    this.rimDark = band('#000000', 0.45, 3);
+    this.rim = band('#ffffff', 0.95, 4);
   }
-  set({ x, z, radius, edge = 0.4, shade, rim = null }) {
-    const r = this.r, outer = radius + edge / 2;
-    const rings = Math.max(3, Math.ceil(outer / 0.35)), sectors = Math.max(36, Math.min(96, Math.ceil(radius * 8)));
+  /** A ribbon of the given width around the circle, following the ground. */
+  ribbon(mesh, x, z, radius, width, lift) {
+    const r = this.r, m = Math.max(64, Math.min(192, Math.ceil(radius * 20))), pos = new Float32Array(m * 2 * 3), idx = new Uint32Array(m * 6);
+    for (let j = 0; j < m; j++) {
+      const a = (j / m) * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
+      for (let k = 0; k < 2; k++) {
+        const rho = radius + (k ? width / 2 : -width / 2), wx = x + sx * rho, wz = z + cz * rho;
+        pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + lift, wz], (j * 2 + k) * 3);
+      }
+      const j1 = (j + 1) % m;
+      idx.set([j * 2, j * 2 + 1, j1 * 2, j * 2 + 1, j1 * 2 + 1, j1 * 2], j * 6);
+    }
+    const g = mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+  }
+  set({ x, z, radius, edge = 0.2, shade, rim = null }) {
+    const r = this.r;
+    // rings are laid out so one sits exactly on the radius (and is drawn stronger), with one more just outside to fade the edge
+    const inner = Math.max(3, Math.ceil(radius / 0.35)), rings = inner + 1, sectors = Math.max(36, Math.min(120, Math.ceil(radius * 10)));
     const n = 1 + rings * sectors, pos = new Float32Array(n * 3), col = new Float32Array(n * 4), idx = new Uint32Array(sectors * (3 + (rings - 1) * 6));
     const put = (v, wx, wz, k) => {
       const sh = shade(wx, wz);
       const c = sh ? C.set(sh.c) : C.set('#ffffff');
       pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], v * 3);
-      col.set([c.r, c.g, c.b, sh ? sh.a * k : 0], v * 4);
+      col.set([c.r, c.g, c.b, sh ? Math.min(1, sh.a * k) : 0], v * 4);
     };
     put(0, x, z, 1);
     let t = 0;
     for (let i = 1; i <= rings; i++) {
-      const rho = (outer * i) / rings, k = Math.min(1, Math.max(0, (outer - rho) / edge));
+      const rho = i <= inner ? (radius * i) / inner : radius + edge, k = i < inner ? 1 : i === inner ? 1.8 : 0;
       for (let j = 0; j < sectors; j++) {
         const a = (j / sectors) * Math.PI * 2;
         put(1 + (i - 1) * sectors + j, x + Math.sin(a) * rho, z + Math.cos(a) * rho, k);
@@ -173,19 +194,14 @@ class DiscLayer {
     g.computeVertexNormals();
     g.computeBoundingSphere();
     this.mesh.visible = true;
-    this.rim.visible = !!rim;
+    this.rim.visible = this.rimDark.visible = !!rim;
     if (rim) {
-      const m = Math.max(48, Math.min(160, Math.ceil(radius * 16))), rp = new Float32Array(m * 3);
-      for (let j = 0; j < m; j++) {
-        const a = (j / m) * Math.PI * 2, wx = x + Math.sin(a) * radius, wz = z + Math.cos(a) * radius;
-        rp.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift + 0.03, wz], j * 3);
-      }
-      this.rim.geometry.setAttribute('position', new THREE.BufferAttribute(rp, 3));
-      this.rim.geometry.computeBoundingSphere();
+      this.ribbon(this.rimDark, x, z, radius, 0.2, this.lift + 0.02);
+      this.ribbon(this.rim, x, z, radius, 0.09, this.lift + 0.035);
       this.rim.material.color.set(rim);
     }
   }
-  clear() { this.mesh.visible = false; this.rim.visible = false; }
+  clear() { this.mesh.visible = false; this.rim.visible = false; this.rimDark.visible = false; }
 }
 
 const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3 pcolor; varying vec3 vC; varying float vA;
