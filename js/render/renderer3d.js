@@ -237,19 +237,36 @@ class FieldLayer {
   }
   set({ x, z, radius, value, color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
     const r = this.r, S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
-    const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n);
+    const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const wx = x0 + i * S, wz = z0 + j * S, k = j * n + i, raw = value(wx, wz);
+      blocked[k] = raw <= -90 ? 1 : 0;
       // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
       const v = Math.max(-0.5, Math.min(1, raw));
       pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
     }
+    // vertices on walls and cliffs take the height of the walkable ground beside them, so the surface doesn't climb the face
+    const ys = new Float32Array(n * n);
+    for (let k = 0; k < n * n; k++) ys[k] = pos[k * 3 + 1];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (!blocked[j * n + i]) continue;
+      let low = Infinity;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const ii = i + di, jj = j + dj;
+        if (ii >= 0 && jj >= 0 && ii < n && jj < n && !blocked[jj * n + ii]) low = Math.min(low, ys[jj * n + ii]);
+      }
+      if (low < Infinity) pos[(j * n + i) * 3 + 1] = Math.min(ys[j * n + i], low);
+    }
     const idx = [];
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
-      if (on[a] || on[b] || on[d] || on[e]) idx.push(a, d, b, b, d, e);
+      if (!(on[a] || on[b] || on[d] || on[e])) continue;
+      // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes
+      const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], ye = pos[e * 3 + 1];
+      if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) continue;
+      idx.push(a, d, b, b, d, e);
     }
     const c = C.set(color);
     this.mat.uniforms.uFill.value.set(c.r, c.g, c.b);
