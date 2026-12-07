@@ -209,37 +209,55 @@ class DiscLayer {
  * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
  * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
  */
+const FIELD_VS = `attribute float val; varying float vV; void main(){ vV=val; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
+// the edge is classified per pixel from the interpolated distance-to-edge, so it is a smooth curve however coarse the lattice is
+const FIELD_FS = `uniform vec3 uFill; uniform float uA; uniform float uBand; varying float vV;
+void main(){
+  float w = 0.025, v = vV;
+  float inM = smoothstep(-w, w, v);
+  float fillM = smoothstep(uBand - w, uBand + w, v);
+  float stripM = inM * (1.0 - fillM);
+  float outM = (1.0 - inM) * smoothstep(-0.16 - 0.05, -0.16 + 0.05, v);
+  float a = fillM * uA + stripM * 0.95 + outM * 0.5;
+  if (a < 0.003) discard;
+  vec3 c = (uFill * fillM * uA + vec3(1.0) * stripM * 0.95 + vec3(0.02, 0.03, 0.05) * outM * 0.5) / a;
+  gl_FragColor = vec4(c, a);
+}`;
+
 class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    this.mat = new THREE.ShaderMaterial({ vertexShader: FIELD_VS, fragmentShader: FIELD_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.14 } } });
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
   set({ x, z, radius, value, color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
-    const r = this.r, S = 0.16, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
-    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 4), on = new Uint8Array(n * n), c = C.set(color);
-    const cr = c.r, cg = c.g, cb = c.b;
+    const r = this.r, S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
+    const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const wx = x0 + i * S, wz = z0 + j * S, v = value(wx, wz), k = j * n + i;
+      const wx = x0 + i * S, wz = z0 + j * S, k = j * n + i, raw = value(wx, wz);
+      // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
+      const v = Math.max(-0.5, Math.min(1, raw));
       pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], k * 3);
-      // inside: a light fill; along the edge: a bright strip; just outside it: a dark outline, so the edge reads on any ground
-      if (v >= band) col.set([cr, cg, cb, fill], k * 4);
-      else if (v >= 0) col.set([1, 1, 1, 0.95], k * 4);
-      else if (v > -0.16) col.set([0.02, 0.03, 0.05, 0.5], k * 4);
-      else col.set([0, 0, 0, 0], k * 4);
-      on[k] = col[k * 4 + 3] > 0 ? 1 : 0;
+      val[k] = v;
+      on[k] = v > -0.3 ? 1 : 0;
     }
     const idx = [];
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
       if (on[a] || on[b] || on[d] || on[e]) idx.push(a, d, b, b, d, e);
     }
+    const c = C.set(color);
+    this.mat.uniforms.uFill.value.set(c.r, c.g, c.b);
+    this.mat.uniforms.uA.value = fill;
+    this.mat.uniforms.uBand.value = band;
     const g = this.mesh.geometry;
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    g.setAttribute('val', new THREE.BufferAttribute(val, 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
