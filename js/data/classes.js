@@ -1,5 +1,5 @@
 export const ATTRS = {
-  might: { n: 'Might', d: 'Melee damage, throw range.' },
+  might: { n: 'Might', d: 'Melee damage and object throw range; reduces object throw AP.' },
   finesse: { n: 'Finesse', d: 'Ranged & dagger damage, initiative, crit chance, movement.' },
   intellect: { n: 'Intellect', d: 'Spell and staff damage, healing.' },
   vigor: { n: 'Vigor', d: 'Health (+4 HP per point).' },

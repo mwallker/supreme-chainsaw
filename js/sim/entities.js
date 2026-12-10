@@ -68,6 +68,10 @@ export function weaponOf(e) {
 export const statMult = (e, stat) => 1 + 0.1 * ((e.attrs?.[stat] ?? 3) - 3);
 export const critChance = (e) => 0.05 + 0.02 * (e.attrs?.finesse ?? 3);
 export const throwRange = (e) => 4 + Math.floor((e.attrs?.might ?? 3) / 2);
+// Heavy world objects use Might; Telekinesis extends the reach used to manipulate them.
+export const objectReach = (e) => e.telekinesis ? 4 : 1;
+export const objectThrowRange = (e) => 2 + Math.floor((e.attrs?.might ?? 3) / 3);
+export const objectThrowAp = (e) => (e.attrs?.might ?? 3) >= 8 ? 1 : (e.attrs?.might ?? 3) >= 4 ? 2 : 3;
 export const throwAp = (e) => (e.passive === 'quick_toss' ? 1 : 2);
 
 // ---------- inventory ----------

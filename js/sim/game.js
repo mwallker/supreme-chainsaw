@@ -1,6 +1,7 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
 import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
-import { stepAway, hexDist, hexRings, STEPS } from './hex.js';
+import { stepAway, hexDist, hexLine, hexRings, STEPS } from './hex.js';
+import { T } from '../data/tiles.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
@@ -11,7 +12,7 @@ import { WorldMap, buildIndex, findPath, los, walkable, isCreature, footprint, c
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
-import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, addItem, takeFromSlot, maxHp } from './entities.js';
+import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
 import { dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, heal, explosion, elementHit, damageObject } from './rules.js';
 import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
@@ -652,6 +653,9 @@ export class Game {
           e.hp += m - e.maxHp; e.maxHp = m;
         }
         return;
+      case 'learnTelekinesis':
+        if (!e.telekinesis && e.pts > 0) { e.pts--; e.telekinesis = true; this.log(`${e.name} learns Telekinesis.`); }
+        return;
       case 'swap': {
         const i = +a.from, j = +a.to;
         if (e.inv[i] && j >= 0 && j < e.inv.length) [e.inv[i], e.inv[j]] = [e.inv[j], e.inv[i]];
@@ -669,6 +673,10 @@ export class Game {
     }
     switch (a.type) {
       case 'move': return this.cmdMove(pid, e, a);
+      case 'jump': return this.cmdJump(pid, e, a);
+      case 'pushObject': return this.cmdObjectMove(pid, e, a, false);
+      case 'dragObject': return this.cmdObjectMove(pid, e, a, false, true);
+      case 'throwObject': return this.cmdObjectMove(pid, e, a, true);
       case 'attack': return this.attack(pid, e, this.ent(a.target), a);
       case 'skill': return this.cmdSkill(pid, e, a);
       case 'throw': return this.cmdThrow(pid, e, a);
@@ -763,6 +771,65 @@ export class Game {
     for (const s of e.inv) if (s.id === 'gold' && left) { const k = Math.min(s.q, left); s.q -= k; left -= k; }
     e.inv = e.inv.filter((s) => s.q > 0);
     return true;
+  }
+  // Jump across a short gap or low obstacle, without bypassing walls or steep terrain.
+  cmdJump(pid, e, a) {
+    const { x, y } = a;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !this.map.inb(x, y)) return;
+    const n = hexDist(e.x, e.y, x, y), index = this.index;
+    if (n < 2 || n > 4) return this.tell(pid, 'Jump to a spot between 1 and 2 metres away.');
+    if (!walkable(this.map, index, x, y) || crowded(this.map, index, x, y, e)) return this.tell(pid, 'There is no room to land.');
+    const startHeight = this.map.el(e.x, e.y);
+    if (Math.abs(this.map.el(x, y) - startHeight) > 1) return this.tell(pid, 'That landing is too steep.');
+    for (const [cx, cy] of hexLine(e.x, e.y, x, y).slice(1, -1)) {
+      const tile = this.map.tile(cx, cy);
+      const blockers = index.at.get(this.map.idx(cx, cy)) || [];
+      if (tile === T.WALL || tile === T.MOUNTAIN || this.map.el(cx, cy) > startHeight + 1 ||
+          blockers.some(t => t.kind === 'npc' || (t.kind === 'object' && OBJECTS[t.type]?.block && !OBJECTS[t.type]?.movable)))
+        return this.tell(pid, 'That obstacle is too high to jump.');
+    }
+    if (this.inCombat(e)) {
+      if (this.moveCost(e, n) > e.ap) return this.tell(pid, 'Not enough movement to jump.');
+      this.payMove(e, n);
+    }
+    const r = this.rtOf(e.id); r.path = []; r.queued = null;
+    this.place(e, x, y);
+    this.float(e, 'Jump!', '#ffe09a');
+    surfaceEffect(this, e, 'enter');
+    this.log(`${e.name} jumps across.`);
+  }
+  cmdObjectMove(pid, e, a, throwing, dragging = false) {
+    const t = this.ent(a.target);
+    if (!t || t.kind !== 'object' || !OBJECTS[t.type]?.movable) return this.tell(pid, 'That object cannot be moved.');
+    const reach = objectReach(e);
+    if (dist(e.x, e.y, t.x, t.y) > reach) return this.tell(pid, `Object is out of reach (${reach} m).`);
+    if (!los(this.map, this.index, e.x, e.y, t.x, t.y)) return this.tell(pid, 'The object is out of sight.');
+    let x, y;
+    if (throwing || dragging) {
+      x = a.x; y = a.y;
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !this.map.inb(x, y)) return;
+    } else [x, y] = stepAway(t.x, t.y, e.x, e.y);
+    const distance = dist(t.x, t.y, x, y);
+    if (!distance) return;
+    if (throwing && distance > objectThrowRange(e)) return this.tell(pid, `Throw is out of range (${objectThrowRange(e)} m from the object).`);
+    if (!throwing && dist(e.x, e.y, x, y) > reach) return this.tell(pid, `Destination is out of reach (${reach} m).`);
+    if (throwing && !los(this.map, this.index, t.x, t.y, x, y)) return this.tell(pid, 'The throw is blocked.');
+    if (!walkable(this.map, this.index, x, y) || crowded(this.map, this.index, x, y, null) ||
+        Math.abs(this.map.el(x, y) - this.map.el(t.x, t.y)) > 1)
+      return this.tell(pid, 'There is no clear, level space for it there.');
+    if (!throwing) {
+      let px = t.x, py = t.y;
+      for (const [cx, cy] of hexLine(t.x, t.y, x, y).slice(1)) {
+        if (!walkable(this.map, this.index, cx, cy) || crowded(this.map, this.index, cx, cy, null) || Math.abs(this.map.el(cx, cy) - this.map.el(px, py)) > 1)
+          return this.tell(pid, 'The object cannot move through that space.');
+        px = cx; py = cy;
+      }
+    }
+    if (!this.spendAp(pid, e, throwing ? objectThrowAp(e) : 1)) return;
+    const ox = t.x, oy = t.y;
+    this.place(t, x, y);
+    if (throwing) this.fx({ type: 'throw', fx: ox, fy: oy, tx: x, ty: y, c: '#b98650', ms: 350 });
+    this.log(`${e.name} ${throwing ? 'throws' : dragging ? 'moves' : 'pushes'} the ${t.type}.`);
   }
   cmdMove(pid, e, a) {
     const { x, y } = a;

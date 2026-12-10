@@ -166,6 +166,61 @@ test('the navigation grid is baked once per level and patched locally when objec
   assert.notEqual(G.map.nav, nav, 'a new level bakes a new grid');
 });
 
+test('jumping and moving objects obey landing, terrain, and AP rules', () => {
+  const G = new Game({ level: 0, headless: true });
+  const me = G.ent(G.addPlayer('a', char('ranger')).eid);
+  G.map = arena().map;
+  G.state.entities = { [me.id]: me }; G.place(me, 5, 10); G.dirtyIndex = true;
+  const box = G.addEnt({ kind: 'object', type: 'crate', x: 6, y: 10 });
+  G.act('a', me, { type: 'pushObject', target: box.id });
+  assert.deepEqual([box.x, box.y], [7, 10]);
+  assert.ok(G.index.blockers.has(G.map.idx(7, 10)));
+  assert.ok(!G.index.blockers.has(G.map.idx(6, 10)));
+  G.place(me, 6, 10);
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 10, y: 10 });
+  assert.deepEqual([box.x, box.y], [10, 10]);
+  G.act('a', me, { type: 'jump', x: 9, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10]);
+  G.act('a', me, { type: 'jump', x: 10, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10], 'cannot land on a crate');
+  G.map.tiles[G.map.idx(11, 10)] = T.WALL; G.map.invalidateNav(); G.dirtyIndex = true;
+  G.act('a', me, { type: 'jump', x: 12, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10], 'cannot jump through a wall');
+  G.state.combat = { order: [me.id], active: me.id }; me.ap = 0; me.mp = 1;
+  G.act('a', me, { type: 'jump', x: 7, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10], 'jump cannot exceed remaining movement');
+  me.mp = 3;
+  G.act('a', me, { type: 'jump', x: 7, y: 10 });
+  assert.deepEqual([me.x, me.y], [7, 10]);
+  assert.equal(me.mp, 1, 'jump spends movement, without an extra AP charge');
+});
+
+test('object reach, telekinesis, drag, and Might-based throws are enforced by the host', () => {
+  const G = new Game({ level: 0, headless: true });
+  const me = G.ent(G.addPlayer('a', char('ranger')).eid);
+  G.map = arena().map; G.state.entities = { [me.id]: me }; G.place(me, 5, 10); G.dirtyIndex = true;
+  const box = G.addEnt({ kind: 'object', type: 'barrel', x: 9, y: 10, liquid: 'water' });
+  G.act('a', me, { type: 'dragObject', target: box.id, x: 10, y: 10 });
+  assert.equal(box.x, 9, 'out of reach before learning');
+  G.act('a', me, { type: 'learnTelekinesis' });
+  assert.ok(!me.telekinesis, 'learning requires a point');
+  me.pts = 1; G.act('a', me, { type: 'learnTelekinesis' });
+  assert.equal(me.pts, 0); assert.ok(me.telekinesis);
+  G.act('a', me, { type: 'dragObject', target: box.id, x: 10, y: 10 });
+  assert.equal(box.x, 10, 'telekinesis permits remote movement');
+  G.act('a', me, { type: 'dragObject', target: box.id, x: 14, y: 10 });
+  assert.equal(box.x, 10, 'destination must also be in reach');
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 17, y: 10 });
+  assert.equal(box.x, 10, 'weak throw cannot exceed 3 metres');
+  G.state.combat = { order: [me.id], active: me.id }; me.ap = 2;
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 16, y: 10 });
+  assert.equal(box.x, 10, 'low Might needs 3 AP');
+  me.attrs.might = 8; me.ap = 1;
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 17, y: 10 });
+  assert.equal(box.x, 17, 'high Might increases range');
+  assert.equal(me.ap, 0, 'high Might reduces AP cost');
+});
+
 test('high ground: better odds shooting down, worse shooting up; shoved off a ledge hurts', () => {
   const G = new Game({ level: 0 });
   const me = G.ent(G.addPlayer('a', char('elementalist')).eid);
