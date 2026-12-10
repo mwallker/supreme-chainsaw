@@ -1,6 +1,6 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
 import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
-import { stepAway, hexDist, hexLine, hexRings, STEPS } from './hex.js';
+import { stepAway, hexDist, hexLine, hexRings, entPos, hx, hz, worldToHex, CELL } from './hex.js';
 import { T } from '../data/tiles.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -8,7 +8,7 @@ import { OBJECTS } from '../data/objects.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
-import { WorldMap, buildIndex, findPath, los, walkable, isCreature, footprint, crowded } from './map.js';
+import { WorldMap, buildIndex, findPath, truncatePath, los, walkable, isCreature, footprint, crowded } from './map.js';
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
@@ -30,6 +30,7 @@ export class Game {
     this.timers = [];
     this.outLog = []; this.outFx = []; this.outPriv = [];
     this.pendingAggro = new Set();
+    this.trailed = new Set(); // creatures whose corner trail (`tr`) was sent this tick
     this.clock = opts.clock || (() => performance.now());
     this.timeScale = opts.timeScale ?? 1; // <1 speeds up animations/delays
     this.headless = !!opts.headless; // bots/balance: instant movement, no timers, turn-driven combat
@@ -78,7 +79,7 @@ export class Game {
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
-      p.x = sp[0]; p.y = sp[1];
+      p.x = sp[0]; p.y = sp[1]; delete p.wx; delete p.wz; delete p.tr;
       p.hp = p.maxHp; p.st = {}; p.downed = false; p.ap = 0; p.mp = 0;
       S.entities[p.id] = p;
       this.dirtyIndex = true;
@@ -145,12 +146,16 @@ export class Game {
   removeEnt(id) { delete this.state.entities[id]; this.rt.delete(id); this.dirtyIndex = true; }
   rtOf(id) {
     let r = this.rt.get(id);
-    if (!r) this.rt.set(id, (r = { path: [], queued: null, next: 0, aiNext: 0, aiSteps: 0 }));
+    if (!r) this.rt.set(id, (r = { path: [], queued: null, next: 0, mt: 0, hold: 0, aiNext: 0, aiSteps: 0 }));
     return r;
   }
-  /** Move an entity; keeps the spatial index up to date incrementally (no full rebuild per tile). */
-  place(e, x, y) {
+  /**
+   * Move an entity to cell (x, y); keeps the spatial index up to date incrementally (no full rebuild
+   * per tile). (wx, wz) is the exact spot inside the cell, for creatures walking in a straight line.
+   */
+  place(e, x, y, wx, wz) {
     const ix = this._index;
+    if (wx !== undefined) { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; } else if (e.wx !== undefined) { delete e.wx; delete e.wz; }
     if (ix && !this.dirtyIndex && e.kind !== 'object' && e.kind !== 'npc') {
       const ok = this.map.idx(e.x, e.y), nk = this.map.idx(x, y);
       const a = ix.at.get(ok);
@@ -295,41 +300,77 @@ export class Game {
   }
 
   // ---------- movement ----------
-  moveCost(e, n) { return Math.ceil(Math.max(0, n - e.mp) / moveRange(e)); }
+  // Creatures walk in real space: along the straight legs of a path, at a steady speed, in any
+  // direction. The cell they stand on is simply whichever one contains them.
+  /** AP needed to cover n steps (half metres, fractions allowed) given the movement points left. */
+  moveCost(e, n) { return Math.ceil(Math.max(0, n - e.mp) / moveRange(e) - 1e-6); }
   payMove(e, n) {
     const c = this.moveCost(e, n);
     e.ap -= c;
-    e.mp = e.mp + c * moveRange(e) - n;
+    e.mp = Math.max(0, e.mp + c * moveRange(e) - n);
   }
+  /** Steps (half metres) e can still afford to walk this turn. */
+  moveBudget(e) { return e.mp + e.ap * moveRange(e); }
   startPath(e, path, queued) {
     const r = this.rtOf(e.id);
     r.path = path.slice();
     r.queued = queued;
+    r.hold = 0;
+    [r.px, r.pz] = entPos(e); // exact position while walking (the entity publishes it rounded)
     r.next = this.now() + this.ms(30);
-    if (this.headless) { while (r.path.length) if (!this.stepAlong(e, r)) break; }
+    r.mt = r.next;
+    if (this.headless) this.advance(e, r, Infinity);
   }
-  /** Advance one cell along e's path (surface effects apply per cell). Returns false when movement stops. */
-  stepAlong(e, r) {
-    if (e.dead || e.downed || e.st.frozen || e.st.stunned) { r.path = []; r.queued = null; return false; }
-    const [nx, ny] = r.path[0];
+  /**
+   * Walk e along its path for dtMs milliseconds. Sub-steps of at most 20 cm make sure every cell on the
+   * way is entered, so surface effects and blocking work as they would cell by cell. Returns false when
+   * movement was cut short.
+   */
+  advance(e, r, dtMs) {
     const combat = this.inCombat(e);
-    if (nx === e.x && ny === e.y) { // a climb: the path repeats the cell while scaling the cliff
-      r.path.shift();
-      if (!r.path.length && r.queued) { const q = r.queued; r.queued = null; if (q.pid) this.handleAction(q.pid, q.a); }
-      return true;
-    }
-    if (!walkable(this.map, this.index, nx, ny) || hexDist(e.x, e.y, nx, ny) > 1 || !this.map.canStep(e.x, e.y, nx, ny) || (combat && crowded(this.map, this.index, nx, ny, e))) { r.path = []; r.queued = null; return false; }
-    const px = e.x, py = e.y;
-    this.place(e, nx, ny);
-    r.path.shift();
+    const stepMs = this.ms(combat ? 85 : 68); // time to cover one half-metre step
     const trail = e.kind === 'enemy' && ENEMIES[e.type].trail;
-    if (trail && combat) applyElement(this, px, py, trail);
-    surfaceEffect(this, e, 'enter');
-    if (!r.path.length && r.queued) {
+    const corners = this.headless ? null : [];
+    let t = dtMs, ok = true;
+    const stop = () => { r.path = []; r.queued = null; r.hold = 0; ok = false; };
+    while (r.path.length && t > 0) {
+      if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
+      const w = r.path[0], tx = w[2] ?? hx(w[0], w[1]), tz = w[3] ?? hz(w[0], w[1]);
+      const cx = r.px, cz = r.pz, d = Math.hypot(tx - cx, tz - cz);
+      if (d < 0.002) { // standing on the waypoint: a repeated one is the pause of a climb
+        const u = Math.min(stepMs - r.hold, t);
+        r.hold += u; t -= u;
+        if (r.hold < stepMs - 1e-6) break;
+        r.hold = 0; r.path.shift();
+        continue;
+      }
+      const speed = CELL / stepMs, move = Math.min(d, t * speed), n = Math.max(1, Math.ceil(move / 0.2 - 1e-9));
+      for (let s = 1; s <= n; s++) {
+        const f = (move * s) / n / d, wx = s === n && move >= d ? tx : cx + (tx - cx) * f, wz = s === n && move >= d ? tz : cz + (tz - cz) * f;
+        r.px = wx; r.pz = wz;
+        const [nx, ny] = worldToHex(wx, wz);
+        if (nx !== e.x || ny !== e.y) {
+          // a straight leg may clip the corner where three cells meet, skipping the one between two others
+          const hop = walkable(this.map, this.index, nx, ny) && hexDist(e.x, e.y, nx, ny) === 1 && (this.map.canStep(e.x, e.y, nx, ny) || Math.abs(this.map.el(nx, ny) - this.map.el(e.x, e.y)) <= 2);
+          if (!hop || (combat && crowded(this.map, this.index, nx, ny, e))) { stop(); break; }
+          const px = e.x, py = e.y;
+          this.place(e, nx, ny, wx, wz);
+          if (trail && combat) applyElement(this, px, py, trail);
+          surfaceEffect(this, e, 'enter');
+          if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
+        } else { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; }
+      }
+      if (!ok) break;
+      t -= move / speed;
+      if (move >= d - 1e-9) { r.path.shift(); corners?.push([+tx.toFixed(2), +tz.toFixed(2)]); } else break;
+    }
+    // the corners passed this tick travel with the creature, so every screen can draw the turn smoothly
+    if (corners?.length) { e.tr = corners; this.trailed.add(e.id); } else if (e.tr) delete e.tr;
+    if (ok && !r.path.length && r.queued) {
       const q = r.queued; r.queued = null;
       if (q.pid) this.handleAction(q.pid, q.a);
     }
-    return true;
+    return ok;
   }
   /** Ensure e is within range of (x,y); if not, walk there and re-issue the action. Returns true if ready now. */
   approach(pid, e, a, x, y, range, cost = 0, needLos = false) {
@@ -340,26 +381,31 @@ export class Game {
     const path = findPath(this.map, this.index, e.x, e.y, x, y, { range, needLos, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
     if (!path || !path.length) { this.tell(pid, 'No path there.'); return false; }
     if (combat) {
-      const mc = this.moveCost(e, path.length);
+      const mc = this.moveCost(e, path.steps);
       if (mc + cost > e.ap) { this.tell(pid, `Not enough AP (need ${mc + cost}).`); return false; }
-      this.payMove(e, path.length);
+      this.payMove(e, path.steps);
     }
     this.startPath(e, path, { pid, a: { ...a, _arrived: true } });
     return false;
   }
-  /** Shove t n metres away from (fx, fy). */
+  /** Shove t n metres straight away from the centre of cell (fx, fy). */
   knockback(t, fx, fy, n) {
-    for (let i = 0; i < n * STEPS; i++) {
-      // push along the line from the source; keep the direction for every step
-      const [nx, ny] = stepAway(t.x, t.y, fx, fy);
-      fx = t.x; fy = t.y;
+    let [px, pz] = entPos(t);
+    let dx = px - hx(fx, fy), dz = pz - hz(fx, fy);
+    const L = Math.hypot(dx, dz);
+    if (L < 1e-6) { dx = 1; dz = 0; } else { dx /= L; dz /= L; }
+    for (let moved = 0; moved < n - 1e-9;) {
+      const len = Math.min(0.2, n - moved);
+      moved += len; px += dx * len; pz += dz * len;
+      const [nx, ny] = worldToHex(px, pz);
+      if (nx === t.x && ny === t.y) { this.place(t, nx, ny, px, pz); continue; }
       const rise = this.map.el(nx, ny) - this.map.el(t.x, t.y);
       if (!walkable(this.map, this.index, nx, ny) || rise > 1 || crowded(this.map, this.index, nx, ny, t)) {
         dealDamage(this, t, ri(2, 4), 'physical', null);
         this.float(t, 'Slammed!', '#ffd27f');
         break;
       }
-      this.place(t, nx, ny);
+      this.place(t, nx, ny, px, pz);
       if (rise < -1) { // shoved off a ledge
         dealDamage(this, t, ri(2, 3) * -rise, 'physical', null);
         this.float(t, 'Fell!', '#ffd27f');
@@ -776,8 +822,9 @@ export class Game {
   cmdJump(pid, e, a) {
     const { x, y } = a;
     if (!Number.isInteger(x) || !Number.isInteger(y) || !this.map.inb(x, y)) return;
-    const n = hexDist(e.x, e.y, x, y), index = this.index;
-    if (n < 2 || n > 4) return this.tell(pid, 'Jump to a spot between 1 and 2 metres away.');
+    const [wx, wz] = entPos(e);
+    const n = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL, index = this.index;
+    if (n < 2 - 1e-6 || n > 4 + 1e-6) return this.tell(pid, 'Jump to a spot between 1 and 2 metres away.');
     if (!walkable(this.map, index, x, y) || crowded(this.map, index, x, y, e)) return this.tell(pid, 'There is no room to land.');
     const startHeight = this.map.el(e.x, e.y);
     if (Math.abs(this.map.el(x, y) - startHeight) > 1) return this.tell(pid, 'That landing is too steep.');
@@ -838,10 +885,9 @@ export class Game {
     let path = findPath(this.map, this.index, e.x, e.y, x, y, { blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 12000 });
     if (!path) return this.tell(pid, 'No path.');
     if (combat) {
-      const maxTiles = e.mp + e.ap * moveRange(e);
-      path = path.slice(0, maxTiles);
+      path = truncatePath(path, this.moveBudget(e));
       if (!path.length) return this.tell(pid, 'Not enough AP to move.');
-      this.payMove(e, path.length);
+      this.payMove(e, path.steps);
     }
     this.startPath(e, path, null);
   }
@@ -885,17 +931,17 @@ export class Game {
       for (const t of due) { try { t.fn(); } catch (err) { console.error(err); } }
     }
     // movement
+    const moved = new Set();
     for (const [id, r] of this.rt) {
       if (!r.path.length || now < r.next) continue;
       const e = this.ent(id);
       if (!e) { r.path = []; r.queued = null; continue; }
-      // one cell every 85 ms in combat / 68 ms exploring (2 cells per metre); catch up within a tick
-      const step = this.ms(this.inCombat(e) ? 85 : 68);
-      for (let k = 0; k < 4 && r.path.length && now >= r.next; k++) {
-        r.next = Math.max(r.next + step, now - step);
-        if (!this.stepAlong(e, r)) break;
-      }
+      const dt = Math.min(now - r.mt, this.ms(300));
+      r.mt = now;
+      moved.add(id);
+      this.advance(e, r, dt);
     }
+    for (const id of this.trailed) if (!moved.has(id)) { const e = this.ent(id); if (e) delete e.tr; this.trailed.delete(id); }
     // AI turn
     const c = this.state.combat;
     if (c) {
@@ -941,7 +987,7 @@ export class Game {
         const tx = e.hx + ri(-6, 6), ty = e.hy + ri(-6, 6);
         if (!walkable(this.map, this.index, tx, ty)) continue;
         const p = findPath(this.map, this.index, e.x, e.y, tx, ty, { maxNodes: 200 });
-        if (p && p.length <= 12) this.startPath(e, p, null);
+        if (p && p.length && p.steps <= 12) this.startPath(e, p, null);
       }
     }
     if (this.state.combat) this.checkCombatEnd();

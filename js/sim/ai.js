@@ -2,7 +2,7 @@
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS } from './skills.js';
 import { weaponOf, moveRange } from './entities.js';
-import { findPath, los } from './map.js';
+import { findPath, truncatePath, los } from './map.js';
 import { surfaceAt } from './rules.js';
 import { dist, chance } from '../util.js';
 import { lightMap } from './light.js';
@@ -68,8 +68,9 @@ export function aiStep(G, e) {
   for (const t of foes) {
     const path = findPath(map, index, e.x, e.y, t.x, t.y, { range: want, needLos: want > 1, blockCreatures: G.creatureKeys(e), cost: hazard, maxNodes: 2500 });
     if (!path || !path.length) continue;
-    const steps = path.slice(0, maxTiles);
-    G.payMove(e, steps.length);
+    const steps = truncatePath(path, maxTiles);
+    if (!steps.length) continue;
+    G.payMove(e, steps.steps);
     G.startPath(e, steps, null);
     r.moved = (r.moved || 0) + 1;
     return 200;

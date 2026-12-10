@@ -104,3 +104,14 @@ export function stepAway(tx, ty, fx, fy) {
   }
   return best;
 }
+
+/**
+ * Where a creature really stands, in world units: its exact spot while it walks (`wx`, `wz`, always
+ * inside its cell), otherwise the centre of its cell. The cell is only the bookkeeping underneath.
+ */
+export function entPos(e) {
+  // valid while it is still inside the hexagon of its cell (a little slack: on a boundary between two
+  // cells, rounding may put the point on either side)
+  if (e.wx !== undefined && Math.hypot(e.wx - hx(e.x, e.y), e.wz - hz(e.x, e.y)) <= HEX_R + 0.02) return [e.wx, e.wz];
+  return [hx(e.x, e.y), hz(e.x, e.y)];
+}

@@ -10,11 +10,11 @@ import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
 import { weaponOf, moveRange, armorOf, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, critChance, countItem, statMult } from '../sim/entities.js';
-import { findPath, los, walkable, isCreature, footprint } from '../sim/map.js';
+import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
-import { esc, dist, circleTiles, withinRange } from '../util.js';
-import { hx, hz, CELL } from '../sim/hex.js';
+import { esc, dist, areaRadius } from '../util.js';
+import { hx, hz, CELL, entPos } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
@@ -773,7 +773,7 @@ export class UI {
   creatureTip(e) {
     const L = [`<h4>${esc(e.name)}</h4>`];
     if (e.kind === 'player') L.push(`Lv ${e.level} ${CLASSES[e.cls].n}`);
-    L.push(`HP ${e.hp}/${e.maxHp}${e.kind === 'enemy' && ENEMIES[e.type].armor ? ` · Armor ${ENEMIES[e.type].armor}` : ''}`);
+    if (e.kind !== 'npc') L.push(`HP ${e.hp}/${e.maxHp}${e.kind === 'enemy' && ENEMIES[e.type].armor ? ` · Armor ${ENEMIES[e.type].armor}` : ''}`);
     if (e.kind === 'enemy') {
       const res = ENEMIES[e.type].res || {};
       const parts = Object.entries(res).map(([k, v]) => (v >= 100 ? `immune to ${k}` : v < 0 ? `weak to ${k}` : `resists ${k}`));
@@ -1012,6 +1012,14 @@ export class UI {
   frame() {
     const me = this.me(), v = this.v;
     if (!me || !this.mouse) return;
+    // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it
+    if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
+      this.r.hover = null;
+      const tip = $('#tip');
+      if (this.tileTipHtml && tip.dataset.html === this.tileTipHtml) tip.classList.add('hidden');
+      this.tileTipHtml = null; this.tipKey = null;
+      return;
+    }
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
     this.r.hover = [x, y];
     this.pathInfo = this.targetInfo = null;
@@ -1021,32 +1029,48 @@ export class UI {
       if (key !== this.ovKey) {
         this.ovKey = key;
         const origin = spec.origin || me;
-        const range = withinRange(origin.x, origin.y, spec.range);
         const inRange = dist(origin.x, origin.y, x, y) <= spec.range;
         const sight = !spec.los || los(v.map, v.index, origin.x, origin.y, x, y);
-        this.r.overlay = { rangeTiles: range, aoe: circleTiles(x, y, spec.aoe), valid: inRange && sight, light: true };
+        const rk = `${origin.x},${origin.y},${spec.range},${spec.los}`;
+        if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x: origin.x, y: origin.y, r: spec.range, los: !!spec.los, light: true }; }
+        this.r.overlay = { range: this.rangeOv, aoe: { x, y, r: areaRadius(spec.aoe) }, valid: inRange && sight };
         this.ovValid = inRange ? (sight ? '' : 'No line of sight') : 'Out of range';
       }
       const t = this.targeting;
       const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
       const foe = rolls && this.hostileAt(x, y);
       this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
-    } else if (this.inCombat() && this.myTurn() && walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) {
-      const key = `${x},${y},${me.x},${me.y},${me.ap},${me.mp}`;
-      if (key !== this.ovKey) {
-        this.ovKey = key;
+    } else if (this.inCombat() && this.myTurn()) {
+      // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
+      const reach = me.mp + me.ap * moveRange(me);
+      const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
+      const ak = `${me.x},${me.y},${reach},${others}`;
+      if (ak !== this.areaKey) {
+        this.areaKey = ak;
         const keys = new Set();
         for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
-        const path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
-        const reach = me.mp + me.ap * moveRange(me);
-        const n = Math.min(path.length, reach);
-        const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me));
-        this.r.overlay = { path, reach };
-        const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
-        this.pathPreviewInfo = path.length ? (path.length > reach ? `<span class="need">Too far (${m(path.length)}, can move ${m(reach)})</span>` : `Move ${m(path.length)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+        // shown a little short of the exact edge: real routes are straightened a touch less cleverly than the search
+        this.areaOv = reach > 0.5 ? { x: me.x, y: me.y, g: reachField(v.map, v.index, me.x, me.y, reach, keys), budget: reach * 0.96 } : null;
+      }
+      const key = `${x},${y},${me.x},${me.y},${me.ap},${me.mp},${ak}`;
+      if (key !== this.ovKey) {
+        this.ovKey = key;
+        let path = null;
+        if (walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) {
+          const keys = new Set();
+          for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
+          path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
+        }
+        this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
+        if (path) {
+          const n = Math.min(path.steps || 0, reach);
+          const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me) - 1e-6);
+          const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
+          this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+        } else this.pathPreviewInfo = '';
       }
       this.pathInfo = this.pathPreviewInfo;
-    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; }
+    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; this.areaKey = null; }
     if (!spec && this.canAct()) {
       const foe = this.hostileAt(x, y);
       if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;
@@ -1057,7 +1081,7 @@ export class UI {
     if (this.mouseOnCanvas && $('#ctx').classList.contains('hidden')) {
       const k = `${x},${y}`;
       const now = performance.now();
-      if (k !== this.tipKey || now - (this.tipAt || 0) > 250) { this.tipKey = k; this.tipAt = now; const html = this.tileTip(x, y); if (html) this.showTip(html, this.mouse.x, this.mouse.y); }
+      if (k !== this.tipKey || now - (this.tipAt || 0) > 250) { this.tipKey = k; this.tipAt = now; const html = this.tileTip(x, y); if (html) { this.showTip(html, this.mouse.x, this.mouse.y); this.tileTipHtml = html; } }
     }
   }
 
@@ -1139,6 +1163,7 @@ export class UI {
   bindInput() {
     this.bindTouch();
     const cv = this.r.cv;
+    document.addEventListener('mousemove', (ev) => { this.ptr = { x: ev.clientX, y: ev.clientY }; }, true); // where the pointer really is, over the canvas or not
     cv.addEventListener('mousemove', (ev) => { this.mouse = { x: ev.clientX, y: ev.clientY }; this.mouseOnCanvas = true; });
     cv.addEventListener('mouseleave', () => { this.mouseOnCanvas = false; $('#tip').classList.add('hidden'); });
     cv.addEventListener('mousedown', (ev) => {
