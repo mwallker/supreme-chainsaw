@@ -301,15 +301,11 @@ export class Game {
   // ---------- movement ----------
   // Creatures walk in real space: along the straight legs of a path, at a steady speed, in any
   // direction. The cell they stand on is simply whichever one contains them.
-  /** AP needed to cover n steps (half metres, fractions allowed) given the movement points left. */
-  moveCost(e, n) { return Math.ceil(Math.max(0, n - e.mp) / moveRange(e) - 1e-6); }
-  payMove(e, n) {
-    const c = this.moveCost(e, n);
-    e.ap -= c;
-    e.mp = Math.max(0, e.mp + c * moveRange(e) - n);
-  }
-  /** Steps (half metres) e can still afford to walk this turn. */
-  moveBudget(e) { return e.mp + e.ap * moveRange(e); }
+  // Walking costs no AP: every turn starts with `moveRange(e)` steps of movement (see speedOf) in `e.mp`.
+  /** Spend n steps (half metres, fractions allowed) of the movement left this turn. */
+  payMove(e, n) { e.mp = Math.max(0, e.mp - n); }
+  /** Steps (half metres) e can still walk this turn. */
+  moveBudget(e) { return e.mp; }
   startPath(e, path, queued) {
     const r = this.rtOf(e.id);
     r.path = path.slice();
@@ -380,8 +376,8 @@ export class Game {
     const path = findPath(this.map, this.index, e.x, e.y, x, y, { range, needLos, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
     if (!path || !path.length) { this.tell(pid, 'No path there.'); return false; }
     if (combat) {
-      const mc = this.moveCost(e, path.steps);
-      if (mc + cost > e.ap) { this.tell(pid, `Not enough AP (need ${mc + cost}).`); return false; }
+      if (cost > e.ap) { this.tell(pid, `Not enough AP (need ${cost}).`); return false; }
+      if (path.steps > this.moveBudget(e) + 1e-6) { this.tell(pid, `Too far to reach this turn (${(path.steps * CELL).toFixed(1)} m, can move ${(this.moveBudget(e) * CELL).toFixed(1)} m).`); return false; }
       this.payMove(e, path.steps);
     }
     this.startPath(e, path, { pid, a: { ...a, _arrived: true } });
@@ -462,12 +458,12 @@ export class Game {
       return this.later(e && e.kind === 'player' && !e.online ? 300 : 0, () => { if (this.state.combat === c && c.active === (e?.id || null)) this.nextTurn(); });
     }
     e.ap = Math.min(maxAp(e), e.ap + apRegen(e) - (e.st.chilled ? 1 : 0));
-    e.mp = 0;
     for (const sk of e.skills || []) if (sk.cd > 0) sk.cd--;
     // a stun/freeze applied since your last turn costs this turn; afterwards you are briefly Resolute
     const skip = e.st.frozen ? 'frozen' : e.st.stunned ? 'stunned' : null;
     tickStatuses(this, e);
     if (skip) { delete e.st.frozen; delete e.st.stunned; e.st.resolute = 2; }
+    e.mp = moveRange(e); // after the statuses tick: Oiled halves your speed only while it lasts
     if (!e.dead && !e.downed) surfaceEffect(this, e, 'turn');
     const r = this.rtOf(e.id);
     r.aiSteps = 0; r.moved = 0; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
@@ -818,7 +814,7 @@ export class Game {
     if (!path) return this.tell(pid, 'No path.');
     if (combat) {
       path = truncatePath(path, this.moveBudget(e));
-      if (!path.length) return this.tell(pid, 'Not enough AP to move.');
+      if (!path.length) return this.tell(pid, 'No movement left this turn.');
       this.payMove(e, path.steps);
     }
     this.startPath(e, path, null);

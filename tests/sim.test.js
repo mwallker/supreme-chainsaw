@@ -1,7 +1,7 @@
 // Headless smoke tests for the simulation (node tests/sim.test.js)
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
-import { makeEnemy } from '../js/sim/entities.js';
+import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
 import { surfaceAt } from '../js/sim/rules.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
@@ -832,29 +832,45 @@ test('movement is continuous: steady speed along straight legs, in any direction
   }
 });
 
-test('combat movement is paid by real distance, and stops where the points run out', () => {
+test('combat movement costs no AP: a turn gives your speed in metres, spent by real distance', () => {
   const G = new Game({ level: 0 });
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
-  const w = G.addEnt(makeEnemy('wolf', me.x + 30, me.y + 30, 'far'));
+  const w = G.addEnt(makeEnemy('wolf', me.x + 60, me.y + 60, 'far'));
   G.startCombat([w.id], me.id);
-  me.ap = 3; me.mp = 0;
-  const [x0, z0] = [hx(me.x, me.y), hz(me.x, me.y)];
-  // 3 AP = 9 m (3 m each); ask for a long diagonal trek
-  G.handleAction('a', { type: 'move', x: me.x + 20, y: me.y + 12 });
-  assert.equal(me.ap, 0, 'a trek of more than 9 m costs exactly the 3 AP it was given');
-  // and a short hop costs by real distance: 2 m of a 3 m AP leaves the rest as movement points
-  const g2 = new Game({ level: 0 }), p2 = g2.ent(g2.addPlayer('b', char('ranger', 'Rae')).eid);
-  g2.startCombat([g2.addEnt(makeEnemy('wolf', p2.x + 30, p2.y + 30, 'far')).id], p2.id);
-  p2.ap = 3; p2.mp = 0;
-  g2.handleAction('b', { type: 'move', x: p2.x + 4, y: p2.y });
-  assert.equal(p2.ap, 2, 'two metres cost one AP');
-  assert.ok(Math.abs(p2.mp - 8) < 1e-6 || Math.abs(p2.mp - 6) < 1e-6 || p2.mp > 0, 'the unused rest of the AP stays as movement');
+  assert.equal(me.attrs.finesse, 3);
+  assert.equal(speedOf(me), 9, 'speed is 6 m + 1 m per Finesse');
+  assert.ok(Math.abs(me.mp - 9 * 2) < 1e-6, 'the turn starts with the full movement');
+  const ap0 = me.ap, [x0, z0] = [hx(me.x, me.y), hz(me.x, me.y)];
+  // ask for a long diagonal trek (far more than 9 m): it walks the speed, no more, and spends no AP
+  G.handleAction('a', { type: 'move', x: me.x + 40, y: me.y + 24 });
+  assert.equal(me.ap, ap0, 'moving costs no AP');
+  assert.ok(me.mp < 0.5, `all the movement is used (${me.mp})`);
   assert.ok(G.rtOf(me.id).path.length, 'walking');
-  run(G, 2500);
+  run(G, 4000);
   const [x1, z1] = entPos(me);
   const walked = Math.hypot(x1 - x0, z1 - z0);
-  assert.ok(Math.abs(walked - 9) < 0.3, `walked ${walked.toFixed(2)} m on 3 AP (9 m)`);
+  assert.ok(Math.abs(walked - 9) < 0.3, `walked ${walked.toFixed(2)} m on a 9 m speed`);
+  // nothing left to move with this turn
+  const at = [me.x, me.y];
+  G.handleAction('a', { type: 'move', x: me.x + 4, y: me.y });
+  assert.deepEqual([me.x, me.y], at, 'no movement left');
+  // a short hop spends only its own length, and leaves the rest of the turn's movement for later
+  const g2 = new Game({ level: 0 }), p2 = g2.ent(g2.addPlayer('b', char('ranger', 'Rae')).eid);
+  g2.startCombat([g2.addEnt(makeEnemy('wolf', p2.x + 60, p2.y + 60, 'far')).id], p2.id);
+  assert.equal(speedOf(p2), 6 + p2.attrs.finesse, 'more Finesse is faster');
+  assert.ok(speedOf(p2) > speedOf(me));
+  const ap2 = p2.ap, mp2 = p2.mp;
+  g2.handleAction('b', { type: 'move', x: p2.x + 4, y: p2.y });
+  assert.equal(p2.ap, ap2, 'a hop costs no AP either');
+  assert.ok(Math.abs(mp2 - p2.mp - 4) < 0.6, `a two metre hop spends about 4 steps (${mp2} → ${p2.mp})`);
+  // each turn refills the movement; speed differs per creature and Oiled halves it
+  assert.equal(speedOf(makeEnemy('wolf', 0, 0, 'g')), 12);
+  assert.equal(speedOf(makeEnemy('slime', 0, 0, 'g')), 4);
+  assert.equal(speedOf({ ...p2, st: { oiled: 2 } }), Math.floor(speedOf(p2) / 2));
+  p2.mp = 0; g2.endTurn(p2.id);
+  for (let i = 0; i < 20 && g2.state.combat.active !== p2.id; i++) g2.nextTurn();
+  if (g2.state.combat?.active === p2.id) assert.equal(p2.mp, moveRange(p2), 'a new turn refills movement');
 });
 
 test('knockback pushes along the true line away from the attacker', () => {

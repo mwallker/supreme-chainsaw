@@ -1,6 +1,6 @@
 // loot entries: [itemId, min, max, chance]
 export const ENEMIES = {
-  wolf: { n: 'Wolf', hp: 16, move: 4, glyph: 'W', color: '#8d8d8d', attrs: { might: 3, finesse: 5, intellect: 1, vigor: 3 },
+  wolf: { n: 'Wolf', hp: 16, speed: 12, glyph: 'W', color: '#8d8d8d', attrs: { might: 3, finesse: 5, intellect: 1, vigor: 3 },
     attack: { n: 'Bite', dmg: [3, 5], type: 'physical', range: 1 }, xp: 20, beast: true, darkvision: true, aggro: 6, loot: [] },
   bandit: { n: 'Bandit', hp: 24, glyph: 'B', color: '#a0522d', armor: 1, attrs: { might: 4, finesse: 3, intellect: 2, vigor: 4 },
     attack: { n: 'Slash', dmg: [3, 5], type: 'physical', range: 1 }, xp: 30,
@@ -8,7 +8,7 @@ export const ENEMIES = {
   bandit_archer: { n: 'Bandit Archer', hp: 18, glyph: 'A', color: '#b5651d', attrs: { might: 2, finesse: 5, intellect: 2, vigor: 3 },
     attack: { n: 'Shoot', dmg: [3, 5], type: 'physical', range: 7, proj: '#e8d9b0' }, xp: 30, prefersRange: true,
     loot: [['arrows', 4, 9, 0.9], ['feather', 1, 3, 0.6], ['string', 1, 2, 0.5], ['gold', 2, 6, 1]] },
-  slime: { n: 'Bog Slime', hp: 20, move: 2, glyph: 'S', color: '#58b947', res: { poison: 100, fire: -25 }, trail: 'poison', darkvision: true, attrs: { might: 3, finesse: 1, intellect: 2, vigor: 4 },
+  slime: { n: 'Bog Slime', hp: 20, speed: 4, glyph: 'S', color: '#58b947', res: { poison: 100, fire: -25 }, trail: 'poison', darkvision: true, attrs: { might: 3, finesse: 1, intellect: 2, vigor: 4 },
     attack: { n: 'Slam', dmg: [2, 4], type: 'physical', range: 1 }, skills: ['spit'], xp: 22,
     loot: [['slime_gel', 1, 2, 1], ['nightshade', 1, 1, 0.4]] },
   fire_imp: { n: 'Cinder Imp', hp: 16, glyph: 'I', color: '#e2552b', res: { fire: 100, frost: -50 }, deathEl: 'fire', glow: [1, 3], attrs: { might: 2, finesse: 4, intellect: 4, vigor: 3 },
@@ -23,7 +23,7 @@ export const ENEMIES = {
   skeleton: { n: 'Restless Bones', hp: 30, glyph: 'K', color: '#e8e2cf', armor: 3, res: { poison: 100, shock: -25 }, darkvision: true, attrs: { might: 5, finesse: 2, intellect: 1, vigor: 5 },
     attack: { n: 'Rusty Blade', dmg: [4, 7], type: 'physical', range: 1 }, xp: 40,
     loot: [['bone', 1, 3, 1], ['gold', 4, 10, 0.7], ['iron_ingot', 1, 1, 0.3]] },
-  dire_wolf: { n: 'Dire Wolf', hp: 48, move: 4, glyph: 'Ω', color: '#5e5a66', boss: true, armor: 1, darkvision: true, beast: true, attrs: { might: 6, finesse: 5, intellect: 1, vigor: 6 },
+  dire_wolf: { n: 'Dire Wolf', hp: 48, speed: 12, glyph: 'Ω', color: '#5e5a66', boss: true, armor: 1, darkvision: true, beast: true, attrs: { might: 6, finesse: 5, intellect: 1, vigor: 6 },
     attack: { n: 'Maul', dmg: [5, 8], type: 'physical', range: 1 }, skills: ['cleave'], xp: 90, aggro: 7, loot: [['wolf_pelt', 2, 3, 1], ['raw_meat', 2, 3, 1]] },
   barrow_king: { n: 'The Barrow King', hp: 80, glyph: 'Ψ', color: '#bfe8ff', boss: true, armor: 2, darkvision: true, glow: [0, 3], res: { poison: 100, frost: 75, fire: -25 }, attrs: { might: 7, finesse: 3, intellect: 5, vigor: 8 },
     attack: { n: 'Frostbrand', dmg: [6, 9], type: 'physical', range: 1 }, skills: ['frost_nova', 'cleave'], xp: 200, loot: [['gold', 50, 80, 1], ['frost_paste', 2, 3, 1]] },

@@ -9,7 +9,7 @@ import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
-import { weaponOf, moveRange, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
+import { weaponOf, speedOf, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
 import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
@@ -335,7 +335,7 @@ export class UI {
     const weaponType = w.type || 'physical';
     const end = $('#endturn');
     const endControl = $('#end-turn-control');
-    const move = me.mp + me.ap * moveRange(me);
+    const move = me.mp; // movement left this turn (walking costs no AP)
     endControl.classList.toggle('hidden', !inC);
     end.disabled = !mine || me.downed;
     const attackIcon = w.ammo ? 'bow' : w.ranged ? 'staff' : me.eq.weapon ? 'axe' : 'fists';
@@ -355,7 +355,7 @@ export class UI {
     });
     const readyToEnd = inC && !end.disabled && (me.st.frozen || me.st.stunned || (move <= 0 && !items.some((it) => !it.cd && it.ap <= me.ap)));
     endControl.classList.toggle('ready', Boolean(readyToEnd));
-    end.dataset.tip = (readyToEnd ? 'No combat actions left. ' : '') + 'End your turn (Space). Unused AP carries over (max 6).';
+    end.dataset.tip = (readyToEnd ? 'No combat actions left. ' : '') + 'End your turn (Space). Unused AP carries over (max 3).';
     const t = this.targeting;
     const selected = t?.kind === 'skill' ? 'skill:' + t.id : t?.kind === 'attack' ? 'attack' : null;
     const actionSig = JSON.stringify([inC, mine, me.ap, selected, items.map(({ act, ...item }) => item)]);
@@ -387,7 +387,7 @@ export class UI {
     const ap = $('#apbar');
     if (inC) {
       const act = this.S.entities[this.S.combat.active];
-      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 6 action points" data-tip="${me.ap}/6 AP">${Array.from({length: 6}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
+      ap.innerHTML = `<span class="turn">${mine ? 'Your turn' : esc(act?.name || '…') + "'s turn"}</span><span class="ap-gems" role="img" aria-label="${me.ap} of 3 action points" data-tip="${me.ap}/3 AP">${Array.from({length: 3}, (_, i) => `<i class="${i < me.ap ? 'filled' : ''}"></i>`).join('')}</span><span>Move ${(move * CELL).toFixed(1).replace(/\.0$/, '')} m</span>${this.myLightHtml(me)}`;
     } else ap.innerHTML = `<span class="subtle">Exploring — real time. Right-click anything for options.</span>${this.myLightHtml(me)}`;
   }
 
@@ -605,7 +605,7 @@ export class UI {
       </div>
       <div class="sect stats">
         <span>Health <b>${me.hp}/${me.maxHp}</b></span><span>Armor <b>${armorOf(me)}</b></span>
-        <span>AP <b>6 max, +4/turn</b></span><span>Move <b>${moveRange(me) * CELL} m/AP</b></span>
+        <span>AP <b>3 max, +3/turn</b></span><span>Speed <b>${speedOf(me)} m/turn</b></span>
         <span>Weapon <b>${w.dmg.map((d) => Math.round(d * statMult(me, w.stat))).join('–')}</b> ${w.type || 'physical'}</span><span>Crit <b>${Math.round(critChance(me) * 100)}%</b></span>
         <span>Throw range <b>${throwRange(me)}</b></span><span>Throw cost <b>${throwAp(me)} AP</b></span>
       </div>
@@ -695,8 +695,8 @@ export class UI {
       <li><b>Long-press</b> anything for every option, including using your items on it (the touch version of right-click).</li>
       <li><b>One finger</b> drags the camera, <b>two fingers</b> pinch to zoom and twist to rotate. ◎ recentres, ☀ shows the light map. Tap an item for its actions; tap an empty crafting slot to add an ingredient.</li></ul>
       <h3>Turn-based combat</h3>
-      <ul><li>Combat starts when enemies spot you (or you attack). Every action costs <b>AP</b>: you get +4 per turn and can bank up to 6.</li>
-      <li>Moving costs 1 AP per 3 m (4 m with high Finesse). Cliffs need a scaffold or rock ledges to climb, and climbing takes extra movement. Attacks 2 AP, throws 2 AP, items 1 AP. <kbd>1</kbd>–<kbd>5</kbd> pick attack/skills, <kbd>Space</kbd> ends your turn.</li>
+      <ul><li>Combat starts when enemies spot you (or you attack). Every action costs <b>AP</b>: you get 3 per turn (an attack is 2).</li>
+      <li>Moving is free: each turn you can walk your Speed (6 m + 1 m per Finesse; halved while Oiled) without spending AP. Cliffs need a scaffold or rock ledges to climb, and climbing takes extra movement. Attacks 2 AP, throws 2 AP, items 1 AP. <kbd>1</kbd>–<kbd>5</kbd> pick attack/skills, <kbd>Space</kbd> ends your turn.</li>
       <li>Downed allies can be revived with a healing potion (use it on them) or Mend. Rest at a lit campfire to recover.</li></ul>
       <h3>Elements &amp; surfaces</h3>
       <ul><li><b>Oil + fire</b> → the whole slick ignites. <b>Poison + fire</b> → explosion.</li>
@@ -1029,7 +1029,7 @@ export class UI {
       this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
     } else if (this.inCombat() && this.myTurn()) {
       // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
-      const reach = me.mp + me.ap * moveRange(me);
+      const reach = me.mp;
       const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
       const ak = `${me.x},${me.y},${reach},${others}`;
       if (ak !== this.areaKey) {
@@ -1039,7 +1039,7 @@ export class UI {
         // shown a little short of the exact edge: real routes are straightened a touch less cleverly than the search
         this.areaOv = reach > 0.5 ? { x: me.x, y: me.y, g: reachField(v.map, v.index, me.x, me.y, reach, keys), budget: reach * 0.96 } : null;
       }
-      const key = `${x},${y},${me.x},${me.y},${me.ap},${me.mp},${ak}`;
+      const key = `${x},${y},${me.x},${me.y},${me.mp},${ak}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
         let path = null;
@@ -1050,10 +1050,8 @@ export class UI {
         }
         this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
         if (path) {
-          const n = Math.min(path.steps || 0, reach);
-          const cost = Math.ceil(Math.max(0, n - me.mp) / moveRange(me) - 1e-6);
           const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
-          this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>${cost} AP</b>`) : '<span class="need">No path</span>';
+          this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>free</b> (${m(Math.max(0, reach - path.steps))} left)`) : '<span class="need">No path</span>';
         } else this.pathPreviewInfo = '';
       }
       this.pathInfo = this.pathPreviewInfo;
