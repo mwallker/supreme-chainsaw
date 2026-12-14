@@ -888,8 +888,9 @@ export class UI {
     const c = $('#ctx');
     c.innerHTML = (title ? `<div class="h">${esc(title)}</div>` : '') + (info ? `<div class="info">${info}</div>` : '') + opts.map((o, i) => `<div class="o ${o.dis ? 'dis' : ''}" data-i="${i}"${o.dis ? ` aria-disabled="true" title="${esc(o.reason || 'Out of reach')}"` : ''}><span class="ic" style="color:${o.color || '#eadfcb'}">${o.ic || '•'}</span> ${o.label}</div>`).join('');
     c.classList.remove('hidden');
-    c.style.left = Math.min(innerWidth - c.offsetWidth - 6, x) + 'px';
-    c.style.top = Math.min(innerHeight - c.offsetHeight - 6, y) + 'px';
+    const rect = this.r.cv.getBoundingClientRect();
+    c.style.left = Math.max(0, Math.min(rect.width - c.offsetWidth - 6, x - rect.left)) + 'px';
+    c.style.top = Math.max(0, Math.min(rect.height - c.offsetHeight - 6, y - rect.top)) + 'px';
     $$('.o', c).forEach((el) => (el.onclick = (ev) => { const o = opts[+el.dataset.i]; if (o.dis) return; this.hideCtx(); o.fn(ev); }));
   }
   hideCtx() { $('#ctx').classList.add('hidden'); }

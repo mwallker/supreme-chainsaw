@@ -334,11 +334,14 @@ export class Renderer {
     this.bindRotate();
     this.resize();
     addEventListener('resize', () => this.resize());
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.cv.parentElement);
   }
   get dpr() { return 1; }
   resize() {
-    this.gl.setSize(innerWidth, innerHeight, true);
-    this.camera.aspect = innerWidth / innerHeight;
+    const width = this.cv.parentElement.clientWidth || innerWidth, height = this.cv.parentElement.clientHeight || innerHeight;
+    this.gl.setSize(width, height, true);
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
   bindRotate() {
@@ -859,7 +862,8 @@ export class Renderer {
   screenToTile(sx, sy) {
     const map = this.view.map;
     if (!map || !this.terrainBuilt) return [0, 0];
-    const nd = new THREE.Vector2((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1);
+    const rect = this.cv.getBoundingClientRect();
+    const nd = new THREE.Vector2(((sx - rect.left) / rect.width) * 2 - 1, -((sy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(nd, this.camera);
     const objs = [...this.pickPools.map((p) => p.mesh), ...[...this.creatures.values()].map((r) => r.g), ...[...this.dyn.values()].map((r) => r.g)];
     const hits = this.raycaster.intersectObjects(objs, true);
@@ -899,7 +903,8 @@ export class Renderer {
   /** Tile → CSS pixel position. */
   tileToScreen(x, y, lift = 0.5) {
     V.set(hx(x, y), this.th(x, y) + lift, hz(x, y)).project(this.camera);
-    return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight, V.z < 1];
+    const rect = this.cv.getBoundingClientRect();
+    return [rect.left + (V.x + 1) / 2 * rect.width, rect.top + (1 - V.y) / 2 * rect.height, V.z < 1];
   }
 
   // ------------------------------------------------------------ effects
@@ -1065,7 +1070,7 @@ export class Renderer {
           (npc ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
           `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s].c}"></em>`).join('')}</span>`;
       }
-      pl.d.style.transform = `translate(${((V.x + 1) / 2) * innerWidth}px, ${((1 - V.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+      pl.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -100%)`;
     }
     for (const [id, pl] of this.plates) if (!seen.has(id)) { pl.d.remove(); this.plates.delete(id); }
     const now = performance.now();
@@ -1073,7 +1078,7 @@ export class Renderer {
       const age = (now - f.t0) / 1000;
       if (age > 1.4) { f.d.remove(); return false; }
       V.set(f.x + f.jitter, this.gy(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
-      f.d.style.transform = `translate(${((V.x + 1) / 2) * innerWidth}px, ${((1 - V.y) / 2) * innerHeight}px) translate(-50%, -50%)`;
+      f.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -50%)`;
       f.d.style.opacity = Math.min(1, 2 * (1.4 - age));
       return true;
     });
