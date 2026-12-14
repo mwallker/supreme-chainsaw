@@ -5,7 +5,7 @@
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
-import { weaponOf, moveRange, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
+import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
 import { findPath, truncatePath, los, walkable, isCreature } from './map.js';
 import { surfaceAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight } from './light.js';
@@ -185,7 +185,7 @@ export function candidates(G, e) {
   const friends = all.filter((c) => c && !c.dead && side(c) === side(e));
   const losFn = (a, b, c, d) => los(G.map, G.index, a, b, c, d);
   const w = weaponOf(e);
-  const moveTiles = e.mp + e.ap * moveRange(e);
+  const moveTiles = e.mp; // walking costs no AP
 
   // 1) weapon attacks (in reach now, or after walking up — host handles the approach for players)
   for (const t of foes) {
@@ -195,8 +195,7 @@ export function candidates(G, e) {
     else if (!w.ranged) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: G.creatureKeys(e), cost: hazardCost(G, e), maxNodes: 1500 });
       if (path && path.length && path.steps <= moveTiles + 1e-9) {
-        const mc = G.moveCost(e, path.steps);
-        if (mc + w.ap <= e.ap) out.push({ v: v - 0.4 * mc, ap: mc + w.ap, kind: 'approach', target: t, path });
+        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps, ap: w.ap, kind: 'approach', target: t, path });
       }
     }
   }
@@ -279,7 +278,7 @@ export function candidates(G, e) {
     if (safe) {
       const path = findPath(G.map, G.index, e.x, e.y, safe[0], safe[1], { blockCreatures: block, maxNodes: 800 });
       // active hazards (fire, poison, live current) are urgent; merely risky ground (water/oil a foe could ignite or electrify) is not
-      if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: G.moveCost(e, path.steps), kind: 'move', x: safe[0], y: safe[1], path });
+      if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: 0, kind: 'move', x: safe[0], y: safe[1], path });
     }
   }
   // 4) throwables & consumables (players carry items)
@@ -312,8 +311,7 @@ export function candidates(G, e) {
       if (st.id === 'healing_potion') for (const a of friends) if (a.downed && a !== e) {
         const path = dist(e.x, e.y, a.x, a.y) <= 1 ? Object.assign([], { steps: 0 }) : findPath(G.map, G.index, e.x, e.y, a.x, a.y, { range: 1, blockCreatures: G.creatureKeys(e), maxNodes: 1500 });
         if (!path) continue;
-        const mc = G.moveCost(e, path.steps);
-        if (mc + 1 <= e.ap) out.push({ v: 28 - mc, ap: mc + 1, kind: 'revive', ref: i, target: a });
+        if (path.steps <= e.mp + 1e-9 && e.ap >= 1) out.push({ v: 28 - 0.02 * path.steps, ap: 1, kind: 'revive', ref: i, target: a });
       }
     });
   }
@@ -326,7 +324,7 @@ function positionMove(G, e) {
   const foes = all.filter((c) => alive(c) && side(c) !== side(e));
   if (!foes.length) return null;
   const w = weaponOf(e);
-  const maxTiles = Math.min(24, e.mp + e.ap * moveRange(e));
+  const maxTiles = Math.min(24, e.mp);
   if (maxTiles <= 0) return null;
   let reach = w.range;
   for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === 'tile' || s.target === 'enemy') reach = Math.max(reach, Math.min(s.range, 7)); }
