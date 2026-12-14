@@ -14,7 +14,7 @@ import { findPath, reachField, los, walkable, isCreature, footprint } from '../s
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, areaRadius } from '../util.js';
-import { hx, hz, CELL, entPos } from '../sim/hex.js';
+import { hx, hz, CELL, entPos, stepAway } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
@@ -886,7 +886,7 @@ export class UI {
   // ================================================================ context menu
   showCtx(x, y, title, opts, info) {
     const c = $('#ctx');
-    c.innerHTML = (title ? `<div class="h">${esc(title)}</div>` : '') + (info ? `<div class="info">${info}</div>` : '') + opts.map((o, i) => `<div class="o ${o.dis ? 'dis' : ''}" data-i="${i}"><span class="ic" style="color:${o.color || '#eadfcb'}">${o.ic || '•'}</span> ${o.label}</div>`).join('');
+    c.innerHTML = (title ? `<div class="h">${esc(title)}</div>` : '') + (info ? `<div class="info">${info}</div>` : '') + opts.map((o, i) => `<div class="o ${o.dis ? 'dis' : ''}" data-i="${i}"${o.dis ? ` aria-disabled="true" title="${esc(o.reason || 'Out of reach')}"` : ''}><span class="ic" style="color:${o.color || '#eadfcb'}">${o.ic || '•'}</span> ${o.label}</div>`).join('');
     c.classList.remove('hidden');
     c.style.left = Math.min(innerWidth - c.offsetWidth - 6, x) + 'px';
     c.style.top = Math.min(innerHeight - c.offsetHeight - 6, y) + 'px';
@@ -908,8 +908,11 @@ export class UI {
     for (const t of at) {
       for (const d of defaultOptions(this.S, me, t)) o.push({ ic: '◆', label: `${esc(d.label)} <span class="subtle">${esc(t.kind === 'object' ? objName(t) : t.name)}</span>`, fn: () => this.send({ type: 'interact', target: t.id, opt: d.id }) });
       if (t.kind === 'object' && OBJECTS[t.type]?.movable) {
-        o.push({ ic: '➜', label: `Push ${esc(objName(t))} (1 AP)`, fn: () => this.send({ type: 'pushObject', target: t.id }) });
-        o.push({ ic: '➚', label: `Throw ${esc(objName(t))} (${objectThrowAp(me)} AP, ${objectThrowRange(me)} m)…`, fn: () => this.startTargeting({ kind: 'throwObject', target: t.id }) });
+        const reach = objectReach(me), [px, py] = stepAway(t.x, t.y, me.x, me.y);
+        const outOfReach = dist(me.x, me.y, t.x, t.y) > reach;
+        const pushOutOfReach = outOfReach || dist(me.x, me.y, px, py) > reach;
+        o.push({ ic: '➜', dis: pushOutOfReach, reason: `Object or destination is beyond ${reach} m reach`, label: `Push ${esc(objName(t))} (1 AP)`, fn: () => this.send({ type: 'pushObject', target: t.id }) });
+        o.push({ ic: '➚', dis: outOfReach, reason: `Object is beyond ${reach} m reach`, label: `Throw ${esc(objName(t))} (${objectThrowAp(me)} AP, ${objectThrowRange(me)} m)…`, fn: () => this.startTargeting({ kind: 'throwObject', target: t.id }) });
       }
       if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ ic: '⚔', label: `Attack ${esc(objName(t))}`, fn: () => this.send({ type: 'attack', target: t.id }) });
     }
@@ -924,8 +927,12 @@ export class UI {
       }
     }
     const throwables = this.usableStacks().filter(({ ref, s }) => !ref.startsWith('eq:') && s.id !== 'gold' && (ITEMS[s.id].throw || ITEMS[s.id].throwDmg));
-    if (throwables.length) o.push({ ic: '➚', label: 'Throw here ▸', fn: () => this.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
-    if (walkable(v.map, v.index, x, y)) o.push({ ic: '⬈', label: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
+    if (throwables.length) o.push({ ic: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, label: 'Throw here ▸', fn: () => this.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    const [wx, wz] = entPos(me);
+    const jumpSteps = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL;
+    const jumpOutOfReach = jumpSteps < 2 - 1e-6 || jumpSteps > 4 + 1e-6;
+    const jumpOutOfMovement = this.inCombat() && jumpSteps > me.mp + 1e-6;
+    if (walkable(v.map, v.index, x, y)) o.push({ ic: '⬈', dis: jumpOutOfReach || jumpOutOfMovement, reason: jumpOutOfReach ? 'Jump to a spot between 1 and 2 m away' : 'Not enough movement to jump', label: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
     if (walkable(v.map, v.index, x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
     o.push({ ic: '◎', label: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
     const title = at[0] ? (at[0].kind === 'object' ? objName(at[0]) : at[0].name) : TILES[v.map.tile(x, y)].n;
