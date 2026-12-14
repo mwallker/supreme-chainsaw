@@ -441,7 +441,7 @@ function rawWay(cells, climbed) {
  */
 export function reachField(map, index, sx, sy, budget, block) {
   const nav = map.nav, W = map.W, N = W * map.H;
-  const g = new Float32Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const g = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
   const start = sx + sy * W;
   if (!nav || !map.inb(sx, sy)) return g;
   g[start] = 0; par[start] = start;

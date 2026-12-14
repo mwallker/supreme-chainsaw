@@ -688,6 +688,7 @@ export class UI {
     this.panels.help.body.innerHTML = `<div class="help">
       <h3>Basics</h3>
       <ul><li><b>Left-click</b> ground to walk; enemies to attack; chests, bushes, the merchant etc. to interact. With an axe/pickaxe in your bags, clicking a tree/rock chops/mines it.</li>
+      <li>Click the village hall stairs to go up or down. The camera reveals your current floor.</li>
       <li><b>Right-click anything</b> for every option — including <b>using any of your items on it</b>.</li>
       <li><kbd>I</kbd> inventory · <kbd>C</kbd> crafting · <kbd>P</kbd> character · <kbd>J</kbd> quest journal · <kbd>N</kbd> party · <kbd>H</kbd> help · <kbd>Enter</kbd> chat · <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> or middle-drag to rotate the camera · <kbd>F</kbd> recenter · wheel to zoom</li></ul>
       <h3>Touch controls</h3>

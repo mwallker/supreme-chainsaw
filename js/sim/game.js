@@ -78,7 +78,7 @@ export class Game {
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
-      p.x = sp[0]; p.y = sp[1]; delete p.wx; delete p.wz; delete p.tr;
+      p.x = sp[0]; p.y = sp[1]; p.floor = 0; delete p.wx; delete p.wz; delete p.tr;
       p.hp = p.maxHp; p.st = {}; p.downed = false; p.ap = 0; p.mp = 0;
       S.entities[p.id] = p;
       this.dirtyIndex = true;
@@ -216,7 +216,7 @@ export class Game {
   }
   creaturesAt(x, y) {
     const a = this.index.at.get(this.map.idx(x, y));
-    return a ? a.filter((e) => isCreature(e) && e.kind !== 'npc' && !e.dead && !e.downed) : [];
+    return a ? a.filter((e) => isCreature(e) && e.kind !== 'npc' && !e.dead && !e.downed && !e.floor) : [];
   }
   objectsAt(x, y) {
     const a = this.index.at.get(this.map.idx(x, y));
@@ -225,10 +225,10 @@ export class Game {
   /** Cells taken up by the bodies of living creatures (each blocks its cell and the ring around it). */
   creatureKeys(except) {
     const s = new Set();
-    for (const c of this.index.creatures.values()) if (c !== except) footprint(this.map, c.x, c.y, s);
+    for (const c of Object.values(this.state.entities)) if (isCreature(c) && !c.dead && !c.downed && c !== except && (c.floor || 0) === (except.floor || 0)) footprint(this.map, c.x, c.y, s);
     return s;
   }
-  hostile(a, b) { return isCreature(b) && b.kind !== 'npc' && !b.dead && (a.kind === 'player') !== (b.kind === 'player'); }
+  hostile(a, b) { return (a.floor || 0) === (b.floor || 0) && isCreature(b) && b.kind !== 'npc' && !b.dead && (a.kind === 'player') !== (b.kind === 'player'); }
   inCombat(e) { return !!(this.state.combat && this.state.combat.order.includes(e.id)); }
   aggro(e) { if (e.kind === 'enemy' && !e.dead && !this.inCombat(e)) this.pendingAggro.add(e.id); }
 
@@ -350,12 +350,13 @@ export class Game {
         const [nx, ny] = worldToHex(wx, wz);
         if (nx !== e.x || ny !== e.y) {
           // a straight leg may clip the corner where three cells meet, skipping the one between two others
-          const hop = walkable(this.map, this.index, nx, ny) && hexDist(e.x, e.y, nx, ny) === 1 && (this.map.canStep(e.x, e.y, nx, ny) || Math.abs(this.map.el(nx, ny) - this.map.el(e.x, e.y)) <= 2);
+          const moveMap = e.floor ? this.upperMap() : this.map;
+          const hop = walkable(moveMap, this.index, nx, ny) && hexDist(e.x, e.y, nx, ny) === 1 && (moveMap.canStep(e.x, e.y, nx, ny) || Math.abs(moveMap.el(nx, ny) - moveMap.el(e.x, e.y)) <= 2);
           if (!hop || (combat && crowded(this.map, this.index, nx, ny, e))) { stop(); break; }
           const px = e.x, py = e.y;
           this.place(e, nx, ny, wx, wz);
           if (trail && combat) applyElement(this, px, py, trail);
-          surfaceEffect(this, e, 'enter');
+          if (!e.floor) surfaceEffect(this, e, 'enter');
           if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
         } else { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; }
       }
@@ -377,7 +378,9 @@ export class Game {
     if (ok()) return true;
     if (a._arrived) { this.tell(pid, "Can't reach that from here."); return false; }
     const combat = this.inCombat(e);
-    const path = findPath(this.map, this.index, e.x, e.y, x, y, { range, needLos, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
+    const hall = e.floor && this.state.levelInfo?.buildings?.find(b => b.splitLevel);
+    const upperCost = (x, y) => hall && hx(x,y) > hall.ax + 0.3 && hx(x,y) < hall.bx - 0.3 && hz(x,y) > hall.az + 0.3 && hz(x,y) < hall.bz - 0.3 ? 0 : Infinity;
+    const path = findPath(e.floor ? this.upperMap() : this.map, this.index, e.x, e.y, x, y, { range, needLos, cost: e.floor ? upperCost : undefined, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
     if (!path || !path.length) { this.tell(pid, 'No path there.'); return false; }
     if (combat) {
       const mc = this.moveCost(e, path.steps);
@@ -468,7 +471,7 @@ export class Game {
     const skip = e.st.frozen ? 'frozen' : e.st.stunned ? 'stunned' : null;
     tickStatuses(this, e);
     if (skip) { delete e.st.frozen; delete e.st.stunned; e.st.resolute = 2; }
-    if (!e.dead && !e.downed) surfaceEffect(this, e, 'turn');
+    if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, 'turn');
     const r = this.rtOf(e.id);
     r.aiSteps = 0; r.moved = 0; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
     c.turnStart = Date.now();
@@ -522,6 +525,7 @@ export class Game {
       for (const p of this.players()) {
         const sp = this.freeTileNear(this.state.spawn.x, this.state.spawn.y);
         this.place(p, sp[0], sp[1]);
+        p.floor = 0;
         p.downed = false; p.st = {}; p.hp = Math.ceil(p.maxHp / 2);
       }
       for (const e of foes) { e.hp = e.maxHp; e.st = {}; this.place(e, e.hx, e.hy); }
@@ -713,6 +717,8 @@ export class Game {
       if (r.path.length && a.type !== 'endTurn') return this.tell(pid, 'Wait until you finish moving.');
       if ((e.st.frozen || e.st.stunned) && a.type !== 'endTurn') return;
     }
+    if (e.floor && ['attack', 'skill', 'throw', 'apply'].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
+    if (a.target && this.ent(a.target)?.floor && !e.floor) return this.tell(pid, 'Target is on another floor.');
     switch (a.type) {
       case 'move': return this.cmdMove(pid, e, a);
       case 'attack': return this.attack(pid, e, this.ent(a.target), a);
@@ -742,6 +748,7 @@ export class Game {
       case 'interact': {
         const t = this.ent(a.target);
         if (!t) return;
+        if (e.floor && t.type !== 'village_stairs') return this.tell(pid, 'That is on another floor.');
         const opts = defaultOptions(this.state, e, t);
         const opt = a.opt || opts[0]?.id;
         if (!opt) return this.tell(pid, 'Nothing to do here.');
@@ -810,11 +817,23 @@ export class Game {
     e.inv = e.inv.filter((s) => s.q > 0);
     return true;
   }
+  upperMap() {
+    if (!this._upperMap || this._upperSource !== this.map) {
+      this._upperSource = this.map;
+      this._upperMap = new WorldMap(this.map.W, this.map.H, this.map.tiles, this.map.elev);
+      buildIndex({ entities: {}, levelInfo: this.state.levelInfo }, this._upperMap);
+    }
+    return this._upperMap;
+  }
   cmdMove(pid, e, a) {
     const { x, y } = a;
-    if (!walkable(this.map, this.index, x, y)) return this.tell(pid, "Can't walk there.");
+    if (!walkable(e.floor ? this.upperMap() : this.map, this.index, x, y)) return this.tell(pid, "Can't walk there.");
     const combat = this.inCombat(e);
-    let path = findPath(this.map, this.index, e.x, e.y, x, y, { blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 12000 });
+    const hall = e.floor && this.state.levelInfo?.buildings?.find(b => b.splitLevel);
+    const upper = (x, y) => { const wx = hx(x, y), wz = hz(x, y); return hall && wx > hall.ax + 0.3 && wx < hall.bx - 0.3 && wz > hall.az + 0.3 && wz < hall.bz - 0.3; };
+    if (e.floor && !upper(x, y)) return this.tell(pid, 'Use the stairs to leave this floor.');
+    const pathMap = e.floor ? this.upperMap() : this.map;
+    let path = findPath(pathMap, this.index, e.x, e.y, x, y, { cost: e.floor ? (x, y) => upper(x, y) ? 0 : Infinity : undefined, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 12000 });
     if (!path) return this.tell(pid, 'No path.');
     if (combat) {
       path = truncatePath(path, this.moveBudget(e));
@@ -931,7 +950,7 @@ export class Game {
       if (!isCreature(e) || e.dead || e.kind === 'npc') continue;
       if (e.kind === 'player' && e.downed) { e.downed = false; e.hp = 1; this.log(`${e.name} comes to.`); continue; }
       if (Object.keys(e.st).length) tickStatuses(this, e);
-      if (!e.dead && !e.downed) surfaceEffect(this, e, 'turn');
+      if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, 'turn');
       for (const sk of e.skills || []) if (sk.cd > 0) sk.cd--;
       if (e.kind === 'enemy' && !e.dead && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + 2);
       if (e.kind === 'player' && !e.downed && e.hp < e.maxHp && !e.st.burning && !e.st.poisoned) e.hp = Math.min(e.maxHp, e.hp + 1);

@@ -42,6 +42,7 @@ export function generateLevel(levelIdx) {
   for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
   info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
+  info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
 }
 
@@ -380,15 +381,23 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
     const d = wd(x, y, cx, cy);
     if (d <= 10.5 && x > 2 && y > 2) { tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS; flat.push([idx(x, y), idx(cx, cy)]); }
   }
+  // Paths radiate from the central square to the homes and the eastern road.
+  for (const [x, y] of hexRange(cx, cy, 11)) {
+    if (x < 3 || y < 3) continue;
+    if ((Math.abs(x - cx) <= 1 || Math.abs(y - cy) <= 1) && wd(x, y, cx, cy) < 10)
+      tiles[idx(x, y)] = T.DIRT;
+  }
   let turn = 0;
-  const house = (x0, y0, w, h, door) => {
+  const house = (x0, y0, w, h, door, splitLevel = false) => {
     // walls are free geometry (see buildWalls); here the house only gets its floor
-    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: [0.1, -0.07, 0.05][turn++ % 3] });
+    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: splitLevel ? 0 : [0.1, -0.07, 0.05][turn++ % 3], splitLevel });
     for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) tiles[idx(x, y)] = T.FLOOR;
   };
   house(cx - 10, cy - 9, 6, 5, [cx - 7, cy - 5]);
-  house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6]);
+  house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6], true);
   house(cx - 10, cy + 5, 6, 5, [cx - 7, cy + 5]);
+  house(cx - 3, cy + 7, 5, 4, [cx - 1, cy + 7]);
+  obj('village_stairs', cx + 4, cy - 7);
   obj('campfire', cx, cy - 1, { lit: true });
   obj('well', cx - 4, cy + 2);
   obj('workbench', cx + 4, cy + 4);

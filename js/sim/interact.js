@@ -7,7 +7,8 @@ import { ri, chance, dist } from '../util.js';
 import { surfaceAt, applyElement, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
 import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
-import { isCreature } from './map.js';
+import { isCreature, walkable } from './map.js';
+import { hexRange, hx, hz } from './hex.js';
 
 const tools = (s) => ITEMS[s.id].tools;
 const isFireSource = (s) => tools(s).includes('fire');
@@ -151,6 +152,7 @@ export function defaultOptions(state, e, t) {
   if (!t) return o;
   if (t.kind === 'object') {
     switch (t.type) {
+      case 'village_stairs': o.push({ id: 'change_floor', label: e.floor ? 'Go downstairs' : 'Go upstairs' }); break;
       case 'chest': o.push(t.locked ? { id: 'locked', label: 'Open (locked)' } : { id: 'open', label: 'Open' }); break;
       case 'pile': o.push({ id: 'open', label: 'Pick up' }); break;
       case 'bush': if (!t.picked) o.push({ id: 'gather', label: `Gather ${ITEMS[t.herb].n}` }); break;
@@ -167,6 +169,22 @@ export function defaultOptions(state, e, t) {
 
 export function runDefault(G, pid, e, t, opt) {
   switch (opt) {
+    case 'change_floor':
+      if (t.type !== 'village_stairs') return;
+      {
+        const nextFloor = e.floor === 1 ? 0 : 1;
+        const hall = G.state.levelInfo?.buildings?.find(b => b.splitLevel);
+        const navMap = nextFloor ? G.upperMap() : G.map;
+        const landing = hexRange(t.x, t.y, 3).filter(([x, y]) => {
+          const wx = hx(x, y), wz = hz(x, y), d = dist(x, y, t.x, t.y);
+          return hall && wx > hx(t.x, t.y) + .65 && wx < hall.bx - .35 && wz > hall.az + .35 && wz < hall.bz - .35 && d <= 1 && walkable(navMap, G.index, x, y) && !Object.values(G.state.entities).some(c => c !== e && isCreature(c) && !c.dead && !c.downed && (c.floor || 0) === nextFloor && dist(x, y, c.x, c.y) < .7);
+        }).sort((a, b) => dist(...a, t.x, t.y) - dist(...b, t.x, t.y))[0];
+        if (!landing) return G.tell(pid, 'The stair landing is blocked.');
+        G.place(e, ...landing);
+        e.floor = nextFloor;
+      }
+      G.log(`${e.name} goes ${e.floor ? 'upstairs' : 'downstairs'}.`);
+      return;
     case 'open':
       if (t.locked) return G.tell(pid, 'It is locked. A key, or something heavy, might help.');
       if (!G.spendAp(pid, e, 1)) return;

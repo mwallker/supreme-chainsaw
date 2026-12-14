@@ -12,7 +12,7 @@ export function aiStep(G, e) {
   if (++r.aiSteps > 12) return null;
   if (e.ap <= 0 && e.mp <= 0) return null;
   const def = ENEMIES[e.type];
-  const foes = G.players().filter((p) => !p.downed && G.inCombat(p));
+  const foes = G.players().filter((p) => !p.downed && (p.floor || 0) === (e.floor || 0) && G.inCombat(p));
   if (!foes.length) return null;
   const { map } = G;
   const index = G.index;

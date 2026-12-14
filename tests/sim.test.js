@@ -873,6 +873,25 @@ test('knockback pushes along the true line away from the attacker', () => {
   }
 });
 
+test('village stairs keep each player floor and prevent walking outside upstairs', () => {
+  const G = new Game({ level: 0, headless: true });
+  const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
+  const b = G.ent(G.addPlayer('b', char('ranger', 'B')).eid);
+  const stairs = Object.values(G.state.entities).find(e => e.type === 'village_stairs');
+  assert.ok(stairs, 'the test hall contains stairs');
+  G.place(a, stairs.x, stairs.y);
+  G.handleAction('a', { type: 'interact', target: stairs.id, opt: 'change_floor' });
+  assert.equal(a.floor, 1, 'using stairs enters the upper floor');
+  assert.equal(b.floor || 0, 0, 'another player remains on the ground floor');
+  const reloaded = new Game({ save: JSON.parse(JSON.stringify(G.serialize())), headless: true });
+  assert.equal(reloaded.ent(a.id).floor, 1, 'floor survives save and load');
+  const start = [a.x, a.y];
+  G.handleAction('a', { type: 'move', x: G.state.spawn.x, y: G.state.spawn.y });
+  assert.deepEqual([a.x, a.y], start, 'cannot walk out of the upper floor');
+  G.handleAction('a', { type: 'interact', target: stairs.id, opt: 'change_floor' });
+  assert.equal(a.floor, 0, 'using stairs again returns downstairs');
+});
+
 for (const [name, fn] of tests) {
   try { await fn(); passed++; console.log('✓', name); } catch (e) { console.error('✗', name, '\n', e); process.exitCode = 1; }
 }
