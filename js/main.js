@@ -14,6 +14,21 @@ import { skillIcon } from './ui/skill-art.js';
 import { esc, randomCode, pick } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
+// Keep the game and its controls inside the part of a mobile page that is actually visible,
+// including when the browser has zoomed or panned its visual viewport.
+function syncVisibleViewport() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const style = document.documentElement.style;
+  style.setProperty('--visible-left', `${viewport.offsetLeft}px`);
+  style.setProperty('--visible-top', `${viewport.offsetTop}px`);
+  style.setProperty('--visible-width', `${viewport.width}px`);
+  style.setProperty('--visible-height', `${viewport.height}px`);
+}
+syncVisibleViewport();
+window.visualViewport?.addEventListener('resize', syncVisibleViewport);
+window.visualViewport?.addEventListener('scroll', syncVisibleViewport);
+
 const $ = (s) => document.querySelector(s);
 const NAMES = ['Aldric', 'Brenna', 'Corvin', 'Dagny', 'Ember', 'Fenna', 'Garrick', 'Hollis', 'Isolde', 'Jory', 'Kestrel', 'Lirael', 'Maren', 'Niall', 'Orla', 'Pell', 'Quill', 'Rook', 'Sable', 'Tamsin', 'Ulric', 'Vesna', 'Wren', 'Yara'];
 

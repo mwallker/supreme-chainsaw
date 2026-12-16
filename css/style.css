@@ -70,7 +70,7 @@ small { color: var(--dim); }
 .conn-card h2 { margin-top: 0; font-family: Georgia, serif; }
 
 /* ---------- game HUD ---------- */
-#game { position: fixed; inset: 0; }
+#game { position: fixed; inset: auto; left: var(--visible-left, 0px); top: var(--visible-top, 0px); width: var(--visible-width, 100vw); height: var(--visible-height, 100vh); }
 #view { position: absolute; inset: 0; cursor: crosshair; }
 .bar { height: 8px; background: #000a; border-radius: 4px; overflow: hidden; margin-top: 3px; position: relative; }
 .bar > i { display: block; height: 100%; background: linear-gradient(#6ee07a, #3aa04c); }
@@ -241,7 +241,7 @@ small { color: var(--dim); }
 #ctx { position: absolute; z-index: 15; border: 12px solid transparent; border-image: url(../img/ui/tooltip_body.png) 12 fill / 12px stretch; padding: 0; min-width: 190px; filter: drop-shadow(0 10px 24px rgba(0,0,0,0.6)); }
 #ctx .h { font-size: 11px; color: var(--dim); padding: 0 8px 4px; border-bottom: 1px solid #5b4a36; margin-bottom: 2px; }
 #ctx div.o { padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 13px; white-space: nowrap; }
-#ctx div.o:hover { background: rgba(255,179,71,0.18); }
+#ctx div.o:not(.dis):hover { background: rgba(255,179,71,0.18); }
 #ctx div.o.dis { opacity: 0.45; cursor: default; }
 #ctx div.o .ic { display: inline-block; width: 20px; text-align: center; }
 #tip { position: fixed; z-index: 30; pointer-events: none; border: 12px solid transparent; border-image: url(../img/ui/tooltip_body.png) 12 fill / 12px stretch;
