@@ -9,12 +9,12 @@ import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
-import { weaponOf, speedOf, armorOf, throwRange, throwAp, critChance, countItem, statMult } from '../sim/entities.js';
+import { weaponOf, speedOf, armorOf, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, critChance, countItem, statMult } from '../sim/entities.js';
 import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { esc, dist, areaRadius } from '../util.js';
-import { hx, hz, CELL, entPos } from '../sim/hex.js';
+import { hx, hz, CELL, entPos, stepAway } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
@@ -607,14 +607,17 @@ export class UI {
         <span>Health <b>${me.hp}/${me.maxHp}</b></span><span>Armor <b>${armorOf(me)}</b></span>
         <span>AP <b>3 max, +3/turn</b></span><span>Speed <b>${speedOf(me)} m/turn</b></span>
         <span>Weapon <b>${w.dmg.map((d) => Math.round(d * statMult(me, w.stat))).join('–')}</b> ${w.type || 'physical'}</span><span>Crit <b>${Math.round(critChance(me) * 100)}%</b></span>
-        <span>Throw range <b>${throwRange(me)}</b></span><span>Throw cost <b>${throwAp(me)} AP</b></span>
+        <span>Item throw <b>${throwRange(me)} m · ${throwAp(me)} AP</b></span><span>Object throw <b>${objectThrowRange(me)} m · ${objectThrowAp(me)} AP</b></span><span>Object reach <b>${objectReach(me)} m</b></span>
       </div>
       <div class="sect">
         <h4>Skills</h4>
         ${me.skills.map((sk) => { const s = SKILLS[sk.id]; return `<div class="skill-row">${skillIcon(sk.id)}<div><b>${s.n}</b> <span class="subtle">${s.ap} AP · cd ${s.cd}</span><br>${esc(s.d)}</div></div>`; }).join('')}
+        <div class="skill-row"><div><b>Telekinesis</b> <span class="subtle">${me.telekinesis ? 'learned · passive' : 'passive · 1 point'}</span><br>Move and throw objects within 4 m.${!me.telekinesis ? ` <button id="learn-telekinesis" ${me.pts ? '' : 'disabled'}>Learn</button>` : ''}</div></div>
         ${me.passive === 'quick_toss' ? `<div class="skill-row">${skillIcon('quick_toss')}<div><b>Quick Toss</b> <span class="subtle">passive</span><br>Throwing items costs only 1 AP.</div></div>` : ''}
       </div>`;
     this.wireSlots(body);
+    const learn = $('#learn-telekinesis', body);
+    if (learn) learn.onclick = () => this.send({ type: 'learnTelekinesis' });
     $$('button[data-a]', body).forEach((b) => (b.onclick = () => this.send({ type: 'allocate', attr: b.dataset.a })));
   }
 
@@ -689,6 +692,7 @@ export class UI {
       <h3>Basics</h3>
       <ul><li><b>Left-click</b> ground to walk; enemies to attack; chests, bushes, the merchant etc. to interact. With an axe/pickaxe in your bags, clicking a tree/rock chops/mines it.</li>
       <li>Click the village hall stairs to go up or down. The camera reveals your current floor.</li>
+      <li>Right-click a clear landing to <b>jump</b> up to 2 m using your movement. Hold and drag a crate or barrel within reach (1 AP); right-click it to push or throw. Might increases object throw range and reduces its AP cost. Learn Telekinesis in your character sheet for 1 level-up point to increase object reach to 4 m.</li>
       <li><b>Right-click anything</b> for every option — including <b>using any of your items on it</b>.</li>
       <li><kbd>I</kbd> inventory · <kbd>C</kbd> crafting · <kbd>P</kbd> character · <kbd>J</kbd> quest journal · <kbd>N</kbd> party · <kbd>H</kbd> help · <kbd>Enter</kbd> chat · <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> or middle-drag to rotate the camera · <kbd>F</kbd> recenter · wheel to zoom</li></ul>
       <h3>Touch controls</h3>
@@ -883,10 +887,11 @@ export class UI {
   // ================================================================ context menu
   showCtx(x, y, title, opts, info) {
     const c = $('#ctx');
-    c.innerHTML = (title ? `<div class="h">${esc(title)}</div>` : '') + (info ? `<div class="info">${info}</div>` : '') + opts.map((o, i) => `<div class="o ${o.dis ? 'dis' : ''}" data-i="${i}"><span class="ic" style="color:${o.color || '#eadfcb'}">${o.ic || '•'}</span> ${o.label}</div>`).join('');
+    c.innerHTML = (title ? `<div class="h">${esc(title)}</div>` : '') + (info ? `<div class="info">${info}</div>` : '') + opts.map((o, i) => `<div class="o ${o.dis ? 'dis' : ''}" data-i="${i}"${o.dis ? ` aria-disabled="true" title="${esc(o.reason || 'Out of reach')}"` : ''}><span class="ic" style="color:${o.color || '#eadfcb'}">${o.ic || '•'}</span> ${o.label}</div>`).join('');
     c.classList.remove('hidden');
-    c.style.left = Math.min(innerWidth - c.offsetWidth - 6, x) + 'px';
-    c.style.top = Math.min(innerHeight - c.offsetHeight - 6, y) + 'px';
+    const rect = this.r.cv.getBoundingClientRect();
+    c.style.left = Math.max(0, Math.min(rect.width - c.offsetWidth - 6, x - rect.left)) + 'px';
+    c.style.top = Math.max(0, Math.min(rect.height - c.offsetHeight - 6, y - rect.top)) + 'px';
     $$('.o', c).forEach((el) => (el.onclick = (ev) => { const o = opts[+el.dataset.i]; if (o.dis) return; this.hideCtx(); o.fn(ev); }));
   }
   hideCtx() { $('#ctx').classList.add('hidden'); }
@@ -904,6 +909,13 @@ export class UI {
     const o = [];
     for (const t of at) {
       for (const d of defaultOptions(this.S, me, t)) o.push({ ic: '◆', label: `${esc(d.label)} <span class="subtle">${esc(t.kind === 'object' ? objName(t) : t.name)}</span>`, fn: () => this.send({ type: 'interact', target: t.id, opt: d.id }) });
+      if (t.kind === 'object' && OBJECTS[t.type]?.movable) {
+        const reach = objectReach(me), [px, py] = stepAway(t.x, t.y, me.x, me.y);
+        const outOfReach = dist(me.x, me.y, t.x, t.y) > reach;
+        const pushOutOfReach = outOfReach || dist(me.x, me.y, px, py) > reach;
+        o.push({ ic: '➜', dis: pushOutOfReach, reason: `Object or destination is beyond ${reach} m reach`, label: `Push ${esc(objName(t))} (1 AP)`, fn: () => this.send({ type: 'pushObject', target: t.id }) });
+        o.push({ ic: '➚', dis: outOfReach, reason: `Object is beyond ${reach} m reach`, label: `Throw ${esc(objName(t))} (${objectThrowAp(me)} AP, ${objectThrowRange(me)} m)…`, fn: () => this.startTargeting({ kind: 'throwObject', target: t.id }) });
+      }
       if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ ic: '⚔', label: `Attack ${esc(objName(t))}`, fn: () => this.send({ type: 'attack', target: t.id }) });
     }
     let n = 0;
@@ -917,7 +929,12 @@ export class UI {
       }
     }
     const throwables = this.usableStacks().filter(({ ref, s }) => !ref.startsWith('eq:') && s.id !== 'gold' && (ITEMS[s.id].throw || ITEMS[s.id].throwDmg));
-    if (throwables.length) o.push({ ic: '➚', label: 'Throw here ▸', fn: () => this.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    if (throwables.length) o.push({ ic: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, label: 'Throw here ▸', fn: () => this.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    const [wx, wz] = entPos(me);
+    const jumpSteps = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL;
+    const jumpOutOfReach = jumpSteps < 2 - 1e-6 || jumpSteps > 4 + 1e-6;
+    const jumpOutOfMovement = this.inCombat() && jumpSteps > me.mp + 1e-6;
+    if (walkable(v.map, v.index, x, y)) o.push({ ic: '⬈', dis: jumpOutOfReach || jumpOutOfMovement, reason: jumpOutOfReach ? 'Jump to a spot between 1 and 2 m away' : 'Not enough movement to jump', label: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
     if (walkable(v.map, v.index, x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
     o.push({ ic: '◎', label: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
     const title = at[0] ? (at[0].kind === 'object' ? objName(at[0]) : at[0].name) : TILES[v.map.tile(x, y)].n;
@@ -931,6 +948,7 @@ export class UI {
     let hint = '';
     if (t.kind === 'attack') hint = 'Click an enemy (or barrel/crate) to attack';
     if (t.kind === 'skill') hint = `${SKILLS[t.id].n}: pick a target`;
+    if (t.kind === 'throwObject') hint = 'Choose a clear landing for the object';
     if (t.kind === 'throw') hint = `Throw ${itemName(stackAt(this.me(), t.ref))}: pick a tile`;
     if (t.kind === 'apply') hint = `Use ${itemName(stackAt(this.me(), t.ref))} on…`;
     this.setHint(hint + ' — right-click / Esc to cancel');
@@ -956,6 +974,7 @@ export class UI {
     if (!t) return null;
     if (t.kind === 'attack') { const w = weaponOf(me); return { range: w.range, aoe: 0, los: w.range > 1 }; }
     if (t.kind === 'skill') { const s = SKILLS[t.id]; return { range: skillRange(me, t.id), aoe: s.aoe || 0, los: !!s.los }; }
+    if (t.kind === 'throwObject') { const object = this.S.entities[t.target]; return object ? { range: objectThrowRange(me), aoe: 0, los: true, origin: object } : null; }
     if (t.kind === 'throw') { const s = stackAt(me, t.ref); return { range: throwRange(me), aoe: ITEMS[s?.id]?.throw?.r || 0, los: false }; }
     if (t.kind === 'apply') return { range: 1, aoe: 0, los: false };
   }
@@ -974,6 +993,8 @@ export class UI {
       const err = skillError(this.S, v.map, v.index, me, sk, { x, y, target }, (a, b, c, d) => los(v.map, v.index, a, b, c, d));
       if (err) return this.toast(err);
       this.send({ type: 'skill', id: t.id, x, y, target: target?.id });
+    } else if (t.kind === 'throwObject') {
+      this.send({ type: 'throwObject', target: t.target, x, y });
     } else if (t.kind === 'throw') {
       this.send({ type: 'throw', ref: t.ref, x, y });
     } else if (t.kind === 'apply') {
@@ -1016,11 +1037,11 @@ export class UI {
       const key = `${x},${y},${me.x},${me.y},${this.targeting.kind},${this.targeting.id || this.targeting.ref}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const inRange = dist(me.x, me.y, x, y) <= spec.range;
-        const sight = !spec.los || los(v.map, v.index, me.x, me.y, x, y);
-        // the range circle belongs to the caster: it is only rebuilt when they, or the range, change
-        const rk = `${me.x},${me.y},${spec.range},${spec.los}`;
-        if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x: me.x, y: me.y, r: spec.range, los: !!spec.los, light: true }; }
+        const origin = spec.origin || me;
+        const inRange = dist(origin.x, origin.y, x, y) <= spec.range;
+        const sight = !spec.los || los(v.map, v.index, origin.x, origin.y, x, y);
+        const rk = `${origin.x},${origin.y},${spec.range},${spec.los}`;
+        if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x: origin.x, y: origin.y, r: spec.range, los: !!spec.los, light: true }; }
         this.r.overlay = { range: this.rangeOv, aoe: { x, y, r: areaRadius(spec.aoe) }, valid: inRange && sight };
         this.ovValid = inRange ? (sight ? '' : 'No line of sight') : 'Out of range';
       }
@@ -1163,7 +1184,20 @@ export class UI {
       if (ev.button !== 0) return;
       if (this.picking != null) { this.picking = null; this.renderPanel('inventory'); }
       if (this.targeting) return this.confirmTarget(x, y, ev.clientX, ev.clientY);
+      const object = (this.v.index.at.get(this.v.map.idx(x, y)) || []).find(t => t.kind === 'object' && OBJECTS[t.type]?.movable);
+      if (object) { this.objectDrag = { id: object.id, x: ev.clientX, y: ev.clientY, tileX: x, tileY: y }; this.setHint(`Drag to move · reach ${objectReach(this.me())} m · 1 AP in combat`); return; }
       this.defaultClick(x, y, ev);
+    });
+    addEventListener('mouseup', (ev) => {
+      const drag = this.objectDrag;
+      if (!drag || ev.button !== 0) return;
+      this.objectDrag = null;
+      this.setHint('');
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY);
+      const rect = cv.getBoundingClientRect();
+      if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
+      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
+      this.send({ type: 'dragObject', target: drag.id, x, y });
     });
     cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
     cv.addEventListener('wheel', (ev) => {
@@ -1220,7 +1254,7 @@ export class UI {
       else if (/^[1-9]$/.test(k)) this.activateAction(+k - 1);
     });
     addEventListener('keyup', (ev) => this.keys.delete(ev.key.toLowerCase()));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => { this.keys.clear(); if (this.objectDrag) { this.objectDrag = null; this.setHint(''); } });
   }
   panCamera(dt) {
     const sp = 14 * dt / this.r.cam.zoom;
