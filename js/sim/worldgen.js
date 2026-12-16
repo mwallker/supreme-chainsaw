@@ -43,6 +43,8 @@ export function generateLevel(levelIdx) {
   info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
   info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
+  const st = c.entities.find((e) => e.type === 'village_stairs');
+  if (st) info.stairs = { x: st.x, y: st.y };
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
 }
 
@@ -397,7 +399,7 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
   house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6], true);
   house(cx - 10, cy + 5, 6, 5, [cx - 7, cy + 5]);
   house(cx - 3, cy + 7, 5, 4, [cx - 1, cy + 7]);
-  obj('village_stairs', cx + 4, cy - 7);
+  obj('village_stairs', cx + 6, cy - 8);
   obj('campfire', cx, cy - 1, { lit: true });
   obj('well', cx - 4, cy + 2);
   obj('workbench', cx + 4, cy + 4);
@@ -409,7 +411,7 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
     { id: 'iron_axe', q: 1 }, { id: 'pickaxe', q: 1 }, { id: 'hammer', q: 1 }, { id: 'dagger', q: 1 },
     { id: 'mortar', q: 1 }, { id: 'empty_flask', q: 4 }, { id: 'cloth', q: 3 }, { id: 'stick', q: 4 }, { id: 'torch', q: 3 }, { id: 'nightsight', q: 1 }] });
   obj('chest', cx - 8, cy - 7, { items: [{ id: 'healing_potion', q: 2 }, { id: 'string', q: 3 }, { id: 'feather', q: 4 }, { id: 'gold', q: 10 }] });
-  obj('chest', cx + 7, cy - 8, { items: [{ id: 'flask_oil', q: 2 }, { id: 'flint', q: 3 }, { id: 'leather', q: 2 }] });
+  obj('chest', cx + 8, cy - 9, { items: [{ id: 'flask_oil', q: 2 }, { id: 'flint', q: 3 }, { id: 'leather', q: 2 }] });
   obj('crate', cx - 8, cy + 7, { hp: 8, items: [{ id: 'wood', q: 3 }, { id: 'raw_meat', q: 2 }] });
   obj('crate', cx - 7, cy + 7, { hp: 8, items: [{ id: 'stone', q: 3 }, { id: 'healroot', q: 2 }] });
   entities.push({ kind: 'npc', type: 'merchant', name: 'Merrin the Trader', x: cx + 2, y: cy - 2 });

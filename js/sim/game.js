@@ -1,6 +1,6 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
 import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
-import { stepAway, hexDist, hexLine, hexRings, entPos, hx, hz, worldToHex, CELL } from './hex.js';
+import { stepAway, hexDist, hexLine, hexRings, hexRange, entPos, hx, hz, worldToHex, CELL } from './hex.js';
 import { T } from '../data/tiles.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -20,6 +20,7 @@ import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } fro
 import { aiStep } from './ai.js';
 import { botStep } from './bots.js';
 import { hitChance, START_TIME } from './light.js';
+import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
 
 const ROUND_MS = 4000;
 
@@ -44,6 +45,7 @@ export class Game {
       this.state.players = {};
       this.state.combat = null;
       for (const e of Object.values(this.state.entities)) if (e.kind === 'player') { e.online = false; delete e.pid; }
+      this.migrateStairs();
     } else {
       this.state = { nextId: 1, entities: {}, surfaces: {}, combat: null, players: {}, recipes: [...STARTING_RECIPES], round: 0 };
       this.loadLevel(opts.level ?? 0);
@@ -52,6 +54,30 @@ export class Game {
     this.dirtyIndex = true;
     this.lastRound = this.now();
     this.lastWander = 0;
+  }
+
+  /**
+   * Saves from before the stairs were walkable ground lack the flight's layout (and have it in the old,
+   * unusable place): move the stairs to where the level now puts them and clear whatever stands on the flight.
+   */
+  migrateStairs() {
+    const S = this.state, info = S.levelInfo;
+    if (!info?.buildings?.some((b) => b.splitLevel) || info.stairs) return;
+    const fresh = generateLevel(S.level ?? 0).info;
+    if (!fresh.stairs) return;
+    info.stairs = { ...fresh.stairs };
+    const ents = Object.values(S.entities);
+    const st = ents.find((e) => e.type === 'village_stairs');
+    if (st) { st.x = fresh.stairs.x; st.y = fresh.stairs.y; } else this.addEnt({ kind: 'object', type: 'village_stairs', ...fresh.stairs });
+    const g = stairGeom(info), W = this.map.W;
+    const used = new Set(ents.filter((e) => e.kind !== 'player').map((e) => e.x + e.y * W));
+    const reserved = (x, y) => y === g.cy && x >= g.cx - 3 && x <= g.cx + 3 || Math.abs(y - g.cy) === 1 && Math.abs(hx(x, y) - g.sx) <= 1.3;
+    for (const o of ents) {
+      if (o.kind !== 'object' || o === st || !reserved(o.x, o.y)) continue;
+      const to = hexRange(o.x, o.y, 4).find(([x, y]) => this.map.tilePass(x, y) && !reserved(x, y) && !used.has(x + y * W) && upperCost(info, x, y) !== Infinity);
+      if (to) { o.x = to[0]; o.y = to[1]; used.add(to[0] + to[1] * W); }
+    }
+    for (const e of ents) if (e.kind === 'player') e.floor = 0;
   }
 
   // ---------- levels ----------
@@ -344,6 +370,7 @@ export class Game {
       for (let s = 1; s <= n; s++) {
         const f = (move * s) / n / d, wx = s === n && move >= d ? tx : cx + (tx - cx) * f, wz = s === n && move >= d ? tz : cz + (tz - cz) * f;
         r.px = wx; r.pz = wz;
+        this.stairFloor(e, wx, wz);
         const [nx, ny] = worldToHex(wx, wz);
         if (nx !== e.x || ny !== e.y) {
           // a straight leg may clip the corner where three cells meet, skipping the one between two others
@@ -369,15 +396,26 @@ export class Game {
     }
     return ok;
   }
+  /**
+   * The stairs are plain ground: a player's floor changes only when their centre crosses the threshold on
+   * the flight (up past it, down before it). Checked before the next cell is entered, so that step is
+   * validated against the floor they are now on.
+   */
+  stairFloor(e, wx, wz) {
+    if (e.kind !== 'player') return;
+    const g = stairGeom(this.state.levelInfo);
+    if (!g || !onFlight(g, wx, wz)) return;
+    const f = flightFloor(g, wx);
+    if (!!e.floor !== !!f) e.floor = f;
+  }
   /** Ensure e is within range of (x,y); if not, walk there and re-issue the action. Returns true if ready now. */
   approach(pid, e, a, x, y, range, cost = 0, needLos = false) {
     const ok = () => dist(e.x, e.y, x, y) <= range && (!needLos || los(this.map, this.index, e.x, e.y, x, y));
     if (ok()) return true;
     if (a._arrived) { this.tell(pid, "Can't reach that from here."); return false; }
     const combat = this.inCombat(e);
-    const hall = e.floor && this.state.levelInfo?.buildings?.find(b => b.splitLevel);
-    const upperCost = (x, y) => hall && hx(x,y) > hall.ax + 0.3 && hx(x,y) < hall.bx - 0.3 && hz(x,y) > hall.az + 0.3 && hz(x,y) < hall.bz - 0.3 ? 0 : Infinity;
-    const path = findPath(e.floor ? this.upperMap() : this.map, this.index, e.x, e.y, x, y, { range, needLos, cost: e.floor ? upperCost : undefined, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
+    const info = this.state.levelInfo;
+    const path = findPath(e.floor ? this.upperMap() : this.map, this.index, e.x, e.y, x, y, { range, needLos, cost: e.floor ? (cx, cy) => upperCost(info, cx, cy) : undefined, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
     if (!path || !path.length) { this.tell(pid, 'No path there.'); return false; }
     if (combat) {
       if (cost > e.ap) { this.tell(pid, `Not enough AP (need ${cost}).`); return false; }
@@ -752,7 +790,7 @@ export class Game {
       case 'interact': {
         const t = this.ent(a.target);
         if (!t) return;
-        if (e.floor && t.type !== 'village_stairs') return this.tell(pid, 'That is on another floor.');
+        if (e.floor) return this.tell(pid, 'That is on another floor.');
         const opts = defaultOptions(this.state, e, t);
         const opt = a.opt || opts[0]?.id;
         if (!opt) return this.tell(pid, 'Nothing to do here.');
@@ -825,6 +863,7 @@ export class Game {
     if (!this._upperMap || this._upperSource !== this.map) {
       this._upperSource = this.map;
       this._upperMap = new WorldMap(this.map.W, this.map.H, this.map.tiles, this.map.elev);
+      this._upperMap.level = 1;
       buildIndex({ entities: {}, levelInfo: this.state.levelInfo }, this._upperMap);
     }
     return this._upperMap;
@@ -838,6 +877,8 @@ export class Game {
     const n = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL, index = this.index;
     if (n < 2 - 1e-6 || n > 4 + 1e-6) return this.tell(pid, 'Jump to a spot between 1 and 2 metres away.');
     if (!walkable(this.map, index, x, y) || crowded(this.map, index, x, y, e)) return this.tell(pid, 'There is no room to land.');
+    const sg = stairGeom(this.state.levelInfo);
+    if (sg && (onFlight(sg, hx(x, y), hz(x, y)) || onFlight(sg, wx, wz))) return this.tell(pid, "You can't jump on or off the stairs.");
     const startHeight = this.map.el(e.x, e.y);
     if (Math.abs(this.map.el(x, y) - startHeight) > 1) return this.tell(pid, 'That landing is too steep.');
     for (const [cx, cy] of hexLine(e.x, e.y, x, y).slice(1, -1)) {
@@ -893,20 +934,33 @@ export class Game {
   }
   cmdMove(pid, e, a) {
     const { x, y } = a;
-    if (!walkable(e.floor ? this.upperMap() : this.map, this.index, x, y)) return this.tell(pid, "Can't walk there.");
+    const info = this.state.levelInfo, g = stairGeom(info);
+    const head = !e.floor && isHead(info, x, y); // upstairs, beyond the top of the flight: reached by climbing it
+    if (!head && !walkable(e.floor ? this.upperMap() : this.map, this.index, x, y)) return this.tell(pid, "Can't walk there.");
     const combat = this.inCombat(e);
-    const hall = e.floor && this.state.levelInfo?.buildings?.find(b => b.splitLevel);
-    const upper = (x, y) => { const wx = hx(x, y), wz = hz(x, y); return hall && wx > hall.ax + 0.3 && wx < hall.bx - 0.3 && wz > hall.az + 0.3 && wz < hall.bz - 0.3; };
-    if (e.floor && !upper(x, y)) return this.tell(pid, 'Use the stairs to leave this floor.');
+    let next = null; // heading off the upper floor: walk down the stairs first, then carry on from the foot of the flight
+    let tx = x, ty = y;
+    if (e.floor && upperCost(info, x, y) === Infinity) {
+      if (!g || a._viaStairs) return this.tell(pid, 'Use the stairs to leave this floor.');
+      next = { pid, a: { ...a, _viaStairs: true } };
+      [tx, ty] = [g.cx - 1, g.cy]; // low enough on the flight to be back on the ground floor
+    }
     const pathMap = e.floor ? this.upperMap() : this.map;
-    let path = findPath(pathMap, this.index, e.x, e.y, x, y, { cost: e.floor ? (x, y) => upper(x, y) ? 0 : Infinity : undefined, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 12000 });
+    const find = (px, py) => findPath(pathMap, this.index, e.x, e.y, px, py, { cost: e.floor ? (cx, cy) => upperCost(info, cx, cy) : undefined, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 12000 });
+    // Standing on the flight, a spot beyond its head in the hall is upstairs: climb on rather than walk back down and round.
+    const climb = !e.floor && g && !a._viaStairs && upperCost(info, x, y) !== Infinity && (head || (onFlight(g, ...entPos(e)) && hx(x, y) > g.xf && !onFlight(g, hx(x, y), hz(x, y))));
+    let path = climb ? null : find(tx, ty);
+    if (!path && !e.floor && g && !a._viaStairs && upperCost(info, x, y) !== Infinity) {
+      path = find(g.cx + 2, g.cy);
+      next = { pid, a: { ...a, _viaStairs: true } };
+    }
     if (!path) return this.tell(pid, 'No path.');
     if (combat) {
       path = truncatePath(path, this.moveBudget(e));
       if (!path.length) return this.tell(pid, 'No movement left this turn.');
       this.payMove(e, path.steps);
     }
-    this.startPath(e, path, null);
+    this.startPath(e, path, next);
   }
   cmdEquip(pid, e, a) {
     const s = e.inv[+a.ref];

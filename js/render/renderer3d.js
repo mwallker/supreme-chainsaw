@@ -13,6 +13,7 @@ import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
 import { ELEV, losPoint, reachLeft, blockedGap } from '../sim/map.js';
+import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -95,7 +96,7 @@ class DecalLayer {
       if (!map.inb(x, y)) continue;
       const own = member.get(map.idx(x, y));
       const cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y), base = v, lift = this.lift;
-      const put = (px, pz, cc, al) => { pos.set([px, Math.max(r.gy(px, pz), WATER_Y) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
+      const put = (px, pz, cc, al) => { pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
       put(cx, cz, own, a);
       for (let k = 0; k < 6; k++) put(cx + CORNER[k][0] * INNER, cz + CORNER[k][1] * INNER, own, a);
       for (let k = 0; k < 6; k++) {
@@ -152,7 +153,7 @@ class DiscLayer {
       const a = (j / m) * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
       for (let k = 0; k < 2; k++) {
         const rho = radius + (k ? width / 2 : -width / 2), wx = x + sx * rho, wz = z + cz * rho;
-        pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + lift, wz], (j * 2 + k) * 3);
+        pos.set([wx, r.surfAt(wx, wz) + lift, wz], (j * 2 + k) * 3);
       }
       const j1 = (j + 1) % m;
       idx.set([j * 2, j * 2 + 1, j1 * 2, j * 2 + 1, j1 * 2 + 1, j1 * 2], j * 6);
@@ -170,7 +171,7 @@ class DiscLayer {
     const put = (v, wx, wz, k) => {
       const sh = shade(wx, wz);
       const c = sh ? C.set(sh.c) : C.set('#ffffff');
-      pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], v * 3);
+      pos.set([wx, r.surfAt(wx, wz) + this.lift, wz], v * 3);
       col.set([c.r, c.g, c.b, sh ? Math.min(1, sh.a * k) : 0], v * 4);
     };
     put(0, x, z, 1);
@@ -243,7 +244,7 @@ class FieldLayer {
       blocked[k] = raw <= -90 ? 1 : 0;
       // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
       const v = Math.max(-0.5, Math.min(1, raw));
-      pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], k * 3);
+      pos.set([wx, r.surfAt(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
     }
@@ -601,12 +602,14 @@ export class Renderer {
         upper = new THREE.Group();
         const mat = new THREE.MeshLambertMaterial({ color: '#b88b54' });
         const wallMat = new THREE.MeshLambertMaterial({ color: '#b3a28b' });
-        // Split the slab around the stairs, leaving an actual opening above the flight.
-        const stairs = Object.values(this.view.state.entities).find((e) => e.type === 'village_stairs');
-        const stairX = stairs ? hx(stairs.x, stairs.y) - x : -width / 4;
-        const left = Math.max(-width / 2, stairX - .65), right = Math.min(width / 2, stairX + .65);
-        const slabPart = (a, c) => { if (c <= a) return; const slab = new THREE.Mesh(new THREE.BoxGeometry(c - a, .18, depth), mat.clone()); slab.position.set((a + c) / 2, 2.31, 0); slab.receiveShadow = true; upper.add(slab); };
-        slabPart(-width / 2, left); slabPart(right, width / 2);
+        // The slab has an opening exactly over the flight (the stairs are plain ground that climbs up to it).
+        const sg = stairGeom(this.view.state.levelInfo);
+        const slabPart = (xa, xc, za, zc) => { if (xc - xa < 1e-3 || zc - za < 1e-3) return; const slab = new THREE.Mesh(new THREE.BoxGeometry(xc - xa, .18, zc - za), mat.clone()); slab.position.set((xa + xc) / 2, 2.31, (za + zc) / 2); slab.receiveShadow = true; upper.add(slab); };
+        const hw = width / 2, hd = depth / 2;
+        if (sg) {
+          const ox0 = Math.max(-hw, sg.xb - x), ox1 = Math.min(hw, sg.xt - x), oz0 = Math.max(-hd, sg.sz - sg.hw - z), oz1 = Math.min(hd, sg.sz + sg.hw - z);
+          slabPart(-hw, ox0, -hd, hd); slabPart(ox1, hw, -hd, hd); slabPart(ox0, ox1, -hd, oz0); slabPart(ox0, ox1, oz1, hd);
+        } else slabPart(-hw, hw, -hd, hd);
         for (const [px, pz, sx, sz] of [[0,-depth/2,width,.2],[0,depth/2,width,.2],[-width/2,0,.2,depth],[width/2,0,.2,depth]]) {
           const wall = new THREE.Mesh(new THREE.BoxGeometry(sx, 2.4, sz), wallMat);
           wall.position.set(px, 3.6, pz); wall.userData.hallWall = true; upper.add(wall);
@@ -638,6 +641,20 @@ export class Renderer {
     // same split as the mesh: triangles (a, c, b) and (b, c, d)
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
+  /** The floor the local player stands on (what the camera shows). */
+  myFloor() { return this.view.state?.entities[this.view.myEid]?.floor || 0; }
+  /** Height of whatever is walked on at a world point, for the floor on view: upper floor, flight, water or ground. */
+  surfAt(wx, wz) { return this.walkY(this.myFloor(), wx, wz) ?? Math.max(this.gy(wx, wz), WATER_Y); }
+  hallBase() { return this.roofs?.find((r) => r.b.splitLevel)?.base; }
+  /** Height of the walking surface in the two-storey hall at a world point (the flight, or the upper floor), else null. */
+  walkY(floor, wx, wz) {
+    const hall = this.roofs?.find((r) => r.b.splitLevel);
+    if (!hall) return null;
+    const g = stairGeom(this.view.state.levelInfo);
+    if (g && onFlight(g, wx, wz)) return hall.base + rampH(g, wx);
+    const b = hall.b;
+    return floor === 1 && wx >= b.ax && wx <= b.bx && wz >= b.az && wz <= b.bz ? hall.base + 2.4 : null;
+  }
   /** Where liquids and highlights lie on a tile. */
   surfTop(x, y) { return Math.max(this.th(x, y), WATER_Y); }
   surfY(x, y) { return this.surfTop(x, y) + 0.025; }
@@ -667,7 +684,7 @@ export class Renderer {
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
       const g = buildObject(e, open, climb);
-      g.position.set(hx(e.x, e.y), this.th(e.x, e.y), hz(e.x, e.y));
+      g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
       // props sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = climb.yaw;
       else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
@@ -764,8 +781,7 @@ export class Renderer {
         this.creatures.set(e.id, r);
       }
       const gx = p.x, gz = p.z;
-      const hall = e.floor === 1 && this.roofs?.find((r) => r.b.splitLevel);
-      const ground = hall ? hall.base + 2.4 : Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
+      const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
       if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
@@ -898,7 +914,7 @@ export class Renderer {
     path.begin();
     if (ov?.path && ov.from) {
       const pts = [ov.from, ...ov.path.map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])])];
-      const dot = (px, pz, big, ok) => path.add(px, Math.max(this.gy(px, pz), WATER_Y) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
+      const dot = (px, pz, big, ok) => path.add(px, this.surfAt(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
       let along = 0, next = 0.2;
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
@@ -930,17 +946,15 @@ export class Renderer {
         let o = h.object;
         while (o && o.userData.eid == null) o = o.parent;
         const e = o && this.view.state.entities[o.userData.eid];
-        if (e) return [e.x, e.y];
+        if (e && e.type !== 'village_stairs') return [e.x, e.y]; // the stairs are ground: aim at the step, not the prop
       }
     }
     // march the ray over the height field (ground or water surface, whichever is higher), then refine
     const { origin: o, direction: d } = this.raycaster.ray;
     const player = this.view.state.entities[this.view.myEid];
-    const hall = player?.floor === 1 && this.roofs?.find((r) => r.b.splitLevel);
     const above = (t) => {
       const x = o.x + d.x * t, z = o.z + d.z * t;
-      const onUpper = hall && x >= hall.b.ax && x <= hall.b.bx && z >= hall.b.az && z <= hall.b.bz;
-      return o.y + d.y * t - (onUpper ? hall.base + 2.4 : Math.max(this.gy(x, z), WATER_Y));
+      return o.y + d.y * t - (this.walkY(player?.floor || 0, x, z) ?? Math.max(this.gy(x, z), WATER_Y));
     };
     let t0 = 0, t1 = 0;
     for (let t = 0.5; t < 250; t += 0.25) { if (above(t) <= 0) { t1 = t; break; } t0 = t; }
@@ -957,11 +971,14 @@ export class Renderer {
       if (dd < bd) { bd = dd; best = e; }
     }
     if (best) return [best.x, best.y];
+    const sg = stairGeom(this.view.state.levelInfo);
+    if (sg && onFlight(sg, px, pz)) return worldToHex(px, sg.sz); // a step: the flight is walked along its one row of cells
     return worldToHex(px, pz);
   }
   /** Tile → CSS pixel position. */
   tileToScreen(x, y, lift = 0.5) {
-    V.set(hx(x, y), this.th(x, y) + lift, hz(x, y)).project(this.camera);
+    const wx = hx(x, y), wz = hz(x, y);
+    V.set(wx, (this.walkY(this.myFloor(), wx, wz) ?? this.th(x, y)) + lift, wz).project(this.camera);
     const rect = this.cv.getBoundingClientRect();
     return [rect.left + (V.x + 1) / 2 * rect.width, rect.top + (1 - V.y) / 2 * rect.height, V.z < 1];
   }
@@ -969,7 +986,7 @@ export class Renderer {
   // ------------------------------------------------------------ effects
   addFx(f) {
     const now = performance.now();
-    const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
+    const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), (this.walkY(this.myFloor(), hx(x, y), hz(x, y)) ?? Math.max(this.th(x, y), WATER_Y)) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
     switch (f.type) {
       case 'float': this.addFloat(f); return;
@@ -1136,7 +1153,7 @@ export class Renderer {
     this.floats = this.floats.filter((f) => {
       const age = (now - f.t0) / 1000;
       if (age > 1.4) { f.d.remove(); return false; }
-      V.set(f.x + f.jitter, this.gy(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
+      V.set(f.x + f.jitter, this.surfAt(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
       f.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -50%)`;
       f.d.style.opacity = Math.min(1, 2 * (1.4 - age));
       return true;
@@ -1197,7 +1214,7 @@ export class Renderer {
         const u = dx * c + dz * s, w = -dx * s + dz * c;
         const inside = Math.abs(u) < (b.bx - b.ax) / 2 && Math.abs(w) < (b.bz - b.az) / 2;
         mesh.visible = !inside;
-        if (upper) { upper.visible = !inside || me.floor === 1; if (this.hallGroundWalls) this.hallGroundWalls.visible = !(inside && me.floor === 1); }
+        if (upper) upper.visible = !inside || me.floor === 1; // the walls of the floor below always stay
         if (ground) ground.visible = !(inside && me.floor === 1);
         if (stair) stair.visible = inside && !me.floor;
       }
@@ -1211,7 +1228,7 @@ export class Renderer {
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const gt = Math.max(this.gy(this.cam.x, this.cam.y), WATER_Y) * 0.8 + 0.3;
+    const gt = this.surfAt(this.cam.x, this.cam.y) * 0.8 + 0.3;
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
@@ -1228,15 +1245,13 @@ export class Renderer {
       const cx = (b.ax + b.bx) / 2, cz = (b.az + b.bz) / 2;
       const camX = this.camera.position.x - cx, camZ = this.camera.position.z - cz;
       const front = (dx, dz) => Math.abs(dx / (b.bx - b.ax)) > Math.abs(dz / (b.bz - b.az)) ? dx * camX > 0 : dz * camZ > 0;
-      for (const wall of this.hallGroundWalls?.children || []) wall.visible = !inside || !front(wall.position.x - cx, wall.position.z - cz);
+      const upstairs = inside && me.floor === 1;
+      for (const wall of this.hallGroundWalls?.children || []) wall.visible = !inside || upstairs || !front(wall.position.x - cx, wall.position.z - cz);
       if (hall.upper) for (const wall of hall.upper.children) if (wall.userData.hallWall) wall.visible = !inside || !front(wall.position.x, wall.position.z);
       for (const { g, e } of this.dyn.values()) {
         const x = hx(e.x, e.y), z = hz(e.x, e.y);
         const inHall = x > b.ax && x < b.bx && z > b.az && z < b.bz;
-        if (e.type === 'village_stairs') {
-          g.visible = true;
-          g.children.forEach((step, i) => { step.visible = !(inside && me.floor === 1) || i >= 8; });
-        } else g.visible = !(inside && me.floor === 1 && inHall && (e.floor || 0) === 0);
+        g.visible = e.type === 'village_stairs' || !(upstairs && inHall && (e.floor || 0) === 0);
       }
     }
     this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
@@ -1283,7 +1298,7 @@ export class Renderer {
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
-      this.hoverMesh.position.set(px, Math.max(this.gy(px, pz), WATER_Y) + 0.06, pz);
+      this.hoverMesh.position.set(px, (r ? r.y : this.surfAt(px, pz)) + 0.06, pz);
       const pulse = 1 + Math.sin(t * 5) * 0.06;
       this.hoverMesh.scale.set(rad * pulse, 1, rad * pulse);
     } else this.hoverMesh.visible = false;
@@ -1429,7 +1444,7 @@ function buildObject(e, open, climb) {
   const stone = lam('#7d7a75'), wood = lam('#7a5130'), dark = lam('#3a2a1a');
   switch (e.type) {
     case 'village_stairs':
-      for (let i = 0; i < 10; i++) g.add(mesh(new THREE.BoxGeometry(1, .24, .24), wood, 0, .12 + i * .24, .9 - i * .24));
+      for (let i = 0; i < 10; i++) g.add(mesh(new THREE.BoxGeometry(.24, .24 * (i + 1), 1), wood, -1.08 + i * .24, .12 * (i + 1), 0));
       break;
     case 'scaffold': case 'burning_scaffold': {
       // a timber frame against the rock face (+z points at the cliff), a ladder up the front
