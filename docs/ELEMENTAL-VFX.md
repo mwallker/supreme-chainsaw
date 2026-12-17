@@ -2,7 +2,17 @@
 
 Use the fire elemental's four-view painting as the style anchor. Carry its broad planes, hooked tips and cream-hot centers into the spell art. At combat zoom each family should read from silhouette alone. Reserve peak brightness for the instant and location of contact. The basalt in the concept sheet is a lighting study. Effects should illuminate the actual terrain.
 
-## 1. Prototype Lightning Lash first
+## 1. Build a standalone VFX showroom
+
+Create `vfx-showroom.html` at the project root. With `npm start` running, open `http://localhost:8080/vfx-showroom.html` directly. Give the page its own Three.js scene, camera and playback loop. Leave the game's `index.html` unchanged and skip game startup, saves and networking.
+
+- **Play all by default.** Frame three labeled groups in one view. Show Lightning Lash and electrified water, Firebolt, explosion and sustained fire, then Frost Ray, Frost Nova and frozen ground. Run all groups continuously. Stagger recurring strikes and blasts so their flashes remain distinct. Loop the freeze and thaw cycle to show frost spreading.
+- **Match the game.** Start with the existing effects and use the same render modules, textures, lighting settings and world scale as combat. Feed sample events into those modules from the showroom. Give each effect enough space for its full footprint and use simple targets for scale.
+- **Inspect individual effects.** Allow pause, slow motion, replay, orbit and zoom. Selecting a label isolates that effect. “Show all” restores the overview and resumes every loop.
+
+Before moving on, verify that a fresh page load starts every demo without a click. After each effect update, check repeated playback for leftover lights, particles or rising mesh counts.
+
+## 2. Prototype Lightning Lash first
 
 Capture the current cast against grass, rock and water at normal and far zoom. Replace the single jittering line in the Three.js renderer's `bolt` handler with a camera-facing ribbon from caster to target. Use the sheet's horizontal arc for the path and the vertical study for the contact flash.
 
@@ -12,7 +22,7 @@ Capture the current cast against grass, rock and water at normal and far zoom. R
 
 Review a gameplay clip and a paused frame before producing the remaining textures. Check whether the eye follows the caster to the correct target with glow disabled.
 
-## 2. Separate explosions from sustained fire
+## 3. Separate explosions from sustained fire
 
 Give shared `boom` events an optional visual variant at their sources in `js/sim/rules.js` and `js/sim/skills.js`. Preserve the generic fallback for older events and unrelated hits. Keep poison blasts green and Frost Nova distinct. Use the existing event radius for the footprint.
 
@@ -20,13 +30,13 @@ Give shared `boom` events an optional visual variant at their sources in `js/sim
 - **Burn** — Paint a seamless loop with two interleaving flame tongues, dark orange outer planes and a gold base. Vary phase and scale by cell. Cluster tall tongues inside burning patches and keep the perimeter low so feet and safe tiles remain visible. Reuse the fire light pool.
 - **Firebolt** — Wrap a compact version of the burn around the projectile with a short tapered tail. Use a small hit spark on ordinary contact. Reserve the full blast for actual explosions.
 
-## 3. Give ice and frost different lifetimes
+## 4. Give ice and frost different lifetimes
 
 - **Frost Ray** — Break the smooth beam into a narrow mint core with blue facets moving toward the target. End with a small shard fan.
 - **Frost Nova** — Grow asymmetric crystal wedges outward to the one-metre radius in roughly 180 ms. Leave gaps around the caster, then fracture and fade the wedges by 650 ms.
 - **Frozen surfaces** — Reveal branching rime across converted cells with a painted growth mask. Use world coordinates to connect neighboring patterns. Retain a matte blue edge until the ice disappears. Keep transient shards independent of persistent ice so dry ground never looks frozen after the cast.
 
-## 4. Verify in combat
+## 5. Verify in combat
 
 Keep animation local to `js/render/renderer3d.js` and supporting render modules. Share texture atlases, pool short-lived meshes and use local visual randomness. Preserve simulation timing, hit rolls and co-op results.
 
