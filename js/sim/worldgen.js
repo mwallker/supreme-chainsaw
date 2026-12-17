@@ -42,6 +42,9 @@ export function generateLevel(levelIdx) {
   for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
   info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
+  info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
+  const st = c.entities.find((e) => e.type === 'village_stairs');
+  if (st) info.stairs = { x: st.x, y: st.y };
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
 }
 
@@ -380,15 +383,23 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
     const d = wd(x, y, cx, cy);
     if (d <= 10.5 && x > 2 && y > 2) { tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS; flat.push([idx(x, y), idx(cx, cy)]); }
   }
+  // Paths radiate from the central square to the homes and the eastern road.
+  for (const [x, y] of hexRange(cx, cy, 11)) {
+    if (x < 3 || y < 3) continue;
+    if ((Math.abs(x - cx) <= 1 || Math.abs(y - cy) <= 1) && wd(x, y, cx, cy) < 10)
+      tiles[idx(x, y)] = T.DIRT;
+  }
   let turn = 0;
-  const house = (x0, y0, w, h, door) => {
+  const house = (x0, y0, w, h, door, splitLevel = false) => {
     // walls are free geometry (see buildWalls); here the house only gets its floor
-    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: [0.1, -0.07, 0.05][turn++ % 3] });
+    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: splitLevel ? 0 : [0.1, -0.07, 0.05][turn++ % 3], splitLevel });
     for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) tiles[idx(x, y)] = T.FLOOR;
   };
   house(cx - 10, cy - 9, 6, 5, [cx - 7, cy - 5]);
-  house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6]);
+  house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6], true);
   house(cx - 10, cy + 5, 6, 5, [cx - 7, cy + 5]);
+  house(cx - 3, cy + 7, 5, 4, [cx - 1, cy + 7]);
+  obj('village_stairs', cx + 6, cy - 8);
   obj('campfire', cx, cy - 1, { lit: true });
   obj('well', cx - 4, cy + 2);
   obj('workbench', cx + 4, cy + 4);
@@ -400,7 +411,7 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes) {
     { id: 'iron_axe', q: 1 }, { id: 'pickaxe', q: 1 }, { id: 'hammer', q: 1 }, { id: 'dagger', q: 1 },
     { id: 'mortar', q: 1 }, { id: 'empty_flask', q: 4 }, { id: 'cloth', q: 3 }, { id: 'stick', q: 4 }, { id: 'torch', q: 3 }, { id: 'nightsight', q: 1 }] });
   obj('chest', cx - 8, cy - 7, { items: [{ id: 'healing_potion', q: 2 }, { id: 'string', q: 3 }, { id: 'feather', q: 4 }, { id: 'gold', q: 10 }] });
-  obj('chest', cx + 7, cy - 8, { items: [{ id: 'flask_oil', q: 2 }, { id: 'flint', q: 3 }, { id: 'leather', q: 2 }] });
+  obj('chest', cx + 8, cy - 9, { items: [{ id: 'flask_oil', q: 2 }, { id: 'flint', q: 3 }, { id: 'leather', q: 2 }] });
   obj('crate', cx - 8, cy + 7, { hp: 8, items: [{ id: 'wood', q: 3 }, { id: 'raw_meat', q: 2 }] });
   obj('crate', cx - 7, cy + 7, { hp: 8, items: [{ id: 'stone', q: 3 }, { id: 'healroot', q: 2 }] });
   entities.push({ kind: 'npc', type: 'merchant', name: 'Merrin the Trader', x: cx + 2, y: cy - 2 });

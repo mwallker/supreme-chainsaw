@@ -13,6 +13,7 @@ import { weaponOf, speedOf, armorOf, throwRange, throwAp, objectReach, objectThr
 import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
+import { isHead } from '../sim/stairs.js';
 import { esc, dist, areaRadius } from '../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../sim/hex.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
@@ -691,6 +692,7 @@ export class UI {
     this.panels.help.body.innerHTML = `<div class="help">
       <h3>Basics</h3>
       <ul><li><b>Left-click</b> ground to walk; enemies to attack; chests, bushes, the merchant etc. to interact. With an axe/pickaxe in your bags, clicking a tree/rock chops/mines it.</li>
+      <li>The village hall stairs are walkable: click a step to climb or descend. The camera reveals the floor you are standing on once you cross onto it.</li>
       <li>Right-click a clear landing to <b>jump</b> up to 2 m using your movement. Hold and drag a crate or barrel within reach (1 AP); right-click it to push or throw. Might increases object throw range and reduces its AP cost. Learn Telekinesis in your character sheet for 1 level-up point to increase object reach to 4 m.</li>
       <li><b>Right-click anything</b> for every option — including <b>using any of your items on it</b>.</li>
       <li><kbd>I</kbd> inventory · <kbd>C</kbd> crafting · <kbd>P</kbd> character · <kbd>J</kbd> quest journal · <kbd>N</kbd> party · <kbd>H</kbd> help · <kbd>Enter</kbd> chat · <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> or middle-drag to rotate the camera · <kbd>F</kbd> recenter · wheel to zoom</li></ul>
@@ -934,7 +936,7 @@ export class UI {
     const jumpOutOfReach = jumpSteps < 2 - 1e-6 || jumpSteps > 4 + 1e-6;
     const jumpOutOfMovement = this.inCombat() && jumpSteps > me.mp + 1e-6;
     if (walkable(v.map, v.index, x, y)) o.push({ ic: '⬈', dis: jumpOutOfReach || jumpOutOfMovement, reason: jumpOutOfReach ? 'Jump to a spot between 1 and 2 m away' : 'Not enough movement to jump', label: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
-    if (walkable(v.map, v.index, x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
+    if (this.canWalk(x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
     o.push({ ic: '◎', label: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
     const title = at[0] ? (at[0].kind === 'object' ? objName(at[0]) : at[0].name) : TILES[v.map.tile(x, y)].n;
     this.showCtx(sx, sy, title, o, this.touchMode ? this.tileTip(x, y) : null);
@@ -1266,6 +1268,8 @@ export class UI {
     if (this.keys.has('q')) this.r.cam.yaw += 1.8 * dt;
     if (this.keys.has('e')) this.r.cam.yaw -= 1.8 * dt;
   }
+  /** Walkable for the selected character: the cell beyond the head of the hall stairs is upstairs: reached by climbing. */
+  canWalk(x, y) { return walkable(this.v.map, this.v.index, x, y) || isHead(this.S.levelInfo, x, y); }
   defaultClick(x, y) {
     const v = this.v, me = this.me();
     if (!v.map.inb(x, y)) return;
@@ -1281,7 +1285,7 @@ export class UI {
         if (rule) return this.send({ type: 'apply', ref, target: t.id, x, y, rule: rule.id });
       }
     }
-    if (walkable(v.map, v.index, x, y)) return this.send({ type: 'move', x, y });
+    if (this.canWalk(x, y)) return this.send({ type: 'move', x, y });
     const blocker = at.find((e) => e.kind === 'object');
     if (blocker) this.toast(`${objName(blocker)}: right-click for options.`);
   }

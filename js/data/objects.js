@@ -1,4 +1,5 @@
 export const OBJECTS = {
+  village_stairs: { n: 'Stairs', block: false, d: 'Walk up or down to change floors.' },
   tree: { n: 'Tree', block: true, sight: true, d: 'Chop with an axe. Burns if set alight.' },
   burning_tree: { n: 'Burning Tree', block: true, sight: true },
   burnt_tree: { n: 'Charred Tree', block: true, d: 'Chop it with an axe for charcoal.' },

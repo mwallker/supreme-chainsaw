@@ -15,6 +15,9 @@ import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.
 import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';
 import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R } from '../js/sim/hex.js';
 import { generateLevel } from '../js/sim/worldgen.js';
+import { defaultOptions as defaultOptionsOf } from '../js/sim/interact.js';
+import { walkable } from '../js/sim/map.js';
+const walkableAt = (G, x, y) => walkable(G.map, G.index, x, y);
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -943,6 +946,96 @@ test('knockback pushes along the true line away from the attacker', () => {
     assert.deepEqual(worldToHex(p1x, p1z), [t.x, t.y]);
     G.removeEnt(t.id);
   }
+});
+
+test('village stairs are walkable ground: the floor changes when the centre crosses the threshold', async () => {
+  const { stairGeom, onFlight } = await import('../js/sim/stairs.js');
+  const G = new Game({ level: 0, headless: true });
+  const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
+  const b = G.ent(G.addPlayer('b', char('ranger', 'B')).eid);
+  const g = stairGeom(G.state.levelInfo);
+  assert.ok(g, 'the test hall has stairs');
+  assert.ok(g.xb > g.hall.ax + 0.3 && g.xt < g.hall.bx - 0.3 && g.sz > g.hall.az + 0.3 && g.sz < g.hall.bz - 0.3, 'the whole flight stands inside the hall');
+  const stairs = Object.values(G.state.entities).find((e) => e.type === 'village_stairs');
+  assert.equal(defaultOptionsOf(G.state, a, stairs).length, 0, 'there is nothing to click: it is ground');
+  const cell = (m) => [g.cx + m, g.cy];
+  const goto = (e, [x, y]) => { G.handleAction(e.pid, { type: 'move', x, y }); };
+  G.place(a, ...cell(-3));
+  a.floor = 0;
+  // halfway up the flight a player is still on the ground floor
+  goto(a, cell(-1));
+  assert.deepEqual([a.x, a.y], cell(-1));
+  assert.equal(a.floor || 0, 0, 'low on the flight is still the ground floor');
+  goto(a, cell(0));
+  assert.equal(a.floor, 1, 'upstairs begins where the head clears the upper floor, before the top step');
+  goto(a, cell(-1));
+  assert.ok(onFlight(g, ...entPos(a)), 'standing on the flight');
+  // the head of the flight is past the threshold: the upper floor
+  goto(a, cell(2));
+  assert.deepEqual([a.x, a.y], cell(2));
+  assert.equal(a.floor, 1, 'crossing the threshold changes the floor');
+  assert.equal(b.floor || 0, 0, 'another player stays on the ground floor');
+  // walk on the upper floor, past the head of the stairs
+  goto(a, cell(5));
+  assert.deepEqual([a.x, a.y], cell(5), 'walks on across the upper floor');
+  assert.equal(a.floor, 1);
+  const reloaded = new Game({ save: JSON.parse(JSON.stringify(G.serialize())), headless: true });
+  assert.equal(reloaded.ent(a.id).floor, 1, 'floor survives save and load');
+  // no way out of the upper floor except down the stairs, and no walking over the opening
+  goto(a, cell(-1));
+  assert.deepEqual([a.x, a.y], cell(-1), 'walks back down the flight');
+  assert.equal(a.floor || 0, 0, 'ground floor again once back past the threshold');
+  goto(a, cell(2));
+  goto(a, cell(5));
+  assert.equal(a.floor, 1);
+  G.handleAction('a', { type: 'move', x: G.state.spawn.x, y: G.state.spawn.y });
+  assert.equal(a.floor || 0, 0, 'leaving the hall from upstairs goes down the stairs');
+  assert.deepEqual([a.x, a.y], [G.state.spawn.x, G.state.spawn.y], 'and carries on to the target');
+  // upstairs, the slab edge beside the foot of the flight is not a way down: walking there goes round by the head
+  assert.ok(!walkable(G.upperMap(), G.index, g.cx - 3, g.cy), 'no stepping off the slab onto the foot of the flight');
+  G.place(a, ...cell(-4)); a.floor = 1;
+  const seen = new Set();
+  const hop = G.stairFloor.bind(G);
+  G.stairFloor = (e, wx, wz) => { hop(e, wx, wz); if (e === a) seen.add(a.floor + ':' + Math.round(wx * 4)); };
+  goto(a, cell(-1));
+  G.stairFloor = hop;
+  assert.equal(a.floor || 0, 0);
+  assert.ok([...seen].some((k) => k.startsWith('1:') && +k.slice(2) / 4 > g.xf), 'came down from the head, not off the slab edge');
+  // the flight can only be entered along its row: the cells beside it and the head cell are not ground
+  for (const dy of [-1, 1]) assert.ok(!walkableAt(G, g.cx, g.cy + dy), 'flank is blocked');
+  assert.ok(!walkableAt(G, g.cx + 3, g.cy), 'the head cell is not a ground cell');
+  assert.ok(walkableAt(G, g.cx - 3, g.cy) && walkableAt(G, g.cx, g.cy), 'the foot and the flight are');
+});
+
+test('stairs: clicking upstairs from mid-flight climbs; old saves are migrated to the walkable stairs', async () => {
+  const { stairGeom } = await import('../js/sim/stairs.js');
+  const G = new Game({ level: 0, headless: true });
+  const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
+  const g = stairGeom(G.state.levelInfo);
+  G.place(a, g.cx, g.cy); a.floor = 0;
+  G.handleAction('a', { type: 'move', x: g.cx + 4, y: g.cy - 1 }); // upper floor, seen from mid-flight
+  assert.equal(a.floor, 1, 'climbs the flight and carries on');
+  assert.deepEqual([a.x, a.y], [g.cx + 4, g.cy - 1]);
+  // a save from before: no stairs info, stairs and a chest where the old layout had them
+  const old = JSON.parse(JSON.stringify(G.serialize()));
+  delete old.state.levelInfo.stairs;
+  const st = Object.values(old.state.entities).find((e) => e.type === 'village_stairs');
+  st.x = 41; st.y = 39;
+  const chest = Object.values(old.state.entities).find((e) => e.type === 'chest');
+  chest.x = g.cx + 1; chest.y = g.cy; // on the flight
+  Object.values(old.state.entities).find((e) => e.kind === 'player').floor = 1;
+  const R = new Game({ save: old, headless: true });
+  const rg = stairGeom(R.state.levelInfo);
+  assert.ok(rg, 'stairs info restored');
+  const rs = Object.values(R.state.entities).find((e) => e.type === 'village_stairs');
+  assert.deepEqual([rs.x, rs.y], [rg.cx, rg.cy], 'stairs moved to the walkable flight');
+  assert.ok(!(Object.values(R.state.entities).some((e) => e.kind === 'object' && e.id === chest.id && e.y === rg.cy && e.x >= rg.cx - 2 && e.x <= rg.cx + 3)), 'nothing left on the flight');
+  R.addPlayer('a', char('sellsword', 'A'), { eid: a.id });
+  const ra = R.ent(a.id);
+  assert.equal(ra.floor, 0, 'a character saved upstairs starts on the ground floor');
+  R.place(ra, rg.cx - 3, rg.cy);
+  R.handleAction('a', { type: 'move', x: rg.cx + 2, y: rg.cy });
+  assert.equal(ra.floor, 1);
 });
 
 for (const [name, fn] of tests) {
