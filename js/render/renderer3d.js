@@ -99,8 +99,32 @@ const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
  * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
  * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
  */
+const Material_noop = THREE.Material.prototype.onBeforeCompile;
 function blobShader(mat, U) {
-  mat.onBeforeCompile = (sh) => {
+  if (mat.isShaderMaterial) { // custom shaders: wrap their main() and cut the final alpha along the field contour
+    Object.assign(mat.uniforms, U);
+    mat.vertexShader = 'varying vec2 vWP;\n' + mat.vertexShader.replace(/void\s+main\s*\(\s*\)/, 'void mainBase()') + '\nvoid main() { mainBase(); vWP = (modelMatrix * vec4(position, 1.0)).xz; }';
+    mat.fragmentShader = `uniform sampler2D uField;
+uniform vec4 uBox;
+varying vec2 vWP;
+float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }
+` + mat.fragmentShader.replace(/void\s+main\s*\(\s*\)/, 'void mainBase()') + `
+void main() {
+  mainBase();
+  vec2 uv = (vWP - uBox.xy) / uBox.zw;
+  float cover = texture2D(uField, uv).r * 2.0;
+  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
+  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
+  gl_FragColor.a *= edge;
+  if (gl_FragColor.a < 0.01) discard;
+}`;
+    mat.needsUpdate = true;
+    return;
+  }
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.call(mat); // keep another shader patch (water depth shading)
+  mat.onBeforeCompile = (sh, gl) => {
+    if (prev && prev !== Material_noop) prev.call(mat, sh, gl);
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
@@ -122,7 +146,7 @@ float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   if (diffuseColor.a < 0.01) discard;
 }`);
   };
-  mat.customProgramCacheKey = () => 'blob';
+  mat.customProgramCacheKey = () => 'blob' + (prevKey || '');
 }
 class DecalLayer {
   constructor(scene, r, mat, lift = 0.03, blob = false) {
@@ -622,7 +646,7 @@ export class Renderer {
         : type === 'poison' ? poisonMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
         : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       if (type === 'water') shadeWater(m, this.waterTime);
-      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type === 'blood'); // soft blob outlines only for plain decals; fire/ice/oil/poison/water keep their own shaders
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, true); // every surface type gets the soft blob outline (custom shaders are wrapped)
       this.surf[type].mesh.receiveShadow = true;
     }
     this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045);
