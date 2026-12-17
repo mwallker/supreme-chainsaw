@@ -21,6 +21,10 @@
   #palette label {font-size:12px;text-align:center}
   #palette input {display:block;width:100%;height:30px;padding:0;background:none;border:0;cursor:pointer}
   #gradient {height:8px;border-radius:4px}
+  #transition {margin-top:12px}
+  #transition label:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px;margin:10px 0}
+  #transition input {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #transition small {color:#bfc7cc}
   summary {cursor:pointer}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
 </style>
@@ -70,6 +74,16 @@
   <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
 </nav>
 <details><summary>Visual effects</summary>
+<div id="transition" hidden>
+  <strong>Surface transition</strong>
+  <label>Preview<input id="timeline" type="range" min="0" max="1000" value="0"></label>
+  <small>Shared settings for all transitions</small>
+  <div class="controls"></div>
+  <label>Noise texture<input type="file" accept="image/*"></label>
+  <small>Optional tileable image · red channel · this session only</small>
+  <div role="status"></div>
+  <button>Reset transition settings</button>
+</div>
 <div id="palette">
   <select id="preset" aria-label="Fire palette"></select>
   <div id="gradient"></div>
@@ -80,10 +94,12 @@
 </div><div id="effects"></div></details>
 <script type="module">
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
+import { transitions } from './js/render/vfx/transitions.js';
+import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
-import { hx, hz, hexDist } from './js/sim/hex.js';
+import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
 import { applyElement } from './js/sim/rules.js';
 import { T } from './js/data/tiles.js';
 
@@ -100,6 +116,11 @@ r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
 const roomKey = 'emberwake.showroom.v1';
 const settings = loadEffects(roomKey,roomControls);
 mountEffects(get('effects'),settings,roomKey,roomControls);
+const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
+const examples = document.createElement('optgroup');
+examples.label = 'Surface transitions';
+for (const [id,preset] of Object.entries(transitions)) examples.append(new Option(preset.label,id));
+get('scene').append(examples);
 const baseRange = r.lights[0].distance;
 function applyIntensity() {
   // Compose from the saved sliders on every frame, including paused previews.
@@ -166,15 +187,24 @@ function replay() {
 }
 function setup() {
   const mode = get('scene').selectedIndex;
+  const transition = transitions[get('scene').value];
+  get('palette').style.display = transition ? 'none' : '';
+  get('effects').hidden = !!transition;
   get('ignite').hidden = mode !== 10;
   get('thaw').hidden = ![12,14,15].includes(mode);
   const cx = mode === 3 ? 55 : 40;
+  const cy = mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
+  const radius = 4;
+  preview.select(transition,hx(cx,cy),hz(cx,cy),CELL*(radius+0.5));
   state.entities = {};
   state.surfaces = {};
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
     map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
     map.elev[k] = x > 55 ? 1 : 0;
+    if (transition && hexDist(x,y,cx,cy) <= radius) {
+      state.surfaces[k] = { type:transition.to, t:5 };
+    }
     if ((mode === 12 || mode === 15) && hexDist(x,y,cx,40) <= (mode === 15 ? 3 : 2)) {
       state.surfaces[k] = { type:'ice', t:4 };
     }
@@ -196,7 +226,7 @@ function setup() {
     }
   }
   r.cam.x = hx(cx,40);
-  r.cam.y = hz(40,mode === 6 || mode === 7 ? 56 : 40);
+  r.cam.y = hz(cx,cy);
   if (!r.builtMap) r.resetWorld();
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
@@ -209,6 +239,12 @@ get('scene').onchange = setup;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
 get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';
+get('timeline').oninput = e => {
+  paused = true;
+  get('pause').textContent = 'Play';
+  elapsed = 1000 + +e.target.value * preview.duration;
+  r.lastScan = -Infinity;
+};
 get('thaw').onclick = () => {
   for (const tile of Object.values(state.surfaces)) if (tile.type === 'ice') tile.type = 'water';
   if (state.entities.target) delete state.entities.target.st.frozen;
@@ -250,6 +286,10 @@ function draw(now) {
       r.addFx({type:'zap',tiles},elapsed);
     }
     lastStrike = elapsed;
+  }
+  if (transitions[get('scene').value]) {
+    preview.update((elapsed-1000)/1000);
+    get('timeline').value = (elapsed-1000)/preview.duration;
   }
   applyIntensity();
   r.frame(dt, elapsed);
