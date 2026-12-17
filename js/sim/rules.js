@@ -5,10 +5,10 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
-import { neighbors, hx, hz } from './hex.js';
+import { neighbors, hx, hz, CELL } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
-import { FLOW, BURN_MIN, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, hopsThisRound, barrelVolume } from '../data/liquids.js';
+import { FLOW, BURN_MIN, BURN_RATE, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
 
 // ---------------- statuses ----------------
 export const STATUS = {
@@ -221,19 +221,7 @@ export function applyElement(G, x, y, el, o = {}) {
       break;
     }
     case 'fire': {
-      if (cur === 'oil') {
-        const tiles = floodSame(G, x, y, (q) => q?.type === 'oil', 700);
-        tiles.forEach(([tx, ty], i) => {
-          const kk = map.idx(tx, ty);
-          const pw = state.surfaces[kk]?.pw ?? 1; // strong oil burns longer and hotter
-          setSurf(G, kk, 'fire', life(DUR.fire + 1, pw), 0, pw !== 1 ? { pw } : null);
-          G.fx({ type: 'flare', x: tx, y: ty, delay: Math.min(i * 25, 200) }); // the whole slick goes up at once
-          for (const c of G.creaturesAt(tx, ty)) { addStatus(G, c, 'burning', 3); dealDamage(G, c, ri(3, 6) * pw, 'fire', o.src, { noStatus: true }); }
-          burnObjects(G, tx, ty);
-        });
-        if (tiles.length > 2) G.log(`The oil goes up in flames!`, 'fire');
-        return;
-      }
+      if (cur === 'oil') { igniteOil(G, x, y, o.src); return; } // the flames then run along the slick, round by round
       if (cur === 'poison' && !s.m) {
         if ((s.pw ?? 1) < BURN_MIN) return; // too thin to catch
         const tiles = floodSame(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150);
@@ -302,11 +290,19 @@ export function applyArea(G, x, y, r, el, o) {
 // ---------------- spills: volume and quality ----------------
 // A spill lands in a splash (radius r) and then keeps creeping outwards on its own, round by round.
 // How far and how fast depend on how much there is (`vol`: a flask is 1, a barrel 10) and how strong
-// it is (`ql`, tiers 1-5). See data/liquids.js for the numbers. A cell on the leading edge carries the
-// rest of the spill's journey: w = reach left, sp = cells per round, d = potency lost per cell,
-// ds = duration scale of the volume.
-const HOP_MS_COMBAT = 450, HOP_MS_FREE = 1100; // gap between the hops of one round, as shown
+// it is (`ql`, tiers 1-5). See data/liquids.js for the numbers.
+//
+// Each spill is a record in state.spills: where it started, the radius its edge has reached (`p`, in
+// cells), the radius it will stop at (`R`) and how fast the edge moves (`rate` cells per round). Its
+// cells carry `s` = the record's id. Every round the edge moves out by `rate` and claims every cell
+// within the new radius that it can flow into. Distance is the real (Euclidean) distance from where
+// it started, plus a penalty for every cell of dry ground it had to cross (`x`), so a spill grows as a
+// round blot, not as a hexagon of the grid underneath. Fire spreading along oil is the same kind of
+// record (type 'burn') that only enters oil cells.
+const HOP_MS_COMBAT = 450, HOP_MS_FREE = 1100; // time the edge takes to cross one cell, as shown on screen
 const minCost = (liquid) => Math.min(...Object.values(FLOW[liquid]));
+/** Distance in cells between the centres of two cells. */
+const cellsApart = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by)) / CELL;
 
 /** What kind of ground a cell is for a spreading liquid, or null if it cannot go there. */
 function flowMedium(G, k, from) {
@@ -317,6 +313,14 @@ function flowMedium(G, k, from) {
   const s = surfaceAt(state, map, k);
   if (!s) return 'ground';
   return s.type === 'water' ? 'water' : null; // anything else (oil, ice, fire, blood...) is in the way
+}
+
+function newSpill(G, rec) {
+  const S = G.state;
+  S.spills ||= {};
+  const id = (S.sseq = (S.sseq || 0) + 1);
+  S.spills[id] = { id, ...rec };
+  return id;
 }
 
 /**
@@ -330,92 +334,149 @@ export function spill(G, x, y, liquid, o = {}) {
   const cells = r === null ? [[x, y]] : circleTiles(x, y, r).filter(([a, b]) => map.inb(a, b));
   const inWater = cells.some(([a, b]) => surfaceAt(state, map, map.idx(a, b))?.type === 'water');
   for (const [tx, ty] of cells) applyElement(G, tx, ty, liquid, { src: o.src, ql: o.ql, vol });
-  const flow = FLOW[liquid];
-  if (!flow) return;
+  if (!FLOW[liquid]) return;
   const ql = o.ql != null ? clampQl(o.ql) : DEFAULT_QL;
   const pw0 = liquid === 'water' ? 1 : qualMult(ql);
   const reach = reachOf(vol, ql);
   if (reach < minCost(liquid)) return;
-  const set = new Set(cells.map(([a, b]) => map.idx(a, b)));
-  let seeded = 0;
-  for (const [tx, ty] of cells) {
-    const k = map.idx(tx, ty), sf = state.surfaces[k];
-    if (sf?.type !== liquid) continue; // the cell did something else (it burned, froze...)
-    if (!neighbors(tx, ty).some(([nx, ny]) => map.inb(nx, ny) && !set.has(map.idx(nx, ny)))) continue; // inside the splash
-    sf.w = round(reach, 1); sf.sp = round(spreadRate(vol, ql), 2); sf.d = round((0.5 * pw0) / reach, 3); sf.ds = round(durScale(vol), 2);
-    if (liquid !== 'water') sf.pw = sf.pw ?? round(pw0, 2);
-    seeded++;
-  }
-  if (seeded && inWater && liquid === 'poison') G.log(`The poison clouds the water and begins to spread${vol >= 5 ? ' — fast' : ''}.`, 'bad');
-  else if (seeded && inWater && liquid === 'oil') G.log('The oil spreads out across the water.');
+  const mine = cells.filter(([a, b]) => state.surfaces[map.idx(a, b)]?.type === liquid); // some may have burned, frozen...
+  if (!mine.length) return;
+  const p = Math.max(...mine.map(([a, b]) => cellsApart(x, y, a, b)));
+  const id = newSpill(G, { type: liquid, ox: x, oy: y, p: round(p, 2), p0: round(p, 2), R: round(p + reach, 2), rate: round(spreadRate(vol, ql), 2), ql: o.ql != null ? ql : null, pw0: round(pw0, 2), d: round((0.5 * pw0) / reach, 3), ds: round(durScale(vol), 2) });
+  for (const [a, b] of mine) state.surfaces[map.idx(a, b)].s = id;
+  if (inWater && liquid === 'poison') G.log(`The poison clouds the water and begins to spread${vol >= 5 ? ' — fast' : ''}.`, 'bad');
+  else if (inWater && liquid === 'oil') G.log('The oil spreads out across the water.');
 }
 
 const FLOW_LIFE = { poison: { water: TOXIC_DUR, ground: DUR.poison }, oil: { water: DUR.oil, ground: DUR.oil }, water: { ground: DUR.water } };
+const BURN_R = 400; // a fire front keeps going for as long as there is oil to burn
 
-function creepFrom(G, k, s, tick) {
+/** Moves a spill's edge out to radius `pNew`: claims every cell it can reach within it. */
+function creepWave(G, sp, cells, pNew, gap, ignite) {
   const { map, state } = G;
-  const x = k % map.W, y = (k / map.W) | 0;
-  const flow = FLOW[s.type];
-  let touchesFire = false;
-  for (const [nx, ny] of neighbors(x, y)) {
-    if (!map.inb(nx, ny)) continue;
-    const nk = map.idx(nx, ny);
-    const there = state.surfaces[nk];
-    if (there?.type === 'fire') { touchesFire = true; continue; }
-    const med = flowMedium(G, nk, k);
-    const cost = med && flow[med];
-    if (!cost || s.w < cost) continue;
-    const pw = s.type === 'water' ? null : Math.max(0.25, round((s.pw ?? 1) - (s.d || 0), 2));
-    const c = { type: s.type, t: life(FLOW_LIFE[s.type][med], pw ?? 1, s.ds), h: tick.step * tick.gap };
-    if (s.type === 'poison' && med === 'water') c.m = 1;
-    if (there?.e) c.e = there.e; // an electrified pool stays electrified
-    if (s.ql != null) c.ql = s.ql;
-    if (pw != null) c.pw = pw;
-    const left = round(s.w - cost, 1);
-    if (left >= minCost(s.type)) { c.w = left; c.sp = s.sp; c.d = s.d; c.ds = s.ds; }
-    state.surfaces[nk] = c;
-    // anyone standing there is caught when the wave reaches them, not before
-    const type = s.type;
-    const reach = () => {
-      if (state.surfaces[nk]?.type !== type) return;
-      for (const cr of G.creaturesAt(nx, ny)) {
-        if (type === 'poison') addStatus(G, cr, 'poisoned', poisonTurns(pw), { pw });
-        else if (type === 'oil') addStatus(G, cr, 'oiled', 2);
-        else addStatus(G, cr, 'wet', 2);
-      }
-    };
-    if (c.h > 0) G.later(c.h, reach); else reach();
-    if (c.w) tick.next.push(nk);
+  const flow = FLOW[sp.type];
+  const member = new Set(cells), queue = cells.slice();
+  const span = Math.max(1e-6, pNew - sp.p), wave = gap * Math.max(1, Math.round(span)); // how long this round's wave takes
+  for (let qi = 0; qi < queue.length; qi++) {
+    const k = queue[qi], c = state.surfaces[k];
+    if (!c || c.s !== sp.id) continue;
+    const x = k % map.W, y = (k / map.W) | 0;
+    for (const [nx, ny] of neighbors(x, y)) {
+      if (!map.inb(nx, ny)) continue;
+      const nk = map.idx(nx, ny);
+      if (member.has(nk)) continue;
+      const there = state.surfaces[nk];
+      if (there?.type === 'fire') { if (sp.type === 'oil' || (sp.type === 'poison' && !c.m)) ignite.push([x, y]); continue; } // a slick reaching a flame catches
+      const med = flowMedium(G, nk, k);
+      const cost = med && flow[med];
+      if (!cost) continue;
+      const pen = (c.x || 0) + cost - 1; // dry ground slows it: every cell of it counts as extra distance
+      const de = cellsApart(sp.ox, sp.oy, nx, ny) + pen;
+      if (de > pNew) continue;
+      const pw = sp.type === 'water' ? null : Math.max(0.25, round(sp.pw0 - sp.d * Math.max(0, de - sp.p0), 2)); // thinner the further it has run
+      const n = { type: sp.type, t: life(FLOW_LIFE[sp.type][med], pw ?? 1, sp.ds), s: sp.id };
+      const h = Math.round(Math.min(1, Math.max(0, (de - sp.p) / span)) * wave);
+      if (h) n.h = h;
+      if (pen > 0) n.x = round(pen, 1);
+      if (sp.type === 'poison' && med === 'water') n.m = 1;
+      if (there?.e) n.e = there.e; // an electrified pool stays electrified
+      if (sp.ql != null) n.ql = sp.ql;
+      if (pw != null) n.pw = pw;
+      state.surfaces[nk] = n;
+      member.add(nk); queue.push(nk);
+      // anyone standing there is caught when the edge reaches them, not before
+      const type = sp.type;
+      const reach = () => {
+        if (state.surfaces[nk]?.type !== type) return;
+        for (const cr of G.creaturesAt(nx, ny)) {
+          if (type === 'poison') addStatus(G, cr, 'poisoned', poisonTurns(pw), { pw });
+          else if (type === 'oil') addStatus(G, cr, 'oiled', 2);
+          else addStatus(G, cr, 'wet', 2);
+        }
+      };
+      if (G.creaturesAt(nx, ny).length) { if (h > 0) G.later(h, reach); else reach(); } // (nobody there: nothing to catch)
+    }
   }
-  delete s.w; delete s.sp; delete s.d; delete s.ds; // this cell has done its part
-  // a slick that reaches a flame catches; a poison cloud that reaches one explodes
-  if (touchesFire && (s.type === 'oil' || (s.type === 'poison' && !s.m))) tick.ignite.push([x, y]);
 }
 
-/** Moves every spill's leading edge on by this round's share of cells. */
+/** Sets an oil cell alight and keeps the fire going outwards from it (`h`: ms until the flames get there on screen). */
+function igniteOil(G, x, y, src, h = 0, fire = null) {
+  const { map, state } = G;
+  const k = map.idx(x, y), oil = state.surfaces[k];
+  if (oil?.type !== 'oil') return false;
+  const pw = oil.pw ?? 1; // strong oil burns hotter, longer and its flames run faster
+  let id = fire?.id;
+  if (!fire) {
+    for (const [nx, ny] of neighbors(x, y)) { // join a fire that is already running next door
+      const f = map.inb(nx, ny) && state.surfaces[map.idx(nx, ny)];
+      const rec = f?.type === 'fire' && f.s !== undefined && state.spills?.[f.s];
+      if (rec?.type === 'burn') { id = rec.id; rec.p = Math.max(rec.p, cellsApart(rec.ox, rec.oy, x, y)); break; }
+    }
+    if (id === undefined) {
+      id = newSpill(G, { type: 'burn', ox: x, oy: y, p: 0, p0: 0, R: BURN_R, rate: round(BURN_RATE * pw, 2), pw0: pw, ds: 1 });
+      if (neighbors(x, y).some(([nx, ny]) => map.inb(nx, ny) && state.surfaces[map.idx(nx, ny)]?.type === 'oil')) G.log('The oil catches fire — the flames start to spread!', 'fire');
+    }
+  }
+  const c = { type: 'fire', t: life(DUR.fire + 1, pw), s: id };
+  if (pw !== 1) c.pw = pw;
+  if (h) c.h = h;
+  state.surfaces[k] = c;
+  if ((x + y) % 3 === 0) G.fx({ type: 'flare', x, y, delay: h }); // a puff of sparks every few cells is plenty
+  const hit = () => {
+    for (const cr of G.creaturesAt(x, y)) { addStatus(G, cr, 'burning', 3); dealDamage(G, cr, ri(3, 6) * pw, 'fire', src, { noStatus: true }); }
+    burnObjects(G, x, y);
+  };
+  if (G.creaturesAt(x, y).length || G.objectsAt(x, y).length) { if (h > 0) G.later(h, hit); else hit(); } // only where something stands
+  return true;
+}
+
+/** The fire front moves out through connected oil. */
+function burnWave(G, sp, cells, pNew, gap) {
+  const { map, state } = G;
+  const member = new Set(cells), queue = cells.slice();
+  const span = Math.max(1e-6, pNew - sp.p), wave = gap * Math.max(1, Math.round(span));
+  for (let qi = 0; qi < queue.length; qi++) {
+    const k = queue[qi];
+    if (state.surfaces[k]?.s !== sp.id) continue;
+    const x = k % map.W, y = (k / map.W) | 0;
+    for (const [nx, ny] of neighbors(x, y)) {
+      if (!map.inb(nx, ny)) continue;
+      const nk = map.idx(nx, ny);
+      if (member.has(nk) || state.surfaces[nk]?.type !== 'oil') continue;
+      const de = cellsApart(sp.ox, sp.oy, nx, ny);
+      if (de > pNew) continue;
+      member.add(nk);
+      if (igniteOil(G, nx, ny, null, Math.round(Math.min(1, Math.max(0, (de - sp.p) / span)) * wave), sp)) queue.push(nk);
+    }
+  }
+}
+
+/** Moves every spill's and fire's leading edge on by this round's share. */
 function advanceSpills(G) {
   const { state } = G;
-  const n = (state.stick = (state.stick || 0) + 1);
-  let cur = [];
+  const groups = {};
   for (const k in state.surfaces) {
-    const s = state.surfaces[k];
-    if (s.h !== undefined) delete s.h; // last round's arrival stagger has been played
-    if (s.w > 0) cur.push(+k);
+    const c = state.surfaces[k];
+    if (c.h !== undefined) delete c.h; // last round's arrival stagger has been played
+    if (c.s === undefined) continue;
+    if (!state.spills?.[c.s]) delete c.s; // its spill is over
+    else (groups[c.s] ||= []).push(+k);
   }
-  // the cells won by each hop of a round appear one after the other (the renderer fades them in by `h` ms)
   const gap = state.combat ? HOP_MS_COMBAT : HOP_MS_FREE;
-  const tick = { next: [], ignite: [] };
-  for (let step = 0; cur.length; step++) {
-    tick.next = []; tick.step = step; tick.gap = gap;
-    for (const k of cur) {
-      const s = state.surfaces[k];
-      if (!s || !(s.w > 0)) continue;
-      if (hopsThisRound(s.sp ?? 1, n) <= step) continue; // slow spills wait for a later round (still a front)
-      creepFrom(G, k, s, tick);
+  const ignite = [];
+  for (const sp of Object.values(state.spills || {})) {
+    const cells = groups[sp.id];
+    if (!cells) { delete state.spills[sp.id]; continue; } // nothing of it is left
+    const pNew = Math.min(sp.R, sp.p + sp.rate);
+    if (sp.type === 'burn') burnWave(G, sp, cells, pNew, gap);
+    else creepWave(G, sp, cells, pNew, gap, ignite);
+    sp.p = round(pNew, 2);
+    if (sp.p >= sp.R) { // it has gone as far as it will
+      for (const k in state.surfaces) if (state.surfaces[k].s === sp.id) delete state.surfaces[k].s;
+      delete state.spills[sp.id];
     }
-    cur = tick.next;
   }
-  for (const [x, y] of tick.ignite) applyElement(G, x, y, 'fire', { ignite: true });
+  for (const [x, y] of ignite) applyElement(G, x, y, 'fire', { ignite: true });
 }
 
 function poisonBlast(G, x, y, pw = 1) {

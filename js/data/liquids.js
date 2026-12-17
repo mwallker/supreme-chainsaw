@@ -57,5 +57,5 @@ export const FLOW = {
   water: { ground: 5 }, // a burst water barrel floods the ground a little
 };
 
-/** Hops this round for a spill creeping at `rate` cells per round: the whole part, with the fractions adding up over rounds. */
-export const hopsThisRound = (rate, tick) => Math.floor(rate * (tick + 1) + 1e-9) - Math.floor(rate * tick + 1e-9);
+/** Fire spreading along oil: cells per round (x the oil's potency). Faster than a slick creeps, slower than a blast. */
+export const BURN_RATE = 4;

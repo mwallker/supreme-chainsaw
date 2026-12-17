@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
-import { surfaceAt, spill, tickSurfaces, tickStatuses, damageObject, surfaceName } from '../js/sim/rules.js';
+import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName } from '../js/sim/rules.js';
 import { barrelVolume } from '../js/data/liquids.js';
 import { itemName } from '../js/data/items.js';
 import { addItem } from '../js/sim/entities.js';
@@ -273,7 +273,10 @@ test('oil + fire spreads along connected oil', () => {
   const k = (dx) => G.map.idx(x + 5 + dx, y + 3);
   for (let dx = 0; dx < 3; dx++) G.state.surfaces[k(dx)] = { type: 'oil', t: 5 };
   applyElement(G, x + 5, y + 3, 'fire', { ignite: true });
-  for (let dx = 0; dx < 3; dx++) assert.equal(G.state.surfaces[k(dx)].type, 'fire');
+  assert.equal(G.state.surfaces[k(0)].type, 'fire', 'the lit cell burns at once');
+  assert.equal(G.state.surfaces[k(2)].type, 'oil', 'the flames have not run the slick yet');
+  tickSurfaces(G);
+  for (let dx = 0; dx < 3; dx++) assert.equal(G.state.surfaces[k(dx)].type, 'fire', 'a round later the whole slick burns');
 });
 
 test('surface reactions', () => {
@@ -1051,9 +1054,10 @@ function pondGame(seed = 77, R = 40) {
   for (const id of Object.keys(G.state.entities)) if (G.state.entities[id].kind !== 'player') delete G.state.entities[id];
   return { G, cx, cy };
 }
+const apart = (G, k, cx, cy) => Math.hypot(hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy), hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(cx, cy)) / CELL; // real distance in cells
 const reachOfSurf = (G, cx, cy, pred) => {
   let far = 0, n = 0;
-  for (const [k, s] of Object.entries(G.state.surfaces)) if (pred(s)) { n++; far = Math.max(far, hexDist(+k % G.map.W, ((+k / G.map.W) | 0), cx, cy)); }
+  for (const [k, s] of Object.entries(G.state.surfaces)) if (pred(s)) { n++; far = Math.max(far, apart(G, k, cx, cy)); }
   return { far, n };
 };
 const toxic = (s) => s.type === 'poison' && s.m;
@@ -1064,13 +1068,13 @@ test('poison dropped in a pool spreads through it: a flask a couple of cells, a 
   spill(flask.G, flask.cx, flask.cy, 'poison', { r: 1, vol: 1 });
   spill(barrel.G, barrel.cx, barrel.cy, 'poison', { r: 1, vol: barrelVolume(6) });
   const splash = reachOfSurf(flask.G, flask.cx, flask.cy, toxic).far; // the splash itself covers ~1.6 m
-  assert.ok(splash >= 2 && splash <= 4, 'the splash lands first');
+  assert.ok(splash >= 2.5 && splash <= 3.3, 'the splash lands first (about 1.6 m)');
   assert.ok(reachOfSurf(flask.G, flask.cx, flask.cy, toxic).far === splash, 'nothing spreads until a round passes');
   const fl = [], ba = [];
   for (let i = 0; i < 12; i++) { rounds(flask.G, 1); rounds(barrel.G, 1); fl.push(reachOfSurf(flask.G, flask.cx, flask.cy, toxic).far - splash); ba.push(reachOfSurf(barrel.G, barrel.cx, barrel.cy, toxic).far - splash); }
   const maxF = Math.max(...fl), maxB = Math.max(...ba);
-  assert.ok(maxF >= 2 && maxF <= 3, `a standard flask creeps 2-3 cells beyond its splash (got ${maxF})`);
-  assert.ok(maxB >= maxF * 9, `a barrel goes about ten times further (flask ${maxF}, barrel ${maxB})`);
+  assert.ok(maxF >= 1.7 && maxF <= 3.1, `a standard flask creeps 2-3 cells beyond its splash (got ${maxF})`);
+  assert.ok(maxB >= maxF * 8, `a barrel goes about ten times further (flask ${maxF}, barrel ${maxB})`);
   assert.ok(ba[1] > fl[1] * 2 && ba[3] > fl[3] * 2, 'and spreads faster each round');
   assert.ok(Object.values(barrel.G.state.surfaces).every((v) => v.type === 'poison' ? v.m : true), 'only through the water');
 });
@@ -1096,12 +1100,11 @@ test('quality sets how fast poison spreads, how strong it is and how long it las
   const run1 = (ql) => {
     const { G, cx, cy } = pondGame();
     spill(G, cx, cy, 'poison', { r: 1, vol: 4, ql });
-    const out = { reach: [], pw: 0, life: 0 };
-    for (let i = 1; i <= 25; i++) {
+    const out = { reach: [], pw: 0, life: G.state.surfaces[G.map.idx(cx, cy)].t };
+    for (let i = 1; i <= 3; i++) {
       rounds(G, 1);
-      const cells = Object.values(G.state.surfaces).filter(toxic);
-      if (i <= 3) { out.reach.push(reachOfSurf(G, cx, cy, toxic).far); out.pw = Math.max(out.pw, ...cells.map((c) => c.pw)); }
-      if (cells.length) out.life = i;
+      out.reach.push(reachOfSurf(G, cx, cy, toxic).far);
+      out.pw = Math.max(out.pw, ...Object.values(G.state.surfaces).filter(toxic).map((c) => c.pw));
     }
     return out;
   };
@@ -1130,8 +1133,8 @@ test('quality sets how hard poison hits and how long you stay poisoned; it thins
   const { G, cx, cy } = pondGame();
   spill(G, cx, cy, 'poison', { r: 1, vol: 6, ql: 3 });
   rounds(G, 6);
-  const at = (d) => Object.entries(G.state.surfaces).filter(([k]) => hexDist(+k % G.map.W, (+k / G.map.W) | 0, cx, cy) === d).map(([, v]) => v.pw);
-  const near = Math.max(...at(3)), far = Math.min(...at(12));
+  const at = (d) => Object.entries(G.state.surfaces).filter(([k]) => Math.round(apart(G, k, cx, cy)) === d).map(([, v]) => v.pw);
+  const near = Math.max(...at(3)), far = Math.min(...at(10));
   assert.ok(far < near, `diluted at the edge (${far} < ${near})`);
 });
 
@@ -1191,12 +1194,21 @@ test('other liquids obey volume too: oil floats out across water, and a slick se
   assert.ok(Object.keys(G.state.surfaces).length > n0 * 5, 'the slick grows');
   assert.ok(reachOfSurf(G, cx, cy, oil).far > 10, 'a barrel of oil reaches far');
   const wolf = G.addEnt(makeEnemy('wolf', cx + 12, cy, 'go'));
-  rounds(G, 3);
+  rounds(G, 1);
   const slick = reachOfSurf(G, cx, cy, oil).n;
+  const oilLeft = () => Object.values(G.state.surfaces).filter(oil).length;
   applyElement(G, cx, cy, 'fire', { ignite: true });
-  const left = Object.values(G.state.surfaces).filter(oil).length;
-  assert.ok(slick > 300 && left === 0, 'the whole slick (hundreds of cells) ignites at once');
-  assert.ok(wolf.hp < wolf.maxHp || wolf.st.burning || wolf.dead, 'and burns what is on it');
+  assert.ok(slick > 300 && oilLeft() > slick - 5, 'lit in one spot, the slick does not go up at once');
+  const burning = () => reachOfSurf(G, cx, cy, (s) => s.type === 'fire').far;
+  rounds(G, 1);
+  const r1 = burning();
+  rounds(G, 1);
+  assert.ok(r1 > 2 && burning() > r1 + 1.5, `the flames run outwards round by round (${r1} -> ${burning()})`);
+  assert.ok(oilLeft() > 0, 'still burning its way through');
+  rounds(G, 12);
+  assert.equal(oilLeft(), 0, 'in the end the whole slick has burned');
+  G.flushTimers(); // let the flames that were still on their way arrive
+  assert.ok(wolf.hp < wolf.maxHp || wolf.st.burning || wolf.dead, 'and burned what stood on it');
   // a water barrel only floods the ground a little
   const g2 = new Game({ seed: 77 });
   const { x, y } = g2.state.spawn;
@@ -1216,8 +1228,8 @@ test('a spreading slick reaching a flame catches fire', () => {
   const fk = G.map.idx(cx + 6, cy);
   G.state.surfaces[fk] = { type: 'fire', t: 40 };
   spill(G, cx, cy, 'oil', { r: 1, vol: 6 });
-  rounds(G, 6);
-  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'fire') && !Object.values(G.state.surfaces).some((s) => s.type === 'oil'), 'the slick burned');
+  rounds(G, 20);
+  assert.ok(!Object.values(G.state.surfaces).some((s) => s.type === 'oil'), 'the slick burned');
 });
 
 test('breaking a poison barrel in a pond contaminates it; the barrel quality and volume count', () => {
@@ -1261,7 +1273,7 @@ test('a spill arrives hop by hop: each round\'s cells are staggered (faster in c
   spill(G, cx, cy, 'poison', { r: 1, vol: barrelVolume(6) });
   const staggers = () => {
     const by = new Map();
-    for (const [k, s] of Object.entries(G.state.surfaces)) if (s.h !== undefined) { const d = hexDist(+k % G.map.W, (+k / G.map.W) | 0, cx, cy); by.set(d, s.h); }
+    for (const [k, s] of Object.entries(G.state.surfaces)) if (s.h !== undefined) by.set(Math.round(apart(G, k, cx, cy)), s.h);
     return by;
   };
   rounds(G, 1);
@@ -1269,7 +1281,7 @@ test('a spill arrives hop by hop: each round\'s cells are staggered (faster in c
   const ds = [...free.keys()].sort((a, b) => a - b);
   assert.ok(ds.length >= 3, 'a barrel wins several rings in one round');
   for (let i = 1; i < ds.length; i++) assert.ok(free.get(ds[i]) > free.get(ds[i - 1]), 'outer rings arrive later');
-  assert.equal(free.get(ds[0]), 0, 'the first ring comes at once');
+  assert.ok(free.get(ds[0]) < free.get(ds[ds.length - 1]) / 2, 'the first ring comes soonest');
   rounds(G, 1);
   assert.ok(![...staggers().values()].includes(undefined));
   assert.ok(Object.values(G.state.surfaces).filter((s) => s.h !== undefined).every((s) => s.h < 4000), 'only the new round carries a stagger');
@@ -1302,14 +1314,45 @@ test('fire sets off the strong part of a poison cloud; the thin, diluted edge do
   assert.equal(G.state.surfaces[G.map.idx(x + 13, y + 6)].type, 'poison');
 });
 
-test('a fresh slick goes up at once, in the same instant, however recently it spread', () => {
+test('fire spreads along oil as a round front, faster in strong oil, and a blast lights its whole area at once', () => {
+  const run = (ql) => {
+    const { G, cx, cy } = pondGame();
+    spill(G, cx, cy, 'oil', { r: 1, vol: 6, ql });
+    rounds(G, 8);
+    applyElement(G, cx, cy, 'fire', { ignite: true });
+    rounds(G, 1);
+    return { G, cx, cy };
+  };
+  const std = run(3), strong = run(5);
+  const fire = (s) => s.type === 'fire';
+  const far = (r) => reachOfSurf(r.G, r.cx, r.cy, fire).far;
+  assert.ok(far(strong) > far(std), `strong oil burns faster (${far(std)} vs ${far(strong)})`);
+  assert.ok(Object.values(std.G.state.surfaces).filter(fire).some((s) => s.h > 0), 'the flames reach each cell in turn on screen');
+  // a blast (barrel, bomb) sets its whole area alight in the same instant
   const { G, cx, cy } = pondGame();
-  spill(G, cx, cy, 'oil', { r: 1, vol: barrelVolume(6) });
-  rounds(G, 2);
-  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'oil' && s.h !== undefined), 'cells still arriving');
-  applyElement(G, cx, cy, 'fire', { ignite: true });
-  assert.ok(!Object.values(G.state.surfaces).some((s) => s.type === 'oil'), 'no oil left');
-  assert.ok(Object.values(G.state.surfaces).every((s) => s.type !== 'fire' || s.h === undefined), 'fire cells carry no arrival delay');
+  spill(G, cx, cy, 'oil', { r: 2, vol: 1 });
+  applyArea(G, cx, cy, 1, 'fire', { ignite: true });
+  const lit = reachOfSurf(G, cx, cy, fire);
+  assert.ok(lit.far >= 2.5 && lit.n > 20, 'the blast area burns at once');
+});
+
+test('spills grow as round blots, not as hexagons of the grid', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  rounds(G, 4);
+  // distance of the furthest cell along a flat side of the grid vs along a corner: a hexagon would differ by ~15%
+  const reach = (angle) => {
+    let far = 0;
+    for (const [k, s] of Object.entries(G.state.surfaces)) {
+      if (s.type !== 'poison') continue;
+      const dx = hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy), dz = hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(cx, cy);
+      if (Math.abs(((Math.atan2(dz, dx) - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI) > 0.2) continue;
+      far = Math.max(far, Math.hypot(dx, dz) / CELL);
+    }
+    return far;
+  };
+  const flat = reach(0), corner = reach(Math.PI / 6 + Math.PI / 2 - Math.PI / 6); // east (a cell direction) and north (between two)
+  assert.ok(Math.abs(flat - corner) / flat < 0.08, `round: ${flat.toFixed(1)} vs ${corner.toFixed(1)} cells`);
 });
 
 test('spill surfaces replicate to clients (toxic water arrives with its strength)', () => {

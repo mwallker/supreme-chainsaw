@@ -122,19 +122,41 @@ class DecalLayer {
     this.baseA = new Float32Array(v);
     for (let i = 0; i < v; i++) this.baseA[i] = col[i * 4 + 3];
   }
-  /** Scales the opacity of single tiles (tile index → 0..1) without rebuilding the mesh: used to fade a spreading spill in. */
+  /**
+   * Scales the opacity of tiles (tile index -> 0..1; absent = 1) without rebuilding the mesh: used to fade a spreading
+   * spill in. A tile's corners take the average of the tiles that meet there, so the edge of a growing blot is a smooth
+   * gradient rather than one hexagon switching on after another.
+   */
   fade(factors) {
     const attr = this.mesh.geometry.getAttribute('color');
     if (!attr || !this.start) return;
-    for (const [ti, f] of factors) {
-      const base = this.start.get(ti);
+    const map = this.r.view.map, W = map.W, a = attr.array, base0 = this.baseA;
+    const F = (t) => factors.get(t) ?? 1;
+    const touched = new Set();
+    for (const t of factors.keys()) {
+      touched.add(t);
+      for (const [nx, ny] of neighbors(t % W, (t / W) | 0)) if (map.inb(nx, ny)) touched.add(map.idx(nx, ny));
+    }
+    for (const t of touched) {
+      const base = this.start.get(t);
       if (base === undefined) continue;
-      for (let j = 0; j < 13; j++) attr.array[(base + j) * 4 + 3] = this.baseA[base + j] * f;
+      const nb = neighbors(t % W, (t / W) | 0), f0 = F(t);
+      const fn = nb.map(([nx, ny]) => { if (!map.inb(nx, ny)) return null; const ti = map.idx(nx, ny); return this.start.has(ti) ? F(ti) : null; });
+      let all = 0, cnt = 0;
+      for (const f of fn) if (f !== null) { all += f; cnt++; }
+      a[base * 4 + 3] = base0[base] * ((2 * f0 + all) / (2 + cnt)); // centre: mostly itself, a little of everything around it
+      for (let k = 0; k < 6; k++) {
+        let sum = 0, n = 0;
+        for (const j of CORNER_NB[k]) if (fn[j] !== null) { sum += fn[j]; n++; }
+        a[(base + 1 + k) * 4 + 3] = base0[base + 1 + k] * ((2 * f0 + sum) / (2 + n)); // inner ring
+        a[(base + 7 + k) * 4 + 3] = base0[base + 7 + k] * ((f0 + sum) / (1 + n)); // outer corner: an even blend of the tiles that meet
+      }
     }
     attr.needsUpdate = true;
   }
   clear() { if (this.mesh.visible) this.set([]); }
 }
+const SPILL_FADE_MS = 1800; // longer than the time the edge takes to cross a cell, so the edge reads as a smooth gradient
 const decalMat = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
 /**
@@ -783,7 +805,7 @@ export class Renderer {
     for (const [k, b] of this.born) {
       const s = S.surfaces[k];
       if (!s || s.type !== b.type || !this.surf[s.type]) { this.born.delete(k); continue; } // gone, or turned into something else (a slick that caught fire is fire at once)
-      const u = Math.min(1, Math.max(0, (now - b.t0 - b.delay) / 700));
+      const u = Math.min(1, Math.max(0, (now - b.t0 - b.delay) / SPILL_FADE_MS));
       (per[s.type] ||= new Map()).set(k, u * u * (3 - 2 * u));
       if (u >= 1) this.born.delete(k);
     }
