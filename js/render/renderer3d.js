@@ -76,9 +76,37 @@ class Pool {
  * becomes a hexagon that follows the ground; corners fade out where the neighbours aren't part of
  * the set, so puddles and highlights read as blobs rather than grid cells.
  */
+
+const BLOB_K = 0.32; // width of the blur (in cell spacings squared): small, so the outline hugs the cells' own extent
+/**
+ * Makes a decal material cut its surface along the contour of the vertices' `cover` field, roughened by noise that is
+ * fixed to the ground, so spills get organic, slightly ragged outlines instead of the hex grid's.
+ */
+function blobShader(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float cover;\nvarying float vCover;\nvarying vec2 vWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCover = cover; vWP = position.xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vCover;
+varying vec2 vWP;
+float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float rough = bn(vWP * 6.0) * 0.6 + bn(vWP * 17.0) * 0.4 - 0.5;
+  float edge = smoothstep(0.34, 0.66, vCover + rough * 0.32);
+  diffuseColor.a *= edge;
+  if (diffuseColor.a < 0.01) discard;
+}`);
+  };
+  mat.customProgramCacheKey = () => 'blob';
+}
 class DecalLayer {
-  constructor(scene, r, mat, lift = 0.03) {
-    this.r = r; this.lift = lift;
+  constructor(scene, r, mat, lift = 0.03, blob = false) {
+    this.r = r; this.lift = lift; this.blob = blob;
+    if (blob) blobShader(mat);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -86,6 +114,7 @@ class DecalLayer {
   }
   /** items: [[x, y, colour (THREE.Color or css), alpha]] */
   set(items) {
+    if (this.blob) return this.setBlob(items);
     const r = this.r, map = r.view.map, n = items.length;
     const pos = new Float32Array(n * 13 * 3), col = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
     const member = new Map(); // tile → colour; corners blend the colours of the tiles meeting there
@@ -128,6 +157,7 @@ class DecalLayer {
    * gradient rather than one hexagon switching on after another.
    */
   fade(factors) {
+    if (this.blob) return this.fadeBlob(factors);
     const attr = this.mesh.geometry.getAttribute('color');
     if (!attr || !this.start) return;
     const map = this.r.view.map, W = map.W, a = attr.array, base0 = this.baseA;
@@ -151,6 +181,94 @@ class DecalLayer {
         a[(base + 1 + k) * 4 + 3] = base0[base + 1 + k] * ((2 * f0 + sum) / (2 + n)); // inner ring
         a[(base + 7 + k) * 4 + 3] = base0[base + 7 + k] * ((f0 + sum) / (1 + n)); // outer corner: an even blend of the tiles that meet
       }
+    }
+    attr.needsUpdate = true;
+  }
+
+  /**
+   * Blob mode: a liquid is not a set of hexagons but a soft field. Every vertex carries the blurred occupancy of the cells
+   * around it (`cover`); the shader cuts the surface where that field crosses a threshold, roughened by noise, so the edge
+   * of a spill is a smooth, irregular puddle outline whatever the grid underneath. The mesh covers the member cells plus a
+   * ring of empty ones around them, so the outline has room to bulge past the outermost cell.
+   */
+  blobField(x, y, px, pz, occ) {
+    const map = this.r.view.map;
+    let cover = 0, wsum = 0;
+    const cells = [[x, y], ...neighbors(x, y)];
+    const out = this._acc || (this._acc = { ci: [], w: [] });
+    out.ci.length = 0; out.w.length = 0;
+    for (const [cx, cy] of cells) {
+      if (!map.inb(cx, cy)) continue;
+      const k = map.idx(cx, cy), o = occ(k);
+      if (!o) continue;
+      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL, w = Math.exp(-(d * d) / BLOB_K);
+      cover += w * o; wsum += w; out.ci.push(k); out.w.push(w);
+    }
+    return cover;
+  }
+  setBlob(items) {
+    const r = this.r, map = r.view.map, W = map.W;
+    const col = new Map(), opa = new Map();
+    for (const [x, y, c, a = 1] of items) if (map.inb(x, y)) { col.set(map.idx(x, y), new THREE.Color(c)); opa.set(map.idx(x, y), a); }
+    const cells = new Map(); // tile -> [x, y]: members and the ring around them
+    for (const k of col.keys()) {
+      const x = k % W, y = (k / W) | 0;
+      cells.set(k, [x, y]);
+      for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) cells.set(map.idx(nx, ny), [nx, ny]);
+    }
+    const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), cover = new Float32Array(n * 13), off = new Float32Array(n * 13 * 2), idx = new Uint32Array(n * 18 * 3);
+    this.start = new Map();
+    this.col = col; this.opa = opa;
+    let v = 0, t = 0;
+    const lift = this.lift, occ = (k) => (col.has(k) ? 1 : 0), B = new THREE.Color();
+    for (const [k, [x, y]] of cells) {
+      this.start.set(k, v);
+      const base = v, cx = hx(x, y), cz = hz(x, y);
+      for (let j = 0; j < 13; j++) {
+        const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
+        const px = cx + ox, pz = cz + oz;
+        pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3);
+        off[v * 2] = ox; off[v * 2 + 1] = oz;
+        const f = this.blobField(x, y, px, pz, occ), acc = this._acc;
+        // colour and strength: the blend of the member cells around this point
+        B.setRGB(0, 0, 0); let a = 0, ws = 0;
+        for (let i = 0; i < acc.ci.length; i++) { B.r += col.get(acc.ci[i]).r * acc.w[i]; B.g += col.get(acc.ci[i]).g * acc.w[i]; B.b += col.get(acc.ci[i]).b * acc.w[i]; a += opa.get(acc.ci[i]) * acc.w[i]; ws += acc.w[i]; }
+        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.setRGB(0, 0, 0); a = 0; }
+        rgba.set([B.r, B.g, B.b, a], v * 4);
+        cover[v] = f;
+        v++;
+      }
+      for (let j = 0; j < 6; j++) {
+        const j1 = (j + 1) % 6, i0 = base + 1 + j, i1 = base + 1 + j1, o0 = base + 7 + j, o1 = base + 7 + j1;
+        idx.set([base, i0, i1, i0, o0, i1, i1, o0, o1], t); t += 9;
+      }
+    }
+    const g = this.mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(rgba.subarray(0, v * 4), 4));
+    g.setAttribute('cover', new THREE.BufferAttribute(cover.subarray(0, v), 1));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    this.offs = off; this.cells = cells;
+    this.mesh.visible = v > 0;
+  }
+  /** Fades cells in or out (tile -> 0..1): only the cover field of the vertices around them changes, so a new cell swells the blob. */
+  fadeBlob(factors) {
+    const attr = this.mesh.geometry.getAttribute('cover');
+    if (!attr || !this.start) return;
+    const map = this.r.view.map, W = map.W, a = attr.array, col = this.col;
+    const occ = (k) => (col.has(k) ? factors.get(k) ?? 1 : 0);
+    const touched = new Set();
+    for (const t of factors.keys()) {
+      touched.add(t);
+      for (const [nx, ny] of neighbors(t % W, (t / W) | 0)) if (map.inb(nx, ny)) touched.add(map.idx(nx, ny));
+    }
+    for (const t of touched) {
+      const base = this.start.get(t);
+      if (base === undefined) continue;
+      const x = t % W, y = (t / W) | 0, cx = hx(x, y), cz = hz(x, y);
+      for (let j = 0; j < 13; j++) a[base + j] = this.blobField(x, y, cx + this.offs[(base + j) * 2], cz + this.offs[(base + j) * 2 + 1], occ);
     }
     attr.needsUpdate = true;
   }
@@ -432,7 +550,7 @@ export class Renderer {
       const m = type === 'fire'
         ? decalMat({ toneMapped: false })
         : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, true);
       this.surf[type].mesh.receiveShadow = true;
     }
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
