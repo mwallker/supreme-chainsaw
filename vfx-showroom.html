@@ -105,6 +105,9 @@ import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
 import { applyElement } from './js/sim/rules.js';
 import { T } from './js/data/tiles.js';
 
+// Showroom areas are discs in world space: a hex-distance disc is a hexagon, which is the lattice showing through.
+const spacing = Math.hypot(hx(41,40)-hx(40,40), hz(41,40)-hz(40,40));
+const roundDist = (x,y,cx,cy) => Math.hypot(hx(x,y)-hx(cx,cy), hz(x,y)-hz(cx,cy))/spacing*0.93;
 const get = id => document.getElementById(id);
 const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
@@ -205,16 +208,16 @@ function setup() {
     const k = map.idx(x,y);
     map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
     map.elev[k] = x > 55 ? 1 : 0;
-    if (transition && hexDist(x,y,cx,cy) <= radius) {
+    if (transition && roundDist(x,y,cx,cy) <= radius) {
       state.surfaces[k] = { type:transition.to, t:5 };
     }
-    if ((mode === 12 || mode === 15) && hexDist(x,y,cx,40) <= (mode === 15 ? 3 : 2)) {
+    if ((mode === 12 || mode === 15) && roundDist(x,y,cx,40) <= (mode === 15 ? 3 : 2)) {
       state.surfaces[k] = { type:'ice', t:4 };
     }
-    if ((mode === 8 || mode === 10) && hexDist(x,y,cx,40) <= 2) {
+    if ((mode === 8 || mode === 10) && roundDist(x,y,cx,40) <= 2) {
       state.surfaces[k] = mode === 8 ? { type:'poison', t:5 } : { type:'oil', t:7 };
     }
-    if (hexDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
+    if (roundDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
   }
   const status = { 2:'burning', 9:'poisoned', 11:'oiled', 13:'chilled', 14:'frozen' }[mode];
   if (status) {
@@ -233,7 +236,7 @@ function setup() {
   if (!r.builtMap) r.resetWorld();
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
-      if (hexDist(x,y,42,56)<=2) state.surfaces[map.idx(x,y)] = {type:'water',t:3,e:2};
+      if (roundDist(x,y,42,56)<=2) state.surfaces[map.idx(x,y)] = {type:'water',t:3,e:2};
     }
   }
   replay();
