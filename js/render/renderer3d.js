@@ -77,11 +77,14 @@ class Pool {
  * the set, so puddles and highlights read as blobs rather than grid cells.
  */
 
-const BLOB_K = 0.45; // width of each cell's blur (cell spacings squared): wide enough that the hex lattice averages out
-const BLOB_T = 0.7; // the outline is where the summed field crosses this
-const BLOB_TEX = 6; // field texels per cell
+const BLOB_K = 0.45; // colour blend width (cell spacings squared)
+// The outline field: a wide blur (rounds off every corner of the cell set, like metaballs) plus a narrow one that keeps
+// a lone cell visible. Widths are in cell spacings squared; the wide bump is normalised so a solid area sums to about 1.
+const BLOB_KW = 0.9, BLOB_AW = 0.866 / (Math.PI * BLOB_KW), BLOB_KN = 0.3, BLOB_AN = 0.3;
+const BLOB_T = 0.5; // the outline is where the summed field crosses this
+const BLOB_TEX = 5; // field texels per cell
 const BLOB_MAX = 1024; // texture side cap
-const BLOB_REACH = 1.4; // cells: how far a cell's blur reaches
+const BLOB_REACH = 2.1; // cells: how far a cell's blur reaches
 /**
  * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
  * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
@@ -104,8 +107,8 @@ float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 {
   vec2 uv = (vWP - uBox.xy) / uBox.zw;
   float cover = texture2D(uField, uv).r * 2.0;
-  float rough = bn(vWP * 4.0) * 0.7 + bn(vWP * 11.0) * 0.3 - 0.5;
-  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.12, ${BLOB_T.toFixed(2)} + 0.12, cover + rough * 0.5);
+  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
+  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.1, ${BLOB_T.toFixed(2)} + 0.1, cover + rough * 0.35);
   diffuseColor.a *= edge;
   if (diffuseColor.a < 0.01) discard;
 }`);
@@ -216,8 +219,13 @@ class DecalLayer {
     let v = 0, t = 0;
     const lift = this.lift, B = new THREE.Color();
     const occ = (k) => (col.has(k) ? 1 : 0);
-    for (const [, [x, y]] of cells) {
+    const fallback = new THREE.Color();
+    for (const [k, [x, y]] of cells) {
       const base = v, cx = hx(x, y), cz = hz(x, y);
+      // an empty ring cell whose corners see no member takes the colour of the members next to it (never transparent: the outline decides where the puddle ends)
+      let fa = 0, fn = 0; fallback.setRGB(0, 0, 0);
+      for (const kk of col.has(k) ? [k] : neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny)).map(([nx, ny]) => map.idx(nx, ny)).filter((q) => col.has(q))) { fallback.add(col.get(kk)); fa += opa.get(kk); fn++; }
+      if (fn) { fallback.multiplyScalar(1 / fn); fa /= fn; }
       for (let j = 0; j < 13; j++) {
         const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
         const px = cx + ox, pz = cz + oz;
@@ -227,7 +235,7 @@ class DecalLayer {
         const acc = this._acc;
         B.setRGB(0, 0, 0); let a = 0, ws = 0;
         for (let i = 0; i < acc.ci.length; i++) { const c = col.get(acc.ci[i]), w = acc.w[i]; B.r += c.r * w; B.g += c.g * w; B.b += c.b * w; a += opa.get(acc.ci[i]) * w; ws += w; }
-        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.setRGB(0, 0, 0); a = 0; }
+        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.copy(fallback); a = fa; }
         rgba.set([B.r, B.g, B.b, a], v * 4);
         v++;
       }
@@ -291,7 +299,7 @@ class DecalLayer {
       for (let i = i0; i <= i1; i++) {
         const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
         if (d2 > R2) continue;
-        const q = j * fx.tw + i, f = (fx.f[q] += amount * Math.exp(-d2 / BLOB_K));
+        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + BLOB_AN * Math.exp(-d2 / BLOB_KN)));
         if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
       }
     }
