@@ -291,7 +291,7 @@ void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl
 const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
 
 export class Renderer {
-  constructor(canvas, view) {
+  constructor(canvas, view, { reduced = false } = {}) {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
@@ -301,11 +301,11 @@ export class Renderer {
     this.overlay = null;
     this.shake = 0;
     // phones/tablets: lower resolution, no MSAA, smaller shadow map, less grass
-    this.lowPower = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+    this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
-    this.gl.setPixelRatio(Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
+    this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
-    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.enabled = !reduced;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;

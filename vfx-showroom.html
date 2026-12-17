@@ -7,6 +7,10 @@
 <style>
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
   #world-ui {display:none}
+  #startup {position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;
+            background:#181b20f5;padding:20px;border-radius:12px;max-width:min(440px,80vw);
+            max-height:65vh;overflow:auto;overflow-wrap:anywhere}
+  #startup a {color:#ffd47d}
   nav {position:fixed; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:8px;
        align-items:center; background:#181b20ed; padding:10px; border-radius:12px; max-width:90%; flex-wrap:wrap}
   nav {width:max-content;justify-content:center}
@@ -22,6 +26,36 @@
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <canvas></canvas>
+<div id="startup" role="status">
+  <strong id="stage">Loading the test room…</strong>
+  <p id="reason">If the scene stays blank, try reduced graphics.</p>
+  <a id="retry" href="?reduced=1">Try reduced graphics</a>
+</div>
+<script>
+  // Keep diagnostics independent of the module graph so failed imports are visible.
+  const startup = document.getElementById('startup');
+  const reduced = new URLSearchParams(location.search).get('reduced') === '1';
+  if (reduced) {
+    document.getElementById('retry').textContent = 'Retry with standard graphics';
+    document.getElementById('retry').href = location.pathname;
+    document.getElementById('reason').textContent = 'Using reduced graphics.';
+  }
+  function reportFailure(message) {
+    if (startup.dataset.failed) return;
+    startup.dataset.failed = 'true';
+    startup.hidden = false;
+    document.getElementById('stage').textContent = 'The scene could not render';
+    document.getElementById('reason').textContent = message;
+  }
+  if (location.protocol === 'file:') reportFailure('Start an HTTP server in the project folder and open /vfx-showroom.html through that server.');
+  window.addEventListener('error', event => {
+    if (event.message) reportFailure(event.message);
+    else if (event.target instanceof HTMLScriptElement) reportFailure('A module failed to load. Check the server path and reload without the browser cache.');
+  }, true);
+  window.addEventListener('unhandledrejection', event => reportFailure(String(event.reason)));
+  document.querySelector('canvas').addEventListener('webglcontextlost', () =>
+    reportFailure('The browser lost its WebGL context. Reload or try reduced graphics.'));
+</script>
 <nav>
   <select id="scene" aria-label="Effect scene">
     <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option>
@@ -51,7 +85,13 @@ import { T } from './js/data/tiles.js';
 const get = id => document.getElementById(id);
 const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
-const r = new Renderer(document.querySelector('canvas'), { map, state });
+get('stage').textContent = 'Preparing the 3D scene…';
+const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
+  const log = [gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ');
+  console.error('Showroom shader failed', log);
+  reportFailure('WebGL shader failed. ' + log);
+};
 const roomKey = 'emberwake.showroom.v1';
 const settings = loadEffects(roomKey,roomControls);
 mountEffects(get('effects'),settings,roomKey,roomControls);
@@ -173,8 +213,11 @@ function draw(now) {
   }
   applyIntensity();
   r.frame(dt, elapsed);
+  if (startup.dataset.failed) return;
+  startup.hidden = true;
   requestAnimationFrame(draw);
 }
-requestAnimationFrame(draw);
+// Draw immediately even in embedded views that defer animation callbacks.
+draw(last);
 </script>
 </html>
