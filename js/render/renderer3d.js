@@ -754,6 +754,7 @@ export class Renderer {
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
     const uniforms = fl.mesh.material.uniforms;
     uniforms.seconds.value = t;
+    uniforms.transparency.value = this.effects.transparency ?? 0.4;
     uniforms.opacityScale.value = this.effects.density;
     uniforms.brightness.value = this.effects.brightness;
     this.surf.fire.mesh.material.uniforms.strength.value = this.effects.scorch;

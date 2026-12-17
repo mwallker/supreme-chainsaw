@@ -122,14 +122,16 @@ export function lightning(paths, seed, settings) {
       void main() {
         float d = abs(v.y);
         float vein = abs(fract(v.x*0.67+v.z*0.37-age*3.0)-0.5);
-        float core = 1.0-smoothstep(0.045,0.115,d);
-        float blue = 1.0-smoothstep(0.08,0.18+0.26*vein,d);
-        float halo = pow(max(0.0,1.0-d),2.6);
-        vec3 c = vec3(0.38,0.10,0.96)*halo + vec3(0.02,0.54,0.96)*blue;
-        // Keep the soft fringe emissive so overlaps never hide the core.
-        c *= glow*(1.0-core);
-        c += vec3(1.0,0.99,0.92)*core;
-        gl_FragColor = vec4(c,core+glow*halo*0.47*(1.0-core))*min(1.0,pulse);
+        // A narrow ivory filament with angular cyan and violet facets.
+        // Keep only a faint outer glow beyond the painted edge.
+        float core = 1.0-smoothstep(0.053,0.107,d);
+        float cyan = 1.0-smoothstep(0.124,0.176,d-0.18*vein);
+        float violet = 1.0-smoothstep(0.243,0.317,d-0.25*vein);
+        float halo = 0.19*(1.0-smoothstep(0.26,0.73,d));
+        float edge = glow*(0.78*violet + halo)*(1.0-core);
+        vec3 band = mix(vec3(0.39,0.14,0.90),vec3(0.24,0.82,1.0),cyan);
+        vec3 c = band*edge + vec3(1.0,0.99,0.92)*core;
+        gl_FragColor = vec4(c,min(1.0,core+0.64*edge))*min(1.0,pulse);
       }`
   });
   const mesh = new THREE.Mesh(geo,mat);
