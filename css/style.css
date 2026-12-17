@@ -71,7 +71,7 @@ small { color: var(--dim); }
 
 /* ---------- game HUD ---------- */
 #game { position: fixed; inset: auto; left: var(--visible-left, 0px); top: var(--visible-top, 0px); width: var(--visible-width, 100vw); height: var(--visible-height, 100vh); }
-#view { position: absolute; inset: 0; cursor: crosshair; }
+#view { position: absolute; inset: 0; cursor: default; }
 .bar { height: 8px; background: #000a; border-radius: 4px; overflow: hidden; margin-top: 3px; position: relative; }
 .bar > i { display: block; height: 100%; background: linear-gradient(#6ee07a, #3aa04c); }
 .bar.xp > i { background: linear-gradient(#ffd86b, #c99a2e); }

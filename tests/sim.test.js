@@ -898,6 +898,114 @@ test('movement is continuous: steady speed along straight legs, in any direction
   }
 });
 
+/** A level-1 player with an open straight run of road ahead: { G, me, a, b } (cells), the run being at least `len` cells long. */
+function openRun(len = 12) {
+  for (const [dx, dy] of [[len, 0], [0, len], [len, len / 2 | 0], [-len, 3], [-len, 0], [0, -len]]) {
+    const G = new Game({ level: 0 });
+    const { eid } = G.addPlayer('a', char('sellsword'));
+    const me = G.ent(eid), [tx, ty] = [me.x + dx, me.y + dy];
+    const path = findPath(G.map, G.index, me.x, me.y, tx, ty);
+    if (path && path.length === 1) return { G, me, tx, ty };
+  }
+  throw new Error('no open run found');
+}
+const bodyCells = (G, e) => new Set([G.map.idx(e.x, e.y), ...neighbors(e.x, e.y).filter(([x, y]) => G.map.inb(x, y)).map(([x, y]) => G.map.idx(x, y))]);
+
+test('free walks treat creatures as obstacles: the route goes round them', () => {
+  const { G, me, tx, ty } = openRun();
+  const line = hexLine(me.x, me.y, tx, ty), mid = line[line.length >> 1];
+  const { eid } = G.addPlayer('b', char('ranger', 'Bea'));
+  const other = G.ent(eid);
+  G.place(other, mid[0], mid[1]);
+  const blocked = bodyCells(G, other);
+  const path = G.pathTo(me, tx, ty);
+  assert.ok(path && path.length > 1, 'the straight run is no longer straight');
+  // every cell the route crosses is clear of the other body
+  let [px, pz] = [hx(me.x, me.y), hz(me.x, me.y)];
+  for (const w of path) {
+    const [qx, qz] = [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])], n = Math.ceil(Math.hypot(qx - px, qz - pz) / 0.1);
+    for (let i = 0; i <= n; i++) { const [cx, cy] = worldToHex(px + ((qx - px) * i) / n, pz + ((qz - pz) * i) / n); assert.ok(!blocked.has(G.map.idx(cx, cy)), 'the route never enters the other body'); }
+    [px, pz] = [qx, qz];
+  }
+  // a click on the real action walks it, and arrives
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  for (let i = 0; i < 2000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); assert.ok(!bodyCells(G, other).has(G.map.idx(me.x, me.y)), 'never walks through him'); }
+  assert.deepEqual([me.x, me.y], [tx, ty]);
+});
+
+test('a walk replans when a creature steps into the way', () => {
+  const { G, me, tx, ty } = openRun(16);
+  const { eid } = G.addPlayer('b', char('ranger', 'Bea'));
+  const other = G.ent(eid);
+  G.place(other, me.x, me.y + (ty > me.y ? -3 : 3)); // out of the way for now
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  const r = G.rtOf(me.id), line = hexLine(me.x, me.y, tx, ty);
+  assert.equal(r.path.length, 1, 'planned straight');
+  let blocked = false, tick = 0;
+  for (; tick < 3000 && r.path.length; tick++) {
+    t += 25; G.tick(t);
+    if (!blocked && hexDist(me.x, me.y, line[0][0], line[0][1]) >= 4) { // he walks into the road ahead of us
+      const ahead = line[Math.min(line.length - 1, line.findIndex(([x, y]) => x === me.x && y === me.y) + 4)];
+      G.place(other, ahead[0], ahead[1]); blocked = true;
+    }
+    if (blocked) assert.ok(!bodyCells(G, other).has(G.map.idx(me.x, me.y)), 'never walks through him');
+  }
+  assert.ok(blocked && r.replans >= 1, 'a new route was found');
+  assert.deepEqual([me.x, me.y], [tx, ty], 'and the walk still arrives');
+});
+
+test('a friend standing close cannot box you in, and a creature filling a gap is walked past, not a dead end', () => {
+  const { G, me, tx, ty } = openRun();
+  const { eid } = G.addPlayer('b', char('ranger', 'Bea'));
+  const other = G.ent(eid);
+  const [nx, ny] = neighbors(me.x, me.y)[0];
+  G.place(other, nx, ny); // right next to him
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  assert.ok(G.rtOf(me.id).path.length, 'he can leave from beside a friend');
+  for (let i = 0; i < 2000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); }
+  assert.deepEqual([me.x, me.y], [tx, ty]);
+  // the goal itself inside another body: no way round exists, so the old free walk still gets there
+  G.place(other, tx, ty);
+  G.handleAction('a', { type: 'move', x: me.x + (tx > me.x ? -6 : 6), y: me.y });
+  for (let i = 0; i < 2000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); }
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  assert.ok(G.rtOf(me.id).path.length, 'a goal beside / inside a creature is still reachable (no stranding)');
+  for (let i = 0; i < 3000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); }
+  assert.ok(!G.rtOf(me.id).path.length, 'the walk ends');
+});
+
+test('a walk replans when something solid lands on the route, instead of stopping dead', () => {
+  const { G, me, tx, ty } = openRun(16);
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  const r = G.rtOf(me.id), line = hexLine(me.x, me.y, tx, ty);
+  let dropped = false;
+  for (let i = 0; i < 3000 && r.path.length; i++) {
+    t += 25; G.tick(t);
+    if (!dropped && hexDist(me.x, me.y, line[0][0], line[0][1]) >= 3) {
+      const k = line.reduce((best, [x, y], i) => (hexDist(me.x, me.y, x, y) < hexDist(me.x, me.y, ...line[best]) ? i : best), 0), at = line[Math.min(line.length - 2, k + 4)];
+      G.addEnt({ kind: 'object', type: 'crate', x: at[0], y: at[1] }); // a crate lands in the road
+      dropped = at;
+      // the route is corrected within moments, long before he reaches the crate: the trail must never run through it
+      for (let k = 0; k < 12 && !r.replans; k++) { t += 25; G.tick(t); }
+      assert.ok(r.replans >= 1 && hexDist(me.x, me.y, at[0], at[1]) >= 2, 'replanned while the crate was still ahead');
+      const crate = G.index.at.get(G.map.idx(at[0], at[1])).find((o) => o.type === 'crate');
+      assert.ok(crate);
+      let [qx, qz] = entPos(me);
+      for (const w of me.route || []) { // the published route stays clear of the crate's cell
+        const [wx, wz] = [w[0], w[1]], n = Math.ceil(Math.hypot(wx - qx, wz - qz) / 0.1);
+        for (let j = 0; j <= n; j++) { const [cx, cy] = worldToHex(qx + ((wx - qx) * j) / n, qz + ((wz - qz) * j) / n); assert.ok(!(cx === at[0] && cy === at[1]), 'the published route avoids the crate'); }
+        [qx, qz] = [wx, wz];
+      }
+    }
+  }
+  assert.ok(dropped && r.replans >= 1, 'a new route was found');
+  assert.deepEqual([me.x, me.y], [tx, ty], 'and the walk still arrives');
+});
+
 test('combat movement costs no AP: a turn gives your speed in metres, spent by real distance', () => {
   const G = new Game({ level: 0 });
   const { eid } = G.addPlayer('a', char('sellsword'));

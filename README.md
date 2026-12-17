@@ -15,6 +15,16 @@ python3 -m http.server 8080      # or: npm start
 
 It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to reach the page and each other.
 
+### Visual effects
+
+See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
+
+Use the gear button in the game or **Visual effects** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores all eight sliders. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
+
+In the showroom, open **Visual effects** to select Pale gold (default), Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Pale gold again to reset the palette.
+
+The showroom uses the game renderer without a campaign. Switch between a single flame, a burning character, sloped terrain, patches of fire, Lightning Lash and electrified water. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
+
 ## Starting and continuing
 
 The start screen has two choices — **New campaign** and **Continue campaign** — plus a field to join a friend's campaign with their room code.
@@ -206,7 +216,7 @@ Example chains: emberroot → *mortar* → ember paste → coat arrows → shoot
 | Right-click | context menu with every action, including "use item on this" |
 | `1`–`5` | attack / skills, then click a target · `Space` end turn · `Esc` cancel |
 | `I` `C` `P` `N` `H` | inventory, crafting, character, party/connection, help |
-| `Enter` | chat · `WASD` pan · `Q`/`E` or middle-drag rotate camera · `F` recenter · `L` light map · wheel zoom · minimap click to look |
+| `Enter` | chat · `WASD` pan · `Q`/`E` or middle-drag rotate camera · `F` recenter (while your character walks the camera follows him if he is on screen, and stays put if he is not) · `L` light map · wheel zoom · minimap click to look |
 | **Touch (phones/tablets)** | tap = click; in combat and while aiming, the first tap previews (path, AP, hit %) and a second tap on the same spot confirms · long-press = context menu (with tile info) · one finger pans, pinch zooms, twist rotates · ◎ recenter, ☀ light map · tap an empty crafting slot to add an ingredient |
 
 ### Screen layout

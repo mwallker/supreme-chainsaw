@@ -1,0 +1,192 @@
+import * as THREE from 'three';
+
+// A closed shell bounds the ray through each fire. Only the density inside
+// it is visible. Embers share the same instanced draw.
+export function flameGeometry(lowPower) {
+  const box = new THREE.BoxGeometry(0.94, 1.44, 0.94).translate(0, 0.72, 0);
+  const positions = Array.from(box.attributes.position.array);
+  const shapes = new Array(positions.length).fill(0);
+  const indices = Array.from(box.index.array);
+
+  // A negative shape.y selects a detached ember in the vertex shader.
+  for (let i = 0; i < (lowPower ? 3 : 7); i++) {
+    const k = positions.length / 3;
+    positions.push(0, 1, 0, 0, -1, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, -1);
+    for (let j = 0; j < 6; j++) shapes.push(i * 2.4, -1, i);
+    for (let j = 0; j < 4; j++) {
+      const a = k + 2 + j, b = k + 2 + (j + 1) % 4;
+      indices.push(k, b, a, k + 1, a, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('shape', new THREE.Float32BufferAttribute(shapes, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Tileable noise shared by all flames. Linear filtering interpolates neighboring samples.
+function noiseTexture() {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  let seed = 937;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function flameMaterial(lowPower) {
+  return new THREE.ShaderMaterial({
+    defines: { STEPS: lowPower ? 8 : 14 },
+    // Display-space palette. Keep the existing renderer defaults unless
+    // the showroom explicitly overrides them.
+    uniforms: {
+      rim: { value: new THREE.Vector3(1,0.07,0.008) },
+      bodyColor: { value: new THREE.Vector3(1,0.69,0.04) },
+      core: { value: new THREE.Vector3(1,1,0.64) },
+      spark: { value: new THREE.Vector3(1,1,0.35) },
+      coolSpark: { value: new THREE.Vector3(1,0.58,0.35) },
+      opacityScale: { value: 1 }, brightness: { value: 1 }, seconds: { value: 0 }, noiseMap: { value: noiseTexture() } },
+    toneMapped: false,
+    transparent: true,
+    depthWrite: false,
+    premultipliedAlpha: true,
+    vertexShader: `
+      uniform float seconds;
+      attribute vec3 shape;
+      varying vec3 localPos;
+      varying vec3 viewRay;
+      varying vec2 heat;
+      void main() {
+        float seed = atan(instanceMatrix[2].x, instanceMatrix[2].z);
+        vec3 p = position;
+        heat = vec2(seed, -1.0);
+        if (shape.y < 0.0) {
+          float phase = seed * 3.0 + shape.x * 4.1;
+          vec2 axis = vec2(cos(shape.x), sin(shape.x));
+          vec2 side = vec2(-axis.y, axis.x);
+          float t = seconds * (7.4 + sin(phase)) + phase;
+          float life = fract(seconds*(0.85 + 0.29*cos(phase)) + phase);
+          float size = (0.008 + 0.004*sin(phase)) * sin(3.14159*life);
+          p = position * vec3(size, size*3.1, size);
+          p.xz += axis*(0.08 + 0.18*life) + side*0.045*sin(t) + p.y*axis*0.55*sin(t);
+          p.y += 0.35 + life*(1.15 + 0.36*cos(phase));
+          heat.y = life;
+        }
+        localPos = p;
+        vec4 world = instanceMatrix * vec4(p,1.0);
+        // Invert the rotation and non-uniform scale of the instance.
+        vec3 delta = world.xyz - cameraPosition;
+        mat3 m = mat3(instanceMatrix);
+        viewRay = (delta * m) / vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      uniform sampler2D noiseMap;
+      uniform float opacityScale, brightness;
+      uniform vec3 rim, bodyColor, core, spark, coolSpark;
+      uniform float seconds;
+      varying vec3 localPos;
+      varying vec3 viewRay;
+      varying vec2 heat;
+
+      // Adjacent slices of a 3D value noise field share a tiled texture.
+      float flow(vec3 p) {
+        vec3 cell = floor(p);
+        vec3 f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        vec2 shift = vec2(37.0,17.0);
+        vec2 uv = cell.xy + f.xy + shift*cell.z + 0.5;
+        return mix(texture2D(noiseMap, uv/128.0).r,
+                   texture2D(noiseMap, (uv+shift)/128.0).r, f.z)-0.5;
+      }
+      void main() {
+        if (heat.y >= 0.0) {
+          gl_FragColor = vec4(mix(spark,coolSpark,heat.y), 1.0-heat.y*0.52);
+          gl_FragColor.rgb *= gl_FragColor.a*brightness;
+          return;
+        }
+        vec3 ray = normalize(viewRay);
+        vec3 extent = vec3(0.47, 0.72, 0.47);
+        vec3 exitDist = (extent - sign(ray)*(localPos - vec3(0.0,0.72,0.0))) / max(abs(ray),vec3(0.00001));
+        float stepSize = min(exitDist.x, min(exitDist.y,exitDist.z)) / float(STEPS);
+        vec3 color = vec3(0.0);
+        float transmittance = 1.0;
+        float t = seconds*(1.0 + 0.12*sin(heat.x*4.0));
+        for (int i=0; i<STEPS; i++) {
+          vec3 q = localPos + ray * ((float(i)+0.5)*stepSize);
+          float h = q.y;
+          if (dot(q.xz,q.xz) > 0.2116) continue;
+          vec3 p = q * vec3(7.8, 3.5, 7.8) + heat.x*8.0;
+          p.y -= t*3.7;
+          float n = flow(p);
+          p.xz += 0.6*n;
+          n += 0.38*flow(p*2.25 + t*0.5);
+          vec2 center = h*0.09*vec2(sin(7.0*h-6.0*t),cos(8.0*h-5.0*t));
+          float r = length(q.xz-center);
+          float d = 1.14 - 1.04*h - 2.85*r + 1.13*n;
+          float density = smoothstep(0.28,0.69,d)*(1.0-smoothstep(0.30,0.46,length(q.xz)));
+          float alpha = 1.0 - exp(-density*stepSize*9.5*opacityScale);
+          vec3 fire = mix(rim,bodyColor,smoothstep(0.35,0.83,d));
+          fire = mix(fire,core,smoothstep(0.74,1.15,d));
+          color += transmittance*alpha*fire*1.46;
+          transmittance *= 1.0-alpha;
+          if (transmittance < 0.02) break;
+        }
+        gl_FragColor = vec4(color*brightness,1.0-transmittance);
+      }`
+  });
+}
+
+// Project one continuous charcoal pattern across the terrain-following decal.
+// The outer vertex alpha comes from the same boundary as the active fire.
+export function scorchMaterial(flame) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      coolCoal: { value: new THREE.Vector3(0.72,0.1,0.012) },
+      hotCoal: { value: new THREE.Vector3(1,0.62,0.09) },
+      seconds: flame.uniforms.seconds, noiseMap: flame.uniforms.noiseMap, strength: { value: 1 } },
+    transparent: true, depthWrite: false, vertexColors: true, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: `
+      varying vec2 ground;
+      varying float mask;
+      void main() {
+        ground = position.xz;
+        mask = color.a;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D noiseMap;
+      uniform float seconds, strength;
+      uniform vec3 coolCoal, hotCoal;
+      varying vec2 ground;
+      varying float mask;
+      void main() {
+        vec3 grain = texture2D(noiseMap,ground*0.32).rgb;
+        vec2 p = ground*6.0 + grain.xy*0.12;
+        vec2 cell = floor(p);
+        float first = 5.0, second = 5.0;
+        for (int x=-1; x<=1; x++) for (int y=-1; y<=1; y++) {
+          vec2 neighbor = cell + vec2(float(x),float(y));
+          vec2 seed = texture2D(noiseMap,(neighbor+0.5)/128.0).rg;
+          float d = length(neighbor+0.12+0.76*seed-p);
+          second = min(second,max(first,d));
+          first = min(first,d);
+        }
+        float cracks = 1.0-smoothstep(0.01,0.10,second-first);
+        float pulse = 0.5 + 0.5*sin(seconds*4.4 + dot(ground,vec2(12.0,7.0)) + grain.b);
+        vec3 charred = vec3(0.095,0.06,0.069) + grain.g*0.09;
+        vec3 coal = mix(coolCoal,hotCoal,pulse);
+        gl_FragColor = vec4(mix(charred,coal,cracks*(0.36+0.64*pulse)),mask*strength);
+      }`
+  });
+}
