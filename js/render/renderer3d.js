@@ -389,7 +389,6 @@ export class Renderer {
       wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 600, { receive: true }),
       wallSeg: P(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 300, { receive: true }),
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
-      route: P(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 10), basic('#ffffff'), 400, { shadow: false }),
     };
     this.surf = {};
     for (const type of Object.keys(SURF_COL)) {
@@ -440,6 +439,25 @@ export class Renderer {
     this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
     hover.visible = false;
     this.scene.add(hover);
+    // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
+    const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
+    ribbonTex.wrapS = ribbonTex.wrapT = THREE.RepeatWrapping;
+    this.ribbonTex = ribbonTex;
+    const RIBBON_CAP = 1600;
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    rg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    rg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    const idx = [];
+    for (let i = 0; i < RIBBON_CAP - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    rg.setIndex(idx);
+    rg.setDrawRange(0, 0);
+    this.ribbonCap = RIBBON_CAP;
+    this.routeRibbon = new THREE.Mesh(rg, basic('#ffd98a', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
+    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
+    this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
+    this.scene.add(this.routeRibbon, this.routeEnd);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
     this.scene.add(this.ring);
   }
@@ -970,15 +988,15 @@ export class Renderer {
    * used up as he passes rather than crawling along with him.
    */
   updateRoute(me) {
-    const route = this.p.route;
-    const key = me?.route && this.rpos.get(me.id);
-    if (!key) { if (this.routeShown) { route.begin(); route.end(); this.routeShown = false; } return; }
-    const p = key, pts = [[p.x, p.z]];
+    const hide = () => { this.routeRibbon.visible = this.routeEnd.visible = false; };
+    const p = me?.route && this.rpos.get(me.id);
+    if (!p) return hide();
+    const pts = [[p.x, p.z]];
     const push = (x, z) => { const l = pts[pts.length - 1]; if (Math.hypot(x - l[0], z - l[1]) > 0.04) pts.push([x, z]); };
     push(p.cx, p.cz);
     for (const [x, z] of p.q) push(x, z);
     for (const [x, z] of me.route) push(x, z);
-    if (pts.length < 2) { if (this.routeShown) { route.begin(); route.end(); this.routeShown = false; } return; }
+    if (pts.length < 2) return hide();
     // round the corners with a quadratic curve, no wider than the ease of the real movement
     const line = [pts[0]];
     for (let i = 1; i < pts.length - 1; i++) {
@@ -988,23 +1006,38 @@ export class Renderer {
       for (let k = 0; k <= 6; k++) { const u = k / 6, w = 1 - u; line.push([w * w * x0 + 2 * w * u * bx + u * u * x2, w * w * z0 + 2 * w * u * bz + u * u * z2]); }
     }
     line.push(pts[pts.length - 1]);
-    // dots every 0.34 m counted back from the destination, so they hold still while the character walks past them
-    route.begin();
-    const col = '#ffe9a8', gap = 0.34;
-    let along = 0, next = gap;
-    for (let i = line.length - 1; i > 0; i--) {
-      const [bx, bz] = line[i], [ax, az] = line[i - 1], len = Math.hypot(bx - ax, bz - az);
-      if (len < 1e-6) continue;
-      for (; next <= along + len; next += gap) {
-        const f = (next - along) / len, x = bx + (ax - bx) * f, z = bz + (az - bz) * f;
-        route.add(x, this.surfAt(x, z) + 0.05, z, 1, 1, 1, 0, col);
-      }
-      along += len;
+    // sample every 0.2 m counted back from the destination (so the shape holds still while he walks), then lay a ribbon along the samples
+    const step = 0.2, S = [];
+    let total = 0;
+    for (let i = 1; i < line.length; i++) total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    const cum = new Float32Array(line.length); // distance from the end of each line point
+    for (let i = line.length - 2; i >= 0; i--) cum[i] = cum[i + 1] + Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    for (let d = 0, i = line.length - 1; d <= total + 1e-6 && S.length < this.ribbonCap; d += step) {
+      while (i > 0 && cum[i - 1] < d) i--; // line[i-1]..line[i] holds distance d
+      const [bx, bz] = line[i], [ax, az] = line[Math.max(0, i - 1)], len = Math.max(1e-6, cum[Math.max(0, i - 1)] - cum[i]), f = Math.min(1, Math.max(0, (d - cum[i]) / len));
+      S.push({ x: bx + (ax - bx) * f, z: bz + (az - bz) * f, d });
     }
-    const [ex, ez] = pts[pts.length - 1];
-    route.add(ex, this.surfAt(ex, ez) + 0.05, ez, 1.9, 1, 1.9, 0, col);
-    route.end();
-    this.routeShown = true;
+    if (S.length < 2) return hide();
+    const g = this.routeRibbon.geometry, pos = g.attributes.position.array, uv = g.attributes.uv.array, col = g.attributes.color.array;
+    const half = 0.15; // ribbon half-width
+    for (let k = 0; k < S.length; k++) {
+      const a = S[Math.max(0, k - 1)], b = S[Math.min(S.length - 1, k + 1)];
+      let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const nx = -tz * half, nz = tx * half, c = S[k];
+      pos.set([c.x + nx, this.surfAt(c.x + nx, c.z + nz) + 0.07, c.z + nz, c.x - nx, this.surfAt(c.x - nx, c.z - nz) + 0.07, c.z - nz], k * 6);
+      uv.set([0, c.d * 0.8, 1, c.d * 0.8], k * 4);
+      const fromStart = total - c.d, alpha = Math.min(1, fromStart / 0.9); // starts invisible under his feet
+      col.set([1, 1, 1, alpha, 1, 1, 1, alpha], k * 8);
+    }
+    g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = g.attributes.color.needsUpdate = true;
+    g.setDrawRange(0, (S.length - 1) * 6);
+    g.boundingSphere = null;
+    this.ribbonTex.offset.y = (performance.now() / 1000) * 0.9 % 1; // the pulses run towards the destination
+    this.routeRibbon.visible = true;
+    const [ex, ez] = pts[pts.length - 1], pulse = 1 + Math.sin(performance.now() / 1000 * 4) * 0.1;
+    this.routeEnd.visible = true;
+    this.routeEnd.position.set(ex, this.surfAt(ex, ez) + 0.07, ez);
+    this.routeEnd.scale.set(0.75 * pulse, 1, 0.75 * pulse);
   }
 
   // ------------------------------------------------------------ picking
