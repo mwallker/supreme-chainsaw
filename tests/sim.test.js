@@ -1361,6 +1361,16 @@ test('spills grow as round blots, not as hexagons of the grid', () => {
 });
 
 
+test('a spill\'s outline cells are part full, so the drawn edge follows the real radius', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: 10 });
+  rounds(G, 2);
+  const oil = Object.values(G.state.surfaces).filter((s) => s.type === 'poison');
+  const part = oil.filter((s) => s.f !== undefined);
+  assert.ok(part.length > 0 && part.length < oil.length / 2, `some cells are part full (${part.length} of ${oil.length}), most are full`);
+  assert.ok(part.every((s) => s.f >= 0.5 && s.f < 1), 'between half and full');
+});
+
 test('liquids flow downhill: a spill on a slope runs far down it, a little across, and never up', () => {
   const slope = (x) => 12 - Math.floor((x - 45) / 3); // one level lower every 3 cells towards +x
   const run = (vol, level) => {

@@ -412,6 +412,7 @@ function creepWave(G, sp, cells, pNew, gap, ignite) {
       const h = Math.round(Math.min(1, Math.max(0, (de - sp.p) / span)) * wave);
       if (h) n.h = h;
       if (pen > 0) n.x = round(pen, 1);
+      if (pNew - de < 1) n.f = round(0.5 + 0.5 * (pNew - de), 2); // a cell the edge only just reached is part full: the renderer draws the outline through it, not around the whole cell
       if (sp.type === 'poison' && med === 'water') n.m = 1;
       if (there?.e) n.e = there.e; // an electrified pool stays electrified
       if (sp.ql != null) n.ql = sp.ql;

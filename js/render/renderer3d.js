@@ -77,26 +77,35 @@ class Pool {
  * the set, so puddles and highlights read as blobs rather than grid cells.
  */
 
-const BLOB_K = 0.32; // width of the blur (in cell spacings squared): small, so the outline hugs the cells' own extent
+const BLOB_K = 0.45; // width of each cell's blur (cell spacings squared): wide enough that the hex lattice averages out
+const BLOB_T = 0.7; // the outline is where the summed field crosses this
+const BLOB_TEX = 6; // field texels per cell
+const BLOB_MAX = 1024; // texture side cap
+const BLOB_REACH = 1.4; // cells: how far a cell's blur reaches
 /**
- * Makes a decal material cut its surface along the contour of the vertices' `cover` field, roughened by noise that is
- * fixed to the ground, so spills get organic, slightly ragged outlines instead of the hex grid's.
+ * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
+ * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
+ * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
  */
-function blobShader(mat) {
+function blobShader(mat, U) {
   mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float cover;\nvarying float vCover;\nvarying vec2 vWP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCover = cover; vWP = position.xz;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying float vCover;
+uniform sampler2D uField;
+uniform vec4 uBox;
 varying vec2 vWP;
 float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  float rough = bn(vWP * 6.0) * 0.6 + bn(vWP * 17.0) * 0.4 - 0.5;
-  float edge = smoothstep(0.34, 0.66, vCover + rough * 0.32);
+  vec2 uv = (vWP - uBox.xy) / uBox.zw;
+  float cover = texture2D(uField, uv).r * 2.0;
+  float rough = bn(vWP * 4.0) * 0.7 + bn(vWP * 11.0) * 0.3 - 0.5;
+  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.12, ${BLOB_T.toFixed(2)} + 0.12, cover + rough * 0.5);
   diffuseColor.a *= edge;
   if (diffuseColor.a < 0.01) discard;
 }`);
@@ -106,7 +115,7 @@ float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 class DecalLayer {
   constructor(scene, r, mat, lift = 0.03, blob = false) {
     this.r = r; this.lift = lift; this.blob = blob;
-    if (blob) blobShader(mat);
+    if (blob) { this.U = { uField: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } }; blobShader(mat, this.U); }
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -186,56 +195,40 @@ class DecalLayer {
   }
 
   /**
-   * Blob mode: a liquid is not a set of hexagons but a soft field. Every vertex carries the blurred occupancy of the cells
-   * around it (`cover`); the shader cuts the surface where that field crosses a threshold, roughened by noise, so the edge
-   * of a spill is a smooth, irregular puddle outline whatever the grid underneath. The mesh covers the member cells plus a
-   * ring of empty ones around them, so the outline has room to bulge past the outermost cell.
+   * Blob mode: a liquid is not a set of hexagons but a soft field. Every cell adds a blurred bump (weighted by how full it
+   * is) to a texture laid over the ground at several texels per cell; the shader cuts the surface where that field crosses
+   * a threshold, roughened by noise. The mesh underneath only carries the ground's shape and the colours: it covers the
+   * member cells plus a ring of empty ones, so the outline has room to bulge past the outermost cell.
    */
-  blobField(x, y, px, pz, occ) {
-    const map = this.r.view.map;
-    let cover = 0, wsum = 0;
-    const cells = [[x, y], ...neighbors(x, y)];
-    const out = this._acc || (this._acc = { ci: [], w: [] });
-    out.ci.length = 0; out.w.length = 0;
-    for (const [cx, cy] of cells) {
-      if (!map.inb(cx, cy)) continue;
-      const k = map.idx(cx, cy), o = occ(k);
-      if (!o) continue;
-      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL, w = Math.exp(-(d * d) / BLOB_K);
-      cover += w * o; wsum += w; out.ci.push(k); out.w.push(w);
-    }
-    return cover;
-  }
   setBlob(items) {
     const r = this.r, map = r.view.map, W = map.W;
-    const col = new Map(), opa = new Map();
-    for (const [x, y, c, a = 1] of items) if (map.inb(x, y)) { col.set(map.idx(x, y), new THREE.Color(c)); opa.set(map.idx(x, y), a); }
+    const col = new Map(), opa = new Map(), fill = new Map();
+    for (const [x, y, c, a = 1, f = 1] of items) if (map.inb(x, y)) { const k = map.idx(x, y); col.set(k, new THREE.Color(c)); opa.set(k, a); fill.set(k, f); }
     const cells = new Map(); // tile -> [x, y]: members and the ring around them
     for (const k of col.keys()) {
       const x = k % W, y = (k / W) | 0;
       cells.set(k, [x, y]);
       for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) cells.set(map.idx(nx, ny), [nx, ny]);
     }
-    const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), cover = new Float32Array(n * 13), off = new Float32Array(n * 13 * 2), idx = new Uint32Array(n * 18 * 3);
-    this.start = new Map();
-    this.col = col; this.opa = opa;
+    this.col = col; this.fill = fill; this.F = new Map();
+    this.buildField(col);
+    const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
     let v = 0, t = 0;
-    const lift = this.lift, occ = (k) => (col.has(k) ? 1 : 0), B = new THREE.Color();
-    for (const [k, [x, y]] of cells) {
-      this.start.set(k, v);
+    const lift = this.lift, B = new THREE.Color();
+    const occ = (k) => (col.has(k) ? 1 : 0);
+    for (const [, [x, y]] of cells) {
       const base = v, cx = hx(x, y), cz = hz(x, y);
       for (let j = 0; j < 13; j++) {
         const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
         const px = cx + ox, pz = cz + oz;
         pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3);
-        off[v * 2] = ox; off[v * 2 + 1] = oz;
-        const f = this.blobField(x, y, px, pz, occ), acc = this._acc;
         // colour and strength: the blend of the member cells around this point
+        this.blobField(x, y, px, pz, occ);
+        const acc = this._acc;
         B.setRGB(0, 0, 0); let a = 0, ws = 0;
-        for (let i = 0; i < acc.ci.length; i++) { B.r += col.get(acc.ci[i]).r * acc.w[i]; B.g += col.get(acc.ci[i]).g * acc.w[i]; B.b += col.get(acc.ci[i]).b * acc.w[i]; a += opa.get(acc.ci[i]) * acc.w[i]; ws += acc.w[i]; }
+        for (let i = 0; i < acc.ci.length; i++) { const c = col.get(acc.ci[i]), w = acc.w[i]; B.r += c.r * w; B.g += c.g * w; B.b += c.b * w; a += opa.get(acc.ci[i]) * w; ws += w; }
         if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.setRGB(0, 0, 0); a = 0; }
         rgba.set([B.r, B.g, B.b, a], v * 4);
-        cover[v] = f;
         v++;
       }
       for (let j = 0; j < 6; j++) {
@@ -246,31 +239,77 @@ class DecalLayer {
     const g = this.mesh.geometry;
     g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(rgba.subarray(0, v * 4), 4));
-    g.setAttribute('cover', new THREE.BufferAttribute(cover.subarray(0, v), 1));
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    this.offs = off; this.cells = cells;
     this.mesh.visible = v > 0;
   }
-  /** Fades cells in or out (tile -> 0..1): only the cover field of the vertices around them changes, so a new cell swells the blob. */
+  /** The cells around (x, y) that are members (weight by distance from (px, pz)), left in this._acc. */
+  blobField(x, y, px, pz, occ) {
+    const map = this.r.view.map;
+    const out = this._acc || (this._acc = { ci: [], w: [] });
+    out.ci.length = 0; out.w.length = 0;
+    for (const [cx, cy] of [[x, y], ...neighbors(x, y)]) {
+      if (!map.inb(cx, cy)) continue;
+      const k = map.idx(cx, cy);
+      if (!occ(k)) continue;
+      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL;
+      out.ci.push(k); out.w.push(Math.exp(-(d * d) / BLOB_K));
+    }
+  }
+  /** (Re)creates the field texture over the cells and stamps every member into it. */
+  buildField(col) {
+    const map = this.r.view.map, W = map.W;
+    this.field = null;
+    if (!col.size) { this.U.uField.value = null; return; }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const k of col.keys()) { const x = k % W, y = (k / W) | 0, wx = hx(x, y), wz = hz(x, y); x0 = Math.min(x0, wx); x1 = Math.max(x1, wx); z0 = Math.min(z0, wz); z1 = Math.max(z1, wz); }
+    const m = (BLOB_REACH + 0.6) * CELL;
+    x0 -= m; x1 += m; z0 -= m; z1 += m;
+    const ts = Math.max(CELL / BLOB_TEX, Math.max(x1 - x0, z1 - z0) / BLOB_MAX);
+    const tw = Math.ceil((x1 - x0) / ts), th = Math.ceil((z1 - z0) / ts);
+    this.fx = { x0, z0, ts, tw, th, f: new Float32Array(tw * th), u8: new Uint8Array(tw * th) };
+    for (const k of col.keys()) this.stamp(k, this.fill.get(k));
+    this.fx.u8.set(Uint8Array.from(this.fx.f, (f) => Math.min(255, Math.round((f / 2) * 255))));
+    this.tex?.dispose();
+    this.tex = new THREE.DataTexture(this.fx.u8, tw, th, THREE.RedFormat, THREE.UnsignedByteType);
+    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
+    this.tex.wrapS = this.tex.wrapT = THREE.ClampToEdgeWrapping;
+    this.tex.generateMipmaps = false;
+    this.tex.needsUpdate = true;
+    this.U.uField.value = this.tex;
+    this.U.uBox.value.set(x0, z0, tw * ts, th * ts);
+  }
+  /** Adds amount x (a cell's blurred bump) to the field around cell k; returns nothing. Also refreshes the byte texture there. */
+  stamp(k, amount, bytes = false) {
+    const fx = this.fx, W = this.r.view.map.W, x = k % W, y = (k / W) | 0, cx = hx(x, y), cz = hz(x, y);
+    const R = BLOB_REACH * CELL, i0 = Math.max(0, Math.floor((cx - R - fx.x0) / fx.ts)), i1 = Math.min(fx.tw - 1, Math.ceil((cx + R - fx.x0) / fx.ts));
+    const j0 = Math.max(0, Math.floor((cz - R - fx.z0) / fx.ts)), j1 = Math.min(fx.th - 1, Math.ceil((cz + R - fx.z0) / fx.ts));
+    const R2 = BLOB_REACH * BLOB_REACH;
+    for (let j = j0; j <= j1; j++) {
+      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL;
+      for (let i = i0; i <= i1; i++) {
+        const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
+        if (d2 > R2) continue;
+        const q = j * fx.tw + i, f = (fx.f[q] += amount * Math.exp(-d2 / BLOB_K));
+        if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
+      }
+    }
+  }
+  /** Fades cells in or out (tile -> 0..1): only the field around them changes, so a new cell swells the blob. */
   fadeBlob(factors) {
-    const attr = this.mesh.geometry.getAttribute('cover');
-    if (!attr || !this.start) return;
-    const map = this.r.view.map, W = map.W, a = attr.array, col = this.col;
-    const occ = (k) => (col.has(k) ? factors.get(k) ?? 1 : 0);
-    const touched = new Set();
-    for (const t of factors.keys()) {
-      touched.add(t);
-      for (const [nx, ny] of neighbors(t % W, (t / W) | 0)) if (map.inb(nx, ny)) touched.add(map.idx(nx, ny));
+    const fx = this.fx;
+    if (!fx || !this.tex) return;
+    let changed = false;
+    for (const [k, F] of factors) {
+      if (!this.col.has(k)) continue;
+      const was = this.F.get(k) ?? 1, d = (F - was) * this.fill.get(k);
+      if (Math.abs(F - was) < 0.004) continue;
+      this.F.set(k, F);
+      this.stamp(k, d, true);
+      changed = true;
     }
-    for (const t of touched) {
-      const base = this.start.get(t);
-      if (base === undefined) continue;
-      const x = t % W, y = (t / W) | 0, cx = hx(x, y), cz = hz(x, y);
-      for (let j = 0; j < 13; j++) a[base + j] = this.blobField(x, y, cx + this.offs[(base + j) * 2], cz + this.offs[(base + j) * 2 + 1], occ);
-    }
-    attr.needsUpdate = true;
+    if (changed) this.tex.needsUpdate = true;
   }
   clear() { if (this.mesh.visible) this.set([]); }
 }
@@ -904,7 +943,7 @@ export class Renderer {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type]]); // stronger poison shows darker, diluted poison fades
+      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], s.f ?? 1]); // stronger poison shows darker, diluted poison fades
       if (s.e) elec.push([x, y, '#f5d020', 1]);
       if (s.type === 'fire') this.fireTiles.push([x, y]);
     }
