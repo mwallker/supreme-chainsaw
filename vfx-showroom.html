@@ -58,7 +58,7 @@
 </script>
 <nav>
   <select id="scene" aria-label="Effect scene">
-    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option>
+    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
@@ -177,7 +177,7 @@ function setup() {
     state.entities.target = bandit;
   }
   r.cam.x = hx(cx,40);
-  r.cam.y = hz(40,mode === 6 ? 56 : 40);
+  r.cam.y = hz(40,mode >= 6 ? 56 : 40);
   if (!r.builtMap) r.resetWorld();
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
@@ -201,7 +201,7 @@ function draw(now) {
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = +zoom.value;
   const mode = get('scene').selectedIndex;
-  if (mode >= 5 && elapsed-lastStrike >= 1600) {
+  if ((mode === 5 || mode === 6) && elapsed-lastStrike >= 1600) {
     const y = mode === 6 ? 56 : 40;
     r.addFx({type:'bolt',fx:36,fy:y,tx:mode === 6 ? 42 : 44,ty:y},elapsed);
     if (mode === 6) {

@@ -4,6 +4,7 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { openWater, shadeWater, waterSpray } from './vfx/water.js';
 import { dischargePaths, electricWaterMaterial } from './vfx/electric-water.js';
 import { lightning } from './vfx/lightning.js';
 import { loadEffects } from './vfx/settings.js';
@@ -391,11 +392,13 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
+    this.waterTime = { value: 0 };
     this.surf = {};
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? scorchMaterial(this.p.flame.mesh.material)
         : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      if (type === 'water') shadeWater(m, this.waterTime);
       this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
       this.surf[type].mesh.receiveShadow = true;
     }
@@ -439,6 +442,7 @@ export class Renderer {
   }
   /** New level (new map): drop everything map-specific and rebuild. */
   resetWorld() {
+    this.water?.material.dispose();
     for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
     for (const r of this.creatures.values()) this.scene.remove(r.g);
     for (const r of this.dyn.values()) this.scene.remove(r.g);
@@ -569,7 +573,10 @@ export class Renderer {
       for (const [px, pz] of [[ax, az], [bx, bz]]) wall.add(px, this.gy(px, pz) - 0.4, pz, th / 0.42, h + 0.4 + (hi - lo), th / 0.42, 0, stone);
     }
     wall.end(); seg.end();
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
+      openWater(this.waterTime,this.lat,WATER_Y)
+    );
     water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
     this.scene.add(water);
@@ -942,7 +949,11 @@ export class Renderer {
   releaseFx({obj}) {
     if (!obj) return;
     this.scene.remove(obj);
-    obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    obj.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      o.geometry?.dispose();
+      o.material?.dispose?.();
+    });
   }
   addFx(f, now = performance.now()) {
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
@@ -991,6 +1002,8 @@ export class Renderer {
           const u = this.chargedWater.mesh.material.uniforms;
           u.center.value.set(hx(tx,ty),hz(tx,ty));
           u.strike.value = now/1000;
+          const spray = waterSpray(W(tx,ty,0.05),now);
+          add(spray.mesh,720,spray.update);
           this.lastScan = -Infinity; // Refresh the charged footprint on the impact frame.
           paths = dischargePaths(tiles, (x,y) => W(x,y,0.075));
         } else {
@@ -1242,7 +1255,7 @@ export class Renderer {
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
-    this.water.material.opacity = 0.6 + Math.sin(t * 0.8) * 0.03;
+    this.waterTime.value = t;
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
     this.fx = this.fx.filter((f) => {
