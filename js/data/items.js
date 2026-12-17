@@ -3,6 +3,7 @@
 // tools: capabilities the item grants (knife, axe, pickaxe, mortar, hammer, fire)
 // weapon/slot/armor: equipment, use: consumable effect, throw: thrown effect,
 // coat: coating element when combined with a weapon/arrows, liquid: what it holds.
+import { qualName } from './liquids.js';
 const W = (dmg, o = {}) => ({ slot: 'weapon', stack: 1, weapon: { dmg, type: 'physical', range: 1, stat: 'might', ap: 2, ...o } });
 
 export const ITEMS = {
@@ -97,6 +98,7 @@ export const COAT = {
 export function itemName(s) {
   const d = ITEMS[s.id];
   if (!d) return s.id;
+  if (s.d?.ql != null && d.liquid) return `${qualName(s.d.ql)} ${d.n}`; // Potent Flask of Poison
   return s.d?.coat ? `${COAT[s.d.coat].n} ${d.n}` : d.n;
 }
 

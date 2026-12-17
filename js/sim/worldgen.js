@@ -290,7 +290,7 @@ function generateCoarse(levelIdx) {
     }
     for (const pr of enc.props || []) {
       const [kind, arg] = pr;
-      if (kind === 'barrel') { const p = near(cx, cy, 4); if (p) obj('barrel', p[0], p[1], { liquid: arg, hp: arg === 'powder' ? 4 : 6, uses: 6 }); }
+      if (kind === 'barrel') { const p = near(cx, cy, 4); if (p) obj('barrel', p[0], p[1], { liquid: arg, hp: arg === 'powder' ? 4 : 6, uses: 6, ...(arg === 'poison' && { ql: Math.max(1, Math.min(5, 3 + levelIdx + ((cx + cy) % 3) - 1)) }) }); }
       else if (kind === 'chest' || kind === 'crate') { const p = near(cx, cy, r - 1); if (p) obj(kind, p[0], p[1], { hp: 8, items: arg.map(([id, q]) => ({ id, q })) }); }
       else if (kind === 'oil') {
         const p = near(cx, cy, 2, false);

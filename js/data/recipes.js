@@ -16,7 +16,7 @@ export const RECIPES = [
   { id: 'storm_paste', in: { stormcap: 1 }, tool: 'mortar', out: ['storm_paste', 1], hint: 'Grind a crackling mushroom.' },
   { id: 'venom_paste', in: { nightshade: 1 }, tool: 'mortar', out: ['venom_paste', 1], hint: 'Grind poisonous berries.' },
   { id: 'healing_potion', in: { flask_water: 1, healroot: 1 }, tool: 'mortar', out: ['healing_potion', 1], hint: 'Ground restorative root in water.' },
-  { id: 'flask_poison', in: { flask_water: 1, nightshade: 1 }, out: ['flask_poison', 1], hint: 'Spoil clean water with berries.' },
+  { id: 'flask_poison', in: { flask_water: 1, nightshade: 1 }, out: ['flask_poison', 1], hint: 'Spoil clean water with berries. Brewed at an alchemy table it comes out stronger.' },
   { id: 'antidote', in: { flask_water: 1, slime_gel: 1 }, out: ['antidote', 1], hint: 'Slimes are immune to poison. Why?' },
   { id: 'bandage', in: { cloth: 1, healroot: 1 }, out: ['bandage', 1], hint: 'Cloth and a healing herb.' },
   { id: 'fire_bomb', in: { flask_oil: 1, cloth: 1 }, out: ['fire_bomb', 1], hint: 'A flask of oil with a wick.' },

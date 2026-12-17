@@ -748,7 +748,7 @@ export class Renderer {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : SURF_OP[s.type]]);
+      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type]]); // stronger poison shows darker, diluted poison fades
       if (s.e) elec.push([x, y, '#f5d020', 1]);
       if (s.type === 'fire') this.fireTiles.push([x, y]);
     }

@@ -164,12 +164,26 @@ Liquids create surfaces; energies transform them. Everything chains:
 | Surface | + Fire | + Frost | + Lightning | + Water |
 |---|---|---|---|---|
 | **Oil** | whole slick ignites | — | — | — |
-| **Poison** | explodes (chains) | — | — | diluted |
+| **Poison** (puddle) | explodes (chains) | — | — | diluted |
+| **Toxic water** (poison in a pool) | steam (no blast) | ice | whole pool electrified | diluted further |
 | **Water / Blood** | steam (makes everyone Wet) | ice, and anyone standing in it **freezes** | whole pool **electrified**, everyone Shocked | — |
 | **Ice** | melts to water | — | — | — |
 | **Fire** | — | extinguished | — | steam |
 
 Oil barrels explode in fire; powder kegs explode violently and chain to nearby barrels. Trees catch fire and spread it; charred trees yield charcoal. Wounds splash blood, which conducts and freezes like water.
+
+### Spills: volume and quality
+
+Liquids don't just land where they are thrown — they **spread**, and how far and how fast depends on *how much* there is and *how good* it is (`js/data/liquids.js`):
+
+- **Volume.** A flask is 1; a burst barrel is worth 10 (less if you have been filling flasks from it). A splash lands first (about 1.6 m round), then the spill **creeps outwards a few cells every round** through anything that can carry it. Poison dropped in a pool dissolves through it and oil floats out across it; on dry ground they hardly move (a barrel creeps a couple of cells, a flask not at all). A burst water barrel floods the ground a little.
+  - **Reach** is proportional to volume: a standard flask creeps **2–3 cells** beyond its splash; a barrel goes **~10× further** (25 cells, ~12 m).
+  - **Speed** is the square root of volume, per round: about 1 cell a round for a flask, 3 for a barrel.
+  - Bigger spills also last longer (+15% per doubling), and the further a spill creeps the more **diluted** (weaker) it gets: the edge of a cloud barely bites.
+- **Quality** (tiers 1–5: *Weak, Crude, Standard, Potent, Virulent*; `ql` on a flask, barrel or surface). Standard is what everything was before. It scales the **effect** (damage per tick and how many turns you stay poisoned, ×0.6 to ×1.7), the **speed** it spreads at, how far it **reaches** and how long it **lasts**. Oil's quality is its flammability: strong oil burns longer and hotter.
+  - Poison barrels found in levels differ in quality (deeper levels are stronger). A flask filled from a barrel or puddle keeps its quality (*Potent Flask of Poison*), and poison brewed at an **alchemy table** comes out Potent.
+- **Toxic water.** Poison in water makes the pool *toxic* rather than a different substance: everyone wading in it is poisoned, but it is still water: it makes you Wet, conducts lightning, freezes and boils. It does not explode (that needs a neat puddle). Clean water poured in dilutes it; when the poison fades the water is left.
+- **Oil spreads across water too**, and a slick that reaches a flame catches fire (the whole slick burns). The hover tooltip shows a surface's strength and whether it is still spreading.
 
 ## Crafting & item interactions
 

@@ -4,7 +4,8 @@ import { ITEMS } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { T } from '../data/tiles.js';
 import { ri, chance, dist } from '../util.js';
-import { surfaceAt, applyElement, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
+import { surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
+import { tierOfPotency } from '../data/liquids.js';
 import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
 import { isCreature } from './map.js';
@@ -12,11 +13,11 @@ import { isCreature } from './map.js';
 const tools = (s) => ITEMS[s.id].tools;
 const isFireSource = (s) => tools(s).includes('fire');
 const isLitFire = (ctx) => (ctx.t && (ctx.t.type === 'campfire' || ctx.t.type === 'forge') && ctx.t.lit) || ctx.t?.type === 'burning_tree' || ctx.surf?.type === 'fire' || (ctx.t && isCreature(ctx.t) && ctx.t.st?.burning);
-const waterSource = (ctx) => (ctx.t && (ctx.t.type === 'well' || (ctx.t.type === 'barrel' && ctx.t.liquid === 'water'))) || (!ctx.t && (ctx.tile === T.SHALLOW || ctx.tile === T.DEEP || ctx.surf?.type === 'water'));
+const waterSource = (ctx) => (ctx.t && (ctx.t.type === 'well' || (ctx.t.type === 'barrel' && ctx.t.liquid === 'water'))) || (!ctx.t && !isToxicWater(ctx.surf) && (ctx.tile === T.SHALLOW || ctx.tile === T.DEEP || ctx.surf?.type === 'water'));
 const liquidSource = (ctx) => {
   if (waterSource(ctx)) return 'water';
   if (ctx.t?.type === 'barrel' && (ctx.t.liquid === 'oil' || ctx.t.liquid === 'poison')) return ctx.t.liquid;
-  if (!ctx.t && (ctx.surf?.type === 'oil' || ctx.surf?.type === 'poison')) return ctx.surf.type;
+  if (!ctx.t && (ctx.surf?.type === 'oil' || (ctx.surf?.type === 'poison' && !ctx.surf.m))) return ctx.surf.type;
   return null;
 };
 const FLASK = { water: 'flask_water', oil: 'flask_oil', poison: 'flask_poison' };
@@ -29,9 +30,9 @@ function consumeOne(G, e, stack) {
     else for (const [k, s] of Object.entries(e.eq)) if (s === stack) e.eq[k] = null;
   }
 }
-function give(G, e, id, q) {
-  const left = addItem(e, id, q);
-  if (left) G.dropItems(e.x, e.y, [{ id, q: left }]);
+function give(G, e, id, q, d) {
+  const left = addItem(e, id, q, d);
+  if (left) G.dropItems(e.x, e.y, [{ id, q: left, ...(d && { d }) }]);
 }
 
 /** ctx: { e, s (stack), t (target entity|null), x, y, surf, tile } */
@@ -64,7 +65,9 @@ export const APPLY_RULES = [
     run(G, c) {
       const liq = liquidSource(c);
       consumeOne(G, c.e, c.s);
-      give(G, c.e, FLASK[liq], 1);
+      // the flask keeps the quality of what it was filled from
+      const ql = liq === 'water' ? null : c.t?.ql ?? (c.surf?.pw != null ? c.surf.ql ?? tierOfPotency(c.surf.pw) : null);
+      give(G, c.e, FLASK[liq], 1, ql != null ? { ql } : undefined);
       if (c.t?.type === 'barrel') { c.t.uses = (c.t.uses ?? 6) - 1; if (c.t.uses <= 0) { G.log('The barrel is empty.'); c.t.liquid = 'empty'; } }
       else if (!c.t && c.surf && !c.surf.base && c.surf.type !== 'water') delete G.state.surfaces[G.map.idx(c.x, c.y)];
       return `${c.e.name} fills a flask with ${liq}.`;
@@ -80,7 +83,7 @@ export const APPLY_RULES = [
     run(G, c) {
       const liq = ITEMS[c.s.id].liquid;
       consumeOne(G, c.e, c.s); give(G, c.e, 'empty_flask', 1);
-      applyElement(G, c.x, c.y, liq);
+      spill(G, c.x, c.y, liq, { r: null, vol: 1, ql: c.s.d?.ql, src: c.e });
       if (c.t && isCreature(c.t) && liq === 'oil') addStatus(G, c.t, 'oiled', 3);
       return `${c.e.name} pours out the ${liq}.`;
     } },

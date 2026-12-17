@@ -8,6 +8,7 @@ import { HEROES } from '../data/heroes.js';
 import { TILES } from '../data/tiles.js';
 import { RECIPES } from '../data/recipes.js';
 import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
+import { reachOf, qualName, qualMult } from '../data/liquids.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
 import { weaponOf, speedOf, armorOf, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, critChance, countItem, statMult } from '../sim/entities.js';
 import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
@@ -709,6 +710,7 @@ export class UI {
       <li><b>Water + lightning</b> → electrified pool: everyone in it is shocked. Wet + shocked = <b>stunned</b>.</li>
       <li><b>Water + frost</b> → ice; anyone standing in the water is <b>frozen</b>. Physical hits shatter frozen targets.</li>
       <li><b>Fire + water</b> → steam (makes everyone wet). Blood from wounds conducts and freezes too.</li>
+      <li><b>Spills spread.</b> Poison or oil poured into water creeps outwards: a flask a couple of cells, a broken barrel ten times as far and faster. Stronger (higher-quality) poison spreads faster, hits harder and lasts longer, and thins out the further it travels. Poisoned water still conducts, freezes and boils.</li>
       <li>Barrels: oil barrels explode in fire, powder kegs explode violently. Trees burn (and charred trees give charcoal).</li></ul>
       <h3>Crafting &amp; interactions</h3>
       <ul><li>Drag one item onto another to combine. Unknown combos are discovered by experimenting — the recipe book shows hints.</li>
@@ -761,6 +763,11 @@ export class UI {
       if (d.use.status) rows.push(row('✧', 'Grants', `${STATUS[d.use.status[0]].n}, ${d.use.status[1]} rounds`));
     }
     if (d.throw) { const t = d.throw; rows.push(row('➚', 'Throw', `${[t.liquid && t.liquid + ' surface', t.el && t.el, t.dmg && `${t.dmg[0]}–${t.dmg[1]} ${t.type}`, t.heal && 'heals'].filter(Boolean).join(', ')}${t.r ? ` (r${t.r})` : ''}`)); }
+    if (d.liquid && d.liquid !== 'water') {
+      const ql = s.d?.ql;
+      if (ql != null) rows.push(row('◈', 'Quality', `${qualName(ql)} (×${qualMult(ql)} strength — effects, speed and duration)`));
+      rows.push(row('≈', 'Spreads', `~${Math.floor(reachOf(1, ql))} cells through water; a barrel ten times as far`));
+    }
     if (d.light) rows.push(row('☀', 'Light', `bright ${d.light[0]}, dim ${d.light[1]}`));
     if (d.tools.length) rows.push(row('⚒', 'Tool', d.tools.map(toolName).join(', ')));
     if (rows.length) L.push(`<div class="rows">${rows.join('')}</div>`);
@@ -781,7 +788,7 @@ export class UI {
       const parts = Object.entries(res).map(([k, v]) => (v >= 100 ? `immune to ${k}` : v < 0 ? `weak to ${k}` : `resists ${k}`));
       if (parts.length) L.push(`<span class="d">${parts.join(', ')}</span>`);
     }
-    for (const [s, n] of Object.entries(e.st || {})) L.push(`<span style="color:${STATUS[s].c}">${STATUS[s].n} (${n})</span> <span class="d">${STATUS[s].d}</span>`);
+    for (const [s, n] of Object.entries(e.st || {})) L.push(`<span style="color:${STATUS[s].c}">${STATUS[s].n}${s === 'poisoned' && e.stp?.poisoned && e.stp.poisoned !== 1 ? ' ×' + e.stp.poisoned.toFixed(1) : ''} (${n})</span> <span class="d">${STATUS[s].d}</span>`);
     return L.join('<br>');
   }
   tileTip(x, y) {
@@ -795,7 +802,7 @@ export class UI {
       else if (e.kind === 'object') L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
     }
     const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
-    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.t > 0 ? ` <span class="d">(${s.t} rounds)</span>` : ''}`);
+    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.pw != null ? ` <span class="d">strength ${Math.round(s.pw * 100)}%</span>` : ''}${s.t > 0 ? ` <span class="d">(${s.t} rounds)</span>` : ''}${s.w > 0 ? ' <span class="d">· spreading</span>' : ''}`);
     const lv = lightAt(v.state, v.map, x, y);
     const me = this.me(), de = me ? v.map.el(x, y) - v.map.el(me.x, me.y) : 0;
     const elev = `height ${v.map.el(x, y)}${de ? ` (${de > 0 ? '+' : ''}${de})` : ''}`;
