@@ -1,0 +1,349 @@
+# Nature Elements & Interactions — System Design Base
+
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. Nothing in Parts 2–4 is implemented.
+
+Numbers below are the current values in code; if you change code, update this file.
+
+---
+
+## Part 1 — What we have
+
+### 1.1 Core model
+
+- **Elements** (applied to a tile by `applyElement`): `water`, `blood`, `oil`, `poison`, `fire`, `frost`, `shock`, `smoke`.
+- **Surfaces** (stored per cell in `state.surfaces[k] = { type, t, e? }`): water, blood, oil, poison, fire, ice, steam, smoke. `t` is the remaining rounds, `e` is the electrified flag (water, blood, steam only).
+- **Principle:** liquids create surfaces, energies transform them. Everything chains through flood-fill over connected cells of the same surface.
+- **Shallows** count as permanent water (`BASE_WATER`, `t = -1`). Deep water is impassable.
+- **Cells** are half a metre; ranges and blast areas are true circles (`circleTiles`, `withinRange`).
+- Host is authoritative. Rules functions are pure/shared so the UI and bots can preview outcomes.
+
+### 1.2 Surface lifetimes (rounds)
+
+| Surface | Rounds |
+|---|---|
+| water, blood | 6 |
+| oil | 7 |
+| poison | 5 |
+| fire | 3 (4 when fed by oil) |
+| ice | 4 |
+| steam | 3 (50% chance to leave a short-lived water puddle when it ends) |
+| smoke | 4 |
+| electrified flag | 2 (water re-electrified is clamped to at least 2) |
+
+### 1.3 Surface × element reaction matrix
+
+Rows are the surface already on the tile; columns are the element applied.
+
+| Surface | + Fire | + Frost | + Shock | + Water | + Oil | + Poison |
+|---|---|---|---|---|---|---|
+| **none** | fire only if `ignite` (2 rounds); lights campfires/forges, burns objects | chills creatures there | nothing | water surface; creatures Wet | oil surface; creatures Oiled | poison surface; creatures Poisoned |
+| **Oil** | whole connected slick ignites (up to 80 cells×4); 3–6 fire damage + Burning 3 per creature; objects burn | nothing | nothing | slides off (no change) | refresh | replaces with poison |
+| **Poison** | whole cloud explodes (up to 40 cells×4); one blast (r 1, 4–7 fire) per square metre; becomes fire | nothing | nothing | replaced by water | — | refresh |
+| **Water / Blood** | steam; creatures Wet | whole pool (up to 40×4) turns to ice; everyone standing in it Frozen | whole pool (up to 60×4) electrified; 3–6 shock + Shocked per creature | refresh | water slides under; stays | replaces with poison |
+| **Ice** | melts to water | nothing | nothing | nothing | oil refused | poison refused |
+| **Fire** | refresh | extinguished (plus puff) | nothing | steam | becomes fire (+1 round) | blast, stays fire |
+| **Steam** | nothing | condenses to water | whole steam cloud electrified | nothing | — | — |
+| **Smoke** | blocked (smoke cannot be created on fire) | nothing | nothing | knocked down to water | — | — |
+
+Notes:
+- A **missed spell still lands its element on the tile** (a missed Firebolt still ignites oil).
+- `applyElement` ignores impassable tiles (walls, mountains, deep water).
+- Dying creatures with `deathEl` apply that element to their tile (imps: fire, wisps: frost).
+- Bleeding: physical hits of 4+ damage have a 35% chance to leave a 4-round blood surface, unless the target is poison-immune. Blood conducts and freezes like water.
+
+### 1.4 Statuses
+
+Default duration 2 rounds (shocked and chilled 1). Ticked at turn start in combat or each real-time round.
+
+| Status | Effect | Interactions |
+|---|---|---|
+| **Wet** | Lightning damage ×1.5. Immune to Burning. | Applied by water, rain, wading, steam, blood. Puts out a held lit torch. Removes Burning. Wet + Chilled → Frozen. |
+| **Burning** | 3–5 fire damage per turn. | Wet cancels it ("Sizzle"). Frozen thaws it. Oiled + fire flares up (3–5 extra fire damage, +1 turn). |
+| **Chilled** | −1 AP per turn. | Clears Burning. Wet or Chilled + frost → Frozen. |
+| **Frozen** | Cannot act. | Physical hits shatter for ×1.5 (status removed). Fire thaws. Mid-turn freeze ends the turn. |
+| **Shocked** | Marks for stun. | Wet or Shocked + shock → Stunned. |
+| **Stunned** | Cannot act. | Mid-turn stun ends the turn. |
+| **Poisoned** | 2–4 poison damage per turn. | Poison-immune enemies (slimes, skeletons, Barrow King) heal from poison damage. |
+| **Oiled** | Movement halved. | Fire flares up (see Burning). |
+| **Resolute** | Immune to Stun/Freeze for 2 rounds after one lands. | Prevents lock-down loops. |
+| **Nightsight** | Darkness counts as dim, dim as lit. | Potion, not elemental. |
+
+Resistances come from `resistOf` (enemy `res`, armour, items). 100% means immunity and blocks the matching status.
+
+### 1.5 Surface effects on creatures
+
+Applied on enter and at turn start (`surfaceEffect`); flying creatures and NPCs are exempt.
+
+| Surface under the creature | Effect |
+|---|---|
+| water / blood / steam | Wet. If electrified: 3–5 shock damage and Shocked. |
+| ice | Chilled (no escalation to Frozen from ice alone). |
+| oil | Oiled. |
+| fire | Burning plus 2–4 fire damage. |
+| poison | Poisoned plus 1–3 poison damage. |
+| smoke | No direct effect; affects light (see 1.8). |
+
+### 1.6 Objects and world
+
+| Object | Fire | Water | Frost | Other |
+|---|---|---|---|---|
+| **Tree** | Becomes Burning Tree (3 rounds), then Charred Tree. Spreads each round: 14% per nearby tree/scaffold to ignite, 5% per nearby tile to set fire. | Burning tree → charred. | — | Axe: wood and sticks. Charred: charcoal. |
+| **Scaffold** | Burns 2 rounds, then collapses; cannot be climbed while burning. | — | — | Climbable. |
+| **Campfire / Forge** | Lights. | Doused. | Doused. | Stations: cooking, charcoal, rest; smelting, forging. |
+| **Barrel (oil)** | Explodes: oil r 2, then fire r 2 (ignite), 5–9 fire damage within 1. | — | — | Non-fire break: spills oil r 1. |
+| **Barrel (powder keg)** | Explodes: r 2, 10–16 physical, destroys neighbouring destructibles, fire r 1. Chains to neighbours. | — | — | |
+| **Barrel (water / poison)** | — | — | — | Burst: leaves surface r 1. |
+| **Crate** | Destroyed. | — | — | 8 HP; push, throw, smash. |
+| **Herb bush** | Harvest lost for 12 rounds (not destroyed). | — | — | Herbs: healroot, emberroot, frostleaf, stormcap, nightshade. |
+| **Boulder / Iron / Sulfur** | — | — | — | Pickaxe only. |
+| **Well** | — | — | — | Source of water for flasks. |
+| **Waygate / Chest / Stairs** | — | — | — | Not elemental. |
+
+Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags. Grass, forest floor, dirt, sand and wooden floor **have no elemental behaviour**.
+
+### 1.7 Skills, items, crafting
+
+**Skills:** Firebolt (fire, tile, ignites), Frost Ray (frost, freezes water/blood), Lightning Lash (shock, electrifies), Rain (water r 2, 3 AP), Acid Splash (poison puddle), Flare Arrow (fire, ignites), Frost Nova (frost burst around caster), Spit (poison glob), Shield Bash (knockback, slam, falls off ledges).
+
+**Elemental items:**
+- Pastes coat weapons or arrows: ember → fire, frost → frost, storm → shock, venom → poison. Coated hits add element damage, a status, and apply the element to the target tile.
+- Flasks: water, oil, poison. Thrown flasks shatter into surfaces (r 1).
+- Bombs: Firebomb (oil + fire, 4–7), Frost Grenade (frost, 4–7), Storm Jar (water + shock, 3–6), Powder Bomb (r 2, 9–15 physical explosion), Smoke Bomb (smoke r 1).
+- Torch (off-hand light 2 bright / 5 dim): lights enemies and you; goes out when Wet; fire tool. Tinderbox lights fires.
+- Weapons with an inherent element: Storm Staff (shock bolts).
+- Use X on Y rules (`interact.js`): chop, mine, harvest, skin, fill flask at wells/barrels/water/puddles, douse, pour out, light campfire/forge/torch, ignite barrel, cook meat, burn logs to charcoal, smelt ore, picks and smashes locks, heal.
+
+**Example chains in the README:** emberroot → ember paste → fire arrows → oil barrel next to bandits; burn tree → charcoal + sulfur → gunpowder → powder bomb.
+
+### 1.8 Light
+
+Light sources include campfires, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness.** Wet puts out torches; dousing fires darkens the area.
+
+### 1.9 Enemies and elements
+
+| Enemy | Element role |
+|---|---|
+| Bog Slime | Poison immune, fire −25%. Leaves a poison trail. Spits poison. |
+| Cinder Imp | Fire immune, frost −50%. Glows. Fire bolts. Leaves fire on death. |
+| Frost Wisp | Frost immune, fire −50%. Glows. Frost rays. Leaves frost on death. |
+| Storm Cultist | Shock 50%. Casts Lightning Lash and Rain. |
+| Restless Bones | Poison immune, shock −25%. |
+| Barrow King | Poison immune, frost 75%, fire −25%. Frost Nova. |
+| Wolves, bandits, Dire Wolf, Warlord | No elemental role (physical). |
+
+### 1.10 AI and bots
+
+- Enemy pathing treats fire as high cost (8) unless fire-immune (`ai.js`).
+- Bots predict surface chain reactions (oil fires, poison explosions, electrified pools, freezing, barrel blasts) and weigh friendly fire at 1.4× (`bots.js`).
+- Bots read hazards of foes who carry fire tools (`hazardCost`).
+
+### 1.11 Levels
+
+| Level | Elemental theme |
+|---|---|
+| I. Greenwood Road | Day, grass/forest. Slimes and poison in the bog; oil barrels at bandit camps. |
+| II. Smugglers' Marsh | Dusk to night, water everywhere. Storm cultists (rain + lightning), oil depot, powder kegs and imps. |
+| III. Frozen Barrow | Night. Wisp pools (freezing water), ossuary, Barrow King. |
+
+Wet sites sit in hollows at water level.
+
+---
+
+## Part 2 — Gaps found in the current system
+
+| # | Gap | Where it shows |
+|---|---|---|
+| G1 | Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
+| G2 | Fire makes no smoke. Smoke only comes from smoke bombs. | Burning forests do not affect vision. |
+| G3 | Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
+| G4 | Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
+| G5 | Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
+| G6 | Deep water is a hard wall. | No frost-bridge or drowning play. |
+| G7 | No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
+| G8 | Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
+| G9 | Steam is inert except for light and shock. | Fire on water is not a weapon. |
+| G10 | Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
+| G11 | No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
+| G12 | No persistent consequences (scars) or regrowth. | Levels reset visually. |
+| G13 | Missing elements: wind and earth/nature. | Elementalist has fire, frost and shock only. |
+| G14 | Metal and armour are not elemental (no conduction, no heat). | Gear choice is purely armour value. |
+| G15 | Reactions are not named or surfaced to players as combos. | Players learn from the log only. |
+
+---
+
+## Part 3 — Idea catalogue
+
+Each idea has an ID. **Effort:** S (a day or less, mostly `rules.js`), M (a few days; new data, UI or AI), L (new system or art). **Touches** lists the files most likely to change. Priority is proposed in Part 4.
+
+### 3.1 Terrain and fuel (closes G1, G2, G11, G12)
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| T1 | **Grass fire.** Grass and forest floor catch fire from adjacent fire with a probability per round, burn a few rounds, and leave scorched ground. Faster at dusk and night or when dry; Wet cells do not ignite. | M | `rules.js`, `tiles.js`, `renderer3d.js`, `ai.js`, `bots.js` |
+| T2 | **Smoke from fire.** Burning trees, oil fires and grass fires emit smoke that blocks light. Water on fire also makes smoke. | S | `rules.js`, `light.js` |
+| T3 | **Mud.** Water on dirt or grass makes mud: halves movement, gives cover against fire. Frost on mud hardens it. | M | `rules.js`, `tiles.js`, `game.js` (movement) |
+| T4 | **Scorched ground and ash.** Burnt tiles stop spreading fire, yield ash, and dry out. Burnt trees regrow slowly. | M | `rules.js`, `worldgen.js` |
+| T5 | **Burnable buildings.** Wooden floors, doors and crates burn; a burning floor can drop occupants to the storey below. Village hub protected. | L | `stairs.js`, `map.js`, `rules.js` |
+| T6 | **Hay bales and wooden bridges.** Hay burns fast; bridges collapse and can cut off pursuers. | M | `objects.js`, `worldgen.js` |
+| T7 | **Snow and dry-ground variants.** Level themes change fire spread, freezing speed and surface lifetimes. | M | `levels.js`, `rules.js` |
+
+### 3.2 Reactions between existing elements (closes G3, G4, G8, G9)
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| R1 | **Shock ignites oil, poison and powder.** Lightning on oil lights it; on a powder keg detonates it; on poison explodes it. | S | `rules.js`, `bots.js` |
+| R2 | **Steam scalds.** Steam deals 1–2 fire damage per round and lowers hit chance. | S | `rules.js`, `game.js` |
+| R3 | **Frost on oil.** Oil congeals: no Oiled slow, no ignition until it thaws; or an ice crust seals it. | S | `rules.js` |
+| R4 | **Flammable poison clouds.** Poison spreads as a gas that thins over time; blast scales with cloud size. | M | `rules.js` |
+| R5 | **Blast terrain.** Powder bombs and kegs fell trees, clear boulders and open weak walls or locked doors. | M | `rules.js`, `map.js` (nav re-bake) |
+| R6 | **Quicklime + water.** Exothermic: steam and burns without fire. | S | `items.js`, `recipes.js`, `rules.js` |
+| R7 | **Acid.** Corrodes armour and dissolves scaffolds, ropes and locks; water dilutes it. | M | `rules.js`, `items.js`, `interact.js` |
+
+### 3.3 Movement and ice (closes G5, G6)
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| M1 | **Slippery ice.** Entering ice slides the mover 1–2 m; heavy creatures can fall. Pairs with Shield Bash and ledge falls. | M | `game.js` (movement, knockback), `rules.js` |
+| M2 | **Frozen deep water bridge.** Frost on deep water makes walkable ice that breaks under fire or a blast. | M | `map.js`, `rules.js` |
+| M3 | **Thin ice.** Frozen shallows break under heavy creatures or explosions, dropping them into water. | S | `rules.js`, `game.js` |
+| M4 | **Quicksand and sinkholes.** Slow-trap tiles that stone or frost can neutralise. | M | `worldgen.js`, `rules.js` |
+
+### 3.4 Weather and wind (closes G7, G13)
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| W1 | **Per-level weather.** Rain (wets, slowly douses, fills hollows), snow, fog, heat and dry wind. Level defs choose weather. | L | `levels.js`, `game.js`, `rules.js`, `renderer3d.js`, `net/*` |
+| W2 | **Wind direction.** A global vector that pushes smoke, steam and gas, biases fire spread, and blows out torches. Gust skill/item changes it locally. | L | `rules.js`, `light.js`, `skills.js` |
+| W3 | **Lightning storms.** Strikes the tallest or most metallic target in storm weather. | M | `game.js`, `rules.js` |
+| W4 | **Time-of-day effects.** Frost lasts longer at night; fire spreads faster by day; dew and fog at dawn. | M | `light.js`, `rules.js` |
+| W5 | **Water currents.** Rivers carry oil, poison or fire downstream. | L | `rules.js`, `map.js` |
+
+### 3.5 New elements, statuses and skills (closes G13, G14)
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| S1 | **Wind skills:** Gust (push creatures and surfaces), Whirlwind. | M | `skills.js`, `rules.js` |
+| S2 | **Earth skills:** Stone Wall (temporary obstacle and cover), Rockfall, Tremor. | M | `skills.js`, `map.js` |
+| S3 | **Nature skills:** Thornvine (Rooted), Cleansing Rain (cure poison/burning, wash puddles), Regrow. | M | `skills.js`, `rules.js` |
+| S4 | **Rooted status** (cannot move; fire frees, frost makes brittle). | S | `rules.js` |
+| S5 | **Singed.** Aftermath of Burning; next fire hit does more. | S | `rules.js` |
+| S6 | **Static.** Shock builds stacks; 3 stacks discharge into adjacent creatures. | M | `rules.js` |
+| S7 | **Slippery** (from ice/oil/slime): chance to lose footing. | S | `rules.js`, `game.js` |
+| S8 | **Blinded** (smoke, steam, flash): shorter sight, hit penalty. | M | `light.js`, `game.js` |
+| S9 | **Corroded** (acid): armour reduction until repaired at a forge. | S | `rules.js`, `entities.js` |
+| S10 | **Hot armour / conductive gear.** Metal armour takes extra shock and extra damage while Burning; leather and wood less. | M | `entities.js`, `items.js`, `rules.js` |
+
+### 3.6 Creature behaviour (closes G10)
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| C1 | **Fear of fire.** Beasts refuse burning ground and break formation near campfires and torches. | S | `ai.js` |
+| C2 | **Panic.** Burning enemies run to the nearest water and leave fire trails on grass or oil. | M | `ai.js`, `rules.js` |
+| C3 | **Frozen bodies as obstacles.** Frozen creatures block movement and sight; shattering one damages neighbours. | M | `game.js`, `rules.js` |
+| C4 | **Blood and corpses attract.** Wounds draw wolves from further away; unburnt corpses rot into poison puddles. | M | `ai.js`, `rules.js` |
+| C5 | **Noise.** Explosions and thunder pull nearby groups into combat. | S | `game.js` |
+| C6 | **Wildlife.** Bats and birds scatter from light and noise and reveal ambushes. | M | `entities.js`, `renderer3d.js` |
+| C7 | **Elemental trails.** Cinder Imps ignite grass as they move; Frost Wisps freeze puddles. | S | `enemies.js`, `game.js` |
+
+### 3.7 World hazards and puzzle objects
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| H1 | **Swamp gas** pockets in bogs. Invisible, ignitable. | M | `worldgen.js`, `rules.js`, `renderer3d.js` |
+| H2 | **Geysers and steam vents** with scheduled bursts. | M | `objects.js`, `rules.js` |
+| H3 | **Tar pits and oil seeps** as renewable oil surfaces. | S | `worldgen.js` |
+| H4 | **Rockfall on cliffs.** Blast or shock drops boulders on cells below. | M | `rules.js`, `map.js` |
+| H5 | **Flooding hollows.** Heavy rain fills wet-site hollows. | M | `rules.js`, `worldgen.js` |
+| H6 | **Sluice gates and dams.** Open to flood a lower area. | M | `objects.js`, `rules.js` |
+| H7 | **Hanging lanterns and chandeliers.** Shoot the rope to drop oil. | M | `objects.js` |
+| H8 | **Beehives and wasp nests.** Thrown to create a swarm; smoke calms bees. | M | `objects.js`, `ai.js` |
+| H9 | **Frozen waterfall.** Break with fire or a bomb for a flood. | L | `worldgen.js`, `rules.js` |
+
+### 3.8 Crafting and items
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| I1 | **Resin / sap** from trees. Sticky and extra flammable; longer-burning torches and arrows, slow traps. | S | `items.js`, `recipes.js`, `interact.js` |
+| I2 | **Salt.** Melts ice, stops oil spread, preserves meat. | S | `items.js`, `rules.js` |
+| I3 | **Glass and lenses.** Sand + forge makes glass; a lens ignites dry grass in daylight without a fire source. | M | `items.js`, `recipes.js`, `interact.js` |
+| I4 | **Lightning rod.** Iron ingot on a pole attracts lightning, including enemy spells. | M | `objects.js`, `rules.js` |
+| I5 | **Alcohol.** Stronger fuel than oil that evaporates; also a wound disinfectant. | S | `items.js`, `recipes.js` |
+| I6 | **Traps.** Tripwire + powder, snare + frost paste, hidden oil + spark; placed before a fight. | L | `objects.js`, `game.js`, `ai.js` |
+| I7 | **Quenching.** Forged items cooled in water gain a bonus; wrong cooling can crack them. | M | `crafting.js`, `interact.js` |
+
+### 3.9 Levels and bosses
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| L1 | **Level IV, Ashlands.** Ash blinds, lava cracks as hazards, many Cinder Imps, scarce water so steam and frost are valuable. | L | `levels.js`, `worldgen.js`, `tiles.js` |
+| L2 | **Level V, Dune Wastes.** Sand + lightning makes glass; wind drifts sand; heat dries puddles. | L | `levels.js`, `worldgen.js`, `rules.js` |
+| L3 | **Boss mechanics.** Storm giant that charges the rain; hydra needing fire to stop regrowth; Barrow King freezing the arena's water as phases advance. | L | `enemies.js`, `skills.js`, `ai.js` |
+
+### 3.10 Feedback and systems
+
+| ID | Idea | Effort | Touches |
+|---|---|---|---|
+| F1 | **Combo callouts.** Name reactions in log and HUD ("Steam Burst", "Chain Lightning", "Shatter") and credit the setup and finishing players. | S | `rules.js`, `hud.js` |
+| F2 | **Environment preview.** Hovering a skill highlights the surfaces it will change; reuse the bots' prediction code. | M | `hud.js`, `bots.js`, `renderer3d.js` |
+| F3 | **Elemental kill bonus** (extra XP or loot for kills via the environment) and optional challenge tracker. | S | `rules.js`, `game.js` |
+| F4 | **Persistent scars.** Craters, burnt ground and frozen ponds stay until the party leaves the level. | M | `rules.js`, `net/session.js` |
+| F5 | **Class synergy.** Rangers read weather and wind for range bonuses; Alchemists get a field "brew" action. | M | `classes.js`, `skills.js` |
+
+---
+
+## Part 4 — Suggested order of work
+
+### Phase A — Make the existing system bite (small, mostly `rules.js`)
+`R1` shock ignites oil/powder/poison · `T2` smoke from fire · `R2` steam scalds · `R3` frost on oil · `C1` fear of fire · `F1` combo callouts.
+Why first: reuses surfaces, needs no new data model, and every change fits into the bots' chain prediction.
+
+### Phase B — Terrain becomes fuel and ground
+`T1` grass fire · `T4` scorched ground · `T3` mud · `M1` slippery ice · `M3` thin ice · `C2` panic · `C7` elemental trails.
+Needs a decision on **per-tile state** (see open questions). Update `ai.js` and `bots.js` hazard costs at the same time.
+
+### Phase C — New elements and statuses
+`S1`–`S3` wind, earth and nature skills · `S4`–`S9` statuses · `S10` gear conduction · `I1` resin · `I2` salt.
+Needs a class decision (new class vs. extend Elementalist).
+
+### Phase D — Weather and wind
+`W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather. This is the largest change to networking and rendering.
+
+### Phase E — World set pieces and new levels
+`H1`–`H9`, `M2`, `R5`, `I3`–`I7`, `L1`–`L3`.
+
+### Phase F — Polish
+`F2` environment preview · `F3` kill bonus · `F4` persistent scars · `F5` class synergy.
+
+---
+
+## Part 5 — Open design questions
+
+1. **Per-tile terrain state.** Surfaces are a sparse map keyed by cell with a `t` countdown. Grass fire, mud, scorched ground and snow are longer-lived states of the terrain itself. Do we extend `state.surfaces`, or add a separate sparse `state.terrainMods` layer that persists and is saved with the level?
+2. **Spreading cost.** Grass fire could involve thousands of cells at half-metre resolution. Do we spread on the coarser one-metre grid, cap the number of burning cells per round, or flood-fill like oil?
+3. **Real-time vs. turn-based.** Surfaces tick once per round (combat rounds are one minute). How should wind and weather tick outside combat?
+4. **Balance.** Grass fire and smoke can hurt the party as much as enemies. Do we add a fire-safety rule (campfires and the village are non-flammable), or let players learn?
+5. **Classes.** Wind, earth and nature skills: new classes (Druid, Shaman), extra Elementalist skills, or items and scrolls?
+6. **Multiplayer sync.** Per-tile state and weather must be deterministic on host and client. Do we send deltas (as surfaces are today) or recompute from a seeded RNG?
+7. **Rendering.** Surfaces are decals. Mud, ash, snow and scorched ground change the terrain colour, so they need terrain-mesh colour updates rather than decals.
+8. **Persistence.** Should scars and regrowth survive Waygate travel, or reset per level?
+9. **Readability.** How much do we surface to players (combo callouts, previews) versus leaving discovery to experimentation, as with crafting recipes?
+
+---
+
+## Appendix — Quick reference of code locations
+
+| Concern | File |
+|---|---|
+| Reactions, statuses, surface effects, damage, barrels | `js/sim/rules.js` |
+| Skills and casting | `js/sim/skills.js` |
+| Use X on Y rules | `js/sim/interact.js` |
+| Light, steam/smoke darkness | `js/sim/light.js` |
+| Enemy AI hazard cost | `js/sim/ai.js` |
+| Bot chain prediction | `js/sim/bots.js` |
+| Terrain tile definitions | `js/data/tiles.js` |
+| Objects | `js/data/objects.js` |
+| Enemies and resistances | `js/data/enemies.js` |
+| Items, pastes, flasks, bombs | `js/data/items.js` |
+| Level themes | `js/data/levels.js` |
+| Knockback, falls, throws, movement | `js/sim/game.js` |
+| Tests | `tests/sim.test.js` |
