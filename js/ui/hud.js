@@ -24,6 +24,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
 const HUD_ART = './img/ui/hud';
+const TIP_DELAY = 2000; // ms the pointer must rest on something before its info tooltip appears
 const HOTBAR_SLOTS = 15;
 const CLASS_PORTRAITS = { sellsword: 'dwarf', ranger: 'elf', alchemist: 'mage', elementalist: 'mage' };
 const DAMAGE_NAMES = {
@@ -807,16 +808,39 @@ export class UI {
   }
   bindTips() {
     const tip = $('#tip');
-    document.addEventListener('touchstart', (ev) => { if (ev.target !== this.r.cv) tip.classList.add('hidden'); }, { passive: true });
+    const anchored = '.slot, .skill-slot, .party-card, .party-status-icon';
+    let hoverEl = null, hoverHtml = null, hoverTimer = 0, shown = false;
+    const hideHover = () => {
+      clearTimeout(hoverTimer);
+      hoverEl = hoverHtml = null;
+      if (shown) tip.classList.add('hidden');
+      shown = false;
+    };
+    this.hideHoverTip = hideHover;
+    document.addEventListener('touchstart', (ev) => { hideHover(); if (ev.target !== this.r.cv) tip.classList.add('hidden'); }, { passive: true });
     $('#party').addEventListener('click', (ev) => {
       const icon = ev.target.closest('.party-status-icon');
       if (this.touchMode && icon) this.showTip(icon.dataset.tip, ev.clientX, ev.clientY, icon);
     });
+    document.addEventListener('mousedown', hideHover, true); // clicking dismisses the tip; it comes back after another hover delay
     document.addEventListener('mousemove', (ev) => {
       if (this.touchMode) return; // taps fire emulated mouse events; touch gets info via taps and long-press instead
       const el = ev.target.closest?.('[data-tip]');
-      if (el?.dataset.tip) this.showTip(el.dataset.tip, ev.clientX, ev.clientY, el.matches('.slot, .skill-slot, .party-card, .party-status-icon') ? el : null);
-      else if (ev.target !== this.r.cv) tip.classList.add('hidden');
+      if (!el?.dataset.tip) {
+        hideHover();
+        if (ev.target !== this.r.cv) tip.classList.add('hidden');
+        return;
+      }
+      // still the same item (even if the panel was redrawn under the pointer): leave the tip alone, it never follows the cursor
+      if (el === hoverEl || (hoverEl && !hoverEl.isConnected && el.dataset.tip === hoverHtml)) { hoverEl = el; return; }
+      hideHover();
+      hoverEl = el; hoverHtml = el.dataset.tip;
+      const x = ev.clientX, y = ev.clientY;
+      hoverTimer = setTimeout(() => {
+        if (!hoverEl?.isConnected) return;
+        shown = true;
+        this.showTip(hoverEl.dataset.tip || hoverHtml, x, y, hoverEl.matches(anchored) ? hoverEl : null);
+      }, TIP_DELAY);
     });
     const actions = $('#actions');
     actions.addEventListener('focusin', (ev) => {
@@ -1026,8 +1050,8 @@ export class UI {
     if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
       this.r.hover = null;
       const tip = $('#tip');
-      if (this.tileTipHtml && tip.dataset.html === this.tileTipHtml) tip.classList.add('hidden');
-      this.tileTipHtml = null; this.tipKey = null;
+      this.hideTileTip();
+      this.tipKey = null;
       return;
     }
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
@@ -1066,7 +1090,7 @@ export class UI {
       if (key !== this.ovKey) {
         this.ovKey = key;
         let path = null;
-        if (walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) {
+        if (!me.route && walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) { // (not while walking: the route being walked is drawn instead)
           const keys = new Set();
           for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
           path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
@@ -1089,8 +1113,24 @@ export class UI {
     if (this.mouseOnCanvas && $('#ctx').classList.contains('hidden')) {
       const k = `${x},${y}`;
       const now = performance.now();
-      if (k !== this.tipKey || now - (this.tipAt || 0) > 250) { this.tipKey = k; this.tipAt = now; const html = this.tileTip(x, y); if (html) { this.showTip(html, this.mouse.x, this.mouse.y); this.tileTipHtml = html; } }
+      // pointing at a new tile starts the hover clock; the tip appears once the pointer has rested there
+      // for TIP_DELAY (touch: at once) and stays where it appeared instead of chasing the cursor
+      if (k !== this.tipKey) { this.hideTileTip(); this.tipKey = k; this.tipSince = now; this.tipAt = 0; this.tipPos = null; }
+      if (now - this.tipSince >= (this.touchMode ? 0 : TIP_DELAY) && now - this.tipAt > 250) {
+        this.tipAt = now;
+        const html = this.tileTip(x, y);
+        if (html) {
+          this.tipPos ||= { x: this.mouse.x, y: this.mouse.y };
+          this.showTip(html, this.tipPos.x, this.tipPos.y);
+          this.tileTipHtml = html;
+        } else this.hideTileTip();
+      }
     }
+  }
+  hideTileTip() {
+    const tip = $('#tip');
+    if (this.tileTipHtml && tip.dataset.html === this.tileTipHtml) tip.classList.add('hidden');
+    this.tileTipHtml = null;
   }
 
   // ================================================================ touch
@@ -1173,9 +1213,11 @@ export class UI {
     const cv = this.r.cv;
     document.addEventListener('mousemove', (ev) => { this.ptr = { x: ev.clientX, y: ev.clientY }; }, true); // where the pointer really is, over the canvas or not
     cv.addEventListener('mousemove', (ev) => { this.mouse = { x: ev.clientX, y: ev.clientY }; this.mouseOnCanvas = true; });
-    cv.addEventListener('mouseleave', () => { this.mouseOnCanvas = false; $('#tip').classList.add('hidden'); });
+    cv.addEventListener('mouseleave', () => { this.mouseOnCanvas = false; this.tipKey = null; this.hideTileTip(); $('#tip').classList.add('hidden'); });
     cv.addEventListener('mousedown', (ev) => {
       this.hideCtx();
+      this.tipKey = null; // a click dismisses the tip; resting on a tile again brings it back
+      this.hideTileTip();
       const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
       if (ev.button === 2) {
         if (this.targeting) { this.cancelTargeting(); return; }

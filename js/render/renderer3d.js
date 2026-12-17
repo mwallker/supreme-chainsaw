@@ -12,7 +12,7 @@ import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
-import { ELEV, losPoint, reachLeft, blockedGap } from '../sim/map.js';
+import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
@@ -358,6 +358,7 @@ export class Renderer {
   }
   /** Pan in screen directions (tiles), relative to camera yaw. */
   pan(dx, dy) {
+    this.lastPanAt = performance.now();
     const s = Math.sin(this.cam.yaw), c = Math.cos(this.cam.yaw);
     this.cam.ox += dx * c + dy * s;
     this.cam.oy += -dx * s + dy * c;
@@ -404,11 +405,59 @@ export class Renderer {
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock];
     // hover outline (follows the ground) + active turn ring
-    // hover marker: a soft circle on the ground (or around a creature's feet) — no grid shapes
-    this.hoverMesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
-    this.hoverMesh.renderOrder = 5;
-    this.hoverMesh.frustumCulled = false;
-    this.scene.add(this.hoverMesh);
+    // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
+    const glowTex = (w, h, alpha) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'), img = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) img.data.set([255, 255, 255, Math.round(255 * alpha(x / (w - 1), y / (h - 1)))], (y * w + x) * 4);
+      g.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const glowOpts = (map, o = {}) => ({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, ...o });
+    // ground glow: bright in the middle, falling off smoothly to nothing at the edge
+    const pointTex = glowTex(64, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.hypot(u - 0.5, v - 0.5) * 2), 2.2));
+    // beam: soft across its width, strongest at the foot and fading out towards the top (canvas row 0 is the top)
+    const beamTex = glowTex(32, 128, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.6) * Math.pow(v, 1.8));
+    const hover = this.hoverMesh = new THREE.Group();
+    this.hoverGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffcf70', glowOpts(pointTex, { opacity: 0.95, depthTest: false })));
+    this.hoverCore = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), basic('#fff6d8', { transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.hoverCore.position.y = 0.04;
+    this.hoverBeam = new THREE.Group();
+    const beamGeo = new THREE.PlaneGeometry(0.34, 1.7).translate(0, 0.85, 0);
+    for (const a of [0, Math.PI / 2]) {
+      const quad = new THREE.Mesh(beamGeo, basic('#ffd98a', glowOpts(beamTex, { opacity: 0.4 })));
+      quad.rotation.y = a;
+      quad.renderOrder = 5;
+      this.hoverBeam.add(quad);
+    }
+    this.hoverGlow.renderOrder = 5; this.hoverCore.renderOrder = 6;
+    hover.add(this.hoverGlow, this.hoverBeam, this.hoverCore);
+    hover.frustumCulled = false;
+    for (const m of hover.children) m.frustumCulled = false;
+    this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
+    hover.visible = false;
+    this.scene.add(hover);
+    // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
+    const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
+    ribbonTex.wrapS = ribbonTex.wrapT = THREE.RepeatWrapping;
+    this.ribbonTex = ribbonTex;
+    const RIBBON_CAP = 1600;
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    rg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    rg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    const idx = [];
+    for (let i = 0; i < RIBBON_CAP - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    rg.setIndex(idx);
+    rg.setDrawRange(0, 0);
+    this.ribbonCap = RIBBON_CAP;
+    this.routeRibbon = new THREE.Mesh(rg, basic('#ffd98a', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
+    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
+    this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
+    this.scene.add(this.routeRibbon, this.routeEnd);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
     this.scene.add(this.ring);
   }
@@ -927,6 +976,87 @@ export class Renderer {
     path.end();
   }
 
+  /** Is the world point (a character standing at ground x, z) inside the visible part of the screen? */
+  onScreen(p) {
+    V.set(p.x, this.surfAt(p.x, p.z) + 0.9, p.z).project(this.camera);
+    return V.z < 1 && Math.abs(V.x) < 0.92 && Math.abs(V.y) < 0.86;
+  }
+  /**
+   * The route the selected character is walking, from where he is drawn now to the end of it: the corners the
+   * simulation still has ahead (`route`), preceded by the points his drawn figure has yet to reach. Corners are
+   * rounded off like the ease of his movement and drawn as dots that stay put on the ground, so they are
+   * used up as he passes rather than crawling along with him.
+   */
+  updateRoute(me) {
+    const hide = () => { this.routeRibbon.visible = this.routeEnd.visible = false; };
+    const p = me?.route && this.rpos.get(me.id);
+    if (!p) return hide();
+    const pts = [[p.x, p.z]];
+    const push = (x, z) => { const l = pts[pts.length - 1]; if (Math.hypot(x - l[0], z - l[1]) > 0.04) pts.push([x, z]); };
+    push(p.cx, p.cz);
+    for (const [x, z] of p.q) push(x, z);
+    for (const [x, z] of me.route) push(x, z);
+    if (pts.length < 2) return hide();
+    // Round the corners with a quadratic curve, as wide as the ease of the real movement but never wider than the room there is:
+    // every point of a curve must keep the clearance the pathfinder gives its straight legs (a body's width from walls, on
+    // walkable ground, outside other creatures), or that corner stays sharp. A taut route bends round its obstacles, so
+    // cutting a corner is exactly what could carry the curve into one.
+    const map = this.view.map, index = this.view.index, walk = me.floor ? null : map.nav?.walk;
+    const clear = (x, z) => {
+      if (wallClearance(map, x, z) < BODY_R) return false;
+      const [cx, cy] = worldToHex(x, z);
+      if (!map.inb(cx, cy)) return false;
+      if (walk && !walk[map.idx(cx, cy)]) return false;
+      return !index || !crowded(map, index, cx, cy, me);
+    };
+    const line = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const l1 = Math.hypot(ax - bx, az - bz), l2 = Math.hypot(cx - bx, cz - bz);
+      let curve = null;
+      for (const want of [0.5, 0.35, 0.22, 0.12]) {
+        const r = Math.min(want, l1 / 2, l2 / 2);
+        const x0 = bx + ((ax - bx) / l1) * r, z0 = bz + ((az - bz) / l1) * r, x2 = bx + ((cx - bx) / l2) * r, z2 = bz + ((cz - bz) / l2) * r, c = [];
+        for (let k = 0; k <= 6; k++) { const u = k / 6, w = 1 - u; c.push([w * w * x0 + 2 * w * u * bx + u * u * x2, w * w * z0 + 2 * w * u * bz + u * u * z2]); }
+        if (c.every(([x, z]) => clear(x, z))) { curve = c; break; }
+      }
+      if (curve) line.push(...curve); else line.push([bx, bz]); // no room to round it: the corner stays
+    }
+    line.push(pts[pts.length - 1]);
+    // sample every 0.2 m counted back from the destination (so the shape holds still while he walks), then lay a ribbon along the samples
+    const step = 0.2, S = [];
+    let total = 0;
+    for (let i = 1; i < line.length; i++) total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    const cum = new Float32Array(line.length); // distance from the end of each line point
+    for (let i = line.length - 2; i >= 0; i--) cum[i] = cum[i + 1] + Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    for (let d = 0, i = line.length - 1; d <= total + 1e-6 && S.length < this.ribbonCap; d += step) {
+      while (i > 0 && cum[i - 1] < d) i--; // line[i-1]..line[i] holds distance d
+      const [bx, bz] = line[i], [ax, az] = line[Math.max(0, i - 1)], len = Math.max(1e-6, cum[Math.max(0, i - 1)] - cum[i]), f = Math.min(1, Math.max(0, (d - cum[i]) / len));
+      S.push({ x: bx + (ax - bx) * f, z: bz + (az - bz) * f, d });
+    }
+    if (S.length < 2) return hide();
+    const g = this.routeRibbon.geometry, pos = g.attributes.position.array, uv = g.attributes.uv.array, col = g.attributes.color.array;
+    const half = 0.15; // ribbon half-width
+    for (let k = 0; k < S.length; k++) {
+      const a = S[Math.max(0, k - 1)], b = S[Math.min(S.length - 1, k + 1)];
+      let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const nx = -tz * half, nz = tx * half, c = S[k];
+      pos.set([c.x + nx, this.surfAt(c.x + nx, c.z + nz) + 0.07, c.z + nz, c.x - nx, this.surfAt(c.x - nx, c.z - nz) + 0.07, c.z - nz], k * 6);
+      uv.set([0, c.d * 0.8, 1, c.d * 0.8], k * 4);
+      const fromStart = total - c.d, alpha = Math.min(1, fromStart / 0.9); // starts invisible under his feet
+      col.set([1, 1, 1, alpha, 1, 1, 1, alpha], k * 8);
+    }
+    g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = g.attributes.color.needsUpdate = true;
+    g.setDrawRange(0, (S.length - 1) * 6);
+    g.boundingSphere = null;
+    this.ribbonTex.offset.y = (performance.now() / 1000) * 0.9 % 1; // the pulses run towards the destination
+    this.routeRibbon.visible = true;
+    const [ex, ez] = pts[pts.length - 1], pulse = 1 + Math.sin(performance.now() / 1000 * 4) * 0.1;
+    this.routeEnd.visible = true;
+    this.routeEnd.position.set(ex, this.surfAt(ex, ez) + 0.07, ez);
+    this.routeEnd.scale.set(0.75 * pulse, 1, 0.75 * pulse);
+  }
+
   // ------------------------------------------------------------ picking
   screenToTile(sx, sy) {
     const map = this.view.map;
@@ -1219,9 +1349,22 @@ export class Renderer {
         if (stair) stair.visible = inside && !me.floor;
       }
     }
-    // camera
+    // camera: ox/oy is where the view is aimed relative to the selected character. While the character walks:
+    //   - on screen: the camera follows and eases back onto him (a panned-away view drifts home instead of keeping its offset)
+    //   - off screen (or while you are panning): the camera stays exactly where it is
     if (me) {
       const p = this.rpos.get(me.id) || posOf(me);
+      const last = this.camLast;
+      this.camLast = { x: p.x, z: p.z };
+      if (last) {
+        const dx = p.x - last.x, dz = p.z - last.z, moved = Math.hypot(dx, dz);
+        if (moved > 3) this.cam.ox = this.cam.oy = 0; // teleported (stairs, level change): look at the new spot
+        else if (moved > 1e-5) {
+          const panning = performance.now() - (this.lastPanAt || -1e9) < 600;
+          if (panning || !this.onScreen(p)) { this.cam.ox -= dx; this.cam.oy -= dz; } // the character leaves, the aim stays put
+          else { const k = 1 - Math.exp(-dt * 4); this.cam.ox -= this.cam.ox * k; this.cam.oy -= this.cam.oy * k; }
+        }
+      }
       const tx = p.x + this.cam.ox, tz = p.z + this.cam.oy;
       const k = Math.hypot(tx - this.cam.x, tz - this.cam.y) > 12 ? 1 : Math.min(1, dt * 7);
       this.cam.x += (tx - this.cam.x) * k;
@@ -1290,17 +1433,23 @@ export class Renderer {
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
     this.updateOverlay();
+    this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
       const [x, y] = this.hover;
       const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
       const r = c && this.creatures.get(c.id);
-      // around a creature: follow its feet; on the ground: a small circle where you point
+      // around a creature: follow its feet; on the ground: a small glowing point where you point
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
       this.hoverMesh.position.set(px, (r ? r.y : this.surfAt(px, pz)) + 0.06, pz);
-      const pulse = 1 + Math.sin(t * 5) * 0.06;
-      this.hoverMesh.scale.set(rad * pulse, 1, rad * pulse);
+      const breathe = Math.sin(t * 3);
+      const gs = rad * 3.6 * (1 + breathe * 0.08); // glow diameter: small on open ground, wider around a creature's feet
+      this.hoverGlow.scale.set(gs, 1, gs);
+      this.hoverGlow.material.opacity = 0.85 + breathe * 0.12;
+      this.hoverCore.scale.setScalar(r ? 1.5 : 1);
+      this.hoverBeam.scale.set(r ? 1.6 : 1, r ? 1.3 : 1, r ? 1.6 : 1);
+      for (const q of this.hoverBeam.children) q.material.opacity = 0.34 + breathe * 0.06;
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
