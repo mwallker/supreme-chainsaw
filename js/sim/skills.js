@@ -25,7 +25,7 @@ export const SKILLS = {
     } },
   frost_nova: { n: 'Frost Nova', i: '✳', c: '#bfefff', ap: 2, cd: 3, range: 0, target: 'self', aoe: 1, damageType: 'frost', d: 'Frost bursts from you: frost damage to adjacent foes (each rolls to hit) and freezes water and blood around you.',
     cast(G, e) {
-      G.fx({ type: 'boom', x: e.x, y: e.y, r: 1, c: '#bfefff' });
+      G.fx({ type: 'boom', element: 'frost', x: e.x, y: e.y, r: 1, c: '#bfefff' });
       for (const [x, y] of circleTiles(e.x, e.y, 1)) {
         for (const c of G.creaturesAt(x, y)) if (G.hostile(e, c) && G.rollHit(e, c, 'spell', 'Frost Nova')) dealDamage(G, c, spell(e, 4, 7), this.damageType, e);
         if (x !== e.x || y !== e.y) applyElement(G, x, y, this.damageType, { src: e });
@@ -61,7 +61,7 @@ export const SKILLS = {
     } },
   frost_ray: { attack: true, n: 'Frost Ray', i: '❄', c: '#9fe3ff', ap: 2, cd: 2, range: 6, los: true, target: 'tile', damageType: 'frost', d: 'Frost damage and chill. Freezes water and blood (and anyone standing in it).',
     cast(G, e, { x, y, miss }) {
-      G.fx({ type: 'beam', fx: e.x, fy: e.y, tx: x, ty: y, c: '#bfefff' });
+      G.fx({ type: 'beam', element: 'frost', fx: e.x, fy: e.y, tx: x, ty: y, c: '#bfefff' });
       if (!miss) for (const c of G.creaturesAt(x, y)) dealDamage(G, c, spell(e, 4, 7), this.damageType, e);
       applyElement(G, x, y, this.damageType, { src: e });
     } },

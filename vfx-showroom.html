@@ -59,9 +59,12 @@
 <nav>
   <select id="scene" aria-label="Effect scene">
     <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
+    <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
+    <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
+  <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
   <button id="light">Night</button>
   <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
@@ -164,6 +167,7 @@ function replay() {
 function setup() {
   const mode = get('scene').selectedIndex;
   get('ignite').hidden = mode !== 10;
+  get('thaw').hidden = ![12,14,15].includes(mode);
   const cx = mode === 3 ? 55 : 40;
   state.entities = {};
   state.surfaces = {};
@@ -171,17 +175,25 @@ function setup() {
     const k = map.idx(x,y);
     map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
     map.elev[k] = x > 55 ? 1 : 0;
+    if ((mode === 12 || mode === 15) && hexDist(x,y,cx,40) <= (mode === 15 ? 3 : 2)) {
+      state.surfaces[k] = { type:'ice', t:4 };
+    }
     if ((mode === 8 || mode === 10) && hexDist(x,y,cx,40) <= 2) {
       state.surfaces[k] = mode === 8 ? { type:'poison', t:5 } : { type:'oil', t:7 };
     }
     if (hexDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
   }
-  const status = { 2:'burning', 9:'poisoned', 11:'oiled' }[mode];
+  const status = { 2:'burning', 9:'poisoned', 11:'oiled', 13:'chilled', 14:'frozen' }[mode];
   if (status) {
     const bandit = makeEnemy('bandit',40,40,'test');
     bandit.id = 'target';
     bandit.st[status] = 2;
     state.entities.target = bandit;
+  }
+  if (mode === 15) {
+    for (const [type,x,y] of [['crate',38,40],['barrel',40,38],['chest',42,40],['pile',40,42]]) {
+      state.entities[type] = { id:type, kind:'object', type, x,y, items:[{id:'potion'}] };
+    }
   }
   r.cam.x = hx(cx,40);
   r.cam.y = hz(40,mode === 6 || mode === 7 ? 56 : 40);
@@ -197,6 +209,12 @@ get('scene').onchange = setup;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
 get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';
+get('thaw').onclick = () => {
+  for (const tile of Object.values(state.surfaces)) if (tile.type === 'ice') tile.type = 'water';
+  if (state.entities.target) delete state.entities.target.st.frozen;
+  get('thaw').hidden = true;
+  r.lastScan = -Infinity;
+};
 get('ignite').onclick = () => {
   // Exercise the real oil flood on the empty showroom map.
   applyElement({ map, state, creaturesAt:()=>[], objectsAt:()=>[], log() {}, fx() {} },40,40,'fire');
@@ -204,7 +222,7 @@ get('ignite').onclick = () => {
   get('ignite').hidden = true;
 };
 get('reset').onclick = () => {
-  if (get('scene').selectedIndex === 10) setup();
+  if ([10,12,14,15].includes(get('scene').selectedIndex)) setup();
   else replay();
   r.cam.yaw = Math.PI/4;
 };
@@ -218,6 +236,11 @@ function draw(now) {
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = +zoom.value;
   const mode = get('scene').selectedIndex;
+  if ((mode === 16 || mode === 17) && elapsed-lastStrike >= 1500) {
+    const effect = mode === 16 ? {type:'beam',fx:36,fy:40,tx:44,ty:40} : {type:'boom',x:40,y:40,r:1};
+    r.addFx({ ...effect, element:'frost', c:'#bfefff' },elapsed);
+    lastStrike = elapsed;
+  }
   if ((mode === 5 || mode === 6) && elapsed-lastStrike >= 1600) {
     const y = mode === 6 ? 56 : 40;
     r.addFx({type:'bolt',fx:36,fy:y,tx:mode === 6 ? 42 : 44,ty:y},elapsed);
