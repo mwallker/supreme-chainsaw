@@ -1,3 +1,4 @@
+import { mountEffects } from '../render/vfx/settings.js';
 // In-game UI: HUD, panels, input, targeting, context menus. Works identically for host and clients
 // through the `view` object: { state, map, index, myEid, isHost, send(action), net }.
 import { ITEMS, COAT, itemName, SHOP, sellPrice, RARITY, rarityOf, itemKind } from '../data/items.js';
@@ -146,6 +147,8 @@ export class UI {
     this.makePanel('craft', 'Crafting', 'l', 460, '⚒');
     this.makePanel('character', 'Character', 'l', 400);
     this.makePanel('journal', 'Quest Journal', 'l', 460, '📜');
+    this.makePanel('effects', 'Visual effects', 'r', 310);
+    mountEffects(this.panels.effects.body, this.r.effects);
     this.makePanel('help', 'How to play', 'c', 600);
     this.makePanel('net', 'Party & Connection', 'c', 380);
     this.makePanel('container', 'Container', 'l', 340);

@@ -1,0 +1,58 @@
+const campaignKey = 'emberwake.vfx.v1';
+const controls = {
+  density: ['Fire density', 62, 10, 140],
+  brightness: ['Fire brightness', 79, 30, 125],
+  fireLight: ['Fire light', 75, 0, 150],
+  scorch: ['Burning ground', 90, 0, 100],
+  glow: ['Lightning glow', 85, 0, 125],
+  flash: ['Lightning flash', 80, 0, 125],
+};
+
+export const roomControls = {
+  intensity: ['Fire intensity', 100, 0, 200],
+  lightRange: ['Light range', 100, 10, 200],
+  ...controls,
+};
+
+export function loadEffects(key = campaignKey, fields = controls) {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+  const values = {};
+  for (const [id, [, initial, min, max]] of Object.entries(fields)) {
+    const v = saved?.[id];
+    values[id] = Number.isFinite(v) ? Math.min(max/100, Math.max(min/100, v)) : initial/100;
+  }
+  return values;
+}
+
+export function mountEffects(el, values, key = campaignKey, fields = controls) {
+  function save() {
+    try { localStorage.setItem(key, JSON.stringify(values)); } catch {}
+  }
+  const reset = document.createElement('button');
+  reset.textContent = key === campaignKey ? 'Restore defaults' : 'Reset sliders';
+  const defaults = [];
+  for (const [id, [title, initial, min, max]] of Object.entries(fields)) {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:3px;margin:10px 0';
+    const input = document.createElement('input');
+    const output = document.createElement('output');
+    input.type = 'range';
+    input.name = id;
+    input.min = min;
+    input.max = max;
+    input.value = Math.round(values[id]*100);
+    input.style.cssText = 'grid-column:1/-1;width:100%;margin:0;padding:0;accent-color:#d97b32';
+    output.value = input.value + '%';
+    input.oninput = () => {
+      values[id] = input.value/100;
+      output.value = input.value + '%';
+    };
+    input.onchange = save;
+    defaults.push(() => { input.value = initial; input.oninput(); });
+    label.append(title, output, input);
+    el.append(label);
+  }
+  reset.onclick = () => { defaults.forEach(fn => fn()); save(); };
+  el.append(reset);
+}
