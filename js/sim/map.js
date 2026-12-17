@@ -269,7 +269,7 @@ class Heap {
 // times: the creature pauses there (that is what the climb costs).
 // Paths carry `start` (the cell they begin on) and `steps`, their real length in half-metre steps.
 
-const BODY_MARGIN = 0.2; // clearance (m) a straight leg keeps from blocked cells
+const BODY_MARGIN = 0.34; // clearance (m) a straight leg keeps from blocked cells: a hex cell is 0.5 m but a crate is drawn 0.7 m wide, and a body has width
 const LEG_STEP = 0.15; // sampling interval (m) when testing a straight leg
 export const pathMetres = (path) => (path ? path.steps * CELL : 0);
 
@@ -390,6 +390,14 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
   const blockC = opts.blockCreatures;
   const h = (x, y) => Math.max(0, (dTo(x, y) - range) * STEPS);
   const el = map.elev, moves = nav.moves, climbs = nav.climbs, tight = map.tight;
+  // A cell right beside a solid object (a crate is drawn wider than its cell) is a poor place to walk when there is room to spare.
+  const solid = index?.blockers, near = new Map();
+  const nearSolid = (x, y, k) => {
+    if (!solid?.size) return false;
+    let v = near.get(k);
+    if (v === undefined) { v = false; for (const [ox, oy] of nbOffsets(y)) if (solid.has(x + ox + (y + oy) * W)) { v = true; break; } near.set(k, v); }
+    return v;
+  };
   const start = sx + sy * W;
   const g = new Map([[start, 0]]), came = new Map();
   const open = new Heap();
@@ -417,7 +425,7 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
       if (!(m & (1 << d))) continue;
       const nx = cur.x + o[d][0], ny = cur.y + o[d][1], nk = nx + ny * W;
       if (blockC && blockC.has(nk)) continue;
-      const extra = (cm & (1 << d) ? CLIMB_STEPS + 0.5 : el[nk] > ce ? 0.25 : 0) + (tight && tight[nk] ? 0.6 : 0); // keep clear of walls where there is room
+      const extra = (cm & (1 << d) ? CLIMB_STEPS + 0.5 : el[nk] > ce ? 0.25 : 0) + (tight && tight[nk] ? 0.6 : 0) + (nearSolid(nx, ny, nk) ? 0.5 : 0); // keep clear of walls and solid objects where there is room
       const ng = gc + 1 + extra + (opts.cost ? opts.cost(nx, ny) : 0);
       if (ng < (g.get(nk) ?? Infinity)) {
         g.set(nk, ng); came.set(nk, cur.k);

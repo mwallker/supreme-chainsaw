@@ -979,9 +979,20 @@ test('a walk replans when something solid lands on the route, instead of stoppin
   for (let i = 0; i < 3000 && r.path.length; i++) {
     t += 25; G.tick(t);
     if (!dropped && hexDist(me.x, me.y, line[0][0], line[0][1]) >= 3) {
-      const k = line.findIndex(([x, y]) => x === me.x && y === me.y), at = line[Math.min(line.length - 2, k + 3)];
+      const k = line.reduce((best, [x, y], i) => (hexDist(me.x, me.y, x, y) < hexDist(me.x, me.y, ...line[best]) ? i : best), 0), at = line[Math.min(line.length - 2, k + 4)];
       G.addEnt({ kind: 'object', type: 'crate', x: at[0], y: at[1] }); // a crate lands in the road
-      dropped = true;
+      dropped = at;
+      // the route is corrected within moments, long before he reaches the crate: the trail must never run through it
+      for (let k = 0; k < 12 && !r.replans; k++) { t += 25; G.tick(t); }
+      assert.ok(r.replans >= 1 && hexDist(me.x, me.y, at[0], at[1]) >= 2, 'replanned while the crate was still ahead');
+      const crate = G.index.at.get(G.map.idx(at[0], at[1])).find((o) => o.type === 'crate');
+      assert.ok(crate);
+      let [qx, qz] = entPos(me);
+      for (const w of me.route || []) { // the published route stays clear of the crate's cell
+        const [wx, wz] = [w[0], w[1]], n = Math.ceil(Math.hypot(wx - qx, wz - qz) / 0.1);
+        for (let j = 0; j <= n; j++) { const [cx, cy] = worldToHex(qx + ((wx - qx) * j) / n, qz + ((wz - qz) * j) / n); assert.ok(!(cx === at[0] && cy === at[1]), 'the published route avoids the crate'); }
+        [qx, qz] = [wx, wz];
+      }
     }
   }
   assert.ok(dropped && r.replans >= 1, 'a new route was found');

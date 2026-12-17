@@ -269,6 +269,27 @@ export class Game {
     }
     return s;
   }
+  /** What the rest of `r`'s route runs into: a solid 'object' (or an NPC), a 'creature' body, or null. */
+  routeBlockedBy(e, r) {
+    const map = this.map, index = this.index, bodies = this.walkBlockers(e);
+    let px = r.px, pz = r.pz, last = map.idx(e.x, e.y);
+    for (const w of r.path) {
+      const tx = w[2] ?? hx(w[0], w[1]), tz = w[3] ?? hz(w[0], w[1]), d = Math.hypot(tx - px, tz - pz);
+      if (d < 1e-6) continue;
+      const n = Math.ceil(d / 0.2);
+      for (let i = 1; i <= n; i++) {
+        const [cx, cy] = worldToHex(px + ((tx - px) * i) / n, pz + ((tz - pz) * i) / n);
+        if (!map.inb(cx, cy)) continue;
+        const k = map.idx(cx, cy);
+        if (k === last) continue;
+        last = k;
+        if (index.blockers.has(k)) return 'object';
+        if (bodies.has(k)) return 'creature';
+      }
+      px = tx; pz = tz;
+    }
+    return null;
+  }
   /**
    * The route for `e` to (x, y). Creatures are obstacles (in combat as before, outside it with `walkBlockers`).
    * When they leave no way through, a free walk may still go straight through them unless `strict`.
@@ -383,6 +404,18 @@ export class Game {
     let t = dtMs, ok = true;
     const stop = () => { r.path = []; r.queued = null; r.hold = 0; ok = false; };
     let blockers = null; // creature cells for this call, worked out when first needed
+    // Free walks keep checking the road ahead: a box or a creature that lands on the route means a new route now,
+    // not when he gets there (the trail on screen would otherwise run through it all the while).
+    if (!combat && !this.headless && r.replan && !r.thru && r.path.length && this.now() >= (r.checkAt || 0)) {
+      r.checkAt = this.now() + this.ms(150);
+      const hit = this.routeBlockedBy(e, r);
+      if (hit) {
+        const fresh = r.replans < 8 ? (r.replans++, r.replan()) : null;
+        if (fresh?.length) { r.path = [...fresh]; r.hold = 0; r.rtLen = 0; }
+        else if (hit === 'creature') r.thru = true; // no way round a creature: walk on through as before
+        else { this.tell(e.pid, 'The way is blocked.'); stop(); } // a solid object with no way round: stand and wait here
+      }
+    }
     outer: while (r.path.length && t > 0) {
       if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
       const w = r.path[0], tx = w[2] ?? hx(w[0], w[1]), tz = w[3] ?? hz(w[0], w[1]);
@@ -409,7 +442,7 @@ export class Game {
           // Free walks: a creature that has stepped into the way, or ground that is no longer passable, means a new route
           // from here. With no way round, a creature is walked through as before; blocked ground ends the walk.
           const bump = !combat && r.replan && !r.thru && hop && (blockers ||= this.walkBlockers(e)).has(this.map.idx(nx, ny));
-          if (!combat && r.replan && !r.thru && (bump || !hop) && r.replans < 3) {
+          if (!combat && r.replan && !r.thru && (bump || !hop) && r.replans < 8) {
             r.replans++;
             const fresh = r.replan();
             if (fresh?.length) { r.path = [...fresh]; r.hold = 0; r.rtLen = 0; r.px = okx; r.pz = okz; blockers = null; continue outer; }
