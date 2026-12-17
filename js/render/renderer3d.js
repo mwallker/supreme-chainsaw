@@ -404,11 +404,40 @@ export class Renderer {
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock];
     // hover outline (follows the ground) + active turn ring
-    // hover marker: a soft circle on the ground (or around a creature's feet) — no grid shapes
-    this.hoverMesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
-    this.hoverMesh.renderOrder = 5;
-    this.hoverMesh.frustumCulled = false;
-    this.scene.add(this.hoverMesh);
+    // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
+    const glowTex = (w, h, alpha) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'), img = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) img.data.set([255, 255, 255, Math.round(255 * alpha(x / (w - 1), y / (h - 1)))], (y * w + x) * 4);
+      g.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const glowOpts = (map, o = {}) => ({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, ...o });
+    // ground glow: bright in the middle, falling off smoothly to nothing at the edge
+    const pointTex = glowTex(64, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.hypot(u - 0.5, v - 0.5) * 2), 2.2));
+    // beam: soft across its width, strongest at the foot and fading out towards the top (canvas row 0 is the top)
+    const beamTex = glowTex(32, 128, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.6) * Math.pow(v, 1.8));
+    const hover = this.hoverMesh = new THREE.Group();
+    this.hoverGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffcf70', glowOpts(pointTex, { opacity: 0.95, depthTest: false })));
+    this.hoverCore = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), basic('#fff6d8', { transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.hoverCore.position.y = 0.04;
+    this.hoverBeam = new THREE.Group();
+    const beamGeo = new THREE.PlaneGeometry(0.34, 1.7).translate(0, 0.85, 0);
+    for (const a of [0, Math.PI / 2]) {
+      const quad = new THREE.Mesh(beamGeo, basic('#ffd98a', glowOpts(beamTex, { opacity: 0.4 })));
+      quad.rotation.y = a;
+      quad.renderOrder = 5;
+      this.hoverBeam.add(quad);
+    }
+    this.hoverGlow.renderOrder = 5; this.hoverCore.renderOrder = 6;
+    hover.add(this.hoverGlow, this.hoverBeam, this.hoverCore);
+    hover.frustumCulled = false;
+    for (const m of hover.children) m.frustumCulled = false;
+    this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
+    hover.visible = false;
+    this.scene.add(hover);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
     this.scene.add(this.ring);
   }
@@ -1294,13 +1323,18 @@ export class Renderer {
       const [x, y] = this.hover;
       const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
       const r = c && this.creatures.get(c.id);
-      // around a creature: follow its feet; on the ground: a small circle where you point
+      // around a creature: follow its feet; on the ground: a small glowing point where you point
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
       this.hoverMesh.position.set(px, (r ? r.y : this.surfAt(px, pz)) + 0.06, pz);
-      const pulse = 1 + Math.sin(t * 5) * 0.06;
-      this.hoverMesh.scale.set(rad * pulse, 1, rad * pulse);
+      const breathe = Math.sin(t * 3);
+      const gs = rad * 3.6 * (1 + breathe * 0.08); // glow diameter: small on open ground, wider around a creature's feet
+      this.hoverGlow.scale.set(gs, 1, gs);
+      this.hoverGlow.material.opacity = 0.85 + breathe * 0.12;
+      this.hoverCore.scale.setScalar(r ? 1.5 : 1);
+      this.hoverBeam.scale.set(r ? 1.6 : 1, r ? 1.3 : 1, r ? 1.6 : 1);
+      for (const q of this.hoverBeam.children) q.material.opacity = 0.34 + breathe * 0.06;
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
