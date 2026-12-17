@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
 import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName } from '../js/sim/rules.js';
-import { barrelVolume } from '../js/data/liquids.js';
+import { barrelVolume, dryRate } from '../js/data/liquids.js';
 import { itemName } from '../js/data/items.js';
 import { addItem } from '../js/sim/entities.js';
 import { craftRecipe } from '../js/sim/crafting.js';
@@ -1054,6 +1054,11 @@ function pondGame(seed = 77, R = 40) {
   for (const id of Object.keys(G.state.entities)) if (G.state.entities[id].kind !== 'player') delete G.state.entities[id];
   return { G, cx, cy };
 }
+/** Flat dry land around (cx, cy), or a slope: level(x, y) decides the height of each cell. */
+function terrain(G, cx, cy, R, level = () => 3) {
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = level(x, y); }
+  G.state.surfaces = {};
+}
 const apart = (G, k, cx, cy) => Math.hypot(hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy), hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(cx, cy)) / CELL; // real distance in cells
 const reachOfSurf = (G, cx, cy, pred) => {
   let far = 0, n = 0;
@@ -1083,7 +1088,7 @@ test('spills stay put on dry ground: a flask does not creep, a barrel only a lit
   const G = new Game({ seed: 77 });
   const { x, y } = G.state.spawn;
   const cx = x + 8, cy = y + 6;
-  G.state.surfaces = {};
+  terrain(G, cx, cy, 20);
   spill(G, cx, cy, 'poison', { r: 1, vol: 1 });
   const n0 = Object.keys(G.state.surfaces).length;
   rounds(G, 3);
@@ -1353,6 +1358,69 @@ test('spills grow as round blots, not as hexagons of the grid', () => {
   };
   const flat = reach(0), corner = reach(Math.PI / 6 + Math.PI / 2 - Math.PI / 6); // east (a cell direction) and north (between two)
   assert.ok(Math.abs(flat - corner) / flat < 0.08, `round: ${flat.toFixed(1)} vs ${corner.toFixed(1)} cells`);
+});
+
+
+test('liquids flow downhill: a spill on a slope runs far down it, a little across, and never up', () => {
+  const slope = (x) => 12 - Math.floor((x - 45) / 3); // one level lower every 3 cells towards +x
+  const run = (vol, level) => {
+    const G = new Game({ seed: 77 });
+    terrain(G, 45, 28, 30, level);
+    spill(G, 45, 28, 'oil', { r: 1, vol });
+    let down = 0, up = 0, side = 0; // the furthest it ever got
+    for (let i = 0; i < 8; i++) {
+      rounds(G, 1);
+      for (const [k, s] of Object.entries(G.state.surfaces)) {
+        if (s.type !== 'oil') continue;
+        const dx = (hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(45, 28)) / CELL, dz = (hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(45, 28)) / CELL;
+        down = Math.max(down, dx); up = Math.max(up, -dx); side = Math.max(side, Math.abs(dz));
+      }
+    }
+    return { down, up, side };
+  };
+  const flat = run(10, () => 3), hill = run(10, slope);
+  assert.ok(hill.down > flat.down * 2, `a barrel runs far downhill (${hill.down.toFixed(1)} cells vs ${flat.down.toFixed(1)} on the flat)`);
+  assert.ok(hill.up < flat.up * 0.8 + 0.5, `and not uphill (${hill.up.toFixed(1)} vs ${flat.up.toFixed(1)})`);
+  assert.ok(hill.down > hill.side * 1.8, 'the run is lopsided: it follows the slope');
+  const smallHill = run(1, slope), smallFlat = run(1, () => 3);
+  assert.ok(smallHill.down > smallFlat.down, 'even a flask runs a little way down');
+  // a cliff stops it going up, but not coming down
+  const cliffUp = new Game({ seed: 77 });
+  terrain(cliffUp, 45, 28, 30, (x) => (x > 50 ? 6 : 3));
+  spill(cliffUp, 45, 28, 'oil', { r: 1, vol: 10 }); rounds(cliffUp, 10);
+  assert.ok(!Object.keys(cliffUp.state.surfaces).some((k) => cliffUp.state.surfaces[k].type === 'oil' && +k % cliffUp.map.W > 50 && ((+k / cliffUp.map.W) | 0) === 28), 'it does not climb the cliff');
+  const cliffDown = new Game({ seed: 77 });
+  terrain(cliffDown, 45, 28, 30, (x) => (x > 50 ? 0 : 3));
+  spill(cliffDown, 45, 28, 'oil', { r: 1, vol: 10 }); rounds(cliffDown, 10);
+  assert.ok(Object.keys(cliffDown.state.surfaces).some((k) => cliffDown.state.surfaces[k].type === 'oil' && +k % cliffDown.map.W > 51), 'but it pours over the edge');
+  // a splash against a cliff face does not reach up it
+  const face = new Game({ seed: 77 });
+  terrain(face, 45, 28, 30, (x) => (x > 46 ? 8 : 3));
+  spill(face, 45, 28, 'oil', { r: 1, vol: 1 });
+  assert.ok(!Object.keys(face.state.surfaces).some((k) => +k % face.map.W > 47), 'the splash stays below the wall');
+});
+
+test('liquids dry faster the higher they lie', () => {
+  const G = new Game({ seed: 77 });
+  terrain(G, 45, 28, 30, (x) => (x < 45 ? 0 : 12));
+  const low = G.map.idx(40, 28), high = G.map.idx(50, 28);
+  for (const k of [low, high]) G.state.surfaces[k] = { type: 'water', t: 6 };
+  const gone = (k) => !G.state.surfaces[k];
+  let lowGone = 0, highGone = 0;
+  for (let i = 1; i <= 10; i++) { tickSurfaces(G); if (gone(low) && !lowGone) lowGone = i; if (gone(high) && !highGone) highGone = i; }
+  assert.equal(lowGone, 6, 'at water level a puddle lasts its 6 rounds');
+  assert.ok(highGone && highGone <= 4, `high up it is gone much sooner (${highGone})`);
+  // everything that is wet dries; fire keeps its own clock
+  const H = new Game({ seed: 77 });
+  terrain(H, 45, 28, 30, () => 12);
+  const o = H.map.idx(45, 28), f = H.map.idx(46, 28);
+  H.state.surfaces[o] = { type: 'oil', t: 7 }; H.state.surfaces[f] = { type: 'fire', t: 3 };
+  rounds(H, 3);
+  assert.ok(!H.state.surfaces[f], 'fire burns out on schedule (3 rounds)');
+  assert.ok(H.state.surfaces[o], 'oil lasts a little longer than that even up here');
+  rounds(H, 1);
+  assert.ok(!H.state.surfaces[o], 'but oil (7 rounds below) is gone in four on the heights');
+  assert.ok(dryRate(15) <= 2 && dryRate(0) === 1 && dryRate(8) > 1.5, 'rate: 1 at water level, up to double');
 });
 
 test('spill surfaces replicate to clients (toxic water arrives with its strength)', () => {

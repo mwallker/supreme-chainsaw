@@ -8,7 +8,7 @@ import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
 import { neighbors, hx, hz, CELL } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
-import { FLOW, BURN_MIN, BURN_RATE, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
+import { FLOW, BURN_MIN, BURN_RATE, slopeCost, dryRate, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
 
 // ---------------- statuses ----------------
 export const STATUS = {
@@ -304,12 +304,36 @@ const minCost = (liquid) => Math.min(...Object.values(FLOW[liquid]));
 /** Distance in cells between the centres of two cells. */
 const cellsApart = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by)) / CELL;
 
+/** Which way the ground falls at (x, y), as [dx, dz] in levels per cell: a plane fitted to the heights within 1.5 m. */
+function fallLine(map, x, y, cache) {
+  const key = map.idx(x, y);
+  let g = cache.get(key);
+  if (g) return g;
+  const e0 = map.elev[key], cx = hx(x, y), cz = hz(x, y);
+  let sxx = 0, szz = 0, sxz = 0, sxe = 0, sze = 0;
+  for (const [a, b] of withinRange(x, y, 1.5)) {
+    if (!map.inb(a, b)) continue;
+    const dx = (hx(a, b) - cx) / CELL, dz = (hz(a, b) - cz) / CELL, de = map.elev[map.idx(a, b)] - e0;
+    sxx += dx * dx; szz += dz * dz; sxz += dx * dz; sxe += dx * de; sze += dz * de;
+  }
+  const det = sxx * szz - sxz * sxz;
+  g = det > 1e-6 ? [-(sxe * szz - sze * sxz) / det, -(sze * sxx - sxe * sxz) / det] : [0, 0]; // minus the gradient: the way water would run
+  cache.set(key, g);
+  return g;
+}
+/** How steeply the step (x, y) -> (nx, ny) goes down the local slope, in levels per cell (negative: uphill). */
+function stepDescent(map, x, y, nx, ny, cache) {
+  const [gx, gz] = fallLine(map, x, y, cache);
+  const dx = hx(nx, ny) - hx(x, y), dz = hz(nx, ny) - hz(x, y), len = Math.hypot(dx, dz) || 1;
+  return (gx * dx + gz * dz) / len;
+}
+
 /** What kind of ground a cell is for a spreading liquid, or null if it cannot go there. */
 function flowMedium(G, k, from) {
   const { map, state } = G;
   const x = k % map.W, y = (k / map.W) | 0;
   if (!map.tilePass(x, y)) return null;
-  if (Math.abs(map.elev[k] - map.elev[from]) >= 2) return null; // liquids don't climb cliffs
+  if (map.elev[k] - map.elev[from] >= 2) return null; // liquids don't climb cliffs (they do pour down them)
   const s = surfaceAt(state, map, k);
   if (!s) return 'ground';
   return s.type === 'water' ? 'water' : null; // anything else (oil, ice, fire, blood...) is in the way
@@ -331,7 +355,8 @@ function newSpill(G, rec) {
 export function spill(G, x, y, liquid, o = {}) {
   const { map, state } = G;
   const vol = o.vol ?? 1, r = o.r === undefined ? 1 : o.r;
-  const cells = r === null ? [[x, y]] : circleTiles(x, y, r).filter(([a, b]) => map.inb(a, b));
+  const here = map.elev[map.idx(x, y)];
+  const cells = r === null ? [[x, y]] : circleTiles(x, y, r).filter(([a, b]) => map.inb(a, b) && map.elev[map.idx(a, b)] - here < 2); // a splash does not reach up a cliff face
   const inWater = cells.some(([a, b]) => surfaceAt(state, map, map.idx(a, b))?.type === 'water');
   for (const [tx, ty] of cells) applyElement(G, tx, ty, liquid, { src: o.src, ql: o.ql, vol });
   if (!FLOW[liquid]) return;
@@ -355,7 +380,7 @@ const BURN_R = 400; // a fire front keeps going for as long as there is oil to b
 function creepWave(G, sp, cells, pNew, gap, ignite) {
   const { map, state } = G;
   const flow = FLOW[sp.type];
-  const member = new Set(cells), queue = cells.slice();
+  const member = new Set(cells), queue = cells.slice(), slopes = new Map();
   const span = Math.max(1e-6, pNew - sp.p), wave = gap * Math.max(1, Math.round(span)); // how long this round's wave takes
   for (let qi = 0; qi < queue.length; qi++) {
     const k = queue[qi], c = state.surfaces[k];
@@ -368,8 +393,9 @@ function creepWave(G, sp, cells, pNew, gap, ignite) {
       const there = state.surfaces[nk];
       if (there?.type === 'fire') { if (sp.type === 'oil' || (sp.type === 'poison' && !c.m)) ignite.push([x, y]); continue; } // a slick reaching a flame catches
       const med = flowMedium(G, nk, k);
-      const cost = med && flow[med];
-      if (!cost) continue;
+      const base = med && flow[med];
+      if (!base) continue;
+      const cost = slopeCost(base, med, stepDescent(map, x, y, nx, ny, slopes)); // down the fall line is easy, uphill is not
       const pen = (c.x || 0) + cost - 1; // dry ground slows it: every cell of it counts as extra distance
       const de = cellsApart(sp.ox, sp.oy, nx, ny) + pen;
       if (de > pNew) continue;
@@ -496,12 +522,14 @@ function burnObjects(G, x, y) {
 }
 
 /** Per-round surface aging and burning trees. */
+const LIQUIDS = new Set(['water', 'blood', 'oil', 'poison']);
 export function tickSurfaces(G) {
   const { state, map } = G;
   for (const [k, s] of Object.entries(state.surfaces)) {
     if (s.e) { s.e--; if (!s.e) delete s.e; }
     if (s.t > 0) {
-      s.t--;
+      // liquids dry up faster the higher they lie (fire, ice, steam and smoke have their own clocks)
+      s.t = LIQUIDS.has(s.type) ? round(s.t - dryRate(map.elev[k]), 2) : s.t - 1;
       if (s.t <= 0) {
         delete state.surfaces[k];
         // the poison fades from a pool: the water is left (shallows are always water)

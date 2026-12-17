@@ -802,7 +802,7 @@ export class UI {
       else if (e.kind === 'object') L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
     }
     const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
-    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.pw != null ? ` <span class="d">strength ${Math.round(s.pw * 100)}%</span>` : ''}${s.t > 0 ? ` <span class="d">(${s.t} rounds)</span>` : ''}${s.s !== undefined ? ' <span class="d">· spreading</span>' : ''}`);
+    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.pw != null ? ` <span class="d">strength ${Math.round(s.pw * 100)}%</span>` : ''}${s.t > 0 ? ` <span class="d">(${Math.ceil(s.t)} rounds${['water', 'blood', 'oil', 'poison'].includes(s.type) && v.map.el(x, y) >= 4 ? ', drying fast up here' : ''})</span>` : ''}${s.s !== undefined ? ' <span class="d">· spreading</span>' : ''}`);
     const lv = lightAt(v.state, v.map, x, y);
     const me = this.me(), de = me ? v.map.el(x, y) - v.map.el(me.x, me.y) : 0;
     const elev = `height ${v.map.el(x, y)}${de ? ` (${de > 0 ? '+' : ''}${de})` : ''}`;

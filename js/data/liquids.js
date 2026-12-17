@@ -57,5 +57,28 @@ export const FLOW = {
   water: { ground: 5 }, // a burst water barrel floods the ground a little
 };
 
+/**
+ * Terrain. Liquids run downhill and will not climb. For each step on dry ground the local slope is measured (levels per
+ * cell, fitted over about a metre and a half) and compared with the direction of the step: straight down the fall line
+ * costs only SLOPE.downhill of the usual reach (a barrel poured on a slope runs a long way down it as a stream, a flask a
+ * cell or two), across it costs the usual, and straight up it SLOPE.uphill times as much (so nothing climbs). The slope
+ * counts in full from `gentle` levels per cell (about one level in three cells) upwards. A step of two or more levels up
+ * is a wall; pools are level, so water cells are unaffected.
+ */
+export const SLOPE = { gentle: 0.3, downhill: 0.2, uphill: 3, minCost: 1.5 };
+/** Reach it costs to enter a ground cell: `base` cost; `along` = how steeply the step goes down (levels per cell, negative = uphill). */
+export function slopeCost(base, medium, along) {
+  if (medium === 'water') return base;
+  const t = Math.max(-1, Math.min(1, along / SLOPE.gentle));
+  const f = t > 0 ? 1 - (1 - SLOPE.downhill) * t : 1 + (SLOPE.uphill - 1) * -t;
+  return Math.max(SLOPE.minCost, base * f);
+}
+
+/**
+ * Drying: liquid evaporates faster the higher up it lies (drier, windier, further from the water table). Level 0 is
+ * water level; the rate rises 8% per level, up to double.
+ */
+export const dryRate = (level) => Math.min(2, 1 + 0.08 * Math.max(0, level));
+
 /** Fire spreading along oil: cells per round (x the oil's potency). Faster than a slick creeps, slower than a blast. */
 export const BURN_RATE = 4;
