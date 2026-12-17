@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bakeArrival, origins, transitions } from '../js/render/vfx/transitions.js';
+import { ignitionAt, bakeArrival, origins, transitions } from '../js/render/vfx/transitions.js';
 
 const settings = {x:0,z:0,drops:24,seed:17};
 function field(preset,options) {
@@ -25,4 +25,12 @@ for (const map of [freeze,rain]) {
   assert.ok(map.every(v=>Number.isInteger(v) && v>=0 && v<=255));
   assert.ok(map.includes(255));
 }
+assert.deepEqual(field(transitions.ignition,settings),freeze);
+const growth = (progress,red) => ignitionAt(-0.2,0.3,0.5,progress,
+  {width:1,height:1,data:[red,0,0,255]},1,0.8,0.035);
+assert.equal(growth(0,0),0);
+assert.equal(growth(1,255),1);
+assert.equal(growth(0.5,0),1);
+assert.equal(growth(0.5,255),0);
+assert.ok(Math.abs(growth(0.5,127)-0.5)<0.05);
 console.log('Surface transition checks passed');

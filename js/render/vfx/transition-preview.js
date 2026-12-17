@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { waves } from './water.js';
-import { bakeArrival, origins } from './transitions.js';
+import { bakeArrival, origins, ignitionAt } from './transitions.js';
 
 const mask = `
   varying vec2 spreadPosition;
@@ -24,15 +24,17 @@ const mask = `
 
 // Keep the ice sheet and instanced crystals on the same front. Sample the
 // root of each crystal so a single shard fades in as a whole.
-function revealIce(material, uniforms, instanced = false) {
+function reveal(material, uniforms, {instanced, inverse, glow} = {}) {
   Object.assign(material.uniforms,uniforms);
   material.vertexShader = 'varying vec2 spreadPosition;\n' +
     material.vertexShader.replace('void main() {', `void main() {
       spreadPosition = ${instanced ? 'instanceMatrix[3].xz' : 'position.xz'};`);
-  material.fragmentShader = mask + material.fragmentShader.replace('void main()', 'void shadeIce()') + `
+  material.fragmentShader = mask + material.fragmentShader.replace('void main()', 'void shadeSurface()') + `
     void main() {
-      shadeIce();
-      gl_FragColor.a *= coverage();
+      shadeSurface();
+      float amount = coverage();
+      ${glow ? 'gl_FragColor.rgb += hotCoal * (4.0 * amount * (1.0-amount));' : ''}
+      gl_FragColor.a *= ${inverse ? '1.0-amount' : 'amount'};
     }`;
 }
 
@@ -76,8 +78,18 @@ export function transitionPreview(r, panel, key) {
     arrivalMap:{value:map}, spreadNoise:{value:noise}, spreadArea:{value:new THREE.Vector3()},
     progress:{value:1}, softness:{value:0}, noiseAmount:{value:0}, noiseScale:{value:0},
   };
-  revealIce(r.surf.ice.mesh.material,u);
-  revealIce(r.p.iceChips.mesh.material,u,true);
+  reveal(r.surf.ice.mesh.material,u);
+  reveal(r.p.iceChips.mesh.material,u,{instanced:true});
+  reveal(r.surf.fire.mesh.material,u,{glow:true});
+  // Reuse the footprint and animated oil uniforms without touching the oil scene.
+  const oil = r.surf.oil.mesh.material;
+  const fuel = new THREE.Mesh(r.surf.fire.mesh.geometry,oil.clone());
+  fuel.material.uniforms = {...oil.uniforms};
+  reveal(fuel.material,u,{inverse:true});
+  fuel.frustumCulled = false;
+  fuel.visible = false;
+  fuel.renderOrder = r.surf.fire.mesh.renderOrder-1;
+  r.scene.add(fuel);
   const water = r.surf.water.mesh;
   const puddle = water.material;
   const rain = rainMaterial(u,r.waterTime,r.surf.ice.mesh.material.uniforms.daylight);
@@ -116,7 +128,22 @@ export function transitionPreview(r, panel, key) {
   }
   const file = panel.querySelector('[type=file]');
   const error = panel.querySelector('[role=status]');
+  let pixels = noise.image;
+  function flameGrowth(wx,wz) {
+    const area = u.spreadArea.value;
+    const x = (wx-area.x)/area.z, z = (wz-area.y)/area.z;
+    const i = Math.floor((x+1)*side/2), j = Math.floor((z+1)*side/2);
+    return ignitionAt(x,z,map.image.data[j*side+i]/255,u.progress.value,pixels,
+      u.noiseScale.value,values.noiseAmount,values.softness);
+  }
   function setNoise(texture) {
+    pixels = noise.image;
+    if (texture !== noise) {
+      const {width,height} = texture.image;
+      const ctx = new OffscreenCanvas(width,height).getContext('2d');
+      ctx.drawImage(texture.image,0,0);
+      pixels = ctx.getImageData(0,0,width,height);
+    }
     if (u.spreadNoise.value !== noise) u.spreadNoise.value.dispose();
     u.spreadNoise.value = texture;
     error.textContent = '';
@@ -129,6 +156,8 @@ export function transitionPreview(r, panel, key) {
       if (image !== file.files[0]) { bitmap.close(); return; }
       const texture = new THREE.Texture(bitmap);
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.minFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
       texture.needsUpdate = true;
       texture.addEventListener('dispose',()=>bitmap.close());
       setNoise(texture);
@@ -152,6 +181,8 @@ export function transitionPreview(r, panel, key) {
     get duration() { return values.duration; },
     select(preset,x,z,radius) {
       active = preset;
+      fuel.visible = active?.from === 'oil';
+      r.flameGrowth = fuel.visible ? flameGrowth : null;
       water.material = active?.to === 'water' ? rain : puddle;
       panel.hidden = !active;
       u.progress.value = active ? 0 : 1;

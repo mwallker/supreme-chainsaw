@@ -188,8 +188,9 @@ function replay() {
 function setup() {
   const mode = get('scene').selectedIndex;
   const transition = transitions[get('scene').value];
-  get('palette').style.display = transition ? 'none' : '';
-  get('effects').hidden = !!transition;
+  const hideFire = !!transition && transition.to !== 'fire';
+  get('palette').style.display = hideFire ? 'none' : '';
+  get('effects').hidden = hideFire;
   get('ignite').hidden = mode !== 10;
   get('thaw').hidden = ![12,14,15].includes(mode);
   const cx = mode === 3 ? 55 : 40;

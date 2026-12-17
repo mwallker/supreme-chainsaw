@@ -867,8 +867,11 @@ export class Renderer {
     const lightCands = [];
     for (const [wx, sy, wz, scale, height, angle] of this.fireTiles) {
       if (Math.abs(wx - this.cam.x) >= 32 || Math.abs(wz - this.cam.y) >= 32) continue;
-      fl.add(wx, sy, wz, scale, scale * height * heightScale, scale, angle);
-      lightCands.push([wx, sy + 0.44, wz, 1.2]);
+      const growth = this.flameGrowth?.(wx,wz) ?? 1;
+      if (growth < 0.001) continue;
+      const width = scale * Math.sqrt(growth);
+      fl.add(wx, sy, wz, width, scale * height * heightScale * growth, width, angle);
+      lightCands.push([wx, sy + 0.44 * growth, wz, 1.2 * growth]);
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
@@ -896,7 +899,7 @@ export class Renderer {
     }
     fl.end();
     // assign point lights to nearest distinct sources
-    if (t - (this.lightT || 0) > 0.3) {
+    if (this.flameGrowth || t - (this.lightT || 0) > 0.3) {
       this.lightT = t;
       lightCands.sort((a, b) => Math.hypot(a[0] - this.cam.x, a[2] - this.cam.y) - Math.hypot(b[0] - this.cam.x, b[2] - this.cam.y));
       const chosen = [];
