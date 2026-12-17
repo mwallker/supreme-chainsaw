@@ -12,7 +12,7 @@ import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
-import { ELEV, losPoint, reachLeft, blockedGap } from '../sim/map.js';
+import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
@@ -997,13 +997,30 @@ export class Renderer {
     for (const [x, z] of p.q) push(x, z);
     for (const [x, z] of me.route) push(x, z);
     if (pts.length < 2) return hide();
-    // round the corners with a quadratic curve, no wider than the ease of the real movement
+    // Round the corners with a quadratic curve, as wide as the ease of the real movement but never wider than the room there is:
+    // every point of a curve must keep the clearance the pathfinder gives its straight legs (a body's width from walls, on
+    // walkable ground, outside other creatures), or that corner stays sharp. A taut route bends round its obstacles, so
+    // cutting a corner is exactly what could carry the curve into one.
+    const map = this.view.map, index = this.view.index, walk = me.floor ? null : map.nav?.walk;
+    const clear = (x, z) => {
+      if (wallClearance(map, x, z) < BODY_R) return false;
+      const [cx, cy] = worldToHex(x, z);
+      if (!map.inb(cx, cy)) return false;
+      if (walk && !walk[map.idx(cx, cy)]) return false;
+      return !index || !crowded(map, index, cx, cy, me);
+    };
     const line = [pts[0]];
     for (let i = 1; i < pts.length - 1; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
-      const l1 = Math.hypot(ax - bx, az - bz), l2 = Math.hypot(cx - bx, cz - bz), r = Math.min(0.5, l1 / 2, l2 / 2);
-      const x0 = bx + ((ax - bx) / l1) * r, z0 = bz + ((az - bz) / l1) * r, x2 = bx + ((cx - bx) / l2) * r, z2 = bz + ((cz - bz) / l2) * r;
-      for (let k = 0; k <= 6; k++) { const u = k / 6, w = 1 - u; line.push([w * w * x0 + 2 * w * u * bx + u * u * x2, w * w * z0 + 2 * w * u * bz + u * u * z2]); }
+      const l1 = Math.hypot(ax - bx, az - bz), l2 = Math.hypot(cx - bx, cz - bz);
+      let curve = null;
+      for (const want of [0.5, 0.35, 0.22, 0.12]) {
+        const r = Math.min(want, l1 / 2, l2 / 2);
+        const x0 = bx + ((ax - bx) / l1) * r, z0 = bz + ((az - bz) / l1) * r, x2 = bx + ((cx - bx) / l2) * r, z2 = bz + ((cz - bz) / l2) * r, c = [];
+        for (let k = 0; k <= 6; k++) { const u = k / 6, w = 1 - u; c.push([w * w * x0 + 2 * w * u * bx + u * u * x2, w * w * z0 + 2 * w * u * bz + u * u * z2]); }
+        if (c.every(([x, z]) => clear(x, z))) { curve = c; break; }
+      }
+      if (curve) line.push(...curve); else line.push([bx, bz]); // no room to round it: the corner stays
     }
     line.push(pts[pts.length - 1]);
     // sample every 0.2 m counted back from the destination (so the shape holds still while he walks), then lay a ribbon along the samples
