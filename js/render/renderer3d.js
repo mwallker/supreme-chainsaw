@@ -104,16 +104,20 @@ function blobShader(mat, U) {
   if (mat.isShaderMaterial) { // custom shaders: wrap their main() and cut the final alpha along the field contour
     Object.assign(mat.uniforms, U);
     mat.vertexShader = 'varying vec2 vWP;\n' + mat.vertexShader.replace(/void\s+main\s*\(\s*\)/, 'void mainBase()') + '\nvoid main() { mainBase(); vWP = (modelMatrix * vec4(position, 1.0)).xz; }';
+    const hasMask = /varying\s+float\s+mask\s*;/.test(mat.fragmentShader);
+    // the cell mesh no longer carries a per-vertex edge distance (its alpha is flat), so derive it from the field texture
+    const fragBase = mat.fragmentShader.replace(/varying\s+float\s+mask\s*;/, 'float mask;').replace(/void\s+main\s*\(\s*\)/, 'void mainBase()');
     mat.fragmentShader = `uniform sampler2D uField;
 uniform vec4 uBox;
 varying vec2 vWP;
 float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }
-` + mat.fragmentShader.replace(/void\s+main\s*\(\s*\)/, 'void mainBase()') + `
+` + fragBase + `
 void main() {
-  mainBase();
   vec2 uv = (vWP - uBox.xy) / uBox.zw;
   float cover = texture2D(uField, uv).r * 2.0;
+  ${hasMask ? 'mask = clamp((cover - 0.35) / 0.6, 0.0, 1.0); // distance-from-edge drives the rim/lip look' : ''}
+  mainBase();
   float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
   float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
   gl_FragColor.a *= edge;
