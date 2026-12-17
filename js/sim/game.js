@@ -1,6 +1,7 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
 import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
-import { hexDist, hexRings, entPos, hx, hz, worldToHex, CELL } from './hex.js';
+import { stepAway, hexDist, hexLine, hexRings, hexRange, entPos, hx, hz, worldToHex, CELL } from './hex.js';
+import { T } from '../data/tiles.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
@@ -11,14 +12,15 @@ import { WorldMap, buildIndex, findPath, truncatePath, los, walkable, isCreature
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
-import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, addItem, takeFromSlot, maxHp } from './entities.js';
-import { dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, heal, explosion, elementHit, damageObject } from './rules.js';
+import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
+import { dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, damageObject } from './rules.js';
 import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
 import { aiStep } from './ai.js';
 import { botStep } from './bots.js';
 import { hitChance, START_TIME } from './light.js';
+import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
 
 const ROUND_MS = 4000;
 
@@ -30,6 +32,7 @@ export class Game {
     this.outLog = []; this.outFx = []; this.outPriv = [];
     this.pendingAggro = new Set();
     this.trailed = new Set(); // creatures whose corner trail (`tr`) was sent this tick
+    this.routed = new Set(); // players whose remaining route (`route`) is published while they walk
     this.clock = opts.clock || (() => performance.now());
     this.timeScale = opts.timeScale ?? 1; // <1 speeds up animations/delays
     this.headless = !!opts.headless; // bots/balance: instant movement, no timers, turn-driven combat
@@ -43,6 +46,7 @@ export class Game {
       this.state.players = {};
       this.state.combat = null;
       for (const e of Object.values(this.state.entities)) if (e.kind === 'player') { e.online = false; delete e.pid; }
+      this.migrateStairs();
     } else {
       this.state = { nextId: 1, entities: {}, surfaces: {}, combat: null, players: {}, recipes: [...STARTING_RECIPES], round: 0 };
       this.loadLevel(opts.level ?? 0);
@@ -51,6 +55,30 @@ export class Game {
     this.dirtyIndex = true;
     this.lastRound = this.now();
     this.lastWander = 0;
+  }
+
+  /**
+   * Saves from before the stairs were walkable ground lack the flight's layout (and have it in the old,
+   * unusable place): move the stairs to where the level now puts them and clear whatever stands on the flight.
+   */
+  migrateStairs() {
+    const S = this.state, info = S.levelInfo;
+    if (!info?.buildings?.some((b) => b.splitLevel) || info.stairs) return;
+    const fresh = generateLevel(S.level ?? 0).info;
+    if (!fresh.stairs) return;
+    info.stairs = { ...fresh.stairs };
+    const ents = Object.values(S.entities);
+    const st = ents.find((e) => e.type === 'village_stairs');
+    if (st) { st.x = fresh.stairs.x; st.y = fresh.stairs.y; } else this.addEnt({ kind: 'object', type: 'village_stairs', ...fresh.stairs });
+    const g = stairGeom(info), W = this.map.W;
+    const used = new Set(ents.filter((e) => e.kind !== 'player').map((e) => e.x + e.y * W));
+    const reserved = (x, y) => y === g.cy && x >= g.cx - 3 && x <= g.cx + 3 || Math.abs(y - g.cy) === 1 && Math.abs(hx(x, y) - g.sx) <= 1.3;
+    for (const o of ents) {
+      if (o.kind !== 'object' || o === st || !reserved(o.x, o.y)) continue;
+      const to = hexRange(o.x, o.y, 4).find(([x, y]) => this.map.tilePass(x, y) && !reserved(x, y) && !used.has(x + y * W) && upperCost(info, x, y) !== Infinity);
+      if (to) { o.x = to[0]; o.y = to[1]; used.add(to[0] + to[1] * W); }
+    }
+    for (const e of ents) if (e.kind === 'player') e.floor = 0;
   }
 
   // ---------- levels ----------
@@ -78,7 +106,7 @@ export class Game {
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
-      p.x = sp[0]; p.y = sp[1]; delete p.wx; delete p.wz; delete p.tr;
+      p.x = sp[0]; p.y = sp[1]; p.floor = 0; delete p.wx; delete p.wz; delete p.tr; delete p.route;
       p.hp = p.maxHp; p.st = {}; p.downed = false; p.ap = 0; p.mp = 0;
       S.entities[p.id] = p;
       this.dirtyIndex = true;
@@ -216,7 +244,7 @@ export class Game {
   }
   creaturesAt(x, y) {
     const a = this.index.at.get(this.map.idx(x, y));
-    return a ? a.filter((e) => isCreature(e) && e.kind !== 'npc' && !e.dead && !e.downed) : [];
+    return a ? a.filter((e) => isCreature(e) && e.kind !== 'npc' && !e.dead && !e.downed && !e.floor) : [];
   }
   objectsAt(x, y) {
     const a = this.index.at.get(this.map.idx(x, y));
@@ -225,10 +253,54 @@ export class Game {
   /** Cells taken up by the bodies of living creatures (each blocks its cell and the ring around it). */
   creatureKeys(except) {
     const s = new Set();
-    for (const c of this.index.creatures.values()) if (c !== except) footprint(this.map, c.x, c.y, s);
+    for (const c of Object.values(this.state.entities)) if (isCreature(c) && !c.dead && !c.downed && c !== except && (c.floor || 0) === (except.floor || 0)) footprint(this.map, c.x, c.y, s);
     return s;
   }
-  hostile(a, b) { return isCreature(b) && b.kind !== 'npc' && !b.dead && (a.kind === 'player') !== (b.kind === 'player'); }
+  /**
+   * Cells other creatures' bodies block while `e` walks outside combat: each body is its cell and the ring around it.
+   * One that already overlaps `e` (a friend standing close) blocks only its own cell, so nobody can box him in.
+   */
+  walkBlockers(e) {
+    const s = new Set(), mine = this.map.idx(e.x, e.y);
+    for (const c of Object.values(this.state.entities)) {
+      if (!isCreature(c) || c.dead || c.downed || c === e || (c.floor || 0) !== (e.floor || 0)) continue;
+      const body = footprint(this.map, c.x, c.y);
+      if (body.has(mine)) s.add(this.map.idx(c.x, c.y)); else for (const k of body) s.add(k);
+    }
+    return s;
+  }
+  /** What the rest of `r`'s route runs into: a solid 'object' (or an NPC), a 'creature' body, or null. */
+  routeBlockedBy(e, r) {
+    const map = this.map, index = this.index, bodies = this.walkBlockers(e);
+    let px = r.px, pz = r.pz, last = map.idx(e.x, e.y);
+    for (const w of r.path) {
+      const tx = w[2] ?? hx(w[0], w[1]), tz = w[3] ?? hz(w[0], w[1]), d = Math.hypot(tx - px, tz - pz);
+      if (d < 1e-6) continue;
+      const n = Math.ceil(d / 0.2);
+      for (let i = 1; i <= n; i++) {
+        const [cx, cy] = worldToHex(px + ((tx - px) * i) / n, pz + ((tz - pz) * i) / n);
+        if (!map.inb(cx, cy)) continue;
+        const k = map.idx(cx, cy);
+        if (k === last) continue;
+        last = k;
+        if (index.blockers.has(k)) return 'object';
+        if (bodies.has(k)) return 'creature';
+      }
+      px = tx; pz = tz;
+    }
+    return null;
+  }
+  /**
+   * The route for `e` to (x, y). Creatures are obstacles (in combat as before, outside it with `walkBlockers`).
+   * When they leave no way through, a free walk may still go straight through them unless `strict`.
+   * opts: findPath's options (range, needLos, cost, maxNodes).
+   */
+  pathTo(e, x, y, opts = {}, strict = false) {
+    const map = e.floor ? this.upperMap() : this.map;
+    if (this.inCombat(e)) return findPath(map, this.index, e.x, e.y, x, y, { ...opts, blockCreatures: this.creatureKeys(e) });
+    return findPath(map, this.index, e.x, e.y, x, y, { ...opts, blockCreatures: this.walkBlockers(e) }) || (strict ? null : findPath(map, this.index, e.x, e.y, x, y, opts));
+  }
+  hostile(a, b) { return (a.floor || 0) === (b.floor || 0) && isCreature(b) && b.kind !== 'npc' && !b.dead && (a.kind === 'player') !== (b.kind === 'player'); }
   inCombat(e) { return !!(this.state.combat && this.state.combat.order.includes(e.id)); }
   aggro(e) { if (e.kind === 'enemy' && !e.dead && !this.inCombat(e)) this.pendingAggro.add(e.id); }
 
@@ -306,11 +378,14 @@ export class Game {
   payMove(e, n) { e.mp = Math.max(0, e.mp - n); }
   /** Steps (half metres) e can still walk this turn. */
   moveBudget(e) { return e.mp; }
-  startPath(e, path, queued) {
+  /** `replan()` (free walks only) finds a fresh route to the same goal from wherever `e` stands, when the way gets blocked. */
+  startPath(e, path, queued, replan = null) {
     const r = this.rtOf(e.id);
     r.path = path.slice();
     r.queued = queued;
+    r.replan = replan; r.replans = 0; r.thru = false;
     r.hold = 0;
+    r.rtLen = 0; // a new route is published on the first tick
     [r.px, r.pz] = entPos(e); // exact position while walking (the entity publishes it rounded)
     r.next = this.now() + this.ms(30);
     r.mt = r.next;
@@ -328,7 +403,20 @@ export class Game {
     const corners = this.headless ? null : [];
     let t = dtMs, ok = true;
     const stop = () => { r.path = []; r.queued = null; r.hold = 0; ok = false; };
-    while (r.path.length && t > 0) {
+    let blockers = null; // creature cells for this call, worked out when first needed
+    // Free walks keep checking the road ahead: a box or a creature that lands on the route means a new route now,
+    // not when he gets there (the trail on screen would otherwise run through it all the while).
+    if (!combat && !this.headless && r.replan && !r.thru && r.path.length && this.now() >= (r.checkAt || 0)) {
+      r.checkAt = this.now() + this.ms(150);
+      const hit = this.routeBlockedBy(e, r);
+      if (hit) {
+        const fresh = r.replans < 8 ? (r.replans++, r.replan()) : null;
+        if (fresh?.length) { r.path = [...fresh]; r.hold = 0; r.rtLen = 0; }
+        else if (hit === 'creature') r.thru = true; // no way round a creature: walk on through as before
+        else { this.tell(e.pid, 'The way is blocked.'); stop(); } // a solid object with no way round: stand and wait here
+      }
+    }
+    outer: while (r.path.length && t > 0) {
       if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
       const w = r.path[0], tx = w[2] ?? hx(w[0], w[1]), tz = w[3] ?? hz(w[0], w[1]);
       const cx = r.px, cz = r.pz, d = Math.hypot(tx - cx, tz - cz);
@@ -340,18 +428,31 @@ export class Game {
         continue;
       }
       const speed = CELL / stepMs, move = Math.min(d, t * speed), n = Math.max(1, Math.ceil(move / 0.2 - 1e-9));
+      let okx = r.px, okz = r.pz; // the last spot that was accepted
       for (let s = 1; s <= n; s++) {
         const f = (move * s) / n / d, wx = s === n && move >= d ? tx : cx + (tx - cx) * f, wz = s === n && move >= d ? tz : cz + (tz - cz) * f;
+        okx = r.px; okz = r.pz;
         r.px = wx; r.pz = wz;
+        this.stairFloor(e, wx, wz);
         const [nx, ny] = worldToHex(wx, wz);
         if (nx !== e.x || ny !== e.y) {
           // a straight leg may clip the corner where three cells meet, skipping the one between two others
-          const hop = walkable(this.map, this.index, nx, ny) && hexDist(e.x, e.y, nx, ny) === 1 && (this.map.canStep(e.x, e.y, nx, ny) || Math.abs(this.map.el(nx, ny) - this.map.el(e.x, e.y)) <= 2);
-          if (!hop || (combat && crowded(this.map, this.index, nx, ny, e))) { stop(); break; }
+          const moveMap = e.floor ? this.upperMap() : this.map;
+          const hop = walkable(moveMap, this.index, nx, ny) && hexDist(e.x, e.y, nx, ny) === 1 && (moveMap.canStep(e.x, e.y, nx, ny) || Math.abs(moveMap.el(nx, ny) - moveMap.el(e.x, e.y)) <= 2);
+          // Free walks: a creature that has stepped into the way, or ground that is no longer passable, means a new route
+          // from here. With no way round, a creature is walked through as before; blocked ground ends the walk.
+          const bump = !combat && r.replan && !r.thru && hop && (blockers ||= this.walkBlockers(e)).has(this.map.idx(nx, ny));
+          if (!combat && r.replan && !r.thru && (bump || !hop) && r.replans < 8) {
+            r.replans++;
+            const fresh = r.replan();
+            if (fresh?.length) { r.path = [...fresh]; r.hold = 0; r.rtLen = 0; r.px = okx; r.pz = okz; blockers = null; continue outer; }
+          }
+          if (bump) r.thru = true;
+          else if (!hop || (combat && crowded(this.map, this.index, nx, ny, e))) { stop(); break; }
           const px = e.x, py = e.y;
           this.place(e, nx, ny, wx, wz);
           if (trail && combat) applyElement(this, px, py, trail);
-          surfaceEffect(this, e, 'enter');
+          if (!e.floor) surfaceEffect(this, e, 'enter');
           if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
         } else { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; }
       }
@@ -361,11 +462,38 @@ export class Game {
     }
     // the corners passed this tick travel with the creature, so every screen can draw the turn smoothly
     if (corners?.length) { e.tr = corners; this.trailed.add(e.id); } else if (e.tr) delete e.tr;
+    // the corners still ahead, so the player's screen can draw the route being walked (players only: it is for the camera and HUD)
+    if (!this.headless && e.kind === 'player') {
+      if (r.path.length) {
+        if (r.rtLen !== r.path.length) {
+          r.rtLen = r.path.length;
+          const rt = [];
+          for (const w of r.path) {
+            const pt = [+(w[2] ?? hx(w[0], w[1])).toFixed(2), +(w[3] ?? hz(w[0], w[1])).toFixed(2)], l = rt[rt.length - 1];
+            if (!l || l[0] !== pt[0] || l[1] !== pt[1]) rt.push(pt); // a climb repeats its waypoint: one point is enough
+          }
+          e.route = rt;
+        }
+        this.routed.add(e.id);
+      } else if (e.route) { delete e.route; r.rtLen = 0; this.routed.delete(e.id); }
+    }
     if (ok && !r.path.length && r.queued) {
       const q = r.queued; r.queued = null;
       if (q.pid) this.handleAction(q.pid, q.a);
     }
     return ok;
+  }
+  /**
+   * The stairs are plain ground: a player's floor changes only when their centre crosses the threshold on
+   * the flight (up past it, down before it). Checked before the next cell is entered, so that step is
+   * validated against the floor they are now on.
+   */
+  stairFloor(e, wx, wz) {
+    if (e.kind !== 'player') return;
+    const g = stairGeom(this.state.levelInfo);
+    if (!g || !onFlight(g, wx, wz)) return;
+    const f = flightFloor(g, wx);
+    if (!!e.floor !== !!f) e.floor = f;
   }
   /** Ensure e is within range of (x,y); if not, walk there and re-issue the action. Returns true if ready now. */
   approach(pid, e, a, x, y, range, cost = 0, needLos = false) {
@@ -373,14 +501,16 @@ export class Game {
     if (ok()) return true;
     if (a._arrived) { this.tell(pid, "Can't reach that from here."); return false; }
     const combat = this.inCombat(e);
-    const path = findPath(this.map, this.index, e.x, e.y, x, y, { range, needLos, blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 9000 });
+    const info = this.state.levelInfo;
+    const find = (strict) => this.pathTo(e, x, y, { range, needLos, cost: e.floor ? (cx, cy) => upperCost(info, cx, cy) : undefined, maxNodes: combat ? 3000 : 9000 }, strict);
+    const path = find();
     if (!path || !path.length) { this.tell(pid, 'No path there.'); return false; }
     if (combat) {
       if (cost > e.ap) { this.tell(pid, `Not enough AP (need ${cost}).`); return false; }
       if (path.steps > this.moveBudget(e) + 1e-6) { this.tell(pid, `Too far to reach this turn (${(path.steps * CELL).toFixed(1)} m, can move ${(this.moveBudget(e) * CELL).toFixed(1)} m).`); return false; }
       this.payMove(e, path.steps);
     }
-    this.startPath(e, path, { pid, a: { ...a, _arrived: true } });
+    this.startPath(e, path, { pid, a: { ...a, _arrived: true } }, combat ? null : () => find(true));
     return false;
   }
   /** Shove t n metres straight away from the centre of cell (fx, fy). */
@@ -464,7 +594,7 @@ export class Game {
     tickStatuses(this, e);
     if (skip) { delete e.st.frozen; delete e.st.stunned; e.st.resolute = 2; }
     e.mp = moveRange(e); // after the statuses tick: Oiled halves your speed only while it lasts
-    if (!e.dead && !e.downed) surfaceEffect(this, e, 'turn');
+    if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, 'turn');
     const r = this.rtOf(e.id);
     r.aiSteps = 0; r.moved = 0; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
     c.turnStart = Date.now();
@@ -518,6 +648,7 @@ export class Game {
       for (const p of this.players()) {
         const sp = this.freeTileNear(this.state.spawn.x, this.state.spawn.y);
         this.place(p, sp[0], sp[1]);
+        p.floor = 0;
         p.downed = false; p.st = {}; p.hp = Math.ceil(p.maxHp / 2);
       }
       for (const e of foes) { e.hp = e.maxHp; e.st = {}; this.place(e, e.hx, e.hy); }
@@ -655,7 +786,7 @@ export class Game {
             for (const o of this.objectsAt(ax, ay)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(t.dmg), t.type);
           }
         }
-        if (t.liquid) applyArea(this, x, y, t.r, t.liquid, { src: e });
+        if (t.liquid) spill(this, x, y, t.liquid, { r: t.r, vol: t.vol ?? 1, ql: item.d?.ql, src: e });
         if (t.el) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
         if (t.heal) for (const [ax, ay] of circleTiles(x, y, t.r)) for (const c of this.creaturesAt(ax, ay)) heal(this, c, roll(t.heal));
         if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal));
@@ -694,6 +825,9 @@ export class Game {
           e.hp += m - e.maxHp; e.maxHp = m;
         }
         return;
+      case 'learnTelekinesis':
+        if (!e.telekinesis && e.pts > 0) { e.pts--; e.telekinesis = true; this.log(`${e.name} learns Telekinesis.`); }
+        return;
       case 'swap': {
         const i = +a.from, j = +a.to;
         if (e.inv[i] && j >= 0 && j < e.inv.length) [e.inv[i], e.inv[j]] = [e.inv[j], e.inv[i]];
@@ -709,8 +843,14 @@ export class Game {
       if (r.path.length && a.type !== 'endTurn') return this.tell(pid, 'Wait until you finish moving.');
       if ((e.st.frozen || e.st.stunned) && a.type !== 'endTurn') return;
     }
+    if (e.floor && ['attack', 'skill', 'throw', 'apply'].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
+    if (a.target && this.ent(a.target)?.floor && !e.floor) return this.tell(pid, 'Target is on another floor.');
     switch (a.type) {
       case 'move': return this.cmdMove(pid, e, a);
+      case 'jump': return this.cmdJump(pid, e, a);
+      case 'pushObject': return this.cmdObjectMove(pid, e, a, false);
+      case 'dragObject': return this.cmdObjectMove(pid, e, a, false, true);
+      case 'throwObject': return this.cmdObjectMove(pid, e, a, true);
       case 'attack': return this.attack(pid, e, this.ent(a.target), a);
       case 'skill': return this.cmdSkill(pid, e, a);
       case 'throw': return this.cmdThrow(pid, e, a);
@@ -738,6 +878,7 @@ export class Game {
       case 'interact': {
         const t = this.ent(a.target);
         if (!t) return;
+        if (e.floor) return this.tell(pid, 'That is on another floor.');
         const opts = defaultOptions(this.state, e, t);
         const opt = a.opt || opts[0]?.id;
         if (!opt) return this.tell(pid, 'Nothing to do here.');
@@ -806,18 +947,109 @@ export class Game {
     e.inv = e.inv.filter((s) => s.q > 0);
     return true;
   }
+  upperMap() {
+    if (!this._upperMap || this._upperSource !== this.map) {
+      this._upperSource = this.map;
+      this._upperMap = new WorldMap(this.map.W, this.map.H, this.map.tiles, this.map.elev);
+      this._upperMap.level = 1;
+      buildIndex({ entities: {}, levelInfo: this.state.levelInfo }, this._upperMap);
+    }
+    return this._upperMap;
+  }
+  // Jump across a short gap or low obstacle, without bypassing walls or steep terrain.
+  cmdJump(pid, e, a) {
+    if (e.floor) return this.tell(pid, 'Use the stairs to leave this floor.');
+    const { x, y } = a;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !this.map.inb(x, y)) return;
+    const [wx, wz] = entPos(e);
+    const n = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL, index = this.index;
+    if (n < 2 - 1e-6 || n > 4 + 1e-6) return this.tell(pid, 'Jump to a spot between 1 and 2 metres away.');
+    if (!walkable(this.map, index, x, y) || crowded(this.map, index, x, y, e)) return this.tell(pid, 'There is no room to land.');
+    const sg = stairGeom(this.state.levelInfo);
+    if (sg && (onFlight(sg, hx(x, y), hz(x, y)) || onFlight(sg, wx, wz))) return this.tell(pid, "You can't jump on or off the stairs.");
+    const startHeight = this.map.el(e.x, e.y);
+    if (Math.abs(this.map.el(x, y) - startHeight) > 1) return this.tell(pid, 'That landing is too steep.');
+    for (const [cx, cy] of hexLine(e.x, e.y, x, y).slice(1, -1)) {
+      const tile = this.map.tile(cx, cy);
+      const blockers = index.at.get(this.map.idx(cx, cy)) || [];
+      if (tile === T.WALL || tile === T.MOUNTAIN || this.map.el(cx, cy) > startHeight + 1 ||
+          blockers.some(t => t.kind === 'npc' || (t.kind === 'object' && OBJECTS[t.type]?.block && !OBJECTS[t.type]?.movable)))
+        return this.tell(pid, 'That obstacle is too high to jump.');
+    }
+    if (this.inCombat(e)) {
+      if (n > this.moveBudget(e) + 1e-6) return this.tell(pid, 'Not enough movement to jump.');
+      this.payMove(e, n);
+    }
+    const r = this.rtOf(e.id); r.path = []; r.queued = null;
+    this.place(e, x, y);
+    this.float(e, 'Jump!', '#ffe09a');
+    surfaceEffect(this, e, 'enter');
+    this.log(`${e.name} jumps across.`);
+  }
+  cmdObjectMove(pid, e, a, throwing, dragging = false) {
+    if (e.floor) return this.tell(pid, 'That is on another floor.');
+    const t = this.ent(a.target);
+    if (!t || t.kind !== 'object' || !OBJECTS[t.type]?.movable) return this.tell(pid, 'That object cannot be moved.');
+    const reach = objectReach(e);
+    if (dist(e.x, e.y, t.x, t.y) > reach) return this.tell(pid, `Object is out of reach (${reach} m).`);
+    if (!los(this.map, this.index, e.x, e.y, t.x, t.y)) return this.tell(pid, 'The object is out of sight.');
+    let x, y;
+    if (throwing || dragging) {
+      x = a.x; y = a.y;
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !this.map.inb(x, y)) return;
+    } else [x, y] = stepAway(t.x, t.y, e.x, e.y);
+    const distance = dist(t.x, t.y, x, y);
+    if (!distance) return;
+    if (throwing && distance > objectThrowRange(e)) return this.tell(pid, `Throw is out of range (${objectThrowRange(e)} m from the object).`);
+    if (!throwing && dist(e.x, e.y, x, y) > reach) return this.tell(pid, `Destination is out of reach (${reach} m).`);
+    if (throwing && !los(this.map, this.index, t.x, t.y, x, y)) return this.tell(pid, 'The throw is blocked.');
+    if (!walkable(this.map, this.index, x, y) || crowded(this.map, this.index, x, y, null) ||
+        Math.abs(this.map.el(x, y) - this.map.el(t.x, t.y)) > 1)
+      return this.tell(pid, 'There is no clear, level space for it there.');
+    if (!throwing) {
+      let px = t.x, py = t.y;
+      for (const [cx, cy] of hexLine(t.x, t.y, x, y).slice(1)) {
+        if (!walkable(this.map, this.index, cx, cy) || crowded(this.map, this.index, cx, cy, null) || Math.abs(this.map.el(cx, cy) - this.map.el(px, py)) > 1)
+          return this.tell(pid, 'The object cannot move through that space.');
+        px = cx; py = cy;
+      }
+    }
+    if (!this.spendAp(pid, e, throwing ? objectThrowAp(e) : 1)) return;
+    const ox = t.x, oy = t.y;
+    this.place(t, x, y);
+    if (throwing) this.fx({ type: 'throw', fx: ox, fy: oy, tx: x, ty: y, c: '#b98650', ms: 350 });
+    this.log(`${e.name} ${throwing ? 'throws' : dragging ? 'moves' : 'pushes'} the ${t.type}.`);
+  }
   cmdMove(pid, e, a) {
     const { x, y } = a;
-    if (!walkable(this.map, this.index, x, y)) return this.tell(pid, "Can't walk there.");
+    const info = this.state.levelInfo, g = stairGeom(info);
+    const head = !e.floor && isHead(info, x, y); // upstairs, beyond the top of the flight: reached by climbing it
+    if (!head && !walkable(e.floor ? this.upperMap() : this.map, this.index, x, y)) return this.tell(pid, "Can't walk there.");
     const combat = this.inCombat(e);
-    let path = findPath(this.map, this.index, e.x, e.y, x, y, { blockCreatures: combat ? this.creatureKeys(e) : null, maxNodes: combat ? 3000 : 12000 });
+    let next = null; // heading off the upper floor: walk down the stairs first, then carry on from the foot of the flight
+    let tx = x, ty = y;
+    if (e.floor && upperCost(info, x, y) === Infinity) {
+      if (!g || a._viaStairs) return this.tell(pid, 'Use the stairs to leave this floor.');
+      next = { pid, a: { ...a, _viaStairs: true } };
+      [tx, ty] = [g.cx - 1, g.cy]; // low enough on the flight to be back on the ground floor
+    }
+    const find = (px, py, strict) => this.pathTo(e, px, py, { cost: e.floor ? (cx, cy) => upperCost(info, cx, cy) : undefined, maxNodes: combat ? 3000 : 12000 }, strict);
+    let goal = [tx, ty];
+    // Standing on the flight, a spot beyond its head in the hall is upstairs: climb on rather than walk back down and round.
+    const climb = !e.floor && g && !a._viaStairs && upperCost(info, x, y) !== Infinity && (head || (onFlight(g, ...entPos(e)) && hx(x, y) > g.xf && !onFlight(g, hx(x, y), hz(x, y))));
+    let path = climb ? null : find(tx, ty);
+    if (!path && !e.floor && g && !a._viaStairs && upperCost(info, x, y) !== Infinity) {
+      goal = [g.cx + 2, g.cy];
+      path = find(...goal);
+      next = { pid, a: { ...a, _viaStairs: true } };
+    }
     if (!path) return this.tell(pid, 'No path.');
     if (combat) {
       path = truncatePath(path, this.moveBudget(e));
       if (!path.length) return this.tell(pid, 'No movement left this turn.');
       this.payMove(e, path.steps);
     }
-    this.startPath(e, path, null);
+    this.startPath(e, path, next, combat ? null : () => find(goal[0], goal[1], true));
   }
   cmdEquip(pid, e, a) {
     const s = e.inv[+a.ref];
@@ -870,6 +1102,7 @@ export class Game {
       this.advance(e, r, dt);
     }
     for (const id of this.trailed) if (!moved.has(id)) { const e = this.ent(id); if (e) delete e.tr; this.trailed.delete(id); }
+    for (const id of this.routed) if (!this.rt.get(id)?.path.length) { const e = this.ent(id); if (e) delete e.route; const r = this.rt.get(id); if (r) r.rtLen = 0; this.routed.delete(id); } // path cleared by a stop, a new order or a death
     // AI turn
     const c = this.state.combat;
     if (c) {
@@ -927,7 +1160,7 @@ export class Game {
       if (!isCreature(e) || e.dead || e.kind === 'npc') continue;
       if (e.kind === 'player' && e.downed) { e.downed = false; e.hp = 1; this.log(`${e.name} comes to.`); continue; }
       if (Object.keys(e.st).length) tickStatuses(this, e);
-      if (!e.dead && !e.downed) surfaceEffect(this, e, 'turn');
+      if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, 'turn');
       for (const sk of e.skills || []) if (sk.cd > 0) sk.cd--;
       if (e.kind === 'enemy' && !e.dead && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + 2);
       if (e.kind === 'player' && !e.downed && e.hp < e.maxHp && !e.st.burning && !e.st.poisoned) e.hp = Math.min(e.maxHp, e.hp + 1);

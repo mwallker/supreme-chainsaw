@@ -2,6 +2,7 @@
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
 import { neighbors, nbOffsets, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
+import { stairBlocks } from './stairs.js';
 
 // Elevation: every cell has an integer height level. Neighbours more than CLIMB levels apart are a
 // cliff: you can't step across unless a climbing aid (a scaffold or rock ledges) stands on one of
@@ -83,6 +84,7 @@ export class NavGrid {
     const { map } = this, N = map.W * map.H;
     this.obj.fill(0); this.objCells.clear();
     for (const e of entities) { const f = NavGrid.flagsOf(e); if (f && map.inb(e.x, e.y)) { const k = map.idx(e.x, e.y); this.obj[k] |= f; this.objCells.add(k); } }
+    for (const k of map.extra || []) { this.obj[k] |= 1; this.objCells.add(k); }
     for (let i = 0; i < N; i++) this.bakeWalk(i);
     for (let i = 0; i < N; i++) this.bakeMoves(i);
     this.bakes++;
@@ -113,6 +115,7 @@ export class NavGrid {
   sync(entities) {
     const { map } = this, now = new Map();
     for (const e of entities) { const f = NavGrid.flagsOf(e); if (f && map.inb(e.x, e.y)) { const k = map.idx(e.x, e.y); now.set(k, (now.get(k) || 0) | f); } }
+    for (const k of map.extra || []) now.set(k, (now.get(k) || 0) | 1);
     for (const k of this.objCells) if (!now.has(k)) { this.obj[k] = 0; this.objCells.delete(k); this.rebake(k); }
     for (const [k, f] of now) if (this.obj[k] !== f) { this.obj[k] = f; this.objCells.add(k); this.rebake(k); }
   }
@@ -163,7 +166,7 @@ export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 export function buildIndex(state, map) {
   const at = new Map(), blockers = new Set(), sight = new Map(), creatures = new Map(), climb = new Set();
   const ents = Object.values(state.entities);
-  if (!map.nav) { map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
+  if (!map.nav) { map.extra = stairBlocks(state.levelInfo, map); map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);
   const ws = state.levelInfo?.walls || null;
   if (ws !== (map.walls || null)) bakeWalls(map, ws);
@@ -266,7 +269,7 @@ class Heap {
 // times: the creature pauses there (that is what the climb costs).
 // Paths carry `start` (the cell they begin on) and `steps`, their real length in half-metre steps.
 
-const BODY_MARGIN = 0.2; // clearance (m) a straight leg keeps from blocked cells
+const BODY_MARGIN = 0.34; // clearance (m) a straight leg keeps from blocked cells: a hex cell is 0.5 m but a crate is drawn 0.7 m wide, and a body has width
 const LEG_STEP = 0.15; // sampling interval (m) when testing a straight leg
 export const pathMetres = (path) => (path ? path.steps * CELL : 0);
 
@@ -387,6 +390,14 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
   const blockC = opts.blockCreatures;
   const h = (x, y) => Math.max(0, (dTo(x, y) - range) * STEPS);
   const el = map.elev, moves = nav.moves, climbs = nav.climbs, tight = map.tight;
+  // A cell right beside a solid object (a crate is drawn wider than its cell) is a poor place to walk when there is room to spare.
+  const solid = index?.blockers, near = new Map();
+  const nearSolid = (x, y, k) => {
+    if (!solid?.size) return false;
+    let v = near.get(k);
+    if (v === undefined) { v = false; for (const [ox, oy] of nbOffsets(y)) if (solid.has(x + ox + (y + oy) * W)) { v = true; break; } near.set(k, v); }
+    return v;
+  };
   const start = sx + sy * W;
   const g = new Map([[start, 0]]), came = new Map();
   const open = new Heap();
@@ -414,7 +425,7 @@ export function findPath(map, index, sx, sy, tx, ty, opts = {}) {
       if (!(m & (1 << d))) continue;
       const nx = cur.x + o[d][0], ny = cur.y + o[d][1], nk = nx + ny * W;
       if (blockC && blockC.has(nk)) continue;
-      const extra = (cm & (1 << d) ? CLIMB_STEPS + 0.5 : el[nk] > ce ? 0.25 : 0) + (tight && tight[nk] ? 0.6 : 0); // keep clear of walls where there is room
+      const extra = (cm & (1 << d) ? CLIMB_STEPS + 0.5 : el[nk] > ce ? 0.25 : 0) + (tight && tight[nk] ? 0.6 : 0) + (nearSolid(nx, ny, nk) ? 0.5 : 0); // keep clear of walls and solid objects where there is room
       const ng = gc + 1 + extra + (opts.cost ? opts.cost(nx, ny) : 0);
       if (ng < (g.get(nk) ?? Infinity)) {
         g.set(nk, ng); came.set(nk, cur.k);
@@ -441,7 +452,7 @@ function rawWay(cells, climbed) {
  */
 export function reachField(map, index, sx, sy, budget, block) {
   const nav = map.nav, W = map.W, N = W * map.H;
-  const g = new Float32Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const g = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
   const start = sx + sy * W;
   if (!nav || !map.inb(sx, sy)) return g;
   g[start] = 0; par[start] = start;

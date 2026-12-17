@@ -176,12 +176,29 @@ Liquids create surfaces; energies transform them. Everything chains:
 | Surface | + Fire | + Frost | + Lightning | + Water |
 |---|---|---|---|---|
 | **Oil** | whole slick ignites | — | — | — |
-| **Poison** | explodes (chains) | — | — | diluted |
+| **Poison** (puddle) | explodes (chains) | — | — | diluted |
+| **Toxic water** (poison in a pool) | steam (no blast) | ice | whole pool electrified | diluted further |
 | **Water / Blood** | steam (makes everyone Wet) | ice, and anyone standing in it **freezes** | whole pool **electrified**, everyone Shocked | — |
 | **Ice** | melts to water | — | — | — |
 | **Fire** | — | extinguished | — | steam |
 
 Oil barrels explode in fire; powder kegs explode violently and chain to nearby barrels. Trees catch fire and spread it; charred trees yield charcoal. Wounds splash blood, which conducts and freezes like water.
+
+### Spills: volume and quality
+
+Liquids don't just land where they are thrown — they **spread**, and how far and how fast depends on *how much* there is and *how good* it is (`js/data/liquids.js`):
+
+- **Volume.** A flask is 1; a burst barrel is worth 10 (less if you have been filling flasks from it). A splash lands first (about 1.6 m round), then the spill **creeps outwards a few cells every round** through anything that can carry it, growing as a round blot (it measures real distance from where it landed, not hex steps). Poison dropped in a pool dissolves through it and oil floats out across it; on dry ground they hardly move (a barrel creeps a couple of cells, a flask not at all). A burst water barrel floods the ground a little.
+  - **Reach** is proportional to volume: a standard flask creeps **2–3 cells** beyond its splash; a barrel goes **~10× further** (25 cells, ~12 m).
+  - **Speed** is the square root of volume, per round: about 1 cell a round for a flask, 3 for a barrel.
+  - Spreading happens **once per round**: at the end of each combat round, and every 4 s of real time out of combat. The cells won in a round appear as a **wave**, one hop after another (about 0.45 s apart in combat, 1.1 s out of it), and anyone standing in the path is caught only when the wave reaches them.
+  - Bigger spills also last longer (+15% per doubling), and the further a spill creeps the more **diluted** (weaker) it gets: the edge of a cloud barely bites.
+- **Quality** (tiers 1–5: *Weak, Crude, Standard, Potent, Virulent*; `ql` on a flask, barrel or surface). Standard is what everything was before. It scales the **effect** (damage per tick and how many turns you stay poisoned, ×0.6 to ×1.7), the **speed** it spreads at, how far it **reaches** and how long it **lasts**. Oil's quality is its flammability: strong oil burns longer and hotter.
+  - Poison barrels found in levels differ in quality (deeper levels are stronger). A flask filled from a barrel or puddle keeps its quality (*Potent Flask of Poison*), and poison brewed at an **alchemy table** comes out Potent.
+- **Toxic water.** Poison in water makes the pool *toxic* rather than a different substance: everyone wading in it is poisoned, but it is still water: it makes you Wet, conducts lightning, freezes and boils. It does not explode (that needs a neat puddle). Clean water poured in dilutes it; when the poison fades the water is left.
+- **Oil spreads across water too**, and a slick that reaches a flame catches fire. **Fire runs along oil gradually**, as a round front: the cell you light burns at once, then the flames move outwards about 4 cells (2 m) a round (strong oil burns faster, longer and hotter), setting alight whatever stands in the oil as the front reaches it. A blast (barrel, bomb) lights its whole area in the same instant. Poison is different: neat poison explodes at once, but only where it is strong (potency 55% or more), so the thin, diluted edge of a spreading cloud does not burn. The hover tooltip shows a surface's strength and whether it is still spreading.
+- **Liquids follow the terrain.** A spill runs down the local fall line: it streams quickly downhill, creeps slowly uphill and never climbs a step of two levels or more, but it pours over a cliff edge to the ground below. On a slope a spilled flask or barrel therefore makes a long tongue downhill instead of a round pool, and the steeper the slope the narrower the stream (sideways spread is strongly resisted). **Height also dries liquids**: water, blood, oil and poison evaporate about 8% faster per level above the water line, up to twice as fast, so puddles on the village plateau vanish sooner than in the bog (the tooltip says "drying fast up here"). A puddle also dries from its rim inwards (each open side adds 10% evaporation), so thin edges and tongues vanish first and the cells shrink away over their last rounds instead of popping out. Tunables: `SLOPE` and `dryRate` in `js/data/liquids.js`.
+- **Spills are drawn as soft puddles, not hexagons.** Each wet cell adds a wide blurred bump (plus a narrow one so a lone cell stays visible) to a fine field texture laid over the ground; the shader cuts the surface where the field crosses a threshold, with ground-fixed noise roughening the edge. Cells the spill's edge has only just reached carry a part-full weight `f` (0.5–1), so the outline follows the true radius between cells. See `DecalLayer` (blob mode) in `js/render/renderer3d.js`.
 
 ## Crafting & item interactions
 
@@ -201,7 +218,7 @@ Example chains: emberroot → *mortar* → ember paste → coat arrows → shoot
 | Right-click | context menu with every action, including "use item on this" |
 | `1`–`5` | attack / skills, then click a target · `Space` end turn · `Esc` cancel |
 | `I` `C` `P` `N` `H` | inventory, crafting, character, party/connection, help |
-| `Enter` | chat · `WASD` pan · `Q`/`E` or middle-drag rotate camera · `F` recenter · `L` light map · wheel zoom · minimap click to look |
+| `Enter` | chat · `WASD` pan · `Q`/`E` or middle-drag rotate camera · `F` recenter (while your character walks the camera follows him if he is on screen, and stays put if he is not) · `L` light map · wheel zoom · minimap click to look |
 | **Touch (phones/tablets)** | tap = click; in combat and while aiming, the first tap previews (path, AP, hit %) and a second tap on the same spot confirms · long-press = context menu (with tile info) · one finger pans, pinch zooms, twist rotates · ◎ recenter, ☀ light map · tap an empty crafting slot to add an ingredient |
 
 ### Screen layout

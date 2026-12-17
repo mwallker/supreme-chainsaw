@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
-import { surfaceAt } from '../js/sim/rules.js';
+import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName } from '../js/sim/rules.js';
+import { barrelVolume, dryRate } from '../js/data/liquids.js';
+import { itemName } from '../js/data/items.js';
+import { addItem } from '../js/sim/entities.js';
+import { craftRecipe } from '../js/sim/crafting.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
 import { applyElement } from '../js/sim/rules.js';
@@ -15,6 +19,9 @@ import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.
 import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';
 import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R } from '../js/sim/hex.js';
 import { generateLevel } from '../js/sim/worldgen.js';
+import { defaultOptions as defaultOptionsOf, APPLY_RULES } from '../js/sim/interact.js';
+import { walkable } from '../js/sim/map.js';
+const walkableAt = (G, x, y) => walkable(G.map, G.index, x, y);
 let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -166,6 +173,62 @@ test('the navigation grid is baked once per level and patched locally when objec
   assert.notEqual(G.map.nav, nav, 'a new level bakes a new grid');
 });
 
+test('jumping and moving objects obey landing, terrain, and AP rules', () => {
+  const G = new Game({ level: 0, headless: true });
+  const me = G.ent(G.addPlayer('a', char('ranger')).eid);
+  G.map = arena().map;
+  G.state.entities = { [me.id]: me }; G.place(me, 5, 10); G.dirtyIndex = true;
+  const box = G.addEnt({ kind: 'object', type: 'crate', x: 6, y: 10 });
+  G.act('a', me, { type: 'pushObject', target: box.id });
+  assert.deepEqual([box.x, box.y], [7, 10]);
+  assert.ok(G.index.blockers.has(G.map.idx(7, 10)));
+  assert.ok(!G.index.blockers.has(G.map.idx(6, 10)));
+  G.place(me, 6, 10);
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 10, y: 10 });
+  assert.deepEqual([box.x, box.y], [10, 10]);
+  G.act('a', me, { type: 'jump', x: 9, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10]);
+  G.act('a', me, { type: 'jump', x: 10, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10], 'cannot land on a crate');
+  G.map.tiles[G.map.idx(11, 10)] = T.WALL; G.map.invalidateNav(); G.dirtyIndex = true;
+  G.act('a', me, { type: 'jump', x: 12, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10], 'cannot jump through a wall');
+  G.state.combat = { order: [me.id], active: me.id }; me.ap = 3; me.mp = 1;
+  G.act('a', me, { type: 'jump', x: 7, y: 10 });
+  assert.deepEqual([me.x, me.y], [9, 10], 'jump cannot exceed remaining movement');
+  me.mp = 3;
+  G.act('a', me, { type: 'jump', x: 7, y: 10 });
+  assert.deepEqual([me.x, me.y], [7, 10]);
+  assert.equal(me.mp, 1, 'jump spends movement, without an extra AP charge');
+  assert.equal(me.ap, 3, 'jump does not spend AP');
+});
+
+test('object reach, telekinesis, drag, and Might-based throws are enforced by the host', () => {
+  const G = new Game({ level: 0, headless: true });
+  const me = G.ent(G.addPlayer('a', char('ranger')).eid);
+  G.map = arena().map; G.state.entities = { [me.id]: me }; G.place(me, 5, 10); G.dirtyIndex = true;
+  const box = G.addEnt({ kind: 'object', type: 'barrel', x: 9, y: 10, liquid: 'water' });
+  G.act('a', me, { type: 'dragObject', target: box.id, x: 10, y: 10 });
+  assert.equal(box.x, 9, 'out of reach before learning');
+  G.act('a', me, { type: 'learnTelekinesis' });
+  assert.ok(!me.telekinesis, 'learning requires a point');
+  me.pts = 1; G.act('a', me, { type: 'learnTelekinesis' });
+  assert.equal(me.pts, 0); assert.ok(me.telekinesis);
+  G.act('a', me, { type: 'dragObject', target: box.id, x: 10, y: 10 });
+  assert.equal(box.x, 10, 'telekinesis permits remote movement');
+  G.act('a', me, { type: 'dragObject', target: box.id, x: 14, y: 10 });
+  assert.equal(box.x, 10, 'destination must also be in reach');
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 17, y: 10 });
+  assert.equal(box.x, 10, 'weak throw cannot exceed 3 metres');
+  G.state.combat = { order: [me.id], active: me.id }; me.ap = 2;
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 16, y: 10 });
+  assert.equal(box.x, 10, 'low Might needs 3 AP');
+  me.attrs.might = 8; me.ap = 1;
+  G.act('a', me, { type: 'throwObject', target: box.id, x: 17, y: 10 });
+  assert.equal(box.x, 17, 'high Might increases range');
+  assert.equal(me.ap, 0, 'high Might reduces AP cost');
+});
+
 test('high ground: better odds shooting down, worse shooting up; shoved off a ledge hurts', () => {
   const G = new Game({ level: 0 });
   const me = G.ent(G.addPlayer('a', char('elementalist')).eid);
@@ -210,7 +273,10 @@ test('oil + fire spreads along connected oil', () => {
   const k = (dx) => G.map.idx(x + 5 + dx, y + 3);
   for (let dx = 0; dx < 3; dx++) G.state.surfaces[k(dx)] = { type: 'oil', t: 5 };
   applyElement(G, x + 5, y + 3, 'fire', { ignite: true });
-  for (let dx = 0; dx < 3; dx++) assert.equal(G.state.surfaces[k(dx)].type, 'fire');
+  assert.equal(G.state.surfaces[k(0)].type, 'fire', 'the lit cell burns at once');
+  assert.equal(G.state.surfaces[k(2)].type, 'oil', 'the flames have not run the slick yet');
+  tickSurfaces(G);
+  for (let dx = 0; dx < 3; dx++) assert.equal(G.state.surfaces[k(dx)].type, 'fire', 'a round later the whole slick burns');
 });
 
 test('surface reactions', () => {
@@ -832,6 +898,114 @@ test('movement is continuous: steady speed along straight legs, in any direction
   }
 });
 
+/** A level-1 player with an open straight run of road ahead: { G, me, a, b } (cells), the run being at least `len` cells long. */
+function openRun(len = 12) {
+  for (const [dx, dy] of [[len, 0], [0, len], [len, len / 2 | 0], [-len, 3], [-len, 0], [0, -len]]) {
+    const G = new Game({ level: 0 });
+    const { eid } = G.addPlayer('a', char('sellsword'));
+    const me = G.ent(eid), [tx, ty] = [me.x + dx, me.y + dy];
+    const path = findPath(G.map, G.index, me.x, me.y, tx, ty);
+    if (path && path.length === 1) return { G, me, tx, ty };
+  }
+  throw new Error('no open run found');
+}
+const bodyCells = (G, e) => new Set([G.map.idx(e.x, e.y), ...neighbors(e.x, e.y).filter(([x, y]) => G.map.inb(x, y)).map(([x, y]) => G.map.idx(x, y))]);
+
+test('free walks treat creatures as obstacles: the route goes round them', () => {
+  const { G, me, tx, ty } = openRun();
+  const line = hexLine(me.x, me.y, tx, ty), mid = line[line.length >> 1];
+  const { eid } = G.addPlayer('b', char('ranger', 'Bea'));
+  const other = G.ent(eid);
+  G.place(other, mid[0], mid[1]);
+  const blocked = bodyCells(G, other);
+  const path = G.pathTo(me, tx, ty);
+  assert.ok(path && path.length > 1, 'the straight run is no longer straight');
+  // every cell the route crosses is clear of the other body
+  let [px, pz] = [hx(me.x, me.y), hz(me.x, me.y)];
+  for (const w of path) {
+    const [qx, qz] = [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])], n = Math.ceil(Math.hypot(qx - px, qz - pz) / 0.1);
+    for (let i = 0; i <= n; i++) { const [cx, cy] = worldToHex(px + ((qx - px) * i) / n, pz + ((qz - pz) * i) / n); assert.ok(!blocked.has(G.map.idx(cx, cy)), 'the route never enters the other body'); }
+    [px, pz] = [qx, qz];
+  }
+  // a click on the real action walks it, and arrives
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  for (let i = 0; i < 2000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); assert.ok(!bodyCells(G, other).has(G.map.idx(me.x, me.y)), 'never walks through him'); }
+  assert.deepEqual([me.x, me.y], [tx, ty]);
+});
+
+test('a walk replans when a creature steps into the way', () => {
+  const { G, me, tx, ty } = openRun(16);
+  const { eid } = G.addPlayer('b', char('ranger', 'Bea'));
+  const other = G.ent(eid);
+  G.place(other, me.x, me.y + (ty > me.y ? -3 : 3)); // out of the way for now
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  const r = G.rtOf(me.id), line = hexLine(me.x, me.y, tx, ty);
+  assert.equal(r.path.length, 1, 'planned straight');
+  let blocked = false, tick = 0;
+  for (; tick < 3000 && r.path.length; tick++) {
+    t += 25; G.tick(t);
+    if (!blocked && hexDist(me.x, me.y, line[0][0], line[0][1]) >= 4) { // he walks into the road ahead of us
+      const ahead = line[Math.min(line.length - 1, line.findIndex(([x, y]) => x === me.x && y === me.y) + 4)];
+      G.place(other, ahead[0], ahead[1]); blocked = true;
+    }
+    if (blocked) assert.ok(!bodyCells(G, other).has(G.map.idx(me.x, me.y)), 'never walks through him');
+  }
+  assert.ok(blocked && r.replans >= 1, 'a new route was found');
+  assert.deepEqual([me.x, me.y], [tx, ty], 'and the walk still arrives');
+});
+
+test('a friend standing close cannot box you in, and a creature filling a gap is walked past, not a dead end', () => {
+  const { G, me, tx, ty } = openRun();
+  const { eid } = G.addPlayer('b', char('ranger', 'Bea'));
+  const other = G.ent(eid);
+  const [nx, ny] = neighbors(me.x, me.y)[0];
+  G.place(other, nx, ny); // right next to him
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  assert.ok(G.rtOf(me.id).path.length, 'he can leave from beside a friend');
+  for (let i = 0; i < 2000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); }
+  assert.deepEqual([me.x, me.y], [tx, ty]);
+  // the goal itself inside another body: no way round exists, so the old free walk still gets there
+  G.place(other, tx, ty);
+  G.handleAction('a', { type: 'move', x: me.x + (tx > me.x ? -6 : 6), y: me.y });
+  for (let i = 0; i < 2000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); }
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  assert.ok(G.rtOf(me.id).path.length, 'a goal beside / inside a creature is still reachable (no stranding)');
+  for (let i = 0; i < 3000 && G.rtOf(me.id).path.length; i++) { t += 25; G.tick(t); }
+  assert.ok(!G.rtOf(me.id).path.length, 'the walk ends');
+});
+
+test('a walk replans when something solid lands on the route, instead of stopping dead', () => {
+  const { G, me, tx, ty } = openRun(16);
+  let t = 1000; G.clock = () => t; G.now = () => t;
+  G.handleAction('a', { type: 'move', x: tx, y: ty });
+  const r = G.rtOf(me.id), line = hexLine(me.x, me.y, tx, ty);
+  let dropped = false;
+  for (let i = 0; i < 3000 && r.path.length; i++) {
+    t += 25; G.tick(t);
+    if (!dropped && hexDist(me.x, me.y, line[0][0], line[0][1]) >= 3) {
+      const k = line.reduce((best, [x, y], i) => (hexDist(me.x, me.y, x, y) < hexDist(me.x, me.y, ...line[best]) ? i : best), 0), at = line[Math.min(line.length - 2, k + 4)];
+      G.addEnt({ kind: 'object', type: 'crate', x: at[0], y: at[1] }); // a crate lands in the road
+      dropped = at;
+      // the route is corrected within moments, long before he reaches the crate: the trail must never run through it
+      for (let k = 0; k < 12 && !r.replans; k++) { t += 25; G.tick(t); }
+      assert.ok(r.replans >= 1 && hexDist(me.x, me.y, at[0], at[1]) >= 2, 'replanned while the crate was still ahead');
+      const crate = G.index.at.get(G.map.idx(at[0], at[1])).find((o) => o.type === 'crate');
+      assert.ok(crate);
+      let [qx, qz] = entPos(me);
+      for (const w of me.route || []) { // the published route stays clear of the crate's cell
+        const [wx, wz] = [w[0], w[1]], n = Math.ceil(Math.hypot(wx - qx, wz - qz) / 0.1);
+        for (let j = 0; j <= n; j++) { const [cx, cy] = worldToHex(qx + ((wx - qx) * j) / n, qz + ((wz - qz) * j) / n); assert.ok(!(cx === at[0] && cy === at[1]), 'the published route avoids the crate'); }
+        [qx, qz] = [wx, wz];
+      }
+    }
+  }
+  assert.ok(dropped && r.replans >= 1, 'a new route was found');
+  assert.deepEqual([me.x, me.y], [tx, ty], 'and the walk still arrives');
+});
+
 test('combat movement costs no AP: a turn gives your speed in metres, spent by real distance', () => {
   const G = new Game({ level: 0 });
   const { eid } = G.addPlayer('a', char('sellsword'));
@@ -887,6 +1061,499 @@ test('knockback pushes along the true line away from the attacker', () => {
     assert.deepEqual(worldToHex(p1x, p1z), [t.x, t.y]);
     G.removeEnt(t.id);
   }
+});
+
+test('village stairs are walkable ground: the floor changes when the centre crosses the threshold', async () => {
+  const { stairGeom, onFlight } = await import('../js/sim/stairs.js');
+  const G = new Game({ level: 0, headless: true });
+  const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
+  const b = G.ent(G.addPlayer('b', char('ranger', 'B')).eid);
+  const g = stairGeom(G.state.levelInfo);
+  assert.ok(g, 'the test hall has stairs');
+  assert.ok(g.xb > g.hall.ax + 0.3 && g.xt < g.hall.bx - 0.3 && g.sz > g.hall.az + 0.3 && g.sz < g.hall.bz - 0.3, 'the whole flight stands inside the hall');
+  const stairs = Object.values(G.state.entities).find((e) => e.type === 'village_stairs');
+  assert.equal(defaultOptionsOf(G.state, a, stairs).length, 0, 'there is nothing to click: it is ground');
+  const cell = (m) => [g.cx + m, g.cy];
+  const goto = (e, [x, y]) => { G.handleAction(e.pid, { type: 'move', x, y }); };
+  G.place(a, ...cell(-3));
+  a.floor = 0;
+  // halfway up the flight a player is still on the ground floor
+  goto(a, cell(-1));
+  assert.deepEqual([a.x, a.y], cell(-1));
+  assert.equal(a.floor || 0, 0, 'low on the flight is still the ground floor');
+  goto(a, cell(0));
+  assert.equal(a.floor, 1, 'upstairs begins where the head clears the upper floor, before the top step');
+  goto(a, cell(-1));
+  assert.ok(onFlight(g, ...entPos(a)), 'standing on the flight');
+  // the head of the flight is past the threshold: the upper floor
+  goto(a, cell(2));
+  assert.deepEqual([a.x, a.y], cell(2));
+  assert.equal(a.floor, 1, 'crossing the threshold changes the floor');
+  assert.equal(b.floor || 0, 0, 'another player stays on the ground floor');
+  // walk on the upper floor, past the head of the stairs
+  goto(a, cell(5));
+  assert.deepEqual([a.x, a.y], cell(5), 'walks on across the upper floor');
+  assert.equal(a.floor, 1);
+  const reloaded = new Game({ save: JSON.parse(JSON.stringify(G.serialize())), headless: true });
+  assert.equal(reloaded.ent(a.id).floor, 1, 'floor survives save and load');
+  // no way out of the upper floor except down the stairs, and no walking over the opening
+  goto(a, cell(-1));
+  assert.deepEqual([a.x, a.y], cell(-1), 'walks back down the flight');
+  assert.equal(a.floor || 0, 0, 'ground floor again once back past the threshold');
+  goto(a, cell(2));
+  goto(a, cell(5));
+  assert.equal(a.floor, 1);
+  G.handleAction('a', { type: 'move', x: G.state.spawn.x, y: G.state.spawn.y });
+  assert.equal(a.floor || 0, 0, 'leaving the hall from upstairs goes down the stairs');
+  assert.deepEqual([a.x, a.y], [G.state.spawn.x, G.state.spawn.y], 'and carries on to the target');
+  // upstairs, the slab edge beside the foot of the flight is not a way down: walking there goes round by the head
+  assert.ok(!walkable(G.upperMap(), G.index, g.cx - 3, g.cy), 'no stepping off the slab onto the foot of the flight');
+  G.place(a, ...cell(-4)); a.floor = 1;
+  const seen = new Set();
+  const hop = G.stairFloor.bind(G);
+  G.stairFloor = (e, wx, wz) => { hop(e, wx, wz); if (e === a) seen.add(a.floor + ':' + Math.round(wx * 4)); };
+  goto(a, cell(-1));
+  G.stairFloor = hop;
+  assert.equal(a.floor || 0, 0);
+  assert.ok([...seen].some((k) => k.startsWith('1:') && +k.slice(2) / 4 > g.xf), 'came down from the head, not off the slab edge');
+  // the flight can only be entered along its row: the cells beside it and the head cell are not ground
+  for (const dy of [-1, 1]) assert.ok(!walkableAt(G, g.cx, g.cy + dy), 'flank is blocked');
+  assert.ok(!walkableAt(G, g.cx + 3, g.cy), 'the head cell is not a ground cell');
+  assert.ok(walkableAt(G, g.cx - 3, g.cy) && walkableAt(G, g.cx, g.cy), 'the foot and the flight are');
+});
+
+test('stairs: clicking upstairs from mid-flight climbs; old saves are migrated to the walkable stairs', async () => {
+  const { stairGeom } = await import('../js/sim/stairs.js');
+  const G = new Game({ level: 0, headless: true });
+  const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
+  const g = stairGeom(G.state.levelInfo);
+  G.place(a, g.cx, g.cy); a.floor = 0;
+  G.handleAction('a', { type: 'move', x: g.cx + 4, y: g.cy - 1 }); // upper floor, seen from mid-flight
+  assert.equal(a.floor, 1, 'climbs the flight and carries on');
+  assert.deepEqual([a.x, a.y], [g.cx + 4, g.cy - 1]);
+  // a save from before: no stairs info, stairs and a chest where the old layout had them
+  const old = JSON.parse(JSON.stringify(G.serialize()));
+  delete old.state.levelInfo.stairs;
+  const st = Object.values(old.state.entities).find((e) => e.type === 'village_stairs');
+  st.x = 41; st.y = 39;
+  const chest = Object.values(old.state.entities).find((e) => e.type === 'chest');
+  chest.x = g.cx + 1; chest.y = g.cy; // on the flight
+  Object.values(old.state.entities).find((e) => e.kind === 'player').floor = 1;
+  const R = new Game({ save: old, headless: true });
+  const rg = stairGeom(R.state.levelInfo);
+  assert.ok(rg, 'stairs info restored');
+  const rs = Object.values(R.state.entities).find((e) => e.type === 'village_stairs');
+  assert.deepEqual([rs.x, rs.y], [rg.cx, rg.cy], 'stairs moved to the walkable flight');
+  assert.ok(!(Object.values(R.state.entities).some((e) => e.kind === 'object' && e.id === chest.id && e.y === rg.cy && e.x >= rg.cx - 2 && e.x <= rg.cx + 3)), 'nothing left on the flight');
+  R.addPlayer('a', char('sellsword', 'A'), { eid: a.id });
+  const ra = R.ent(a.id);
+  assert.equal(ra.floor, 0, 'a character saved upstairs starts on the ground floor');
+  R.place(ra, rg.cx - 3, rg.cy);
+  R.handleAction('a', { type: 'move', x: rg.cx + 2, y: rg.cy });
+  assert.equal(ra.floor, 1);
+});
+
+// ---------------------------------------------------------------- spills: volume and quality
+function pondGame(seed = 77, R = 40) {
+  const G = new Game({ seed });
+  const cx = 45, cy = 28;
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.SHALLOW; G.map.elev[G.map.idx(x, y)] = 0; }
+  G.state.surfaces = {};
+  for (const id of Object.keys(G.state.entities)) if (G.state.entities[id].kind !== 'player') delete G.state.entities[id];
+  return { G, cx, cy };
+}
+/** Flat dry land around (cx, cy), or a slope: level(x, y) decides the height of each cell. */
+function terrain(G, cx, cy, R, level = () => 3) {
+  for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = level(x, y); }
+  G.state.surfaces = {};
+}
+const apart = (G, k, cx, cy) => Math.hypot(hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy), hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(cx, cy)) / CELL; // real distance in cells
+const reachOfSurf = (G, cx, cy, pred) => {
+  let far = 0, n = 0;
+  for (const [k, s] of Object.entries(G.state.surfaces)) if (pred(s)) { n++; far = Math.max(far, apart(G, k, cx, cy)); }
+  return { far, n };
+};
+const toxic = (s) => s.type === 'poison' && s.m;
+const rounds = (G, n) => { for (let i = 0; i < n; i++) tickSurfaces(G); };
+
+test('poison dropped in a pool spreads through it: a flask a couple of cells, a barrel ten times further and faster', () => {
+  const flask = pondGame(), barrel = pondGame();
+  spill(flask.G, flask.cx, flask.cy, 'poison', { r: 1, vol: 1 });
+  spill(barrel.G, barrel.cx, barrel.cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  const splash = reachOfSurf(flask.G, flask.cx, flask.cy, toxic).far; // the splash itself covers ~1.6 m
+  assert.ok(splash >= 2.5 && splash <= 3.3, 'the splash lands first (about 1.6 m)');
+  assert.ok(reachOfSurf(flask.G, flask.cx, flask.cy, toxic).far === splash, 'nothing spreads until a round passes');
+  const fl = [], ba = [];
+  for (let i = 0; i < 12; i++) { rounds(flask.G, 1); rounds(barrel.G, 1); fl.push(reachOfSurf(flask.G, flask.cx, flask.cy, toxic).far - splash); ba.push(reachOfSurf(barrel.G, barrel.cx, barrel.cy, toxic).far - splash); }
+  const maxF = Math.max(...fl), maxB = Math.max(...ba);
+  assert.ok(maxF >= 1.7 && maxF <= 3.1, `a standard flask creeps 2-3 cells beyond its splash (got ${maxF})`);
+  assert.ok(maxB >= maxF * 8, `a barrel goes about ten times further (flask ${maxF}, barrel ${maxB})`);
+  assert.ok(ba[1] > fl[1] * 2 && ba[3] > fl[3] * 2, 'and spreads faster each round');
+  assert.ok(Object.values(barrel.G.state.surfaces).every((v) => v.type === 'poison' ? v.m : true), 'only through the water');
+});
+
+test('spills stay put on dry ground: a flask does not creep, a barrel only a little', () => {
+  const G = new Game({ seed: 77 });
+  const { x, y } = G.state.spawn;
+  const cx = x + 8, cy = y + 6;
+  terrain(G, cx, cy, 20);
+  spill(G, cx, cy, 'poison', { r: 1, vol: 1 });
+  const n0 = Object.keys(G.state.surfaces).length;
+  rounds(G, 3);
+  assert.equal(Object.keys(G.state.surfaces).length, n0, 'a flask on dry ground stays a puddle');
+  G.state.surfaces = {};
+  spill(G, cx, cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  const b0 = Object.keys(G.state.surfaces).length;
+  rounds(G, 4);
+  const b1 = Object.keys(G.state.surfaces).length;
+  assert.ok(b1 > b0 && reachOfSurf(G, cx, cy, (s) => s.type === 'poison').far <= 6, 'a barrel creeps a few cells');
+});
+
+test('quality sets how fast poison spreads, how strong it is and how long it lasts', () => {
+  const run1 = (ql) => {
+    const { G, cx, cy } = pondGame();
+    spill(G, cx, cy, 'poison', { r: 1, vol: 4, ql });
+    const out = { reach: [], pw: 0, life: G.state.surfaces[G.map.idx(cx, cy)].t };
+    for (let i = 1; i <= 3; i++) {
+      rounds(G, 1);
+      out.reach.push(reachOfSurf(G, cx, cy, toxic).far);
+      out.pw = Math.max(out.pw, ...Object.values(G.state.surfaces).filter(toxic).map((c) => c.pw));
+    }
+    return out;
+  };
+  const weak = run1(1), std = run1(3), vir = run1(5);
+  assert.ok(vir.reach[2] > std.reach[2] && std.reach[2] > weak.reach[2], `better poison spreads faster ${weak.reach} < ${std.reach} < ${vir.reach}`);
+  assert.ok(vir.pw > std.pw && std.pw > weak.pw, 'and is stronger');
+  assert.ok(vir.life > std.life && std.life > weak.life, `and lasts longer (${weak.life} < ${std.life} < ${vir.life})`);
+});
+
+test('quality sets how hard poison hits and how long you stay poisoned; it thins out with distance', () => {
+  const dose = (ql) => {
+    const { G, cx, cy } = pondGame();
+    const w = G.addEnt(makeEnemy('wolf', cx, cy, 'gq'));
+    spill(G, cx, cy, 'poison', { r: 1, vol: 1, ql });
+    return { G, w, cx, cy };
+  };
+  const weak = dose(1), vir = dose(5);
+  assert.ok(weak.w.st.poisoned && vir.w.st.poisoned, 'standing where it lands poisons you');
+  assert.ok(vir.w.st.poisoned > weak.w.st.poisoned, 'a stronger dose lasts more turns');
+  assert.ok(vir.w.stp.poisoned > weak.w.stp.poisoned, 'and bites harder');
+  const hp = (d) => { const h = d.w.hp; tickStatuses(d.G, d.w); return h - d.w.hp; };
+  let a = 0, b = 0;
+  for (let i = 0; i < 40; i++) { const x = dose(1), y = dose(5); a += hp(x); b += hp(y); }
+  assert.ok(b > a * 1.6, `poison tick damage scales with quality (${a} vs ${b})`);
+  // the edge of a spreading cloud is weaker than its heart
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: 6, ql: 3 });
+  rounds(G, 6);
+  const at = (d) => Object.entries(G.state.surfaces).filter(([k]) => Math.round(apart(G, k, cx, cy)) === d).map(([, v]) => v.pw);
+  const near = Math.max(...at(3)), far = Math.min(...at(10));
+  assert.ok(far < near, `diluted at the edge (${far} < ${near})`);
+});
+
+test('poisoned water is still water: it conducts, freezes and boils, but does not explode', () => {
+  const { G, cx, cy } = pondGame();
+  const k = G.map.idx(cx, cy);
+  spill(G, cx, cy, 'poison', { r: 1, vol: 1 });
+  assert.ok(surfaceAt(G.state, G.map, k).m, 'toxic water');
+  const wolf = G.addEnt(makeEnemy('wolf', cx + 1, cy, 'gt'));
+  applyElement(G, cx, cy, 'shock');
+  assert.ok(surfaceAt(G.state, G.map, k).e, 'electrified');
+  assert.equal(surfaceAt(G.state, G.map, k).type, 'poison', 'and still toxic');
+  const hp = wolf.hp;
+  applyElement(G, cx, cy, 'fire');
+  assert.equal(surfaceAt(G.state, G.map, k).type, 'steam', 'fire boils it, no explosion');
+  assert.equal(wolf.hp, hp, 'no blast');
+  // while a puddle of neat poison on dry ground still explodes
+  const D = new Game({ seed: 77 });
+  const { x, y } = D.state.spawn;
+  D.state.surfaces = {};
+  const wolf2 = D.addEnt(makeEnemy('wolf', x + 8, y + 6, 'gt2'));
+  assert.ok(!surfaceAt(D.state, D.map, D.map.idx(x + 8, y + 6)), 'dry ground');
+  applyElement(D, x + 8, y + 6, 'poison');
+  applyElement(D, x + 8, y + 6, 'fire');
+  assert.ok(wolf2.hp < wolf2.maxHp, 'poison cloud exploded');
+});
+
+test('toxic water fades back to plain water; clean water dilutes it', () => {
+  const { G, cx, cy } = pondGame();
+  const k = G.map.idx(cx, cy);
+  applyElement(G, cx, cy, 'poison', { ql: 3 });
+  const pw = surfaceAt(G.state, G.map, k).pw;
+  applyElement(G, cx, cy, 'water');
+  assert.ok(surfaceAt(G.state, G.map, k).pw < pw, 'diluted');
+  rounds(G, 30);
+  assert.equal(surfaceAt(G.state, G.map, k).type, 'water', 'water remains');
+  // a puddle on dry ground reverts to water, too
+  const D = new Game({ seed: 77 });
+  const { x, y } = D.state.spawn;
+  const px = x + 8, py = y + 6, pk = D.map.idx(px, py);
+  D.state.surfaces = {};
+  applyElement(D, px, py, 'water');
+  assert.equal(surfaceAt(D.state, D.map, pk).type, 'water');
+  applyElement(D, px, py, 'poison');
+  assert.ok(surfaceAt(D.state, D.map, pk).m, 'poison dissolves in a puddle too');
+  rounds(D, 12);
+  assert.ok(!surfaceAt(D.state, D.map, pk)?.m, 'the poison fades');
+  assert.equal(surfaceAt(D.state, D.map, pk)?.type === 'poison', false);
+});
+
+test('other liquids obey volume too: oil floats out across water, and a slick set alight burns whole', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'oil', { r: 1, vol: barrelVolume(6) });
+  const n0 = Object.keys(G.state.surfaces).length;
+  rounds(G, 5);
+  const oil = (s) => s.type === 'oil';
+  assert.ok(Object.keys(G.state.surfaces).length > n0 * 5, 'the slick grows');
+  assert.ok(reachOfSurf(G, cx, cy, oil).far > 10, 'a barrel of oil reaches far');
+  const wolf = G.addEnt(makeEnemy('wolf', cx + 12, cy, 'go'));
+  rounds(G, 1);
+  const slick = reachOfSurf(G, cx, cy, oil).n;
+  const oilLeft = () => Object.values(G.state.surfaces).filter(oil).length;
+  applyElement(G, cx, cy, 'fire', { ignite: true });
+  assert.ok(slick > 300 && oilLeft() > slick - 5, 'lit in one spot, the slick does not go up at once');
+  const burning = () => reachOfSurf(G, cx, cy, (s) => s.type === 'fire').far;
+  rounds(G, 1);
+  const r1 = burning();
+  rounds(G, 1);
+  assert.ok(r1 > 2 && burning() > r1 + 1.5, `the flames run outwards round by round (${r1} -> ${burning()})`);
+  assert.ok(oilLeft() > 0, 'still burning its way through');
+  rounds(G, 12);
+  assert.equal(oilLeft(), 0, 'in the end the whole slick has burned');
+  G.flushTimers(); // let the flames that were still on their way arrive
+  assert.ok(wolf.hp < wolf.maxHp || wolf.st.burning || wolf.dead, 'and burned what stood on it');
+  // a water barrel only floods the ground a little
+  const g2 = new Game({ seed: 77 });
+  const { x, y } = g2.state.spawn;
+  g2.state.surfaces = {};
+  spill(g2, x + 8, y + 6, 'water', { r: 1, vol: 1 });
+  const f0 = Object.keys(g2.state.surfaces).length;
+  rounds(g2, 2);
+  assert.equal(Object.keys(g2.state.surfaces).length, f0, 'a flask of water does not flood');
+  spill(g2, x + 8, y + 6, 'water', { r: 1, vol: barrelVolume(6) });
+  const f1 = Object.keys(g2.state.surfaces).length;
+  rounds(g2, 4);
+  assert.ok(Object.keys(g2.state.surfaces).length > f1, 'a water barrel does');
+});
+
+test('a spreading slick reaching a flame catches fire', () => {
+  const { G, cx, cy } = pondGame();
+  const fk = G.map.idx(cx + 6, cy);
+  G.state.surfaces[fk] = { type: 'fire', t: 40 };
+  spill(G, cx, cy, 'oil', { r: 1, vol: 6 });
+  rounds(G, 20);
+  assert.ok(!Object.values(G.state.surfaces).some((s) => s.type === 'oil'), 'the slick burned');
+});
+
+test('breaking a poison barrel in a pond contaminates it; the barrel quality and volume count', () => {
+  const lo = pondGame(), hi = pondGame();
+  const mk = (g, ql, uses) => g.G.addEnt({ kind: 'object', type: 'barrel', liquid: 'poison', hp: 6, uses, ql, x: g.cx, y: g.cy });
+  const a = mk(lo, 2, 6), b = mk(hi, 5, 6);
+  damageObject(lo.G, a, 99, 'physical'); damageObject(hi.G, b, 99, 'physical');
+  rounds(lo.G, 6); rounds(hi.G, 6);
+  const ra = reachOfSurf(lo.G, lo.cx, lo.cy, toxic), rb = reachOfSurf(hi.G, hi.cx, hi.cy, toxic);
+  assert.ok(ra.far > 8 && rb.far > ra.far * 1.4, `better barrel reaches further (${ra.far} vs ${rb.far})`);
+  // a half-empty barrel holds less
+  const half = pondGame();
+  damageObject(half.G, mk(half, 3, 1), 99, 'physical');
+  rounds(half.G, 6);
+  assert.ok(reachOfSurf(half.G, half.cx, half.cy, toxic).far < ra.far, 'a nearly empty barrel spreads less');
+});
+
+test('flask quality: kept when filling and throwing, brewed stronger at an alchemy table', () => {
+  const G = new Game({ seed: 21 });
+  const { eid } = G.addPlayer('a', char('alchemist'));
+  const me = G.ent(eid);
+  assert.equal(itemName({ id: 'flask_poison', q: 1, d: { ql: 4 } }), 'Potent Flask of Poison');
+  const barrel = G.addEnt({ kind: 'object', type: 'barrel', liquid: 'poison', hp: 6, uses: 6, ql: 5, x: me.x + 1, y: me.y });
+  me.inv = []; addItem(me, 'empty_flask', 2);
+  // drive the 'fill flask' rule directly
+  const ctx = { e: me, s: me.inv[0], t: barrel, x: barrel.x, y: barrel.y, surf: null, tile: G.map.tile(barrel.x, barrel.y) };
+  APPLY_RULES.find((r) => r.id === 'fill').run(G, ctx);
+  const f = me.inv.find((s) => s.id === 'flask_poison');
+  assert.equal(f.d?.ql, 5, 'the flask is as strong as the barrel');
+  // brewing: camp-side stays standard, the alchemy table is better
+  me.inv = []; addItem(me, 'flask_water', 2); addItem(me, 'nightshade', 2);
+  craftRecipe(G, 'a', me, 'flask_poison', true);
+  assert.equal(me.inv.find((s) => s.id === 'flask_poison').d, undefined, 'a plain brew is standard');
+  G.addEnt({ kind: 'object', type: 'alchemy', x: me.x + 1, y: me.y + 1 });
+  craftRecipe(G, 'a', me, 'flask_poison', true);
+  assert.equal(me.inv.find((s) => s.id === 'flask_poison' && s.d)?.d.ql, 4, 'brewed at an alchemy table: potent');
+});
+
+test('a spill arrives hop by hop: each round\'s cells are staggered (faster in combat) and the stagger is cleared next round', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  const staggers = () => {
+    const by = new Map();
+    for (const [k, s] of Object.entries(G.state.surfaces)) if (s.h !== undefined) by.set(Math.round(apart(G, k, cx, cy)), s.h);
+    return by;
+  };
+  rounds(G, 1);
+  const free = staggers();
+  const ds = [...free.keys()].sort((a, b) => a - b);
+  assert.ok(ds.length >= 3, 'a barrel wins several rings in one round');
+  for (let i = 1; i < ds.length; i++) assert.ok(free.get(ds[i]) > free.get(ds[i - 1]), 'outer rings arrive later');
+  assert.ok(free.get(ds[0]) < free.get(ds[ds.length - 1]) / 2, 'the first ring comes soonest');
+  rounds(G, 1);
+  assert.ok(![...staggers().values()].includes(undefined));
+  assert.ok(Object.values(G.state.surfaces).filter((s) => s.h !== undefined).every((s) => s.h < 4000), 'only the new round carries a stagger');
+  // in combat the rounds are short, so the wave is quicker
+  const c = pondGame();
+  c.G.state.combat = { active: null };
+  spill(c.G, c.cx, c.cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  rounds(c.G, 1);
+  const hs = Object.values(c.G.state.surfaces).map((s) => s.h).filter((h) => h > 0);
+  assert.ok(Math.max(...hs) < Math.max(...free.values()), 'combat hops are closer together');
+  // a creature in the path is only caught when the wave reaches it
+  const d = pondGame();
+  const wolf = d.G.addEnt(makeEnemy('wolf', d.cx + 6, d.cy, 'gw'));
+  spill(d.G, d.cx, d.cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  rounds(d.G, 1);
+  assert.ok(!wolf.st.poisoned, 'not yet: the wave is still on its way');
+});
+
+test('fire sets off the strong part of a poison cloud; the thin, diluted edge does not burn', () => {
+  const G = new Game({ seed: 77 });
+  const { x, y } = G.state.spawn;
+  G.state.surfaces = {};
+  const row = [1, 0.9, 0.7, 0.6, 0.4, 0.3]; // a cloud thinning out along a row
+  row.forEach((pw, i) => { G.state.surfaces[G.map.idx(x + 8 + i, y + 6)] = { type: 'poison', t: 6, pw }; });
+  applyElement(G, x + 8, y + 6, 'fire');
+  const types = row.map((_, i) => G.state.surfaces[G.map.idx(x + 8 + i, y + 6)]?.type);
+  assert.deepEqual(types, ['fire', 'fire', 'fire', 'fire', 'poison', 'poison'], 'only the strong cells burn');
+  // fire on a wisp that is too thin does nothing at all
+  applyElement(G, x + 8 + 5, y + 6, 'fire');
+  assert.equal(G.state.surfaces[G.map.idx(x + 13, y + 6)].type, 'poison');
+});
+
+test('fire spreads along oil as a round front, faster in strong oil, and a blast lights its whole area at once', () => {
+  const run = (ql) => {
+    const { G, cx, cy } = pondGame();
+    spill(G, cx, cy, 'oil', { r: 1, vol: 6, ql });
+    rounds(G, 8);
+    applyElement(G, cx, cy, 'fire', { ignite: true });
+    rounds(G, 1);
+    return { G, cx, cy };
+  };
+  const std = run(3), strong = run(5);
+  const fire = (s) => s.type === 'fire';
+  const far = (r) => reachOfSurf(r.G, r.cx, r.cy, fire).far;
+  assert.ok(far(strong) > far(std), `strong oil burns faster (${far(std)} vs ${far(strong)})`);
+  assert.ok(Object.values(std.G.state.surfaces).filter(fire).some((s) => s.h > 0), 'the flames reach each cell in turn on screen');
+  // a blast (barrel, bomb) sets its whole area alight in the same instant
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'oil', { r: 2, vol: 1 });
+  applyArea(G, cx, cy, 1, 'fire', { ignite: true });
+  const lit = reachOfSurf(G, cx, cy, fire);
+  assert.ok(lit.far >= 2.5 && lit.n > 20, 'the blast area burns at once');
+});
+
+test('spills grow as round blots, not as hexagons of the grid', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  rounds(G, 4);
+  // distance of the furthest cell along a flat side of the grid vs along a corner: a hexagon would differ by ~15%
+  const reach = (angle) => {
+    let far = 0;
+    for (const [k, s] of Object.entries(G.state.surfaces)) {
+      if (s.type !== 'poison') continue;
+      const dx = hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy), dz = hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(cx, cy);
+      if (Math.abs(((Math.atan2(dz, dx) - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI) > 0.2) continue;
+      far = Math.max(far, Math.hypot(dx, dz) / CELL);
+    }
+    return far;
+  };
+  const flat = reach(0), corner = reach(Math.PI / 6 + Math.PI / 2 - Math.PI / 6); // east (a cell direction) and north (between two)
+  assert.ok(Math.abs(flat - corner) / flat < 0.08, `round: ${flat.toFixed(1)} vs ${corner.toFixed(1)} cells`);
+});
+
+
+test('a spill\'s outline cells are part full, so the drawn edge follows the real radius', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: 10 });
+  rounds(G, 2);
+  const oil = Object.values(G.state.surfaces).filter((s) => s.type === 'poison');
+  const part = oil.filter((s) => s.f !== undefined);
+  assert.ok(part.length > 0 && part.length < oil.length / 2, `some cells are part full (${part.length} of ${oil.length}), most are full`);
+  assert.ok(part.every((s) => s.f >= 0.5 && s.f < 1), 'between half and full');
+});
+
+test('liquids flow downhill: a spill on a slope runs far down it, a little across, and never up', () => {
+  const slope = (x) => 12 - Math.floor((x - 45) / 3); // one level lower every 3 cells towards +x
+  const run = (vol, level) => {
+    const G = new Game({ seed: 77 });
+    terrain(G, 45, 28, 30, level);
+    spill(G, 45, 28, 'oil', { r: 1, vol });
+    let down = 0, up = 0, side = 0; // the furthest it ever got
+    for (let i = 0; i < 8; i++) {
+      rounds(G, 1);
+      for (const [k, s] of Object.entries(G.state.surfaces)) {
+        if (s.type !== 'oil') continue;
+        const dx = (hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(45, 28)) / CELL, dz = (hz(+k % G.map.W, (+k / G.map.W) | 0) - hz(45, 28)) / CELL;
+        down = Math.max(down, dx); up = Math.max(up, -dx); side = Math.max(side, Math.abs(dz));
+      }
+    }
+    return { down, up, side };
+  };
+  const flat = run(10, () => 3), hill = run(10, slope);
+  assert.ok(hill.down > flat.down * 2, `a barrel runs far downhill (${hill.down.toFixed(1)} cells vs ${flat.down.toFixed(1)} on the flat)`);
+  assert.ok(hill.up < flat.up * 0.8 + 0.5, `and not uphill (${hill.up.toFixed(1)} vs ${flat.up.toFixed(1)})`);
+  assert.ok(hill.down > hill.side * 1.8, 'the run is lopsided: it follows the slope');
+  const steep = run(10, (x) => 12 - (x - 45)); // a level per cell: a stream, not a fan
+  assert.ok(steep.side <= flat.side + 0.5, `on a steep slope it does not spread sideways more than on the flat (${steep.side.toFixed(1)} vs ${flat.side.toFixed(1)})`);
+  assert.ok(steep.down > steep.side * 2, 'and the stream is narrow');
+  const smallHill = run(1, slope), smallFlat = run(1, () => 3);
+  assert.ok(smallHill.down > smallFlat.down, 'even a flask runs a little way down');
+  // a cliff stops it going up, but not coming down
+  const cliffUp = new Game({ seed: 77 });
+  terrain(cliffUp, 45, 28, 30, (x) => (x > 50 ? 6 : 3));
+  spill(cliffUp, 45, 28, 'oil', { r: 1, vol: 10 }); rounds(cliffUp, 10);
+  assert.ok(!Object.keys(cliffUp.state.surfaces).some((k) => cliffUp.state.surfaces[k].type === 'oil' && +k % cliffUp.map.W > 50 && ((+k / cliffUp.map.W) | 0) === 28), 'it does not climb the cliff');
+  const cliffDown = new Game({ seed: 77 });
+  terrain(cliffDown, 45, 28, 30, (x) => (x > 50 ? 0 : 3));
+  spill(cliffDown, 45, 28, 'oil', { r: 1, vol: 10 }); rounds(cliffDown, 10);
+  assert.ok(Object.keys(cliffDown.state.surfaces).some((k) => cliffDown.state.surfaces[k].type === 'oil' && +k % cliffDown.map.W > 51), 'but it pours over the edge');
+  // a splash against a cliff face does not reach up it
+  const face = new Game({ seed: 77 });
+  terrain(face, 45, 28, 30, (x) => (x > 46 ? 8 : 3));
+  spill(face, 45, 28, 'oil', { r: 1, vol: 1 });
+  assert.ok(!Object.keys(face.state.surfaces).some((k) => +k % face.map.W > 47), 'the splash stays below the wall');
+});
+
+test('liquids dry faster the higher they lie', () => {
+  const G = new Game({ seed: 77 });
+  terrain(G, 45, 28, 30, (x) => (x < 45 ? 0 : 12));
+  const low = G.map.idx(40, 28), high = G.map.idx(50, 28);
+  for (const [cx, cy] of [[40, 28], [50, 28]]) for (const [x, y] of withinRange(cx, cy, 3)) G.state.surfaces[G.map.idx(x, y)] = { type: 'water', t: 6 }; // patches: a lone cell would also dry from its open sides
+  const gone = (k) => !G.state.surfaces[k];
+  let lowGone = 0, highGone = 0;
+  for (let i = 1; i <= 10; i++) { tickSurfaces(G); if (gone(low) && !lowGone) lowGone = i; if (gone(high) && !highGone) highGone = i; }
+  assert.equal(lowGone, 6, 'at water level a puddle lasts its 6 rounds');
+  assert.ok(highGone && highGone <= 4, `high up it is gone much sooner (${highGone})`);
+  // everything that is wet dries; fire keeps its own clock
+  const H = new Game({ seed: 77 });
+  terrain(H, 45, 28, 30, () => 12);
+  const o = H.map.idx(45, 28), f = H.map.idx(46, 28);
+  for (const [x, y] of withinRange(45, 28, 3)) H.state.surfaces[H.map.idx(x, y)] = { type: 'oil', t: 7 }; // a patch: its middle has no open sides
+  H.state.surfaces[f] = { type: 'fire', t: 3 };
+  rounds(H, 3);
+  assert.ok(!H.state.surfaces[f], 'fire burns out on schedule (3 rounds)');
+  assert.ok(H.state.surfaces[o], 'oil lasts a little longer than that even up here');
+  rounds(H, 1);
+  assert.ok(!H.state.surfaces[o], 'but oil (7 rounds below) is gone in four on the heights');
+  assert.ok(dryRate(15) <= 2 && dryRate(0) === 1 && dryRate(8) > 1.5, 'rate: 1 at water level, up to double');
+});
+
+test('spill surfaces replicate to clients (toxic water arrives with its strength)', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: 2, ql: 4 });
+  rounds(G, 2);
+  const copy = JSON.parse(JSON.stringify(G.state.surfaces));
+  const k = G.map.idx(cx, cy);
+  assert.equal(copy[k].m, 1);
+  assert.ok(copy[k].pw > 1 && copy[k].ql === 4);
+  assert.match(surfaceName(copy[k]), /Toxic Water \(Potent\)/);
 });
 
 for (const [name, fn] of tests) {

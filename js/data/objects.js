@@ -1,4 +1,5 @@
 export const OBJECTS = {
+  village_stairs: { n: 'Stairs', block: false, d: 'Walk up or down to change floors.' },
   tree: { n: 'Tree', block: true, sight: true, d: 'Chop with an axe. Burns if set alight.' },
   burning_tree: { n: 'Burning Tree', block: true, sight: true },
   burnt_tree: { n: 'Charred Tree', block: true, d: 'Chop it with an axe for charcoal.' },
@@ -12,8 +13,8 @@ export const OBJECTS = {
   forge: { n: 'Forge', block: true, station: 'forge', d: 'Light it, then smelt ore and forge gear.' },
   workbench: { n: 'Workbench', block: true, station: 'workbench', d: 'Woodworking. Counts as a knife and axe.' },
   alchemy: { n: 'Alchemy Table', block: true, station: 'alchemy', d: 'Counts as a mortar & pestle.' },
-  barrel: { n: 'Barrel', block: true, hp: 6, destructible: true },
-  crate: { n: 'Crate', block: true, hp: 8, destructible: true, d: 'Smash it open.' },
+  barrel: { n: 'Barrel', block: true, hp: 6, destructible: true, movable: true },
+  crate: { n: 'Crate', block: true, hp: 8, destructible: true, movable: true, d: 'Push, throw, or smash it open.' },
   chest: { n: 'Chest', block: true, container: true },
   pile: { n: 'Items', block: false, container: true },
   scaffold: { n: 'Scaffold', block: false, d: 'Wooden scaffolding: climb it to get up the rock face. Wood burns.' },

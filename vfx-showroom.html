@@ -6,6 +6,7 @@
 <title>Emberwake · Elemental effects</title>
 <style>
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
+  #view {position:fixed; inset:0}
   #world-ui {display:none}
   #startup {position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;
             background:#181b20f5;padding:20px;border-radius:12px;max-width:min(440px,80vw);
@@ -29,7 +30,7 @@
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<canvas></canvas>
+<div id="view"><canvas></canvas></div>
 <div id="startup" role="status">
   <strong id="stage">Loading the test room…</strong>
   <p id="reason">If the scene stays blank, try reduced graphics.</p>
@@ -53,6 +54,7 @@
   }
   if (location.protocol === 'file:') reportFailure('Start an HTTP server in the project folder and open /vfx-showroom.html through that server.');
   window.addEventListener('error', event => {
+    if (/ResizeObserver loop/.test(event.message || '')) return; // benign browser notice, not a render failure
     if (event.message) reportFailure(event.message);
     else if (event.target instanceof HTMLScriptElement) reportFailure('A module failed to load. Check the server path and reload without the browser cache.');
   }, true);

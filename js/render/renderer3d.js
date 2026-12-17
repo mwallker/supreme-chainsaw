@@ -20,7 +20,8 @@ import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
-import { ELEV, losPoint, reachLeft, blockedGap } from '../sim/map.js';
+import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
+import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -83,9 +84,50 @@ class Pool {
  * becomes a hexagon that follows the ground; corners fade out where the neighbours aren't part of
  * the set, so puddles and highlights read as blobs rather than grid cells.
  */
+
+const BLOB_K = 0.45; // colour blend width (cell spacings squared)
+// The outline field: a wide blur (rounds off every corner of the cell set, like metaballs) plus a narrow one that keeps
+// a lone cell visible. Widths are in cell spacings squared; the wide bump is normalised so a solid area sums to about 1.
+const BLOB_KW = 2.2, BLOB_AW = 0.866 / (Math.PI * BLOB_KW), BLOB_KN = 0.3, BLOB_AN = 0.3;
+const DRYING = new Set(['water', 'blood', 'oil', 'poison']); // liquids shrink away over their last rounds instead of vanishing cell by cell
+const BLOB_T = 0.5; // the outline is where the summed field crosses this
+const BLOB_TEX = 3; // field texels per cell
+const BLOB_MAX = 1024; // texture side cap
+const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
+/**
+ * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
+ * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
+ * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
+ */
+function blobShader(mat, U) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D uField;
+uniform vec4 uBox;
+varying vec2 vWP;
+float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec2 uv = (vWP - uBox.xy) / uBox.zw;
+  float cover = texture2D(uField, uv).r * 2.0;
+  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
+  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
+  diffuseColor.a *= edge;
+  if (diffuseColor.a < 0.01) discard;
+}`);
+  };
+  mat.customProgramCacheKey = () => 'blob';
+}
 class DecalLayer {
-  constructor(scene, r, mat, lift = 0.03) {
-    this.r = r; this.lift = lift;
+  constructor(scene, r, mat, lift = 0.03, blob = false) {
+    this.r = r; this.lift = lift; this.blob = blob;
+    if (blob) { this.U = { uField: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } }; blobShader(mat, this.U); }
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -93,17 +135,20 @@ class DecalLayer {
   }
   /** items: [[x, y, colour (THREE.Color or css), alpha]] */
   set(items) {
+    if (this.blob) return this.setBlob(items);
     const r = this.r, map = r.view.map, n = items.length;
     const pos = new Float32Array(n * 13 * 3), col = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
     const member = new Map(); // tile → colour; corners blend the colours of the tiles meeting there
     for (const it of items) if (map.inb(it[0], it[1])) member.set(map.idx(it[0], it[1]), new THREE.Color(it[2]));
     let v = 0, t = 0;
     const B = new THREE.Color();
+    this.start = new Map();
     for (const [x, y, c, a = 1] of items) {
       if (!map.inb(x, y)) continue;
+      this.start.set(map.idx(x, y), v);
       const own = member.get(map.idx(x, y));
       const cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y), base = v, lift = this.lift;
-      const put = (px, pz, cc, al) => { pos.set([px, Math.max(r.gy(px, pz), WATER_Y) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
+      const put = (px, pz, cc, al) => { pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
       put(cx, cz, own, a);
       for (let k = 0; k < 6; k++) put(cx + CORNER[k][0] * INNER, cz + CORNER[k][1] * INNER, own, a);
       for (let k = 0; k < 6; k++) {
@@ -124,9 +169,168 @@ class DecalLayer {
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
     g.computeVertexNormals();
     this.mesh.visible = v > 0;
+    this.baseA = new Float32Array(v);
+    for (let i = 0; i < v; i++) this.baseA[i] = col[i * 4 + 3];
+  }
+  /**
+   * Scales the opacity of tiles (tile index -> 0..1; absent = 1) without rebuilding the mesh: used to fade a spreading
+   * spill in. A tile's corners take the average of the tiles that meet there, so the edge of a growing blot is a smooth
+   * gradient rather than one hexagon switching on after another.
+   */
+  fade(factors) {
+    if (this.blob) return this.fadeBlob(factors);
+    const attr = this.mesh.geometry.getAttribute('color');
+    if (!attr || !this.start) return;
+    const map = this.r.view.map, W = map.W, a = attr.array, base0 = this.baseA;
+    const F = (t) => factors.get(t) ?? 1;
+    const touched = new Set();
+    for (const t of factors.keys()) {
+      touched.add(t);
+      for (const [nx, ny] of neighbors(t % W, (t / W) | 0)) if (map.inb(nx, ny)) touched.add(map.idx(nx, ny));
+    }
+    for (const t of touched) {
+      const base = this.start.get(t);
+      if (base === undefined) continue;
+      const nb = neighbors(t % W, (t / W) | 0), f0 = F(t);
+      const fn = nb.map(([nx, ny]) => { if (!map.inb(nx, ny)) return null; const ti = map.idx(nx, ny); return this.start.has(ti) ? F(ti) : null; });
+      let all = 0, cnt = 0;
+      for (const f of fn) if (f !== null) { all += f; cnt++; }
+      a[base * 4 + 3] = base0[base] * ((2 * f0 + all) / (2 + cnt)); // centre: mostly itself, a little of everything around it
+      for (let k = 0; k < 6; k++) {
+        let sum = 0, n = 0;
+        for (const j of CORNER_NB[k]) if (fn[j] !== null) { sum += fn[j]; n++; }
+        a[(base + 1 + k) * 4 + 3] = base0[base + 1 + k] * ((2 * f0 + sum) / (2 + n)); // inner ring
+        a[(base + 7 + k) * 4 + 3] = base0[base + 7 + k] * ((f0 + sum) / (1 + n)); // outer corner: an even blend of the tiles that meet
+      }
+    }
+    attr.needsUpdate = true;
+  }
+
+  /**
+   * Blob mode: a liquid is not a set of hexagons but a soft field. Every cell adds a blurred bump (weighted by how full it
+   * is) to a texture laid over the ground at several texels per cell; the shader cuts the surface where that field crosses
+   * a threshold, roughened by noise. The mesh underneath only carries the ground's shape and the colours: it covers the
+   * member cells plus a ring of empty ones, so the outline has room to bulge past the outermost cell.
+   */
+  setBlob(items) {
+    const r = this.r, map = r.view.map, W = map.W;
+    const col = new Map(), opa = new Map(), fill = new Map();
+    for (const [x, y, c, a = 1, f = 1] of items) if (map.inb(x, y)) { const k = map.idx(x, y); col.set(k, new THREE.Color(c)); opa.set(k, a); fill.set(k, f); }
+    const cells = new Map(); // tile -> [x, y]: members and the ring around them
+    for (const k of col.keys()) {
+      const x = k % W, y = (k / W) | 0;
+      cells.set(k, [x, y]);
+      for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) cells.set(map.idx(nx, ny), [nx, ny]);
+    }
+    this.col = col; this.fill = fill; this.F = new Map();
+    this.buildField(col);
+    const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
+    let v = 0, t = 0;
+    const lift = this.lift, B = new THREE.Color();
+    const occ = (k) => (col.has(k) ? 1 : 0);
+    const fallback = new THREE.Color();
+    for (const [k, [x, y]] of cells) {
+      const base = v, cx = hx(x, y), cz = hz(x, y);
+      // an empty ring cell whose corners see no member takes the colour of the members next to it (never transparent: the outline decides where the puddle ends)
+      let fa = 0, fn = 0; fallback.setRGB(0, 0, 0);
+      for (const kk of col.has(k) ? [k] : neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny)).map(([nx, ny]) => map.idx(nx, ny)).filter((q) => col.has(q))) { fallback.add(col.get(kk)); fa += opa.get(kk); fn++; }
+      if (fn) { fallback.multiplyScalar(1 / fn); fa /= fn; }
+      for (let j = 0; j < 13; j++) {
+        const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
+        const px = cx + ox, pz = cz + oz;
+        pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3);
+        // colour and strength: the blend of the member cells around this point
+        this.blobField(x, y, px, pz, occ);
+        const acc = this._acc;
+        B.setRGB(0, 0, 0); let a = 0, ws = 0;
+        for (let i = 0; i < acc.ci.length; i++) { const c = col.get(acc.ci[i]), w = acc.w[i]; B.r += c.r * w; B.g += c.g * w; B.b += c.b * w; a += opa.get(acc.ci[i]) * w; ws += w; }
+        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.copy(fallback); a = fa; }
+        rgba.set([B.r, B.g, B.b, a], v * 4);
+        v++;
+      }
+      for (let j = 0; j < 6; j++) {
+        const j1 = (j + 1) % 6, i0 = base + 1 + j, i1 = base + 1 + j1, o0 = base + 7 + j, o1 = base + 7 + j1;
+        idx.set([base, i0, i1, i0, o0, i1, i1, o0, o1], t); t += 9;
+      }
+    }
+    const g = this.mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(rgba.subarray(0, v * 4), 4));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    this.mesh.visible = v > 0;
+  }
+  /** The cells around (x, y) that are members (weight by distance from (px, pz)), left in this._acc. */
+  blobField(x, y, px, pz, occ) {
+    const map = this.r.view.map;
+    const out = this._acc || (this._acc = { ci: [], w: [] });
+    out.ci.length = 0; out.w.length = 0;
+    for (const [cx, cy] of [[x, y], ...neighbors(x, y)]) {
+      if (!map.inb(cx, cy)) continue;
+      const k = map.idx(cx, cy);
+      if (!occ(k)) continue;
+      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL;
+      out.ci.push(k); out.w.push(Math.exp(-(d * d) / BLOB_K));
+    }
+  }
+  /** (Re)creates the field texture over the cells and stamps every member into it. */
+  buildField(col) {
+    const map = this.r.view.map, W = map.W;
+    this.field = null;
+    if (!col.size) { this.U.uField.value = null; return; }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const k of col.keys()) { const x = k % W, y = (k / W) | 0, wx = hx(x, y), wz = hz(x, y); x0 = Math.min(x0, wx); x1 = Math.max(x1, wx); z0 = Math.min(z0, wz); z1 = Math.max(z1, wz); }
+    const m = (BLOB_REACH + 0.6) * CELL;
+    x0 -= m; x1 += m; z0 -= m; z1 += m;
+    const ts = Math.max(CELL / BLOB_TEX, Math.max(x1 - x0, z1 - z0) / BLOB_MAX);
+    const tw = Math.ceil((x1 - x0) / ts), th = Math.ceil((z1 - z0) / ts);
+    this.fx = { x0, z0, ts, tw, th, f: new Float32Array(tw * th), u8: new Uint8Array(tw * th) };
+    for (const k of col.keys()) this.stamp(k, this.fill.get(k));
+    this.fx.u8.set(Uint8Array.from(this.fx.f, (f) => Math.min(255, Math.round((f / 2) * 255))));
+    this.tex?.dispose();
+    this.tex = new THREE.DataTexture(this.fx.u8, tw, th, THREE.RedFormat, THREE.UnsignedByteType);
+    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
+    this.tex.wrapS = this.tex.wrapT = THREE.ClampToEdgeWrapping;
+    this.tex.generateMipmaps = false;
+    this.tex.needsUpdate = true;
+    this.U.uField.value = this.tex;
+    this.U.uBox.value.set(x0, z0, tw * ts, th * ts);
+  }
+  /** Adds amount x (a cell's blurred bump) to the field around cell k; returns nothing. Also refreshes the byte texture there. */
+  stamp(k, amount, bytes = false) {
+    const fx = this.fx, W = this.r.view.map.W, x = k % W, y = (k / W) | 0, cx = hx(x, y), cz = hz(x, y);
+    const R = BLOB_REACH * CELL, i0 = Math.max(0, Math.floor((cx - R - fx.x0) / fx.ts)), i1 = Math.min(fx.tw - 1, Math.ceil((cx + R - fx.x0) / fx.ts));
+    const j0 = Math.max(0, Math.floor((cz - R - fx.z0) / fx.ts)), j1 = Math.min(fx.th - 1, Math.ceil((cz + R - fx.z0) / fx.ts));
+    const R2 = BLOB_REACH * BLOB_REACH;
+    for (let j = j0; j <= j1; j++) {
+      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL;
+      for (let i = i0; i <= i1; i++) {
+        const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
+        if (d2 > R2) continue;
+        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + (d2 < 1.5 ? BLOB_AN * Math.exp(-d2 / BLOB_KN) : 0)));
+        if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
+      }
+    }
+  }
+  /** Fades cells in or out (tile -> 0..1): only the field around them changes, so a new cell swells the blob. */
+  fadeBlob(factors) {
+    const fx = this.fx;
+    if (!fx || !this.tex) return;
+    let changed = false;
+    for (const [k, F] of factors) {
+      if (!this.col.has(k)) continue;
+      const was = this.F.get(k) ?? 1, d = (F - was) * this.fill.get(k);
+      if (Math.abs(F - was) < 0.004) continue;
+      this.F.set(k, F);
+      this.stamp(k, d, true);
+      changed = true;
+    }
+    if (changed) this.tex.needsUpdate = true;
   }
   clear() { if (this.mesh.visible) this.set([]); }
 }
+const SPILL_FADE_MS = 1800; // longer than the time the edge takes to cross a cell, so the edge reads as a smooth gradient
 const decalMat = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
 /**
@@ -160,7 +364,7 @@ class DiscLayer {
       const a = (j / m) * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
       for (let k = 0; k < 2; k++) {
         const rho = radius + (k ? width / 2 : -width / 2), wx = x + sx * rho, wz = z + cz * rho;
-        pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + lift, wz], (j * 2 + k) * 3);
+        pos.set([wx, r.surfAt(wx, wz) + lift, wz], (j * 2 + k) * 3);
       }
       const j1 = (j + 1) % m;
       idx.set([j * 2, j * 2 + 1, j1 * 2, j * 2 + 1, j1 * 2 + 1, j1 * 2], j * 6);
@@ -178,7 +382,7 @@ class DiscLayer {
     const put = (v, wx, wz, k) => {
       const sh = shade(wx, wz);
       const c = sh ? C.set(sh.c) : C.set('#ffffff');
-      pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], v * 3);
+      pos.set([wx, r.surfAt(wx, wz) + this.lift, wz], v * 3);
       col.set([c.r, c.g, c.b, sh ? Math.min(1, sh.a * k) : 0], v * 4);
     };
     put(0, x, z, 1);
@@ -251,7 +455,7 @@ class FieldLayer {
       blocked[k] = raw <= -90 ? 1 : 0;
       // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
       const v = Math.max(-0.5, Math.min(1, raw));
-      pos.set([wx, Math.max(r.gy(wx, wz), WATER_Y) + this.lift, wz], k * 3);
+      pos.set([wx, r.surfAt(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
     }
@@ -343,11 +547,14 @@ export class Renderer {
     this.bindRotate();
     this.resize();
     addEventListener('resize', () => this.resize());
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.cv.parentElement);
   }
   get dpr() { return 1; }
   resize() {
-    this.gl.setSize(innerWidth, innerHeight, true);
-    this.camera.aspect = innerWidth / innerHeight;
+    const width = this.cv.parentElement.clientWidth || innerWidth, height = this.cv.parentElement.clientHeight || innerHeight;
+    this.gl.setSize(width, height, true);
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
   bindRotate() {
@@ -363,6 +570,7 @@ export class Renderer {
   }
   /** Pan in screen directions (tiles), relative to camera yaw. */
   pan(dx, dy) {
+    this.lastPanAt = performance.now();
     const s = Math.sin(this.cam.yaw), c = Math.cos(this.cam.yaw);
     this.cam.ox += dx * c + dy * s;
     this.cam.oy += -dx * s + dy * c;
@@ -405,6 +613,7 @@ export class Renderer {
     this.p.ripples.mesh.renderOrder = 3;
     this.waterTime = { value: 0 };
     this.surf = {};
+    this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? scorchMaterial(this.p.flame.mesh.material)
@@ -413,7 +622,7 @@ export class Renderer {
         : type === 'poison' ? poisonMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
         : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       if (type === 'water') shadeWater(m, this.waterTime);
-      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type === 'blood'); // soft blob outlines only for plain decals; fire/ice/oil/poison/water keep their own shaders
       this.surf[type].mesh.receiveShadow = true;
     }
     this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045);
@@ -425,11 +634,59 @@ export class Renderer {
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock];
     // hover outline (follows the ground) + active turn ring
-    // hover marker: a soft circle on the ground (or around a creature's feet) — no grid shapes
-    this.hoverMesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), basic('#ffffff', { transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
-    this.hoverMesh.renderOrder = 5;
-    this.hoverMesh.frustumCulled = false;
-    this.scene.add(this.hoverMesh);
+    // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
+    const glowTex = (w, h, alpha) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'), img = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) img.data.set([255, 255, 255, Math.round(255 * alpha(x / (w - 1), y / (h - 1)))], (y * w + x) * 4);
+      g.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const glowOpts = (map, o = {}) => ({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, ...o });
+    // ground glow: bright in the middle, falling off smoothly to nothing at the edge
+    const pointTex = glowTex(64, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.hypot(u - 0.5, v - 0.5) * 2), 2.2));
+    // beam: soft across its width, strongest at the foot and fading out towards the top (canvas row 0 is the top)
+    const beamTex = glowTex(32, 128, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.6) * Math.pow(v, 1.8));
+    const hover = this.hoverMesh = new THREE.Group();
+    this.hoverGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffcf70', glowOpts(pointTex, { opacity: 0.95, depthTest: false })));
+    this.hoverCore = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), basic('#fff6d8', { transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.hoverCore.position.y = 0.04;
+    this.hoverBeam = new THREE.Group();
+    const beamGeo = new THREE.PlaneGeometry(0.34, 1.7).translate(0, 0.85, 0);
+    for (const a of [0, Math.PI / 2]) {
+      const quad = new THREE.Mesh(beamGeo, basic('#ffd98a', glowOpts(beamTex, { opacity: 0.4 })));
+      quad.rotation.y = a;
+      quad.renderOrder = 5;
+      this.hoverBeam.add(quad);
+    }
+    this.hoverGlow.renderOrder = 5; this.hoverCore.renderOrder = 6;
+    hover.add(this.hoverGlow, this.hoverBeam, this.hoverCore);
+    hover.frustumCulled = false;
+    for (const m of hover.children) m.frustumCulled = false;
+    this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
+    hover.visible = false;
+    this.scene.add(hover);
+    // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
+    const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
+    ribbonTex.wrapS = ribbonTex.wrapT = THREE.RepeatWrapping;
+    this.ribbonTex = ribbonTex;
+    const RIBBON_CAP = 1600;
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    rg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    rg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    const idx = [];
+    for (let i = 0; i < RIBBON_CAP - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    rg.setIndex(idx);
+    rg.setDrawRange(0, 0);
+    this.ribbonCap = RIBBON_CAP;
+    this.routeRibbon = new THREE.Mesh(rg, basic('#ffd98a', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
+    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
+    this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
+    this.scene.add(this.routeRibbon, this.routeEnd);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
     this.scene.add(this.ring);
   }
@@ -457,6 +714,11 @@ export class Renderer {
   /** New level (new map): drop everything map-specific and rebuild. */
   resetWorld() {
     this.water?.material.dispose();
+    for (const roof of this.roofs || []) {
+      for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
+    }
+    this.roofs = [];
+    if (this.hallGroundWalls) { this.scene.remove(this.hallGroundWalls); this.hallGroundWalls.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); this.hallGroundWalls = null; }
     for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
     for (const r of this.creatures.values()) this.scene.remove(r.g);
     for (const r of this.dyn.values()) this.scene.remove(r.g);
@@ -579,15 +841,64 @@ export class Renderer {
     tuft.end(); flower.end();
     // walls: free geometry from the level (straight segments at any angle), not from the cells
     wall.begin(); seg.begin();
+    const testHall = this.view.state.levelInfo?.buildings?.find((b) => b.splitLevel);
+    this.hallGroundWalls = new THREE.Group(); this.scene.add(this.hallGroundWalls);
     for (const [ax, az, bx, bz, h, th] of this.view.state.levelInfo?.walls || []) {
       const len = Math.hypot(bx - ax, bz - az);
       let lo = Infinity, hi = -Infinity;
       for (let k = 0; k <= 4; k++) { const g = this.gy(ax + ((bx - ax) * k) / 4, az + ((bz - az) * k) / 4); lo = Math.min(lo, g); hi = Math.max(hi, g); }
       const stone = C.set('#8a7f70').multiplyScalar(0.86 + hash(Math.round(ax * 7), Math.round(az * 7), 9) * 0.16).getHex();
+      const isHall = testHall && [ax, bx].every((v) => v >= testHall.ax - .3 && v <= testHall.bx + .3) && [az, bz].every((v) => v >= testHall.az - .3 && v <= testHall.bz + .3);
+      if (isHall) {
+        const piece = new THREE.Mesh(new THREE.BoxGeometry(th, hi + 2.4 - lo + .4, len), new THREE.MeshLambertMaterial({color: stone}));
+        piece.position.set((ax + bx) / 2, (lo + hi + 2.4 - .4) / 2, (az + bz) / 2); piece.rotation.y = Math.atan2(bx - ax, bz - az); piece.castShadow = true; piece.receiveShadow = true; piece.userData.hallWall = true; this.hallGroundWalls.add(piece);
+        continue;
+      }
       seg.add((ax + bx) / 2, lo - 0.4, (az + bz) / 2, th, hi + h - lo + 0.4, len, Math.atan2(bx - ax, bz - az), stone);
       for (const [px, pz] of [[ax, az], [bx, bz]]) wall.add(px, this.gy(px, pz) - 0.4, pz, th / 0.42, h + 0.4 + (hi - lo), th / 0.42, 0, stone);
     }
     wall.end(); seg.end();
+    // Separate meshes let each client reveal only the building they occupy.
+    for (const b of this.view.state.levelInfo?.buildings || []) {
+      const group = new THREE.Group(), width = b.bx - b.ax, depth = b.bz - b.az;
+      const pitch = 0.42, slope = depth / 2 / Math.cos(pitch);
+      for (const side of [-1, 1]) {
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.18, slope + 0.25), new THREE.MeshLambertMaterial({ color: b.splitLevel ? '#685954' : '#725044' }));
+        roof.position.set(0, Math.sin(pitch) * slope / 2, side * depth / 4);
+        roof.rotation.x = side * pitch;
+        roof.castShadow = true;
+        group.add(roof);
+      }
+      const x = (b.ax + b.bx) / 2, z = (b.az + b.bz) / 2;
+      const base = this.gy(x, z);
+      group.position.set(x, base + (b.splitLevel ? 4.8 : 1.65), z);
+      group.rotation.y = -b.rot;
+      this.scene.add(group);
+      let upper = null, stair = null, ground = null;
+      if (b.splitLevel) {
+        ground = new THREE.Mesh(new THREE.BoxGeometry(width, .08, depth), new THREE.MeshLambertMaterial({ color: '#9e7447' }));
+        ground.position.set(x, base + .04, z); ground.rotation.y = -b.rot; ground.receiveShadow = true;
+        this.scene.add(ground);
+        upper = new THREE.Group();
+        const mat = new THREE.MeshLambertMaterial({ color: '#b88b54' });
+        const wallMat = new THREE.MeshLambertMaterial({ color: '#b3a28b' });
+        // The slab has an opening exactly over the flight (the stairs are plain ground that climbs up to it).
+        const sg = stairGeom(this.view.state.levelInfo);
+        const slabPart = (xa, xc, za, zc) => { if (xc - xa < 1e-3 || zc - za < 1e-3) return; const slab = new THREE.Mesh(new THREE.BoxGeometry(xc - xa, .18, zc - za), mat.clone()); slab.position.set((xa + xc) / 2, 2.31, (za + zc) / 2); slab.receiveShadow = true; upper.add(slab); };
+        const hw = width / 2, hd = depth / 2;
+        if (sg) {
+          const ox0 = Math.max(-hw, sg.xb - x), ox1 = Math.min(hw, sg.xt - x), oz0 = Math.max(-hd, sg.sz - sg.hw - z), oz1 = Math.min(hd, sg.sz + sg.hw - z);
+          slabPart(-hw, ox0, -hd, hd); slabPart(ox1, hw, -hd, hd); slabPart(ox0, ox1, -hd, oz0); slabPart(ox0, ox1, oz1, hd);
+        } else slabPart(-hw, hw, -hd, hd);
+        for (const [px, pz, sx, sz] of [[0,-depth/2,width,.2],[0,depth/2,width,.2],[-width/2,0,.2,depth],[width/2,0,.2,depth]]) {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(sx, 2.4, sz), wallMat);
+          wall.position.set(px, 3.6, pz); wall.userData.hallWall = true; upper.add(wall);
+        }
+        upper.position.set(x, base, z); upper.rotation.y = -b.rot; this.scene.add(upper);
+
+      }
+      this.roofs.push({ mesh: group, b, upper, stair, ground, base });
+    }
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
       openWater(this.waterTime,this.lat,WATER_Y)
@@ -612,6 +923,20 @@ export class Renderer {
     const a = L.h[j * L.NX + i], b = L.h[j * L.NX + i + 1], c = L.h[(j + 1) * L.NX + i], d = L.h[(j + 1) * L.NX + i + 1];
     // same split as the mesh: triangles (a, c, b) and (b, c, d)
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
+  /** The floor the local player stands on (what the camera shows). */
+  myFloor() { return this.view.state?.entities[this.view.myEid]?.floor || 0; }
+  /** Height of whatever is walked on at a world point, for the floor on view: upper floor, flight, water or ground. */
+  surfAt(wx, wz) { return this.walkY(this.myFloor(), wx, wz) ?? Math.max(this.gy(wx, wz), WATER_Y); }
+  hallBase() { return this.roofs?.find((r) => r.b.splitLevel)?.base; }
+  /** Height of the walking surface in the two-storey hall at a world point (the flight, or the upper floor), else null. */
+  walkY(floor, wx, wz) {
+    const hall = this.roofs?.find((r) => r.b.splitLevel);
+    if (!hall) return null;
+    const g = stairGeom(this.view.state.levelInfo);
+    if (g && onFlight(g, wx, wz)) return hall.base + rampH(g, wx);
+    const b = hall.b;
+    return floor === 1 && wx >= b.ax && wx <= b.bx && wz >= b.az && wz <= b.bz ? hall.base + 2.4 : null;
   }
   /** Where liquids and highlights lie on a tile. */
   surfTop(x, y) { return Math.max(this.th(x, y), WATER_Y); }
@@ -654,10 +979,10 @@ export class Renderer {
       }
       const g = buildObject(e, open, climb);
       const shell = frozen ? frozenShell(g,box) : null;
-      g.position.set(hx(e.x, e.y), this.th(e.x, e.y), hz(e.x, e.y));
+      g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
       // props sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = climb.yaw;
-      else if (e.type !== 'exit') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       if (shell) g.add(shell);
@@ -720,7 +1045,7 @@ export class Renderer {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : SURF_OP[s.type]]);
+      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
       if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1]);
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
       if (s.type === 'ice') {
@@ -759,9 +1084,26 @@ export class Renderer {
       }
     }
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
+    const t0 = performance.now();
+    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h, type: s.type });
+    this.fadeSpills(S, t0);
     waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
     elec.length ? this.elec.set(elec) : this.elec.clear();
     this.p.steam.end(); this.p.smoke.end(); this.p.iceChips.end();
+  }
+
+  /** A creeping spill appears hop by hop: each new cell waits for its turn (`delay`), then fades in. */
+  fadeSpills(S, now) {
+    if (!this.born.size) return;
+    const per = {};
+    for (const [k, b] of this.born) {
+      const s = S.surfaces[k];
+      if (!s || s.type !== b.type || !this.surf[s.type]) { this.born.delete(k); continue; } // gone, or turned into something else (a slick that caught fire is fire at once)
+      const u = Math.min(1, Math.max(0, (now - b.t0 - b.delay) / SPILL_FADE_MS));
+      (per[s.type] ||= new Map()).set(k, u * u * (3 - 2 * u));
+      if (u >= 1) this.born.delete(k);
+    }
+    for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
   }
 
   // ------------------------------------------------------------ creatures
@@ -789,7 +1131,7 @@ export class Renderer {
         this.creatures.set(e.id, r);
       }
       const gx = p.x, gz = p.z;
-      const ground = Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
+      const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
       if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
@@ -973,7 +1315,7 @@ export class Renderer {
     path.begin();
     if (ov?.path && ov.from) {
       const pts = [ov.from, ...ov.path.map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])])];
-      const dot = (px, pz, big, ok) => path.add(px, Math.max(this.gy(px, pz), WATER_Y) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
+      const dot = (px, pz, big, ok) => path.add(px, this.surfAt(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
       let along = 0, next = 0.2;
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
@@ -986,11 +1328,93 @@ export class Renderer {
     path.end();
   }
 
+  /** Is the world point (a character standing at ground x, z) inside the visible part of the screen? */
+  onScreen(p) {
+    V.set(p.x, this.surfAt(p.x, p.z) + 0.9, p.z).project(this.camera);
+    return V.z < 1 && Math.abs(V.x) < 0.92 && Math.abs(V.y) < 0.86;
+  }
+  /**
+   * The route the selected character is walking, from where he is drawn now to the end of it: the corners the
+   * simulation still has ahead (`route`), preceded by the points his drawn figure has yet to reach. Corners are
+   * rounded off like the ease of his movement and drawn as dots that stay put on the ground, so they are
+   * used up as he passes rather than crawling along with him.
+   */
+  updateRoute(me) {
+    const hide = () => { this.routeRibbon.visible = this.routeEnd.visible = false; };
+    const p = me?.route && this.rpos.get(me.id);
+    if (!p) return hide();
+    const pts = [[p.x, p.z]];
+    const push = (x, z) => { const l = pts[pts.length - 1]; if (Math.hypot(x - l[0], z - l[1]) > 0.04) pts.push([x, z]); };
+    push(p.cx, p.cz);
+    for (const [x, z] of p.q) push(x, z);
+    for (const [x, z] of me.route) push(x, z);
+    if (pts.length < 2) return hide();
+    // Round the corners with a quadratic curve, as wide as the ease of the real movement but never wider than the room there is:
+    // every point of a curve must keep the clearance the pathfinder gives its straight legs (a body's width from walls, on
+    // walkable ground, outside other creatures), or that corner stays sharp. A taut route bends round its obstacles, so
+    // cutting a corner is exactly what could carry the curve into one.
+    const map = this.view.map, index = this.view.index, walk = me.floor ? null : map.nav?.walk;
+    const clear = (x, z) => {
+      if (wallClearance(map, x, z) < BODY_R) return false;
+      const [cx, cy] = worldToHex(x, z);
+      if (!map.inb(cx, cy)) return false;
+      if (walk && !walk[map.idx(cx, cy)]) return false;
+      return !index || !crowded(map, index, cx, cy, me);
+    };
+    const line = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const l1 = Math.hypot(ax - bx, az - bz), l2 = Math.hypot(cx - bx, cz - bz);
+      let curve = null;
+      for (const want of [0.5, 0.35, 0.22, 0.12]) {
+        const r = Math.min(want, l1 / 2, l2 / 2);
+        const x0 = bx + ((ax - bx) / l1) * r, z0 = bz + ((az - bz) / l1) * r, x2 = bx + ((cx - bx) / l2) * r, z2 = bz + ((cz - bz) / l2) * r, c = [];
+        for (let k = 0; k <= 6; k++) { const u = k / 6, w = 1 - u; c.push([w * w * x0 + 2 * w * u * bx + u * u * x2, w * w * z0 + 2 * w * u * bz + u * u * z2]); }
+        if (c.every(([x, z]) => clear(x, z))) { curve = c; break; }
+      }
+      if (curve) line.push(...curve); else line.push([bx, bz]); // no room to round it: the corner stays
+    }
+    line.push(pts[pts.length - 1]);
+    // sample every 0.2 m counted back from the destination (so the shape holds still while he walks), then lay a ribbon along the samples
+    const step = 0.2, S = [];
+    let total = 0;
+    for (let i = 1; i < line.length; i++) total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    const cum = new Float32Array(line.length); // distance from the end of each line point
+    for (let i = line.length - 2; i >= 0; i--) cum[i] = cum[i + 1] + Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+    for (let d = 0, i = line.length - 1; d <= total + 1e-6 && S.length < this.ribbonCap; d += step) {
+      while (i > 0 && cum[i - 1] < d) i--; // line[i-1]..line[i] holds distance d
+      const [bx, bz] = line[i], [ax, az] = line[Math.max(0, i - 1)], len = Math.max(1e-6, cum[Math.max(0, i - 1)] - cum[i]), f = Math.min(1, Math.max(0, (d - cum[i]) / len));
+      S.push({ x: bx + (ax - bx) * f, z: bz + (az - bz) * f, d });
+    }
+    if (S.length < 2) return hide();
+    const g = this.routeRibbon.geometry, pos = g.attributes.position.array, uv = g.attributes.uv.array, col = g.attributes.color.array;
+    const half = 0.15; // ribbon half-width
+    for (let k = 0; k < S.length; k++) {
+      const a = S[Math.max(0, k - 1)], b = S[Math.min(S.length - 1, k + 1)];
+      let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const nx = -tz * half, nz = tx * half, c = S[k];
+      pos.set([c.x + nx, this.surfAt(c.x + nx, c.z + nz) + 0.07, c.z + nz, c.x - nx, this.surfAt(c.x - nx, c.z - nz) + 0.07, c.z - nz], k * 6);
+      uv.set([0, c.d * 0.8, 1, c.d * 0.8], k * 4);
+      const fromStart = total - c.d, alpha = Math.min(1, fromStart / 0.9); // starts invisible under his feet
+      col.set([1, 1, 1, alpha, 1, 1, 1, alpha], k * 8);
+    }
+    g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = g.attributes.color.needsUpdate = true;
+    g.setDrawRange(0, (S.length - 1) * 6);
+    g.boundingSphere = null;
+    this.ribbonTex.offset.y = (performance.now() / 1000) * 0.9 % 1; // the pulses run towards the destination
+    this.routeRibbon.visible = true;
+    const [ex, ez] = pts[pts.length - 1], pulse = 1 + Math.sin(performance.now() / 1000 * 4) * 0.1;
+    this.routeEnd.visible = true;
+    this.routeEnd.position.set(ex, this.surfAt(ex, ez) + 0.07, ez);
+    this.routeEnd.scale.set(0.75 * pulse, 1, 0.75 * pulse);
+  }
+
   // ------------------------------------------------------------ picking
   screenToTile(sx, sy) {
     const map = this.view.map;
     if (!map || !this.terrainBuilt) return [0, 0];
-    const nd = new THREE.Vector2((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1);
+    const rect = this.cv.getBoundingClientRect();
+    const nd = new THREE.Vector2(((sx - rect.left) / rect.width) * 2 - 1, -((sy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(nd, this.camera);
     const objs = [...this.pickPools.map((p) => p.mesh), ...[...this.creatures.values()].map((r) => r.g), ...[...this.dyn.values()].map((r) => r.g)];
     const hits = this.raycaster.intersectObjects(objs, true);
@@ -1004,12 +1428,16 @@ export class Renderer {
         let o = h.object;
         while (o && o.userData.eid == null) o = o.parent;
         const e = o && this.view.state.entities[o.userData.eid];
-        if (e) return [e.x, e.y];
+        if (e && e.type !== 'village_stairs') return [e.x, e.y]; // the stairs are ground: aim at the step, not the prop
       }
     }
     // march the ray over the height field (ground or water surface, whichever is higher), then refine
     const { origin: o, direction: d } = this.raycaster.ray;
-    const above = (t) => o.y + d.y * t - Math.max(this.gy(o.x + d.x * t, o.z + d.z * t), WATER_Y);
+    const player = this.view.state.entities[this.view.myEid];
+    const above = (t) => {
+      const x = o.x + d.x * t, z = o.z + d.z * t;
+      return o.y + d.y * t - (this.walkY(player?.floor || 0, x, z) ?? Math.max(this.gy(x, z), WATER_Y));
+    };
     let t0 = 0, t1 = 0;
     for (let t = 0.5; t < 250; t += 0.25) { if (above(t) <= 0) { t1 = t; break; } t0 = t; }
     if (!t1) { t1 = Math.max(0, (WATER_Y - o.y) / d.y); t0 = t1; }
@@ -1025,12 +1453,16 @@ export class Renderer {
       if (dd < bd) { bd = dd; best = e; }
     }
     if (best) return [best.x, best.y];
+    const sg = stairGeom(this.view.state.levelInfo);
+    if (sg && onFlight(sg, px, pz)) return worldToHex(px, sg.sz); // a step: the flight is walked along its one row of cells
     return worldToHex(px, pz);
   }
   /** Tile → CSS pixel position. */
   tileToScreen(x, y, lift = 0.5) {
-    V.set(hx(x, y), this.th(x, y) + lift, hz(x, y)).project(this.camera);
-    return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight, V.z < 1];
+    const wx = hx(x, y), wz = hz(x, y);
+    V.set(wx, (this.walkY(this.myFloor(), wx, wz) ?? this.th(x, y)) + lift, wz).project(this.camera);
+    const rect = this.cv.getBoundingClientRect();
+    return [rect.left + (V.x + 1) / 2 * rect.width, rect.top + (1 - V.y) / 2 * rect.height, V.z < 1];
   }
 
   // ------------------------------------------------------------ effects
@@ -1050,7 +1482,8 @@ export class Renderer {
       o.material?.dispose?.();
     });
   }
-  addFx(f, now = performance.now()) {
+  addFx(f) {
+    const now = performance.now();
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
     if (f.element === 'frost' && (f.type === 'beam' || f.type === 'boom')) {
@@ -1233,15 +1666,15 @@ export class Renderer {
           (npc ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
           `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s].c}"></em>`).join('')}</span>`;
       }
-      pl.d.style.transform = `translate(${((V.x + 1) / 2) * innerWidth}px, ${((1 - V.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+      pl.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -100%)`;
     }
     for (const [id, pl] of this.plates) if (!seen.has(id)) { pl.d.remove(); this.plates.delete(id); }
     const now = performance.now();
     this.floats = this.floats.filter((f) => {
       const age = (now - f.t0) / 1000;
       if (age > 1.4) { f.d.remove(); return false; }
-      V.set(f.x + f.jitter, this.gy(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
-      f.d.style.transform = `translate(${((V.x + 1) / 2) * innerWidth}px, ${((1 - V.y) / 2) * innerHeight}px) translate(-50%, -50%)`;
+      V.set(f.x + f.jitter, this.surfAt(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
+      f.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -50%)`;
       f.d.style.opacity = Math.min(1, 2 * (1.4 - age));
       return true;
     });
@@ -1291,17 +1724,44 @@ export class Renderer {
     if (v.map !== this.builtMap) this.resetWorld();
     const S = v.state, t = now / 1000;
     this.moveCreatures(S, dt);
-    // camera
+    // Hide the roof only for the local player inside its rotated footprint.
     const me = S.entities[v.myEid];
     if (me) {
       const p = this.rpos.get(me.id) || posOf(me);
+      for (const { mesh, b, upper, stair, ground } of this.roofs || []) {
+        const dx = p.x - (b.ax + b.bx) / 2, dz = p.z - (b.az + b.bz) / 2;
+        const c = Math.cos(b.rot), s = Math.sin(b.rot);
+        const u = dx * c + dz * s, w = -dx * s + dz * c;
+        const inside = Math.abs(u) < (b.bx - b.ax) / 2 && Math.abs(w) < (b.bz - b.az) / 2;
+        mesh.visible = !inside;
+        if (upper) upper.visible = !inside || me.floor === 1; // the walls of the floor below always stay
+        if (ground) ground.visible = !(inside && me.floor === 1);
+        if (stair) stair.visible = inside && !me.floor;
+      }
+    }
+    // camera: ox/oy is where the view is aimed relative to the selected character. While the character walks:
+    //   - on screen: the camera follows and eases back onto him (a panned-away view drifts home instead of keeping its offset)
+    //   - off screen (or while you are panning): the camera stays exactly where it is
+    if (me) {
+      const p = this.rpos.get(me.id) || posOf(me);
+      const last = this.camLast;
+      this.camLast = { x: p.x, z: p.z };
+      if (last) {
+        const dx = p.x - last.x, dz = p.z - last.z, moved = Math.hypot(dx, dz);
+        if (moved > 3) this.cam.ox = this.cam.oy = 0; // teleported (stairs, level change): look at the new spot
+        else if (moved > 1e-5) {
+          const panning = performance.now() - (this.lastPanAt || -1e9) < 600;
+          if (panning || !this.onScreen(p)) { this.cam.ox -= dx; this.cam.oy -= dz; } // the character leaves, the aim stays put
+          else { const k = 1 - Math.exp(-dt * 4); this.cam.ox -= this.cam.ox * k; this.cam.oy -= this.cam.oy * k; }
+        }
+      }
       const tx = p.x + this.cam.ox, tz = p.z + this.cam.oy;
       const k = Math.hypot(tx - this.cam.x, tz - this.cam.y) > 12 ? 1 : Math.min(1, dt * 7);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const gt = Math.max(this.gy(this.cam.x, this.cam.y), WATER_Y) * 0.8 + 0.3;
+    const gt = this.surfAt(this.cam.x, this.cam.y) * 0.8 + 0.3;
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
@@ -1309,6 +1769,24 @@ export class Renderer {
     if (this.shake > 0.005) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake *= 0.88; } else this.shake = 0;
     this.camera.position.set(this.cam.x + Math.sin(this.cam.yaw) * cp * dist + sx, ty + Math.sin(this.cam.pitch) * dist + sy, this.cam.y + Math.cos(this.cam.yaw) * cp * dist);
     this.camera.lookAt(this.cam.x + sx, ty, this.cam.y);
+    // Cut away walls facing the camera only while the selected character is inside.
+    // Re-evaluate each frame so rotating the camera reveals the correct sides.
+    const hall = this.roofs?.find((r) => r.b.splitLevel);
+    if (hall) {
+      const p = me && (this.rpos.get(me.id) || posOf(me)), b = hall.b;
+      const inside = !!p && p.x > b.ax && p.x < b.bx && p.z > b.az && p.z < b.bz;
+      const cx = (b.ax + b.bx) / 2, cz = (b.az + b.bz) / 2;
+      const camX = this.camera.position.x - cx, camZ = this.camera.position.z - cz;
+      const front = (dx, dz) => Math.abs(dx / (b.bx - b.ax)) > Math.abs(dz / (b.bz - b.az)) ? dx * camX > 0 : dz * camZ > 0;
+      const upstairs = inside && me.floor === 1;
+      for (const wall of this.hallGroundWalls?.children || []) wall.visible = !inside || upstairs || !front(wall.position.x - cx, wall.position.z - cz);
+      if (hall.upper) for (const wall of hall.upper.children) if (wall.userData.hallWall) wall.visible = !inside || !front(wall.position.x, wall.position.z);
+      for (const { g, e } of this.dyn.values()) {
+        const x = hx(e.x, e.y), z = hz(e.x, e.y);
+        const inHall = x > b.ax && x < b.bx && z > b.az && z < b.bz;
+        g.visible = e.type === 'village_stairs' || !(upstairs && inHall && (e.floor || 0) === 0);
+      }
+    }
     this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
     this.sun.position.set(this.cam.x - 14, 26, this.cam.y + 9);
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
@@ -1342,22 +1820,29 @@ export class Renderer {
       const ss = JSON.stringify(S.surfaces);
       if (ss !== this.surfSig) { this.surfSig = ss; this.rebuildSurfaces(S); }
     }
+    this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
     this.updateLiquids(S, t, dl);
     this.surf.ice.mesh.material.uniforms.daylight.value = dl;
     this.updateOverlay();
+    this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
       const [x, y] = this.hover;
       const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
       const r = c && this.creatures.get(c.id);
-      // around a creature: follow its feet; on the ground: a small circle where you point
+      // around a creature: follow its feet; on the ground: a small glowing point where you point
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
-      this.hoverMesh.position.set(px, Math.max(this.gy(px, pz), WATER_Y) + 0.06, pz);
-      const pulse = 1 + Math.sin(t * 5) * 0.06;
-      this.hoverMesh.scale.set(rad * pulse, 1, rad * pulse);
+      this.hoverMesh.position.set(px, (r ? r.y : this.surfAt(px, pz)) + 0.06, pz);
+      const breathe = Math.sin(t * 3);
+      const gs = rad * 3.6 * (1 + breathe * 0.08); // glow diameter: small on open ground, wider around a creature's feet
+      this.hoverGlow.scale.set(gs, 1, gs);
+      this.hoverGlow.material.opacity = 0.85 + breathe * 0.12;
+      this.hoverCore.scale.setScalar(r ? 1.5 : 1);
+      this.hoverBeam.scale.set(r ? 1.6 : 1, r ? 1.3 : 1, r ? 1.6 : 1);
+      for (const q of this.hoverBeam.children) q.material.opacity = 0.34 + breathe * 0.06;
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
@@ -1495,6 +1980,9 @@ function buildObject(e, open, climb) {
   const g = new THREE.Group();
   const stone = lam('#7d7a75'), wood = lam('#7a5130'), dark = lam('#3a2a1a');
   switch (e.type) {
+    case 'village_stairs':
+      for (let i = 0; i < 10; i++) g.add(mesh(new THREE.BoxGeometry(.24, .24 * (i + 1), 1), wood, -1.08 + i * .24, .12 * (i + 1), 0));
+      break;
     case 'scaffold': case 'burning_scaffold': {
       // a timber frame against the rock face (+z points at the cliff), a ladder up the front
       const H = climb.h + 0.35, w = e.type === 'burning_scaffold' ? lam('#3b2a1a') : wood, plank = e.type === 'burning_scaffold' ? lam('#2d2016') : lam('#9a6b3e');
