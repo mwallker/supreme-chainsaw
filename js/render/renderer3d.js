@@ -727,7 +727,7 @@ export class Renderer {
     for (const e of Object.values(S.entities)) {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
-      const open = e.type === 'exit' ? this.exitOpen(S) : null;
+      const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
       if (r && r.key === key) continue;
@@ -1324,7 +1324,7 @@ export class Renderer {
         const isP = e.kind === 'player', npc = e.kind === 'npc';
         pl.d.className = 'plate ' + (isP ? 'pl' : npc ? 'np' : 'en') + (id === myId ? ' me' : '');
         pl.d.innerHTML = (isP || npc || ENEMIES[e.type]?.boss ? `<b>${esc(e.name)}${isP && !e.online ? ' (offline)' : ''}${e.downed ? ' — DOWN' : ''}</b>` : '') +
-          (npc ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
+          (e.maxHp == null ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
           `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s].c}"></em>`).join('')}</span>`;
       }
       pl.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -100%)`;
@@ -1568,9 +1568,11 @@ function buildCreature(e) {
     if (e.cls === 'alchemist') { inner.add(mesh(G.pack, lam('#6b4a2a'), 0, 0.62, -0.2)); ['#e8435a', '#6fcf3f', '#ff9a2e'].forEach((c, i) => inner.add(mesh(G.flask, basic(c), -0.12 + i * 0.12, 0.4, 0.22))); }
     if (e.cls === 'elementalist') { staff(inner, '#c3a6ff'); inner.add(mesh(G.hood, lam('#2c2a48'), 0, 1.15, 0, 0, 0, 0)); }
   } else if (e.kind === 'npc') {
-    humanoid(inner, { body: '#c9a15e' });
-    inner.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 14), lam('#5a3a1a'), 0, 1.1, 0), mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.2, 12), lam('#5a3a1a'), 0, 1.2, 0));
-    inner.add(mesh(new THREE.BoxGeometry(0.4, 0.5, 0.25), lam('#7a5530'), 0, 0.68, -0.25));
+    humanoid(inner, { body: e.color || '#c9a15e' });
+    if (e.type === 'merchant') {
+      inner.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 14), lam('#5a3a1a'), 0, 1.1, 0), mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.2, 12), lam('#5a3a1a'), 0, 1.2, 0));
+      inner.add(mesh(new THREE.BoxGeometry(0.4, 0.5, 0.25), lam('#7a5530'), 0, 0.68, -0.25));
+    }
   } else {
     const d = ENEMIES[e.type];
     switch (e.type) {
@@ -1706,10 +1708,31 @@ function buildObject(e, open, climb) {
       g.add(mesh(new THREE.BoxGeometry(0.7, 0.65, 0.7), lam('#a0703d'), 0, 0.33, 0));
       g.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.71, 0.66, 0.71)), new THREE.LineBasicMaterial({ color: '#5a3a1a' })).translateY(0.33));
       break;
-    case 'chest':
+    case 'chest': case 'quest_cache':
       g.add(mesh(new THREE.BoxGeometry(0.75, 0.4, 0.48), lam('#7a4a22'), 0, 0.2, 0));
       g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.75, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), lam('#93602f'), 0, 0.4, 0));
       g.add(mesh(new THREE.BoxGeometry(0.1, 0.14, 0.04), lam(e.locked ? '#c0392b' : '#e8c547'), 0, 0.38, 0.25));
+      break;
+    case 'quest_ledger':
+      g.add(mesh(new THREE.BoxGeometry(0.55, 0.08, 0.46), wood, 0, 0.63, 0),
+        mesh(new THREE.BoxGeometry(0.1, 0.62, 0.1), dark, 0, 0.31, 0),
+        mesh(new THREE.BoxGeometry(0.32, 0.05, 0.23), lam('#d6bd87'), 0, 0.71, 0));
+      break;
+    case 'quest_cell': {
+      const iron = lam('#38383a');
+      const bar = new THREE.BoxGeometry(0.045, 1.58, 0.045);
+      g.add(mesh(new THREE.BoxGeometry(1.48, 0.12, 1.24), wood, 0, 0.06, 0),
+        mesh(new THREE.BoxGeometry(1.48, 0.15, 1.24), dark, 0, 1.69, 0));
+      for (let i = -3; i <= 3; i++) {
+        g.add(mesh(bar, iron, i * 0.22, 0.87, -0.55));
+        if (!open || Math.abs(i) > 1) g.add(mesh(bar, iron, i * 0.22, 0.87, 0.55));
+      }
+      for (const x of [-0.66, 0.66]) for (const z of [-0.33, -0.11, 0.11, 0.33]) g.add(mesh(bar, iron, x, 0.87, z));
+      break;
+    }
+    case 'quest_hatch':
+      g.add(mesh(new THREE.BoxGeometry(0.9, 0.12, 0.72), dark, 0, 0.06, 0),
+        mesh(new THREE.BoxGeometry(0.74, 0.09, 0.62), wood, 0, open ? 0.33 : 0.15, open ? -0.27 : 0, open ? 1.27 : 0));
       break;
     case 'exit': {
       const st = lam('#7a7d86', { flatShading: true });

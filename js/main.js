@@ -6,6 +6,7 @@ import { TILES } from './data/tiles.js';
 import { ENEMIES } from './data/enemies.js';
 import { SKILLS } from './sim/skills.js';
 import { Game } from './sim/game.js';
+import { questMarkers } from './sim/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
@@ -488,7 +489,21 @@ function enterGame(view) {
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'enemy' && !e.dead && ps.some((p) => Math.abs(p.x - e.x) < 28 && Math.abs(p.y - e.y) < 28)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
-      else if (e.kind === 'npc') { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+      else if (e.kind === 'npc' && !e.questId) { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+    }
+    for (const e of questMarkers(S)) {
+      const x = e.x * sc, y = e.y * scy;
+      mctx.fillStyle = '#87e4c5';
+      mctx.strokeStyle = '#183c38';
+      mctx.lineWidth = 1;
+      mctx.beginPath();
+      mctx.moveTo(x, y - 5);
+      mctx.lineTo(x + 4, y);
+      mctx.lineTo(x, y + 5);
+      mctx.lineTo(x - 4, y);
+      mctx.closePath();
+      mctx.fill();
+      mctx.stroke();
     }
     for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
     const R = 13 / renderer.cam.zoom;

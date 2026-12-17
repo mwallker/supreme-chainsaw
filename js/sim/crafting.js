@@ -111,6 +111,7 @@ export function craftRecipe(G, pid, e, rid, apPaid = false) {
   if (fresh) G.state.recipes.push(r.id);
   G.log(`${e.name} crafted ${oq > 1 ? oq + '× ' : ''}${ITEMS[oid].n}${fresh ? ' — new recipe discovered!' : ''}`, fresh ? 'good' : 'craft');
   G.fx({ type: 'craft', x: e.x, y: e.y, c: ITEMS[oid].c });
+  G.questEvent?.('item_crafted', oid, { actor: e, quantity: oq });
 }
 
 export { itemName, RECIPES };

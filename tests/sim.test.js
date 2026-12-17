@@ -1,11 +1,13 @@
 // Headless smoke tests for the simulation (node tests/sim.test.js)
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
-import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
+import { countItem, makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
 import { surfaceAt } from '../js/sim/rules.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
-import { applyElement } from '../js/sim/rules.js';
+import { applyElement, dealDamage } from '../js/sim/rules.js';
+import { QUESTS } from '../js/data/quests.js';
+import { questJournal, questMarkers } from '../js/sim/quests.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
 import { T } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
@@ -1144,6 +1146,406 @@ test('stairs: clicking upstairs from mid-flight climbs; old saves are migrated t
   R.place(ra, rg.cx - 3, rg.cy);
   R.handleAction('a', { type: 'move', x: rg.cx + 2, y: rg.cy });
   assert.equal(ra.floor, 1);
+});
+
+const courier = 'missing_courier';
+const site = (game, role) => Object.values(game.state.entities).find((entity) =>
+  entity.questId === courier && entity.questSite === role);
+const questAction = (game, role, action) => ({ type: 'interact', target: site(game, role).id, opt: 'quest:' + action });
+const wardens = (game) => Object.values(game.state.entities).filter((entity) => entity.grp === 'ash_stockade');
+const saveCopy = (game) => JSON.parse(JSON.stringify(game.serialize()));
+
+function courierGame() {
+  const game = new Game({ headless: true });
+  const player = game.ent(game.addPlayer('p', char('sellsword')).eid);
+  const act = (action) => game.handleAction('p', action);
+  const interact = (role, action) => act(questAction(game, role, action));
+  const progress = () => game.state.quests[courier];
+  return { game, player, act, interact, progress };
+}
+
+for (const method of ['bribery', 'stealth', 'disguise']) {
+  test(`courier quest: discover and rescue Iven by ${method}`, () => {
+    const { game, player, interact, progress } = courierGame();
+    const markerRoles = () => questMarkers(game.state).map((entity) => entity.questSite);
+    const gold = countItem(player, 'gold');
+    assert.deepEqual(markerRoles(), ['mara']);
+    interact('hatch', 'unlock_hatch');
+    assert.equal(progress(), undefined);
+    interact('mara', 'accept');
+    assert.deepEqual(markerRoles(), ['witness']);
+    assert.match(questJournal(game.state)[0].hint, /teamster/);
+    interact('witness', 'ask');
+    assert.ok(markerRoles().includes('ledger'));
+    interact('ledger', 'read_ledger');
+    assert.deepEqual(markerRoles(), ['sentry', 'cell']);
+    if (method === 'bribery') {
+      interact('sentry', 'bribe');
+      interact('sentry', 'bribe');
+      assert.equal(countItem(player, 'gold'), gold - 8);
+      interact('cell', 'escort');
+    } else if (method === 'stealth') {
+      interact('key', 'steal_key');
+      assert.ok(markerRoles().includes('hatch'));
+      interact('hatch', 'unlock_hatch');
+    } else {
+      interact('uniform', 'take_uniform');
+      interact('sentry', 'transfer');
+      interact('cell', 'escort');
+    }
+    assert.equal(progress().flags.method, method);
+    assert.equal(game.state.combat, null);
+    assert.ok(site(game, 'cell').open);
+    assert.equal(site(game, 'captive'), undefined);
+    assert.deepEqual(markerRoles(), ['mara']);
+    interact('mara', 'report');
+    interact('mara', 'report');
+    assert.equal(countItem(player, 'gold'), gold + 20 - (method === 'bribery' ? 8 : 0));
+    assert.equal(questJournal(game.state)[0].status, 'completed');
+    assert.deepEqual(markerRoles(), []);
+  });
+}
+
+test('courier quest: a failed bluff seals the hatch, then combat opens the cage route', () => {
+  const { game, player, interact, progress } = courierGame();
+  interact('mara', 'accept');
+  interact('sentry', 'inspect');
+  interact('key', 'steal_key');
+  interact('sentry', 'transfer');
+  assert.ok(game.state.combat);
+  assert.equal(progress().node, 'alarm');
+  assert.deepEqual(defaultOptionsOf(game.state, player, site(game, 'hatch')), []);
+  assert.deepEqual(defaultOptionsOf(game.state, player, site(game, 'sentry')), []);
+  const [first, second] = wardens(game);
+  dealDamage(game, first, 100, 'physical', player);
+  assert.equal(progress().node, 'alarm');
+  assert.deepEqual(questMarkers(game.state), [second]);
+  dealDamage(game, second, 100, 'physical', player);
+  game.checkCombatEnd();
+  assert.equal(progress().node, 'breach');
+  interact('cell', 'force_cage');
+  assert.equal(progress().flags.method, 'combat');
+  interact('mara', 'report');
+  assert.equal(questJournal(game.state)[0].status, 'completed');
+});
+
+test('courier quest: insufficient funds leave the route open, and discovery revokes paid access', () => {
+  const { game, player, interact, progress } = courierGame();
+  interact('mara', 'accept');
+  interact('sentry', 'inspect');
+  player.inv = player.inv.filter((stack) => stack.id !== 'gold');
+  interact('sentry', 'bribe');
+  assert.equal(progress().node, 'approach');
+  assert.match(game.drain().priv.at(-1).msg, /8 gold/i);
+  player.inv.push({ id: 'gold', q: 8 });
+  interact('sentry', 'bribe');
+  assert.equal(progress().node, 'authorized');
+  const guard = wardens(game)[0];
+  game.place(player, guard.x, guard.y);
+  game.tick();
+  assert.equal(progress().node, 'alarm');
+  assert.deepEqual(defaultOptionsOf(game.state, player, site(game, 'cell')), []);
+});
+
+test('courier quest: collateral damage kills Iven and a failed rescue can be reported once', () => {
+  const { game, player, act, interact, progress } = courierGame();
+  const captive = site(game, 'captive');
+  const gold = countItem(player, 'gold');
+  interact('mara', 'accept');
+  interact('ledger', 'read_ledger');
+  assert.equal(dealDamage(game, site(game, 'mara'), 100, 'physical', player), 0);
+  const guards = wardens(game);
+  game.place(player, 67, 46);
+  game.startCombat(guards.map((guard) => guard.id), player.id);
+  captive.hp = 5;
+  player.inv.push({ id: 'powder_bomb', q: 1 });
+  act({ type: 'throw', ref: player.inv.findIndex((stack) => stack.id === 'powder_bomb'), x: captive.x, y: captive.y });
+  game.flushTimers();
+  assert.ok(captive.dead);
+  assert.equal(progress().node, 'failure_return');
+  assert.ok(questJournal(game.state)[0].pendingHandoff);
+  assert.deepEqual(questMarkers(game.state), [site(game, 'mara')]);
+  for (const guard of guards) dealDamage(game, guard, 100, 'physical', player);
+  game.checkCombatEnd();
+  const reload = new Game({ save: saveCopy(game), headless: true });
+  assert.ok(site(reload, 'captive').dead);
+  assert.ok(questJournal(reload.state)[0].pendingHandoff);
+  reload.loadLevel(1);
+  assert.equal(reload.state.quests[courier].node, 'failed_unreported');
+  interact('mara', 'report');
+  assert.equal(progress().node, 'failure_return');
+  interact('mara', 'report_loss');
+  interact('mara', 'report_loss');
+  assert.equal(progress().node, 'failed_reported');
+  assert.equal(progress().history.filter((note) => note.includes('bringing her the truth')).length, 1);
+  assert.equal(countItem(player, 'gold'), gold);
+});
+
+test('courier quest: finding the location after Iven died enables the failed report', () => {
+  const { game, player, interact, progress } = courierGame();
+  dealDamage(game, site(game, 'captive'), 100, 'fire', player);
+  interact('mara', 'accept');
+  assert.equal(progress().node, 'search');
+  interact('ledger', 'read_ledger');
+  assert.equal(progress().node, 'failure_return');
+});
+
+test('courier quest: exploring reveals a note, opens dialogue and records collected gold', () => {
+  const { game, player, act, interact, progress } = courierGame();
+  interact('mara', 'accept');
+  act({ type: 'move', x: 51, y: 54 });
+  assert.equal(progress().node, 'trail');
+  assert.deepEqual(progress().visited, ['wagon_turn']);
+  assert.ok(questMarkers(game.state).includes(site(game, 'wagon_note')));
+  interact('wagon_note', 'read_note');
+  assert.equal(progress().node, 'approach');
+  assert.ok(progress().clues.includes('wagon_note'));
+  assert.equal(progress().flags.papers, undefined);
+  interact('sentry', 'request_tip');
+  interact('sentry', 'request_tip');
+  assert.equal(progress().history.filter((line) => /Stockade Sentry:.*uphill trail/.test(line)).length, 1);
+  player.inv = player.inv.filter((stack) => stack.id !== 'gold');
+  game.dropItems(player.x, player.y, [{ id: 'gold', q: 8 }]);
+  const pile = game.objectsAt(player.x, player.y).find((entity) => entity.type === 'pile');
+  assert.ok(!progress().clues.includes('bribe_funds'));
+  act({ type: 'take', from: pile.id, all: true });
+  assert.ok(progress().clues.includes('bribe_funds'));
+  const saved = new Game({ save: saveCopy(game), headless: true });
+  assert.deepEqual(saved.state.quests[courier], progress());
+});
+
+test('courier quest: pre-quest saves are upgraded and new sites are restored once', () => {
+  const original = new Game();
+  const legacy = saveCopy(original);
+  delete legacy.state.quests;
+  for (const [id, entity] of Object.entries(legacy.state.entities)) if (entity.questId) delete legacy.state.entities[id];
+  const restored = new Game({ save: legacy, headless: true });
+  restored.addPlayer('p', char('sellsword'));
+  restored.handleAction('p', questAction(restored, 'mara', 'accept'));
+  const previous = saveCopy(restored);
+  delete previous.state.entities[site(restored, 'captive').id];
+  delete previous.state.entities[site(restored, 'wagon_note').id];
+  const saved = new Game({ save: previous, headless: true });
+  assert.deepEqual(saved.state.quests, restored.state.quests);
+  assert.equal(Object.values(saved.state.entities).filter((entity) => entity.questId).length, 12);
+  saved.loadLevel(1);
+  assert.equal(questJournal(saved.state)[0].status, 'failed');
+  assert.deepEqual(questMarkers(saved.state), []);
+});
+
+test('courier quest: late co-op guests receive clues, visited regions and rescue state', () => {
+  const game = new Game({ headless: true });
+  const host = new HostSession({ game });
+  const transport = new Emitter();
+  host.attach(transport);
+  host.setHostChar(heroChar('garrick'));
+  host.start();
+  const guest = connect(transport, 'quest-guest');
+  guest.pick(heroChar('wren'));
+  try {
+    guest.send(questAction(game, 'mara', 'accept'));
+    guest.send({ type: 'move', x: 51, y: 54 });
+    guest.send(questAction(game, 'wagon_note', 'read_note'));
+    const guestPlayer = game.ent(guest.myEid);
+    const gold = countItem(guestPlayer, 'gold');
+    guest.send(questAction(game, 'sentry', 'bribe'));
+    guest.send(questAction(game, 'sentry', 'bribe'));
+    assert.equal(countItem(guestPlayer, 'gold'), gold - 8);
+    const late = connect(transport, 'quest-late');
+    try {
+      late.pick(heroChar('pell'));
+      assert.deepEqual(late.state.quests, game.state.quests);
+      assert.ok(late.state.quests[courier].clues.includes('wagon_note'));
+      assert.ok(late.state.quests[courier].visited.includes('wagon_turn'));
+      guest.send(questAction(game, 'cell', 'escort'));
+      assert.equal(late.state.entities[site(game, 'cell').id].open, true);
+      assert.equal(late.state.quests[courier].node, 'return');
+    } finally { late.ch.close(); }
+  } finally { guest.ch.close(); }
+});
+
+test('quest extensions match event payloads and reject an unknown condition under negation', () => {
+  const { game, player, act } = courierGame();
+  const id = 'signal_fire_test';
+  const contact = game.addEnt({ kind: 'npc', type: 'quest_contact', name: 'Lookout', x: player.x, y: player.y,
+    questId: id, questSite: 'lookout' });
+  const progress = game.state.quests[id] = { node: 'wait', flags: {}, history: [] };
+  QUESTS.push({
+    id, level: 0,
+    conditions: { flameColor: (expected, { event }) => event?.data?.color === expected },
+    nodes: {
+      wait: { edges: [{ on: 'beacon_lit', target: 'north_tower', when: [{ flameColor: 'blue' }], to: 'report' }] },
+      report: { edges: [
+        { on: 'bad', target: 'lookout', label: 'Invalid report', when: [{ not: { misspelledCondition: true } }], to: 'done' },
+        { on: 'report', target: 'lookout', label: 'Report the signal', to: 'done' },
+      ] },
+      done: { status: 'completed' },
+    },
+  });
+  try {
+    game.questEvent('beacon_lit', 'north_tower', { actor: player, data: { color: 'red' } });
+    game.questEvent('beacon_lit', 'south_tower', { actor: player, data: { color: 'blue' } });
+    assert.equal(progress.node, 'wait');
+    game.questEvent('beacon_lit', 'north_tower', { actor: player, data: { color: 'blue' } });
+    assert.equal(progress.node, 'report');
+    assert.deepEqual(defaultOptionsOf(game.state, player, contact).map((option) => option.id), ['quest:report']);
+    act({ type: 'interact', target: contact.id, opt: 'quest:report' });
+    assert.equal(progress.node, 'done');
+  } finally { QUESTS.pop(); }
+});
+
+test('quest events: crafting, equipping, casting, defeating, time and resting advance guarded edges', () => {
+  const { game, player, act, interact, progress } = courierGame();
+  interact('mara', 'accept');
+  const id = 'gameplay_event_test';
+  const steps = game.state.quests[id] = { node: 'craft', flags: {}, history: [] };
+  QUESTS.push({ id, level: 0, nodes: {
+    craft: { edges: [{ on: 'item_crafted', target: 'torch', when: [{ minQuantity: 1 }], to: 'equip' }] },
+    equip: { edges: [{ on: 'item_equipped', target: 'torch', when: [{ equipped: ['offhand', 'torch'] }], to: 'skill' }] },
+    skill: { edges: [{ on: 'skill_cast', target: 'cleave', when: [{ all: [
+      { actorLevel: 1 }, { hpFraction: 1 }, { partySize: 1 }, { inCombat: false }, { not: { statusEffect: 'stunned' } },
+    ] }], to: 'kill' }] },
+    kill: { edges: [{ on: 'enemy_defeated', target: 'wolf', when: [{ questStatus: [courier, 'active'] }], to: 'clock' }] },
+    clock: { edges: [{ on: 'phase_changed', target: 'dusk', when: [{ phase: 'dusk' }], to: 'rest' }] },
+    rest: { edges: [{ on: 'rested', target: 'campfire', when: [{ phase: 'day' }, { hpFraction: 1 }], to: 'done' }] },
+    done: { status: 'completed' },
+  } });
+  try {
+    act({ type: 'craft', recipe: 'torch' });
+    assert.equal(steps.node, 'craft');
+    player.inv.push({ id: 'stick', q: 1 }, { id: 'cloth', q: 1 });
+    act({ type: 'craft', recipe: 'torch' });
+    assert.equal(steps.node, 'equip');
+    act({ type: 'equip', ref: player.inv.findIndex((stack) => stack.id === 'torch') });
+    assert.equal(steps.node, 'skill');
+    act({ type: 'skill', id: 'cleave' });
+    assert.equal(steps.node, 'kill');
+    dealDamage(game, Object.values(game.state.entities).find((e) => e.type === 'wolf'), 100, 'physical', player);
+    assert.equal(steps.node, 'clock');
+    game.state.time = 18 * 60 + 28;
+    game.realtimeRound();
+    assert.equal(steps.node, 'rest');
+    const campfire = Object.values(game.state.entities).find((e) => e.type === 'campfire');
+    act({ type: 'interact', target: campfire.id, opt: 'rest' });
+    assert.equal(steps.node, 'done');
+    assert.ok(progress().clues.includes('camp_rumor'));
+  } finally { QUESTS.pop(); }
+});
+
+test('quest events: interactions, trading, rescue, terrain, and combat emit outcomes from host actions', () => {
+  const { game, player, act } = courierGame();
+  const ally = game.ent(game.addPlayer('a', char('ranger', 'Ally')).eid);
+  const events = [];
+  const emit = game.questEvent.bind(game);
+  game.questEvent = (type, target, context) => {
+    events.push({ type, target, ...context });
+    emit(type, target, context);
+  };
+  const ofType = (type) => events.filter((event) => event.type === type);
+  const chest = game.addEnt({ kind: 'object', type: 'chest', x: player.x, y: player.y, locked: true, items: [] });
+  act({ type: 'interact', target: chest.id, opt: 'open' });
+  assert.equal(ofType('container_opened').length, 0);
+  player.inv.push({ id: 'rusty_key', q: 1 });
+  act({ type: 'apply', target: chest.id, ref: player.inv.findIndex((stack) => stack.id === 'rusty_key'), rule: 'unlock' });
+  assert.equal(ofType('lock_unlocked')[0].data.method, 'key');
+  act({ type: 'interact', target: chest.id, opt: 'open' });
+  assert.equal(ofType('container_opened')[0].data.entityId, chest.id);
+
+  const merchant = Object.values(game.state.entities).find((entity) => entity.type === 'merchant');
+  act({ type: 'buy', npc: chest.id, id: 'torch' });
+  assert.equal(ofType('item_purchased').length, 0);
+  game.place(player, merchant.x, merchant.y);
+  const gold = countItem(player, 'gold');
+  act({ type: 'buy', npc: merchant.id, id: 'torch', q: 20 });
+  assert.equal(ofType('item_purchased').length, 0);
+  act({ type: 'buy', npc: merchant.id, id: 'torch', q: 2 });
+  assert.equal(countItem(player, 'gold'), gold - 6);
+  assert.equal(ofType('item_purchased')[0].quantity, 2);
+  game.place(ally, player.x, player.y);
+  act({ type: 'give', to: ally.id, ref: player.inv.findIndex((stack) => stack.id === 'torch') });
+  assert.equal(ofType('item_transferred')[0].data.recipientId, ally.id);
+
+  ally.downed = true;
+  ally.hp = 0;
+  const healAction = () => act({ type: 'apply', target: ally.id,
+    ref: player.inv.findIndex((stack) => stack.id === 'healing_potion'), rule: 'heal_ally' });
+  healAction();
+  assert.ok(!ally.downed);
+  assert.equal(ofType('ally_revived')[0].actor, player);
+  assert.equal(ofType('ally_revived')[0].data.recipientId, ally.id);
+  healAction();
+  assert.equal(ofType('ally_revived').length, 1);
+  assert.equal(ofType('consumable_used').length, 2);
+  assert.equal(ofType('consumable_used')[0].target, 'healing_potion');
+
+  const crate = game.addEnt({ kind: 'object', type: 'crate', x: player.x, y: player.y });
+  dealDamage(game, crate, 1, 'physical', player);
+  assert.equal(ofType('object_destroyed').length, 0);
+  act({ type: 'interact', target: crate.id, opt: 'smash' });
+  assert.equal(ofType('object_destroyed')[0].data.entityId, crate.id);
+  applyElement(game, player.x, player.y, 'water');
+  assert.equal(ofType('surface_reacted').length, 0);
+  applyElement(game, player.x, player.y, 'frost', { src: player });
+  assert.equal(ofType('surface_reacted')[0].target, 'water_frozen');
+  assert.equal(ofType('surface_reacted')[0].actor, player);
+  player.st = {};
+
+  const top = (e) => neighbors(e.x, e.y).find(([x, y]) =>
+    game.map.el(x, y) - game.map.el(e.x, e.y) > 1 && game.map.canStep(e.x, e.y, x, y));
+  const scaffold = Object.values(game.state.entities).find((e) => e.type === 'scaffold' && top(e));
+  assert.ok(scaffold);
+  game.place(player, scaffold.x, scaffold.y);
+  const [x, y] = top(scaffold);
+  act({ type: 'move', x, y });
+  assert.equal(ofType('terrain_climbed')[0].target, 'scaffold');
+  assert.equal(ofType('terrain_climbed').length, 1);
+
+  const wolves = Object.values(game.state.entities).filter((e) => e.type === 'wolf');
+  player.xp = player.level * 100 - 1;
+  dealDamage(game, wolves[0], 1000, 'physical', player);
+  assert.equal(ofType('player_level_up')[0].data.level, 2);
+  game.startCombat([wolves[1].id], player.id);
+  player.downed = ally.downed = true;
+  game.checkCombatEnd();
+  game.checkCombatEnd();
+  assert.equal(ofType('party_wiped')[0].target, 'greenwood');
+  assert.equal(ofType('party_wiped').length, 1);
+});
+
+test('quest conditions: gates observe equipment, time, party, sites and event data', () => {
+  const { game, player } = courierGame();
+  const id = 'extended_condition_test';
+  const ally = game.ent(game.addPlayer('a', char('ranger', 'Ally')).eid);
+  const contact = game.addEnt({ kind: 'npc', type: 'quest_contact', name: 'Lookout', x: player.x, y: player.y,
+    questId: id, questSite: 'lookout' });
+  const chest = game.addEnt({ kind: 'object', type: 'chest', x: player.x, y: player.y,
+    questId: id, questSite: 'cache', items: [{ id: 'torch', q: 2 }] });
+  const progress = game.state.quests[id] = { node: 'wait', flags: {}, history: [], startedAt: game.state.time };
+  const requirements = [
+    { class: 'sellsword' }, { recipeKnown: 'torch' }, { skillReady: 'cleave' }, { nearSite: ['cache', 1] },
+    { weaponCoated: 'fire' }, { freeInventorySlots: 1 }, { partyDowned: 1 }, { questElapsed: 30 }, { siteContents: ['cache', 'torch', 2] },
+  ];
+  QUESTS.push({ id, level: 0, nodes: {
+    wait: { edges: [{ on: 'lock_unlocked', target: 'chest', when: [{ eventField: ['method', 'key'] }], to: 'ready' }] },
+    ready: { edges: requirements.map((condition, i) => ({ on: 'check_' + i, target: 'lookout', label: 'Check ' + i,
+      when: [condition] })) },
+  } });
+  try {
+    game.questEvent('lock_unlocked', 'chest', { actor: player, data: { method: 'force' } });
+    assert.equal(progress.node, 'wait');
+    game.questEvent('lock_unlocked', 'chest', { actor: player, data: { method: 'key' } });
+    assert.equal(progress.node, 'ready');
+    const labels = () => defaultOptionsOf(game.state, player, contact).map(({ label }) => label);
+    assert.deepEqual(labels(), ['Check 0', 'Check 1', 'Check 2', 'Check 3', 'Check 5', 'Check 8']);
+    player.eq.weapon.d = { coat: 'fire', ch: 1 };
+    ally.downed = true;
+    game.setWorldTime(game.state.time + 30);
+    assert.equal(labels().length, requirements.length);
+    chest.items = [];
+    player.skills.find((skill) => skill.id === 'cleave').cd = 1;
+    game.place(player, player.x + 5, player.y);
+    assert.deepEqual(labels(), ['Check 0', 'Check 1', 'Check 4', 'Check 5', 'Check 6', 'Check 7']);
+  } finally { QUESTS.pop(); }
 });
 
 for (const [name, fn] of tests) {

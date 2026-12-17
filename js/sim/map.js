@@ -160,6 +160,7 @@ export function wallClearance(map, wx, wz) {
 }
 
 export const isCreature = (e) => e.kind === 'player' || e.kind === 'enemy' || e.kind === 'npc';
+export const isDamageableCreature = (e) => isCreature(e) && (e.kind !== 'npc' || !!e.vulnerable);
 export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
 /** Builds lookups: entities per tile, tiles blocked by objects, tiles blocking sight, tiles held by living creatures. */
