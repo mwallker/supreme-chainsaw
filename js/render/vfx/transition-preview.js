@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { waves } from './water.js';
 import { bakeArrival, origins, ignitionAt } from './transitions.js';
 
 const mask = `
@@ -39,32 +38,38 @@ function reveal(material, uniforms, {instanced, inverse, glow} = {}) {
 }
 
 // A shallow film reflects the sky, with a bright meniscus where drops merge.
-function rainMaterial(uniforms, clock, daylight) {
+function rainMaterial(uniforms, daylight, skyNoise) {
   return new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, vertexColors:true, toneMapped:false,
-    uniforms:{...uniforms,clock,daylight},
+    uniforms:{...uniforms,daylight,skyNoise:{value:skyNoise}},
     vertexShader:`
       varying vec2 spreadPosition;
       varying float wet;
+      varying vec3 eye;
       void main() {
         spreadPosition = position.xz;
         wet = color.a;
+        eye = cameraPosition-position;
         gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);
       }`,
-    fragmentShader:mask + waves + `
+    fragmentShader:mask + `
       varying float wet;
-      uniform float clock, daylight;
+      varying vec3 eye;
+      uniform float daylight;
+      uniform sampler2D skyNoise;
       void main() {
         float amount = coverage();
-        vec3 w = waterWaves(spreadPosition,clock);
-        float slope = dot(w,vec3(0.35,0.8,0.5));
-        vec3 sky = mix(vec3(0.045,0.25,0.39),vec3(0.34,0.76,0.89),
-                       smoothstep(-0.45,0.85,slope));
+        // A still puddle reflects the sky. Only the wet boundary advances.
+        vec3 view = normalize(eye);
+        float grazing = 1.0-clamp(view.y,0.0,1.0);
+        vec2 reflection = view.xz*0.12;
+        float clouds = texture2D(skyNoise,reflection).r;
+        vec3 sky = mix(vec3(0.35,0.72,0.86),vec3(0.81,0.94,1.0),
+                       0.48*clouds+0.5*grazing);
         float rim = 4.0*amount*(1.0-amount);
-        float shine = smoothstep(0.87,0.97,slope);
-        sky += vec3(0.53,0.75,0.83)*(shine+0.65*rim);
+        sky += vec3(0.33,0.26,0.16)*rim;
         gl_FragColor = vec4(sky*mix(vec3(0.36,0.48,0.72),vec3(1.0),daylight),
-                            wet*amount*(1.32+0.35*shine));
+                            wet*amount*(1.05+0.54*grazing+0.3*rim));
       }`
   });
 }
@@ -92,7 +97,7 @@ export function transitionPreview(r, panel, key) {
   r.scene.add(fuel);
   const water = r.surf.water.mesh;
   const puddle = water.material;
-  const rain = rainMaterial(u,r.waterTime,r.surf.ice.mesh.material.uniforms.daylight);
+  const rain = rainMaterial(u,r.surf.ice.mesh.material.uniforms.daylight,noise);
 
   const fields = {
     duration:['Duration (s)',5,1,12,0.1],
