@@ -32,6 +32,7 @@ export class Game {
     this.outLog = []; this.outFx = []; this.outPriv = [];
     this.pendingAggro = new Set();
     this.trailed = new Set(); // creatures whose corner trail (`tr`) was sent this tick
+    this.routed = new Set(); // players whose remaining route (`route`) is published while they walk
     this.clock = opts.clock || (() => performance.now());
     this.timeScale = opts.timeScale ?? 1; // <1 speeds up animations/delays
     this.headless = !!opts.headless; // bots/balance: instant movement, no timers, turn-driven combat
@@ -105,7 +106,7 @@ export class Game {
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
-      p.x = sp[0]; p.y = sp[1]; p.floor = 0; delete p.wx; delete p.wz; delete p.tr;
+      p.x = sp[0]; p.y = sp[1]; p.floor = 0; delete p.wx; delete p.wz; delete p.tr; delete p.route;
       p.hp = p.maxHp; p.st = {}; p.downed = false; p.ap = 0; p.mp = 0;
       S.entities[p.id] = p;
       this.dirtyIndex = true;
@@ -338,6 +339,7 @@ export class Game {
     r.path = path.slice();
     r.queued = queued;
     r.hold = 0;
+    r.rtLen = 0; // a new route is published on the first tick
     [r.px, r.pz] = entPos(e); // exact position while walking (the entity publishes it rounded)
     r.next = this.now() + this.ms(30);
     r.mt = r.next;
@@ -390,6 +392,21 @@ export class Game {
     }
     // the corners passed this tick travel with the creature, so every screen can draw the turn smoothly
     if (corners?.length) { e.tr = corners; this.trailed.add(e.id); } else if (e.tr) delete e.tr;
+    // the corners still ahead, so the player's screen can draw the route being walked (players only: it is for the camera and HUD)
+    if (!this.headless && e.kind === 'player') {
+      if (r.path.length) {
+        if (r.rtLen !== r.path.length) {
+          r.rtLen = r.path.length;
+          const rt = [];
+          for (const w of r.path) {
+            const pt = [+(w[2] ?? hx(w[0], w[1])).toFixed(2), +(w[3] ?? hz(w[0], w[1])).toFixed(2)], l = rt[rt.length - 1];
+            if (!l || l[0] !== pt[0] || l[1] !== pt[1]) rt.push(pt); // a climb repeats its waypoint: one point is enough
+          }
+          e.route = rt;
+        }
+        this.routed.add(e.id);
+      } else if (e.route) { delete e.route; r.rtLen = 0; this.routed.delete(e.id); }
+    }
     if (ok && !r.path.length && r.queued) {
       const q = r.queued; r.queued = null;
       if (q.pid) this.handleAction(q.pid, q.a);
@@ -1013,6 +1030,7 @@ export class Game {
       this.advance(e, r, dt);
     }
     for (const id of this.trailed) if (!moved.has(id)) { const e = this.ent(id); if (e) delete e.tr; this.trailed.delete(id); }
+    for (const id of this.routed) if (!this.rt.get(id)?.path.length) { const e = this.ent(id); if (e) delete e.route; const r = this.rt.get(id); if (r) r.rtLen = 0; this.routed.delete(id); } // path cleared by a stop, a new order or a death
     // AI turn
     const c = this.state.combat;
     if (c) {

@@ -1090,7 +1090,7 @@ export class UI {
       if (key !== this.ovKey) {
         this.ovKey = key;
         let path = null;
-        if (walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) {
+        if (!me.route && walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) { // (not while walking: the route being walked is drawn instead)
           const keys = new Set();
           for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
           path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];

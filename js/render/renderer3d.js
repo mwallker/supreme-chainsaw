@@ -358,6 +358,7 @@ export class Renderer {
   }
   /** Pan in screen directions (tiles), relative to camera yaw. */
   pan(dx, dy) {
+    this.lastPanAt = performance.now();
     const s = Math.sin(this.cam.yaw), c = Math.cos(this.cam.yaw);
     this.cam.ox += dx * c + dy * s;
     this.cam.oy += -dx * s + dy * c;
@@ -388,6 +389,7 @@ export class Renderer {
       wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 600, { receive: true }),
       wallSeg: P(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 300, { receive: true }),
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
+      route: P(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 10), basic('#ffffff'), 400, { shadow: false }),
     };
     this.surf = {};
     for (const type of Object.keys(SURF_COL)) {
@@ -956,6 +958,55 @@ export class Renderer {
     path.end();
   }
 
+  /** Is the world point (a character standing at ground x, z) inside the visible part of the screen? */
+  onScreen(p) {
+    V.set(p.x, this.surfAt(p.x, p.z) + 0.9, p.z).project(this.camera);
+    return V.z < 1 && Math.abs(V.x) < 0.92 && Math.abs(V.y) < 0.86;
+  }
+  /**
+   * The route the selected character is walking, from where he is drawn now to the end of it: the corners the
+   * simulation still has ahead (`route`), preceded by the points his drawn figure has yet to reach. Corners are
+   * rounded off like the ease of his movement and drawn as dots that stay put on the ground, so they are
+   * used up as he passes rather than crawling along with him.
+   */
+  updateRoute(me) {
+    const route = this.p.route;
+    const key = me?.route && this.rpos.get(me.id);
+    if (!key) { if (this.routeShown) { route.begin(); route.end(); this.routeShown = false; } return; }
+    const p = key, pts = [[p.x, p.z]];
+    const push = (x, z) => { const l = pts[pts.length - 1]; if (Math.hypot(x - l[0], z - l[1]) > 0.04) pts.push([x, z]); };
+    push(p.cx, p.cz);
+    for (const [x, z] of p.q) push(x, z);
+    for (const [x, z] of me.route) push(x, z);
+    if (pts.length < 2) { if (this.routeShown) { route.begin(); route.end(); this.routeShown = false; } return; }
+    // round the corners with a quadratic curve, no wider than the ease of the real movement
+    const line = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1];
+      const l1 = Math.hypot(ax - bx, az - bz), l2 = Math.hypot(cx - bx, cz - bz), r = Math.min(0.5, l1 / 2, l2 / 2);
+      const x0 = bx + ((ax - bx) / l1) * r, z0 = bz + ((az - bz) / l1) * r, x2 = bx + ((cx - bx) / l2) * r, z2 = bz + ((cz - bz) / l2) * r;
+      for (let k = 0; k <= 6; k++) { const u = k / 6, w = 1 - u; line.push([w * w * x0 + 2 * w * u * bx + u * u * x2, w * w * z0 + 2 * w * u * bz + u * u * z2]); }
+    }
+    line.push(pts[pts.length - 1]);
+    // dots every 0.34 m counted back from the destination, so they hold still while the character walks past them
+    route.begin();
+    const col = '#ffe9a8', gap = 0.34;
+    let along = 0, next = gap;
+    for (let i = line.length - 1; i > 0; i--) {
+      const [bx, bz] = line[i], [ax, az] = line[i - 1], len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-6) continue;
+      for (; next <= along + len; next += gap) {
+        const f = (next - along) / len, x = bx + (ax - bx) * f, z = bz + (az - bz) * f;
+        route.add(x, this.surfAt(x, z) + 0.05, z, 1, 1, 1, 0, col);
+      }
+      along += len;
+    }
+    const [ex, ez] = pts[pts.length - 1];
+    route.add(ex, this.surfAt(ex, ez) + 0.05, ez, 1.9, 1, 1.9, 0, col);
+    route.end();
+    this.routeShown = true;
+  }
+
   // ------------------------------------------------------------ picking
   screenToTile(sx, sy) {
     const map = this.view.map;
@@ -1248,9 +1299,22 @@ export class Renderer {
         if (stair) stair.visible = inside && !me.floor;
       }
     }
-    // camera
+    // camera: ox/oy is where the view is aimed relative to the selected character. While the character walks:
+    //   - on screen: the camera follows and eases back onto him (a panned-away view drifts home instead of keeping its offset)
+    //   - off screen (or while you are panning): the camera stays exactly where it is
     if (me) {
       const p = this.rpos.get(me.id) || posOf(me);
+      const last = this.camLast;
+      this.camLast = { x: p.x, z: p.z };
+      if (last) {
+        const dx = p.x - last.x, dz = p.z - last.z, moved = Math.hypot(dx, dz);
+        if (moved > 3) this.cam.ox = this.cam.oy = 0; // teleported (stairs, level change): look at the new spot
+        else if (moved > 1e-5) {
+          const panning = performance.now() - (this.lastPanAt || -1e9) < 600;
+          if (panning || !this.onScreen(p)) { this.cam.ox -= dx; this.cam.oy -= dz; } // the character leaves, the aim stays put
+          else { const k = 1 - Math.exp(-dt * 4); this.cam.ox -= this.cam.ox * k; this.cam.oy -= this.cam.oy * k; }
+        }
+      }
       const tx = p.x + this.cam.ox, tz = p.z + this.cam.oy;
       const k = Math.hypot(tx - this.cam.x, tz - this.cam.y) > 12 ? 1 : Math.min(1, dt * 7);
       this.cam.x += (tx - this.cam.x) * k;
@@ -1319,6 +1383,7 @@ export class Renderer {
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
     this.updateOverlay();
+    this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
       const [x, y] = this.hover;
       const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
