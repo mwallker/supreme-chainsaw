@@ -8,7 +8,7 @@ import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
 import { neighbors, hx, hz, CELL } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
-import { FLOW, BURN_MIN, BURN_RATE, slopeCost, dryRate, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
+import { FLOW, SLOPE, BURN_MIN, BURN_RATE, slopeCost, dryRate, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
 
 // ---------------- statuses ----------------
 export const STATUS = {
@@ -327,6 +327,14 @@ function stepDescent(map, x, y, nx, ny, cache) {
   const dx = hx(nx, ny) - hx(x, y), dz = hz(nx, ny) - hz(x, y), len = Math.hypot(dx, dz) || 1;
   return (gx * dx + gz * dz) / len;
 }
+/** How much the step runs across a steep slope, 0 (along the fall line, or level ground) to 1 (sideways on a steep one). */
+function stepCross(map, x, y, nx, ny, cache) {
+  const [gx, gz] = fallLine(map, x, y, cache), g = Math.hypot(gx, gz);
+  if (g < 1e-6) return 0;
+  const dx = hx(nx, ny) - hx(x, y), dz = hz(nx, ny) - hz(x, y), len = Math.hypot(dx, dz) || 1;
+  const perp = Math.abs(gx * dz - gz * dx) / (g * len); // sine of the angle between step and fall line
+  return perp * Math.min(1, Math.max(0, g / SLOPE.gentle - 1)); // only slopes steeper than 'gentle' channel the flow
+}
 
 /** What kind of ground a cell is for a spreading liquid, or null if it cannot go there. */
 function flowMedium(G, k, from) {
@@ -395,7 +403,7 @@ function creepWave(G, sp, cells, pNew, gap, ignite) {
       const med = flowMedium(G, nk, k);
       const base = med && flow[med];
       if (!base) continue;
-      const cost = slopeCost(base, med, stepDescent(map, x, y, nx, ny, slopes)); // down the fall line is easy, uphill is not
+      const cost = slopeCost(base, med, stepDescent(map, x, y, nx, ny, slopes), stepCross(map, x, y, nx, ny, slopes)); // down the fall line is easy, uphill is not
       const pen = (c.x || 0) + cost - 1; // dry ground slows it: every cell of it counts as extra distance
       const de = cellsApart(sp.ox, sp.oy, nx, ny) + pen;
       if (de > pNew) continue;

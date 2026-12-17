@@ -65,12 +65,13 @@ export const FLOW = {
  * counts in full from `gentle` levels per cell (about one level in three cells) upwards. A step of two or more levels up
  * is a wall; pools are level, so water cells are unaffected.
  */
-export const SLOPE = { gentle: 0.3, downhill: 0.2, uphill: 3, minCost: 1.5 };
-/** Reach it costs to enter a ground cell: `base` cost; `along` = how steeply the step goes down (levels per cell, negative = uphill). */
-export function slopeCost(base, medium, along) {
+export const SLOPE = { gentle: 0.3, downhill: 0.2, uphill: 3, minCost: 1.5, across: 4 };
+/** Reach it costs to enter a ground cell: `base` cost; `along` = how steeply the step goes down (levels per cell, negative = uphill); `cross` 0..1 = how sideways the step runs on a steep slope. */
+export function slopeCost(base, medium, along, cross = 0) {
   if (medium === 'water') return base;
   const t = Math.max(-1, Math.min(1, along / SLOPE.gentle));
-  const f = t > 0 ? 1 - (1 - SLOPE.downhill) * t : 1 + (SLOPE.uphill - 1) * -t;
+  let f = t > 0 ? 1 - (1 - SLOPE.downhill) * t : 1 + (SLOPE.uphill - 1) * -t;
+  f *= 1 + SLOPE.across * cross; // a stream hugs the fall line: going sideways along a steep slope is hard
   return Math.max(SLOPE.minCost, base * f);
 }
 

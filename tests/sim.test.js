@@ -1382,6 +1382,9 @@ test('liquids flow downhill: a spill on a slope runs far down it, a little acros
   assert.ok(hill.down > flat.down * 2, `a barrel runs far downhill (${hill.down.toFixed(1)} cells vs ${flat.down.toFixed(1)} on the flat)`);
   assert.ok(hill.up < flat.up * 0.8 + 0.5, `and not uphill (${hill.up.toFixed(1)} vs ${flat.up.toFixed(1)})`);
   assert.ok(hill.down > hill.side * 1.8, 'the run is lopsided: it follows the slope');
+  const steep = run(10, (x) => 12 - (x - 45)); // a level per cell: a stream, not a fan
+  assert.ok(steep.side <= flat.side + 0.5, `on a steep slope it does not spread sideways more than on the flat (${steep.side.toFixed(1)} vs ${flat.side.toFixed(1)})`);
+  assert.ok(steep.down > steep.side * 2, 'and the stream is narrow');
   const smallHill = run(1, slope), smallFlat = run(1, () => 3);
   assert.ok(smallHill.down > smallFlat.down, 'even a flask runs a little way down');
   // a cliff stops it going up, but not coming down
