@@ -304,6 +304,7 @@ export function applyArea(G, x, y, r, el, o) {
 // it is (`ql`, tiers 1-5). See data/liquids.js for the numbers. A cell on the leading edge carries the
 // rest of the spill's journey: w = reach left, sp = cells per round, d = potency lost per cell,
 // ds = duration scale of the volume.
+const HOP_MS_COMBAT = 450, HOP_MS_FREE = 1100; // gap between the hops of one round, as shown
 const minCost = (liquid) => Math.min(...Object.values(FLOW[liquid]));
 
 /** What kind of ground a cell is for a spreading liquid, or null if it cannot go there. */
@@ -364,7 +365,7 @@ function creepFrom(G, k, s, tick) {
     const cost = med && flow[med];
     if (!cost || s.w < cost) continue;
     const pw = s.type === 'water' ? null : Math.max(0.25, round((s.pw ?? 1) - (s.d || 0), 2));
-    const c = { type: s.type, t: life(FLOW_LIFE[s.type][med], pw ?? 1, s.ds) };
+    const c = { type: s.type, t: life(FLOW_LIFE[s.type][med], pw ?? 1, s.ds), h: tick.step * tick.gap };
     if (s.type === 'poison' && med === 'water') c.m = 1;
     if (there?.e) c.e = there.e; // an electrified pool stays electrified
     if (s.ql != null) c.ql = s.ql;
@@ -372,11 +373,17 @@ function creepFrom(G, k, s, tick) {
     const left = round(s.w - cost, 1);
     if (left >= minCost(s.type)) { c.w = left; c.sp = s.sp; c.d = s.d; c.ds = s.ds; }
     state.surfaces[nk] = c;
-    for (const cr of G.creaturesAt(nx, ny)) {
-      if (s.type === 'poison') addStatus(G, cr, 'poisoned', poisonTurns(pw), { pw });
-      else if (s.type === 'oil') addStatus(G, cr, 'oiled', 2);
-      else addStatus(G, cr, 'wet', 2);
-    }
+    // anyone standing there is caught when the wave reaches them, not before
+    const type = s.type;
+    const reach = () => {
+      if (state.surfaces[nk]?.type !== type) return;
+      for (const cr of G.creaturesAt(nx, ny)) {
+        if (type === 'poison') addStatus(G, cr, 'poisoned', poisonTurns(pw), { pw });
+        else if (type === 'oil') addStatus(G, cr, 'oiled', 2);
+        else addStatus(G, cr, 'wet', 2);
+      }
+    };
+    if (c.h > 0) G.later(c.h, reach); else reach();
     if (c.w) tick.next.push(nk);
   }
   delete s.w; delete s.sp; delete s.d; delete s.ds; // this cell has done its part
@@ -389,10 +396,16 @@ function advanceSpills(G) {
   const { state } = G;
   const n = (state.stick = (state.stick || 0) + 1);
   let cur = [];
-  for (const k in state.surfaces) if (state.surfaces[k].w > 0) cur.push(+k);
+  for (const k in state.surfaces) {
+    const s = state.surfaces[k];
+    if (s.h !== undefined) delete s.h; // last round's arrival stagger has been played
+    if (s.w > 0) cur.push(+k);
+  }
+  // the cells won by each hop of a round appear one after the other (the renderer fades them in by `h` ms)
+  const gap = state.combat ? HOP_MS_COMBAT : HOP_MS_FREE;
   const tick = { next: [], ignite: [] };
   for (let step = 0; cur.length; step++) {
-    tick.next = [];
+    tick.next = []; tick.step = step; tick.gap = gap;
     for (const k of cur) {
       const s = state.surfaces[k];
       if (!s || !(s.w > 0)) continue;

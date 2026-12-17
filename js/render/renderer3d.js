@@ -92,8 +92,10 @@ class DecalLayer {
     for (const it of items) if (map.inb(it[0], it[1])) member.set(map.idx(it[0], it[1]), new THREE.Color(it[2]));
     let v = 0, t = 0;
     const B = new THREE.Color();
+    this.start = new Map();
     for (const [x, y, c, a = 1] of items) {
       if (!map.inb(x, y)) continue;
+      this.start.set(map.idx(x, y), v);
       const own = member.get(map.idx(x, y));
       const cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y), base = v, lift = this.lift;
       const put = (px, pz, cc, al) => { pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
@@ -117,6 +119,19 @@ class DecalLayer {
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
     g.computeVertexNormals();
     this.mesh.visible = v > 0;
+    this.baseA = new Float32Array(v);
+    for (let i = 0; i < v; i++) this.baseA[i] = col[i * 4 + 3];
+  }
+  /** Scales the opacity of single tiles (tile index → 0..1) without rebuilding the mesh: used to fade a spreading spill in. */
+  fade(factors) {
+    const attr = this.mesh.geometry.getAttribute('color');
+    if (!attr || !this.start) return;
+    for (const [ti, f] of factors) {
+      const base = this.start.get(ti);
+      if (base === undefined) continue;
+      for (let j = 0; j < 13; j++) attr.array[(base + j) * 4 + 3] = this.baseA[base + j] * f;
+    }
+    attr.needsUpdate = true;
   }
   clear() { if (this.mesh.visible) this.set([]); }
 }
@@ -390,6 +405,7 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.surf = {};
+    this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? decalMat({ toneMapped: false })
@@ -753,8 +769,25 @@ export class Renderer {
       if (s.type === 'fire') this.fireTiles.push([x, y]);
     }
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
+    const t0 = performance.now();
+    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h });
+    this.fadeSpills(S, t0);
     elec.length ? this.elec.set(elec) : this.elec.clear();
     this.p.steam.end(); this.p.smoke.end();
+  }
+
+  /** A creeping spill appears hop by hop: each new cell waits for its turn (`delay`), then fades in. */
+  fadeSpills(S, now) {
+    if (!this.born.size) return;
+    const per = {};
+    for (const [k, b] of this.born) {
+      const s = S.surfaces[k];
+      if (!s || !this.surf[s.type]) { this.born.delete(k); continue; }
+      const u = Math.min(1, Math.max(0, (now - b.t0 - b.delay) / 700));
+      (per[s.type] ||= new Map()).set(k, u * u * (3 - 2 * u));
+      if (u >= 1) this.born.delete(k);
+    }
+    for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
   }
 
   // ------------------------------------------------------------ creatures
@@ -1287,6 +1320,7 @@ export class Renderer {
       const ss = JSON.stringify(S.surfaces);
       if (ss !== this.surfSig) { this.surfSig = ss; this.rebuildSurfaces(S); }
     }
+    this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
     this.updateOverlay();

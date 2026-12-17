@@ -1256,6 +1256,38 @@ test('flask quality: kept when filling and throwing, brewed stronger at an alche
   assert.equal(me.inv.find((s) => s.id === 'flask_poison' && s.d)?.d.ql, 4, 'brewed at an alchemy table: potent');
 });
 
+test('a spill arrives hop by hop: each round\'s cells are staggered (faster in combat) and the stagger is cleared next round', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  const staggers = () => {
+    const by = new Map();
+    for (const [k, s] of Object.entries(G.state.surfaces)) if (s.h !== undefined) { const d = hexDist(+k % G.map.W, (+k / G.map.W) | 0, cx, cy); by.set(d, s.h); }
+    return by;
+  };
+  rounds(G, 1);
+  const free = staggers();
+  const ds = [...free.keys()].sort((a, b) => a - b);
+  assert.ok(ds.length >= 3, 'a barrel wins several rings in one round');
+  for (let i = 1; i < ds.length; i++) assert.ok(free.get(ds[i]) > free.get(ds[i - 1]), 'outer rings arrive later');
+  assert.equal(free.get(ds[0]), 0, 'the first ring comes at once');
+  rounds(G, 1);
+  assert.ok(![...staggers().values()].includes(undefined));
+  assert.ok(Object.values(G.state.surfaces).filter((s) => s.h !== undefined).every((s) => s.h < 4000), 'only the new round carries a stagger');
+  // in combat the rounds are short, so the wave is quicker
+  const c = pondGame();
+  c.G.state.combat = { active: null };
+  spill(c.G, c.cx, c.cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  rounds(c.G, 1);
+  const hs = Object.values(c.G.state.surfaces).map((s) => s.h).filter((h) => h > 0);
+  assert.ok(Math.max(...hs) < Math.max(...free.values()), 'combat hops are closer together');
+  // a creature in the path is only caught when the wave reaches it
+  const d = pondGame();
+  const wolf = d.G.addEnt(makeEnemy('wolf', d.cx + 6, d.cy, 'gw'));
+  spill(d.G, d.cx, d.cy, 'poison', { r: 1, vol: barrelVolume(6) });
+  rounds(d.G, 1);
+  assert.ok(!wolf.st.poisoned, 'not yet: the wave is still on its way');
+});
+
 test('spill surfaces replicate to clients (toxic water arrives with its strength)', () => {
   const { G, cx, cy } = pondGame();
   spill(G, cx, cy, 'poison', { r: 1, vol: 2, ql: 4 });
