@@ -58,10 +58,11 @@
 </script>
 <nav>
   <select id="scene" aria-label="Effect scene">
-    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option>
+    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
+  <button id="ignite" hidden>Ignite</button>
   <button id="light">Night</button>
   <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
 </nav>
@@ -80,6 +81,7 @@ import { Renderer } from './js/render/renderer3d.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
 import { hx, hz, hexDist } from './js/sim/hex.js';
+import { applyElement } from './js/sim/rules.js';
 import { T } from './js/data/tiles.js';
 
 const get = id => document.getElementById(id);
@@ -161,6 +163,7 @@ function replay() {
 }
 function setup() {
   const mode = get('scene').selectedIndex;
+  get('ignite').hidden = mode !== 10;
   const cx = mode === 3 ? 55 : 40;
   state.entities = {};
   state.surfaces = {};
@@ -168,16 +171,20 @@ function setup() {
     const k = map.idx(x,y);
     map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
     map.elev[k] = x > 55 ? 1 : 0;
+    if ((mode === 8 || mode === 10) && hexDist(x,y,cx,40) <= 2) {
+      state.surfaces[k] = mode === 8 ? { type:'poison', t:5 } : { type:'oil', t:7 };
+    }
     if (hexDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
   }
-  if (mode === 2) {
+  const status = { 2:'burning', 9:'poisoned', 11:'oiled' }[mode];
+  if (status) {
     const bandit = makeEnemy('bandit',40,40,'test');
     bandit.id = 'target';
-    bandit.st.burning = 2;
+    bandit.st[status] = 2;
     state.entities.target = bandit;
   }
   r.cam.x = hx(cx,40);
-  r.cam.y = hz(40,mode >= 6 ? 56 : 40);
+  r.cam.y = hz(40,mode === 6 || mode === 7 ? 56 : 40);
   if (!r.builtMap) r.resetWorld();
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
@@ -190,7 +197,17 @@ get('scene').onchange = setup;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
 get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';
-get('reset').onclick = () => { replay(); r.cam.yaw = Math.PI/4; };
+get('ignite').onclick = () => {
+  // Exercise the real oil flood on the empty showroom map.
+  applyElement({ map, state, creaturesAt:()=>[], objectsAt:()=>[], log() {}, fx() {} },40,40,'fire');
+  r.lastScan = -Infinity;
+  get('ignite').hidden = true;
+};
+get('reset').onclick = () => {
+  if (get('scene').selectedIndex === 10) setup();
+  else replay();
+  r.cam.yaw = Math.PI/4;
+};
 get('light').onclick = e => { state.time = state.time ? 0 : 720; e.target.textContent = state.time ? 'Night' : 'Day'; };
 setup();
 let last = performance.now();

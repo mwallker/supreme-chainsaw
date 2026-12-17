@@ -4,6 +4,8 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { oilMaterial, oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
+import { bubbleCycle, bubbleMaterial, poisonMaterial, rippleMaterial } from './vfx/poison.js';
 import { openWater, shadeWater, waterSpray } from './vfx/water.js';
 import { dischargePaths, electricWaterMaterial } from './vfx/electric-water.js';
 import { lightning } from './vfx/lightning.js';
@@ -31,7 +33,7 @@ const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush']);
 const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff' };
-const SURF_OP = { water: 0.55, blood: 0.7, oil: 0.85, poison: 0.6, fire: 0.55, ice: 0.85 };
+const SURF_OP = { water: 0.55, blood: 0.7, oil: 1, poison: 1, fire: 0.55, ice: 0.85 };
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 const matCache = new Map();
@@ -383,6 +385,9 @@ export class Renderer {
       tuft: P(new THREE.ConeGeometry(0.035, 0.24, 3).translate(0, 0.12, 0), lam('#ffffff'), 9000, { shadow: false }),
       flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
+      oilDrops: P(oilDropGeometry(), oilDropMaterial(), 600, { shadow:false }),
+      bubbles: P(new THREE.SphereGeometry(1,12,8), bubbleMaterial(), 1200, { shadow:false }),
+      ripples: P(new THREE.RingGeometry(0.91,1,24).rotateX(-Math.PI/2), rippleMaterial(), 500, { shadow:false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
       // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
@@ -392,12 +397,16 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
+    this.p.bubbles.mesh.renderOrder = 4;
+    this.p.ripples.mesh.renderOrder = 3;
     this.waterTime = { value: 0 };
     this.surf = {};
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? scorchMaterial(this.p.flame.mesh.material)
-        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        : type === 'oil' ? oilMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : type === 'poison' ? poisonMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' ? 0.15 : 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       if (type === 'water') shadeWater(m, this.waterTime);
       this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
       this.surf[type].mesh.receiveShadow = true;
@@ -449,6 +458,7 @@ export class Renderer {
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
     this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.poisonVents = [];
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.buildTerrain();
@@ -685,6 +695,7 @@ export class Renderer {
     const per = {}, elec = [], waterCharge = [];
     this.p.steam.begin(); this.p.smoke.begin();
     this.fireTiles = [];
+    this.poisonVents = [];
     for (const [k, s] of Object.entries(S.surfaces)) {
       const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
       if (s.type === 'smoke') {
@@ -694,6 +705,15 @@ export class Renderer {
       } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : SURF_OP[s.type]]);
       if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1]);
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
+      if (s.type === 'poison') {
+        const count = this.lowPower ? 1 : 1 + Math.floor(1.75*hash(x,y,62));
+        for (let i=0; i<count; i++) {
+          const angle = hash(x,y,64)*6.28+i*2.4;
+          const radius = CELL*(0.05+0.17*hash(x,y,65+i));
+          const px = wx+radius*Math.cos(angle), pz = wz+radius*Math.sin(angle);
+          this.poisonVents.push([px,Math.max(this.gy(px,pz),WATER_Y)+0.036,pz,hash(x,y,70+i),CELL*0.41-radius]);
+        }
+      }
       if (s.type === 'fire') {
         let adjacent = 0;
         for (const [nx, ny] of neighbors(x, y)) {
@@ -752,6 +772,37 @@ export class Renderer {
     for (const [id, r] of this.creatures) if (!seen.has(id)) { this.scene.remove(r.g); this.creatures.delete(id); }
     this.ring.visible = !!ringAt;
     if (ringAt) { this.ring.position.set(ringAt[0], ringAt[1] + 0.04, ringAt[2]); const s = 1 + Math.sin(t * 6) * 0.08; this.ring.scale.set(s, 1, s); }
+  }
+
+  updateLiquids(S, t, dl) {
+    const { bubbles, ripples, oilDrops } = this.p;
+    for (const layer of [this.surf.poison,this.surf.oil]) {
+      const uniforms = layer.mesh.material.uniforms;
+      uniforms.time.value = t;
+      uniforms.daylight.value = dl;
+    }
+    oilDrops.begin();
+    bubbles.begin();
+    ripples.begin();
+    for (const [id, r] of this.creatures) {
+      const e = S.entities[id];
+      if (!e?.st || e.dead || e.downed) continue;
+      if (e.st.oiled) oilDrips(oilDrops,r,t);
+      if (!e.st.poisoned) continue;
+      const {x,y,z} = r.g.position;
+      for (let i=0; i<7; i++) {
+        const phase = (t*(0.62+0.04*i)+i*0.39)%1;
+        const angle = i*2.4+phase*1.6;
+        const size = (0.034+0.014*(i%3))*Math.sin(Math.PI*phase);
+        if (size > 0.002) bubbles.add(x+0.33*Math.cos(angle),y+0.12+phase*1.15,z+0.33*Math.sin(angle),size,size,size);
+      }
+    }
+    for (const [x,y,z,seed,limit] of this.poisonVents) {
+      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
+    }
+    oilDrops.end();
+    bubbles.end();
+    ripples.end();
   }
 
   // ------------------------------------------------------------ dynamic flames & lights
@@ -1240,6 +1291,7 @@ export class Renderer {
     }
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
+    this.updateLiquids(S, t, dl);
     this.updateOverlay();
     if (this.hover && v.map.inb(...this.hover)) {
       const [x, y] = this.hover;
