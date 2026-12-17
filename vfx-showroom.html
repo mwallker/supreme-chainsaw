@@ -166,6 +166,7 @@ function draw(now) {
     r.addFx({type:'bolt',fx:36,fy:y,tx:mode === 6 ? 42 : 44,ty:y},elapsed);
     if (mode === 6) {
       const tiles = Object.keys(state.surfaces).map(k => [k%map.W, Math.floor(k/map.W)]);
+      tiles.sort((a,b) => hexDist(...a,42,56)-hexDist(...b,42,56));
       r.addFx({type:'zap',tiles},elapsed);
     }
     lastStrike = elapsed;

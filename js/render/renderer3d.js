@@ -4,6 +4,7 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { dischargePaths, electricWaterMaterial } from './vfx/electric-water.js';
 import { lightning } from './vfx/lightning.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
@@ -398,6 +399,8 @@ export class Renderer {
       this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
       this.surf[type].mesh.receiveShadow = true;
     }
+    this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045);
+    this.chargedWater.mesh.renderOrder = 3;
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
@@ -672,7 +675,7 @@ export class Renderer {
   }
   rebuildSurfaces(S) {
     const map = this.view.map;
-    const per = {}, elec = [];
+    const per = {}, elec = [], waterCharge = [];
     this.p.steam.begin(); this.p.smoke.begin();
     this.fireTiles = [];
     for (const [k, s] of Object.entries(S.surfaces)) {
@@ -681,8 +684,9 @@ export class Renderer {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : SURF_OP[s.type]]);
-      if (s.e) elec.push([x, y, '#8065ff', 1]);
+      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : SURF_OP[s.type]]);
+      if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1]);
+      else if (s.e) elec.push([x, y, '#8065ff', 1]);
       if (s.type === 'fire') {
         let adjacent = 0;
         for (const [nx, ny] of neighbors(x, y)) {
@@ -694,6 +698,7 @@ export class Renderer {
       }
     }
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
+    waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
     elec.length ? this.elec.set(elec) : this.elec.clear();
     this.p.steam.end(); this.p.smoke.end();
   }
@@ -806,6 +811,9 @@ export class Renderer {
       else l.position.set(c[0], c[1], c[2]);
       l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
     });
+    const water = this.chargedWater.mesh.material.uniforms;
+    water.time.value = t;
+    water.glow.value = this.effects.glow;
     // electricity flicker
     this.elec.mesh.material.opacity = 0.16 + 0.14 * (1 + Math.sin(t * 15));
   }
@@ -924,6 +932,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ effects
   clearFx() {
+    this.chargedWater.mesh.material.uniforms.strike.value = -10;
     for (const f of this.fx) this.releaseFx(f);
     this.fx.length = 0;
     this.flash.intensity = 0;
@@ -969,12 +978,27 @@ export class Renderer {
       }
       case 'bolt': case 'zap': {
         const bolt = f.type === 'bolt';
-        const paths = bolt ? [{ start: W(f.fx, f.fy), end: W(f.tx, f.ty, 0.6) }]
-          : (f.tiles || []).slice(0, 30).map(([x,y], i) => {
+        const tiles = (f.tiles || []).slice(0,30);
+        const [tx,ty] = bolt ? [f.tx,f.ty] : tiles[0] || [];
+        if (tx == null) return;
+        const map = this.view.map;
+        const water = surfaceAt(this.view.state,map,map.idx(tx,ty))?.type === 'water';
+        let paths;
+        if (bolt) {
+          paths = [{start:W(f.fx,f.fy), end:W(tx,ty,water ? 0.075 : 0.6)}];
+        } else if (water) {
+          const u = this.chargedWater.mesh.material.uniforms;
+          u.center.value.set(hx(tx,ty),hz(tx,ty));
+          u.strike.value = now/1000;
+          this.lastScan = -Infinity; // Refresh the charged footprint on the impact frame.
+          paths = dischargePaths(tiles, (x,y) => W(x,y,0.075));
+        } else {
+          paths = tiles.map(([x,y], i) => {
             const center = W(x,y,0.11);
             const offset = new THREE.Vector3(Math.cos(i*2.4),0,Math.sin(i*2.4)).multiplyScalar(0.26);
             return { start: center.clone().sub(offset), end: center.add(offset), surface: true };
           });
+        }
         if (!paths.length) return;
         const arc = lightning(paths, now, this.effects);
         if (bolt) {
