@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Emberwake · Elemental effects</title>
+<style>
+  body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
+  #world-ui {display:none}
+  nav {position:fixed; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:8px;
+       align-items:center; background:#181b20ed; padding:10px; border-radius:12px; max-width:90%; flex-wrap:wrap}
+  nav {width:max-content;justify-content:center}
+  details {position:fixed;top:12px;right:12px;background:#181b20ed;padding:12px;border-radius:10px;max-height:58vh;overflow:auto}
+  details[open] {width:236px;max-height:calc(100dvh - 132px)}
+  #palette {display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px;margin:12px 0;padding-bottom:14px;border-bottom:1px solid #75654e}
+  #palette select, #gradient {grid-column:1/-1}
+  #palette label {font-size:12px;text-align:center}
+  #palette input {display:block;width:100%;height:30px;padding:0;background:none;border:0;cursor:pointer}
+  #gradient {height:8px;border-radius:4px}
+  summary {cursor:pointer}
+  button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<canvas></canvas>
+<nav>
+  <select id="scene" aria-label="Effect scene">
+    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option>
+  </select>
+  <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
+  <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
+  <button id="light">Night</button>
+  <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
+</nav>
+<details><summary>Visual effects</summary>
+<div id="palette">
+  <select id="preset" aria-label="Fire palette"></select>
+  <div id="gradient"></div>
+  <label>Edge<input id="rim" type="color"></label>
+  <label>Flame<input id="bodyColor" type="color"></label>
+  <label>Core<input id="core" type="color"></label>
+  <label>Light<input id="spill" type="color"></label>
+</div><div id="effects"></div></details>
+<script type="module">
+import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
+import { Renderer } from './js/render/renderer3d.js';
+import { WorldMap } from './js/sim/map.js';
+import { makeEnemy } from './js/sim/entities.js';
+import { hx, hz, hexDist } from './js/sim/hex.js';
+import { T } from './js/data/tiles.js';
+
+const get = id => document.getElementById(id);
+const map = new WorldMap(80, 80, new Uint8Array(6400));
+const state = { entities:{}, surfaces:{}, time:720 };
+const r = new Renderer(document.querySelector('canvas'), { map, state });
+const roomKey = 'emberwake.showroom.v1';
+const settings = loadEffects(roomKey,roomControls);
+mountEffects(get('effects'),settings,roomKey,roomControls);
+const baseRange = r.lights[0].distance;
+function applyIntensity() {
+  // Compose from the saved sliders on every frame, including paused previews.
+  // Leave the coal bed visible at zero so it can be inspected separately.
+  const power = settings.intensity;
+  Object.assign(r.effects,settings);
+  r.effects.density *= Math.sqrt(power);
+  r.effects.brightness *= Math.pow(power,0.4);
+  r.effects.fireLight *= power;
+  r.p.flame.mesh.visible = power > 0;
+  for (const light of r.lights) light.distance = baseRange * settings.lightRange;
+}
+const zoom = document.querySelector('nav input');
+const presets = {
+  'Pale gold': ['#df6219','#ffcf54','#fff8dc','#ffdc99'],
+  'Candlelight': ['#bd4418','#ffac38','#ffe497','#ffbf6b'],
+  'Blue flame': ['#4545d1','#43c8ff','#ecffff','#81c9ff'],
+  'Original orange': ['#ff1202','#ffb00a','#ffffa3','#ff9a40'],
+};
+const colors = ['rim','bodyColor','core','spill'].map(get);
+const preset = get('preset');
+for (const name of Object.keys(presets)) preset.add(new Option(name,name));
+preset.add(new Option('Custom','custom'));
+preset.lastElementChild.disabled = true;
+
+function applyPalette(values) {
+  const fire = r.p.flame.mesh.material.uniforms;
+  const ground = r.surf.fire.mesh.material.uniforms;
+  const [edge, body, core, spill] = values;
+  colors.forEach((input,i) => {
+    input.value = values[i];
+    // Flame shader outputs display RGB directly. Three lights take sRGB hex.
+    if (i < 3) fire[input.id].value.fromArray(values[i].slice(1).match(/../g).map(x => parseInt(x,16)/255));
+  });
+  fire.spark.value.copy(fire.core.value);
+  fire.coolSpark.value.copy(fire.bodyColor.value);
+  ground.coolCoal.value.copy(fire.rim.value).multiplyScalar(0.72);
+  ground.hotCoal.value.copy(fire.bodyColor.value);
+  for (const light of r.lights) light.color.set(spill);
+  get('gradient').style.background = `linear-gradient(90deg, ${edge}, ${body}, ${core})`;
+  preset.value = Object.keys(presets).find(name => presets[name].every((v,i) => v === values[i])) || 'custom';
+}
+const paletteKey = roomKey + '.palette';
+function savePalette() {
+  try { localStorage.setItem(paletteKey,JSON.stringify(colors.map(input => input.value))); } catch {}
+}
+preset.onchange = () => { applyPalette(presets[preset.value]); savePalette(); };
+for (const input of colors) {
+  input.oninput = () => applyPalette(colors.map(el => el.value));
+  input.onchange = savePalette;
+}
+let saved;
+try { saved = JSON.parse(localStorage.getItem(paletteKey)); } catch {}
+applyPalette(Array.isArray(saved) && saved.length === 4 && saved.every(v => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v))
+  ? saved : presets['Pale gold']);
+get('palette').parentElement.open = innerWidth >= 960;
+let paused = false, orbit = false, elapsed = 1000;
+let lastStrike = -Infinity;
+function replay() {
+  r.clearFx();
+  elapsed = 1000;
+  r.lastScan = r.lightT = 0;
+  lastStrike = -Infinity;
+}
+function setup() {
+  const mode = get('scene').selectedIndex;
+  const cx = mode === 3 ? 55 : 40;
+  state.entities = {};
+  state.surfaces = {};
+  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+    const k = map.idx(x,y);
+    map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
+    map.elev[k] = x > 55 ? 1 : 0;
+    if (hexDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
+  }
+  if (mode === 2) {
+    const bandit = makeEnemy('bandit',40,40,'test');
+    bandit.id = 'target';
+    bandit.st.burning = 2;
+    state.entities.target = bandit;
+  }
+  r.cam.x = hx(cx,40);
+  r.cam.y = hz(40,mode === 6 ? 56 : 40);
+  if (!r.builtMap) r.resetWorld();
+  if (mode === 6) {
+    for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
+      if (hexDist(x,y,42,56)<=2) state.surfaces[map.idx(x,y)] = {type:'water',t:3,e:2};
+    }
+  }
+  replay();
+}
+get('scene').onchange = setup;
+get('angle').onchange = e => r.cam.pitch = +e.target.value;
+get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
+get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';
+get('reset').onclick = () => { replay(); r.cam.yaw = Math.PI/4; };
+get('light').onclick = e => { state.time = state.time ? 0 : 720; e.target.textContent = state.time ? 'Night' : 'Day'; };
+setup();
+let last = performance.now();
+function draw(now) {
+  const dt = Math.min(0.1, (now-last)/1000);
+  last = now;
+  if (!paused) elapsed += dt*1000;
+  if (orbit) r.cam.yaw += dt*0.8;
+  r.cam.zoom = +zoom.value;
+  const mode = get('scene').selectedIndex;
+  if (mode >= 5 && elapsed-lastStrike >= 1600) {
+    const y = mode === 6 ? 56 : 40;
+    r.addFx({type:'bolt',fx:36,fy:y,tx:mode === 6 ? 42 : 44,ty:y},elapsed);
+    if (mode === 6) {
+      const tiles = Object.keys(state.surfaces).map(k => [k%map.W, Math.floor(k/map.W)]);
+      r.addFx({type:'zap',tiles},elapsed);
+    }
+    lastStrike = elapsed;
+  }
+  applyIntensity();
+  r.frame(dt, elapsed);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</html>

@@ -4,6 +4,9 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { lightning } from './vfx/lightning.js';
+import { loadEffects } from './vfx/settings.js';
+import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -290,6 +293,7 @@ const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_P
 export class Renderer {
   constructor(canvas, view) {
     this.cv = canvas;
+    this.effects = loadEffects();
     this.view = view;
     this.cam = { x: 0, y: 0, zoom: 1, ox: 0, oy: 0, yaw: Math.PI * 0.25, pitch: 0.92 };
     this.rpos = new Map();
@@ -381,7 +385,7 @@ export class Renderer {
       herb: P(new THREE.SphereGeometry(0.065, 6, 4), basic('#ffffff'), 4500, { shadow: false }),
       tuft: P(new THREE.ConeGeometry(0.035, 0.24, 3).translate(0, 0.12, 0), lam('#ffffff'), 9000, { shadow: false }),
       flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
-      flame: P(new THREE.ConeGeometry(0.11, 0.5, 6).translate(0, 0.25, 0), basic('#ffffff', { transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), 2500, { shadow: false }),
+      flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
       // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
@@ -390,10 +394,11 @@ export class Renderer {
       wallSeg: P(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 300, { receive: true }),
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
+    this.p.flame.mesh.renderOrder = 3; // composite over surface decals
     this.surf = {};
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
-        ? decalMat({ toneMapped: false })
+        ? scorchMaterial(this.p.flame.mesh.material)
         : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
       this.surf[type].mesh.receiveShadow = true;
@@ -797,9 +802,17 @@ export class Renderer {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : SURF_OP[s.type]]);
-      if (s.e) elec.push([x, y, '#f5d020', 1]);
-      if (s.type === 'fire') this.fireTiles.push([x, y]);
+      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : SURF_OP[s.type]]);
+      if (s.e) elec.push([x, y, '#8065ff', 1]);
+      if (s.type === 'fire') {
+        let adjacent = 0;
+        for (const [nx, ny] of neighbors(x, y)) {
+          if (map.inb(nx, ny) && S.surfaces[map.idx(nx, ny)]?.type === 'fire') adjacent++;
+        }
+        const scale = 0.97 + hash(x, y, 9) * 0.24;
+        const height = adjacent === 0 ? 1 : 0.46 + adjacent * 0.13;
+        this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28]);
+      }
     }
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
     elec.length ? this.elec.set(elec) : this.elec.clear();
@@ -855,38 +868,45 @@ export class Renderer {
     const fl = this.p.flame;
     fl.begin();
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
-    const flame = (x, y, z, s, i) => {
-      const k = 0.75 + 0.35 * Math.sin(t * 11 + i * 1.7 + x * 3.1);
-      fl.add(x, y, z, s, s * k * 1.3, s, 0, i % 3 === 0 ? '#ffb030' : i % 3 === 1 ? '#ff5a10' : '#e8340c');
-    };
+    const uniforms = fl.mesh.material.uniforms;
+    uniforms.seconds.value = t;
+    uniforms.opacityScale.value = this.effects.density;
+    uniforms.brightness.value = this.effects.brightness;
+    this.surf.fire.mesh.material.uniforms.strength.value = this.effects.scorch;
+    // Scale each volume and its embers about their local base. At zero the
+    // showroom hides the mesh, so keep its inverse transform nonsingular.
+    const power = this.effects.intensity || 1;
+    // Ease above normal so full power reaches 4/3 height without stretching the tips.
+    const excess = Math.max(0, power - 1);
+    const heightScale = power <= 1 ? power : 1 + excess / (1 + 2 * excess);
+    const flame = (x, y, z, s, i) => fl.add(x, y, z, s, s * heightScale, s, i * 2.4);
     const lightCands = [];
-    for (const [x, y] of this.fireTiles || []) {
-      if (!near(x, y)) continue;
-      const sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
-      flame(wx + (hash(x, y, 0) - 0.5) * 0.3, sy, wz + (hash(x, y, 5) - 0.5) * 0.3, 0.9 + hash(x, y, 9) * 0.6, x + y);
-      lightCands.push([wx, sy + 0.6, wz, 1]);
+    for (const [wx, sy, wz, scale, height, angle] of this.fireTiles) {
+      if (Math.abs(wx - this.cam.x) >= 32 || Math.abs(wz - this.cam.y) >= 32) continue;
+      fl.add(wx, sy, wz, scale, scale * height * heightScale, scale, angle);
+      lightCands.push([wx, sy + 0.44, wz, 1.2]);
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
           const y = this.th(e.x, e.y), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
-          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.6, i);
+          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
           lightCands.push([wx, y + 1.2, wz, 1.4]);
         } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
           const y = this.th(e.x, e.y) + (e.type === 'forge' ? 0.32 : 0.08), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
-          for (let i = 0; i < 3; i++) flame(wx - 0.12 + i * 0.12, y, wz - 0.05 + (i % 2) * 0.1, e.type === 'forge' ? 0.7 : 1.3, i);
+          flame(wx, y, wz, e.type === 'forge' ? 0.5 : 0.95, 0);
           lightCands.push([wx, y + 0.6, wz, 1.3]);
         }
       } else if (e.eq?.offhand?.id === 'lit_torch' && !e.dead && this.creatures.has(e.id)) {
         const r = this.creatures.get(e.id);
         V.set(-0.3, 0.98, 0.12).applyEuler(r.g.rotation).add(r.g.position);
-        flame(V.x, V.y, V.z, 0.75, 1);
+        flame(V.x, V.y, V.z, 0.43, 1);
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
       if (e.kind !== 'object' && e.st?.burning && !e.dead) {
         const p = this.rpos.get(e.id) || posOf(e);
         const y = this.gy(p.x, p.z);
-        for (let i = 0; i < 3; i++) flame(p.x - 0.15 + i * 0.15, y + 0.4 + (i % 2) * 0.2, p.z, 1.1, i);
+        for (let i = 0; i < 3; i++) flame(p.x + 0.19 * Math.cos(i * 2.1), y + 0.22 + i * 0.075, p.z + 0.19 * Math.sin(i * 2.1), 0.44, i);
         lightCands.push([p.x, y + 0.8, p.z, 0.8]);
       }
     }
@@ -905,10 +925,10 @@ export class Renderer {
       const carrier = c[4] && this.creatures.get(c[4]);
       if (carrier) l.position.copy(V.set(-0.3, 1.25, 0.12).applyEuler(carrier.g.rotation).add(carrier.g.position));
       else l.position.set(c[0], c[1], c[2]);
-      l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6) * c[3];
+      l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
     });
     // electricity flicker
-    this.elec.mesh.material.opacity = 0.12 + Math.random() * 0.35;
+    this.elec.mesh.material.opacity = 0.16 + 0.14 * (1 + Math.sin(t * 15));
   }
 
   // ------------------------------------------------------------ overlays
@@ -1114,9 +1134,20 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ effects
+  clearFx() {
+    for (const f of this.fx) this.releaseFx(f);
+    this.fx.length = 0;
+    this.flash.intensity = 0;
+    this.flashOwner = null;
+  }
+  releaseFx({obj}) {
+    if (!obj) return;
+    this.scene.remove(obj);
+    obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  }
   addFx(f) {
     const now = performance.now();
-    const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), (this.walkY(this.myFloor(), hx(x, y), hz(x, y)) ?? Math.max(this.th(x, y), WATER_Y)) + lift, hz(x, y));
+    const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
     switch (f.type) {
       case 'float': this.addFloat(f); return;
@@ -1148,31 +1179,27 @@ export class Renderer {
         add(m, 350, (k) => { m.material.opacity = 1 - k; m.scale.set(1 - k * 0.5, 1 - k * 0.5, 1); });
         return;
       }
-      case 'bolt': {
-        const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, 0.6);
-        const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 9 }, () => new THREE.Vector3()));
-        const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: f.c, transparent: true }));
-        add(line, 380, (k) => {
-          const pos = g.attributes.position;
-          for (let i = 0; i < 9; i++) { V.lerpVectors(a, b, i / 8); if (i && i < 8) V.add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5)); pos.setXYZ(i, V.x, V.y, V.z); }
-          pos.needsUpdate = true; line.material.opacity = 1 - k;
+      case 'bolt': case 'zap': {
+        const bolt = f.type === 'bolt';
+        const paths = bolt ? [{ start: W(f.fx, f.fy), end: W(f.tx, f.ty, 0.6) }]
+          : (f.tiles || []).slice(0, 30).map(([x,y], i) => {
+            const center = W(x,y,0.11);
+            const offset = new THREE.Vector3(Math.cos(i*2.4),0,Math.sin(i*2.4)).multiplyScalar(0.26);
+            return { start: center.clone().sub(offset), end: center.add(offset), surface: true };
+          });
+        if (!paths.length) return;
+        const arc = lightning(paths, now, this.effects);
+        if (bolt) {
+          this.flashAt(W(f.tx, f.ty, 0), '#ad8aff', 6*this.effects.flash);
+          this.flashOwner = arc;
+        }
+        add(arc.mesh, bolt ? 420 : 500, k => {
+          const intensity = arc.update(k);
+          if (this.flashOwner === arc) {
+            this.flash.intensity = intensity;
+            if (k >= 1) this.flashOwner = null;
+          }
         });
-        this.flashAt(b, '#fff59a', 4);
-        return;
-      }
-      case 'zap': {
-        const lines = (f.tiles || []).slice(0, 24).map(([x, y]) => {
-          const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 5 }, () => new THREE.Vector3()));
-          const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#fff59a', transparent: true }));
-          l.userData.c = [hx(x, y), this.surfY(x, y) + 0.08, hz(x, y)];
-          return l;
-        });
-        const grp = new THREE.Group(); lines.forEach((l) => grp.add(l));
-        add(grp, 500, (k) => lines.forEach((l) => {
-          const pos = l.geometry.attributes.position, [cx, cy, cz] = l.userData.c;
-          for (let i = 0; i < 5; i++) pos.setXYZ(i, cx - 0.45 + i * 0.22, cy + (Math.random() - 0.3) * 0.25, cz + (Math.random() - 0.5) * 0.5);
-          pos.needsUpdate = true; l.material.opacity = 1 - k;
-        }));
         return;
       }
       case 'boom': {
@@ -1218,7 +1245,7 @@ export class Renderer {
       }
     }
   }
-  flashAt(v, color, intensity) { this.flash.position.copy(v).add(new THREE.Vector3(0, 0.6, 0)); this.flash.color.set(color); this.flash.intensity = intensity; }
+  flashAt(v, color, intensity) { this.flashOwner = null; this.flash.position.copy(v).add(new THREE.Vector3(0, 0.6, 0)); this.flash.color.set(color); this.flash.intensity = intensity; }
   particle(pos, color, spread, life, vy, size, grav = -1.2) {
     if (this.parts.length >= this.ptsCap) return;
     const a = Math.random() * Math.PI * 2, sp = Math.random() * spread;
@@ -1459,7 +1486,7 @@ export class Renderer {
     this.fx = this.fx.filter((f) => {
       const k = Math.min(1, (now - f.t0) / f.dur);
       f.upd?.(k, dt);
-      if (k >= 1) { if (f.obj) { this.scene.remove(f.obj); f.obj.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); } return false; }
+      if (k >= 1) { this.releaseFx(f); return false; }
       return true;
     });
     this.updateParticles(dt);
