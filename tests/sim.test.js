@@ -1417,7 +1417,7 @@ test('liquids dry faster the higher they lie', () => {
   const G = new Game({ seed: 77 });
   terrain(G, 45, 28, 30, (x) => (x < 45 ? 0 : 12));
   const low = G.map.idx(40, 28), high = G.map.idx(50, 28);
-  for (const k of [low, high]) G.state.surfaces[k] = { type: 'water', t: 6 };
+  for (const [cx, cy] of [[40, 28], [50, 28]]) for (const [x, y] of withinRange(cx, cy, 3)) G.state.surfaces[G.map.idx(x, y)] = { type: 'water', t: 6 }; // patches: a lone cell would also dry from its open sides
   const gone = (k) => !G.state.surfaces[k];
   let lowGone = 0, highGone = 0;
   for (let i = 1; i <= 10; i++) { tickSurfaces(G); if (gone(low) && !lowGone) lowGone = i; if (gone(high) && !highGone) highGone = i; }
@@ -1427,7 +1427,8 @@ test('liquids dry faster the higher they lie', () => {
   const H = new Game({ seed: 77 });
   terrain(H, 45, 28, 30, () => 12);
   const o = H.map.idx(45, 28), f = H.map.idx(46, 28);
-  H.state.surfaces[o] = { type: 'oil', t: 7 }; H.state.surfaces[f] = { type: 'fire', t: 3 };
+  for (const [x, y] of withinRange(45, 28, 3)) H.state.surfaces[H.map.idx(x, y)] = { type: 'oil', t: 7 }; // a patch: its middle has no open sides
+  H.state.surfaces[f] = { type: 'fire', t: 3 };
   rounds(H, 3);
   assert.ok(!H.state.surfaces[f], 'fire burns out on schedule (3 rounds)');
   assert.ok(H.state.surfaces[o], 'oil lasts a little longer than that even up here');

@@ -531,14 +531,24 @@ function burnObjects(G, x, y) {
 }
 
 /** Per-round surface aging and burning trees. */
+const RIM_DRY = 0.1; // extra evaporation per open side of a liquid cell
 const LIQUIDS = new Set(['water', 'blood', 'oil', 'poison']);
 export function tickSurfaces(G) {
   const { state, map } = G;
+  // a puddle dries from its rim inwards: a cell with open sides (thin edges, narrow tongues) evaporates faster than one in the middle
+  const rim = new Map();
+  for (const [k, s] of Object.entries(state.surfaces)) {
+    if (!LIQUIDS.has(s.type)) continue;
+    const x = k % map.W, y = (k / map.W) | 0;
+    let open = 0;
+    for (const [nx, ny] of neighbors(x, y)) { const o = map.inb(nx, ny) && state.surfaces[map.idx(nx, ny)]; if (!o || !LIQUIDS.has(o.type)) open++; }
+    rim.set(k, open);
+  }
   for (const [k, s] of Object.entries(state.surfaces)) {
     if (s.e) { s.e--; if (!s.e) delete s.e; }
     if (s.t > 0) {
       // liquids dry up faster the higher they lie (fire, ice, steam and smoke have their own clocks)
-      s.t = LIQUIDS.has(s.type) ? round(s.t - dryRate(map.elev[k]), 2) : s.t - 1;
+      s.t = LIQUIDS.has(s.type) ? round(s.t - dryRate(map.elev[k]) * (1 + RIM_DRY * (rim.get(k) || 0)), 2) : s.t - 1;
       if (s.t <= 0) {
         delete state.surfaces[k];
         // the poison fades from a pool: the water is left (shallows are always water)

@@ -80,11 +80,12 @@ class Pool {
 const BLOB_K = 0.45; // colour blend width (cell spacings squared)
 // The outline field: a wide blur (rounds off every corner of the cell set, like metaballs) plus a narrow one that keeps
 // a lone cell visible. Widths are in cell spacings squared; the wide bump is normalised so a solid area sums to about 1.
-const BLOB_KW = 0.9, BLOB_AW = 0.866 / (Math.PI * BLOB_KW), BLOB_KN = 0.3, BLOB_AN = 0.3;
+const BLOB_KW = 2.2, BLOB_AW = 0.866 / (Math.PI * BLOB_KW), BLOB_KN = 0.3, BLOB_AN = 0.3;
+const DRYING = new Set(['water', 'blood', 'oil', 'poison']); // liquids shrink away over their last rounds instead of vanishing cell by cell
 const BLOB_T = 0.5; // the outline is where the summed field crosses this
-const BLOB_TEX = 5; // field texels per cell
+const BLOB_TEX = 3; // field texels per cell
 const BLOB_MAX = 1024; // texture side cap
-const BLOB_REACH = 2.1; // cells: how far a cell's blur reaches
+const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
 /**
  * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
  * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
@@ -108,7 +109,7 @@ float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   vec2 uv = (vWP - uBox.xy) / uBox.zw;
   float cover = texture2D(uField, uv).r * 2.0;
   float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
-  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.1, ${BLOB_T.toFixed(2)} + 0.1, cover + rough * 0.35);
+  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
   diffuseColor.a *= edge;
   if (diffuseColor.a < 0.01) discard;
 }`);
@@ -299,7 +300,7 @@ class DecalLayer {
       for (let i = i0; i <= i1; i++) {
         const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
         if (d2 > R2) continue;
-        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + BLOB_AN * Math.exp(-d2 / BLOB_KN)));
+        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + (d2 < 1.5 ? BLOB_AN * Math.exp(-d2 / BLOB_KN) : 0)));
         if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
       }
     }
@@ -951,7 +952,7 @@ export class Renderer {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], s.f ?? 1]); // stronger poison shows darker, diluted poison fades
+      } else if (this.surf[s.type]) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 0.55 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]); // stronger poison shows darker, diluted poison fades
       if (s.e) elec.push([x, y, '#f5d020', 1]);
       if (s.type === 'fire') this.fireTiles.push([x, y]);
     }
