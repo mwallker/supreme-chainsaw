@@ -31,6 +31,9 @@ export function tierOfPotency(pw) {
   return best;
 }
 
+/** Neat poison burns and explodes only where it is strong enough: the thin, diluted edge of a spreading cloud does not. */
+export const BURN_MIN = 0.55;
+
 export const VOL = { flask: 1, barrel: 10 };
 /** Volume left in a barrel (it holds `uses` flasks' worth; a new one holds 6). */
 export const barrelVolume = (uses = 6) => (VOL.barrel * Math.max(0, uses)) / 6;

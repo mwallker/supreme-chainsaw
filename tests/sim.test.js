@@ -1288,6 +1288,30 @@ test('a spill arrives hop by hop: each round\'s cells are staggered (faster in c
   assert.ok(!wolf.st.poisoned, 'not yet: the wave is still on its way');
 });
 
+test('fire sets off the strong part of a poison cloud; the thin, diluted edge does not burn', () => {
+  const G = new Game({ seed: 77 });
+  const { x, y } = G.state.spawn;
+  G.state.surfaces = {};
+  const row = [1, 0.9, 0.7, 0.6, 0.4, 0.3]; // a cloud thinning out along a row
+  row.forEach((pw, i) => { G.state.surfaces[G.map.idx(x + 8 + i, y + 6)] = { type: 'poison', t: 6, pw }; });
+  applyElement(G, x + 8, y + 6, 'fire');
+  const types = row.map((_, i) => G.state.surfaces[G.map.idx(x + 8 + i, y + 6)]?.type);
+  assert.deepEqual(types, ['fire', 'fire', 'fire', 'fire', 'poison', 'poison'], 'only the strong cells burn');
+  // fire on a wisp that is too thin does nothing at all
+  applyElement(G, x + 8 + 5, y + 6, 'fire');
+  assert.equal(G.state.surfaces[G.map.idx(x + 13, y + 6)].type, 'poison');
+});
+
+test('a fresh slick goes up at once, in the same instant, however recently it spread', () => {
+  const { G, cx, cy } = pondGame();
+  spill(G, cx, cy, 'oil', { r: 1, vol: barrelVolume(6) });
+  rounds(G, 2);
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'oil' && s.h !== undefined), 'cells still arriving');
+  applyElement(G, cx, cy, 'fire', { ignite: true });
+  assert.ok(!Object.values(G.state.surfaces).some((s) => s.type === 'oil'), 'no oil left');
+  assert.ok(Object.values(G.state.surfaces).every((s) => s.type !== 'fire' || s.h === undefined), 'fire cells carry no arrival delay');
+});
+
 test('spill surfaces replicate to clients (toxic water arrives with its strength)', () => {
   const { G, cx, cy } = pondGame();
   spill(G, cx, cy, 'poison', { r: 1, vol: 2, ql: 4 });

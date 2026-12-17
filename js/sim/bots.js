@@ -11,6 +11,7 @@ import { surfaceAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight } from './light.js';
 import { dist, circleTiles, withinRange } from '../util.js';
 import { neighbors } from './hex.js';
+import { BURN_MIN } from '../data/liquids.js';
 
 // Damage estimates for skills: [min, max, type, scaling stat]
 const SKILL_DMG = {
@@ -110,7 +111,7 @@ function predictElement(G, att, x, y, el, done) {
   switch (el) {
     case 'fire':
       if (s?.type === 'oil') { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
-      else if (s?.type === 'poison' && !s.m) { const t = flood(G, x, y, (q) => q?.type === 'poison' && !q.m, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, 'fire'), 2); } } }
+      else if (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) { const t = flood(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, 'fire'), 2); } } }
       else if (waterish(s)) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) && teamHas(G, att, ['lightning', 'frost_ray', 'shock_bomb', 'frost_bomb']) ? 1 : 0; }
       else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'fire') * 0.7); barrels([[x, y]]); }
       break;

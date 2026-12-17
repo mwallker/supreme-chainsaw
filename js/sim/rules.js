@@ -8,7 +8,7 @@ import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
 import { neighbors, hx, hz } from './hex.js';
 import { armorOf, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature } from './map.js';
-import { FLOW, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, hopsThisRound, barrelVolume } from '../data/liquids.js';
+import { FLOW, BURN_MIN, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, hopsThisRound, barrelVolume } from '../data/liquids.js';
 
 // ---------------- statuses ----------------
 export const STATUS = {
@@ -227,7 +227,7 @@ export function applyElement(G, x, y, el, o = {}) {
           const kk = map.idx(tx, ty);
           const pw = state.surfaces[kk]?.pw ?? 1; // strong oil burns longer and hotter
           setSurf(G, kk, 'fire', life(DUR.fire + 1, pw), 0, pw !== 1 ? { pw } : null);
-          G.fx({ type: 'flare', x: tx, y: ty, delay: Math.min(i, 120) * 25 });
+          G.fx({ type: 'flare', x: tx, y: ty, delay: Math.min(i * 25, 200) }); // the whole slick goes up at once
           for (const c of G.creaturesAt(tx, ty)) { addStatus(G, c, 'burning', 3); dealDamage(G, c, ri(3, 6) * pw, 'fire', o.src, { noStatus: true }); }
           burnObjects(G, tx, ty);
         });
@@ -235,7 +235,8 @@ export function applyElement(G, x, y, el, o = {}) {
         return;
       }
       if (cur === 'poison' && !s.m) {
-        const tiles = floodSame(G, x, y, (q) => q?.type === 'poison' && !q.m, 150);
+        if ((s.pw ?? 1) < BURN_MIN) return; // too thin to catch
+        const tiles = floodSame(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150);
         // one blast per square metre of poison (cells are half a metre; blasts overlap anyway)
         const blasted = new Set();
         tiles.forEach(([tx, ty]) => {

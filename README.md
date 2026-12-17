@@ -184,7 +184,7 @@ Liquids don't just land where they are thrown — they **spread**, and how far a
 - **Quality** (tiers 1–5: *Weak, Crude, Standard, Potent, Virulent*; `ql` on a flask, barrel or surface). Standard is what everything was before. It scales the **effect** (damage per tick and how many turns you stay poisoned, ×0.6 to ×1.7), the **speed** it spreads at, how far it **reaches** and how long it **lasts**. Oil's quality is its flammability: strong oil burns longer and hotter.
   - Poison barrels found in levels differ in quality (deeper levels are stronger). A flask filled from a barrel or puddle keeps its quality (*Potent Flask of Poison*), and poison brewed at an **alchemy table** comes out Potent.
 - **Toxic water.** Poison in water makes the pool *toxic* rather than a different substance: everyone wading in it is poisoned, but it is still water: it makes you Wet, conducts lightning, freezes and boils. It does not explode (that needs a neat puddle). Clean water poured in dilutes it; when the poison fades the water is left.
-- **Oil spreads across water too**, and a slick that reaches a flame catches fire (the whole slick burns). The hover tooltip shows a surface's strength and whether it is still spreading.
+- **Oil spreads across water too**, and a slick that reaches a flame catches fire. Oil and fire are instant: the whole slick goes up in the same moment, even cells that are still arriving. Poison is different: neat poison explodes only where it is strong (potency 55% or more), so the thin, diluted edge of a spreading cloud does not burn. The hover tooltip shows a surface's strength and whether it is still spreading.
 
 ## Crafting & item interactions
 

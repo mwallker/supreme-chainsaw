@@ -770,7 +770,7 @@ export class Renderer {
     }
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
     const t0 = performance.now();
-    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h });
+    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h, type: s.type });
     this.fadeSpills(S, t0);
     elec.length ? this.elec.set(elec) : this.elec.clear();
     this.p.steam.end(); this.p.smoke.end();
@@ -782,7 +782,7 @@ export class Renderer {
     const per = {};
     for (const [k, b] of this.born) {
       const s = S.surfaces[k];
-      if (!s || !this.surf[s.type]) { this.born.delete(k); continue; }
+      if (!s || s.type !== b.type || !this.surf[s.type]) { this.born.delete(k); continue; } // gone, or turned into something else (a slick that caught fire is fire at once)
       const u = Math.min(1, Math.max(0, (now - b.t0 - b.delay) / 700));
       (per[s.type] ||= new Map()).set(k, u * u * (3 - 2 * u));
       if (u >= 1) this.born.delete(k);
