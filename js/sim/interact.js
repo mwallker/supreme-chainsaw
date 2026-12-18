@@ -14,6 +14,7 @@ import { isCreature } from './map.js';
 const tools = (s) => ITEMS[s.id].tools;
 const isFireSource = (s) => tools(s).includes('fire');
 const isLitFire = (ctx) => (ctx.t && (ctx.t.type === 'campfire' || ctx.t.type === 'forge') && ctx.t.lit) || ctx.t?.type === 'burning_tree' || ctx.surf?.type === 'fire' || (ctx.t && isCreature(ctx.t) && ctx.t.st?.burning);
+const HOT_MINUTES = 30; // game minutes forged steel stays hot enough to quench
 const waterSource = (ctx) => (ctx.t && (ctx.t.type === 'well' || (ctx.t.type === 'barrel' && ctx.t.liquid === 'water'))) || (!ctx.t && !isToxicWater(ctx.surf) && (ctx.tile === T.SHALLOW || ctx.tile === T.DEEP || ctx.surf?.type === 'water'));
 const liquidSource = (ctx) => {
   if (waterSource(ctx)) return 'water';
@@ -127,16 +128,17 @@ export const APPLY_RULES = [
       G.addEnt({ kind: 'object', type: 'trap', x: c.x, y: c.y, tk: c.s.id.slice(5) }); // tk: powder | frost | oil
       return `${c.e.name} sets a trap.`;
     } },
-  { id: 'quench', label: 'Quench', match: (c) => !!ITEMS[c.s.id]?.forged && !c.s.d?.temp && !c.t && (c.surf?.type === 'water' || c.surf?.type === 'oil' || c.tile === T.SHALLOW),
+  { id: 'quench', label: 'Quench', match: (c) => !!ITEMS[c.s.id]?.forged && !c.s.d?.temp && c.s.d?.hot != null && !c.t && (c.surf?.type === 'water' || c.surf?.type === 'oil' || c.tile === T.SHALLOW),
     run(G, c) {
       const forge = Object.values(G.state.entities).find((o) => o.type === 'forge' && o.lit && dist(o.x, o.y, c.e.x, c.e.y) <= 10);
       if (!forge) return 'It has to be quenched fresh from a lit forge: stay within reach of one.';
+      if (G.state.time - c.s.d.hot > HOT_MINUTES) { delete c.s.d.hot; return 'The steel has gone cold: only gear fresh from the forge can be quenched.'; }
       if (c.surf?.type === 'oil') { // oil quenches harder, and cracks the steel half the time
         if (chance(0.5)) { consumeOne(G, c.e, c.s); G.fx({ type: 'chips', x: c.x, y: c.y, c: '#555' }); return `The ${ITEMS[c.s.id].n.toLowerCase()} cracks in the oil! It is ruined.`; }
-        c.s.d = { ...c.s.d, temp: 2 };
+        c.s.d = { ...c.s.d, temp: 2 }; delete c.s.d.hot;
         return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in oil: it comes out oil-hardened (+2).`;
       }
-      c.s.d = { ...c.s.d, temp: 1 };
+      c.s.d = { ...c.s.d, temp: 1 }; delete c.s.d.hot;
       G.fx({ type: 'puff', x: c.x, y: c.y });
       return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in water: it is tempered (+1).`;
     } },

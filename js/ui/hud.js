@@ -104,6 +104,7 @@ export class UI {
     while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
   }
   log(text, cls = '') {
+    if (text.startsWith('✦ ')) this.toast(text.replace(/^✦ /, '✦ ').split(/[!.]/)[0] + '!', cls || 'info'); // reactions get named on screen too (G15)
     const l = $('#log');
     const d = document.createElement('div');
     d.className = cls;
@@ -333,6 +334,7 @@ export class UI {
       info.encounters.map((e) => `<div class="journal-entry ${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}"><span aria-hidden="true">${alive.has(e.id) ? (e.boss ? '☠' : '◇') : '✓'}</span><span>${esc(e.name)}</span><small>${alive.has(e.id) ? (e === next ? 'Next' : 'Ahead') : 'Complete'}</small></div>`).join('') +
       `<div class="journal-gate">${open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'}</div>` +
       (S.victory ? '<div class="journal-gate">✦ Campaign complete!</div>' : '') +
+      `<p class="subtle">Elemental kills on this level: <b>${S.envKills || 0}</b>${this.me()?.combos ? ` · reactions you set off: <b>${this.me().combos}</b>` : ''}</p>` +
       `<p class="subtle">Orange markers on the map show campfires where you can rest.</p></div>`;
   }
   renderActions() {

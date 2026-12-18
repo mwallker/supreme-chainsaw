@@ -310,7 +310,7 @@ function generateCoarse(levelIdx) {
       const [kind, arg] = pr;
       if (kind === 'barrel') { const p = near(cx, cy, 4); if (p) obj('barrel', p[0], p[1], { liquid: arg, hp: arg === 'powder' ? 4 : 6, uses: 6, ...(arg === 'poison' && { ql: Math.max(1, Math.min(5, 3 + levelIdx + ((cx + cy) % 3) - 1)) }) }); }
       else if (kind === 'chest' || kind === 'crate') { const p = near(cx, cy, r - 1); if (p) obj(kind, p[0], p[1], { hp: 8, items: arg.map(([id, q]) => ({ id, q })) }); }
-      else if (kind === 'fissure' || kind === 'well') { const p = near(cx, cy, 5); if (p) obj(kind, p[0], p[1]); }
+      else if (kind === 'fissure' || kind === 'well' || kind === 'rod') { const p = near(cx, cy, 5); if (p) obj(kind === 'rod' ? 'lightning_rod' : kind, p[0], p[1]); }
       else if (kind === 'seep' || kind === 'geyser' || kind === 'lantern') { // set pieces (Phase E): tar pits, steam vents, hanging lanterns
         const p = near(cx, cy, 5);
         if (p) obj(kind === 'seep' ? 'oil_seep' : kind, p[0], p[1], kind === 'lantern' ? { hp: 3 } : {});

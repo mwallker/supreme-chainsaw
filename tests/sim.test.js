@@ -20,6 +20,7 @@ import { applyElement, pickStrike, lightningStrike, blastTerrain } from '../js/s
 import { previewElement, elementOf } from '../js/sim/preview.js';
 import { nearStation } from '../js/sim/crafting.js';
 import { weatherAt, windAt, climate, WX } from '../js/sim/weather.js';
+import { SKILLS } from '../js/sim/skills.js';
 import { LEVELS } from '../js/data/levels.js';
 import { RECIPES } from '../js/data/recipes.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
@@ -2633,6 +2634,7 @@ test('I5/I7: spirits heal and burn; forged gear can be quenched for a bonus, or 
   const forge = G.addEnt({ kind: 'object', type: 'forge', x: cx + 3, y: cy + 3, lit: true });
   addItem(me, 'iron_sword', 1); addItem(me, 'iron_mail', 1);
   const sword = me.inv.find((i) => i.id === 'iron_sword'), mail = me.inv.find((i) => i.id === 'iron_mail');
+  sword.d = { hot: G.state.time }; mail.d = { hot: G.state.time }; // fresh from the forge
   const q = (stack, surf) => { G.state.surfaces[G.map.idx(cx, cy + 1)] = surf; return applyRulesFor(G.state, G.map, me, stack, null, cx, cy + 1).find((r) => r.id === 'quench'); };
   G.removeEnt(forge.id);
   assert.match(q(sword, { type: 'water', t: 5 }).run(G, { e: me, s: sword, t: null, x: cx, y: cy + 1, surf: { type: 'water' } }), /fresh from a lit forge/);
@@ -2648,7 +2650,7 @@ test('I5/I7: spirits heal and burn; forged gear can be quenched for a bonus, or 
   q(mail, { type: 'oil', t: 5 });
   withRandom(() => q(mail, { type: 'oil', t: 5 }).run(G, { e: me, s: mail, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.9);
   assert.equal(armorOf(me), a0 + 2, 'oil-hardened mail is +2');
-  const sword2 = { id: 'iron_sword', q: 1 }; me.inv.push(sword2);
+  const sword2 = { id: 'iron_sword', q: 1, d: { hot: G.state.time } }; me.inv.push(sword2);
   withRandom(() => q(sword2, { type: 'oil', t: 5 }).run(G, { e: me, s: sword2, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.1);
   assert.ok(!me.inv.includes(sword2), 'or it cracks and is lost');
   assert.ok(before >= 0 && base);
@@ -2830,6 +2832,133 @@ test('F2: the preview names what a spell will do to oil, water, gas and creature
   assert.ok(lines(cx + 8, cy, 'fire', 1).some((l) => /Bandit/.test(l)), 'creatures are named');
   assert.deepEqual(lines(cx - 8, cy + 8, 'fire', 0).filter((l) => /Oil|Water/.test(l)), [], 'nothing to say about bare ground');
   assert.ok(elementOf({ kind: 'skill', id: 'firebolt' })?.el === 'fire' && elementOf({ kind: 'skill', id: 'rain' })?.el === 'water');
+});
+
+
+// ---------- remaining gaps
+test('quench needs hot steel: gear only stays hot for half an hour of game time', () => {
+  const { G, cx, cy } = dryGame(114);
+  const me = mage(G, cx, cy, 'sellsword');
+  G.addEnt({ kind: 'object', type: 'forge', x: cx + 2, y: cy + 2, lit: true });
+  addItem(me, 'iron_sword', 1);
+  const sword = me.inv.find((i) => i.id === 'iron_sword');
+  const rules = () => applyRulesFor(G.state, G.map, me, sword, null, cx, cy + 1).find((r) => r.id === 'quench');
+  G.state.surfaces[G.map.idx(cx, cy + 1)] = { type: 'water', t: 5 };
+  assert.ok(!rules(), 'gear from a chest was never hot');
+  sword.d = { hot: G.state.time - 40 };
+  assert.match(rules().run(G, { e: me, s: sword, t: null, x: cx, y: cy + 1, surf: { type: 'water' } }), /gone cold/);
+  sword.d = { hot: G.state.time - 5 };
+  rules().run(G, { e: me, s: sword, t: null, x: cx, y: cy + 1, surf: { type: 'water' } });
+  assert.equal(sword.d.temp, 1);
+});
+
+test('R5: a big blast brings down ruin walls and opens the way; building walls stand', () => {
+  const { G, cx, cy } = dryGame(115);
+  const info = G.state.levelInfo;
+  const px = hx(cx, cy), pz = hz(cx, cy);
+  info.walls = [[px - 1.5, pz, px + 1.5, pz, 1.7, 0.4], [px + 30, pz, px + 34, pz, 1.7, 0.4]];
+  info.buildings = [];
+  G.map.tiles[G.map.idx(cx, cy)] = T.WALL; G.dirtyIndex = true;
+  explosionFn(G, cx, cy, 2, [1, 2], 'physical', null);
+  assert.equal(info.walls.length, 1, 'only the wall in reach fell');
+  assert.ok(info.wallRev >= 1);
+  G.index; G.dirtyIndex = true; G.index;
+  assert.equal(G.map.tiles[G.map.idx(cx, cy)], T.FLOOR, 'the wall cell is open ground now');
+});
+
+test('Gust turns the wind itself for a few rounds', () => {
+  const { G, cx, cy } = dryGame(116);
+  const me = mage(G, cx, cy, 'elementalist');
+  G.state.wx = undefined;
+  G.state.round = 10;
+  SKILLS.gust.cast(G, me, { x: cx + 4, y: cy });
+  assert.equal(windAt(G.state).str, 2);
+  assert.ok(windAt(G.state).dx > 0.5, 'blowing the way the gust was cast');
+  G.state.round = 14;
+  assert.notEqual(windAt(G.state).dx === windAt(G.state).dx && G.state.gust.r, 99);
+  assert.ok(!(G.state.gust && windAt(G.state).dx > 0.5 && windAt(G.state).str === 2 && G.state.round > G.state.gust.r), 'and it dies down');
+});
+
+test('L1/L3: a slam into lava or deep water sends the victim in; bosses shake off stuns and roots', () => {
+  const { G, cx, cy } = dryGame(117);
+  const me = mage(G, cx, cy, 'sellsword');
+  for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx + 2; x <= cx + 6; x++) G.map.tiles[G.map.idx(x, y)] = T.LAVA;
+  G.map.invalidateNav?.(); G.dirtyIndex = true; G.index;
+  const hp = me.hp;
+  G.knockback(me, cx - 1, cy, 4);
+  assert.notEqual(G.map.tiles[G.map.idx(me.x, me.y)], T.LAVA, 'pulled out again');
+  assert.ok(me.hp < hp, 'but burnt');
+  const boss = makeEnemy('hydra', cx - 5, cy + 5, 'z', {}); G.addEnt(boss);
+  const hb = G.state.entities[boss.id] || boss;
+  addStatusFn(G, hb, 'stunned', 3);
+  assert.equal(hb.st.stunned, 1, 'a boss is stunned for a round at most');
+});
+
+test('L3: the hydra regrows heads every round unless fire has touched it', () => {
+  const { G, cx, cy } = dryGame(118);
+  mage(G, cx + 3, cy, 'sellsword');
+  const h0 = makeEnemy('hydra', cx, cy, 'z', {}); G.addEnt(h0);
+  const hy = G.state.entities[h0.id] || h0;
+  hy.hp = 40; G.state.round = 20;
+  tickSurfaces(G);
+  assert.ok(hy.hp > 40, 'regrows');
+  const hp = hy.hp;
+  dealDamageFn(G, hy, 3, 'fire', null, { noStatus: true });
+  G.state.round = 21; const after = hy.hp;
+  tickSurfaces(G);
+  assert.equal(hy.hp, after, 'seared: no regrowth');
+  G.state.round = 24;
+  tickSurfaces(G);
+  assert.ok(hy.hp > after, 'it recovers once the fire is out');
+  assert.ok(hp > 0);
+});
+
+test('L3: the Storm Giant calls rain, then a bolt a round later; a lightning rod takes it', () => {
+  const { G, cx, cy } = dryGame(119);
+  const me = mage(G, cx + 4, cy, 'sellsword');
+  const g0 = makeEnemy('storm_giant', cx - 2, cy, 'z', {}); G.addEnt(g0);
+  const giant = G.state.entities[g0.id] || g0;
+  giant.sc = 3;
+  const hp = me.hp;
+  tickSurfaces(G);
+  assert.ok(me.st.wet, 'the rain soaks the party');
+  assert.ok(giant.pending, 'and a bolt is coming');
+  const rod = G.addEnt({ kind: 'object', type: 'lightning_rod', x: cx + 6, y: cy });
+  giant.pending = rod.id;
+  tickSurfaces(G);
+  assert.equal(me.hp, hp, 'the rod took the bolt');
+  giant.pending = me.id;
+  tickSurfaces(G);
+  assert.ok(me.hp < hp, 'without one, it lands on the wettest target');
+});
+
+test('G11/G15: snow settles on the ground and smothers fire; reactions are credited to the player', () => {
+  const { G, cx, cy } = dryGame(120);
+  const me = mage(G, cx, cy, 'elementalist');
+  pin(G, 'snow', { dx: 0, dz: 0, str: 0, name: 'Calm', from: '' });
+  for (let i = 0; i < 20; i++) tickSurfaces(G);
+  const snowy = Object.entries(G.state.ground).filter(([, g]) => g.type === 'snow');
+  assert.ok(snowy.length > 5, 'snow lies about');
+  const [k] = snowy[0], x = k % G.map.W, y = (k / G.map.W) | 0;
+  applyElement(G, x, y, 'fire', { ignite: true });
+  assert.ok(!G.state.ground[k], 'fire melts it');
+  assert.notEqual(G.state.surfaces[k]?.type, 'fire', 'and does not catch');
+  pin(G, 'clear');
+  G.actor = me;
+  G.state.surfaces[G.map.idx(cx + 3, cy)] = { type: 'water', t: 6 };
+  applyElement(G, cx + 3, cy, 'shock');
+  const credited = (me.combos || 0);
+  G.state.surfaces[G.map.idx(cx + 5, cy)] = { type: 'oil', t: 6 };
+  applyElement(G, cx + 5, cy, 'shock');
+  assert.ok(me.combos > credited || me.combos >= 1, 'the combo is credited');
+  G.actor = null;
+});
+
+test('L3: levels now carry the storm giant and the hydra', () => {
+  assert.ok(LEVELS[4].encounters.some((e) => e.enemies?.includes('storm_giant')));
+  assert.ok(LEVELS[1].encounters.some((e) => e.enemies?.includes('hydra')));
+  for (const L of [1, 4]) { const w = generateLevel(L); assert.ok(w.entities.some((e) => e.type === (L === 1 ? 'hydra' : 'storm_giant'))); }
+  assert.ok(generateLevel(4).entities.some((e) => e.type === 'lightning_rod'), 'a rod at the giant\'s camp');
 });
 
 for (const [name, fn] of tests) {

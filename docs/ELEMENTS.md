@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2); everything else in Parts 2–4 is not.
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2; D: W1–W4; E: H1–H9, M2, R5, I3–I7, L1–L3; F: F2–F5). Section 1.3c states the expected interactions in words; the rest of Part 1 gives numbers.
 
 Numbers below are the current values in code; if you change code, update this file.
 
@@ -74,6 +74,131 @@ Notes:
 - **Smoke from fire (T2):** each round a fire cell has a 12% chance, and a burning tree or scaffold 50%, to puff smoke onto a random free neighbouring cell (4 rounds, makes the cell dark).
 - Bleeding: physical hits of 4+ damage have a 35% chance to leave a 4-round blood surface, unless the target is poison-immune. Blood conducts and freezes like water.
 
+### 1.3c Interaction reference in words (expected behaviour, all phases)
+
+This section describes what should happen when things meet, in plain words, as the game stands after Phase F. It says nothing about how it is drawn: a visual pass can read each line as "this state turns into that state, because of this". "Near the party" means within roughly 20-30 m of any player; far-off parts of the level are not simulated each round.
+
+**The cast of elements.** Fire, frost and shock are energies: they change what is there. Water, oil, poison and blood are liquids: they leave a patch behind. Wind moves thin things (smoke, steam, gas, flames) and creatures. Earth buries and smothers. Nature grows vines and heals scorched ground. Salt and resin are materials: salt dries and melts, resin sticks and burns.
+
+**A. What each element does to the terrain it lands on**
+
+| Terrain | Fire | Frost | Shock | Water | Wind | Earth / Nature |
+|---|---|---|---|---|---|---|
+| **Grass and forest floor** | Catches only if flame is placed there or a neighbour burns; flame creeps to neighbouring fuel round by round, faster downwind and in heat, slower upwind, in rain, in snow and at dawn. The burnt cell stays black for the rest of the level. | Hardens any mud; leaves nothing else. | Nothing alone; a spark sets off oil, gas or powder lying on it. | Becomes a puddle that dries to mud (rain puddles dry without mud). | Fans flames downwind. | Earth smothers fire and turns puddles to mud; nature grows thorny vines (which burn like tinder). |
+| **Dirt road, rock, sand, ash** | Does not burn. Flames can only stand on oil or other fuel lying there. | As above. | As above. | Puddles dry out quickly (sand and ash fastest); no mud. | A sandstorm buries puddles on sand. | Nature takes hold on dirt and sand, not on rock. |
+| **Wooden floor and stone floors** | Does not spread. | — | — | — | — | — |
+| **Shallow water** | Boils the surface to steam. | The pond freezes over (thin ice, cracks under heavy creatures); afterwards the ground stays frosted for the level. | Charges the whole connected pond. | Nothing. | — | Earth buries nothing here. |
+| **Deep water** | Melts any ice bridge. | Ice forms over it for a few rounds, long enough to cross. | — | — | — | — |
+| **Lava** | Nothing (already hot). | Skins over with a dark crust that bears weight for a few rounds. | — | Flashes to steam and chills a thin crust; the steam scalds the cells around. | — | — |
+| **Ash** (Ashlands) | Does not burn. | — | — | Nothing special. | Thick ash in a breeze or gale blinds people in the open. | — |
+| **Walls** (ruins, camps) | A big blast brings a section down and opens a gap; building walls and mountains stand. | — | — | — | — | — |
+
+**B. What each liquid does when it meets another state**
+
+| Meets | Water | Oil | Poison | Blood |
+|---|---|---|---|---|
+| **Fire** | Turns to steam; the flame is out. | The whole connected slick goes up at once, creatures in it burn. | A strong undiluted cloud explodes; a weak one only thins. | Boils off like water. |
+| **Frost** | The whole pool freezes; anyone standing in it is frozen. | Congeals for three rounds: no longer clings, will not burn. | Nothing. | Freezes like water. |
+| **Shock** | The whole connected pool is charged for two rounds: anyone in it is shocked. | A spark lights it. | A strong cloud explodes. | Charged like water. |
+| **Wind** | Puddles dry two rounds faster. | Nothing. | Thinned by a fifth. | As water. |
+| **Earth** | Soaks into mud on grass, forest and dirt. | Buried. | Buried (toxic water is not). | — |
+| **Lava next to it** | Boils away to steam each round. | Catches fire at once. | — | — |
+
+Oil on water floats and keeps its own patch; water poured on oil slides off. Poison poured on water makes toxic water, which clean water dilutes. Salt stops oil creeping and melts ice. Resin makes sticky ground that mires the feet and burns very fast.
+
+**C. Ground states (the terrain itself)**
+
+| Ground | How it arises | What it does | How it ends |
+|---|---|---|---|
+| **Scorch** | A fire dying on grass or forest floor | Cannot burn again. | Nature (Regrow) heals it; otherwise stays. |
+| **Mud** | A plain puddle drying on grass, forest or dirt | Halves movement, puts out burning, is not fuel. | Dries after some rounds; frost or salt dries it at once. |
+| **Vines** | Nature skills | Roots hostile creatures that enter; flammable. | Fade after some rounds; fire, salt remove them. |
+| **Resin** | Resin thrown or tapped | Mires, burns like tinder. | Fades after some rounds. |
+| **Swamp gas** | Placed in bogs and marshes at level start | Invisible. Any fire, spark or burning creature touching it sets off the whole pocket in a blast that hurts everyone inside. | Gone once it has exploded. |
+| **Crater** | Centre of a blast of radius 2 or more | Slows whoever crosses it; not fuel. | Stays for the level. |
+| **Frosted pond (rime)** | A shallow pond that has been frozen | Slippery when bare; a record that the pond was frozen. | Stays for the level. |
+| **Snow** | Snowfall on open ground | Smothers fire (flame placed on it melts the snow to a puddle and does not catch); not fuel. | Melts after some rounds, much faster in sun or heat. |
+
+**D. Weather, wind and time of day**
+
+| Condition | Expected effect |
+|---|---|
+| **Rain** | Flames go out, burning creatures are doused, people outdoors get wet, puddles form in hollows and dry slowly without leaving mud, grass fire is weak. |
+| **Thunderstorm** | Rain plus a gale. Every so often the log and sky warn that lightning is coming; one round later a bolt hits a tall, wet or metal-clad target (trees, high ground, lightning rods, people in iron or standing in water). The bolt shocks the target and everything it conducts through, may start a fire and, on sand, fuses it to glass. Low hollows can flood. Cloud caps daylight at dim. |
+| **Snow** | Puddles freeze, flames die more easily, snow settles on open ground and smothers fire there. |
+| **Fog** | Dim light; short sight; fire spreads a little less; the wind drops. |
+| **Dry heat** | Grass fire spreads fast, puddles dry quickly, ice melts quickly, snow melts quickly, rain puddles vanish. |
+| **Ashfall** | Grey light; people out in the open are blinded now and then (more in a gale). |
+| **Sandstorm** | Gale-strength wind; people out in the open are blinded; puddles lying on sand are buried; everything dries out faster. |
+| **Wind (breeze, gale)** | Smoke, steam and gas drift downwind; fire spreads further downwind and less upwind; a gale snuffs held torches and spoils ranged shots (rangers read the wind instead: a following wind helps their shots). |
+| **Gust skill** | Shoves the creatures hit, scatters smoke and steam, and also turns the global wind to the cast direction at gale strength for three rounds. |
+| **Time of day** | By day fire runs hotter, ice melts faster and puddles dry faster; at night fire is weaker and ice lasts nearly twice as long; at dawn dew damps the grass. Heat and sandstorm break after dark. |
+
+**E. Creature states and how they combine**
+
+| State | Becomes / does | When |
+|---|---|---|
+| **Wet** | Shock does half again as much damage. Cannot be set burning (hissing out instead). | Standing in water, rain, steam, blood. |
+| **Wet + frost** | Frozen: cannot act; a physical blow shatters for half again and ends it. | Frost spell, ice bomb or a frozen pool. |
+| **Frozen + fire** | Thaws (no damage bonus). | |
+| **Oiled + fire** | Flares up: extra burn damage and one more round of burning. | |
+| **Burning** | Damage each turn; spreads to oil and grass as it runs; wet or mud puts it out; rain or snow may douse it; panicking creatures run for water. | |
+| **Wet or shocked + shock** | Stunned. Three shocks in a row discharge into everyone adjacent (Static). | |
+| **Rooted + chilled** | The next physical blow does half again as much and ends both. | |
+| **Slippery** (ice, oil, rime when bare) | Chance to lose your footing and stop; stepping onto ice slides you a metre. | |
+| **Mired** (mud, resin, crater) | Movement halved. | |
+| **Blinded** (smoke, ash, sandstorm) | Much worse to hit. | |
+| **Corroded** | Armour weakens until repaired at a forge, by rest or by Cleansing Rain. | |
+| **Bosses** | Stun, root and freeze last at most one round. | |
+| **Fire-immune** (imps, wardens) | Take no fire damage and no burning; frost hurts them more. | |
+| **Poison-immune** (slimes, bones, hydra) | Poison damage heals them. | |
+| **Armour and weapons** | Metal conducts lightning (worse shocks, a stronger lightning pull) and carries heat; leather and wood insulate. | |
+| **Knockback** (Gust, Shield Bash, Slam) | Into a wall or a body: extra damage. Off a ledge: fall damage. Onto ice: slides further. Into deep water: scrambles out soaked and chilled. Into lava: scrambles out burning for heavy damage. | |
+
+**F. World objects and hazards**
+
+| Object | Expected interaction |
+|---|---|
+| **Oil seep** | Keeps leaking oil onto free cells nearby, forever; a renewable fuel source and a trap. |
+| **Steam vent (geyser)** | Rumbles one round, then bursts with scalding steam in a small circle every few rounds; puts flames out and soaks everyone in it. |
+| **Fire fissure** | Glows and rumbles one round, then bursts in flame over a small circle every five rounds; sets fuel alight and burns everyone not immune. |
+| **Hanging lantern** | A light source. Broken, it falls and its burning oil spills where it lands. |
+| **Lightning rod** | In a storm the bolt prefers it to anyone nearby, and the strike then does nothing. Planted by hand. |
+| **Beehive** | Broken, a swarm stings the nearest creature for several rounds. Smoke calms it (and then yields honey); fire or water drives it off. |
+| **Sluice gate** | Opened by hand: a flood of water runs downhill. |
+| **Frozen waterfall** | A wall of ice with water behind it. Fire or a blast breaks it fast and the water floods the ground below. |
+| **Loose boulders** | A blow or blast brings them down on the site below: crushing damage, a stun chance and rubble left behind. |
+| **Trap** | Hidden; the first enemy to step on it triggers its payload (powder blast, frost burst or oil slick); friends do not. |
+| **Powder keg / oil barrel** | Fire or a spark makes it explode and chain to neighbours; powder blasts also fell trees, shatter boulders, burst locks and bring down ruin walls. |
+| **Fulgurite** | Glass left where lightning hit sand; gathered for shards (flasks and lenses). |
+| **Lava lake** | Impassable; sets neighbouring oil alight and boils neighbouring puddles; crusts over for a short while under frost or water. |
+| **Lens** | In bright daylight (clear or hot weather) sets grass or a tree alight without a flame. |
+| **Forge** | Lights gear; freshly forged steel can be quenched in water or oil for a bonus within half an hour of game time; oil may crack it. |
+
+**G. Named reactions (the callouts the player sees)**
+
+Steam Burst (fire on water), Flash Freeze (frost on a pool), Chain Lightning (shock through connected water), Spark Ignition (shock on oil), Detonation (spark on a keg), Toxic Blast (fire on strong poison), Congealed Oil (frost on a slick), Ice Bridge (frost on deep water), Lava Crust (frost or water on lava), Gas Explosion (fire in a gas pocket), Shatter (physical blow on a frozen target), Brittle (blow on a rooted, chilled target). Each is credited to the player whose action set it off, appears on screen as well as in the log, and an elemental kill (the world did the last damage) pays bonus XP.
+
+**H. Bosses and how elements shape them**
+
+| Boss | Where | Element play |
+|---|---|---|
+| **Dire Wolf** | Greenwood | Beasts fear fire and will not walk into it; loose boulders hang above the den. |
+| **Bandit Warlord** | Marsh | Powder kegs and oil barrels around his camp: a spark or flame does more than his axe. |
+| **Marsh Hydra** | Marsh bog | Grows its heads back every round unless it is burning or took fire damage the round before; poison-immune; bog gas and oil barrels nearby supply the fire. |
+| **Barrow King** | Frozen Barrow | At two thirds and one third of his health he freezes all water and oil around him and chills the party; fire counters him. |
+| **Magma Warden** | Ashlands | Fire-immune, leaves flames behind it, fissures in the arena; frost hurts it; lava edges make shoves deadly. |
+| **Storm Giant** | Dune Wastes | Every few rounds it calls rain on the party (wet, puddles, charged ground) and a round later a bolt falls on the wettest, most metal-clad target; a planted lightning rod takes the bolt instead. |
+| **Glass Colossus** | Dune Wastes | Takes heavy extra damage from shock; stormy weather and lightning rods are tools against it. |
+
+**I. Class and level themes**
+
+- **Sellsword:** the heavy hitter: physical blows shatter frozen foes, and iron armour conducts lightning (a risk in storms).
+- **Ranger:** reads the wind (no gale penalty; following wind helps shots, a headwind in a gale hurts); fire arrows and coated arrows turn terrain into hazards.
+- **Alchemist:** brews anywhere with a field kit (the strong poison brew still wants a table); flasks of oil, water, poison and frost are the main environment tools.
+- **Elementalist:** fire, frost, shock, wind, earth and nature skills, learned by level; the main source of deliberate chain reactions.
+- **Levels:** I Greenwood (grass fire, hives, gas bog, loose boulders); II Marsh (rain, storms, floods, gas, oil depot, geyser, hydra); III Barrow (snow, fog, ice, frozen falls, geysers); IV Ashlands (ash, lava, fissures, scarce water, frost and steam valuable); V Dunes (heat, sandstorms, oasis, lightning glass, storm giant).
+
 ### 1.4 Statuses
 
 Default duration 2 rounds (shocked and chilled 1). Ticked at turn start in combat or each real-time round.
@@ -91,7 +216,7 @@ Default duration 2 rounds (shocked and chilled 1). Ticked at turn start in comba
 | **Singed** | The next non-DoT fire hit does +50%. | Left behind for 3 turns when Burning ends (not for fire-immune creatures). |
 | **Static** | Each shock hit adds a stack (3 turns to the next); at 3 stacks it discharges 3–5 shock damage into everyone adjacent. | Immune creatures take no stacks. Water-conducted shocks do not stack. |
 | **Slippery** | 6% chance per cell walked to lose your footing: 1 damage and the rest of your movement. | From standing on ice or oil, and from Tremor. |
-| **Blinded** | −25 to hit. | From standing in smoke. |
+| **Blinded** | −25 to hit. | From standing in smoke, and from ashfall or a sandstorm out in the open. |
 | **Corroded** | −1 armour per stack (max 3). Does not wear off. | From Acid Splash and Spit (50%). Repaired at a lit forge ("Repair armour", 1 AP), by resting at a campfire, or by Cleansing Rain. |
 | **Oiled** | Movement halved. | Fire flares up (see Burning). |
 | **Mired** | Movement halved. | From mud. Removes Burning. |
@@ -189,7 +314,7 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 | **Fog** | Daylight capped at Dim; grass fire ×0.8; wind drops to calm. |
 | **Dry heat** | Grass fire ×1.5; puddles dry ×1.6; ice melts ×1.6; rain puddles vanish. |
 
-- **Wind (W2):** smoke and steam clouds drift one cell downwind each round in a gale (every other round on average in a breeze), as whole clouds. Fire spread weights each burning neighbour by direction: ×(1 + 0.6 × strength × cos) downwind, down to ×0.3 upwind. In a gale each outdoor lit torch has an 8% chance a round to blow out, and ranged shots are at −10 to hit. The Gust skill still pushes things locally; it does not change the global wind.
+- **Wind (W2):** smoke and steam clouds drift one cell downwind each round in a gale (every other round on average in a breeze), as whole clouds. Fire spread weights each burning neighbour by direction: ×(1 + 0.6 × strength × cos) downwind, down to ×0.3 upwind. In a gale each outdoor lit torch has an 8% chance a round to blow out, and ranged shots are at −10 to hit. The Gust skill pushes things locally and also turns the global wind to its direction at gale strength for three rounds.
 - **Time of day (W4):** fire spread ×1.25 by day, ×1 at dusk, ×0.8 at night and ×0.6 at dawn (dew); ice lasts about 1.7× as long at night as by day (it melts at 0.7 of a round per round against 1.2); puddles dry a little faster by day.
 - **Pinning (tests, debugging):** `state.wx = 'rain'` or `{ kind, wind, day }` overrides the sky. Pinned weather has no wind and ignores the time of day unless it asks (`day: true`).
 
@@ -266,22 +391,22 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
-| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4 is partly closed by Phase E (R5, H4, H9); G6 is closed by M2; G12 is open. G7 is closed by Phase D. | |
-| G1 ◐ | *(Grass and forest floor now burn: T1, T4; dirt, sand and wooden floors are still inert)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
+| | **Status:** all of G1 to G15 are closed. G2, G3, G8, G9 by Phase A; G1, G10, G11 by Phases A and B; G13 and G14 by Phase C; G7 by Phase D; G4, G5, G6 by Phase E; G12 and G15 by Phase F and later work. Where a gap was closed by design rather than by code (dirt and sand do not burn, doors do not exist), the row says so. | |
+| G1 ✅ | *(Grass and forest floor now burn: T1, T4; dirt, sand, rock, ash and floors stay inert on purpose: they hold no fuel, though oil on them still burns)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
 | G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
 | G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
-| G4 ◐ | *(R5: blasts fell trees, shatter boulders and burst locked chests; weak walls and doors are not done)* Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
-| G5 ◐ | *(Fixed: M1, M3; breaking ice is limited to thin ice over shallows)* Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
-| G6 ✅ | *(Fixed: M2; there is no drowning play)* Deep water is a hard wall. | No frost-bridge or drowning play. |
+| G4 ✅ | *(R5: blasts fell trees, shatter boulders, burst locked chests and bring down ruin walls; there are no doors in the game)* Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
+| G5 ✅ | *(Fixed: M1, M3; slides, cracks under heavy creatures and shatters in blasts; deep ice bridges fail on their own)* Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
+| G6 ✅ | *(Fixed: M2; plus lava and deep water as shove hazards)* Deep water is a hard wall. | No frost-bridge or drowning play. |
 | G7 ✅ | *(Fixed: W1–W4)* No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
 | G8 ✅ | *(Fixed: R1, R3)* Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
 | G9 ✅ | *(Fixed: R2)* Steam is inert except for light and shock. | Fire on water is not a weapon. |
-| G10 ◐ | *(Fixed: C1 fear of fire, C2 panic, burning runners spread fire; frozen obstacles still open)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
-| G11 ◐ | *(Scorch and mud: T3, T4; snow and ash still open)* No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
-| G12 | No persistent consequences (scars) or regrowth. | Levels reset visually. |
+| G10 ✅ | *(Fixed: C1 fear of fire, C2 panic, burning runners spread fire; a frozen creature keeps its cell and blocks it like any body)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
+| G11 ✅ | *(Scorch, mud, crater, rime, snow; ash is a terrain of the Ashlands)* No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
+| G12 ✅ | *(Fixed: F4; scars last for the level, and scorched ground regrows only through the Nature skill by design)* No persistent consequences (scars) or regrowth. | Levels reset visually. |
 | G13 ✅ | *(Fixed: S1–S3, S4–S9)* Missing elements: wind and earth/nature. | Elementalist has fire, frost and shock only. |
 | G14 ✅ | *(Fixed: S10)* Metal and armour are not elemental (no conduction, no heat). | Gear choice is purely armour value. |
-| G15 ◐ | *(Log callouts fixed: F1; HUD and crediting players open)* Reactions are not named or surfaced to players as combos. | Players learn from the log only. |
+| G15 ✅ | *(Fixed: F1, plus on-screen toasts, per-player credit and a per-level elemental-kill counter)* Reactions are not named or surfaced to players as combos. | Players learn from the log only. |
 
 ---
 
@@ -411,25 +536,25 @@ Each idea has an ID. **Effort:** S (a day or less, mostly `rules.js`), M (a few 
 `R1` shock ignites oil/powder/poison · `T2` smoke from fire · `R2` steam scalds · `R3` frost on oil · `C1` fear of fire · `F1` combo callouts.
 Why first: reuses surfaces, needs no new data model, and every change fits into the bots' chain prediction.
 
-### Phase B — Terrain becomes fuel and ground — **done** (all but snow and ash)
+### Phase B — Terrain becomes fuel and ground — **done** (snow and ash came with Phases D and E)
 `T1` grass fire · `T4` scorched ground · `T3` mud · `M1` slippery ice · `M3` thin ice · `C2` panic · `C7` elemental trails.
 Per-tile state was decided in favour of a separate `state.ground` layer (Part 5, Q1). Mud, scorch and ground-hugging fire not yet in `ai.js`/`bots.js` hazard costs except beast fear (C1).
 
 ### Phase C — New elements and statuses — **done**
 `S1`–`S3` wind, earth and nature skills · `S4`–`S9` statuses · `S10` gear conduction · `I1` resin · `I2` salt.
-Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not done: Rooted is not blocked by bosses, and the corrosion source is limited to Acid Splash and Spit.
+Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Bosses now cut stun, root and freeze to one round. The corrosion source stays limited to Acid Splash and Spit on purpose.
 
 ### Phase D — Weather and wind — **done**
 `W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather (1.7a).
-Decided: weather is a deterministic function of seed, clock and the level's list, so nothing new is replicated (Part 5, Q3 and Q6). Not done: the Gust skill does not alter the global wind; lightning is not drawn to tall terrain other than trees; there is no indoor/roof test beyond wooden floors; snow does not leave ground cover.
+Decided: weather is a deterministic function of seed, clock and the level's list, so nothing new is replicated (Part 5, Q3 and Q6). Since closed: Gust turns the global wind for three rounds; high ground draws lightning; snow settles as ground cover. Not done: there is no indoor/roof test beyond wooden floors.
 
-### Phase E — World set pieces and new levels — **done** (apart from two boss mechanics)
+### Phase E — World set pieces and new levels — **done**
 `H1`–`H9`, `M2`, `R5`, `I3`–`I7`, `L1`–`L3`.
 Done (1.7b): `R5`, `M2`, `H1`-`H9`, `I3`-`I7`, `L1` (Level IV, the Ashlands: ash, lava, fissures, Ash Husks, Cinder Imps, the Magma Warden; water is scarce, so frost and steam matter), `L2` (Level V, the Dune Wastes: dunes, sandstorms, an oasis, scorpions, storm cultists, the Glass Colossus, who takes extra damage from shock), and `L3` for the Barrow King. Levels declare a `palette` that re-skins the generated land, and site types `ash`, `dune` and `oasis`.
-Not done: the storm giant and hydra of `L3`; knockback into lava (there is no knockback in the game, so lava is only a barrier and a crust hazard). `R5` does not open weak walls or doors; the quench has no "hot" state, it only needs a lit forge nearby.
+Closed later: the Storm Giant (Dune Wastes) and the Marsh Hydra (Marsh) complete `L3`; the Slam skill and Gust knock creatures into lava or deep water; blasts bring down ruin walls; quenching needs steel forged within half an hour. Not done: doors do not exist in the game.
 
 ### Phase F — Polish — **done**
-See 1.7c. Not done: the preview is not a dry run, and the renderer does not draw craters or rime yet (a visual pass is under way elsewhere); the kill counter has no HUD panel.
+See 1.7c. The preview is a first-order reading of the rules, not a dry run. The kill counter is on the journal panel. Drawing craters, rime and snow is left to the visual pass.
 `F2` environment preview · `F3` kill bonus · `F4` persistent scars · `F5` class synergy.
 
 ---
@@ -472,6 +597,7 @@ See 1.7c. Not done: the preview is not a dry run, and the renderer does not draw
 | Use X on Y rules | `js/sim/interact.js` |
 | Light, steam/smoke darkness | `js/sim/light.js` |
 | Weather and wind (pure), climate factors | `js/sim/weather.js` |
+| Environment preview | `js/sim/preview.js` |
 | Weather effects each round (`weatherTick`), lightning | `js/sim/rules.js` |
 | Weather chip and rain/snow/fog overlay | `js/ui/weather.js` |
 | Enemy AI hazard cost | `js/sim/ai.js` |

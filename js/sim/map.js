@@ -175,6 +175,8 @@ export const isBridge = (s, tile) => (s.type === 'ice' && tile === T.DEEP) || (s
 /** Builds lookups: entities per tile, tiles blocked by objects, tiles blocking sight, tiles held by living creatures. */
 export function buildIndex(state, map) {
   const at = new Map(), blockers = new Set(), sight = new Map(), creatures = new Map(), climb = new Set();
+  const br = state.levelInfo?.breaches; // wall cells brought down by blasts (R5): every copy of the world applies them the same way
+  if (br?.length && br.length !== (map.breached || 0)) { for (const k of br) if (map.tiles[k] === T.WALL) map.tiles[k] = T.FLOOR; map.breached = br.length; map.nav = null; }
   const ents = Object.values(state.entities);
   if (!map.nav) { map.extra = stairBlocks(state.levelInfo, map); map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);

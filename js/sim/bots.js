@@ -3,6 +3,7 @@
 // legal action by expected value: hit chance (incl. light), resistances, kills, statuses, and
 // predicted surface chain reactions (oil fires, electrified pools, freezing, barrel blasts).
 import { ITEMS } from '../data/items.js';
+import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
@@ -17,9 +18,15 @@ import { BURN_MIN } from '../data/liquids.js';
 const SKILL_DMG = {
   firebolt: [5, 8, 'fire', 'intellect'], frost_ray: [4, 7, 'frost', 'intellect'], lightning: [4, 8, 'shock', 'intellect'],
   acid_splash: [4, 6, 'poison', 'intellect'], flare_shot: [3, 5, 'fire', 'finesse'], spit: [3, 5, 'poison', null],
-  frost_nova: [4, 7, 'frost', 'intellect'], shield_bash: [2, 4, 'physical', 'might'],
+  frost_nova: [4, 7, 'frost', 'intellect'], shield_bash: [2, 4, 'physical', 'might'], slam: [4, 7, 'physical', 'might'],
 };
 const SKILL_EL = { firebolt: 'fire', frost_ray: 'frost', lightning: 'shock', acid_splash: 'poison', flare_shot: 'fire', spit: 'poison', rain: 'water' };
+/** Is there lava or deep water within the next few cells behind this target, as seen from the attacker? (a slam would send them in) */
+function hazardBeyond(G, t, dx, dy) {
+  const [sx, sy] = [Math.sign(dx), Math.sign(dy)];
+  for (let i = 1; i <= 6; i++) { const x = t.x + sx * i, y = t.y + sy * i; if (!G.map.inb(x, y)) return false; const tl = G.map.tile(x, y); if (tl === T.LAVA || tl === T.DEEP) return true; }
+  return false;
+}
 const FF = 1.4; // friendly fire weighs more than enemy damage
 
 const side = (e) => (e.kind === 'player' ? 'P' : 'E');
@@ -258,6 +265,7 @@ export function candidates(G, e) {
           const h = s.attack ? hitChance(G.state, G.map, e, tgt, 'spell').chance / 100 : 1;
           v += creatureValue(e, tgt, estDamage(e, tgt, ((d[0] + d[1]) / 2) * (d[3] ? statMult(e, d[3]) : 1), d[2]), statusValue(tgt, d[2]) * (d[2] === 'physical' ? 0 : 1)) * h;
           if (sk.id === 'shield_bash') v += 4 * h;
+          if (sk.id === 'slam') { const [ddx, ddy] = [tgt.x - e.x, tgt.y - e.y]; v += (4 + (hazardBeyond(G, tgt, ddx, ddy) ? 24 : 0)) * h; }
         }
         const el = !basic && SKILL_EL[sk.id];
         if (el) {

@@ -107,7 +107,8 @@ export function craftRecipe(G, pid, e, rid, apPaid = false) {
   for (const [id, q] of Object.entries(r.in)) takeItem(e, id, q);
   const [oid, oq] = r.out;
   // poison brewed at an alchemy table comes out stronger than a camp-side brew
-  const d = oid === 'flask_poison' && nearStation(G.state, e, 'alchemy', true) ? { ql: 4 } : undefined;
+  // freshly forged gear is hot for a little while: that is the moment to quench it (I7)
+  const d = oid === 'flask_poison' && nearStation(G.state, e, 'alchemy', true) ? { ql: 4 } : r.station === 'forge' && ITEMS[oid].forged ? { hot: G.state.time } : undefined;
   const left = addItem(e, oid, oq, d);
   if (left) G.dropItems(e.x, e.y, [{ id: oid, q: left, ...(d && { d }) }]);
   const fresh = !G.state.recipes.includes(r.id);

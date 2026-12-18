@@ -8,7 +8,7 @@ export const HOST_PID = 'host';
 export const HOST_TOKEN = 'host'; // the host's own entry in `owners`
 const HEARTBEAT_TIMEOUT = 30000; // generous: slow machines and background tabs stall main threads
 
-const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.recipes, round: s.round, spawn: s.spawn, seed: s.seed, time: s.time, level: s.level, levelInfo: s.levelInfo, activated: s.activated, victory: s.victory, maxPlayers: s.maxPlayers, envKills: s.envKills });
+const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.recipes, round: s.round, spawn: s.spawn, seed: s.seed, time: s.time, level: s.level, levelInfo: s.levelInfo, activated: s.activated, victory: s.victory, maxPlayers: s.maxPlayers, envKills: s.envKills, gust: s.gust });
 
 /**
  * The host side of a campaign. It has two phases:

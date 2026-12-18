@@ -21,6 +21,12 @@ export const SKILLS = {
       for (const [x, y] of circleTiles(e.x, e.y, 1)) for (const c of G.creaturesAt(x, y)) if (G.hostile(e, c) && G.rollHit(e, c, 'melee', 'Cleave')) { dealDamage(G, c, Math.round(roll(w.dmg) * statMult(e, 'might') * 0.8), w.type, e); n++; }
       return n ? null : 'nobody in reach';
     } },
+  slam: { attack: true, n: 'Slam', i: '✊', c: '#ffb36b', ap: 2, cd: 3, range: 1, target: 'enemy', damageType: 'physical', d: 'A crushing blow that hurls the target 3 m: into walls, off ledges, into lava or deep water.',
+    cast(G, e, { target, miss }) {
+      if (miss) return;
+      dealDamage(G, target, Math.round(ri(4, 7) * statMult(e, 'might')), this.damageType, e);
+      if (!target.dead) G.knockback(target, e.x, e.y, 3);
+    } },
   shield_bash: { attack: true, n: 'Shield Bash', i: '⛉', c: '#ffd27f', ap: 2, cd: 3, range: 1, target: 'enemy', damageType: 'physical', d: 'Knock an enemy back 2 tiles (through any surfaces). 50% stun. Requires a shield.',
     req: (e) => (e.kind === 'player' && !e.eq?.offhand ? 'Requires a shield' : null),
     cast(G, e, { target, miss }) {
@@ -93,6 +99,7 @@ export const SKILLS = {
       const hit = [];
       for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) if (c !== e && !hit.includes(c)) hit.push(c);
       windArea(G, x, y, 1, dir, e);
+      G.state.gust = { dx: dir[0], dz: dir[1], r: (G.state.round ?? 0) + 3 }; // the wind itself turns, for three rounds
       for (const c of hit) if (!c.dead) G.knockback(c, e.x, e.y, 2);
     } },
   whirlwind: { n: 'Whirlwind', i: '🌀', c: '#bfe0ff', ap: 3, cd: 4, range: 0, target: 'self', aoe: 2, effectType: 'wind', d: 'A ring of wind around you: everything within 2 m is hurled 1 m outward; smoke, steam and gas are scattered and torches blown out.',

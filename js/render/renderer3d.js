@@ -756,6 +756,7 @@ export class Renderer {
     this.poisonVents = [];
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
+    this.wallRev = this.view.state.levelInfo?.wallRev || 0;
     this.buildTerrain();
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
@@ -1756,7 +1757,7 @@ export class Renderer {
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
-    if (v.map !== this.builtMap) this.resetWorld();
+    if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
     const S = v.state, t = now / 1000;
     this.moveCreatures(S, dt);
     // Hide the roof only for the local player inside its rotated footprint.
@@ -1980,6 +1981,26 @@ function buildCreature(e) {
         { const l = new THREE.PointLight('#ff7a2e', 1.5, 3, 1.5); l.position.y = 0.8; inner.add(l); }
         r.h = 0.85;
         break;
+      case 'storm_giant':
+        humanoid(inner, { body: '#6f86b8', head: '#b9c6e6', legs: '#4d5f8a' });
+        inner.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), basic('#fff6a0'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.04, 6, 4), basic('#fff6a0'), 0.06, 1.0, 0.14));
+        inner.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), lam('#c9b93a'), 0.4, 0.8, 0.1), mesh(new THREE.OctahedronGeometry(0.14), basic('#fff38a'), 0.4, 1.45, 0.1));
+        inner.scale.setScalar(1.8);
+        { const l = new THREE.PointLight('#bcd0ff', 1.6, 5, 1.5); l.position.y = 1; inner.add(l); }
+        r.h = 2;
+        break;
+      case 'hydra': {
+        const sk = lam('#4f8f4a');
+        inner.add(mesh(new THREE.SphereGeometry(0.42, 10, 8).scale(1.1, 0.7, 1.4), sk, 0, 0.35, 0));
+        for (const [ox, ang] of [[-0.25, -0.35], [0, 0], [0.25, 0.35]]) {
+          inner.add(mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.85, 7), sk, ox, 0.8, 0.35, 0.45, 0, ang));
+          inner.add(mesh(new THREE.SphereGeometry(0.12, 8, 6).scale(1, 0.8, 1.3), lam('#5fa55a'), ox + ang * 0.35, 1.2, 0.6));
+          inner.add(mesh(new THREE.SphereGeometry(0.02, 5, 4), basic('#ffe45a'), ox + ang * 0.35 - 0.05, 1.24, 0.7), mesh(new THREE.SphereGeometry(0.02, 5, 4), basic('#ffe45a'), ox + ang * 0.35 + 0.05, 1.24, 0.7));
+        }
+        inner.scale.setScalar(1.3);
+        r.h = 1.6;
+        break;
+      }
       case 'ash_husk':
         humanoid(inner, { body: '#56504b', head: '#6a635d', legs: '#3f3a36' });
         inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#ff9a3a'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#ff9a3a'), 0.06, 1.0, 0.14));

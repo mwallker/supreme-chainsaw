@@ -37,6 +37,7 @@ export function weatherAt(state) {
 
 const CALM = { dx: 0, dz: 0, str: 0, name: WIND_NAMES[0], from: '' };
 export function windAt(state) {
+  if (state.gust && (state.round ?? 0) <= state.gust.r) return { dx: state.gust.dx, dz: state.gust.dz, str: 2, name: WIND_NAMES[2], from: state.gust.from || '' }; // a Gust skill turns the wind for a few rounds
   if (state.wx) return state.wx.wind || CALM; // pinned weather has the wind it says, or none
   const kind = weatherAt(state), blk = Math.floor(minuteOf(state) / WIND_BLOCK), seed = state.seed | 0;
   const r = hash(blk * 7919 + 29, seed * 31 + 3, 13);

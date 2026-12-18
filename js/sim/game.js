@@ -8,12 +8,12 @@ import { OBJECTS } from '../data/objects.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
-import { WorldMap, buildIndex, findPath, truncatePath, los, walkable, isCreature, footprint, crowded } from './map.js';
+import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, isCreature, footprint, crowded } from './map.js';
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
 import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
-import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, damageObject } from './rules.js';
+import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, damageObject, plungeCreature } from './rules.js';
 import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
@@ -551,6 +551,12 @@ export class Game {
       const [nx, ny] = worldToHex(px, pz);
       if (nx === t.x && ny === t.y) { this.place(t, nx, ny, px, pz); continue; }
       const rise = this.map.el(nx, ny) - this.map.el(t.x, t.y);
+      const nt = this.map.tile(nx, ny), bridged = isBridge(this.state.surfaces[this.map.idx(nx, ny)] || {}, nt);
+      if ((nt === T.LAVA || nt === T.DEEP) && !bridged && !t.flying && Math.abs(rise) <= 1 && !crowded(this.map, this.index, nx, ny, t)) { // shoved into lava or deep water
+        this.place(t, nx, ny, px, pz);
+        plungeCreature(this, t);
+        break;
+      }
       if (!walkable(this.map, this.index, nx, ny) || rise > 1 || crowded(this.map, this.index, nx, ny, t)) {
         dealDamage(this, t, ri(2, 4), 'physical', null);
         this.float(t, 'Slammed!', '#ffd27f');
@@ -871,6 +877,7 @@ export class Game {
     }
     if (e.floor && ['attack', 'skill', 'throw', 'apply'].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
     if (a.target && this.ent(a.target)?.floor && !e.floor) return this.tell(pid, 'Target is on another floor.');
+    this.actor = e; // who gets the credit for any reaction this action sets off
     switch (a.type) {
       case 'move': return this.cmdMove(pid, e, a);
       case 'jump': return this.cmdJump(pid, e, a);
