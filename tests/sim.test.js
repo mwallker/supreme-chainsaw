@@ -15,9 +15,10 @@ import { addItem } from '../js/sim/entities.js';
 import { craftRecipe } from '../js/sim/crafting.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
-import { applyElement, pickStrike, lightningStrike } from '../js/sim/rules.js';
+import { applyElement, pickStrike, lightningStrike, blastTerrain } from '../js/sim/rules.js';
 import { weatherAt, windAt, climate, WX } from '../js/sim/weather.js';
 import { LEVELS } from '../js/data/levels.js';
+import { RECIPES } from '../js/data/recipes.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
 import { T } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
@@ -2350,6 +2351,156 @@ test('W4: fog and storm clouds cap the light at dim, and a gale spoils ranged sh
   assert.ok(!hitChance(G.state, G.map, a, b, 'melee').parts.some(([l]) => /wind/.test(l)), 'but not sword blows');
   pin(G, 'clear', { dx: 1, dz: 0, str: 1, name: 'Breeze', from: 'W' });
   assert.ok(!hitChance(G.state, G.map, a, b, 'ranged').parts.some(([l]) => /wind/.test(l)), 'a breeze does not');
+});
+
+// ---------------- Phase E: set pieces, blasts, ice bridges, rods and lenses ----------------
+test('R5: blasts fell trees, shatter boulders and burst locked chests; the ground is walkable afterwards', () => {
+  const { G, cx, cy } = dryGame(101);
+  const tree = G.addEnt({ kind: 'object', type: 'tree', x: cx + 1, y: cy });
+  const rock = G.addEnt({ kind: 'object', type: 'rock', x: cx, y: cy + 1 });
+  const far = G.addEnt({ kind: 'object', type: 'tree', x: cx + 8, y: cy });
+  const chest = G.addEnt({ kind: 'object', type: 'chest', x: cx - 1, y: cy, locked: true, items: [{ id: 'gold', q: 3 }] });
+  assert.ok(!walkable(G.map, G.index, tree.x, tree.y), 'a tree blocks the way');
+  explosionFn(G, cx, cy, 2, [4, 5], 'physical', null);
+  assert.equal(G.state.entities[tree.id].type, 'stump', 'the tree is felled');
+  assert.ok(!G.state.entities[rock.id], 'the boulder is gone');
+  assert.equal(G.state.entities[far.id].type, 'tree', 'things beyond the blast are untouched');
+  assert.equal(chest.locked, false, 'the lock bursts');
+  assert.ok(walkable(G.map, G.index, tree.x, tree.y), 'the path is open again');
+  const piles = Object.values(G.state.entities).filter((e) => e.type === 'pile').flatMap((p) => p.items.map((i) => i.id));
+  assert.ok(piles.includes('wood') && piles.includes('stone'), 'wood and stone are left behind');
+  // a powder keg does the same
+  const t2 = G.addEnt({ kind: 'object', type: 'tree', x: cx + 5, y: cy + 5 });
+  const keg = G.addEnt({ kind: 'object', type: 'barrel', liquid: 'powder', x: cx + 5, y: cy + 6, hp: 4, uses: 6 });
+  damageObject(G, keg, 99, 'fire');
+  assert.equal(G.state.entities[t2.id].type, 'stump');
+  assert.equal(typeof blastTerrain, 'function');
+});
+
+test('M2: frost bridges deep water; fire and blasts take the bridge away and dunk whoever is on it', () => {
+  const { G, cx, cy } = pondGame(103, 14);
+  for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 6; x <= cx + 6; x++) G.map.tiles[G.map.idx(x, y)] = T.DEEP;
+  G.map.invalidateNav?.(); G.dirtyIndex = true;
+  const me = mage(G, cx - 8, cy, 'sellsword'); // on the shallows beside the channel
+  const mid = [cx, cy];
+  assert.ok(!walkable(G.map, G.index, ...mid), 'deep water is a wall');
+  for (let x = cx - 6; x <= cx + 6; x++) applyElement(G, x, cy, 'frost');
+  assert.equal(G.state.surfaces[G.map.idx(...mid)]?.type, 'ice', 'frost ices the deep water');
+  assert.ok(walkable(G.map, G.index, ...mid), 'and the ice bears weight');
+  assert.ok(findPath(G.map, G.index, cx - 8, cy, cx + 8, cy), 'a path now crosses the channel');
+  // someone standing on it when it goes
+  G.place(me, cx, cy);
+  applyElement(G, cx, cy, 'fire', { ignite: true });
+  assert.ok(!G.state.surfaces[G.map.idx(...mid)], 'fire melts it');
+  assert.ok(!walkable(G.map, G.index, ...mid), 'the bridge is gone');
+  tickSurfaces(G);
+  assert.notEqual(G.map.tiles[G.map.idx(me.x, me.y)], T.DEEP, 'whoever was on it is pulled out');
+  assert.ok(me.st.wet, 'soaked');
+  // it also melts on its own, and a blast shatters it
+  applyElement(G, cx + 2, cy, 'frost');
+  explosionFn(G, cx + 2, cy, 2, [1, 2], 'physical', null);
+  assert.ok(!G.state.surfaces[G.map.idx(cx + 2, cy)], 'a blast shatters the ice');
+  applyElement(G, cx - 2, cy, 'frost');
+  for (let i = 0; i < 12; i++) tickSurfaces(G);
+  assert.ok(!G.state.surfaces[G.map.idx(cx - 2, cy)], 'and it thaws in time');
+});
+
+test('H2/H3/H7: oil seeps ooze forever, geysers erupt on a schedule, a hanging lantern drops fire', () => {
+  const { G, cx, cy } = dryGame(105);
+  const me = mage(G, cx + 3, cy, 'sellsword');
+  const seep = G.addEnt({ kind: 'object', type: 'oil_seep', x: cx - 4, y: cy });
+  const oils = () => Object.entries(G.state.surfaces).filter(([, s]) => s.type === 'oil').length;
+  withRandom(() => { tickSurfaces(G); tickSurfaces(G); }, 0);
+  assert.ok(oils() >= 1, 'the seep leaves oil');
+  G.state.surfaces = {};
+  withRandom(() => tickSurfaces(G), 0);
+  assert.ok(oils() >= 1, 'and more when it is cleared: renewable');
+  // geyser: rumble first, then the burst scalds
+  const gy = G.addEnt({ kind: 'object', type: 'geyser', x: cx + 4, y: cy });
+  gy.cd = 2; G.state.surfaces = {};
+  me.hp = me.maxHp; me.st = {};
+  tickSurfaces(G);
+  assert.equal(me.hp, me.maxHp, 'a rumble, nothing more');
+  withRandom(() => tickSurfaces(G), 0.5);
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'steam'), 'steam fills the area');
+  assert.ok(me.hp < me.maxHp || me.st.wet, 'whoever stands beside it is scalded or soaked');
+  assert.equal(gy.cd, 6, 'it will erupt again in a while');
+  // lantern
+  G.state.surfaces = {};
+  const lamp = G.addEnt({ kind: 'object', type: 'lantern', x: cx - 8, y: cy + 2, hp: 3 });
+  G.state.time = 23 * 60; G.state.wx = 'clear';
+  assert.ok(lightAt(G.state, G.map, lamp.x + 3, lamp.y) >= DIM, 'a lantern lights the dark');
+  damageObject(G, lamp, 99, 'physical');
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'fire' || s.type === 'oil'), 'broken, it spills burning oil');
+  assert.ok(!G.state.entities[lamp.id]);
+});
+
+test('I4: a lightning rod draws the bolt and is harmless; it can be forged and planted', () => {
+  const { G, cx, cy } = dryGame(107);
+  const a = mage(G, cx, cy, 'sellsword'); a.eq.armor = { id: 'iron_mail', q: 1 };
+  const rod = G.addEnt({ kind: 'object', type: 'lightning_rod', x: cx + 5, y: cy });
+  let picks = 0;
+  for (let i = 0; i < 100; i++) if (withRandom(() => pickStrike(G), (i + 0.5) / 100).id === rod.id) picks++;
+  assert.ok(picks > 60, `the rod takes most bolts even from a knight in iron (${picks}%)`);
+  const hp = a.hp;
+  lightningStrike(G, rod);
+  assert.equal(a.hp, hp);
+  assert.ok(G.state.entities[rod.id], 'and survives');
+  assert.ok(RECIPES.some((r) => r.id === 'lightning_rod' && r.in.iron_ingot === 1), 'there is a recipe');
+  addItem(a, 'lightning_rod', 1);
+  const stack = a.inv.find((x) => x.id === 'lightning_rod');
+  const rules = applyRulesFor(G.state, G.map, a, stack, null, cx + 2, cy + 3);
+  const plant = rules.find((r) => r.id === 'plant_rod');
+  assert.ok(plant, 'it can be planted in the ground');
+  plant.run(G, { e: a, s: stack, t: null, x: cx + 2, y: cy + 3 });
+  assert.ok(Object.values(G.state.entities).some((e) => e.type === 'lightning_rod' && e.x === cx + 2 && e.y === cy + 3));
+  assert.equal(countItem(a, 'lightning_rod'), 0);
+});
+
+test('I3: a lens lights grass or trees in bright daylight and nothing otherwise', () => {
+  const { G, cx, cy } = dryGame(109);
+  const me = mage(G, cx, cy, 'sellsword');
+  addItem(me, 'lens', 1);
+  const stack = me.inv.find((x) => x.id === 'lens');
+  const rule = () => applyRulesFor(G.state, G.map, me, stack, null, cx + 3, cy).find((r) => r.id === 'focus');
+  assert.ok(RECIPES.some((r) => r.id === 'lens'), 'a recipe makes it');
+  G.state.time = 12 * 60; pin(G, 'clear');
+  const msg = rule().run(G, { e: me, s: stack, t: null, x: cx + 3, y: cy });
+  assert.equal(G.state.surfaces[G.map.idx(cx + 3, cy)]?.type, 'fire', msg);
+  G.state.surfaces = {};
+  pin(G, 'rain');
+  assert.match(rule().run(G, { e: me, s: stack, t: null, x: cx + 3, y: cy }), /not enough sun/);
+  pin(G, 'clear'); G.state.time = 23 * 60;
+  assert.match(rule().run(G, { e: me, s: stack, t: null, x: cx + 3, y: cy }), /not enough sun/);
+  assert.ok(!G.state.surfaces[G.map.idx(cx + 3, cy)], 'nothing lit');
+  assert.equal(countItem(me, 'lens'), 1, 'the lens is not used up');
+});
+
+test('L3: the Barrow King freezes the arena at two thirds and one third of his health', () => {
+  const { G, cx, cy } = dryGame(111);
+  const me = mage(G, cx + 3, cy, 'sellsword');
+  const king = G.addEnt(makeEnemy('barrow_king', cx, cy, 'b4'));
+  for (const [x, y] of withinRange(cx, cy + 5, 3)) G.state.surfaces[G.map.idx(x, y)] = { type: 'water', t: 9 };
+  const max = king.maxHp;
+  dealDamageFn(G, king, 5, 'physical', null, {});
+  assert.ok(!king.ph, 'no change at the start');
+  king.hp = Math.ceil(max * 0.66) + 1;
+  dealDamageFn(G, king, 6, 'physical', null, {});
+  assert.equal(king.ph, 1, 'first phase');
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'ice'), 'the pool freezes');
+  assert.ok(me.st.chilled, 'and the party is chilled');
+  dealDamageFn(G, king, 1, 'physical', null, {});
+  assert.equal(king.ph, 1, 'only once per phase');
+  king.hp = Math.ceil(max * 0.33) + 1;
+  dealDamageFn(G, king, 6, 'physical', null, {});
+  assert.equal(king.ph, 2, 'second phase');
+});
+
+test('Phase E levels carry their set pieces', () => {
+  const kinds = (i) => { const G = new Game({ level: i }); const m = {}; for (const e of Object.values(G.state.entities)) if (e.kind === 'object') m[e.type] = (m[e.type] || 0) + 1; return m; };
+  assert.ok(kinds(0).lantern >= 1, 'bandit camp lanterns');
+  assert.ok(kinds(1).oil_seep >= 1 && kinds(1).geyser >= 1 && kinds(1).lantern >= 1, 'marsh: tar, vents, lanterns');
+  assert.ok(kinds(2).geyser >= 1, 'barrow: a steam vent in the ossuary');
 });
 
 for (const [name, fn] of tests) {

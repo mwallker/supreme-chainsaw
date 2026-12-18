@@ -36,6 +36,8 @@ export const RECIPES = [
   { id: 'leather_armor', in: { leather: 3, string: 2 }, out: ['leather_armor', 1], hint: 'Leather, stitched.' },
   { id: 'wooden_shield', in: { plank: 2, leather: 1 }, station: 'workbench', out: ['wooden_shield', 1], hint: 'Planks and a strap, at a workbench.' },
   { id: 'empty_flask', in: { flint: 2 }, station: 'forge', out: ['empty_flask', 1], hint: 'Melt flint into glass at a lit forge.' },
+  { id: 'lightning_rod', in: { iron_ingot: 1, stick: 2 }, station: 'forge', tool: 'hammer', out: ['lightning_rod', 1], hint: 'An ingot drawn out on a pole. Forge + hammer.' },
+  { id: 'lens', in: { empty_flask: 1, stone: 1 }, station: 'forge', out: ['lens', 1], hint: 'Melt a flask flat and polish it with a stone, at a lit forge.' },
   { id: 'iron_sword', in: { iron_ingot: 2, leather: 1 }, station: 'forge', tool: 'hammer', out: ['iron_sword', 1], hint: 'Two ingots and a leather grip. Forge + hammer.' },
   { id: 'iron_axe', in: { iron_ingot: 1, plank: 1 }, station: 'forge', tool: 'hammer', out: ['iron_axe', 1], hint: 'Ingot and plank. Forge + hammer.' },
   { id: 'pickaxe', in: { iron_ingot: 1, stick: 2 }, station: 'forge', tool: 'hammer', out: ['pickaxe', 1], hint: 'Ingot and two sticks. Forge + hammer.' },

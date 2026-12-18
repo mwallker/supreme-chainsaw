@@ -193,6 +193,19 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 - **Time of day (W4):** fire spread ×1.25 by day, ×1 at dusk, ×0.8 at night and ×0.6 at dawn (dew); ice lasts about 1.7× as long at night as by day (it melts at 0.7 of a round per round against 1.2); puddles dry a little faster by day.
 - **Pinning (tests, debugging):** `state.wx = 'rain'` or `{ kind, wind, day }` overrides the sky. Pinned weather has no wind and ignores the time of day unless it asks (`day: true`).
 
+### 1.7b World set pieces (Phase E)
+
+| Piece | Where | Behaviour |
+|---|---|---|
+| **Blast terrain (R5)** | any explosion of radius 2+ (powder bombs) and powder kegs | Trees (also burning or charred) become stumps and drop wood or charcoal; boulders shatter into stone; locked chests burst open. The walkable grid is re-baked, so felled trees open paths. |
+| **Ice bridges (M2)** | frost on deep water | A cell of deep water takes ice (7 rounds, longer at night and under snow) and becomes walkable and pathable (`NavGrid.bridge`, synced from the surfaces in `buildIndex`, so clients agree). Fire on it melts it; blasts shatter it; when it goes, anyone standing on it is pulled to the nearest shore, soaked, and takes 2-4 frost damage. |
+| **Oil seeps (H3)** | `oil_seep` (Marsh depot, tar pits) | 35% a round to leave a puddle of oil on a free cell around it. Renewable fuel and flasks; also a hazard. |
+| **Steam vents (H2)** | `geyser` (Marsh ruins, Barrow ossuary) | Every 6 rounds (only near the party): a rumble the round before, then steam over 1.5 m that scalds (3-5 fire, fire-immune exempt) and soaks, and puts out flames. |
+| **Hanging lanterns (H7)** | `lantern` (bandit camp, Marsh depot) | A light source (2 m bright, 5 m dim) with 3 HP. Break it (attack, arrow, blast) and its oil spills and ignites. |
+| **Lightning rod (I4)** | forged from an iron ingot and two sticks (forge + hammer); plant it with *Use on ground* | In a thunderstorm it is picked with weight 12 (a knight in iron is 3 x 2), and a strike on it does nothing. |
+| **Lens (I3)** | a flask melted with a stone at a lit forge | *Focus sunlight* on grass or a tree in daytime under clear or hot skies lights it with no fire source. Not used up. |
+| **Barrow King phases (L3)** | `barrow_king` | At 2/3 and 1/3 of his health his will freezes water and oil within 7 and then 11 m of him and chills the party in range. |
+
 ### 1.8 Light
 
 Light sources include campfires, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
@@ -231,13 +244,13 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
-| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4, G6 and G12 are open. G7 is closed by Phase D. | |
+| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4 is partly closed by Phase E (R5); G6 is closed by M2; G12 is open. G7 is closed by Phase D. | |
 | G1 ◐ | *(Grass and forest floor now burn: T1, T4; dirt, sand and wooden floors are still inert)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
 | G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
 | G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
-| G4 | Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
+| G4 ◐ | *(R5: blasts fell trees, shatter boulders and burst locked chests; weak walls and doors are not done)* Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
 | G5 ◐ | *(Fixed: M1, M3; breaking ice is limited to thin ice over shallows)* Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
-| G6 | Deep water is a hard wall. | No frost-bridge or drowning play. |
+| G6 ✅ | *(Fixed: M2; there is no drowning play)* Deep water is a hard wall. | No frost-bridge or drowning play. |
 | G7 ✅ | *(Fixed: W1–W4)* No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
 | G8 ✅ | *(Fixed: R1, R3)* Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
 | G9 ✅ | *(Fixed: R2)* Steam is inert except for light and shock. | Fire on water is not a weapon. |
@@ -388,8 +401,10 @@ Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not do
 `W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather (1.7a).
 Decided: weather is a deterministic function of seed, clock and the level's list, so nothing new is replicated (Part 5, Q3 and Q6). Not done: the Gust skill does not alter the global wind; lightning is not drawn to tall terrain other than trees; there is no indoor/roof test beyond wooden floors; snow does not leave ground cover.
 
-### Phase E — World set pieces and new levels
+### Phase E — World set pieces and new levels — **partly done**
 `H1`–`H9`, `M2`, `R5`, `I3`–`I7`, `L1`–`L3`.
+Done (1.7b): `R5` blast terrain (trees, boulders, locked chests), `M2` frozen deep-water bridges, `H2` geysers, `H3` oil seeps, `H7` hanging lanterns, `I3` lens, `I4` lightning rod, `L3` Barrow King phases.
+Not done: `H1` swamp gas, `H4` cliff rockfall, `H5` flooding hollows, `H6` sluice gates, `H8` beehives, `H9` frozen waterfall, `I5` alcohol, `I6` traps, `I7` quenching, `L1` Ashlands and `L2` Dune Wastes (new levels need terrain, enemies and art), and the other boss mechanics of `L3` (storm giant, hydra). Lens glass comes from a flask rather than sand, because sand is not an item yet.
 
 ### Phase F — Polish
 `F2` environment preview · `F3` kill bonus · `F4` persistent scars · `F5` class synergy.
@@ -428,7 +443,8 @@ Decided: weather is a deterministic function of seed, clock and the level's list
 
 | Concern | File |
 |---|---|
-| Reactions, statuses, surface effects, damage, barrels | `js/sim/rules.js` |
+| Reactions, statuses, surface effects, damage, barrels, blasts, geysers, boss phases | `js/sim/rules.js` |
+| Walkable grid, ice bridges over deep water | `js/sim/map.js` |
 | Skills and casting | `js/sim/skills.js` |
 | Use X on Y rules | `js/sim/interact.js` |
 | Light, steam/smoke darkness | `js/sim/light.js` |

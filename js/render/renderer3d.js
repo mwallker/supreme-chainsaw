@@ -2044,6 +2044,32 @@ function buildObject(e, open, climb) {
       g.add(mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood, -0.38, 0.5, 0), mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood, 0.38, 0.5, 0));
       g.add(mesh(new THREE.ConeGeometry(0.62, 0.35, 4), lam('#8b3a2a'), 0, 1.15, 0, 0, Math.PI / 4, 0));
       break;
+    case 'lightning_rod': {
+      const iron = lam('#9aa3ab');
+      g.add(mesh(new THREE.CylinderGeometry(0.03, 0.05, 2.6, 6), iron, 0, 1.3, 0));
+      g.add(mesh(new THREE.ConeGeometry(0.05, 0.3, 6), iron, 0, 2.75, 0));
+      for (const a of [0, 2.1, 4.2]) g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4), iron, Math.cos(a) * 0.1, 2.35, Math.sin(a) * 0.1, Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7));
+      g.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 8), stone, 0, 0.06, 0));
+      break;
+    }
+    case 'oil_seep':
+      g.add(mesh(new THREE.CircleGeometry(0.62, 14).rotateX(-Math.PI / 2), basic('#15110d'), 0, 0.02, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.3, 12).rotateX(-Math.PI / 2), basic('#2b2217'), 0.12, 0.03, -0.08));
+      for (const [px, pz] of [[0.5, 0.2], [-0.45, 0.3], [0.1, -0.55]]) g.add(mesh(new THREE.DodecahedronGeometry(0.1), stone, px, 0.06, pz));
+      break;
+    case 'geyser':
+      g.add(mesh(new THREE.CylinderGeometry(0.5, 0.62, 0.22, 9), lam('#8d877e', { flatShading: true }), 0, 0.11, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.22, 10).rotateX(-Math.PI / 2), basic('#222a30'), 0, 0.23, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.62, 12).rotateX(-Math.PI / 2), basic('#d7c9a0'), 0, 0.015, 0));
+      break;
+    case 'lantern':
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.1, 6), wood, 0, 1.05, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.6, 0.05, 0.05), wood, 0.28, 2.05, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.35, 4), dark, 0.55, 1.85, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lam('#2a2622'), 0.55, 1.58, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.13, 0.17, 0.13), basic('#ffb94a'), 0.55, 1.58, 0));
+      g.add(mesh(new THREE.ConeGeometry(0.17, 0.1, 4), lam('#2a2622'), 0.55, 1.76, 0, 0, Math.PI / 4, 0));
+      break;
     case 'campfire':
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add(mesh(new THREE.DodecahedronGeometry(0.09), stone, Math.cos(a) * 0.32, 0.06, Math.sin(a) * 0.32)); }
       g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 6), wood, 0, 0.1, 0, 0, 0.6, Math.PI / 2), mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 6), wood, 0, 0.12, 0, 0, -0.6, Math.PI / 2));

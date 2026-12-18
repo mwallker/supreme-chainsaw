@@ -4,7 +4,8 @@ import { ITEMS } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { T } from '../data/tiles.js';
 import { ri, chance, dist } from '../util.js';
-import { surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
+import { weatherAt } from './weather.js';
+import { canKindle, surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
 import { tierOfPotency } from '../data/liquids.js';
 import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
@@ -111,6 +112,24 @@ export const APPLY_RULES = [
     run(G, c) { consumeOne(G, c.e, c.s); give(G, c.e, 'charcoal', 2); return `${c.e.name} burns a log down to charcoal.`; } },
   { id: 'smelt', label: 'Smelt', match: (c) => c.s.id === 'iron_ore' && c.t?.type === 'forge' && c.t.lit,
     run(G, c) { const n = Math.min(c.s.q, 3); c.s.q -= n; c.e.inv = c.e.inv.filter((s) => s.q > 0); give(G, c.e, 'iron_ingot', n); return `${c.e.name} smelts ${n} iron ingot${n > 1 ? 's' : ''}.`; } },
+  { id: 'plant_rod', label: 'Plant', match: (c) => c.s.id === 'lightning_rod' && !c.t && c.tile !== T.DEEP && c.tile !== T.SHALLOW && c.tile !== T.WALL && c.tile !== T.MOUNTAIN,
+    run(G, c) {
+      if (G.creaturesAt(c.x, c.y).length || G.objectsAt(c.x, c.y).some((o) => OBJECTS[o.type]?.block)) return 'There is no room to plant it here.';
+      consumeOne(G, c.e, c.s);
+      G.addEnt({ kind: 'object', type: 'lightning_rod', x: c.x, y: c.y });
+      G.fx({ type: 'chips', x: c.x, y: c.y, c: '#cfd5da' });
+      return `${c.e.name} plants a lightning rod.`;
+    } },
+  { id: 'focus', label: 'Focus sunlight', match: (c) => c.s.id === 'lens' && (!c.t || c.t.type === 'tree'),
+    run(G, c) {
+      const sunny = phaseOf(G.state.time) === 'day' && ['clear', 'heat'].includes(weatherAt(G.state));
+      if (!sunny) return 'There is not enough sun for that: it needs bright daylight (clear or hot weather).';
+      const tree = c.t?.type === 'tree';
+      if (!tree && !canKindle(G, c.x, c.y)) return 'Nothing here will catch.';
+      applyElement(G, c.x, c.y, 'fire', { ignite: true, src: c.e });
+      G.fx({ type: 'flare', x: c.x, y: c.y });
+      return `${c.e.name} focuses the sun: the ${tree ? 'tree' : 'grass'} begins to smoulder and catches!`;
+    } },
   { id: 'unlock', label: 'Unlock', match: (c) => c.s.id === 'rusty_key' && c.t?.type === 'chest' && c.t.locked,
     run(G, c) { consumeOne(G, c.e, c.s); c.t.locked = false; return `${c.e.name} unlocks the chest.`; } },
   { id: 'smash_lock', label: 'Smash the lock', match: (c) => (tools(c.s).includes('hammer') || ITEMS[c.s.id].weapon?.blunt) && c.t?.type === 'chest' && c.t.locked,

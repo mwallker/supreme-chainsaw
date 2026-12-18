@@ -89,7 +89,14 @@ export class NavGrid {
     for (let i = 0; i < N; i++) this.bakeMoves(i);
     this.bakes++;
   }
-  bakeWalk(i) { this.walk[i] = TILES[this.map.tiles[i]].pass && !(this.obj[i] & 1) ? 1 : 0; }
+  bakeWalk(i) { this.walk[i] = (TILES[this.map.tiles[i]].pass || this.bridge?.has(i)) && !(this.obj[i] & 1) ? 1 : 0; }
+  /** Deep-water cells with ice on them can be walked across (M2). */
+  syncBridge(want) {
+    const old = this.bridge || new Set();
+    this.bridge = want;
+    for (const k of old) if (!want.has(k)) this.rebake(k);
+    for (const k of want) if (!old.has(k)) this.rebake(k);
+  }
   bakeMoves(i) {
     const { map } = this, W = map.W, x = i % W, y = (i / W) | 0, o = nbOffsets(y), el = map.elev;
     let m = 0, c = 0;
@@ -168,6 +175,9 @@ export function buildIndex(state, map) {
   const ents = Object.values(state.entities);
   if (!map.nav) { map.extra = stairBlocks(state.levelInfo, map); map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);
+  const bridge = new Set();
+  for (const k in state.surfaces) if (state.surfaces[k].type === 'ice' && map.tiles[k] === T.DEEP) bridge.add(+k);
+  if (bridge.size || map.nav.bridge?.size) map.nav.syncBridge(bridge);
   const ws = state.levelInfo?.walls || null;
   if (ws !== (map.walls || null)) bakeWalls(map, ws);
   for (const e of ents) {
