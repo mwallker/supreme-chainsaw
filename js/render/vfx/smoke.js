@@ -56,7 +56,7 @@ export function smokeVolume(renderer, mask, shared) {
           if(front<=0.) continue;
 
           // Faster flow aloft shears the wisps away from the dense base.
-          vec3 flow = plume ? vec3(.16,.63,-.08) : vec3(.23,.035,-.11);
+          vec3 flow = plume ? vec3(.12,.86,-.05) : vec3(.23,.035,-.11);
           vec3 q = (p-flow*clock)*(plume ? 1.55 : 1.19);
           q.x -= h*(plume ? .66 : .94);
           vec3 drift = q*.68+vec3(.07,.13,-.04)*clock;
@@ -69,9 +69,23 @@ export function smokeVolume(renderer, mask, shared) {
           float n = .57*broad+.29*grain(detail+clock*.14)+.14*grain(detail*2.23-clock*.09);
           float shape = edge*front*(1.-smoothstep(.46,1.,h));
           if(plume){
-            vec2 axis = source*(1.-.55*h)+vec2(.31,-.12)*h;
-            float radius = length(uv-axis+curl.xz*(.14+.49*h));
-            shape *= 1.-smoothstep(.025,.19+.53*h,radius);
+            // Sample the wind when this layer left the source. A gust travels
+            // up the column, with more lateral displacement as it rises.
+            float born = clock-3.55*h;
+            vec2 wind = vec2(sin(1.63*born)+.43*sin(3.17*born),
+                             cos(1.29*born+.7)+.39*sin(2.81*born));
+            vec2 axis = source*(1.-.55*h)+h*(vec2(.20,-.08)+.31*wind);
+            vec2 offset = uv-axis+curl.xz*(.045+.47*h);
+
+            // Surges widen as they rise. Thin necks let older wisps detach.
+            float surge = .5+.5*sin(3.6*born+.82*sin(1.41*born)+curl.y);
+            float lift = smoothstep(.02,.42,h);
+            float width = .115+h*(.21+.46*surge)+.045*surge;
+            float core = 1.-smoothstep(.08*width,width,length(offset));
+            float neck = mix(1.,.08+.92*smoothstep(.04,.62,surge),lift);
+            vec2 split = h*vec2(.34*cos(2.1*born),.31*sin(1.8*born));
+            float wisp = 1.-smoothstep(0.,.09+.23*h,length(offset-split));
+            shape *= core*neck+.45*lift*wisp*(1.-surge);
           } else {
             // Rolling crests and hollows above a thin, continuous floor of mist.
             float crest = .38+.74*curl.y+.36*(broad-.4);
@@ -79,7 +93,7 @@ export function smokeVolume(renderer, mask, shared) {
           }
           float fold = n-.085*h;
           float mass = shape*(.018+.25*smoothstep(.29,.62,fold)+.73*smoothstep(.46,.555,fold));
-          float alpha = 1.-exp(-mass*density*stepSize*(plume ? 5.2 : 3.3));
+          float alpha = 1.-exp(-mass*density*stepSize*(plume ? 7.2 : 3.3));
           // Soft color bands follow the density gradient inside the volume.
           float sky = grain(q+vec3(-.26,.46,.18));
           float sun = .22+.54*h+.74*(broad-sky)+.28*curl.y;
