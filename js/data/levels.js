@@ -57,6 +57,42 @@ export const LEVELS = [
         props: [['chest', [['gold', 100], ['iron_sword', 1]]]] },
     ],
   },
+  {
+    id: 'ashlands', name: 'IV. The Ashlands', seed: 4404, W: 128, H: 58, time: 15 * 60, weather: ['ash', 'heat', 'ash', 'fog', 'clear'],
+    blurb: 'Past the barrow the land burns. Ash blinds, the ground cracks open with fire, lava lakes glow in the gloom, and clean water is rare. Cinder imps swarm the ruins.',
+    terrain: { deep: 0.08, shallow: 0.1, sand: 0.15, rocky: 0.8, mount: 0.93, forest: 0.4 },
+    palette: { DEEP: 'LAVA', SHALLOW: 'ASH', SAND: 'ASH', GRASS: 'ASH', FOREST: 'ASH' },
+    supplies: [['torch', 2], ['flask_water', 4], ['healing_potion', 2], ['frost_bomb', 2], ['empty_flask', 2]],
+    encounters: [
+      { id: 'a1', name: 'Ash Husks', at: 0.26, clear: 'ash', enemies: ['ash_husk', 'ash_husk', 'fire_imp'], perPlayer: ['ash_husk'], hpMul: 1.15, dmgMul: 1.55, target: 0.85,
+        props: [['fissure']] },
+      { id: 'a2', name: 'The Imp Warren', at: 0.44, clear: 'ash', enemies: ['fire_imp', 'fire_imp', 'fire_imp'], perPlayer: ['fire_imp'], hpMul: 0.58, dmgMul: 0.98, target: 0.8,
+        props: [['fissure'], ['fissure'], ['barrel', 'water'], ['barrel', 'powder'], ['seep']] },
+      { checkpoint: true, at: 0.55 },
+      { id: 'a3', name: 'The Cinder Court', at: 0.68, clear: 'ruin', enemies: ['ash_husk', 'fire_imp', 'fire_imp', 'ash_husk'], perPlayer: ['fire_imp'], hpMul: 0.8, dmgMul: 1.15, target: 0.78,
+        props: [['well'], ['fissure'], ['crate', [['sulfur', 2], ['healing_potion', 1], ['flask_water', 2]]]] },
+      { id: 'a4', name: 'The Magma Warden', at: 0.9, boss: true, clear: 'ash', enemies: ['magma_warden', 'fire_imp'], perPlayer: ['fire_imp'], hpMul: 0.52, dmgMul: 0.8, target: 0.7,
+        props: [['fissure'], ['fissure'], ['barrel', 'water'], ['chest', [['gold', 120], ['healing_potion', 2], ['frost_bomb', 2]]]] },
+    ],
+  },
+  {
+    id: 'dunes', name: 'V. The Dune Wastes', seed: 5505, W: 130, H: 58, time: 9 * 60, weather: ['heat', 'dust', 'heat', 'storm', 'clear', 'dust'],
+    blurb: 'An endless sea of sand under a merciless sun. Sandstorms blind, puddles vanish in minutes, and lightning turns the dunes to glass. Find the oasis.',
+    terrain: { deep: 0, shallow: 0.03, sand: 0.12, rocky: 0.86, mount: 0.95, forest: 0.5 },
+    palette: { GRASS: 'SAND', FOREST: 'SAND' },
+    supplies: [['torch', 1], ['flask_water', 4], ['healing_potion', 2], ['lightning_rod', 2], ['empty_flask', 2]],
+    encounters: [
+      { id: 'd1', name: 'Scorpion Nest', at: 0.26, clear: 'dune', enemies: ['sand_scorpion', 'sand_scorpion', 'sand_scorpion'], perPlayer: ['sand_scorpion'], hpMul: 1.4, dmgMul: 1.9, target: 0.85,
+        props: [['barrel', 'oil']] },
+      { id: 'd2', name: 'The Oasis', at: 0.44, clear: 'oasis', enemies: ['bandit', 'bandit_archer', 'bandit'], perPlayer: ['bandit'], hpMul: 1.6, dmgMul: 1.9, target: 0.82,
+        props: [['barrel', 'oil'], ['barrel', 'powder'], ['lantern'], ['chest', [['gold', 30], ['flask_water', 3], ['healing_potion', 1]]]] },
+      { checkpoint: true, at: 0.55 },
+      { id: 'd3', name: 'The Storm Camp', at: 0.68, clear: 'camp', enemies: ['storm_cultist', 'storm_cultist', 'sand_scorpion'], perPlayer: ['storm_cultist'], hpMul: 1.4, dmgMul: 1.8, target: 0.78,
+        props: [['barrel', 'powder'], ['chest', [['gold', 40], ['storm_paste', 2], ['healing_potion', 1]]]] },
+      { id: 'd4', name: 'The Glass Colossus', at: 0.9, boss: true, clear: 'dune', enemies: ['glass_colossus', 'sand_scorpion'], perPlayer: ['sand_scorpion'], hpMul: 1.0, dmgMul: 1.4, target: 0.7,
+        props: [['chest', [['gold', 150], ['healing_potion', 2], ['lens', 1]]]] },
+    ],
+  },
 ];
 /** Enemy health multiplier per party size (index = number of players); damage scales with its square root. */
 export const SIZE_HP = [1, 0.62, 0.96, 1.23, 1.36];

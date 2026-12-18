@@ -23,19 +23,19 @@ import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } fro
 import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
-const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
+const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1, [T.ASH]: 0.06, [T.LAVA]: -0.02 };
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
 const LATTICE = 0.34; // terrain mesh spacing (world units); unrelated to the hex layout so the grid never shows
 // hex corner k sits at angle k·60° (x = sin, z = cos): pointy ends along ±z, like a 6-sided THREE cylinder
 const CORNER = Array.from({ length: 6 }, (_, k) => [Math.sin((k * Math.PI) / 3) * HEX_R, Math.cos((k * Math.PI) / 3) * HEX_R]);
 // tiles sharing corner k of a hex (besides itself), as neighbour indices into hex.neighbors (E, NE, NW, W, SW, SE)
 const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
-const TILE_COL = { [T.WALL]: '#857a6c', [T.MOUNTAIN]: '#6d665d', [T.FLOOR]: '#8a6440' };
+const TILE_COL = { [T.WALL]: '#857a6c', [T.MOUNTAIN]: '#6d665d', [T.FLOOR]: '#8a6440', [T.ASH]: '#58544f', [T.LAVA]: '#ff5a1c' };
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush', 'stone_wall']);
-const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff' };
-const SURF_OP = { water: 0.55, blood: 0.7, oil: 1, poison: 1, fire: 0.55, ice: 1 };
+const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff', crust: '#2c2724' };
+const SURF_OP = { water: 0.55, blood: 0.7, oil: 1, poison: 1, fire: 0.55, ice: 1, crust: 1 };
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 const matCache = new Map();
@@ -1980,6 +1980,37 @@ function buildCreature(e) {
         { const l = new THREE.PointLight('#ff7a2e', 1.5, 3, 1.5); l.position.y = 0.8; inner.add(l); }
         r.h = 0.85;
         break;
+      case 'ash_husk':
+        humanoid(inner, { body: '#56504b', head: '#6a635d', legs: '#3f3a36' });
+        inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#ff9a3a'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#ff9a3a'), 0.06, 1.0, 0.14));
+        sword(inner, '#3a3330');
+        break;
+      case 'magma_warden':
+        humanoid(inner, { body: '#3a2a24', head: '#4a3228', legs: '#2a1f1a' });
+        inner.add(mesh(G.horn, lam('#2a1a10'), -0.12, 1.12, 0, 0, 0, 0.5), mesh(G.horn, lam('#2a1a10'), 0.12, 1.12, 0, 0, 0, -0.5));
+        inner.add(mesh(new THREE.BoxGeometry(0.34, 0.3, 0.2), basic('#ff6a1c'), 0, 0.78, 0.12));
+        inner.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), lam('#3a2a20'), 0.38, 0.7, 0.1), mesh(new THREE.BoxGeometry(0.06, 0.4, 0.34), basic('#ff8a2e'), 0.38, 1.15, 0.22));
+        inner.scale.setScalar(1.45);
+        { const l = new THREE.PointLight('#ff6a1c', 2, 5, 1.5); l.position.y = 0.9; inner.add(l); }
+        r.h = 1.6;
+        break;
+      case 'sand_scorpion': {
+        const sh = lam('#b8914f');
+        inner.add(mesh(new THREE.SphereGeometry(0.28, 8, 6).scale(1, 0.55, 1.4), sh, 0, 0.22, 0));
+        inner.add(mesh(new THREE.SphereGeometry(0.14, 8, 6), sh, 0, 0.24, 0.36));
+        for (const sx of [-1, 1]) inner.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.34), sh, sx * 0.2, 0.2, 0.52, 0, sx * 0.4, 0), mesh(new THREE.SphereGeometry(0.07, 6, 4), lam('#8c6a34'), sx * 0.3, 0.2, 0.7));
+        for (let i = 0; i < 4; i++) inner.add(mesh(new THREE.SphereGeometry(0.09 - i * 0.01, 6, 4), sh, 0, 0.3 + i * 0.12, -0.3 - i * 0.08));
+        inner.add(mesh(new THREE.ConeGeometry(0.05, 0.14, 5), basic('#7a2a1a'), 0, 0.76, -0.55, 2.6, 0, 0));
+        r.h = 0.6;
+        break;
+      }
+      case 'glass_colossus':
+        humanoid(inner, { body: '#9fd8c8', head: '#bfece0', legs: '#7ab8a8' });
+        for (const [px, py, pz] of [[-0.25, 1.1, 0], [0.25, 1.1, 0], [0, 1.25, 0.1]]) inner.add(mesh(new THREE.ConeGeometry(0.07, 0.3, 5), lam('#d8f6ee'), px, py, pz));
+        inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#fff6a0'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#fff6a0'), 0.06, 1.0, 0.14));
+        inner.scale.setScalar(1.55);
+        r.h = 1.7;
+        break;
       case 'skeleton':
         humanoid(inner, { body: '#e8e2cf', head: '#f0ead8', legs: '#cfc8b2' });
         inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#111'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#111'), 0.06, 1.0, 0.14));
@@ -2090,6 +2121,15 @@ function buildObject(e, open, climb) {
       g.add(mesh(new THREE.CircleGeometry(0.62, 14).rotateX(-Math.PI / 2), basic('#15110d'), 0, 0.02, 0));
       g.add(mesh(new THREE.CircleGeometry(0.3, 12).rotateX(-Math.PI / 2), basic('#2b2217'), 0.12, 0.03, -0.08));
       for (const [px, pz] of [[0.5, 0.2], [-0.45, 0.3], [0.1, -0.55]]) g.add(mesh(new THREE.DodecahedronGeometry(0.1), stone, px, 0.06, pz));
+      break;
+    case 'fissure':
+      g.add(mesh(new THREE.CircleGeometry(0.7, 12).rotateX(-Math.PI / 2), basic('#241a14'), 0, 0.015, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.1, 0.02, 0.1), basic('#ff6a1c'), 0, 0.03, 0, 0, 0.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.7, 0.02, 0.08), basic('#ff9a3a'), 0.1, 0.035, 0.1, 0, -0.7, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.6, 0.02, 0.07), basic('#ff6a1c'), -0.1, 0.03, -0.15, 0, 1.4, 0));
+      break;
+    case 'fulgurite':
+      for (const [px, pz, h, rot] of [[0, 0, 0.5, 0.2], [0.18, 0.1, 0.32, -0.4], [-0.16, 0.12, 0.26, 0.5]]) g.add(mesh(new THREE.ConeGeometry(0.07, h, 5), lam('#c5eee2', { flatShading: true }), px, h / 2, pz, 0, rot, rot * 0.5));
       break;
     case 'geyser':
       g.add(mesh(new THREE.CylinderGeometry(0.5, 0.62, 0.22, 9), lam('#8d877e', { flatShading: true }), 0, 0.11, 0));

@@ -729,7 +729,7 @@ export class UI {
       <li>Light the forge (tinderbox / torch), smelt iron ore, forge gear with a hammer. Burn logs on a campfire for charcoal; charcoal + sulfur → gunpowder.</li>
       <li>Anything can be thrown. Flasks shatter into surfaces; bombs combine liquids and elements.</li></ul>
       <h3>The campaign</h3>
-      <ul><li>Three levels: <b>The Greenwood Road</b> (day), <b>Smugglers' Marsh</b> (dusk into night, everything wet) and <b>The Frozen Barrow</b> (night, the dead see in the dark).</li>
+      <ul><li>Five levels: <b>The Greenwood Road</b> (day), <b>Smugglers' Marsh</b> (dusk into night, everything wet), <b>The Frozen Barrow</b> (night, the dead see in the dark), <b>The Ashlands</b> (ash blinds, fissures spit fire, lava crusts over with frost or water) and <b>The Dune Wastes</b> (sandstorms; lightning fuses sand into glass).</li>
       <li>Follow the road east. Each level has four fights (the last is a boss guarding the <b>Waygate</b>) and a campfire midway to rest at. The quest journal tracks them; red circles on the map mark fights still ahead.</li>
       <li>Fights scale with the number of players. When the boss falls, gather the whole party at the Waygate to travel on — characters keep their levels and gear.</li></ul>
       <h3>Light, darkness &amp; hitting</h3>

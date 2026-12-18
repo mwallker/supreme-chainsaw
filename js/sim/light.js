@@ -44,6 +44,7 @@ export function lightSources(state, map) {
       else if (e.type === 'forge' && e.lit) out.push([e.x, e.y, 2, 4]);
       else if (e.type === 'burning_tree' || e.type === 'burning_scaffold') out.push([e.x, e.y, 2, 5]);
       else if (e.type === 'lantern') out.push([e.x, e.y, 2, 5]);
+      else if (e.type === 'fissure') out.push([e.x, e.y, 1, 4]);
       continue;
     }
     if (e.dead) continue;

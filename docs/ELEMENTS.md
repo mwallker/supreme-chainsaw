@@ -214,6 +214,10 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 | **Spirits (I5)** | `flask_alcohol` (water + resin at an alchemy table) | Drink: heal 3-5 and cure poison. Throw: a flash fire in 2 m (5-8) that is gone at once. |
 | **Quenching (I7)** | any forged weapon, armour or tool, used on water or oil within 10 m of a lit forge | Water: Tempered (+1 damage or armour). Oil: Oil-hardened (+2), but cracks and is lost half the time. Once per item. |
 | **Barrow King phases (L3)** | `barrow_king` | At 2/3 and 1/3 of his health his will freezes water and oil within 7 and then 11 m of him and chills the party in range. |
+| **Lava (L1)** | tile `LAVA` (Ashlands) | A wall to walk on. Frost makes a crust (7 rounds), water flashes to steam and makes a thin one (4 rounds); crust is a bridge for the nav grid like ice. Whoever is on it when it fails is pulled out and burns (10-14). Lava also ignites oil beside it and boils off puddles. |
+| **Fire fissures (L1)** | `fissure` (Ashlands) | Like a geyser but fire: every 5 rounds, a rumble first, then flames and 3-5 fire damage on 1.5 m. |
+| **Ashfall and sandstorms (L1, L2)** | weather kinds `ash` (Ashlands) and `dust` (Dunes) | Outdoors, 15% a round (30% in a gale) to be Blinded. Ash dims the day. Dust dries and buries puddles lying on sand. |
+| **Lightning glass (L2)** | lightning on sand or ash | Leaves a `fulgurite` on the cell: *Gather glass* for shards, which make flasks (forge) and lenses (a stone). Lens glass no longer needs a flask. |
 
 ### 1.8 Light
 
@@ -410,10 +414,10 @@ Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not do
 `W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather (1.7a).
 Decided: weather is a deterministic function of seed, clock and the level's list, so nothing new is replicated (Part 5, Q3 and Q6). Not done: the Gust skill does not alter the global wind; lightning is not drawn to tall terrain other than trees; there is no indoor/roof test beyond wooden floors; snow does not leave ground cover.
 
-### Phase E — World set pieces and new levels — **mostly done** (levels IV and V remain)
+### Phase E — World set pieces and new levels — **done** (apart from two boss mechanics)
 `H1`–`H9`, `M2`, `R5`, `I3`–`I7`, `L1`–`L3`.
-Done (1.7b): everything except the two new levels and two of the boss mechanics: `R5`, `M2`, `H1`-`H9`, `I3`-`I7`, and `L3` for the Barrow King.
-Not done: `L1` Ashlands and `L2` Dune Wastes (new levels need terrain, enemies and art), and the storm giant and hydra of `L3`. Lens glass comes from a flask rather than sand, because sand is not an item yet; `R5` does not open weak walls or doors; the quench has no "hot" state, it only needs a lit forge nearby.
+Done (1.7b): `R5`, `M2`, `H1`-`H9`, `I3`-`I7`, `L1` (Level IV, the Ashlands: ash, lava, fissures, Ash Husks, Cinder Imps, the Magma Warden; water is scarce, so frost and steam matter), `L2` (Level V, the Dune Wastes: dunes, sandstorms, an oasis, scorpions, storm cultists, the Glass Colossus, who takes extra damage from shock), and `L3` for the Barrow King. Levels declare a `palette` that re-skins the generated land, and site types `ash`, `dune` and `oasis`.
+Not done: the storm giant and hydra of `L3`; knockback into lava (there is no knockback in the game, so lava is only a barrier and a crust hazard). `R5` does not open weak walls or doors; the quench has no "hot" state, it only needs a lit forge nearby.
 
 ### Phase F — Polish
 `F2` environment preview · `F3` kill bonus · `F4` persistent scars · `F5` class synergy.

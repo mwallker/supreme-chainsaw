@@ -19,6 +19,8 @@ export const OBJECTS = {
   lightning_rod: { n: 'Lightning Rod', block: true, d: 'An iron pole. In a thunderstorm it draws the bolt away from everyone nearby.' },
   oil_seep: { n: 'Oil Seep', block: false, d: 'A tar pit that keeps oozing oil. Fill flasks from the slick; keep flames away.' },
   geyser: { n: 'Steam Vent', block: false, d: 'Erupts in scalding steam every few rounds, with a rumble first. Fire and cold are both useful here.' },
+  fissure: { n: 'Fire Fissure', block: false, d: 'A crack in the ground that vents fire every few rounds, with a rumble first. Keep clear, or lure enemies over it.' },
+  fulgurite: { n: 'Fulgurite', block: false, d: 'Sand fused to glass by a lightning strike. Gather the shards.' },
   lantern: { n: 'Hanging Lantern', block: false, hp: 3, destructible: true, d: 'A lit oil lantern on a chain. Break it and the burning oil falls on whoever stands below.' },
   trap: { n: 'Trap', block: false, d: 'A hidden trap. The first enemy to step here springs it.' },
   hive: { n: 'Beehive', block: false, hp: 4, destructible: true, d: 'Break it and the bees swarm. Smoke nearby calms them, and then you get the honey.' },

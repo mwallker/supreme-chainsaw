@@ -58,6 +58,18 @@ export function initWeather(view, renderer) {
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       return;
     }
+    if (kind === 'ash' || kind === 'dust') { // drifting grit across the whole view
+      const ash = kind === 'ash';
+      ctx.fillStyle = ash ? `rgba(70,64,60,${0.22 * fade})` : `rgba(214,170,96,${0.2 * fade})`; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = ash ? `rgba(200,196,190,${0.7 * fade})` : `rgba(235,205,140,${0.6 * fade})`;
+      const n = kind === 'dust' ? 90 : 60;
+      for (let i = 0; i < n; i++) {
+        const sp = ash ? 30 : 180 + (i % 7) * 40, x = ((i * 977 + now * 0.001 * (sp * (0.6 + wstr * 0.5) + lean * 80)) % (W + 40) + W + 40) % (W + 40) - 20;
+        const y = ((i * 613 + now * 0.001 * (ash ? 40 : 30)) % (H + 20) + H + 20) % (H + 20) - 10;
+        ctx.fillRect(x, y, ash ? 2 : 3, ash ? 2 : 1);
+      }
+      return;
+    }
     if (kind === 'heat') {
       ctx.fillStyle = `rgba(255,170,60,${0.07 * fade})`; ctx.fillRect(0, 0, W, H);
       return;

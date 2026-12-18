@@ -205,6 +205,7 @@ export function defaultOptions(state, e, t) {
       case 'barrel': case 'crate': o.push({ id: 'smash', label: 'Smash' }); break;
       case 'sluice': o.push({ id: 'open_gate', label: 'Open the gate' }); break;
       case 'hive': o.push({ id: 'smash', label: 'Knock it down' }); break;
+      case 'fulgurite': o.push({ id: 'gather_glass', label: 'Gather glass' }); break;
     }
     if (t.type === 'exit') o.push({ id: 'travel', label: 'Travel onward (whole party)' });
   } else if (t.kind === 'npc') o.push({ id: 'trade', label: 'Trade' });
@@ -247,6 +248,11 @@ export function runDefault(G, pid, e, t, opt) {
       G.log(`${e.name} heaves the sluice gate open. Water surges out!`, 'frost');
       G.fx({ type: 'debris', x: t.x, y: t.y });
       spill(G, t.x, t.y, 'water', { r: 1, vol: 8 });
+      return;
+    case 'gather_glass':
+      if (!G.spendAp(pid, e, 1)) return;
+      give(G, e, 'glass_shard', ri(1, 2)); G.removeEnt(t.id);
+      G.log(`${e.name} gathers shards of lightning glass.`);
       return;
     case 'repair':
       if (!e.st.corroded) return G.tell(pid, 'Your armour is fine.');

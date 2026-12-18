@@ -37,6 +37,8 @@ export const RECIPES = [
   { id: 'wooden_shield', in: { plank: 2, leather: 1 }, station: 'workbench', out: ['wooden_shield', 1], hint: 'Planks and a strap, at a workbench.' },
   { id: 'empty_flask', in: { flint: 2 }, station: 'forge', out: ['empty_flask', 1], hint: 'Melt flint into glass at a lit forge.' },
   { id: 'lightning_rod', in: { iron_ingot: 1, stick: 2 }, station: 'forge', tool: 'hammer', out: ['lightning_rod', 1], hint: 'An ingot drawn out on a pole. Forge + hammer.' },
+  { id: 'flask_shards', in: { glass_shard: 2 }, station: 'forge', out: ['empty_flask', 1], hint: 'Melt lightning glass into a flask at a lit forge.' },
+  { id: 'lens_shard', in: { glass_shard: 1, stone: 1 }, out: ['lens', 1], hint: 'Polish a glass shard with a stone.' },
   { id: 'lens', in: { empty_flask: 1, stone: 1 }, station: 'forge', out: ['lens', 1], hint: 'Melt a flask flat and polish it with a stone, at a lit forge.' },
   { id: 'flask_alcohol', in: { flask_water: 1, resin: 1 }, station: 'alchemy', out: ['flask_alcohol', 1], hint: 'Distil pine resin in water at an alchemy table.' },
   { id: 'trap_powder', in: { gunpowder: 1, string: 1 }, out: ['trap_powder', 1], hint: 'Black powder on a tripwire.' },

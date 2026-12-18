@@ -13,6 +13,8 @@ export const WX = {
   snow: { n: 'Snow', i: '❄', d: 'Snow freezes puddles and smothers fire.' },
   fog: { n: 'Fog', i: '🌫', d: 'Mist limits how far anyone can see.' },
   heat: { n: 'Dry heat', i: '🔥', d: 'Parched grass: fire spreads faster and puddles dry up.' },
+  ash: { n: 'Ashfall', i: '🌋', d: 'Grey ash drifts down and blinds anyone caught in the open.' },
+  dust: { n: 'Sandstorm', i: '🏜', d: 'Wind-driven sand blinds anyone in the open, buries puddles and dries everything out.' },
 };
 export const WIND_NAMES = ['Calm', 'Breeze', 'Gale'];
 const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE']; // +x is east, +z is south
@@ -29,7 +31,7 @@ export function weatherAt(state) {
   let kind = list[Math.floor(hash(Math.floor(time / WEATHER_BLOCK) * 7919 + 13, (state.seed | 0) * 31 + 5, 7) * list.length)];
   const ph = phaseOf(time);
   if (kind === 'clear' && ph === 'dawn') kind = 'fog'; // dew and morning mist
-  if (kind === 'heat' && (ph === 'night' || ph === 'dawn')) kind = 'clear'; // the heat breaks after dark
+  if ((kind === 'heat' || kind === 'dust') && (ph === 'night' || ph === 'dawn')) kind = 'clear'; // the heat breaks after dark
   return kind;
 }
 
@@ -40,7 +42,8 @@ export function windAt(state) {
   const r = hash(blk * 7919 + 29, seed * 31 + 3, 13);
   let str = r < 0.35 ? 0 : hash(blk * 7919 + 41, seed * 31 + 7, 31) < 0.78 ? 1 : 2;
   if (kind === 'storm') str = 2;
-  else if (kind === 'rain') str = Math.max(str, 1);
+  else if (kind === 'rain' || kind === 'ash') str = Math.max(str, 1);
+  else if (kind === 'dust') str = Math.max(str, 2);
   else if (kind === 'fog') str = 0;
   else if (kind === 'snow') str = Math.min(str, 1);
   const i = Math.floor(hash(blk * 7919 + 53, seed * 31 + 11, 17) * 8), a = (i * Math.PI) / 4;
@@ -56,9 +59,9 @@ export function dayFactors(state) {
     : ph === 'dusk' ? { fire: 1, ice: 1, dry: 1 }
     : { fire: 0.8, ice: 0.7, dry: 0.85 };
 }
-const FIRE_BY_WEATHER = { clear: 1, rain: 0.3, storm: 0.25, snow: 0.5, fog: 0.8, heat: 1.5 };
-const DRY_BY_WEATHER = { clear: 1, rain: 0.5, storm: 0.5, snow: 0.4, fog: 0.8, heat: 1.6 };
-const ICE_BY_WEATHER = { clear: 1, rain: 1.3, storm: 1.3, snow: 0.5, fog: 1, heat: 1.6 };
+const FIRE_BY_WEATHER = { clear: 1, rain: 0.3, storm: 0.25, snow: 0.5, fog: 0.8, heat: 1.5, ash: 1, dust: 1.2 };
+const DRY_BY_WEATHER = { clear: 1, rain: 0.5, storm: 0.5, snow: 0.4, fog: 0.8, heat: 1.6, ash: 1.2, dust: 1.8 };
+const ICE_BY_WEATHER = { clear: 1, rain: 1.3, storm: 1.3, snow: 0.5, fog: 1, heat: 1.6, ash: 1, dust: 1.5 };
 /** Multipliers applied to fire spread, evaporation and ice melt right now (weather x time of day). */
 export function climate(state) {
   const w = weatherAt(state), d = dayFactors(state);
@@ -71,4 +74,4 @@ export function windBias(wind, dx, dz) {
   return Math.max(0.3, 1 + 0.6 * wind.str * ((wind.dx * dx + wind.dz * dz) / len));
 }
 /** Does this weather blot out the sun (so the ambient light is capped at dim)? */
-export const darkensDay = (kind) => kind === 'fog' || kind === 'storm';
+export const darkensDay = (kind) => kind === 'fog' || kind === 'storm' || kind === 'ash';

@@ -33,6 +33,7 @@ export const ITEMS = {
   lightning_rod: { n: 'Lightning Rod', i: '⍋', c: '#cfd5da', stack: 3, v: 14, d: 'An iron pole. Use it on the ground to plant it; in a thunderstorm it draws lightning away from the party.' },
   lens: { n: 'Glass Lens', i: '◯', c: '#dff4ff', stack: 3, v: 8, d: 'Focuses sunlight. In bright daylight (clear or hot weather) use it on grass or a tree to set it alight without a fire source.' },
   flask_alcohol: { n: 'Flask of Spirits', i: '⚱', c: '#e6c27a', stack: 10, v: 9, use: { heal: [3, 5], cure: ['poisoned'], returns: 'empty_flask', drink: true }, throw: { el: 'fire', r: 2, dmg: [5, 8], type: 'fire' }, d: 'Strong spirit distilled from pine resin. Drink it to clean a wound, or throw it: it flashes into flame and is gone.' },
+  glass_shard: { n: 'Glass Shard', i: '◇', c: '#bfe9e0', stack: 10, v: 3, d: 'Sand fused by lightning. Melt two at a forge for a flask, or polish one into a lens.' },
   honeycomb: { n: 'Honeycomb', i: '⬢', c: '#e8b830', stack: 10, v: 6, use: { heal: [6, 9], cure: ['poisoned'] }, d: 'Sweet and restoring.' },
   trap_powder: { n: 'Powder Tripwire', i: '⌇', c: '#8a6a4a', stack: 5, v: 8, d: 'Use it on the ground to set it. Bursts when an enemy steps on the wire.' },
   trap_frost: { n: 'Frost Snare', i: '⌇', c: '#8fdcff', stack: 5, v: 8, d: 'Use it on the ground to set it. Freezes the first enemy to step in.' },

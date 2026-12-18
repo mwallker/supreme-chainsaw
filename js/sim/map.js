@@ -169,6 +169,9 @@ export function wallClearance(map, wx, wz) {
 export const isCreature = (e) => e.kind === 'player' || e.kind === 'enemy' || e.kind === 'npc';
 export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
+/** Ice over deep water and a cooled crust over lava can be walked on for a while (M2, L1). */
+export const isBridge = (s, tile) => (s.type === 'ice' && tile === T.DEEP) || (s.type === 'crust' && tile === T.LAVA);
+
 /** Builds lookups: entities per tile, tiles blocked by objects, tiles blocking sight, tiles held by living creatures. */
 export function buildIndex(state, map) {
   const at = new Map(), blockers = new Set(), sight = new Map(), creatures = new Map(), climb = new Set();
@@ -176,7 +179,7 @@ export function buildIndex(state, map) {
   if (!map.nav) { map.extra = stairBlocks(state.levelInfo, map); map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);
   const bridge = new Set();
-  for (const k in state.surfaces) if (state.surfaces[k].type === 'ice' && map.tiles[k] === T.DEEP) bridge.add(+k);
+  for (const k in state.surfaces) if (isBridge(state.surfaces[k], map.tiles[k])) bridge.add(+k);
   if (bridge.size || map.nav.bridge?.size) map.nav.syncBridge(bridge);
   const ws = state.levelInfo?.walls || null;
   if (ws !== (map.walls || null)) bakeWalls(map, ws);

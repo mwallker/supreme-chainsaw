@@ -21,7 +21,7 @@ import { weatherAt, windAt, climate, WX } from '../js/sim/weather.js';
 import { LEVELS } from '../js/data/levels.js';
 import { RECIPES } from '../js/data/recipes.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
-import { T } from '../js/data/tiles.js';
+import { T, TILES } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
 import { Channel } from '../js/net/transport.js';
 import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
@@ -102,7 +102,7 @@ test('line of sight is 3D: hills block it, high ground sees over boulders', () =
 });
 
 test('generated levels: hills and some cliffs, but every enemy and the exit are reachable', () => {
-  for (let L = 0; L < 3; L++) {
+  for (let L = 0; L < LEVELS.length; L++) {
     const w = generateLevel(L), map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     const levels = new Set(w.elev);
     assert.ok(levels.size >= 6, 'several height levels');
@@ -2650,6 +2650,100 @@ test('I5/I7: spirits heal and burn; forged gear can be quenched for a bonus, or 
   withRandom(() => q(sword2, { type: 'oil', t: 5 }).run(G, { e: me, s: sword2, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.1);
   assert.ok(!me.inv.includes(sword2), 'or it cracks and is lost');
   assert.ok(before >= 0 && base);
+});
+
+
+// ---------- Levels IV and V
+test('L1/L2: the Ashlands and the Dune Wastes generate, with the right ground and reachable fights', () => {
+  assert.equal(LEVELS.length, 5);
+  const count = (w, t) => w.tiles.reduce((a, v) => a + (v === t ? 1 : 0), 0);
+  const ash = generateLevel(3), dunes = generateLevel(4);
+  assert.ok(count(ash, T.LAVA) > 300 && count(ash, T.ASH) > count(ash, T.GRASS) * 5, 'ash and lava');
+  assert.equal(count(ash, T.DEEP) + count(ash, T.SHALLOW), 0, 'no natural water in the Ashlands');
+  assert.ok(count(dunes, T.SAND) > count(dunes, T.GRASS) * 5, 'dunes are sand');
+  assert.ok(count(dunes, T.SHALLOW) > 0, 'with a little water for the oasis');
+  assert.ok(ash.entities.filter((e) => e.type === 'fissure').length >= 4, 'fire fissures');
+  assert.ok(ash.entities.filter((e) => e.kind === 'enemy' && e.type === 'fire_imp').length >= 6, 'many cinder imps');
+  assert.ok(ash.entities.some((e) => e.type === 'well'), 'a well');
+  for (const w of [ash, dunes]) for (const e of w.entities) if (e.kind === 'enemy' || e.type === 'exit') assert.ok(TILES[w.tiles[e.x + e.y * w.W]].pass || e.type === 'exit', `${e.type} stands on solid ground`);
+  const G = new Game({ headless: true, level: 3 });
+  assert.ok(weatherAt(G.state) !== undefined && G.state.levelInfo.weather.includes('ash'));
+});
+
+test('L1: frost or water crusts over lava; the crust bears weight, then fails and burns whoever is on it', () => {
+  const { G, cx, cy } = dryGame(106);
+  for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 5; x <= cx + 5; x++) G.map.tiles[G.map.idx(x, y)] = T.LAVA;
+  G.map.invalidateNav?.(); G.dirtyIndex = true;
+  const me = mage(G, cx - 7, cy, 'sellsword');
+  assert.ok(!walkable(G.map, G.index, cx, cy), 'lava is a wall');
+  for (let x = cx - 5; x <= cx + 5; x++) applyElement(G, x, cy, 'frost');
+  assert.equal(G.state.surfaces[G.map.idx(cx, cy)]?.type, 'crust');
+  assert.ok(walkable(G.map, G.index, cx, cy), 'the crust bears weight');
+  assert.ok(findPath(G.map, G.index, cx - 7, cy, cx + 7, cy), 'a path crosses the lava');
+  // water boils: steam around, thin crust
+  applyElement(G, cx, cy + 2, 'water');
+  assert.equal(G.state.surfaces[G.map.idx(cx, cy + 2)]?.type, 'crust');
+  // it fails with someone on it
+  G.place(me, cx, cy);
+  const hp = me.hp;
+  for (let i = 0; i < 12; i++) tickSurfaces(G);
+  assert.notEqual(G.map.tiles[G.map.idx(me.x, me.y)], T.LAVA, 'pulled out of the lava');
+  assert.ok(me.hp < hp, 'and scorched');
+});
+
+test('L1: lava lights oil beside it and boils off puddles; fissures erupt on a schedule', () => {
+  const { G, cx, cy } = dryGame(107);
+  const me = mage(G, cx + 3, cy + 3, 'sellsword');
+  G.map.tiles[G.map.idx(cx, cy)] = T.LAVA; G.map.tiles[G.map.idx(cx, cy - 1)] = T.LAVA; G.dirtyIndex = true;
+  G._lava = null;
+  const oilAt = [cx + 1, cy]; const waterAt = [cx - 1, cy];
+  G.state.surfaces[G.map.idx(...oilAt)] = { type: 'oil', t: 6 };
+  G.state.surfaces[G.map.idx(...waterAt)] = { type: 'water', t: 6 };
+  me.x = cx + 1; me.y = cy + 1;
+  tickSurfaces(G);
+  assert.equal(G.state.surfaces[G.map.idx(...oilAt)]?.type, 'fire', 'oil beside lava ignites');
+  assert.notEqual(G.state.surfaces[G.map.idx(...waterAt)]?.type, 'water', 'water beside lava boils away');
+  const f = G.addEnt({ kind: 'object', type: 'fissure', x: cx + 2, y: cy + 3 });
+  G.place(me, cx + 2, cy + 3);
+  const hp = me.hp;
+  for (let i = 0; i < 8; i++) tickSurfaces(G);
+  assert.ok(me.hp < hp || me.st.burning, 'a fissure erupting burns whoever stands on it');
+  assert.ok(f.cd !== undefined);
+});
+
+test('L1/L2: ashfall and sandstorms blind people in the open; sandstorms bury puddles on sand', () => {
+  const { G, cx, cy } = dryGame(108);
+  const me = mage(G, cx, cy, 'sellsword');
+  pin(G, 'ash', { dx: 1, dz: 0, str: 2, name: 'Gale', from: 'W' });
+  let blinded = false;
+  for (let i = 0; i < 25 && !blinded; i++) { tickSurfaces(G); blinded = !!me.st.blinded; }
+  assert.ok(blinded, 'ash blinds');
+  delete me.st.blinded;
+  G.map.tiles[G.map.idx(cx + 2, cy)] = T.SAND;
+  pin(G, 'dust', { dx: 1, dz: 0, str: 2, name: 'Gale', from: 'W' });
+  for (let i = 0; i < 40 && !me.st.blinded; i++) tickSurfaces(G);
+  assert.ok(me.st.blinded, 'sand blinds');
+  G.state.surfaces[G.map.idx(cx + 2, cy)] = { type: 'water', t: 99 };
+  for (let n = 0; n < 60 && G.state.surfaces[G.map.idx(cx + 2, cy)]; n++) tickSurfaces(G);
+  assert.ok(!G.state.surfaces[G.map.idx(cx + 2, cy)], 'a puddle on the sand is buried');
+  assert.ok(weatherAt({ ...G.state, wx: null, levelInfo: { weather: ['dust'], wxOpen: ['dust', 0] }, time: 10 }) === 'dust');
+});
+
+test('L2: lightning fuses sand into glass; the shards make flasks and lenses', () => {
+  const { G, cx, cy } = dryGame(109);
+  G.map.tiles[G.map.idx(cx, cy)] = T.SAND;
+  const me = mage(G, cx, cy, 'sellsword');
+  lightningStrike(G, me);
+  const gl = Object.values(G.state.entities).find((e) => e.type === 'fulgurite');
+  assert.ok(gl, 'a strike on sand leaves glass behind');
+  assert.ok(G.objectsAt(gl.x, gl.y).includes(gl));
+  const opts = defaultOptionsOf(G.state, me, gl);
+  assert.ok(opts.some((o) => o.id === 'gather_glass'));
+  me.x = gl.x; me.y = gl.y;
+  runDefaultFn(G, me.pid ?? 'a', me, gl, 'gather_glass');
+  assert.ok(countItem(me, 'glass_shard') >= 1, 'shards gathered');
+  assert.ok(!G.state.entities[gl.id], 'and the glass is gone');
+  assert.ok(RECIPES.some((r) => r.id === 'lens_shard') && RECIPES.some((r) => r.id === 'flask_shards'));
 });
 
 for (const [name, fn] of tests) {
