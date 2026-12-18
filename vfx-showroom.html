@@ -81,7 +81,11 @@
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
     <option>Explosion</option><option>Poison explosion</option>
   </select>
-  <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
+  <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
+  <select id="speed" aria-label="Playback speed" title="Playback speed">
+    <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
+    <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+  </select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
   <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
@@ -326,7 +330,8 @@ function draw(now) {
   fpsTick(now);
   const dt = Math.min(0.1, (now-last)/1000);
   last = now;
-  if (!paused) elapsed += dt*1000;
+  const effectDt = paused ? 0 : dt * Number(get('speed').value);
+  elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = +zoom.value;
   const mode = get('scene').selectedIndex;
@@ -355,7 +360,7 @@ function draw(now) {
     get('timeline').value = (elapsed-1000)/preview.duration;
   }
   applyIntensity();
-  r.frame(dt, elapsed);
+  r.frame(effectDt, elapsed);
   if (startup.dataset.failed) return;
   startup.hidden = true;
   requestAnimationFrame(draw);
