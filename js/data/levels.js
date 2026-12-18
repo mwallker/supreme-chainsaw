@@ -8,7 +8,7 @@
 //   target     intended first-attempt win rate for the bots (smart vs smart)
 export const LEVELS = [
   {
-    id: 'greenwood', name: 'I. The Greenwood Road', seed: 1101, W: 124, H: 56, time: 10 * 60,
+    id: 'greenwood', name: 'I. The Greenwood Road', seed: 1101, W: 124, H: 56, time: 10 * 60, weather: ['clear', 'rain', 'heat', 'clear', 'fog'],
     blurb: 'Wolves and slimes have cut the village off from the trade road. A dire wolf has made the old gate its den.',
     terrain: { deep: 0.05, shallow: 0.09, sand: 0.12, rocky: 0.87, mount: 0.94, forest: 0.5 },
     village: true,
@@ -24,7 +24,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'marsh', name: "II. Smugglers' Marsh", seed: 2202, W: 128, H: 58, time: 19 * 60 + 20,
+    id: 'marsh', name: "II. Smugglers' Marsh", seed: 2202, W: 128, H: 58, time: 19 * 60 + 20, weather: ['rain', 'storm', 'fog', 'rain', 'clear'],
     blurb: 'Bandits and storm cultists run powder through the drowned marsh. Dusk is falling — and everything here is wet.',
     terrain: { deep: 0.1, shallow: 0.22, sand: 0.27, rocky: 0.9, mount: 0.96, forest: 0.62 },
     supplies: [['torch', 2], ['flask_water', 2], ['healing_potion', 2], ['fire_bomb', 1]],
@@ -40,7 +40,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'barrow', name: 'III. The Frozen Barrow', seed: 3303, W: 126, H: 58, time: 22 * 60,
+    id: 'barrow', name: 'III. The Frozen Barrow', seed: 3303, W: 126, H: 58, time: 22 * 60, weather: ['snow', 'fog', 'clear', 'snow', 'snow'],
     blurb: 'Under a moonless sky the dead walk the barrow fields. They see in the dark. You will need light — or to bring the dark with you.',
     terrain: { deep: 0.06, shallow: 0.13, sand: 0.15, rocky: 0.8, mount: 0.92, forest: 0.4 },
     supplies: [['torch', 3], ['nightsight', 2], ['healing_potion', 2], ['fire_bomb', 2], ['frost_bomb', 1]],

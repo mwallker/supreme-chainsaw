@@ -3,6 +3,7 @@
 import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { withinRange, dist } from '../util.js';
+import { weatherAt, windAt, darkensDay } from './weather.js';
 
 export const LIT = 2, DIM = 1, DARK = 0;
 export const LIGHT_NAMES = ['Dark', 'Dim', 'Lit'];
@@ -69,7 +70,8 @@ export function thawLight(state) { frozen.delete(state); }
 export function lightMap(state, map) {
   const fz = frozen.get(state);
   if (fz) return fz;
-  const amb = ambientOf(state.time ?? START_TIME);
+  let amb = ambientOf(state.time ?? START_TIME);
+  if (amb > DIM && darkensDay(weatherAt(state))) amb = DIM; // fog and storm clouds: no full daylight
   // cheap allocation-free fingerprint of everything that affects light; full rebuild only when it changes
   let key = amb * 7919 + 17;
   const mix = (v) => { key = (Math.imul(key, 31) + v) | 0; };
@@ -135,6 +137,7 @@ export function hitChance(state, map, att, tgt, kind = 'melee') {
   const inSteam = (e) => state.surfaces[map.idx(e.x, e.y)]?.type === 'steam';
   if (inSteam(tgt) || inSteam(att)) parts.push(['steam in the way', -10]);
   if (att.st?.blinded) parts.push(['you are blinded', -25]);
+  if (kind === 'ranged' && windAt(state).str >= 2) parts.push(['gale-force wind', -10]);
   if (tgt.st?.frozen || tgt.st?.stunned) parts.push(['target helpless', 50]);
   // elevation: shooting down from a height is easier, shooting up a slope harder
   const de = map.el ? map.el(att.x, att.y) - map.el(tgt.x, tgt.y) : 0;

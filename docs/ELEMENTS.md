@@ -25,7 +25,7 @@ Numbers below are the current values in code; if you change code, update this fi
 | oil | 7 |
 | poison | 5 |
 | fire | 3 (4 when fed by oil) |
-| ice | 4 |
+| ice | 4 (melts 0.7 a round at night, 1.2 by day, slower in snow, faster in heat) |
 | steam | 3 (50% chance to leave a short-lived water puddle when it ends) |
 | smoke | 4 |
 | electrified flag | 2 (water re-electrified is clamped to at least 2) |
@@ -177,9 +177,25 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 
 **Example chains in the README:** emberroot → ember paste → fire arrows → oil barrel next to bandits; burn tree → charcoal + sulfur → gunpowder → powder bomb.
 
+### 1.7a Weather and wind (Phase D)
+
+`js/sim/weather.js` holds two pure functions, `weatherAt(state)` and `windAt(state)`. Both depend only on `state.seed`, `state.time` and `state.levelInfo.weather` (the level's list of kinds, which replicates with the other globals), so host and clients agree with nothing extra on the wire. Weather changes every 3 game-hours (a pick from the level's list; its first entry is the sky the level opens with for the first 90 minutes). Wind changes every 2 hours: a direction (8 points) and a strength 0 calm / 1 breeze / 2 gale. Dawn turns clear skies into fog, and heat gives way to clear after dark. Levels: I Greenwood clear, rain, heat, fog; II Marsh rain, storm, fog, clear; III Barrow snow, fog, clear. A chip under the minimap shows the clock, weather and wind (tooltip explains), and `js/ui/weather.js` draws rain, snow, fog and haze over the 3D view.
+
+| Weather | Effects (each round, near the party) |
+|---|---|
+| **Rain** | Fire cells go out 35% (burning trees 15%), burning creatures 25%; outdoor creatures get Wet 20%; 3 tries a round to leave a short puddle (`rain` flag: dries away without mud) on level ground or in hollows; grass fire ×0.3; puddles dry at half speed. |
+| **Thunderstorm** | Rain, a gale, and a 15% chance per round of a strike. The round before, the log and a flash name the danger (`state.strike`); next round the bolt falls on a creature or tree picked by weight (metal armour ×3, Wet ×2, standing in water ×2, trees 1.5, plain 1). 6–11 shock through `gearMult` and Wet, plus the usual shock reactions at that cell (electrified water, oil, powder), and the cell or tree catches fire. Clouds cap the daylight at Dim. |
+| **Snow** | Puddles freeze 20%/round, fire cells go out 10%, burning creatures 10%; grass fire ×0.5; ice melts at half speed. |
+| **Fog** | Daylight capped at Dim; grass fire ×0.8; wind drops to calm. |
+| **Dry heat** | Grass fire ×1.5; puddles dry ×1.6; ice melts ×1.6; rain puddles vanish. |
+
+- **Wind (W2):** smoke and steam clouds drift one cell downwind each round in a gale (every other round on average in a breeze), as whole clouds. Fire spread weights each burning neighbour by direction: ×(1 + 0.6 × strength × cos) downwind, down to ×0.3 upwind. In a gale each outdoor lit torch has an 8% chance a round to blow out, and ranged shots are at −10 to hit. The Gust skill still pushes things locally; it does not change the global wind.
+- **Time of day (W4):** fire spread ×1.25 by day, ×1 at dusk, ×0.8 at night and ×0.6 at dawn (dew); ice lasts about 1.7× as long at night as by day (it melts at 0.7 of a round per round against 1.2); puddles dry a little faster by day.
+- **Pinning (tests, debugging):** `state.wx = 'rain'` or `{ kind, wind, day }` overrides the sky. Pinned weather has no wind and ignores the time of day unless it asks (`day: true`).
+
 ### 1.8 Light
 
-Light sources include campfires, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness.** Wet puts out torches; dousing fires darkens the area.
+Light sources include campfires, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
 
 ### 1.9 Enemies and elements
 
@@ -215,14 +231,14 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
-| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4, G6, G7 and G12 are open. | |
+| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4, G6 and G12 are open. G7 is closed by Phase D. | |
 | G1 ◐ | *(Grass and forest floor now burn: T1, T4; dirt, sand and wooden floors are still inert)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
 | G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
 | G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
 | G4 | Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
 | G5 ◐ | *(Fixed: M1, M3; breaking ice is limited to thin ice over shallows)* Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
 | G6 | Deep water is a hard wall. | No frost-bridge or drowning play. |
-| G7 | No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
+| G7 ✅ | *(Fixed: W1–W4)* No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
 | G8 ✅ | *(Fixed: R1, R3)* Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
 | G9 ✅ | *(Fixed: R2)* Steam is inert except for light and shock. | Fire on water is not a weapon. |
 | G10 ◐ | *(Fixed: C1 fear of fire, C2 panic, burning runners spread fire; frozen obstacles still open)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
@@ -368,8 +384,9 @@ Per-tile state was decided in favour of a separate `state.ground` layer (Part 5,
 `S1`–`S3` wind, earth and nature skills · `S4`–`S9` statuses · `S10` gear conduction · `I1` resin · `I2` salt.
 Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not done: Rooted is not blocked by bosses, and the corrosion source is limited to Acid Splash and Spit.
 
-### Phase D — Weather and wind
-`W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather. This is the largest change to networking and rendering.
+### Phase D — Weather and wind — **done**
+`W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather (1.7a).
+Decided: weather is a deterministic function of seed, clock and the level's list, so nothing new is replicated (Part 5, Q3 and Q6). Not done: the Gust skill does not alter the global wind; lightning is not drawn to tall terrain other than trees; there is no indoor/roof test beyond wooden floors; snow does not leave ground cover.
 
 ### Phase E — World set pieces and new levels
 `H1`–`H9`, `M2`, `R5`, `I3`–`I7`, `L1`–`L3`.
@@ -387,14 +404,18 @@ Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not do
 2. **Spreading cost.** *Decided: spread on the half-metre grid with a per-round probability and a cap of 400 burning cells; no coarser grid needed so far.*
 
    Original question:  Grass fire could involve thousands of cells at half-metre resolution. Do we spread on the coarser one-metre grid, cap the number of burning cells per round, or flood-fill like oil?
-3. **Real-time vs. turn-based.** Surfaces tick once per round (combat rounds are one minute). How should wind and weather tick outside combat?
+3. **Real-time vs. turn-based.** *Decided: weather acts in `tickSurfaces`, once per combat round and once per real-time round (10 game-minutes), only near the party. Combat rounds are a minute each, so a fight is under one sky.*
+
+   Original question: Surfaces tick once per round (combat rounds are one minute). How should wind and weather tick outside combat?
 4. **Balance.** *Decided: the village or start camp and the area around campfires and forges are fire-safe; everything else can burn.*
 
    Original question:  Grass fire and smoke can hurt the party as much as enemies. Do we add a fire-safety rule (campfires and the village are non-flammable), or let players learn?
 5. **Classes.** *Decided: extend the Elementalist; wind, earth and nature skills are learned at levels 2–9.*
 
    Original question:  Wind, earth and nature skills: new classes (Druid, Shaman), extra Elementalist skills, or items and scrolls?
-6. **Multiplayer sync.** Per-tile state and weather must be deterministic on host and client. Do we send deltas (as surfaces are today) or recompute from a seeded RNG?
+6. **Multiplayer sync.** *Decided: per-tile state goes as deltas (surfaces, ground); weather and wind are recomputed from the seed and clock on every machine.*
+
+   Original question: Per-tile state and weather must be deterministic on host and client. Do we send deltas (as surfaces are today) or recompute from a seeded RNG?
 7. **Rendering.** *Decided for now: ground states are soft decals (like liquids), not terrain-mesh colour changes.*
 
    Original question:  Surfaces are decals. Mud, ash, snow and scorched ground change the terrain colour, so they need terrain-mesh colour updates rather than decals.
@@ -411,6 +432,9 @@ Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not do
 | Skills and casting | `js/sim/skills.js` |
 | Use X on Y rules | `js/sim/interact.js` |
 | Light, steam/smoke darkness | `js/sim/light.js` |
+| Weather and wind (pure), climate factors | `js/sim/weather.js` |
+| Weather effects each round (`weatherTick`), lightning | `js/sim/rules.js` |
+| Weather chip and rain/snow/fog overlay | `js/ui/weather.js` |
 | Enemy AI hazard cost | `js/sim/ai.js` |
 | Bot chain prediction | `js/sim/bots.js` |
 | Terrain tile definitions | `js/data/tiles.js` |

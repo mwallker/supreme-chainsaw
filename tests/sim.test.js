@@ -1,6 +1,9 @@
 // Headless smoke tests for the simulation (node tests/sim.test.js)
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
+// Every level now has weather of its own; the older tests are about other things, so they run under a calm clear sky
+// unless they pin something else with `G.state.wx`.
+{ const load = Game.prototype.loadLevel; Game.prototype.loadLevel = function (...a) { const r = load.apply(this, a); this.state.wx = 'clear'; return r; }; }
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
 import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect, explosion as explosionFn, burnTrail as burnTrailFn, addStatus as addStatusFn, dealDamage as dealDamageFn, gearMult as gearMultFn } from '../js/sim/rules.js';
 import { armorOf, countItem } from '../js/sim/entities.js';
@@ -12,7 +15,9 @@ import { addItem } from '../js/sim/entities.js';
 import { craftRecipe } from '../js/sim/crafting.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
-import { applyElement } from '../js/sim/rules.js';
+import { applyElement, pickStrike, lightningStrike } from '../js/sim/rules.js';
+import { weatherAt, windAt, climate, WX } from '../js/sim/weather.js';
+import { LEVELS } from '../js/data/levels.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
 import { T } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_PID, HOST_TOKEN } from '../js/net/session.js';
@@ -2174,6 +2179,177 @@ test('new ground types replicate like the rest', () => {
   const host = new HostSession({}); host.game = G; host.rebaseCache();
   G.state.ground[7] = { type: 'vines', t: 8 };
   assert.deepEqual(host.diff().r[7], { type: 'vines', t: 8 });
+});
+
+// ---------------- Phase D: weather, wind, storms and the time of day ----------------
+const pin = (G, kind, wind, day = false) => { G.state.wx = { kind, wind, day }; };
+const EAST = { dx: 1, dz: 0, str: 2, name: 'Gale', from: 'W' }, WEST = { dx: -1, dz: 0, str: 2, name: 'Gale', from: 'E' };
+const withRandom = (fn, v) => { const r = Math.random; Math.random = typeof v === 'function' ? v : () => v; try { return fn(); } finally { Math.random = r; } };
+
+test('W1/W2: weather and wind are pure functions of seed and clock, drawn from each level\'s own list', () => {
+  const base = { seed: 2202, time: 600, levelInfo: { weather: ['rain', 'storm', 'fog'] } };
+  assert.equal(weatherAt(base), weatherAt({ ...base }), 'same state, same sky');
+  assert.deepEqual(windAt(base), windAt({ ...base }));
+  const seen = new Set();
+  for (let t = 0; t < 1440 * 4; t += 60) {
+    const st = { ...base, time: t }, w = weatherAt(st), wi = windAt(st);
+    assert.ok(WX[w], 'a known kind of weather: ' + w);
+    assert.ok([0, 1, 2].includes(wi.str));
+    if (wi.str) assert.ok(Math.abs(Math.hypot(wi.dx, wi.dz) - 1) < 1e-9, 'wind is a unit vector');
+    if (w === 'storm') assert.equal(wi.str, 2, 'storms blow a gale');
+    if (w === 'fog') assert.equal(wi.str, 0, 'fog needs still air');
+    seen.add(w);
+  }
+  assert.ok(seen.size >= 2, 'the weather changes over days: ' + [...seen]);
+  assert.equal(weatherAt({ seed: 1, time: 0 }), 'clear', 'a level with no list is always clear');
+  for (const [i, lv] of LEVELS.entries()) {
+    const G = new Game({ level: i });
+    assert.deepEqual(G.state.levelInfo.weather, lv.weather, 'the level info carries the weather list (and so replicates)');
+    for (const k of lv.weather) assert.ok(WX[k], `${lv.id}: ${k}`);
+    assert.equal(weatherAt({ ...G.state, wx: undefined }), lv.weather[0], `${lv.id} opens under its first sky`); // (the test hook pins clear, so look past it)
+  }
+  const frozen = { seed: 3303, time: 22 * 60, levelInfo: { weather: ['snow'] } };
+  assert.equal(weatherAt(frozen), 'snow');
+  assert.equal(weatherAt({ seed: 1, time: 7 * 60, levelInfo: { weather: ['clear'] } }), 'fog', 'dawn mist');
+  assert.equal(weatherAt({ seed: 1, time: 23 * 60, levelInfo: { weather: ['heat'] } }), 'clear', 'the heat breaks at night');
+  assert.equal(weatherAt({ seed: 1, time: 600, wx: 'storm' }), 'storm', 'it can be pinned');
+});
+
+test('W1: rain douses fire and creatures, fills puddles that dry without leaving mud; snow freezes puddles', () => {
+  const { G, cx, cy } = dryGame(81);
+  const me = mage(G, cx, cy, 'sellsword');
+  const fires = () => Object.values(G.state.surfaces).filter((s) => s.type === 'fire').length;
+  const lay = () => { for (const [x, y] of withinRange(cx + 6, cy, 4)) G.state.surfaces[G.map.idx(x, y)] = { type: 'fire', t: 6 }; };
+  lay(); const n0 = fires();
+  withRandom(() => tickSurfaces(G), 0.9); // (a calm sky: the flames only age)
+  assert.equal(fires(), n0, 'under a clear sky nothing puts them out');
+  pin(G, 'rain'); G.state.surfaces = {}; lay();
+  const seen = seeded(() => {
+    let puddles = 0;
+    tickSurfaces(G);
+    for (let i = 0; i < 25; i++) { tickSurfaces(G); puddles = Math.max(puddles, Object.values(G.state.surfaces).filter((s) => s.rain).length); }
+    return puddles;
+  }, 7);
+  assert.equal(fires(), 0, 'the rain has put the fire out');
+  assert.ok(seen > 0, 'rain leaves puddles');
+  // creatures get soaked, and a burning one is doused
+  seeded(() => { for (let i = 0; i < 30 && !me.st.wet; i++) tickSurfaces(G); }, 3);
+  assert.ok(me.st.wet, 'rain soaks whoever stands in it');
+  me.st.burning = 3;
+  seeded(() => { for (let i = 0; i < 40 && me.st.burning; i++) tickSurfaces(G); }, 5);
+  assert.ok(!me.st.burning, 'and eventually puts them out');
+  // a rain puddle that dries leaves no mud (it would have made the whole road a bog)
+  G.state.surfaces = {}; G.state.ground = {}; pin(G, 'clear');
+  G.state.surfaces[G.map.idx(cx + 3, cy + 5)] = { type: 'water', t: 1, rain: 1 };
+  rounds(G, 4);
+  assert.ok(!G.state.ground[G.map.idx(cx + 3, cy + 5)], 'no mud from a shower');
+  // snow freezes puddles
+  pin(G, 'snow'); G.state.surfaces = {};
+  for (const [x, y] of withinRange(cx - 6, cy, 4)) G.state.surfaces[G.map.idx(x, y)] = { type: 'water', t: 8 };
+  seeded(() => rounds(G, 6), 9);
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'ice'), 'snow freezes the puddles');
+});
+
+test('W3: lightning is drawn to metal-clad, wet and tall targets, warns a round ahead and then strikes', () => {
+  const { G, cx, cy } = dryGame(83);
+  const knight = mage(G, cx, cy, 'sellsword'), plain = mage(G, cx + 4, cy, 'sellsword'), wet = mage(G, cx - 4, cy, 'sellsword');
+  knight.eq.armor = { id: 'iron_mail', q: 1 }; plain.eq.armor = { id: 'leather_armor', q: 1 }; wet.eq.armor = { id: 'leather_armor', q: 1 };
+  wet.st.wet = 2;
+  const tally = new Map();
+  for (let i = 0; i < 300; i++) { const t = withRandom(() => pickStrike(G), (i + 0.5) / 300); tally.set(t.id, (tally.get(t.id) || 0) + 1); }
+  assert.ok(tally.get(knight.id) > tally.get(wet.id) && tally.get(wet.id) > tally.get(plain.id), `metal > wet > plain: ${[...tally.values()]}`);
+  // the telegraph: one round a warning, the next the bolt
+  pin(G, 'storm', EAST);
+  const hp = (e) => e.hp, k0 = hp(knight), p0 = hp(plain), w0 = hp(wet);
+  withRandom(() => tickSurfaces(G), 0);
+  assert.ok(G.state.strike, 'a strike is announced');
+  assert.equal(hp(knight) + hp(plain) + hp(wet), k0 + p0 + w0, 'but nothing is hurt yet');
+  const target = G.state.entities[G.state.strike];
+  const before = hp(target);
+  withRandom(() => tickSurfaces(G), 0.99); // nothing else happens; the bolt falls
+  assert.ok(!G.state.strike);
+  assert.ok(hp(target) < before, 'and then it comes down on its target');
+  // damage reflects the gear: the same bolt hurts the metal-clad more than the leather-clad
+  const dmg = (e) => { e.hp = 100; e.st = {}; withRandom(() => lightningStrike(G, e), 0.5); return 100 - e.hp; };
+  const k = dmg(knight), p = dmg(plain);
+  assert.ok(k > p, `metal takes more (${k} vs ${p})`);
+  // no storm, no strike
+  pin(G, 'rain'); delete G.state.strike;
+  withRandom(() => tickSurfaces(G), 0);
+  assert.ok(!G.state.strike, 'rain alone brings no lightning');
+});
+
+test('W2: the wind drifts smoke and steam, fans fire downwind, and a gale snuffs torches', () => {
+  const { G, cx, cy } = dryGame(85);
+  const me = mage(G, cx, cy + 6, 'sellsword');
+  pin(G, 'clear', EAST);
+  G.state.surfaces[G.map.idx(cx, cy)] = { type: 'smoke', t: 4 };
+  G.state.surfaces[G.map.idx(cx, cy + 3)] = { type: 'steam', t: 3 };
+  withRandom(() => tickSurfaces(G), 0.01);
+  const xs = (type) => Object.entries(G.state.surfaces).filter(([, s]) => s.type === type).map(([k]) => +k % G.map.W);
+  assert.ok(xs('smoke').length && xs('smoke').every((x) => hx(x, cy) > hx(cx, cy)), 'smoke has drifted east');
+  assert.ok(xs('steam').length && xs('steam').every((x) => hx(x, cy) > hx(cx, cy)), 'and so has steam');
+  me.eq.offhand = { id: 'lit_torch', q: 1 };
+  withRandom(() => tickSurfaces(G), 0);
+  assert.equal(me.eq.offhand.id, 'torch', 'a gale blows the torch out');
+  me.eq.offhand = { id: 'lit_torch', q: 1 };
+  pin(G, 'clear', { dx: 1, dz: 0, str: 1, name: 'Breeze', from: 'W' });
+  withRandom(() => tickSurfaces(G), 0);
+  assert.equal(me.eq.offhand.id, 'lit_torch', 'a breeze does not');
+  // fire runs downwind
+  const run = (wind, seed) => seeded(() => {
+    G.state.surfaces = {}; G.state.ground = {}; pin(G, 'clear', wind);
+    G.state.surfaces[G.map.idx(cx, cy - 4)] = { type: 'fire', t: 3 };
+    for (let i = 0; i < 9; i++) tickSurfaces(G);
+    let sum = 0, n = 0;
+    for (const [k, g] of Object.entries(G.state.ground)) if (g.type === 'scorch') { sum += hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy - 4); n++; }
+    return [sum, n];
+  }, seed);
+  let east = 0, west = 0;
+  for (let s = 1; s <= 12; s++) { east += run(EAST, s * 17)[0]; west += run(WEST, s * 17)[0]; }
+  assert.ok(east > west + 5, `the fire front runs with the wind (east ${east.toFixed(1)}, west ${west.toFixed(1)})`);
+});
+
+test('W1/W4: rain and snow slow wildfire, heat and daylight speed it; ice lasts longer at night', () => {
+  assert.ok(climate({ seed: 1, time: 600, wx: { kind: 'rain', day: true } }).fire < climate({ seed: 1, time: 600, wx: { kind: 'clear', day: true } }).fire);
+  assert.ok(climate({ seed: 1, time: 600, wx: { kind: 'heat', day: true } }).fire > climate({ seed: 1, time: 600, wx: { kind: 'clear', day: true } }).fire);
+  const at = (h, kind = 'clear') => climate({ seed: 1, time: h * 60, wx: { kind, day: true } });
+  assert.ok(at(12).fire > at(22).fire && at(22).fire > at(6.5).fire, 'fire: day > night > dewy dawn');
+  assert.ok(at(22).ice < at(12).ice, 'ice melts slower at night');
+  assert.ok(at(12, 'snow').ice < at(12).ice, 'and under snow');
+  // a real fire: far more burns in the heat than in the rain
+  const burnt = (kind) => { const { G, cx, cy } = dryGame(87); pin(G, kind); G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 3 }; return seeded(() => { for (let i = 0; i < 40; i++) tickSurfaces(G); return Object.values(G.state.ground).filter((g) => g.type === 'scorch').length; }, 4); };
+  let hot = 0, wet = 0;
+  for (let i = 0; i < 4; i++) { hot += burnt('heat'); wet += burnt('rain'); }
+  assert.ok(hot > wet * 2, `heat spreads fire further (${hot} vs ${wet})`);
+  // ice by day and by night
+  const life = (hour) => {
+    const { G, cx, cy } = dryGame(89);
+    G.state.time = hour * 60; pin(G, 'clear', undefined, true);
+    const k = G.map.idx(cx, cy); G.state.surfaces[k] = { type: 'ice', t: 4 };
+    let n = 0; while (G.state.surfaces[k] && n < 20) { tickSurfaces(G); n++; }
+    return n;
+  };
+  assert.ok(life(2) > life(13), `ice lasts longer at night (${life(2)} vs ${life(13)} rounds)`);
+});
+
+test('W4: fog and storm clouds cap the light at dim, and a gale spoils ranged shots', () => {
+  const { G, cx, cy } = dryGame(91);
+  const a = mage(G, cx, cy, 'sellsword'), b = mage(G, cx + 3, cy, 'sellsword');
+  G.state.time = 12 * 60;
+  pin(G, 'clear');
+  assert.equal(lightAt(G.state, G.map, cx + 8, cy), LIT, 'full daylight');
+  pin(G, 'fog');
+  assert.equal(lightAt(G.state, G.map, cx + 8, cy), DIM, 'fog dims the day');
+  pin(G, 'storm');
+  assert.equal(lightAt(G.state, G.map, cx + 8, cy), DIM, 'so do storm clouds');
+  G.state.time = 23 * 60; pin(G, 'fog');
+  assert.equal(lightAt(G.state, G.map, cx + 8, cy), DARK, 'night is not made brighter by it');
+  pin(G, 'clear', EAST);
+  assert.ok(hitChance(G.state, G.map, a, b, 'ranged').parts.some(([l, v]) => /wind/.test(l) && v < 0), 'a gale throws off arrows');
+  assert.ok(!hitChance(G.state, G.map, a, b, 'melee').parts.some(([l]) => /wind/.test(l)), 'but not sword blows');
+  pin(G, 'clear', { dx: 1, dz: 0, str: 1, name: 'Breeze', from: 'W' });
+  assert.ok(!hitChance(G.state, G.map, a, b, 'ranged').parts.some(([l]) => /wind/.test(l)), 'a breeze does not');
 });
 
 for (const [name, fn] of tests) {

@@ -245,7 +245,7 @@ function generateCoarse(levelIdx) {
   const spawn = { x: sx, y: sy + 1 };
 
   // ---------- encounters & checkpoints
-  const info = { encounters: [], checkpoints: [], exit: null, name: def.name };
+  const info = { encounters: [], checkpoints: [], exit: null, name: def.name, weather: def.weather, wxOpen: def.weather && [def.weather[0], def.time] };
   info.safe = [[sx, sy, def.village ? 13 : 6]]; // no wildfire here (metres)
   const marshNoise = (xx, yy) => fbm(xx / 3, yy / 3, seed + 5, 2);
   for (const enc of def.encounters) {

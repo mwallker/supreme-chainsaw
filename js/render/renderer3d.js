@@ -1568,7 +1568,7 @@ export class Renderer {
         const water = surfaceAt(this.view.state,map,map.idx(tx,ty))?.type === 'water';
         let paths;
         if (bolt) {
-          paths = [{start:W(f.fx,f.fy), end:W(tx,ty,water ? 0.075 : 0.6)}];
+          paths = [{start:W(f.fx,f.fy,f.fh), end:W(tx,ty,water ? 0.075 : 0.6)}];
         } else if (water) {
           const u = this.chargedWater.mesh.material.uniforms;
           u.center.value.set(hx(tx,ty),hz(tx,ty));
