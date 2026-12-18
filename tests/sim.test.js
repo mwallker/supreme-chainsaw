@@ -414,6 +414,7 @@ test('fire reaches an oil barrel: explosion damages and spreads fire', () => {
   run(G, 600);
   assert.ok(!G.ent(barrel.id), 'barrel destroyed');
   assert.ok(wolf.hp < wolf.maxHp, 'wolf hurt by blast');
+  assert.ok(G.outFx.some(f => f.element === 'explosion' && f.variant === 'fire' && f.x === bx && f.y === by), 'barrel emits the fire explosion visual');
   assert.equal(surfaceAt(G.state, G.map, G.map.idx(bx, by)).type, 'fire');
 });
 
@@ -1441,6 +1442,7 @@ test('fire sets off the strong part of a poison cloud; the thin, diluted edge do
   applyElement(G, x + 8, y + 6, 'fire');
   const types = row.map((_, i) => G.state.surfaces[G.map.idx(x + 8 + i, y + 6)]?.type);
   assert.deepEqual(types, ['fire', 'fire', 'fire', 'fire', 'poison', 'poison'], 'only the strong cells burn');
+  assert.ok(G.outFx.some(f => f.element === 'explosion' && f.variant === 'poison'), 'ignited poison emits the poison explosion visual');
   // fire on a wisp that is too thin does nothing at all
   applyElement(G, x + 8 + 5, y + 6, 'fire');
   assert.equal(G.state.surfaces[G.map.idx(x + 13, y + 6)].type, 'poison');

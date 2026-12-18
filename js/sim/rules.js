@@ -261,7 +261,7 @@ export function igniteGas(G, x, y, src) {
     for (const [nx, ny] of neighbors(cx, cy)) { const k = map.inb(nx, ny) ? map.idx(nx, ny) : -1; if (k >= 0 && !seen.has(k) && isGas(nx, ny)) { seen.add(k); q.push([nx, ny]); } }
   }
   for (const [cx, cy] of cells) setGround(G, map.idx(cx, cy), null);
-  react(G, 'fire', 'explode', x, y, { as: 'boom', r: Math.min(3, 1 + cells.length / 25), c: '#9ae04a' });
+  G.fx({ type: 'boom', element: 'explosion', variant: 'fire', x, y, r: Math.min(3, 1 + cells.length / 25), c: '#9ae04a' });
   combo(G, 'Marsh Gas', 'the swamp gas ignites in a rolling fireball!', 'fire');
   const hit = new Set();
   for (const [cx, cy] of cells) {
@@ -724,7 +724,7 @@ function advanceSpills(G) {
 }
 
 function poisonBlast(G, x, y, pw = 1) {
-  react(G, 'poison', 'explode', x, y, { as: 'boom', r: 1, c: '#a6e34a' });
+  G.fx({ type: 'boom', element: 'explosion', variant: 'poison', x, y, r: 1, c: '#a6e34a' });
   for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(4, 7) * pw, 'fire', null, {});
 }
 
@@ -1366,7 +1366,7 @@ export function damageObject(G, ob, amount, type) {
       case 'oil':
         if (type === 'fire') {
           G.log('The oil barrel explodes!', 'fire');
-          G.fx({ type: 'boom', x, y, r: 2, c: '#ff7a2e' });
+          G.fx({ type: 'boom', element: 'explosion', variant: 'fire', x, y, r: 2, c: '#ff7a2e' });
           applyArea(G, x, y, 2, 'oil');
           applyArea(G, x, y, 2, 'fire', { ignite: true });
           for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(5, 9), 'fire', null);
@@ -1374,7 +1374,7 @@ export function damageObject(G, ob, amount, type) {
         break;
       case 'powder':
         G.log('The powder keg EXPLODES!', 'fire');
-        G.fx({ type: 'boom', x, y, r: 3, c: '#ffcf4a' });
+        G.fx({ type: 'boom', element: 'explosion', variant: 'fire', x, y, r: 3, c: '#ffcf4a' });
         G.fx({ type: 'shake', p: 10 });
         for (const [tx, ty] of circleTiles(x, y, 2)) {
           crackIce(G, tx, ty);
@@ -1443,7 +1443,7 @@ function leaveCrater(G, x, y, r) {
 export function explosion(G, x, y, r, dmg, type, src) {
   for (const [tx, ty] of circleTiles(x, y, r)) crackIce(G, tx, ty);
   if (r >= 2) { blastTerrain(G, x, y, r); leaveCrater(G, x, y, r); }
-  react(G, type, 'explode', x, y, { as: 'boom', r, c: type === 'fire' ? '#ff7a2e' : '#ffcf4a' });
+  G.fx({ type: 'boom', element: 'explosion', variant: 'fire', x, y, r, c: type === 'fire' ? '#ff7a2e' : '#ffcf4a' });
   if (r >= 2) G.fx({ type: 'shake', p: 8 });
   for (const [tx, ty] of circleTiles(x, y, r)) {
     for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(dmg[0], dmg[1]), type, src);

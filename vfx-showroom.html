@@ -79,6 +79,7 @@
     <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
+    <option>Explosion</option><option>Poison explosion</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
@@ -225,17 +226,18 @@ function syncPanels(mode, transition) {
   for (const b of listButtons) b.setAttribute('aria-pressed', String(b.dataset.value === sceneSel.value));
   const fire = [0,1,2,3,4].includes(mode) || transition?.to === 'fire';
   const bolt = mode === 5 || mode === 6;
+  const blast = sceneSel.value === 'Explosion' || sceneSel.value === 'Poison explosion';
   get('palette').style.display = fire ? '' : 'none';
   let any = fire;
   for (const label of get('effects').querySelectorAll('label')) {
     const id = label.querySelector('input').name;
-    const show = (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id));
+    const show = (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id)) || (blast && id === 'flash');
     label.style.display = show ? 'grid' : 'none';
     any ||= show;
   }
-  get('effects').querySelector('button').style.display = fire || bolt ? '' : 'none';
+  get('effects').querySelector('button').style.display = any ? '' : 'none';
   get('note').hidden = any || !!transition;
-  get('effects').hidden = !(fire || bolt);
+  get('effects').hidden = !any;
 }
 function setup() {
   const mode = get('scene').selectedIndex;
@@ -327,6 +329,11 @@ function draw(now) {
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = +zoom.value;
   const mode = get('scene').selectedIndex;
+  if ((sceneSel.value === 'Explosion' || sceneSel.value === 'Poison explosion') && elapsed-lastStrike >= 1500) {
+    const variant = sceneSel.value === 'Explosion' ? 'fire' : 'poison';
+    r.addFx({type:'boom', element:'explosion', variant, x:40, y:40, r:2}, elapsed);
+    lastStrike = elapsed;
+  }
   if ((mode === 16 || mode === 17) && elapsed-lastStrike >= 1500) {
     const effect = mode === 16 ? {type:'beam',fx:36,fy:40,tx:44,ty:40} : {type:'boom',x:40,y:40,r:1};
     r.addFx({ ...effect, element:'frost', c:'#bfefff' },elapsed);

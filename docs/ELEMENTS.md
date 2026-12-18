@@ -467,7 +467,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | Oil + fire → whole slick ignites (Spark Ignition on shock) | ✅ Updated | end state is the new fire; transition showroom only: 'Oil → Fire · Ignition' (`transitions.js` `ignition`, `ignitionAt`) |
 | Oil + frost → Congealed Oil | ⚠️ Legacy | `puff` only; surface looks like plain oil (see surfaces) |
 | Oil + water slides off, oil + earth/salt/wind | ⚠️ Legacy | no visual beyond surface removal / `puff` |
-| Poison + fire/shock → Toxic Blast | ⚠️ Legacy | generic green `boom` (`rules.js` poison explosion → `addFx` `boom`); poison to fire surface is Updated |
+| Poison + fire/shock → Toxic Blast | ✅ Updated | poison explosion in `explosion.js`; showroom 'Poison explosion' |
 | Water/blood + fire → Steam Burst | ⚠️ Legacy | `puff` + steam sprite particles |
 | Water/blood + frost → Flash Freeze | ✅ Updated | `frost.js` `iceMaterial`; showroom 'Ice sheet' (transition showroom only: 'Water → Ice · Freeze') |
 | Water/blood + shock → Chain Lightning | ✅ Updated | `electric-water.js` `dischargePaths`, `waterSpray`; showroom 'Electrified water' |
@@ -477,8 +477,8 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | Steam + frost → condenses; steam + shock → electrified | ⚠️ Legacy | `puff`; `this.elec` decal |
 | Smoke + water → knocked down to water | ⚠️ Legacy | decal swap |
 | Dry ground + water (rain) → puddle | ✅ Updated | end state `shadeWater`; transition showroom only: 'Dry ground → Water · Rain' |
-| Detonation (keg / oil barrel / powder bomb) | ⚠️ Legacy | generic `boom` (sphere + particles + `shake`) in `addFx` |
-| Gas Explosion (swamp gas) | ⚠️ Legacy | generic `boom` |
+| Detonation (keg / oil barrel / powder bomb) | ✅ Updated | fire explosion in `explosion.js`; showroom 'Explosion' |
+| Gas Explosion (swamp gas) | ✅ Updated | fire explosion in `explosion.js`; showroom 'Explosion' |
 | Shatter / Brittle (physical hit on frozen or chilled+rooted) | ⚠️ Legacy | `frozenShell` is removed; hit uses generic `hit` flash. No shatter-specific fx |
 | Lava Crust (frost/water on lava) | ⚠️ Legacy | `crust` decal + `puff` |
 | Lightning strike (storm bolt) | ✅ Updated | `lightning.js` via `bolt` fx (`rules.js` weatherTick) |
@@ -549,7 +549,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 |---|---|---|
 | Burning tree / burning scaffold | ✅ Updated | `updateFlames` (`burning_tree`, `burning_scaffold`) |
 | Campfire / forge (lit) | ✅ Updated | `updateFlames` flame volumes + light |
-| Powder keg / oil barrel explosion | ⚠️ Legacy | generic `boom` |
+| Powder keg / oil barrel explosion | ✅ Updated | fire explosion in `explosion.js` |
 | Water / poison barrel burst | ⚠️ Legacy | `splash` ring + particles |
 | Steam vent (geyser) | ⚠️ Legacy | static mesh + generic `boom` + steam sprites; rumble is a `puff` |
 | Fire fissure | ⚠️ Legacy | static emissive boxes (`case 'fissure'`) + generic `boom` |

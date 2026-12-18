@@ -12,6 +12,7 @@ import { dischargePaths, electricWaterMaterial } from './vfx/electric-water.js';
 import { lightning } from './vfx/lightning.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
+import { explosion } from './vfx/explosion.js';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -525,6 +526,14 @@ const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_P
 
 /** Dedicated element visuals, keyed [element][fx type or reaction]. Handlers run with the renderer as `this`; returning false falls back to the generic fx. */
 const ELEMENT_FX = {
+  explosion: {
+    boom(f, { W, add }) {
+      const origin = W(f.x, f.y, 0.075);
+      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower);
+      this.flashAt(W(f.x, f.y, 0.65), f.variant === 'poison' ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
+      add(blast.mesh, 800, blast.update);
+    },
+  },
   frost: {
     beam(f, { W, add, now }) { return this.frostFx(f, W, add, true); },
     boom(f, { W, add, now }) { return this.frostFx(f, W, add, false); },
