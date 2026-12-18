@@ -3,16 +3,62 @@ import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
 
+// Bake short, overlapping leaf ridges into the turf. Wrap every stroke so
+// its relief and the slopes derived from it meet across the texture edges.
+function turfRelief() {
+  const size = 512, random = mulberry32(804);
+  const height = new Float32Array(size*size);
+  const at = (x,z) => (z & (size-1))*size + (x & (size-1));
+  for (let i=0;i<850;i++) {
+    const x = random()*size, z = random()*size;
+    const heading = random()*Math.PI*2;
+    const mound = 0.4+random()*0.5;
+    for (let j=0;j<9;j++) {
+      const angle = heading+(random()-0.5)*4.5;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const length = 8+random()*15, width = 1.6+random()*2;
+      const peak = mound*(0.6+random()*0.6);
+      for (let k=0;k<length;k+=0.5) {
+        const t = k/length, w = width*(1-t*t);
+        const ridge = peak*(0.45+0.55*Math.sin(t*Math.PI));
+        for (let d=-w;d<w;d+=0.5) {
+          const index = at(Math.round(x+dx*k-dz*d),Math.round(z+dz*k+dx*d));
+          height[index] = Math.max(height[index],ridge*(1-Math.abs(d)/w));
+        }
+      }
+    }
+  }
+  // Red and green hold the horizontal normal offsets, blue holds height.
+  const data = new Uint8ClampedArray(size*size*4);
+  for (let z=0;z<size;z++) for (let x=0;x<size;x++) {
+    const i = at(x,z);
+    data[4*i] = 128+125*(height[at(x-1,z)]-height[at(x+1,z)]);
+    data[4*i+1] = 128+125*(height[at(x,z-1)]-height[at(x,z+1)]);
+    data[4*i+2] = 255*height[i];
+    data[4*i+3] = 255;
+  }
+  const texture = new THREE.DataTexture(new Uint8Array(data.buffer),size,size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 // Work in metres so the painted detail stays fixed under orbit and zoom.
 function groundMaterial(noise) {
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+  const relief = turfRelief();
+  mat.addEventListener('dispose',()=>relief.dispose());
   mat.onBeforeCompile = shader => {
+    shader.uniforms.turfRelief = {value:relief};
     shader.uniforms.soilNoise = noise;
     shader.vertexShader = 'varying vec2 fieldPos;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nfieldPos = position.xz;');
     shader.fragmentShader = `
       varying vec2 fieldPos;
-      uniform sampler2D soilNoise;
+      uniform sampler2D soilNoise, turfRelief;
       vec3 grain(vec2 p) { return texture2D(soilNoise,(p+0.5)/128.0).rgb-0.5; }
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
@@ -28,10 +74,18 @@ function groundMaterial(noise) {
                       smoothstep(-0.32,0.34,mottle));
       vec3 turf = mix(vec3(0.039,0.112,0.042),vec3(0.15,0.25,0.057),
                       smoothstep(-0.32,0.35,broad.y+chips.y*0.34));
+      vec3 tuft = texture2D(turfRelief,fieldPos/3.2).rgb;
+      float raised = smoothstep(0.03,0.77,tuft.b);
+      turf *= mix(vec3(0.42,0.49,0.38),vec3(1.38,1.42,1.02),raised);
+      turf += vec3(0.045,0.047,0.006)*raised;
       vec3 soil = mix(mix(dirt,earth,sand),turf,grass);
       float fleck = smoothstep(0.30,0.43,grit.y+chips.z*0.23);
       soil *= 1.0+chips.z*0.21+grit.x*0.19+fleck*0.26;
       diffuseColor.rgb = mix(soil,earth,shore);
+    `).replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      vec2 slope = (tuft.rg*2.0-1.0)*grass*(1.0-shore);
+      normal = normalize(normal + mat3(viewMatrix)*vec3(slope.x,0.0,slope.y));
     `);
   };
   return mat;
