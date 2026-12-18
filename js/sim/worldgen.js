@@ -43,6 +43,17 @@ export function generateLevel(levelIdx) {
   for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
   info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
+  // loose boulders (H4) sit on the highest ground near their site and fall onto it when they are knocked loose
+  const taken = new Set(c.entities.map((e) => e.x + e.y * W));
+  for (const enc of def.encounters) {
+    if (!(enc.props || []).some((p) => p[0] === 'loose')) continue;
+    const en = info.encounters.find((x) => x.id === enc.id);
+    if (!en) continue;
+    const base = elev[en.x + en.y * W];
+    const hi = hexRange(en.x, en.y, 16).filter(([a, b]) => a > 2 && b > 2 && a < W - 3 && b < H - 3 && TILES[tiles[a + b * W]].pass && !taken.has(a + b * W) && elev[a + b * W] >= base + 2)
+      .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || hexDist(p[0], p[1], en.x, en.y) - hexDist(q[0], q[1], en.x, en.y))[0];
+    if (hi) c.entities.push({ kind: 'object', type: 'loose_rock', x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
+  }
   info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
   const st = c.entities.find((e) => e.type === 'village_stairs');
   if (st) info.stairs = { x: st.x, y: st.y };
@@ -298,6 +309,10 @@ function generateCoarse(levelIdx) {
         const p = near(cx, cy, 5);
         if (p) obj(kind === 'seep' ? 'oil_seep' : kind, p[0], p[1], kind === 'lantern' ? { hp: 3 } : {});
       }
+      else if (kind === 'hive' || kind === 'sluice' || kind === 'falls') {
+        const p = near(cx, cy, 6);
+        if (p) obj(kind === 'falls' ? 'frozen_falls' : kind, p[0], p[1], kind === 'hive' ? { hp: 4 } : kind === 'falls' ? { hp: 12 } : {});
+      } else if (kind === 'gas') { const p = near(cx, cy, 5, false); if (p) (info.gas ||= []).push([p[0], p[1], arg || 2]); }
       else if (kind === 'oil') {
         const p = near(cx, cy, 2, false);
         if (p) (info.oil ||= []).push([p[0], p[1], arg]);

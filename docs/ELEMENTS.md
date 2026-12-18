@@ -204,6 +204,15 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 | **Hanging lanterns (H7)** | `lantern` (bandit camp, Marsh depot) | A light source (2 m bright, 5 m dim) with 3 HP. Break it (attack, arrow, blast) and its oil spills and ignites. |
 | **Lightning rod (I4)** | forged from an iron ingot and two sticks (forge + hammer); plant it with *Use on ground* | In a thunderstorm it is picked with weight 12 (a knight in iron is 3 x 2), and a strike on it does nothing. |
 | **Lens (I3)** | a flask melted with a stone at a lit forge | *Focus sunlight* on grass or a tree in daytime under clear or hot skies lights it with no fire source. Not used up. |
+| **Swamp gas (H1)** | `ground` type `gas` in the Greenwood bog and the Marsh (levelInfo `gas` pockets) | Invisible (not drawn). Any fire or shock on a gas cell, a fire next to it (60% a round) or a burning creature walking in sets off the whole connected pocket: 4-8 fire damage to everyone in it, flames left behind. |
+| **Traps (I6)** | `trap_powder`, `trap_frost`, `trap_oil` (gunpowder, frost paste or oil + flint, each with string); *Set trap* on the ground | Hidden object; the first enemy to enter the cell springs it (friends do not): a powder blast (7-11), a freeze, or an oil slick set alight. |
+| **Beehives (H8)** | `hive` (Greenwood wolf site) | Broken, it looses a `bee_swarm` that follows the nearest creature and stings 1-2 a round for 6 rounds. Smoke or water drives it off, flames scatter it. If smoke is within 2 m when the hive is broken the bees stay drowsy and you get 1-2 honeycombs (heal 6-9, cure poison). |
+| **Sluice gates (H6)** | `sluice` (Marsh) | *Open the gate* (1 AP) releases 8 volumes of water, which flows downhill. |
+| **Frozen waterfalls (H9)** | `frozen_falls` (Barrow wisp pools) | 12 HP wall; fire does triple damage. Breaking it floods the ground below. |
+| **Loose boulders (H4)** | `loose_rock` on the highest ground within 8 m of a site (Greenwood boss, Marsh ruin, Barrow pools) | Broken (blow, arrow, blast), they crash onto the site: 8-12 physical to everything within 1.5 m, 40% stun, rubble left behind. |
+| **Flooding (H5)** | thunderstorms | 40% a round near the party, water is poured into a hollow and flows on its own. |
+| **Spirits (I5)** | `flask_alcohol` (water + resin at an alchemy table) | Drink: heal 3-5 and cure poison. Throw: a flash fire in 2 m (5-8) that is gone at once. |
+| **Quenching (I7)** | any forged weapon, armour or tool, used on water or oil within 10 m of a lit forge | Water: Tempered (+1 damage or armour). Oil: Oil-hardened (+2), but cracks and is lost half the time. Once per item. |
 | **Barrow King phases (L3)** | `barrow_king` | At 2/3 and 1/3 of his health his will freezes water and oil within 7 and then 11 m of him and chills the party in range. |
 
 ### 1.8 Light
@@ -244,7 +253,7 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
-| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4 is partly closed by Phase E (R5); G6 is closed by M2; G12 is open. G7 is closed by Phase D. | |
+| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4 is partly closed by Phase E (R5, H4, H9); G6 is closed by M2; G12 is open. G7 is closed by Phase D. | |
 | G1 ◐ | *(Grass and forest floor now burn: T1, T4; dirt, sand and wooden floors are still inert)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
 | G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
 | G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
@@ -401,10 +410,10 @@ Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not do
 `W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather (1.7a).
 Decided: weather is a deterministic function of seed, clock and the level's list, so nothing new is replicated (Part 5, Q3 and Q6). Not done: the Gust skill does not alter the global wind; lightning is not drawn to tall terrain other than trees; there is no indoor/roof test beyond wooden floors; snow does not leave ground cover.
 
-### Phase E — World set pieces and new levels — **partly done**
+### Phase E — World set pieces and new levels — **mostly done** (levels IV and V remain)
 `H1`–`H9`, `M2`, `R5`, `I3`–`I7`, `L1`–`L3`.
-Done (1.7b): `R5` blast terrain (trees, boulders, locked chests), `M2` frozen deep-water bridges, `H2` geysers, `H3` oil seeps, `H7` hanging lanterns, `I3` lens, `I4` lightning rod, `L3` Barrow King phases.
-Not done: `H1` swamp gas, `H4` cliff rockfall, `H5` flooding hollows, `H6` sluice gates, `H8` beehives, `H9` frozen waterfall, `I5` alcohol, `I6` traps, `I7` quenching, `L1` Ashlands and `L2` Dune Wastes (new levels need terrain, enemies and art), and the other boss mechanics of `L3` (storm giant, hydra). Lens glass comes from a flask rather than sand, because sand is not an item yet.
+Done (1.7b): everything except the two new levels and two of the boss mechanics: `R5`, `M2`, `H1`-`H9`, `I3`-`I7`, and `L3` for the Barrow King.
+Not done: `L1` Ashlands and `L2` Dune Wastes (new levels need terrain, enemies and art), and the storm giant and hydra of `L3`. Lens glass comes from a flask rather than sand, because sand is not an item yet; `R5` does not open weak walls or doors; the quench has no "hot" state, it only needs a lit forge nearby.
 
 ### Phase F — Polish
 `F2` environment preview · `F3` kill bonus · `F4` persistent scars · `F5` class synergy.

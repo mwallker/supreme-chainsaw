@@ -7,7 +7,8 @@ import { Game } from '../js/sim/game.js';
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
 import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect, explosion as explosionFn, burnTrail as burnTrailFn, addStatus as addStatusFn, dealDamage as dealDamageFn, gearMult as gearMultFn } from '../js/sim/rules.js';
 import { armorOf, countItem } from '../js/sim/entities.js';
-import { applyRulesFor, defaultOptions as defaultOptionsFn, runDefault as runDefaultFn } from '../js/sim/interact.js';
+import { applyRulesFor, defaultOptions as defaultOptionsFn, runDefault as runDefaultFn, useConsumable as useConsumableFn } from '../js/sim/interact.js';
+import { weaponOf as weaponOfFn } from '../js/sim/entities.js';
 import { SHOP } from '../js/data/items.js';
 import { barrelVolume, dryRate } from '../js/data/liquids.js';
 import { itemName } from '../js/data/items.js';
@@ -1735,7 +1736,7 @@ test('T1: wet ground, mud, scorch, campfires and the village do not catch', () =
 test('T1: level 1 generates a fire-safe village', () => {
   const G = new Game({ level: 0 });
   assert.ok(G.state.levelInfo.safe?.length, 'safe zones recorded');
-  assert.ok(G.state.ground && Object.keys(G.state.ground).length === 0);
+  assert.ok(G.state.ground && Object.values(G.state.ground).every((g) => g.type === 'gas'), 'a new level has only its swamp gas on the ground');
 });
 
 test('T3: a dried puddle becomes mud that mires, smothers fire, dries up, and hardens under frost', () => {
@@ -2501,6 +2502,154 @@ test('Phase E levels carry their set pieces', () => {
   assert.ok(kinds(0).lantern >= 1, 'bandit camp lanterns');
   assert.ok(kinds(1).oil_seep >= 1 && kinds(1).geyser >= 1 && kinds(1).lantern >= 1, 'marsh: tar, vents, lanterns');
   assert.ok(kinds(2).geyser >= 1, 'barrow: a steam vent in the ossuary');
+  assert.ok(kinds(0).hive >= 1 && kinds(0).loose_rock >= 1, 'greenwood: a beehive and loose boulders over the dire wolf');
+  assert.ok(kinds(1).sluice >= 1 && kinds(1).loose_rock >= 1, 'marsh: a sluice gate');
+  assert.ok(kinds(2).frozen_falls >= 1, 'barrow: a frozen waterfall by the wisp pools');
+});
+
+// ---------------- Phase E, second batch: gas, traps, bees, sluices, falls, loose rock, spirits, quenching ----------------
+test('H1: swamp gas is invisible tinder: a spark, a flame or a burning creature sets off the whole pocket', () => {
+  const { G, cx, cy } = dryGame(121);
+  G.state.ground = {};
+  const pocket = (ox) => { for (const [x, y] of withinRange(cx + ox, cy, 2)) G.state.ground[G.map.idx(x, y)] = { type: 'gas' }; };
+  const gas = () => Object.values(G.state.ground).filter((g) => g.type === 'gas').length;
+  pocket(-6); const n = gas();
+  assert.ok(n > 5);
+  const me = mage(G, cx - 6, cy, 'sellsword'); me.hp = me.maxHp;
+  applyElement(G, cx - 5, cy, 'fire', { ignite: true });
+  assert.equal(gas(), 0, 'the whole pocket goes at once');
+  assert.ok(me.hp < me.maxHp, 'and burns whoever stands in it');
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'fire'));
+  G.state.surfaces = {}; pocket(6);
+  applyElement(G, cx + 6, cy, 'shock');
+  assert.equal(gas(), 0, 'a spark does it too');
+  G.state.surfaces = {}; G.state.ground = {}; pocket(0);
+  G.state.surfaces[G.map.idx(cx + 3, cy)] = { type: 'fire', t: 3 };
+  withRandom(() => tickSurfaces(G), 0.01);
+  assert.equal(gas(), 0, 'a fire at its edge catches it');
+  G.state.surfaces = {}; pocket(0);
+  const imp = mage(G, cx + 1, cy, 'sellsword'); imp.st.burning = 2;
+  surfaceEffect(G, imp, 'enter');
+  assert.equal(gas(), 0, 'and a burning creature walking in');
+  for (const i of [0, 1]) assert.ok(Object.values(new Game({ level: i }).state.ground).some((g) => g.type === 'gas'), 'the bogs of levels I and II have pockets');
+});
+
+test('I6: traps are set on the ground and spring under enemies only', () => {
+  const { G, cx, cy } = dryGame(123);
+  const me = mage(G, cx, cy, 'ranger');
+  for (const kind of ['powder', 'frost', 'oil']) addItem(me, 'trap_' + kind, 1);
+  const set = (kind, x, y) => {
+    const stack = me.inv.find((i) => i.id === 'trap_' + kind);
+    const rule = applyRulesFor(G.state, G.map, me, stack, null, x, y).find((r) => r.id === 'set_trap');
+    assert.ok(rule, kind + ' can be set');
+    rule.run(G, { e: me, s: stack, t: null, x, y });
+  };
+  set('powder', cx + 4, cy); set('frost', cx + 4, cy + 3); set('oil', cx - 4, cy);
+  assert.equal(Object.values(G.state.entities).filter((e) => e.type === 'trap').length, 3);
+  assert.equal(countItem(me, 'trap_powder'), 0);
+  const ally = mage(G, cx + 4, cy + 1, 'sellsword'); G.place(ally, cx + 4, cy); surfaceEffect(G, ally, 'enter');
+  assert.ok(Object.values(G.state.entities).some((e) => e.type === 'trap' && e.x === cx + 4 && e.y === cy), 'friends walk over it safely');
+  const wolf = G.addEnt(makeEnemy('wolf', cx + 4, cy, 'gx')); const hp = wolf.hp;
+  surfaceEffect(G, wolf, 'enter');
+  assert.ok(wolf.hp < hp, 'the powder tripwire blasts the wolf');
+  assert.ok(!Object.values(G.state.entities).some((e) => e.type === 'trap' && e.x === cx + 4 && e.y === cy), 'and is used up');
+  const w2 = G.addEnt(makeEnemy('wolf', cx + 4, cy + 3, 'gx')); surfaceEffect(G, w2, 'enter');
+  assert.ok(w2.st.frozen || w2.st.chilled, 'the frost snare freezes');
+  const w3 = G.addEnt(makeEnemy('wolf', cx - 4, cy, 'gx')); surfaceEffect(G, w3, 'enter');
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'fire' || s.type === 'oil'), 'the oil trap lights up the ground');
+  assert.ok(RECIPES.filter((r) => r.id.startsWith('trap_')).length === 3);
+});
+
+test('H8: a broken hive looses a swarm that stings and follows; smoke calms the bees and yields honey', () => {
+  const { G, cx, cy } = dryGame(125);
+  const me = mage(G, cx + 3, cy, 'sellsword'); me.hp = me.maxHp;
+  const hive = G.addEnt({ kind: 'object', type: 'hive', x: cx, y: cy, hp: 4 });
+  damageObject(G, hive, 99, 'physical');
+  const swarm = Object.values(G.state.entities).find((e) => e.type === 'bee_swarm');
+  assert.ok(swarm, 'a swarm appears');
+  for (let i = 0; i < 4; i++) tickSurfaces(G);
+  assert.ok(me.hp < me.maxHp, 'it chases and stings');
+  assert.ok(dist(swarm.x, swarm.y, me.x, me.y) <= 1.5);
+  G.state.surfaces[G.map.idx(swarm.x, swarm.y)] = { type: 'smoke', t: 4 };
+  tickSurfaces(G);
+  assert.ok(!G.state.entities[swarm.id], 'smoke drives it off');
+  const h2 = G.addEnt({ kind: 'object', type: 'hive', x: cx - 6, y: cy, hp: 4 });
+  G.state.surfaces[G.map.idx(cx - 6, cy + 1)] = { type: 'smoke', t: 4 };
+  damageObject(G, h2, 99, 'physical');
+  const items = Object.values(G.state.entities).filter((e) => e.type === 'pile').flatMap((p) => p.items.map((i) => i.id));
+  assert.ok(items.includes('honeycomb'), 'honey');
+  assert.ok(Object.values(G.state.entities).filter((e) => e.type === 'bee_swarm').length === 0);
+});
+
+test('H6/H9/H4: sluice gates flood, frozen waterfalls burst, loose boulders crash down', () => {
+  const { G, cx, cy } = dryGame(127);
+  const me = mage(G, cx, cy + 6, 'sellsword');
+  const gate = G.addEnt({ kind: 'object', type: 'sluice', x: cx - 4, y: cy });
+  assert.ok(defaultOptionsFn(G.state, me, gate).some((o) => o.id === 'open_gate'));
+  runDefaultFn(G, me.pid ?? 'a', me, gate, 'open_gate');
+  assert.equal(gate.type, 'sluice_open');
+  assert.ok(Object.values(G.state.surfaces).filter((s) => s.type === 'water').length >= 5, 'water pours out');
+  G.state.surfaces = {};
+  const falls = G.addEnt({ kind: 'object', type: 'frozen_falls', x: cx + 4, y: cy, hp: 12 });
+  damageObject(G, falls, 4, 'physical');
+  assert.ok(G.state.entities[falls.id], 'a blow only chips it');
+  damageObject(G, falls, 4, 'fire');
+  assert.ok(!G.state.entities[falls.id], 'fire melts it quickly');
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'water'), 'meltwater floods out');
+  const foe = G.addEnt(makeEnemy('wolf', cx, cy - 6, 'gx')), hp = foe.hp;
+  const rock = G.addEnt({ kind: 'object', type: 'loose_rock', x: cx + 3, y: cy - 9, hp: 6, tx: cx, ty: cy - 6 });
+  damageObject(G, rock, 99, 'physical');
+  assert.ok(foe.hp < hp, 'boulders land on the target ground');
+  assert.ok(Object.values(G.state.entities).some((e) => e.type === 'rock' && dist(e.x, e.y, cx, cy - 6) <= 1.5), 'and leave rubble');
+});
+
+test('H5: storms flood hollows', () => {
+  const { G, cx, cy } = dryGame(129);
+  const me = mage(G, cx, cy, 'sellsword');
+  for (let y = cy - 16; y <= cy + 16; y++) for (let x = cx - 16; x <= cx + 16; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = (x % 2) * 3; }
+  G.map.invalidateNav?.();
+  pin(G, 'storm', EAST);
+  const flooded = seeded(() => { let n = 0; for (let i = 0; i < 80; i++) { tickSurfaces(G); n = Math.max(n, Object.values(G.state.surfaces).filter((s) => s.type === 'water' && !s.rain).length); } return n; }, 11);
+  assert.ok(flooded >= 3, 'water from the storm gathers in the hollows beyond mere puddles (' + flooded + ')');
+  assert.ok(me);
+});
+
+test('I5/I7: spirits heal and burn; forged gear can be quenched for a bonus, or cracked in oil', () => {
+  const { G, cx, cy } = dryGame(131);
+  const me = mage(G, cx, cy, 'sellsword');
+  assert.ok(RECIPES.some((r) => r.id === 'flask_alcohol' && r.station === 'alchemy'));
+  me.hp = me.maxHp - 6; me.st.poisoned = 2;
+  addItem(me, 'flask_alcohol', 2);
+  useConsumableFn(G, me, me.inv.find((i) => i.id === 'flask_alcohol'), null);
+  assert.ok(!me.st.poisoned && me.hp > me.maxHp - 6, 'a swig cleans the wound');
+  me.skills = [];
+  G.resolveThrow(me, me.inv.find((i) => i.id === 'flask_alcohol'), cx + 5, cy);
+  run(G, 800);
+  assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'fire'), 'thrown, it flashes into flame');
+  // quenching
+  G.state.surfaces = {};
+  const forge = G.addEnt({ kind: 'object', type: 'forge', x: cx + 3, y: cy + 3, lit: true });
+  addItem(me, 'iron_sword', 1); addItem(me, 'iron_mail', 1);
+  const sword = me.inv.find((i) => i.id === 'iron_sword'), mail = me.inv.find((i) => i.id === 'iron_mail');
+  const q = (stack, surf) => { G.state.surfaces[G.map.idx(cx, cy + 1)] = surf; return applyRulesFor(G.state, G.map, me, stack, null, cx, cy + 1).find((r) => r.id === 'quench'); };
+  G.removeEnt(forge.id);
+  assert.match(q(sword, { type: 'water', t: 5 }).run(G, { e: me, s: sword, t: null, x: cx, y: cy + 1, surf: { type: 'water' } }), /fresh from a lit forge/);
+  G.addEnt({ kind: 'object', type: 'forge', x: cx + 3, y: cy + 3, lit: true });
+  const base = weaponOfFn(me);
+  me.eq.weapon = sword;
+  q(sword, { type: 'water', t: 5 }).run(G, { e: me, s: sword, t: null, x: cx, y: cy + 1, surf: { type: 'water' } });
+  assert.equal(sword.d.temp, 1);
+  assert.equal(itemName(sword), 'Tempered Iron Sword');
+  assert.ok(!applyRulesFor(G.state, G.map, me, sword, null, cx, cy + 1).some((r) => r.id === 'quench'), 'only once');
+  const before = armorOf(me); me.eq.armor = mail;
+  const a0 = armorOf(me);
+  q(mail, { type: 'oil', t: 5 });
+  withRandom(() => q(mail, { type: 'oil', t: 5 }).run(G, { e: me, s: mail, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.9);
+  assert.equal(armorOf(me), a0 + 2, 'oil-hardened mail is +2');
+  const sword2 = { id: 'iron_sword', q: 1 }; me.inv.push(sword2);
+  withRandom(() => q(sword2, { type: 'oil', t: 5 }).run(G, { e: me, s: sword2, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.1);
+  assert.ok(!me.inv.includes(sword2), 'or it cracks and is lost');
+  assert.ok(before >= 0 && base);
 });
 
 for (const [name, fn] of tests) {

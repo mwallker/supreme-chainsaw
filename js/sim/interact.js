@@ -120,6 +120,26 @@ export const APPLY_RULES = [
       G.fx({ type: 'chips', x: c.x, y: c.y, c: '#cfd5da' });
       return `${c.e.name} plants a lightning rod.`;
     } },
+  { id: 'set_trap', label: 'Set trap', match: (c) => /^trap_/.test(c.s.id) && !c.t && c.tile !== T.DEEP && c.tile !== T.SHALLOW && c.tile !== T.WALL && c.tile !== T.MOUNTAIN,
+    run(G, c) {
+      if (G.creaturesAt(c.x, c.y).length || G.objectsAt(c.x, c.y).length) return 'There is no room to set it here.';
+      consumeOne(G, c.e, c.s);
+      G.addEnt({ kind: 'object', type: 'trap', x: c.x, y: c.y, tk: c.s.id.slice(5) }); // tk: powder | frost | oil
+      return `${c.e.name} sets a trap.`;
+    } },
+  { id: 'quench', label: 'Quench', match: (c) => !!ITEMS[c.s.id]?.forged && !c.s.d?.temp && !c.t && (c.surf?.type === 'water' || c.surf?.type === 'oil' || c.tile === T.SHALLOW),
+    run(G, c) {
+      const forge = Object.values(G.state.entities).find((o) => o.type === 'forge' && o.lit && dist(o.x, o.y, c.e.x, c.e.y) <= 10);
+      if (!forge) return 'It has to be quenched fresh from a lit forge: stay within reach of one.';
+      if (c.surf?.type === 'oil') { // oil quenches harder, and cracks the steel half the time
+        if (chance(0.5)) { consumeOne(G, c.e, c.s); G.fx({ type: 'chips', x: c.x, y: c.y, c: '#555' }); return `The ${ITEMS[c.s.id].n.toLowerCase()} cracks in the oil! It is ruined.`; }
+        c.s.d = { ...c.s.d, temp: 2 };
+        return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in oil: it comes out oil-hardened (+2).`;
+      }
+      c.s.d = { ...c.s.d, temp: 1 };
+      G.fx({ type: 'puff', x: c.x, y: c.y });
+      return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in water: it is tempered (+1).`;
+    } },
   { id: 'focus', label: 'Focus sunlight', match: (c) => c.s.id === 'lens' && (!c.t || c.t.type === 'tree'),
     run(G, c) {
       const sunny = phaseOf(G.state.time) === 'day' && ['clear', 'heat'].includes(weatherAt(G.state));
@@ -183,6 +203,8 @@ export function defaultOptions(state, e, t) {
         if (t.type === 'forge' && t.lit && e.st?.corroded) o.push({ id: 'repair', label: 'Repair armour' });
         o.push({ id: 'craft', label: 'Craft here' }); break;
       case 'barrel': case 'crate': o.push({ id: 'smash', label: 'Smash' }); break;
+      case 'sluice': o.push({ id: 'open_gate', label: 'Open the gate' }); break;
+      case 'hive': o.push({ id: 'smash', label: 'Knock it down' }); break;
     }
     if (t.type === 'exit') o.push({ id: 'travel', label: 'Travel onward (whole party)' });
   } else if (t.kind === 'npc') o.push({ id: 'trade', label: 'Trade' });
@@ -218,6 +240,13 @@ export function runDefault(G, pid, e, t, opt) {
     case 'smash':
       if (G.inCombat(e)) return G.attack(pid, e, t);
       damageObject(G, t, 99, 'physical');
+      return;
+    case 'open_gate':
+      if (!G.spendAp(pid, e, 1)) return;
+      t.type = 'sluice_open'; G.dirtyIndex = true;
+      G.log(`${e.name} heaves the sluice gate open. Water surges out!`, 'frost');
+      G.fx({ type: 'debris', x: t.x, y: t.y });
+      spill(G, t.x, t.y, 'water', { r: 1, vol: 8 });
       return;
     case 'repair':
       if (!e.st.corroded) return G.tell(pid, 'Your armour is fine.');

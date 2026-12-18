@@ -215,6 +215,7 @@ export const GROUND = {
   mud: { n: 'Mud', c: '#7a5a34' },
   vines: { n: 'Thorny Vines', c: '#3f7d2c' },
   resin: { n: 'Resin', c: '#c98a2e' },
+  gas: { n: 'Swamp Gas', c: '#8fbf6a' },
 };
 const VINE_ROUNDS = 8, RESIN_ROUNDS = 10;
 const MUD_ROUNDS = 8;
@@ -241,6 +242,26 @@ function fireSafe(G) {
 
 const isWaterish = (s) => s && (s.type === 'water' || s.type === 'blood' || isToxicWater(s));
 
+/** Pockets of swamp gas (H1): any flame or spark sets the whole connected pocket off in a rolling fireball. */
+export function igniteGas(G, x, y, src) {
+  const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === 'gas';
+  if (!isGas(x, y)) return false;
+  const cells = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
+  while (q.length && cells.length < 160) {
+    const [cx, cy] = q.shift(); cells.push([cx, cy]);
+    for (const [nx, ny] of neighbors(cx, cy)) { const k = map.inb(nx, ny) ? map.idx(nx, ny) : -1; if (k >= 0 && !seen.has(k) && isGas(nx, ny)) { seen.add(k); q.push([nx, ny]); } }
+  }
+  for (const [cx, cy] of cells) setGround(G, map.idx(cx, cy), null);
+  G.fx({ type: 'boom', x, y, r: Math.min(3, 1 + cells.length / 25), c: '#9ae04a' });
+  combo(G, 'Marsh Gas', 'the swamp gas ignites in a rolling fireball!', 'fire');
+  const hit = new Set();
+  for (const [cx, cy] of cells) {
+    applyElement(G, cx, cy, 'fire', { ignite: true, src });
+    for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); dealDamage(G, c, ri(4, 8), 'fire', src, {}); }
+  }
+  return true;
+}
+
 /**
  * Applies an element to a tile. Liquids (water, oil, poison, blood) create surfaces;
  * energies (fire, frost, shock) transform them. This is where the combo magic lives.
@@ -258,6 +279,7 @@ export function applyElement(G, x, y, el, o = {}) {
     return;
   }
   const k = map.idx(x, y);
+  if ((el === 'fire' || el === 'shock') && groundAt(state, k)?.type === 'gas' && igniteGas(G, x, y, o.src)) return;
   const s = surfaceAt(state, map, k);
   const cur = s?.type || null;
   const here = () => G.creaturesAt(x, y);
@@ -709,6 +731,10 @@ function spreadGrassFire(G) {
       heat.set(nk, (heat.get(nk) ?? 1) * (1 - p));
     }
   }
+  for (const [k] of fires) { // flames reaching a pocket of swamp gas set it off
+    const x = k % map.W, y = (k / map.W) | 0;
+    for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny) && groundAt(state, map.idx(nx, ny))?.type === 'gas' && chance(0.6)) igniteGas(G, nx, ny, null);
+  }
   if (!heat.size) return;
   const safe = fireSafe(G), lit = [];
   for (const [nk, calm] of heat) {
@@ -752,6 +778,58 @@ function emitSmoke(G) {
   };
   for (const [k, s] of Object.entries(state.surfaces)) if (s.type === 'fire' && chance(SMOKE_FIRE)) puff(k % map.W, (k / map.W) | 0);
   for (const ob of Object.values(state.entities)) if ((ob.type === 'burning_tree' || ob.type === 'burning_scaffold') && chance(SMOKE_TREE)) puff(ob.x, ob.y);
+}
+
+// ---------------- traps, bees and other set pieces (Phase E) ----------------
+/** A trap goes off under the first enemy to step on it (I6): powder bursts, frost snares freeze, oil catches fire. */
+function springTrap(G, trap, victim) {
+  if (trap.gone) return;
+  trap.gone = true;
+  const { x, y } = trap;
+  G.removeEnt(trap.id);
+  G.log(`${victim.name} triggers a ${{ powder: 'powder tripwire', frost: 'frost snare', oil: 'oil and spark trap' }[trap.tk] || 'trap'}!`, 'good');
+  if (trap.tk === 'powder') explosion(G, x, y, 1.5, [7, 11], 'physical', null);
+  else if (trap.tk === 'frost') { applyArea(G, x, y, 1, 'frost'); addStatus(G, victim, 'frozen', 1); addStatus(G, victim, 'chilled', 2); }
+  else if (trap.tk === 'oil') { spill(G, x, y, 'oil', { r: 1, vol: 1 }); applyElement(G, x, y, 'fire', { ignite: true }); }
+}
+/** Beehives and bee swarms (H8). */
+function hiveBroken(G, ob) {
+  const { x, y } = ob;
+  const smoky = circleTiles(x, y, 2).some(([a, b]) => G.state.surfaces[G.map.idx(a, b)]?.type === 'smoke');
+  G.fx({ type: 'debris', x, y });
+  if (smoky) { G.log('The smoke keeps the bees drowsy. You take the honey!', 'good'); G.dropItems(x, y, [{ id: 'honeycomb', q: ri(1, 2) }]); }
+  else { G.log('The hive splits open and an angry swarm pours out!', 'bad'); G.addEnt({ kind: 'object', type: 'bee_swarm', x, y, life: 6 }); }
+}
+function swarmTick(G, sw) {
+  const { map, state } = G;
+  if (--sw.life <= 0) { G.removeEnt(sw.id); return; }
+  const k = map.idx(sw.x, sw.y), here = state.surfaces[k];
+  const smoke = circleTiles(sw.x, sw.y, 1.5).some(([a, b]) => state.surfaces[map.idx(a, b)]?.type === 'smoke');
+  if (smoke || here?.type === 'water') { G.log('The bees are driven off.', 'good'); G.removeEnt(sw.id); return; }
+  if (here?.type === 'fire' || circleTiles(sw.x, sw.y, 1).some(([a, b]) => state.surfaces[map.idx(a, b)]?.type === 'fire')) { G.log('The swarm is scattered by the flames.', 'good'); G.removeEnt(sw.id); return; }
+  const prey = Object.values(state.entities).filter((c) => isCreature(c) && !c.dead && !c.downed && c.kind !== 'npc' && dist(c.x, c.y, sw.x, sw.y) <= 8);
+  prey.sort((a, b) => dist(a.x, a.y, sw.x, sw.y) - dist(b.x, b.y, sw.x, sw.y));
+  const t = prey[0];
+  if (t && dist(t.x, t.y, sw.x, sw.y) > 1) { // drift one cell towards the nearest creature
+    const next = neighbors(sw.x, sw.y).filter(([a, b]) => map.inb(a, b) && map.tilePass(a, b)).sort((p, q) => dist(p[0], p[1], t.x, t.y) - dist(q[0], q[1], t.x, t.y))[0];
+    if (next) { sw.x = next[0]; sw.y = next[1]; G.dirtyIndex = true; }
+  }
+  for (const [a, b] of circleTiles(sw.x, sw.y, 1)) for (const c of G.creaturesAt(a, b)) if (c.kind !== 'npc') { dealDamage(G, c, ri(1, 2), 'physical', null, { noStatus: true }); G.float(c, 'Stung', '#e8b830'); }
+}
+/** Loosened rock, frozen waterfalls and the like release their load when they break. */
+function releaseWater(G, x, y, vol, text) {
+  G.fx({ type: 'boom', x, y, r: 2, c: '#cdefff' });
+  G.log(text, 'frost');
+  spill(G, x, y, 'water', { r: 1, vol });
+}
+function rockfall(G, ob) {
+  const tx = ob.tx ?? ob.x, ty = ob.ty ?? ob.y;
+  G.fx({ type: 'debris', x: ob.x, y: ob.y }); G.fx({ type: 'boom', x: tx, y: ty, r: 1, c: '#a89878' }); G.fx({ type: 'shake', p: 6 });
+  G.log('The loosened boulders crash down!', 'bad');
+  for (const [a, b] of circleTiles(tx, ty, 1.5)) for (const c of G.creaturesAt(a, b)) { dealDamage(G, c, ri(8, 12), 'physical', null, {}); if (!c.dead && chance(0.4)) addStatus(G, c, 'stunned', 1); }
+  applyArea(G, tx, ty, 1.5, 'earth');
+  const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some((o) => OBJECTS[o.type]?.block) && !G.creaturesAt(a, b).length);
+  if (spot) G.addEnt({ kind: 'object', type: 'rock', x: spot[0], y: spot[1] }); // the rubble stays behind
 }
 
 // ---------------- weather & wind (Phase D) ----------------
@@ -856,6 +934,16 @@ function weatherTick(G) {
       if (chance(kind === 'storm' ? 0.6 : 0.35)) state.surfaces[k] = { type: 'water', t: 3, rain: 1 };
     }
   }
+  if (kind === 'storm' && chance(0.4)) { // storm water pours into hollows and floods them (H5)
+    const ps = G.players();
+    if (ps.length) {
+      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-14, 14), y = p.y + ri(-14, 14);
+      if (map.inb(x, y) && map.tilePass(x, y) && [T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y)) && !state.surfaces[map.idx(x, y)]) {
+        const nb = neighbors(x, y).filter(([a, b]) => map.inb(a, b));
+        if (nb.length && nb.reduce((q, [a, b]) => q + map.elev[map.idx(a, b)], 0) / nb.length >= map.elev[map.idx(x, y)] + 0.5) spill(G, x, y, 'water', { r: 1, vol: 1.5 });
+      }
+    }
+  }
   if (kind === 'storm') {
     const pending = state.strike;
     if (pending) { // last round's warning comes down (the sky flashes first; this is the telegraph)
@@ -924,6 +1012,7 @@ export function tickSurfaces(G) {
       if (free.length) { const [nx, ny] = free[ri(0, free.length - 1)]; state.surfaces[map.idx(nx, ny)] = { type: 'oil', t: 6 }; }
     }
     if (ob.type === 'geyser' && nearParty(G, 25)(ob.x, ob.y)) geyserTick(G, ob);
+    if (ob.type === 'bee_swarm') swarmTick(G, ob);
     if (ob.type === 'stone_wall' && --ob.life <= 0) { G.removeEnt(ob.id); G.fx({ type: 'debris', x: ob.x, y: ob.y }); continue; }
     if (ob.type === 'burning_scaffold' && --ob.burn <= 0) { G.removeEnt(ob.id); G.log('The scaffold collapses.'); continue; }
     if (ob.type === 'bush' && ob.picked) { if (--ob.picked <= 0) delete ob.picked; }
@@ -952,6 +1041,8 @@ export function surfaceEffect(G, e, when) {
   if (e.dead || e.kind === 'npc' || e.flying) return;
   const k = G.map.idx(e.x, e.y), s = surfaceAt(G.state, G.map, k);
   const gt = groundAt(G.state, k)?.type;
+  if (e.kind === 'enemy') for (const ob of G.objectsAt(e.x, e.y)) if (ob.type === 'trap') springTrap(G, ob, e); // hidden traps (I6)
+  if (gt === 'gas' && e.st.burning) { igniteGas(G, e.x, e.y, null); return; }
   if (gt === 'mud' && (!s || s.type !== 'water')) { // mud drags at the feet and smothers flames (T3)
     addStatus(G, e, 'mired', 2);
     if (e.st.burning) { delete e.st.burning; G.float(e, 'Smothered', '#ddd'); }
@@ -1101,6 +1192,7 @@ export function damageObject(G, ob, amount, type) {
   const d = OBJECTS[ob.type];
   if (!d?.destructible || ob.gone) return 0;
   if (ob.type === 'barrel' && type === 'fire' && (ob.liquid === 'oil' || ob.liquid === 'powder')) amount = 99;
+  if (ob.type === 'frozen_falls' && type === 'fire') amount *= 3; // flames melt it fast
   ob.hp = (ob.hp ?? d.hp) - amount;
   G.float(ob, String(amount > 50 ? '' : amount), '#ddd');
   if (ob.hp > 0) return amount;
@@ -1110,7 +1202,10 @@ export function damageObject(G, ob, amount, type) {
   if (ob.type === 'stone_wall') {
     G.fx({ type: 'debris', x, y });
     G.log('The stone wall crumbles.');
-  } else if (ob.type === 'lantern') { // a lit lantern falls and spills its oil, which catches (H7)
+  } else if (ob.type === 'hive') hiveBroken(G, ob);
+  else if (ob.type === 'frozen_falls') releaseWater(G, x, y, 8, 'The ice wall shatters and the water behind it comes roaring out!');
+  else if (ob.type === 'loose_rock') rockfall(G, ob);
+  else if (ob.type === 'lantern') { // a lit lantern falls and spills its oil, which catches (H7)
     G.fx({ type: 'debris', x, y });
     G.log('The lantern crashes down and its burning oil splashes out!', 'fire');
     spill(G, x, y, 'oil', { r: 1, vol: 1 });

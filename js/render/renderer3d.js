@@ -1114,7 +1114,8 @@ export class Renderer {
         this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28]);
       }
     }
-    const ground = Object.entries(S.ground || {}).map(([k, g]) => { const x = k % map.W, y = (k / map.W) | 0; return [x, y, C.set(GROUND[g.type].c).offsetHSL(0, 0, (hash(x, y, 41) - 0.5) * 0.06).getHex(), g.type === 'mud' ? 0.85 : 0.8]; });
+    // swamp gas is invisible (it is spread over whole bogs, and a field texture that wide would blur every other decal)
+    const ground = Object.entries(S.ground || {}).filter(([, g]) => g.type !== 'gas').map(([k, g]) => { const x = k % map.W, y = (k / map.W) | 0; return [x, y, C.set(GROUND[g.type].c).offsetHSL(0, 0, (hash(x, y, 41) - 0.5) * 0.06).getHex(), g.type === 'mud' ? 0.85 : 0.8]; });
     ground.length ? this.groundL.set(ground) : this.groundL.clear();
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
     waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
@@ -2043,6 +2044,39 @@ function buildObject(e, open, climb) {
       g.add(mesh(new THREE.CircleGeometry(0.4, 14).rotateX(-Math.PI / 2), lam('#1d4a70'), 0, 0.3, 0));
       g.add(mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood, -0.38, 0.5, 0), mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood, 0.38, 0.5, 0));
       g.add(mesh(new THREE.ConeGeometry(0.62, 0.35, 4), lam('#8b3a2a'), 0, 1.15, 0, 0, Math.PI / 4, 0));
+      break;
+    case 'trap': {
+      const c = { powder: '#8a6a4a', frost: '#8fdcff', oil: '#d9a441' }[e.tk] || '#888';
+      g.add(mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 8), lam('#4a4036'), 0, 0.02, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 6), basic(c), 0, 0.05, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.5, 0.012, 0.012), lam('#cfc4a8'), 0, 0.09, 0.0));
+      break;
+    }
+    case 'hive':
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.3, 6), wood, 0, 0.65, 0));
+      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.CylinderGeometry(0.32 - i * 0.05, 0.36 - i * 0.05, 0.14, 10), lam(i % 2 ? '#c8962e' : '#e0b040'), 0, 1.38 + i * 0.13, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.06, 8), basic('#201208'), 0, 1.5, 0.33, 0, 0, 0));
+      break;
+    case 'bee_swarm':
+      for (let i = 0; i < 14; i++) { const a = i * 2.4; g.add(mesh(new THREE.SphereGeometry(0.035, 5, 4), basic(i % 2 ? '#f1c232' : '#2a2014'), Math.cos(a) * (0.15 + (i % 4) * 0.08), 0.6 + (i % 5) * 0.12, Math.sin(a) * (0.15 + (i % 3) * 0.1))); }
+      break;
+    case 'sluice': case 'sluice_open': {
+      const open = e.type === 'sluice_open';
+      for (const px of [-0.6, 0.6]) g.add(mesh(new THREE.BoxGeometry(0.16, 1.5, 0.3), wood, px, 0.75, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.5, 0.14, 0.3), wood, 0, 1.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.1, 1.2, 0.1), lam('#5a4630'), 0, open ? 1.45 : 0.62, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), lam('#9aa3ab'), 0, 1.7, 0));
+      break;
+    }
+    case 'frozen_falls': {
+      const ice = lam('#bfe8ff', { flatShading: true, transparent: true, opacity: 0.85 });
+      g.add(mesh(new THREE.BoxGeometry(1.1, 2.2, 0.5), ice, 0, 1.1, 0));
+      for (const [px, h] of [[-0.35, 2.6], [0, 2.9], [0.35, 2.4]]) g.add(mesh(new THREE.ConeGeometry(0.18, h, 5), ice, px, h / 2, 0.15));
+      for (const px of [-0.7, 0.7]) g.add(mesh(new THREE.DodecahedronGeometry(0.35), lam('#6f6a64', { flatShading: true }), px, 0.3, 0));
+      break;
+    }
+    case 'loose_rock':
+      for (const [px, py, pz, r] of [[0, 0.3, 0, 0.38], [0.35, 0.22, 0.1, 0.26], [-0.3, 0.2, 0.15, 0.24], [0.05, 0.62, -0.05, 0.22]]) g.add(mesh(new THREE.DodecahedronGeometry(r), lam('#8d877e', { flatShading: true }), px, py, pz));
       break;
     case 'lightning_rod': {
       const iron = lam('#9aa3ab');

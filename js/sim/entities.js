@@ -54,7 +54,7 @@ export const moveRange = (e) => speedOf(e) * 2;
 export function armorOf(e) {
   let a = 0;
   if (e.kind === 'enemy') a = ENEMIES[e.type].armor || 0;
-  else for (const s of Object.values(e.eq || {})) if (s) a += ITEMS[s.id].armor || 0;
+  else for (const s of Object.values(e.eq || {})) if (s) a += (ITEMS[s.id].armor || 0) + (ITEMS[s.id].armor ? s.d?.temp || 0 : 0);
   return Math.max(0, a - (e.st?.corroded || 0)); // acid eats armour until it is repaired
 }
 /** What a creature's gear is made of: `metal` conducts and heats, `insulator` (leather, wood) does neither (S10). */

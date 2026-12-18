@@ -104,6 +104,7 @@ export class Game {
     this.timers = [];
     for (const e of w.entities) this.addEnt(e);
     for (const [x, y, r] of w.info.oil || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.tilePass(ox, oy)) S.surfaces[this.map.idx(ox, oy)] = { type: 'oil', t: -1 };
+    for (const [x, y, r] of w.info.gas || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.inb(ox, oy) && this.map.tiles[this.map.idx(ox, oy)] !== 0) S.ground[this.map.idx(ox, oy)] = { type: 'gas' };
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
@@ -712,7 +713,7 @@ export class Game {
     else this.fx({ type: 'swing', x: e.x, y: e.y, tx: t.x, ty: t.y });
     if (!this.rollHit(e, t, w.ranged ? 'ranged' : 'melee', mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
     const crit = chance(critChance(e) + (w.crit || 0) / 100);
-    const dmg = Math.round(roll(w.dmg) * statMult(e, w.stat) * mult);
+    const dmg = Math.round((roll(w.dmg) + (w.stack?.d?.temp || 0)) * statMult(e, w.stat) * mult);
     dealDamage(this, t, dmg, w.type || 'physical', e, { crit, noStatus: !w.el });
     if (w.el) applyElement(this, t.x, t.y, w.el, { src: e });
     const coat = ammo?.d?.coat || w.stack?.d?.coat;
