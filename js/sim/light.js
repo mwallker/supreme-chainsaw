@@ -132,6 +132,8 @@ export function hitChance(state, map, att, tgt, kind = 'melee') {
   const seen = hasDarkvision(att) ? Math.min(LIT, lt + 1) : lt;
   if (seen < LIT) parts.push([`target ${seen === DIM ? 'in dim light' : 'in darkness'}${hasDarkvision(att) ? ' (darkvision)' : ''}`, LIGHT_PENALTY[seen]]);
   if (la === DARK && lt === LIT && !hasDarkvision(tgt)) parts.push(['you are unseen in the dark', 10]);
+  const inSteam = (e) => state.surfaces[map.idx(e.x, e.y)]?.type === 'steam';
+  if (inSteam(tgt) || inSteam(att)) parts.push(['steam in the way', -10]);
   if (tgt.st?.frozen || tgt.st?.stunned) parts.push(['target helpless', 50]);
   // elevation: shooting down from a height is easier, shooting up a slope harder
   const de = map.el ? map.el(att.x, att.y) - map.el(tgt.x, tgt.y) : 0;

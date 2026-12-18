@@ -110,12 +110,15 @@ function predictElement(G, att, x, y, el, done) {
   };
   switch (el) {
     case 'fire':
-      if (s?.type === 'oil') { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
+      if (s?.type === 'oil' && !s.c) { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
       else if (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) { const t = flood(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, 'fire'), 2); } } }
       else if (waterish(s)) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) && teamHas(G, att, ['lightning', 'frost_ray', 'shock_bomb', 'frost_bomb']) ? 1 : 0; }
       else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'fire') * 0.7); barrels([[x, y]]); }
       break;
     case 'shock':
+      // sparks set off live oil, strong poison clouds and powder (as fire would)
+      if ((s?.type === 'oil' && !s.c) || (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN)) return predictElement(G, att, x, y, 'fire', done);
+      if (G.objectsAt(x, y).some((o) => o.type === 'barrel' && (o.liquid === 'oil' || o.liquid === 'powder'))) { done.add(k); barrels([[x, y]]); break; }
       if (waterish(s) || s?.type === 'steam') { const t = flood(G, x, y, s.type === 'steam' ? (q) => q?.type === 'steam' : waterish, 60); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'shock') * 1.5, 8)); }
       break;
     case 'frost':
@@ -160,16 +163,21 @@ function weaponValue(G, e, t, mult = 1) {
 function inReach(G, e, t, range, needLos) {
   return dist(e.x, e.y, t.x, t.y) <= range && (!needLos || los(G.map, G.index, e.x, e.y, t.x, t.y));
 }
-function hazardCost(G, e) {
+export function hazardCost(G, e) {
   const shockFoes = foesHave(G, e, ['lightning', 'shock_bomb', 'storm_staff']);
   const frostFoes = foesHave(G, e, ['frost_ray', 'frost_nova', 'frost_bomb']);
   const fireFoes = foesHave(G, e, ['firebolt', 'flare_shot', 'fire_bomb']);
+  const beast = !!ENEMIES[e.type]?.beast; // C1: beasts shy away from flames, campfires and torches
+  const scared = beast ? Object.values(G.state.entities).filter((o) => o !== e && !o.dead && (o.kind === 'object' ? (o.type === 'campfire' || o.type === 'forge') && o.lit : o.kind !== 'enemy' && o.eq?.offhand?.id === 'lit_torch')) : null;
   return (x, y) => {
     const s = surfaceAt(G.state, G.map, G.map.idx(x, y));
-    if (!s) return 0;
+    const fear = scared && scared.some((o) => dist(o.x, o.y, x, y) <= 2.5) ? 3 : 0;
+    if (!s) return fear;
     if (s.e) return 8;
+    if (beast && s.type === 'fire') return 30 + fear;
     if ((s.type === 'water' || s.type === 'blood' || s.m) && (shockFoes || frostFoes)) return 3;
-    if (s.type === 'oil' && fireFoes) return 3;
+    if (s.type === 'oil' && !s.c && (fireFoes || shockFoes)) return 3;
+    if (s.type === 'steam' && resistOf(e, 'fire') < 100) return 2;
     if (s.type === 'fire' && resistOf(e, 'fire') < 100) return 8;
     if (s.type === 'poison' && resistOf(e, 'poison') < 100) return 5;
     if (s.type === 'oil' || s.type === 'ice') return 1;

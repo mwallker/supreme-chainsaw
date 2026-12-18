@@ -164,6 +164,12 @@ function floodSame(G, x, y, pred, limit) {
   return out;
 }
 
+/** Names a reaction in the log so players learn the combos (F1). */
+const combo = (G, name, text, cls = '') => G.log(`✦ ${name}! ${text}`, cls);
+const CONGEAL_ROUNDS = 3; // frost stiffens oil for this long (R3)
+const SMOKE_FIRE = 0.12, SMOKE_TREE = 0.5; // per round: a burning cell / tree puffs smoke onto a free neighbour (T2)
+const sparkable = (ob) => ob.type === 'barrel' && (ob.liquid === 'oil' || ob.liquid === 'powder');
+
 const isWaterish = (s) => s && (s.type === 'water' || s.type === 'blood' || isToxicWater(s));
 
 /**
@@ -221,6 +227,7 @@ export function applyElement(G, x, y, el, o = {}) {
       break;
     }
     case 'fire': {
+      if (cur === 'oil' && s.c) { delete s.c; G.fx({ type: 'puff', x, y }); return; } // cold oil only thaws; the next flame catches it
       if (cur === 'oil') { igniteOil(G, x, y, o.src); return; } // the flames then run along the slick, round by round
       if (cur === 'poison' && !s.m) {
         if ((s.pw ?? 1) < BURN_MIN) return; // too thin to catch
@@ -233,11 +240,14 @@ export function applyElement(G, x, y, el, o = {}) {
           const b = Math.floor(hx(tx, ty)) + ',' + Math.floor(hz(tx, ty));
           if (!blasted.has(b)) { blasted.add(b); poisonBlast(G, tx, ty, pw); }
         });
-        G.log(`The poison cloud explodes!`, 'fire');
+        combo(G, 'Toxic Blast', 'the poison cloud explodes!', 'fire');
         return;
       }
-      if (isWaterish(s)) { setSurf(G, k, 'steam', DUR.steam); G.fx({ type: 'puff', x, y }); for (const c of here()) addStatus(G, c, 'wet', 2); }
-      else if (cur === 'ice') setSurf(G, k, 'water', DUR.water);
+      if (isWaterish(s)) {
+        setSurf(G, k, 'steam', DUR.steam); G.fx({ type: 'puff', x, y });
+        if (here().length) combo(G, 'Steam Burst', 'scalding steam boils up!', 'fire');
+        for (const c of here()) addStatus(G, c, 'wet', 2);
+      } else if (cur === 'ice') setSurf(G, k, 'water', DUR.water);
       else if (cur === 'fire') s.t = Math.max(s.t, DUR.fire);
       else if (cur === 'steam') { /* nothing */ }
       else if (o.ignite) setSurf(G, k, 'fire', 2);
@@ -253,7 +263,12 @@ export function applyElement(G, x, y, el, o = {}) {
           setSurf(G, kk, 'ice', DUR.ice);
           for (const c of G.creaturesAt(tx, ty)) addStatus(G, c, 'frozen', 1);
         }
-        if (tiles.length > 1) G.log('The water freezes solid!', 'frost');
+        if (tiles.length > 1) combo(G, 'Flash Freeze', 'the water freezes solid!', 'frost');
+      } else if (cur === 'oil' && !s.c) {
+        // cold stiffens oil: no Oiled slow and it will not catch until it thaws
+        const tiles = floodSame(G, x, y, (q) => q?.type === 'oil', 40);
+        for (const [tx, ty] of tiles) state.surfaces[map.idx(tx, ty)].c = CONGEAL_ROUNDS;
+        if (tiles.length > 1 || here().length) combo(G, 'Congealed Oil', 'the cold stiffens the slick; it will not burn until it thaws.', 'frost');
       } else if (cur === 'fire') { setSurf(G, k, null); G.fx({ type: 'puff', x, y }); }
       else if (cur === 'steam') setSurf(G, k, 'water', DUR.water);
       for (const c of here()) addStatus(G, c, 'chilled', 1);
@@ -261,6 +276,13 @@ export function applyElement(G, x, y, el, o = {}) {
       break;
     }
     case 'shock': {
+      // sparks light what burns (R1): oil, strong poison clouds and powder
+      for (const ob of G.objectsAt(x, y)) if (sparkable(ob)) { combo(G, 'Detonation', `the spark sets off the ${objName(ob).toLowerCase()}!`, 'fire'); G.later(180, () => damageObject(G, ob, 99, 'fire')); }
+      if (cur === 'oil' ? !s.c : cur === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) {
+        if (cur === 'oil') combo(G, 'Spark Ignition', 'the lightning sets the oil alight!', 'fire');
+        applyElement(G, x, y, 'fire', { ignite: true, src: o.src });
+        break;
+      }
       if (isWaterish(s) || cur === 'steam') {
         const pred = cur === 'steam' ? (q) => q?.type === 'steam' : isWaterish;
         const tiles = floodSame(G, x, y, pred, 60);
@@ -276,7 +298,7 @@ export function applyElement(G, x, y, el, o = {}) {
           }
         }
         G.fx({ type: 'zap', tiles: tiles.slice(0, 30) });
-        if (tiles.length > 1) G.log('Electricity arcs through the water!', 'shock');
+        if (tiles.length > 1) combo(G, 'Chain Lightning', 'electricity arcs through the water!', 'shock');
       }
       break;
     }
@@ -438,7 +460,7 @@ function creepWave(G, sp, cells, pNew, gap, ignite) {
 function igniteOil(G, x, y, src, h = 0, fire = null) {
   const { map, state } = G;
   const k = map.idx(x, y), oil = state.surfaces[k];
-  if (oil?.type !== 'oil') return false;
+  if (oil?.type !== 'oil' || oil.c) return false;
   const pw = oil.pw ?? 1; // strong oil burns hotter, longer and its flames run faster
   let id = fire?.id;
   if (!fire) {
@@ -530,6 +552,19 @@ function burnObjects(G, x, y) {
   }
 }
 
+/** Fires and burning trees puff smoke onto a free neighbouring cell, which blocks light (T2). */
+function emitSmoke(G) {
+  const { state, map } = G;
+  const puff = (x, y) => {
+    const free = neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny) && map.tilePass(nx, ny) && !surfaceAt(state, map, map.idx(nx, ny)));
+    if (!free.length) return;
+    const [nx, ny] = free[ri(0, free.length - 1)];
+    state.surfaces[map.idx(nx, ny)] = { type: 'smoke', t: DUR.smoke };
+  };
+  for (const [k, s] of Object.entries(state.surfaces)) if (s.type === 'fire' && chance(SMOKE_FIRE)) puff(k % map.W, (k / map.W) | 0);
+  for (const ob of Object.values(state.entities)) if ((ob.type === 'burning_tree' || ob.type === 'burning_scaffold') && chance(SMOKE_TREE)) puff(ob.x, ob.y);
+}
+
 /** Per-round surface aging and burning trees. */
 const RIM_DRY = 0.1; // extra evaporation per open side of a liquid cell
 const LIQUIDS = new Set(['water', 'blood', 'oil', 'poison']);
@@ -546,6 +581,7 @@ export function tickSurfaces(G) {
   }
   for (const [k, s] of Object.entries(state.surfaces)) {
     if (s.e) { s.e--; if (!s.e) delete s.e; }
+    if (s.c && !--s.c) delete s.c; // oil thaws
     if (s.t > 0) {
       // liquids dry up faster the higher they lie (fire, ice, steam and smoke have their own clocks)
       s.t = LIQUIDS.has(s.type) ? round(s.t - dryRate(map.elev[k]) * (1 + RIM_DRY * (rim.get(k) || 0)), 2) : s.t - 1;
@@ -560,6 +596,7 @@ export function tickSurfaces(G) {
     if (map.tiles[k] === T.SHALLOW && s.type === 'water' && !s.e) delete state.surfaces[k];
   }
   advanceSpills(G);
+  emitSmoke(G);
   for (const ob of Object.values(state.entities)) {
     if (ob.type === 'burning_tree') {
       // spread to neighbours
@@ -583,10 +620,11 @@ export function surfaceEffect(G, e, when) {
   switch (s.type) {
     case 'water': case 'blood': case 'steam':
       addStatus(G, e, 'wet', 2);
+      if (s.type === 'steam' && when === 'turn' && resistOf(e, 'fire') < 100 && !e.dead && !e.downed) dealDamage(G, e, ri(1, 2), 'fire', null, { noStatus: true }); // steam scalds (R2)
       if (s.e) { dealDamage(G, e, ri(3, 5), 'shock', null, { noStatus: true }); addStatus(G, e, 'shocked', 1); }
       break;
     case 'ice': if (!e.st.chilled && !e.st.frozen) addStatus(G, e, 'chilled', 1, { noEscalate: true }); break;
-    case 'oil': addStatus(G, e, 'oiled', 2); break;
+    case 'oil': if (!s.c) addStatus(G, e, 'oiled', 2); break; // congealed oil does not cling
     case 'fire':
       addStatus(G, e, 'burning', 2);
       if (!e.dead && !e.downed) dealDamage(G, e, ri(2, 4) * (s.pw ?? 1), 'fire', null, { noStatus: true });

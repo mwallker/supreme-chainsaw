@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
-import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName } from '../js/sim/rules.js';
+import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect } from '../js/sim/rules.js';
 import { barrelVolume, dryRate } from '../js/data/liquids.js';
 import { itemName } from '../js/data/items.js';
 import { addItem } from '../js/sim/entities.js';
@@ -1554,6 +1554,121 @@ test('spill surfaces replicate to clients (toxic water arrives with its strength
   assert.equal(copy[k].m, 1);
   assert.ok(copy[k].pw > 1 && copy[k].ql === 4);
   assert.match(surfaceName(copy[k]), /Toxic Water \(Potent\)/);
+});
+
+// ---------------- Phase A: make the existing system bite ----------------
+/** Flat dry grass around (cx, cy) with nothing on it but the players. */
+function dryGame(seed = 31) {
+  const { G, cx, cy } = pondGame(seed, 12);
+  for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; }
+  G.map.invalidateNav?.();
+  return { G, cx, cy };
+}
+
+test('R1: lightning ignites oil, a strong poison cloud and a powder keg', () => {
+  const { G, cx, cy } = dryGame();
+  const oil = G.map.idx(cx, cy);
+  G.state.surfaces[oil] = { type: 'oil', t: 6 };
+  applyElement(G, cx, cy, 'shock');
+  assert.equal(G.state.surfaces[oil].type, 'fire', 'a spark lights the oil');
+  const gas = G.map.idx(cx + 6, cy);
+  G.state.surfaces[gas] = { type: 'poison', t: 5 };
+  applyElement(G, cx + 6, cy, 'shock');
+  assert.equal(G.state.surfaces[gas].type, 'fire', 'a poison cloud explodes');
+  const keg = G.addEnt({ kind: 'object', type: 'barrel', liquid: 'powder', x: cx, y: cy + 6, uses: 10 });
+  applyElement(G, cx, cy + 6, 'shock');
+  run(G, 400);
+  assert.ok(!G.state.entities[keg.id] || G.state.entities[keg.id].gone, 'the keg goes off');
+});
+
+test('R1: lightning on plain ground or thin poison does nothing', () => {
+  const { G, cx, cy } = dryGame();
+  applyElement(G, cx, cy, 'shock');
+  assert.equal(G.state.surfaces[G.map.idx(cx, cy)], undefined);
+  const thin = G.map.idx(cx + 3, cy);
+  G.state.surfaces[thin] = { type: 'poison', t: 5, pw: 0.2 };
+  applyElement(G, cx + 3, cy, 'shock');
+  assert.equal(G.state.surfaces[thin].type, 'poison');
+});
+
+test('R3: frost congeals oil: it does not oil anyone, will not catch, and thaws again', () => {
+  const { G, cx, cy } = dryGame();
+  for (const dx of [0, 1, 2]) G.state.surfaces[G.map.idx(cx + dx, cy)] = { type: 'oil', t: 7 };
+  applyElement(G, cx, cy, 'frost');
+  for (const dx of [0, 1, 2]) assert.ok(G.state.surfaces[G.map.idx(cx + dx, cy)].c > 0, 'the whole slick stiffens');
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  G.place(me, cx + 1, cy);
+  G.state.surfaces[G.map.idx(cx + 1, cy)].c = 3;
+  me.st = {};
+  surfaceEffect(G, me, 'enter');
+  assert.ok(!me.st.oiled, 'congealed oil does not cling');
+  applyElement(G, cx + 2, cy, 'shock');
+  assert.equal(G.state.surfaces[G.map.idx(cx + 2, cy)].type, 'oil', 'cold oil does not spark');
+  applyElement(G, cx + 2, cy, 'fire', { ignite: true });
+  assert.equal(G.state.surfaces[G.map.idx(cx + 2, cy)].type, 'oil', 'a flame only thaws it');
+  assert.ok(!G.state.surfaces[G.map.idx(cx + 2, cy)].c);
+  applyElement(G, cx + 2, cy, 'fire', { ignite: true });
+  assert.equal(G.state.surfaces[G.map.idx(cx + 2, cy)].type, 'fire', 'then it burns');
+  rounds(G, 3);
+  assert.ok(!G.state.surfaces[G.map.idx(cx, cy)]?.c, 'oil thaws by itself after a few rounds');
+});
+
+test('R2: steam scalds at the start of a turn and spoils aim', () => {
+  const { G, cx, cy } = dryGame();
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  G.place(me, cx, cy);
+  const hp = me.hp;
+  G.state.surfaces[G.map.idx(cx, cy)] = { type: 'steam', t: 3 };
+  surfaceEffect(G, me, 'enter');
+  assert.equal(me.hp, hp, 'walking in does not scald yet');
+  surfaceEffect(G, me, 'turn');
+  assert.ok(me.hp < hp && me.hp >= hp - 2, 'a turn in steam costs 1-2 hp');
+  const b = G.addEnt(makeEnemy('bandit', cx + 2, cy, 'gm'));
+  const clear = hitChance(G.state, G.map, me, b).chance;
+  G.state.surfaces[G.map.idx(b.x, b.y)] = { type: 'steam', t: 3 };
+  assert.ok(hitChance(G.state, G.map, me, b).chance < clear, 'steam lowers hit chance');
+  const imp = G.addEnt(makeEnemy('fire_imp', cx + 1, cy + 1, 'gm'));
+  G.state.surfaces[G.map.idx(imp.x, imp.y)] = { type: 'steam', t: 3 };
+  const ihp = imp.hp;
+  surfaceEffect(G, imp, 'turn');
+  assert.equal(imp.hp, ihp, 'fire-immune creatures are not scalded');
+});
+
+test('T2: fires and burning trees give off smoke that darkens the ground', () => {
+  const { G, cx, cy } = dryGame();
+  for (const [x, y] of withinRange(cx, cy, 1)) G.state.surfaces[G.map.idx(x, y)] = { type: 'fire', t: 50 };
+  const tree = G.addEnt({ kind: 'object', type: 'burning_tree', burn: 50, x: cx + 8, y: cy });
+  const rnd = Math.random; Math.random = () => 0; // every chance succeeds
+  tickSurfaces(G);
+  Math.random = rnd;
+  const smoke = Object.entries(G.state.surfaces).filter(([, s]) => s.type === 'smoke');
+  assert.ok(smoke.length >= 2, 'fire cells and the tree puff smoke');
+  const [k] = smoke[0];
+  assert.equal(lightAt(G.state, G.map, k % G.map.W, (k / G.map.W) | 0), DARK, 'smoke blocks light');
+  assert.ok(tree);
+});
+
+test('C1: beasts will not cross fire and give a lit campfire or torch a wide berth', async () => {
+  const { hazardCost } = await import('../js/sim/bots.js');
+  const { G, cx, cy } = dryGame(41);
+  const wolf = G.addEnt(makeEnemy('wolf', cx, cy, 'gm'));
+  const bandit = G.addEnt(makeEnemy('bandit', cx + 1, cy, 'gm'));
+  G.state.surfaces[G.map.idx(cx + 4, cy)] = { type: 'fire', t: 9 };
+  assert.ok(hazardCost(G, wolf)(cx + 4, cy) >= 30, 'a wolf treats flames as nearly impassable');
+  assert.equal(hazardCost(G, bandit)(cx + 4, cy), 8, 'people only avoid them');
+  assert.equal(hazardCost(G, wolf)(cx + 9, cy), 0, 'open ground costs nothing');
+  const camp = G.addEnt({ kind: 'object', type: 'campfire', lit: true, x: cx + 9, y: cy });
+  assert.ok(hazardCost(G, wolf)(cx + 9, cy + 1) > 0, 'a wolf keeps away from a lit campfire');
+  assert.equal(hazardCost(G, bandit)(cx + 9, cy + 1), 0, 'bandits do not mind');
+  camp.lit = false;
+  assert.equal(hazardCost(G, wolf)(cx + 9, cy + 1), 0, 'a cold campfire frightens nothing');
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  G.place(me, cx - 8, cy);
+  me.eq.offhand = { id: 'lit_torch' };
+  assert.ok(hazardCost(G, wolf)(cx - 8, cy + 1) > 0, 'a torch keeps wolves at a distance');
 });
 
 for (const [name, fn] of tests) {

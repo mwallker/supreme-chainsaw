@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. Nothing in Parts 2–4 is implemented.
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phase A of Part 4 is implemented** (R1, R2, R3, T2, C1, F1); everything else in Parts 2–4 is not.
 
 Numbers below are the current values in code; if you change code, update this file.
 
@@ -37,18 +37,21 @@ Rows are the surface already on the tile; columns are the element applied.
 | Surface | + Fire | + Frost | + Shock | + Water | + Oil | + Poison |
 |---|---|---|---|---|---|---|
 | **none** | fire only if `ignite` (2 rounds); lights campfires/forges, burns objects | chills creatures there | nothing | water surface; creatures Wet | oil surface; creatures Oiled | poison surface; creatures Poisoned |
-| **Oil** | whole connected slick ignites (up to 80 cells×4); 3–6 fire damage + Burning 3 per creature; objects burn | nothing | nothing | slides off (no change) | refresh | replaces with poison |
-| **Poison** | whole cloud explodes (up to 40 cells×4); one blast (r 1, 4–7 fire) per square metre; becomes fire | nothing | nothing | replaced by water | — | refresh |
+| **Oil** | whole connected slick ignites (up to 80 cells×4); 3–6 fire damage + Burning 3 per creature; objects burn | slick (up to 40×4) **congeals** for 3 rounds: no Oiled, will not burn; fire then only thaws it | **ignites** like fire (not while congealed) | slides off (no change) | refresh | replaces with poison |
+| **Poison** | whole cloud explodes (up to 40 cells×4); one blast (r 1, 4–7 fire) per square metre; becomes fire | nothing | **explodes** like fire (strong, undiluted clouds only) | replaced by water | — | refresh |
 | **Water / Blood** | steam; creatures Wet | whole pool (up to 40×4) turns to ice; everyone standing in it Frozen | whole pool (up to 60×4) electrified; 3–6 shock + Shocked per creature | refresh | water slides under; stays | replaces with poison |
 | **Ice** | melts to water | nothing | nothing | nothing | oil refused | poison refused |
 | **Fire** | refresh | extinguished (plus puff) | nothing | steam | becomes fire (+1 round) | blast, stays fire |
 | **Steam** | nothing | condenses to water | whole steam cloud electrified | nothing | — | — |
-| **Smoke** | blocked (smoke cannot be created on fire) | nothing | nothing | knocked down to water | — | — |
+| **Powder keg / oil barrel** (object) | explodes | — | **detonates** (same as fire) | — | — | — |
+| **Smoke** | blocked (smoke cannot be created on fire; fires and burning trees emit it, see notes) | nothing | nothing | knocked down to water | — | — |
 
 Notes:
 - A **missed spell still lands its element on the tile** (a missed Firebolt still ignites oil).
 - `applyElement` ignores impassable tiles (walls, mountains, deep water).
 - Dying creatures with `deathEl` apply that element to their tile (imps: fire, wisps: frost).
+- **Combo callouts (F1):** named reactions are logged as `✦ Name! …`: Steam Burst, Flash Freeze, Chain Lightning, Toxic Blast, Spark Ignition, Detonation, Congealed Oil.
+- **Smoke from fire (T2):** each round a fire cell has a 12% chance, and a burning tree or scaffold 50%, to puff smoke onto a random free neighbouring cell (4 rounds, makes the cell dark).
 - Bleeding: physical hits of 4+ damage have a 35% chance to leave a 4-round blood surface, unless the target is poison-immune. Blood conducts and freezes like water.
 
 ### 1.4 Statuses
@@ -76,9 +79,9 @@ Applied on enter and at turn start (`surfaceEffect`); flying creatures and NPCs 
 
 | Surface under the creature | Effect |
 |---|---|
-| water / blood / steam | Wet. If electrified: 3–5 shock damage and Shocked. |
+| water / blood / steam | Wet. If electrified: 3–5 shock damage and Shocked. **Steam also scalds: 1–2 fire damage at turn start** (fire-immune creatures exempt), and a target or attacker in steam has −10 hit chance. |
 | ice | Chilled (no escalation to Frozen from ice alone). |
-| oil | Oiled. |
+| oil | Oiled (not while congealed). |
 | fire | Burning plus 2–4 fire damage. |
 | poison | Poisoned plus 1–3 poison damage. |
 | smoke | No direct effect; affects light (see 1.8). |
@@ -133,7 +136,7 @@ Light sources include campfires, forges, fire surfaces, burning trees, glowing c
 
 ### 1.10 AI and bots
 
-- Enemy pathing treats fire as high cost (8) unless fire-immune (`ai.js`).
+- Enemy pathing treats fire as high cost (8) unless fire-immune; **beasts (wolves) treat fire as 30 and add 3–6 cost within 2.5 m of a lit campfire, forge or player torch** (`ai.js` and `bots.js` `hazardCost`).
 - Bots predict surface chain reactions (oil fires, poison explosions, electrified pools, freezing, barrel blasts) and weigh friendly fire at 1.4× (`bots.js`).
 - Bots read hazards of foes who carry fire tools (`hazardCost`).
 
@@ -153,21 +156,22 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
+| | **Status:** G2, G3, G8, G9 and G15 closed by Phase A; G10 partly closed (fear of fire only). The rest are open. | |
 | G1 | Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
-| G2 | Fire makes no smoke. Smoke only comes from smoke bombs. | Burning forests do not affect vision. |
-| G3 | Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
+| G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
+| G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
 | G4 | Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
 | G5 | Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
 | G6 | Deep water is a hard wall. | No frost-bridge or drowning play. |
 | G7 | No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
-| G8 | Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
-| G9 | Steam is inert except for light and shock. | Fire on water is not a weapon. |
-| G10 | Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
+| G8 ✅ | *(Fixed: R1, R3)* Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
+| G9 ✅ | *(Fixed: R2)* Steam is inert except for light and shock. | Fire on water is not a weapon. |
+| G10 ◐ | *(Fear of fire fixed: C1; panic, spreading fire and frozen obstacles open)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
 | G11 | No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
 | G12 | No persistent consequences (scars) or regrowth. | Levels reset visually. |
 | G13 | Missing elements: wind and earth/nature. | Elementalist has fire, frost and shock only. |
 | G14 | Metal and armour are not elemental (no conduction, no heat). | Gear choice is purely armour value. |
-| G15 | Reactions are not named or surfaced to players as combos. | Players learn from the log only. |
+| G15 ◐ | *(Log callouts fixed: F1; HUD and crediting players open)* Reactions are not named or surfaced to players as combos. | Players learn from the log only. |
 
 ---
 
@@ -293,7 +297,7 @@ Each idea has an ID. **Effort:** S (a day or less, mostly `rules.js`), M (a few 
 
 ## Part 4 — Suggested order of work
 
-### Phase A — Make the existing system bite (small, mostly `rules.js`)
+### Phase A — Make the existing system bite (small, mostly `rules.js`) — **done**
 `R1` shock ignites oil/powder/poison · `T2` smoke from fire · `R2` steam scalds · `R3` frost on oil · `C1` fear of fire · `F1` combo callouts.
 Why first: reuses surfaces, needs no new data model, and every change fits into the bots' chain prediction.
 
