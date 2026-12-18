@@ -1,4 +1,5 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
+import { initWeather } from './ui/weather.js';
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
 import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
@@ -11,6 +12,7 @@ import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { skillIcon } from './ui/skill-art.js';
+import { mountFps } from './ui/fps.js';
 import { esc, randomCode, pick } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -443,6 +445,7 @@ function enterGame(view) {
   showScreen('game');
   const renderer = new Renderer($('#view'), view);
   const ui = new UI(view, renderer);
+  initWeather(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');
   let base = null, baseMap = null, sc = 1, scy = 1, mapOffsetX = 0, mapOffsetY = 0;
   const rebuildBase = () => {
@@ -496,8 +499,10 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
+  const fpsTick = mountFps({ extra: () => { const i = renderer.gl.info.render; return `${i.calls} calls  ${(i.triangles / 1000).toFixed(0)}k tris`; } });
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
+    fpsTick(now);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     ui.panCamera(dt);

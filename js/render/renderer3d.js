@@ -4,34 +4,40 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { iceMaterial, iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
+import { oilMaterial, oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
+import { bubbleCycle, bubbleMaterial, poisonMaterial, rippleMaterial } from './vfx/poison.js';
+import { openWater, shadeWater, waterSpray } from './vfx/water.js';
 import { dischargePaths, electricWaterMaterial } from './vfx/electric-water.js';
 import { lightning } from './vfx/lightning.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
+import { explosion } from './vfx/explosion.js';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
-import { STATUS, surfaceAt } from '../sim/rules.js';
+import { STATUS, GROUND, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
-import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors, hexDist } from '../sim/hex.js';
+import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
-const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1 };
+const TILE_H = { [T.DEEP]: -0.6, [T.SHALLOW]: -0.24, [T.SAND]: 0.0, [T.GRASS]: 0.05, [T.FOREST]: 0.07, [T.DIRT]: 0.03, [T.ROCKY]: 0.12, [T.MOUNTAIN]: 0.6, [T.FLOOR]: 0.1, [T.WALL]: 0.1, [T.ASH]: 0.06, [T.LAVA]: -0.02 };
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
 const LATTICE = 0.34; // terrain mesh spacing (world units); unrelated to the hex layout so the grid never shows
 // hex corner k sits at angle k·60° (x = sin, z = cos): pointy ends along ±z, like a 6-sided THREE cylinder
 const CORNER = Array.from({ length: 6 }, (_, k) => [Math.sin((k * Math.PI) / 3) * HEX_R, Math.cos((k * Math.PI) / 3) * HEX_R]);
 // tiles sharing corner k of a hex (besides itself), as neighbour indices into hex.neighbors (E, NE, NW, W, SW, SE)
 const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
-const TILE_COL = { [T.WALL]: '#857a6c', [T.MOUNTAIN]: '#6d665d', [T.FLOOR]: '#8a6440' };
+const TILE_COL = { [T.WALL]: '#857a6c', [T.MOUNTAIN]: '#6d665d', [T.FLOOR]: '#8a6440', [T.ASH]: '#58544f', [T.LAVA]: '#ff5a1c' };
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
-const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush']);
-const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff' };
-const SURF_OP = { water: 0.55, blood: 0.7, oil: 0.85, poison: 0.6, fire: 0.55, ice: 0.85 };
+const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush', 'stone_wall']);
+const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff', crust: '#2c2724' };
+const SURF_OP = { water: 0.55, blood: 0.7, oil: 1, poison: 1, fire: 0.55, ice: 1, crust: 1 };
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 const matCache = new Map();
@@ -80,9 +86,74 @@ class Pool {
  * becomes a hexagon that follows the ground; corners fade out where the neighbours aren't part of
  * the set, so puddles and highlights read as blobs rather than grid cells.
  */
+
+const BLOB_K = 0.45; // colour blend width (cell spacings squared)
+// The outline field: a wide blur (rounds off every corner of the cell set, like metaballs) plus a narrow one that keeps
+// a lone cell visible. Widths are in cell spacings squared; the wide bump is normalised so a solid area sums to about 1.
+const BLOB_KW = 2.2, BLOB_AW = 0.866 / (Math.PI * BLOB_KW), BLOB_KN = 0.3, BLOB_AN = 0.3;
+const DRYING = new Set(['water', 'blood', 'oil', 'poison']); // liquids shrink away over their last rounds instead of vanishing cell by cell
+const BLOB_T = 0.5; // the outline is where the summed field crosses this
+const BLOB_TEX = 3; // field texels per cell
+const BLOB_MAX = 1024; // texture side cap
+const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
+/**
+ * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
+ * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
+ * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
+ */
+const BLOB_GLSL = `
+float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`;
+/**
+ * Cuts a liquid layer to the soft outline of its field texture (see DecalLayer.setBlob). Two kinds of material:
+ *  - the surfaces' own ShaderMaterials (ice, oil, poison, charged water) already roughen their edge from a `mask` varying
+ *    (the vertex alpha); the field replaces that mask with one that falls from the vertex alpha to nothing across the outline,
+ *    so each surface keeps drawing its own rim (frost lip, oil film edge, poison foam) along the new organic contour;
+ *  - standard materials (water, blood) are cut directly, chained after any shader patch they already carry (the water waves).
+ */
+function blobShader(mat, U) {
+  if (mat.isShaderMaterial) return blobMask(mat, U);
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, renderer) => {
+    prev.call(mat, sh, renderer);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D uField;
+uniform vec4 uBox;
+varying vec2 vWP;${BLOB_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec2 uv = (vWP - uBox.xy) / uBox.zw;
+  float cover = texture2D(uField, uv).r * 2.0;
+  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
+  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
+  diffuseColor.a *= edge;
+  if (diffuseColor.a < 0.01) discard;
+}`);
+  };
+  mat.customProgramCacheKey = () => prevKey + '|blob';
+}
+function blobMask(mat, U) {
+  Object.assign(mat.uniforms, U);
+  const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('blob mask: shader has no "' + from + '"'); return src.replace(from, to); };
+  mat.vertexShader = swap(swap(mat.vertexShader, 'varying float mask;', 'varying float maskRaw;\nvarying vec2 vWP;'), 'mask = color.a;', 'maskRaw = color.a;\n        vWP = position.xz;');
+  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', `varying float maskRaw;
+      varying vec2 vWP;
+      uniform sampler2D uField;
+      uniform vec4 uBox;`), 'void main() {', `void main() {
+        float cover = texture2D(uField, (vWP - uBox.xy) / uBox.zw).r * 2.0;
+        if (cover < ${(BLOB_T - 0.35).toFixed(2)}) discard;
+        float mask = maskRaw * smoothstep(${(BLOB_T - 0.3).toFixed(2)}, ${(BLOB_T + 0.4).toFixed(2)}, cover);`);
+  mat.needsUpdate = true;
+}
 class DecalLayer {
-  constructor(scene, r, mat, lift = 0.03) {
-    this.r = r; this.lift = lift;
+  constructor(scene, r, mat, lift = 0.03, blob = false) {
+    this.r = r; this.lift = lift; this.blob = blob;
+    if (blob) { this.U = { uField: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } }; blobShader(mat, this.U); }
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -90,14 +161,17 @@ class DecalLayer {
   }
   /** items: [[x, y, colour (THREE.Color or css), alpha]] */
   set(items) {
+    if (this.blob) return this.setBlob(items);
     const r = this.r, map = r.view.map, n = items.length;
     const pos = new Float32Array(n * 13 * 3), col = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
     const member = new Map(); // tile → colour; corners blend the colours of the tiles meeting there
     for (const it of items) if (map.inb(it[0], it[1])) member.set(map.idx(it[0], it[1]), new THREE.Color(it[2]));
     let v = 0, t = 0;
     const B = new THREE.Color();
+    this.start = new Map();
     for (const [x, y, c, a = 1] of items) {
       if (!map.inb(x, y)) continue;
+      this.start.set(map.idx(x, y), v);
       const own = member.get(map.idx(x, y));
       const cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y), base = v, lift = this.lift;
       const put = (px, pz, cc, al) => { pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3); col.set([cc.r, cc.g, cc.b, al], v * 4); v++; };
@@ -121,9 +195,169 @@ class DecalLayer {
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
     g.computeVertexNormals();
     this.mesh.visible = v > 0;
+    this.baseA = new Float32Array(v);
+    for (let i = 0; i < v; i++) this.baseA[i] = col[i * 4 + 3];
+  }
+  /**
+   * Scales the opacity of tiles (tile index -> 0..1; absent = 1) without rebuilding the mesh: used to fade a spreading
+   * spill in. A tile's corners take the average of the tiles that meet there, so the edge of a growing blot is a smooth
+   * gradient rather than one hexagon switching on after another.
+   */
+  fade(factors) {
+    if (this.blob) return this.fadeBlob(factors);
+    const attr = this.mesh.geometry.getAttribute('color');
+    if (!attr || !this.start) return;
+    const map = this.r.view.map, W = map.W, a = attr.array, base0 = this.baseA;
+    const F = (t) => factors.get(t) ?? 1;
+    const touched = new Set();
+    for (const t of factors.keys()) {
+      touched.add(t);
+      for (const [nx, ny] of neighbors(t % W, (t / W) | 0)) if (map.inb(nx, ny)) touched.add(map.idx(nx, ny));
+    }
+    for (const t of touched) {
+      const base = this.start.get(t);
+      if (base === undefined) continue;
+      const nb = neighbors(t % W, (t / W) | 0), f0 = F(t);
+      const fn = nb.map(([nx, ny]) => { if (!map.inb(nx, ny)) return null; const ti = map.idx(nx, ny); return this.start.has(ti) ? F(ti) : null; });
+      let all = 0, cnt = 0;
+      for (const f of fn) if (f !== null) { all += f; cnt++; }
+      a[base * 4 + 3] = base0[base] * ((2 * f0 + all) / (2 + cnt)); // centre: mostly itself, a little of everything around it
+      for (let k = 0; k < 6; k++) {
+        let sum = 0, n = 0;
+        for (const j of CORNER_NB[k]) if (fn[j] !== null) { sum += fn[j]; n++; }
+        a[(base + 1 + k) * 4 + 3] = base0[base + 1 + k] * ((2 * f0 + sum) / (2 + n)); // inner ring
+        a[(base + 7 + k) * 4 + 3] = base0[base + 7 + k] * ((f0 + sum) / (1 + n)); // outer corner: an even blend of the tiles that meet
+      }
+    }
+    attr.needsUpdate = true;
+  }
+
+  /**
+   * Blob mode: a liquid is not a set of hexagons but a soft field. Every cell adds a blurred bump (weighted by how full it
+   * is) to a texture laid over the ground at several texels per cell; the shader cuts the surface where that field crosses
+   * a threshold, roughened by noise. The mesh underneath only carries the ground's shape and the colours: it covers the
+   * member cells plus a ring of empty ones, so the outline has room to bulge past the outermost cell.
+   */
+  setBlob(items) {
+    const r = this.r, map = r.view.map, W = map.W;
+    const col = new Map(), opa = new Map(), fill = new Map();
+    for (const [x, y, c, a = 1, f = 1] of items) if (map.inb(x, y)) { const k = map.idx(x, y); col.set(k, new THREE.Color(c)); opa.set(k, a); fill.set(k, f); }
+    const cells = new Map(); // tile -> [x, y]: members and the ring around them
+    for (const k of col.keys()) {
+      const x = k % W, y = (k / W) | 0;
+      cells.set(k, [x, y]);
+      for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) cells.set(map.idx(nx, ny), [nx, ny]);
+    }
+    this.col = col; this.fill = fill; this.F = new Map();
+    this.buildField(col);
+    const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
+    let v = 0, t = 0;
+    const lift = this.lift, B = new THREE.Color();
+    const occ = (k) => (col.has(k) ? 1 : 0);
+    const fallback = new THREE.Color();
+    for (const [k, [x, y]] of cells) {
+      const base = v, cx = hx(x, y), cz = hz(x, y);
+      // an empty ring cell whose corners see no member takes the colour of the members next to it (never transparent: the outline decides where the puddle ends)
+      let fa = 0, fn = 0; fallback.setRGB(0, 0, 0);
+      for (const kk of col.has(k) ? [k] : neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny)).map(([nx, ny]) => map.idx(nx, ny)).filter((q) => col.has(q))) { fallback.add(col.get(kk)); fa += opa.get(kk); fn++; }
+      if (fn) { fallback.multiplyScalar(1 / fn); fa /= fn; }
+      for (let j = 0; j < 13; j++) {
+        const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
+        const px = cx + ox, pz = cz + oz;
+        pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3);
+        // colour and strength: the blend of the member cells around this point
+        this.blobField(x, y, px, pz, occ);
+        const acc = this._acc;
+        B.setRGB(0, 0, 0); let a = 0, ws = 0;
+        for (let i = 0; i < acc.ci.length; i++) { const c = col.get(acc.ci[i]), w = acc.w[i]; B.r += c.r * w; B.g += c.g * w; B.b += c.b * w; a += opa.get(acc.ci[i]) * w; ws += w; }
+        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.copy(fallback); a = fa; }
+        rgba.set([B.r, B.g, B.b, a], v * 4);
+        v++;
+      }
+      for (let j = 0; j < 6; j++) {
+        const j1 = (j + 1) % 6, i0 = base + 1 + j, i1 = base + 1 + j1, o0 = base + 7 + j, o1 = base + 7 + j1;
+        idx.set([base, i0, i1, i0, o0, i1, i1, o0, o1], t); t += 9;
+      }
+    }
+    const g = this.mesh.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(rgba.subarray(0, v * 4), 4));
+    g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    this.mesh.visible = v > 0;
+  }
+  /** The cells around (x, y) that are members (weight by distance from (px, pz)), left in this._acc. */
+  blobField(x, y, px, pz, occ) {
+    const map = this.r.view.map;
+    const out = this._acc || (this._acc = { ci: [], w: [] });
+    out.ci.length = 0; out.w.length = 0;
+    for (const [cx, cy] of [[x, y], ...neighbors(x, y)]) {
+      if (!map.inb(cx, cy)) continue;
+      const k = map.idx(cx, cy);
+      if (!occ(k)) continue;
+      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL;
+      out.ci.push(k); out.w.push(Math.exp(-(d * d) / BLOB_K));
+    }
+  }
+  /** (Re)creates the field texture over the cells and stamps every member into it. */
+  buildField(col) {
+    const map = this.r.view.map, W = map.W;
+    this.field = null;
+    if (!col.size) { this.U.uField.value = null; return; }
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const k of col.keys()) { const x = k % W, y = (k / W) | 0, wx = hx(x, y), wz = hz(x, y); x0 = Math.min(x0, wx); x1 = Math.max(x1, wx); z0 = Math.min(z0, wz); z1 = Math.max(z1, wz); }
+    const m = (BLOB_REACH + 0.6) * CELL;
+    x0 -= m; x1 += m; z0 -= m; z1 += m;
+    const ts = Math.max(CELL / BLOB_TEX, Math.max(x1 - x0, z1 - z0) / BLOB_MAX);
+    const tw = Math.ceil((x1 - x0) / ts), th = Math.ceil((z1 - z0) / ts);
+    this.fx = { x0, z0, ts, tw, th, f: new Float32Array(tw * th), u8: new Uint8Array(tw * th) };
+    for (const k of col.keys()) this.stamp(k, this.fill.get(k));
+    this.fx.u8.set(Uint8Array.from(this.fx.f, (f) => Math.min(255, Math.round((f / 2) * 255))));
+    this.tex?.dispose();
+    this.tex = new THREE.DataTexture(this.fx.u8, tw, th, THREE.RedFormat, THREE.UnsignedByteType);
+    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
+    this.tex.wrapS = this.tex.wrapT = THREE.ClampToEdgeWrapping;
+    this.tex.generateMipmaps = false;
+    this.tex.needsUpdate = true;
+    this.U.uField.value = this.tex;
+    this.U.uBox.value.set(x0, z0, tw * ts, th * ts);
+  }
+  /** Adds amount x (a cell's blurred bump) to the field around cell k; returns nothing. Also refreshes the byte texture there. */
+  stamp(k, amount, bytes = false) {
+    const fx = this.fx, W = this.r.view.map.W, x = k % W, y = (k / W) | 0, cx = hx(x, y), cz = hz(x, y);
+    const R = BLOB_REACH * CELL, i0 = Math.max(0, Math.floor((cx - R - fx.x0) / fx.ts)), i1 = Math.min(fx.tw - 1, Math.ceil((cx + R - fx.x0) / fx.ts));
+    const j0 = Math.max(0, Math.floor((cz - R - fx.z0) / fx.ts)), j1 = Math.min(fx.th - 1, Math.ceil((cz + R - fx.z0) / fx.ts));
+    const R2 = BLOB_REACH * BLOB_REACH;
+    for (let j = j0; j <= j1; j++) {
+      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL;
+      for (let i = i0; i <= i1; i++) {
+        const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
+        if (d2 > R2) continue;
+        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + (d2 < 1.5 ? BLOB_AN * Math.exp(-d2 / BLOB_KN) : 0)));
+        if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
+      }
+    }
+  }
+  /** Fades cells in or out (tile -> 0..1): only the field around them changes, so a new cell swells the blob. */
+  fadeBlob(factors) {
+    const fx = this.fx;
+    if (!fx || !this.tex) return;
+    let changed = false;
+    for (const [k, F] of factors) {
+      if (!this.col.has(k)) continue;
+      const was = this.F.get(k) ?? 1, d = (F - was) * this.fill.get(k);
+      if (Math.abs(F - was) < 0.004) continue;
+      this.F.set(k, F);
+      this.stamp(k, d, true);
+      changed = true;
+    }
+    if (changed) this.tex.needsUpdate = true;
   }
   clear() { if (this.mesh.visible) this.set([]); }
 }
+const STEAM_CHARGE_FILL = 0.8;
+const SPILL_FADE_MS = 1800; // longer than the time the edge takes to cross a cell, so the edge reads as a smooth gradient
 const decalMat = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
 /**
@@ -291,8 +525,68 @@ const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3
 void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
 const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
 
+
+/** Dedicated element visuals, keyed [element][fx type or reaction]. Handlers run with the renderer as `this`; returning false falls back to the generic fx. */
+const ELEMENT_FX = {
+  explosion: {
+    boom(f, { W, add }) {
+      const origin = W(f.x, f.y, 0.075);
+      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower);
+      this.flashAt(W(f.x, f.y, 0.65), f.variant === 'poison' ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
+      add(blast.mesh, 800, blast.update);
+    },
+  },
+  frost: {
+    beam(f, { W, add, now }) { return this.frostFx(f, W, add, true); },
+    boom(f, { W, add, now }) { return this.frostFx(f, W, add, false); },
+    freeze(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.25), i % 2 ? '#e6f8ff' : '#9fe3ff', 0.7, 0.8, 0.8, 12, -1.5); },
+    melt(f, { W }) { for (let i = 0; i < 12; i++) this.particle(W(f.x, f.y, 0.3), '#bfe8ff', 1.0, 0.7, 1.0, 10, -4); },
+  },
+  fire: {
+    steam(f, { W }) { for (let i = 0; i < 14; i++) this.particle(W(f.x, f.y, 0.3), '#f4f7fa', 0.7, 1.6, 1.2, 28, 0.6); },
+    melt(f, { W }) { for (let i = 0; i < 8; i++) this.particle(W(f.x, f.y, 0.3), '#d8eaf5', 0.8, 1.2, 1.0, 20, 0.4); },
+  },
+  water: { steam(f, { W }) { ELEMENT_FX.fire.steam.call(this, f, { W }); }, wash(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.3), '#9fd0ff', 1.0, 0.6, 1.4, 9, -6); } },
+  wind: {
+    beam(f, { W, add }) { // a streak of pale gusts blowing from caster to target
+      const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, 0.7), n = 22;
+      for (let i = 0; i < n; i++) setTimeout(() => { const p = a.clone().lerp(b, i / n); this.particle(p, i % 2 ? '#ffffff' : '#cfe8ff', 0.5, 0.5, 0.2, 14, 0); }, i * 14);
+    },
+    boom(f, { W, add }) { // an expanding flat ring and outward swirling streaks; no fireball
+      const c = W(f.x, f.y, 0.35), R = f.r + 0.8;
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 32).rotateX(Math.PI / 2), basic(f.c || '#dff1ff', { transparent: true, depthWrite: false }));
+      m.position.copy(c);
+      add(m, 600, (k) => { const s = R * (0.2 + k * 0.9); m.scale.set(s, 1, s); m.material.opacity = 0.8 * (1 - k); });
+      for (let i = 0; i < 18 + f.r * 8; i++) this.particle(c.clone(), i % 3 ? '#e8f4ff' : '#ffffff', 2.6 + f.r, 0.8, 0.2, 12, 0);
+    },
+    blow(f, { W }) { for (let i = 0; i < 8; i++) this.particle(W(f.x, f.y, 0.5), '#e8f4ff', 1.8, 0.6, 0.3, 10, 0); },
+  },
+  earth: {
+    boom(f, { W, add }) { // a dust ring on the ground and falling grit; no fireball
+      const c = W(f.x, f.y, 0.15), R = f.r + 0.7;
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 24).rotateX(-Math.PI / 2), basic(f.c || '#c9b48a', { transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.position.copy(c);
+      add(m, 600, (k) => { const s = R * (0.3 + k * 0.8); m.scale.set(s, 1, s); m.material.opacity = 0.9 * (1 - k); });
+      for (let i = 0; i < 14 + f.r * 10; i++) this.particle(c.clone().setY(c.y + 1.2), i % 2 ? '#8a7a5a' : '#a89878', 1.2 + f.r * 0.6, 0.9, -1, 14, -9);
+      for (let i = 0; i < 6 + f.r * 4; i++) this.particle(c.clone(), '#b8a888', 1.6 + f.r * 0.5, 1.1, 1.0, 26, 0.3);
+    },
+    smother(f, { W }) { for (let i = 0; i < 12; i++) this.particle(W(f.x, f.y, 0.9), '#8a7a5a', 0.6, 0.7, -1, 12, -8); },
+    shatter(f, { W }) { for (let i = 0; i < 12; i++) this.particle(W(f.x, f.y, 0.3), i % 2 ? '#cdefff' : '#a89878', 1.6, 0.6, 1.6, 9, -7); },
+  },
+  nature: {
+    boom(f, { W, add }) { // leaves and motes drifting up over a green ring
+      const c = W(f.x, f.y, 0.15), R = f.r + 0.6;
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), basic(f.c || '#8ee05a', { transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.position.copy(c);
+      add(m, 700, (k) => { const s = R * (0.2 + k * 0.9); m.scale.set(s, 1, s); m.material.opacity = 0.8 * (1 - k); });
+      for (let i = 0; i < 16 + f.r * 10; i++) this.particle(c.clone(), i % 3 ? '#7ddc6a' : '#c8f08a', 1.0 + f.r * 0.6, 1.4, 1.6, 12, -0.4);
+    },
+    grow(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.2), i % 2 ? '#7ddc6a' : '#c8f08a', 0.5, 1.2, 1.4, 11, -0.3); },
+  },
+  salt: { melt(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.3), '#f4f4ef', 0.8, 0.8, 0.8, 9, -3); } },
+};
 export class Renderer {
-  constructor(canvas, view) {
+  constructor(canvas, view, { reduced = false } = {}) {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
@@ -302,11 +596,11 @@ export class Renderer {
     this.overlay = null;
     this.shake = 0;
     // phones/tablets: lower resolution, no MSAA, smaller shadow map, less grass
-    this.lowPower = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+    this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
-    this.gl.setPixelRatio(Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
+    this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
-    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.enabled = !reduced;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
@@ -387,6 +681,11 @@ export class Renderer {
       tuft: P(new THREE.ConeGeometry(0.035, 0.24, 3).translate(0, 0.12, 0), lam('#ffffff'), 9000, { shadow: false }),
       flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
+      iceChips: P(...iceChips(), 1400, { shadow:false }),
+      snow: P(new THREE.OctahedronGeometry(1), basic('#ffffff'), 1200, { shadow:false }),
+      oilDrops: P(oilDropGeometry(), oilDropMaterial(), 600, { shadow:false }),
+      bubbles: P(new THREE.SphereGeometry(1,12,8), bubbleMaterial(), 1200, { shadow:false }),
+      ripples: P(new THREE.RingGeometry(0.91,1,24).rotateX(-Math.PI/2), rippleMaterial(), 500, { shadow:false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
       // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
@@ -396,15 +695,33 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
+    this.p.iceChips.mesh.renderOrder = 3;
+    this.p.bubbles.mesh.renderOrder = 4;
+    this.p.ripples.mesh.renderOrder = 3;
+    this.waterTime = { value: 0 };
     this.surf = {};
+    this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
+    this.trans = new Map(); // tile → { kind, from, t0, delay, dur }: live freeze / rain / ignition transitions (see vfx/surface-transitions.js)
+    this.fireGrow = new Map(); // tile → 0..1: how far a flame has grown while its oil burns
+    this.prevSurf = null; // tile → { type, s } at the last rebuild; null until the first one (a loaded level does not animate)
+    this.reactLog = []; // recent rules-layer reactions, used as origins of a freeze front
+    this.liveTransitions = true; // the showroom switches this off while one of its own transition demos is selected
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? scorchMaterial(this.p.flame.mesh.material)
-        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03);
+        : type === 'ice' ? iceMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : type === 'oil' ? oilMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : type === 'poison' ? poisonMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      if (type === 'water') shadeWater(m, this.waterTime);
+      // every liquid is drawn as a soft blob (field texture + each surface's own shader); fire keeps its scorch shader and per-cell patch
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type !== 'fire');
       this.surf[type].mesh.receiveShadow = true;
     }
-    this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045);
+    // scorched earth and mud: the ground itself, drawn as soft dark patches under every surface
+    this.groundL = new DecalLayer(this.scene, this, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0.015, true); // soft blob outline like the liquids
+    this.groundL.mesh.receiveShadow = true;
+    this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045, true); // follows the water's soft outline
     this.chargedWater.mesh.renderOrder = 3;
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
@@ -492,6 +809,7 @@ export class Renderer {
   }
   /** New level (new map): drop everything map-specific and rebuild. */
   resetWorld() {
+    this.water?.material.dispose();
     for (const roof of this.roofs || []) {
       for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
     }
@@ -503,8 +821,11 @@ export class Renderer {
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
     this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.resetSurfaceHistory();
+    this.poisonVents = [];
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
+    this.wallRev = this.view.state.levelInfo?.wallRev || 0;
     this.buildTerrain();
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
@@ -676,7 +997,10 @@ export class Renderer {
       }
       this.roofs.push({ mesh: group, b, upper, stair, ground, base });
     }
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
+      openWater(this.waterTime,this.lat,WATER_Y)
+    );
     water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
     this.scene.add(water);
@@ -718,6 +1042,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ world objects
   scanObjects(S) {
+    const map = this.view.map;
     const sig = [];
     for (const e of Object.values(S.entities)) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
@@ -728,9 +1053,19 @@ export class Renderer {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === 'exit' ? this.exitOpen(S) : null;
+      const box = e.type === 'crate' || e.type === 'chest';
+      const frozen = (box || e.type === 'barrel' || e.type === 'pile') &&
+        (e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
-      if (r && r.key === key) continue;
+      if (r && r.key === key) {
+        if (frozen && !r.shell) {
+          r.shell = frozenShell(r.g,box);
+          r.g.add(r.shell);
+        }
+        if (r.shell) r.shell.visible = !!frozen;
+        continue;
+      }
       if (r) this.scene.remove(r.g);
       let climb = null;
       if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
@@ -741,14 +1076,16 @@ export class Renderer {
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
       const g = buildObject(e, open, climb);
+      const shell = frozen ? frozenShell(g,box) : null;
       g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
       // props sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = climb.yaw;
       else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      if (shell) g.add(shell);
       this.scene.add(g);
-      this.dyn.set(e.id, { g, key, e });
+      this.dyn.set(e.id, { g, key, e, shell });
     }
     for (const [id, r] of this.dyn) if (!seen.has(id)) { this.scene.remove(r.g); this.dyn.delete(id); }
   }
@@ -786,6 +1123,9 @@ export class Renderer {
           p.rock.add(x, y + 0.18, z, s, 0.75 * s, s, h * 6, c, e.id, h2, 0);
           break;
         }
+        case 'stone_wall':
+          p.rock.add(x, y + 0.3, z, 0.62, 1.25, 0.62, h * 6, '#aaa395', e.id, h2, 0);
+          break;
         case 'bush':
           p.bush.add(x, y + 0.2, z, 1.1, 0.75, 1.1, h * 6, C.setHSL(0.3, 0.45, 0.28 + h * 0.06).getHex());
           if (!e.picked) for (let k = 0; k < 4; k++) p.herb.add(x + (hash(e.x, e.y, k) - 0.5) * 0.45, y + 0.28 + hash(e.x, e.y, k + 9) * 0.12, z + (hash(e.x, e.y, k + 4) - 0.5) * 0.45, 1, 1, 1, 0, ITEMS[e.herb]?.c || '#fff');
@@ -794,38 +1134,128 @@ export class Renderer {
     }
     for (const k of ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb']) p[k].end();
   }
+  /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
+  surfItem(x, y, s) {
+    return [x, y, C.set(s.type === 'fire' ? '#e2440c' : s.type === 'oil' && s.c ? '#ffffff' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+  }
+  /** Forget what the surfaces looked like (new level, new showroom scene): the next rebuild shows them as they are. */
+  resetSurfaceHistory() { this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
+  /**
+   * Compares the surfaces with the last rebuild and starts a live transition for every cell that froze, caught fire
+   * or got rained on, so the change runs as a front instead of a swap. Returns nothing; fills this.trans.
+   */
+  startTransitions(S) {
+    const now = performance.now(), map = this.view.map;
+    if (!this.prevSurf || !this.liveTransitions) { this.trans.clear(); return; }
+    for (const [k, rec] of this.trans) if (S.surfaces[k]?.type !== rec.to) this.trans.delete(k); // changed again: drop it
+    const changes = diffSurfaces(this.prevSurf, S.surfaces).filter((c) => !this.trans.has(c.tile));
+    if (!changes.length || changes.length > MAX_ANIMATED) return;
+    this.reactLog = this.reactLog.filter((r) => now - r.t < 3000);
+    const origins = this.reactLog.filter((r) => r.reaction === 'freeze').map((r) => [r.x, r.y]);
+    for (const [k, p] of planTransitions(changes, { W: map.W, origins, dist: hexDist, hash })) {
+      this.trans.set(k, { ...p, to: S.surfaces[k].type, t0: now });
+      this.born.delete(k); // the transition owns this cell's fade
+    }
+  }
+
   rebuildSurfaces(S) {
     const map = this.view.map;
     const per = {}, elec = [], waterCharge = [];
-    this.p.steam.begin(); this.p.smoke.begin();
+    this.startTransitions(S);
+    const seen = new Map();
+    this.p.steam.begin(); this.p.smoke.begin(); this.p.iceChips.begin();
     this.fireTiles = [];
+    this.poisonVents = [];
     for (const [k, s] of Object.entries(S.surfaces)) {
       const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
+      if (this.surf[s.type]) seen.set(+k, { type: s.type, s: { ...s } });
       if (s.type === 'smoke') {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : SURF_OP[s.type]]);
-      if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1]);
+      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push(this.surfItem(x, y, s)); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+      if (s.e && (s.type === 'water' || s.type === 'blood')) waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the liquid under it, so the charge shares its outline
+      else if (s.e && s.type === 'steam') waterCharge.push([x, y, '#ffffff', 1, STEAM_CHARGE_FILL]); // a charged cloud: the same arcs, a little smaller than a puddle
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
+      if (s.type === 'ice' && !this.trans.has(+k)) { // (a freezing cell gets its splinters when the front has passed)
+        // Cluster small tilted splinters only along exposed banks.
+        for (const [nx,nz] of neighbors(x,y)) {
+          if (map.inb(nx,nz) && S.surfaces[map.idx(nx,nz)]?.type === 'ice') continue;
+          const seed = hash(nx+x,nz+y,87);
+          if (seed < 0.69) continue;
+          const dx = hx(nx,nz)-wx, dz = hz(nx,nz)-wz;
+          for (let j=0;j<(this.lowPower ? 2 : 3);j++) {
+            const px = wx+0.32*dx+0.13*(j-1)*dz;
+            const pz = wz+0.32*dz-0.13*(j-1)*dx;
+            const h = 0.056+0.13*hash(nx+x,nz+y,j+12);
+            this.p.iceChips.add(px,Math.max(this.gy(px,pz),WATER_Y)+0.01,pz,
+              0.045,h,0.034,Math.atan2(dx,dz),null,0.42+0.24*j,0.45*(j-1));
+          }
+        }
+      }
+      if (s.type === 'poison') {
+        const count = this.lowPower ? 1 : 1 + Math.floor(1.75*hash(x,y,62));
+        for (let i=0; i<count; i++) {
+          const angle = hash(x,y,64)*6.28+i*2.4;
+          const radius = CELL*(0.05+0.17*hash(x,y,65+i));
+          const px = wx+radius*Math.cos(angle), pz = wz+radius*Math.sin(angle);
+          this.poisonVents.push([px,Math.max(this.gy(px,pz),WATER_Y)+0.036,pz,hash(x,y,70+i),CELL*0.41-radius]);
+        }
+      }
       if (s.type === 'fire') {
         let adjacent = 0;
         for (const [nx, ny] of neighbors(x, y)) {
           if (map.inb(nx, ny) && S.surfaces[map.idx(nx, ny)]?.type === 'fire') adjacent++;
         }
-        const scale = 0.97 + hash(x, y, 9) * 0.24;
-        const height = adjacent === 0 ? 1 : 0.46 + adjacent * 0.13;
-        this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28]);
+        const width = adjacent ? .82 + .36 * hash(x, y, 9) : 1.08;
+        const height = adjacent ? .62 + .07 * adjacent : 1;
+        this.fireTiles.push([wx, this.surfTop(x, y), wz, width, height, hash(x, y, 5) * 6.28, +k]);
       }
     }
+    // swamp gas is invisible (it is spread over whole bogs, and a field texture that wide would blur every other decal)
+    const ground = Object.entries(S.ground || {}).filter(([, g]) => g.type !== 'gas').map(([k, g]) => { const x = k % map.W, y = (k / map.W) | 0; return [x, y, C.set(GROUND[g.type].c).offsetHSL(0, 0, (hash(x, y, 41) - 0.5) * 0.06).getHex(), g.type === 'mud' ? 0.85 : 0.8]; });
+    ground.length ? this.groundL.set(ground) : this.groundL.clear();
+    this.prevSurf = seen;
+    // the old surface stays under a transition and fades out while the new one fades in
+    for (const [k, rec] of this.trans) if (rec.from && this.surf[rec.from.type]) (per[rec.from.type] ||= []).push(this.surfItem(k % map.W, (k / map.W) | 0, rec.from));
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
     waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
+    const t0 = performance.now();
+    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && !this.trans.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h, type: s.type });
+    this.fadeSpills(S, t0);
     elec.length ? this.elec.set(elec) : this.elec.clear();
-    this.p.steam.end(); this.p.smoke.end();
+    this.p.steam.end(); this.p.smoke.end(); this.p.iceChips.end();
+  }
+
+  /** A creeping spill appears hop by hop: each new cell waits for its turn (`delay`), then fades in. */
+  fadeSpills(S, now) {
+    this.fireGrow.clear();
+    if (!this.born.size && !this.trans.size) return;
+    const per = {};
+    for (const [k, b] of this.born) {
+      const s = S.surfaces[k];
+      if (!s || s.type !== b.type || !this.surf[s.type]) { this.born.delete(k); continue; } // gone, or turned into something else (a slick that caught fire is fire at once)
+      const u = Math.min(1, Math.max(0, (now - b.t0 - b.delay) / SPILL_FADE_MS));
+      (per[s.type] ||= new Map()).set(k, u * u * (3 - 2 * u));
+      if (u >= 1) this.born.delete(k);
+    }
+    // live transitions: the new surface fades in, the old one (kept as a ghost by rebuildSurfaces) fades out
+    const clock = performance.now(), finished = [];
+    for (const [k, r] of this.trans) {
+      const u = transitionProgress(r, clock);
+      (per[r.to] ||= new Map()).set(k, u);
+      if (r.from) (per[r.from.type] ||= new Map()).set(k, 1 - u);
+      if (r.kind === 'ignite' && u < 1) this.fireGrow.set(k, u);
+      if (u >= 1) finished.push(k);
+    }
+    for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
+    if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; this.lastScan = -Infinity; } // rebuild now, dropping the ghosts
+    if (per.water || per.blood) this.chargedWater.fade(new Map([...(per.water || []), ...(per.blood || [])])); // the charge swells with the liquid it lies on
   }
 
   // ------------------------------------------------------------ creatures
   updateCreatures(S, t, dt) {
+    this.p.snow.begin();
     const seen = new Set();
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
@@ -860,12 +1290,49 @@ export class Renderer {
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
-      r.ice.visible = !!e.st?.frozen;
+      if (!lying && e.st?.frozen && !r.ice) {
+        r.ice = frozenShell(r.inner);
+        r.g.add(r.ice);
+      }
+      if (r.ice) r.ice.visible = !lying && !!e.st?.frozen;
+      if (!lying && e.st?.chilled && !e.st.frozen) chillMotes(this.p.snow,r,t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
+    this.p.snow.end();
     for (const [id, r] of this.creatures) if (!seen.has(id)) { this.scene.remove(r.g); this.creatures.delete(id); }
     this.ring.visible = !!ringAt;
     if (ringAt) { this.ring.position.set(ringAt[0], ringAt[1] + 0.04, ringAt[2]); const s = 1 + Math.sin(t * 6) * 0.08; this.ring.scale.set(s, 1, s); }
+  }
+
+  updateLiquids(S, t, dl) {
+    const { bubbles, ripples, oilDrops } = this.p;
+    for (const layer of [this.surf.poison,this.surf.oil]) {
+      const uniforms = layer.mesh.material.uniforms;
+      uniforms.time.value = t;
+      uniforms.daylight.value = dl;
+    }
+    oilDrops.begin();
+    bubbles.begin();
+    ripples.begin();
+    for (const [id, r] of this.creatures) {
+      const e = S.entities[id];
+      if (!e?.st || e.dead || e.downed) continue;
+      if (e.st.oiled) oilDrips(oilDrops,r,t);
+      if (!e.st.poisoned) continue;
+      const {x,y,z} = r.g.position;
+      for (let i=0; i<7; i++) {
+        const phase = (t*(0.62+0.04*i)+i*0.39)%1;
+        const angle = i*2.4+phase*1.6;
+        const size = (0.034+0.014*(i%3))*Math.sin(Math.PI*phase);
+        if (size > 0.002) bubbles.add(x+0.33*Math.cos(angle),y+0.12+phase*1.15,z+0.33*Math.sin(angle),size,size,size);
+      }
+    }
+    for (const [x,y,z,seed,limit] of this.poisonVents) {
+      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
+    }
+    oilDrops.end();
+    bubbles.end();
+    ripples.end();
   }
 
   // ------------------------------------------------------------ dynamic flames & lights
@@ -875,6 +1342,7 @@ export class Renderer {
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
     const uniforms = fl.mesh.material.uniforms;
     uniforms.seconds.value = t;
+    uniforms.transparency.value = this.effects.transparency ?? 0.4;
     uniforms.opacityScale.value = this.effects.density;
     uniforms.brightness.value = this.effects.brightness;
     this.surf.fire.mesh.material.uniforms.strength.value = this.effects.scorch;
@@ -886,11 +1354,16 @@ export class Renderer {
     const heightScale = power <= 1 ? power : 1 + excess / (1 + 2 * excess);
     const flame = (x, y, z, s, i) => fl.add(x, y, z, s, s * heightScale, s, i * 2.4);
     const lightCands = [];
-    for (const [wx, sy, wz, scale, height, angle] of this.fireTiles) {
+    for (const [wx, sy, wz, scale, height, angle, tile] of this.fireTiles) {
       if (Math.abs(wx - this.cam.x) >= 32 || Math.abs(wz - this.cam.y) >= 32) continue;
-      fl.add(wx, sy, wz, scale, scale * height * heightScale, scale, angle);
-      lightCands.push([wx, sy + 0.44, wz, 1.2]);
+      const growth = this.flameGrowth?.(wx,wz) ?? this.fireGrow.get(tile) ?? 1;
+      if (growth < 0.001) continue;
+      const width = scale * Math.sqrt(growth);
+      fl.add(wx, sy, wz, width, height * heightScale * growth, width, angle);
+      lightCands.push([wx, sy + 0.44 * growth, wz, 1.2 * growth]);
     }
+    // Surface flames occupy the first instances, before props and creatures.
+    uniforms.groundCount.value = fl.n;
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
@@ -917,7 +1390,7 @@ export class Renderer {
     }
     fl.end();
     // assign point lights to nearest distinct sources
-    if (t - (this.lightT || 0) > 0.3) {
+    if (this.flameGrowth || t - (this.lightT || 0) > 0.3) {
       this.lightT = t;
       lightCands.sort((a, b) => Math.hypot(a[0] - this.cam.x, a[2] - this.cam.y) - Math.hypot(b[0] - this.cam.x, b[2] - this.cam.y));
       const chosen = [];
@@ -1152,12 +1625,28 @@ export class Renderer {
   releaseFx({obj}) {
     if (!obj) return;
     this.scene.remove(obj);
-    obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    obj.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      o.geometry?.dispose();
+      o.material?.dispose?.();
+    });
   }
-  addFx(f) {
-    const now = performance.now();
+  frostFx(f, W, add, ray) { // frost beam / nova: the shader cast from vfx/frost.js
+    const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
+    const target = ray ? W(f.tx,f.ty,0.56) : null;
+    const cast = frostCast(origin,target,f.r);
+    this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
+    add(cast.mesh,ray ? 480 : 710,cast.update);
+  }
+  addFx(f, now = performance.now()) { // the showroom drives its own clock
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
+    // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
+    // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic fx below.
+    if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });
+    const handler = f.element && ELEMENT_FX[f.element]?.[f.type === 'react' ? f.reaction : f.type];
+    if (handler && handler.call(this, f, { W, add, now }) !== false) return;
+    if (f.type === 'react') { this.addFx({ ...f, type: f.as || 'puff', element: undefined }, now); return; }
     switch (f.type) {
       case 'float': this.addFloat(f); return;
       case 'banner': this.showBanner(f.text); return;
@@ -1197,11 +1686,13 @@ export class Renderer {
         const water = surfaceAt(this.view.state,map,map.idx(tx,ty))?.type === 'water';
         let paths;
         if (bolt) {
-          paths = [{start:W(f.fx,f.fy), end:W(tx,ty,water ? 0.075 : 0.6)}];
+          paths = [{start:W(f.fx,f.fy,f.fh), end:W(tx,ty,water ? 0.075 : 0.6)}];
         } else if (water) {
           const u = this.chargedWater.mesh.material.uniforms;
           u.center.value.set(hx(tx,ty),hz(tx,ty));
           u.strike.value = now/1000;
+          const spray = waterSpray(W(tx,ty,0.05),now);
+          add(spray.mesh,720,spray.update);
           this.lastScan = -Infinity; // Refresh the charged footprint on the impact frame.
           paths = dischargePaths(tiles, (x,y) => W(x,y,0.075));
         } else {
@@ -1382,7 +1873,7 @@ export class Renderer {
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
-    if (v.map !== this.builtMap) this.resetWorld();
+    if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
     const S = v.state, t = now / 1000;
     this.moveCreatures(S, dt);
     // Hide the roof only for the local player inside its rotated footprint.
@@ -1478,11 +1969,14 @@ export class Renderer {
     if (now - this.lastScan > 250) {
       this.lastScan = now;
       this.scanObjects(S);
-      const ss = JSON.stringify(S.surfaces);
+      const ss = JSON.stringify(S.surfaces) + JSON.stringify(S.ground || 0);
       if (ss !== this.surfSig) { this.surfSig = ss; this.rebuildSurfaces(S); }
     }
+    this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
+    this.updateLiquids(S, t, dl);
+    this.surf.ice.mesh.material.uniforms.daylight.value = dl;
     this.updateOverlay();
     this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
@@ -1504,7 +1998,7 @@ export class Renderer {
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
-    this.water.material.opacity = 0.6 + Math.sin(t * 0.8) * 0.03;
+    this.waterTime.value = t;
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
     this.fx = this.fx.filter((f) => {
@@ -1535,10 +2029,8 @@ const G = {
   bow: new THREE.TorusGeometry(0.32, 0.018, 4, 16, Math.PI),
   flask: new THREE.SphereGeometry(0.06, 8, 6),
   pack: new THREE.BoxGeometry(0.3, 0.32, 0.16),
-  ice: new THREE.BoxGeometry(0.75, 1.15, 0.75).translate(0, 0.57, 0),
 };
 const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; };
-const ICE_MAT = new THREE.MeshStandardMaterial({ color: '#cdeeff', transparent: true, opacity: 0.55, roughness: 0.05 });
 
 function humanoid(inner, { body, head = '#e3b48b', legs, robe = false }) {
   const legM = lam(legs || new THREE.Color(body).multiplyScalar(0.55).getStyle());
@@ -1605,6 +2097,57 @@ function buildCreature(e) {
         { const l = new THREE.PointLight('#ff7a2e', 1.5, 3, 1.5); l.position.y = 0.8; inner.add(l); }
         r.h = 0.85;
         break;
+      case 'storm_giant':
+        humanoid(inner, { body: '#6f86b8', head: '#b9c6e6', legs: '#4d5f8a' });
+        inner.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), basic('#fff6a0'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.04, 6, 4), basic('#fff6a0'), 0.06, 1.0, 0.14));
+        inner.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), lam('#c9b93a'), 0.4, 0.8, 0.1), mesh(new THREE.OctahedronGeometry(0.14), basic('#fff38a'), 0.4, 1.45, 0.1));
+        inner.scale.setScalar(1.8);
+        { const l = new THREE.PointLight('#bcd0ff', 1.6, 5, 1.5); l.position.y = 1; inner.add(l); }
+        r.h = 2;
+        break;
+      case 'hydra': {
+        const sk = lam('#4f8f4a');
+        inner.add(mesh(new THREE.SphereGeometry(0.42, 10, 8).scale(1.1, 0.7, 1.4), sk, 0, 0.35, 0));
+        for (const [ox, ang] of [[-0.25, -0.35], [0, 0], [0.25, 0.35]]) {
+          inner.add(mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.85, 7), sk, ox, 0.8, 0.35, 0.45, 0, ang));
+          inner.add(mesh(new THREE.SphereGeometry(0.12, 8, 6).scale(1, 0.8, 1.3), lam('#5fa55a'), ox + ang * 0.35, 1.2, 0.6));
+          inner.add(mesh(new THREE.SphereGeometry(0.02, 5, 4), basic('#ffe45a'), ox + ang * 0.35 - 0.05, 1.24, 0.7), mesh(new THREE.SphereGeometry(0.02, 5, 4), basic('#ffe45a'), ox + ang * 0.35 + 0.05, 1.24, 0.7));
+        }
+        inner.scale.setScalar(1.3);
+        r.h = 1.6;
+        break;
+      }
+      case 'ash_husk':
+        humanoid(inner, { body: '#56504b', head: '#6a635d', legs: '#3f3a36' });
+        inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#ff9a3a'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#ff9a3a'), 0.06, 1.0, 0.14));
+        sword(inner, '#3a3330');
+        break;
+      case 'magma_warden':
+        humanoid(inner, { body: '#3a2a24', head: '#4a3228', legs: '#2a1f1a' });
+        inner.add(mesh(G.horn, lam('#2a1a10'), -0.12, 1.12, 0, 0, 0, 0.5), mesh(G.horn, lam('#2a1a10'), 0.12, 1.12, 0, 0, 0, -0.5));
+        inner.add(mesh(new THREE.BoxGeometry(0.34, 0.3, 0.2), basic('#ff6a1c'), 0, 0.78, 0.12));
+        inner.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), lam('#3a2a20'), 0.38, 0.7, 0.1), mesh(new THREE.BoxGeometry(0.06, 0.4, 0.34), basic('#ff8a2e'), 0.38, 1.15, 0.22));
+        inner.scale.setScalar(1.45);
+        { const l = new THREE.PointLight('#ff6a1c', 2, 5, 1.5); l.position.y = 0.9; inner.add(l); }
+        r.h = 1.6;
+        break;
+      case 'sand_scorpion': {
+        const sh = lam('#b8914f');
+        inner.add(mesh(new THREE.SphereGeometry(0.28, 8, 6).scale(1, 0.55, 1.4), sh, 0, 0.22, 0));
+        inner.add(mesh(new THREE.SphereGeometry(0.14, 8, 6), sh, 0, 0.24, 0.36));
+        for (const sx of [-1, 1]) inner.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.34), sh, sx * 0.2, 0.2, 0.52, 0, sx * 0.4, 0), mesh(new THREE.SphereGeometry(0.07, 6, 4), lam('#8c6a34'), sx * 0.3, 0.2, 0.7));
+        for (let i = 0; i < 4; i++) inner.add(mesh(new THREE.SphereGeometry(0.09 - i * 0.01, 6, 4), sh, 0, 0.3 + i * 0.12, -0.3 - i * 0.08));
+        inner.add(mesh(new THREE.ConeGeometry(0.05, 0.14, 5), basic('#7a2a1a'), 0, 0.76, -0.55, 2.6, 0, 0));
+        r.h = 0.6;
+        break;
+      }
+      case 'glass_colossus':
+        humanoid(inner, { body: '#9fd8c8', head: '#bfece0', legs: '#7ab8a8' });
+        for (const [px, py, pz] of [[-0.25, 1.1, 0], [0.25, 1.1, 0], [0, 1.25, 0.1]]) inner.add(mesh(new THREE.ConeGeometry(0.07, 0.3, 5), lam('#d8f6ee'), px, py, pz));
+        inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#fff6a0'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#fff6a0'), 0.06, 1.0, 0.14));
+        inner.scale.setScalar(1.55);
+        r.h = 1.7;
+        break;
       case 'skeleton':
         humanoid(inner, { body: '#e8e2cf', head: '#f0ead8', legs: '#cfc8b2' });
         inner.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#111'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.035, 6, 4), basic('#111'), 0.06, 1.0, 0.14));
@@ -1633,9 +2176,6 @@ function buildCreature(e) {
         sword(inner);
     }
   }
-  r.ice = mesh(G.ice, ICE_MAT);
-  r.ice.visible = false;
-  g.add(r.ice);
   return r;
 }
 
@@ -1672,6 +2212,74 @@ function buildObject(e, open, climb) {
       g.add(mesh(new THREE.CircleGeometry(0.4, 14).rotateX(-Math.PI / 2), lam('#1d4a70'), 0, 0.3, 0));
       g.add(mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood, -0.38, 0.5, 0), mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood, 0.38, 0.5, 0));
       g.add(mesh(new THREE.ConeGeometry(0.62, 0.35, 4), lam('#8b3a2a'), 0, 1.15, 0, 0, Math.PI / 4, 0));
+      break;
+    case 'trap': {
+      const c = { powder: '#8a6a4a', frost: '#8fdcff', oil: '#d9a441' }[e.tk] || '#888';
+      g.add(mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 8), lam('#4a4036'), 0, 0.02, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 6), basic(c), 0, 0.05, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.5, 0.012, 0.012), lam('#cfc4a8'), 0, 0.09, 0.0));
+      break;
+    }
+    case 'hive':
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.3, 6), wood, 0, 0.65, 0));
+      for (let i = 0; i < 4; i++) g.add(mesh(new THREE.CylinderGeometry(0.32 - i * 0.05, 0.36 - i * 0.05, 0.14, 10), lam(i % 2 ? '#c8962e' : '#e0b040'), 0, 1.38 + i * 0.13, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.06, 8), basic('#201208'), 0, 1.5, 0.33, 0, 0, 0));
+      break;
+    case 'bee_swarm':
+      for (let i = 0; i < 14; i++) { const a = i * 2.4; g.add(mesh(new THREE.SphereGeometry(0.035, 5, 4), basic(i % 2 ? '#f1c232' : '#2a2014'), Math.cos(a) * (0.15 + (i % 4) * 0.08), 0.6 + (i % 5) * 0.12, Math.sin(a) * (0.15 + (i % 3) * 0.1))); }
+      break;
+    case 'sluice': case 'sluice_open': {
+      const open = e.type === 'sluice_open';
+      for (const px of [-0.6, 0.6]) g.add(mesh(new THREE.BoxGeometry(0.16, 1.5, 0.3), wood, px, 0.75, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.5, 0.14, 0.3), wood, 0, 1.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.1, 1.2, 0.1), lam('#5a4630'), 0, open ? 1.45 : 0.62, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.05, 0.5, 0.05), lam('#9aa3ab'), 0, 1.7, 0));
+      break;
+    }
+    case 'frozen_falls': {
+      const ice = lam('#bfe8ff', { flatShading: true, transparent: true, opacity: 0.85 });
+      g.add(mesh(new THREE.BoxGeometry(1.1, 2.2, 0.5), ice, 0, 1.1, 0));
+      for (const [px, h] of [[-0.35, 2.6], [0, 2.9], [0.35, 2.4]]) g.add(mesh(new THREE.ConeGeometry(0.18, h, 5), ice, px, h / 2, 0.15));
+      for (const px of [-0.7, 0.7]) g.add(mesh(new THREE.DodecahedronGeometry(0.35), lam('#6f6a64', { flatShading: true }), px, 0.3, 0));
+      break;
+    }
+    case 'loose_rock':
+      for (const [px, py, pz, r] of [[0, 0.3, 0, 0.38], [0.35, 0.22, 0.1, 0.26], [-0.3, 0.2, 0.15, 0.24], [0.05, 0.62, -0.05, 0.22]]) g.add(mesh(new THREE.DodecahedronGeometry(r), lam('#8d877e', { flatShading: true }), px, py, pz));
+      break;
+    case 'lightning_rod': {
+      const iron = lam('#9aa3ab');
+      g.add(mesh(new THREE.CylinderGeometry(0.03, 0.05, 2.6, 6), iron, 0, 1.3, 0));
+      g.add(mesh(new THREE.ConeGeometry(0.05, 0.3, 6), iron, 0, 2.75, 0));
+      for (const a of [0, 2.1, 4.2]) g.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4), iron, Math.cos(a) * 0.1, 2.35, Math.sin(a) * 0.1, Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7));
+      g.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 8), stone, 0, 0.06, 0));
+      break;
+    }
+    case 'oil_seep':
+      g.add(mesh(new THREE.CircleGeometry(0.62, 14).rotateX(-Math.PI / 2), basic('#15110d'), 0, 0.02, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.3, 12).rotateX(-Math.PI / 2), basic('#2b2217'), 0.12, 0.03, -0.08));
+      for (const [px, pz] of [[0.5, 0.2], [-0.45, 0.3], [0.1, -0.55]]) g.add(mesh(new THREE.DodecahedronGeometry(0.1), stone, px, 0.06, pz));
+      break;
+    case 'fissure':
+      g.add(mesh(new THREE.CircleGeometry(0.7, 12).rotateX(-Math.PI / 2), basic('#241a14'), 0, 0.015, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.1, 0.02, 0.1), basic('#ff6a1c'), 0, 0.03, 0, 0, 0.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.7, 0.02, 0.08), basic('#ff9a3a'), 0.1, 0.035, 0.1, 0, -0.7, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.6, 0.02, 0.07), basic('#ff6a1c'), -0.1, 0.03, -0.15, 0, 1.4, 0));
+      break;
+    case 'fulgurite':
+      for (const [px, pz, h, rot] of [[0, 0, 0.5, 0.2], [0.18, 0.1, 0.32, -0.4], [-0.16, 0.12, 0.26, 0.5]]) g.add(mesh(new THREE.ConeGeometry(0.07, h, 5), lam('#c5eee2', { flatShading: true }), px, h / 2, pz, 0, rot, rot * 0.5));
+      break;
+    case 'geyser':
+      g.add(mesh(new THREE.CylinderGeometry(0.5, 0.62, 0.22, 9), lam('#8d877e', { flatShading: true }), 0, 0.11, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.22, 10).rotateX(-Math.PI / 2), basic('#222a30'), 0, 0.23, 0));
+      g.add(mesh(new THREE.CircleGeometry(0.62, 12).rotateX(-Math.PI / 2), basic('#d7c9a0'), 0, 0.015, 0));
+      break;
+    case 'lantern':
+      g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.1, 6), wood, 0, 1.05, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.6, 0.05, 0.05), wood, 0.28, 2.05, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.35, 4), dark, 0.55, 1.85, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lam('#2a2622'), 0.55, 1.58, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.13, 0.17, 0.13), basic('#ffb94a'), 0.55, 1.58, 0));
+      g.add(mesh(new THREE.ConeGeometry(0.17, 0.1, 4), lam('#2a2622'), 0.55, 1.76, 0, 0, Math.PI / 4, 0));
       break;
     case 'campfire':
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add(mesh(new THREE.DodecahedronGeometry(0.09), stone, Math.cos(a) * 0.32, 0.06, Math.sin(a) * 0.32)); }

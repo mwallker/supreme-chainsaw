@@ -5,11 +5,12 @@ const controls = {
   fireLight: ['Fire light', 75, 0, 150],
   scorch: ['Burning ground', 90, 0, 100],
   glow: ['Lightning glow', 85, 0, 125],
-  flash: ['Lightning flash', 80, 0, 125],
+  flash: ['Effect flash', 80, 0, 125],
 };
 
 export const roomControls = {
   intensity: ['Fire intensity', 100, 0, 200],
+  transparency: ['Fire transparency', 40, 0, 100],
   lightRange: ['Light range', 100, 10, 200],
   ...controls,
 };

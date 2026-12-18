@@ -1,0 +1,71 @@
+// Live, per-cell versions of the showroom surface transitions (freeze, rain, ignition).
+// Pure logic, no THREE: the renderer diffs the simulation's surfaces between rebuilds,
+// asks classify() what kind of change each cell went through, plan() when it should start,
+// and progress() how far along it is. The old surface fades out under the new one.
+
+export const HOP_MS = 85;          // freeze front: time to cross one cell
+export const MAX_SPREAD_MS = 1500; // a big lake never takes longer than this to finish starting
+export const RAIN_SPREAD_MS = 1000; // rain puddles start at random moments within this window
+export const FADE_MS = { freeze: 900, ignite: 700, rain: 1600 };
+export const MAX_ANIMATED = 400;   // more changed cells than this means a level load, not an event
+
+/** What kind of transition is this cell going through? `prevType` is undefined for an empty cell. */
+export function classify(prevType, surface) {
+  if (!surface) return null;
+  if (prevType === 'water' && surface.type === 'ice') return 'freeze';
+  if (prevType === 'oil' && surface.type === 'fire') return 'ignite';
+  // New water without a spill delay (`h`): rain, melting snow. Spills already fade in hop by hop.
+  if (prevType === undefined && surface.type === 'water' && surface.h === undefined) return 'rain';
+  return null;
+}
+
+/**
+ * Cells whose surface changed since `prev` (Map tile -> { type, s }), as [{ tile, kind, from }].
+ * `cur` is the simulation's surfaces object (tile -> surface).
+ */
+export function diff(prev, cur) {
+  const out = [];
+  for (const [key, s] of Object.entries(cur)) {
+    const tile = +key, before = prev.get(tile);
+    const kind = classify(before?.type, s);
+    if (kind) out.push({ tile, kind, from: before?.s ?? null, h: s.h });
+  }
+  return out;
+}
+
+/**
+ * Start delays for a set of changes. `origins` are [x, y] points the freeze front spreads from (recent
+ * reaction events); without any, it starts from the changed cell nearest the group's centre.
+ * Returns Map tile -> { kind, from, delay, dur }.
+ */
+export function plan(changes, { W, origins = [], dist, hash }) {
+  const out = new Map();
+  const at = (tile) => [tile % W, (tile / W) | 0];
+  const freeze = changes.filter((c) => c.kind === 'freeze');
+  if (freeze.length) {
+    let sources = origins;
+    if (!sources.length) {
+      const pts = freeze.map((c) => at(c.tile));
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      sources = [pts.reduce((best, p) => (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(best[0] - cx, best[1] - cy) ? p : best))];
+    }
+    const raw = freeze.map((c) => {
+      const [x, y] = at(c.tile);
+      return Math.min(...sources.map(([ox, oy]) => dist(x, y, ox, oy))) * HOP_MS + hash(x, y, 3) * 40;
+    });
+    const first = Math.min(...raw), span = Math.max(...raw) - first;
+    const squeeze = span > MAX_SPREAD_MS ? MAX_SPREAD_MS / span : 1;
+    freeze.forEach((c, i) => out.set(c.tile, { kind: 'freeze', from: c.from, delay: (raw[i] - first) * squeeze, dur: FADE_MS.freeze }));
+  }
+  for (const c of changes) {
+    if (c.kind === 'ignite') out.set(c.tile, { kind: 'ignite', from: c.from, delay: c.h ?? 0, dur: FADE_MS.ignite });
+    else if (c.kind === 'rain') { const [x, y] = at(c.tile); out.set(c.tile, { kind: 'rain', from: null, delay: hash(x, y, 5) * RAIN_SPREAD_MS, dur: FADE_MS.rain }); }
+  }
+  return out;
+}
+
+/** 0..1 (eased) at time `now` for a record that was planned at `t0`. */
+export function progress(rec, now) {
+  const u = Math.min(1, Math.max(0, (now - rec.t0 - rec.delay) / rec.dur));
+  return u * u * (3 - 2 * u);
+}

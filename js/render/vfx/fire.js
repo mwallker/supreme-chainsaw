@@ -45,7 +45,7 @@ function noiseTexture() {
 
 export function flameMaterial(lowPower) {
   return new THREE.ShaderMaterial({
-    defines: { STEPS: lowPower ? 8 : 14 },
+    defines: { STEPS: lowPower ? 24 : 48 },
     // Display-space palette. Keep the existing renderer defaults unless
     // the showroom explicitly overrides them.
     uniforms: {
@@ -54,6 +54,8 @@ export function flameMaterial(lowPower) {
       core: { value: new THREE.Vector3(1,1,0.64) },
       spark: { value: new THREE.Vector3(1,1,0.35) },
       coolSpark: { value: new THREE.Vector3(1,0.58,0.35) },
+      transparency: { value: 0.4 },
+      groundCount: { value: 0 },
       opacityScale: { value: 1 }, brightness: { value: 1 }, seconds: { value: 0 }, noiseMap: { value: noiseTexture() } },
     toneMapped: false,
     transparent: true,
@@ -62,20 +64,27 @@ export function flameMaterial(lowPower) {
     vertexShader: `
       uniform float seconds;
       attribute vec3 shape;
+      uniform int groundCount;
+      flat varying float ground;
       varying vec3 localPos;
       varying vec3 viewRay;
       varying vec2 heat;
       void main() {
         float seed = atan(instanceMatrix[2].x, instanceMatrix[2].z);
+        ground = gl_InstanceID < groundCount ? 1.0 : 0.0;
         vec3 p = position;
         heat = vec2(seed, -1.0);
         if (shape.y < 0.0) {
+          if (ground > .5 && shape.z >= 2.0 + 3.0*fract(seed*7.3)) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+          }
           float phase = seed * 3.0 + shape.x * 4.1;
           vec2 axis = vec2(cos(shape.x), sin(shape.x));
           vec2 side = vec2(-axis.y, axis.x);
           float t = seconds * (7.4 + sin(phase)) + phase;
           float life = fract(seconds*(0.85 + 0.29*cos(phase)) + phase);
-          float size = (0.008 + 0.004*sin(phase)) * sin(3.14159*life);
+          float size = (0.010 + 0.004*sin(phase)) * sqrt(sin(3.14159*life));
           p = position * vec3(size, size*3.1, size);
           p.xz += axis*(0.08 + 0.18*life) + side*0.045*sin(t) + p.y*axis*0.55*sin(t);
           p.y += 0.35 + life*(1.15 + 0.36*cos(phase));
@@ -91,8 +100,9 @@ export function flameMaterial(lowPower) {
       }`,
     fragmentShader: `
       uniform sampler2D noiseMap;
-      uniform float opacityScale, brightness;
+      uniform float opacityScale, brightness, transparency;
       uniform vec3 rim, bodyColor, core, spark, coolSpark;
+      flat varying float ground;
       uniform float seconds;
       varying vec3 localPos;
       varying vec3 viewRay;
@@ -110,43 +120,85 @@ export function flameMaterial(lowPower) {
       }
       void main() {
         if (heat.y >= 0.0) {
-          gl_FragColor = vec4(mix(spark,coolSpark,heat.y), 1.0-heat.y*0.52);
-          gl_FragColor.rgb *= gl_FragColor.a*brightness;
+          float life = heat.y;
+          float glow = 1.0-smoothstep(.72,1.0,life);
+          vec3 ember = mix(spark,coolSpark*coolSpark,smoothstep(.16,.76,life));
+          float pulse = 1.65+.24*sin(19.*life+heat.x);
+          gl_FragColor = vec4(ember*brightness*pulse*glow,glow);
           return;
         }
         vec3 ray = normalize(viewRay);
         vec3 extent = vec3(0.47, 0.72, 0.47);
         vec3 exitDist = (extent - sign(ray)*(localPos - vec3(0.0,0.72,0.0))) / max(abs(ray),vec3(0.00001));
-        float stepSize = min(exitDist.x, min(exitDist.y,exitDist.z)) / float(STEPS);
-        vec3 color = vec3(0.0);
+        float path = min(exitDist.x, min(exitDist.y,exitDist.z));
+        // Spend extra samples on nearby flames. Use the same budget across
+        // each instance so the detail level stays continuous across box faces.
+        float proximity = 1.0-smoothstep(6.0,24.0,length(localPos-viewRay));
+        float samples = mix(float(STEPS)/3.0,float(STEPS),proximity);
+        if (ground > .5) samples *= .56;
+        float stepSize = path / samples;
+        float detail = 1.0-smoothstep(.35,1.0,stepSize*13.0);
+        vec3 radiance = vec3(0.0);
+        float heatSum = 0.0, weightSum = 0.0;
+        float thinning = min(1.0,transparency/0.4);
         float transmittance = 1.0;
         float t = seconds*(1.0 + 0.12*sin(heat.x*4.0));
         for (int i=0; i<STEPS; i++) {
-          vec3 q = localPos + ray * ((float(i)+0.5)*stepSize);
+          float fraction = min(1.0,samples-float(i));
+          if (fraction<=0.0) break;
+          vec3 q = localPos + ray * ((float(i)+0.5*fraction)*stepSize);
           float h = q.y;
           if (dot(q.xz,q.xz) > 0.2116) continue;
           vec3 p = q * vec3(7.8, 3.5, 7.8) + heat.x*8.0;
           p.y -= t*3.7;
+          if (ground > .5) {
+            // Stretch rising filaments vertically, with a different phase across the base.
+            p.y = heat.x*8.0 + h*2.35 - t*3.1 + q.x*1.6;
+            p.xz += vec2(.65,-.42)*h*h;
+          }
           float n = flow(p);
-          p.xz += 0.6*n;
-          n += 0.38*flow(p*2.25 + t*0.5);
-          vec2 center = h*0.09*vec2(sin(7.0*h-6.0*t),cos(8.0*h-5.0*t));
+          p.xz += 0.32*n;
+          if (detail > 0.0) n += 0.29*detail*flow(p*1.7 + t*0.5);
+          vec2 center = h*0.16*vec2(sin(7.0*h-6.0*t),cos(8.0*h-5.0*t));
           float r = length(q.xz-center);
-          float d = 1.14 - 1.04*h - 2.85*r + 1.13*n;
+          float d = 1.14 - 0.88*h - 3.08*r + 1.25*n;
+          if (ground > .5) {
+            // A broad, wind-bent base splits naturally as the noise rises.
+            vec2 v = q.xz - center - vec2(.11*h,0.);
+            float radius = length(v*vec2(.86,1.14));
+            float breakup = smoothstep(.08,.72,h);
+            d = 1.14 - .94*h - (2.45+.8*h)*radius + mix(.63,1.58,breakup)*n;
+          }
           float density = smoothstep(0.28,0.69,d)*(1.0-smoothstep(0.30,0.46,length(q.xz)));
-          float alpha = 1.0 - exp(-density*stepSize*9.5*opacityScale);
-          vec3 fire = mix(rim,bodyColor,smoothstep(0.35,0.83,d));
-          fire = mix(fire,core,smoothstep(0.74,1.15,d));
-          color += transmittance*alpha*fire*1.46;
+          // Composite each layer front to back so a cool wisp can cross
+          // a hot core without turning the whole ray the same color.
+          float body = smoothstep(0.54,0.72,d);
+          float hot = smoothstep(0.89,1.06,d);
+          float profile = (0.36 + 0.35*body + 0.27*hot)*(1.0-smoothstep(0.78,1.36,h));
+          float depth = density*stepSize*fraction*9.5*opacityScale*mix(1.0,profile,thinning);
+          float alpha = 1.0-exp(-depth);
+          vec3 layer = mix(mix(rim*rim,bodyColor,body),core,hot);
+          radiance += transmittance*alpha*layer;
+          // A single hottest sample can flicker as a crest passes between steps.
+          float weight = density*d*d*d*d*fraction;
+          heatSum += weight*d;
+          weightSum += weight;
           transmittance *= 1.0-alpha;
           if (transmittance < 0.02) break;
         }
-        gl_FragColor = vec4(color*brightness,1.0-transmittance);
+        // Keep a crisp inner contour within the translucent outer flame.
+        float coverage = 1.0-transmittance;
+        float warmth = heatSum/max(weightSum,.00001);
+        vec3 inner = mix(rim*rim,bodyColor,smoothstep(0.58,0.73,warmth));
+        inner = mix(inner,core*1.14,smoothstep(0.86,1.02,warmth));
+        vec3 color = mix(radiance,inner*coverage,0.68);
+        float fade = min(1.0,(1.0-transparency)/0.6);
+        gl_FragColor = vec4(color*brightness*1.32,coverage)*fade;
       }`
   });
 }
 
-// Project one continuous charcoal pattern across the terrain-following decal.
+// Low fire flows across cell boundaries in world space.
 // The outer vertex alpha comes from the same boundary as the active fire.
 export function scorchMaterial(flame) {
   return new THREE.ShaderMaterial({

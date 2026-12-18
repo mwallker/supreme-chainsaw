@@ -8,12 +8,13 @@ import { OBJECTS } from '../data/objects.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
-import { WorldMap, buildIndex, findPath, truncatePath, los, walkable, isCreature, footprint, crowded } from './map.js';
+import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, isCreature, footprint, crowded } from './map.js';
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
 import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
-import { dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, heal, explosion, elementHit, damageObject } from './rules.js';
+import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, strike, damageObject, plungeCreature } from './rules.js';
+import { ELEMENT_COLOR } from './elements.js';
 import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
@@ -48,7 +49,7 @@ export class Game {
       for (const e of Object.values(this.state.entities)) if (e.kind === 'player') { e.online = false; delete e.pid; }
       this.migrateStairs();
     } else {
-      this.state = { nextId: 1, entities: {}, surfaces: {}, combat: null, players: {}, recipes: [...STARTING_RECIPES], round: 0 };
+      this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, recipes: [...STARTING_RECIPES], round: 0 };
       this.loadLevel(opts.level ?? 0);
     }
     if (this.state.time == null) this.state.time = START_TIME;
@@ -90,7 +91,9 @@ export class Game {
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
     this.map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     S.entities = {};
+    S.envKills = 0;
     S.surfaces = {};
+    S.ground = {};
     S.combat = null;
     S.level = i;
     S.seed = def.seed;
@@ -103,6 +106,7 @@ export class Game {
     this.timers = [];
     for (const e of w.entities) this.addEnt(e);
     for (const [x, y, r] of w.info.oil || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.tilePass(ox, oy)) S.surfaces[this.map.idx(ox, oy)] = { type: 'oil', t: -1 };
+    for (const [x, y, r] of w.info.gas || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.inb(ox, oy) && this.map.tiles[this.map.idx(ox, oy)] !== 0) S.ground[this.map.idx(ox, oy)] = { type: 'gas' };
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
@@ -451,9 +455,11 @@ export class Game {
           else if (!hop || (combat && crowded(this.map, this.index, nx, ny, e))) { stop(); break; }
           const px = e.x, py = e.y;
           this.place(e, nx, ny, wx, wz);
-          if (trail && combat) applyElement(this, px, py, trail);
+          if (trail && combat) this.leaveTrail(trail, px, py);
+          if (e.kind === 'enemy' && e.st.burning && !e.floor) burnTrail(this, px, py); // a burning creature sets what it runs over alight
           if (!e.floor) surfaceEffect(this, e, 'enter');
           if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
+          if (!e.floor && this.slip(e, px, py)) { stop(); break; }
         } else { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; }
       }
       if (!ok) break;
@@ -499,6 +505,7 @@ export class Game {
   approach(pid, e, a, x, y, range, cost = 0, needLos = false) {
     const ok = () => dist(e.x, e.y, x, y) <= range && (!needLos || los(this.map, this.index, e.x, e.y, x, y));
     if (ok()) return true;
+    if (e.st?.rooted) { this.tell(pid, 'You are rooted in place!'); return false; }
     if (a._arrived) { this.tell(pid, "Can't reach that from here."); return false; }
     const combat = this.inCombat(e);
     const info = this.state.levelInfo;
@@ -513,8 +520,28 @@ export class Game {
     this.startPath(e, path, { pid, a: { ...a, _arrived: true } }, combat ? null : () => find(true));
     return false;
   }
-  /** Shove t n metres straight away from the centre of cell (fx, fy). */
-  knockback(t, fx, fy, n) {
+  /** What a creature leaves on the cell it just left: poison from slimes, flames (only where they can burn) from imps, frost from wisps. */
+  leaveTrail(trail, x, y) {
+    if (trail === 'fire') { const k = this.map.idx(x, y), s = this.state.surfaces[k]; if (s?.type === 'oil' || (!s && (this.map.tiles[k] === T.GRASS || this.map.tiles[k] === T.FOREST) && !this.state.ground?.[k])) burnTrail(this, x, y); }
+    else applyElement(this, x, y, trail);
+  }
+  /** Stepping onto ice from firm ground sends you sliding one more metre the way you were going; the heavy come down hard (M1). */
+  slip(e, fromX, fromY) {
+    if (e.kind === 'npc' || e.flying || e.floor) return false;
+    if (e.st.slippery && !e.st.frozen && chance(0.06)) { // a slippery creature may lose its footing (S7)
+      this.float(e, 'Slipped!', '#cdefff'); dealDamage(this, e, 1, 'physical', null); e.mp = 0;
+      return true;
+    }
+    const here = this.state.surfaces[this.map.idx(e.x, e.y)], was = this.state.surfaces[this.map.idx(fromX, fromY)];
+    if (here?.type !== 'ice' || was?.type === 'ice' || e.st.frozen) return false;
+    this.float(e, 'Slip!', '#cdefff');
+    this.knockback(e, fromX, fromY, 1, { slide: true });
+    if (!e.dead && !e.downed && isHeavy(e)) { dealDamage(this, e, ri(1, 3), 'physical', null); e.mp = 0; this.float(e, 'Fell!', '#ffd27f'); }
+    return true;
+  }
+  /** Shove t n metres straight away from the centre of cell (fx, fy). Ice is slippery: a shove from ice goes a metre further. */
+  knockback(t, fx, fy, n, o = {}) {
+    if (!o.slide && this.state.surfaces[this.map.idx(t.x, t.y)]?.type === 'ice') n += 1;
     let [px, pz] = entPos(t);
     let dx = px - hx(fx, fy), dz = pz - hz(fx, fy);
     const L = Math.hypot(dx, dz);
@@ -525,6 +552,12 @@ export class Game {
       const [nx, ny] = worldToHex(px, pz);
       if (nx === t.x && ny === t.y) { this.place(t, nx, ny, px, pz); continue; }
       const rise = this.map.el(nx, ny) - this.map.el(t.x, t.y);
+      const nt = this.map.tile(nx, ny), bridged = isBridge(this.state.surfaces[this.map.idx(nx, ny)] || {}, nt);
+      if ((nt === T.LAVA || nt === T.DEEP) && !bridged && !t.flying && Math.abs(rise) <= 1 && !crowded(this.map, this.index, nx, ny, t)) { // shoved into lava or deep water
+        this.place(t, nx, ny, px, pz);
+        plungeCreature(this, t);
+        break;
+      }
       if (!walkable(this.map, this.index, nx, ny) || rise > 1 || crowded(this.map, this.index, nx, ny, t)) {
         dealDamage(this, t, ri(2, 4), 'physical', null);
         this.float(t, 'Slammed!', '#ffd27f');
@@ -684,20 +717,17 @@ export class Game {
       ammo.q--;
       if (ammo.q <= 0) e.inv.splice(e.inv.indexOf(ammo), 1);
     }
-    if (w.ranged) this.fx({ type: 'proj', fx: e.x, fy: e.y, tx: t.x, ty: t.y, c: (ammo?.d?.coat && { fire: '#ff7a2e', frost: '#9fe3ff', shock: '#f5e663', poison: '#8ee05a', oil: '#8a6d3b' }[ammo.d.coat]) || w.proj || '#ddd' });
+    if (w.ranged) this.fx({ type: 'proj', fx: e.x, fy: e.y, tx: t.x, ty: t.y, c: (ammo?.d?.coat && ELEMENT_COLOR[ammo.d.coat]) || w.proj || '#ddd' });
     else this.fx({ type: 'swing', x: e.x, y: e.y, tx: t.x, ty: t.y });
     if (!this.rollHit(e, t, w.ranged ? 'ranged' : 'melee', mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
     const crit = chance(critChance(e) + (w.crit || 0) / 100);
-    const dmg = Math.round(roll(w.dmg) * statMult(e, w.stat) * mult);
+    const dmg = Math.round((roll(w.dmg) + (w.stack?.d?.temp || 0)) * statMult(e, w.stat) * mult);
     dealDamage(this, t, dmg, w.type || 'physical', e, { crit, noStatus: !w.el });
     if (w.el) applyElement(this, t.x, t.y, w.el, { src: e });
     const coat = ammo?.d?.coat || w.stack?.d?.coat;
     if (coat && !t.dead) {
       if (coat === 'oil') { if (isCreature(t)) addStatus(this, t, 'oiled', 2); }
-      else {
-        dealDamage(this, t, ri(2, 4), coat, e);
-        if (coat !== 'poison') applyElement(this, t.x, t.y, coat, { src: e });
-      }
+      else strike(this, e, t.x, t.y, coat, () => ri(2, 4), { targets: [t], riders: false, tile: coat === 'poison' ? false : undefined });
       if (!ammo && w.stack?.d) { w.stack.d.ch--; if (w.stack.d.ch <= 0) delete w.stack.d; }
     }
     return null;
@@ -782,12 +812,13 @@ export class Game {
         if (t.explosion) explosion(this, x, y, t.r, t.dmg, t.type, e);
         else if (t.dmg) {
           for (const [ax, ay] of circleTiles(x, y, t.r || 0)) {
-            for (const c of this.creaturesAt(ax, ay)) dealDamage(this, c, roll(t.dmg), t.type, e, { noStatus: !!t.el });
             for (const o of this.objectsAt(ax, ay)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(t.dmg), t.type);
+            // a damaging element-throw (flask of spirits) strikes tile by tile; plain throws only hurt
+            strike(this, e, ax, ay, t.el || t.type, () => roll(t.dmg), { type: t.type, noStatus: !!t.el, riders: false, tile: t.el ? { ignite: true } : false });
           }
         }
-        if (t.liquid) applyArea(this, x, y, t.r, t.liquid, { src: e });
-        if (t.el) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
+        if (t.liquid) spill(this, x, y, t.liquid, { r: t.r, vol: t.vol ?? 1, ql: item.d?.ql, src: e });
+        if (t.el && !t.dmg) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
         if (t.heal) for (const [ax, ay] of circleTiles(x, y, t.r)) for (const c of this.creaturesAt(ax, ay)) heal(this, c, roll(t.heal));
         if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal));
       } else {
@@ -845,6 +876,7 @@ export class Game {
     }
     if (e.floor && ['attack', 'skill', 'throw', 'apply'].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
     if (a.target && this.ent(a.target)?.floor && !e.floor) return this.tell(pid, 'Target is on another floor.');
+    this.actor = e; // who gets the credit for any reaction this action sets off
     switch (a.type) {
       case 'move': return this.cmdMove(pid, e, a);
       case 'jump': return this.cmdJump(pid, e, a);
@@ -1021,6 +1053,7 @@ export class Game {
     this.log(`${e.name} ${throwing ? 'throws' : dragging ? 'moves' : 'pushes'} the ${t.type}.`);
   }
   cmdMove(pid, e, a) {
+    if (e.st?.rooted) return this.tell(pid, 'You are rooted in place!');
     const { x, y } = a;
     const info = this.state.levelInfo, g = stairGeom(info);
     const head = !e.floor && isHead(info, x, y); // upstairs, beyond the top of the flight: reached by climbing it

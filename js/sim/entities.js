@@ -41,20 +41,31 @@ export const maxAp = () => 3;
 export const apRegen = () => 3; // a full refill each turn (Chilled takes one away)
 /**
  * Speed: metres a creature can walk each turn. Walking costs no AP. It is 6 m plus 1 m per point of
- * Finesse (so 9 m at 3, 12 m at 6), unless the enemy type sets its own `speed`; halved while Oiled.
+ * Finesse (so 9 m at 3, 12 m at 6), unless the enemy type sets its own `speed`; halved while Oiled or Mired.
  */
 export function speedOf(e) {
+  if (e.st?.rooted) return 0;
   let s = (e.kind === 'enemy' && ENEMIES[e.type].speed) || 6 + (e.attrs?.finesse ?? 3);
-  if (e.st?.oiled) s = Math.max(1, Math.floor(s / 2));
+  if (e.st?.oiled || e.st?.mired) s = Math.max(1, Math.floor(s / 2));
   return s;
 }
 /** Movement per turn in cells (2 cells = 1 m): what `e.mp` is filled with when a turn starts. */
 export const moveRange = (e) => speedOf(e) * 2;
 export function armorOf(e) {
-  if (e.kind === 'enemy') return ENEMIES[e.type].armor || 0;
   let a = 0;
-  for (const s of Object.values(e.eq || {})) if (s) a += ITEMS[s.id].armor || 0;
-  return a;
+  if (e.kind === 'enemy') a = ENEMIES[e.type].armor || 0;
+  else for (const s of Object.values(e.eq || {})) if (s) a += (ITEMS[s.id].armor || 0) + (ITEMS[s.id].armor ? s.d?.temp || 0 : 0);
+  return Math.max(0, a - (e.st?.corroded || 0)); // acid eats armour until it is repaired
+}
+/** What a creature's gear is made of: `metal` conducts and heats, `insulator` (leather, wood) does neither (S10). */
+export function armorMat(e) {
+  if (e.kind === 'enemy') return { metal: !!ENEMIES[e.type].metal, insulator: false };
+  let metal = false, insulator = false;
+  for (const s of Object.values(e.eq || {})) {
+    const m = s && ITEMS[s.id].armor ? ITEMS[s.id].mat : null;
+    if (m === 'metal') metal = true; else if (m === 'leather' || m === 'wood') insulator = true;
+  }
+  return { metal, insulator: insulator && !metal };
 }
 export function resistOf(e, type) {
   if (e.kind === 'enemy') return ENEMIES[e.type].res?.[type] || 0;
