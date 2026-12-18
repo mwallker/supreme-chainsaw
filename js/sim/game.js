@@ -90,6 +90,7 @@ export class Game {
     const players = Object.values(S.entities).filter((e) => e.kind === 'player');
     this.map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     S.entities = {};
+    S.envKills = 0;
     S.surfaces = {};
     S.ground = {};
     S.combat = null;

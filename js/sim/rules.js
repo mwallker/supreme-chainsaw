@@ -211,6 +211,8 @@ const sparkable = (ob) => ob.type === 'barrel' && (ob.liquid === 'oil' || ob.liq
 // Surfaces are things lying on the ground; `ground` is the ground itself: scorched earth after a fire (permanent
 // for the level) and mud where a puddle has dried (dries out after a while). One entry per cell: { type, t? }.
 export const GROUND = {
+  crater: { n: 'Crater', c: '#2a211a' },
+  rime: { n: 'Frozen Ground', c: '#cfe8f2' },
   scorch: { n: 'Scorched Ground', c: '#17120f' },
   mud: { n: 'Mud', c: '#7a5a34' },
   vines: { n: 'Thorny Vines', c: '#3f7d2c' },
@@ -416,6 +418,7 @@ export function applyElement(G, x, y, el, o = {}) {
         for (const [tx, ty] of tiles) {
           const kk = map.idx(tx, ty);
           setSurf(G, kk, 'ice', DUR.ice);
+          if (map.tiles[kk] === T.SHALLOW && !groundAt(state, kk)) setGround(G, kk, 'rime'); // a frozen pond stays frosted for the level (F4)
           for (const c of G.creaturesAt(tx, ty)) addStatus(G, c, 'frozen', 1);
         }
         if (tiles.length > 1) combo(G, 'Flash Freeze', 'the water freezes solid!', 'frost');
@@ -1111,7 +1114,8 @@ export function surfaceEffect(G, e, when) {
   if (gt === 'mud' && (!s || s.type !== 'water')) { // mud drags at the feet and smothers flames (T3)
     addStatus(G, e, 'mired', 2);
     if (e.st.burning) { delete e.st.burning; G.float(e, 'Smothered', '#ddd'); }
-  } else if (gt === 'resin') addStatus(G, e, 'mired', 2);
+  } else if (gt === 'resin' || gt === 'crater') addStatus(G, e, 'mired', 1);
+  else if (gt === 'rime' && !(s && s.type !== 'ice')) addStatus(G, e, 'slippery', 1);
   else if (gt === 'vines' && when === 'enter') addStatus(G, e, 'rooted', 2); // thorny vines grab whoever walks in
   if (!s) return;
   switch (s.type) {
@@ -1173,6 +1177,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   if (type === 'fire' && t.st.singed && !o.dot) { mult *= 1.5; delete t.st.singed; G.float(t, 'Singed!', STATUS.singed.c); }
   if (type === 'physical' && t.st.rooted && t.st.chilled) { mult *= 1.5; delete t.st.rooted; delete t.st.chilled; G.float(t, 'Brittle!', '#d6f2e0'); }
   mult *= gearMult(t, type);
+  const viaEnv = !src || !!o.dot || !!o.env || (type === 'shock' && !!t.st.wet) || (type === 'physical' && (!!t.st.frozen || (!!t.st.rooted && !!t.st.chilled))); // the world did the work (F3)
   let dmg = amount;
   if (type === 'physical') dmg = Math.max(1, dmg - armorOf(t));
   dmg = Math.max(0, Math.round(dmg * mult * (o.crit ? 1.5 : 1)));
@@ -1191,7 +1196,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   if (t.hp <= 0) {
     t.hp = 0;
     if (t.kind === 'player') downPlayer(G, t);
-    else killEnemy(G, t, src);
+    else killEnemy(G, t, src, viaEnv);
   }
   return dmg;
 }
@@ -1228,7 +1233,9 @@ function downPlayer(G, t) {
   G.fx({ type: 'boom', x: t.x, y: t.y, r: 0, c: '#a00' });
 }
 
-function killEnemy(G, t, src) {
+/** F3: kills the environment did (surfaces, burning, lightning, shattering, shock on the wet) pay half as much XP again and are counted per level. */
+const ENV_XP = 0.5;
+function killEnemy(G, t, src, env = false) {
   const def = ENEMIES[t.type];
   t.dead = true;
   t.st = {};
@@ -1237,8 +1244,14 @@ function killEnemy(G, t, src) {
   G.log(`${t.name} dies.`, 'good');
   if (def.deathEl) applyElement(G, t.x, t.y, def.deathEl, { ignite: true });
   // XP to the whole party
+  const bonus = env && !def.boss ? Math.max(1, Math.round(def.xp * ENV_XP)) : 0;
+  if (bonus) {
+    G.state.envKills = (G.state.envKills || 0) + 1;
+    G.log(`✦ Elemental kill! +${bonus} XP (${G.state.envKills} this level)`, 'good');
+    G.float(t, `+${bonus} XP`, '#ffd86b');
+  }
   for (const p of G.players()) {
-    p.xp += def.xp;
+    p.xp += def.xp + bonus;
     while (p.xp >= p.level * 100) {
       p.xp -= p.level * 100;
       p.level++;
@@ -1329,9 +1342,18 @@ export function blastTerrain(G, x, y, r) {
     G.log(`The blast ${felled ? `fells ${felled} tree${felled > 1 ? 's' : ''}` : ''}${felled && shattered ? ' and ' : ''}${shattered ? `shatters ${shattered} boulder${shattered > 1 ? 's' : ''}` : ''}.`, 'sys');
   }
 }
+/** F4: a big blast scars the ground for the rest of the level: rubble that drags at the feet (and is no fuel for fire). */
+const CRATERABLE = [T.GRASS, T.FOREST, T.DIRT, T.SAND, T.ASH, T.ROCKY];
+function leaveCrater(G, x, y, r) {
+  for (const [tx, ty] of circleTiles(x, y, r * 0.6)) {
+    if (!G.map.inb(tx, ty) || !CRATERABLE.includes(G.map.tile(tx, ty))) continue;
+    const k = G.map.idx(tx, ty), g = groundAt(G.state, k);
+    if (!g || g.type === 'scorch' || g.type === 'mud') setGround(G, k, 'crater');
+  }
+}
 export function explosion(G, x, y, r, dmg, type, src) {
   for (const [tx, ty] of circleTiles(x, y, r)) crackIce(G, tx, ty);
-  if (r >= 2) blastTerrain(G, x, y, r);
+  if (r >= 2) { blastTerrain(G, x, y, r); leaveCrater(G, x, y, r); }
   G.fx({ type: 'boom', x, y, r, c: type === 'fire' ? '#ff7a2e' : '#ffcf4a' });
   if (r >= 2) G.fx({ type: 'shake', p: 8 });
   for (const [tx, ty] of circleTiles(x, y, r)) {

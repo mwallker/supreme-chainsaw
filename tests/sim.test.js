@@ -17,6 +17,8 @@ import { craftRecipe } from '../js/sim/crafting.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
 import { applyElement, pickStrike, lightningStrike, blastTerrain } from '../js/sim/rules.js';
+import { previewElement, elementOf } from '../js/sim/preview.js';
+import { nearStation } from '../js/sim/crafting.js';
 import { weatherAt, windAt, climate, WX } from '../js/sim/weather.js';
 import { LEVELS } from '../js/data/levels.js';
 import { RECIPES } from '../js/data/recipes.js';
@@ -2744,6 +2746,90 @@ test('L2: lightning fuses sand into glass; the shards make flasks and lenses', (
   assert.ok(countItem(me, 'glass_shard') >= 1, 'shards gathered');
   assert.ok(!G.state.entities[gl.id], 'and the glass is gone');
   assert.ok(RECIPES.some((r) => r.id === 'lens_shard') && RECIPES.some((r) => r.id === 'flask_shards'));
+});
+
+
+// ---------- Phase F
+test('F3: kills by the environment pay bonus XP and are counted; plain weapon kills do not', () => {
+  const { G, cx, cy } = dryGame(110);
+  const me = mage(G, cx, cy, 'sellsword');
+  const foe = (x, y) => { const e = makeEnemy('bandit', x, y, 'z', {}); G.addEnt(e); return G.state.entities[e.id] || e; };
+  const a = foe(cx + 2, cy), xp0 = me.xp;
+  a.hp = 1;
+  dealDamageFn(G, a, 5, 'fire', null, { dot: true }); // burning, or a fire on the ground
+  assert.ok(a.dead);
+  assert.equal(G.state.envKills, 1);
+  assert.equal(me.xp - xp0, 30 + 15, 'bandit xp 30 plus half again');
+  const b = foe(cx + 3, cy + 1);
+  b.hp = 1; const xp1 = me.xp;
+  dealDamageFn(G, b, 5, 'physical', me, {});
+  assert.ok(b.dead);
+  assert.equal(me.xp - xp1, 30, 'an ordinary kill pays the usual');
+  assert.equal(G.state.envKills, 1);
+  const c = foe(cx + 3, cy - 1); c.hp = 1; c.st.wet = 2;
+  dealDamageFn(G, c, 5, 'shock', me, {});
+  assert.equal(G.state.envKills, 2, 'shocking someone standing wet counts');
+});
+
+test('F4: big blasts leave craters that bear no fuel and slow whoever crosses; frozen ponds stay frosted', () => {
+  const { G, cx, cy } = dryGame(111);
+  const me = mage(G, cx + 8, cy, 'sellsword');
+  explosionFn(G, cx, cy, 3, [1, 2], 'physical', null);
+  assert.equal(G.state.ground[G.map.idx(cx, cy)]?.type, 'crater');
+  const far = G.map.idx(cx + 5, cy);
+  assert.ok(!G.state.ground[far], 'only the middle of the blast is scarred');
+  G.place(me, cx, cy); surfaceEffect(G, me, 'enter');
+  assert.ok(me.st.mired, 'rubble drags at the feet');
+  for (let i = 0; i < 30; i++) tickSurfaces(G);
+  assert.equal(G.state.ground[G.map.idx(cx, cy)]?.type, 'crater', 'and it stays');
+  // a pond
+  for (let x = cx - 3; x <= cx + 3; x++) G.map.tiles[G.map.idx(x, cy + 6)] = T.SHALLOW;
+  G.state.surfaces[G.map.idx(cx, cy + 6)] = { type: 'water', t: 4, base: 1 };
+  applyElement(G, cx, cy + 6, 'frost');
+  assert.equal(G.state.ground[G.map.idx(cx, cy + 6)]?.type, 'rime');
+  for (let i = 0; i < 20; i++) tickSurfaces(G);
+  assert.equal(G.state.ground[G.map.idx(cx, cy + 6)]?.type, 'rime', 'the frost mark outlasts the ice');
+});
+
+test('F5: rangers read the wind; alchemists brew anywhere', () => {
+  const { G, cx, cy } = dryGame(112);
+  const ranger = mage(G, cx, cy, 'ranger'), knight = mage(G, cx + 1, cy + 1, 'sellsword');
+  const foe = makeEnemy('bandit', cx + 6, cy, 'z', {}); G.addEnt(foe);
+  const f = G.state.entities[foe.id] || foe;
+  const gale = (dx) => pin(G, 'storm', { dx, dz: 0, str: 2, name: 'Gale', from: 'W' });
+  gale(1);
+  const withWind = hitChance(G.state, G.map, ranger, f, 'ranged').chance, base = hitChance(G.state, G.map, knight, f, 'ranged').chance;
+  assert.ok(hitChance(G.state, G.map, ranger, f, 'ranged').parts.some(([l]) => /with the wind/.test(l)));
+  assert.ok(withWind > base, 'a following gale helps the ranger, hinders others');
+  gale(-1);
+  const against = hitChance(G.state, G.map, ranger, f, 'ranged').chance;
+  assert.ok(against < withWind);
+  const alch = mage(G, cx - 4, cy - 4, 'alchemist');
+  assert.ok(nearStation(G.state, alch, 'alchemy'), 'field kit');
+  assert.ok(!nearStation(G.state, knight, 'alchemy'));
+  assert.ok(!nearStation(G.state, alch, 'forge'), 'only the alembic travels');
+});
+
+test('F2: the preview names what a spell will do to oil, water, gas and creatures', () => {
+  const { G, cx, cy } = dryGame(113);
+  const me = mage(G, cx, cy + 5, 'elementalist');
+  G.dirtyIndex = true; G.refreshIndex?.();
+  const k = (x, y) => G.map.idx(x, y);
+  for (const [dx, dy] of [[0, 0], [1, 0], [2, 0]]) G.state.surfaces[k(cx + dx, cy + dy)] = { type: 'oil', t: 6 };
+  for (const [dx, dy] of [[0, -4], [1, -4]]) G.state.surfaces[k(cx + dx, cy + dy)] = { type: 'water', t: 6 };
+  const bandit = makeEnemy('bandit', cx + 8, cy, 'z', {}); G.addEnt(bandit);
+  G.dirtyIndex = true; G.state.entities && G.tick && 0;
+  const idx = buildIndex(G.state, G.map);
+  const lines = (x, y, el, r) => previewElement(G.state, G.map, idx, x, y, el, r, me);
+  assert.ok(lines(cx, cy, 'fire', 0).some((l) => /Oil ignites/.test(l)));
+  assert.ok(lines(cx, cy - 4, 'frost', 1).some((l) => /Water freezes/.test(l)));
+  assert.ok(lines(cx, cy - 4, 'shock', 1).some((l) => /electrified/.test(l)));
+  assert.ok(lines(cx, cy - 4, 'fire', 1).some((l) => /steam/.test(l)));
+  G.state.ground[k(cx - 5, cy)] = { type: 'gas' };
+  assert.ok(lines(cx - 5, cy, 'fire', 0).some((l) => /gas explodes/.test(l)));
+  assert.ok(lines(cx + 8, cy, 'fire', 1).some((l) => /Bandit/.test(l)), 'creatures are named');
+  assert.deepEqual(lines(cx - 8, cy + 8, 'fire', 0).filter((l) => /Oil|Water/.test(l)), [], 'nothing to say about bare ground');
+  assert.ok(elementOf({ kind: 'skill', id: 'firebolt' })?.el === 'fire' && elementOf({ kind: 'skill', id: 'rain' })?.el === 'water');
 });
 
 for (const [name, fn] of tests) {

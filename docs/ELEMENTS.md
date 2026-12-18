@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A, B and C of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2); everything else in Parts 2–4 is not.
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2); everything else in Parts 2–4 is not.
 
 Numbers below are the current values in code; if you change code, update this file.
 
@@ -219,6 +219,15 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 | **Ashfall and sandstorms (L1, L2)** | weather kinds `ash` (Ashlands) and `dust` (Dunes) | Outdoors, 15% a round (30% in a gale) to be Blinded. Ash dims the day. Dust dries and buries puddles lying on sand. |
 | **Lightning glass (L2)** | lightning on sand or ash | Leaves a `fulgurite` on the cell: *Gather glass* for shards, which make flasks (forge) and lenses (a stone). Lens glass no longer needs a flask. |
 
+### 1.7c Polish (Phase F)
+
+| Piece | Behaviour |
+|---|---|
+| **Environment preview (F2)** | `js/sim/preview.js` (`previewElement`, pure on state, map and the viewer's index). While aiming a skill or a throw, the tile tip lists what it will do: "Oil ignites and spreads ×14", "Water freezes ×6", "Water is electrified", "Swamp gas explodes", "Ice bridge forms", barrels, trees, and creatures (immune, weak, resists, wet and shocked, allies marked ⚠). It is a first-order reading of the rules, not a dry run, so it ignores chains that start from the first reaction. No new art: the text sits in the existing tip. |
+| **Elemental kill bonus (F3)** | A kill whose last blow came from the world (no attacker, a damage-over-time tick, shock on a wet target, a physical blow on a frozen or brittle one) pays half again as much XP (not for bosses) and is counted in `state.envKills` for the level (replicated; reset on each level). The log says "Elemental kill!". |
+| **Persistent scars (F4)** | Scorched ground was already permanent. Now blasts of radius 2+ leave a `crater` in the middle 60% (mires whoever crosses, never fuel), and freezing a shallow pond leaves `rime` after the ice thaws (slippery when bare). `state.ground` is already replicated and is dropped when the level changes. |
+| **Class synergy (F5)** | Rangers ignore the gale penalty on ranged attacks, gain +5 to hit per wind strength shooting downwind and take -5 shooting into a gale. Alchemists carry a field kit: alchemy recipes work anywhere (the strong poison brew still needs a real table). |
+
 ### 1.8 Light
 
 Light sources include campfires, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
@@ -419,7 +428,8 @@ Decided: weather is a deterministic function of seed, clock and the level's list
 Done (1.7b): `R5`, `M2`, `H1`-`H9`, `I3`-`I7`, `L1` (Level IV, the Ashlands: ash, lava, fissures, Ash Husks, Cinder Imps, the Magma Warden; water is scarce, so frost and steam matter), `L2` (Level V, the Dune Wastes: dunes, sandstorms, an oasis, scorpions, storm cultists, the Glass Colossus, who takes extra damage from shock), and `L3` for the Barrow King. Levels declare a `palette` that re-skins the generated land, and site types `ash`, `dune` and `oasis`.
 Not done: the storm giant and hydra of `L3`; knockback into lava (there is no knockback in the game, so lava is only a barrier and a crust hazard). `R5` does not open weak walls or doors; the quench has no "hot" state, it only needs a lit forge nearby.
 
-### Phase F — Polish
+### Phase F — Polish — **done**
+See 1.7c. Not done: the preview is not a dry run, and the renderer does not draw craters or rime yet (a visual pass is under way elsewhere); the kill counter has no HUD panel.
 `F2` environment preview · `F3` kill bonus · `F4` persistent scars · `F5` class synergy.
 
 ---

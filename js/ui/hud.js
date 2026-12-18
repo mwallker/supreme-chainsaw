@@ -18,6 +18,7 @@ import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { isHead } from '../sim/stairs.js';
 import { esc, dist, areaRadius } from '../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../sim/hex.js';
+import { previewElement, elementOf, elementOfThrow } from '../sim/preview.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
@@ -737,7 +738,7 @@ export class UI {
       <li>Every tile is <b>☀ Lit</b>, <b>◐ Dim</b> (−15% to hit anyone there) or <b>● Dark</b> (−35%). Attacking a lit target from darkness gives +10%.</li>
       <li>Light comes from the time of day (day → dusk → night), campfires, forges, burning ground, trees and creatures, glowing imps and wisps — and a <b>lit torch in your off-hand</b>. Forests and interiors are darker.</li>
       <li>Water puts out torches and fires. Steam clouds dim the light; <b>smoke bombs</b> make a pool of darkness. Wolves, skeletons, slimes and wisps see in the dark — so can you, with a <b>Nightsight Draught</b>.</li>
-      <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
+      <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. While aiming, the tile tip lists what a spell or throw will do to the ground. Elemental kills pay bonus XP. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
       <h3>Terrain, height &amp; line of sight</h3>
       <ul><li>The ground rises and falls: hover a spot to see its height. Gentle slopes can be walked; a step of two or more levels is a <b>cliff</b>.</li>
       <li>Climb cliffs and rock outcrops at a <b>scaffold</b> or <b>rock ledges</b>; a climb costs an extra metre of movement. Scaffolds are wood: set one on fire and nobody climbs it again.</li>
@@ -1089,7 +1090,15 @@ export class UI {
       const t = this.targeting;
       const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
       const foe = rolls && this.hostileAt(x, y);
-      this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
+      // F2: what will this do to the ground, the water and the creatures there?
+      const pk = `${x},${y},${t.kind},${t.id || t.ref},${v.state.round},${v.state.time}`;
+      if (pk !== this.prevKey) {
+        this.prevKey = pk;
+        const ev = t.kind === 'throw' ? elementOfThrow(stackAt(me, t.ref)) : elementOf(t);
+        this.prevLines = ev && !this.ovValid ? previewElement(v.state, v.map, v.index, x, y, ev.el, ev.r, me) : [];
+      }
+      const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
+      this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
     } else if (this.inCombat() && this.myTurn()) {
       // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
       const reach = me.mp;
