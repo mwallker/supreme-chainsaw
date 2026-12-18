@@ -1510,8 +1510,7 @@ export class Renderer {
       o.material?.dispose?.();
     });
   }
-  addFx(f) {
-    const now = performance.now();
+  addFx(f, now = performance.now()) { // the showroom drives its own clock
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
     if (f.element === 'frost' && (f.type === 'beam' || f.type === 'boom')) {
