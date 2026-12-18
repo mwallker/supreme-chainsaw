@@ -54,7 +54,9 @@ export function explosion(origin, radius, poison, noiseMap, lowPower) {
         float scale = .55+.66*spread+.47*age;
         // Filter out noise finer than the spacing along this ray.
         float spacing = stepSize*length(vec3(ray.xz/scale,abs(ray.y)+.35*length(ray.xz)));
-        float detail = 1.-smoothstep(.42,1.1,spacing*10.);
+        const float billowFrequency = 7.2;
+        const float detailFrequency = 14.;
+        float detail = 1.-smoothstep(.42,1.1,spacing*detailFrequency);
         float fine = 1.-smoothstep(.42,1.1,spacing*21.);
         vec4 sum = vec4(0.);
         for(int i=0;i<STEPS;i++){
@@ -67,8 +69,8 @@ export function explosion(origin, radius, poison, noiseMap, lowPower) {
           vec3 p = q;
           p.xz /= scale;
           p.y += .35*r-.6*age;
-          float billow = noise3(p*4.6+3.);
-          float n = billow+.45*detail*noise3(p*10.+.5*billow+age);
+          float billow = noise3(p*billowFrequency+3.);
+          float n = billow+.45*detail*noise3(p*detailFrequency+.5*billow+age);
           if(fine>0.) n += .14*fine*noise3(p*21.+.4*n);
           float rim = width-length(vec2(r-front-.18*billow,q.y-.105-.23*billow));
           float core = .37-length(vec2(.28*r,q.y-.09))-.53*age;
