@@ -114,8 +114,8 @@ function fuelSpread(G, att, x, y) {
   const snap = SNAP || envSnapshot(G);
   if (snap.clim.fire < 0.3 || !isFuelCell(G, x, y)) return 0;
   let v = 0;
-  for (const [tx, ty] of circleTiles(x, y, 1.5)) {
-    if ((tx === x && ty === y) || !isFuelCell(G, tx, ty)) continue;
+  for (const [tx, ty] of neighbors(x, y)) {
+    if (!isFuelCell(G, tx, ty)) continue;
     const bias = Math.max(0.3, Math.min(1.8, 1 + 0.8 * alongWind(snap.wind, x, y, tx, ty)));
     for (const c of G.creaturesAt(tx, ty)) v += creatureValue(att, c, 0, 2.2 * snap.clim.fire * bias * take0(c, 'fire'));
   }
@@ -378,7 +378,7 @@ export function candidates(G, e) {
         const el = !basic && SKILL_EL[sk.id];
         if (el) {
           const done = new Set();
-          for (const [ax, ay] of circleTiles(x, y, s.aoe || 0)) v += predictElement(G, e, ax, ay, el, done);
+          for (const [ax, ay] of s.aoe ? circleTiles(x, y, s.aoe) : [[x, y]]) v += predictElement(G, e, ax, ay, el, done); // a bolt lands on one tile, a rain on a disc
         }
       }
       if (ENEMIES[e.type]?.storm && snap.clim.weather === 'storm' && (sk.id === 'lightning' || sk.id === 'rain')) v *= 1.3; // storm-born creatures are bolder under their own sky
@@ -505,7 +505,7 @@ function positionMove(G, e) {
     else sc += 4 + (dv ? 0 : L[G.map.idx(shots[0].x, shots[0].y)]);
     const adj = foes.filter((f) => dist(x, y, f.x, f.y) <= 1).length;
     sc -= adj * 4;
-    if (shots.length && w.ranged) { const wm = windShotMod(G.state, e, x, y, shots[0].x, shots[0].y); if (wm) sc += wm[1] * 0.25; } // wind at your back, not in your face
+    if (shots.length && w.ranged) { const wm = windShotMod(G.state, e, x, y, shots[0].x, shots[0].y); if (wm) sc += wm[1] * 0.4; } // wind at your back, not in your face
     if (spread) sc -= mates.filter((m) => dist(x, y, m.x, m.y) <= 1.5).length; // against fire bombs, lightning and frost novas, spread out
     if ((fireUser || fireNative) && snap.clim.fire > 0.3 && isFuelCell(G, x, y)) {
       const near = shots[0] || foes[0];
