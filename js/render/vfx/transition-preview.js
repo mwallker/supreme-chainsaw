@@ -1,15 +1,15 @@
+import { smokeVolume } from './smoke.js';
 import * as THREE from 'three';
 import { bakeArrival, origins, ignitionAt } from './transitions.js';
 
 const mask = `
-  varying vec2 spreadPosition;
   uniform sampler2D arrivalMap, spreadNoise;
   uniform vec3 spreadArea;
   uniform float progress, softness, noiseAmount, noiseScale;
-  float coverage() {
+  float coverageAt(vec2 p) {
     if (progress >= 1.0) return 1.0;
     if (progress <= 0.0) return 0.0;
-    vec2 p = (spreadPosition-spreadArea.xy)/spreadArea.z;
+    if (progress <= 0.0) return 0.0;
     float arrival = texture2D(arrivalMap,p*0.5+0.5).r;
     vec2 uv = p*noiseScale;
     float grain = 0.7*texture2D(spreadNoise,uv).r
@@ -21,6 +21,13 @@ const mask = `
   }
 `;
 
+const surfaceMask = mask + `
+  varying vec2 spreadPosition;
+  float coverage() {
+    return coverageAt((spreadPosition-spreadArea.xy)/spreadArea.z);
+  }
+`;
+
 // Keep the ice sheet and instanced crystals on the same front. Sample the
 // root of each crystal so a single shard fades in as a whole.
 function reveal(material, uniforms, {instanced, inverse, glow} = {}) {
@@ -28,7 +35,7 @@ function reveal(material, uniforms, {instanced, inverse, glow} = {}) {
   material.vertexShader = 'varying vec2 spreadPosition;\n' +
     material.vertexShader.replace('void main() {', `void main() {
       spreadPosition = ${instanced ? 'instanceMatrix[3].xz' : 'position.xz'};`);
-  material.fragmentShader = mask + material.fragmentShader.replace('void main()', 'void shadeSurface()') + `
+  material.fragmentShader = surfaceMask + material.fragmentShader.replace('void main()', 'void shadeSurface()') + `
     void main() {
       shadeSurface();
       float amount = coverage();
@@ -52,7 +59,7 @@ function rainMaterial(uniforms, daylight, skyNoise) {
         eye = cameraPosition-position;
         gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);
       }`,
-    fragmentShader:mask + `
+    fragmentShader:surfaceMask + `
       varying float wet;
       varying vec3 eye;
       uniform float daylight;
@@ -83,6 +90,7 @@ export function transitionPreview(r, panel, key) {
     arrivalMap:{value:map}, spreadNoise:{value:noise}, spreadArea:{value:new THREE.Vector3()},
     progress:{value:1}, softness:{value:0}, noiseAmount:{value:0}, noiseScale:{value:0},
   };
+  const clouds = smokeVolume(r,mask,u);
   reveal(r.surf.ice.mesh.material,u);
   reveal(r.p.iceChips.mesh.material,u,{instanced:true});
   reveal(r.surf.fire.mesh.material,u,{glow:true});
@@ -106,6 +114,12 @@ export function transitionPreview(r, panel, key) {
     softness:['Edge softness',0.035,0.005,0.15,0.005],
     x:['Origin X',0,-0.6,0.6,0.01,'point'],
     z:['Origin Z',0,-0.6,0.6,0.01,'point'],
+    intensity:['Intensity',1,0,2,0.01,'volume'],
+    density:['Density',1,0,2,0.01,'volume'],
+    transparency:['Transparency',0.08,0,1,0.01,'volume'],
+    brightness:['Brightness',1,0.3,1.8,0.01,'volume'],
+    height:['Height',1,0.2,1.6,0.01,'volume'],
+    speed:['Speed',1,0,2,0.01,'volume'],
     drops:['Rain spots',24,2,64,1,'spots'],
     seed:['Rain seed',17,1,100,1,'spots'],
   };
@@ -122,7 +136,7 @@ export function transitionPreview(r, panel, key) {
     input.oninput = () => {
       values[name] = +input.value;
       output.value = input.value;
-      if (mode) dirty = true;
+      if (mode && mode !== "volume") dirty = true;
     };
     input.onchange = () => {
       try { localStorage.setItem(key,JSON.stringify(values)); } catch {}
@@ -186,6 +200,8 @@ export function transitionPreview(r, panel, key) {
     get duration() { return values.duration; },
     select(preset,x,z,radius) {
       active = preset;
+      clouds.select(active,x,z,radius);
+      panel.querySelector('strong').textContent = active?.volume ? active.label : 'Surface transition';
       fuel.visible = active?.from === 'oil';
       r.flameGrowth = fuel.visible ? flameGrowth : null;
       water.material = active?.to === 'water' ? rain : puddle;
@@ -193,11 +209,14 @@ export function transitionPreview(r, panel, key) {
       u.progress.value = active ? 0 : 1;
       if (!active) return;
       u.spreadArea.value.set(x,z,radius);
-      for (const row of controls.querySelectorAll('[data-mode]')) row.hidden = row.dataset.mode !== active.spread;
+      for (const row of controls.querySelectorAll('[data-mode]')) {
+        row.hidden = row.dataset.mode === 'volume' ? !active.volume : row.dataset.mode !== active.spread;
+      }
       dirty = true;
     },
     update(seconds) {
       if (!active) return;
+      clouds.update(seconds,values);
       if (dirty) {
         const data = new Float32Array(side*side);
         bakeArrival(data,side,origins(active.spread,values));
