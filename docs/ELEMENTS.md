@@ -420,7 +420,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 - **⚠️ Legacy**: only old/basic rendering: flat `MeshStandardMaterial` decals, generic `boom`/`beam`/`puff` particles, 2D weather overlay, or a flat tile colour.
 - **❌ Missing**: no 3D visual at all (a HUD status chip or log line does not count).
 - Showroom names are the entries in `vfx-showroom.html` (scene list, "Surface transitions" and "Smoke and fog" groups from `js/render/vfx/transitions.js`).
-- Surface transitions are **showroom demos only**: `transition-preview.js` drives them (`flameGrowth` hook); no sim event triggers them. In the game a surface that changes type simply swaps its decal at the next `rebuildSurfaces` (except spills, which fade in hop by hop via `fadeSpills`).
+- Surface transitions come in two forms. The showroom demos (`transition-preview.js`, `flameGrowth` hook) are full shader fronts over one disc. In the game, `rebuildSurfaces` diffs the simulation's surfaces against the previous rebuild (`startTransitions`, logic in `vfx/surface-transitions.js`) and runs **per-cell live transitions** for water→ice (front from the freeze reaction's tile, 85 ms per cell, capped at 1.5 s), oil→fire (the rules' own spill delay `h`, flames grow with it via `fireGrow`) and new water without `h` (rain/melt: staggered fade-in). The old surface stays as a ghost and fades out under the new one. Level loads, scene resets and changes of more than 400 cells do not animate. Spills still fade in hop by hop via `fadeSpills`. Every other pair swaps its decal at the next rebuild.
 
 **How fx are keyed.** `applyElement` and the surface transitions in `rules.js` emit `{type:'react', element, reaction, x, y, as}` (reactions: `steam`, `freeze`, `melt`, `ignite`, `explode`, `smother`, `blow`, `grow`, `shatter`, `wash`, `shock`). `addFx` looks up `ELEMENT_FX[element][kind]` (kind = fx type `beam`/`boom`, or the reaction name); anything without an entry falls back to the generic fx named by `as` (`puff` / `boom` / `flare`). Skills emit only the cast fx; its `element` is derived from the skill's `damageType`/`effectType`. `strike()` in `rules.js` (damage + `applyElement` + riders such as Corroded for poison) is the one entry point abilities, weapon coats and throws use; element colours live in `js/sim/elements.js`.
 
@@ -464,19 +464,19 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | Reaction | Visual status | Effect / path |
 |---|---|---|
 | Fire on bare ground / campfire / forge / burning tree or scaffold | ✅ Updated | `fire.js` flame volumes (`updateFlames`); showroom 'Single flame', 'Burning bandit' |
-| Oil + fire → whole slick ignites (Spark Ignition on shock) | ✅ Updated | end state is the new fire; transition showroom only: 'Oil → Fire · Ignition' (`transitions.js` `ignition`, `ignitionAt`) |
+| Oil + fire → whole slick ignites (Spark Ignition on shock) | ✅ Updated | new fire; live in game: oil fades out and flames grow along the spill's hop delay; shader version in showroom: 'Oil → Fire · Ignition' (`transitions.js` `ignition`, `ignitionAt`) |
 | Oil + frost → Congealed Oil | ⚠️ Legacy | `puff` only; surface looks like plain oil (see surfaces) |
 | Oil + water slides off, oil + earth/salt/wind | ⚠️ Legacy | no visual beyond surface removal / `puff` |
 | Poison + fire/shock → Toxic Blast | ✅ Updated | poison explosion in `explosion.js`; showroom 'Poison explosion' |
 | Water/blood + fire → Steam Burst | ⚠️ Legacy | `puff` + steam sprite particles |
-| Water/blood + frost → Flash Freeze | ✅ Updated | `frost.js` `iceMaterial`; showroom 'Ice sheet' (transition showroom only: 'Water → Ice · Freeze') |
+| Water/blood + frost → Flash Freeze | ✅ Updated | `frost.js` `iceMaterial`; showroom 'Ice sheet'; live in game as a per-cell front (water → ice only; blood still swaps); shader version in showroom: 'Water → Ice · Freeze' |
 | Water/blood + shock → Chain Lightning | ✅ Updated | `electric-water.js` `dischargePaths`, `waterSpray`; showroom 'Electrified water' |
 | Ice + fire → melts to water | ⚠️ Legacy | decal swap + `puff`; no melt animation (thaw only in showroom 'Ice sheet' Thaw button) |
 | Ice bridge (frost on deep water) | ✅ Updated | `iceMaterial` on deep water |
 | Fire + water → steam, fire + frost → extinguished | ⚠️ Legacy | `puff` / steam particles |
 | Steam + frost → condenses; steam + shock → electrified | ⚠️ Legacy | `puff`; `this.elec` decal |
 | Smoke + water → knocked down to water | ⚠️ Legacy | decal swap |
-| Dry ground + water (rain) → puddle | ✅ Updated | end state `shadeWater`; transition showroom only: 'Dry ground → Water · Rain' |
+| Dry ground + water (rain) → puddle | ✅ Updated | end state `shadeWater`; live in game as a staggered per-cell fade-in; shader version in showroom: 'Dry ground → Water · Rain' |
 | Detonation (keg / oil barrel / powder bomb) | ✅ Updated | fire explosion in `explosion.js`; showroom 'Explosion' |
 | Gas Explosion (swamp gas) | ✅ Updated | fire explosion in `explosion.js`; showroom 'Explosion' |
 | Shatter / Brittle (physical hit on frozen or chilled+rooted) | ⚠️ Legacy | `frozenShell` is removed; hit uses generic `hit` flash. No shatter-specific fx |
@@ -491,9 +491,9 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 
 | Transition | Visual status | Effect / path |
 |---|---|---|
-| Water → Ice (freeze) | ✅ Updated (showroom only) | 'Water → Ice · Freeze', `transitions.js` `freeze`; in game: instant decal swap |
-| Dry ground → Water (rain) | ✅ Updated (showroom only) | 'Dry ground → Water · Rain', `transitions.js` `rain` |
-| Oil → Fire (ignition) | ✅ Updated (showroom only) | 'Oil → Fire · Ignition', `transitions.js` `ignition` + `ignitionAt` |
+| Water → Ice (freeze) | ✅ Updated (live per cell) | game: `surface-transitions.js` front from the freeze reaction; showroom: 'Water → Ice · Freeze', `transitions.js` `freeze` |
+| Dry ground → Water (rain) | ✅ Updated (live per cell) | game: staggered fade-in; showroom: 'Dry ground → Water · Rain', `transitions.js` `rain` |
+| Oil → Fire (ignition) | ✅ Updated (live per cell) | game: oil ghost fades out, flames grow with the spill delay; showroom: 'Oil → Fire · Ignition', `transitions.js` `ignition` + `ignitionAt` |
 | Smoke rising / Fog ground mist | ✅ Updated (showroom only) | 'Smoke · Rising plume', 'Fog · Ground mist' (`smoke.js` `smokeVolume`); not used by the game |
 | Ice → Water (thaw) | ⚠️ Legacy | showroom 'Ice sheet' + Thaw button shows frost retreating, but no sim-driven transition |
 | Fire → Scorch (burnt out) | ⚠️ Legacy | fire decal removed, `groundL` dark patch appears |

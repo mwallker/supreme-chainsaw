@@ -20,7 +20,8 @@ import { STATUS, GROUND, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
-import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors } from '../sim/hex.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors, hexDist } from '../sim/hex.js';
+import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
@@ -699,6 +700,11 @@ export class Renderer {
     this.waterTime = { value: 0 };
     this.surf = {};
     this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
+    this.trans = new Map(); // tile → { kind, from, t0, delay, dur }: live freeze / rain / ignition transitions (see vfx/surface-transitions.js)
+    this.fireGrow = new Map(); // tile → 0..1: how far a flame has grown while its oil burns
+    this.prevSurf = null; // tile → { type, s } at the last rebuild; null until the first one (a loaded level does not animate)
+    this.reactLog = []; // recent rules-layer reactions, used as origins of a freeze front
+    this.liveTransitions = true; // the showroom switches this off while one of its own transition demos is selected
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? scorchMaterial(this.p.flame.mesh.material)
@@ -814,6 +820,7 @@ export class Renderer {
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
     this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.resetSurfaceHistory();
     this.poisonVents = [];
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
@@ -1126,22 +1133,49 @@ export class Renderer {
     }
     for (const k of ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb']) p[k].end();
   }
+  /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
+  surfItem(x, y, s) {
+    return [x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+  }
+  /** Forget what the surfaces looked like (new level, new showroom scene): the next rebuild shows them as they are. */
+  resetSurfaceHistory() { this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
+  /**
+   * Compares the surfaces with the last rebuild and starts a live transition for every cell that froze, caught fire
+   * or got rained on, so the change runs as a front instead of a swap. Returns nothing; fills this.trans.
+   */
+  startTransitions(S) {
+    const now = performance.now(), map = this.view.map;
+    if (!this.prevSurf || !this.liveTransitions) { this.trans.clear(); return; }
+    for (const [k, rec] of this.trans) if (S.surfaces[k]?.type !== rec.to) this.trans.delete(k); // changed again: drop it
+    const changes = diffSurfaces(this.prevSurf, S.surfaces).filter((c) => !this.trans.has(c.tile));
+    if (!changes.length || changes.length > MAX_ANIMATED) return;
+    this.reactLog = this.reactLog.filter((r) => now - r.t < 3000);
+    const origins = this.reactLog.filter((r) => r.reaction === 'freeze').map((r) => [r.x, r.y]);
+    for (const [k, p] of planTransitions(changes, { W: map.W, origins, dist: hexDist, hash })) {
+      this.trans.set(k, { ...p, to: S.surfaces[k].type, t0: now });
+      this.born.delete(k); // the transition owns this cell's fade
+    }
+  }
+
   rebuildSurfaces(S) {
     const map = this.view.map;
     const per = {}, elec = [], waterCharge = [];
+    this.startTransitions(S);
+    const seen = new Map();
     this.p.steam.begin(); this.p.smoke.begin(); this.p.iceChips.begin();
     this.fireTiles = [];
     this.poisonVents = [];
     for (const [k, s] of Object.entries(S.surfaces)) {
       const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
+      if (this.surf[s.type]) seen.set(+k, { type: s.type, s: { ...s } });
       if (s.type === 'smoke') {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push(this.surfItem(x, y, s)); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
       if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the water under it, so the charge shares its outline
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
-      if (s.type === 'ice') {
+      if (s.type === 'ice' && !this.trans.has(+k)) { // (a freezing cell gets its splinters when the front has passed)
         // Cluster small tilted splinters only along exposed banks.
         for (const [nx,nz] of neighbors(x,y)) {
           if (map.inb(nx,nz) && S.surfaces[map.idx(nx,nz)]?.type === 'ice') continue;
@@ -1173,16 +1207,19 @@ export class Renderer {
         }
         const scale = 0.97 + hash(x, y, 9) * 0.24;
         const height = adjacent === 0 ? 1 : 0.46 + adjacent * 0.13;
-        this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28]);
+        this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28, +k]);
       }
     }
     // swamp gas is invisible (it is spread over whole bogs, and a field texture that wide would blur every other decal)
     const ground = Object.entries(S.ground || {}).filter(([, g]) => g.type !== 'gas').map(([k, g]) => { const x = k % map.W, y = (k / map.W) | 0; return [x, y, C.set(GROUND[g.type].c).offsetHSL(0, 0, (hash(x, y, 41) - 0.5) * 0.06).getHex(), g.type === 'mud' ? 0.85 : 0.8]; });
     ground.length ? this.groundL.set(ground) : this.groundL.clear();
+    this.prevSurf = seen;
+    // the old surface stays under a transition and fades out while the new one fades in
+    for (const [k, rec] of this.trans) if (rec.from && this.surf[rec.from.type]) (per[rec.from.type] ||= []).push(this.surfItem(k % map.W, (k / map.W) | 0, rec.from));
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
     waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
     const t0 = performance.now();
-    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h, type: s.type });
+    for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && !this.trans.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h, type: s.type });
     this.fadeSpills(S, t0);
     elec.length ? this.elec.set(elec) : this.elec.clear();
     this.p.steam.end(); this.p.smoke.end(); this.p.iceChips.end();
@@ -1190,7 +1227,8 @@ export class Renderer {
 
   /** A creeping spill appears hop by hop: each new cell waits for its turn (`delay`), then fades in. */
   fadeSpills(S, now) {
-    if (!this.born.size) return;
+    this.fireGrow.clear();
+    if (!this.born.size && !this.trans.size) return;
     const per = {};
     for (const [k, b] of this.born) {
       const s = S.surfaces[k];
@@ -1199,7 +1237,17 @@ export class Renderer {
       (per[s.type] ||= new Map()).set(k, u * u * (3 - 2 * u));
       if (u >= 1) this.born.delete(k);
     }
+    // live transitions: the new surface fades in, the old one (kept as a ghost by rebuildSurfaces) fades out
+    const clock = performance.now(), finished = [];
+    for (const [k, r] of this.trans) {
+      const u = transitionProgress(r, clock);
+      (per[r.to] ||= new Map()).set(k, u);
+      if (r.from) (per[r.from.type] ||= new Map()).set(k, 1 - u);
+      if (r.kind === 'ignite' && u < 1) this.fireGrow.set(k, u);
+      if (u >= 1) finished.push(k);
+    }
     for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
+    if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; this.lastScan = -Infinity; } // rebuild now, dropping the ghosts
     if (per.water) this.chargedWater.fade(per.water); // the charge swells with the water it lies on
   }
 
@@ -1304,9 +1352,9 @@ export class Renderer {
     const heightScale = power <= 1 ? power : 1 + excess / (1 + 2 * excess);
     const flame = (x, y, z, s, i) => fl.add(x, y, z, s, s * heightScale, s, i * 2.4);
     const lightCands = [];
-    for (const [wx, sy, wz, scale, height, angle] of this.fireTiles) {
+    for (const [wx, sy, wz, scale, height, angle, tile] of this.fireTiles) {
       if (Math.abs(wx - this.cam.x) >= 32 || Math.abs(wz - this.cam.y) >= 32) continue;
-      const growth = this.flameGrowth?.(wx,wz) ?? 1;
+      const growth = this.flameGrowth?.(wx,wz) ?? this.fireGrow.get(tile) ?? 1;
       if (growth < 0.001) continue;
       const width = scale * Math.sqrt(growth);
       fl.add(wx, sy, wz, width, scale * height * heightScale * growth, width, angle);
@@ -1591,6 +1639,7 @@ export class Renderer {
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic fx below.
+    if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });
     const handler = f.element && ELEMENT_FX[f.element]?.[f.type === 'react' ? f.reaction : f.type];
     if (handler && handler.call(this, f, { W, add, now }) !== false) return;
     if (f.type === 'react') { this.addFx({ ...f, type: f.as || 'puff', element: undefined }, now); return; }

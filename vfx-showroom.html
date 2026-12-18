@@ -251,6 +251,7 @@ function setup() {
   preview.select(transition,hx(cx,cy),hz(cx,cy),CELL*(radius+0.5));
   state.entities = {};
   state.surfaces = {};
+  r.resetSurfaceHistory(); // a new scene is not a freeze or a fire: no transitions between scenes
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
     const clearing = Math.hypot(hx(x,y)-hx(40,40),hz(x,y)-hz(40,40));

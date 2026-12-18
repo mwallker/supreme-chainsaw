@@ -200,6 +200,7 @@ export function transitionPreview(r, panel, key) {
     get duration() { return values.duration; },
     select(preset,x,z,radius) {
       active = preset;
+      r.liveTransitions = !active; // the demos draw their own front; the game's per-cell one would double it
       clouds.select(active,x,z,radius);
       panel.querySelector('strong').textContent = active?.volume ? active.label : 'Surface transition';
       fuel.visible = active?.from === 'oil';
