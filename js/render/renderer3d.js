@@ -522,6 +522,58 @@ const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3
 void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
 const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
 
+
+/** Dedicated element visuals, keyed [element][fx type or reaction]. Handlers run with the renderer as `this`; returning false falls back to the generic fx. */
+const ELEMENT_FX = {
+  frost: {
+    beam(f, { W, add, now }) { return this.frostFx(f, W, add, true); },
+    boom(f, { W, add, now }) { return this.frostFx(f, W, add, false); },
+    freeze(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.25), i % 2 ? '#e6f8ff' : '#9fe3ff', 0.7, 0.8, 0.8, 12, -1.5); },
+    melt(f, { W }) { for (let i = 0; i < 12; i++) this.particle(W(f.x, f.y, 0.3), '#bfe8ff', 1.0, 0.7, 1.0, 10, -4); },
+  },
+  fire: {
+    steam(f, { W }) { for (let i = 0; i < 14; i++) this.particle(W(f.x, f.y, 0.3), '#f4f7fa', 0.7, 1.6, 1.2, 28, 0.6); },
+    melt(f, { W }) { for (let i = 0; i < 8; i++) this.particle(W(f.x, f.y, 0.3), '#d8eaf5', 0.8, 1.2, 1.0, 20, 0.4); },
+  },
+  water: { steam(f, { W }) { ELEMENT_FX.fire.steam.call(this, f, { W }); }, wash(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.3), '#9fd0ff', 1.0, 0.6, 1.4, 9, -6); } },
+  wind: {
+    beam(f, { W, add }) { // a streak of pale gusts blowing from caster to target
+      const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, 0.7), n = 22;
+      for (let i = 0; i < n; i++) setTimeout(() => { const p = a.clone().lerp(b, i / n); this.particle(p, i % 2 ? '#ffffff' : '#cfe8ff', 0.5, 0.5, 0.2, 14, 0); }, i * 14);
+    },
+    boom(f, { W, add }) { // an expanding flat ring and outward swirling streaks; no fireball
+      const c = W(f.x, f.y, 0.35), R = f.r + 0.8;
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 32).rotateX(Math.PI / 2), basic(f.c || '#dff1ff', { transparent: true, depthWrite: false }));
+      m.position.copy(c);
+      add(m, 600, (k) => { const s = R * (0.2 + k * 0.9); m.scale.set(s, 1, s); m.material.opacity = 0.8 * (1 - k); });
+      for (let i = 0; i < 18 + f.r * 8; i++) this.particle(c.clone(), i % 3 ? '#e8f4ff' : '#ffffff', 2.6 + f.r, 0.8, 0.2, 12, 0);
+    },
+    blow(f, { W }) { for (let i = 0; i < 8; i++) this.particle(W(f.x, f.y, 0.5), '#e8f4ff', 1.8, 0.6, 0.3, 10, 0); },
+  },
+  earth: {
+    boom(f, { W, add }) { // a dust ring on the ground and falling grit; no fireball
+      const c = W(f.x, f.y, 0.15), R = f.r + 0.7;
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 24).rotateX(-Math.PI / 2), basic(f.c || '#c9b48a', { transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.position.copy(c);
+      add(m, 600, (k) => { const s = R * (0.3 + k * 0.8); m.scale.set(s, 1, s); m.material.opacity = 0.9 * (1 - k); });
+      for (let i = 0; i < 14 + f.r * 10; i++) this.particle(c.clone().setY(c.y + 1.2), i % 2 ? '#8a7a5a' : '#a89878', 1.2 + f.r * 0.6, 0.9, -1, 14, -9);
+      for (let i = 0; i < 6 + f.r * 4; i++) this.particle(c.clone(), '#b8a888', 1.6 + f.r * 0.5, 1.1, 1.0, 26, 0.3);
+    },
+    smother(f, { W }) { for (let i = 0; i < 12; i++) this.particle(W(f.x, f.y, 0.9), '#8a7a5a', 0.6, 0.7, -1, 12, -8); },
+    shatter(f, { W }) { for (let i = 0; i < 12; i++) this.particle(W(f.x, f.y, 0.3), i % 2 ? '#cdefff' : '#a89878', 1.6, 0.6, 1.6, 9, -7); },
+  },
+  nature: {
+    boom(f, { W, add }) { // leaves and motes drifting up over a green ring
+      const c = W(f.x, f.y, 0.15), R = f.r + 0.6;
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), basic(f.c || '#8ee05a', { transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.position.copy(c);
+      add(m, 700, (k) => { const s = R * (0.2 + k * 0.9); m.scale.set(s, 1, s); m.material.opacity = 0.8 * (1 - k); });
+      for (let i = 0; i < 16 + f.r * 10; i++) this.particle(c.clone(), i % 3 ? '#7ddc6a' : '#c8f08a', 1.0 + f.r * 0.6, 1.4, 1.6, 12, -0.4);
+    },
+    grow(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.2), i % 2 ? '#7ddc6a' : '#c8f08a', 0.5, 1.2, 1.4, 11, -0.3); },
+  },
+  salt: { melt(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.3), '#f4f4ef', 0.8, 0.8, 0.8, 9, -3); } },
+};
 export class Renderer {
   constructor(canvas, view, { reduced = false } = {}) {
     this.cv = canvas;
@@ -1518,19 +1570,21 @@ export class Renderer {
       o.material?.dispose?.();
     });
   }
-  addFx(f) {
-    const now = performance.now();
+  frostFx(f, W, add, ray) { // frost beam / nova: the shader cast from vfx/frost.js
+    const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
+    const target = ray ? W(f.tx,f.ty,0.56) : null;
+    const cast = frostCast(origin,target,f.r);
+    this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
+    add(cast.mesh,ray ? 480 : 710,cast.update);
+  }
+  addFx(f, now = performance.now()) { // the showroom drives its own clock
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
-    if (f.element === 'frost' && (f.type === 'beam' || f.type === 'boom')) {
-      const ray = f.type === 'beam';
-      const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
-      const target = ray ? W(f.tx,f.ty,0.56) : null;
-      const cast = frostCast(origin,target,f.r);
-      this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
-      add(cast.mesh,ray ? 480 : 710,cast.update);
-      return;
-    }
+    // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
+    // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic fx below.
+    const handler = f.element && ELEMENT_FX[f.element]?.[f.type === 'react' ? f.reaction : f.type];
+    if (handler && handler.call(this, f, { W, add, now }) !== false) return;
+    if (f.type === 'react') { this.addFx({ ...f, type: f.as || 'puff', element: undefined }, now); return; }
     switch (f.type) {
       case 'float': this.addFloat(f); return;
       case 'banner': this.showBanner(f.text); return;

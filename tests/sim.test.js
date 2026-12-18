@@ -16,6 +16,8 @@ import { addItem } from '../js/sim/entities.js';
 import { craftRecipe } from '../js/sim/crafting.js';
 import { matchCombination } from '../js/sim/crafting.js';
 
+import { strike as strikeFn } from '../js/sim/rules.js';
+import { ELEMENT_COLOR } from '../js/sim/elements.js';
 import { applyElement, pickStrike, lightningStrike, blastTerrain } from '../js/sim/rules.js';
 import { previewElement, elementOf } from '../js/sim/preview.js';
 import { nearStation } from '../js/sim/crafting.js';
@@ -3295,6 +3297,42 @@ test('NPC: the basic brain stays simple: no lantern shots, no gas or shove reaso
   assert.ok(rounds != null, 'the fight ran');
   assert.ok(!G.state.entities[lantern.id]?.gone, 'the basic archer shoots the player, not the lantern');
   assert.ok(me.hp < me.maxHp || archer.hp < archer.maxHp || archer.dead || G.state.combat?.round > 1, 'blows were traded');
+});
+
+test('strike: damages creatures on the tile, applies the element with src, and poison corrodes armour', () => {
+  const { G, cx, cy } = dryGame(73);
+  const me = mage(G, cx + 8, cy, 'sellsword');
+  me.eq.armor = { id: 'iron_mail', q: 1 };
+  const hp = me.hp;
+  const hit = strikeFn(G, null, me.x, me.y, 'poison', () => 3, {});
+  assert.deepEqual(hit, [me]);
+  assert.ok(me.hp < hp, 'damaged');
+  assert.equal(me.st.corroded, 1, 'acid rider');
+  assert.equal(surfaceAt(G.state, G.map, G.map.idx(me.x, me.y))?.type, 'poison', 'element applied to the tile');
+  const hp2 = me.hp;
+  strikeFn(G, null, me.x, me.y, 'poison', 5, { miss: true, tile: false });
+  assert.equal(me.hp, hp2, 'a miss deals no damage');
+  strikeFn(G, null, me.x, me.y, 'poison', 1, { riders: false, tile: false });
+  assert.equal(me.st.corroded, 1, 'riders can be switched off');
+});
+
+test('rules layer emits element-keyed react fx; one palette module', () => {
+  const { G, cx, cy } = dryGame(74);
+  const fx = []; G.events.on('fx', (f) => fx.push(f));
+  applyElement(G, cx, cy, 'water');
+  applyElement(G, cx, cy, 'fire');
+  const steam = fx.find((f) => f.type === 'react' && f.reaction === 'steam');
+  assert.ok(steam && steam.element === 'fire' && steam.x === cx && steam.y === cy, 'fire on water: steam reaction');
+  applyElement(G, cx + 1, cy, 'fire', { ignite: true });
+  applyElement(G, cx + 1, cy, 'earth');
+  assert.ok(fx.some((f) => f.type === 'react' && f.element === 'earth' && f.reaction === 'smother'), 'earth smothers fire');
+  assert.ok(!fx.some((f) => f.type === 'puff'), 'no bare puffs from applyElement');
+  assert.equal(ELEMENT_COLOR.fire, '#ff7a2e');
+  const cast = [];
+  G.events.on('fx', (f) => cast.push(f));
+  const e = mage(G, cx - 3, cy, 'elementalist');
+  G.castSkill(e, { id: 'frost_ray', cd: 0 }, { x: cx, y: cy, target: null });
+  assert.equal(cast.find((f) => f.type === 'beam')?.element, 'frost', 'cast fx element comes from the skill, not hand-tagged');
 });
 
 for (const [name, fn] of tests) {
