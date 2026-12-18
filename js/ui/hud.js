@@ -715,6 +715,10 @@ export class UI {
       <li><b>Water + frost</b> → ice; anyone standing in the water is <b>frozen</b>. Physical hits shatter frozen targets.</li>
       <li><b>Fire + water</b> → steam (makes everyone wet). Blood from wounds conducts and freezes too.</li>
       <li><b>Spills spread.</b> Poison or oil poured into water creeps outwards: a flask a couple of cells, a broken barrel ten times as far and faster. Stronger (higher-quality) poison spreads faster, hits harder and lasts longer, and thins out the further it travels. Poisoned water still conducts, freezes and boils.</li>
+      <li><b>Lightning + oil / poison / powder</b> → it ignites or detonates. <b>Frost + oil</b> → congealed: it will not burn until it thaws. Steam scalds.</li>
+      <li><b>Grass and forest floor burn</b> and leave scorched ground; mud and the village stop it. Burning enemies run for water and spread the fire. Ice is slippery; thin ice over shallows cracks under heavy creatures.</li>
+      <li><b>Wind</b> (Gust, Whirlwind) shoves creatures and drifts smoke and steam, fans fires and blows out torches. <b>Earth</b> (Stone Wall, Rockfall, Tremor) smothers fire, buries oil and poison and turns puddles into mud. <b>Nature</b> (Thornvine, Cleansing Rain, Regrow) roots foes in vines that burn like tinder, washes away poison, and regrows burnt ground. The Elementalist learns them as it levels.</li>
+      <li>Metal armour conducts lightning and heat; leather and wood insulate. Acid corrodes armour until you repair it at a lit forge. Salt melts ice and withers vines; tap trees with a knife for resin.</li>
       <li>Barrels: oil barrels explode in fire, powder kegs explode violently. Trees burn (and charred trees give charcoal).</li></ul>
       <h3>Crafting &amp; interactions</h3>
       <ul><li>Drag one item onto another to combine. Unknown combos are discovered by experimenting — the recipe book shows hints.</li>

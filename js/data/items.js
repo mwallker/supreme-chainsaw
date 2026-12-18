@@ -28,6 +28,9 @@ export const ITEMS = {
   rusty_key: { n: 'Rusty Key', i: '⚷', c: '#c79a5b', stack: 5, v: 0, d: 'Opens a locked chest somewhere.' },
   raw_meat: { n: 'Raw Meat', i: '♨', c: '#d8545a', stack: 10, v: 2, use: { heal: [2, 3], risk: 'poisoned' }, d: 'Edible... barely. Cook it on a lit campfire.' },
   cooked_meat: { n: 'Roast Meat', i: '♨', c: '#c07a3d', stack: 10, v: 5, use: { heal: [8, 11] } },
+  cured_meat: { n: 'Cured Meat', i: '♨', c: '#b5694a', stack: 10, v: 4, use: { heal: [6, 8] }, d: 'Salted and safe to eat raw. Keeps.' },
+  resin: { n: 'Pine Resin', i: '◍', c: '#d9a441', stack: 20, v: 3, throw: { el: 'resin', r: 1 }, d: 'Sticky and very flammable. Tap trees with a knife. Throw it to bog enemies down, then add fire.' },
+  salt: { n: 'Salt', i: '∴', c: '#f1f1ef', stack: 20, v: 3, throw: { el: 'salt', r: 1 }, d: 'Melts ice, withers vines, dries mud and stops oil from spreading. Cures meat. Throw it.' },
 
   healroot: { n: 'Healroot', i: '❀', c: '#ff8fb1', stack: 20, v: 2, herb: true, d: 'A restorative root.' },
   emberroot: { n: 'Emberroot', i: '❀', c: '#ff7a2e', stack: 20, v: 3, herb: true, d: 'Warm to the touch. Grind it.' },
@@ -74,11 +77,11 @@ export const ITEMS = {
   oak_staff: { n: 'Oak Staff', i: '⚚', c: '#9c7a52', v: 10, ...W([3, 5], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, proj: '#c3a6ff', type: 'physical' }) },
   storm_staff: { n: 'Storm Staff', i: '⚚', c: '#f5e663', v: 24, ...W([4, 6], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, el: 'shock', type: 'shock', proj: '#f5e663' }), d: 'Bolts electrify water.' },
 
-  wooden_shield: { n: 'Wooden Shield', i: '⛉', c: '#b07d4f', stack: 1, v: 6, slot: 'offhand', armor: 1 },
-  iron_shield: { n: 'Iron Shield', i: '⛉', c: '#cfd5da', stack: 1, v: 20, slot: 'offhand', armor: 2 },
-  padded_tunic: { n: 'Padded Tunic', i: '⛊', c: '#cdbf9e', stack: 1, v: 6, slot: 'armor', armor: 1 },
-  leather_armor: { n: 'Leather Armor', i: '⛊', c: '#a9744a', stack: 1, v: 14, slot: 'armor', armor: 2 },
-  iron_mail: { n: 'Iron Mail', i: '⛊', c: '#cfd5da', stack: 1, v: 30, slot: 'armor', armor: 4 },
+  wooden_shield: { n: 'Wooden Shield', i: '⛉', c: '#b07d4f', stack: 1, v: 6, slot: 'offhand', armor: 1, mat: 'wood' },
+  iron_shield: { n: 'Iron Shield', i: '⛉', c: '#cfd5da', stack: 1, v: 20, slot: 'offhand', armor: 2, mat: 'metal', d: 'Metal conducts: lightning hurts 25% more, and you take 25% more fire damage while Burning.' },
+  padded_tunic: { n: 'Padded Tunic', i: '⛊', c: '#cdbf9e', stack: 1, v: 6, slot: 'armor', armor: 1, mat: 'cloth' },
+  leather_armor: { n: 'Leather Armor', i: '⛊', c: '#a9744a', stack: 1, v: 14, slot: 'armor', armor: 2, mat: 'leather', d: 'Insulates: 15% less lightning damage, 10% less fire damage while Burning (unless you also wear metal).' },
+  iron_mail: { n: 'Iron Mail', i: '⛊', c: '#cfd5da', stack: 1, v: 30, slot: 'armor', armor: 4, mat: 'metal', d: 'Metal conducts: lightning hurts 25% more, and you take 25% more fire damage while Burning.' },
 };
 
 for (const [id, d] of Object.entries(ITEMS)) {
@@ -104,7 +107,7 @@ export function itemName(s) {
 
 export const SHOP = [
   ['empty_flask', 4], ['flask_water', 5], ['flask_oil', 8], ['cloth', 3], ['string', 2], ['feather', 2],
-  ['arrows', 1], ['torch', 3], ['nightsight', 18], ['tinderbox', 6], ['healing_potion', 16], ['iron_ingot', 14], ['mortar', 10],
+  ['arrows', 1], ['salt', 3], ['torch', 3], ['nightsight', 18], ['tinderbox', 6], ['healing_potion', 16], ['iron_ingot', 14], ['mortar', 10],
 ];
 export const sellPrice = (id) => Math.max(1, Math.floor((ITEMS[id]?.v || 0) / 2));
 

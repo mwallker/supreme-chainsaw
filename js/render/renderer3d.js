@@ -33,7 +33,7 @@ const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const TILE_COL = { [T.WALL]: '#857a6c', [T.MOUNTAIN]: '#6d665d', [T.FLOOR]: '#8a6440' };
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
-const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush']);
+const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush', 'stone_wall']);
 const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff' };
 const SURF_OP = { water: 0.55, blood: 0.7, oil: 1, poison: 1, fire: 0.55, ice: 1 };
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
@@ -1053,6 +1053,9 @@ export class Renderer {
           p.rock.add(x, y + 0.18, z, s, 0.75 * s, s, h * 6, c, e.id, h2, 0);
           break;
         }
+        case 'stone_wall':
+          p.rock.add(x, y + 0.3, z, 0.62, 1.25, 0.62, h * 6, '#aaa395', e.id, h2, 0);
+          break;
         case 'bush':
           p.bush.add(x, y + 0.2, z, 1.1, 0.75, 1.1, h * 6, C.setHSL(0.3, 0.45, 0.28 + h * 0.06).getHex());
           if (!e.picked) for (let k = 0; k < 4; k++) p.herb.add(x + (hash(e.x, e.y, k) - 0.5) * 0.45, y + 0.28 + hash(e.x, e.y, k + 9) * 0.12, z + (hash(e.x, e.y, k + 4) - 0.5) * 0.45, 1, 1, 1, 0, ITEMS[e.herb]?.c || '#fff');

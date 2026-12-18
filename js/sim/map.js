@@ -16,7 +16,7 @@ export const CLIMBERS = new Set(['scaffold', 'ledge']);
 export const EYE = 2; // eye height of a viewer, in levels
 export const BODY = 1.5; // height aimed at on a target, in levels
 const TILE_SIGHT_H = { [T.MOUNTAIN]: 3, [T.WALL]: 5 }; // obstacle height above the tile's ground
-const OBJ_SIGHT_H = { tree: 7, burning_tree: 7, rock: 2, ore: 2 };
+const OBJ_SIGHT_H = { tree: 7, burning_tree: 7, rock: 2, ore: 2, stone_wall: 3 };
 
 export class WorldMap {
   constructor(W, H, tiles, elev) {

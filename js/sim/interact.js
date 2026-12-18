@@ -59,6 +59,8 @@ export const APPLY_RULES = [
     } },
   { id: 'harvest', label: 'Harvest (knife)', match: (c) => tools(c.s).includes('knife') && c.t?.type === 'bush' && !c.t.picked,
     run(G, c) { give(G, c.e, c.t.herb, 2); c.t.picked = 15; return `${c.e.name} carefully harvests ${ITEMS[c.t.herb].n}.`; } },
+  { id: 'tap', label: 'Tap resin (knife)', match: (c) => tools(c.s).includes('knife') && c.t?.type === 'tree' && !c.t.tapped,
+    run(G, c) { c.t.tapped = true; give(G, c.e, 'resin', ri(1, 2)); return `${c.e.name} taps the tree for resin.`; } },
   { id: 'skin', label: 'Skin', match: (c) => tools(c.s).includes('knife') && c.t?.dead && c.t.kind === 'enemy' && c.t.type === 'wolf' && !c.t.skinned,
     run(G, c) { c.t.skinned = true; give(G, c.e, 'wolf_pelt', 1); give(G, c.e, 'raw_meat', ri(1, 2)); return `${c.e.name} skins the wolf.`; } },
   { id: 'fill', label: 'Fill flask', match: (c) => c.s.id === 'empty_flask' && !!liquidSource(c),
@@ -158,7 +160,9 @@ export function defaultOptions(state, e, t) {
       case 'pile': o.push({ id: 'open', label: 'Pick up' }); break;
       case 'bush': if (!t.picked) o.push({ id: 'gather', label: `Gather ${ITEMS[t.herb].n}` }); break;
       case 'campfire': if (t.lit) o.push({ id: 'rest', label: 'Rest (heal fully)' }); o.push({ id: 'craft', label: 'Craft here' }); break;
-      case 'forge': case 'workbench': case 'alchemy': o.push({ id: 'craft', label: 'Craft here' }); break;
+      case 'forge': case 'workbench': case 'alchemy':
+        if (t.type === 'forge' && t.lit && e.st?.corroded) o.push({ id: 'repair', label: 'Repair armour' });
+        o.push({ id: 'craft', label: 'Craft here' }); break;
       case 'barrel': case 'crate': o.push({ id: 'smash', label: 'Smash' }); break;
     }
     if (t.type === 'exit') o.push({ id: 'travel', label: 'Travel onward (whole party)' });
@@ -195,6 +199,11 @@ export function runDefault(G, pid, e, t, opt) {
     case 'smash':
       if (G.inCombat(e)) return G.attack(pid, e, t);
       damageObject(G, t, 99, 'physical');
+      return;
+    case 'repair':
+      if (!e.st.corroded) return G.tell(pid, 'Your armour is fine.');
+      if (!G.spendAp(pid, e, 1)) return;
+      delete e.st.corroded; G.log(`${e.name} hammers the corrosion out of their armour.`, 'good');
       return;
     case 'craft': return G.tell(pid, { open: 'craft' });
     case 'trade': return G.tell(pid, { open: 'shop', id: t.id });

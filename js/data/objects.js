@@ -15,6 +15,7 @@ export const OBJECTS = {
   alchemy: { n: 'Alchemy Table', block: true, station: 'alchemy', d: 'Counts as a mortar & pestle.' },
   barrel: { n: 'Barrel', block: true, hp: 6, destructible: true, movable: true },
   crate: { n: 'Crate', block: true, hp: 8, destructible: true, movable: true, d: 'Push, throw, or smash it open.' },
+  stone_wall: { n: 'Stone Wall', block: true, sight: true, hp: 14, destructible: true, d: 'Conjured stone. It crumbles after a few rounds.' },
   chest: { n: 'Chest', block: true, container: true },
   pile: { n: 'Items', block: false, container: true },
   scaffold: { n: 'Scaffold', block: false, d: 'Wooden scaffolding: climb it to get up the rock face. Wood burns.' },

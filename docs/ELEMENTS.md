@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A and B of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7); everything else in Parts 2–4 is not.
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A, B and C of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2); everything else in Parts 2–4 is not.
 
 Numbers below are the current values in code; if you change code, update this file.
 
@@ -10,7 +10,7 @@ Numbers below are the current values in code; if you change code, update this fi
 
 ### 1.1 Core model
 
-- **Elements** (applied to a tile by `applyElement`): `water`, `blood`, `oil`, `poison`, `fire`, `frost`, `shock`, `smoke`.
+- **Elements** (applied to a tile by `applyElement`): `water`, `blood`, `oil`, `poison`, `fire`, `frost`, `shock`, `smoke`, and since Phase C `wind`, `earth`, `nature`, plus the materials `salt` and `resin` (see 1.3b).
 - **Surfaces** (stored per cell in `state.surfaces[k] = { type, t, e? }`): water, blood, oil, poison, fire, ice, steam, smoke. `t` is the remaining rounds, `e` is the electrified flag (water, blood, steam only).
 - **Principle:** liquids create surfaces, energies transform them. Everything chains through flood-fill over connected cells of the same surface.
 - **Shallows** count as permanent water (`BASE_WATER`, `t = -1`). Deep water is impassable.
@@ -46,6 +46,26 @@ Rows are the surface already on the tile; columns are the element applied.
 | **Powder keg / oil barrel** (object) | explodes | — | **detonates** (same as fire) | — | — | — |
 | **Smoke** | blocked (smoke cannot be created on fire; fires and burning trees emit it, see notes) | nothing | nothing | knocked down to water | — | — |
 
+### 1.3b The new elements (Phase C)
+
+`wind`, `earth` and `nature` are real elements: `applyElement(G, x, y, el, o)` handles them, so skills, bombs, bots and scripts can all use them. `salt` and `resin` are materials applied the same way (thrown items).
+
+| Target | + Wind (`o.dir` = unit vector) | + Earth | + Nature | + Salt | + Resin |
+|---|---|---|---|---|---|
+| **none** | torches held by creatures there go out | — | grass, forest floor, dirt or sand grows **thorny vines** (8 rounds); hostile creatures there are Rooted | withers vines, dries mud | **resin** on the ground (10 rounds); creatures Mired |
+| **Fire** | lasts longer (3 rounds) and 60% to jump a cell downwind | smothered | — | — | — |
+| **Smoke / Steam** | the whole cloud drifts one cell downwind | — | — | — | — |
+| **Water / Blood** | puddles dry 2 rounds faster (pools of shallows and charged water are unaffected) | soaks away, leaving mud on grass, forest floor or dirt | — | — | — |
+| **Oil** | — | buried | — | stops creeping (loses its spill) | — |
+| **Poison** | thinned (−20% strength) | buried (toxic water is not) | — | — | — |
+| **Ice** | — | breaks (thin ice over shallows cracks; else it melts to water) | — | melts to water | — |
+| **Campfire / forge** | — | smothered | — | — | — |
+| **Scorch** | — | — | with `regrow`: the ground turns green; burnt trees and stumps grow back | — | — |
+
+- A gust moves a whole cloud as one (lifted first, set down after), and each cell is pushed only once.
+- **Vines** and **resin** are tinder: a burning cell lights them with 40% and 50% per burning neighbour per round (grass is 18%). When they burn they leave scorch. Walking into vines roots you (anyone, friend or foe); resin and mud mire you.
+- Salt is sold by the merchant, and cures meat (`raw_meat` + `salt`). Resin is tapped from trees with a knife (once per tree).
+
 Notes:
 - A **missed spell still lands its element on the tile** (a missed Firebolt still ignites oil).
 - `applyElement` ignores impassable tiles (walls, mountains, deep water).
@@ -67,6 +87,12 @@ Default duration 2 rounds (shocked and chilled 1). Ticked at turn start in comba
 | **Shocked** | Marks for stun. | Wet or Shocked + shock → Stunned. |
 | **Stunned** | Cannot act. | Mid-turn stun ends the turn. |
 | **Poisoned** | 2–4 poison damage per turn. | Poison-immune enemies (slimes, skeletons, Barrow King) heal from poison damage. |
+| **Rooted** | Cannot move (speed 0; cancels a walk in progress). Lasts 2 turns. | Fire frees (burns the vines off). Rooted + Chilled: the next physical hit does +50% and ends both ("Brittle!"). Ignored by flyers. |
+| **Singed** | The next non-DoT fire hit does +50%. | Left behind for 3 turns when Burning ends (not for fire-immune creatures). |
+| **Static** | Each shock hit adds a stack (3 turns to the next); at 3 stacks it discharges 3–5 shock damage into everyone adjacent. | Immune creatures take no stacks. Water-conducted shocks do not stack. |
+| **Slippery** | 6% chance per cell walked to lose your footing: 1 damage and the rest of your movement. | From standing on ice or oil, and from Tremor. |
+| **Blinded** | −25 to hit. | From standing in smoke. |
+| **Corroded** | −1 armour per stack (max 3). Does not wear off. | From Acid Splash and Spit (50%). Repaired at a lit forge ("Repair armour", 1 AP), by resting at a campfire, or by Cleansing Rain. |
 | **Oiled** | Movement halved. | Fire flares up (see Burning). |
 | **Mired** | Movement halved. | From mud. Removes Burning. |
 | **Resolute** | Immune to Stun/Freeze for 2 rounds after one lands. | Prevents lock-down loops. |
@@ -124,6 +150,21 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 
 ### 1.7 Skills, items, crafting
 
+**Elementalist skills (Phase C)** are learned by level-up (`CLASSES.elementalist.learn`): level 2 **Gust**, 3 **Stone Wall**, 4 **Thornvine**, 5 **Cleansing Rain**, 6 **Rockfall**, 7 **Whirlwind**, 8 **Tremor**, 9 **Regrow**.
+
+| Skill | AP / cd / range | What it does |
+|---|---|---|
+| Gust (wind) | 2 / 1 / 6 | Wind over a 1 m area: everyone there is shoved 2 m from you; clouds drift, fires are fanned, torches blown out. |
+| Whirlwind (wind) | 3 / 4 / self, r 2 | Everything within 2 m is hurled 1 m outward; clouds scatter. |
+| Stone Wall (earth) | 2 / 3 / 6 | A 5-cell wall (about 2 m) across the target: blocks movement and sight for 6 rounds or 14 HP. Never on a creature or object. |
+| Rockfall (earth) | 3 / 3 / 7 | Physical 5–9 (×Intellect) to a 1 m area, 30% stun, breaks barrels and crates, smothers fire. |
+| Tremor (earth) | 2 / 4 / self, r 3 | 2–4 physical to grounded foes within 3 m and they turn Slippery; ice shatters. |
+| Thornvine (nature) | 2 / 3 / 6 | Nature damage to the target; vines over 1 m root foes there. Friends in the vines are not rooted. |
+| Cleansing Rain (nature) | 3 / 4 / 7, r 2 | Washes away poison, oil and blood; cures poison, oil, burning and corrosion on everyone; heals allies 2–4. |
+| Regrow (nature) | 2 / 4 / self, r 2 | Scorched ground recovers, burnt trees grow back, allies heal 3–5. |
+
+**Gear conduction (S10):** armour items have a `mat` (`metal`: iron mail and shield; `leather`, `wood`, `cloth`). Metal-clad creatures (also skeletons, bandits and the Warlord) take **+25% shock** and **+25% fire while Burning**. Leather or wood without any metal gives **−15% shock** and **−10% fire while Burning**.
+
 **Skills:** Firebolt (fire, tile, ignites), Frost Ray (frost, freezes water/blood), Lightning Lash (shock, electrifies), Rain (water r 2, 3 AP), Acid Splash (poison puddle), Flare Arrow (fire, ignites), Frost Nova (frost burst around caster), Spit (poison glob), Shield Bash (knockback, slam, falls off ledges).
 
 **Elemental items:**
@@ -174,7 +215,7 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
-| | **Status:** G2, G3, G8, G9 closed by Phase A; G1, G5, G10, G11 and G15 partly closed by Phases A and B. The rest are open. | |
+| | **Status:** G2, G3, G8, G9 closed by Phase A; G13 and G14 by Phase C; G1, G5, G10, G11 and G15 partly closed by Phases A, B and C. G4, G6, G7 and G12 are open. | |
 | G1 ◐ | *(Grass and forest floor now burn: T1, T4; dirt, sand and wooden floors are still inert)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
 | G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
 | G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
@@ -187,8 +228,8 @@ Wet sites sit in hollows at water level.
 | G10 ◐ | *(Fixed: C1 fear of fire, C2 panic, burning runners spread fire; frozen obstacles still open)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
 | G11 ◐ | *(Scorch and mud: T3, T4; snow and ash still open)* No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
 | G12 | No persistent consequences (scars) or regrowth. | Levels reset visually. |
-| G13 | Missing elements: wind and earth/nature. | Elementalist has fire, frost and shock only. |
-| G14 | Metal and armour are not elemental (no conduction, no heat). | Gear choice is purely armour value. |
+| G13 ✅ | *(Fixed: S1–S3, S4–S9)* Missing elements: wind and earth/nature. | Elementalist has fire, frost and shock only. |
+| G14 ✅ | *(Fixed: S10)* Metal and armour are not elemental (no conduction, no heat). | Gear choice is purely armour value. |
 | G15 ◐ | *(Log callouts fixed: F1; HUD and crediting players open)* Reactions are not named or surfaced to players as combos. | Players learn from the log only. |
 
 ---
@@ -323,9 +364,9 @@ Why first: reuses surfaces, needs no new data model, and every change fits into 
 `T1` grass fire · `T4` scorched ground · `T3` mud · `M1` slippery ice · `M3` thin ice · `C2` panic · `C7` elemental trails.
 Per-tile state was decided in favour of a separate `state.ground` layer (Part 5, Q1). Mud, scorch and ground-hugging fire not yet in `ai.js`/`bots.js` hazard costs except beast fear (C1).
 
-### Phase C — New elements and statuses
+### Phase C — New elements and statuses — **done**
 `S1`–`S3` wind, earth and nature skills · `S4`–`S9` statuses · `S10` gear conduction · `I1` resin · `I2` salt.
-Needs a class decision (new class vs. extend Elementalist).
+Decided: the Elementalist learns the new skills by level-up (Part 5, Q5). Not done: Rooted is not blocked by bosses, and the corrosion source is limited to Acid Splash and Spit.
 
 ### Phase D — Weather and wind
 `W1` weather · `W2` wind · `W3` storms · `W4` time-of-day. Level definitions choose weather. This is the largest change to networking and rendering.
@@ -350,7 +391,9 @@ Needs a class decision (new class vs. extend Elementalist).
 4. **Balance.** *Decided: the village or start camp and the area around campfires and forges are fire-safe; everything else can burn.*
 
    Original question:  Grass fire and smoke can hurt the party as much as enemies. Do we add a fire-safety rule (campfires and the village are non-flammable), or let players learn?
-5. **Classes.** Wind, earth and nature skills: new classes (Druid, Shaman), extra Elementalist skills, or items and scrolls?
+5. **Classes.** *Decided: extend the Elementalist; wind, earth and nature skills are learned at levels 2–9.*
+
+   Original question:  Wind, earth and nature skills: new classes (Druid, Shaman), extra Elementalist skills, or items and scrolls?
 6. **Multiplayer sync.** Per-tile state and weather must be deterministic on host and client. Do we send deltas (as surfaces are today) or recompute from a seeded RNG?
 7. **Rendering.** *Decided for now: ground states are soft decals (like liquids), not terrain-mesh colour changes.*
 

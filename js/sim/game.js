@@ -502,6 +502,7 @@ export class Game {
   approach(pid, e, a, x, y, range, cost = 0, needLos = false) {
     const ok = () => dist(e.x, e.y, x, y) <= range && (!needLos || los(this.map, this.index, e.x, e.y, x, y));
     if (ok()) return true;
+    if (e.st?.rooted) { this.tell(pid, 'You are rooted in place!'); return false; }
     if (a._arrived) { this.tell(pid, "Can't reach that from here."); return false; }
     const combat = this.inCombat(e);
     const info = this.state.levelInfo;
@@ -524,6 +525,10 @@ export class Game {
   /** Stepping onto ice from firm ground sends you sliding one more metre the way you were going; the heavy come down hard (M1). */
   slip(e, fromX, fromY) {
     if (e.kind === 'npc' || e.flying || e.floor) return false;
+    if (e.st.slippery && !e.st.frozen && chance(0.06)) { // a slippery creature may lose its footing (S7)
+      this.float(e, 'Slipped!', '#cdefff'); dealDamage(this, e, 1, 'physical', null); e.mp = 0;
+      return true;
+    }
     const here = this.state.surfaces[this.map.idx(e.x, e.y)], was = this.state.surfaces[this.map.idx(fromX, fromY)];
     if (here?.type !== 'ice' || was?.type === 'ice' || e.st.frozen) return false;
     this.float(e, 'Slip!', '#cdefff');
@@ -1040,6 +1045,7 @@ export class Game {
     this.log(`${e.name} ${throwing ? 'throws' : dragging ? 'moves' : 'pushes'} the ${t.type}.`);
   }
   cmdMove(pid, e, a) {
+    if (e.st?.rooted) return this.tell(pid, 'You are rooted in place!');
     const { x, y } = a;
     const info = this.state.levelInfo, g = stairGeom(info);
     const head = !e.floor && isHead(info, x, y); // upstairs, beyond the top of the flight: reached by climbing it
