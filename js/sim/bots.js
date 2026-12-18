@@ -290,6 +290,26 @@ export function candidates(G, e) {
       if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: 0, kind: 'move', x: safe[0], y: safe[1], path });
     }
   }
+  // 3b) a burning creature panics and runs for the nearest water (C2): a puddle, a pool or the shallows
+  if (e.st?.burning && !e.st.wet && resistOf(e, 'fire') < 100 && moveTiles > 0 && e.kind === 'enemy') {
+    const block = G.creatureKeys(e), seen = new Set([G.map.idx(e.x, e.y)]), q = [[e.x, e.y, 0]];
+    let wet = null;
+    while (q.length && !wet) {
+      const [x, y, d] = q.shift();
+      const sf = d > 0 && surfaceAt(G.state, G.map, G.map.idx(x, y));
+      if (sf && waterish(sf) && !sf.e) { wet = [x, y]; break; }
+      if (d >= Math.min(moveTiles, 24)) continue;
+      for (const [nx, ny] of neighbors(x, y)) {
+        const k = G.map.idx(nx, ny);
+        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
+        seen.add(k); q.push([nx, ny, d + 1]);
+      }
+    }
+    if (wet) {
+      const path = findPath(G.map, G.index, e.x, e.y, wet[0], wet[1], { blockCreatures: block, maxNodes: 800 });
+      if (path?.length) out.push({ v: 12, ap: 0, kind: 'move', x: wet[0], y: wet[1], path });
+    }
+  }
   // 4) throwables & consumables (players carry items)
   if (e.inv && !basic) {
     const tr = throwRange(e), tap = throwAp(e);

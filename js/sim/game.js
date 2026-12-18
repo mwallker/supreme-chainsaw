@@ -13,7 +13,7 @@ import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
 import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
-import { dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, damageObject } from './rules.js';
+import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, damageObject } from './rules.js';
 import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
@@ -48,7 +48,7 @@ export class Game {
       for (const e of Object.values(this.state.entities)) if (e.kind === 'player') { e.online = false; delete e.pid; }
       this.migrateStairs();
     } else {
-      this.state = { nextId: 1, entities: {}, surfaces: {}, combat: null, players: {}, recipes: [...STARTING_RECIPES], round: 0 };
+      this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, recipes: [...STARTING_RECIPES], round: 0 };
       this.loadLevel(opts.level ?? 0);
     }
     if (this.state.time == null) this.state.time = START_TIME;
@@ -91,6 +91,7 @@ export class Game {
     this.map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     S.entities = {};
     S.surfaces = {};
+    S.ground = {};
     S.combat = null;
     S.level = i;
     S.seed = def.seed;
@@ -451,9 +452,11 @@ export class Game {
           else if (!hop || (combat && crowded(this.map, this.index, nx, ny, e))) { stop(); break; }
           const px = e.x, py = e.y;
           this.place(e, nx, ny, wx, wz);
-          if (trail && combat) applyElement(this, px, py, trail);
+          if (trail && combat) this.leaveTrail(trail, px, py);
+          if (e.kind === 'enemy' && e.st.burning && !e.floor) burnTrail(this, px, py); // a burning creature sets what it runs over alight
           if (!e.floor) surfaceEffect(this, e, 'enter');
           if (e.dead || e.downed || e.st.frozen || e.st.stunned) { stop(); break; }
+          if (!e.floor && this.slip(e, px, py)) { stop(); break; }
         } else { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; }
       }
       if (!ok) break;
@@ -513,8 +516,24 @@ export class Game {
     this.startPath(e, path, { pid, a: { ...a, _arrived: true } }, combat ? null : () => find(true));
     return false;
   }
-  /** Shove t n metres straight away from the centre of cell (fx, fy). */
-  knockback(t, fx, fy, n) {
+  /** What a creature leaves on the cell it just left: poison from slimes, flames (only where they can burn) from imps, frost from wisps. */
+  leaveTrail(trail, x, y) {
+    if (trail === 'fire') { const k = this.map.idx(x, y), s = this.state.surfaces[k]; if (s?.type === 'oil' || (!s && (this.map.tiles[k] === T.GRASS || this.map.tiles[k] === T.FOREST) && !this.state.ground?.[k])) burnTrail(this, x, y); }
+    else applyElement(this, x, y, trail);
+  }
+  /** Stepping onto ice from firm ground sends you sliding one more metre the way you were going; the heavy come down hard (M1). */
+  slip(e, fromX, fromY) {
+    if (e.kind === 'npc' || e.flying || e.floor) return false;
+    const here = this.state.surfaces[this.map.idx(e.x, e.y)], was = this.state.surfaces[this.map.idx(fromX, fromY)];
+    if (here?.type !== 'ice' || was?.type === 'ice' || e.st.frozen) return false;
+    this.float(e, 'Slip!', '#cdefff');
+    this.knockback(e, fromX, fromY, 1, { slide: true });
+    if (!e.dead && !e.downed && isHeavy(e)) { dealDamage(this, e, ri(1, 3), 'physical', null); e.mp = 0; this.float(e, 'Fell!', '#ffd27f'); }
+    return true;
+  }
+  /** Shove t n metres straight away from the centre of cell (fx, fy). Ice is slippery: a shove from ice goes a metre further. */
+  knockback(t, fx, fy, n, o = {}) {
+    if (!o.slide && this.state.surfaces[this.map.idx(t.x, t.y)]?.type === 'ice') n += 1;
     let [px, pz] = entPos(t);
     let dx = px - hx(fx, fy), dz = pz - hz(fx, fy);
     const L = Math.hypot(dx, dz);

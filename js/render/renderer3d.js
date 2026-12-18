@@ -15,7 +15,7 @@ import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
-import { STATUS, surfaceAt } from '../sim/rules.js';
+import { STATUS, GROUND, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
@@ -650,6 +650,9 @@ export class Renderer {
       this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type !== 'fire');
       this.surf[type].mesh.receiveShadow = true;
     }
+    // scorched earth and mud: the ground itself, drawn as soft dark patches under every surface
+    this.groundL = new DecalLayer(this.scene, this, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0.015, true); // soft blob outline like the liquids
+    this.groundL.mesh.receiveShadow = true;
     this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045, true); // follows the water's soft outline
     this.chargedWater.mesh.renderOrder = 3;
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
@@ -1108,6 +1111,8 @@ export class Renderer {
         this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28]);
       }
     }
+    const ground = Object.entries(S.ground || {}).map(([k, g]) => { const x = k % map.W, y = (k / map.W) | 0; return [x, y, C.set(GROUND[g.type].c).offsetHSL(0, 0, (hash(x, y, 41) - 0.5) * 0.06).getHex(), g.type === 'mud' ? 0.85 : 0.8]; });
+    ground.length ? this.groundL.set(ground) : this.groundL.clear();
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
     waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
     const t0 = performance.now();
@@ -1843,7 +1848,7 @@ export class Renderer {
     if (now - this.lastScan > 250) {
       this.lastScan = now;
       this.scanObjects(S);
-      const ss = JSON.stringify(S.surfaces);
+      const ss = JSON.stringify(S.surfaces) + JSON.stringify(S.ground || 0);
       if (ss !== this.surfSig) { this.surfSig = ss; this.rebuildSurfaces(S); }
     }
     this.fadeSpills(S, now);

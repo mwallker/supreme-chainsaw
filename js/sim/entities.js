@@ -41,11 +41,11 @@ export const maxAp = () => 3;
 export const apRegen = () => 3; // a full refill each turn (Chilled takes one away)
 /**
  * Speed: metres a creature can walk each turn. Walking costs no AP. It is 6 m plus 1 m per point of
- * Finesse (so 9 m at 3, 12 m at 6), unless the enemy type sets its own `speed`; halved while Oiled.
+ * Finesse (so 9 m at 3, 12 m at 6), unless the enemy type sets its own `speed`; halved while Oiled or Mired.
  */
 export function speedOf(e) {
   let s = (e.kind === 'enemy' && ENEMIES[e.type].speed) || 6 + (e.attrs?.finesse ?? 3);
-  if (e.st?.oiled) s = Math.max(1, Math.floor(s / 2));
+  if (e.st?.oiled || e.st?.mired) s = Math.max(1, Math.floor(s / 2));
   return s;
 }
 /** Movement per turn in cells (2 cells = 1 m): what `e.mp` is filled with when a turn starts. */

@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phase A of Part 4 is implemented** (R1, R2, R3, T2, C1, F1); everything else in Parts 2–4 is not.
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A and B of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7); everything else in Parts 2–4 is not.
 
 Numbers below are the current values in code; if you change code, update this file.
 
@@ -68,6 +68,7 @@ Default duration 2 rounds (shocked and chilled 1). Ticked at turn start in comba
 | **Stunned** | Cannot act. | Mid-turn stun ends the turn. |
 | **Poisoned** | 2–4 poison damage per turn. | Poison-immune enemies (slimes, skeletons, Barrow King) heal from poison damage. |
 | **Oiled** | Movement halved. | Fire flares up (see Burning). |
+| **Mired** | Movement halved. | From mud. Removes Burning. |
 | **Resolute** | Immune to Stun/Freeze for 2 rounds after one lands. | Prevents lock-down loops. |
 | **Nightsight** | Darkness counts as dim, dim as lit. | Potion, not elemental. |
 
@@ -80,7 +81,8 @@ Applied on enter and at turn start (`surfaceEffect`); flying creatures and NPCs 
 | Surface under the creature | Effect |
 |---|---|
 | water / blood / steam | Wet. If electrified: 3–5 shock damage and Shocked. **Steam also scalds: 1–2 fire damage at turn start** (fire-immune creatures exempt), and a target or attacker in steam has −10 hit chance. |
-| ice | Chilled (no escalation to Frozen from ice alone). |
+| ice | Chilled (no escalation to Frozen from ice alone). Stepping on slides you (M1); thin ice cracks under heavy creatures (M3). |
+| mud (ground) | Mired; puts out Burning. |
 | oil | Oiled (not while congealed). |
 | fire | Burning plus 2–4 fire damage. |
 | poison | Poisoned plus 1–3 poison damage. |
@@ -102,7 +104,23 @@ Applied on enter and at turn start (`surfaceEffect`); flying creatures and NPCs 
 | **Well** | — | — | — | Source of water for flasks. |
 | **Waygate / Chest / Stairs** | — | — | — | Not elemental. |
 
-Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags. Grass, forest floor, dirt, sand and wooden floor **have no elemental behaviour**.
+Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain now has **ground state** (see 1.6a). Only grass and forest floor are fuel; dirt, sand, rock and wooden floor still have no elemental behaviour.
+
+### 1.6a Ground state (Phase B)
+
+`state.ground[cell] = { type, t? }` is a sparse layer for longer-lived states of the terrain itself, separate from `state.surfaces` (things lying on the ground). It is replicated to clients as deltas (`r` in snapshots) and drawn as soft dark patches (`groundL` in `renderer3d.js`).
+
+| Ground | Made by | Lasts | Effect |
+|---|---|---|---|
+| **Scorch** | A fire surface expiring on grass or forest floor | rest of the level | Does not burn again. |
+| **Mud** | A plain water puddle drying on grass, forest floor or dirt (not sand, not toxic water) | 8 rounds | Mired (movement halved, 2 rounds); smothers Burning; not fuel. Frost hardens it away. |
+
+- **Grass fire (T1):** at the start of each round every burning cell lights each neighbouring fuel cell with probability 18% (grass) or 22% (forest floor) per burning neighbour; new fires burn 3 rounds. Cells with any surface on them (water, oil, ice...), scorch or mud do not catch. Capped at 400 burning cells. Trees, bushes and creatures on a lit cell catch as usual. Tuned on a 50×50-cell meadow: median burn about 90 cells (22 m²), at most about 400.
+- **Fire-safe zones:** the start camp or village (13 m radius in level I, 6 m elsewhere; `levelInfo.safe`) and 3 m around any campfire or forge never catch from spread.
+- **Slippery ice (M1):** stepping from firm ground onto ice slides you 1 m further the way you were going and ends the walk. Heavy creatures (bosses, armour 3+) also take 1–3 damage and lose their remaining movement. A shove that starts on ice goes 1 m further (Shield Bash).
+- **Thin ice (M3):** ice over shallows (frozen shallows) cracks under a heavy creature (they get Wet) and shatters in any explosion or powder keg blast.
+- **Panic (C2):** a burning enemy with water in reach heads for the nearest puddle, pool or shallows, and leaves fire on grass (50% per cell) and oil as it runs.
+- **Elemental trails (C7):** Cinder Imps ignite grass or oil behind them; Frost Wisps freeze water behind them (alongside the Bog Slime's poison trail). Trails apply in combat.
 
 ### 1.7 Skills, items, crafting
 
@@ -156,18 +174,18 @@ Wet sites sit in hollows at water level.
 
 | # | Gap | Where it shows |
 |---|---|---|
-| | **Status:** G2, G3, G8, G9 and G15 closed by Phase A; G10 partly closed (fear of fire only). The rest are open. | |
-| G1 | Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
+| | **Status:** G2, G3, G8, G9 closed by Phase A; G1, G5, G10, G11 and G15 partly closed by Phases A and B. The rest are open. | |
+| G1 ◐ | *(Grass and forest floor now burn: T1, T4; dirt, sand and wooden floors are still inert)* Grass, forest floor, dirt, sand and wooden floors are inert. Only trees and scaffolds are fuel. | Level I (grass and forest) has the least element play. |
 | G2 ✅ | Fire makes no smoke. Smoke only comes from smoke bombs. *(Fixed: T2)* | Burning forests do not affect vision. |
 | G3 ✅ | *(Fixed: R1)* Shock only affects water, blood and steam. It does not ignite oil, poison or powder. | Storm cultists near oil depots are harmless to bandits. |
 | G4 | Explosions only damage creatures, barrels and crates. | Trees, boulders and walls are unaffected. |
-| G5 | Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
+| G5 ◐ | *(Fixed: M1, M3; breaking ice is limited to thin ice over shallows)* Ice only chills. No sliding, no breaking. | Shield Bash on ice behaves like Shield Bash on dirt. |
 | G6 | Deep water is a hard wall. | No frost-bridge or drowning play. |
 | G7 | No weather or wind. Rain is a local spell. | Marsh "everything is wet" is told but not simulated. |
 | G8 ✅ | *(Fixed: R1, R3)* Oil and poison react to very little (no frost or shock reaction; water slides off oil). | Cold and electric tools are weak against them. |
 | G9 ✅ | *(Fixed: R2)* Steam is inert except for light and shock. | Fire on water is not a weapon. |
-| G10 ◐ | *(Fear of fire fixed: C1; panic, spreading fire and frozen obstacles open)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
-| G11 | No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
+| G10 ◐ | *(Fixed: C1 fear of fire, C2 panic, burning runners spread fire; frozen obstacles still open)* Beasts have no fear of fire; burning creatures do not spread fire; frozen creatures are not obstacles. | AI ignores the elemental state except for pathing cost. |
+| G11 ◐ | *(Scorch and mud: T3, T4; snow and ash still open)* No elemental terrain states (mud, snow, ash, scorched ground). | Aftermath of a fight leaves no mark. |
 | G12 | No persistent consequences (scars) or regrowth. | Levels reset visually. |
 | G13 | Missing elements: wind and earth/nature. | Elementalist has fire, frost and shock only. |
 | G14 | Metal and armour are not elemental (no conduction, no heat). | Gear choice is purely armour value. |
@@ -301,9 +319,9 @@ Each idea has an ID. **Effort:** S (a day or less, mostly `rules.js`), M (a few 
 `R1` shock ignites oil/powder/poison · `T2` smoke from fire · `R2` steam scalds · `R3` frost on oil · `C1` fear of fire · `F1` combo callouts.
 Why first: reuses surfaces, needs no new data model, and every change fits into the bots' chain prediction.
 
-### Phase B — Terrain becomes fuel and ground
+### Phase B — Terrain becomes fuel and ground — **done** (all but snow and ash)
 `T1` grass fire · `T4` scorched ground · `T3` mud · `M1` slippery ice · `M3` thin ice · `C2` panic · `C7` elemental trails.
-Needs a decision on **per-tile state** (see open questions). Update `ai.js` and `bots.js` hazard costs at the same time.
+Per-tile state was decided in favour of a separate `state.ground` layer (Part 5, Q1). Mud, scorch and ground-hugging fire not yet in `ai.js`/`bots.js` hazard costs except beast fear (C1).
 
 ### Phase C — New elements and statuses
 `S1`–`S3` wind, earth and nature skills · `S4`–`S9` statuses · `S10` gear conduction · `I1` resin · `I2` salt.
@@ -322,13 +340,21 @@ Needs a class decision (new class vs. extend Elementalist).
 
 ## Part 5 — Open design questions
 
-1. **Per-tile terrain state.** Surfaces are a sparse map keyed by cell with a `t` countdown. Grass fire, mud, scorched ground and snow are longer-lived states of the terrain itself. Do we extend `state.surfaces`, or add a separate sparse `state.terrainMods` layer that persists and is saved with the level?
-2. **Spreading cost.** Grass fire could involve thousands of cells at half-metre resolution. Do we spread on the coarser one-metre grid, cap the number of burning cells per round, or flood-fill like oil?
+1. **Per-tile terrain state. Decided: a separate sparse `state.ground` layer** (see 1.6a), replicated as deltas and saved with the state; surfaces stay for things lying on the ground.
+
+   Original question:  Surfaces are a sparse map keyed by cell with a `t` countdown. Grass fire, mud, scorched ground and snow are longer-lived states of the terrain itself. Do we extend `state.surfaces`, or add a separate sparse `state.terrainMods` layer that persists and is saved with the level?
+2. **Spreading cost.** *Decided: spread on the half-metre grid with a per-round probability and a cap of 400 burning cells; no coarser grid needed so far.*
+
+   Original question:  Grass fire could involve thousands of cells at half-metre resolution. Do we spread on the coarser one-metre grid, cap the number of burning cells per round, or flood-fill like oil?
 3. **Real-time vs. turn-based.** Surfaces tick once per round (combat rounds are one minute). How should wind and weather tick outside combat?
-4. **Balance.** Grass fire and smoke can hurt the party as much as enemies. Do we add a fire-safety rule (campfires and the village are non-flammable), or let players learn?
+4. **Balance.** *Decided: the village or start camp and the area around campfires and forges are fire-safe; everything else can burn.*
+
+   Original question:  Grass fire and smoke can hurt the party as much as enemies. Do we add a fire-safety rule (campfires and the village are non-flammable), or let players learn?
 5. **Classes.** Wind, earth and nature skills: new classes (Druid, Shaman), extra Elementalist skills, or items and scrolls?
 6. **Multiplayer sync.** Per-tile state and weather must be deterministic on host and client. Do we send deltas (as surfaces are today) or recompute from a seeded RNG?
-7. **Rendering.** Surfaces are decals. Mud, ash, snow and scorched ground change the terrain colour, so they need terrain-mesh colour updates rather than decals.
+7. **Rendering.** *Decided for now: ground states are soft decals (like liquids), not terrain-mesh colour changes.*
+
+   Original question:  Surfaces are decals. Mud, ash, snow and scorched ground change the terrain colour, so they need terrain-mesh colour updates rather than decals.
 8. **Persistence.** Should scars and regrowth survive Waygate travel, or reset per level?
 9. **Readability.** How much do we surface to players (combo callouts, previews) versus leaving discovery to experimentation, as with crafting recipes?
 

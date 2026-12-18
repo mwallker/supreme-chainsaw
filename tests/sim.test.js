@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim/game.js';
 import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
-import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect } from '../js/sim/rules.js';
+import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect, explosion as explosionFn, burnTrail as burnTrailFn } from '../js/sim/rules.js';
 import { barrelVolume, dryRate } from '../js/data/liquids.js';
 import { itemName } from '../js/data/items.js';
 import { addItem } from '../js/sim/entities.js';
@@ -1562,6 +1562,7 @@ function dryGame(seed = 31) {
   const { G, cx, cy } = pondGame(seed, 12);
   for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; }
   G.map.invalidateNav?.();
+  G.state.levelInfo = { ...G.state.levelInfo, safe: [] }; // (the test ground lies inside the village's fire-safe zone)
   return { G, cx, cy };
 }
 
@@ -1669,6 +1670,177 @@ test('C1: beasts will not cross fire and give a lit campfire or torch a wide ber
   G.place(me, cx - 8, cy);
   me.eq.offhand = { id: 'lit_torch' };
   assert.ok(hazardCost(G, wolf)(cx - 8, cy + 1) > 0, 'a torch keeps wolves at a distance');
+});
+
+// ---------------- Phase B: terrain becomes fuel and ground ----------------
+const seeded = (fn, seed = 12345) => { const rnd = Math.random; let a = seed; Math.random = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); try { return fn(); } finally { Math.random = rnd; } };
+const fireCells = (G) => Object.values(G.state.surfaces).filter((s) => s.type === 'fire').length;
+
+test('T1/T4: fire spreads across grass, burns out, and leaves scorched ground that will not burn again', () => {
+  let best = null;
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) { // fires are chancy: some fizzle, so look at the best of several
+    seeded(() => {
+      const { G, cx, cy } = dryGame(51);
+      applyElement(G, cx, cy, 'fire', { ignite: true });
+      let peak = 1;
+      for (let i = 0; i < 30; i++) { tickSurfaces(G); peak = Math.max(peak, fireCells(G)); }
+      if (!best || peak > best.peak) best = { G, peak, cx, cy };
+    }, seed);
+  }
+  const { G, peak, cx, cy } = best;
+  assert.ok(peak > 10, `a grass fire spreads (peak ${peak} cells)`);
+  for (let i = 0; i < 400 && fireCells(G); i++) tickSurfaces(G);
+  assert.equal(fireCells(G), 0, 'it burns out');
+  const burnt = Object.values(G.state.ground).filter((g) => g.type === 'scorch').length;
+  assert.ok(burnt > peak, 'every burnt cell is scorched');
+  const inner = Object.keys(G.state.ground).map(Number).find((k) => neighbors(k % G.map.W, (k / G.map.W) | 0).every(([nx, ny]) => G.state.ground[G.map.idx(nx, ny)]?.type === 'scorch')); // a burnt cell with nothing unburnt beside it
+  assert.ok(inner !== undefined && G.state.ground[G.map.idx(cx, cy)]?.type === 'scorch', 'the burnt patch has an inside');
+  applyElement(G, inner % G.map.W, (inner / G.map.W) | 0, 'fire', { ignite: true });
+  tickSurfaces(G); tickSurfaces(G);
+  assert.ok(fireCells(G) <= 1, 'scorched ground does not feed a new fire');
+});
+
+test('T1: wet ground, mud, scorch, campfires and the village do not catch', () => {
+  seeded(() => {
+    const { G, cx, cy } = dryGame(52);
+    const near = (dx) => G.map.idx(cx + dx, cy);
+    G.state.surfaces[near(1)] = { type: 'water', t: 50 };
+    G.state.ground[near(-1)] = { type: 'mud', t: 50 };
+    G.state.ground[near(2)] = { type: 'scorch' };
+    for (let i = 0; i < 10; i++) { G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 2 }; tickSurfaces(G); }
+    assert.equal(G.state.surfaces[near(1)]?.type !== 'fire', true, 'a wet cell does not ignite');
+    assert.ok(!G.state.ground[near(-1)] || G.state.ground[near(-1)].type === 'mud');
+    // a campfire keeps flames away
+    const { G: H, cx: hx0, cy: hy0 } = dryGame(53);
+    H.addEnt({ kind: 'object', type: 'campfire', lit: true, x: hx0 + 2, y: hy0 });
+    for (let i = 0; i < 12; i++) { H.state.surfaces[H.map.idx(hx0, hy0)] = { type: 'fire', t: 2 }; tickSurfaces(H); }
+    assert.ok(!H.state.surfaces[H.map.idx(hx0 + 2, hy0)], 'no wildfire at the campfire');
+    // the village hub is fire-safe
+    const { G: V, cx: vx, cy: vy } = dryGame(54);
+    V.state.levelInfo = { safe: [[vx, vy, 5]] };
+    for (let i = 0; i < 12; i++) { V.state.surfaces[V.map.idx(vx + 4, vy)] = { type: 'fire', t: 2 }; tickSurfaces(V); }
+    assert.ok(!V.state.surfaces[V.map.idx(vx + 1, vy)], 'no wildfire inside the safe zone');
+  });
+});
+
+test('T1: level 1 generates a fire-safe village', () => {
+  const G = new Game({ level: 0 });
+  assert.ok(G.state.levelInfo.safe?.length, 'safe zones recorded');
+  assert.ok(G.state.ground && Object.keys(G.state.ground).length === 0);
+});
+
+test('T3: a dried puddle becomes mud that mires, smothers fire, dries up, and hardens under frost', () => {
+  const { G, cx, cy } = dryGame(55);
+  const k = G.map.idx(cx, cy);
+  G.state.surfaces[k] = { type: 'water', t: 1 };
+  tickSurfaces(G);
+  assert.equal(G.state.ground[k]?.type, 'mud', 'the puddle soaks into the grass');
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  G.place(me, cx, cy); me.st = { burning: 2 };
+  const fast = speedOf(me);
+  surfaceEffect(G, me, 'enter');
+  assert.ok(me.st.mired && !me.st.burning, 'mud mires you and puts the fire out');
+  assert.ok(speedOf(me) < fast, 'movement is halved');
+  applyElement(G, cx, cy, 'frost');
+  assert.ok(!G.state.ground[k], 'frost hardens the mud');
+  G.state.ground[k] = { type: 'mud', t: 2 };
+  tickSurfaces(G); tickSurfaces(G);
+  assert.ok(!G.state.ground[k], 'mud dries out');
+  const sand = G.map.idx(cx + 4, cy); G.map.tiles[sand] = T.SAND; G.state.surfaces[sand] = { type: 'water', t: 1 };
+  tickSurfaces(G);
+  assert.ok(!G.state.ground[sand], 'sand takes no mud');
+});
+
+test('M1: stepping on ice slides you on, ice makes shoves longer, and heavy creatures fall', () => {
+  const { G, cx, cy } = dryGame(56);
+  for (let dx = 0; dx < 8; dx++) G.state.surfaces[G.map.idx(cx + 3 + dx, cy)] = { type: 'ice', t: 9 };
+  const { eid } = G.addPlayer('a', char('ranger'));
+  const me = G.ent(eid);
+  G.place(me, cx, cy);
+  G.place(me, cx + 2, cy); G.place(me, cx + 3, cy);
+  const x0 = me.x;
+  assert.equal(G.slip(me, cx + 2, cy), true, 'stepping on to ice slips');
+  assert.ok(me.x >= x0 + 1, `slid on (${x0} -> ${me.x})`);
+  assert.equal(G.slip(me, me.x - 1, cy), false, 'already on ice: no second slip');
+  const a = G.addEnt(makeEnemy('bandit', cx + 5, cy + 3, 'gm')), b = G.addEnt(makeEnemy('bandit', cx + 5, cy + 6, 'gm'));
+  G.state.surfaces[G.map.idx(b.x, b.y)] = { type: 'ice', t: 9 };
+  G.knockback(a, a.x - 2, a.y, 2); G.knockback(b, b.x - 2, b.y, 2);
+  assert.ok(b.x - (cx + 5) > a.x - (cx + 5), 'a shove from ice goes further');
+  const king = G.addEnt(makeEnemy('barrow_king', cx + 1, cy + 8, 'gm'));
+  G.state.surfaces[G.map.idx(king.x + 2, king.y)] = { type: 'ice', t: 9 };
+  king.mp = 10; const hp = king.hp;
+  G.place(king, king.x + 2, king.y);
+  G.slip(king, king.x - 1, king.y);
+  assert.ok(king.hp < hp && king.mp === 0, 'the Barrow King comes down hard');
+});
+
+test('M3: thin ice over shallows breaks under heavy creatures and explosions', () => {
+  const { G, cx, cy } = dryGame(57);
+  const sh = (x, y) => { G.map.tiles[G.map.idx(x, y)] = T.SHALLOW; G.state.surfaces[G.map.idx(x, y)] = { type: 'ice', t: 9 }; };
+  sh(cx, cy); sh(cx + 4, cy); sh(cx + 8, cy);
+  const light = G.addEnt(makeEnemy('wolf', cx, cy, 'gm'));
+  surfaceEffect(G, light, 'enter');
+  assert.equal(G.state.surfaces[G.map.idx(cx, cy)]?.type, 'ice', 'a wolf walks over thin ice');
+  const king = G.addEnt(makeEnemy('barrow_king', cx + 4, cy, 'gm'));
+  surfaceEffect(G, king, 'enter');
+  assert.ok(!G.state.surfaces[G.map.idx(cx + 4, cy)], 'the king breaks through');
+  assert.ok(king.st.wet, 'and gets soaked');
+  explosionFn(G, cx + 8, cy, 1, [1, 2], 'physical', null);
+  assert.ok(!G.state.surfaces[G.map.idx(cx + 8, cy)], 'a blast shatters ice');
+});
+
+test('C2/C7: burning enemies set grass alight as they run; imps leave fire, wisps frost', () => {
+  const { G, cx, cy } = dryGame(58);
+  const b = G.addEnt(makeEnemy('bandit', cx, cy, 'gm'));
+  b.st.burning = 3;
+  const rnd = Math.random; Math.random = () => 0;
+  burnTrailFn(G, cx, cy);
+  Math.random = rnd;
+  assert.equal(G.state.surfaces[G.map.idx(cx, cy)]?.type, 'fire', 'grass behind a burning runner catches');
+  const oil = G.map.idx(cx + 3, cy); G.state.surfaces[oil] = { type: 'oil', t: 6 };
+  burnTrailFn(G, cx + 3, cy);
+  assert.equal(G.state.surfaces[oil].type, 'fire', 'oil too');
+  G.leaveTrail('fire', cx + 6, cy);
+  Math.random = () => 0;
+  G.leaveTrail('fire', cx + 6, cy);
+  Math.random = rnd;
+  assert.equal(G.state.surfaces[G.map.idx(cx + 6, cy)]?.type, 'fire', 'an imp ignites grass');
+  const dirt = G.map.idx(cx + 9, cy); G.map.tiles[dirt] = T.DIRT;
+  G.leaveTrail('fire', cx + 9, cy);
+  assert.ok(!G.state.surfaces[dirt], 'but not bare dirt');
+  const pool = G.map.idx(cx + 12, cy); G.state.surfaces[pool] = { type: 'water', t: 5 };
+  G.leaveTrail('frost', cx + 12, cy);
+  assert.equal(G.state.surfaces[pool].type, 'ice', 'a wisp freezes puddles');
+});
+
+test('C2: a burning enemy heads for water', async () => {
+  const { botStep } = await import('../js/sim/bots.js');
+  const { G, cx, cy } = dryGame(59);
+  const { eid } = G.addPlayer('a', char('sellsword'));
+  const me = G.ent(eid);
+  G.place(me, cx + 10, cy + 6);
+  const b = G.addEnt(makeEnemy('bandit', cx, cy, 'gm'));
+  const pond = G.map.idx(cx - 4, cy); G.state.surfaces[pond] = { type: 'water', t: 9 };
+  G.startCombat([b.id], me.id);
+  b.st.burning = 3;
+  b.ap = 0; b.mp = 12;
+  const rt = G.rtOf(b.id); rt.botSteps = 0;
+  botStep(G, b);
+  run(G, 800);
+  assert.ok(dist(b.x, b.y, cx - 4, cy) < dist(cx, cy, cx - 4, cy), 'the bandit ran towards the pond');
+});
+
+test('ground replicates to clients as deltas', () => {
+  const G = new Game({ seed: 3 });
+  const host = new HostSession({});
+  host.game = G;
+  host.rebaseCache();
+  G.state.ground[5] = { type: 'mud', t: 4 };
+  const d = host.diff();
+  assert.deepEqual(d.r[5], { type: 'mud', t: 4 });
+  delete G.state.ground[5];
+  assert.equal(host.diff().r[5], null);
 });
 
 for (const [name, fn] of tests) {

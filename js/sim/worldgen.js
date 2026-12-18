@@ -37,6 +37,7 @@ export function generateLevel(levelIdx) {
   info.checkpoints.forEach(conv);
   conv(info.exit);
   if (info.oil) info.oil = info.oil.map(([x, y, r]) => [...toFine(x, y), r]);
+  if (info.safe) info.safe = info.safe.map(([x, y, r]) => [...toFine(x, y), r]);
   const spawn = conv({ ...c.spawn });
   const roadF = new Uint8Array(N), resF = new Uint8Array(N);
   for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
@@ -245,6 +246,7 @@ function generateCoarse(levelIdx) {
 
   // ---------- encounters & checkpoints
   const info = { encounters: [], checkpoints: [], exit: null, name: def.name };
+  info.safe = [[sx, sy, def.village ? 13 : 6]]; // no wildfire here (metres)
   const marshNoise = (xx, yy) => fbm(xx / 3, yy / 3, seed + 5, 2);
   for (const enc of def.encounters) {
     const pi = Math.min(path.length - 1, Math.floor(enc.at * path.length));
