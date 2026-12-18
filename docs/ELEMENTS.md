@@ -456,7 +456,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | steam | ⚠️ Legacy | `this.p.steam` sprite particles |
 | smoke | ⚠️ Legacy | `this.p.smoke` sprite particles (volume is showroom only) |
 | electrified water | ✅ Updated | `electric-water.js` `electricWaterMaterial`; showroom 'Electrified water' |
-| electrified blood / steam (`s.e`) | ⚠️ Legacy | additive purple `this.elec` decal layer, flickered in `updateFlames` |
+| electrified blood / steam (`s.e`) | ✅ Updated | `rebuildSurfaces` feeds them into `chargedWater` (`electric-water.js` arcs) like electrified water; steam uses `STEAM_CHARGE_FILL`. Other charged types (e.g. smoke) still use the additive purple `this.elec` decal |
 | lava crust (`crust`) | ⚠️ Legacy | flat standard-material decal, `SURF_COL.crust` |
 
 #### Reactions, matrix 1.3 and named callouts (G)
@@ -474,7 +474,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | Ice + fire → melts to water | ⚠️ Legacy | decal swap + `puff`; no melt animation (thaw only in showroom 'Ice sheet' Thaw button) |
 | Ice bridge (frost on deep water) | ✅ Updated | `iceMaterial` on deep water |
 | Fire + water → steam, fire + frost → extinguished | ⚠️ Legacy | `puff` / steam particles |
-| Steam + frost → condenses; steam + shock → electrified | ⚠️ Legacy | `puff`; `this.elec` decal |
+| Steam + frost → condenses; steam + shock → electrified | ⚠️ Legacy (condense) / ✅ Updated (electrified) | condense is a `puff`; the charged cloud draws the electric-water arcs |
 | Smoke + water → knocked down to water | ⚠️ Legacy | decal swap |
 | Dry ground + water (rain) → puddle | ✅ Updated | end state `shadeWater`; live in game as a staggered per-cell fade-in; shader version in showroom: 'Dry ground → Water · Rain' |
 | Detonation (keg / oil barrel / powder bomb) | ✅ Updated | fire explosion in `explosion.js`; showroom 'Explosion' |

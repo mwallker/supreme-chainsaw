@@ -356,6 +356,7 @@ class DecalLayer {
   }
   clear() { if (this.mesh.visible) this.set([]); }
 }
+const STEAM_CHARGE_FILL = 0.8;
 const SPILL_FADE_MS = 1800; // longer than the time the edge takes to cross a cell, so the edge reads as a smooth gradient
 const decalMat = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...o });
 
@@ -1173,7 +1174,8 @@ export class Renderer {
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
       } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push(this.surfItem(x, y, s)); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
-      if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the water under it, so the charge shares its outline
+      if (s.e && (s.type === 'water' || s.type === 'blood')) waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the liquid under it, so the charge shares its outline
+      else if (s.e && s.type === 'steam') waterCharge.push([x, y, '#ffffff', 1, STEAM_CHARGE_FILL]); // a charged cloud: the same arcs, a little smaller than a puddle
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
       if (s.type === 'ice' && !this.trans.has(+k)) { // (a freezing cell gets its splinters when the front has passed)
         // Cluster small tilted splinters only along exposed banks.
@@ -1248,7 +1250,7 @@ export class Renderer {
     }
     for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
     if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; this.lastScan = -Infinity; } // rebuild now, dropping the ghosts
-    if (per.water) this.chargedWater.fade(per.water); // the charge swells with the water it lies on
+    if (per.water || per.blood) this.chargedWater.fade(new Map([...(per.water || []), ...(per.blood || [])])); // the charge swells with the liquid it lies on
   }
 
   // ------------------------------------------------------------ creatures
