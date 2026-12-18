@@ -20,7 +20,7 @@ export function explosion(origin, radius, poison, noiseMap, lowPower) {
         p = position.xy;
         seed = float(gl_InstanceID) * 13.73;
         vec4 center = modelViewMatrix * instanceMatrix[3];
-        center.xy += p * length(modelViewMatrix[0].xyz) * instanceMatrix[0].x;
+        center.xy += p * vec2(1., .48) * length(modelViewMatrix[0].xyz) * instanceMatrix[0].x;
         gl_Position = projectionMatrix * center;
       }`,
     fragmentShader: `
@@ -66,9 +66,9 @@ export function explosion(origin, radius, poison, noiseMap, lowPower) {
     for (let i = 0; i < count; i++) {
       const a = i*2.4 + t*.65;
       const h = i/count;
-      const reach = spread * (.9 - .48*h) * (.93 + .14*Math.sin(i*17)) + t*.18;
+      const reach = spread * (1.05 - .42*h) * (.93 + .14*Math.sin(i*17)) + t*.23;
       const size = (.14 + .31*spread + h*.1) * (1 + .21*Math.cos(i*13));
-      pose.position.set(Math.cos(a)*reach, .095 + spread*(.08+h*h*.2) + t*(.12+h*.12), Math.sin(a)*reach);
+      pose.position.set(Math.cos(a)*reach, .07 + spread*(.04+h*h*.08) + t*(.04+h*.04), Math.sin(a)*reach);
       // The billboard shader reads only translation and uniform scale.
       pose.matrix.makeScale(size,size,size).setPosition(pose.position);
       clouds.setMatrixAt(i,pose.matrix);
@@ -78,7 +78,7 @@ export function explosion(origin, radius, poison, noiseMap, lowPower) {
     for (let i = 0; i < sparks.count; i++) {
       const a = i*2.4;
       const speed = 1.45 + .83*Math.sin(i*37);
-      const vertical = .8 + .6*Math.cos(i*19);
+      const vertical = .42 + .3*Math.cos(i*19);
       const u = Math.max(0,t - (i%5)*.021);
       const reach = speed*(1 - Math.exp(-5*u));
       const dy = vertical - 4.8*u;
