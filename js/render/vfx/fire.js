@@ -55,6 +55,7 @@ export function flameMaterial(lowPower) {
       spark: { value: new THREE.Vector3(1,1,0.35) },
       coolSpark: { value: new THREE.Vector3(1,0.58,0.35) },
       transparency: { value: 0.4 },
+      groundCount: { value: 0 },
       opacityScale: { value: 1 }, brightness: { value: 1 }, seconds: { value: 0 }, noiseMap: { value: noiseTexture() } },
     toneMapped: false,
     transparent: true,
@@ -63,14 +64,21 @@ export function flameMaterial(lowPower) {
     vertexShader: `
       uniform float seconds;
       attribute vec3 shape;
+      uniform int groundCount;
+      flat varying float ground;
       varying vec3 localPos;
       varying vec3 viewRay;
       varying vec2 heat;
       void main() {
         float seed = atan(instanceMatrix[2].x, instanceMatrix[2].z);
+        ground = gl_InstanceID < groundCount ? 1.0 : 0.0;
         vec3 p = position;
         heat = vec2(seed, -1.0);
         if (shape.y < 0.0) {
+          if (ground > .5 && shape.z >= 2.0 + 3.0*fract(seed*7.3)) {
+            gl_Position = vec4(2.,2.,2.,1.);
+            return;
+          }
           float phase = seed * 3.0 + shape.x * 4.1;
           vec2 axis = vec2(cos(shape.x), sin(shape.x));
           vec2 side = vec2(-axis.y, axis.x);
@@ -94,6 +102,7 @@ export function flameMaterial(lowPower) {
       uniform sampler2D noiseMap;
       uniform float opacityScale, brightness, transparency;
       uniform vec3 rim, bodyColor, core, spark, coolSpark;
+      flat varying float ground;
       uniform float seconds;
       varying vec3 localPos;
       varying vec3 viewRay;
@@ -126,6 +135,7 @@ export function flameMaterial(lowPower) {
         // each instance so the detail level stays continuous across box faces.
         float proximity = 1.0-smoothstep(6.0,24.0,length(localPos-viewRay));
         float samples = mix(float(STEPS)/3.0,float(STEPS),proximity);
+        if (ground > .5) samples *= .56;
         float stepSize = path / samples;
         float detail = 1.0-smoothstep(.35,1.0,stepSize*13.0);
         vec3 radiance = vec3(0.0);
@@ -141,12 +151,24 @@ export function flameMaterial(lowPower) {
           if (dot(q.xz,q.xz) > 0.2116) continue;
           vec3 p = q * vec3(7.8, 3.5, 7.8) + heat.x*8.0;
           p.y -= t*3.7;
+          if (ground > .5) {
+            // Stretch rising filaments vertically, with a different phase across the base.
+            p.y = heat.x*8.0 + h*2.35 - t*3.1 + q.x*1.6;
+            p.xz += vec2(.65,-.42)*h*h;
+          }
           float n = flow(p);
           p.xz += 0.32*n;
-          n += 0.29*detail*flow(p*1.7 + t*0.5);
+          if (detail > 0.0) n += 0.29*detail*flow(p*1.7 + t*0.5);
           vec2 center = h*0.16*vec2(sin(7.0*h-6.0*t),cos(8.0*h-5.0*t));
           float r = length(q.xz-center);
           float d = 1.14 - 0.88*h - 3.08*r + 1.25*n;
+          if (ground > .5) {
+            // A broad, wind-bent base splits naturally as the noise rises.
+            vec2 v = q.xz - center - vec2(.11*h,0.);
+            float radius = length(v*vec2(.86,1.14));
+            float breakup = smoothstep(.08,.72,h);
+            d = 1.14 - .94*h - (2.45+.8*h)*radius + mix(.63,1.58,breakup)*n;
+          }
           float density = smoothstep(0.28,0.69,d)*(1.0-smoothstep(0.30,0.46,length(q.xz)));
           // Composite each layer front to back so a cool wisp can cross
           // a hot core without turning the whole ray the same color.
@@ -176,7 +198,7 @@ export function flameMaterial(lowPower) {
   });
 }
 
-// Project one continuous charcoal pattern across the terrain-following decal.
+// Low fire flows across cell boundaries in world space.
 // The outer vertex alpha comes from the same boundary as the active fire.
 export function scorchMaterial(flame) {
   return new THREE.ShaderMaterial({

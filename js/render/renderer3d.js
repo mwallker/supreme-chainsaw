@@ -1207,9 +1207,9 @@ export class Renderer {
         for (const [nx, ny] of neighbors(x, y)) {
           if (map.inb(nx, ny) && S.surfaces[map.idx(nx, ny)]?.type === 'fire') adjacent++;
         }
-        const scale = 0.97 + hash(x, y, 9) * 0.24;
-        const height = adjacent === 0 ? 1 : 0.46 + adjacent * 0.13;
-        this.fireTiles.push([wx, this.surfTop(x, y), wz, scale, height, hash(x, y, 5) * 6.28, +k]);
+        const width = adjacent ? .82 + .36 * hash(x, y, 9) : 1.08;
+        const height = adjacent ? .62 + .07 * adjacent : 1;
+        this.fireTiles.push([wx, this.surfTop(x, y), wz, width, height, hash(x, y, 5) * 6.28, +k]);
       }
     }
     // swamp gas is invisible (it is spread over whole bogs, and a field texture that wide would blur every other decal)
@@ -1359,9 +1359,11 @@ export class Renderer {
       const growth = this.flameGrowth?.(wx,wz) ?? this.fireGrow.get(tile) ?? 1;
       if (growth < 0.001) continue;
       const width = scale * Math.sqrt(growth);
-      fl.add(wx, sy, wz, width, scale * height * heightScale * growth, width, angle);
+      fl.add(wx, sy, wz, width, height * heightScale * growth, width, angle);
       lightCands.push([wx, sy + 0.44 * growth, wz, 1.2 * growth]);
     }
+    // Surface flames occupy the first instances, before props and creatures.
+    uniforms.groundCount.value = fl.n;
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
