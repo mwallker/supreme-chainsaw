@@ -1,6 +1,6 @@
 # Emberwake elemental VFX handover
 
-Continue on **`playground`**. It contains both implementation commits.
+Continue on **`playground`**. The latest work adds surface transitions and showroom terrain. See the current status below before using the older notes.
 
 | Commit | What it introduced |
 | --- | --- |
@@ -41,5 +41,26 @@ At `9dbcc51`, `npm test` passed 44/44 simulation checks. These tests do not eval
 For a visual regression pass, check a single flame, a patch, a burning bandit, a slope and a large patch. Then watch Lightning Lash and Electrified water in daylight and at night. Check that the bolt reaches the surface, ripples spread from contact, and the charged area remains readable after the bolt fades.
 
 - Close-up fire can show sampling bands. Profile large burns on mobile hardware before increasing the sample count. Mobile frame rate and multiplayer visual parity remain unverified.
-- The latest water revision is available for review. Keep it open for user feedback.
-- The original request also covered explosions, Firebolt, ice and frost. Those still use the existing game visuals. Add isolated showroom scenes before changing them. The generic `boom` handler also serves Frost Nova, poison and other impacts, so distinguish the intended effect at its source and retain a fallback for existing events.
+- Review the transition examples and terrain with the user at gameplay and close-up scales.
+- Frost and ice now have dedicated showroom scenes and shaders. The generic `boom` handler also serves Frost Nova, poison and other impacts. Distinguish an intended effect at its source and retain a fallback for existing events.
+
+
+## Current status and next steps
+
+The latest visual iteration was denser grass in the showroom meadow, committed in `4d5cb22`. Root [AGENTS.md](../AGENTS.md) requires relevant checks, a commit and a push after each iteration. Continue from the current `playground` head and check the working tree before changing it.
+
+The **Surface transitions** group in the scene selector contains three examples.
+
+- **Water → Ice · Freeze** grows a fractured ice sheet from a movable point.
+- **Dry ground → Water · Rain** grows staggered, seeded spots into a puddle. The final surface is light and still. The earlier dark, flowing appearance was deliberately removed.
+- **Oil → Fire · Ignition** consumes the oil from a movable point. Burning ground, flames and light follow the front.
+
+All examples share duration, noise strength, noise size and edge softness. Point transitions expose origin X and Z. Rain exposes spot count and seed. The sliders persist under `emberwake.showroom.v1.transition`. An optional tileable image supplies the noise red channel for the current browser session. The preview slider pauses and scrubs, and Replay returns to the beginning. Fire palette and intensity controls remain available during ignition.
+
+[transitions.js](../js/render/vfx/transitions.js) defines the examples and bakes the deterministic arrival field. [transition-preview.js](../js/render/vfx/transition-preview.js) owns the shared controls, noise texture and masks, the still puddle material, and ignition preview. `Renderer.updateFlames` uses the preview's optional `flameGrowth` callback to scale flames and lights. The showroom constructs destination surface tiles in [vfx-showroom.html](../vfx-showroom.html). These are visual demonstrations, not automatic transitions driven by simulation events. The arrival field currently uses a circular normalized footprint and the examples use a fixed radius of four hex steps. Additional state pairs or gameplay integration need explicit work.
+
+[meadow.js](../js/render/vfx/meadow.js) dresses the showroom with textured soil, stones, flowers and dense instanced grass. The **Meadow** scene offers a closer view. The center clearing keeps effects visible. Distant vegetation is thinned, and reduced graphics uses fewer plants. This dressing is applied by the showroom and has not been promoted to campaign terrain. The shared renderer and effect materials still serve the campaign, so changes there need regression checks in both contexts.
+
+Next, review the grass and transitions in motion with the user before choosing further visual changes. If extending the system to gameplay, identify the simulation events, the affected tile footprint and how simultaneous or interrupted transitions should behave. Check replay, pause, scene switching, day and night, custom noise, and performance on target hardware. Do not assume a transition preview already changes gameplay.
+
+Run `npm test` for simulation and transition checks. These tests do not validate appearance or GPU performance. Previous Chromium checks covered transition replay and switching, and standard and reduced showroom rendering. The latest grass density has only been inspected in those desktop rendering modes, not profiled on mobile hardware. Capture video when motion matters and inspect the scene at gameplay, low and overhead angles.
