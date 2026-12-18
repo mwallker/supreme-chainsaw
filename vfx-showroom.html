@@ -64,7 +64,7 @@
   <select id="scene" aria-label="Effect scene">
     <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
-    <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option>
+    <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
@@ -96,6 +96,7 @@
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
+import { dressMeadow } from './js/render/vfx/meadow.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
@@ -193,7 +194,7 @@ function setup() {
   get('effects').hidden = hideFire;
   get('ignite').hidden = mode !== 10;
   get('thaw').hidden = ![12,14,15].includes(mode);
-  const cx = mode === 3 ? 55 : 40;
+  const cx = mode === 3 ? 55 : get('scene').value === 'Meadow' ? 34 : 40;
   const cy = mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
   const radius = 4;
   preview.select(transition,hx(cx,cy),hz(cx,cy),CELL*(radius+0.5));
@@ -201,7 +202,9 @@ function setup() {
   state.surfaces = {};
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
-    map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
+    const clearing = Math.hypot(hx(x,y)-hx(40,40),hz(x,y)-hz(40,40));
+    const verge = 2.45 + 0.19*Math.sin(y*1.3+x) + 0.22*Math.cos(x*0.86-y);
+    map.tiles[k] = y > 51 ? T.SHALLOW : x > 48 ? T.SAND : clearing < verge ? T.DIRT : T.GRASS;
     map.elev[k] = x > 55 ? 1 : 0;
     if (transition && hexDist(x,y,cx,cy) <= radius) {
       state.surfaces[k] = { type:transition.to, t:5 };
@@ -228,7 +231,7 @@ function setup() {
   }
   r.cam.x = hx(cx,40);
   r.cam.y = hz(cx,cy);
-  if (!r.builtMap) r.resetWorld();
+  if (!r.builtMap) { r.resetWorld(); dressMeadow(r); }
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
       if (hexDist(x,y,42,56)<=2) state.surfaces[map.idx(x,y)] = {type:'water',t:3,e:2};
