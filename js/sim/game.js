@@ -13,7 +13,8 @@ import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
 import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
-import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, damageObject, plungeCreature } from './rules.js';
+import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, strike, damageObject, plungeCreature } from './rules.js';
+import { ELEMENT_COLOR } from './elements.js';
 import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
@@ -716,7 +717,7 @@ export class Game {
       ammo.q--;
       if (ammo.q <= 0) e.inv.splice(e.inv.indexOf(ammo), 1);
     }
-    if (w.ranged) this.fx({ type: 'proj', fx: e.x, fy: e.y, tx: t.x, ty: t.y, c: (ammo?.d?.coat && { fire: '#ff7a2e', frost: '#9fe3ff', shock: '#f5e663', poison: '#8ee05a', oil: '#8a6d3b' }[ammo.d.coat]) || w.proj || '#ddd' });
+    if (w.ranged) this.fx({ type: 'proj', fx: e.x, fy: e.y, tx: t.x, ty: t.y, c: (ammo?.d?.coat && ELEMENT_COLOR[ammo.d.coat]) || w.proj || '#ddd' });
     else this.fx({ type: 'swing', x: e.x, y: e.y, tx: t.x, ty: t.y });
     if (!this.rollHit(e, t, w.ranged ? 'ranged' : 'melee', mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
     const crit = chance(critChance(e) + (w.crit || 0) / 100);
@@ -726,10 +727,7 @@ export class Game {
     const coat = ammo?.d?.coat || w.stack?.d?.coat;
     if (coat && !t.dead) {
       if (coat === 'oil') { if (isCreature(t)) addStatus(this, t, 'oiled', 2); }
-      else {
-        dealDamage(this, t, ri(2, 4), coat, e);
-        if (coat !== 'poison') applyElement(this, t.x, t.y, coat, { src: e });
-      }
+      else strike(this, e, t.x, t.y, coat, () => ri(2, 4), { targets: [t], riders: false, tile: coat === 'poison' ? false : undefined });
       if (!ammo && w.stack?.d) { w.stack.d.ch--; if (w.stack.d.ch <= 0) delete w.stack.d; }
     }
     return null;
@@ -814,12 +812,13 @@ export class Game {
         if (t.explosion) explosion(this, x, y, t.r, t.dmg, t.type, e);
         else if (t.dmg) {
           for (const [ax, ay] of circleTiles(x, y, t.r || 0)) {
-            for (const c of this.creaturesAt(ax, ay)) dealDamage(this, c, roll(t.dmg), t.type, e, { noStatus: !!t.el });
             for (const o of this.objectsAt(ax, ay)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(t.dmg), t.type);
+            // a damaging element-throw (flask of spirits) strikes tile by tile; plain throws only hurt
+            strike(this, e, ax, ay, t.el || t.type, () => roll(t.dmg), { type: t.type, noStatus: !!t.el, riders: false, tile: t.el ? { ignite: true } : false });
           }
         }
         if (t.liquid) spill(this, x, y, t.liquid, { r: t.r, vol: t.vol ?? 1, ql: item.d?.ql, src: e });
-        if (t.el) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
+        if (t.el && !t.dmg) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
         if (t.heal) for (const [ax, ay] of circleTiles(x, y, t.r)) for (const c of this.creaturesAt(ax, ay)) heal(this, c, roll(t.heal));
         if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal));
       } else {

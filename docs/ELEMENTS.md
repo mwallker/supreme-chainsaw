@@ -422,6 +422,8 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 - Showroom names are the entries in `vfx-showroom.html` (scene list, "Surface transitions" and "Smoke and fog" groups from `js/render/vfx/transitions.js`).
 - Surface transitions are **showroom demos only**: `transition-preview.js` drives them (`flameGrowth` hook); no sim event triggers them. In the game a surface that changes type simply swaps its decal at the next `rebuildSurfaces` (except spills, which fade in hop by hop via `fadeSpills`).
 
+**How fx are keyed.** `applyElement` and the surface transitions in `rules.js` emit `{type:'react', element, reaction, x, y, as}` (reactions: `steam`, `freeze`, `melt`, `ignite`, `explode`, `smother`, `blow`, `grow`, `shatter`, `wash`, `shock`). `addFx` looks up `ELEMENT_FX[element][kind]` (kind = fx type `beam`/`boom`, or the reaction name); anything without an entry falls back to the generic fx named by `as` (`puff` / `boom` / `flare`). Skills emit only the cast fx; its `element` is derived from the skill's `damageType`/`effectType`. `strike()` in `rules.js` (damage + `applyElement` + riders such as Corroded for poison) is the one entry point abilities, weapon coats and throws use; element colours live in `js/sim/elements.js`.
+
 #### Elements and materials (`applyElement`)
 
 | Element | Visual status | Effect / path |
@@ -434,10 +436,10 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | frost | ✅ Updated | `js/render/vfx/frost.js` `iceMaterial`, `frostCast`; showroom 'Ice sheet', 'Frost Ray', 'Frost Nova' |
 | shock | ✅ Updated | `js/render/vfx/lightning.js` `lightning`, `js/render/vfx/electric-water.js`; showroom 'Lightning Lash', 'Electrified water' |
 | smoke | ⚠️ Legacy | in game: `this.p.smoke` sprite particles (`rebuildSurfaces`). New volume exists only as showroom 'Smoke · Rising plume' (`js/render/vfx/smoke.js` `smokeVolume`) |
-| wind | ⚠️ Legacy | Gust `beam`/Whirlwind `boom` with `element:'wind'` fall through to the generic `beam` cylinder / `boom` sphere in `addFx`; no wind-specific handler |
-| earth | ⚠️ Legacy | `boom element:'earth'` → generic `boom` + `debris` + `shake`; Stone Wall is a plain rock mesh (`rebuildStatic`, case `stone_wall`) |
-| nature | ⚠️ Legacy | `boom element:'nature'` → generic `boom`; vines are a flat ground decal (`groundL`) |
-| salt | ⚠️ Legacy | thrown item arc and `puff` only; no surface or ground visual |
+| wind | ⚠️ Legacy (dedicated, simple) | `ELEMENT_FX.wind` in `renderer3d.js`: Gust `beam` = particle streak, Whirlwind `boom` = flat ring + swirl, `react/blow` = torch blown out. Built from particles/meshes, no shader volume yet |
+| earth | ⚠️ Legacy (dedicated, simple) | `ELEMENT_FX.earth`: `boom` = dust ring + falling grit, `react/smother`, `react/shatter` (cracked ice); Stone Wall is still a plain rock mesh (`rebuildStatic`, case `stone_wall`) |
+| nature | ⚠️ Legacy (dedicated, simple) | `ELEMENT_FX.nature`: `boom` = green ring + rising leaves, `react/grow` (scorch recovers); vines are still a flat ground decal (`groundL`) |
+| salt | ⚠️ Legacy | thrown item arc; `react/melt` (salt on ice) is a small particle puff; no surface or ground visual |
 | resin | ⚠️ Legacy | flat `groundL` decal (`GROUND.resin` colour) |
 
 #### Surfaces (`state.surfaces`)
