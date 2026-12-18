@@ -3278,11 +3278,23 @@ test('NPC: fire-averse creatures (the hydra) hunt whoever carries fire first', (
   assert.ok(pull('slime', true) / pull('slime', false) > 1.15, 'and so does anything else fire hurts');
 });
 
-test('NPC: the basic brain stays simple (no elemental tactics) and still plays a fight to the end', () => {
-  const G = new Game({ level: 0, headless: true, enemyBrain: 'basic', clock: () => 0 });
+test('NPC: the basic brain stays simple: no lantern shots, no gas or shove reasoning, and it still plays a fight out', () => {
+  const G = new Game({ seed: 216, headless: true, clock: () => 0, enemyBrain: 'basic' });
+  const cx = 45, cy = 28;
+  for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 1; }
+  G.map.invalidateNav?.();
+  G.state.surfaces = {}; G.state.wx = 'clear'; G.state.time = 12 * 60;
+  for (const id of Object.keys(G.state.entities)) if (G.state.entities[id].kind !== 'player') delete G.state.entities[id];
+  const me = mage(G, cx + 4, cy, 'sellsword');
+  G.botPlayers.add(me.id);
+  const lantern = G.addEnt({ kind: 'object', type: 'lantern', x: cx + 4, y: cy, hp: 3 });
+  const archer = G.addEnt(makeEnemy('bandit_archer', cx - 2, cy, 'gm'));
+  G.startCombat([archer.id], me.id);
   assert.equal(G.enemyBrain, 'basic');
-  const { eid } = G.addPlayer('a', char('sellsword'));
-  assert.ok(eid);
+  const rounds = G.runCombat(3);
+  assert.ok(rounds != null, 'the fight ran');
+  assert.ok(!G.state.entities[lantern.id]?.gone, 'the basic archer shoots the player, not the lantern');
+  assert.ok(me.hp < me.maxHp || archer.hp < archer.maxHp || archer.dead || G.state.combat?.round > 1, 'blows were traded');
 });
 
 for (const [name, fn] of tests) {

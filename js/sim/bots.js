@@ -3,12 +3,11 @@
 // legal action by expected value: hit chance (incl. light), resistances, kills, statuses, and
 // predicted surface chain reactions (oil fires, electrified pools, freezing, barrel blasts).
 import { ITEMS } from '../data/items.js';
-import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
 import { findPath, truncatePath, los, walkable, isCreature } from './map.js';
-import { surfaceAt, groundAt, canKindle } from './rules.js';
+import { surfaceAt, groundAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight, windShotMod } from './light.js';
 import { dist, circleTiles, withinRange } from '../util.js';
 import { neighbors } from './hex.js';

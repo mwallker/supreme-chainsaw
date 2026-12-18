@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2; D: W1–W4; E: H1–H9, M2, R5, I3–I7, L1–L3; F: F2–F5). Section 1.3c states the expected interactions in words; the rest of Part 1 gives numbers.
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2; D: W1–W4; E: H1–H9, M2, R5, I3–I7, L1–L3; F: F2–F5). Section 1.3c states the expected interactions in words; the rest of Part 1 gives numbers. Section 1.10a describes how NPCs use and avoid the elements (added after Phase F).
 
 Numbers below are the current values in code; if you change code, update this file.
 
