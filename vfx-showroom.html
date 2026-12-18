@@ -8,6 +8,14 @@
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
   #view {position:fixed; inset:0}
   #world-ui {display:none}
+  #lists {position:fixed;top:12px;left:12px;width:190px;max-height:calc(100dvh - 96px);overflow:auto;background:#181b20ed;border-radius:10px;padding:8px}
+  #lists h3 {margin:8px 6px 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#bfa98a}
+  #lists h3:first-child {margin-top:2px}
+  #lists button {display:block;width:100%;text-align:left;margin:1px 0;padding:4px 8px;background:none;border-color:transparent}
+  #lists button:hover {background:#363736}
+  #lists button[aria-pressed=true] {background:#5a4423;border-color:#d97b32}
+  #note {color:#bfc7cc;margin:10px 0}
+  @media (max-width:700px) { #lists {width:150px} }
   #startup {position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;
             background:#181b20f5;padding:20px;border-radius:12px;max-width:min(440px,80vw);
             max-height:65vh;overflow:auto;overflow-wrap:anywhere}
@@ -62,8 +70,9 @@
   document.querySelector('canvas').addEventListener('webglcontextlost', () =>
     reportFailure('The browser lost its WebGL context. Reload or try reduced graphics.'));
 </script>
+<aside id="lists"><h3>Effects</h3><div id="effect-list"></div><h3>Transitions</h3><div id="transition-list"></div></aside>
 <nav>
-  <select id="scene" aria-label="Effect scene">
+  <select id="scene" aria-label="Effect scene" hidden>
     <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option>
@@ -93,7 +102,7 @@
   <label>Flame<input id="bodyColor" type="color"></label>
   <label>Core<input id="core" type="color"></label>
   <label>Light<input id="spill" type="color"></label>
-</div><div id="effects"></div></details>
+</div><div id="note" hidden>This effect has no adjustable settings.</div><div id="effects"></div></details>
 <script type="module">
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
@@ -126,6 +135,17 @@ const examples = document.createElement('optgroup');
 examples.label = 'Surface transitions';
 for (const [id,preset] of Object.entries(transitions)) examples.append(new Option(preset.label,id));
 get('scene').append(examples);
+const sceneSel = get('scene');
+const listButtons = [];
+function listButton(parent, option) {
+  const b = document.createElement('button');
+  b.textContent = option.textContent;
+  b.dataset.value = option.value;
+  b.onclick = () => { sceneSel.value = option.value; sceneSel.onchange(); };
+  parent.append(b); listButtons.push(b);
+}
+for (const o of [...sceneSel.options].filter(o => !transitions[o.value])) listButton(get('effect-list'), o);
+for (const o of [...sceneSel.options].filter(o => transitions[o.value])) listButton(get('transition-list'), o);
 const baseRange = r.lights[0].distance;
 function applyIntensity() {
   // Compose from the saved sliders on every frame, including paused previews.
@@ -190,12 +210,28 @@ function replay() {
   r.lastScan = r.lightT = 0;
   lastStrike = -Infinity;
 }
+const FIRE_FIELDS = ['intensity','transparency','lightRange','density','brightness','fireLight','scorch'];
+const LIGHTNING_FIELDS = ['glow','flash'];
+function syncPanels(mode, transition) {
+  for (const b of listButtons) b.setAttribute('aria-pressed', String(b.dataset.value === sceneSel.value));
+  const fire = [0,1,2,3,4].includes(mode) || transition?.to === 'fire';
+  const bolt = mode === 5 || mode === 6;
+  get('palette').style.display = fire ? '' : 'none';
+  let any = fire;
+  for (const label of get('effects').querySelectorAll('label')) {
+    const id = label.querySelector('input').name;
+    const show = (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id));
+    label.style.display = show ? 'grid' : 'none';
+    any ||= show;
+  }
+  get('effects').querySelector('button').style.display = fire || bolt ? '' : 'none';
+  get('note').hidden = any || !!transition;
+  get('effects').hidden = !(fire || bolt);
+}
 function setup() {
   const mode = get('scene').selectedIndex;
   const transition = transitions[get('scene').value];
-  const hideFire = !!transition && transition.to !== 'fire';
-  get('palette').style.display = hideFire ? 'none' : '';
-  get('effects').hidden = hideFire;
+  syncPanels(mode, transition);
   get('ignite').hidden = mode !== 10;
   get('thaw').hidden = ![12,14,15].includes(mode);
   const cx = mode === 3 ? 55 : 40;
