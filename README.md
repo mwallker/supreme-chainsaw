@@ -23,6 +23,8 @@ Use the gear button in the game or **Visual effects** in the [showroom](vfx-show
 
 In the showroom, open **Visual effects** to select Pale gold (default), Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Pale gold again to reset the palette.
 
+In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface transitions**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Visual effects, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
+
 The showroom uses the game renderer without a campaign. Switch between a single flame, a burning character, sloped terrain, patches of fire, Lightning Lash and electrified water. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
 
 ## Starting and continuing

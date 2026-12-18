@@ -54,6 +54,7 @@ export function flameMaterial(lowPower) {
       core: { value: new THREE.Vector3(1,1,0.64) },
       spark: { value: new THREE.Vector3(1,1,0.35) },
       coolSpark: { value: new THREE.Vector3(1,0.58,0.35) },
+      transparency: { value: 0.4 },
       opacityScale: { value: 1 }, brightness: { value: 1 }, seconds: { value: 0 }, noiseMap: { value: noiseTexture() } },
     toneMapped: false,
     transparent: true,
@@ -91,7 +92,7 @@ export function flameMaterial(lowPower) {
       }`,
     fragmentShader: `
       uniform sampler2D noiseMap;
-      uniform float opacityScale, brightness;
+      uniform float opacityScale, brightness, transparency;
       uniform vec3 rim, bodyColor, core, spark, coolSpark;
       uniform float seconds;
       varying vec3 localPos;
@@ -118,7 +119,9 @@ export function flameMaterial(lowPower) {
         vec3 extent = vec3(0.47, 0.72, 0.47);
         vec3 exitDist = (extent - sign(ray)*(localPos - vec3(0.0,0.72,0.0))) / max(abs(ray),vec3(0.00001));
         float stepSize = min(exitDist.x, min(exitDist.y,exitDist.z)) / float(STEPS);
-        vec3 color = vec3(0.0);
+        vec3 radiance = vec3(0.0);
+        float peak = 0.0;
+        float thinning = min(1.0,transparency/0.4);
         float transmittance = 1.0;
         float t = seconds*(1.0 + 0.12*sin(heat.x*4.0));
         for (int i=0; i<STEPS; i++) {
@@ -130,18 +133,30 @@ export function flameMaterial(lowPower) {
           float n = flow(p);
           p.xz += 0.6*n;
           n += 0.38*flow(p*2.25 + t*0.5);
-          vec2 center = h*0.09*vec2(sin(7.0*h-6.0*t),cos(8.0*h-5.0*t));
+          vec2 center = h*0.16*vec2(sin(7.0*h-6.0*t),cos(8.0*h-5.0*t));
           float r = length(q.xz-center);
-          float d = 1.14 - 1.04*h - 2.85*r + 1.13*n;
+          float d = 1.14 - 0.88*h - 3.08*r + 1.13*n;
           float density = smoothstep(0.28,0.69,d)*(1.0-smoothstep(0.30,0.46,length(q.xz)));
-          float alpha = 1.0 - exp(-density*stepSize*9.5*opacityScale);
-          vec3 fire = mix(rim,bodyColor,smoothstep(0.35,0.83,d));
-          fire = mix(fire,core,smoothstep(0.74,1.15,d));
-          color += transmittance*alpha*fire*1.46;
+          // Composite each layer front to back so a cool wisp can cross
+          // a hot core without turning the whole ray the same color.
+          float body = smoothstep(0.49,0.56,d);
+          float hot = smoothstep(0.90,0.98,d);
+          float profile = (0.36 + 0.35*body + 0.27*hot)*(1.0-smoothstep(0.78,1.36,h));
+          float depth = density*stepSize*9.5*opacityScale*mix(1.0,profile,thinning);
+          float alpha = 1.0-exp(-depth);
+          vec3 layer = mix(mix(rim,bodyColor,body),core,hot);
+          radiance += transmittance*alpha*layer;
+          peak = max(peak,d);
           transmittance *= 1.0-alpha;
           if (transmittance < 0.02) break;
         }
-        gl_FragColor = vec4(color*brightness,1.0-transmittance);
+        // Keep a crisp inner contour within the translucent outer flame.
+        float coverage = 1.0-transmittance;
+        vec3 inner = mix(rim,bodyColor,smoothstep(0.66,0.72,peak));
+        inner = mix(inner,core,smoothstep(1.03,1.10,peak));
+        vec3 color = mix(radiance,inner*coverage,0.56);
+        float fade = min(1.0,(1.0-transparency)/0.6);
+        gl_FragColor = vec4(color*brightness*1.32,coverage)*fade;
       }`
   });
 }

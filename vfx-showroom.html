@@ -5,8 +5,15 @@
 <link rel="icon" href="data:,">
 <title>Emberwake · Elemental effects</title>
 <style>
+  html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
+  /* the renderer sizes the canvas to its parent, so the parent must have a fixed size or the two chase each other */
+  canvas { display:block }
   #world-ui {display:none}
+  #startup {position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;
+            background:#181b20f5;padding:20px;border-radius:12px;max-width:min(440px,80vw);
+            max-height:65vh;overflow:auto;overflow-wrap:anywhere}
+  #startup a {color:#ffd47d}
   nav {position:fixed; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:8px;
        align-items:center; background:#181b20ed; padding:10px; border-radius:12px; max-width:90%; flex-wrap:wrap}
   nav {width:max-content;justify-content:center}
@@ -17,21 +24,69 @@
   #palette label {font-size:12px;text-align:center}
   #palette input {display:block;width:100%;height:30px;padding:0;background:none;border:0;cursor:pointer}
   #gradient {height:8px;border-radius:4px}
+  #transition {margin-top:12px}
+  #transition label:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px;margin:10px 0}
+  #transition input {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #transition small {color:#bfc7cc}
   summary {cursor:pointer}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <canvas></canvas>
+<div id="startup" role="status">
+  <strong id="stage">Loading the test room…</strong>
+  <p id="reason">If the scene stays blank, try reduced graphics.</p>
+  <a id="retry" href="?reduced=1">Try reduced graphics</a>
+</div>
+<script>
+  // Keep diagnostics independent of the module graph so failed imports are visible.
+  const startup = document.getElementById('startup');
+  const reduced = new URLSearchParams(location.search).get('reduced') === '1';
+  if (reduced) {
+    document.getElementById('retry').textContent = 'Retry with standard graphics';
+    document.getElementById('retry').href = location.pathname;
+    document.getElementById('reason').textContent = 'Using reduced graphics.';
+  }
+  function reportFailure(message) {
+    if (startup.dataset.failed) return;
+    startup.dataset.failed = 'true';
+    startup.hidden = false;
+    document.getElementById('stage').textContent = 'The scene could not render';
+    document.getElementById('reason').textContent = message;
+  }
+  if (location.protocol === 'file:') reportFailure('Start an HTTP server in the project folder and open /vfx-showroom.html through that server.');
+  window.addEventListener('error', event => {
+    if (event.message) reportFailure(event.message);
+    else if (event.target instanceof HTMLScriptElement) reportFailure('A module failed to load. Check the server path and reload without the browser cache.');
+  }, true);
+  window.addEventListener('unhandledrejection', event => reportFailure(String(event.reason)));
+  document.querySelector('canvas').addEventListener('webglcontextlost', () =>
+    reportFailure('The browser lost its WebGL context. Reload or try reduced graphics.'));
+</script>
 <nav>
   <select id="scene" aria-label="Effect scene">
-    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option>
+    <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
+    <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
+    <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value="1.4">Overhead</option></select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
+  <button id="thaw" hidden>Thaw</button>
+  <button id="ignite" hidden>Ignite</button>
   <button id="light">Night</button>
   <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
 </nav>
 <details><summary>Visual effects</summary>
+<div id="transition" hidden>
+  <strong>Surface transition</strong>
+  <label>Preview<input id="timeline" type="range" min="0" max="1000" value="0"></label>
+  <small>Shared settings for all transitions</small>
+  <div class="controls"></div>
+  <label>Noise texture<input type="file" accept="image/*"></label>
+  <small>Optional tileable image · red channel · this session only</small>
+  <div role="status"></div>
+  <button>Reset transition settings</button>
+</div>
 <div id="palette">
   <select id="preset" aria-label="Fire palette"></select>
   <div id="gradient"></div>
@@ -42,19 +97,33 @@
 </div><div id="effects"></div></details>
 <script type="module">
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
+import { transitions } from './js/render/vfx/transitions.js';
+import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
-import { hx, hz, hexDist } from './js/sim/hex.js';
+import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
+import { applyElement } from './js/sim/rules.js';
 import { T } from './js/data/tiles.js';
 
 const get = id => document.getElementById(id);
 const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
-const r = new Renderer(document.querySelector('canvas'), { map, state });
+get('stage').textContent = 'Preparing the 3D scene…';
+const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
+  const log = [gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ');
+  console.error('Showroom shader failed', log);
+  reportFailure('WebGL shader failed. ' + log);
+};
 const roomKey = 'emberwake.showroom.v1';
 const settings = loadEffects(roomKey,roomControls);
 mountEffects(get('effects'),settings,roomKey,roomControls);
+const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
+const examples = document.createElement('optgroup');
+examples.label = 'Surface transitions';
+for (const [id,preset] of Object.entries(transitions)) examples.append(new Option(preset.label,id));
+get('scene').append(examples);
 const baseRange = r.lights[0].distance;
 function applyIntensity() {
   // Compose from the saved sliders on every frame, including paused previews.
@@ -121,23 +190,47 @@ function replay() {
 }
 function setup() {
   const mode = get('scene').selectedIndex;
+  const transition = transitions[get('scene').value];
+  const hideFire = !!transition && transition.to !== 'fire';
+  get('palette').style.display = hideFire ? 'none' : '';
+  get('effects').hidden = hideFire;
+  get('ignite').hidden = mode !== 10;
+  get('thaw').hidden = ![12,14,15].includes(mode);
   const cx = mode === 3 ? 55 : 40;
+  const cy = mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
+  const radius = 4;
+  preview.select(transition,hx(cx,cy),hz(cx,cy),CELL*(radius+0.5));
   state.entities = {};
   state.surfaces = {};
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
     map.tiles[k] = y > 51 ? T.SHALLOW : x < 34 ? T.GRASS : x > 46 ? T.SAND : T.DIRT;
     map.elev[k] = x > 55 ? 1 : 0;
+    if (transition && hexDist(x,y,cx,cy) <= radius) {
+      state.surfaces[k] = { type:transition.to, t:5 };
+    }
+    if ((mode === 12 || mode === 15) && hexDist(x,y,cx,40) <= (mode === 15 ? 3 : 2)) {
+      state.surfaces[k] = { type:'ice', t:4 };
+    }
+    if ((mode === 8 || mode === 10) && hexDist(x,y,cx,40) <= 2) {
+      state.surfaces[k] = mode === 8 ? { type:'poison', t:5 } : { type:'oil', t:7 };
+    }
     if (hexDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
   }
-  if (mode === 2) {
+  const status = { 2:'burning', 9:'poisoned', 11:'oiled', 13:'chilled', 14:'frozen' }[mode];
+  if (status) {
     const bandit = makeEnemy('bandit',40,40,'test');
     bandit.id = 'target';
-    bandit.st.burning = 2;
+    bandit.st[status] = 2;
     state.entities.target = bandit;
   }
+  if (mode === 15) {
+    for (const [type,x,y] of [['crate',38,40],['barrel',40,38],['chest',42,40],['pile',40,42]]) {
+      state.entities[type] = { id:type, kind:'object', type, x,y, items:[{id:'potion'}] };
+    }
+  }
   r.cam.x = hx(cx,40);
-  r.cam.y = hz(40,mode === 6 ? 56 : 40);
+  r.cam.y = hz(cx,cy);
   if (!r.builtMap) r.resetWorld();
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
@@ -150,7 +243,29 @@ get('scene').onchange = setup;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
 get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';
-get('reset').onclick = () => { replay(); r.cam.yaw = Math.PI/4; };
+get('timeline').oninput = e => {
+  paused = true;
+  get('pause').textContent = 'Play';
+  elapsed = 1000 + +e.target.value * preview.duration;
+  r.lastScan = -Infinity;
+};
+get('thaw').onclick = () => {
+  for (const tile of Object.values(state.surfaces)) if (tile.type === 'ice') tile.type = 'water';
+  if (state.entities.target) delete state.entities.target.st.frozen;
+  get('thaw').hidden = true;
+  r.lastScan = -Infinity;
+};
+get('ignite').onclick = () => {
+  // Exercise the real oil flood on the empty showroom map.
+  applyElement({ map, state, creaturesAt:()=>[], objectsAt:()=>[], log() {}, fx() {} },40,40,'fire');
+  r.lastScan = -Infinity;
+  get('ignite').hidden = true;
+};
+get('reset').onclick = () => {
+  if ([10,12,14,15].includes(get('scene').selectedIndex)) setup();
+  else replay();
+  r.cam.yaw = Math.PI/4;
+};
 get('light').onclick = e => { state.time = state.time ? 0 : 720; e.target.textContent = state.time ? 'Night' : 'Day'; };
 setup();
 let last = performance.now();
@@ -161,7 +276,12 @@ function draw(now) {
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = +zoom.value;
   const mode = get('scene').selectedIndex;
-  if (mode >= 5 && elapsed-lastStrike >= 1600) {
+  if ((mode === 16 || mode === 17) && elapsed-lastStrike >= 1500) {
+    const effect = mode === 16 ? {type:'beam',fx:36,fy:40,tx:44,ty:40} : {type:'boom',x:40,y:40,r:1};
+    r.addFx({ ...effect, element:'frost', c:'#bfefff' },elapsed);
+    lastStrike = elapsed;
+  }
+  if ((mode === 5 || mode === 6) && elapsed-lastStrike >= 1600) {
     const y = mode === 6 ? 56 : 40;
     r.addFx({type:'bolt',fx:36,fy:y,tx:mode === 6 ? 42 : 44,ty:y},elapsed);
     if (mode === 6) {
@@ -171,10 +291,17 @@ function draw(now) {
     }
     lastStrike = elapsed;
   }
+  if (transitions[get('scene').value]) {
+    preview.update((elapsed-1000)/1000);
+    get('timeline').value = (elapsed-1000)/preview.duration;
+  }
   applyIntensity();
   r.frame(dt, elapsed);
+  if (startup.dataset.failed) return;
+  startup.hidden = true;
   requestAnimationFrame(draw);
 }
-requestAnimationFrame(draw);
+// Draw immediately even in embedded views that defer animation callbacks.
+draw(last);
 </script>
 </html>

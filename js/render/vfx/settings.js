@@ -10,6 +10,7 @@ const controls = {
 
 export const roomControls = {
   intensity: ['Fire intensity', 100, 0, 200],
+  transparency: ['Fire transparency', 40, 0, 100],
   lightRange: ['Light range', 100, 10, 200],
   ...controls,
 };

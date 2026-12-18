@@ -4,6 +4,10 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { iceMaterial, iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
+import { oilMaterial, oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
+import { bubbleCycle, bubbleMaterial, poisonMaterial, rippleMaterial } from './vfx/poison.js';
+import { openWater, shadeWater, waterSpray } from './vfx/water.js';
 import { dischargePaths, electricWaterMaterial } from './vfx/electric-water.js';
 import { lightning } from './vfx/lightning.js';
 import { loadEffects } from './vfx/settings.js';
@@ -31,7 +35,7 @@ const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(['tree', 'burning_tree', 'burnt_tree', 'stump', 'rock', 'ore', 'sulfur_rock', 'bush']);
 const SURF_COL = { water: '#3f8fd9', blood: '#8a1418', oil: '#21170b', poison: '#5bc43a', fire: '#ff6a1c', ice: '#d4f1ff' };
-const SURF_OP = { water: 0.55, blood: 0.7, oil: 0.85, poison: 0.6, fire: 0.55, ice: 0.85 };
+const SURF_OP = { water: 0.55, blood: 0.7, oil: 1, poison: 1, fire: 0.55, ice: 1 };
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 const matCache = new Map();
@@ -95,8 +99,21 @@ const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
  * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
  * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
  */
+const BLOB_GLSL = `
+float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`;
+/**
+ * Cuts a liquid layer to the soft outline of its field texture (see DecalLayer.setBlob). Two kinds of material:
+ *  - the surfaces' own ShaderMaterials (ice, oil, poison, charged water) already roughen their edge from a `mask` varying
+ *    (the vertex alpha); the field replaces that mask with one that falls from the vertex alpha to nothing across the outline,
+ *    so each surface keeps drawing its own rim (frost lip, oil film edge, poison foam) along the new organic contour;
+ *  - standard materials (water, blood) are cut directly, chained after any shader patch they already carry (the water waves).
+ */
 function blobShader(mat, U) {
-  mat.onBeforeCompile = (sh) => {
+  if (mat.isShaderMaterial) return blobMask(mat, U);
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, renderer) => {
+    prev.call(mat, sh, renderer);
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
@@ -105,9 +122,7 @@ function blobShader(mat, U) {
       .replace('#include <common>', `#include <common>
 uniform sampler2D uField;
 uniform vec4 uBox;
-varying vec2 vWP;
-float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`)
+varying vec2 vWP;${BLOB_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec2 uv = (vWP - uBox.xy) / uBox.zw;
@@ -118,7 +133,20 @@ float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   if (diffuseColor.a < 0.01) discard;
 }`);
   };
-  mat.customProgramCacheKey = () => 'blob';
+  mat.customProgramCacheKey = () => prevKey + '|blob';
+}
+function blobMask(mat, U) {
+  Object.assign(mat.uniforms, U);
+  const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('blob mask: shader has no "' + from + '"'); return src.replace(from, to); };
+  mat.vertexShader = swap(swap(mat.vertexShader, 'varying float mask;', 'varying float maskRaw;\nvarying vec2 vWP;'), 'mask = color.a;', 'maskRaw = color.a;\n        vWP = position.xz;');
+  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', `varying float maskRaw;
+      varying vec2 vWP;
+      uniform sampler2D uField;
+      uniform vec4 uBox;`), 'void main() {', `void main() {
+        float cover = texture2D(uField, (vWP - uBox.xy) / uBox.zw).r * 2.0;
+        if (cover < ${(BLOB_T - 0.35).toFixed(2)}) discard;
+        float mask = maskRaw * smoothstep(${(BLOB_T - 0.3).toFixed(2)}, ${(BLOB_T + 0.4).toFixed(2)}, cover);`);
+  mat.needsUpdate = true;
 }
 class DecalLayer {
   constructor(scene, r, mat, lift = 0.03, blob = false) {
@@ -495,7 +523,7 @@ void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl
 const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
 
 export class Renderer {
-  constructor(canvas, view) {
+  constructor(canvas, view, { reduced = false } = {}) {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
@@ -505,11 +533,11 @@ export class Renderer {
     this.overlay = null;
     this.shake = 0;
     // phones/tablets: lower resolution, no MSAA, smaller shadow map, less grass
-    this.lowPower = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+    this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
-    this.gl.setPixelRatio(Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
+    this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
-    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.enabled = !reduced;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
@@ -590,6 +618,11 @@ export class Renderer {
       tuft: P(new THREE.ConeGeometry(0.035, 0.24, 3).translate(0, 0.12, 0), lam('#ffffff'), 9000, { shadow: false }),
       flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
+      iceChips: P(...iceChips(), 1400, { shadow:false }),
+      snow: P(new THREE.OctahedronGeometry(1), basic('#ffffff'), 1200, { shadow:false }),
+      oilDrops: P(oilDropGeometry(), oilDropMaterial(), 600, { shadow:false }),
+      bubbles: P(new THREE.SphereGeometry(1,12,8), bubbleMaterial(), 1200, { shadow:false }),
+      ripples: P(new THREE.RingGeometry(0.91,1,24).rotateX(-Math.PI/2), rippleMaterial(), 500, { shadow:false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
       smoke: P(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshLambertMaterial({ color: '#3d3b38', transparent: true, opacity: 0.72, depthWrite: false }), 800, { shadow: false }),
       // walls: a stone post on each wall tile, joined to neighbouring wall tiles by straight segments
@@ -599,16 +632,25 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
     };
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
+    this.p.iceChips.mesh.renderOrder = 3;
+    this.p.bubbles.mesh.renderOrder = 4;
+    this.p.ripples.mesh.renderOrder = 3;
+    this.waterTime = { value: 0 };
     this.surf = {};
     this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
     for (const type of Object.keys(SURF_COL)) {
       const m = type === 'fire'
         ? scorchMaterial(this.p.flame.mesh.material)
-        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: type === 'ice' || type === 'oil' ? 0.15 : 0.5, metalness: type === 'oil' ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type !== 'fire'); // fire keeps its own scorch shader and per-cell patch
+        : type === 'ice' ? iceMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : type === 'oil' ? oilMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : type === 'poison' ? poisonMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
+        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      if (type === 'water') shadeWater(m, this.waterTime);
+      // every liquid is drawn as a soft blob (field texture + each surface's own shader); fire keeps its scorch shader and per-cell patch
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type !== 'fire');
       this.surf[type].mesh.receiveShadow = true;
     }
-    this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045);
+    this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045, true); // follows the water's soft outline
     this.chargedWater.mesh.renderOrder = 3;
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
@@ -696,6 +738,7 @@ export class Renderer {
   }
   /** New level (new map): drop everything map-specific and rebuild. */
   resetWorld() {
+    this.water?.material.dispose();
     for (const roof of this.roofs || []) {
       for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
     }
@@ -707,6 +750,7 @@ export class Renderer {
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
     this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.poisonVents = [];
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.buildTerrain();
@@ -880,7 +924,10 @@ export class Renderer {
       }
       this.roofs.push({ mesh: group, b, upper, stair, ground, base });
     }
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2a6aa2', transparent: true, opacity: 0.62, roughness: 0.12, metalness: 0.2 }));
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
+      openWater(this.waterTime,this.lat,WATER_Y)
+    );
     water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
     this.scene.add(water);
@@ -922,6 +969,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ world objects
   scanObjects(S) {
+    const map = this.view.map;
     const sig = [];
     for (const e of Object.values(S.entities)) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
@@ -932,9 +980,19 @@ export class Renderer {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === 'exit' ? this.exitOpen(S) : null;
+      const box = e.type === 'crate' || e.type === 'chest';
+      const frozen = (box || e.type === 'barrel' || e.type === 'pile') &&
+        (e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
-      if (r && r.key === key) continue;
+      if (r && r.key === key) {
+        if (frozen && !r.shell) {
+          r.shell = frozenShell(r.g,box);
+          r.g.add(r.shell);
+        }
+        if (r.shell) r.shell.visible = !!frozen;
+        continue;
+      }
       if (r) this.scene.remove(r.g);
       let climb = null;
       if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
@@ -945,14 +1003,16 @@ export class Renderer {
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
       const g = buildObject(e, open, climb);
+      const shell = frozen ? frozenShell(g,box) : null;
       g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
       // props sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = climb.yaw;
       else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      if (shell) g.add(shell);
       this.scene.add(g);
-      this.dyn.set(e.id, { g, key, e });
+      this.dyn.set(e.id, { g, key, e, shell });
     }
     for (const [id, r] of this.dyn) if (!seen.has(id)) { this.scene.remove(r.g); this.dyn.delete(id); }
   }
@@ -1001,8 +1061,9 @@ export class Renderer {
   rebuildSurfaces(S) {
     const map = this.view.map;
     const per = {}, elec = [], waterCharge = [];
-    this.p.steam.begin(); this.p.smoke.begin();
+    this.p.steam.begin(); this.p.smoke.begin(); this.p.iceChips.begin();
     this.fireTiles = [];
+    this.poisonVents = [];
     for (const [k, s] of Object.entries(S.surfaces)) {
       const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
       if (s.type === 'smoke') {
@@ -1010,8 +1071,33 @@ export class Renderer {
       } else if (s.type === 'steam') {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
       } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push([x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
-      if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1]);
+      if (s.e && s.type === 'water') waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the water under it, so the charge shares its outline
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
+      if (s.type === 'ice') {
+        // Cluster small tilted splinters only along exposed banks.
+        for (const [nx,nz] of neighbors(x,y)) {
+          if (map.inb(nx,nz) && S.surfaces[map.idx(nx,nz)]?.type === 'ice') continue;
+          const seed = hash(nx+x,nz+y,87);
+          if (seed < 0.69) continue;
+          const dx = hx(nx,nz)-wx, dz = hz(nx,nz)-wz;
+          for (let j=0;j<(this.lowPower ? 2 : 3);j++) {
+            const px = wx+0.32*dx+0.13*(j-1)*dz;
+            const pz = wz+0.32*dz-0.13*(j-1)*dx;
+            const h = 0.056+0.13*hash(nx+x,nz+y,j+12);
+            this.p.iceChips.add(px,Math.max(this.gy(px,pz),WATER_Y)+0.01,pz,
+              0.045,h,0.034,Math.atan2(dx,dz),null,0.42+0.24*j,0.45*(j-1));
+          }
+        }
+      }
+      if (s.type === 'poison') {
+        const count = this.lowPower ? 1 : 1 + Math.floor(1.75*hash(x,y,62));
+        for (let i=0; i<count; i++) {
+          const angle = hash(x,y,64)*6.28+i*2.4;
+          const radius = CELL*(0.05+0.17*hash(x,y,65+i));
+          const px = wx+radius*Math.cos(angle), pz = wz+radius*Math.sin(angle);
+          this.poisonVents.push([px,Math.max(this.gy(px,pz),WATER_Y)+0.036,pz,hash(x,y,70+i),CELL*0.41-radius]);
+        }
+      }
       if (s.type === 'fire') {
         let adjacent = 0;
         for (const [nx, ny] of neighbors(x, y)) {
@@ -1023,12 +1109,12 @@ export class Renderer {
       }
     }
     for (const [type, layer] of Object.entries(this.surf)) per[type] ? layer.set(per[type]) : layer.clear();
+    waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
     const t0 = performance.now();
     for (const [k, s] of Object.entries(S.surfaces)) if (s.h !== undefined && !this.born.has(+k) && this.surf[s.type]) this.born.set(+k, { t0, delay: s.h, type: s.type });
     this.fadeSpills(S, t0);
-    waterCharge.length ? this.chargedWater.set(waterCharge) : this.chargedWater.clear();
     elec.length ? this.elec.set(elec) : this.elec.clear();
-    this.p.steam.end(); this.p.smoke.end();
+    this.p.steam.end(); this.p.smoke.end(); this.p.iceChips.end();
   }
 
   /** A creeping spill appears hop by hop: each new cell waits for its turn (`delay`), then fades in. */
@@ -1043,10 +1129,12 @@ export class Renderer {
       if (u >= 1) this.born.delete(k);
     }
     for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
+    if (per.water) this.chargedWater.fade(per.water); // the charge swells with the water it lies on
   }
 
   // ------------------------------------------------------------ creatures
   updateCreatures(S, t, dt) {
+    this.p.snow.begin();
     const seen = new Set();
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
@@ -1081,12 +1169,49 @@ export class Renderer {
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
-      r.ice.visible = !!e.st?.frozen;
+      if (!lying && e.st?.frozen && !r.ice) {
+        r.ice = frozenShell(r.inner);
+        r.g.add(r.ice);
+      }
+      if (r.ice) r.ice.visible = !lying && !!e.st?.frozen;
+      if (!lying && e.st?.chilled && !e.st.frozen) chillMotes(this.p.snow,r,t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
+    this.p.snow.end();
     for (const [id, r] of this.creatures) if (!seen.has(id)) { this.scene.remove(r.g); this.creatures.delete(id); }
     this.ring.visible = !!ringAt;
     if (ringAt) { this.ring.position.set(ringAt[0], ringAt[1] + 0.04, ringAt[2]); const s = 1 + Math.sin(t * 6) * 0.08; this.ring.scale.set(s, 1, s); }
+  }
+
+  updateLiquids(S, t, dl) {
+    const { bubbles, ripples, oilDrops } = this.p;
+    for (const layer of [this.surf.poison,this.surf.oil]) {
+      const uniforms = layer.mesh.material.uniforms;
+      uniforms.time.value = t;
+      uniforms.daylight.value = dl;
+    }
+    oilDrops.begin();
+    bubbles.begin();
+    ripples.begin();
+    for (const [id, r] of this.creatures) {
+      const e = S.entities[id];
+      if (!e?.st || e.dead || e.downed) continue;
+      if (e.st.oiled) oilDrips(oilDrops,r,t);
+      if (!e.st.poisoned) continue;
+      const {x,y,z} = r.g.position;
+      for (let i=0; i<7; i++) {
+        const phase = (t*(0.62+0.04*i)+i*0.39)%1;
+        const angle = i*2.4+phase*1.6;
+        const size = (0.034+0.014*(i%3))*Math.sin(Math.PI*phase);
+        if (size > 0.002) bubbles.add(x+0.33*Math.cos(angle),y+0.12+phase*1.15,z+0.33*Math.sin(angle),size,size,size);
+      }
+    }
+    for (const [x,y,z,seed,limit] of this.poisonVents) {
+      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
+    }
+    oilDrops.end();
+    bubbles.end();
+    ripples.end();
   }
 
   // ------------------------------------------------------------ dynamic flames & lights
@@ -1096,6 +1221,7 @@ export class Renderer {
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
     const uniforms = fl.mesh.material.uniforms;
     uniforms.seconds.value = t;
+    uniforms.transparency.value = this.effects.transparency ?? 0.4;
     uniforms.opacityScale.value = this.effects.density;
     uniforms.brightness.value = this.effects.brightness;
     this.surf.fire.mesh.material.uniforms.strength.value = this.effects.scorch;
@@ -1109,8 +1235,11 @@ export class Renderer {
     const lightCands = [];
     for (const [wx, sy, wz, scale, height, angle] of this.fireTiles) {
       if (Math.abs(wx - this.cam.x) >= 32 || Math.abs(wz - this.cam.y) >= 32) continue;
-      fl.add(wx, sy, wz, scale, scale * height * heightScale, scale, angle);
-      lightCands.push([wx, sy + 0.44, wz, 1.2]);
+      const growth = this.flameGrowth?.(wx,wz) ?? 1;
+      if (growth < 0.001) continue;
+      const width = scale * Math.sqrt(growth);
+      fl.add(wx, sy, wz, width, scale * height * heightScale * growth, width, angle);
+      lightCands.push([wx, sy + 0.44 * growth, wz, 1.2 * growth]);
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') {
@@ -1138,7 +1267,7 @@ export class Renderer {
     }
     fl.end();
     // assign point lights to nearest distinct sources
-    if (t - (this.lightT || 0) > 0.3) {
+    if (this.flameGrowth || t - (this.lightT || 0) > 0.3) {
       this.lightT = t;
       lightCands.sort((a, b) => Math.hypot(a[0] - this.cam.x, a[2] - this.cam.y) - Math.hypot(b[0] - this.cam.x, b[2] - this.cam.y));
       const chosen = [];
@@ -1373,12 +1502,25 @@ export class Renderer {
   releaseFx({obj}) {
     if (!obj) return;
     this.scene.remove(obj);
-    obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    obj.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      o.geometry?.dispose();
+      o.material?.dispose?.();
+    });
   }
   addFx(f) {
     const now = performance.now();
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
+    if (f.element === 'frost' && (f.type === 'beam' || f.type === 'boom')) {
+      const ray = f.type === 'beam';
+      const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
+      const target = ray ? W(f.tx,f.ty,0.56) : null;
+      const cast = frostCast(origin,target,f.r);
+      this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
+      add(cast.mesh,ray ? 480 : 710,cast.update);
+      return;
+    }
     switch (f.type) {
       case 'float': this.addFloat(f); return;
       case 'banner': this.showBanner(f.text); return;
@@ -1423,6 +1565,8 @@ export class Renderer {
           const u = this.chargedWater.mesh.material.uniforms;
           u.center.value.set(hx(tx,ty),hz(tx,ty));
           u.strike.value = now/1000;
+          const spray = waterSpray(W(tx,ty,0.05),now);
+          add(spray.mesh,720,spray.update);
           this.lastScan = -Infinity; // Refresh the charged footprint on the impact frame.
           paths = dischargePaths(tiles, (x,y) => W(x,y,0.075));
         } else {
@@ -1705,6 +1849,8 @@ export class Renderer {
     this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
     this.updateFlames(S, t);
+    this.updateLiquids(S, t, dl);
+    this.surf.ice.mesh.material.uniforms.daylight.value = dl;
     this.updateOverlay();
     this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
@@ -1726,7 +1872,7 @@ export class Renderer {
     } else this.hoverMesh.visible = false;
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
-    this.water.material.opacity = 0.6 + Math.sin(t * 0.8) * 0.03;
+    this.waterTime.value = t;
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
     this.fx = this.fx.filter((f) => {
@@ -1757,10 +1903,8 @@ const G = {
   bow: new THREE.TorusGeometry(0.32, 0.018, 4, 16, Math.PI),
   flask: new THREE.SphereGeometry(0.06, 8, 6),
   pack: new THREE.BoxGeometry(0.3, 0.32, 0.16),
-  ice: new THREE.BoxGeometry(0.75, 1.15, 0.75).translate(0, 0.57, 0),
 };
 const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; };
-const ICE_MAT = new THREE.MeshStandardMaterial({ color: '#cdeeff', transparent: true, opacity: 0.55, roughness: 0.05 });
 
 function humanoid(inner, { body, head = '#e3b48b', legs, robe = false }) {
   const legM = lam(legs || new THREE.Color(body).multiplyScalar(0.55).getStyle());
@@ -1855,9 +1999,6 @@ function buildCreature(e) {
         sword(inner);
     }
   }
-  r.ice = mesh(G.ice, ICE_MAT);
-  r.ice.visible = false;
-  g.add(r.ice);
   return r;
 }
 
