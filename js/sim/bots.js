@@ -3,16 +3,16 @@
 // legal action by expected value: hit chance (incl. light), resistances, kills, statuses, and
 // predicted surface chain reactions (oil fires, electrified pools, freezing, barrel blasts).
 import { ITEMS } from '../data/items.js';
-import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
 import { findPath, truncatePath, los, walkable, isCreature } from './map.js';
-import { surfaceAt } from './rules.js';
-import { hitChance, lightMap, freezeLight, thawLight } from './light.js';
+import { surfaceAt, groundAt } from './rules.js';
+import { hitChance, lightMap, freezeLight, thawLight, windShotMod } from './light.js';
 import { dist, circleTiles, withinRange } from '../util.js';
 import { neighbors } from './hex.js';
 import { BURN_MIN } from '../data/liquids.js';
+import { envSnapshot, knockOutcome, isFuelCell, alongWind } from './tactics.js';
 
 // Damage estimates for skills: [min, max, type, scaling stat]
 const SKILL_DMG = {
@@ -21,13 +21,9 @@ const SKILL_DMG = {
   frost_nova: [4, 7, 'frost', 'intellect'], shield_bash: [2, 4, 'physical', 'might'], slam: [4, 7, 'physical', 'might'],
 };
 const SKILL_EL = { firebolt: 'fire', frost_ray: 'frost', lightning: 'shock', acid_splash: 'poison', flare_shot: 'fire', spit: 'poison', rain: 'water' };
-/** Is there lava or deep water within the next few cells behind this target, as seen from the attacker? (a slam would send them in) */
-function hazardBeyond(G, t, dx, dy) {
-  const [sx, sy] = [Math.sign(dx), Math.sign(dy)];
-  for (let i = 1; i <= 6; i++) { const x = t.x + sx * i, y = t.y + sy * i; if (!G.map.inb(x, y)) return false; const tl = G.map.tile(x, y); if (tl === T.LAVA || tl === T.DEEP) return true; }
-  return false;
-}
 const FF = 1.4; // friendly fire weighs more than enemy damage
+let SNAP = null; // the environment snapshot of the decision being scored (set by candidates, read by the predictions)
+const take0 = (e, el) => Math.max(0, Math.min(1.6, 1 - resistOf(e, el) / 100));
 
 const side = (e) => (e.kind === 'player' ? 'P' : 'E');
 const alive = (c) => c && isCreature(c) && c.kind !== 'npc' && !c.dead && !c.downed;
@@ -98,6 +94,32 @@ function flood(G, x, y, pred, limit) {
   return out;
 }
 const waterish = (s) => s && (s.type === 'water' || s.type === 'blood' || (s.type === 'poison' && s.m));
+const waterishAt = (G, x, y) => { const s = surfaceAt(G.state, G.map, G.map.idx(x, y)); return waterish(s) && !s.e; };
+
+/** A swamp-gas pocket going off: everyone in it takes a fireball (friends too). */
+function gasBlast(G, att, x, y, done) {
+  const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === 'gas';
+  const cells = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
+  while (q.length && cells.length < 160) {
+    const [cx, cy] = q.shift(); cells.push([cx, cy]); done.add(map.idx(cx, cy));
+    for (const [nx, ny] of neighbors(cx, cy)) { const kk = map.inb(nx, ny) ? map.idx(nx, ny) : -1; if (kk >= 0 && !seen.has(kk) && isGas(nx, ny)) { seen.add(kk); q.push([nx, ny]); } }
+  }
+  let v = 0; const hit = new Set();
+  for (const [cx, cy] of cells) for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 6, 'fire'), statusValue(c, 'fire')); }
+  return v;
+}
+/** Fire on dry grass: the flames creep to creatures standing on neighbouring fuel, faster downwind (friends included, so mind your own feet). */
+function fuelSpread(G, att, x, y) {
+  const snap = SNAP || envSnapshot(G);
+  if (snap.clim.fire < 0.3 || !isFuelCell(G, x, y)) return 0;
+  let v = 0;
+  for (const [tx, ty] of neighbors(x, y)) {
+    if (!isFuelCell(G, tx, ty)) continue;
+    const bias = Math.max(0.3, Math.min(1.8, 1 + 0.8 * alongWind(snap.wind, x, y, tx, ty)));
+    for (const c of G.creaturesAt(tx, ty)) v += creatureValue(att, c, 0, 2.2 * snap.clim.fire * bias * take0(c, 'fire'));
+  }
+  return v;
+}
 
 /** Predicted value of applying element `el` to tile (x,y). `done` dedupes flood regions across an AoE. */
 function predictElement(G, att, x, y, el, done) {
@@ -105,6 +127,7 @@ function predictElement(G, att, x, y, el, done) {
   if (!map.inb(x, y) || !map.tilePass(x, y)) return 0;
   const k = map.idx(x, y);
   if (done.has(k)) return 0;
+  if ((el === 'fire' || el === 'shock') && groundAt(state, k)?.type === 'gas') return gasBlast(G, att, x, y, done);
   const s = surfaceAt(state, map, k);
   let v = 0;
   const each = (tiles, fn) => { for (const [tx, ty] of tiles) { const kk = map.idx(tx, ty); if (done.has(kk)) continue; done.add(kk); for (const c of G.creaturesAt(tx, ty)) v += fn(c); } };
@@ -120,7 +143,7 @@ function predictElement(G, att, x, y, el, done) {
       if (s?.type === 'oil' && !s.c) { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
       else if (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) { const t = flood(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, 'fire'), 2); } } }
       else if (waterish(s)) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) && teamHas(G, att, ['lightning', 'frost_ray', 'shock_bomb', 'frost_bomb']) ? 1 : 0; }
-      else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'fire') * 0.7); barrels([[x, y]]); }
+      else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'fire') * 0.7); barrels([[x, y]]); v += fuelSpread(G, att, x, y); }
       break;
     case 'shock':
       // sparks set off live oil, strong poison clouds and powder (as fire would)
@@ -165,30 +188,89 @@ function weaponValue(G, e, t, mult = 1) {
   let v = creatureValue(e, t, estDamage(e, t, avg, w.type || 'physical'), w.el ? statusValue(t, w.el) * 0.5 : 0);
   const coat = w.stack?.d?.coat || e.inv?.find((s) => s.id === w.ammo && s.d)?.d?.coat;
   if (coat && coat !== 'oil') v += creatureValue(e, t, estDamage(e, t, 3, coat), statusValue(t, coat));
+  // creatures that fire cripples (the hydra stops regrowing, slimes and wisps burn) hunt whoever carries fire first
+  if (resistOf(e, 'fire') < 0 && carriesFire(t)) v *= 1.2;
   return v * h;
 }
+const carriesFire = (t) => !!(t.skills?.some((s) => s.id === 'firebolt' || s.id === 'flare_shot') || t.inv?.some((s) => s.id === 'fire_bomb' || s.id === 'ember_paste') || t.eq?.offhand?.id === 'lit_torch');
 function inReach(G, e, t, range, needLos) {
   return dist(e.x, e.y, t.x, t.y) <= range && (!needLos || los(G.map, G.index, e.x, e.y, t.x, t.y));
 }
-export function hazardCost(G, e) {
-  const shockFoes = foesHave(G, e, ['lightning', 'shock_bomb', 'storm_staff']);
-  const frostFoes = foesHave(G, e, ['frost_ray', 'frost_nova', 'frost_bomb']);
-  const fireFoes = foesHave(G, e, ['firebolt', 'flare_shot', 'fire_bomb']);
+/** What the other side (and, for shock, our own side) is carrying that could hurt a creature standing in the wrong place. Computed once a decision. */
+export function toolsOf(G, e) {
+  const foes = combatants(G).filter((a) => alive(a) && side(a) !== side(e));
+  const ranged = foes.some((a) => weaponOf(a).ranged || a.skills?.some((s) => SKILLS[s.id]?.target === 'tile'));
+  const shockIds = ['lightning', 'shock_bomb', 'storm_staff'];
+  const allyShock = combatants(G).some((a) => a !== e && alive(a) && side(a) === side(e) && (a.skills?.some((s) => shockIds.includes(s.id)) || a.inv?.some((s) => shockIds.includes(s.id)) || shockIds.includes(a.eq?.weapon?.id)));
+  return {
+    shock: foesHave(G, e, shockIds),
+    frost: foesHave(G, e, ['frost_ray', 'frost_nova', 'frost_bomb']),
+    fire: foesHave(G, e, ['firebolt', 'flare_shot', 'fire_bomb']),
+    shove: foesHave(G, e, ['shield_bash', 'slam', 'gust', 'whirlwind']),
+    ranged, allyShock,
+  };
+}
+/** How much of an element a creature takes: 0 when immune, 1 normally, up to 1.6 when it is vulnerable, so the risks below scale with its nature. */
+const take = (e, el) => Math.max(0, Math.min(1.6, 1 - resistOf(e, el) / 100));
+
+/**
+ * Cost of standing on a cell for creature e (path finding adds it per step; 0 means perfectly safe, 3 and up is worth leaving, 5 and up is urgent).
+ * It knows the creature's nature (immune creatures wade through what would hurt others, vulnerable ones are warier) and looks a round ahead:
+ * where a fire will creep, which gas pocket is hot, which vent is about to burst, which crust or ice bridge is failing, where the next bolt will carry.
+ */
+export function hazardCost(G, e, snap = envSnapshot(G), tl = toolsOf(G, e)) {
+  const { state, map } = G;
+  const rF = take(e, 'fire'), rS = take(e, 'shock'), rP = take(e, 'poison'), rC = take(e, 'frost');
   const beast = !!ENEMIES[e.type]?.beast; // C1: beasts shy away from flames, campfires and torches
-  const scared = beast ? Object.values(G.state.entities).filter((o) => o !== e && !o.dead && (o.kind === 'object' ? (o.type === 'campfire' || o.type === 'forge') && o.lit : o.kind !== 'enemy' && o.eq?.offhand?.id === 'lit_torch')) : null;
+  const scared = beast ? Object.values(state.entities).filter((o) => o !== e && !o.dead && (o.kind === 'object' ? (o.type === 'campfire' || o.type === 'forge') && o.lit : o.kind !== 'enemy' && o.eq?.offhand?.id === 'lit_torch')) : null;
+  const storm = snap.clim.weather === 'storm', burning = !!e.st?.burning, flier = !!e.flying;
+  const fireSoon = tl.fire || tl.shock || snap.fires > 0; // something could set oil, gas or powder off
+  const struck = snap.strikeTargets?.has(e.id);
   return (x, y) => {
-    const s = surfaceAt(G.state, G.map, G.map.idx(x, y));
+    const k = map.idx(x, y);
+    const s = surfaceAt(state, map, k);
     const fear = scared && scared.some((o) => dist(o.x, o.y, x, y) <= 2.5) ? 3 : 0;
-    if (!s) return fear;
-    if (s.e) return 8;
-    if (beast && s.type === 'fire') return 30 + fear;
-    if ((s.type === 'water' || s.type === 'blood' || s.m) && (shockFoes || frostFoes)) return 3;
-    if (s.type === 'oil' && !s.c && (fireFoes || shockFoes)) return 3;
-    if (s.type === 'steam' && resistOf(e, 'fire') < 100) return 2;
-    if (s.type === 'fire' && resistOf(e, 'fire') < 100) return 8;
-    if (s.type === 'poison' && resistOf(e, 'poison') < 100) return 5;
-    if (s.type === 'oil' || s.type === 'ice') return 1;
-    return 0;
+    if (s?.e && rS > 0) return 8 * rS + fear; // live current
+    if (beast && s?.type === 'fire') return 30 + fear;
+    let c = fear, sp = 0; // c: harm that is happening or about to; sp: harm a foe could cause (capped, so it never outweighs a real fight)
+    if (s) switch (s.type) {
+      case 'water': case 'blood': case 'poison': {
+        if (s.type === 'poison' && !s.m) { c += 5 * rP; if ((s.pw ?? 1) >= BURN_MIN && fireSoon) sp += 3 * rF; break; } // a strong cloud explodes if anything lights it
+        if (s.type === 'poison') c += 5 * rP;
+        sp += Math.max(tl.shock ? 3 * rS : 0, tl.frost ? 3 * rC : 0, tl.allyShock ? 2.5 * rS : 0, storm ? 1.5 * rS : 0); // a pool carries lightning and freezes
+        if (snap.strike.has(k) && !struck) c += 8 * rS;
+        break;
+      }
+      case 'oil':
+        if (s.c) { c += 1; break; }
+        if (snap.fireP.has(k) || snap.lava.adj.has(k)) c += 9 * rF; // flames beside it: the whole slick goes
+        else if (fireSoon) sp += 3 * rF; else c += 1;
+        if (burning && rF > 0) c += 4;
+        break;
+      case 'ice': c += snap.crust.has(k) ? (s.t <= 1 ? 6 : s.t <= 2 ? 2.5 : 0.5) * rC : 1; break;
+      case 'crust': c += s.t <= 1 ? 12 * rF : s.t <= 3 ? 4 * rF : 0.5 * rF; break;
+      case 'steam': c += 2 * rF; break;
+      case 'fire': c += 8 * rF; break;
+    }
+    // the ground itself
+    const g = groundAt(state, k)?.type;
+    if (g === 'gas') { if (snap.gasHot.has(k) || burning) c += 9 * rF; else if (fireSoon) sp += 3 * rF; }
+    else if (g === 'vines') c += flier ? 0 : 4; // thorns root whoever walks in
+    else if (g === 'resin') { if (fireSoon) sp += 2.5 * rF; else c += 1; }
+    else if (g === 'mud') c += burning ? -1 : 0.6;
+    else if (g === 'crater') c += 0.3;
+    // looking a round ahead
+    const p = snap.fireP.get(k);
+    if (p) c += p * 12 * rF; // grass or vines next to a fire will catch
+    const b = snap.burst.get(k);
+    if (b) c += b * rF; // a fissure or geyser that is about to go off
+    if (tl.shove && snap.lava.near.has(k)) sp += 2 * rF; // a shove here could end in lava
+    if (tl.shock || tl.fire) {
+      if (snap.powder.has(k)) sp += 4;
+      if (snap.oilBarrel.has(k)) sp += 2.5 * rF;
+    }
+    if (tl.ranged && snap.lantern.has(k)) sp += 2.5 * rF; // a lantern a foe could shoot down
+    return c + Math.min(sp, 4.5);
   };
 }
 
@@ -202,6 +284,20 @@ export function candidates(G, e) {
   const losFn = (a, b, c, d) => los(G.map, G.index, a, b, c, d);
   const w = weaponOf(e);
   const moveTiles = e.mp; // walking costs no AP
+  const snap = SNAP = envSnapshot(G), tl = toolsOf(G, e), cost = hazardCost(G, e, snap, tl);
+  const risks = new Map(); // how dangerous each foe's own surroundings are, from its point of view (for luring and shoving)
+  const riskOf = (c) => { let f = risks.get(c.id); if (!f) risks.set(c.id, (f = hazardCost(G, c, snap, toolsOf(G, c)))); return f; };
+  /** Value of shoving tgt n metres away from att: into lava or deep water, off a ledge, into a wall, or just onto worse ground than it stands on. */
+  const knockValue = (att, tgt, n) => {
+    const o = knockOutcome(G, tgt, att.x, att.y, n);
+    switch (o.kind) {
+      case 'lava': { const f = take0(tgt, 'fire'); return creatureValue(att, tgt, 12 * f, f ? 4 : 0) + 2; }
+      case 'deep': return creatureValue(att, tgt, 3 * take0(tgt, 'frost'), 2) + 2;
+      case 'fall': return creatureValue(att, tgt, 2.5 * o.drop, 0);
+      case 'wall': return 3;
+      default: { if (o.x === tgt.x && o.y === tgt.y) return 0; const r = riskOf(tgt); return 0.7 * Math.max(-6, Math.min(12, r(o.x, o.y) - r(tgt.x, tgt.y))); }
+    }
+  };
 
   // 1) weapon attacks (in reach now, or after walking up — host handles the approach for players)
   for (const t of foes) {
@@ -209,11 +305,22 @@ export function candidates(G, e) {
     if (v <= 0) continue;
     if (inReach(G, e, t, w.range, w.range > 1)) out.push({ v, ap: w.ap, kind: 'attack', target: t });
     else if (!w.ranged) {
-      const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: G.creatureKeys(e), cost: hazardCost(G, e), maxNodes: 1500 });
+      const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: G.creatureKeys(e), cost, maxNodes: 1500 });
       if (path && path.length && path.steps <= moveTiles + 1e-9) {
-        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps, ap: w.ap, kind: 'approach', target: t, path });
+        const [ex, ey] = path[path.length - 1] || [e.x, e.y]; // do not walk up to a foe across a burning cell or into a gas pocket that is about to go
+        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps - 0.5 * Math.max(0, Math.min(8, cost(ex, ey) - cost(e.x, e.y))), ap: w.ap, kind: 'approach', target: t, path });
       }
     }
+  }
+  // 1b) a lantern hanging over the other side: shoot it down and its burning oil falls on whoever stands below
+  if (!basic) for (const o of Object.values(G.state.entities)) {
+    if (o.type !== 'lantern' || o.gone || o.dead || !inReach(G, e, o, w.range, w.range > 1)) continue;
+    if (w.ammo && !e.inv?.some((s) => s.id === w.ammo)) continue;
+    if (((w.dmg[0] + w.dmg[1]) / 2) * statMult(e, w.stat) < (o.hp ?? 3)) continue; // a hit must be enough to bring it down
+    let v = 0;
+    const seen = new Set();
+    for (const [tx, ty] of circleTiles(o.x, o.y, 1)) for (const c of G.creaturesAt(tx, ty)) if (!seen.has(c.id)) { seen.add(c.id); v += creatureValue(e, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire')); }
+    if (v > 2) out.push({ v: v * 0.85 - 1, ap: w.ap, kind: 'attack', target: o });
   }
   // 2) skills
   for (const sk of e.skills || []) {
@@ -264,27 +371,28 @@ export function candidates(G, e) {
         if (d && tgt && side(tgt) !== side(e)) {
           const h = s.attack ? hitChance(G.state, G.map, e, tgt, 'spell').chance / 100 : 1;
           v += creatureValue(e, tgt, estDamage(e, tgt, ((d[0] + d[1]) / 2) * (d[3] ? statMult(e, d[3]) : 1), d[2]), statusValue(tgt, d[2]) * (d[2] === 'physical' ? 0 : 1)) * h;
-          if (sk.id === 'shield_bash') v += 4 * h;
-          if (sk.id === 'slam') { const [ddx, ddy] = [tgt.x - e.x, tgt.y - e.y]; v += (4 + (hazardBeyond(G, tgt, ddx, ddy) ? 24 : 0)) * h; }
+          if (sk.id === 'shield_bash') v += (4 + knockValue(e, tgt, 2)) * h;
+          if (sk.id === 'slam') v += (3 + knockValue(e, tgt, 3)) * h; // the terrain is the weapon: lava, deep water, ledges
         }
         const el = !basic && SKILL_EL[sk.id];
         if (el) {
           const done = new Set();
-          for (const [ax, ay] of circleTiles(x, y, s.aoe || 0)) v += predictElement(G, e, ax, ay, el, done);
+          for (const [ax, ay] of s.aoe ? circleTiles(x, y, s.aoe) : [[x, y]]) v += predictElement(G, e, ax, ay, el, done); // a bolt lands on one tile, a rain on a disc
         }
       }
+      if (ENEMIES[e.type]?.storm && snap.clim.weather === 'storm' && (sk.id === 'lightning' || sk.id === 'rain')) v *= 1.3; // storm-born creatures are bolder under their own sky
       if (v > 0) out.push({ v, ap: s.ap, kind: 'skill', id: sk.id, x, y, target: tgt });
     }
   }
-  // 3) get out of danger (standing in fire/poison/live water, or in water facing lightning/frost users)
-  const danger = hazardCost(G, e)(e.x, e.y);
+  // 3) get out of danger: standing in fire, poison, live water or a gas pocket that is about to go, on grass the fire is creeping into, or by a vent about to burst
+  const danger = cost(e.x, e.y);
   if (danger >= 3 && moveTiles > 0 && !basic) {
-    const cost = hazardCost(G, e), block = G.creatureKeys(e);
+    const block = G.creatureKeys(e);
     const seen = new Set([G.map.idx(e.x, e.y)]), q = [[e.x, e.y, 0]];
-    let safe = null;
+    let safe = null, least = null;
     while (q.length && !safe) {
       const [x, y, d] = q.shift();
-      if (d > 0 && cost(x, y) === 0) { safe = [x, y, d]; break; }
+      if (d > 0) { const cs = cost(x, y); if (cs < 1) { safe = [x, y, d]; break; } if (!least || cs + d * 0.1 < least[3]) least = [x, y, d, cs + d * 0.1]; }
       if (d >= Math.min(moveTiles, 16)) continue;
       for (const [nx, ny] of neighbors(x, y)) {
         const k = G.map.idx(nx, ny);
@@ -292,9 +400,10 @@ export function candidates(G, e) {
         seen.add(k); q.push([nx, ny, d + 1]);
       }
     }
+    if (!safe && least && least[3] < danger * 0.6) safe = least; // nowhere perfect: at least somewhere much better
     if (safe) {
-      const path = findPath(G.map, G.index, e.x, e.y, safe[0], safe[1], { blockCreatures: block, maxNodes: 800 });
-      // active hazards (fire, poison, live current) are urgent; merely risky ground (water/oil a foe could ignite or electrify) is not
+      const path = findPath(G.map, G.index, e.x, e.y, safe[0], safe[1], { blockCreatures: block, cost, maxNodes: 800 });
+      // active hazards (fire, poison, live current, a hot gas pocket) are urgent; merely risky ground (water/oil a foe could ignite or electrify) is not
       if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: 0, kind: 'move', x: safe[0], y: safe[1], path });
     }
   }
@@ -367,7 +476,8 @@ function positionMove(G, e) {
   for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === 'tile' || s.target === 'enemy') reach = Math.max(reach, Math.min(s.range, 7)); }
   const ranged = reach > 1;
   foes.sort((a, b) => dist(e.x, e.y, a.x, a.y) - dist(e.x, e.y, b.x, b.y));
-  const block = G.creatureKeys(e), cost = hazardCost(G, e);
+  const snap = SNAP = envSnapshot(G), tl = toolsOf(G, e);
+  const block = G.creatureKeys(e), cost = hazardCost(G, e, snap, tl);
   if (!ranged) {
     for (const t of foes.slice(0, 3)) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: block, cost, maxNodes: 2500 });
@@ -378,6 +488,12 @@ function positionMove(G, e) {
   // ranged: BFS reachable tiles, score them
   const L = lightMap(G.state, G.map);
   const dv = e.st?.nightsight || ENEMIES[e.type]?.darkvision;
+  const mates = all.filter((c) => c !== e && alive(c) && side(c) === side(e));
+  const spread = tl.fire || tl.shock || tl.frost; // foes with area attacks: do not huddle
+  const fireImmune = resistOf(e, 'fire') >= 100, frostImmune = resistOf(e, 'frost') >= 100;
+  const fireUser = !fireImmune && (e.skills?.some((s) => s.id === 'firebolt' || s.id === 'flare_shot') || e.inv?.some((s) => s.id === 'fire_bomb') || w.el === 'fire');
+  const fireNative = fireImmune && (ENEMIES[e.type]?.trail === 'fire' || e.skills?.some((s) => s.id === 'firebolt'));
+  const frostNative = frostImmune && ENEMIES[e.type]?.trail === 'frost';
   let best = null, bestS = -1e9;
   const seen = new Map([[G.map.idx(e.x, e.y), 0]]), q = [[e.x, e.y, 0]];
   while (q.length) {
@@ -388,6 +504,14 @@ function positionMove(G, e) {
     else sc += 4 + (dv ? 0 : L[G.map.idx(shots[0].x, shots[0].y)]);
     const adj = foes.filter((f) => dist(x, y, f.x, f.y) <= 1).length;
     sc -= adj * 4;
+    if (shots.length && w.ranged) { const wm = windShotMod(G.state, e, x, y, shots[0].x, shots[0].y); if (wm) sc += wm[1] * 0.4; } // wind at your back, not in your face
+    if (spread) sc -= mates.filter((m) => dist(x, y, m.x, m.y) <= 1.5).length; // against fire bombs, lightning and frost novas, spread out
+    if ((fireUser || fireNative) && snap.clim.fire > 0.3 && isFuelCell(G, x, y)) {
+      const near = shots[0] || foes[0];
+      if (fireUser) sc -= 1.2 * Math.max(0.3, 1 + 0.8 * alongWind(snap.wind, near.x, near.y, x, y)); // a grass fire runs downwind, towards whoever started it
+      else sc += 0.8 + 0.8 * alongWind(snap.wind, x, y, near.x, near.y); // fire creatures stand where their trail lights the fuel between them and their foes
+    }
+    if (frostNative && waterishAt(G, x, y)) sc += 0.8; // wisps freeze the water they stand in, and the water foes cross
     sc += (2 - L[G.map.idx(x, y)]) * 0.8; // lurk in the dark
     sc += Math.min(3, G.map.el(x, y) - G.map.el(e.x, e.y)) * 0.5; // take the high ground
     if (sc > bestS) { bestS = sc; best = [x, y]; }

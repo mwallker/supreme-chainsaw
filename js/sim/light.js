@@ -123,6 +123,24 @@ export const lightAt = (state, map, x, y) => (map.inb(x, y) ? lightMap(state, ma
 export const hasDarkvision = (e) => !!(e?.st?.nightsight || ENEMIES[e?.type]?.darkvision);
 
 /**
+ * What the wind does to a ranged shot from (ax, ay) at (tx, ty), as a [label, modifier] part (or null for none).
+ * Rangers read the wind: no gale penalty, a following wind carries the shot and a headwind in a gale hurts (F5).
+ * Everyone else is thrown off in a gale, a little less with the wind at their back. Shared with the bots, who pick where to stand by it.
+ */
+export function windShotMod(state, att, ax, ay, tx, ty) {
+  const wind = windAt(state);
+  if (!wind.str) return null;
+  const dx = hx(tx, ty) - hx(ax, ay), dz = hz(tx, ty) - hz(ax, ay), len = Math.hypot(dx, dz) || 1, along = (wind.dx * dx + wind.dz * dz) / len;
+  if (att.cls === 'ranger') {
+    if (along > 0.5) return ['you shoot with the wind', 5 * wind.str];
+    if (along < -0.5 && wind.str >= 2) return ['you shoot into the gale', -5];
+    return null;
+  }
+  if (wind.str < 2) return null;
+  return along > 0.5 ? ['gale-force wind at your back', -5] : ['gale-force wind', -10];
+}
+
+/**
  * Chance (5..95) for `att` to hit `tgt`. kind: 'melee' | 'ranged' | 'spell'.
  * Returns { chance, parts: [[label, modifier]], light } — parts explain the number in the UI.
  */
@@ -140,14 +158,7 @@ export function hitChance(state, map, att, tgt, kind = 'melee') {
   const inSteam = (e) => state.surfaces[map.idx(e.x, e.y)]?.type === 'steam';
   if (inSteam(tgt) || inSteam(att)) parts.push(['steam in the way', -10]);
   if (att.st?.blinded) parts.push(['you are blinded', -25]);
-  if (kind === 'ranged') {
-    const wind = windAt(state);
-    if (att.cls === 'ranger' && wind.str) { // rangers read the wind: no gale penalty, and a following wind carries the shot (F5)
-      const dx = hx(tgt.x, tgt.y) - hx(att.x, att.y), dz = hz(tgt.x, tgt.y) - hz(att.x, att.y), len = Math.hypot(dx, dz) || 1, along = (wind.dx * dx + wind.dz * dz) / len;
-      if (along > 0.5) parts.push(['you shoot with the wind', 5 * wind.str]);
-      else if (along < -0.5 && wind.str >= 2) parts.push(['you shoot into the gale', -5]);
-    } else if (wind.str >= 2) parts.push(['gale-force wind', -10]);
-  }
+  if (kind === 'ranged') { const wm = windShotMod(state, att, att.x, att.y, tgt.x, tgt.y); if (wm) parts.push(wm); }
   if (tgt.st?.frozen || tgt.st?.stunned) parts.push(['target helpless', 50]);
   // elevation: shooting down from a height is easier, shooting up a slope harder
   const de = map.el ? map.el(att.x, att.y) - map.el(tgt.x, tgt.y) : 0;

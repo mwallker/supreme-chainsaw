@@ -49,7 +49,7 @@ export const SKILLS = {
     req: (e) => (weaponOf(e).ammo ? null : 'Requires a bow'),
     cast(G, e, { target }) { return G.weaponStrike(e, target, 1.6); } },
   flare_shot: { attack: true, n: 'Flare Arrow', i: '➹', c: '#ff7a2e', ap: 2, cd: 3, range: 8, los: true, target: 'tile', damageType: 'fire', d: 'A burning arrow: fire damage, and ignites the target tile (oil! poison!).',
-    req: (e) => (weaponOf(e).ammo ? null : 'Requires a bow'),
+    req: (e) => (e.kind === 'enemy' || weaponOf(e).ammo ? null : 'Requires a bow'), // (a bandit archer carries fire arrows of its own)
     cast(G, e, { x, y, miss }) {
       G.fx({ type: 'proj', fx: e.x, fy: e.y, tx: x, ty: y, c: '#ff7a2e' });
       if (!miss) for (const c of G.creaturesAt(x, y)) dealDamage(G, c, Math.round(ri(3, 5) * statMult(e, 'finesse')), this.damageType, e);
@@ -186,7 +186,10 @@ export function skillError(state, map, index, e, sk, { x, y, target }, losFn) {
   const r = s.req?.(e);
   if (r) return r;
   if (s.target === 'self') return null;
-  if (s.target === 'enemy' && (!target || target.dead || target.downed || target.kind === 'player' || target.kind === 'object')) return 'Target an enemy';
+  if (s.target === 'enemy') { // a foe is whoever is on the other side: players target monsters, monsters target players
+    const foe = e.kind === 'player' ? target && target.kind !== 'player' && target.kind !== 'object' : target && target.kind === 'player';
+    if (!foe || target.dead || target.downed) return 'Target an enemy';
+  }
   if (s.target === 'ally' && (!target || target.kind !== 'player' || target.dead)) return 'Target an ally';
   const tx = target ? target.x : x, ty = target ? target.y : y;
   const range = s.id === 'aimed_shot' ? weaponOf(e).range : s.range;

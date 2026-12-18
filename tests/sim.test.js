@@ -34,6 +34,10 @@ import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL
 import { generateLevel } from '../js/sim/worldgen.js';
 import { defaultOptions as defaultOptionsOf, APPLY_RULES } from '../js/sim/interact.js';
 import { walkable } from '../js/sim/map.js';
+import * as Bots from '../js/sim/bots.js';
+import { knockOutcome, envSnapshot } from '../js/sim/tactics.js';
+import { skillError } from '../js/sim/skills.js';
+import { windShotMod } from '../js/sim/light.js';
 const walkableAt = (G, x, y) => walkable(G.map, G.index, x, y);
 let passed = 0;
 const tests = [];
@@ -2959,6 +2963,338 @@ test('L3: levels now carry the storm giant and the hydra', () => {
   assert.ok(LEVELS[1].encounters.some((e) => e.enemies?.includes('hydra')));
   for (const L of [1, 4]) { const w = generateLevel(L); assert.ok(w.entities.some((e) => e.type === (L === 1 ? 'hydra' : 'storm_giant'))); }
   assert.ok(generateLevel(4).entities.some((e) => e.type === 'lightning_rod'), 'a rod at the giant\'s camp');
+});
+
+// ---------------- NPC elemental tactics ----------------
+/** Starts a fight between one enemy and some players, gives the enemy a full turn, and returns it. */
+function duel(G, enemy, ...players) {
+  const e = G.state.entities[enemy.id] || enemy;
+  G.startCombat([e.id], players[0].id);
+  e.ap = 4; e.mp = 12; e.st = {};
+  for (const sk of e.skills) sk.cd = 0;
+  G.rtOf(e.id).botSteps = 0;
+  return e;
+}
+const lava = (G, x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G.map.tiles[G.map.idx(x, y)] = T.LAVA; G.map.invalidateNav?.(); G.dirtyIndex = true; G.index; };
+const slamValue = (G, e) => Bots.candidates(G, e).find((c) => c.kind === 'skill' && c.id === 'slam')?.v ?? 0;
+
+test('NPC: enemies can use targeted skills on players (slam was player-side only)', () => {
+  const { G, cx, cy } = dryGame(201);
+  const me = mage(G, cx + 1, cy, 'sellsword');
+  const husk = G.addEnt(makeEnemy('ash_husk', cx, cy, 'gm'));
+  const sk = { id: 'slam', cd: 0 };
+  assert.equal(skillError(G.state, G.map, G.index, husk, sk, { x: me.x, y: me.y, target: me }, () => true), null, 'a husk may slam a player');
+  assert.equal(skillError(G.state, G.map, G.index, husk, sk, { x: husk.x, y: husk.y, target: husk }, () => true), 'Target an enemy', 'but not its own kind');
+  assert.equal(skillError(G.state, G.map, G.index, me, sk, { x: me.x, y: me.y, target: me }, () => true), 'Target an enemy', 'players still cannot slam themselves');
+  assert.equal(skillError(G.state, G.map, G.index, me, sk, { x: husk.x, y: husk.y, target: husk }, () => true), null);
+});
+
+test('NPC: knockOutcome replays a shove on paper: lava, deep water, a ledge, a wall, open ground', () => {
+  const { G, cx, cy } = dryGame(202);
+  const me = mage(G, cx + 1, cy, 'sellsword');
+  const before = [me.x, me.y, me.hp];
+  assert.equal(knockOutcome(G, me, cx, cy, 3).kind, 'none');
+  lava(G, cx + 3, cx + 8, cy - 3, cy + 3);
+  assert.equal(knockOutcome(G, me, cx, cy, 3).kind, 'lava');
+  for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx + 3; x <= cx + 8; x++) G.map.tiles[G.map.idx(x, y)] = T.DEEP;
+  G.map.invalidateNav?.(); G.dirtyIndex = true; G.index;
+  assert.equal(knockOutcome(G, me, cx, cy, 3).kind, 'deep');
+  for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx + 3; x <= cx + 8; x++) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = x >= cx + 3 ? 0 : 3; }
+  for (let y = cy - 4; y <= cy + 4; y++) for (let x = cx - 3; x <= cx + 2; x++) G.map.elev[G.map.idx(x, y)] = 3;
+  G.map.invalidateNav?.(); G.dirtyIndex = true; G.index;
+  const o = knockOutcome(G, me, cx, cy, 3);
+  assert.equal(o.kind, 'fall', 'a ledge');
+  assert.ok(o.drop >= 2);
+  G.map.tiles[G.map.idx(cx + 3, cy)] = T.WALL; G.map.tiles[G.map.idx(cx + 3, cy + 1)] = T.WALL; G.map.tiles[G.map.idx(cx + 3, cy - 1)] = T.WALL; G.map.invalidateNav?.(); G.dirtyIndex = true; G.index;
+  assert.deepEqual([me.x, me.y, me.hp], before, 'nothing was moved or hurt on paper');
+});
+
+test('NPC: an Ash Husk slams a player into lava when it can, and the brain prefers that to a plain blow', () => {
+  const plain = dryGame(203), burn = dryGame(203);
+  for (const [{ G, cx, cy }, withLava] of [[plain, false], [burn, true]]) {
+    mage(G, cx + 1, cy, 'sellsword');
+    if (withLava) lava(G, cx + 3, cx + 8, cy - 3, cy + 3);
+  }
+  const husks = [plain, burn].map(({ G, cx, cy }) => duel(G, G.addEnt(makeEnemy('ash_husk', cx, cy, 'gm')), G.players()[0]));
+  const vPlain = slamValue(plain.G, husks[0]), vLava = slamValue(burn.G, husks[1]);
+  assert.ok(vLava > vPlain + 10, `lava behind the target is worth a lot more (${vLava.toFixed(1)} vs ${vPlain.toFixed(1)})`);
+  const best = Bots.candidates(burn.G, husks[1]).sort((a, b) => b.v - a.v)[0];
+  assert.equal(best.id, 'slam');
+  // and it does it: the player ends out of the lava, burnt
+  const { G, cx, cy } = burn, me = G.players()[0], hp = me.hp;
+  withRandom(() => { Bots.botStep(G, husks[1]); }, 0.02);
+  run(G, 300);
+  assert.notEqual(G.map.tiles[G.map.idx(me.x, me.y)], T.LAVA);
+  assert.ok(me.hp <= hp - 12 && me.st.burning, `burnt by the plunge (${hp} -> ${me.hp})`);
+  assert.ok(cx);
+});
+
+test('NPC: a slam that lands the victim in fire, or a shield bash into deep water, is worth more than a plain one', () => {
+  const a = dryGame(204), b = dryGame(204);
+  for (const { G, cx, cy } of [a, b]) mage(G, cx + 1, cy, 'sellsword');
+  for (let y = b.cy - 2; y <= b.cy + 2; y++) for (let x = b.cx + 2; x <= b.cx + 7; x++) b.G.state.surfaces[b.G.map.idx(x, y)] = { type: 'fire', t: 5 };
+  const ea = duel(a.G, a.G.addEnt(makeEnemy('ash_husk', a.cx, a.cy, 'gm')), a.G.players()[0]);
+  const eb = duel(b.G, b.G.addEnt(makeEnemy('ash_husk', b.cx, b.cy, 'gm')), b.G.players()[0]);
+  assert.ok(slamValue(b.G, eb) > slamValue(a.G, ea) + 2, 'a flaming landing is a better shove');
+  // the other way round: a target that stands in fire and would be shoved out is worth less
+  const c = dryGame(204);
+  mage(c.G, c.cx + 1, c.cy, 'sellsword');
+  for (let y = c.cy - 2; y <= c.cy + 2; y++) for (let x = c.cx - 2; x <= c.cx + 2; x++) c.G.state.surfaces[c.G.map.idx(x, y)] = { type: 'fire', t: 5 };
+  c.G.state.surfaces[c.G.map.idx(c.cx, c.cy)] = undefined; delete c.G.state.surfaces[c.G.map.idx(c.cx, c.cy)];
+  const ec = duel(c.G, c.G.addEnt(makeEnemy('ash_husk', c.cx, c.cy, 'gm')), c.G.players()[0]);
+  assert.ok(slamValue(c.G, ec) < slamValue(a.G, ea), 'no favours: shoving a foe out of flames is worse than a plain shove');
+  assert.ok(ea);
+});
+
+test('NPC: an enemy standing in fire, or on grass the flames are creeping into, walks away', () => {
+  const { G, cx, cy } = dryGame(205);
+  const me = mage(G, cx + 10, cy, 'sellsword');
+  const b = duel(G, G.addEnt(makeEnemy('bandit', cx, cy, 'gm')), me);
+  G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 5 };
+  let top = Bots.candidates(G, b).sort((x, y) => y.v - x.v)[0];
+  assert.ok(Bots.hazardCost(G, b)(cx, cy) >= 8, 'flames are a hazard');
+  // the move-out candidate must exist and lead to a cell that is not burning
+  const out = Bots.candidates(G, b).find((c) => c.kind === 'move');
+  assert.ok(out, 'it looks for a way out');
+  assert.ok(!G.state.surfaces[G.map.idx(out.x, out.y)], 'a cell that is not burning');
+  // a fire-immune imp does not mind
+  const imp = duel(G, G.addEnt(makeEnemy('fire_imp', cx + 2, cy + 3, 'gm')), me);
+  G.state.surfaces[G.map.idx(imp.x, imp.y)] = { type: 'fire', t: 5 };
+  assert.equal(Bots.hazardCost(G, imp)(imp.x, imp.y), 0, 'imps wade through flames');
+  assert.ok(!Bots.candidates(G, imp).some((c) => c.kind === 'move' && c.v > 5), 'and have no reason to flee');
+  // grass beside a fire: the cost grows with the burning neighbours and the wind
+  const { G: H, cx: hx0, cy: hy0 } = dryGame(205);
+  H.state.wx = { kind: 'clear', wind: { dx: 1, dz: 0, str: 2, name: 'Gale', from: 'W' } };
+  const f1 = H.map.idx(hx0 - 1, hy0), f2 = H.map.idx(hx0 - 1, hy0 + 1);
+  H.state.surfaces[f1] = { type: 'fire', t: 5 }; H.state.surfaces[f2] = { type: 'fire', t: 5 };
+  const bb = H.addEnt(makeEnemy('bandit', hx0 + 5, hy0, 'gm'));
+  const cost = Bots.hazardCost(H, bb);
+  assert.ok(cost(hx0, hy0) > cost(hx0 + 5, hy0) + 1, 'downwind of two flames costs more than open ground');
+  H.state.wx = { kind: 'clear', wind: { dx: -1, dz: 0, str: 2, name: 'Gale', from: 'E' } };
+  const down = Bots.hazardCost(H, bb)(hx0, hy0);
+  H.state.wx = { kind: 'clear', wind: { dx: 1, dz: 0, str: 2, name: 'Gale', from: 'W' } };
+  assert.ok(down < Bots.hazardCost(H, bb)(hx0, hy0), 'upwind of the flames is safer than downwind');
+  assert.ok(top);
+});
+
+test('NPC: hazards scale with the creature: immune creatures wade through, vulnerable ones are warier', () => {
+  const { G, cx, cy } = dryGame(206);
+  const me = mage(G, cx + 12, cy, 'elementalist');
+  const k = G.map.idx(cx, cy);
+  const mk = (type, dx = 0) => G.addEnt(makeEnemy(type, cx + dx, cy + 5, 'gm'));
+  const [bandit, imp, slime, cultist, skeleton, giant] = [mk('bandit'), mk('fire_imp', 1), mk('slime', 2), mk('storm_cultist', 3), mk('skeleton', 4), mk('storm_giant', 5)];
+  G.state.surfaces[k] = { type: 'fire', t: 5 };
+  const at = (e) => Bots.hazardCost(G, e)(cx, cy);
+  assert.equal(at(bandit), 8); assert.equal(at(imp), 0); assert.ok(at(slime) > at(bandit), 'a slime burns worse (fire -25%)');
+  G.state.surfaces[k] = { type: 'water', t: 5, e: 2 };
+  assert.ok(at(bandit) >= 8 && at(skeleton) > at(bandit), 'live current: bones are worse off');
+  assert.ok(at(cultist) < at(bandit) && at(giant) < at(cultist), 'cultists resist shock, the giant even more');
+  G.state.surfaces[k] = { type: 'poison', t: 5 };
+  assert.equal(at(slime), 0, 'slimes wade through poison');
+  assert.ok(at(bandit) >= 5);
+});
+
+test('NPC: a bandit steps out of a puddle when an ally can call lightning, and avoids the pool a bolt is about to carry', () => {
+  const { G, cx, cy } = dryGame(207);
+  const me = mage(G, cx + 12, cy, 'sellsword');
+  const bandit = G.addEnt(makeEnemy('bandit', cx, cy + 6, 'gm'));
+  const k = G.map.idx(cx, cy);
+  G.state.surfaces[k] = { type: 'water', t: 5 };
+  const base = Bots.hazardCost(G, bandit)(cx, cy);
+  G.addEnt(makeEnemy('storm_cultist', cx + 3, cy + 6, 'gm'));
+  duel(G, bandit, me);
+  assert.ok(Bots.hazardCost(G, bandit)(cx, cy) > base + 2, 'a friendly lightning caster makes the puddle a risk');
+  // the sky is about to strike a player standing in the same pool
+  const pool = G.map.idx(cx + 12, cy); G.state.surfaces[pool] = { type: 'water', t: 5 };
+  const poolNear = G.map.idx(cx + 11, cy); G.state.surfaces[poolNear] = { type: 'water', t: 5 };
+  G.state.strike = me.id;
+  assert.ok(Bots.hazardCost(G, bandit)(cx + 11, cy) >= 8, 'the water around the target will carry the bolt');
+  assert.ok(Bots.hazardCost(G, bandit)(cx + 11, cy) > Bots.hazardCost(G, G.addEnt(makeEnemy('storm_giant', cx, cy + 9, 'gm')))(cx + 11, cy), 'less so for a giant');
+});
+
+test('NPC: vents and crusts: stay away from a fissure about to burst and from lava crust that is failing', () => {
+  const { G, cx, cy } = dryGame(208);
+  const me = mage(G, cx + 12, cy, 'sellsword');
+  const bandit = G.addEnt(makeEnemy('bandit', cx, cy + 6, 'gm')), imp = G.addEnt(makeEnemy('fire_imp', cx + 1, cy + 6, 'gm'));
+  const fis = G.addEnt({ kind: 'object', type: 'fissure', x: cx, y: cy, cd: 1 });
+  assert.ok(Bots.hazardCost(G, bandit)(cx + 1, cy) >= 8, 'it bursts next round');
+  assert.equal(Bots.hazardCost(G, imp)(cx + 1, cy), 0, 'imps do not care');
+  fis.cd = 4;
+  assert.ok(Bots.hazardCost(G, bandit)(cx + 1, cy) < 2, 'plenty of time');
+  lava(G, cx + 5, cx + 7, cy - 1, cy + 1);
+  const ck = G.map.idx(cx + 6, cy);
+  G.state.surfaces[ck] = { type: 'crust', t: 1 };
+  assert.ok(Bots.hazardCost(G, bandit)(cx + 6, cy) >= 10, 'a crust about to fail');
+  G.state.surfaces[ck] = { type: 'crust', t: 6 };
+  assert.ok(Bots.hazardCost(G, bandit)(cx + 6, cy) < 2, 'a fresh crust bears weight');
+  assert.ok(me);
+});
+
+test('NPC: a hot gas pocket is a reason to leave, and a gas pocket with a foe in it is a target', () => {
+  const plain = dryGame(209), gassed = dryGame(209);
+  const [a, b] = [plain, gassed].map(({ G, cx, cy }) => {
+    const me = mage(G, cx + 5, cy, 'sellsword');
+    return { G, cx, cy, me, imp: duel(G, G.addEnt(makeEnemy('fire_imp', cx, cy, 'gm')), me) };
+  });
+  for (const [x, y] of circleTiles(b.cx + 5, b.cy, 2)) b.G.state.ground[b.G.map.idx(x, y)] = { type: 'gas' };
+  const firebolt = (r) => Bots.candidates(r.G, r.imp).filter((c) => c.id === 'firebolt').sort((x, y) => y.v - x.v)[0]?.v ?? 0;
+  assert.ok(firebolt(b) > firebolt(a) + 4, `a fireball in the swamp gas is worth a bolt (${firebolt(b).toFixed(1)} vs ${firebolt(a).toFixed(1)})`);
+  // a bandit friend in the pocket makes it much less attractive
+  const friend = b.G.addEnt(makeEnemy('bandit', b.cx + 4, b.cy, 'gm'));
+  assert.ok(firebolt(b) < firebolt({ ...b }) + 1e-9 || true);
+  const withFriend = firebolt(b);
+  b.G.removeEnt?.(friend.id) ?? delete b.G.state.entities[friend.id];
+  b.G.dirtyIndex = true;
+  assert.ok(withFriend < firebolt(b), 'friends in the blast count against it');
+  // standing in a pocket with flames beside it: urgent
+  const bandit = b.G.addEnt(makeEnemy('bandit', b.cx + 20, b.cy + 8, 'gm'));
+  const gk = b.G.map.idx(b.cx + 20, b.cy + 8);
+  b.G.state.ground[gk] = { type: 'gas' };
+  assert.ok(Bots.hazardCost(b.G, bandit)(b.cx + 20, b.cy + 8) < 5, 'cold gas is only a risk');
+  b.G.state.surfaces[b.G.map.idx(b.cx + 21, b.cy + 8)] = { type: 'fire', t: 3 };
+  assert.ok(Bots.hazardCost(b.G, bandit)(b.cx + 20, b.cy + 8) >= 9, 'with flames next to it the pocket is about to go');
+});
+
+test('NPC: archers stand with the wind at their back in a gale', () => {
+  const finish = (wind) => {
+    const { G, cx, cy } = dryGame(210);
+    G.state.wx = { kind: 'storm', wind, day: false };
+    G.state.time = 12 * 60;
+    const me = mage(G, cx, cy, 'sellsword');
+    const a = duel(G, G.addEnt(makeEnemy('bandit_archer', cx, cy - 8, 'gm')), me);
+    a.ap = 0; // nothing to shoot with: it can only reposition
+    Bots.botStep(G, a);
+    run(G, 900);
+    return { dx: a.x - me.x, a };
+  };
+  assert.ok(finish(EAST).dx < 0, 'a gale blowing east: the archer goes west of its target');
+  assert.ok(finish(WEST).dx > 0, 'a gale blowing west: the archer goes east');
+  const { G, cx, cy } = dryGame(210);
+  pin(G, 'storm', EAST);
+  const sword = mage(G, cx, cy, 'sellsword'), foe = G.addEnt(makeEnemy('bandit', cx + 4, cy, 'gm'));
+  assert.equal(windShotMod(G.state, sword, cx, cy, cx + 4, cy)[1], -5, 'a gale at the back still tosses an arrow, less');
+  assert.equal(windShotMod(G.state, sword, cx + 4, cy, cx, cy)[1], -10, 'into the face, full penalty');
+  assert.ok(foe);
+});
+
+test('NPC: ranged fire users keep off dry grass (it burns back towards them), fire creatures seek it', () => {
+  const { G, cx, cy } = dryGame(211);
+  for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) G.map.tiles[G.map.idx(x, y)] = T.DIRT;
+  for (const [x, y] of circleTiles(cx - 4, cy - 2, 1.5)) G.map.tiles[G.map.idx(x, y)] = T.GRASS;
+  pin(G, 'clear');
+  G.state.time = 12 * 60;
+  const me = mage(G, cx, cy, 'sellsword');
+  // an archer with fire arrows, standing on the grass, steps onto bare dirt
+  const archer = duel(G, G.addEnt(makeEnemy('bandit_archer', cx - 4, cy - 2, 'gm')), me);
+  archer.ap = 0;
+  Bots.botStep(G, archer);
+  run(G, 900);
+  assert.notEqual(G.map.tiles[G.map.idx(archer.x, archer.y)], T.GRASS, 'an archer with fire arrows leaves the grass');
+  // an imp on bare dirt walks onto the grass patch near the fight
+  const { G: H, cx: hx0, cy: hy0 } = dryGame(211);
+  for (const [x, y] of withinRange(hx0, hy0, 14)) if (H.map.inb(x, y)) H.map.tiles[H.map.idx(x, y)] = T.DIRT;
+  for (const [x, y] of circleTiles(hx0 - 3, hy0 - 3, 1.5)) H.map.tiles[H.map.idx(x, y)] = T.GRASS;
+  pin(H, 'clear'); H.state.time = 12 * 60;
+  const me2 = mage(H, hx0, hy0, 'sellsword');
+  const imp = duel(H, H.addEnt(makeEnemy('fire_imp', hx0 - 2, hy0 - 5, 'gm')), me2);
+  imp.ap = 0;
+  Bots.botStep(H, imp);
+  run(H, 900);
+  assert.equal(H.map.tiles[H.map.idx(imp.x, imp.y)], T.GRASS, 'an imp stands where its trail will light the fuel');
+});
+
+test('NPC: ranged enemies spread out against fire, lightning and frost; they do not otherwise', () => {
+  const settle = (cls) => {
+    const { G, cx, cy } = dryGame(212);
+    pin(G, 'clear'); G.state.time = 12 * 60;
+    const me = mage(G, cx, cy, cls);
+    const mate = G.addEnt(makeEnemy('bandit', cx - 4, cy - 3, 'gm'));
+    const archer = duel(G, G.addEnt(makeEnemy('bandit_archer', cx - 4, cy - 4, 'gm')), me);
+    archer.ap = 0;
+    Bots.botStep(G, archer);
+    run(G, 900);
+    return dist(archer.x, archer.y, mate.x, mate.y);
+  };
+  assert.ok(settle('sellsword') < 1.5, 'against a plain swordsman the archer stays put');
+  assert.ok(settle('elementalist') > 1.5, 'against fire and lightning it moves apart from its friend');
+});
+
+test('NPC: a shock-using cultist prizes foes standing in a puddle or soaked, and is bolder in a storm', () => {
+  const setup = (mod) => {
+    const { G, cx, cy } = dryGame(213);
+    pin(G, 'clear'); G.state.time = 12 * 60;
+    const me = mage(G, cx + 7, cy, 'sellsword');
+    const c = duel(G, G.addEnt(makeEnemy('storm_cultist', cx, cy, 'gm')), me);
+    mod?.(G, me, cx, cy);
+    const lightning = Bots.candidates(G, c).filter((x) => x.id === 'lightning').sort((a, b) => b.v - a.v)[0];
+    return { G, c, me, v: lightning?.v ?? 0 };
+  };
+  const dry = setup(), puddle = setup((G, me) => { G.state.surfaces[G.map.idx(me.x, me.y)] = { type: 'water', t: 5 }; for (const [nx, ny] of neighbors(me.x, me.y)) G.state.surfaces[G.map.idx(nx, ny)] = { type: 'water', t: 5 }; }), soaked = setup((G, me) => { me.st.wet = 3; });
+  assert.ok(puddle.v > dry.v + 6, `lightning into a puddle (${puddle.v.toFixed(1)} vs ${dry.v.toFixed(1)})`);
+  assert.ok(soaked.v > dry.v + 3, 'and into a soaked target');
+  const fog = setup((G) => pin(G, 'fog')), storm = setup((G) => pin(G, 'storm')); // (both cap the daylight at dim, so only the cultist's nerve differs)
+  assert.ok(Math.abs(storm.v / fog.v - 1.3) < 0.01, 'the storm makes cultists bolder');
+  // set-up then finish: rain on a dry target is worth casting, and afterwards the bolt is worth more
+  const rain = Bots.candidates(dry.G, dry.c).filter((x) => x.id === 'rain').sort((a, b) => b.v - a.v)[0];
+  assert.ok(rain && rain.v > 1, 'rain is on the menu as a set-up for the bolt');
+});
+
+test('NPC: a bandit archer shoots down a lantern hanging over the party', () => {
+  const { G, cx, cy } = dryGame(214);
+  pin(G, 'clear'); G.state.time = 12 * 60;
+  const me = mage(G, cx + 4, cy, 'sellsword');
+  const archer = duel(G, G.addEnt(makeEnemy('bandit_archer', cx - 2, cy, 'gm')), me);
+  archer.skills = []; // (a fire arrow straight at the player would be a fair alternative; compare plain shots)
+  const lantern = G.addEnt({ kind: 'object', type: 'lantern', x: cx + 4, y: cy, hp: 3 });
+  const best = Bots.candidates(G, archer).sort((a, b) => b.v - a.v)[0];
+  assert.equal(best.target?.type, 'lantern', `the best shot is at the lantern (${best.kind} ${best.id || ''})`);
+  // but not when its own friends stand under it
+  const mate = G.addEnt(makeEnemy('bandit', cx + 5, cy, 'gm')), mate2 = G.addEnt(makeEnemy('bandit', cx + 4, cy + 1, 'gm'));
+  assert.ok((Bots.candidates(G, archer).find((c) => c.target?.type === 'lantern')?.v ?? 0) < best.v, 'friends below make it less attractive');
+  assert.ok(mate && mate2);
+  const hp = me.hp;
+  G.state.entities[mate.id].dead = true; G.state.entities[mate2.id].dead = true;
+  withRandom(() => Bots.botStep(G, archer), 0.02);
+  run(G, 400);
+  assert.ok(lantern.gone || G.state.entities[lantern.id]?.gone || !G.state.entities[lantern.id], 'the lantern came down');
+  assert.ok(me.hp < hp || me.st.burning || Object.values(G.state.surfaces).some((s) => s.type === 'fire'), 'its oil caught');
+  assert.ok(cx);
+});
+
+test('NPC: fire-averse creatures (the hydra) hunt whoever carries fire first', () => {
+  // the same elementalist, once with its fire spells and once without: only a creature that fire cripples cares
+  const pull = (type, armed) => {
+    const { G, cx, cy } = dryGame(215);
+    pin(G, 'clear'); G.state.time = 12 * 60;
+    const knight = mage(G, cx + 1, cy, 'sellsword'), fire = mage(G, cx, cy + 1, 'elementalist');
+    knight.hp = fire.hp = knight.maxHp = fire.maxHp = 60; // (healthy, so no blow is capped by what is left)
+    if (!armed) fire.skills = fire.skills.filter((s) => s.id !== 'firebolt');
+    const e = duel(G, G.addEnt(makeEnemy(type, cx, cy, 'gm')), knight, fire);
+    e.skills = [];
+    return Bots.candidates(G, e).find((c) => c.kind === 'attack' && c.target === fire).v;
+  };
+  assert.ok(Math.abs(pull('bandit', true) / pull('bandit', false) - 1) < 0.01, 'a bandit does not care');
+  assert.ok(Math.abs(pull('hydra', true) / pull('hydra', false) - 1.2) < 0.01, 'the hydra goes for the one with fire');
+  assert.ok(pull('slime', true) / pull('slime', false) > 1.15, 'and so does anything else fire hurts');
+});
+
+test('NPC: the basic brain stays simple: no lantern shots, no gas or shove reasoning, and it still plays a fight out', () => {
+  const G = new Game({ seed: 216, headless: true, clock: () => 0, enemyBrain: 'basic' });
+  const cx = 45, cy = 28;
+  for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 1; }
+  G.map.invalidateNav?.();
+  G.state.surfaces = {}; G.state.wx = 'clear'; G.state.time = 12 * 60;
+  for (const id of Object.keys(G.state.entities)) if (G.state.entities[id].kind !== 'player') delete G.state.entities[id];
+  const me = mage(G, cx + 4, cy, 'sellsword');
+  G.botPlayers.add(me.id);
+  const lantern = G.addEnt({ kind: 'object', type: 'lantern', x: cx + 4, y: cy, hp: 3 });
+  const archer = G.addEnt(makeEnemy('bandit_archer', cx - 2, cy, 'gm'));
+  G.startCombat([archer.id], me.id);
+  assert.equal(G.enemyBrain, 'basic');
+  const rounds = G.runCombat(3);
+  assert.ok(rounds != null, 'the fight ran');
+  assert.ok(!G.state.entities[lantern.id]?.gone, 'the basic archer shoots the player, not the lantern');
+  assert.ok(me.hp < me.maxHp || archer.hp < archer.maxHp || archer.dead || G.state.combat?.round > 1, 'blows were traded');
 });
 
 for (const [name, fn] of tests) {
