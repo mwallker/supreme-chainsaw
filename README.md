@@ -13,6 +13,14 @@ python3 -m http.server 8080      # or: npm start
 # open http://localhost:8080
 ```
 
+For development use the hot-reload server (no dependencies, `tools/dev-server.mjs`):
+
+```sh
+npm run dev      # http://localhost:8080 (PORT=3000 npm run dev for another port)
+```
+
+Editing a `.css` file swaps the styles in place, so the running game and its state are kept. Any other change under `js/`, `img/`, `vendor/` or to the two HTML pages reloads the tab. Both the game and the [showroom](vfx-showroom.html) are covered, and tabs reconnect after the server restarts. The reload client is injected while serving, so nothing in the sources changes.
+
 It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to reach the page and each other.
 
 ### Visual effects
