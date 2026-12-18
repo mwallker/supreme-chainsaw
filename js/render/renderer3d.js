@@ -1135,7 +1135,7 @@ export class Renderer {
   }
   /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
   surfItem(x, y, s) {
-    return [x, y, C.set(s.type === 'fire' ? '#e2440c' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+    return [x, y, C.set(s.type === 'fire' ? '#e2440c' : s.type === 'oil' && s.c ? '#ffffff' : SURF_COL[s.type]).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURF_OP.poison * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURF_OP[s.type], (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
   }
   /** Forget what the surfaces looked like (new level, new showroom scene): the next rebuild shows them as they are. */
   resetSurfaceHistory() { this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }

@@ -449,7 +449,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | water (puddle, pool, shallows) | ✅ Updated | `water.js` `shadeWater`/`openWater`; showroom 'Water' |
 | blood | ⚠️ Legacy | flat decal layer `this.surf.blood` |
 | oil | ✅ Updated | `oil.js` `oilMaterial`; showroom 'Oil slick' |
-| oil, congealed (`s.c`) | ⚠️ Legacy | no `s.c` handling in `renderer3d.js`; drawn as normal oil |
+| oil, congealed (`s.c`) | ✅ Updated | `oil.js` `oilMaterial`: `surfItem` paints congealed cells white, the shader reads it as `cold` (no flow, no rainbow film, waxy crust with pale flecks; edge to liquid oil blends). Thawing swaps back instantly |
 | poison | ✅ Updated | `poison.js`; showroom 'Poison pool' |
 | fire | ✅ Updated | `fire.js` volumetric flames via `fireTiles`/`updateFlames` + `scorchMaterial`; showroom 'Patch' |
 | ice (incl. ice bridge over deep water, thin ice) | ✅ Updated | `frost.js` `iceMaterial`, `iceChips`; showroom 'Ice sheet' |
@@ -465,7 +465,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 |---|---|---|
 | Fire on bare ground / campfire / forge / burning tree or scaffold | ✅ Updated | `fire.js` flame volumes (`updateFlames`); showroom 'Single flame', 'Burning bandit' |
 | Oil + fire → whole slick ignites (Spark Ignition on shock) | ✅ Updated | new fire; live in game: oil fades out and flames grow along the spill's hop delay; shader version in showroom: 'Oil → Fire · Ignition' (`transitions.js` `ignition`, `ignitionAt`) |
-| Oil + frost → Congealed Oil | ⚠️ Legacy | `puff` only; surface looks like plain oil (see surfaces) |
+| Oil + frost → Congealed Oil | ✅ Updated | surface turns waxy (see surfaces); the reaction fx is still a `puff` |
 | Oil + water slides off, oil + earth/salt/wind | ⚠️ Legacy | no visual beyond surface removal / `puff` |
 | Poison + fire/shock → Toxic Blast | ✅ Updated | poison explosion in `explosion.js`; showroom 'Poison explosion' |
 | Water/blood + fire → Steam Burst | ⚠️ Legacy | `puff` + steam sprite particles |
