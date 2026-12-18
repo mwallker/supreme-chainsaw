@@ -118,10 +118,14 @@ const roomKey = 'emberwake.showroom.v1';
 const settings = loadEffects(roomKey,roomControls);
 mountEffects(get('effects'),settings,roomKey,roomControls);
 const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
+const atmosphere = document.createElement('optgroup');
+atmosphere.label = 'Smoke and fog';
 const examples = document.createElement('optgroup');
 examples.label = 'Surface transitions';
-for (const [id,preset] of Object.entries(transitions)) examples.append(new Option(preset.label,id));
-get('scene').append(examples);
+for (const [id,preset] of Object.entries(transitions)) {
+  (preset.volume ? atmosphere : examples).append(new Option(preset.label,id));
+}
+get('scene').append(examples,atmosphere);
 const baseRange = r.lights[0].distance;
 function applyIntensity() {
   // Compose from the saved sliders on every frame, including paused previews.
@@ -206,7 +210,7 @@ function setup() {
     const verge = 2.45 + 0.19*Math.sin(y*1.3+x) + 0.22*Math.cos(x*0.86-y);
     map.tiles[k] = y > 51 ? T.SHALLOW : x > 48 ? T.SAND : clearing < verge ? T.DIRT : T.GRASS;
     map.elev[k] = x > 55 ? 1 : 0;
-    if (transition && hexDist(x,y,cx,cy) <= radius) {
+    if (transition && !transition.volume && hexDist(x,y,cx,cy) <= radius) {
       state.surfaces[k] = { type:transition.to, t:5 };
     }
     if ((mode === 12 || mode === 15) && hexDist(x,y,cx,40) <= (mode === 15 ? 3 : 2)) {

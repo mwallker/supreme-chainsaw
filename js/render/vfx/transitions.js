@@ -5,6 +5,8 @@ export const transitions = {
   freeze: { label:'Water → Ice · Freeze', from:'water', to:'ice', spread:'point' },
   rain: { label:'Dry ground → Water · Rain', from:'ground', to:'water', spread:'spots' },
   ignition: { label:'Oil → Fire · Ignition', from:'oil', to:'fire', spread:'point' },
+  smoke: { label:'Smoke · Rising plume', to:'smoke', spread:'point', volume:true },
+  fog: { label:'Fog · Ground mist', to:'fog', spread:'point', volume:true },
 };
 
 // Coordinates are relative to the centre, in units of the footprint radius.
