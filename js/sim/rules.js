@@ -5,9 +5,11 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
-import { neighbors, hx, hz, CELL } from './hex.js';
-import { armorOf, resistOf, maxHp, addItem } from './entities.js';
-import { isCreature } from './map.js';
+import { neighbors, hx, hz, CELL, worldToHex } from './hex.js';
+import { CLASSES } from '../data/classes.js';
+import { armorOf, armorMat, resistOf, maxHp, addItem } from './entities.js';
+import { isCreature, walkable, isBridge } from './map.js';
+import { weatherAt, windAt, climate, windBias } from './weather.js';
 import { FLOW, SLOPE, BURN_MIN, BURN_RATE, slopeCost, dryRate, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
 
 // ---------------- statuses ----------------
@@ -21,6 +23,13 @@ export const STATUS = {
   poisoned: { n: 'Poisoned', c: '#7bd34a', d: 'Takes poison damage each turn.' },
   oiled: { n: 'Oiled', c: '#9a7a45', d: 'Movement halved. Fire flares up.' },
   resolute: { n: 'Resolute', c: '#d9c3a0', d: 'Just shook off a stun or freeze: immune to both for now.' },
+  rooted: { n: 'Rooted', c: '#7cc35a', d: 'Cannot move. Fire frees you; frost makes you brittle.' },
+  singed: { n: 'Singed', c: '#b5651d', d: 'Scorched by flames: the next fire hit does 50% more.' },
+  static: { n: 'Static', c: '#e8e27a', d: 'Charge is building. At 3 stacks it discharges into everyone adjacent.' },
+  slippery: { n: 'Slippery', c: '#bfe3ff', d: 'Chance to lose your footing as you move.' },
+  blinded: { n: 'Blinded', c: '#8a8a8a', d: '-25 to hit.' },
+  corroded: { n: 'Corroded', c: '#a3b84a', d: 'Armour eaten away (-1 per stack). Repair at a lit forge or rest at a campfire.' },
+  mired: { n: 'Mired', c: '#8a6a3a', d: 'Movement halved. Mud smothers flames.' },
   nightsight: { n: 'Nightsight', c: '#b48cff', d: 'Sees in the dark: darkness counts as dim, dim as lit.' },
 };
 const STATUS_IMMUNITY = { burning: 'fire', chilled: 'frost', frozen: 'frost', shocked: 'shock', poisoned: 'poison' };
@@ -30,8 +39,19 @@ export function addStatus(G, e, s, turns = 2, o = {}) {
   const imm = STATUS_IMMUNITY[s];
   if (imm && resistOf(e, imm) >= 100) return;
   const st = e.st;
+  if (e.kind === 'enemy' && ENEMIES[e.type]?.boss && (s === 'rooted' || s === 'frozen' || s === 'stunned')) turns = Math.min(turns, 1); // bosses shake off the worst of it
   switch (s) {
+    case 'corroded':
+      if (armorOf(e) <= 0) return;
+      st.corroded = Math.min(3, (st.corroded || 0) + 1); G.float(e, 'Corroded', STATUS.corroded.c);
+      return;
+    case 'rooted': {
+      if (e.flying) return;
+      e.mp = 0; const r = G.rtOf(e.id); r.path = []; r.queued = null;
+      break;
+    }
     case 'burning':
+      if (st.rooted) { delete st.rooted; G.float(e, 'Vines burn!', '#ffb347'); }
       if (st.wet) { delete st.wet; G.fx({ type: 'puff', x: e.x, y: e.y }); G.float(e, 'Sizzle', '#ddd'); return; }
       if (st.frozen) { delete st.frozen; G.float(e, 'Thawed', '#cdefff'); return; }
       if (st.oiled) {
@@ -82,13 +102,31 @@ export function tickStatuses(G, e) {
   if (st.burning) dealDamage(G, e, ri(3, 5), 'fire', null, { noStatus: true, dot: true });
   if (st.poisoned && !e.dead && !e.downed) dealDamage(G, e, ri(2, 4) * (e.stp?.poisoned ?? 1), 'poison', null, { noStatus: true, dot: true });
   for (const k of Object.keys(st)) {
+    if (k === 'corroded') continue; // stacks, not turns: lasts until repaired
     st[k]--;
-    if (st[k] <= 0) { delete st[k]; if (k === 'poisoned') delete e.stp; }
+    if (st[k] <= 0) {
+      delete st[k];
+      if (k === 'poisoned') delete e.stp;
+      if (k === 'static') delete e.sta;
+      if (k === 'burning' && resistOf(e, 'fire') < 100) st.singed = 3; // the scorching lingers
+    }
   }
 }
 
 const ELEMENT_STATUS = { fire: 'burning', frost: 'chilled', shock: 'shocked', poison: 'poisoned', water: 'wet', oil: 'oiled' };
+/** Shock builds charge; the third stack discharges into everyone adjacent (S6). */
+function addStatic(G, e) {
+  if (!isCreature(e) || e.dead || resistOf(e, 'shock') >= 100) return;
+  e.sta = (e.sta || 0) + 1;
+  e.st.static = 3;
+  if (e.sta < 3) { G.float(e, `Static ${e.sta}`, STATUS.static.c); return; }
+  e.sta = 0; delete e.st.static;
+  G.float(e, 'Discharge!', '#fff59a');
+  G.fx({ type: 'zap', tiles: circleTiles(e.x, e.y, 1) });
+  for (const [x, y] of circleTiles(e.x, e.y, 1)) for (const c of G.creaturesAt(x, y)) if (c !== e) dealDamage(G, c, ri(3, 5), 'shock', null, { noStatus: true });
+}
 export function elementHit(G, e, el, turns = 2) {
+  if (el === 'shock') addStatic(G, e);
   const s = ELEMENT_STATUS[el];
   if (s) addStatus(G, e, s, s === 'shocked' || s === 'chilled' ? 1 : turns);
 }
@@ -132,7 +170,7 @@ function setSurf(G, k, type, t, e = 0, extra = null) {
   G.state.surfaces[k] = s;
 }
 
-const DUR = { water: 6, blood: 6, oil: 7, poison: 5, fire: 3, ice: 4, steam: 3, smoke: 4 };
+const DUR = { water: 6, blood: 6, oil: 7, poison: 5, fire: 3, ice: 4, steam: 3, smoke: 4, crust: 5 };
 const TOXIC_DUR = 8; // poison lingers longer dissolved in a pool than as a puddle
 const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
 /** Rounds a surface lasts: base, stronger stuff lasts longer, and so do bigger spills (`ds` = durScale of the volume). */
@@ -164,7 +202,73 @@ function floodSame(G, x, y, pred, limit) {
   return out;
 }
 
+/** Names a reaction in the log so players learn the combos (F1). */
+const combo = (G, name, text, cls = '') => {
+  const who = G.actor?.kind === 'player' ? G.actor : null; // credit the player whose action set it off (G15)
+  if (who) who.combos = (who.combos || 0) + 1;
+  G.log(`✦ ${name}! ${text}${who ? ` (${who.name})` : ''}`, cls);
+};
+const CONGEAL_ROUNDS = 3; // frost stiffens oil for this long (R3)
+const SMOKE_FIRE = 0.12, SMOKE_TREE = 0.5; // per round: a burning cell / tree puffs smoke onto a free neighbour (T2)
+const sparkable = (ob) => ob.type === 'barrel' && (ob.liquid === 'oil' || ob.liquid === 'powder');
+
+// ---------------- ground: longer-lived states of the terrain itself (state.ground[cell]) ----------------
+// Surfaces are things lying on the ground; `ground` is the ground itself: scorched earth after a fire (permanent
+// for the level) and mud where a puddle has dried (dries out after a while). One entry per cell: { type, t? }.
+export const GROUND = {
+  crater: { n: 'Crater', c: '#2a211a' },
+  snow: { n: 'Snow', c: '#eef4f8' },
+  rime: { n: 'Frozen Ground', c: '#cfe8f2' },
+  scorch: { n: 'Scorched Ground', c: '#17120f' },
+  mud: { n: 'Mud', c: '#7a5a34' },
+  vines: { n: 'Thorny Vines', c: '#3f7d2c' },
+  resin: { n: 'Resin', c: '#c98a2e' },
+  gas: { n: 'Swamp Gas', c: '#8fbf6a' },
+};
+const VINE_ROUNDS = 8, RESIN_ROUNDS = 10;
+const MUD_ROUNDS = 8;
+const GRASS_FIRE = { [T.GRASS]: 0.18, [T.FOREST]: 0.22 }; // per burning neighbour per round (T1)
+const GRASS_FIRE_CAP = 400; // burning cells at once; keeps a meadow fire from swallowing the level
+export const groundAt = (state, k) => state.ground?.[k] || null;
+export function setGround(G, k, type, t) {
+  const g = (G.state.ground ||= {});
+  if (!type) delete g[k]; else g[k] = t ? { type, t } : { type };
+}
+/** Grass and forest floor are fuel (until they are scorched or sodden). */
+/** How readily the ground at a cell takes fire, per burning neighbour per round (0: not at all). Vines and resin burn like tinder. */
+const GROUND_FUEL = { vines: 0.4, resin: 0.5 };
+const fuelOf = (G, k) => { const g = groundAt(G.state, k); return g ? GROUND_FUEL[g.type] || 0 : GRASS_FIRE[G.map.tiles[k]] || 0; };
+const isFuel = (G, k) => fuelOf(G, k) > 0;
+/** Is there dry fuel at (x, y) that a spark could light (grass, forest floor, vines, resin; nothing lying on it)? */
+export const canKindle = (G, x, y) => { const k = G.map.idx(x, y); return isFuel(G, k) && !G.state.surfaces[k]; };
+/** Cells where fire will not spread by itself: the village hub and the area around campfires and forges (Part 5, Q4). */
+function fireSafe(G) {
+  const zones = [...(G.state.levelInfo?.safe || [])];
+  for (const o of Object.values(G.state.entities)) if (o.kind === 'object' && (o.type === 'campfire' || o.type === 'forge')) zones.push([o.x, o.y, 3]);
+  return (x, y) => zones.some(([zx, zy, r]) => dist(zx, zy, x, y) <= r);
+}
+
 const isWaterish = (s) => s && (s.type === 'water' || s.type === 'blood' || isToxicWater(s));
+
+/** Pockets of swamp gas (H1): any flame or spark sets the whole connected pocket off in a rolling fireball. */
+export function igniteGas(G, x, y, src) {
+  const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === 'gas';
+  if (!isGas(x, y)) return false;
+  const cells = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
+  while (q.length && cells.length < 160) {
+    const [cx, cy] = q.shift(); cells.push([cx, cy]);
+    for (const [nx, ny] of neighbors(cx, cy)) { const k = map.inb(nx, ny) ? map.idx(nx, ny) : -1; if (k >= 0 && !seen.has(k) && isGas(nx, ny)) { seen.add(k); q.push([nx, ny]); } }
+  }
+  for (const [cx, cy] of cells) setGround(G, map.idx(cx, cy), null);
+  G.fx({ type: 'boom', x, y, r: Math.min(3, 1 + cells.length / 25), c: '#9ae04a' });
+  combo(G, 'Marsh Gas', 'the swamp gas ignites in a rolling fireball!', 'fire');
+  const hit = new Set();
+  for (const [cx, cy] of cells) {
+    applyElement(G, cx, cy, 'fire', { ignite: true, src });
+    for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); dealDamage(G, c, ri(4, 8), 'fire', src, {}); }
+  }
+  return true;
+}
 
 /**
  * Applies an element to a tile. Liquids (water, oil, poison, blood) create surfaces;
@@ -174,11 +278,29 @@ export function applyElement(G, x, y, el, o = {}) {
   const { map, state } = G;
   if (!map.inb(x, y)) return;
   const tile = map.tile(x, y);
-  if (!TILES[tile].pass) return;
+  if (tile === T.LAVA) { // cooling lava forms a crust you can cross for a few rounds; water boils off in a scalding burst (L1)
+    const lk = map.idx(x, y), ls = state.surfaces[lk];
+    if ((el === 'frost' || el === 'water') && !ls) {
+      state.surfaces[lk] = { type: 'crust', t: el === 'frost' ? DUR.crust + 2 : DUR.crust - 1 }; G.dirtyIndex = true; G.fx({ type: 'puff', x, y });
+      if (el === 'water') for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny) && map.tilePass(nx, ny) && !state.surfaces[map.idx(nx, ny)]) state.surfaces[map.idx(nx, ny)] = { type: 'steam', t: DUR.steam };
+      if (!G._crustLog || G._crustLog < state.round) { G._crustLog = state.round + 2; combo(G, 'Lava Crust', el === 'frost' ? 'the lava skins over with black crust; it will bear weight for a few rounds.' : 'the water flashes to steam and chills the lava into a thin crust.', el === 'frost' ? 'frost' : 'fire'); }
+    } else if (el === 'fire' && ls?.type === 'crust') { ls.t = Math.min(ls.t, 1); }
+    return;
+  }
+  if (!TILES[tile].pass) { // deep water: frost bridges it, fire and blasts take the bridge away again (M2)
+    if (tile === T.DEEP) {
+      const dk = map.idx(x, y), ds = state.surfaces[dk];
+      if (el === 'frost' && !ds) { state.surfaces[dk] = { type: 'ice', t: DUR.ice + 3 }; G.dirtyIndex = true; G.fx({ type: 'puff', x, y }); if (!G._bridgeLog || G._bridgeLog < G.state.round) { G._bridgeLog = G.state.round + 2; combo(G, 'Ice Bridge', 'the deep water freezes over; it will bear weight for a few rounds.', 'frost'); } }
+      else if (el === 'fire' && ds?.type === 'ice') { delete state.surfaces[dk]; G.dirtyIndex = true; G.fx({ type: 'puff', x, y }); }
+    }
+    return;
+  }
   const k = map.idx(x, y);
+  if ((el === 'fire' || el === 'shock') && groundAt(state, k)?.type === 'gas' && igniteGas(G, x, y, o.src)) return;
   const s = surfaceAt(state, map, k);
   const cur = s?.type || null;
   const here = () => G.creaturesAt(x, y);
+  if (el === 'fire' && groundAt(state, k)?.type === 'snow') { setGround(G, k, null); G.fx({ type: 'puff', x, y }); if (!s) state.surfaces[k] = { type: 'water', t: 2 }; return; } // snow smothers the flame and melts
 
   switch (el) {
     case 'water':
@@ -221,6 +343,7 @@ export function applyElement(G, x, y, el, o = {}) {
       break;
     }
     case 'fire': {
+      if (cur === 'oil' && s.c) { delete s.c; G.fx({ type: 'puff', x, y }); return; } // cold oil only thaws; the next flame catches it
       if (cur === 'oil') { igniteOil(G, x, y, o.src); return; } // the flames then run along the slick, round by round
       if (cur === 'poison' && !s.m) {
         if ((s.pw ?? 1) < BURN_MIN) return; // too thin to catch
@@ -233,16 +356,67 @@ export function applyElement(G, x, y, el, o = {}) {
           const b = Math.floor(hx(tx, ty)) + ',' + Math.floor(hz(tx, ty));
           if (!blasted.has(b)) { blasted.add(b); poisonBlast(G, tx, ty, pw); }
         });
-        G.log(`The poison cloud explodes!`, 'fire');
+        combo(G, 'Toxic Blast', 'the poison cloud explodes!', 'fire');
         return;
       }
-      if (isWaterish(s)) { setSurf(G, k, 'steam', DUR.steam); G.fx({ type: 'puff', x, y }); for (const c of here()) addStatus(G, c, 'wet', 2); }
-      else if (cur === 'ice') setSurf(G, k, 'water', DUR.water);
+      if (isWaterish(s)) {
+        setSurf(G, k, 'steam', DUR.steam); G.fx({ type: 'puff', x, y });
+        if (here().length) combo(G, 'Steam Burst', 'scalding steam boils up!', 'fire');
+        for (const c of here()) addStatus(G, c, 'wet', 2);
+      } else if (cur === 'ice') setSurf(G, k, 'water', DUR.water);
       else if (cur === 'fire') s.t = Math.max(s.t, DUR.fire);
       else if (cur === 'steam') { /* nothing */ }
       else if (o.ignite) setSurf(G, k, 'fire', 2);
       if (cur !== 'steam' && !isWaterish(s) && cur !== 'ice' && (cur === 'fire' || o.ignite)) for (const c of here()) addStatus(G, c, 'burning', 2);
       burnObjects(G, x, y);
+      break;
+    }
+    case 'wind': { // gusts shove thin things downwind, fan flames, dry puddles and blow out torches
+      const dir = o.dir || [1, 0], moved = (o.moved ||= new Set());
+      if (!o.drift) for (const c of here()) if (c.eq?.offhand?.id === 'lit_torch') { c.eq.offhand = { id: 'torch', q: 1 }; G.log(`The wind blows out ${c.name}'s torch.`); G.fx({ type: 'puff', x, y }); }
+      if (moved.has(k)) break;
+      const [nx, ny] = worldToHex(hx(x, y) + dir[0] * CELL, hz(x, y) + dir[1] * CELL), nk = map.inb(nx, ny) ? map.idx(nx, ny) : -1;
+      if (cur === 'smoke' || cur === 'steam') {
+        delete state.surfaces[k]; // blown along; blown out of existence against a wall
+        const land = () => { if (nk >= 0 && map.tilePass(nx, ny) && !surfaceAt(state, map, nk)) { state.surfaces[nk] = { ...s }; moved.add(nk); } };
+        if (o.later) o.later.push(land); else land(); // a whole cloud is lifted first and set down after, so it travels as one
+      } else if (cur === 'fire') {
+        s.t = Math.max(s.t, DUR.fire);
+        if (nk >= 0 && !moved.has(nk) && chance(0.6)) { applyElement(G, nx, ny, 'fire', { ignite: true, src: o.src }); moved.add(nk); } // fanned flames jump downwind
+      } else if ((cur === 'water' || cur === 'blood') && !s.base && !s.e) {
+        s.t -= 2; if (s.t <= 0) delete state.surfaces[k]; // the wind dries puddles
+      } else if (cur === 'poison' && !s.m) s.pw = Math.max(0.25, round((s.pw ?? 1) * 0.8, 2)); // thins gas
+      break;
+    }
+    case 'earth': { // buries and smothers
+      if (cur === 'fire') { setSurf(G, k, null); G.fx({ type: 'puff', x, y }); }
+      else if ((cur === 'water' || cur === 'blood') && !s.base && map.tiles[k] !== T.SHALLOW) {
+        setSurf(G, k, null);
+        if (!groundAt(state, k) && [T.GRASS, T.FOREST, T.DIRT].includes(map.tiles[k])) setGround(G, k, 'mud', MUD_ROUNDS);
+      } else if (cur === 'oil' || (cur === 'poison' && !s.m)) { setSurf(G, k, null); G.fx({ type: 'puff', x, y }); }
+      else if (cur === 'ice') { if (!crackIce(G, x, y)) setSurf(G, k, 'water', DUR.water); }
+      for (const ob of G.objectsAt(x, y)) if ((ob.type === 'campfire' || ob.type === 'forge') && ob.lit) { ob.lit = false; G.log(`The ${OBJECTS[ob.type].n.toLowerCase()} is smothered.`); }
+      break;
+    }
+    case 'nature': { // life: vines take hold, scorched ground and burnt trees recover
+      if (o.regrow) {
+        if (groundAt(state, k)?.type === 'scorch') { setGround(G, k, null); G.fx({ type: 'puff', x, y }); }
+        for (const ob of G.objectsAt(x, y)) if (ob.type === 'burnt_tree' || ob.type === 'stump') { ob.type = 'tree'; delete ob.uses; G.dirtyIndex = true; G.log('A tree grows back.', 'good'); }
+        break;
+      }
+      if (!s && [T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tiles[k]) && groundAt(state, k)?.type !== 'scorch') setGround(G, k, 'vines', VINE_ROUNDS);
+      for (const c of here()) if (!o.src || G.hostile(o.src, c)) addStatus(G, c, 'rooted', 2);
+      break;
+    }
+    case 'resin': { // sticky and flammable
+      if (!s) setGround(G, k, 'resin', RESIN_ROUNDS);
+      for (const c of here()) addStatus(G, c, 'mired', 2);
+      break;
+    }
+    case 'salt': { // melts ice, withers vines, dries mud and keeps oil from spreading
+      if (cur === 'ice') { setSurf(G, k, 'water', DUR.water); G.fx({ type: 'puff', x, y }); }
+      else if (cur === 'oil') delete s.s;
+      if (['vines', 'mud'].includes(groundAt(state, k)?.type)) setGround(G, k, null);
       break;
     }
     case 'frost': {
@@ -251,16 +425,30 @@ export function applyElement(G, x, y, el, o = {}) {
         for (const [tx, ty] of tiles) {
           const kk = map.idx(tx, ty);
           setSurf(G, kk, 'ice', DUR.ice);
+          if (map.tiles[kk] === T.SHALLOW && !groundAt(state, kk)) setGround(G, kk, 'rime'); // a frozen pond stays frosted for the level (F4)
           for (const c of G.creaturesAt(tx, ty)) addStatus(G, c, 'frozen', 1);
         }
-        if (tiles.length > 1) G.log('The water freezes solid!', 'frost');
+        if (tiles.length > 1) combo(G, 'Flash Freeze', 'the water freezes solid!', 'frost');
+      } else if (cur === 'oil' && !s.c) {
+        // cold stiffens oil: no Oiled slow and it will not catch until it thaws
+        const tiles = floodSame(G, x, y, (q) => q?.type === 'oil', 40);
+        for (const [tx, ty] of tiles) state.surfaces[map.idx(tx, ty)].c = CONGEAL_ROUNDS;
+        if (tiles.length > 1 || here().length) combo(G, 'Congealed Oil', 'the cold stiffens the slick; it will not burn until it thaws.', 'frost');
       } else if (cur === 'fire') { setSurf(G, k, null); G.fx({ type: 'puff', x, y }); }
       else if (cur === 'steam') setSurf(G, k, 'water', DUR.water);
+      if (groundAt(state, k)?.type === 'mud') { setGround(G, k, null); G.fx({ type: 'puff', x, y }); } // frost hardens the mud
       for (const c of here()) addStatus(G, c, 'chilled', 1);
       for (const ob of G.objectsAt(x, y)) if ((ob.type === 'campfire' || ob.type === 'forge') && ob.lit) ob.lit = false;
       break;
     }
     case 'shock': {
+      // sparks light what burns (R1): oil, strong poison clouds and powder
+      for (const ob of G.objectsAt(x, y)) if (sparkable(ob)) { combo(G, 'Detonation', `the spark sets off the ${objName(ob).toLowerCase()}!`, 'fire'); G.later(180, () => damageObject(G, ob, 99, 'fire')); }
+      if (cur === 'oil' ? !s.c : cur === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) {
+        if (cur === 'oil') combo(G, 'Spark Ignition', 'the lightning sets the oil alight!', 'fire');
+        applyElement(G, x, y, 'fire', { ignite: true, src: o.src });
+        break;
+      }
       if (isWaterish(s) || cur === 'steam') {
         const pred = cur === 'steam' ? (q) => q?.type === 'steam' : isWaterish;
         const tiles = floodSame(G, x, y, pred, 60);
@@ -276,13 +464,27 @@ export function applyElement(G, x, y, el, o = {}) {
           }
         }
         G.fx({ type: 'zap', tiles: tiles.slice(0, 30) });
-        if (tiles.length > 1) G.log('Electricity arcs through the water!', 'shock');
+        if (tiles.length > 1) combo(G, 'Chain Lightning', 'electricity arcs through the water!', 'shock');
       }
       break;
     }
   }
 }
 
+/** A gust over an area: every cell is pushed the same way, and each thin surface moves only once. */
+export function windCells(G, cells, dirOf, src, drift = false) {
+  const moved = new Set(), later = [];
+  for (const [tx, ty] of cells) applyElement(G, tx, ty, 'wind', { dir: dirOf(tx, ty), src, moved, later, drift });
+  for (const land of later) land();
+}
+export const windArea = (G, x, y, r, dir, src) => windCells(G, circleTiles(x, y, r), () => dir, src);
+/** Washes a creature clean: poison, oil, burning and corrosion (Cleansing Rain). */
+export function cleanse(G, c) {
+  let any = false;
+  for (const k of ['poisoned', 'oiled', 'burning', 'corroded']) if (c.st[k]) { delete c.st[k]; any = true; }
+  delete c.stp;
+  if (any) G.float(c, 'Cleansed', '#9be36b');
+}
 export function applyArea(G, x, y, r, el, o) {
   for (const [tx, ty] of circleTiles(x, y, r)) applyElement(G, tx, ty, el, o);
 }
@@ -438,7 +640,7 @@ function creepWave(G, sp, cells, pNew, gap, ignite) {
 function igniteOil(G, x, y, src, h = 0, fire = null) {
   const { map, state } = G;
   const k = map.idx(x, y), oil = state.surfaces[k];
-  if (oil?.type !== 'oil') return false;
+  if (oil?.type !== 'oil' || oil.c) return false;
   const pw = oil.pw ?? 1; // strong oil burns hotter, longer and its flames run faster
   let id = fire?.id;
   if (!fire) {
@@ -530,11 +732,349 @@ function burnObjects(G, x, y) {
   }
 }
 
+/** Fire creeps across grass and forest floor (T1): each burning cell may light the fuel beside it. */
+function spreadGrassFire(G) {
+  const { state, map } = G;
+  const fires = Object.entries(state.surfaces).filter(([, s]) => s.type === 'fire');
+  if (!fires.length || fires.length >= GRASS_FIRE_CAP) return;
+  const cl = climate(state), wind = windAt(state);
+  const heat = new Map(); // fuel cell -> chance it stays unlit so far (one factor per burning neighbour)
+  for (const [k] of fires) {
+    const x = k % map.W, y = (k / map.W) | 0;
+    for (const [nx, ny] of neighbors(x, y)) {
+      if (!map.inb(nx, ny)) continue;
+      const nk = map.idx(nx, ny);
+      if (state.surfaces[nk] || !isFuel(G, nk)) continue; // anything lying on it (water, oil, ice...) keeps it from catching
+      // weather and time of day scale it; the wind carries flames downwind and holds them back upwind (W2)
+      const p = Math.min(0.95, fuelOf(G, nk) * cl.fire * windBias(wind, hx(nx, ny) - hx(x, y), hz(nx, ny) - hz(x, y)));
+      heat.set(nk, (heat.get(nk) ?? 1) * (1 - p));
+    }
+  }
+  for (const [k] of fires) { // flames reaching a pocket of swamp gas set it off
+    const x = k % map.W, y = (k / map.W) | 0;
+    for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny) && groundAt(state, map.idx(nx, ny))?.type === 'gas' && chance(0.6)) igniteGas(G, nx, ny, null);
+  }
+  if (!heat.size) return;
+  const safe = fireSafe(G), lit = [];
+  for (const [nk, calm] of heat) {
+    const x = nk % map.W, y = (nk / map.W) | 0;
+    if (safe(x, y)) continue;
+    if (chance(1 - calm)) lit.push([x, y]);
+  }
+  for (const [x, y] of lit) {
+    applyElement(G, x, y, 'fire', { ignite: true }); // trees, bushes and creatures there catch too
+    const f = state.surfaces[map.idx(x, y)];
+    if (f?.type === 'fire') f.t = DUR.fire;
+  }
+}
+/** A burning creature runs and leaves flames on whatever will burn (C2). */
+export function burnTrail(G, x, y) {
+  const { state, map } = G;
+  const k = map.idx(x, y), s = state.surfaces[k];
+  if (s?.type === 'oil' && !s.c) applyElement(G, x, y, 'fire', { ignite: true });
+  else if (!s && isFuel(G, k) && !fireSafe(G)(x, y) && chance(0.5)) applyElement(G, x, y, 'fire', { ignite: true });
+}
+/** Heavy creatures break thin ice (ice over shallows) and explosions shatter it (M3). */
+export const isHeavy = (e) => e.kind === 'enemy' ? !!(ENEMIES[e.type].boss || ENEMIES[e.type].armor >= 3) : armorOf(e) >= 3;
+function crackIce(G, x, y) {
+  const k = G.map.idx(x, y);
+  if (G.state.surfaces[k]?.type !== 'ice' || (G.map.tiles[k] !== T.SHALLOW && G.map.tiles[k] !== T.DEEP)) return false;
+  delete G.state.surfaces[k];
+  if (G.map.tiles[k] === T.DEEP) G.dirtyIndex = true;
+  G.fx({ type: 'puff', x, y });
+  for (const c of G.creaturesAt(x, y)) { addStatus(G, c, 'wet', 2); G.float(c, 'Crack!', '#cdefff'); }
+  return true;
+}
+
+/** Fires and burning trees puff smoke onto a free neighbouring cell, which blocks light (T2). */
+function emitSmoke(G) {
+  const { state, map } = G;
+  const puff = (x, y) => {
+    const free = neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny) && map.tilePass(nx, ny) && !surfaceAt(state, map, map.idx(nx, ny)));
+    if (!free.length) return;
+    const [nx, ny] = free[ri(0, free.length - 1)];
+    state.surfaces[map.idx(nx, ny)] = { type: 'smoke', t: DUR.smoke };
+  };
+  for (const [k, s] of Object.entries(state.surfaces)) if (s.type === 'fire' && chance(SMOKE_FIRE)) puff(k % map.W, (k / map.W) | 0);
+  for (const ob of Object.values(state.entities)) if ((ob.type === 'burning_tree' || ob.type === 'burning_scaffold') && chance(SMOKE_TREE)) puff(ob.x, ob.y);
+}
+
+// ---------------- traps, bees and other set pieces (Phase E) ----------------
+/** A trap goes off under the first enemy to step on it (I6): powder bursts, frost snares freeze, oil catches fire. */
+function springTrap(G, trap, victim) {
+  if (trap.gone) return;
+  trap.gone = true;
+  const { x, y } = trap;
+  G.removeEnt(trap.id);
+  G.log(`${victim.name} triggers a ${{ powder: 'powder tripwire', frost: 'frost snare', oil: 'oil and spark trap' }[trap.tk] || 'trap'}!`, 'good');
+  if (trap.tk === 'powder') explosion(G, x, y, 1.5, [7, 11], 'physical', null);
+  else if (trap.tk === 'frost') { applyArea(G, x, y, 1, 'frost'); addStatus(G, victim, 'frozen', 1); addStatus(G, victim, 'chilled', 2); }
+  else if (trap.tk === 'oil') { spill(G, x, y, 'oil', { r: 1, vol: 1 }); applyElement(G, x, y, 'fire', { ignite: true }); }
+}
+/** Beehives and bee swarms (H8). */
+function hiveBroken(G, ob) {
+  const { x, y } = ob;
+  const smoky = circleTiles(x, y, 2).some(([a, b]) => G.state.surfaces[G.map.idx(a, b)]?.type === 'smoke');
+  G.fx({ type: 'debris', x, y });
+  if (smoky) { G.log('The smoke keeps the bees drowsy. You take the honey!', 'good'); G.dropItems(x, y, [{ id: 'honeycomb', q: ri(1, 2) }]); }
+  else { G.log('The hive splits open and an angry swarm pours out!', 'bad'); G.addEnt({ kind: 'object', type: 'bee_swarm', x, y, life: 6 }); }
+}
+function swarmTick(G, sw) {
+  const { map, state } = G;
+  if (--sw.life <= 0) { G.removeEnt(sw.id); return; }
+  const k = map.idx(sw.x, sw.y), here = state.surfaces[k];
+  const smoke = circleTiles(sw.x, sw.y, 1.5).some(([a, b]) => state.surfaces[map.idx(a, b)]?.type === 'smoke');
+  if (smoke || here?.type === 'water') { G.log('The bees are driven off.', 'good'); G.removeEnt(sw.id); return; }
+  if (here?.type === 'fire' || circleTiles(sw.x, sw.y, 1).some(([a, b]) => state.surfaces[map.idx(a, b)]?.type === 'fire')) { G.log('The swarm is scattered by the flames.', 'good'); G.removeEnt(sw.id); return; }
+  const prey = Object.values(state.entities).filter((c) => isCreature(c) && !c.dead && !c.downed && c.kind !== 'npc' && dist(c.x, c.y, sw.x, sw.y) <= 8);
+  prey.sort((a, b) => dist(a.x, a.y, sw.x, sw.y) - dist(b.x, b.y, sw.x, sw.y));
+  const t = prey[0];
+  if (t && dist(t.x, t.y, sw.x, sw.y) > 1) { // drift one cell towards the nearest creature
+    const next = neighbors(sw.x, sw.y).filter(([a, b]) => map.inb(a, b) && map.tilePass(a, b)).sort((p, q) => dist(p[0], p[1], t.x, t.y) - dist(q[0], q[1], t.x, t.y))[0];
+    if (next) { sw.x = next[0]; sw.y = next[1]; G.dirtyIndex = true; }
+  }
+  for (const [a, b] of circleTiles(sw.x, sw.y, 1)) for (const c of G.creaturesAt(a, b)) if (c.kind !== 'npc') { dealDamage(G, c, ri(1, 2), 'physical', null, { noStatus: true }); G.float(c, 'Stung', '#e8b830'); }
+}
+/** Loosened rock, frozen waterfalls and the like release their load when they break. */
+function releaseWater(G, x, y, vol, text) {
+  G.fx({ type: 'boom', x, y, r: 2, c: '#cdefff' });
+  G.log(text, 'frost');
+  spill(G, x, y, 'water', { r: 1, vol });
+}
+function rockfall(G, ob) {
+  const tx = ob.tx ?? ob.x, ty = ob.ty ?? ob.y;
+  G.fx({ type: 'debris', x: ob.x, y: ob.y }); G.fx({ type: 'boom', x: tx, y: ty, r: 1, c: '#a89878' }); G.fx({ type: 'shake', p: 6 });
+  G.log('The loosened boulders crash down!', 'bad');
+  for (const [a, b] of circleTiles(tx, ty, 1.5)) for (const c of G.creaturesAt(a, b)) { dealDamage(G, c, ri(8, 12), 'physical', null, {}); if (!c.dead && chance(0.4)) addStatus(G, c, 'stunned', 1); }
+  applyArea(G, tx, ty, 1.5, 'earth');
+  const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some((o) => OBJECTS[o.type]?.block) && !G.creaturesAt(a, b).length);
+  if (spot) G.addEnt({ kind: 'object', type: 'rock', x: spot[0], y: spot[1] }); // the rubble stays behind
+}
+
+// ---------------- weather & wind (Phase D) ----------------
+const RAIN_PUDDLES = 3, STRIKE = 0.15;
+const state_round = (G) => G.state.round ?? 0;
+const outdoors = (G, e) => G.map.tiles[G.map.idx(e.x, e.y)] !== T.FLOOR;
+/** Cells near the party where the weather does its work (it is only played out where someone can see it). */
+function nearParty(G, r = 22) {
+  const ps = G.players();
+  return (x, y) => ps.some((p) => dist(p.x, p.y, x, y) <= r);
+}
+/** Lightning is drawn to the tallest, wettest and most metallic thing in reach (W3). */
+export function pickStrike(G) {
+  const near = nearParty(G), { state, map } = G, pool = [];
+  for (const e of Object.values(state.entities)) {
+    if (e.kind === 'object') {
+      if ((e.type === 'tree' || e.type === 'burning_tree') && near(e.x, e.y)) pool.push([e, 1.5]);
+      else if (e.type === 'lightning_rod' && near(e.x, e.y)) pool.push([e, 12]); // the tallest iron thing around
+    } else if (isCreature(e) && !e.dead && !e.downed && e.kind !== 'npc' && !e.flying && near(e.x, e.y) && outdoors(G, e)) {
+      let w = 1;
+      if (armorMat(e).metal) w *= 3;
+      w *= 1 + 0.2 * Math.max(0, map.el(e.x, e.y) - 4); // the high ground draws the bolt
+      if (e.st.wet) w *= 2;
+      if (surfaceAt(state, map, map.idx(e.x, e.y))?.type === 'water') w *= 2;
+      pool.push([e, w]);
+    }
+  }
+  const total = pool.reduce((a, [, w]) => a + w, 0);
+  if (!total) return null;
+  let r = Math.random() * total;
+  for (const [e, w] of pool) if ((r -= w) <= 0) return e;
+  return pool[pool.length - 1][0];
+}
+/** Geysers and steam vents erupt on a schedule, with a rumble the round before (H2). */
+const GEYSER_EVERY = 6;
+/** L3: the hydra grows its heads back every round unless fire has touched it since (it is burning, or took fire damage last round). */
+function hydraTick(G, t) {
+  if (t.hp >= maxHp(t)) return;
+  if (t.st.burning || state_round(G) - (t.sear ?? -9) <= 1) { if (!t.seared) { t.seared = 1; G.log('The flames cauterise the hydra\'s necks: it cannot regrow!', 'fire'); } return; }
+  t.seared = 0;
+  heal(G, t, 8, true);
+  G.float(t, 'Regrows a head!', '#8ee05a');
+}
+/** L3: the Storm Giant calls rain on the party, then a round later brings a bolt down on the wettest, most metallic target (or the nearest lightning rod). */
+function giantTick(G, t) {
+  if (t.pending) {
+    const tgt = G.state.entities[t.pending]; delete t.pending;
+    if (tgt && !tgt.dead) lightningStrike(G, tgt);
+    return;
+  }
+  t.sc = (t.sc || 0) + 1;
+  if (t.sc < 4) return;
+  t.sc = 0;
+  G.log('The Storm Giant raises its arms: black cloud gathers and rain pours down!', 'shock');
+  const pool = [];
+  for (const e of G.players()) {
+    if (e.dead || e.downed || dist(e.x, e.y, t.x, t.y) > 14) continue;
+    applyArea(G, e.x, e.y, 1, 'water', { src: t });
+    for (const c of G.creaturesAt(e.x, e.y)) addStatus(G, c, 'wet', 3);
+    pool.push([e, (armorMat(e).metal ? 3 : 1) * 2]);
+  }
+  for (const ob of Object.values(G.state.entities)) if (ob.type === 'lightning_rod' && dist(ob.x, ob.y, t.x, t.y) <= 16) pool.push([ob, 12]);
+  const total = pool.reduce((a, [, w]) => a + w, 0);
+  if (!total) return;
+  let roll = Math.random() * total, pick = pool[pool.length - 1][0];
+  for (const [e, w] of pool) if ((roll -= w) <= 0) { pick = e; break; }
+  t.pending = pick.id;
+  G.fx({ type: 'boom', x: pick.x, y: pick.y, r: 1, c: '#d8e6ff' });
+  G.log('Thunder rolls — a bolt is about to come down!', 'shock');
+}
+/** Fire fissures crack open on a schedule, the same rumble-then-burst rhythm as a geyser (L1). */
+function fissureTick(G, ob) {
+  ob.cd = (ob.cd ?? 2 + ((ob.x * 5 + ob.y * 3) % 4)) - 1;
+  if (ob.cd === 1) { G.fx({ type: 'puff', x: ob.x, y: ob.y }); G.log('The ground glows and cracks...', 'sys'); }
+  else if (ob.cd <= 0) {
+    ob.cd = 5;
+    G.fx({ type: 'boom', x: ob.x, y: ob.y, r: 1, c: '#ff7a2e' });
+    G.log('A fissure bursts open in a jet of flame!', 'fire');
+    for (const [tx, ty] of circleTiles(ob.x, ob.y, 1.5)) {
+      if (!G.map.tilePass(tx, ty)) continue;
+      applyElement(G, tx, ty, 'fire', { ignite: true });
+      for (const c of G.creaturesAt(tx, ty)) if (resistOf(c, 'fire') < 100 && !c.dead) dealDamage(G, c, ri(3, 5), 'fire', null, { noStatus: true });
+    }
+  }
+}
+/** Lava boils water off and sets spilled oil and dry fuel alight around its edges (L1). */
+function lavaTick(G) {
+  const { map, state } = G, near = nearParty(G, 18);
+  if (!G._lava) { G._lava = []; for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.LAVA) G._lava.push(i); }
+  if (!G._lava.length) return;
+  for (const i of G._lava) {
+    const x = i % map.W, y = (i / map.W) | 0;
+    if (!near(x, y) || state.surfaces[i]?.type === 'crust') continue;
+    for (const [nx, ny] of neighbors(x, y)) {
+      if (!map.inb(nx, ny) || !map.tilePass(nx, ny)) continue;
+      const k = map.idx(nx, ny), s = state.surfaces[k];
+      if (s?.type === 'oil') applyElement(G, nx, ny, 'fire', { ignite: true });
+      else if (s?.type === 'water' && !s.base && !s.m) state.surfaces[k] = { type: 'steam', t: DUR.steam };
+      else if (!s && isFuel(G, k) && chance(0.01)) applyElement(G, nx, ny, 'fire', { ignite: true });
+    }
+  }
+}
+/** Lightning fuses sand into glass (L2). */
+function fuseSand(G, x, y) {
+  const { map } = G;
+  const cells = [[x, y], ...neighbors(x, y)].filter(([a, b]) => map.inb(a, b) && [T.SAND, T.ASH].includes(map.tile(a, b)) && !G.objectsAt(a, b).length);
+  if (!cells.length) return;
+  const [a, b] = cells[ri(0, cells.length - 1)];
+  G.addEnt({ kind: 'object', type: 'fulgurite', x: a, y: b });
+  G.log('The strike fuses the sand into glass.', 'sys');
+}
+function geyserTick(G, ob) {
+  ob.cd = (ob.cd ?? 1 + ((ob.x * 7 + ob.y * 3) % GEYSER_EVERY)) - 1;
+  if (ob.cd === 1) { G.fx({ type: 'puff', x: ob.x, y: ob.y }); G.log('The ground rumbles and hisses...', 'sys'); }
+  else if (ob.cd <= 0) {
+    ob.cd = GEYSER_EVERY;
+    G.fx({ type: 'boom', x: ob.x, y: ob.y, r: 1, c: '#e6f4ff' });
+    G.log('A geyser erupts in a column of scalding steam!', 'fire');
+    for (const [tx, ty] of circleTiles(ob.x, ob.y, 1.5)) {
+      if (!G.map.tilePass(tx, ty)) continue;
+      const k = G.map.idx(tx, ty), cur = G.state.surfaces[k];
+      if (cur?.type === 'fire') delete G.state.surfaces[k];
+      G.state.surfaces[k] = { type: 'steam', t: DUR.steam + 1 };
+      for (const c of G.creaturesAt(tx, ty)) { addStatus(G, c, 'wet', 2); if (resistOf(c, 'fire') < 100) dealDamage(G, c, ri(3, 5), 'fire', null, { noStatus: true }); }
+    }
+  }
+}
+export function lightningStrike(G, tgt) {
+  const { x, y } = tgt;
+  if (tgt.type === 'lightning_rod') { // the rod takes it (I4)
+    G.fx({ type: 'bolt', fx: x, fy: y, fh: 14, tx: x, ty: y, c: '#e8f0ff' });
+    G.log('Lightning strikes the lightning rod and runs harmlessly into the ground!', 'good');
+    return;
+  }
+  G.fx({ type: 'bolt', fx: x, fy: y, fh: 14, tx: x, ty: y, c: '#e8f0ff' });
+  G.log(tgt.kind === 'object' ? 'Lightning strikes a tree!' : `Lightning strikes ${tgt.name}!`, 'shock');
+  if (tgt.kind !== 'object') dealDamage(G, tgt, ri(6, 11), 'shock', null, {});
+  applyElement(G, x, y, 'shock', {});
+  fuseSand(G, x, y);
+  if (!G.state.surfaces[G.map.idx(x, y)] || tgt.kind === 'object') applyElement(G, x, y, 'fire', { ignite: true }); // trees and dry ground catch
+}
+/** Rain, snow, storms and wind act once per round (W1-W3). */
+function weatherTick(G) {
+  const { state, map } = G, kind = weatherAt(state), wind = windAt(state);
+  const near = nearParty(G, 30);
+  const ice = (k) => ({ type: 'ice', t: DUR.ice });
+  // the wind drifts smoke and steam along, a cloud at a time; a gale also snuffs torches
+  if (wind.str) {
+    const cells = [];
+    for (const k in state.surfaces) { const t = state.surfaces[k].type; if (t === 'smoke' || t === 'steam') { const x = k % map.W, y = (k / map.W) | 0; if (near(x, y)) cells.push([x, y]); } }
+    if (cells.length && (wind.str >= 2 || chance(0.5))) windCells(G, cells, () => [wind.dx, wind.dz], null, true);
+    if (wind.str >= 2) for (const e of G.players()) if (e.eq?.offhand?.id === 'lit_torch' && outdoors(G, e) && chance(0.08)) { e.eq.offhand = { id: 'torch', q: 1 }; G.log(`The gale blows out ${e.name}'s torch.`); G.fx({ type: 'puff', x: e.x, y: e.y }); }
+  }
+  if (kind === 'ash' || kind === 'dust') { // the air is thick with grit: it blinds anyone out in it, and sand buries puddles
+    for (const e of Object.values(state.entities)) if (isCreature(e) && !e.dead && e.kind !== 'npc' && near(e.x, e.y) && outdoors(G, e) && !e.st.blinded && chance(wind.str >= 2 ? 0.3 : 0.15)) { addStatus(G, e, 'blinded', 2); if (e.kind === 'player') G.float(e, 'Grit in your eyes', '#bbb'); }
+    if (kind === 'dust') for (const [k, s] of Object.entries(state.surfaces)) if (s.type === 'water' && !s.base && map.tiles[k] === T.SAND && chance(0.35)) delete state.surfaces[k];
+  }
+  if (kind === 'clear' || kind === 'fog' || kind === 'heat' || kind === 'ash' || kind === 'dust') { // nothing falls from the sky
+    if (kind === 'heat') for (const [k, s] of Object.entries(state.surfaces)) if (s.type === 'water' && s.rain) delete state.surfaces[k];
+    return;
+  }
+  const wet = kind === 'rain' || kind === 'storm';
+  for (const [k, s] of Object.entries(state.surfaces)) {
+    const x = k % map.W, y = (k / map.W) | 0;
+    if (s.type === 'fire' && chance(wet ? 0.35 : 0.1) && map.tiles[k] !== T.FLOOR) { delete state.surfaces[k]; G.fx({ type: 'puff', x, y }); if (isFuel(G, +k) && !groundAt(state, +k)) setGround(G, +k, 'scorch'); }
+    else if (kind === 'snow' && (s.type === 'water' || s.type === 'blood') && !s.base && !s.e && !s.m && map.tiles[k] !== T.SHALLOW && chance(0.2)) state.surfaces[k] = ice(k); // puddles freeze
+  }
+  for (const ob of Object.values(state.entities)) if (ob.type === 'burning_tree' && wet && chance(0.15)) { ob.type = 'tree'; delete ob.burn; G.dirtyIndex = true; G.log('The rain puts out a burning tree.'); }
+  for (const e of Object.values(state.entities)) {
+    if (!isCreature(e) || e.dead || e.kind === 'npc' || !outdoors(G, e)) continue;
+    if (wet) {
+      if (chance(0.2)) addStatus(G, e, 'wet', 2);
+      if (e.st.burning && chance(0.25)) { delete e.st.burning; G.float(e, 'Doused', '#9fd8ff'); }
+    } else if (kind === 'snow' && e.st.burning && chance(0.1)) { delete e.st.burning; G.float(e, 'Smothered', '#ddd'); }
+  }
+  if (kind === 'snow') { // snow settles on open ground (and smothers fire there) until it melts (G11)
+    const ps = G.players();
+    for (let n = 0; n < 6 && ps.length; n++) {
+      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-12, 12), y = p.y + ri(-12, 12);
+      if (!map.inb(x, y) || !map.tilePass(x, y) || ![T.GRASS, T.FOREST, T.DIRT, T.SAND, T.ROCKY, T.ASH].includes(map.tile(x, y))) continue;
+      const k = map.idx(x, y);
+      if (!state.surfaces[k] && !groundAt(state, k)) setGround(G, k, 'snow', 40);
+    }
+  }
+  if (wet) { // the rain fills hollows with puddles (low ground first)
+    const ps = G.players();
+    for (let n = 0; n < RAIN_PUDDLES && ps.length; n++) {
+      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-14, 14), y = p.y + ri(-14, 14);
+      if (!map.inb(x, y) || !map.tilePass(x, y) || ![T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y))) continue;
+      const k = map.idx(x, y);
+      if (state.surfaces[k] || groundAt(state, k)) continue;
+      const nb = neighbors(x, y).filter(([a, b]) => map.inb(a, b));
+      if (!nb.length || nb.reduce((a, [q, r]) => a + map.elev[map.idx(q, r)], 0) / nb.length < map.elev[k]) continue; // not on a rise: water gathers in hollows and on flats
+      if (chance(kind === 'storm' ? 0.6 : 0.35)) state.surfaces[k] = { type: 'water', t: 3, rain: 1 };
+    }
+  }
+  if (kind === 'storm' && chance(0.4)) { // storm water pours into hollows and floods them (H5)
+    const ps = G.players();
+    if (ps.length) {
+      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-14, 14), y = p.y + ri(-14, 14);
+      if (map.inb(x, y) && map.tilePass(x, y) && [T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y)) && !state.surfaces[map.idx(x, y)]) {
+        const nb = neighbors(x, y).filter(([a, b]) => map.inb(a, b));
+        if (nb.length && nb.reduce((q, [a, b]) => q + map.elev[map.idx(a, b)], 0) / nb.length >= map.elev[map.idx(x, y)] + 0.5) spill(G, x, y, 'water', { r: 1, vol: 1.5 });
+      }
+    }
+  }
+  if (kind === 'storm') {
+    const pending = state.strike;
+    if (pending) { // last round's warning comes down (the sky flashes first; this is the telegraph)
+      delete state.strike;
+      const tgt = state.entities[pending];
+      if (tgt && !tgt.dead && near(tgt.x, tgt.y)) lightningStrike(G, tgt);
+    } else if (chance(STRIKE)) {
+      const tgt = pickStrike(G);
+      if (tgt) { state.strike = tgt.id; G.fx({ type: 'boom', x: tgt.x, y: tgt.y, r: 1, c: '#d8e6ff' }); G.log('The air crackles — lightning is about to strike!', 'shock'); }
+    }
+  }
+}
+
 /** Per-round surface aging and burning trees. */
 const RIM_DRY = 0.1; // extra evaporation per open side of a liquid cell
 const LIQUIDS = new Set(['water', 'blood', 'oil', 'poison']);
 export function tickSurfaces(G) {
   const { state, map } = G;
+  const cl = climate(state);
+  spreadGrassFire(G); // before the flames age, so every burning cell gets its full run of chances
   // a puddle dries from its rim inwards: a cell with open sides (thin edges, narrow tongues) evaporates faster than one in the middle
   const rim = new Map();
   for (const [k, s] of Object.entries(state.surfaces)) {
@@ -546,11 +1086,16 @@ export function tickSurfaces(G) {
   }
   for (const [k, s] of Object.entries(state.surfaces)) {
     if (s.e) { s.e--; if (!s.e) delete s.e; }
+    if (s.c && !--s.c) delete s.c; // oil thaws
     if (s.t > 0) {
       // liquids dry up faster the higher they lie (fire, ice, steam and smoke have their own clocks)
-      s.t = LIQUIDS.has(s.type) ? round(s.t - dryRate(map.elev[k]) * (1 + RIM_DRY * (rim.get(k) || 0)), 2) : s.t - 1;
+      s.t = LIQUIDS.has(s.type) ? round(s.t - dryRate(map.elev[k]) * (1 + RIM_DRY * (rim.get(k) || 0)) * cl.dry, 2)
+        : s.type === 'ice' ? round(s.t - cl.ice, 2) // frost lingers at night and under snow, melts fast by day or in the heat (W4)
+        : s.t - 1;
       if (s.t <= 0) {
         delete state.surfaces[k];
+        if (s.type === 'fire' && isFuel(G, k)) setGround(G, k, 'scorch'); // the grass has burnt
+        else if (s.type === 'water' && !s.base && !s.m && !s.rain && !groundAt(state, k) && [T.GRASS, T.FOREST, T.DIRT].includes(map.tiles[k])) setGround(G, k, 'mud', MUD_ROUNDS); // the puddle soaks in
         // the poison fades from a pool: the water is left (shallows are always water)
         if (s.type === 'steam' && chance(0.5) && map.tiles[k] !== T.SHALLOW) state.surfaces[k] = { type: 'water', t: 2 };
         else if (isToxicWater(s) && map.tiles[k] !== T.SHALLOW) state.surfaces[k] = s.e ? { type: 'water', t: 2, e: s.e } : { type: 'water', t: 2 };
@@ -560,6 +1105,10 @@ export function tickSurfaces(G) {
     if (map.tiles[k] === T.SHALLOW && s.type === 'water' && !s.e) delete state.surfaces[k];
   }
   advanceSpills(G);
+  emitSmoke(G);
+  weatherTick(G);
+  lavaTick(G);
+  for (const k in state.ground || {}) { const g = state.ground[k]; if (g.t && (g.type === 'snow' && cl.ice >= 1.2 ? (g.t -= 3) : --g.t) <= 0) delete state.ground[k]; } // snow melts fast in the sun
   for (const ob of Object.values(state.entities)) {
     if (ob.type === 'burning_tree') {
       // spread to neighbours
@@ -570,23 +1119,75 @@ export function tickSurfaces(G) {
       }
       if (--ob.burn <= 0) { ob.type = 'burnt_tree'; delete ob.burn; }
     }
+    if (ob.type === 'oil_seep' && chance(0.35)) { // tar pits and oil seeps never run dry (H3)
+      const free = [[ob.x, ob.y], ...neighbors(ob.x, ob.y)].filter(([nx, ny]) => map.inb(nx, ny) && map.tilePass(nx, ny) && !surfaceAt(state, map, map.idx(nx, ny)));
+      if (free.length) { const [nx, ny] = free[ri(0, free.length - 1)]; state.surfaces[map.idx(nx, ny)] = { type: 'oil', t: 6 }; }
+    }
+    if (ob.type === 'geyser' && nearParty(G, 25)(ob.x, ob.y)) geyserTick(G, ob);
+    if (ob.type === 'fissure' && nearParty(G, 25)(ob.x, ob.y)) fissureTick(G, ob);
+    if (ob.type === 'bee_swarm') swarmTick(G, ob);
+    if (ob.kind === 'enemy' && !ob.dead && (ob.type === 'hydra' || ob.type === 'storm_giant') && nearParty(G, 25)(ob.x, ob.y)) (ob.type === 'hydra' ? hydraTick : giantTick)(G, ob);
+    if (ob.type === 'stone_wall' && --ob.life <= 0) { G.removeEnt(ob.id); G.fx({ type: 'debris', x: ob.x, y: ob.y }); continue; }
     if (ob.type === 'burning_scaffold' && --ob.burn <= 0) { G.removeEnt(ob.id); G.log('The scaffold collapses.'); continue; }
     if (ob.type === 'bush' && ob.picked) { if (--ob.picked <= 0) delete ob.picked; }
   }
+  // ice bridges over deep water: when one melts or is shattered, anyone still on it goes into the water (M2)
+  let sig = 0;
+  for (const k in state.surfaces) if (isBridge(state.surfaces[k], map.tiles[k])) sig = (sig * 31 + +k) | 0;
+  if (sig !== (G._bridgeSig ?? 0)) { G._bridgeSig = sig; G.dirtyIndex = true; }
+  plungeStranded(G);
+}
+function plungeStranded(G) {
+  for (const e of Object.values(G.state.entities)) plungeCreature(G, e);
+}
+/** Anyone standing in deep water or lava with no ice or crust under them is pulled out, hurt (L1, M2). Returns true when they were. */
+export function plungeCreature(G, e) {
+  const { map, state } = G;
+  if (!isCreature(e) || e.dead || e.kind === 'npc' || e.flying) return false;
+  const tl = map.tiles[map.idx(e.x, e.y)], su = state.surfaces[map.idx(e.x, e.y)];
+  if ((tl !== T.DEEP && tl !== T.LAVA) || su?.type === 'ice' || su?.type === 'crust') return false;
+  const spot = withinRange(e.x, e.y, 8).filter(([x, y]) => walkable(map, G.index, x, y) && !G.creaturesAt(x, y).length && map.tiles[map.idx(x, y)] !== T.DEEP && map.tiles[map.idx(x, y)] !== T.LAVA).sort((a, b) => dist(a[0], a[1], e.x, e.y) - dist(b[0], b[1], e.x, e.y))[0];
+  if (!spot) return false;
+  if (tl === T.LAVA) {
+    G.log(`${e.name} plunges into the lava and scrambles out, burning!`, 'fire');
+    G.place(e, spot[0], spot[1]);
+    if (!e.dead && resistOf(e, 'fire') < 100) { addStatus(G, e, 'burning', 2); dealDamage(G, e, ri(10, 14), 'fire', null, { noStatus: true }); }
+    return true;
+  }
+  G.log(`${e.name} plunges into the freezing water and scrambles ashore!`, 'frost');
+  G.place(e, spot[0], spot[1]);
+  addStatus(G, e, 'wet', 2);
+  if (!e.dead) dealDamage(G, e, ri(2, 4), 'frost', null, { noStatus: true });
+  return true;
 }
 
 /** Effects of the surface a creature stands on. when: 'enter' | 'turn' */
 export function surfaceEffect(G, e, when) {
   if (e.dead || e.kind === 'npc' || e.flying) return;
-  const s = surfaceAt(G.state, G.map, G.map.idx(e.x, e.y));
+  const k = G.map.idx(e.x, e.y), s = surfaceAt(G.state, G.map, k);
+  const gt = groundAt(G.state, k)?.type;
+  if (e.kind === 'enemy') for (const ob of G.objectsAt(e.x, e.y)) if (ob.type === 'trap') springTrap(G, ob, e); // hidden traps (I6)
+  if (gt === 'gas' && e.st.burning) { igniteGas(G, e.x, e.y, null); return; }
+  if (gt === 'mud' && (!s || s.type !== 'water')) { // mud drags at the feet and smothers flames (T3)
+    addStatus(G, e, 'mired', 2);
+    if (e.st.burning) { delete e.st.burning; G.float(e, 'Smothered', '#ddd'); }
+  } else if (gt === 'resin' || gt === 'crater') addStatus(G, e, 'mired', 1);
+  else if (gt === 'rime' && !(s && s.type !== 'ice')) addStatus(G, e, 'slippery', 1);
+  else if (gt === 'vines' && when === 'enter') addStatus(G, e, 'rooted', 2); // thorny vines grab whoever walks in
   if (!s) return;
   switch (s.type) {
     case 'water': case 'blood': case 'steam':
       addStatus(G, e, 'wet', 2);
+      if (s.type === 'steam' && when === 'turn' && resistOf(e, 'fire') < 100 && !e.dead && !e.downed) dealDamage(G, e, ri(1, 2), 'fire', null, { noStatus: true }); // steam scalds (R2)
       if (s.e) { dealDamage(G, e, ri(3, 5), 'shock', null, { noStatus: true }); addStatus(G, e, 'shocked', 1); }
       break;
-    case 'ice': if (!e.st.chilled && !e.st.frozen) addStatus(G, e, 'chilled', 1, { noEscalate: true }); break;
-    case 'oil': addStatus(G, e, 'oiled', 2); break;
+    case 'ice':
+      if (G.map.tiles[k] === T.SHALLOW && isHeavy(e) && crackIce(G, e.x, e.y)) { G.log(`The ice cracks under ${e.name}!`, 'frost'); break; }
+      addStatus(G, e, 'slippery', 2);
+      if (!e.st.chilled && !e.st.frozen) addStatus(G, e, 'chilled', 1, { noEscalate: true });
+      break;
+    case 'oil': if (!s.c) { addStatus(G, e, 'oiled', 2); addStatus(G, e, 'slippery', 2); } break; // congealed oil does not cling
+    case 'smoke': addStatus(G, e, 'blinded', 2); break; // choking smoke (S8)
     case 'fire':
       addStatus(G, e, 'burning', 2);
       if (!e.dead && !e.downed) dealDamage(G, e, ri(2, 4) * (s.pw ?? 1), 'fire', null, { noStatus: true });
@@ -605,7 +1206,15 @@ export function surfaceEffect(G, e, when) {
 }
 
 // ---------------- damage ----------------
-const DMG_COLOR = { physical: '#ffffff', fire: '#ff8a3d', frost: '#9fe3ff', shock: '#f5e663', poison: '#8ee05a' };
+const DMG_COLOR = { physical: '#ffffff', fire: '#ff8a3d', frost: '#9fe3ff', shock: '#f5e663', poison: '#8ee05a', nature: '#7ddc6a', wind: '#dff1ff', earth: '#c9b48a' };
+/** How the gear a creature wears changes the damage it takes (S10): metal conducts lightning and heats up when you burn; leather and wood insulate. */
+export function gearMult(e, type) {
+  const m = armorMat(e);
+  if (!m.metal && !m.insulator) return 1;
+  if (type === 'shock') return m.metal ? 1.25 : 0.85;
+  if (type === 'fire' && e.st?.burning) return m.metal ? 1.25 : 0.9;
+  return 1;
+}
 
 export function dealDamage(G, t, amount, type, src, o = {}) {
   if (!t || t.dead) return 0;
@@ -622,11 +1231,17 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   if (type === 'shock' && t.st.wet) mult *= 1.5;
   if (type === 'physical' && t.st.frozen) { mult *= 1.5; delete t.st.frozen; G.float(t, 'Shatter!', '#e0f6ff'); }
   if (type === 'fire' && t.st.frozen) delete t.st.frozen;
+  if (type === 'fire' && t.st.singed && !o.dot) { mult *= 1.5; delete t.st.singed; G.float(t, 'Singed!', STATUS.singed.c); }
+  if (type === 'physical' && t.st.rooted && t.st.chilled) { mult *= 1.5; delete t.st.rooted; delete t.st.chilled; G.float(t, 'Brittle!', '#d6f2e0'); }
+  mult *= gearMult(t, type);
+  if (t.type === 'hydra' && type === 'fire') t.sear = state_round(G); // flames cauterise the stumps (L3)
+  const viaEnv = !src || !!o.dot || !!o.env || (type === 'shock' && !!t.st.wet) || (type === 'physical' && (!!t.st.frozen || (!!t.st.rooted && !!t.st.chilled))); // the world did the work (F3)
   let dmg = amount;
   if (type === 'physical') dmg = Math.max(1, dmg - armorOf(t));
   dmg = Math.max(0, Math.round(dmg * mult * (o.crit ? 1.5 : 1)));
   t.hp -= dmg;
   G.onDamage?.(src, t, dmg, type);
+  if (t.kind === 'enemy' && t.type === 'barrow_king' && t.hp > 0) bossPhase(G, t);
   G.float(t, (o.crit ? 'Crit ' : '') + dmg, DMG_COLOR[type] || '#fff');
   if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y });
   if (t.kind === 'enemy' && (src?.kind === 'player' || G.players().some((p) => dist(p.x, p.y, t.x, t.y) <= 12))) G.aggro(t);
@@ -639,9 +1254,26 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   if (t.hp <= 0) {
     t.hp = 0;
     if (t.kind === 'player') downPlayer(G, t);
-    else killEnemy(G, t, src);
+    else killEnemy(G, t, src, viaEnv);
   }
   return dmg;
+}
+
+/** The Barrow King's court grows colder as he weakens: at two thirds and one third of his health the arena's water freezes over (L3). */
+const KING_PHASES = [[2 / 3, 7], [1 / 3, 11]];
+function bossPhase(G, t) {
+  const ph = t.ph || 0;
+  if (ph >= KING_PHASES.length || t.hp / maxHp(t) > KING_PHASES[ph][0]) return;
+  t.ph = ph + 1;
+  const r = KING_PHASES[ph][1];
+  G.log(ph === 0 ? 'The Barrow King slams his blade down: the air turns to ice!' : 'The Barrow King howls — winter takes the whole barrow!', 'frost');
+  G.fx({ type: 'boom', x: t.x, y: t.y, r: 3, c: '#bfe8ff' });
+  G.fx({ type: 'shake', p: 8 });
+  for (const [tx, ty] of circleTiles(t.x, t.y, r)) {
+    const k = G.map.idx(tx, ty), s = G.state.surfaces[k];
+    if (isWaterish(surfaceAt(G.state, G.map, k)) || G.map.tiles[k] === T.DEEP || s?.type === 'oil') applyElement(G, tx, ty, 'frost', { src: t });
+  }
+  for (const p of G.players()) if (dist(p.x, p.y, t.x, t.y) <= r && !p.downed) addStatus(G, p, 'chilled', ph === 0 ? 1 : 2);
 }
 
 export function heal(G, t, amount, quiet) {
@@ -659,7 +1291,9 @@ function downPlayer(G, t) {
   G.fx({ type: 'boom', x: t.x, y: t.y, r: 0, c: '#a00' });
 }
 
-function killEnemy(G, t, src) {
+/** F3: kills the environment did (surfaces, burning, lightning, shattering, shock on the wet) pay half as much XP again and are counted per level. */
+const ENV_XP = 0.5;
+function killEnemy(G, t, src, env = false) {
   const def = ENEMIES[t.type];
   t.dead = true;
   t.st = {};
@@ -668,8 +1302,14 @@ function killEnemy(G, t, src) {
   G.log(`${t.name} dies.`, 'good');
   if (def.deathEl) applyElement(G, t.x, t.y, def.deathEl, { ignite: true });
   // XP to the whole party
+  const bonus = env && !def.boss ? Math.max(1, Math.round(def.xp * ENV_XP)) : 0;
+  if (bonus) {
+    G.state.envKills = (G.state.envKills || 0) + 1;
+    G.log(`✦ Elemental kill! +${bonus} XP (${G.state.envKills} this level)`, 'good');
+    G.float(t, `+${bonus} XP`, '#ffd86b');
+  }
   for (const p of G.players()) {
-    p.xp += def.xp;
+    p.xp += def.xp + bonus;
     while (p.xp >= p.level * 100) {
       p.xp -= p.level * 100;
       p.level++;
@@ -677,6 +1317,7 @@ function killEnemy(G, t, src) {
       p.maxHp = maxHp(p);
       p.hp = p.maxHp;
       G.log(`${p.name} reached level ${p.level}! (+2 attribute points)`, 'good');
+      for (const id of CLASSES[p.cls]?.learn?.[p.level] || []) if (!p.skills.some((sk) => sk.id === id)) { p.skills.push({ id, cd: 0 }); G.log(`${p.name} learns ${id.replace(/_/g, ' ')}!`, 'good'); }
       G.fx({ type: 'levelup', x: p.x, y: p.y });
     }
   }
@@ -687,13 +1328,25 @@ export function damageObject(G, ob, amount, type) {
   const d = OBJECTS[ob.type];
   if (!d?.destructible || ob.gone) return 0;
   if (ob.type === 'barrel' && type === 'fire' && (ob.liquid === 'oil' || ob.liquid === 'powder')) amount = 99;
+  if (ob.type === 'frozen_falls' && type === 'fire') amount *= 3; // flames melt it fast
   ob.hp = (ob.hp ?? d.hp) - amount;
   G.float(ob, String(amount > 50 ? '' : amount), '#ddd');
   if (ob.hp > 0) return amount;
   ob.gone = true;
   G.removeEnt(ob.id);
   const { x, y } = ob;
-  if (ob.type === 'crate') {
+  if (ob.type === 'stone_wall') {
+    G.fx({ type: 'debris', x, y });
+    G.log('The stone wall crumbles.');
+  } else if (ob.type === 'hive') hiveBroken(G, ob);
+  else if (ob.type === 'frozen_falls') releaseWater(G, x, y, 8, 'The ice wall shatters and the water behind it comes roaring out!');
+  else if (ob.type === 'loose_rock') rockfall(G, ob);
+  else if (ob.type === 'lantern') { // a lit lantern falls and spills its oil, which catches (H7)
+    G.fx({ type: 'debris', x, y });
+    G.log('The lantern crashes down and its burning oil splashes out!', 'fire');
+    spill(G, x, y, 'oil', { r: 1, vol: 1 });
+    applyElement(G, x, y, 'fire', { ignite: true });
+  } else if (ob.type === 'crate') {
     G.fx({ type: 'debris', x, y });
     if (ob.items?.length) G.dropItems(x, y, ob.items);
     G.log('The crate splinters.');
@@ -713,10 +1366,12 @@ export function damageObject(G, ob, amount, type) {
         G.fx({ type: 'boom', x, y, r: 3, c: '#ffcf4a' });
         G.fx({ type: 'shake', p: 10 });
         for (const [tx, ty] of circleTiles(x, y, 2)) {
+          crackIce(G, tx, ty);
           for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(10, 16), 'physical', null);
           for (const o2 of G.objectsAt(tx, ty)) if (OBJECTS[o2.type]?.destructible) G.later(150, () => damageObject(G, o2, 99, 'fire'));
         }
         applyArea(G, x, y, 1, 'fire', { ignite: true });
+        blastTerrain(G, x, y, 3);
         break;
       default:
         G.log(`The ${objName(ob).toLowerCase()} bursts.`);
@@ -726,7 +1381,57 @@ export function damageObject(G, ob, amount, type) {
   return amount;
 }
 
+/** Blasts change the land (R5): trees are felled, boulders shattered into stone, locked chests burst open. */
+/** R5: a big blast brings down the free-standing walls of ruins and camps (not building walls, not mountains). */
+function breachWalls(G, x, y, r) {
+  const info = G.state.levelInfo, walls = info?.walls;
+  if (!walls?.length) return 0;
+  const cx = hx(x, y), cz = hz(x, y), inBuilding = (px, pz) => (info.buildings || []).some((b) => px >= b.ax - 0.4 && px <= b.bx + 0.4 && pz >= b.az - 0.4 && pz <= b.bz + 0.4);
+  const gone = walls.filter(([ax, az, bx, bz]) => {
+    if (inBuilding((ax + bx) / 2, (az + bz) / 2)) return false;
+    const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((cx - ax) * (bx - ax) + (cz - az) * (bz - az)) / l2)) : 0;
+    return Math.hypot(cx - (ax + (bx - ax) * t), cz - (az + (bz - az) * t)) <= r;
+  });
+  if (!gone.length) return 0;
+  info.walls = walls.filter((w) => !gone.includes(w));
+  info.wallRev = (info.wallRev || 0) + 1;
+  const br = (info.breaches ||= []);
+  for (const [tx, ty] of circleTiles(x, y, r + 0.5)) if (G.map.inb(tx, ty) && G.map.tile(tx, ty) === T.WALL && !br.includes(G.map.idx(tx, ty))) br.push(G.map.idx(tx, ty));
+  G.dirtyIndex = true;
+  return gone.length;
+}
+export function blastTerrain(G, x, y, r) {
+  let felled = 0, shattered = 0;
+  for (const [tx, ty] of circleTiles(x, y, r)) {
+    for (const ob of G.objectsAt(tx, ty)) {
+      if (ob.type === 'tree' || ob.type === 'burning_tree' || ob.type === 'burnt_tree') {
+        G.dropItems(tx, ty, ob.type === 'burnt_tree' ? [{ id: 'charcoal', q: ri(1, 2) }] : [{ id: 'wood', q: ri(1, 2) }]);
+        ob.type = 'stump'; delete ob.uses; delete ob.burn; G.dirtyIndex = true; felled++;
+      } else if (ob.type === 'rock') {
+        G.dropItems(tx, ty, [{ id: 'stone', q: ri(1, 2) }]);
+        G.removeEnt(ob.id); shattered++;
+      } else if (ob.type === 'chest' && ob.locked) { ob.locked = false; G.log('The blast bursts the lock open.', 'good'); }
+    }
+  }
+  const breached = breachWalls(G, x, y, r);
+  if (felled || shattered || breached) {
+    G.fx({ type: 'debris', x, y });
+    if (breached) G.log('The blast brings down a section of wall!', 'good');
+    G.log(`The blast ${felled ? `fells ${felled} tree${felled > 1 ? 's' : ''}` : ''}${felled && shattered ? ' and ' : ''}${shattered ? `shatters ${shattered} boulder${shattered > 1 ? 's' : ''}` : ''}.`, 'sys');
+  }
+}
+/** F4: a big blast scars the ground for the rest of the level: rubble that drags at the feet (and is no fuel for fire). */
+const CRATERABLE = [T.GRASS, T.FOREST, T.DIRT, T.SAND, T.ASH, T.ROCKY];
+function leaveCrater(G, x, y, r) {
+  for (const [tx, ty] of circleTiles(x, y, r * 0.6)) {
+    if (!G.map.inb(tx, ty) || !CRATERABLE.includes(G.map.tile(tx, ty))) continue;
+    const k = G.map.idx(tx, ty), g = groundAt(G.state, k);
+    if (!g || g.type === 'scorch' || g.type === 'mud') setGround(G, k, 'crater');
+  }
+}
 export function explosion(G, x, y, r, dmg, type, src) {
+  for (const [tx, ty] of circleTiles(x, y, r)) crackIce(G, tx, ty);
+  if (r >= 2) { blastTerrain(G, x, y, r); leaveCrater(G, x, y, r); }
   G.fx({ type: 'boom', x, y, r, c: type === 'fire' ? '#ff7a2e' : '#ffcf4a' });
   if (r >= 2) G.fx({ type: 'shake', p: 8 });
   for (const [tx, ty] of circleTiles(x, y, r)) {

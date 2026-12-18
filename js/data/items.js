@@ -28,6 +28,17 @@ export const ITEMS = {
   rusty_key: { n: 'Rusty Key', i: '⚷', c: '#c79a5b', stack: 5, v: 0, d: 'Opens a locked chest somewhere.' },
   raw_meat: { n: 'Raw Meat', i: '♨', c: '#d8545a', stack: 10, v: 2, use: { heal: [2, 3], risk: 'poisoned' }, d: 'Edible... barely. Cook it on a lit campfire.' },
   cooked_meat: { n: 'Roast Meat', i: '♨', c: '#c07a3d', stack: 10, v: 5, use: { heal: [8, 11] } },
+  cured_meat: { n: 'Cured Meat', i: '♨', c: '#b5694a', stack: 10, v: 4, use: { heal: [6, 8] }, d: 'Salted and safe to eat raw. Keeps.' },
+  resin: { n: 'Pine Resin', i: '◍', c: '#d9a441', stack: 20, v: 3, throw: { el: 'resin', r: 1 }, d: 'Sticky and very flammable. Tap trees with a knife. Throw it to bog enemies down, then add fire.' },
+  lightning_rod: { n: 'Lightning Rod', i: '⍋', c: '#cfd5da', stack: 3, v: 14, d: 'An iron pole. Use it on the ground to plant it; in a thunderstorm it draws lightning away from the party.' },
+  lens: { n: 'Glass Lens', i: '◯', c: '#dff4ff', stack: 3, v: 8, d: 'Focuses sunlight. In bright daylight (clear or hot weather) use it on grass or a tree to set it alight without a fire source.' },
+  flask_alcohol: { n: 'Flask of Spirits', i: '⚱', c: '#e6c27a', stack: 10, v: 9, use: { heal: [3, 5], cure: ['poisoned'], returns: 'empty_flask', drink: true }, throw: { el: 'fire', r: 2, dmg: [5, 8], type: 'fire' }, d: 'Strong spirit distilled from pine resin. Drink it to clean a wound, or throw it: it flashes into flame and is gone.' },
+  glass_shard: { n: 'Glass Shard', i: '◇', c: '#bfe9e0', stack: 10, v: 3, d: 'Sand fused by lightning. Melt two at a forge for a flask, or polish one into a lens.' },
+  honeycomb: { n: 'Honeycomb', i: '⬢', c: '#e8b830', stack: 10, v: 6, use: { heal: [6, 9], cure: ['poisoned'] }, d: 'Sweet and restoring.' },
+  trap_powder: { n: 'Powder Tripwire', i: '⌇', c: '#8a6a4a', stack: 5, v: 8, d: 'Use it on the ground to set it. Bursts when an enemy steps on the wire.' },
+  trap_frost: { n: 'Frost Snare', i: '⌇', c: '#8fdcff', stack: 5, v: 8, d: 'Use it on the ground to set it. Freezes the first enemy to step in.' },
+  trap_oil: { n: 'Oil and Spark Trap', i: '⌇', c: '#d9a441', stack: 5, v: 8, d: 'Use it on the ground to set it. Soaks the ground in oil and lights it when an enemy steps in.' },
+  salt: { n: 'Salt', i: '∴', c: '#f1f1ef', stack: 20, v: 3, throw: { el: 'salt', r: 1 }, d: 'Melts ice, withers vines, dries mud and stops oil from spreading. Cures meat. Throw it.' },
 
   healroot: { n: 'Healroot', i: '❀', c: '#ff8fb1', stack: 20, v: 2, herb: true, d: 'A restorative root.' },
   emberroot: { n: 'Emberroot', i: '❀', c: '#ff7a2e', stack: 20, v: 3, herb: true, d: 'Warm to the touch. Grind it.' },
@@ -62,23 +73,23 @@ export const ITEMS = {
   mortar: { n: 'Mortar & Pestle', i: '⍜', c: '#bcb3a3', stack: 1, v: 8, tools: ['mortar'], d: 'Grinds herbs into pastes and potions.' },
   arrows: { n: 'Arrows', i: '↟', c: '#d9c49a', stack: 99, v: 1, ammo: true },
 
-  dagger: { n: 'Dagger', i: '†', c: '#d0d6dc', v: 8, tools: ['knife'], ...W([2, 5], { stat: 'finesse', crit: 15 }), d: 'Also works as a knife.' },
+  dagger: { forged: true, n: 'Dagger', i: '†', c: '#d0d6dc', v: 8, tools: ['knife'], ...W([2, 5], { stat: 'finesse', crit: 15 }), d: 'Also works as a knife.' },
   rusty_sword: { n: 'Rusty Sword', i: '⚔', c: '#b98b6a', v: 6, ...W([3, 6]) },
-  iron_sword: { n: 'Iron Sword', i: '⚔', c: '#e3e8ec', v: 30, ...W([5, 9]) },
+  iron_sword: { forged: true, n: 'Iron Sword', i: '⚔', c: '#e3e8ec', v: 30, ...W([5, 9]) },
   club: { n: 'Club', i: '⚲', c: '#8b5a2b', v: 3, ...W([3, 5], { blunt: true }) },
   spear: { n: 'Flint Spear', i: '↑', c: '#a5b0b8', v: 8, ...W([4, 7], { range: 2, twoHanded: true }), d: 'Reach: hits 2 tiles away.' },
-  iron_axe: { n: 'Iron Axe', i: '⚒', c: '#c9cfd4', v: 14, tools: ['axe'], ...W([4, 7]), d: 'Chops trees. Also chops bandits.' },
-  pickaxe: { n: 'Pickaxe', i: '⛏', c: '#b9bfc4', v: 12, tools: ['pickaxe'], ...W([3, 5]) },
+  iron_axe: { forged: true, n: 'Iron Axe', i: '⚒', c: '#c9cfd4', v: 14, tools: ['axe'], ...W([4, 7]), d: 'Chops trees. Also chops bandits.' },
+  pickaxe: { forged: true, n: 'Pickaxe', i: '⛏', c: '#b9bfc4', v: 12, tools: ['pickaxe'], ...W([3, 5]) },
   hammer: { n: 'Smith Hammer', i: '⚒', c: '#9da4aa', v: 12, tools: ['hammer'], ...W([3, 6], { blunt: true }), d: 'Forging tool. Smashes locks.' },
   short_bow: { n: 'Short Bow', i: '➶', c: '#b07d4f', v: 12, ...W([3, 6], { range: 8, stat: 'finesse', ammo: 'arrows', twoHanded: true, ranged: true, proj: '#e8d9b0' }) },
   oak_staff: { n: 'Oak Staff', i: '⚚', c: '#9c7a52', v: 10, ...W([3, 5], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, proj: '#c3a6ff', type: 'physical' }) },
   storm_staff: { n: 'Storm Staff', i: '⚚', c: '#f5e663', v: 24, ...W([4, 6], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, el: 'shock', type: 'shock', proj: '#f5e663' }), d: 'Bolts electrify water.' },
 
-  wooden_shield: { n: 'Wooden Shield', i: '⛉', c: '#b07d4f', stack: 1, v: 6, slot: 'offhand', armor: 1 },
-  iron_shield: { n: 'Iron Shield', i: '⛉', c: '#cfd5da', stack: 1, v: 20, slot: 'offhand', armor: 2 },
-  padded_tunic: { n: 'Padded Tunic', i: '⛊', c: '#cdbf9e', stack: 1, v: 6, slot: 'armor', armor: 1 },
-  leather_armor: { n: 'Leather Armor', i: '⛊', c: '#a9744a', stack: 1, v: 14, slot: 'armor', armor: 2 },
-  iron_mail: { n: 'Iron Mail', i: '⛊', c: '#cfd5da', stack: 1, v: 30, slot: 'armor', armor: 4 },
+  wooden_shield: { n: 'Wooden Shield', i: '⛉', c: '#b07d4f', stack: 1, v: 6, slot: 'offhand', armor: 1, mat: 'wood' },
+  iron_shield: { forged: true, n: 'Iron Shield', i: '⛉', c: '#cfd5da', stack: 1, v: 20, slot: 'offhand', armor: 2, mat: 'metal', d: 'Metal conducts: lightning hurts 25% more, and you take 25% more fire damage while Burning.' },
+  padded_tunic: { n: 'Padded Tunic', i: '⛊', c: '#cdbf9e', stack: 1, v: 6, slot: 'armor', armor: 1, mat: 'cloth' },
+  leather_armor: { n: 'Leather Armor', i: '⛊', c: '#a9744a', stack: 1, v: 14, slot: 'armor', armor: 2, mat: 'leather', d: 'Insulates: 15% less lightning damage, 10% less fire damage while Burning (unless you also wear metal).' },
+  iron_mail: { forged: true, n: 'Iron Mail', i: '⛊', c: '#cfd5da', stack: 1, v: 30, slot: 'armor', armor: 4, mat: 'metal', d: 'Metal conducts: lightning hurts 25% more, and you take 25% more fire damage while Burning.' },
 };
 
 for (const [id, d] of Object.entries(ITEMS)) {
@@ -99,12 +110,13 @@ export function itemName(s) {
   const d = ITEMS[s.id];
   if (!d) return s.id;
   if (s.d?.ql != null && d.liquid) return `${qualName(s.d.ql)} ${d.n}`; // Potent Flask of Poison
-  return s.d?.coat ? `${COAT[s.d.coat].n} ${d.n}` : d.n;
+  const base = s.d?.coat ? `${COAT[s.d.coat].n} ${d.n}` : d.n;
+  return s.d?.temp ? `${s.d.temp > 1 ? 'Oil-hardened' : 'Tempered'} ${base}` : base;
 }
 
 export const SHOP = [
   ['empty_flask', 4], ['flask_water', 5], ['flask_oil', 8], ['cloth', 3], ['string', 2], ['feather', 2],
-  ['arrows', 1], ['torch', 3], ['nightsight', 18], ['tinderbox', 6], ['healing_potion', 16], ['iron_ingot', 14], ['mortar', 10],
+  ['arrows', 1], ['salt', 3], ['torch', 3], ['nightsight', 18], ['tinderbox', 6], ['healing_potion', 16], ['iron_ingot', 14], ['mortar', 10],
 ];
 export const sellPrice = (id) => Math.max(1, Math.floor((ITEMS[id]?.v || 0) / 2));
 

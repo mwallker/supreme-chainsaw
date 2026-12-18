@@ -5,8 +5,11 @@
 <link rel="icon" href="data:,">
 <title>Emberwake · Elemental effects</title>
 <style>
+  html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
   #view {position:fixed; inset:0}
+  /* the renderer sizes the canvas to its parent, so the parent must have a fixed size or the two chase each other */
+  canvas { display:block }
   #world-ui {display:none}
   #lists {position:fixed;top:12px;left:12px;width:190px;max-height:calc(100dvh - 96px);overflow:auto;background:#181b20ed;border-radius:10px;padding:8px}
   #lists h3 {margin:8px 6px 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#bfa98a}

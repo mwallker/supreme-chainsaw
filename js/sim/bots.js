@@ -3,6 +3,7 @@
 // legal action by expected value: hit chance (incl. light), resistances, kills, statuses, and
 // predicted surface chain reactions (oil fires, electrified pools, freezing, barrel blasts).
 import { ITEMS } from '../data/items.js';
+import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
@@ -17,9 +18,15 @@ import { BURN_MIN } from '../data/liquids.js';
 const SKILL_DMG = {
   firebolt: [5, 8, 'fire', 'intellect'], frost_ray: [4, 7, 'frost', 'intellect'], lightning: [4, 8, 'shock', 'intellect'],
   acid_splash: [4, 6, 'poison', 'intellect'], flare_shot: [3, 5, 'fire', 'finesse'], spit: [3, 5, 'poison', null],
-  frost_nova: [4, 7, 'frost', 'intellect'], shield_bash: [2, 4, 'physical', 'might'],
+  frost_nova: [4, 7, 'frost', 'intellect'], shield_bash: [2, 4, 'physical', 'might'], slam: [4, 7, 'physical', 'might'],
 };
 const SKILL_EL = { firebolt: 'fire', frost_ray: 'frost', lightning: 'shock', acid_splash: 'poison', flare_shot: 'fire', spit: 'poison', rain: 'water' };
+/** Is there lava or deep water within the next few cells behind this target, as seen from the attacker? (a slam would send them in) */
+function hazardBeyond(G, t, dx, dy) {
+  const [sx, sy] = [Math.sign(dx), Math.sign(dy)];
+  for (let i = 1; i <= 6; i++) { const x = t.x + sx * i, y = t.y + sy * i; if (!G.map.inb(x, y)) return false; const tl = G.map.tile(x, y); if (tl === T.LAVA || tl === T.DEEP) return true; }
+  return false;
+}
 const FF = 1.4; // friendly fire weighs more than enemy damage
 
 const side = (e) => (e.kind === 'player' ? 'P' : 'E');
@@ -110,12 +117,15 @@ function predictElement(G, att, x, y, el, done) {
   };
   switch (el) {
     case 'fire':
-      if (s?.type === 'oil') { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
+      if (s?.type === 'oil' && !s.c) { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
       else if (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) { const t = flood(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, 'fire'), 2); } } }
       else if (waterish(s)) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) && teamHas(G, att, ['lightning', 'frost_ray', 'shock_bomb', 'frost_bomb']) ? 1 : 0; }
       else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'fire') * 0.7); barrels([[x, y]]); }
       break;
     case 'shock':
+      // sparks set off live oil, strong poison clouds and powder (as fire would)
+      if ((s?.type === 'oil' && !s.c) || (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN)) return predictElement(G, att, x, y, 'fire', done);
+      if (G.objectsAt(x, y).some((o) => o.type === 'barrel' && (o.liquid === 'oil' || o.liquid === 'powder'))) { done.add(k); barrels([[x, y]]); break; }
       if (waterish(s) || s?.type === 'steam') { const t = flood(G, x, y, s.type === 'steam' ? (q) => q?.type === 'steam' : waterish, 60); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'shock') * 1.5, 8)); }
       break;
     case 'frost':
@@ -160,16 +170,21 @@ function weaponValue(G, e, t, mult = 1) {
 function inReach(G, e, t, range, needLos) {
   return dist(e.x, e.y, t.x, t.y) <= range && (!needLos || los(G.map, G.index, e.x, e.y, t.x, t.y));
 }
-function hazardCost(G, e) {
+export function hazardCost(G, e) {
   const shockFoes = foesHave(G, e, ['lightning', 'shock_bomb', 'storm_staff']);
   const frostFoes = foesHave(G, e, ['frost_ray', 'frost_nova', 'frost_bomb']);
   const fireFoes = foesHave(G, e, ['firebolt', 'flare_shot', 'fire_bomb']);
+  const beast = !!ENEMIES[e.type]?.beast; // C1: beasts shy away from flames, campfires and torches
+  const scared = beast ? Object.values(G.state.entities).filter((o) => o !== e && !o.dead && (o.kind === 'object' ? (o.type === 'campfire' || o.type === 'forge') && o.lit : o.kind !== 'enemy' && o.eq?.offhand?.id === 'lit_torch')) : null;
   return (x, y) => {
     const s = surfaceAt(G.state, G.map, G.map.idx(x, y));
-    if (!s) return 0;
+    const fear = scared && scared.some((o) => dist(o.x, o.y, x, y) <= 2.5) ? 3 : 0;
+    if (!s) return fear;
     if (s.e) return 8;
+    if (beast && s.type === 'fire') return 30 + fear;
     if ((s.type === 'water' || s.type === 'blood' || s.m) && (shockFoes || frostFoes)) return 3;
-    if (s.type === 'oil' && fireFoes) return 3;
+    if (s.type === 'oil' && !s.c && (fireFoes || shockFoes)) return 3;
+    if (s.type === 'steam' && resistOf(e, 'fire') < 100) return 2;
     if (s.type === 'fire' && resistOf(e, 'fire') < 100) return 8;
     if (s.type === 'poison' && resistOf(e, 'poison') < 100) return 5;
     if (s.type === 'oil' || s.type === 'ice') return 1;
@@ -250,6 +265,7 @@ export function candidates(G, e) {
           const h = s.attack ? hitChance(G.state, G.map, e, tgt, 'spell').chance / 100 : 1;
           v += creatureValue(e, tgt, estDamage(e, tgt, ((d[0] + d[1]) / 2) * (d[3] ? statMult(e, d[3]) : 1), d[2]), statusValue(tgt, d[2]) * (d[2] === 'physical' ? 0 : 1)) * h;
           if (sk.id === 'shield_bash') v += 4 * h;
+          if (sk.id === 'slam') { const [ddx, ddy] = [tgt.x - e.x, tgt.y - e.y]; v += (4 + (hazardBeyond(G, tgt, ddx, ddy) ? 24 : 0)) * h; }
         }
         const el = !basic && SKILL_EL[sk.id];
         if (el) {
@@ -280,6 +296,26 @@ export function candidates(G, e) {
       const path = findPath(G.map, G.index, e.x, e.y, safe[0], safe[1], { blockCreatures: block, maxNodes: 800 });
       // active hazards (fire, poison, live current) are urgent; merely risky ground (water/oil a foe could ignite or electrify) is not
       if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: 0, kind: 'move', x: safe[0], y: safe[1], path });
+    }
+  }
+  // 3b) a burning creature panics and runs for the nearest water (C2): a puddle, a pool or the shallows
+  if (e.st?.burning && !e.st.wet && resistOf(e, 'fire') < 100 && moveTiles > 0 && e.kind === 'enemy') {
+    const block = G.creatureKeys(e), seen = new Set([G.map.idx(e.x, e.y)]), q = [[e.x, e.y, 0]];
+    let wet = null;
+    while (q.length && !wet) {
+      const [x, y, d] = q.shift();
+      const sf = d > 0 && surfaceAt(G.state, G.map, G.map.idx(x, y));
+      if (sf && waterish(sf) && !sf.e) { wet = [x, y]; break; }
+      if (d >= Math.min(moveTiles, 24)) continue;
+      for (const [nx, ny] of neighbors(x, y)) {
+        const k = G.map.idx(nx, ny);
+        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
+        seen.add(k); q.push([nx, ny, d + 1]);
+      }
+    }
+    if (wet) {
+      const path = findPath(G.map, G.index, e.x, e.y, wet[0], wet[1], { blockCreatures: block, maxNodes: 800 });
+      if (path?.length) out.push({ v: 12, ap: 0, kind: 'move', x: wet[0], y: wet[1], path });
     }
   }
   // 4) throwables & consumables (players carry items)

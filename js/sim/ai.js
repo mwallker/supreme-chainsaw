@@ -57,14 +57,16 @@ export function aiStep(G, e) {
   if (def.prefersRange) for (const sk of e.skills) if (SKILLS[sk.id].target !== 'self') want = Math.max(want, SKILLS[sk.id].range);
   const maxTiles = e.mp; // walking is free: only the movement left this turn limits it
   if (maxTiles <= 0) return null;
-  const hazard = (x, y) => {
+  const base = (x, y) => {
     const s = surfaceAt(G.state, map, map.idx(x, y));
     if (!s) return 0;
     if (s.e) return 8;
-    if (s.type === 'fire' && !(def.res?.fire >= 100)) return 8;
+    if (s.type === 'fire' && !(def.res?.fire >= 100)) return def.beast ? 30 : 8; // beasts will not run through flames
     if (s.type === 'poison' && !(def.res?.poison >= 100)) return 5;
     return 0;
   };
+  const scared = def.beast ? fireSources(G, e) : null;
+  const hazard = (x, y) => base(x, y) + (scared ? fearOfFire(scared, x, y) : 0);
   for (const t of foes) {
     const path = findPath(map, index, e.x, e.y, t.x, t.y, { range: want, needLos: want > 1, blockCreatures: G.creatureKeys(e), cost: hazard, maxNodes: 2500 });
     if (!path || !path.length) continue;
@@ -77,3 +79,16 @@ export function aiStep(G, e) {
   }
   return null;
 }
+
+// C1: beasts shy away from campfires and torches, so a lit camp breaks their formation.
+const FEAR_RANGE = 2.5;
+function fireSources(G, self) {
+  const out = [];
+  for (const o of Object.values(G.state.entities)) {
+    if (o === self || o.dead) continue;
+    if (o.kind === 'object') { if ((o.type === 'campfire' || o.type === 'forge') && o.lit) out.push(o); }
+    else if (o.eq?.offhand?.id === 'lit_torch' && o.kind !== 'enemy') out.push(o);
+  }
+  return out;
+}
+const fearOfFire = (sources, x, y) => (sources.some((o) => dist(o.x, o.y, x, y) <= FEAR_RANGE) ? 6 : 0);

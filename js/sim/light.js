@@ -3,6 +3,8 @@
 import { T } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { withinRange, dist } from '../util.js';
+import { weatherAt, windAt, darkensDay } from './weather.js';
+import { hx, hz } from './hex.js';
 
 export const LIT = 2, DIM = 1, DARK = 0;
 export const LIGHT_NAMES = ['Dark', 'Dim', 'Lit'];
@@ -42,6 +44,8 @@ export function lightSources(state, map) {
       if (e.type === 'campfire' && e.lit) out.push([e.x, e.y, 3, 6]);
       else if (e.type === 'forge' && e.lit) out.push([e.x, e.y, 2, 4]);
       else if (e.type === 'burning_tree' || e.type === 'burning_scaffold') out.push([e.x, e.y, 2, 5]);
+      else if (e.type === 'lantern') out.push([e.x, e.y, 2, 5]);
+      else if (e.type === 'fissure') out.push([e.x, e.y, 1, 4]);
       continue;
     }
     if (e.dead) continue;
@@ -69,14 +73,15 @@ export function thawLight(state) { frozen.delete(state); }
 export function lightMap(state, map) {
   const fz = frozen.get(state);
   if (fz) return fz;
-  const amb = ambientOf(state.time ?? START_TIME);
+  let amb = ambientOf(state.time ?? START_TIME);
+  if (amb > DIM && darkensDay(weatherAt(state))) amb = DIM; // fog and storm clouds: no full daylight
   // cheap allocation-free fingerprint of everything that affects light; full rebuild only when it changes
   let key = amb * 7919 + 17;
   const mix = (v) => { key = (Math.imul(key, 31) + v) | 0; };
   for (const id in state.entities) {
     const e = state.entities[id];
     if (e.kind === 'object') {
-      if (e.type === 'burning_tree' || e.type === 'burning_scaffold' || ((e.type === 'campfire' || e.type === 'forge') && e.lit)) { mix(e.x); mix(e.y); mix(e.type.length); }
+      if (e.type === 'burning_tree' || e.type === 'burning_scaffold' || e.type === 'lantern' || ((e.type === 'campfire' || e.type === 'forge') && e.lit)) { mix(e.x); mix(e.y); mix(e.type.length); }
     } else if (!e.dead && (e.st?.burning || e.eq?.offhand?.id === 'lit_torch' || ENEMIES[e.type]?.glow)) { mix(e.x * 1031 + e.y); mix(e.st?.burning ? 3 : 1); }
   }
   for (const k in state.surfaces) {
@@ -132,6 +137,17 @@ export function hitChance(state, map, att, tgt, kind = 'melee') {
   const seen = hasDarkvision(att) ? Math.min(LIT, lt + 1) : lt;
   if (seen < LIT) parts.push([`target ${seen === DIM ? 'in dim light' : 'in darkness'}${hasDarkvision(att) ? ' (darkvision)' : ''}`, LIGHT_PENALTY[seen]]);
   if (la === DARK && lt === LIT && !hasDarkvision(tgt)) parts.push(['you are unseen in the dark', 10]);
+  const inSteam = (e) => state.surfaces[map.idx(e.x, e.y)]?.type === 'steam';
+  if (inSteam(tgt) || inSteam(att)) parts.push(['steam in the way', -10]);
+  if (att.st?.blinded) parts.push(['you are blinded', -25]);
+  if (kind === 'ranged') {
+    const wind = windAt(state);
+    if (att.cls === 'ranger' && wind.str) { // rangers read the wind: no gale penalty, and a following wind carries the shot (F5)
+      const dx = hx(tgt.x, tgt.y) - hx(att.x, att.y), dz = hz(tgt.x, tgt.y) - hz(att.x, att.y), len = Math.hypot(dx, dz) || 1, along = (wind.dx * dx + wind.dz * dz) / len;
+      if (along > 0.5) parts.push(['you shoot with the wind', 5 * wind.str]);
+      else if (along < -0.5 && wind.str >= 2) parts.push(['you shoot into the gale', -5]);
+    } else if (wind.str >= 2) parts.push(['gale-force wind', -10]);
+  }
   if (tgt.st?.frozen || tgt.st?.stunned) parts.push(['target helpless', 50]);
   // elevation: shooting down from a height is easier, shooting up a slope harder
   const de = map.el ? map.el(att.x, att.y) - map.el(tgt.x, tgt.y) : 0;

@@ -53,13 +53,15 @@ The host's browser runs the authoritative simulation; there is no dedicated serv
 - A heartbeat frees the slot of anyone who disappears without saying goodbye.
 - Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
 
-## The campaign: three levels
+## The campaign: five levels
 
 | Level | Time | Encounters (last one guards the Waygate) |
 |---|---|---|
 | **I. The Greenwood Road** | day | Wolf Pack · The Bog (slimes, poison) · Bandit Scouts (oil barrels) · **The Dire Wolf** |
 | **II. Smugglers' Marsh** | dusk into night, water everywhere | Storm Cultists (rain + lightning) · Oil Depot · Cinder Imps (powder kegs) · **The Warlord** |
 | **III. The Frozen Barrow** | night; the dead see in the dark | Barrow Watch · Wisp Pools (freezing water) · The Ossuary · **The Barrow King** |
+| **IV. The Ashlands** | afternoon; ashfall blinds, water is scarce | Ash Husks (fire fissures) · The Imp Warren · The Cinder Court · **The Magma Warden** |
+| **V. The Dune Wastes** | day; sandstorms, lightning makes glass | Scorpion Nest · The Oasis · The Storm Camp · **The Glass Colossus** |
 
 Each level is generated from a fixed seed: a road runs from the start camp (Level I starts in the village with the merchant and all crafting stations) past four designed encounter sites to a Waygate. There is a rest campfire midway. Fights scale with party size: every extra player adds enemies, and a tuned multiplier sets enemy health and damage. When the boss falls, the whole party gathers at the Waygate to travel on, keeping levels and gear. An objectives panel and minimap markers track progress.
 

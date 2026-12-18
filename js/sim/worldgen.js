@@ -37,11 +37,23 @@ export function generateLevel(levelIdx) {
   info.checkpoints.forEach(conv);
   conv(info.exit);
   if (info.oil) info.oil = info.oil.map(([x, y, r]) => [...toFine(x, y), r]);
+  if (info.safe) info.safe = info.safe.map(([x, y, r]) => [...toFine(x, y), r]);
   const spawn = conv({ ...c.spawn });
   const roadF = new Uint8Array(N), resF = new Uint8Array(N);
   for (let i = 0; i < N; i++) { if (c.road.has(coarseOf[i])) roadF[i] = 1; if (c.reserved.has(coarseOf[i])) resF[i] = 1; }
   info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
+  // loose boulders (H4) sit on the highest ground near their site and fall onto it when they are knocked loose
+  const taken = new Set(c.entities.map((e) => e.x + e.y * W));
+  for (const enc of def.encounters) {
+    if (!(enc.props || []).some((p) => p[0] === 'loose')) continue;
+    const en = info.encounters.find((x) => x.id === enc.id);
+    if (!en) continue;
+    const base = elev[en.x + en.y * W];
+    const hi = hexRange(en.x, en.y, 16).filter(([a, b]) => a > 2 && b > 2 && a < W - 3 && b < H - 3 && TILES[tiles[a + b * W]].pass && !taken.has(a + b * W) && elev[a + b * W] >= base + 2)
+      .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || hexDist(p[0], p[1], en.x, en.y) - hexDist(q[0], q[1], en.x, en.y))[0];
+    if (hi) c.entities.push({ kind: 'object', type: 'loose_rock', x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
+  }
   info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
   const st = c.entities.find((e) => e.type === 'village_stairs');
   if (st) info.stairs = { x: st.x, y: st.y };
@@ -177,6 +189,7 @@ function generateCoarse(levelIdx) {
   const idx = (x, y) => x + y * W;
   const tiles = new Uint8Array(W * H);
   const tf = def.terrain;
+  const pal = def.palette && Object.fromEntries(Object.entries(def.palette).map(([a, b]) => [T[a], T[b]]));
 
   // ---------- terrain
   const hs = new Float32Array(W * H), ms = new Float32Array(W * H);
@@ -189,7 +202,8 @@ function generateCoarse(levelIdx) {
     let h = hs[i];
     if (edge < 2) { tiles[i] = T.MOUNTAIN; continue; }
     if (edge < 5) h = Math.max(h, th.rocky + (5 - edge) * 0.03);
-    tiles[i] = h < th.deep ? T.DEEP : h < th.shallow ? T.SHALLOW : h < th.sand ? T.SAND : h > th.mount ? T.MOUNTAIN : h > th.rocky ? T.ROCKY : ms[i] > th.forest ? T.FOREST : T.GRASS;
+    const base = h < th.deep ? T.DEEP : h < th.shallow ? T.SHALLOW : h < th.sand ? T.SAND : h > th.mount ? T.MOUNTAIN : h > th.rocky ? T.ROCKY : ms[i] > th.forest ? T.FOREST : T.GRASS;
+    tiles[i] = pal ? (pal[base] ?? base) : base; // a level's palette re-skins the land (ash and lava, dunes)
   }
 
   // ---------- road: start (west) -> exit (east)
@@ -210,7 +224,7 @@ function generateCoarse(levelIdx) {
   const flat = []; // [tile, reference tile]: levelled to the reference's height
   const sink = new Set(); // wet sites sit in a hollow at water level
   const shapes = []; // walled structures, redrawn straight on the fine grid
-  const carve = (cx, cy) => { for (const [ox, oy] of [[0, 0], [0, 1]]) { const i = idx(cx + ox, cy + oy); const t = tiles[i]; tiles[i] = t === T.DEEP || t === T.SHALLOW ? T.FLOOR : T.DIRT; road.add(i); } };
+  const carve = (cx, cy) => { for (const [ox, oy] of [[0, 0], [0, 1]]) { const i = idx(cx + ox, cy + oy); const t = tiles[i]; tiles[i] = t === T.DEEP || t === T.SHALLOW || t === T.LAVA ? T.FLOOR : t === T.ASH ? T.ASH : T.DIRT; road.add(i); } };
   path.forEach(([px, py]) => carve(px, py));
 
   const entities = [];
@@ -244,7 +258,8 @@ function generateCoarse(levelIdx) {
   const spawn = { x: sx, y: sy + 1 };
 
   // ---------- encounters & checkpoints
-  const info = { encounters: [], checkpoints: [], exit: null, name: def.name };
+  const info = { encounters: [], checkpoints: [], exit: null, name: def.name, weather: def.weather, wxOpen: def.weather && [def.weather[0], def.time] };
+  info.safe = [[sx, sy, def.village ? 13 : 6]]; // no wildfire here (metres)
   const marshNoise = (xx, yy) => fbm(xx / 3, yy / 3, seed + 5, 2);
   for (const enc of def.encounters) {
     const pi = Math.min(path.length - 1, Math.floor(enc.at * path.length));
@@ -257,7 +272,7 @@ function generateCoarse(levelIdx) {
       continue;
     }
     const r = enc.boss ? 6 : 5;
-    const flatSite = ['ruin', 'crypt', 'camp'].includes(enc.clear), wetSite = ['bog', 'marsh', 'icepool'].includes(enc.clear);
+    const flatSite = ['ruin', 'crypt', 'camp'].includes(enc.clear), wetSite = ['bog', 'marsh', 'icepool', 'oasis'].includes(enc.clear);
     for (const [xx, yy] of hexRange(cx, cy, r + 1)) {
       const d = wd(xx, yy, cx, cy), i = idx(xx, yy);
       if (d > r + 0.3) continue;
@@ -274,6 +289,9 @@ function generateCoarse(levelIdx) {
         case 'ruin': t = T.FLOOR; break;
         case 'icepool': t = d < 2.4 ? T.SHALLOW : T.FLOOR; break;
         case 'crypt': t = T.FLOOR; break;
+        case 'ash': t = d < 3.2 && R() < 0.3 ? T.ROCKY : T.ASH; break;
+        case 'dune': t = T.SAND; break;
+        case 'oasis': t = d < 1.9 ? T.SHALLOW : T.SAND; break;
       }
       tiles[i] = t;
     }
@@ -292,6 +310,15 @@ function generateCoarse(levelIdx) {
       const [kind, arg] = pr;
       if (kind === 'barrel') { const p = near(cx, cy, 4); if (p) obj('barrel', p[0], p[1], { liquid: arg, hp: arg === 'powder' ? 4 : 6, uses: 6, ...(arg === 'poison' && { ql: Math.max(1, Math.min(5, 3 + levelIdx + ((cx + cy) % 3) - 1)) }) }); }
       else if (kind === 'chest' || kind === 'crate') { const p = near(cx, cy, r - 1); if (p) obj(kind, p[0], p[1], { hp: 8, items: arg.map(([id, q]) => ({ id, q })) }); }
+      else if (kind === 'fissure' || kind === 'well' || kind === 'rod') { const p = near(cx, cy, 5); if (p) obj(kind === 'rod' ? 'lightning_rod' : kind, p[0], p[1]); }
+      else if (kind === 'seep' || kind === 'geyser' || kind === 'lantern') { // set pieces (Phase E): tar pits, steam vents, hanging lanterns
+        const p = near(cx, cy, 5);
+        if (p) obj(kind === 'seep' ? 'oil_seep' : kind, p[0], p[1], kind === 'lantern' ? { hp: 3 } : {});
+      }
+      else if (kind === 'hive' || kind === 'sluice' || kind === 'falls') {
+        const p = near(cx, cy, 6);
+        if (p) obj(kind === 'falls' ? 'frozen_falls' : kind, p[0], p[1], kind === 'hive' ? { hp: 4 } : kind === 'falls' ? { hp: 12 } : {});
+      } else if (kind === 'gas') { const p = near(cx, cy, 5, false); if (p) (info.gas ||= []).push([p[0], p[1], arg || 2]); }
       else if (kind === 'oil') {
         const p = near(cx, cy, 2, false);
         if (p) (info.oil ||= []).push([p[0], p[1], arg]);
@@ -327,6 +354,11 @@ function generateCoarse(levelIdx) {
       else if (r < 0.125) obj('ore', xx, yy, { uses: 3 });
       else if (r < 0.145) obj('sulfur_rock', xx, yy, { uses: 3 });
       else if (r < 0.16) obj('bush', xx, yy, { herb: 'emberroot' });
+    } else if (t === T.ASH) {
+      if (r < 0.035) obj('burnt_tree', xx, yy);
+      else if (r < 0.06) obj('rock', xx, yy, { uses: 3 });
+      else if (r < 0.08) obj('sulfur_rock', xx, yy, { uses: 3 });
+      else if (r < 0.095) obj('bush', xx, yy, { herb: 'emberroot' });
     } else if (t === T.SAND) {
       if (r < 0.03) obj('rock', xx, yy, { uses: 3, flinty: true });
       else if (r < 0.07) obj('bush', xx, yy, { herb: nearWater(xx, yy) ? 'frostleaf' : 'emberroot' });
@@ -349,7 +381,7 @@ function buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges }) {
   const span = th.mount - th.sand;
   for (let i = 0; i < N; i++) {
     const t = tiles[i], h = hs[i];
-    if (t === T.DEEP || t === T.SHALLOW || h < th.sand) { el[i] = 0; continue; }
+    if (t === T.DEEP || t === T.SHALLOW || t === T.LAVA || h < th.sand) { el[i] = 0; continue; }
     // a slightly convex curve: flat lowlands, steeper hills
     const k = Math.min(1, Math.max(0, (h - th.sand) / span));
     el[i] = Math.round(Math.pow(k, 1.25) * LAND_LEVELS);

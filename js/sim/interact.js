@@ -4,7 +4,8 @@ import { ITEMS } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { T } from '../data/tiles.js';
 import { ri, chance, dist } from '../util.js';
-import { surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
+import { weatherAt } from './weather.js';
+import { canKindle, surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF, STATUS } from './rules.js';
 import { tierOfPotency } from '../data/liquids.js';
 import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
@@ -13,6 +14,7 @@ import { isCreature } from './map.js';
 const tools = (s) => ITEMS[s.id].tools;
 const isFireSource = (s) => tools(s).includes('fire');
 const isLitFire = (ctx) => (ctx.t && (ctx.t.type === 'campfire' || ctx.t.type === 'forge') && ctx.t.lit) || ctx.t?.type === 'burning_tree' || ctx.surf?.type === 'fire' || (ctx.t && isCreature(ctx.t) && ctx.t.st?.burning);
+const HOT_MINUTES = 30; // game minutes forged steel stays hot enough to quench
 const waterSource = (ctx) => (ctx.t && (ctx.t.type === 'well' || (ctx.t.type === 'barrel' && ctx.t.liquid === 'water'))) || (!ctx.t && !isToxicWater(ctx.surf) && (ctx.tile === T.SHALLOW || ctx.tile === T.DEEP || ctx.surf?.type === 'water'));
 const liquidSource = (ctx) => {
   if (waterSource(ctx)) return 'water';
@@ -59,6 +61,8 @@ export const APPLY_RULES = [
     } },
   { id: 'harvest', label: 'Harvest (knife)', match: (c) => tools(c.s).includes('knife') && c.t?.type === 'bush' && !c.t.picked,
     run(G, c) { give(G, c.e, c.t.herb, 2); c.t.picked = 15; return `${c.e.name} carefully harvests ${ITEMS[c.t.herb].n}.`; } },
+  { id: 'tap', label: 'Tap resin (knife)', match: (c) => tools(c.s).includes('knife') && c.t?.type === 'tree' && !c.t.tapped,
+    run(G, c) { c.t.tapped = true; give(G, c.e, 'resin', ri(1, 2)); return `${c.e.name} taps the tree for resin.`; } },
   { id: 'skin', label: 'Skin', match: (c) => tools(c.s).includes('knife') && c.t?.dead && c.t.kind === 'enemy' && c.t.type === 'wolf' && !c.t.skinned,
     run(G, c) { c.t.skinned = true; give(G, c.e, 'wolf_pelt', 1); give(G, c.e, 'raw_meat', ri(1, 2)); return `${c.e.name} skins the wolf.`; } },
   { id: 'fill', label: 'Fill flask', match: (c) => c.s.id === 'empty_flask' && !!liquidSource(c),
@@ -109,6 +113,45 @@ export const APPLY_RULES = [
     run(G, c) { consumeOne(G, c.e, c.s); give(G, c.e, 'charcoal', 2); return `${c.e.name} burns a log down to charcoal.`; } },
   { id: 'smelt', label: 'Smelt', match: (c) => c.s.id === 'iron_ore' && c.t?.type === 'forge' && c.t.lit,
     run(G, c) { const n = Math.min(c.s.q, 3); c.s.q -= n; c.e.inv = c.e.inv.filter((s) => s.q > 0); give(G, c.e, 'iron_ingot', n); return `${c.e.name} smelts ${n} iron ingot${n > 1 ? 's' : ''}.`; } },
+  { id: 'plant_rod', label: 'Plant', match: (c) => c.s.id === 'lightning_rod' && !c.t && c.tile !== T.DEEP && c.tile !== T.SHALLOW && c.tile !== T.WALL && c.tile !== T.MOUNTAIN,
+    run(G, c) {
+      if (G.creaturesAt(c.x, c.y).length || G.objectsAt(c.x, c.y).some((o) => OBJECTS[o.type]?.block)) return 'There is no room to plant it here.';
+      consumeOne(G, c.e, c.s);
+      G.addEnt({ kind: 'object', type: 'lightning_rod', x: c.x, y: c.y });
+      G.fx({ type: 'chips', x: c.x, y: c.y, c: '#cfd5da' });
+      return `${c.e.name} plants a lightning rod.`;
+    } },
+  { id: 'set_trap', label: 'Set trap', match: (c) => /^trap_/.test(c.s.id) && !c.t && c.tile !== T.DEEP && c.tile !== T.SHALLOW && c.tile !== T.WALL && c.tile !== T.MOUNTAIN,
+    run(G, c) {
+      if (G.creaturesAt(c.x, c.y).length || G.objectsAt(c.x, c.y).length) return 'There is no room to set it here.';
+      consumeOne(G, c.e, c.s);
+      G.addEnt({ kind: 'object', type: 'trap', x: c.x, y: c.y, tk: c.s.id.slice(5) }); // tk: powder | frost | oil
+      return `${c.e.name} sets a trap.`;
+    } },
+  { id: 'quench', label: 'Quench', match: (c) => !!ITEMS[c.s.id]?.forged && !c.s.d?.temp && c.s.d?.hot != null && !c.t && (c.surf?.type === 'water' || c.surf?.type === 'oil' || c.tile === T.SHALLOW),
+    run(G, c) {
+      const forge = Object.values(G.state.entities).find((o) => o.type === 'forge' && o.lit && dist(o.x, o.y, c.e.x, c.e.y) <= 10);
+      if (!forge) return 'It has to be quenched fresh from a lit forge: stay within reach of one.';
+      if (G.state.time - c.s.d.hot > HOT_MINUTES) { delete c.s.d.hot; return 'The steel has gone cold: only gear fresh from the forge can be quenched.'; }
+      if (c.surf?.type === 'oil') { // oil quenches harder, and cracks the steel half the time
+        if (chance(0.5)) { consumeOne(G, c.e, c.s); G.fx({ type: 'chips', x: c.x, y: c.y, c: '#555' }); return `The ${ITEMS[c.s.id].n.toLowerCase()} cracks in the oil! It is ruined.`; }
+        c.s.d = { ...c.s.d, temp: 2 }; delete c.s.d.hot;
+        return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in oil: it comes out oil-hardened (+2).`;
+      }
+      c.s.d = { ...c.s.d, temp: 1 }; delete c.s.d.hot;
+      G.fx({ type: 'puff', x: c.x, y: c.y });
+      return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in water: it is tempered (+1).`;
+    } },
+  { id: 'focus', label: 'Focus sunlight', match: (c) => c.s.id === 'lens' && (!c.t || c.t.type === 'tree'),
+    run(G, c) {
+      const sunny = phaseOf(G.state.time) === 'day' && ['clear', 'heat'].includes(weatherAt(G.state));
+      if (!sunny) return 'There is not enough sun for that: it needs bright daylight (clear or hot weather).';
+      const tree = c.t?.type === 'tree';
+      if (!tree && !canKindle(G, c.x, c.y)) return 'Nothing here will catch.';
+      applyElement(G, c.x, c.y, 'fire', { ignite: true, src: c.e });
+      G.fx({ type: 'flare', x: c.x, y: c.y });
+      return `${c.e.name} focuses the sun: the ${tree ? 'tree' : 'grass'} begins to smoulder and catches!`;
+    } },
   { id: 'unlock', label: 'Unlock', match: (c) => c.s.id === 'rusty_key' && c.t?.type === 'chest' && c.t.locked,
     run(G, c) { consumeOne(G, c.e, c.s); c.t.locked = false; return `${c.e.name} unlocks the chest.`; } },
   { id: 'smash_lock', label: 'Smash the lock', match: (c) => (tools(c.s).includes('hammer') || ITEMS[c.s.id].weapon?.blunt) && c.t?.type === 'chest' && c.t.locked,
@@ -158,8 +201,13 @@ export function defaultOptions(state, e, t) {
       case 'pile': o.push({ id: 'open', label: 'Pick up' }); break;
       case 'bush': if (!t.picked) o.push({ id: 'gather', label: `Gather ${ITEMS[t.herb].n}` }); break;
       case 'campfire': if (t.lit) o.push({ id: 'rest', label: 'Rest (heal fully)' }); o.push({ id: 'craft', label: 'Craft here' }); break;
-      case 'forge': case 'workbench': case 'alchemy': o.push({ id: 'craft', label: 'Craft here' }); break;
+      case 'forge': case 'workbench': case 'alchemy':
+        if (t.type === 'forge' && t.lit && e.st?.corroded) o.push({ id: 'repair', label: 'Repair armour' });
+        o.push({ id: 'craft', label: 'Craft here' }); break;
       case 'barrel': case 'crate': o.push({ id: 'smash', label: 'Smash' }); break;
+      case 'sluice': o.push({ id: 'open_gate', label: 'Open the gate' }); break;
+      case 'hive': o.push({ id: 'smash', label: 'Knock it down' }); break;
+      case 'fulgurite': o.push({ id: 'gather_glass', label: 'Gather glass' }); break;
     }
     if (t.type === 'exit') o.push({ id: 'travel', label: 'Travel onward (whole party)' });
   } else if (t.kind === 'npc') o.push({ id: 'trade', label: 'Trade' });
@@ -195,6 +243,23 @@ export function runDefault(G, pid, e, t, opt) {
     case 'smash':
       if (G.inCombat(e)) return G.attack(pid, e, t);
       damageObject(G, t, 99, 'physical');
+      return;
+    case 'open_gate':
+      if (!G.spendAp(pid, e, 1)) return;
+      t.type = 'sluice_open'; G.dirtyIndex = true;
+      G.log(`${e.name} heaves the sluice gate open. Water surges out!`, 'frost');
+      G.fx({ type: 'debris', x: t.x, y: t.y });
+      spill(G, t.x, t.y, 'water', { r: 1, vol: 8 });
+      return;
+    case 'gather_glass':
+      if (!G.spendAp(pid, e, 1)) return;
+      give(G, e, 'glass_shard', ri(1, 2)); G.removeEnt(t.id);
+      G.log(`${e.name} gathers shards of lightning glass.`);
+      return;
+    case 'repair':
+      if (!e.st.corroded) return G.tell(pid, 'Your armour is fine.');
+      if (!G.spendAp(pid, e, 1)) return;
+      delete e.st.corroded; G.log(`${e.name} hammers the corrosion out of their armour.`, 'good');
       return;
     case 'craft': return G.tell(pid, { open: 'craft' });
     case 'trade': return G.tell(pid, { open: 'shop', id: t.id });

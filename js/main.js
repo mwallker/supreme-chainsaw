@@ -1,4 +1,5 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
+import { initWeather } from './ui/weather.js';
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
 import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
@@ -443,6 +444,7 @@ function enterGame(view) {
   showScreen('game');
   const renderer = new Renderer($('#view'), view);
   const ui = new UI(view, renderer);
+  initWeather(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');
   let base = null, baseMap = null, sc = 1, scy = 1, mapOffsetX = 0, mapOffsetY = 0;
   const rebuildBase = () => {

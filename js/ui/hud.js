@@ -18,6 +18,7 @@ import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { isHead } from '../sim/stairs.js';
 import { esc, dist, areaRadius } from '../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../sim/hex.js';
+import { previewElement, elementOf, elementOfThrow } from '../sim/preview.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../sim/light.js';
 import { skillIcon } from './skill-art.js';
 import { itemIcon } from './item-art.js';
@@ -103,6 +104,7 @@ export class UI {
     while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
   }
   log(text, cls = '') {
+    if (text.startsWith('✦ ')) this.toast(text.replace(/^✦ /, '✦ ').split(/[!.]/)[0] + '!', cls || 'info'); // reactions get named on screen too (G15)
     const l = $('#log');
     const d = document.createElement('div');
     d.className = cls;
@@ -332,6 +334,7 @@ export class UI {
       info.encounters.map((e) => `<div class="journal-entry ${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}"><span aria-hidden="true">${alive.has(e.id) ? (e.boss ? '☠' : '◇') : '✓'}</span><span>${esc(e.name)}</span><small>${alive.has(e.id) ? (e === next ? 'Next' : 'Ahead') : 'Complete'}</small></div>`).join('') +
       `<div class="journal-gate">${open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'}</div>` +
       (S.victory ? '<div class="journal-gate">✦ Campaign complete!</div>' : '') +
+      `<p class="subtle">Elemental kills on this level: <b>${S.envKills || 0}</b>${this.me()?.combos ? ` · reactions you set off: <b>${this.me().combos}</b>` : ''}</p>` +
       `<p class="subtle">Orange markers on the map show campfires where you can rest.</p></div>`;
   }
   renderActions() {
@@ -715,6 +718,12 @@ export class UI {
       <li><b>Water + frost</b> → ice; anyone standing in the water is <b>frozen</b>. Physical hits shatter frozen targets.</li>
       <li><b>Fire + water</b> → steam (makes everyone wet). Blood from wounds conducts and freezes too.</li>
       <li><b>Spills spread.</b> Poison or oil poured into water creeps outwards: a flask a couple of cells, a broken barrel ten times as far and faster. Stronger (higher-quality) poison spreads faster, hits harder and lasts longer, and thins out the further it travels. Poisoned water still conducts, freezes and boils.</li>
+      <li><b>Lightning + oil / poison / powder</b> → it ignites or detonates. <b>Frost + oil</b> → congealed: it will not burn until it thaws. Steam scalds.</li>
+      <li><b>Grass and forest floor burn</b> and leave scorched ground; mud and the village stop it. Burning enemies run for water and spread the fire. Ice is slippery; thin ice over shallows cracks under heavy creatures.</li>
+      <li><b>Wind</b> (Gust, Whirlwind) shoves creatures and drifts smoke and steam, fans fires and blows out torches. <b>Earth</b> (Stone Wall, Rockfall, Tremor) smothers fire, buries oil and poison and turns puddles into mud. <b>Nature</b> (Thornvine, Cleansing Rain, Regrow) roots foes in vines that burn like tinder, washes away poison, and regrows burnt ground. The Elementalist learns them as it levels.</li>
+      <li>Metal armour conducts lightning and heat; leather and wood insulate. Acid corrodes armour until you repair it at a lit forge. Salt melts ice and withers vines; tap trees with a knife for resin.</li>
+      <li><b>Set pieces:</b> powder blasts fell trees, shatter boulders and burst locked chests. Frost on deep water makes a short-lived <b>ice bridge</b> (fire or a blast drops you in). Oil seeps never run dry; steam vents rumble before they erupt; hanging lanterns spill fire when broken. Forge a <b>lightning rod</b> and plant it to draw storm bolts, or a <b>lens</b> to light grass in strong sun. <b>Swamp gas</b> in the bogs is invisible and explodes when lit (keep fire and sparks away, or use it). Set <b>traps</b> before a fight, break hives from a smoky distance for honey, open <b>sluice gates</b> to flood the low ground, and <b>quench</b> new forged gear in water (+1) or oil (+2, but it may crack) beside a lit forge.</li>
+      <li><b>Weather</b> (chip under the minimap): <b>rain</b> douses fire, soaks everyone and fills hollows with puddles; <b>snow</b> freezes puddles and smothers flames; <b>fog</b> and <b>storm clouds</b> dim the day; <b>heat</b> makes grass fire race. In a <b>thunderstorm</b> the sky flickers a round before a bolt falls on the metal-clad, the wet or the tall. <b>Wind</b> carries smoke, steam and flames downwind (and slows them upwind); a gale snuffs torches and spoils ranged shots. Frost lingers at night, fire spreads faster by day, and dawn dew damps the grass.</li>
       <li>Barrels: oil barrels explode in fire, powder kegs explode violently. Trees burn (and charred trees give charcoal).</li></ul>
       <h3>Crafting &amp; interactions</h3>
       <ul><li>Drag one item onto another to combine. Unknown combos are discovered by experimenting — the recipe book shows hints.</li>
@@ -723,7 +732,7 @@ export class UI {
       <li>Light the forge (tinderbox / torch), smelt iron ore, forge gear with a hammer. Burn logs on a campfire for charcoal; charcoal + sulfur → gunpowder.</li>
       <li>Anything can be thrown. Flasks shatter into surfaces; bombs combine liquids and elements.</li></ul>
       <h3>The campaign</h3>
-      <ul><li>Three levels: <b>The Greenwood Road</b> (day), <b>Smugglers' Marsh</b> (dusk into night, everything wet) and <b>The Frozen Barrow</b> (night, the dead see in the dark).</li>
+      <ul><li>Five levels: <b>The Greenwood Road</b> (day), <b>Smugglers' Marsh</b> (dusk into night, everything wet), <b>The Frozen Barrow</b> (night, the dead see in the dark), <b>The Ashlands</b> (ash blinds, fissures spit fire, lava crusts over with frost or water) and <b>The Dune Wastes</b> (sandstorms; lightning fuses sand into glass).</li>
       <li>Follow the road east. Each level has four fights (the last is a boss guarding the <b>Waygate</b>) and a campfire midway to rest at. The quest journal tracks them; red circles on the map mark fights still ahead.</li>
       <li>Fights scale with the number of players. When the boss falls, gather the whole party at the Waygate to travel on — characters keep their levels and gear.</li></ul>
       <h3>Light, darkness &amp; hitting</h3>
@@ -731,7 +740,7 @@ export class UI {
       <li>Every tile is <b>☀ Lit</b>, <b>◐ Dim</b> (−15% to hit anyone there) or <b>● Dark</b> (−35%). Attacking a lit target from darkness gives +10%.</li>
       <li>Light comes from the time of day (day → dusk → night), campfires, forges, burning ground, trees and creatures, glowing imps and wisps — and a <b>lit torch in your off-hand</b>. Forests and interiors are darker.</li>
       <li>Water puts out torches and fires. Steam clouds dim the light; <b>smoke bombs</b> make a pool of darkness. Wolves, skeletons, slimes and wisps see in the dark — so can you, with a <b>Nightsight Draught</b>.</li>
-      <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
+      <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. While aiming, the tile tip lists what a spell or throw will do to the ground. Elemental kills pay bonus XP. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
       <h3>Terrain, height &amp; line of sight</h3>
       <ul><li>The ground rises and falls: hover a spot to see its height. Gentle slopes can be walked; a step of two or more levels is a <b>cliff</b>.</li>
       <li>Climb cliffs and rock outcrops at a <b>scaffold</b> or <b>rock ledges</b>; a climb costs an extra metre of movement. Scaffolds are wood: set one on fire and nobody climbs it again.</li>
@@ -1083,7 +1092,15 @@ export class UI {
       const t = this.targeting;
       const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
       const foe = rolls && this.hostileAt(x, y);
-      this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
+      // F2: what will this do to the ground, the water and the creatures there?
+      const pk = `${x},${y},${t.kind},${t.id || t.ref},${v.state.round},${v.state.time}`;
+      if (pk !== this.prevKey) {
+        this.prevKey = pk;
+        const ev = t.kind === 'throw' ? elementOfThrow(stackAt(me, t.ref)) : elementOf(t);
+        this.prevLines = ev && !this.ovValid ? previewElement(v.state, v.map, v.index, x, y, ev.el, ev.r, me) : [];
+      }
+      const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
+      this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
     } else if (this.inCombat() && this.myTurn()) {
       // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
       const reach = me.mp;
