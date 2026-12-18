@@ -314,7 +314,7 @@ export function candidates(G, e) {
     }
   }
   // 1b) a lantern hanging over the other side: shoot it down and its burning oil falls on whoever stands below
-  if (!basic && (w.ranged || w.range >= 1)) for (const o of Object.values(G.state.entities)) {
+  if (!basic) for (const o of Object.values(G.state.entities)) {
     if (o.type !== 'lantern' || o.gone || o.dead || !inReach(G, e, o, w.range, w.range > 1)) continue;
     if (w.ammo && !e.inv?.some((s) => s.id === w.ammo)) continue;
     if (((w.dmg[0] + w.dmg[1]) / 2) * statMult(e, w.stat) < (o.hp ?? 3)) continue; // a hit must be enough to bring it down

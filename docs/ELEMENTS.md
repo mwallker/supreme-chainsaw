@@ -130,7 +130,7 @@ Oil on water floats and keeps its own patch; water poured on oil slides off. Poi
 | **Dry heat** | Grass fire spreads fast, puddles dry quickly, ice melts quickly, snow melts quickly, rain puddles vanish. |
 | **Ashfall** | Grey light; people out in the open are blinded now and then (more in a gale). |
 | **Sandstorm** | Gale-strength wind; people out in the open are blinded; puddles lying on sand are buried; everything dries out faster. |
-| **Wind (breeze, gale)** | Smoke, steam and gas drift downwind; fire spreads further downwind and less upwind; a gale snuffs held torches and spoils ranged shots (rangers read the wind instead: a following wind helps their shots). |
+| **Wind (breeze, gale)** | Smoke, steam and gas drift downwind; fire spreads further downwind and less upwind; a gale snuffs held torches and spoils ranged shots by 10 points, or by 5 with the wind at the shooter's back (rangers read the wind instead: a following wind helps their shots). |
 | **Gust skill** | Shoves the creatures hit, scatters smoke and steam, and also turns the global wind to the cast direction at gale strength for three rounds. |
 | **Time of day** | By day fire runs hotter, ice melts faster and puddles dry faster; at night fire is weaker and ice lasts nearly twice as long; at dawn dew damps the grass. Heat and sandstorm break after dark. |
 
@@ -314,7 +314,7 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 | **Fog** | Daylight capped at Dim; grass fire ×0.8; wind drops to calm. |
 | **Dry heat** | Grass fire ×1.5; puddles dry ×1.6; ice melts ×1.6; rain puddles vanish. |
 
-- **Wind (W2):** smoke and steam clouds drift one cell downwind each round in a gale (every other round on average in a breeze), as whole clouds. Fire spread weights each burning neighbour by direction: ×(1 + 0.6 × strength × cos) downwind, down to ×0.3 upwind. In a gale each outdoor lit torch has an 8% chance a round to blow out, and ranged shots are at −10 to hit. The Gust skill pushes things locally and also turns the global wind to its direction at gale strength for three rounds.
+- **Wind (W2):** smoke and steam clouds drift one cell downwind each round in a gale (every other round on average in a breeze), as whole clouds. Fire spread weights each burning neighbour by direction: ×(1 + 0.6 × strength × cos) downwind, down to ×0.3 upwind. In a gale each outdoor lit torch has an 8% chance a round to blow out, and ranged shots are at −10 to hit (−5 when shooting with the wind; rangers differ, see F5). The Gust skill pushes things locally and also turns the global wind to its direction at gale strength for three rounds.
 - **Time of day (W4):** fire spread ×1.25 by day, ×1 at dusk, ×0.8 at night and ×0.6 at dawn (dew); ice lasts about 1.7× as long at night as by day (it melts at 0.7 of a round per round against 1.2); puddles dry a little faster by day.
 - **Pinning (tests, debugging):** `state.wx = 'rain'` or `{ kind, wind, day }` overrides the sky. Pinned weather has no wind and ignores the time of day unless it asks (`day: true`).
 
@@ -364,16 +364,43 @@ Light sources include campfires, forges, fire surfaces, burning trees, glowing c
 | Bog Slime | Poison immune, fire −25%. Leaves a poison trail. Spits poison. |
 | Cinder Imp | Fire immune, frost −50%. Glows. Fire bolts. Leaves fire on death. |
 | Frost Wisp | Frost immune, fire −50%. Glows. Frost rays. Leaves frost on death. |
-| Storm Cultist | Shock 50%. Casts Lightning Lash and Rain. |
+| Storm Cultist | Shock 50%. Casts Lightning Lash and Rain; bolder in a thunderstorm. |
 | Restless Bones | Poison immune, shock −25%. |
 | Barrow King | Poison immune, frost 75%, fire −25%. Frost Nova. |
+| Ash Husk | Fire 50%, poison immune. Slams its foe 3 m: into lava, deep water or off a ledge it is a kill. |
+| Bandit Archer | Fire arrows (Flare Arrow): lights oil, kegs, gas and grass under the party, when its own side is clear. |
+| Storm Giant | Shock 75%. Rain then bolt (see H), and a slam that hurls its foe. |
 | Wolves, bandits, Dire Wolf, Warlord | No elemental role (physical). |
 
 ### 1.10 AI and bots
 
-- Enemy pathing treats fire as high cost (8) unless fire-immune; **beasts (wolves) treat fire as 30 and add 3–6 cost within 2.5 m of a lit campfire, forge or player torch** (`ai.js` and `bots.js` `hazardCost`).
-- Bots predict surface chain reactions (oil fires, poison explosions, electrified pools, freezing, barrel blasts) and weigh friendly fire at 1.4× (`bots.js`).
-- Bots read hazards of foes who carry fire tools (`hazardCost`).
+- One utility-based brain (`bots.js`) plays player bots and the **smart** enemy brain (`enemyBrain: 'smart'`, the default). It scores every legal action by expected value: hit chance (light, wind), resistances, kills, statuses and predicted surface chain reactions (oil fires, poison explosions, electrified pools, freezing, barrel blasts, gas pockets, grass fires). Friendly fire weighs 1.4× enemy damage.
+- Path finding and positioning use `hazardCost(G, e)`: the cost of standing on a cell for one particular creature (see 1.10a for what it knows). Beasts (wolves) still treat fire as 30 and keep 2.5 m from a lit campfire, forge or player torch (`ai.js` and `bots.js`).
+- `enemyBrain: 'basic'` (`ai.js`) is the deliberately simple comparison baseline: use a skill, else attack, else walk at the nearest foe, avoiding fire, electrified water and poison only. It has none of the tactics below (it does cast the same skills, so archers loose a fire arrow and husks slam without any thought for the terrain).
+
+### 1.10a How NPCs use and avoid the elements
+
+Everything here belongs to the smart brain and is shared with the player bots (so bots also steer clear of their own hazards). It is a first-order reading of the rules, evaluated each turn and never changing the game: the helpers in `js/sim/tactics.js` only read the world. Each decision takes one cheap snapshot of the surfaces, ground and objects (where fire will creep, which gas pockets are hot, which vents are about to burst), and the searches are bounded (flood fills of at most 160 cells, shoves of at most 3 m).
+
+**Using the terrain as a weapon**
+- **Shoves.** Slam (3 m, Ash Husk and Storm Giant; enemies can now target players with it, before this only players could use skills aimed at "an enemy") and Shield Bash are valued by replaying the shove on paper: lava (about 12 fire damage and a kill if that finishes the target), deep water (a soaking and a cold dunk), a ledge (2–3 per level of drop), a wall or body (3), or simply onto worse ground (fire, live current, poison, a vent about to burst, grass in the path of a fire) than the target stands on now. Pushing a foe *out* of a hazard is worth less than a plain shove.
+- **Setting things off near the party.** Fire and sparks into an oil slick, a strong poison cloud, a powder keg or oil barrel, **a swamp-gas pocket** (the whole pocket goes: everyone in it takes a fireball) or dry grass (the flames creep to creatures on neighbouring fuel, faster downwind and in heat) are valued by what they will do to each creature caught, friends counted against the shot. Bandit archers carry fire arrows for exactly this. A fighter within reach of a hanging lantern (in practice an archer) also **shoots it down** when its oil would land on the other side and not on its own.
+- **Set-up and finish.** Water or rain on foes is valued as a set-up when anyone on the side can shock or freeze (Storm Cultists: rain, then a bolt on the soaked target, which is worth half again as much and stuns); lightning into a puddle or pool the foe stands in is valued over the whole connected pool; frost on a pool they wade in freezes them. Storm Cultists and the Storm Giant value rain and lightning 30% higher while the sky is a thunderstorm.
+
+**Avoiding self-harm** (the hazard cost; 0 is safe, 3 is worth leaving, 5 is urgent)
+- Fire, steam, poison, live (electrified) water, a gas pocket with a flame touching it, a fissure or geyser one round from bursting, lava crust or an ice bridge about to fail, the water around someone a bolt is about to strike, grass beside a fire (by how likely it is to catch next round: more with several flames, downwind, in heat; less upwind and in rain), thorn vines, and a strong poison cloud or oil slick beside flames.
+- Softer, capped risks that a foe *could* cause: standing in a pool when the other side has lightning or frost, or when a friendly caster has lightning; oil, resin or gas when the other side has fire; near a keg, oil barrel or lava edge when shoves or sparks are about; under a lantern when the other side shoots.
+- It scales with the creature: immune creatures wade through (an imp in flames, a slime in poison), resistant ones fear less (cultists in live water), vulnerable ones fear more (bones and the Glass Colossus in live water, slimes and wisps in fire). A creature that stands in a hazard of 5 or more leaves it before anything else; a melee fighter does not walk up to a foe through flames or onto a cell that is about to burn.
+- **Spread out.** Ranged units keep out of a huddle when the other side has area attacks (fire, lightning, frost).
+
+**Wind, weather and light**
+- Archers pick a firing position with the wind at their back (a gale spoils a shot by 10, by 5 with the wind behind; rangers are the exception, see F5). Fire users avoid dry grass downwind of their target (a grass fire runs back at them); fire creatures prefer standing on fuel upwind of their foes so their trail lights the ground between them; wisps like standing in water. Ranged darkvision units still lurk in unlit tiles.
+- Storm-born enemies are bolder in a thunderstorm (above); everyone steers clear of the water a pending lightning bolt will run through.
+
+**Their own nature**
+- Fire-immune creatures ignore flames, steam and vents; poison-immune ones ignore poison; frost-vulnerable ones are warier of ice. Creatures that fire cripples (the Marsh Hydra stops regrowing, slimes, wisps, the Barrow King) pick whoever carries fire (spells, fire bombs, ember paste, a lit torch) first, and a burning one still runs for water.
+
+**Not done on purpose:** melee fighters do not lure foes onto hazards (they only shove them there); the basic brain has none of this; darkvision melee does not prefer shadows. Hydra and Barrow King mechanics are unchanged.
 
 ### 1.11 Levels
 
@@ -600,8 +627,9 @@ See 1.7c. The preview is a first-order reading of the rules, not a dry run. The 
 | Environment preview | `js/sim/preview.js` |
 | Weather effects each round (`weatherTick`), lightning | `js/sim/rules.js` |
 | Weather chip and rain/snow/fog overlay | `js/ui/weather.js` |
-| Enemy AI hazard cost | `js/sim/ai.js` |
-| Bot chain prediction | `js/sim/bots.js` |
+| Basic enemy brain (hazard cost: fire, live water, poison only) | `js/sim/ai.js` |
+| Bot chain prediction, hazard cost, candidate scoring | `js/sim/bots.js` |
+| NPC tactics helpers (environment snapshot, shove replay) | `js/sim/tactics.js` |
 | Terrain tile definitions | `js/data/tiles.js` |
 | Objects | `js/data/objects.js` |
 | Enemies and resistances | `js/data/enemies.js` |
