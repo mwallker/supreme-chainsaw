@@ -385,6 +385,160 @@ Light sources include campfires, forges, fire surfaces, burning trees, glowing c
 
 Wet sites sit in hollows at water level.
 
+### 1.12 Visual status (VFX audit)
+
+Audit of every element, surface, reaction, transition, state and world piece above against the newer VFX (`js/render/vfx/*`, `js/render/renderer3d.js`, `vfx-showroom.html`, `docs/ELEMENTAL-VFX.md`, `docs/VFX-HANDOFF.md`). Each claim was checked in the code.
+
+- **✅ Updated**: the new shader/volume/ribbon visual is what the game draws (or, where the row says "showroom only", exists only in `vfx-showroom.html`).
+- **⚠️ Legacy**: only old/basic rendering: flat `MeshStandardMaterial` decals, generic `boom`/`beam`/`puff` particles, 2D weather overlay, or a flat tile colour.
+- **❌ Missing**: no 3D visual at all (a HUD status chip or log line does not count).
+- Showroom names are the entries in `vfx-showroom.html` (scene list, "Surface transitions" and "Smoke and fog" groups from `js/render/vfx/transitions.js`).
+- Surface transitions are **showroom demos only**: `transition-preview.js` drives them (`flameGrowth` hook); no sim event triggers them. In the game a surface that changes type simply swaps its decal at the next `rebuildSurfaces` (except spills, which fade in hop by hop via `fadeSpills`).
+
+#### Elements and materials (`applyElement`)
+
+| Element | Visual status | Effect / path |
+|---|---|---|
+| water | ✅ Updated | `js/render/vfx/water.js` `shadeWater`, `openWater`, `waterSpray`; showroom 'Water' |
+| blood | ⚠️ Legacy | plain `MeshStandardMaterial` decal, `SURF_COL.blood` in `renderer3d.js` (constructor loop over `SURF_COL`) |
+| oil | ✅ Updated | `js/render/vfx/oil.js` `oilMaterial`; showroom 'Oil slick' |
+| poison | ✅ Updated | `js/render/vfx/poison.js` `poisonMaterial`, `bubbleCycle`; showroom 'Poison pool' |
+| fire | ✅ Updated | `js/render/vfx/fire.js` `flameMaterial`, `scorchMaterial`; showroom 'Single flame', 'Patch', 'Large patch', 'Slope' |
+| frost | ✅ Updated | `js/render/vfx/frost.js` `iceMaterial`, `frostCast`; showroom 'Ice sheet', 'Frost Ray', 'Frost Nova' |
+| shock | ✅ Updated | `js/render/vfx/lightning.js` `lightning`, `js/render/vfx/electric-water.js`; showroom 'Lightning Lash', 'Electrified water' |
+| smoke | ⚠️ Legacy | in game: `this.p.smoke` sprite particles (`rebuildSurfaces`). New volume exists only as showroom 'Smoke · Rising plume' (`js/render/vfx/smoke.js` `smokeVolume`) |
+| wind | ⚠️ Legacy | Gust `beam`/Whirlwind `boom` with `element:'wind'` fall through to the generic `beam` cylinder / `boom` sphere in `addFx`; no wind-specific handler |
+| earth | ⚠️ Legacy | `boom element:'earth'` → generic `boom` + `debris` + `shake`; Stone Wall is a plain rock mesh (`rebuildStatic`, case `stone_wall`) |
+| nature | ⚠️ Legacy | `boom element:'nature'` → generic `boom`; vines are a flat ground decal (`groundL`) |
+| salt | ⚠️ Legacy | thrown item arc and `puff` only; no surface or ground visual |
+| resin | ⚠️ Legacy | flat `groundL` decal (`GROUND.resin` colour) |
+
+#### Surfaces (`state.surfaces`)
+
+| Surface | Visual status | Effect / path |
+|---|---|---|
+| water (puddle, pool, shallows) | ✅ Updated | `water.js` `shadeWater`/`openWater`; showroom 'Water' |
+| blood | ⚠️ Legacy | flat decal layer `this.surf.blood` |
+| oil | ✅ Updated | `oil.js` `oilMaterial`; showroom 'Oil slick' |
+| oil, congealed (`s.c`) | ⚠️ Legacy | no `s.c` handling in `renderer3d.js`; drawn as normal oil |
+| poison | ✅ Updated | `poison.js`; showroom 'Poison pool' |
+| fire | ✅ Updated | `fire.js` volumetric flames via `fireTiles`/`updateFlames` + `scorchMaterial`; showroom 'Patch' |
+| ice (incl. ice bridge over deep water, thin ice) | ✅ Updated | `frost.js` `iceMaterial`, `iceChips`; showroom 'Ice sheet' |
+| steam | ⚠️ Legacy | `this.p.steam` sprite particles |
+| smoke | ⚠️ Legacy | `this.p.smoke` sprite particles (volume is showroom only) |
+| electrified water | ✅ Updated | `electric-water.js` `electricWaterMaterial`; showroom 'Electrified water' |
+| electrified blood / steam (`s.e`) | ⚠️ Legacy | additive purple `this.elec` decal layer, flickered in `updateFlames` |
+| lava crust (`crust`) | ⚠️ Legacy | flat standard-material decal, `SURF_COL.crust` |
+
+#### Reactions, matrix 1.3 and named callouts (G)
+
+| Reaction | Visual status | Effect / path |
+|---|---|---|
+| Fire on bare ground / campfire / forge / burning tree or scaffold | ✅ Updated | `fire.js` flame volumes (`updateFlames`); showroom 'Single flame', 'Burning bandit' |
+| Oil + fire → whole slick ignites (Spark Ignition on shock) | ✅ Updated | end state is the new fire; transition showroom only: 'Oil → Fire · Ignition' (`transitions.js` `ignition`, `ignitionAt`) |
+| Oil + frost → Congealed Oil | ⚠️ Legacy | `puff` only; surface looks like plain oil (see surfaces) |
+| Oil + water slides off, oil + earth/salt/wind | ⚠️ Legacy | no visual beyond surface removal / `puff` |
+| Poison + fire/shock → Toxic Blast | ⚠️ Legacy | generic green `boom` (`rules.js` poison explosion → `addFx` `boom`); poison to fire surface is Updated |
+| Water/blood + fire → Steam Burst | ⚠️ Legacy | `puff` + steam sprite particles |
+| Water/blood + frost → Flash Freeze | ✅ Updated | `frost.js` `iceMaterial`; showroom 'Ice sheet' (transition showroom only: 'Water → Ice · Freeze') |
+| Water/blood + shock → Chain Lightning | ✅ Updated | `electric-water.js` `dischargePaths`, `waterSpray`; showroom 'Electrified water' |
+| Ice + fire → melts to water | ⚠️ Legacy | decal swap + `puff`; no melt animation (thaw only in showroom 'Ice sheet' Thaw button) |
+| Ice bridge (frost on deep water) | ✅ Updated | `iceMaterial` on deep water |
+| Fire + water → steam, fire + frost → extinguished | ⚠️ Legacy | `puff` / steam particles |
+| Steam + frost → condenses; steam + shock → electrified | ⚠️ Legacy | `puff`; `this.elec` decal |
+| Smoke + water → knocked down to water | ⚠️ Legacy | decal swap |
+| Dry ground + water (rain) → puddle | ✅ Updated | end state `shadeWater`; transition showroom only: 'Dry ground → Water · Rain' |
+| Detonation (keg / oil barrel / powder bomb) | ⚠️ Legacy | generic `boom` (sphere + particles + `shake`) in `addFx` |
+| Gas Explosion (swamp gas) | ⚠️ Legacy | generic `boom` |
+| Shatter / Brittle (physical hit on frozen or chilled+rooted) | ⚠️ Legacy | `frozenShell` is removed; hit uses generic `hit` flash. No shatter-specific fx |
+| Lava Crust (frost/water on lava) | ⚠️ Legacy | `crust` decal + `puff` |
+| Lightning strike (storm bolt) | ✅ Updated | `lightning.js` via `bolt` fx (`rules.js` weatherTick) |
+| Frost Nova / Frost Ray | ✅ Updated | `frost.js` `frostCast` (`element:'frost'` tag in `skills.js`); showroom 'Frost Nova', 'Frost Ray' |
+| Firebolt / Flare Arrow / other projectiles | ⚠️ Legacy | `proj` = small coloured sphere (`addFx` case `proj`); the brief's compact-burn projectile is not implemented |
+| Lightning Lash | ✅ Updated | `lightning` ribbon; showroom 'Lightning Lash' |
+| Rain skill / Cleansing Rain | ⚠️ Legacy | `rain` fx = 90 falling particles |
+
+#### Surface transitions (state A → state B)
+
+| Transition | Visual status | Effect / path |
+|---|---|---|
+| Water → Ice (freeze) | ✅ Updated (showroom only) | 'Water → Ice · Freeze', `transitions.js` `freeze`; in game: instant decal swap |
+| Dry ground → Water (rain) | ✅ Updated (showroom only) | 'Dry ground → Water · Rain', `transitions.js` `rain` |
+| Oil → Fire (ignition) | ✅ Updated (showroom only) | 'Oil → Fire · Ignition', `transitions.js` `ignition` + `ignitionAt` |
+| Smoke rising / Fog ground mist | ✅ Updated (showroom only) | 'Smoke · Rising plume', 'Fog · Ground mist' (`smoke.js` `smokeVolume`); not used by the game |
+| Ice → Water (thaw) | ⚠️ Legacy | showroom 'Ice sheet' + Thaw button shows frost retreating, but no sim-driven transition |
+| Fire → Scorch (burnt out) | ⚠️ Legacy | fire decal removed, `groundL` dark patch appears |
+| Water → Steam, Water → Mud, Oil → Poison, Poison → Fire, etc. (all other pairs) | ❌ Missing | no transition defined in `transitions.js`; plain swap |
+
+#### Ground states (`state.ground`)
+
+| Ground | Visual status | Effect / path |
+|---|---|---|
+| Scorch | ⚠️ Legacy | `groundL` soft dark decal (`GROUND.scorch`) |
+| Mud | ⚠️ Legacy | `groundL` decal |
+| Vines | ⚠️ Legacy | `groundL` decal, no plant geometry |
+| Resin | ⚠️ Legacy | `groundL` decal |
+| Crater | ⚠️ Legacy | `groundL` decal |
+| Frosted pond (rime) | ⚠️ Legacy | `groundL` decal; the frost-mask look of `iceMaterial` is not used |
+| Snow | ⚠️ Legacy | `groundL` decal (white) |
+| Swamp gas | ❌ Missing | filtered out of `groundL` on purpose (invisible); only its explosion is a generic `boom` |
+
+#### Weather, wind, light
+
+| Condition | Visual status | Effect / path |
+|---|---|---|
+| Rain, snow, fog, heat haze overlay | ⚠️ Legacy | 2D canvas `js/ui/weather.js` `initWeather`; the 3D fog volume (showroom 'Fog · Ground mist') is not wired |
+| Ashfall / sandstorm | ❌ Missing | no overlay or particle for weather kinds `ash` / `dust` (only palette and light) |
+| Thunderstorm flash + warning | ⚠️ Legacy | warning is a generic `boom` + log; the bolt itself is Updated |
+| Wind drift of smoke / steam / flames | ❌ Missing | sim moves the cells; no wind streaks, bend or lean in flames |
+| Time of day / night | ✅ Updated | `daylight` uniform in `iceMaterial`, `oilMaterial`, `poisonMaterial`; showroom Night button |
+| Fire, torch, forge point lights | ✅ Updated | `updateFlames` light pool, fire palette/intensity sliders (`settings.js`) |
+
+#### Creature states and statuses
+
+| State | Visual status | Effect / path |
+|---|---|---|
+| Burning | ✅ Updated | `updateFlames` flame volumes on the creature; showroom 'Burning bandit' |
+| Chilled | ✅ Updated | `frost.js` `chillMotes`; showroom 'Chilled bandit' |
+| Frozen | ✅ Updated | `frost.js` `frozenShell`; showroom 'Frozen bandit' |
+| Poisoned | ✅ Updated | `poison.js` bubbles (`updateLiquids`); showroom 'Poisoned bandit' |
+| Oiled | ✅ Updated | `oil.js` `oilDrips`; showroom 'Oiled bandit' |
+| Frozen items (crate, chest, barrel, pile) | ✅ Updated | `frozenShell(g, box)`; showroom 'Frozen items' |
+| Wet | ❌ Missing | no creature visual (HUD chip only) |
+| Shocked / Stunned / Static | ❌ Missing | no creature visual (HUD chip only) |
+| Rooted | ❌ Missing | no creature visual |
+| Singed | ❌ Missing | no creature visual |
+| Slippery, Mired | ❌ Missing | no creature visual |
+| Blinded | ❌ Missing | no creature visual (smoke/ash only affect light) |
+| Corroded | ❌ Missing | no creature visual |
+| Resolute, Nightsight | ❌ Missing | no creature visual (not elemental) |
+| Knockback / slide / fall | ⚠️ Legacy | `hit` flash and movement only |
+
+#### World objects and hazards (F, 1.6, 1.7b)
+
+| Object / piece | Visual status | Effect / path |
+|---|---|---|
+| Burning tree / burning scaffold | ✅ Updated | `updateFlames` (`burning_tree`, `burning_scaffold`) |
+| Campfire / forge (lit) | ✅ Updated | `updateFlames` flame volumes + light |
+| Powder keg / oil barrel explosion | ⚠️ Legacy | generic `boom` |
+| Water / poison barrel burst | ⚠️ Legacy | `splash` ring + particles |
+| Steam vent (geyser) | ⚠️ Legacy | static mesh + generic `boom` + steam sprites; rumble is a `puff` |
+| Fire fissure | ⚠️ Legacy | static emissive boxes (`case 'fissure'`) + generic `boom` |
+| Oil seep | ⚠️ Legacy | static dark discs (`case 'oil_seep'`); spilled oil it leaves is Updated |
+| Hanging lantern | ⚠️ Legacy | static mesh with emissive box; spill is Updated oil, ignition is Updated fire |
+| Lightning rod | ⚠️ Legacy | static mesh; the strike on it is Updated (`bolt`) |
+| Frozen waterfall | ⚠️ Legacy | translucent flat-shaded cones (`case 'frozen_falls'`), not `frozenShell` |
+| Beehive / bee swarm | ⚠️ Legacy | static mesh; swarm is 14 small spheres |
+| Sluice gate / flood | ⚠️ Legacy | static mesh; flowing water is Updated water decals |
+| Loose boulders / rockfall / rubble | ⚠️ Legacy | static mesh, `debris` particles |
+| Traps | ⚠️ Legacy | static disc; the blast/freeze/oil results are a mix (see above) |
+| Fulgurite (lightning glass) | ⚠️ Legacy | static cones |
+| Lava lake | ⚠️ Legacy | flat tile colour `TILE_COL[T.LAVA]`, no animated shader |
+| Lens focus (sunlight ignition) | ❌ Missing | no beam or glint; the resulting fire is Updated |
+| Quenching (forge, water/oil) | ❌ Missing | only a `puff` at best, no hiss/steam fx |
+| Blast terrain (trees felled, boulders shattered) | ⚠️ Legacy | `debris` particles |
+| Crate / chest destroyed | ⚠️ Legacy | `chips` particles |
+
 ---
 
 ## Part 2 — Gaps found in the current system
