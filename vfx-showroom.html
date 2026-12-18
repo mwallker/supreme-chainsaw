@@ -112,6 +112,7 @@ import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { dressMeadow } from './js/render/vfx/meadow.js';
 import { Renderer } from './js/render/renderer3d.js';
+import { mountFps } from './js/ui/fps.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
 import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
@@ -316,8 +317,10 @@ get('reset').onclick = () => {
 };
 get('light').onclick = e => { state.time = state.time ? 0 : 720; e.target.textContent = state.time ? 'Night' : 'Day'; };
 setup();
+const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `${i.calls} calls  ${(i.triangles / 1000).toFixed(0)}k tris`; } });
 let last = performance.now();
 function draw(now) {
+  fpsTick(now);
   const dt = Math.min(0.1, (now-last)/1000);
   last = now;
   if (!paused) elapsed += dt*1000;
