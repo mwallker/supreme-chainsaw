@@ -81,7 +81,7 @@
     <option>Patch</option><option>Single flame</option><option>Burning bandit</option><option>Slope</option><option>Large patch</option><option>Lightning Lash</option><option>Electrified water</option><option>Water</option><option>Poison pool</option><option>Poisoned bandit</option><option>Oil slick</option><option>Oiled bandit</option>
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
-    <option>Explosion</option><option>Poison explosion</option>
+    <option>Explosion</option><option>Poison explosion</option><option>Creature statuses</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
@@ -118,6 +118,7 @@ import { loadEffects, mountEffects, roomControls } from './js/render/vfx/setting
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { dressMeadow } from './js/render/vfx/meadow.js';
+import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { mountFps } from './js/ui/fps.js';
 import { WorldMap } from './js/sim/map.js';
@@ -172,6 +173,7 @@ const groups = [
   ['Explosions', ['Explosion','Poison explosion']],
   ['Surface transitions', Object.entries(transitions).filter(([,t]) => !t.volume).map(([id]) => id)],
   ['Smoke and fog', Object.entries(transitions).filter(([,t]) => t.volume).map(([id]) => id)],
+  ['Creature statuses', ['Creature statuses']],
   ['World', ['Meadow']],
 ];
 const placed = new Set(groups.flatMap(([,names]) => names));
@@ -308,6 +310,15 @@ function setup() {
     bandit.id = 'target';
     bandit.st[status] = 2;
     state.entities.target = bandit;
+  }
+  if (sceneSel.value === 'Creature statuses') {
+    // One bandit per status, two rows; the left list's name for each is shown in the label strip.
+    STATUS_LOOKS.forEach((name,i) => {
+      const b = makeEnemy('bandit', 34 + (i % 6) * 2, i < 6 ? 38 : 42, 'test');
+      b.id = 'status-' + name;
+      b.st[name] = 2;
+      state.entities[b.id] = b;
+    });
   }
   if (mode === 15) {
     for (const [type,x,y] of [['crate',38,40],['barrel',40,38],['chest',42,40],['pile',40,42]]) {

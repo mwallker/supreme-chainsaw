@@ -5,6 +5,7 @@
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
 import { iceMaterial, iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
+import { statusMotes } from './vfx/statuses.js';
 import { oilMaterial, oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
 import { bubbleCycle, bubbleMaterial, poisonMaterial, rippleMaterial } from './vfx/poison.js';
 import { openWater, shadeWater, waterSpray } from './vfx/water.js';
@@ -1296,6 +1297,7 @@ export class Renderer {
       }
       if (r.ice) r.ice.visible = !lying && !!e.st?.frozen;
       if (!lying && e.st?.chilled && !e.st.frozen) chillMotes(this.p.snow,r,t);
+      if (!lying && e.st) statusMotes(this.p.snow,r,e.st,t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
     this.p.snow.end();

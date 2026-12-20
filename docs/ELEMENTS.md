@@ -533,14 +533,14 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | Poisoned | ✅ Updated | `poison.js` bubbles (`updateLiquids`); showroom 'Poisoned bandit' |
 | Oiled | ✅ Updated | `oil.js` `oilDrips`; showroom 'Oiled bandit' |
 | Frozen items (crate, chest, barrel, pile) | ✅ Updated | `frozenShell(g, box)`; showroom 'Frozen items' |
-| Wet | ❌ Missing | no creature visual (HUD chip only) |
-| Shocked / Stunned / Static | ❌ Missing | no creature visual (HUD chip only) |
-| Rooted | ❌ Missing | no creature visual |
-| Singed | ❌ Missing | no creature visual |
-| Slippery, Mired | ❌ Missing | no creature visual |
-| Blinded | ❌ Missing | no creature visual (smoke/ash only affect light) |
-| Corroded | ❌ Missing | no creature visual |
-| Resolute, Nightsight | ❌ Missing | no creature visual (not elemental) |
+| Wet | ✅ Updated | `statuses.js` `statusMotes` (Water beads running down the body), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Shocked / Stunned / Static | ✅ Updated | `statuses.js` `statusMotes` (sparks / orbiting stars / inward motes), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Rooted | ✅ Updated | `statuses.js` `statusMotes` (thorn shoots at the legs), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Singed | ✅ Updated | `statuses.js` `statusMotes` (soot flecks and embers), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Slippery, Mired | ✅ Updated | `statuses.js` `statusMotes` (ground glints / mud clumps), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Blinded | ✅ Updated | `statuses.js` `statusMotes` (grey haze over the eyes), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Corroded | ✅ Updated | `statuses.js` `statusMotes` (lime acid bubbles), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| Resolute, Nightsight | ✅ Updated | `statuses.js` `statusMotes` (sand shimmer / violet eyes), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
 | Knockback / slide / fall | ⚠️ Legacy | `hit` flash and movement only |
 
 #### World objects and hazards (F, 1.6, 1.7b)
