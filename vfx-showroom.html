@@ -266,7 +266,7 @@ function syncPanels(mode, transition) {
   let any = fire;
   for (const label of get('effects').querySelectorAll('label')) {
     const id = label.querySelector('input').name;
-    const show = (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id)) || (blast && id === 'flash');
+    const show = (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id)) || (blast && (id === 'flash' || id.startsWith('blast')));
     label.style.display = show ? 'grid' : 'none';
     any ||= show;
   }

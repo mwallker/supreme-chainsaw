@@ -223,22 +223,20 @@ export function scorchMaterial(flame) {
       varying vec2 ground;
       varying float mask;
       void main() {
+        // Soft, smoky char: layered noise, with warm embers breathing inside the dark patches (no cell pattern).
         vec3 grain = texture2D(noiseMap,ground*0.32).rgb;
-        vec2 p = ground*6.0 + grain.xy*0.12;
-        vec2 cell = floor(p);
-        float first = 5.0, second = 5.0;
-        for (int x=-1; x<=1; x++) for (int y=-1; y<=1; y++) {
-          vec2 neighbor = cell + vec2(float(x),float(y));
-          vec2 seed = texture2D(noiseMap,(neighbor+0.5)/128.0).rg;
-          float d = length(neighbor+0.12+0.76*seed-p);
-          second = min(second,max(first,d));
-          first = min(first,d);
-        }
-        float cracks = 1.0-smoothstep(0.01,0.10,second-first);
-        float pulse = 0.5 + 0.5*sin(seconds*4.4 + dot(ground,vec2(12.0,7.0)) + grain.b);
-        vec3 charred = vec3(0.095,0.06,0.069) + grain.g*0.09;
-        vec3 coal = mix(coolCoal,hotCoal,pulse);
-        gl_FragColor = vec4(mix(charred,coal,cracks*(0.36+0.64*pulse)),mask*strength);
+        float broad = texture2D(noiseMap,ground*0.11+seconds*0.004).g;
+        float mid = texture2D(noiseMap,ground*0.43+vec2(0.37,0.11)).r;
+        float fine = texture2D(noiseMap,ground*1.7).b;
+        float field = broad*0.5 + mid*0.32 + fine*0.18;
+        float drift = texture2D(noiseMap,ground*0.55+vec2(seconds*0.02,-seconds*0.015)).g;
+        float pulse = 0.5 + 0.5*sin(seconds*2.6 + drift*9.0);
+        float ember = smoothstep(0.50,0.78,field) * (0.45+0.55*pulse);
+        float ash = smoothstep(0.42,0.7,mid*0.6+fine*0.4);
+        vec3 charred = mix(vec3(0.07,0.045,0.05), vec3(0.17,0.14,0.14), ash*0.55) + (grain.g-0.5)*0.03;
+        vec3 coal = mix(coolCoal,hotCoal,pulse*smoothstep(0.62,0.9,field));
+        float glow = ember*0.85;
+        gl_FragColor = vec4(mix(charred,coal,glow),mask*strength);
       }`
   });
 }

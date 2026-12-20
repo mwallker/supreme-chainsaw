@@ -6,6 +6,12 @@ const controls = {
   scorch: ['Burning ground', 90, 0, 100],
   glow: ['Lightning glow', 85, 0, 125],
   flash: ['Effect flash', 80, 0, 125],
+  blastDensity: ['Blast density', 50, 10, 140],
+  blastSize: ['Blast fireball size', 90, 30, 160],
+  blastSparks: ['Blast sparks', 100, 0, 200],
+  blastSmoke: ['Blast smoke', 100, 0, 200],
+  blastDebris: ['Blast debris', 100, 0, 200],
+  blastDust: ['Blast dust ring', 100, 0, 200],
 };
 
 export const roomControls = {

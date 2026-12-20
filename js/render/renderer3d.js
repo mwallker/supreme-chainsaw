@@ -532,9 +532,9 @@ const ELEMENT_FX = {
   explosion: {
     boom(f, { W, add }) {
       const origin = W(f.x, f.y, 0.075);
-      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower);
+      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects);
       this.flashAt(W(f.x, f.y, 0.65), f.variant === 'poison' ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
-      add(blast.mesh, 800, blast.update);
+      add(blast.mesh, 1200, blast.update);
     },
   },
   frost: {
@@ -715,8 +715,8 @@ export class Renderer {
         : type === 'poison' ? poisonMaterial(this.p.flame.mesh.material.uniforms.noiseMap)
         : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       if (type === 'water') shadeWater(m, this.waterTime);
-      // every liquid is drawn as a soft blob (field texture + each surface's own shader); fire keeps its scorch shader and per-cell patch
-      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, type !== 'fire');
+      // every surface is drawn as a soft blob (field texture + each surface's own shader; fire's scorch included)
+      this.surf[type] = new DecalLayer(this.scene, this, m, type === 'ice' ? 0.04 : 0.03, true);
       this.surf[type].mesh.receiveShadow = true;
     }
     // scorched earth and mud: the ground itself, drawn as soft dark patches under every surface
