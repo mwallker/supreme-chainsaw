@@ -70,13 +70,18 @@ export function dressRiver(r, groups) {
   mat.customProgramCacheKey = ()=>'meadow-river';
   mat.roughness = .86;
   mat.metalness = 0;
+  const still = {value:false}, rippleStart = {value:-10};
   mat.onBeforeCompile = shader => {
+    shader.uniforms.still = still;
+    shader.uniforms.rippleStart = rippleStart;
     shader.uniforms.riverTime = r.waterTime;
     shader.uniforms.bank = {value:bank};
     shader.uniforms.region = {value:new THREE.Vector3(x0-step/2,z0-step/2,span)};
     shader.fragmentShader = `
       uniform sampler2D bank;
       uniform vec3 region;
+      uniform bool still;
+      uniform float rippleStart;
       uniform float riverTime;
       ${waves}
       float depthAt(vec2 p) {
@@ -93,10 +98,21 @@ export function dressRiver(r, groups) {
       float sunOffset = dot(local,vec2(axis.y,-axis.x))-1.08;
       // Anchor the wind to the river while the camera orbits.
       vec2 q = vec2(local.x-local.y,local.x+local.y)*.7071;
-      vec3 w = waterWaves(p,riverTime*.55);
-      float chop = current(q*vec2(7.,38.) + vec2(w.y,w.z*.7-riverTime*1.3));
-      float fine = current(q*vec2(17.,85.) + vec2(w.z,chop*.64-riverTime*1.9));
+      // Keep the pool's painted surface fixed. Only the local disturbance
+      // uses the playback clock, and its envelope goes exactly to zero.
+      float flow = still ? 0. : riverTime;
+      vec3 w = waterWaves(p,flow*.55);
+      float chop = current(q*vec2(7.,38.) + vec2(w.y,w.z*.7-flow*1.3));
+      float fine = current(q*vec2(17.,85.) + vec2(w.z,chop*.64-flow*1.9));
       float stroke = .45*w.z+.65*chop+.36*fine;
+      float ring = 0.;
+      if (still) {
+        float age = riverTime-rippleStart;
+        float offset = length(local)-age*1.35;
+        float envelope = smoothstep(0.,.16,age)*(1.-smoothstep(.3,1.8,age));
+        ring = sin(offset*31.)*exp(-offset*offset*11.)*envelope;
+        stroke = stroke*.22 + ring;
+      }
       float depth = depthAt(p);
       float shoal = 1.-smoothstep(.0,.28,depth);
       // Look back up the bank along the reflected ray. Narrow strokes break
@@ -110,13 +126,16 @@ export function dressRiver(r, groups) {
       body *= 1.+.13*stroke+.05*fine;
       body = mix(body,vec3(.018,.034,.033)*(1.+stroke*.36),max(shade,.87*shoal));
       float crest = chop+.48*fine+.27*w.z;
+      if (still) crest = crest*.64 + ring*.76;
       float sun = 1.-smoothstep(.03,.52,abs(sunOffset+.22*stroke+.12*w.y));
       float shine = sun*(.06+1.35*smoothstep(.48,1.14,crest))*(1.-shade);
       body += vec3(.96,.54,.27)*shine*(1.-eye.y*.86);
       body += vec3(.29,.32,.32)*smoothstep(1.13,1.52,crest);
       float rim = 1.-smoothstep(.002,.016+fwidth(depth),abs(depth-.024-.012*stroke));
       body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
-      diffuseColor = vec4(body, .97-.24*shoal+.23*rim);
+      float opacity = still ? .79-.37*shoal+.12*(1.-eye.y) : .97-.24*shoal;
+      diffuseColor = vec4(body, opacity+.23*rim);
     `);
   };
+  return {still,rippleStart};
 }

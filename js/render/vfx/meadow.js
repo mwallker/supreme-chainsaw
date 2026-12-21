@@ -240,7 +240,7 @@ export function dressMeadow(r) {
       for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
     }
   }
-  dressRiver(r, groups);
+  const waterPreview = dressRiver(r, groups);
   const shade = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
     vertexShader:`varying vec2 uv0;
@@ -275,4 +275,5 @@ export function dressMeadow(r) {
     mesh.receiveShadow = !shadow;
     r.scene.add(mesh);
   }
+  return waterPreview;
 }
