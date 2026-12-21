@@ -406,11 +406,13 @@ Everything here belongs to the smart brain and is shared with the player bots (s
 
 | Level | Elemental theme |
 |---|---|
-| I. Greenwood Road | Day, grass/forest. Slimes and poison in the bog; oil barrels at bandit camps. |
-| II. Smugglers' Marsh | Dusk to night, water everywhere. Storm cultists (rain + lightning), oil depot, powder kegs and imps. |
-| III. Frozen Barrow | Night. Wisp pools (freezing water), ossuary, Barrow King. |
+| I. Greenwood Road | Morning (10:00), grass/forest that burns. Slimes and poison in the gas bog; oil barrels and lanterns at bandit camps; a hive and loose boulders; the Dire Wolf fears fire. |
+| II. Smugglers' Marsh | Dusk to night (19:20), water everywhere. Storm cultists (rain + lightning), oil depot with oil seeps, powder kegs, imps, a geyser, a sluice gate, the Hydra and the Warlord. |
+| III. Frozen Barrow | Night (22:00), snow. Wisp pools (freezing water), ossuary with geysers, a frozen waterfall, the dead see in the dark, Barrow King. |
+| IV. Ashlands | Afternoon (15:00), ash and lava (deep water, shallows, sand, grass and forest are re-skinned by the level `palette`). Ashfall blinds, fire fissures, scarce water so frost and steam matter, Ash Husks, Cinder Imps, Magma Warden. |
+| V. Dune Wastes | Morning (09:00), sand (grass and forest re-skinned). Sandstorms blind and bury puddles, an oasis, lightning leaves glass, lightning rods, scorpions, Storm Giant, Glass Colossus (weak to shock). |
 
-Wet sites sit in hollows at water level.
+Wet sites sit in hollows at water level. Per-biome rules and the visual checklist are in [BIOMES.md](BIOMES.md).
 
 ### 1.12 Visual status (VFX audit)
 
