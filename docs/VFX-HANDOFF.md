@@ -15,20 +15,20 @@ From the repository root, run `python3 -m http.server 8080` and open [vfx-showro
 
 - Check **Gameplay** at zoom 1 first. Compare **Low** and **Overhead** at 2.2, the closest game zoom. Higher zoom is for inspection. Use Orbit or middle-drag to check depth.
 - Pause, then press Replay to freeze the first frame of a strike. Change the angle or lighting while paused. Resume to check the second pulse and fading sparks.
-- Open **Visual effects**. Reset sliders restores the eight room sliders. Select **Pale gold** separately to restore the palette. Compare changes on the same paused frame.
+- Open **Visual effects**. Reset sliders restores the eight room sliders. Select **Hearthfire** separately to restore the palette. Compare changes on the same paused frame.
 
 The room and campaign share rendering code. Changes to shaders or the renderer can affect both. Keep experimental defaults in the showroom until the user asks to promote them.
 
 | Setting | Showroom | Campaign |
 | --- | --- | --- |
 | Browser storage | `emberwake.showroom.v1` and `emberwake.showroom.v1.palette` | `emberwake.vfx.v1` |
-| Fire colors | Pale gold by default, four presets and custom edge, flame, core and light colors | Original orange shader defaults |
+| Fire colors | Hearthfire by default, five presets and custom edge, flame, core and light colors | Original orange shader defaults |
 | Master intensity and light range | Both default to 100% | No master sliders |
 | Shared sliders | Density 62%, brightness 79%, fire light 75%, burning ground 90%, lightning glow 85%, flash 80% | Same initial values, saved independently |
 
 ## Where to make changes
 
-- **Fire** — [fire.js](../js/render/vfx/fire.js) samples moving density through instanced volumes. The shader takes 14 samples per ray or 8 in low-power mode. Embers share the draw. Animated cracks use world coordinates and the active surface mask. They clear with the fire.
+- **Fire** — [fire.js](../js/render/vfx/fire.js) samples moving density through instanced volumes. The shader scales the sample count with distance and uses fewer samples for ground fire and reduced graphics. The showroom enables `PAINTED_FIRE` on both the volumes and coal bed. Ground flames sample a shared rising field across tiles, while carried flames sample in local space. Embers share the draw. Animated cracks use world coordinates and the active surface mask. They clear with the fire.
 - **Intensity** — `applyIntensity` in the [showroom](../vfx-showroom.html) composes the saved controls each frame. `Renderer.updateFlames` scales height around each root. At 0% only the coal bed remains. At 100% height is unchanged. At 200% height reaches 1.33 times normal. Keep the footprint fixed and avoid stretching tall flames.
 - **Lightning** — [lightning.js](../js/render/vfx/lightning.js) builds view-facing ribbons with shared joins and a continuous centerline. Overlapping rounded caps produced bright blobs. Keep the endpoints locked during the second pulse. Sparks share the strike clock and are released with their parent.
 - **Water** — [electric-water.js](../js/render/vfx/electric-water.js) connects neighboring cells in flood order. The first tile is the impact point. The showroom sorts by distance to reproduce that ordering. The transient discharge uses up to 30 tiles. Moving cyan highlights cover the full charged footprint until the simulation clears it. Shallow water already has a base layer, so drawing another water decal exposes the hex boundary.

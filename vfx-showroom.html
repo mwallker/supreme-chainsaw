@@ -82,8 +82,9 @@
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
     <option>Explosion</option><option>Poison explosion</option><option>Creature statuses</option>
+    <option selected>Meadow fire</option>
   </select>
-  <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
+  <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
     <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
@@ -135,6 +136,9 @@ const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+// Opt into the painted materials only in the playground.
+r.p.flame.mesh.material.defines.PAINTED_FIRE = 1;
+r.surf.fire.mesh.material.defines.PAINTED_FIRE = 1;
 r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
   const log = [gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ');
   console.error('Showroom shader failed', log);
@@ -164,7 +168,7 @@ function listButton(parent, option) {
 // The left list groups scenes by element. The select keeps its order (scenes are addressed by index);
 // a scene missing from this table lands in "Other", so a new one is never lost.
 const groups = [
-  ['Fire', ['Patch','Single flame','Burning bandit','Slope','Large patch']],
+  ['Fire', ['Meadow fire','Patch','Single flame','Burning bandit','Slope','Large patch']],
   ['Shock', ['Lightning Lash','Electrified water']],
   ['Frost', ['Ice sheet','Chilled bandit','Frozen bandit','Frozen items','Frost Ray','Frost Nova']],
   ['Water', ['Water']],
@@ -205,6 +209,7 @@ function applyIntensity() {
 }
 const zoom = document.querySelector('nav input');
 const presets = {
+  'Hearthfire': ['#f3340b','#ff8516','#ffed92','#ff8135'],
   'Pale gold': ['#df6219','#ffcf54','#fff8dc','#ffdc99'],
   'Candlelight': ['#bd4418','#ffac38','#ffe497','#ffbf6b'],
   'Blue flame': ['#4545d1','#43c8ff','#ecffff','#81c9ff'],
@@ -245,7 +250,7 @@ for (const input of colors) {
 let saved;
 try { saved = JSON.parse(localStorage.getItem(paletteKey)); } catch {}
 applyPalette(Array.isArray(saved) && saved.length === 4 && saved.every(v => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v))
-  ? saved : presets['Pale gold']);
+  ? saved : presets['Hearthfire']);
 get('palette').parentElement.open = innerWidth >= 960;
 let paused = false, orbit = false, elapsed = 1000;
 let lastStrike = -Infinity;
@@ -259,7 +264,7 @@ const FIRE_FIELDS = ['intensity','transparency','lightRange','density','brightne
 const LIGHTNING_FIELDS = ['glow','flash'];
 function syncPanels(mode, transition) {
   for (const b of listButtons) b.setAttribute('aria-pressed', String(b.dataset.value === sceneSel.value));
-  const fire = [0,1,2,3,4].includes(mode) || transition?.to === 'fire';
+  const fire = sceneSel.value === 'Meadow fire' || [0,1,2,3,4].includes(mode) || transition?.to === 'fire';
   const bolt = mode === 5 || mode === 6;
   const blast = sceneSel.value === 'Explosion' || sceneSel.value === 'Poison explosion';
   get('palette').style.display = fire ? '' : 'none';
@@ -283,15 +288,20 @@ function setup() {
   const cx = mode === 3 ? 55 : get('scene').value === 'Meadow' ? 34 : 40;
   const cy = mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
   const radius = 4;
+  // Extend the ash past the flame roots, especially for a lone ember.
+  const burn = () => ({ type:'fire', t:3, f:mode===1 ? 2.45 : 1.75 });
   preview.select(transition,hx(cx,cy),hz(cx,cy),CELL*(radius+0.5));
   state.entities = {};
   state.surfaces = {};
   r.resetSurfaceHistory(); // a new scene is not a freeze or a fire: no transitions between scenes
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
-    const clearing = Math.hypot(hx(x,y)-hx(40,40),hz(x,y)-hz(40,40));
-    const verge = 2.45 + 0.19*Math.sin(y*1.3+x) + 0.22*Math.cos(x*0.86-y);
-    map.tiles[k] = y > 51 ? T.SHALLOW : x > 48 ? T.SAND : clearing < verge ? T.DIRT : T.GRASS;
+    // Worn wheel tracks meet a side path in the effects clearing.
+    const dx = hx(x,y)-hx(40,40), dz = hz(x,y)-hz(40,40);
+    const road = Math.abs(dx+.48*Math.sin(dz*.85));
+    const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
+    const worn = Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57);
+    map.tiles[k] = y > 51 ? T.SHALLOW : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
     map.elev[k] = x > 55 ? 1 : 0;
     if (transition && !transition.volume && roundDist(x,y,cx,cy) <= radius) {
       state.surfaces[k] = { type:transition.to, t:5 };
@@ -302,7 +312,15 @@ function setup() {
     if ((mode === 8 || mode === 10) && roundDist(x,y,cx,40) <= 2) {
       state.surfaces[k] = mode === 8 ? { type:'poison', t:5 } : { type:'oil', t:7 };
     }
-    if (roundDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = { type:'fire', t:3 };
+    if (roundDist(x,y,cx,40) <= [1,0,-1,2,7][mode]) state.surfaces[k] = burn();
+  }
+  if (sceneSel.value === 'Meadow fire') {
+    // Broken fronts along the path and verge, leaving room between the burns.
+    for (const [x,y] of [[39,41],[40,40],[40,39],
+                         [33,40],[34,39],[34,38],[34,37],[35,37],[36,36],
+                         [43,42],[43,41],[44,40],[44,39],[45,38]]) {
+      state.surfaces[map.idx(x,y)] = burn();
+    }
   }
   const status = { 2:'burning', 9:'poisoned', 11:'oiled', 13:'chilled', 14:'frozen' }[mode];
   if (status) {
@@ -336,6 +354,7 @@ function setup() {
   replay();
 }
 get('scene').onchange = setup;
+r.cam.pitch = +get('angle').value;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
 get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';

@@ -3,41 +3,37 @@ import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
 
-// Bake short, overlapping leaf ridges into the turf. Wrap every stroke so
-// its relief and the slopes derived from it meet across the texture edges.
-function turfRelief() {
+// Wrap overlapping, chisel-ended strokes. The channels store independent
+// values for broad daubs, small facets and tufts, with mipmaps for distant turf.
+function brushMap() {
   const size = 512, random = mulberry32(804);
-  const height = new Float32Array(size*size);
-  const at = (x,z) => (z & (size-1))*size + (x & (size-1));
-  for (let i=0;i<850;i++) {
-    const x = random()*size, z = random()*size;
-    const heading = random()*Math.PI*2;
-    const mound = 0.4+random()*0.5;
-    for (let j=0;j<9;j++) {
-      const angle = heading+(random()-0.5)*4.5;
-      const dx = Math.cos(angle), dz = Math.sin(angle);
-      const length = 8+random()*15, width = 1.6+random()*2;
-      const peak = mound*(0.6+random()*0.6);
-      for (let k=0;k<length;k+=0.5) {
-        const t = k/length, w = width*(1-t*t);
-        const ridge = peak*(0.45+0.55*Math.sin(t*Math.PI));
-        for (let d=-w;d<w;d+=0.5) {
-          const index = at(Math.round(x+dx*k-dz*d),Math.round(z+dz*k+dx*d));
-          height[index] = Math.max(height[index],ridge*(1-Math.abs(d)/w));
-        }
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle = '#777';
+  ctx.fillRect(0,0,size,size);
+  const data = new Uint8Array(size*size*4).fill(255);
+  for (const [channel,count,length,width] of [[0,950,44,21],[1,5000,19,10],[2,9200,14,5]]) {
+    for (let i=0;i<count;i++) {
+      const x = random()*size, z = random()*size;
+      const a = (channel===2 ? -1.1 : 0.6)+(random()-0.5)*1.8;
+      const w = width*(0.5+random()), l = length*(0.55+random());
+      const c = Math.floor(random()*256);
+      ctx.fillStyle = `rgb(${c},${c},${c})`;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      for (const px of [x,x<size/2?x+size:x-size]) for (const pz of [z,z<size/2?z+size:z-size]) {
+        if (px<-length || px>size+length || pz<-length || pz>size+length) continue;
+        ctx.setTransform(dx*l,dz*l,-dz*w,dx*w,px,pz);
+        ctx.beginPath();
+        ctx.moveTo(-.5,-.2); ctx.lineTo(-.2,-.55); ctx.lineTo(.5,-.35);
+        ctx.lineTo(.37,.32); ctx.lineTo(-.36,.5);
+        ctx.fill();
       }
     }
+    const pixels = ctx.getImageData(0,0,size,size).data;
+    for (let i=0;i<pixels.length;i+=4) data[i+channel] = pixels[i];
   }
-  // Red and green hold the horizontal normal offsets, blue holds height.
-  const data = new Uint8ClampedArray(size*size*4);
-  for (let z=0;z<size;z++) for (let x=0;x<size;x++) {
-    const i = at(x,z);
-    data[4*i] = 128+125*(height[at(x-1,z)]-height[at(x+1,z)]);
-    data[4*i+1] = 128+125*(height[at(x,z-1)]-height[at(x,z+1)]);
-    data[4*i+2] = 255*height[i];
-    data[4*i+3] = 255;
-  }
-  const texture = new THREE.DataTexture(new Uint8Array(data.buffer),size,size);
+  const texture = new THREE.DataTexture(data,size,size);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -46,46 +42,42 @@ function turfRelief() {
   return texture;
 }
 
-// Work in metres so the painted detail stays fixed under orbit and zoom.
-function groundMaterial(noise) {
+// Let the same swathes of light cross soil, grass and flower beds.
+function sunlight(x,z) {
+  return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
+}
+
+function groundMaterial(geometry) {
+  const pos = geometry.attributes.position;
+  const light = new Float32Array(pos.count);
+  for (let i=0;i<pos.count;i++) light[i] = sunlight(pos.getX(i),pos.getZ(i));
+  geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
-  const relief = turfRelief();
-  mat.addEventListener('dispose',()=>relief.dispose());
+  const strokes = brushMap();
+  mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
-    shader.uniforms.turfRelief = {value:relief};
-    shader.uniforms.soilNoise = noise;
-    shader.vertexShader = 'varying vec2 fieldPos;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfieldPos = position.xz;');
+    shader.uniforms.strokes = {value:strokes};
+    shader.vertexShader = 'attribute float sunlight; varying vec3 field;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight);');
     shader.fragmentShader = `
-      varying vec2 fieldPos;
-      uniform sampler2D soilNoise, turfRelief;
-      vec3 grain(vec2 p) { return texture2D(soilNoise,(p+0.5)/128.0).rgb-0.5; }
+      varying vec3 field;
+      uniform sampler2D strokes;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 earth = diffuseColor.rgb;
-      vec3 broad = grain(fieldPos*1.6);
-      vec3 chips = grain(fieldPos*8.0+1.4*broad.xy);
-      vec3 grit = grain(fieldPos*36.0);
-      float mottle = broad.x*0.55+chips.x*0.35+grit.x*0.10;
-      float grass = smoothstep(-0.02,0.07,earth.g-earth.r+mottle*0.27);
-      float sand = smoothstep(0.31,0.58,earth.r);
-      float shore = smoothstep(0.03,0.18,earth.b-earth.r);
-      vec3 dirt = mix(vec3(0.19,0.10,0.054),vec3(0.35,0.212,0.111),
-                      smoothstep(-0.32,0.34,mottle));
-      vec3 turf = mix(vec3(0.039,0.112,0.042),vec3(0.15,0.25,0.057),
-                      smoothstep(-0.32,0.35,broad.y+chips.y*0.34));
-      vec3 tuft = texture2D(turfRelief,fieldPos/3.2).rgb;
-      float raised = smoothstep(0.03,0.77,tuft.b);
-      turf *= mix(vec3(0.42,0.49,0.38),vec3(1.38,1.42,1.02),raised);
-      turf += vec3(0.045,0.047,0.006)*raised;
-      vec3 soil = mix(mix(dirt,earth,sand),turf,grass);
-      float fleck = smoothstep(0.30,0.43,grit.y+chips.z*0.23);
-      soil *= 1.0+chips.z*0.21+grit.x*0.19+fleck*0.26;
-      diffuseColor.rgb = mix(soil,earth,shore);
-    `).replace('#include <normal_fragment_begin>',`
-      #include <normal_fragment_begin>
-      vec2 slope = (tuft.rg*2.0-1.0)*grass*(1.0-shore);
-      normal = normalize(normal + mat3(viewMatrix)*vec3(slope.x,0.0,slope.y));
+      vec3 dab = texture2D(strokes,field.xy/4.7).rgb-.5;
+      vec3 fleck = texture2D(strokes,field.yx/2.1).rgb-.5;
+      float paint = dot(dab,vec3(.62,.42,.18)) + dot(fleck,vec3(.26,.17,.1));
+      float light = smoothstep(-.1,1.1,field.z+paint*.44);
+      float grass = smoothstep(-.06,.105,earth.g-earth.r+paint*.17);
+      float sand = smoothstep(.3,.58,earth.r);
+      float shore = smoothstep(.03,.18,earth.b-earth.r);
+      vec3 dirt = mix(vec3(.15,.095,.064),vec3(.319,.196,.12),light);
+      vec3 turf = mix(vec3(.066,.066,.037),vec3(.184,.155,.05),light);
+      turf += vec3(.046,.036,.014)*dab.b;
+      vec3 soil = mix(dirt,turf,grass)*(1.+paint*.52);
+      soil += vec3(.076,.060,.038)*smoothstep(.38,.47,fleck.y)*smoothstep(.05,.4,dab.g);
+      diffuseColor.rgb = mix(soil,earth,max(sand,shore));
     `);
   };
   return mat;
@@ -112,16 +104,22 @@ function plant(kind) {
     vertex(reach,height,0,tip);
     for (const k of [0,1,4,0,4,2,1,3,4,2,4,5,4,3,5]) indices.push(i+k);
   }
-  if (kind==='flower') {
-    leaf(0,0,0.21,0,0.009,0x34582b,0x87a64a);
-    for (let i=0;i<6;i++) leaf(i*Math.PI/3,0,0.019,0.066,0.021,0xffac20,0xfff9d5,0.2);
+  if (kind==='lupine') {
+    leaf(0,0,.49,.014,.009,0x4c6031,0x959561);
+    for (let i=0;i<17;i++) {
+      const t = i/17;
+      leaf(i*2.4,0,.045,.052-.035*t,.026-.014*t,0x714d87,t>.75?0xfff9f0:0xe9c8ee,.19+t*.28);
+    }
+  } else if (kind==='flower') {
+    leaf(0,0,.232,0,.009,0x455b2b,0x9b9b52);
+    for (let i=0;i<7;i++) leaf(i*2.4,0,.016+random()*.022,.06,.02,0xffae33,0xfff8ee,.22);
   } else {
     const wide = kind==='herb';
-    for (let i=0;i<(wide?7:10);i++) {
+    for (let i=0;i<(wide?7:9);i++) {
       const h = random();
-      leaf(i*2.4,random()*0.06,0.08+h*(wide?0.12:0.19),
-        0.045+(1-h)*0.12+random()*0.05,wide?0.043:0.012+random()*0.01,
-        wide?0x173b29:0x486124,wide?0x8abc64:0xbfd669);
+      leaf(i*2.4,random()*.056,.044+h*(wide ? .131:.124),
+        .06+(1-h)*.11+random()*.04,wide ? .043:.013+random()*.012,
+        wide?0x343b2b:0x626044,wide?0xb6b46e:0xc8be83);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -143,10 +141,9 @@ export function dressMeadow(r) {
   const map = r.view.map, random = mulberry32(718);
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
-  r.terrain.material = groundMaterial(r.p.flame.mesh.material.uniforms.noiseMap);
-  const groups = {grass:[],herb:[],flower:[],stone:[],shade:[]};
-  const infill = mulberry32(931);
-  const green = [0x92be86,0xe4d684,0x9aca8b,0xb7dc99];
+  r.terrain.material = groundMaterial(r.terrain.geometry);
+  const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[],shade:[]};
+  const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
   const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
   const pick = list => list[Math.floor(random()*list.length)];
   function place(kind,x,z,size,tint) {
@@ -154,45 +151,45 @@ export function dressMeadow(r) {
     if (y < 0) return;
     const pebble = kind==='stone';
     const width = pebble?size:size*(0.78+random()*0.48);
-    groups[kind].push([x,y-0.007,z,width,size*(pebble?0.54:1),width*(pebble?0.74:1),random()*6.28,tint]);
-    const radius = pebble?size*1.65:width*0.22;
-    groups.shade.push([x,y+0.004,z,radius,1,radius,0,0xffffff]);
+    const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
+    groups[kind].push([x,y-0.007,z,width,size*(pebble?0.41:1),width*(pebble?0.74:1),random()*6.28,color]);
+    const radius = pebble?size*1.65:width*0.23;
+    groups.shade.push([x+.32*radius,y+0.004,z-.21*radius,radius,1,radius,0,0xffffff]);
   }
   for (let j=1;j<map.H-1;j++) for (let i=1;i<map.W-1;i++) {
     const tile = map.tile(i,j);
     if (tile===T.SHALLOW) continue;
     const x = hx(i,j), z = hz(i,j);
-    // Thin distant scenery outside the showroom's camera targets.
     const distance = Math.hypot(x-hx(38,40),z-hz(38,40));
-    const lod = THREE.MathUtils.smoothstep(distance,5,11);
-    if (random()<lod*0.93) continue;
-    const density = vnoise(x*1.3,z*1.3,923);
+    const lod = THREE.MathUtils.smoothstep(distance,5,12);
+    if (random()<lod*0.94) continue;
     const meadow = tile===T.GRASS;
-    const count = meadow ? Math.floor((r.lowPower?4:7)*density+random()) : 0;
-    for (let k=0;k<count;k++) {
-      const px = x+(random()-0.5)*CELL, pz = z+(random()-0.5)*CELL;
-      place(random()<0.14?'herb':'grass',px,pz,0.45+density*0.46+random()*0.52,pick(green));
-      if (random()<0.048) place('flower',px,pz,0.88+random()*0.44,pick([0xffdb55,0xfffcf4,0xffaca3]));
+    const density = vnoise(x*1.17,z*1.17,923);
+    // Keep the central surface demos clear, tapering into short turf at the edges.
+    const verge = THREE.MathUtils.smoothstep(Math.hypot(x-hx(40,40),z-hz(40,40)),1.9,3.2);
+    const cover = meadow ? 1 : .13;
+    const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*verge+random());
+    for (let k=0;k<total;k++) {
+      const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
+      const size = (.36+density*.47+random()*.29)*(meadow?1:.54);
+      place(random()<.18 ? 'herb' : 'grass',px,pz,size,pick(grasses));
     }
-    // Fill gaps under the taller clumps with a jittered layer of short grass.
-    // Its separate seed keeps the flowers, stones and original clumps in place.
-    if (meadow) {
-      const grid = r.lowPower ? 2 : 3;
-      for (let k=0;k<grid*grid;k++) {
-        if (infill()<lod) continue;
-        const px = x+CELL*((k%grid+infill())/grid-0.5);
-        const pz = z+CELL*((Math.floor(k/grid)+infill())/grid-0.5);
-        const y = r.gy(px,pz);
-        if (y<0) continue;
-        const width = 0.75+infill()*0.43;
-        const height = 0.35+density*0.33+infill()*0.31;
-        groups.grass.push([px,y-0.006,pz,width,height,width,infill()*6.28,
-          green[Math.floor(infill()*green.length)]]);
+    // A few colonies, each with a dominant species and smaller satellite blooms.
+    if (meadow && verge>.7 && random()<.068 && density>.32) {
+      const purple = random()<.46;
+      const petals = purple ? [0xc1a1d4,0xa78bbb,0xb498c4] :
+        random()<.68 ? [0xfff0d8,0xffeee2,0xffdabd] : [0xffbc36,0xffdb59];
+      const stems = (r.lowPower?5:9)+random()*8;
+      for (let k=0;k<stems;k++) {
+        const a = k*2.4, radius = .52*random();
+        const px = x+radius*Math.cos(a), pz = z+radius*.68*Math.sin(a);
+        place('herb',px,pz,.7+random()*.55,0xadb397);
+        place(purple?'lupine':'flower',px,pz,.82+random()*.58-radius*.56,pick(petals));
       }
     }
-    if (random()<(meadow?0.05:0.19)) {
-      const size = 0.028+random()**3*0.074;
-      for (let k=0;k<3;k++) place('stone',x+random()*0.32-0.16,z+random()*0.32-0.16,size/(1+k*0.6),pick(stones));
+    if (random()<(meadow ? .045:.27)) {
+      const size = .024+random()**3*.068;
+      for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
     }
   }
   const shade = new THREE.ShaderMaterial({
@@ -200,7 +197,7 @@ export function dressMeadow(r) {
     vertexShader:`varying vec2 uv0;
       void main(){ uv0=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }`,
     fragmentShader:`varying vec2 uv0;
-      void main(){gl_FragColor=vec4(0.035,0.055,0.024,0.46*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
+      void main(){gl_FragColor=vec4(0.09,0.067,0.07,0.42*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
   });
   const leaves = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   // The two sides of a translucent blade share the same canopy lighting.
@@ -220,7 +217,7 @@ export function dressMeadow(r) {
       obj.scale.set(w,h,d);
       obj.updateMatrix();
       mesh.setMatrixAt(i,obj.matrix);
-      if (!shadow) mesh.setColorAt(i,new THREE.Color(color));
+      if (!shadow) mesh.setColorAt(i,color);
     });
     mesh.receiveShadow = !shadow;
     r.scene.add(mesh);
