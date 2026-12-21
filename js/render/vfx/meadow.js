@@ -6,8 +6,8 @@ import { CELL, hx, hz } from '../../sim/hex.js';
 
 // Wrap overlapping, chisel-ended strokes. The channels store independent
 // values for broad daubs, small facets and tufts, with mipmaps for distant turf.
-function brushMap() {
-  const size = 512, random = mulberry32(804);
+function brushMap(seed = 804) {
+  const size = 512, random = mulberry32(seed);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d',{willReadFrequently:true});
@@ -152,40 +152,154 @@ function lilyPad() {
   return geo;
 }
 
-function bankStone() {
-  const geo = new THREE.IcosahedronGeometry(1,1);
-  const pos = geo.attributes.position;
-  for (let i=0;i<pos.count;i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const scale = .84+.23*vnoise(x*3,z*3,45);
-    pos.setXYZ(i,x*scale,Math.min(y,.74)*scale+.1*x,z*scale);
+// Intersect tilted fracture planes along each radial sample. Blend their
+// normals only across the worn margins, independent of the triangulation.
+function stoneGeometry(seed, detail) {
+  const rand = mulberry32(seed);
+  const large = detail >= 3;
+  const round = large ? .79 : .92;
+  const planes = [];
+  function cut(x,y,z,d) {
+    planes.push(new THREE.Vector3(x,y,z).normalize().divideScalar(d));
   }
-  geo.computeVertexNormals();
+  cut(rand()*.44-.22,1,rand()*.36-.18,.68+.23*rand());
+  const sides = 5+Math.floor(rand()*3);
+  for (let i=0;i<sides;i++) {
+    const a = (i+rand()*.52)*Math.PI*2/sides;
+    cut(Math.cos(a),rand()*.45-.15,Math.sin(a),.73+.25*rand());
+    const pitch = .45+rand(), depth = .76+.32*rand();
+    cut(Math.cos(a+.28),pitch,Math.sin(a+.28),large ? depth+.095 : depth);
+  }
+  // A chip is the intersection of three cuts. Only the innermost
+  // limiting face of each wedge can bite into the exposed crest.
+  const chips = [];
+  if (large) for (let i=0;i<5;i++) {
+    const a = (i+rand()*.72)*Math.PI*2/5;
+    const axis = new THREE.Vector3(Math.cos(a),.58+.52*rand(),Math.sin(a)).normalize();
+    const side = new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
+    const slope = new THREE.Vector3().crossVectors(axis,side);
+    const reach = .75+.19*rand();
+    chips.push([0,2.1,4.2].map(angle=>{
+      const width = .45+.58*rand();
+      return axis.clone().addScaledVector(side,width*Math.cos(angle))
+        .addScaledVector(slope,.64*width*Math.sin(angle)).divideScalar(reach);
+    }));
+  }
+  const geo = new THREE.IcosahedronGeometry(1,detail);
+  const {position,normal} = geo.attributes;
+  const dir = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i=0;i<position.count;i++) {
+    dir.fromBufferAttribute(position,i);
+    let limit = round;
+    for (const plane of planes) limit = Math.max(limit,dir.dot(plane));
+    const hull = limit;
+    let fracture = null;
+    for (const wedge of chips) {
+      let face = wedge[0];
+      for (let j=1;j<wedge.length;j++)
+        if (dir.dot(wedge[j])<dir.dot(face)) face = wedge[j];
+      if (dir.dot(face)>limit) {
+        fracture = face;
+        limit = dir.dot(face);
+      }
+    }
+    n.copy(dir).multiplyScalar((large ? .025 : .085)+Math.max(0,round+.12-hull)*7);
+    for (const plane of planes) {
+      const weight = Math.max(0,1-(hull-dir.dot(plane))*(large ? 19 : 10));
+      n.addScaledVector(plane,weight*weight);
+    }
+    if (fracture) {
+      // Retain some of the original slope in deep notches. Blend the
+      // supporting planes by the same amount as the radial displacement.
+      const bite = .67;
+      limit = hull+(limit-hull)*bite;
+      n.normalize().multiplyScalar(1-bite).addScaledVector(fracture,bite);
+    }
+    const chip = vnoise(dir.x*6+dir.y*3,dir.z*6-dir.y*4,seed);
+    dir.multiplyScalar((1+(chip-.5)*(large ? .046 : .08))/limit);
+    n.normalize();
+    position.setXYZ(i,dir.x,dir.y,dir.z);
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
   return geo;
 }
 
-function stoneMaterial() {
+function stoneMaterial(seed, variation) {
   const mat = new THREE.MeshLambertMaterial();
-  const strokes = brushMap();
+  const strokes = brushMap(seed);
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
-    shader.vertexShader = 'varying vec3 rockPos;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nrockPos = (instanceMatrix*vec4(position,1.)).xyz;');
-    shader.fragmentShader = 'varying vec3 rockPos; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
+    shader.uniforms.stoneVariation = variation;
+    const varyings = 'varying vec3 rockPos, rockNormal, rockOrigin;\n';
+    shader.vertexShader = varyings+shader.vertexShader.replace(
+      '#include <begin_vertex>', `
+      #include <begin_vertex>
+      rockPos = position;
+      rockNormal = normal;
+      rockOrigin = instanceMatrix[3].xyz;
+      rockOrigin.y += position.y*instanceMatrix[1].y;`);
+    shader.fragmentShader = varyings+'uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`
       #include <color_fragment>
-      vec2 p = rockPos.xz + rockPos.y*vec2(.45,.76);
-      float dab = texture2D(strokes,p/1.76).r + .5*texture2D(strokes,p/.65).g - .75;
-      float dry = smoothstep(-.095,.055,rockPos.y+.08*dab);
-      diffuseColor.rgb *= mix(vec3(.21,.24,.33),vec3(1.,.91,.86),dry)*(1.+.65*dab);
-      diffuseColor.rgb += vec3(.083,.067,.012)*smoothstep(.26,.39,dab)*dry;
+      vec3 q = rockPos;
+      // Project onto the dominant faces in local space so marks turn
+      // around the shoulder without stretching into streaks on steep sides.
+      vec3 w = rockNormal*rockNormal;
+      w *= w;
+      w /= max(.001,w.x+w.y+w.z);
+      vec2 uv = rockOrigin.xz;
+      vec3 a = w.x*texture2D(strokes,q.zy*vec2(.17,.37)+uv).rgb
+             + w.y*texture2D(strokes,q.xz*vec2(.21,.245)+uv).rgb
+             + w.z*texture2D(strokes,q.xy*vec2(.17,.37)+uv).rgb-.5;
+      vec3 b = texture2D(strokes,q.xz+q.y*vec2(-.83,1.42)+uv).rgb-.5;
+      float shoulder = rockNormal.y;
+      // Let the plane carry the colour. Brush strokes vary mainly in value.
+      float dab = a.r+.44*a.g+.24*b.r;
+      float up = smoothstep(.3,.76,shoulder+mix(.24,.31,stoneVariation)*dab);
+      float dry = smoothstep(-.095,.055,rockOrigin.y+.06*dab);
+      vec3 stone = mix(vec3(.58,.64,.76),vec3(1.13,1.12,1.09),up);
+      float shade = 1.-smoothstep(-.42,-.14,dab);
+      stone *= 1.-.18*shade;
+      // Both palettes share the same stroke field and fracture geometry.
+      vec3 painted = mix(vec3(.54,.62,.92),vec3(1.33,1.08,.86),up);
+      float clay = smoothstep(.08,.31,a.g+.24*b.r);
+      painted *= mix(vec3(.94,.97,1.06),vec3(1.22,1.,.84),clay);
+      painted = mix(painted,vec3(.39,.46,.69)*(1.+.46*up),shade*.71);
+      float ochre = smoothstep(.16,.42,b.r+.48*a.b)*4.*shade*(1.-shade);
+      painted = mix(painted,vec3(1.46,1.08,.56),ochre*up*.82);
+      float moss = a.r+.48*b.r+.3*b.g;
+      float slope = smoothstep(.0,.45,shoulder);
+      stone = mix(stone,vec3(.62,.67,.39),smoothstep(.36,.53,moss)*slope*.62);
+      painted = mix(painted,vec3(.58,.65,.19),smoothstep(.32,.49,moss)*slope*.87);
+      // Shortened normals mark turns in the surface. Catch only worn edges.
+      float edge = smoothstep(.035,.22,1.-dot(rockNormal,rockNormal));
+      float fleck = smoothstep(.23,.44,a.b+.35*b.g+.28*a.g);
+      float scuff = edge*smoothstep(-.18,.22,dab)+fleck*(.45+.55*edge);
+      scuff *= smoothstep(.04,.64,shoulder);
+      stone += vec3(.59,.56,.49)*scuff;
+      painted += vec3(.87,.64,.34)*scuff;
+      float foot = smoothstep(.0,.32,q.y+.045*dab);
+      stone *= 1.+.35*dab+.14*b.b+.1*b.g;
+      painted *= 1.+.46*dab+.16*b.b+.12*b.g;
+      stone = mix(stone,painted,stoneVariation)*(.59+.41*foot);
+      // Broken seam with a narrow light-facing lip. Fade below pixel scale.
+      vec2 fault = texture2D(strokes,uv).rg;
+      float kink = abs(q.z-fault.x+.5);
+      float split = q.x+(fault.y-.5)*.54+.29*q.z-.24*q.y
+                  + (.22+.38*fault.x)*kink-.31*abs(kink-.24)+.056*b.g+.029*a.g;
+      float px = max(.004,fwidth(split));
+      float taper = smoothstep(.0,.54,q.z+.72-fault.x+.29*a.g)*(1.-smoothstep(.018,.09,px));
+      float seam = 1.-smoothstep(.0,.019+px,abs(split));
+      float lip = 1.-smoothstep(.0,.017+px,abs(split-.024));
+      stone *= 1.+taper*(.36*lip-.74*seam);
+      diffuseColor.rgb *= stone*mix(vec3(.28,.31,.4),vec3(1.),dry);
     `);
   };
   return mat;
 }
 
-export function dressMeadow(r) {
+export function dressMeadow(r, stoneSeed = 718) {
   const map = r.view.map, random = mulberry32(718);
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
@@ -241,6 +355,26 @@ export function dressMeadow(r) {
     }
   }
   const waterPreview = dressRiver(r, groups);
+  // Keep the preview independent of vegetation density and the river RNG.
+  const rand = mulberry32(stoneSeed);
+  const outcrop = new THREE.Group();
+  waterPreview.outcrop = outcrop;
+  r.scene.add(outcrop);
+  groups.outcrop = [];
+  groups.contact = [];
+  for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
+      [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
+    for (let i=0;i<5;i++) {
+      const angle = rand()*6.28, offset = i ? w*(.76+rand()*.63) : 0;
+      const x = hx(34,40)+dx+offset*Math.cos(angle);
+      const z = hz(34,40)+dz+offset*Math.sin(angle);
+      const size = i ? w*(.09+.25*rand()) : w;
+      const y = r.gy(x,z), yaw = rand()*6.28;
+      const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*rand());
+      groups.outcrop.push([x,y-.08*size,z,size,size*(.58+.64*rand()),size*(.6+.32*rand()),yaw,tint]);
+      groups.contact.push([x+.18*size,y+.006,z-.1*size,size*1.82,1,size*1.52,yaw]);
+    }
+  }
   const shade = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
     vertexShader:`varying vec2 uv0;
@@ -255,14 +389,10 @@ export function dressMeadow(r) {
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
   const obj = new THREE.Object3D();
-  for (const [kind,items] of Object.entries(groups)) {
-    const shadow = kind==='shade', rock = kind==='stone';
-    const geo = kind==='boulder' ? bankStone() :
-      kind==='pad' ? lilyPad() :
-      shadow ? new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2) :
-      rock ? new THREE.IcosahedronGeometry(1,0) : plant(kind);
-    const material = kind==='boulder' ? stoneMaterial() : shadow ? shade :
-      rock || kind==='pad' ? new THREE.MeshLambertMaterial({vertexColors:kind==='pad'}) : leaves;
+  waterPreview.stoneVariation = {value:0};
+  const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation);
+  function batch(kind,items,geo,material) {
+    const shadow = material === shade;
     const mesh = new THREE.InstancedMesh(geo,material,items.length);
     items.forEach(([x,y,z,w,h,d,yaw,color],i)=>{
       obj.position.set(x,y,z);
@@ -274,7 +404,29 @@ export function dressMeadow(r) {
     });
     mesh.receiveShadow = !shadow;
     if (kind==='pad') waterPreview.pads = mesh;
-    r.scene.add(mesh);
+    mesh.castShadow = kind==='outcrop';
+    const parent = kind==='outcrop' || kind==='contact' ? outcrop : r.scene;
+    parent.add(mesh);
+  }
+  for (const [kind,items] of Object.entries(groups)) {
+    if (kind==='outcrop' || kind==='boulder') {
+      // Only large stones need extra samples along the silhouette.
+      const variants = Array.from({length:7},()=>[]);
+      for (const item of items) variants[item[3]<.16 ? 0 : 1+Math.floor(rand()*6)].push(item);
+      variants.forEach((list,i)=>{
+        if (!list.length) return;
+        const detail = !i ? 1 : kind==='boulder' ? 3 : r.lowPower ? 7 : 14;
+        batch(kind,list,stoneGeometry(stoneSeed+i,detail),stone);
+      });
+    } else if (kind==='stone') {
+      batch(kind,items,stoneGeometry(stoneSeed,0),stone);
+    } else if (kind==='shade' || kind==='contact') {
+      batch(kind,items,new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade);
+    } else if (kind==='pad') {
+      batch(kind,items,lilyPad(),new THREE.MeshLambertMaterial({vertexColors:true}));
+    } else {
+      batch(kind,items,plant(kind),leaves);
+    }
   }
   return waterPreview;
 }

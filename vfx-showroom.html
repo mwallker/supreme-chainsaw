@@ -36,8 +36,8 @@
   #palette input {display:block;width:100%;height:30px;padding:0;background:none;border:0;cursor:pointer}
   #gradient {height:8px;border-radius:4px}
   #transition {margin-top:12px}
-  #transition label:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px;margin:10px 0}
-  #transition input {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #transition label:not([hidden]), #stonePanel:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px;margin:10px 0}
+  #transition input, #stoneVariation {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #transition small {color:#bfc7cc}
   summary {cursor:pointer}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
@@ -82,7 +82,7 @@
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
     <option>Explosion</option><option>Poison explosion</option><option>Creature statuses</option>
-    <option selected>Meadow fire</option><option>Pool</option><option>Frozen pool</option>
+    <option selected>Meadow fire</option><option>Pool</option><option>Frozen pool</option><option>Rocks</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
@@ -108,6 +108,9 @@
   <div role="status"></div>
   <button>Reset transition settings</button>
 </div>
+<label id="stonePanel" hidden>Rock color variation <output id="stoneValue" for="stoneVariation">25%</output>
+  <input id="stoneVariation" type="range" min="0" max="100" value="25">
+</label>
 <div id="palette">
   <select id="preset" aria-label="Fire palette"></select>
   <div id="gradient"></div>
@@ -181,7 +184,7 @@ const groups = [
   ['Surface transitions', Object.entries(transitions).filter(([,t]) => !t.volume).map(([id]) => id)],
   ['Smoke and fog', Object.entries(transitions).filter(([,t]) => t.volume).map(([id]) => id)],
   ['Creature statuses', ['Creature statuses']],
-  ['World', ['Meadow']],
+  ['World', ['Meadow','Rocks']],
 ];
 const placed = new Set(groups.flatMap(([,names]) => names));
 const options = [...sceneSel.options];
@@ -258,6 +261,12 @@ get('palette').parentElement.open = innerWidth >= 960;
 let paused = false, orbit = false, elapsed = 1000;
 let lastStrike = -Infinity;
 let waterPreview;
+const stoneVariation = get('stoneVariation');
+function applyStoneVariation() {
+  waterPreview.stoneVariation.value = stoneVariation.valueAsNumber / 100;
+  get('stoneValue').value = stoneVariation.value + '%';
+}
+stoneVariation.oninput = applyStoneVariation;
 get('ripple').onclick = () => { waterPreview.rippleStart.value = elapsed/1000; };
 function replay() {
   waterPreview.rippleStart.value = -10;
@@ -282,7 +291,9 @@ function syncPanels(mode, transition) {
     any ||= show;
   }
   get('effects').querySelector('button').style.display = any ? '' : 'none';
-  get('note').hidden = any || !!transition;
+  const rocks = ['Rocks','Meadow','Meadow fire','Water','Pool','Frozen pool','Electrified water'].includes(sceneSel.value);
+  get('stonePanel').hidden = !rocks;
+  get('note').hidden = any || !!transition || rocks;
   get('effects').hidden = !any;
 }
 function setup() {
@@ -292,7 +303,7 @@ function setup() {
   get('ignite').hidden = mode !== 10;
   const frozen = sceneSel.value === 'Frozen pool';
   get('thaw').hidden = !frozen && ![12,14,15].includes(mode);
-  const cx = mode === 3 ? 55 : get('scene').value === 'Meadow' ? 34 : 40;
+  const cx = mode === 3 ? 55 : ['Meadow','Rocks'].includes(sceneSel.value) ? 34 : 40;
   const pool = sceneSel.value === 'Pool';
   get('freeze').hidden = !pool;
   get('ripple').hidden = !pool;
@@ -357,7 +368,13 @@ function setup() {
   }
   r.cam.x = hx(cx,40);
   r.cam.y = hz(cx,cy);
-  if (!r.builtMap) { r.resetWorld(); waterPreview = dressMeadow(r); }
+  if (!r.builtMap) {
+    r.resetWorld();
+    const stoneSeed = new URLSearchParams(location.search).get('stoneSeed');
+    waterPreview = dressMeadow(r, stoneSeed === null ? undefined : Number(stoneSeed) | 0);
+  }
+  applyStoneVariation();
+  waterPreview.outcrop.visible = sceneSel.value === 'Rocks';
   waterPreview.still.value = pool || frozen;
   waterPreview.frozen.value = frozen;
   waterPreview.pads.visible = !frozen;
