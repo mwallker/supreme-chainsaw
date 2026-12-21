@@ -25,7 +25,7 @@ It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to
 
 ### Visual effects
 
-Start with the [illustrated visual style guide](docs/VISUAL-STYLE.md) for terrain, props, spells and two step-by-step showroom exercises. See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
+The [illustrated visual style guide](docs/VISUAL-STYLE.md) describes the intended appearance and motion of terrain, props, weather and effects, with meadow and flame references and a visual review checklist. See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
 
 Use the gear button in the game or **Visual effects** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 

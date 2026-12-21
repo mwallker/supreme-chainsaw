@@ -1,333 +1,203 @@
-# Painting Emberwake in 3D
+# Emberwake visual style guide
 
-A practical guide to terrain, props and visual effects • VFX playground
+**The target is a hand-painted fantasy battle scene in motion.** Sunlight falls in broad warm shapes across a weathered landscape. A few chips, petals and glints bring the materials into focus. When a spell goes off, the eye goes straight to its source, follows the action and returns to the fight.
 
-![Three broken lines of flame on a worn path with olive grass, cream flowers and lupines.](visual-style/meadow-fire.jpg)
+![Meadow fire in the VFX playground. Pale flame tips rise above dark coals, with earth, olive grass and flower banks around them.](visual-style/meadow-fire.jpg)
 
-**Start with what the player must see.** In this frame you can trace the path, point to three separate burns and still see the ground between them. The dark coals connect the flame tips. Most of the grass sits quietly around the action. That order of importance carries over to every biome and spell.
+*Look at the fire nearest the lower right. The bright orange stands out against the charcoal beneath it. The brightest yellow occupies very little space. The surrounding grass still looks like grass in the firelight.*
 
-### Choose a route
+The images here are playground studies of the meadow and fire. They illustrate specific qualities called out in each caption. The descriptions of other materials and effects are **art direction for future work**.
 
-| If you are working on… | Start here | Try this first |
-|---|---|---|
-| Your first visual change | 01–02 | Recreate the reference view and describe three shapes. |
-| Ground, plants or props | 03–05 | Add five stones beside the path in exercise A. |
-| Fire, water or other surfaces | 06–09 | Compare the fire tips, then break up a poison rim in exercise B. |
-| Spells, weather or character effects | 10–11 | Draw the first, strongest and last frame. |
-| A review or a bug | 12–13 | Find the visible symptom and run the matching check. |
+[The shared look](#the-shared-look) · [Meadow](#meadow) · [Fire](#fire) · [Liquids and ice](#liquids-and-ice) · [Scenery](#scenery) · [Spells and atmosphere](#spells-and-atmosphere) · [Biomes](#biomes) · [Visual review](#visual-review)
 
-The examples use the **Meadow** and **Meadow fire** showroom scenes. The two practice edits are temporary. Their screenshots show what you should get if you try them. The campaign has separate terrain and fire defaults.
+## The shared look
 
-## 01 • Set up a fair comparison
+### What the player sees first
 
-### Open the playground
+At the normal battle view, the player should recognize people, weapons and immediate danger first. The route through the scene and the objects that give it character come next. A closer look reveals the grain of a plank or a few individual grass tips.
 
-1. Open a terminal in the folder containing `package.json` and `vfx-showroom.html`. If this project is already running, use its existing port and skip the next step.
-2. With Node.js installed, run `node tools/dev-server.mjs 3000`. Leave the terminal open. If the port is busy, choose another free one and use that number in the address.
-3. Open [the local showroom](http://localhost:3000/vfx-showroom.html) in a browser. Opening the HTML file directly from disk prevents the modules from loading. In a hosted preview, append `/vfx-showroom.html` to the preview origin.
-4. Choose **Fire → Meadow fire** in the left list. Open **Visual effects**, click **Reset sliders**, then select **Hearthfire**. The palette persists independently. A previous blue flame can survive a slider reset.
-5. Choose **Three-quarter**, set **Zoom** to **2.2** and leave speed at **1×**. If the lighting button says **Day**, click it. The button names the action. In daylight it says **Night**.
-6. Stop Orbit, click **Pause**, then **Replay**. Replay returns the effect clock and yaw to the start. Check the angle, zoom and lighting separately. Click **Play** to watch the motion.
+In the original meadow battle, the pale path and soft turf behind the fighters make dark boots and weapons easy to pick out. In the burning village, orange light catches the stones, smoke softens the distance and the ground looks scorched. The fighters still have distinct silhouettes against the quieter earth. **An effect can be spectacular without making the whole scene equally bright, sharp or busy.**
 
-### Save a baseline
-
-Take one screenshot here and one at **Gameplay, zoom 1**. Use the same window size each time. This guide uses a 1280 × 720 canvas. Collapse the settings panel if it covers the subject. Screenshots here omit the controls. Animated examples can show different moments in the same cycle.
-
-| Control | What to use it for |
+| Distance | What should be visible |
 |---|---|
-| World → Meadow | Check the ground without fire. The camera moves to the flower bank. |
-| Fire → Single flame, Patch, Large patch | Separate a shape problem from a problem that appears when many volumes overlap. |
-| Low, Overhead, Orbit | Find floating roots, flat cards, hidden gaps and moving ground textures. You can orbit while paused. |
-| 0.25×, then 1× | Inspect a short event, then judge its actual speed. Use the Preview slider for transition scenes. |
+| Small view or a quick glance | The main action, the direction of light, the open ground and the largest silhouettes. A burning patch looks hot even when individual sparks disappear. |
+| Normal gameplay view | Distinct materials, the direction of movement and the precise point of contact. The player can tell a wet road from ice and a glowing coal from a flame. |
+| Close view | A few deliberate marks that explain the form. A stone has a chipped shoulder, cloth has a folded hem, a flame tip thins to a translucent thread. |
 
-**Find the files.** Start in the repository root. The showroom HTML lives there. Look for effect modules such as `fire.js` in `js/render/vfx/` and the shared renderer in `js/render/renderer3d.js`. These instructions use the painted meadow branch, `codex/meadow-fire-vfx`.
+### What “painted” means here
 
-**Before editing**, run `git status --short`. Record existing changes. Work in a separate branch or use your editor’s local history. Undo only your own practice blocks when finished.
+**Large shapes carry the light.** One warm slope may contain hundreds of blades. They belong to the same sunlit area. A shadow passing over them cools and darkens the group together. Individual blades vary within that larger color.
 
-## 02 • Turn a reference into decisions
+**Marks follow the material.** Grass marks lean with the tuft. A stone chip follows a change of plane. Wet reflections stretch across the surface. The direction, length and softness of these marks tell the viewer what they are looking at.
 
-### Write four short answers
+**Edges vary within the same object.** A rock can have a crisp sunlit shoulder, a soft turn into shade and a lower edge that disappears into grass. Giving all three edges equal contrast makes the rock look cut out.
 
-Look at the image small enough that you cannot count individual blades. Cover the interface with your hand. Write down what you see first, what lies underneath it, where the edge changes, and what stays quiet.
+**Fine detail has a purpose.** A pale dot on a flower head, a spark breaking away from a tip and the glint on a swelling bubble each identify a specific thing. An even scatter of pale dots across everything looks like grain on the screen.
 
-| Question | Meadow fire | Example for a frozen ford |
-|---|---|---|
-| What must a player identify immediately? | Three burning areas with gaps. | One continuous patch of slippery ice. |
-| What gives it weight? | Dark ash under the hot centers. | A cool dark bed visible through the sheet. |
-| Where does the shape change? | Thin, uneven forks rising from a wider base. | Broken frost along the bank, a few deep cracks. |
-| Where can the eye rest? | Brown path and olive turf. | A broad blue plane between the cracks. |
+### Irregular shapes and pixelation
 
-### Build in this order
+This distinction matters most when a surface needs more character.
 
-1. **Outline.** Draw the footprint as one flat shape. The footprint is the area touching the ground. Leave visible gaps where players can pass. If a silhouette looks like a coin, change the outline before adding texture.
-2. **Light and dark.** Pick a shadow, a main surface and a small highlight. Squint or inspect a grayscale capture. A rock should have a grounded foot and a lit top. An active spell should still stand out against both.
-3. **Large, medium, small.** On a two-metre bank, try one metre-long mass, a few hand-sized clumps, then a handful of chips. Leave some stretches untouched. These are starting sizes for this example.
-4. **Edges.** Give the material a characteristic mark. Split a flame, chip a stone, taper a crack, let a fog bank dissolve. Make one edge crisp enough to identify the object. Lose part of another edge against its surroundings.
-5. **Motion and light.** Decide what stays fixed. Animate the smallest necessary part. Add reflected or emitted light last, then recheck the silhouette.
-
-### Use a consistent vocabulary
-
-**Value** means light or dark. **Saturation** means color intensity. **Silhouette** means the outside shape. **Contact shadow** means the tight dark mark where objects meet. **Noise** is a repeatable pattern of varying numbers. A **mask** uses those numbers to decide where something appears. White usually means full coverage, black empty and gray partial.
-
-## 03 • Build the meadow in layers
-
-![The meadow in daylight. Gold and olive groups cross the ground. Purple and cream flowers gather along the path.](visual-style/meadow.jpg)
-
-*Trace the bare track from the bottom right toward the flowers. Follow the shadow from the turf into the plants. The flower colors gather in pockets.*
-
-### Reproduce the construction
-
-1. **Wear the path first.** In [the showroom](../vfx-showroom.html), find `const worn`. Two curved wheel tracks meet a side path. The empty center gives effects a readable backdrop. For a riverbank, replace the tracks with a damp band that follows the waterline.
-2. **Paint the ground.** In [meadow.js](../js/render/vfx/meadow.js), `brushMap()` stamps angular marks into a repeating 512 × 512 texture. Its red, green and blue channels store broad marks, smaller facets and fine tufts. The shader reads them as three patterns. It samples them at 4.7 m and 2.1 m repeats, swapping axes on the second pass to disguise repetition.
-3. **Share the light.** `sunlight(x,z)` varies slowly across the ground. Both `groundMaterial()` and `place()` use it. A tuft in shade belongs to the same patch as its roots. Keep most variation broad enough to cross several plants.
-4. **Build the silhouette.** `plant()` folds real leaves from dark bases to light tips. `dressMeadow()` groups and reuses them. Tall purple spikes, low cream blooms and shorter grass create three distinct heights. Group one dominant flower color with a few neighbors.
-5. **Protect the clearing.** The grass multiplier rises from zero at 1.9 m to full strength at 3.2 m from the demo center. This keeps small spells visible. In a different scene, move the protected area to the action.
-
-**Quick check.** At zoom 1, the path should survive when the individual blades disappear. If the path vanishes, improve its shape and value separation before increasing grass density.
-
-## 04 • Exercise A — group stones beside a path
-
-![The same flower bank before and after a group of stones is added beside the path.](visual-style/rocks.jpg)
-
-*Left shows the original bank. On the right, one broad stone meets smaller fragments in the grass. The path stays open. Some stones overlap or disappear behind leaves.*
-
-### Make this edit
-
-1. Open [meadow.js](../js/render/vfx/meadow.js). Find `export function dressMeadow(r)`, then find `const shade = new THREE.ShaderMaterial` inside it.
-2. Paste the following block **immediately above** that line, after the loop over the map. This placement matters. Inside the loop you would add the group thousands of times.
-
-```js
-const bankX = hx(34,40) - .55;
-const bankZ = hz(34,40) - .60;
-const outcrop = [
-  [ 0,    0,   .43, 0x897568],
-  [ .37, .08, .27, 0xab9177],
-  [-.33,-.18, .18, 0x6f6259],
-  [ .61, .22, .10, 0xbaa084],
-  [ .70, .29, .05, 0x948275]
-];
-for (const [dx,dz,size,tint] of outcrop) {
-  place('stone',bankX+dx,bankZ+dz,size,tint);
-}
-```
-
-3. Save, reload and choose **World → Meadow**, **Three-quarter**, **2.2**. Find the cream flowers near the left branch of the path. The largest stone sits along their lower edge. Switch to **Low** and orbit.
-4. Try changing only `.43` to `.65`. Watch how the rock starts to compete with the flowers. Restore `.43` and move just the final two chips. Notice how their spacing changes the direction of the group.
-
-### Read the numbers
-
-Each row holds X offset, Z offset, size and color. The offsets are metres along the ground. Size scales a unit-radius shape. `place()` flattens it, samples the ground with `r.gy(x,z)`, sinks its foot slightly and adds a soft contact shadow. It also picks a rotation. All five reuse the existing stone geometry.
-
-**Finish.** Remove this block and reload. These stones are decoration. A boulder that blocks movement or provides cover needs a matching gameplay object and separate collision checks.
-
-## 05 • Give each environment its own marks
-
-### Change the cause of the pattern
-
-A wheel wears a track. Water darkens the lower bank. Wind collects sand on one side of a rock. Pick one cause before scattering details. It tells you where detail should stop.
-
-| Element | Build the large shape | Add one material clue | Check at gameplay zoom |
-|---|---|---|---|
-| Rock or cliff | Join two or three unequal planes. Bury the base and tilt one shoulder. | Catch light on a broken upper edge. Place debris downhill. | A climbable ledge stays clear. Loose chips stay smaller than cover. |
-| Masonry | Group stones into courses with a readable corner. | Expose warmer faces, darken recesses and chip a few edges. | The wall reads as one mass. Mortar lines fade before the doorway does. |
-| Wood or fence | Draw the post and rail silhouette first. | Place broad streaks along the grain and a pale split near one end. | The rail remains visible against grass. Gaps stay open. |
-| Fabric or banner | Hang a broad taper from fixed attachment points. | Let one fold catch light. Tear the free end unevenly. | The emblem survives. The attached edge stays still. |
-| Reeds or shrubs | Cluster fans of different heights along a bank. | Darken overlapping roots and highlight a few tips on the sunward side. | A creature’s feet and the water boundary remain visible. |
-
-### Adapt the meadow to another biome
-
-The following are proposed treatments. Use [BIOMES.md](BIOMES.md) for the actual land and rules. Keep the same big shapes, clustered accents and small contact shadows.
-
-- **Greenwood Road.** Keep olive turf and warm soil. Put cream flowers on the verge. Break the green where traffic crosses it.
-- **Smugglers’ Marsh.** Replace the dry verge with a broad muddy band. Group reeds at shallow edges. Reserve yellow-green bubbling highlights for poison.
-- **Frozen Barrow.** Collect pale snow on upper planes. Leave blue-gray cuts at steps and doors. Give slippery ice a glint and fractures that ordinary snow lacks.
-- **Ashlands.** Group charcoal plates around dull ash. Keep the brightest orange inside active lava or flame. A spent scorch should stay readable without glowing like a live burn.
-- **Dune Wastes.** Sweep long strokes across pale sand. Let lee slopes turn cooler. Use isolated chips around outcrops and keep the open route comparatively smooth.
-
-## 06 • Make a flame fork and taper
-
-![Matched flame captures. Rounded flames on the left. Sharper forks with thinner orange tips on the right.](visual-style/tongues.jpg)
-
-*Compare each row left to right. The top row shows several sources. The bottom row isolates one. Follow one pale center up to the point where it separates into thin orange tongues.*
-
-### What changed the silhouette
-
-In [fire.js](../js/render/vfx/fire.js), `flameMaterial()` samples a volume along a viewing ray. The visible shape comes from how much burning gas the ray crosses. Averaging many soft edges can turn a flame into a glowing bulb.
-
-1. **Keep the bed connected.** `scorchMaterial()` fixes dark charcoal to world coordinates. Light pulses in the cracks. In **Single flame**, reduce **Fire intensity** to 0% to see this layer alone, then restore 100%.
-2. **Move the body upward.** Neighboring ground volumes sample the same moving pattern. Attached flames use local coordinates so the flame follows its carrier. Each root stays planted as the height changes.
-3. **Cut narrow gaps.** In the `PAINTED_FIRE` branch, `uv` scales across and up by 17 and 8. The finer horizontal pattern makes tall, narrow cuts. `bend` distorts them, `split` separates the lobes and `fray` roughens the last edge. Computing `crease` once per ray keeps the cuts visible through the volume.
-4. **Cool the upper part.** The cut grows stronger above the base. The upper fade starts at local height 0.68, and the hottest part loses weight earlier. A detached tip should become a short orange wisp. A bright fragment floating high above the plume looks like a second source.
-
-**Transfer the idea.** Give sea foam broken crests, lightning sharp junctions and ice tapered cracks. Only flame needs the rising fork motion. If the fire looks soft, adjust the cut width or upper fade before raising brightness.
-
-## 07 • Choose color, contrast and light
-
-![Three fire patches at night. The coals and tips remain distinct, with warmer light falling on the path.](visual-style/night.jpg)
-
-*At night the path catches a warm reflection. Each flame still has an identifiable edge, body and core.*
-
-### Start with roles, then choose colors
-
-| Role | Hearthfire | Where the color belongs |
-|---|---|---|
-| Edge | `#f3340b` | Thin outer wisps and cooling fragments. |
-| Body | `#ff8516` | Most of the visible fire. |
-| Core | `#ffed92` | Small hot folds near the fuel. Leave gaps between them. |
-| Cast light | `#ff8135` | Light received by nearby ground and objects. |
-
-Preserve these roles when changing hue. For a blue arc, test a narrow pale center, a blue filament and a weaker violet fringe. Compare with the ground in daylight and darkness. A wet rock reflects the sky. It generally needs no lamp of its own.
-
-**Keep color inputs straight.** In `applyPalette()` the flame shader receives display RGB values divided by 255. Three.js lights take an sRGB hex value. The meadow uses lit materials with linear RGB calculations. For example, lit turf ranges from `(.066,.066,.037)` to `(.184,.155,.05)` before brush detail and lighting. Pasting display values directly into that calculation can wash out the grass.
-
-**Reset point.** The showroom starts at 100% intensity, 40% transparency, 100% light range, 62% density, 79% brightness, 75% fire light and 90% burning ground. To fix a white blob, lower density or brightness. If the path alone turns orange, reduce fire light or range. Change one control per comparison.
-
-## 08 • Exercise B — break up a poison rim
-
-![Matched poison pools. Left shows a smooth lime ring. Right shows interrupted glints on a darker pool.](visual-style/poison.jpg)
-
-*Left is the existing material. Right is a practice variation. Compare the bright rim, patches of dark liquid and the position of the bubbles. Both sides use the same affected cells.*
-
-1. In [vfx-showroom.html](../vfx-showroom.html), find the two lines that enable `PAINTED_FIRE`. Put this JavaScript line directly below them. A shader define selects an optional block of graphics code.
-
-```js
-r.surf.poison.mesh.material.defines.PAINTED_VENOM = 1;
-```
-
-2. In [poison.js](../js/render/vfx/poison.js), find `poisonMaterial()` and its **first** `gl_FragColor = vec4(color,edge` line. Insert this GLSL block immediately above it, inside the fragment shader string. GLSL is the language the graphics processor runs. Keep the existing output line.
-
-```glsl
-#ifdef PAINTED_VENOM
-  float flecks = noiseAt(world*16.0+curl*1.6);
-  float patches = smoothstep(.44,.55,.72*film+.28*flecks);
-  vec3 dark = vec3(.09,.18,.13);
-  vec3 moss = vec3(.32,.43,.12);
-  vec3 acid = vec3(.80,.91,.26);
-  float brokenLip = lip*smoothstep(.35,.68,flecks);
-  color = mix(dark,moss,patches)*(.52+.48*daylight);
-  color = mix(color,acid,.8*brokenLip);
-  color += light*.75;
-#endif
-```
-
-3. Reload **Poison → Poison pool**. Pause and replay. The comparison uses **Three-quarter** at zoom **4** for inspection. Return to zoom **1**, then try **Night**. Confirm that you can still locate the entire pool.
-4. `smoothstep` fades between its first two numbers. Raising `.35` toward `.55` makes fewer flecks brighten the rim. Lower it if the boundary disappears. The original output still sets opacity, so the practice code changes color only.
-
-**Finish.** Remove the JavaScript line and the complete block including `#endif`. Reload. If testing only the original shader path, remove the define entirely. Setting it to zero still satisfies `#ifdef`.
-
-## 09 • Paint a surface across many cells
-
-### Separate the affected area from the material
-
-In [renderer3d.js](../js/render/renderer3d.js), `DecalLayer.setBlob()` builds a continuous field from neighboring cells. A decal is a thin layer drawn over terrain. The field tells the shader how much of that layer belongs at each point. Reuse it for the wet edge, frost lip or oil boundary.
-
-1. **Find the footprint.** Test one cell, a narrow line, a filled patch and two groups with a gap. Look from **Overhead**. If separate groups appear connected, inspect the mask before the color.
-2. **Choose coordinates.** Anchor marks that stay on the ground to world X and Z. The showroom decal vertices already store these positions. For a transformed object, convert to world space first or use object-local coordinates for details glued to it.
-3. **Separate moving parts.** Let the outer mask stay put. Move ripples, reflections or bubbles inside it. A moving highlight can cross a fixed crack. The crack stays on the ice.
-4. **Inspect the boundary at zoom 1.** A few dark breaks in a bright lip add texture. If they imply a safe route through a hazard, restore some underlying contrast.
-
-### Match the material
-
-| Scene and file | Build it in this order | One decisive test |
-|---|---|---|
-| Water • [water.js](../js/render/vfx/water.js) | Establish the bank and deep color. Add long, broken sky reflections. Keep small ripples near contact. | Pause and orbit. Reflections can shift with the view. The shore stays put. |
-| Oil slick • [oil.js](../js/render/vfx/oil.js) | Start near black. Add a narrow interference band where thickness changes. Give the congealed state a dull crust. | Compare with water. The slick reads darker. Congealed oil loses its flowing rainbow. |
-| Ice sheet • [frost.js](../js/render/vfx/frost.js) | Lay a cool sheet over a darker bed. Keep a few bright surface fractures fixed. Shift submerged cracks slightly with the view. Add frost along broken banks. | Thaw the sheet. Shards, frost and fractures clear with the ice. |
-| Electrified water • [electric-water.js](../js/render/vfx/electric-water.js) | Start the strike at the impact point. Follow connected water. Keep moving highlights on charged cells after the strike fades. | A disconnected pool stays quiet. Avoid a duplicate water layer over existing shallows. |
-
-### Check a moving boundary
-
-Open **Surface transitions → Oil → Fire · Ignition**. Drag **Preview** to the start, halfway point and end. At halfway, the disappearing oil, glowing edge, flame roots and light should meet at the same front. Move the origin and repeat. If a lamp appears ahead of the fire, compare the light’s growth input with the flame’s before changing either color.
-
-## 10 • Direct spells, smoke and weather
-
-### Draw three frames before writing code
-
-For each event, sketch the first visible frame, the strongest frame and the last frame. Label the source, contact point and what should remain afterward. This prevents a beautiful burst from hiding the result.
-
-| Family | First frame | Strongest frame | Last frame |
-|---|---|---|---|
-| Lightning Lash | Lock both endpoints. | One sharp route, shorter tapering forks and a small contact flash. | The filament goes first. A few sparks fade near the hit. |
-| Frost Ray | Establish a thin direction toward the target. | Show an icy core, short splinters and a cold contact point. | Keep an icy shell only if the target remains frozen. |
-| Explosion | Put the flash at the actual impact. | Break the expanding body into unequal lobes. Let fragments escape the rim. | Dust and smoke outlast the flash. Leave a burn only where gameplay creates one. |
-| Rising smoke | Start dense and narrow at the source. | Broaden, fold and tear gaps through the plume. | Lose contrast at the crown. A stopped source should have no fresh base. |
-| Status on a creature | Place the mark on the affected body part. | Keep the weapon, face and ground ring legible. | Clear it when the state ends or the actor disappears. |
-
-### Give each family a distinct motion
-
-- **Lightning** changes direction abruptly. [lightning.js](../js/render/vfx/lightning.js) shares joins at bends so two bright caps cannot build up into a bead. Keep the main path stable through the pulse. Change the shorter branches first. The current bolt lasts 420 ms. The connected water discharge lasts 500 ms.
-- **Explosions** expand quickly, then slow. In [explosion.js](../js/render/vfx/explosion.js), compare the fire and poison variants. Use a dark gap to separate debris from the bright body. If the event hides the target, shorten the opaque phase before dimming the entire burst.
-- **Smoke and fog** share [smoke.js](../js/render/vfx/smoke.js) in the preview. Lift smoke from a source. Spread fog low across terrain. Check a silhouette behind each one. A flat opaque wall usually needs larger transparent gaps.
-- **Rain, snow and ash** need different paths. Try fast slanted streaks, slower drifting flakes and sparse tumbling flecks respectively. Keep the horizon quieter than the foreground. Check the weather overlay in [weather.js](../js/ui/weather.js) separately from the world-space ground response.
-- **Creature statuses** use [statuses.js](../js/render/vfx/statuses.js). Show wetness through downward trails, electricity through short angular flashes and roots through upward grips at the feet. Test several actors together.
-
-## 11 • Connect a new example safely
-
-### Choose the smallest place to work
-
-| You need to change… | Start here |
+| Desired | Visible defect |
 |---|---|
-| Camera, sample layout, scene menu or showroom controls | [vfx-showroom.html](../vfx-showroom.html) • `groups`, `setup()`, `syncPanels()` and `draw()` |
-| A visual material or a particle shape | Its module under `js/render/vfx/`. Check where the renderer constructs it. |
-| Terrain, decal placement, effect lifetime or lights | [renderer3d.js](../js/render/renderer3d.js) • `buildTerrain`, `rebuildSurfaces`, `addFx`, `updateFlames` |
-| A preview spreading from one state to another | [transitions.js](../js/render/vfx/transitions.js) and [transition-preview.js](../js/render/vfx/transition-preview.js) |
-| The campaign’s existing transition behavior | [surface-transitions.js](../js/render/vfx/surface-transitions.js) • inspect `classify`, `plan` and `progress` before changing anything |
+| A flame narrows, curls and divides into points of different lengths. | A smooth flame with a sawtooth outline, or a fringe of crawling dots. |
+| A wet highlight stretches into a ribbon, thins and disappears over a gentle swell. | A liquid split into square islands of light and dark. |
+| A worn stone has a few uneven planes, joined by smaller chips and softened wear. | A mosaic of equally prominent triangles covering the entire stone. |
+| A flower bank resolves into clusters, then individual blooms up close. | A field of equally spaced colored pixels that twinkle as the camera moves. |
 
-### Add a showroom scene
+A painted edge can be very sharp. **The shape should remain intentional at every distance.** If the first thing you notice on zooming in is a staircase, a grid, a hard color threshold or a repeating pattern, the texture is calling attention to itself.
 
-1. Reuse a scene when it already exercises your subject. For a new static scene, append an `<option>` after **Meadow fire** in the hidden `#scene` select. Several existing dispatches use the numeric index. Inserting a scene earlier can reassign unrelated effects.
-2. Add the exact same name to the relevant `groups` list. In `setup()`, branch on `sceneSel.value` for new examples. Create surfaces or actors after the old state is cleared and before `replay()`. Keep scene changes out of campaign save data.
-3. Build static dressing once. The existing `if (!r.builtMap)` block installs the meadow. An object added on every setup needs explicit cleanup. To change only one demo, keep a reference to its objects and hide or remove them on exit.
-4. For a shared shader, opt in from the showroom before its first draw. Exercise B demonstrates the pattern. Preserve the existing fallback. The renderer’s `blobMask()` looks for exact shader strings such as `varying float mask;` and `mask = color.a;`. Renaming them can break compilation.
-5. For a moving event, pass `elapsed` to `r.addFx(event, elapsed)`. The clock uses milliseconds. `effectDt` and many shader clocks use seconds. Use a seeded visual random source so the pattern repeats without consuming gameplay randomness. Schedule pulses from elapsed time so Pause and Replay work together.
-6. Switch away and back. Check for duplicate geometry, stale light and leftover sounds or particles. `clearFx()` releases registered effects. Custom scene objects and separately owned textures need their own cleanup.
+## Meadow
 
-## 12 • Diagnose the visible problem
+![The daylight meadow. A worn path passes through muted gold and olive turf, with cream flowers and tall purple spikes.](visual-style/meadow.jpg)
 
-Change one thing, replay the same moment and compare. If the symptom remains, undo that change before trying the next row.
+*Follow the track from the lower right toward the cream flowers. It changes gradually from exposed soil to short turf and finally to taller leaves. The purple flowers rise above the grass in a few distinct groups.*
 
-| What you see | Check first | First change to try |
+### Color and light
+
+- **Sunlit turf** has the color of drying grass, with muted olive underneath and small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Shaded grass** shifts toward moss, gray-green and earthy brown. A little reflected warmth remains near soil. Black gaps between every blade make the field look wiry.
+- **Exposed earth** is dusty ochre, clay and warm umber. The center of a worn track is visually quieter than the verge. Its strongest little shadows sit under stones, clods and overhanging leaves.
+- **Flowers** give relief from the yellow-green field. Cream and warm white catch the sun. Taller lilac and violet blooms carry color into the shade. Yellow flowers sit close to the straw colors around them.
+
+### Form and finish
+
+Grass has a dark gathered foot and a lighter, uneven crown. Short flattened tufts, broader leaves and a few taller stems give the meadow depth. Viewed from above, they merge into soft groups with occasional sharp tips. At a low angle, overlapping leaves reveal the thickness of the bank.
+
+The path looks **worn through the meadow**. Traces of grass survive in the earth. Bare soil shows through the turf. A few pebbles cast short shadows that are strongest directly underneath them. The changes in texture tell the story of traffic without a painted border.
+
+**The meadow loses its character** when lime green or mustard yellow takes over, every tuft forms the same star, the dirt ends in a hard line or the flowers shine as brightly as a spell.
+
+## Fire
+
+![Matched flame studies. The left column has soft, rounded flames. The right column has fine forks, curled edges and sharper hot centers.](visual-style/tongues.jpg)
+
+*The right column is the target. In the upper pair, dark gaps cut between unequal tongues. In the lower pair, one bright body divides into several fine points. The left column loses those shapes in a smooth glow.*
+
+### What gives the flame its shape
+
+At the base, dark charred fragments surround narrow seams of orange heat. A few nearly yellow-white folds rise from that bed. Their sides pinch inward, flare, curl and sometimes split. Short tongues sit beside taller ones. A small dark gap between two tongues can be as important as the bright part of either one.
+
+The **core** is concentrated and sharply legible. The **body** is a richer golden orange. The **outer edge** becomes vermilion and increasingly transparent as the fuel burns away. The very tip may be only a bent thread. A soft halo belongs outside the shape, where it warms the air and catches the smoke.
+
+| Hearthfire reference | Color | Appearance |
 |---|---|---|
-| A bright green carpet competes with the actors. | Hide small plants. Does the ground still dominate? | Mute the main turf and group the light into broader patches. If the ground looks right alone, reduce tip contrast or plant coverage instead. |
-| Flowers look like confetti. | Count how many colors repeat inside one small patch. | Pick a dominant species per group. Leave a gap wider than a flower head between groups. |
-| A rock looks pasted on. | Orbit in Low view. Look for air under the base. | Sample the terrain at the placement point. Bury the foot slightly and darken only the contact. |
-| Parallel stripes or a repeating stamp cross the ground. | Follow a distinctive mark to the next repeat. | Use a second scale with a different orientation. Wrap brush strokes that cross texture edges. |
-| Fire looks like soft orange balls. | Pause and trace one tip against dark soil. | Increase the narrow cuts above the roots. Keep a wider base. Recheck at 1× speed. |
-| Bright flecks keep appearing high in the smoke. | Hide or pause sparks. Is the plume itself producing islands? | Fade density with height and reduce upper breakup. Keep the final wisp orange and translucent. |
-| A glowing outline looks like a continuous neon tube. | Temporarily inspect only the edge mask. | Interrupt the bright part with a second pattern. Keep a dim underlying boundary so the area stays readable. |
-| Hexes become visible in a spill. | Check for repeated local texture coordinates and duplicate decals. | Use one connected field and world coordinates. Confirm shallow water has one base surface. |
-| A texture swims as you turn the camera. | Pause and orbit. Follow one crack or stone. | Anchor solid marks to the surface. Restrict view-dependent motion to reflections, depth cues or fine internal detail. |
-| Fine detail flickers in motion. | Compare paused, 0.25× and 1× at zoom 1. | Use stable seeds, widen subpixel marks and reduce high-frequency contrast. Enable mipmaps for repeating color textures. |
-| The new effect is visible in the wrong scene. | Check the select order, old scene objects and active lights. | Restore existing indices. Hide persistent demo meshes on exit. Release temporary effects and clear old surface history. |
-| The page is blank or a shader fails. | Read the first error in the browser console. Check failed module requests. | Serve over HTTP. Check shader strings, matching braces, defines and the mask declarations. Reload after correcting the first error. |
+| Hot core | `#ffed92` | Small, intense folds close to the fuel. The brightest overlap can approach warm white. |
+| Body | `#ff8516` | The main orange that carries the flame's shape. |
+| Cooling edge | `#f3340b` | Thin red-orange hooks and fading wisps. |
+| Cast light | `#ff8135` | Warmth on nearby earth, grass and the fire-facing sides of objects. |
 
-## 13 • Decide whether it is ready
+These are the playground palette colors. The final image contains many intermediate shades. The fire should never look like four stripes nested inside one another.
 
-### Run the visual checks
+### What the motion feels like
 
-Use the same viewport, seed, camera and effect settings for each comparison. Test once in the normal showroom and again with [reduced graphics](http://localhost:3000/vfx-showroom.html?reduced=1). On a different server, keep the same path and query.
+The base feels attached to the fuel. Heat gathers low, travels upward and draws the tip into a thinner shape. One side may collapse while the other stretches. A fork briefly opens, one point fades, and a new tongue rises nearby. Neighboring flames share a breeze but keep different rhythms.
 
-- [ ] **Gameplay, zoom 1.** A second person can point to the source, affected ground and nearest safe gap. The scene still works when they squint.
-- [ ] **Three-quarter, zoom 2.2.** Broad shapes still dominate. Small marks explain material, direction or wear. Key edges remain legible against light and dark terrain.
-- [ ] **Low and Overhead.** Orbit while paused. Roots touch the terrain. A flat layer stays on the slope. Fixed marks stay attached.
-- [ ] **Day and night.** Highlights retain color. The brightest parts stay small. A hazard remains identifiable without an uninterrupted bright ring.
-- [ ] **Playback.** Watch a full cycle at 1× and 0.25×. Pause, replay, switch scenes and return. Check the first and last frame, not just the peak.
-- [ ] **Stress.** Compare a single source, a dense patch and several actors. Press **F3** to toggle the frame counter. Inspect frame time after warm-up. Reduce distant details and secondary particles first. Keep the boundary, impact and main silhouette.
+Sparks are sparse and much smaller than the tongues. They rise, drift sideways and lose brightness. Smoke gathers above the source, spreads, then loses its edges. A detached fragment that stays white and nearly as large as the flame reads like a second fire floating in the air.
 
-### Run the project checks
+![Fire at night. The nearby path catches orange light while the distant turf and flower banks fall into cool shadow.](visual-style/night.jpg)
 
-From the repository root, run these separately.
+*Night makes the separation easier to see. Bright fuel, translucent tips, smoke and reflected warmth have different shapes and different reaches.*
 
-```sh
-npm test
-npm run test:gl
-git diff --check
-```
+In daylight, orange remains visible against warm soil because it sits over a dark bed. In darkness, the ground catches a wider, softer pool of light. Grass at the edge keeps its local color and its shaded side. A spent burn has dark, dry residue. It should be distinguishable from active fire even in a still image.
 
-`npm test` covers simulation and transition behavior. `test:gl` cycles campaign renderer effects in a Chromium-family browser and compares resource counts after warm-up. A skip means that check did not run. Neither command approves the look of a showroom-only shader. Inspect the showroom directly and check for console errors. If shared code changed, verify the campaign fallback too.
+## Liquids and ice
 
-### Hand off enough to repeat the review
+**A liquid should look continuous.** Its surface can have streaks, folds, tiny disturbances and drifting highlights while the viewer still sees one connected body of fluid. A calm stretch of color gives a bright reflection somewhere to stand out.
 
-Record the scene, angle, zoom, lighting, speed, palette, graphics mode and browser. Attach matching before and after frames plus a short clip for motion. List the changed files, checks run, unresolved flaws and whether the result is showroom-only. Follow [AGENTS.md](../AGENTS.md) for commit and push approval.
+### Poison
 
-For deeper implementation details, see [VFX-HANDOFF.md](VFX-HANDOFF.md). Check [ELEMENTS.md](ELEMENTS.md) for gameplay meaning and [BIOMES.md](BIOMES.md) for where each material appears.
+The target is a heavy, translucent green liquid with slow internal movement. Deep areas have a dark bottle-green body. Thinner areas become yellow-green. A few brighter acidic streaks stretch and curl through the surface like pigment stirred into syrup. Their ends taper, soften and merge back into the liquid.
+
+A bubble catches a small curved highlight on its crown. The underside stays darker, so it looks round. As the bubble breaks, a faint ripple expands and fades back into the surrounding film. The pool should still look viscous between bubbles.
+
+**A common failure is a pixelated, dry-looking surface.** It happens when bright and dark colors separate into chunky, hard-edged flecks. The desired variation is in the width, curvature and brightness of flowing streaks. A thin reflection can disappear for a while without breaking the underlying green surface into pieces.
+
+At gameplay distance the green body and a few sour yellow accents identify the hazard. Up close, the liquid should look smoother and deeper. In darkness, a few toxic highlights remain visible while the body falls into shadow. A uniformly glowing green ring makes the pool look like a targeting marker.
+
+### Similar materials should still feel different
+
+| Material | In a still frame | In motion |
+|---|---|---|
+| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. Reflections change with the view while stones beneath the surface stay put. |
+| **Oil** | A dense, almost black brown-violet body. A few thin blue, purple or amber bands bend over the dark film. Most of the slick stays dark. | The sheen turns slowly with the surface and the viewer. Congealed oil looks dull and waxy, with much less movement. |
+| **Ice** | A broad blue-gray plane with milkier edges, a few sharp glints and tapering fractures. Deep blue seams appear to lie beneath the paler surface. | A reflection can travel across a fixed fracture. The frozen sheet feels solid even while the light changes. |
+| **Mud** | Opaque brown earth with a heavy, soft lip. A few lighter wet ridges cross broad matte areas. | A disturbance subsides slowly. Smooth wet spots briefly catch the light before the surface settles. |
+| **Lava** | Heavy dark crust with intense orange in the openings. The hottest yellow occupies the narrowest exposed seams. | The crust drifts and separates slowly. Heat pulses through an opening before the crust closes over it. |
+
+**A useful comparison:** take the color away mentally. Water still has moving reflections, oil has thin folded bands, poison has swelling bubbles, and ice has anchored fractures. If hue is the only visible difference, the materials need more distinct optical character.
+
+## Scenery
+
+Everything in a scene shares the same daylight, air and ground. A fence post, a boulder and a boot standing together should agree about which side is lit, how warm that light is and where the darkest contact shadow falls.
+
+| Subject | What gives it character | What spoils the illusion |
+|---|---|---|
+| **Boulders and cliffs** | A broad light-catching shoulder, a cooler side and a dark foot partly lost in grass. A few chips interrupt the crest. Warm reflected earth softens the underside. | Every face has a different flat color. A bright outline runs around the foot. The rock looks balanced on a point. |
+| **Stone walls and ruins** | The wall reads as a single mass before individual stones appear. Worn corners catch light, recesses hold cooler shadow, and broken masonry exposes rougher stone. | Every block has the same bevel and a dark outline. Mortar lines draw more attention than the doorway. |
+| **Wood and fences** | Warm worn ridges, darker lengthwise grain and an occasional pale split. Cut ends and rubbed corners are lighter than sheltered faces. | Parallel black lines cover every plank. Edges shine like polished plastic. |
+| **Thatch and roofs** | Broad overlapping courses cast soft bands of shadow. Bundled straw follows the slope. A few uneven ends break the eaves. | Each strand has equal contrast. The roof looks furry at a distance or resembles evenly spaced teeth. |
+| **Cloth and banners** | Large folds hang from visible points of support. The emblem bends with the cloth. Light grazes the raised ridges and thins at a frayed hem. | The emblem stays rigid while the fabric moves. Every fold has a bright outline. |
+| **Iron and brass** | Dark, colored reflections cover most of the metal. A very small, crisp highlight turns over an edge. Worn iron is cooler and duller than brass. | The entire object is silver-white. A broad glow follows it into shadow. |
+| **Reeds, shrubs and ground plants** | Overlapping leaf groups with shadow inside, a few distinct outer leaves and a lighter crown. Wind bends the free tips more than the stems. | Every leaf moves at the same time. Hard black gaps and bright outlines separate every blade. |
+
+**Depth matters.** Foreground objects can carry the strongest texture. In the middle distance, a few large planes describe each building or bank. Far hills and ruins share more of the sky color, with softer edges and narrower light-to-dark differences. The distant landscape should feel spacious even when it occupies a thin strip of the screen.
+
+## Spells and atmosphere
+
+### What a spell communicates
+
+A good spell has a recognizable direction, a moment of greatest force and a clear consequence. The eye should find the caster, follow the motion and land on the struck object. At the brightest moment, some of the target's silhouette remains visible. As the flash recedes, the player can see what changed.
+
+| Effect | Shape and light | Rhythm and aftermath |
+|---|---|---|
+| **Lightning** | A fine, nearly white channel changes direction in sharp, unequal bends. A few thinner forks die short. Blue-violet light falls away quickly from the channel. | A sudden connection, a brief second pulse and a few splinters at contact. The endpoints stay convincing through both pulses. A long soft tube feels like a beam. |
+| **Charged water** | Short, angular silver-blue flashes lie close to the moving surface. They stand apart from the longer, softer sky reflections. | A strong first discharge gives way to occasional small flashes. The viewer can still recognize the water underneath. |
+| **Frost ray** | A pale directional streak with a colder blue body. Small, sharp shards concentrate at impact. A chalky fringe gathers on the chilled surface. | A fast arrival followed by slower frost growth. The bright ray disappears before the last cold mist. |
+| **Fire projectile** | A compact, brilliant leading mass with a ragged orange wake. The bright side faces the direction of travel. | The head travels cleanly. The wake stretches, tears and cools. At impact, the forward motion gives way to a short outward burst. |
+| **Explosion** | An intense center briefly divides into unequal lobes. Dark gaps show between them. Heavy debris has a solid silhouette against the flash. | Light arrives first. Debris travels farther, arcs and falls. Dust spreads low while smoke rises. The source becomes visible again before the last smoke clears. |
+| **Poison burst** | A heavier yellow-green splash with rounded lobes, dark translucent folds and a few catching droplets. | The mass swells and collapses. Droplets fall back under gravity. The slower green vapor lingers after the wet impact. |
+
+### Smoke, fog and weather
+
+**Smoke** has a source. The lower folds are denser, warmer and more distinct where the fire lights them. Higher up, the plume widens into cooler, softer shapes. Openings reveal the scene behind it. A chain of equally sized gray circles looks like beads.
+
+**Fog** belongs to the terrain. It collects in hollows, softens distant contrast and leaves nearby shapes comparatively clear. A person walking through it gradually loses detail around the feet. A uniform gray veil over the entire image flattens the space.
+
+**Rain, snow and ash** differ in weight. Rain makes quick slanted strokes and small bright contacts on wet surfaces. Snow drifts in broader, slower arcs and gathers light on upper planes. Ash tumbles unevenly, with only a rare warm ember. All three share the scene's wind, with enough variation to avoid synchronized motion.
+
+### Effects on a character
+
+A status should make sense on the body that carries it. Wetness runs down armor. A chilled shoulder catches pale frost along an exposed edge. A shock jumps briefly between metal fittings. Mud clings low around the boots. Roots grip and tighten from below. A singed sleeve holds a dull ember and a thin wisp after the flame dies.
+
+The face, weapon and stance remain identifiable. If several statuses are visible at once, the most urgent one can own the strongest movement. Quieter states can remain visible through changes in sheen, texture or color.
+
+## Biomes
+
+The same world can change mood without losing its painting style. The broad color of the light, the softness of the distance and the way materials catch highlights do most of the work.
+
+| Place | Dominant impression | Details that carry the mood |
+|---|---|---|
+| **Greenwood Road** | Warm late sunlight over olive grass and a dusty path. | Honey-colored tips, cream flowers, lilac spikes and cool violet-gray rock shadows. Warm windows remain small accents. |
+| **Smugglers’ Marsh** | Damp, low-contrast ground beneath a cool evening sky. | Dark reed roots, broad pewter reflections and soft distant banks. Yellow-green bubbles stand apart from ordinary moss. |
+| **Frozen Barrow** | Cold blue-gray stone and pale snow under a dark sky. | Snow softly rounds the upper edges. Ice catches sharper, colder glints. Deep doorways and blue seams give the whites weight. |
+| **Ashlands** | Matte charcoal, warm dust and occasional intense heat. | Spent ash stays quiet. Active seams catch the underside of nearby rocks with orange light. Distance dissolves into warm haze. |
+| **Dune Wastes** | Bleached gold ridges and cooler sheltered slopes. | Long wind-swept marks, narrow crest shadows and very few sharp highlights. Water at an oasis has a distinctly smoother, cooler sheen. |
+
+## Visual review
+
+Judge the result at **Gameplay, zoom 1** first. Use **Three-quarter, zoom 2.2** to inspect the finish. A close-up can explain a problem, but the normal battle view decides whether the artwork succeeds.
+
+- [ ] **First glance.** Can I tell what is happening and what material I am looking at before individual details come into focus?
+- [ ] **Light.** Do nearby objects agree about the light direction and color? Does a luminous effect affect its surroundings while leaving recognizable local colors?
+- [ ] **Edges.** Can I point to a clear reason for each sharp mark, soft transition or missing edge? Do smooth materials stay continuous?
+- [ ] **Fidelity.** At close range, do I see leaves, folds, chips and reflections? Square flecks, stair-stepped contours, repeated facets and crawling speckle all need another pass.
+- [ ] **Motion.** At normal speed, does each material move with its own weight? When the camera turns, do highlights change while solid details stay attached?
+- [ ] **Restraint.** Is there a quiet area beside the brightest or busiest part of the image? Can I still follow a figure through the scene?
+- [ ] **Day and night.** Does the material keep its identity in both? A wet stone should still reflect its surroundings. A live ember should still look hot.
+
+**Example review note**
+
+> The poison reads as green liquid at battle distance, but up close the dark areas break into little squares. The surface should stay glassy between bubbles. Keep the dark green depth and let the yellow-green reflection narrow into a few curved streaks. The bubble crowns should be the sharpest marks.
+
+A useful review names the visible defect, describes the desired appearance and identifies what already works.
