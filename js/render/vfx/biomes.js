@@ -1,4 +1,5 @@
 // Small comparative landscape studies for the showroom only.
+import { mountRoads } from './roads.js';
 import { LEVELS } from '../../data/levels.js';
 import { WX } from '../../sim/weather.js';
 import { clockText } from '../../sim/light.js';
@@ -16,7 +17,12 @@ export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
   ...profiles[l.id], id:l.id, name:l.name.replace(/^[IV]+\. (The )?/,'')
 }));
 
+// Standalone architectural study, outside the campaign.
+biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, foliage:0xd9cf96,
+  rock:0xeee7db, dark:0x463b32, light:0x958560});
+
 export function biomeWater({id,bank},x,y,seed) {
+  if (id==='city') return false;
   const edge = (vnoise(x*.65,2,seed)-.5)*3;
   if (id==='dunes') return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
   if (id==='marsh') return y>48 && y<63 && (Math.abs(y-56)<2 || vnoise(x*.55,y*.21,seed)>.48);
@@ -26,7 +32,7 @@ export function biomeWater({id,bank},x,y,seed) {
 }
 
 export function mountBiomes(r, panel, rebuild) {
-  const get = name=>panel.querySelector('#'+name);
+  const get = name=>document.getElementById(name);
   const seed = get('landSeed'), time = get('landTime'), weather = get('landWeather');
   for (const [id,w] of Object.entries(WX)) weather.add(new Option(w.n,id));
   let active, landscape, overlay, previousTime;
@@ -40,7 +46,8 @@ export function mountBiomes(r, panel, rebuild) {
     const str = ['storm','dust'].includes(kind) ? 2 : 1;
     sky.wx = {kind,wind:{str,dx:1,dz:0,from:'W',name:str===2?'Gale':'Breeze'}};
     get('landClock').value = clockText(state.time);
-    for (const key of ['vegetation','variation','brush']) {
+    for (const key of ['vegetation','variation','brush','coverage','reliefScale']) {
+      if (!landscape[key]) continue;
       const percent = get(key).valueAsNumber;
       get(key+'Value').value = percent+'%';
       landscape[key].value = percent/100;
@@ -48,6 +55,7 @@ export function mountBiomes(r, panel, rebuild) {
     landscape.stoneVariation.value = landscape.variation.value;
   }
   for (const input of panel.querySelectorAll('input[type=range],select')) input.oninput = update;
+  const roads = mountRoads(r,get,rebuild);
   seed.onchange = ()=>{
     if (!seed.checkValidity()) { seed.reportValidity(); return; }
     rebuild();
@@ -55,9 +63,11 @@ export function mountBiomes(r, panel, rebuild) {
   get('landReset').onclick = ()=>{
     for (const input of panel.querySelectorAll('input')) input.value = input.defaultValue;
     weather.value = 'clear';
+    roads.reset();
     rebuild();
   };
   return {
+    roads,
     get seed() { return seed.checkValidity() ? seed.valueAsNumber : 718; },
     select(profile, preview) {
       if (profile && !active) {
@@ -67,6 +77,8 @@ export function mountBiomes(r, panel, rebuild) {
         overlay.destroy();
         state.time = previousTime;
       }
+      roads.cancel();
+      get('streetControls').hidden = profile?.id!=='city';
       active = profile;
       landscape = preview;
       update();

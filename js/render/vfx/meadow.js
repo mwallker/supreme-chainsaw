@@ -1,3 +1,4 @@
+import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
@@ -314,12 +315,13 @@ function stoneMaterial(seed, variation) {
   return mat;
 }
 
-export function dressMeadow(r, stoneSeed = 718, biome) {
+export function dressMeadow(r, stoneSeed = 718, biome, road) {
   const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
   const controls = {seed:stoneSeed, brush:{value:1}, variation:{value:0}};
   const root = new THREE.Group();
   r.scene.add(root);
   const plants = [];
+  const city = biome?.id==='city';
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
   r.terrain.material = groundMaterial(r.terrain.geometry, biome, controls);
@@ -327,7 +329,13 @@ export function dressMeadow(r, stoneSeed = 718, biome) {
   const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
   const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
   const pick = list => list[Math.floor(random()*list.length)];
+  const sprouts = [];
+  if (city) {
+    controls.road = road;
+    controls.pavingMap = pavingMap(stoneSeed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
+  }
   function place(kind,x,z,size,tint) {
+    if (city && onStreet(controls.pavingMap,x,z)) return;
     const y = r.gy(x,z);
     if (y < 0) return;
     const pebble = kind==='stone';
@@ -373,7 +381,17 @@ export function dressMeadow(r, stoneSeed = 718, biome) {
       for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
     }
   }
-  const waterPreview = Object.assign(dressRiver(r, groups, biome, stoneSeed), controls);
+  if (city) {
+    r.water.visible = false;
+    controls.coverage = {value:1};
+    controls.reliefScale = {value:1};
+    for (const [x,z,size] of sprouts) {
+      groups.grass.push([x,r.gy(x,z)-.006,z,size,size,size,random()*6.28,new THREE.Color(pick(grasses))]);
+    }
+    overlayPaving(r.terrain.material,controls);
+    if (road.shape==='cross') root.add(cityFoundation(controls,brushMap(stoneSeed),sunlight));
+  }
+  const waterPreview = city ? controls : Object.assign(dressRiver(r,groups,biome,stoneSeed),controls);
   const density = mulberry32(stoneSeed);
   waterPreview.vegetation = {
     set value(fraction) {
@@ -387,7 +405,7 @@ export function dressMeadow(r, stoneSeed = 718, biome) {
   root.add(outcrop);
   groups.outcrop = [];
   groups.contact = [];
-  for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
+  if (!city) for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
       [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
     for (let i=0;i<5;i++) {
       const angle = rand()*6.28, offset = i ? w*(.76+rand()*.63) : 0;
@@ -471,8 +489,8 @@ export function dressMeadow(r, stoneSeed = 718, biome) {
     root.removeFromParent();
     const materials = new Set([shade, leaves, stone, r.terrain.material]);
     root.traverse(mesh=>{
-      if (!mesh.isInstancedMesh) return;
-      mesh.dispose();
+      if (!mesh.isMesh) return;
+      if (mesh.isInstancedMesh) mesh.dispose();
       mesh.geometry.dispose();
       materials.add(mesh.material);
     });

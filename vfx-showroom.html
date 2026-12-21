@@ -42,13 +42,18 @@
   summary {cursor:pointer}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
   #wxfx {position:fixed;inset:0;pointer-events:none}
-  #landscape label {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
+  #landscape label:not([hidden]) {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
   #landscape input[type=range] {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #roadGuide {position:fixed;inset:0;pointer-events:none}
+  #roadGuide[hidden] {display:none}
+  #editTools p {font-size:12px;color:#c5d8de}
+  #editTools button:disabled {opacity:.5}
   #landSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #landscape output {font-variant-numeric:tabular-nums;color:#c5d8de}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <div id="game"><div id="view"><canvas></canvas></div></div>
+<canvas id="roadGuide" hidden></canvas>
 <div id="startup" role="status">
   <strong id="stage">Loading the test room…</strong>
   <p id="reason">If the scene stays blank, try reduced graphics.</p>
@@ -120,6 +125,22 @@
   <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
   <label>Color variation<output id="variationValue" for="variation"></output><input id="variation" type="range" value="25"></label>
   <label>Brush texture<output id="brushValue" for="brush"></output><input id="brush" type="range" value="80"></label>
+  <div id="streetControls" hidden>
+    <label>Road material<select id="roadMaterial"><option value="stone">Stone</option><option value="dirt">Dirt</option></select></label>
+    <label>Road shape<select id="roadShape"><option value="cross">Crossroads</option><option value="straight">Straight</option><option value="ring">Circle</option><option value="path">Path</option></select></label>
+    <label>Width<output id="roadWidthValue" for="roadWidth"></output><input id="roadWidth" type="range" min=".9" max="3.2" step=".1" value="1.8"></label>
+    <label>Angle<output id="roadAngleValue" for="roadAngle"></output><input id="roadAngle" type="range" min="0" max="180" value="0"></label>
+    <label>Radius<output id="roadRadiusValue" for="roadRadius"></output><input id="roadRadius" type="range" min="2" max="5" step=".1" value="2.6"></label>
+    <div id="pathTools">
+      <button id="drawRoad">Draw path</button>
+      <div id="editTools" hidden>
+        <p>Click at least two points on the ground, then apply. The editable area is 16 × 16 m.</p>
+        <button id="undoRoad">Undo</button> <button id="finishRoad">Apply</button> <button id="cancelRoad">Cancel</button>
+      </div>
+    </div>
+    <label>Road opacity<output id="coverageValue" for="coverage"></output><input id="coverage" type="range" value="100"></label>
+    <label>Normal strength<output id="reliefScaleValue" for="reliefScale"></output><input id="reliefScale" type="range" max="200" value="100"></label>
+  </div>
   <button id="landReset">Reset biome settings</button>
 </div>
 <label id="stonePanel" hidden>Rock color variation <output id="stoneValue" for="stoneVariation">25%</output>
@@ -287,7 +308,7 @@ function applyStoneVariation() {
 stoneVariation.oninput = applyStoneVariation;
 get('ripple').onclick = () => { waterPreview.rippleStart.value = elapsed/1000; };
 function replay() {
-  waterPreview.rippleStart.value = -10;
+  if (waterPreview.rippleStart) waterPreview.rippleStart.value = -10;
   r.clearFx();
   elapsed = 1000;
   r.lastScan = r.lightT = 0;
@@ -347,8 +368,8 @@ function setup() {
     const worn = Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57);
     const bank = 50.6 + 1.2*Math.sin(dx*1.35) + .65*Math.sin(dx*2.7);
     const river = biome ? biomeWater(biome,dx,y,landSeed) : y > bank && y < 62.5 + 2*Math.sin(dx*.93);
-    map.tiles[k] = river ? T.SHALLOW : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
-    map.elev[k] = x > 55 ? 1 : 0;
+    map.tiles[k] = biome?.id==='city' ? T.GRASS : river ? T.SHALLOW : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
+    map.elev[k] = biome?.id!=='city' && x > 55 ? 1 : 0;
     if (transition && !transition.volume && roundDist(x,y,cx,cy) <= radius) {
       state.surfaces[k] = { type:transition.to, t:5 };
     }
@@ -391,16 +412,18 @@ function setup() {
   }
   r.cam.x = hx(cx,40);
   r.cam.y = hz(cx,cy);
-  const landscapeKey = biome ? biome.id+':'+landSeed : 'meadow';
+  const road = biome?.id==='city' ? lands.roads.settings() : null;
+  const landscapeKey = biome ? JSON.stringify([biome.id,landSeed,road]) : 'meadow';
   if (waterPreview?.key !== landscapeKey) {
     waterPreview?.dispose();
     r.resetWorld();
     const stoneSeed = new URLSearchParams(location.search).get('stoneSeed');
-    waterPreview = dressMeadow(r, biome ? landSeed : (stoneSeed === null ? undefined : Number(stoneSeed) | 0), biome);
+    waterPreview = dressMeadow(r, biome ? landSeed : (stoneSeed === null ? undefined : Number(stoneSeed) | 0), biome, road);
     waterPreview.key = landscapeKey;
   }
   applyStoneVariation();
   lands.select(biome,waterPreview);
+  if (biome?.id==='city') return replay();
   waterPreview.outcrop.visible = !!biome || sceneSel.value === 'Rocks';
   waterPreview.still.value = pool || frozen || biome?.id==='barrow' || biome?.id==='marsh';
   waterPreview.frozen.value = frozen || biome?.id==='barrow';
@@ -487,6 +510,7 @@ function draw(now) {
   }
   applyIntensity();
   r.frame(effectDt, elapsed);
+  lands.roads.draw();
   if (startup.dataset.failed) return;
   startup.hidden = true;
   requestAnimationFrame(draw);
