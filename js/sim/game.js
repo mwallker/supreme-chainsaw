@@ -1,6 +1,6 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
-import { Emitter, dist, circleTiles, roll, ri, chance, clamp } from '../util.js';
-import { stepAway, hexDist, hexLine, hexRings, hexRange, entPos, hx, hz, worldToHex, CELL } from './hex.js';
+import { Emitter, dist, circleTiles, discTiles, cellNear, roll, ri, chance, clamp } from '../util.js';
+import { stepAway, hexDist, hexLine, entPos, hx, hz, worldToHex, CELL } from './hex.js';
 import { T } from '../data/tiles.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -76,7 +76,7 @@ export class Game {
     const reserved = (x, y) => y === g.cy && x >= g.cx - 3 && x <= g.cx + 3 || Math.abs(y - g.cy) === 1 && Math.abs(hx(x, y) - g.sx) <= 1.3;
     for (const o of ents) {
       if (o.kind !== 'object' || o === st || !reserved(o.x, o.y)) continue;
-      const to = hexRange(o.x, o.y, 4).find(([x, y]) => this.map.tilePass(x, y) && !reserved(x, y) && !used.has(x + y * W) && upperCost(info, x, y) !== Infinity);
+      const to = discTiles(o.x, o.y, 2).find(([x, y]) => this.map.tilePass(x, y) && !reserved(x, y) && !used.has(x + y * W) && upperCost(info, x, y) !== Infinity);
       if (to) { o.x = to[0]; o.y = to[1]; used.add(to[0] + to[1] * W); }
     }
     for (const e of ents) if (e.kind === 'player') e.floor = 0;
@@ -131,7 +131,7 @@ export class Game {
     const n = this.partySize();
     const info = S.levelInfo.encounters.find((e) => e.id === grp);
     for (let k = 1; k < n; k++) for (const type of def.perPlayer || []) {
-      const p = this.freeTileNear(info.x + ri(-4, 4), info.y + ri(-4, 4));
+      const p = this.freeTileNear(...cellNear(info.x, info.y, 2));
       const e = this.addEnt(makeEnemy(type, p[0], p[1], grp, { enc: grp }));
       e.hx = p[0]; e.hy = p[1];
     }
@@ -369,7 +369,7 @@ export class Game {
   }
   /** The nearest walkable cell to (x, y) with room for a body. */
   freeTileNear(x, y) {
-    for (const [nx, ny] of hexRings(x, y, 16))
+    for (const [nx, ny] of discTiles(x, y, 8))
       if (walkable(this.map, this.index, nx, ny) && !crowded(this.map, this.index, nx, ny)) return [nx, ny];
     return [x, y];
   }
@@ -1178,7 +1178,7 @@ export class Game {
         if (e.kind !== 'enemy' || e.dead || this.inCombat(e) || !chance(0.2)) continue;
         const r = this.rtOf(e.id);
         if (r.path.length) continue;
-        const tx = e.hx + ri(-6, 6), ty = e.hy + ri(-6, 6);
+        const [tx, ty] = cellNear(e.hx, e.hy, 3);
         if (!walkable(this.map, this.index, tx, ty)) continue;
         const p = findPath(this.map, this.index, e.x, e.y, tx, ty, { maxNodes: 200 });
         if (p && p.length && p.steps <= 12) this.startPath(e, p, null);

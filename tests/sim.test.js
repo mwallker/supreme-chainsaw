@@ -32,7 +32,7 @@ import { Channel } from '../js/net/transport.js';
 import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
 import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.js';
 import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';
-import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R } from '../js/sim/hex.js';
+import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R, floodNear } from '../js/sim/hex.js';
 import { generateLevel } from '../js/sim/worldgen.js';
 import { defaultOptions as defaultOptionsOf, APPLY_RULES } from '../js/sim/interact.js';
 import { walkable } from '../js/sim/map.js';
@@ -762,6 +762,34 @@ test('distances are real: ranges and blast areas are circles, not hexagons', () 
   }
   // blast areas are the same circles, radius measured to the edge of the area
   for (const r of [0, 1, 2]) assert.deepEqual(circleTiles(30, 30, r), withinRange(30, 30, areaRadius(r)));
+});
+
+test('big areas are round: floods grow as circles and level ground is drawn in metres', () => {
+  // a flood stopped at a cell count takes a disc, not a hexagon of steps
+  for (const limit of [61, 400]) {
+    const taken = floodNear(40, 41, () => true, { limit });
+    assert.equal(taken.length, limit);
+    const far = Math.max(...taken.map(([x, y]) => dist(40, 41, x, y))), got = new Set(taken.map(([x, y]) => x + ',' + y));
+    for (const [x, y] of withinRange(40, 41, far - 1e-6)) assert.ok(got.has(x + ',' + y), `${limit}: cell ${x},${y} inside ${far.toFixed(2)} m is taken`);
+  }
+  // with a distance cap it is exactly the circle; it never crosses cells it may not enter
+  const ring = floodNear(40, 40, () => true, { maxDist: 5 }).map(([x, y]) => x + ',' + y).sort();
+  assert.deepEqual(ring, withinRange(40, 40, 5).map(([x, y]) => x + ',' + y).sort());
+  const walled = floodNear(40, 40, (x) => x !== 43, { maxDist: 5 });
+  assert.ok(walled.length && walled.every(([x]) => x < 43), 'a wall of cells stops it');
+  // generated ground: a site's pool is a circle in metres, true to within a cell's reach (the old 1 m layout was not)
+  for (const [L, id, R, around] of [[0, 'g2', 2.6, T.GRASS], [2, 'b2', 2.4, T.FLOOR], [4, 'd2', 1.9, T.SAND]]) {
+    const w = generateLevel(L), en = w.info.encounters.find((e) => e.id === id);
+    let pool = 0, rim = 0;
+    for (const [x, y] of withinRange(en.x, en.y, R + 1.5)) {
+      const d = dist(en.x, en.y, x, y), t = w.tiles[x + y * w.W];
+      // the road runs through it, pieces keep their ground, an outcrop overlooks it
+      if (w.entities.some((e) => e.x === x && e.y === y) || t === T.DIRT || (t === T.FLOOR && around !== T.FLOOR) || w.elev[x + y * w.W] > w.elev[en.x + en.y * w.W] + 1) continue;
+      if (d < R - 0.3) { assert.equal(t, T.SHALLOW, `${id}: pool cell ${x},${y} at ${d.toFixed(2)} m`); pool++; }
+      else if (d > R + 0.3) { assert.equal(t, around, `${id}: cell ${x},${y} at ${d.toFixed(2)} m is outside the pool`); rim++; }
+    }
+    assert.ok(pool >= 5 && rim > 30, `${id}: a pool (${pool}) with ground around it (${rim})`);
+  }
 });
 
 test('line of sight follows the real line in every direction', () => {

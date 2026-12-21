@@ -5,7 +5,7 @@ import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { SKILLS } from './skills.js';
 import { circleTiles, areaRadius } from '../util.js';
-import { neighbors } from './hex.js';
+import { neighbors, floodNear } from './hex.js';
 import { surfaceAt, groundAt } from './rules.js';
 import { isCreature } from './map.js';
 import { resistOf } from './entities.js';
@@ -16,19 +16,7 @@ const BURNS = new Set(['tree', 'bush', 'burning_scaffold', 'scaffold']);
 
 /** Connected cells (from x,y) whose surface passes `pred`, up to `limit` metres' worth. */
 function flood(state, map, x, y, pred, limit = 60) {
-  const out = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
-  while (q.length && out.length < limit * 4) {
-    const [cx, cy] = q.shift();
-    out.push([cx, cy]);
-    for (const [nx, ny] of neighbors(cx, cy)) {
-      if (!map.inb(nx, ny)) continue;
-      const k = map.idx(nx, ny);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      if (pred(surfaceAt(state, map, k))) q.push([nx, ny]);
-    }
-  }
-  return out;
+  return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) });
 }
 
 /** Which element does this targeting act through? { el, r } or null. */
