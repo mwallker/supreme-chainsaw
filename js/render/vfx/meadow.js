@@ -1,0 +1,500 @@
+import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
+import { dressRiver } from './river.js';
+import * as THREE from 'three';
+import { mulberry32, vnoise } from '../../rng.js';
+import { T } from '../../data/tiles.js';
+import { CELL, hx, hz } from '../../sim/hex.js';
+
+// Wrap overlapping, chisel-ended strokes. The channels store independent
+// values for broad daubs, small facets and tufts, with mipmaps for distant turf.
+function brushMap(seed = 804) {
+  const size = 512, random = mulberry32(seed);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle = '#777';
+  ctx.fillRect(0,0,size,size);
+  const data = new Uint8Array(size*size*4).fill(255);
+  for (const [channel,count,length,width] of [[0,950,44,21],[1,5000,19,10],[2,9200,14,5]]) {
+    for (let i=0;i<count;i++) {
+      const x = random()*size, z = random()*size;
+      const a = (channel===2 ? -1.1 : 0.6)+(random()-0.5)*1.8;
+      const w = width*(0.5+random()), l = length*(0.55+random());
+      const c = Math.floor(random()*256);
+      ctx.fillStyle = `rgb(${c},${c},${c})`;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      for (const px of [x,x<size/2?x+size:x-size]) for (const pz of [z,z<size/2?z+size:z-size]) {
+        if (px<-length || px>size+length || pz<-length || pz>size+length) continue;
+        ctx.setTransform(dx*l,dz*l,-dz*w,dx*w,px,pz);
+        ctx.beginPath();
+        ctx.moveTo(-.5,-.2); ctx.lineTo(-.2,-.55); ctx.lineTo(.5,-.35);
+        ctx.lineTo(.37,.32); ctx.lineTo(-.36,.5);
+        ctx.fill();
+      }
+    }
+    const pixels = ctx.getImageData(0,0,size,size).data;
+    for (let i=0;i<pixels.length;i+=4) data[i+channel] = pixels[i];
+  }
+  const texture = new THREE.DataTexture(data,size,size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// Let the same swathes of light cross soil, grass and flower beds.
+function sunlight(x,z) {
+  return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
+}
+
+function groundMaterial(geometry, biome, controls) {
+  const pos = geometry.attributes.position;
+  const light = new Float32Array(pos.count);
+  for (let i=0;i<pos.count;i++) light[i] = sunlight(pos.getX(i),pos.getZ(i));
+  geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
+  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+  const strokes = brushMap(biome ? controls.seed : 804);
+  mat.addEventListener('dispose',()=>strokes.dispose());
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.brushStrength = controls.brush;
+    shader.uniforms.colorRange = controls.variation;
+    shader.uniforms.landDark = {value:new THREE.Color(biome?.dark ?? 0)};
+    shader.uniforms.landLight = {value:new THREE.Color(biome?.light ?? 0)};
+    shader.vertexShader = 'attribute float sunlight; varying vec3 field;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight);');
+    shader.fragmentShader = `
+      uniform float brushStrength, colorRange;
+      uniform vec3 landDark, landLight;
+      varying vec3 field;
+      uniform sampler2D strokes;
+    `+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 earth = diffuseColor.rgb;
+      vec3 dab = texture2D(strokes,field.xy/4.7).rgb-.5;
+      vec3 fleck = texture2D(strokes,field.yx/2.1).rgb-.5;
+      dab *= brushStrength; fleck *= brushStrength;
+      float paint = dot(dab,vec3(.62,.42,.18)) + dot(fleck,vec3(.26,.17,.1));
+      float light = smoothstep(-.1,1.1,field.z+paint*.44);
+      float grass = smoothstep(-.06,.105,earth.g-earth.r+paint*.17);
+      float sand = smoothstep(.3,.58,earth.r);
+      float shore = smoothstep(.03,.18,earth.b-earth.r);
+      vec3 dirt = mix(vec3(.15,.095,.064),vec3(.319,.196,.12),light);
+      vec3 turf = mix(vec3(.066,.066,.037),vec3(.184,.155,.05),light);
+      turf += vec3(.046,.036,.014)*dab.b;
+      vec3 soil = mix(dirt,turf,grass)*(1.+paint*.52);
+      soil += vec3(.076,.060,.038)*smoothstep(.38,.47,fleck.y)*smoothstep(.05,.4,dab.g);
+      if (landLight.r>0.) {
+        float ridge = sin(field.y*7.+sin(field.x*1.7)+paint*.65);
+        float relief = mix(.18,.82,light)+.09*ridge+.19*paint;
+        soil = mix(landDark,landLight,clamp(relief,0.,1.))*(1.+paint*.39);
+        soil *= mix(1.,.62,shore);
+      } else {
+        soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
+      }
+      diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
+    `);
+  };
+  return mat;
+}
+
+// Folded leaves have a shaded foot and a lighter, swept tip. Bake one
+// small bouquet per species and vary its scale, rotation and tint per instance.
+function plant(kind) {
+  const pos = [], colors = [], indices = [];
+  const random = mulberry32(153);
+  function point(x,y,z,color) {
+    pos.push(x,y,z);
+    colors.push(...new THREE.Color(color).toArray());
+  }
+  function leaf(angle,offset,height,reach,width,base,tip,y=0) {
+    const x = Math.cos(angle), z = Math.sin(angle), i = pos.length/3;
+    const mid = new THREE.Color(base).lerp(new THREE.Color(tip),0.45);
+    const vertex = (d,h,w,c) => point(x*(offset+d)-z*w,y+h,z*(offset+d)+x*w,c);
+    vertex(0,0,-width*0.55,base);
+    vertex(0,0,width*0.55,base);
+    vertex(reach*0.32,height*0.64,-width,mid);
+    vertex(reach*0.32,height*0.64,width,mid);
+    vertex(reach*0.28,height*0.69,0,mid.clone().multiplyScalar(1.3));
+    vertex(reach,height,0,tip);
+    for (const k of [0,1,4,0,4,2,1,3,4,2,4,5,4,3,5]) indices.push(i+k);
+  }
+  if (kind==='lupine') {
+    leaf(0,0,.49,.014,.009,0x4c6031,0x959561);
+    for (let i=0;i<17;i++) {
+      const t = i/17;
+      leaf(i*2.4,0,.045,.052-.035*t,.026-.014*t,0x714d87,t>.75?0xfff9f0:0xe9c8ee,.19+t*.28);
+    }
+  } else if (kind==='flower') {
+    leaf(0,0,.232,0,.009,0x455b2b,0x9b9b52);
+    for (let i=0;i<7;i++) leaf(i*2.4,0,.016+random()*.022,.06,.02,0xffae33,0xfff8ee,.22);
+  } else {
+    const wide = kind==='herb';
+    for (let i=0;i<(wide?7:9);i++) {
+      const h = random();
+      leaf(i*2.4,random()*.056,.044+h*(wide ? .131:.124),
+        .06+(1-h)*.11+random()*.04,wide ? .043:.013+random()*.012,
+        wide?0x343b2b:0x626044,wide?0xb6b46e:0xc8be83);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  // Grass transmits sunlight. Bias shading toward the canopy normal.
+  const normals = geo.attributes.normal;
+  for (let i=0;i<normals.count;i++) {
+    const n = new THREE.Vector3().fromBufferAttribute(normals,i);
+    n.y = Math.abs(n.y)+1.2;
+    normals.setXYZ(i,...n.normalize().toArray());
+  }
+  return geo;
+}
+
+function lilyPad() {
+  const geo = new THREE.CircleGeometry(1,24,.12,6.04).rotateX(-Math.PI/2);
+  const pos = geo.attributes.position, colors = [];
+  const random = mulberry32(78);
+  for (let i=0;i<pos.count;i++) {
+    const radius = .88+.14*random();
+    pos.setXYZ(i,pos.getX(i)*radius,0,pos.getZ(i)*radius);
+    const light = i===0 ? .49 : .65+.54*random()+pos.getX(i)*.27;
+    colors.push(light,light*(.91+.16*random()),light*.83);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return geo;
+}
+
+// Intersect tilted fracture planes along each radial sample. Blend their
+// normals only across the worn margins, independent of the triangulation.
+function stoneGeometry(seed, detail) {
+  const rand = mulberry32(seed);
+  const large = detail >= 3;
+  const round = large ? .79 : .92;
+  const planes = [];
+  function cut(x,y,z,d) {
+    planes.push(new THREE.Vector3(x,y,z).normalize().divideScalar(d));
+  }
+  cut(rand()*.44-.22,1,rand()*.36-.18,.68+.23*rand());
+  const sides = 5+Math.floor(rand()*3);
+  for (let i=0;i<sides;i++) {
+    const a = (i+rand()*.52)*Math.PI*2/sides;
+    cut(Math.cos(a),rand()*.45-.15,Math.sin(a),.73+.25*rand());
+    const pitch = .45+rand(), depth = .76+.32*rand();
+    cut(Math.cos(a+.28),pitch,Math.sin(a+.28),large ? depth+.095 : depth);
+  }
+  // A chip is the intersection of three cuts. Only the innermost
+  // limiting face of each wedge can bite into the exposed crest.
+  const chips = [];
+  if (large) for (let i=0;i<5;i++) {
+    const a = (i+rand()*.72)*Math.PI*2/5;
+    const axis = new THREE.Vector3(Math.cos(a),.58+.52*rand(),Math.sin(a)).normalize();
+    const side = new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
+    const slope = new THREE.Vector3().crossVectors(axis,side);
+    const reach = .75+.19*rand();
+    chips.push([0,2.1,4.2].map(angle=>{
+      const width = .45+.58*rand();
+      return axis.clone().addScaledVector(side,width*Math.cos(angle))
+        .addScaledVector(slope,.64*width*Math.sin(angle)).divideScalar(reach);
+    }));
+  }
+  const geo = new THREE.IcosahedronGeometry(1,detail);
+  const {position,normal} = geo.attributes;
+  const dir = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i=0;i<position.count;i++) {
+    dir.fromBufferAttribute(position,i);
+    let limit = round;
+    for (const plane of planes) limit = Math.max(limit,dir.dot(plane));
+    const hull = limit;
+    let fracture = null;
+    for (const wedge of chips) {
+      let face = wedge[0];
+      for (let j=1;j<wedge.length;j++)
+        if (dir.dot(wedge[j])<dir.dot(face)) face = wedge[j];
+      if (dir.dot(face)>limit) {
+        fracture = face;
+        limit = dir.dot(face);
+      }
+    }
+    n.copy(dir).multiplyScalar((large ? .025 : .085)+Math.max(0,round+.12-hull)*7);
+    for (const plane of planes) {
+      const weight = Math.max(0,1-(hull-dir.dot(plane))*(large ? 19 : 10));
+      n.addScaledVector(plane,weight*weight);
+    }
+    if (fracture) {
+      // Retain some of the original slope in deep notches. Blend the
+      // supporting planes by the same amount as the radial displacement.
+      const bite = .67;
+      limit = hull+(limit-hull)*bite;
+      n.normalize().multiplyScalar(1-bite).addScaledVector(fracture,bite);
+    }
+    const chip = vnoise(dir.x*6+dir.y*3,dir.z*6-dir.y*4,seed);
+    dir.multiplyScalar((1+(chip-.5)*(large ? .046 : .08))/limit);
+    n.normalize();
+    position.setXYZ(i,dir.x,dir.y,dir.z);
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
+  return geo;
+}
+
+function stoneMaterial(seed, variation) {
+  const mat = new THREE.MeshLambertMaterial();
+  const strokes = brushMap(seed);
+  mat.addEventListener('dispose',()=>strokes.dispose());
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.stoneVariation = variation;
+    const varyings = 'varying vec3 rockPos, rockNormal, rockOrigin;\n';
+    shader.vertexShader = varyings+shader.vertexShader.replace(
+      '#include <begin_vertex>', `
+      #include <begin_vertex>
+      rockPos = position;
+      rockNormal = normal;
+      rockOrigin = instanceMatrix[3].xyz;
+      rockOrigin.y += position.y*instanceMatrix[1].y;`);
+    shader.fragmentShader = varyings+'uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 q = rockPos;
+      // Project onto the dominant faces in local space so marks turn
+      // around the shoulder without stretching into streaks on steep sides.
+      vec3 w = rockNormal*rockNormal;
+      w *= w;
+      w /= max(.001,w.x+w.y+w.z);
+      vec2 uv = rockOrigin.xz;
+      vec3 a = w.x*texture2D(strokes,q.zy*vec2(.17,.37)+uv).rgb
+             + w.y*texture2D(strokes,q.xz*vec2(.21,.245)+uv).rgb
+             + w.z*texture2D(strokes,q.xy*vec2(.17,.37)+uv).rgb-.5;
+      vec3 b = texture2D(strokes,q.xz+q.y*vec2(-.83,1.42)+uv).rgb-.5;
+      float shoulder = rockNormal.y;
+      // Let the plane carry the colour. Brush strokes vary mainly in value.
+      float dab = a.r+.44*a.g+.24*b.r;
+      float up = smoothstep(.3,.76,shoulder+mix(.24,.31,stoneVariation)*dab);
+      float dry = smoothstep(-.095,.055,rockOrigin.y+.06*dab);
+      vec3 stone = mix(vec3(.58,.64,.76),vec3(1.13,1.12,1.09),up);
+      float shade = 1.-smoothstep(-.42,-.14,dab);
+      stone *= 1.-.18*shade;
+      // Both palettes share the same stroke field and fracture geometry.
+      vec3 painted = mix(vec3(.54,.62,.92),vec3(1.33,1.08,.86),up);
+      float clay = smoothstep(.08,.31,a.g+.24*b.r);
+      painted *= mix(vec3(.94,.97,1.06),vec3(1.22,1.,.84),clay);
+      painted = mix(painted,vec3(.39,.46,.69)*(1.+.46*up),shade*.71);
+      float ochre = smoothstep(.16,.42,b.r+.48*a.b)*4.*shade*(1.-shade);
+      painted = mix(painted,vec3(1.46,1.08,.56),ochre*up*.82);
+      float moss = a.r+.48*b.r+.3*b.g;
+      float slope = smoothstep(.0,.45,shoulder);
+      stone = mix(stone,vec3(.62,.67,.39),smoothstep(.36,.53,moss)*slope*.62);
+      painted = mix(painted,vec3(.58,.65,.19),smoothstep(.32,.49,moss)*slope*.87);
+      // Shortened normals mark turns in the surface. Catch only worn edges.
+      float edge = smoothstep(.035,.22,1.-dot(rockNormal,rockNormal));
+      float fleck = smoothstep(.23,.44,a.b+.35*b.g+.28*a.g);
+      float scuff = edge*smoothstep(-.18,.22,dab)+fleck*(.45+.55*edge);
+      scuff *= smoothstep(.04,.64,shoulder);
+      stone += vec3(.59,.56,.49)*scuff;
+      painted += vec3(.87,.64,.34)*scuff;
+      float foot = smoothstep(.0,.32,q.y+.045*dab);
+      stone *= 1.+.35*dab+.14*b.b+.1*b.g;
+      painted *= 1.+.46*dab+.16*b.b+.12*b.g;
+      stone = mix(stone,painted,stoneVariation)*(.59+.41*foot);
+      // Broken seam with a narrow light-facing lip. Fade below pixel scale.
+      vec2 fault = texture2D(strokes,uv).rg;
+      float kink = abs(q.z-fault.x+.5);
+      float split = q.x+(fault.y-.5)*.54+.29*q.z-.24*q.y
+                  + (.22+.38*fault.x)*kink-.31*abs(kink-.24)+.056*b.g+.029*a.g;
+      float px = max(.004,fwidth(split));
+      float taper = smoothstep(.0,.54,q.z+.72-fault.x+.29*a.g)*(1.-smoothstep(.018,.09,px));
+      float seam = 1.-smoothstep(.0,.019+px,abs(split));
+      float lip = 1.-smoothstep(.0,.017+px,abs(split-.024));
+      stone *= 1.+taper*(.36*lip-.74*seam);
+      diffuseColor.rgb *= stone*mix(vec3(.28,.31,.4),vec3(1.),dry);
+    `);
+  };
+  return mat;
+}
+
+export function dressMeadow(r, stoneSeed = 718, biome, road) {
+  const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
+  const controls = {seed:stoneSeed, brush:{value:1}, variation:{value:0}};
+  const root = new THREE.Group();
+  r.scene.add(root);
+  const plants = [];
+  const city = biome?.id==='city';
+  r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
+  r.terrain.material.dispose();
+  r.terrain.material = groundMaterial(r.terrain.geometry, biome, controls);
+  const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[],shade:[]};
+  const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
+  const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
+  const pick = list => list[Math.floor(random()*list.length)];
+  const sprouts = [];
+  if (city) {
+    controls.road = road;
+    controls.pavingMap = pavingMap(stoneSeed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
+  }
+  function place(kind,x,z,size,tint) {
+    if (city && onStreet(controls.pavingMap,x,z)) return;
+    const y = r.gy(x,z);
+    if (y < 0) return;
+    const pebble = kind==='stone';
+    const width = pebble?size:size*(0.78+random()*0.48);
+    const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
+    groups[kind].push([x,y-0.007,z,width,size*(pebble?0.41:1),width*(pebble?0.74:1),random()*6.28,color]);
+    const radius = pebble?size*1.65:width*0.23;
+    if (!biome || pebble) groups.shade.push([x+.32*radius,y+0.004,z-.21*radius,radius,1,radius,0,0xffffff]);
+  }
+  for (let j=1;j<map.H-1;j++) for (let i=1;i<map.W-1;i++) {
+    const tile = map.tile(i,j);
+    if (tile===T.SHALLOW) continue;
+    const x = hx(i,j), z = hz(i,j);
+    const distance = biome ? Math.hypot(x-hx(40,40),z-hz(40,biome.bank)) : Math.hypot(x-hx(38,40),z-hz(38,40));
+    const lod = THREE.MathUtils.smoothstep(distance,5,12);
+    if (random()<lod*0.94) continue;
+    const meadow = tile===T.GRASS;
+    const density = vnoise(x*1.17,z*1.17,923);
+    // Keep the central surface demos clear, tapering into short turf at the edges.
+    const verge = THREE.MathUtils.smoothstep(Math.hypot(x-hx(40,40),z-hz(40,40)),1.9,3.2);
+    const cover = (meadow ? 1 : .13)*(biome?.cover ?? 1);
+    const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*verge+random());
+    for (let k=0;k<total;k++) {
+      const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
+      const size = (.36+density*.47+random()*.29)*(meadow?1:.54);
+      place(random()<.18 ? 'herb' : 'grass',px,pz,size,pick(grasses));
+    }
+    // A few colonies, each with a dominant species and smaller satellite blooms.
+    if ((!biome || biome.id==='greenwood') && meadow && verge>.7 && random()<.068 && density>.32) {
+      const purple = random()<.46;
+      const petals = purple ? [0xc1a1d4,0xa78bbb,0xb498c4] :
+        random()<.68 ? [0xfff0d8,0xffeee2,0xffdabd] : [0xffbc36,0xffdb59];
+      const stems = (r.lowPower?5:9)+random()*8;
+      for (let k=0;k<stems;k++) {
+        const a = k*2.4, radius = .52*random();
+        const px = x+radius*Math.cos(a), pz = z+radius*.68*Math.sin(a);
+        place('herb',px,pz,.7+random()*.55,0xadb397);
+        place(purple?'lupine':'flower',px,pz,.82+random()*.58-radius*.56,pick(petals));
+      }
+    }
+    if (random()<(meadow ? .045:.27)) {
+      const size = .024+random()**3*.068;
+      for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
+    }
+  }
+  if (city) {
+    r.water.visible = false;
+    controls.coverage = {value:1};
+    controls.reliefScale = {value:1};
+    for (const [x,z,size] of sprouts) {
+      groups.grass.push([x,r.gy(x,z)-.006,z,size,size,size,random()*6.28,new THREE.Color(pick(grasses))]);
+    }
+    overlayPaving(r.terrain.material,controls);
+    if (road.shape==='cross') root.add(cityFoundation(controls,brushMap(stoneSeed),sunlight));
+  }
+  const waterPreview = city ? controls : Object.assign(dressRiver(r,groups,biome,stoneSeed),controls);
+  const density = mulberry32(stoneSeed);
+  waterPreview.vegetation = {
+    set value(fraction) {
+      for (const [mesh,count] of plants) mesh.count = Math.round(count*fraction);
+    }
+  };
+  // Keep the preview independent of vegetation density and the river RNG.
+  const rand = mulberry32(stoneSeed);
+  const outcrop = new THREE.Group();
+  waterPreview.outcrop = outcrop;
+  root.add(outcrop);
+  groups.outcrop = [];
+  groups.contact = [];
+  if (!city) for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
+      [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
+    for (let i=0;i<5;i++) {
+      const angle = rand()*6.28, offset = i ? w*(.76+rand()*.63) : 0;
+      const x = (biome ? hx(40,40)-1.5 : hx(34,40))+dx+offset*Math.cos(angle);
+      const z = (biome ? hz(40,biome.bank)-1.45 : hz(34,40))+dz+offset*Math.sin(angle);
+      const size = i ? w*(.09+.25*rand()) : w;
+      const y = r.gy(x,z), yaw = rand()*6.28;
+      const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*rand());
+      groups.outcrop.push([x,y-.08*size,z,size,size*(.58+.64*rand()),size*(.6+.32*rand()),yaw,tint]);
+      groups.contact.push([x+.18*size,y+.006,z-.1*size,size*1.82,1,size*1.52,yaw]);
+    }
+  }
+  const shade = new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    vertexShader:`varying vec2 uv0;
+      void main(){ uv0=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }`,
+    fragmentShader:`varying vec2 uv0;
+      void main(){gl_FragColor=vec4(0.09,0.067,0.07,0.42*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
+  });
+  const leaves = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  // The two sides of a translucent blade share the same canopy lighting.
+  leaves.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+  };
+  const obj = new THREE.Object3D();
+  waterPreview.stoneVariation = {value:0};
+  const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation);
+  if (biome) {
+    leaves.color.setHex(biome.foliage);
+    stone.color.setHex(biome.rock);
+  }
+  function batch(kind,items,geo,material) {
+    const vegetation = biome && (material===leaves || kind==='pad');
+    // A shuffled prefix gives the density slider stable, even coverage.
+    if (vegetation) for (let i=items.length-1;i>0;i--) {
+      const j = Math.floor(density()*(i+1));
+      [items[i],items[j]] = [items[j],items[i]];
+    }
+    const shadow = material === shade;
+    const mesh = new THREE.InstancedMesh(geo,material,items.length);
+    items.forEach(([x,y,z,w,h,d,yaw,color],i)=>{
+      obj.position.set(x,y,z);
+      obj.rotation.y = yaw;
+      obj.scale.set(w,h,d);
+      obj.updateMatrix();
+      mesh.setMatrixAt(i,obj.matrix);
+      if (!shadow) mesh.setColorAt(i,color);
+    });
+    if (vegetation) {
+      mesh.computeBoundingSphere();
+      plants.push([mesh,items.length]);
+    }
+    mesh.receiveShadow = !shadow;
+    if (kind==='pad') waterPreview.pads = mesh;
+    mesh.castShadow = kind==='outcrop';
+    const parent = kind==='outcrop' || kind==='contact' ? outcrop : root;
+    parent.add(mesh);
+  }
+  for (const [kind,items] of Object.entries(groups)) {
+    if (kind==='outcrop' || kind==='boulder') {
+      // Only large stones need extra samples along the silhouette.
+      const variants = Array.from({length:7},()=>[]);
+      for (const item of items) variants[item[3]<.16 ? 0 : 1+Math.floor(rand()*6)].push(item);
+      variants.forEach((list,i)=>{
+        if (!list.length) return;
+        const detail = !i ? 1 : kind==='boulder' ? 3 : r.lowPower ? 7 : 14;
+        batch(kind,list,stoneGeometry(stoneSeed+i,detail),stone);
+      });
+    } else if (kind==='stone') {
+      batch(kind,items,stoneGeometry(stoneSeed,0),stone);
+    } else if (kind==='shade' || kind==='contact') {
+      batch(kind,items,new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade);
+    } else if (kind==='pad') {
+      batch(kind,items,lilyPad(),new THREE.MeshLambertMaterial({vertexColors:true}));
+    } else {
+      batch(kind,items,plant(kind),leaves);
+    }
+  }
+  waterPreview.dispose = ()=>{
+    root.removeFromParent();
+    const materials = new Set([shade, leaves, stone, r.terrain.material]);
+    root.traverse(mesh=>{
+      if (!mesh.isMesh) return;
+      if (mesh.isInstancedMesh) mesh.dispose();
+      mesh.geometry.dispose();
+      materials.add(mesh.material);
+    });
+    for (const material of materials) material.dispose();
+  };
+  return waterPreview;
+}

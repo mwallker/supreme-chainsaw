@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Driven by tools/gl-check.mjs: cycles every elemental effect through the game renderer and reports GPU resource counts. -->
+<meta charset="utf-8">
+<style>html,body{height:100%}body{margin:0;overflow:hidden;background:#172021}#view{position:fixed;inset:0}canvas{display:block}</style>
+<div id="view"><canvas></canvas></div>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script>
+<script type="module">
+import { Renderer } from '../js/render/renderer3d.js';
+import { WorldMap } from '../js/sim/map.js';
+import { makeEnemy } from '../js/sim/entities.js';
+import { hx, hz } from '../js/sim/hex.js';
+import { T } from '../js/data/tiles.js';
+window.report = null;
+try {
+  const map = new WorldMap(80, 80, new Uint8Array(6400));
+  const state = { entities: {}, surfaces: {}, ground: {}, time: 720 };
+  for (let i = 0; i < 6400; i++) { map.tiles[i] = T.DIRT; map.elev[i] = 0; }
+  const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced: true });
+  r.cam.x = hx(40, 40); r.cam.y = hz(40, 40); r.cam.zoom = 2;
+  let clock = 0;
+  const frames = async (n, ms = 120) => { for (let i = 0; i < n; i++) { r.lastScan = -Infinity; r.frame(0.016, clock += ms); await new Promise((res) => setTimeout(res, 2)); } };
+  // Surface transitions run on the wall clock, so wait for real time while still drawing frames.
+  const settle = async (ms) => { const end = performance.now() + ms; while (performance.now() < end) await frames(1); };
+  const cells = (type, extra, x0 = 36, y0 = 40, n = 7) => { for (let x = x0; x < x0 + n; x++) state.surfaces[map.idx(x, y0)] = { type, t: 6, ...extra }; };
+  const wipe = () => { state.surfaces = {}; state.ground = {}; state.entities = {}; };
+  const fx = (f) => r.addFx(f, clock);
+  // Each scene is one thing a player can see. Together they touch every effect module.
+  const scenes = [
+    ['water + charge', async () => { cells('water'); await frames(3); cells('water', { e: 1 }); fx({ type: 'bolt', fx: 36, fy: 40, tx: 40, ty: 40 }); fx({ type: 'zap', tiles: [...Object.keys(state.surfaces)].map((k) => [k % map.W, (k / map.W) | 0]) }); await frames(10); }],
+    ['blood + steam charge', async () => { cells('blood', { e: 1 }, 36, 38); cells('steam', { e: 1 }, 36, 42); await frames(8); }],
+    ['oil, congealed, ignition', async () => { cells('oil'); await frames(3); cells('oil', { c: 3 }, 36, 38); await frames(3); cells('fire', { h: 120 }); await settle(1200); }],
+    ['poison', async () => { cells('poison'); await frames(8); }],
+    ['freeze front + ice', async () => { cells('water'); await frames(3); cells('ice'); fx({ type: 'react', element: 'frost', reaction: 'freeze', x: 36, y: 40, as: 'puff' }); await settle(2000); }],
+    ['rain', async () => { cells('water', {}, 36, 40, 7); await settle(2800); }],
+    ['fire patch', async () => { cells('fire'); cells('fire', {}, 36, 41); await frames(8); }],
+    ['creature states', async () => {
+      for (const [i, st] of ['burning', 'poisoned', 'oiled', 'chilled', 'frozen'].entries()) {
+        const e = makeEnemy('bandit', 36 + i * 2, 40, 'leak'); e.id = 'c' + i; e.st[st] = 2; state.entities[e.id] = e;
+      }
+      await frames(8);
+    }],
+    ['casts and blasts', async () => {
+      fx({ type: 'beam', element: 'frost', c: '#bfefff', fx: 36, fy: 40, tx: 44, ty: 40 });
+      fx({ type: 'boom', element: 'frost', c: '#bfefff', x: 40, y: 40, r: 2 });
+      fx({ type: 'boom', element: 'explosion', variant: 'fire', x: 40, y: 40, r: 2 });
+      fx({ type: 'boom', element: 'explosion', variant: 'poison', x: 41, y: 40, r: 2 });
+      fx({ type: 'bolt', fx: 36, fy: 40, tx: 44, ty: 40 });
+      fx({ type: 'boom', x: 40, y: 40, r: 1 });
+      await frames(16);
+    }],
+  ];
+  const snap = () => ({ geometries: r.gl.info.memory.geometries, textures: r.gl.info.memory.textures, programs: r.gl.info.programs.length, children: r.scene.children.length, fx: r.fx.length });
+  const cycles = [], failures = [];
+  const total = +new URLSearchParams(location.search).get('cycles') || 6;
+  for (let c = 0; c < total; c++) {
+    for (const [name, run] of scenes) {
+      window.progress = `cycle ${c + 1}/${total}: ${name} @ ${Math.round(performance.now())}ms, frames ${r.gl.info.render.frame}`;
+      try { await run(); } catch (e) { failures.push(`${name}: ${e && e.stack || e}`); }
+      wipe(); await frames(4);
+    }
+    if (new URLSearchParams(location.search).has('leak')) r.scene.add(new r.scene.constructor()); // self-test: a deliberate leak the check must catch
+    await frames(12); // let every fx run out
+    cycles.push(snap());
+  }
+  window.report = { cycles, failures, scenes: scenes.map((s) => s[0]) };
+} catch (e) { window.report = { error: String(e && e.stack || e) }; }
+</script>

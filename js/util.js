@@ -43,6 +43,8 @@ export const discTiles = (x, y, r) => {
   return out;
 };
 export const withinRange = (x, y, r) => discTiles(x, y, r);
+/** A random cell within r metres of (x, y), every cell of the circle equally likely. */
+export const cellNear = (x, y, r) => { const d = discTiles(x, y, r); return d[Math.floor(Math.random() * d.length)]; };
 /** Radius in metres of the circle an area effect covers. Radii in the data are measured to the edge of the area: r=0 is a small splash (~0.6 m), r=1 a 1.6 m circle. */
 export const areaRadius = (r) => r + 0.6;
 /** The cells an area effect of radius r covers (see areaRadius). */

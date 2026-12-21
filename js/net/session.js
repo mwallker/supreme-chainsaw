@@ -8,7 +8,7 @@ export const HOST_PID = 'host';
 export const HOST_TOKEN = 'host'; // the host's own entry in `owners`
 const HEARTBEAT_TIMEOUT = 30000; // generous: slow machines and background tabs stall main threads
 
-const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.recipes, round: s.round, spawn: s.spawn, seed: s.seed, time: s.time, level: s.level, levelInfo: s.levelInfo, activated: s.activated, victory: s.victory, maxPlayers: s.maxPlayers });
+const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.recipes, round: s.round, spawn: s.spawn, seed: s.seed, time: s.time, level: s.level, levelInfo: s.levelInfo, activated: s.activated, victory: s.victory, maxPlayers: s.maxPlayers, envKills: s.envKills, gust: s.gust });
 
 /**
  * The host side of a campaign. It has two phases:
@@ -30,7 +30,7 @@ export class HostSession extends Emitter {
     this.transports = [];
     this.hostChar = null;
     this.hostEid = null;
-    this.cache = { e: new Map(), s: new Map(), g: '' };
+    this.cache = { e: new Map(), s: new Map(), r: new Map(), g: '' };
     this.cacheStale = true;
     this.nextPid = 1;
     this.lastPing = 0;
@@ -46,7 +46,7 @@ export class HostSession extends Emitter {
     // a new level means a new map: resend the world to everyone
     game.events.on('level', () => {
       const S = this.game.state;
-      const msg = { t: 'level', W: this.game.map.W, H: this.game.map.H, tiles: this.game.map.encode(), snap: { e: S.entities, s: S.surfaces, g: globalsOf(S) } };
+      const msg = { t: 'level', W: this.game.map.W, H: this.game.map.H, tiles: this.game.map.encode(), snap: { e: S.entities, s: S.surfaces, r: S.ground, g: globalsOf(S) } };
       for (const ch of this.conns.values()) ch.send(msg);
       this.rebaseCache();
       this.emit('level');
@@ -216,7 +216,7 @@ export class HostSession extends Emitter {
     this.conns.set(g.pid, g.ch);
     const S = this.game.state;
     g.ch.send({ t: 'welcome', pid: g.pid, eid: r.eid, W: this.game.map.W, H: this.game.map.H, tiles: this.game.map.encode(),
-      snap: { e: S.entities, s: S.surfaces, g: globalsOf(S) } });
+      snap: { e: S.entities, s: S.surfaces, r: S.ground, g: globalsOf(S) } });
     this.rebaseCache();
     return r;
   }
@@ -248,13 +248,14 @@ export class HostSession extends Emitter {
     const S = this.game.state;
     this.cache.e = new Map(Object.entries(S.entities).map(([id, e]) => [id, JSON.stringify(e)]));
     this.cache.s = new Map(Object.entries(S.surfaces).map(([k, s]) => [k, JSON.stringify(s)]));
+    this.cache.r = new Map(Object.entries(S.ground || {}).map(([k, s]) => [k, JSON.stringify(s)]));
     this.cache.g = JSON.stringify(globalsOf(S));
     this.cacheStale = false;
   }
   diff() {
     const S = this.game.state, c = this.cache;
     let any = false;
-    const E = {}, Sf = {};
+    const E = {}, Sf = {}, Gr = {};
     for (const id in S.entities) {
       const s = JSON.stringify(S.entities[id]);
       if (c.e.get(id) !== s) { c.e.set(id, s); E[id] = S.entities[id]; any = true; }
@@ -265,10 +266,16 @@ export class HostSession extends Emitter {
       if (c.s.get(k) !== s) { c.s.set(k, s); Sf[k] = S.surfaces[k]; any = true; }
     }
     for (const k of c.s.keys()) if (!(k in S.surfaces)) { c.s.delete(k); Sf[k] = null; any = true; }
+    const gr = S.ground || {};
+    for (const k in gr) {
+      const s = JSON.stringify(gr[k]);
+      if (c.r.get(k) !== s) { c.r.set(k, s); Gr[k] = gr[k]; any = true; }
+    }
+    for (const k of c.r.keys()) if (!(k in gr)) { c.r.delete(k); Gr[k] = null; any = true; }
     const g = JSON.stringify(globalsOf(S));
     let G;
     if (g !== c.g) { c.g = g; G = globalsOf(S); any = true; }
-    return any ? { e: E, s: Sf, g: G } : null;
+    return any ? { e: E, s: Sf, r: Gr, g: G } : null;
   }
   /** Send pending state changes, logs, effects and private messages. */
   flush() {
@@ -323,7 +330,7 @@ export class ClientSession extends Emitter {
       case 'level':
         if (!this.state) return;
         this.map = WorldMap.decode(m.W, m.H, m.tiles);
-        this.state = { entities: m.snap.e, surfaces: m.snap.s, ...m.snap.g };
+        this.state = { entities: m.snap.e, surfaces: m.snap.s, ground: m.snap.r || {}, ...m.snap.g };
         this._dirty = true;
         this.emit('level');
         this.emit('state');
@@ -332,7 +339,7 @@ export class ClientSession extends Emitter {
         this.pid = m.pid;
         this.myEid = m.eid;
         this.map = WorldMap.decode(m.W, m.H, m.tiles);
-        this.state = { entities: m.snap.e, surfaces: m.snap.s, ...m.snap.g };
+        this.state = { entities: m.snap.e, surfaces: m.snap.s, ground: m.snap.r || {}, ...m.snap.g };
         this._dirty = true;
         this.emit('welcome');
         this.emit('state');
@@ -343,6 +350,7 @@ export class ClientSession extends Emitter {
         if (d) {
           for (const id in d.e) { if (d.e[id]) this.state.entities[id] = d.e[id]; else delete this.state.entities[id]; }
           for (const k in d.s) { if (d.s[k]) this.state.surfaces[k] = d.s[k]; else delete this.state.surfaces[k]; }
+          for (const k in d.r) { if (d.r[k]) (this.state.ground ||= {})[k] = d.r[k]; else delete this.state.ground?.[k]; }
           if (d.g) Object.assign(this.state, d.g);
           this._dirty = true;
         }
