@@ -1,6 +1,6 @@
 # Emberwake elemental VFX handover
 
-Continue on **`playground`**. The latest work adds surface transitions and showroom terrain. See the current status below before using the older notes.
+For the painted meadow, fire and related effects, start with the [illustrated visual style guide](VISUAL-STYLE.md). The history below covers earlier showroom work.
 
 | Commit | What it introduced |
 | --- | --- |
@@ -15,7 +15,7 @@ From the repository root, run `python3 -m http.server 8080` and open [vfx-showro
 
 - Check **Gameplay** at zoom 1 first. Compare **Low** and **Overhead** at 2.2, the closest game zoom. Higher zoom is for inspection. Use Orbit or middle-drag to check depth.
 - Pause, then press Replay to freeze the first frame of a strike. Change the angle or lighting while paused. Resume to check the second pulse and fading sparks.
-- Open **Visual effects**. Reset sliders restores the eight room sliders. Select **Hearthfire** separately to restore the palette. Compare changes on the same paused frame.
+- Open **Visual effects**. Reset sliders restores the room slider defaults. Select **Hearthfire** separately to restore the palette. Compare changes on the same paused frame.
 
 The room and campaign share rendering code. Changes to shaders or the renderer can affect both. Keep experimental defaults in the showroom until the user asks to promote them.
 
@@ -47,7 +47,7 @@ For a visual regression pass, check a single flame, a patch, a burning bandit, a
 
 ## Current status and next steps
 
-The latest visual iteration was denser grass in the showroom meadow, committed in `4d5cb22`. Root [AGENTS.md](../AGENTS.md) requires relevant checks, a commit and a push after each iteration. Continue from the current `playground` head and check the working tree before changing it.
+The **Meadow fire** scene combines the painted terrain and flames. Check your current branch and working tree before editing. Root [AGENTS.md](../AGENTS.md) requires relevant checks and fresh approval before each commit or push.
 
 The **Surface transitions** group in the scene selector contains three examples.
 

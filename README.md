@@ -25,9 +25,9 @@ It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to
 
 ### Visual effects
 
-See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
+Start with the [illustrated visual style guide](docs/VISUAL-STYLE.md) for terrain, props, spells and two step-by-step showroom exercises. See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
 
-Use the gear button in the game or **Visual effects** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores all eight sliders. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
+Use the gear button in the game or **Visual effects** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 
 The showroom opens on **Fire → Meadow fire** at the **Three-quarter** angle. Choose **World → Meadow** to inspect the grass, wildflowers and paths without fire. Both the painted terrain and the new flame shader are showroom previews.
 
