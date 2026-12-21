@@ -35,19 +35,23 @@ export function diff(prev, cur) {
 
 /**
  * Start delays for a set of changes. `origins` are [x, y] points the freeze front spreads from (recent
- * reaction events); without any, it starts from the changed cell nearest the group's centre.
+ * reaction events); without any, it starts from the changed cell nearest the group's centre. `dist` measures
+ * between cells (in cells' widths, so HOP_MS is per cell) and `pos` gives a cell's position, both in real space
+ * so the front runs out as a circle.
  * Returns Map tile -> { kind, from, delay, dur }.
  */
-export function plan(changes, { W, origins = [], dist, hash }) {
+export function plan(changes, { W, origins = [], dist, hash, pos = (x, y) => [x, y] }) {
   const out = new Map();
   const at = (tile) => [tile % W, (tile / W) | 0];
   const freeze = changes.filter((c) => c.kind === 'freeze');
   if (freeze.length) {
     let sources = origins;
     if (!sources.length) {
-      const pts = freeze.map((c) => at(c.tile));
-      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-      sources = [pts.reduce((best, p) => (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(best[0] - cx, best[1] - cy) ? p : best))];
+      const pts = freeze.map((c) => at(c.tile)), wp = pts.map((p) => pos(...p));
+      const cx = wp.reduce((a, p) => a + p[0], 0) / wp.length, cz = wp.reduce((a, p) => a + p[1], 0) / wp.length;
+      let bi = 0;
+      wp.forEach((p, i) => { if (Math.hypot(p[0] - cx, p[1] - cz) < Math.hypot(wp[bi][0] - cx, wp[bi][1] - cz)) bi = i; });
+      sources = [pts[bi]];
     }
     const raw = freeze.map((c) => {
       const [x, y] = at(c.tile);

@@ -4,8 +4,8 @@ import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
-import { ri, chance, circleTiles, withinRange, dist } from '../util.js';
-import { neighbors, hx, hz, CELL, worldToHex } from './hex.js';
+import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js';
+import { neighbors, hx, hz, CELL, worldToHex, floodNear } from './hex.js';
 import { CLASSES } from '../data/classes.js';
 import { armorOf, armorMat, resistOf, maxHp, addItem } from './entities.js';
 import { isCreature, walkable, isBridge } from './map.js';
@@ -187,20 +187,8 @@ export const poisonTurns = (pw = 1) => Math.max(1, Math.round(2 * pw));
 
 function floodSame(G, x, y, pred, limit) {
   const { map, state } = G;
-  limit *= 4; // limits were set for 1 m tiles; cells are half a metre
-  const out = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
-  while (q.length && out.length < limit) {
-    const [cx, cy] = q.shift();
-    out.push([cx, cy]);
-    for (const [nx, ny] of neighbors(cx, cy)) {
-        if (!map.inb(nx, ny)) continue;
-        const k = map.idx(nx, ny);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        if (pred(surfaceAt(state, map, k))) q.push([nx, ny]);
-      }
-  }
-  return out;
+  // limits were set for 1 m tiles; cells are half a metre. Nearest first, so a big pool is taken as a circle
+  return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) });
 }
 
 /** Names a reaction in the log so players learn the combos (F1). */
@@ -255,11 +243,7 @@ const isWaterish = (s) => s && (s.type === 'water' || s.type === 'blood' || isTo
 export function igniteGas(G, x, y, src) {
   const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === 'gas';
   if (!isGas(x, y)) return false;
-  const cells = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
-  while (q.length && cells.length < 160) {
-    const [cx, cy] = q.shift(); cells.push([cx, cy]);
-    for (const [nx, ny] of neighbors(cx, cy)) { const k = map.inb(nx, ny) ? map.idx(nx, ny) : -1; if (k >= 0 && !seen.has(k) && isGas(nx, ny)) { seen.add(k); q.push([nx, ny]); } }
-  }
+  const cells = floodNear(x, y, isGas, { limit: 160 });
   for (const [cx, cy] of cells) setGround(G, map.idx(cx, cy), null);
   G.fx({ type: 'boom', element: 'explosion', variant: 'fire', x, y, r: Math.min(3, 1 + cells.length / 25), c: '#9ae04a' });
   combo(G, 'Marsh Gas', 'the swamp gas ignites in a rolling fireball!', 'fire');
@@ -1034,7 +1018,7 @@ function weatherTick(G) {
   if (kind === 'snow') { // snow settles on open ground (and smothers fire there) until it melts (G11)
     const ps = G.players();
     for (let n = 0; n < 6 && ps.length; n++) {
-      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-12, 12), y = p.y + ri(-12, 12);
+      const p = ps[ri(0, ps.length - 1)], [x, y] = cellNear(p.x, p.y, 6);
       if (!map.inb(x, y) || !map.tilePass(x, y) || ![T.GRASS, T.FOREST, T.DIRT, T.SAND, T.ROCKY, T.ASH].includes(map.tile(x, y))) continue;
       const k = map.idx(x, y);
       if (!state.surfaces[k] && !groundAt(state, k)) setGround(G, k, 'snow', 40);
@@ -1043,7 +1027,7 @@ function weatherTick(G) {
   if (wet) { // the rain fills hollows with puddles (low ground first)
     const ps = G.players();
     for (let n = 0; n < RAIN_PUDDLES && ps.length; n++) {
-      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-14, 14), y = p.y + ri(-14, 14);
+      const p = ps[ri(0, ps.length - 1)], [x, y] = cellNear(p.x, p.y, 7);
       if (!map.inb(x, y) || !map.tilePass(x, y) || ![T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y))) continue;
       const k = map.idx(x, y);
       if (state.surfaces[k] || groundAt(state, k)) continue;
@@ -1055,7 +1039,7 @@ function weatherTick(G) {
   if (kind === 'storm' && chance(0.4)) { // storm water pours into hollows and floods them (H5)
     const ps = G.players();
     if (ps.length) {
-      const p = ps[ri(0, ps.length - 1)], x = p.x + ri(-14, 14), y = p.y + ri(-14, 14);
+      const p = ps[ri(0, ps.length - 1)], [x, y] = cellNear(p.x, p.y, 7);
       if (map.inb(x, y) && map.tilePass(x, y) && [T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y)) && !state.surfaces[map.idx(x, y)]) {
         const nb = neighbors(x, y).filter(([a, b]) => map.inb(a, b));
         if (nb.length && nb.reduce((q, [a, b]) => q + map.elev[map.idx(a, b)], 0) / nb.length >= map.elev[map.idx(x, y)] + 0.5) spill(G, x, y, 'water', { r: 1, vol: 1.5 });

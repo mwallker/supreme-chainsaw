@@ -7,7 +7,7 @@
 import { T } from '../data/tiles.js';
 import { surfaceAt, groundAt, canKindle } from './rules.js';
 import { isBridge, crowded, walkable } from './map.js';
-import { entPos, hx, hz, worldToHex, neighbors } from './hex.js';
+import { entPos, hx, hz, worldToHex, neighbors, floodNear } from './hex.js';
 import { circleTiles } from '../util.js';
 import { windAt, climate, windBias } from './weather.js';
 
@@ -35,19 +35,8 @@ function lavaZones(G) {
 
 /** Connected cells around (x, y) whose surface is water-like, at most `limit` of them. */
 function waterRegion(G, x, y, limit = 60) {
-  const { map, state } = G, out = new Set(), q = [[x, y]], seen = new Set([map.idx(x, y)]);
-  while (q.length && out.size < limit) {
-    const [cx, cy] = q.shift();
-    out.add(map.idx(cx, cy));
-    for (const [nx, ny] of neighbors(cx, cy)) {
-      if (!map.inb(nx, ny)) continue;
-      const k = map.idx(nx, ny);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      if (waterish(surfaceAt(state, map, k))) q.push([nx, ny]);
-    }
-  }
-  return out;
+  const { map, state } = G;
+  return new Set(floodNear(x, y, (nx, ny) => waterish(surfaceAt(state, map, map.idx(nx, ny))), { limit, inb: (a, b) => map.inb(a, b) }).map(([a, b]) => map.idx(a, b)));
 }
 
 /** Everything the risk model needs to know about the world right now. Cheap: one scan of surfaces, ground and objects. */

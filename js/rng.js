@@ -20,8 +20,15 @@ export function vnoise(x, y, s) {
   const u = sm(xf), v = sm(yf);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+// Each octave is turned by an odd angle and shifted, so the square lattices of the layers never line up:
+// stacked on the same axes they leave flat-sided, polygon-like blobs in the terrain.
+const ROT_C = Math.cos(0.9), ROT_S = Math.sin(0.9);
 export function fbm(x, y, s, oct = 4) {
-  let sum = 0, amp = 1, f = 1, n = 0;
-  for (let i = 0; i < oct; i++) { sum += vnoise(x * f, y * f, s + i * 31) * amp; n += amp; amp *= 0.5; f *= 2; }
+  let sum = 0, amp = 1, n = 0;
+  let px = x * ROT_C - y * ROT_S, py = x * ROT_S + y * ROT_C;
+  for (let i = 0; i < oct; i++) {
+    sum += vnoise(px, py, s + i * 31) * amp; n += amp; amp *= 0.5;
+    [px, py] = [(px * ROT_C - py * ROT_S) * 2 + 17.31, (px * ROT_S + py * ROT_C) * 2 + 9.17];
+  }
   return sum / n;
 }

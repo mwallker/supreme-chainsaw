@@ -19,9 +19,9 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { STATUS, GROUND, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
-import { esc } from '../util.js';
+import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
-import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, hexRange, neighbors, hexDist } from '../sim/hex.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
@@ -868,7 +868,8 @@ export class Renderer {
         let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99;
         // blend the cells within a metre so the half-metre grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
-        for (const [tx, ty] of hexRange(cx, cy, 2)) {
+        // (every cell within a metre of the point: the point may lie anywhere in its own cell)
+        for (const [tx, ty] of discTiles(cx, cy, 1 + HEX_R)) {
           const d2 = ((px - hx(tx, ty)) ** 2 + (pz - hz(tx, ty)) ** 2);
           if (d2 >= 1) continue;
           const w = (1 - d2) * (1 - d2);
@@ -1153,7 +1154,7 @@ export class Renderer {
     if (!changes.length || changes.length > MAX_ANIMATED) return;
     this.reactLog = this.reactLog.filter((r) => now - r.t < 3000);
     const origins = this.reactLog.filter((r) => r.reaction === 'freeze').map((r) => [r.x, r.y]);
-    for (const [k, p] of planTransitions(changes, { W: map.W, origins, dist: hexDist, hash })) {
+    for (const [k, p] of planTransitions(changes, { W: map.W, origins, dist: (x, y, ox, oy) => dist(x, y, ox, oy) / CELL, pos: (x, y) => [hx(x, y), hz(x, y)], hash })) {
       this.trans.set(k, { ...p, to: S.surfaces[k].type, t0: now });
       this.born.delete(k); // the transition owns this cell's fade
     }

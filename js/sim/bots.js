@@ -6,11 +6,11 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
-import { findPath, truncatePath, los, walkable, isCreature } from './map.js';
+import { findPath, truncatePath, los, isCreature, reachField } from './map.js';
 import { surfaceAt, groundAt } from './rules.js';
 import { hitChance, lightMap, freezeLight, thawLight, windShotMod } from './light.js';
 import { dist, circleTiles, withinRange } from '../util.js';
-import { neighbors } from './hex.js';
+import { neighbors, floodNear } from './hex.js';
 import { BURN_MIN } from '../data/liquids.js';
 import { envSnapshot, knockOutcome, isFuelCell, alongWind } from './tactics.js';
 
@@ -75,23 +75,20 @@ function creatureValue(att, c, dmg, sv = 0) {
   return hostile ? v : -v * FF;
 }
 
+/**
+ * The cells e can walk to within `budget` steps (half metres), nearest first by the length of a real
+ * any-angle route there (the same measure as the movement area a player sees): [x, y, steps].
+ */
+function reachable(G, e, budget, block) {
+  const g = reachField(G.map, G.index, e.x, e.y, budget, block), W = G.map.W, out = [];
+  for (let k = 0; k < g.length; k++) if (g[k] !== Infinity) out.push([k % W, (k / W) | 0, g[k]]);
+  return out.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+}
+
 // ---------------------------------------------------------------- surface chain prediction
 function flood(G, x, y, pred, limit) {
   const { map, state } = G;
-  limit *= 4; // cells are half a metre
-  const out = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
-  while (q.length && out.length < limit) {
-    const [cx, cy] = q.shift();
-    out.push([cx, cy]);
-    for (const [nx, ny] of neighbors(cx, cy)) {
-      if (!map.inb(nx, ny)) continue;
-      const k = map.idx(nx, ny);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      if (pred(surfaceAt(state, map, k))) q.push([nx, ny]);
-    }
-  }
-  return out;
+  return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) }); // cells are half a metre
 }
 const waterish = (s) => s && (s.type === 'water' || s.type === 'blood' || (s.type === 'poison' && s.m));
 const waterishAt = (G, x, y) => { const s = surfaceAt(G.state, G.map, G.map.idx(x, y)); return waterish(s) && !s.e; };
@@ -99,11 +96,8 @@ const waterishAt = (G, x, y) => { const s = surfaceAt(G.state, G.map, G.map.idx(
 /** A swamp-gas pocket going off: everyone in it takes a fireball (friends too). */
 function gasBlast(G, att, x, y, done) {
   const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === 'gas';
-  const cells = [], seen = new Set([map.idx(x, y)]), q = [[x, y]];
-  while (q.length && cells.length < 160) {
-    const [cx, cy] = q.shift(); cells.push([cx, cy]); done.add(map.idx(cx, cy));
-    for (const [nx, ny] of neighbors(cx, cy)) { const kk = map.inb(nx, ny) ? map.idx(nx, ny) : -1; if (kk >= 0 && !seen.has(kk) && isGas(nx, ny)) { seen.add(kk); q.push([nx, ny]); } }
-  }
+  const cells = floodNear(x, y, isGas, { limit: 160 });
+  for (const [cx, cy] of cells) done.add(map.idx(cx, cy));
   let v = 0; const hit = new Set();
   for (const [cx, cy] of cells) for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 6, 'fire'), statusValue(c, 'fire')); }
   return v;
@@ -388,17 +382,12 @@ export function candidates(G, e) {
   const danger = cost(e.x, e.y);
   if (danger >= 3 && moveTiles > 0 && !basic) {
     const block = G.creatureKeys(e);
-    const seen = new Set([G.map.idx(e.x, e.y)]), q = [[e.x, e.y, 0]];
     let safe = null, least = null;
-    while (q.length && !safe) {
-      const [x, y, d] = q.shift();
-      if (d > 0) { const cs = cost(x, y); if (cs < 1) { safe = [x, y, d]; break; } if (!least || cs + d * 0.1 < least[3]) least = [x, y, d, cs + d * 0.1]; }
-      if (d >= Math.min(moveTiles, 16)) continue;
-      for (const [nx, ny] of neighbors(x, y)) {
-        const k = G.map.idx(nx, ny);
-        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
-        seen.add(k); q.push([nx, ny, d + 1]);
-      }
+    for (const [x, y, d] of reachable(G, e, Math.min(moveTiles, 16), block)) {
+      if (d <= 0) continue;
+      const cs = cost(x, y);
+      if (cs < 1) { safe = [x, y, d]; break; }
+      if (!least || cs + d * 0.1 < least[3]) least = [x, y, d, cs + d * 0.1];
     }
     if (!safe && least && least[3] < danger * 0.6) safe = least; // nowhere perfect: at least somewhere much better
     if (safe) {
@@ -409,18 +398,11 @@ export function candidates(G, e) {
   }
   // 3b) a burning creature panics and runs for the nearest water (C2): a puddle, a pool or the shallows
   if (e.st?.burning && !e.st.wet && resistOf(e, 'fire') < 100 && moveTiles > 0 && e.kind === 'enemy') {
-    const block = G.creatureKeys(e), seen = new Set([G.map.idx(e.x, e.y)]), q = [[e.x, e.y, 0]];
+    const block = G.creatureKeys(e);
     let wet = null;
-    while (q.length && !wet) {
-      const [x, y, d] = q.shift();
+    for (const [x, y, d] of reachable(G, e, Math.min(moveTiles, 24), block)) {
       const sf = d > 0 && surfaceAt(G.state, G.map, G.map.idx(x, y));
       if (sf && waterish(sf) && !sf.e) { wet = [x, y]; break; }
-      if (d >= Math.min(moveTiles, 24)) continue;
-      for (const [nx, ny] of neighbors(x, y)) {
-        const k = G.map.idx(nx, ny);
-        if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
-        seen.add(k); q.push([nx, ny, d + 1]);
-      }
     }
     if (wet) {
       const path = findPath(G.map, G.index, e.x, e.y, wet[0], wet[1], { blockCreatures: block, maxNodes: 800 });
@@ -495,9 +477,7 @@ function positionMove(G, e) {
   const fireNative = fireImmune && (ENEMIES[e.type]?.trail === 'fire' || e.skills?.some((s) => s.id === 'firebolt'));
   const frostNative = frostImmune && ENEMIES[e.type]?.trail === 'frost';
   let best = null, bestS = -1e9;
-  const seen = new Map([[G.map.idx(e.x, e.y), 0]]), q = [[e.x, e.y, 0]];
-  while (q.length) {
-    const [x, y, d] = q.shift();
+  for (const [x, y, d] of reachable(G, e, maxTiles, block)) {
     let sc = -cost(x, y) * 2 - d * 0.15;
     const shots = foes.filter((f) => dist(x, y, f.x, f.y) <= reach && los(G.map, G.index, x, y, f.x, f.y));
     if (!shots.length) sc -= 6 + Math.min(...foes.map((f) => dist(x, y, f.x, f.y))) * 0.5;
@@ -515,13 +495,6 @@ function positionMove(G, e) {
     sc += (2 - L[G.map.idx(x, y)]) * 0.8; // lurk in the dark
     sc += Math.min(3, G.map.el(x, y) - G.map.el(e.x, e.y)) * 0.5; // take the high ground
     if (sc > bestS) { bestS = sc; best = [x, y]; }
-    if (d >= maxTiles) continue;
-    for (const [nx, ny] of neighbors(x, y)) {
-      const k = G.map.idx(nx, ny);
-      if (seen.has(k) || !walkable(G.map, G.index, nx, ny) || !G.map.canStep(x, y, nx, ny) || block.has(k)) continue;
-      seen.set(k, d + 1);
-      q.push([nx, ny, d + 1]);
-    }
   }
   if (!best || (best[0] === e.x && best[1] === e.y)) return null;
   const path = findPath(G.map, G.index, e.x, e.y, best[0], best[1], { blockCreatures: block, cost, maxNodes: 2500 });
