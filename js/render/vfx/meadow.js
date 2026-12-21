@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
+import { plant, grassMaterial } from './grass.js';
 
 // Wrap overlapping, chisel-ended strokes. The channels store independent
 // values for broad daubs, small facets and tufts, with mipmaps for distant turf.
@@ -44,6 +45,37 @@ function brushMap(seed = 804) {
   return texture;
 }
 
+// Loose groups of tapered, overlapping blades fill the gaps between plants.
+// Wrap the marks at the edges so the projection remains seamless.
+function grassMap(seed) {
+  const size = 256, random = mulberry32(seed);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  for (let i=0;i<410;i++) {
+    const cx = random()*size, cy = random()*size;
+    const lean = (random()-.5)*1.1;
+    for (let blade=0;blade<5;blade++) {
+      const x = cx+(random()-.5)*14, y = cy+(random()-.5)*10;
+      const length = 7+random()*13, width = 1.4+random()*2.2;
+      const bend = lean*length+(random()-.5)*5;
+      const shade = Math.floor(70+random()*150);
+      ctx.fillStyle = `rgba(${shade},${shade},${shade},${.48+random()*.4})`;
+      for (const dx of [-size,0,size]) for (const dy of [-size,0,size]) {
+        ctx.beginPath();
+        ctx.moveTo(x+dx-width,y+dy);
+        ctx.quadraticCurveTo(x+dx+bend*.35-width,y+dy-length*.55,x+dx+bend,y+dy-length);
+        ctx.quadraticCurveTo(x+dx+bend*.35+width,y+dy-length*.55,x+dx+width,y+dy);
+        ctx.fill();
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  return texture;
+}
+
 // Let the same swathes of light cross soil, grass and flower beds.
 function sunlight(x,z) {
   return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
@@ -56,20 +88,25 @@ function groundMaterial(geometry, biome, controls) {
   geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
   const strokes = brushMap(biome ? controls.seed : 804);
-  mat.addEventListener('dispose',()=>strokes.dispose());
+  const grass = grassMap(controls.seed+31);
+  mat.addEventListener('dispose',()=>{ strokes.dispose(); grass.dispose(); });
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.grassTexture = {value:grass};
+    shader.uniforms.grassAmount = {value:!biome || biome.id==='greenwood' || biome.id==='marsh' ? 1 : 0};
     shader.uniforms.brushStrength = controls.brush;
     shader.uniforms.colorRange = controls.variation;
     shader.uniforms.landDark = {value:new THREE.Color(biome?.dark ?? 0)};
     shader.uniforms.landLight = {value:new THREE.Color(biome?.light ?? 0)};
-    shader.vertexShader = 'attribute float sunlight; varying vec3 field;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight);');
+    shader.vertexShader = 'attribute float sunlight, grassCover; varying vec3 field; varying float turfCover;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight); turfCover = grassCover;');
     shader.fragmentShader = `
       uniform float brushStrength, colorRange;
       uniform vec3 landDark, landLight;
       varying vec3 field;
-      uniform sampler2D strokes;
+      varying float turfCover;
+      uniform float grassAmount;
+      uniform sampler2D strokes, grassTexture;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 earth = diffuseColor.rgb;
@@ -94,64 +131,19 @@ function groundMaterial(geometry, biome, controls) {
       } else {
         soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
       }
+      // Two offset scales break up repetition. Broad lighting still unifies the turf.
+      vec4 blades = texture2D(grassTexture,field.xy/3.6);
+      vec4 fineBlades = texture2D(grassTexture,field.yx/2.35+vec2(.31,.67));
+      float cover = smoothstep(.18,.8,turfCover)*grassAmount;
+      float marks = cover*max(blades.a,fineBlades.a*.6);
+      float tip = mix(blades.r,fineBlades.r,.25);
+      vec3 bladeColor = mix(vec3(.085,.096,.043),vec3(.30,.26,.105),light);
+      bladeColor *= mix(.72,1.35,tip);
+      soil = mix(soil,bladeColor,marks*.8);
       diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
     `);
   };
   return mat;
-}
-
-// Folded leaves have a shaded foot and a lighter, swept tip. Bake one
-// small bouquet per species and vary its scale, rotation and tint per instance.
-function plant(kind) {
-  const pos = [], colors = [], indices = [];
-  const random = mulberry32(153);
-  function point(x,y,z,color) {
-    pos.push(x,y,z);
-    colors.push(...new THREE.Color(color).toArray());
-  }
-  function leaf(angle,offset,height,reach,width,base,tip,y=0) {
-    const x = Math.cos(angle), z = Math.sin(angle), i = pos.length/3;
-    const mid = new THREE.Color(base).lerp(new THREE.Color(tip),0.45);
-    const vertex = (d,h,w,c) => point(x*(offset+d)-z*w,y+h,z*(offset+d)+x*w,c);
-    vertex(0,0,-width*0.55,base);
-    vertex(0,0,width*0.55,base);
-    vertex(reach*0.32,height*0.64,-width,mid);
-    vertex(reach*0.32,height*0.64,width,mid);
-    vertex(reach*0.28,height*0.69,0,mid.clone().multiplyScalar(1.3));
-    vertex(reach,height,0,tip);
-    for (const k of [0,1,4,0,4,2,1,3,4,2,4,5,4,3,5]) indices.push(i+k);
-  }
-  if (kind==='lupine') {
-    leaf(0,0,.49,.014,.009,0x4c6031,0x959561);
-    for (let i=0;i<17;i++) {
-      const t = i/17;
-      leaf(i*2.4,0,.045,.052-.035*t,.026-.014*t,0x714d87,t>.75?0xfff9f0:0xe9c8ee,.19+t*.28);
-    }
-  } else if (kind==='flower') {
-    leaf(0,0,.232,0,.009,0x455b2b,0x9b9b52);
-    for (let i=0;i<7;i++) leaf(i*2.4,0,.016+random()*.022,.06,.02,0xffae33,0xfff8ee,.22);
-  } else {
-    const wide = kind==='herb';
-    for (let i=0;i<(wide?7:9);i++) {
-      const h = random();
-      leaf(i*2.4,random()*.056,.044+h*(wide ? .131:.124),
-        .06+(1-h)*.11+random()*.04,wide ? .043:.013+random()*.012,
-        wide?0x343b2b:0x626044,wide?0xb6b46e:0xc8be83);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  // Grass transmits sunlight. Bias shading toward the canopy normal.
-  const normals = geo.attributes.normal;
-  for (let i=0;i<normals.count;i++) {
-    const n = new THREE.Vector3().fromBufferAttribute(normals,i);
-    n.y = Math.abs(n.y)+1.2;
-    normals.setXYZ(i,...n.normalize().toArray());
-  }
-  return geo;
 }
 
 function lilyPad() {
@@ -431,15 +423,17 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
+  const grassLeaves = grassMaterial();
   const obj = new THREE.Object3D();
   waterPreview.stoneVariation = {value:0};
   const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation);
   if (biome) {
     leaves.color.setHex(biome.foliage);
+    grassLeaves.color.setHex(biome.foliage);
     stone.color.setHex(biome.rock);
   }
   function batch(kind,items,geo,material) {
-    const vegetation = biome && (material===leaves || kind==='pad');
+    const vegetation = biome && (material===leaves || material===grassLeaves || kind==='pad');
     // A shuffled prefix gives the density slider stable, even coverage.
     if (vegetation) for (let i=items.length-1;i>0;i--) {
       const j = Math.floor(density()*(i+1));
@@ -482,12 +476,12 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     } else if (kind==='pad') {
       batch(kind,items,lilyPad(),new THREE.MeshLambertMaterial({vertexColors:true}));
     } else {
-      batch(kind,items,plant(kind),leaves);
+      batch(kind,items,plant(kind),kind==='grass' || kind==='herb' ? grassLeaves : leaves);
     }
   }
   waterPreview.dispose = ()=>{
     root.removeFromParent();
-    const materials = new Set([shade, leaves, stone, r.terrain.material]);
+    const materials = new Set([shade, leaves, grassLeaves, stone, r.terrain.material]);
     root.traverse(mesh=>{
       if (!mesh.isMesh) return;
       if (mesh.isInstancedMesh) mesh.dispose();
