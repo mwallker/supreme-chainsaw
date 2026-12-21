@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+import { mulberry32, vnoise } from '../../rng.js';
+import { hx, hz } from '../../sim/hex.js';
+import { waves } from './water.js';
+
+// Showroom only. Record the height of the wet stones along with the bed so
+// the reflected bank and the thin waterline follow the same silhouettes.
+export function dressRiver(r, groups) {
+  const random = mulberry32(147);
+  const level = r.water.position.y;
+  const cx = hx(40,56), cz = hz(40,56);
+  const size = 1024, span = 16, step = span/size;
+  const x0 = cx-span/2, z0 = cz-span/2;
+  const heights = new Uint8Array(size*size);
+  const encode = y => Math.round(255*THREE.MathUtils.clamp(.5+2*(y-level),0,1));
+  for (let j=0;j<size;j++) for (let i=0;i<size;i++)
+    heights[j*size+i] = encode(r.gy(x0+i*step,z0+j*step));
+
+  groups.boulder = [];
+  function stone(x,z,w) {
+    const y = r.gy(x,z)-.05*w;
+    const h = w*(.45+.32*random()), d = w*.82;
+    const tint = new THREE.Color(0x89756a).multiplyScalar(.48+.65*random());
+    groups.boulder.push([x,y,z,w,h,d,random()*6.28,tint]);
+    const u = (x-x0)/step, v = (z-z0)/step;
+    for (let j=Math.ceil(v-d/step);j<v+d/step;j++)
+      for (let i=Math.ceil(u-w/step);i<u+w/step;i++) {
+        const f = .73-((i-u)*step/w)**2-((j-v)*step/d)**2;
+        if (f>0) heights[j*size+i] = Math.max(heights[j*size+i],encode(y+h*Math.sqrt(f)));
+      }
+  }
+  for (const side of [-1,1]) for (let x=cx-7;x<cx+7;x+=.09) {
+    let edge = cz;
+    while (Math.abs(edge-cz)<5 && r.gy(x,edge)<level) edge+=side*.025;
+    const colony = vnoise(x*1.6,side+2,91);
+    if (random()<.34) {
+      const w = .052+.6*colony*random()**1.5;
+      stone(x,edge+side*(random()-.6)*.52,w);
+      for (let k=0;k<4;k++) stone(x+random()*.32,edge-side*random()*.44,w*(.14+.4*random()));
+    }
+    const z = edge+side*(.04+random()*.43);
+    const scale = .48+colony**3*1.9+random()*.45;
+    groups[random()<.3?'herb':'grass'].push([x,r.gy(x,z)-.01,z,scale,scale*1.6,scale,
+      random()*6.28,new THREE.Color(random()<.5?0x929251:0xceaf65)]);
+  }
+  // Small rafts in the lee of the bank. Leave the charge and freeze demos clear.
+  groups.pad = [];
+  for (const [dx,side] of [[-2.6,-1],[.5,1],[3.6,-1]]) {
+    let edge = cz;
+    while (Math.abs(edge-cz)<5 && r.gy(cx+dx,edge)<level) edge+=side*.025;
+    for (let i=0;i<10;i++) {
+      const a = i*2.4, radius = .148*Math.sqrt(i);
+      const x = cx+dx+radius*Math.cos(a), z = edge-side*.53+radius*Math.sin(a);
+      const w = .078+.064*random();
+      if (r.gy(x,z)>level-.084) continue;
+      // Darken the water beneath each floating leaf.
+      const u = (x-x0)/step, v = (z-z0)/step;
+      for (let j=Math.ceil(v-w/step);j<v+w/step;j++)
+        for (let k=Math.ceil(u-w/step);k<u+w/step;k++)
+          if (Math.hypot(j-v,k-u)*step<w) heights[j*size+k] = encode(level-.058);
+      groups.pad.push([x,level+.005+i*.0006,z,w,1,w*.86,random()*6.28,
+        new THREE.Color(random()<.5?0x777130:0x575922)]);
+    }
+  }
+  const bank = new THREE.DataTexture(heights,size,size,THREE.RedFormat);
+  bank.minFilter = bank.magFilter = THREE.LinearFilter;
+  bank.needsUpdate = true;
+  const mat = r.water.material;
+  mat.addEventListener('dispose',()=>bank.dispose());
+  mat.customProgramCacheKey = ()=>'meadow-river';
+  mat.roughness = .86;
+  mat.metalness = 0;
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.riverTime = r.waterTime;
+    shader.uniforms.bank = {value:bank};
+    shader.uniforms.region = {value:new THREE.Vector3(x0-step/2,z0-step/2,span)};
+    shader.fragmentShader = `
+      uniform sampler2D bank;
+      uniform vec3 region;
+      uniform float riverTime;
+      ${waves}
+      float depthAt(vec2 p) {
+        vec2 uv = (p-region.xy)/region.z;
+        vec2 edge = abs(uv-.5);
+        return mix(.5-texture2D(bank,uv).r,.28,smoothstep(.45,.5,max(edge.x,edge.y)));
+      }
+    ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `
+      #include <normal_fragment_begin>
+      vec3 eye = normalize(vViewPosition) * mat3(viewMatrix);
+      vec2 p = cameraPosition.xz - (vViewPosition * mat3(viewMatrix)).xz;
+      vec2 axis = normalize(vec2(viewMatrix[0].z,viewMatrix[2].z));
+      vec2 local = p-region.xy-region.z*.5;
+      float sunOffset = dot(local,vec2(axis.y,-axis.x))-1.08;
+      // Anchor the wind to the river while the camera orbits.
+      vec2 q = vec2(local.x-local.y,local.x+local.y)*.7071;
+      vec3 w = waterWaves(p,riverTime*.55);
+      float chop = current(q*vec2(7.,38.) + vec2(w.y,w.z*.7-riverTime*1.3));
+      float fine = current(q*vec2(17.,85.) + vec2(w.z,chop*.64-riverTime*1.9));
+      float stroke = .45*w.z+.65*chop+.36*fine;
+      float depth = depthAt(p);
+      float shoal = 1.-smoothstep(.0,.28,depth);
+      // Look back up the bank along the reflected ray. Narrow strokes break
+      // the long dark projections of the reeds as the surface moves.
+      vec2 ray = axis*clamp(length(eye.xz)/eye.y,.15,2.4);
+      float reach = .47+.21*stroke+.14*current(q*vec2(22.,2.));
+      float shade = 1.-smoothstep(-.05,.26,depthAt(p-ray*reach));
+      shade = max(shade*.76,1.-smoothstep(-.04,.24,depthAt(p-ray*reach*.45)));
+      float sky = smoothstep(-.65,.72,w.x+.36*w.y+.23*stroke);
+      vec3 body = mix(vec3(.029,.074,.105),vec3(.072,.166,.25),sky);
+      body *= 1.+.13*stroke+.05*fine;
+      body = mix(body,vec3(.018,.034,.033)*(1.+stroke*.36),max(shade,.87*shoal));
+      float crest = chop+.48*fine+.27*w.z;
+      float sun = 1.-smoothstep(.03,.52,abs(sunOffset+.22*stroke+.12*w.y));
+      float shine = sun*(.06+1.35*smoothstep(.48,1.14,crest))*(1.-shade);
+      body += vec3(.96,.54,.27)*shine*(1.-eye.y*.86);
+      body += vec3(.29,.32,.32)*smoothstep(1.13,1.52,crest);
+      float rim = 1.-smoothstep(.002,.016+fwidth(depth),abs(depth-.024-.012*stroke));
+      body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
+      diffuseColor = vec4(body, .97-.24*shoal+.23*rim);
+    `);
+  };
+}

@@ -1,3 +1,4 @@
+import { dressRiver } from './river.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
@@ -77,7 +78,7 @@ function groundMaterial(geometry) {
       turf += vec3(.046,.036,.014)*dab.b;
       vec3 soil = mix(dirt,turf,grass)*(1.+paint*.52);
       soil += vec3(.076,.060,.038)*smoothstep(.38,.47,fleck.y)*smoothstep(.05,.4,dab.g);
-      diffuseColor.rgb = mix(soil,earth,max(sand,shore));
+      diffuseColor.rgb = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
     `);
   };
   return mat;
@@ -137,6 +138,53 @@ function plant(kind) {
   return geo;
 }
 
+function lilyPad() {
+  const geo = new THREE.CircleGeometry(1,24,.12,6.04).rotateX(-Math.PI/2);
+  const pos = geo.attributes.position, colors = [];
+  const random = mulberry32(78);
+  for (let i=0;i<pos.count;i++) {
+    const radius = .88+.14*random();
+    pos.setXYZ(i,pos.getX(i)*radius,0,pos.getZ(i)*radius);
+    const light = i===0 ? .49 : .65+.54*random()+pos.getX(i)*.27;
+    colors.push(light,light*(.91+.16*random()),light*.83);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return geo;
+}
+
+function bankStone() {
+  const geo = new THREE.IcosahedronGeometry(1,1);
+  const pos = geo.attributes.position;
+  for (let i=0;i<pos.count;i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const scale = .84+.23*vnoise(x*3,z*3,45);
+    pos.setXYZ(i,x*scale,Math.min(y,.74)*scale+.1*x,z*scale);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function stoneMaterial() {
+  const mat = new THREE.MeshLambertMaterial();
+  const strokes = brushMap();
+  mat.addEventListener('dispose',()=>strokes.dispose());
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.strokes = {value:strokes};
+    shader.vertexShader = 'varying vec3 rockPos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nrockPos = (instanceMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader = 'varying vec3 rockPos; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 p = rockPos.xz + rockPos.y*vec2(.45,.76);
+      float dab = texture2D(strokes,p/1.76).r + .5*texture2D(strokes,p/.65).g - .75;
+      float dry = smoothstep(-.095,.055,rockPos.y+.08*dab);
+      diffuseColor.rgb *= mix(vec3(.21,.24,.33),vec3(1.,.91,.86),dry)*(1.+.65*dab);
+      diffuseColor.rgb += vec3(.083,.067,.012)*smoothstep(.26,.39,dab)*dry;
+    `);
+  };
+  return mat;
+}
+
 export function dressMeadow(r) {
   const map = r.view.map, random = mulberry32(718);
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
@@ -192,6 +240,7 @@ export function dressMeadow(r) {
       for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
     }
   }
+  dressRiver(r, groups);
   const shade = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
     vertexShader:`varying vec2 uv0;
@@ -208,9 +257,13 @@ export function dressMeadow(r) {
   const obj = new THREE.Object3D();
   for (const [kind,items] of Object.entries(groups)) {
     const shadow = kind==='shade', rock = kind==='stone';
-    const geo = shadow ? new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2) :
+    const geo = kind==='boulder' ? bankStone() :
+      kind==='pad' ? lilyPad() :
+      shadow ? new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2) :
       rock ? new THREE.IcosahedronGeometry(1,0) : plant(kind);
-    const mesh = new THREE.InstancedMesh(geo,shadow?shade:rock?new THREE.MeshLambertMaterial():leaves,items.length);
+    const material = kind==='boulder' ? stoneMaterial() : shadow ? shade :
+      rock || kind==='pad' ? new THREE.MeshLambertMaterial({vertexColors:kind==='pad'}) : leaves;
+    const mesh = new THREE.InstancedMesh(geo,material,items.length);
     items.forEach(([x,y,z,w,h,d,yaw,color],i)=>{
       obj.position.set(x,y,z);
       obj.rotation.y = yaw;

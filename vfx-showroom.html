@@ -301,7 +301,9 @@ function setup() {
     const road = Math.abs(dx+.48*Math.sin(dz*.85));
     const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
     const worn = Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57);
-    map.tiles[k] = y > 51 ? T.SHALLOW : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
+    const bank = 50.6 + 1.2*Math.sin(dx*1.35) + .65*Math.sin(dx*2.7);
+    const river = y > bank && y < 62.5 + 2*Math.sin(dx*.93);
+    map.tiles[k] = river ? T.SHALLOW : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
     map.elev[k] = x > 55 ? 1 : 0;
     if (transition && !transition.volume && roundDist(x,y,cx,cy) <= radius) {
       state.surfaces[k] = { type:transition.to, t:5 };
