@@ -82,7 +82,7 @@
     <option>Ice sheet</option><option>Chilled bandit</option><option>Frozen bandit</option>
     <option>Frozen items</option><option>Frost Ray</option><option>Frost Nova</option><option>Meadow</option>
     <option>Explosion</option><option>Poison explosion</option><option>Creature statuses</option>
-    <option selected>Meadow fire</option><option>Pool</option>
+    <option selected>Meadow fire</option><option>Pool</option><option>Frozen pool</option>
   </select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
@@ -90,6 +90,7 @@
     <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
   </select>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
+  <button id="freeze" hidden>Freeze</button>
   <button id="ripple" hidden>Ripple</button>
   <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
@@ -140,6 +141,7 @@ const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduc
 // Opt into the painted materials only in the playground.
 r.p.flame.mesh.material.defines.PAINTED_FIRE = 1;
 r.surf.fire.mesh.material.defines.PAINTED_FIRE = 1;
+r.surf.ice.mesh.material.defines.PAINTED_ICE = 1;
 r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
   const log = [gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ');
   console.error('Showroom shader failed', log);
@@ -172,7 +174,7 @@ const groups = [
   ['Fire', ['Meadow fire','Patch','Single flame','Burning bandit','Slope','Large patch']],
   ['Shock', ['Lightning Lash','Electrified water']],
   ['Frost', ['Ice sheet','Chilled bandit','Frozen bandit','Frozen items','Frost Ray','Frost Nova']],
-  ['Water', ['Water','Pool']],
+  ['Water', ['Water','Pool','Frozen pool']],
   ['Oil', ['Oil slick','Oiled bandit']],
   ['Poison', ['Poison pool','Poisoned bandit']],
   ['Explosions', ['Explosion','Poison explosion']],
@@ -288,11 +290,13 @@ function setup() {
   const transition = transitions[get('scene').value];
   syncPanels(mode, transition);
   get('ignite').hidden = mode !== 10;
-  get('thaw').hidden = ![12,14,15].includes(mode);
+  const frozen = sceneSel.value === 'Frozen pool';
+  get('thaw').hidden = !frozen && ![12,14,15].includes(mode);
   const cx = mode === 3 ? 55 : get('scene').value === 'Meadow' ? 34 : 40;
   const pool = sceneSel.value === 'Pool';
+  get('freeze').hidden = !pool;
   get('ripple').hidden = !pool;
-  const cy = pool || mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
+  const cy = frozen || pool || mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
   const radius = 4;
   // Extend the ash past the flame roots, especially for a lone ember.
   const burn = () => ({ type:'fire', t:3, f:mode===1 ? 2.45 : 1.75 });
@@ -354,7 +358,9 @@ function setup() {
   r.cam.x = hx(cx,40);
   r.cam.y = hz(cx,cy);
   if (!r.builtMap) { r.resetWorld(); waterPreview = dressMeadow(r); }
-  waterPreview.still.value = pool;
+  waterPreview.still.value = pool || frozen;
+  waterPreview.frozen.value = frozen;
+  waterPreview.pads.visible = !frozen;
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
       if (roundDist(x,y,42,56)<=2) state.surfaces[map.idx(x,y)] = {type:'water',t:3,e:2};
@@ -373,7 +379,15 @@ get('timeline').oninput = e => {
   elapsed = 1000 + +e.target.value * preview.duration;
   r.lastScan = -Infinity;
 };
+get('freeze').onclick = () => {
+  sceneSel.value = 'Frozen pool';
+  setup();
+};
 get('thaw').onclick = () => {
+  if (sceneSel.value === 'Frozen pool') {
+    sceneSel.value = 'Pool';
+    return setup();
+  }
   for (const tile of Object.values(state.surfaces)) if (tile.type === 'ice') tile.type = 'water';
   if (state.entities.target) delete state.entities.target.st.frozen;
   get('thaw').hidden = true;

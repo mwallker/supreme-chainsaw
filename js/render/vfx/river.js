@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { hx, hz } from '../../sim/hex.js';
+import { fractureMap } from './frost.js';
 import { waves } from './water.js';
 
 // Showroom only. Record the height of the wet stones along with the bed so
@@ -43,6 +44,8 @@ export function dressRiver(r, groups) {
     groups[random()<.3?'herb':'grass'].push([x,r.gy(x,z)-.01,z,scale,scale*1.6,scale,
       random()*6.28,new THREE.Color(random()<.5?0x929251:0xceaf65)]);
   }
+  // Keep the clean bed for ice, before adding shadows from floating leaves.
+  const bareBed = heights.slice();
   // Small rafts in the lee of the bank. Leave the charge and freeze demos clear.
   groups.pad = [];
   for (const [dx,side] of [[-2.6,-1],[.5,1],[3.6,-1]]) {
@@ -62,24 +65,32 @@ export function dressRiver(r, groups) {
         new THREE.Color(random()<.5?0x777130:0x575922)]);
     }
   }
-  const bank = new THREE.DataTexture(heights,size,size,THREE.RedFormat);
-  bank.minFilter = bank.magFilter = THREE.LinearFilter;
-  bank.needsUpdate = true;
+  function depthMap(data) {
+    const map = new THREE.DataTexture(data,size,size,THREE.RedFormat);
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    return map;
+  }
+  const bank = depthMap(heights), iceBank = depthMap(bareBed);
   const mat = r.water.material;
-  mat.addEventListener('dispose',()=>bank.dispose());
+  mat.addEventListener('dispose',()=>{ bank.dispose(); iceBank.dispose(); });
   mat.customProgramCacheKey = ()=>'meadow-river';
   mat.roughness = .86;
   mat.metalness = 0;
-  const still = {value:false}, rippleStart = {value:-10};
+  const frozen = {value:false}, still = {value:false}, rippleStart = {value:-10};
   mat.onBeforeCompile = shader => {
+    shader.uniforms.frozen = frozen;
+    shader.uniforms.fractures = {value:fractureMap()};
     shader.uniforms.still = still;
     shader.uniforms.rippleStart = rippleStart;
     shader.uniforms.riverTime = r.waterTime;
-    shader.uniforms.bank = {value:bank};
+    shader.uniforms.bank = {get value() { return frozen.value ? iceBank : bank; }};
     shader.uniforms.region = {value:new THREE.Vector3(x0-step/2,z0-step/2,span)};
     shader.fragmentShader = `
       uniform sampler2D bank;
       uniform vec3 region;
+      uniform sampler2D fractures;
+      uniform bool frozen;
       uniform bool still;
       uniform float rippleStart;
       uniform float riverTime;
@@ -135,7 +146,31 @@ export function dressRiver(r, groups) {
       body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
       float opacity = still ? .79-.37*shoal+.12*(1.-eye.y) : .97-.24*shoal;
       diffuseColor = vec4(body, opacity+.23*rim);
+      if (frozen) {
+        // The pale lip stays locked to the surface. The darker split below
+        // it shifts slightly with the eye, like a fault seen through glass.
+        vec2 uv = local*.112+.5;
+        float seam = texture2D(fractures,uv).r;
+        float fault = texture2D(fractures,uv-eye.xz*.0036,1.1).r;
+        vec2 grain = vec2(dot(local,vec2(.8,.6)),dot(local,vec2(-.6,.8)));
+        float haze = current(grain*vec2(.62,1.42)+.13*w.y)+.24*current(grain*5.);
+        float frost = smoothstep(.16,.92,shoal+.23*haze+.13*chop);
+        vec3 ice = mix(vec3(.065,.14,.208),vec3(.195,.311,.38),
+                       smoothstep(-1.,1.,haze+.21*w.z));
+        ice = mix(ice,vec3(.52,.63,.65),.84*frost);
+        float contact = 1.-smoothstep(.0,.075,depth);
+        ice *= (1.-.46*contact)*(1.-.34*shade)*(1.+.054*fine+.06*chop);
+        ice = mix(ice,vec3(.025,.092,.159),.83*fault);
+        ice += vec3(.39,.4,.38)*seam*(.72+.35*w.y);
+        // Long, soft sky reflections pass over the fixed fractures.
+        float band = dot(local,vec2(.52,-.85))+.12*w.y+.04*w.z;
+        float light = 1.-smoothstep(.0,.68,abs(band+.82*sin(riverTime*.36)+eye.x));
+        float facet = smoothstep(.36,.44,light+.16*haze+.05*chop);
+        ice += vec3(.115,.14,.16)*(.59*light+.41*facet)*(.45+.55*sky);
+        ice += vec3(.53,.49,.38)*light*seam*smoothstep(.22,.69,w.z);
+        diffuseColor = vec4(ice,.96);
+      }
     `);
   };
-  return {still,rippleStart};
+  return {still,frozen,rippleStart};
 }

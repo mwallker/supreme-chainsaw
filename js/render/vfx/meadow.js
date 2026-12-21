@@ -273,6 +273,7 @@ export function dressMeadow(r) {
       if (!shadow) mesh.setColorAt(i,color);
     });
     mesh.receiveShadow = !shadow;
+    if (kind==='pad') waterPreview.pads = mesh;
     r.scene.add(mesh);
   }
   return waterPreview;
