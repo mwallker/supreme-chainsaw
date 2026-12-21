@@ -69,9 +69,15 @@ export function flameMaterial(lowPower) {
       varying vec3 localPos;
       varying vec3 viewRay;
       varying vec2 heat;
+      #ifdef PAINTED_FIRE
+      flat varying vec4 footprint;
+      #endif
       void main() {
         float seed = atan(instanceMatrix[2].x, instanceMatrix[2].z);
         ground = gl_InstanceID < groundCount ? 1.0 : 0.0;
+        #ifdef PAINTED_FIRE
+        footprint = vec4(instanceMatrix[3].xz,instanceMatrix[0].xz);
+        #endif
         vec3 p = position;
         heat = vec2(seed, -1.0);
         if (shape.y < 0.0) {
@@ -107,6 +113,9 @@ export function flameMaterial(lowPower) {
       varying vec3 localPos;
       varying vec3 viewRay;
       varying vec2 heat;
+      #ifdef PAINTED_FIRE
+      flat varying vec4 footprint;
+      #endif
 
       // Adjacent slices of a 3D value noise field share a tiled texture.
       float flow(vec3 p) {
@@ -137,6 +146,69 @@ export function flameMaterial(lowPower) {
         float samples = mix(float(STEPS)/3.0,float(STEPS),proximity);
         if (ground > .5) samples *= .56;
         float stepSize = path / samples;
+        #ifdef PAINTED_FIRE
+        // Adjacent volumes sample the same rising field in world space.
+        // Keep height local so growth, slopes and intensity still move the roots.
+        mat2 basis = mat2(footprint.zw,vec2(-footprint.w,footprint.z));
+        // A rising crease splits the volume into narrow tongues. Keep its
+        // finest detail coherent along the ray even at low sample counts.
+        vec3 slice = localPos - vec3(0.,.5,0.);
+        vec3 axis = normalize(viewRay-slice); // camera to volume center
+        vec2 right = vec2(viewMatrix[0].x,viewMatrix[2].x)*basis;
+        vec3 up = normalize(cross(vec3(right.x,0.,right.y),axis));
+        slice -= ray*dot(slice,axis)/dot(ray,axis);
+        vec2 uv = vec2(dot(slice,cross(axis,up)),dot(slice,up));
+        uv.x -= .16*uv.y;
+        uv = uv*vec2(17.,8.) + heat.x*9. - vec2(0.,seconds*5.);
+        vec2 bend = texture2D(noiseMap,uv*.47/128.).gb-.5;
+        vec2 split = texture2D(noiseMap,(uv+bend*1.35)/128.).gb-.5;
+        float fray = texture2D(noiseMap,(uv*2.35+split*2.)/128.).r-.5;
+        float crease = .16-abs(split.x+.49*fray)+.5*split.y;
+        // A small stagger softens ray bands without speckling the tips.
+        float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+        float offset = .37+.26*jitter;
+        float fuel = 0., halo = 0., smoke = 0.;
+        for (int i=0; i<STEPS; i++) {
+          float fraction = min(1.,samples-float(i));
+          if (fraction<=0.) break;
+          vec3 q = localPos + ray*((float(i)+offset*fraction)*stepSize);
+          float radius = length(q.xz);
+          if (radius>.46) continue;
+          float h = q.y;
+          vec2 pos = footprint.xy+basis*q.xz;
+          if (ground<.5) pos = q.xz+heat.x;
+          vec2 wind = vec2(.143,-.046)*h;
+          vec3 p = vec3((pos-wind)*8.1,h*2.94-seconds*2.68);
+          vec2 curl = texture2D(noiseMap,(p.xy*.51+p.z*vec2(.28,.65))/128.).gb-.5;
+          p.xy += curl*(.63+h*.85);
+          float eddy = flow(p.xzy);
+          float fine = flow(p.xzy*2.12+eddy*.91+seconds*.58);
+          float ds = (1.-smoothstep(.31,.46,radius))*stepSize*fraction;
+          float taper = length(q.xz-wind)*mix(2.45,1.54,ground);
+          float plume = mix(.92,.48,ground)-taper-h*.67+eddy*1.42+fine*.65;
+          float fold = abs(eddy+.42*fine-.18);
+          float flame = plume-fold*(1.76+.74*h);
+          flame += .22*(1.-smoothstep(.0,.18,h));
+          // Cut deeper above the roots, then cool the torn-off tips.
+          flame += crease*(.67+.46*smoothstep(.03,.56,h));
+          flame -= .35*smoothstep(.68,1.22,h);
+          fuel += ds*smoothstep(.04,.37,flame)*(1.-.72*smoothstep(.29,.91,h));
+          halo += ds*smoothstep(-.5,.4,plume);
+          smoke += ds*smoothstep(-.38,.26,plume+.54*h-.08)
+                 *smoothstep(.27,.92,h)*(1.-smoothstep(.98,1.42,h));
+        }
+        float fade = min(1.,(1.-transparency)/.6);
+        float density = opacityScale*(1.4-transparency);
+        float body = smoothstep(.035,.118,fuel);
+        float hot = smoothstep(.145,.26,fuel);
+        vec3 color = mix(mix(rim,bodyColor,body),core,hot);
+        float alpha = 1.-exp(-density*fuel*21.);
+        float haze = 1.-exp(-density*halo*2.5);
+        float soot = min(.32,smoke*density*2.35)*ground*(1.-alpha);
+        vec3 glow = mix(rim,bodyColor,.34)*haze;
+        vec3 light = color*alpha*1.41 + glow*.65;
+        gl_FragColor = vec4(light*brightness+vec3(.24,.145,.12)*soot,alpha+soot)*fade;
+        #else
         float detail = 1.0-smoothstep(.35,1.0,stepSize*13.0);
         vec3 radiance = vec3(0.0);
         float heatSum = 0.0, weightSum = 0.0;
@@ -194,6 +266,7 @@ export function flameMaterial(lowPower) {
         vec3 color = mix(radiance,inner*coverage,0.68);
         float fade = min(1.0,(1.0-transparency)/0.6);
         gl_FragColor = vec4(color*brightness*1.32,coverage)*fade;
+        #endif
       }`
   });
 }
@@ -223,6 +296,22 @@ export function scorchMaterial(flame) {
       varying vec2 ground;
       varying float mask;
       void main() {
+        #ifdef PAINTED_FIRE
+        // Keep charcoal fragments still. Only the light in the gaps pulses.
+        vec3 broad = texture2D(noiseMap,ground*.041).rgb;
+        vec3 chips = texture2D(noiseMap,ground*.125+.009*broad.xy).rgb;
+        float grit = texture2D(noiseMap,ground*.32).r;
+        float field = chips.r+.36*(grit-.5)+.2*(broad.b-.5);
+        float pulse = .65+.35*sin(seconds*3.+broad.r*12.+chips.g*3.);
+        float crack = 1.-smoothstep(.008,.066,abs(field-.54));
+        float coal = smoothstep(.41,.78,broad.g+.24*chips.g)*pulse;
+        vec3 ash = mix(vec3(.087,.054,.06),vec3(.29,.215,.18),smoothstep(.45,.84,field));
+        ash *= .7+.48*grit;
+        vec3 fire = mix(coolCoal,hotCoal,crack*coal);
+        vec3 color = ash+fire*coal*(.21+1.16*crack);
+        float charMask = smoothstep(.0,.24,mask+.18*(broad.b-.5)+.13*(chips.b-.5));
+        gl_FragColor = vec4(color,charMask*min(1.,mask*16.)*strength);
+        #else
         // Soft, smoky char: layered noise, with warm embers breathing inside the dark patches (no cell pattern).
         vec3 grain = texture2D(noiseMap,ground*0.32).rgb;
         float broad = texture2D(noiseMap,ground*0.11+seconds*0.004).g;
@@ -237,6 +326,7 @@ export function scorchMaterial(flame) {
         vec3 coal = mix(coolCoal,hotCoal,pulse*smoothstep(0.62,0.9,field));
         float glow = ember*0.85;
         gl_FragColor = vec4(mix(charred,coal,glow),mask*strength);
+        #endif
       }`
   });
 }

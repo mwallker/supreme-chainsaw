@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Draw tapered branching fractures once. Wrapping each stroke keeps the
 // lines continuous at texture boundaries and across adjacent ice tiles.
 let fractures;
-function fractureMap() {
+export function fractureMap() {
   if (fractures) return fractures;
   const canvas = document.createElement('canvas');
   const side = canvas.width = canvas.height = 1024;
@@ -87,6 +87,11 @@ export function iceMaterial(noiseMap) {
         blue += vec3(0.18,0.24,0.26)*(glint+0.8*(1.0-view.y));
         float rime = 1.0-smoothstep(0.35,0.98,depth+0.35*warp.y);
         float frost = max(rime,0.53*smoothstep(0.71,0.91,dust.y+0.42*warp.x));
+        #ifdef PAINTED_ICE
+          // Soften the cyan in the ice body without dulling frost and fractures.
+          float luma = dot(blue,vec3(0.2126,0.7152,0.0722));
+          blue = mix(blue,vec3(luma),0.22);
+        #endif
         vec3 color = mix(blue,vec3(0.75,0.97,1.0),frost);
         color = mix(color,vec3(0.96,1.0,1.0),min(1.0,seam*1.6));
         gl_FragColor = vec4(color*mix(vec3(0.39,0.52,0.76),vec3(1.0),daylight),
