@@ -41,9 +41,14 @@
   #transition small {color:#bfc7cc}
   summary {cursor:pointer}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
+  #wxfx {position:fixed;inset:0;pointer-events:none}
+  #landscape label {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
+  #landscape input[type=range] {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #landSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #landscape output {font-variant-numeric:tabular-nums;color:#c5d8de}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<div id="view"><canvas></canvas></div>
+<div id="game"><div id="view"><canvas></canvas></div></div>
 <div id="startup" role="status">
   <strong id="stage">Loading the test room…</strong>
   <p id="reason">If the scene stays blank, try reduced graphics.</p>
@@ -108,6 +113,15 @@
   <div role="status"></div>
   <button>Reset transition settings</button>
 </div>
+<div id="landscape" hidden>
+  <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
+  <label>Time of day<output id="landClock" for="landTime"></output><input id="landTime" type="range" min="0" max="1435" step="5" value="720"></label>
+  <label>Weather<select id="landWeather"></select></label>
+  <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
+  <label>Color variation<output id="variationValue" for="variation"></output><input id="variation" type="range" value="25"></label>
+  <label>Brush texture<output id="brushValue" for="brush"></output><input id="brush" type="range" value="80"></label>
+  <button id="landReset">Reset biome settings</button>
+</div>
 <label id="stonePanel" hidden>Rock color variation <output id="stoneValue" for="stoneVariation">25%</output>
   <input id="stoneVariation" type="range" min="0" max="100" value="25">
 </label>
@@ -123,6 +137,7 @@
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
+import { biomes, biomeWater, mountBiomes } from './js/render/vfx/biomes.js';
 import { dressMeadow } from './js/render/vfx/meadow.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
@@ -163,6 +178,8 @@ for (const [id,preset] of Object.entries(transitions)) {
 }
 get('scene').append(examples,atmosphere);
 const sceneSel = get('scene');
+const lands = mountBiomes(r,get('landscape'),setup);
+for (const biome of biomes) sceneSel.add(new Option(biome.name,biome.id));
 const listButtons = [];
 function listButton(parent, option) {
   const b = document.createElement('button');
@@ -174,6 +191,7 @@ function listButton(parent, option) {
 // The left list groups scenes by element. The select keeps its order (scenes are addressed by index);
 // a scene missing from this table lands in "Other", so a new one is never lost.
 const groups = [
+  ['Biomes',biomes.map(b=>b.id)],
   ['Fire', ['Meadow fire','Patch','Single flame','Burning bandit','Slope','Large patch']],
   ['Shock', ['Lightning Lash','Electrified water']],
   ['Frost', ['Ice sheet','Chilled bandit','Frozen bandit','Frozen items','Frost Ray','Frost Nova']],
@@ -277,7 +295,10 @@ function replay() {
 }
 const FIRE_FIELDS = ['intensity','transparency','lightRange','density','brightness','fireLight','scorch'];
 const LIGHTNING_FIELDS = ['glow','flash'];
-function syncPanels(mode, transition) {
+function syncPanels(mode, transition, biome) {
+  get('landscape').hidden = !biome;
+  get('light').hidden = !!biome;
+  document.querySelector('summary').textContent = biome ? 'Biome settings' : 'Visual effects';
   for (const b of listButtons) b.setAttribute('aria-pressed', String(b.dataset.value === sceneSel.value));
   const fire = sceneSel.value === 'Meadow fire' || [0,1,2,3,4].includes(mode) || transition?.to === 'fire';
   const bolt = mode === 5 || mode === 6;
@@ -293,13 +314,14 @@ function syncPanels(mode, transition) {
   get('effects').querySelector('button').style.display = any ? '' : 'none';
   const rocks = ['Rocks','Meadow','Meadow fire','Water','Pool','Frozen pool','Electrified water'].includes(sceneSel.value);
   get('stonePanel').hidden = !rocks;
-  get('note').hidden = any || !!transition || rocks;
+  get('note').hidden = any || !!transition || rocks || !!biome;
   get('effects').hidden = !any;
 }
 function setup() {
   const mode = get('scene').selectedIndex;
   const transition = transitions[get('scene').value];
-  syncPanels(mode, transition);
+  const biome = biomes.find(b=>b.id===sceneSel.value);
+  syncPanels(mode, transition, biome);
   get('ignite').hidden = mode !== 10;
   const frozen = sceneSel.value === 'Frozen pool';
   get('thaw').hidden = !frozen && ![12,14,15].includes(mode);
@@ -307,7 +329,7 @@ function setup() {
   const pool = sceneSel.value === 'Pool';
   get('freeze').hidden = !pool;
   get('ripple').hidden = !pool;
-  const cy = frozen || pool || mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
+  const cy = biome ? biome.bank : frozen || pool || mode === 6 || mode === 7 || transition?.from === 'water' ? 56 : 40;
   const radius = 4;
   // Extend the ash past the flame roots, especially for a lone ember.
   const burn = () => ({ type:'fire', t:3, f:mode===1 ? 2.45 : 1.75 });
@@ -315,6 +337,7 @@ function setup() {
   state.entities = {};
   state.surfaces = {};
   r.resetSurfaceHistory(); // a new scene is not a freeze or a fire: no transitions between scenes
+  const landSeed = lands.seed;
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
     // Worn wheel tracks meet a side path in the effects clearing.
@@ -323,7 +346,7 @@ function setup() {
     const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
     const worn = Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57);
     const bank = 50.6 + 1.2*Math.sin(dx*1.35) + .65*Math.sin(dx*2.7);
-    const river = y > bank && y < 62.5 + 2*Math.sin(dx*.93);
+    const river = biome ? biomeWater(biome,dx,y,landSeed) : y > bank && y < 62.5 + 2*Math.sin(dx*.93);
     map.tiles[k] = river ? T.SHALLOW : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
     map.elev[k] = x > 55 ? 1 : 0;
     if (transition && !transition.volume && roundDist(x,y,cx,cy) <= radius) {
@@ -368,16 +391,20 @@ function setup() {
   }
   r.cam.x = hx(cx,40);
   r.cam.y = hz(cx,cy);
-  if (!r.builtMap) {
+  const landscapeKey = biome ? biome.id+':'+landSeed : 'meadow';
+  if (waterPreview?.key !== landscapeKey) {
+    waterPreview?.dispose();
     r.resetWorld();
     const stoneSeed = new URLSearchParams(location.search).get('stoneSeed');
-    waterPreview = dressMeadow(r, stoneSeed === null ? undefined : Number(stoneSeed) | 0);
+    waterPreview = dressMeadow(r, biome ? landSeed : (stoneSeed === null ? undefined : Number(stoneSeed) | 0), biome);
+    waterPreview.key = landscapeKey;
   }
   applyStoneVariation();
-  waterPreview.outcrop.visible = sceneSel.value === 'Rocks';
-  waterPreview.still.value = pool || frozen;
-  waterPreview.frozen.value = frozen;
-  waterPreview.pads.visible = !frozen;
+  lands.select(biome,waterPreview);
+  waterPreview.outcrop.visible = !!biome || sceneSel.value === 'Rocks';
+  waterPreview.still.value = pool || frozen || biome?.id==='barrow' || biome?.id==='marsh';
+  waterPreview.frozen.value = frozen || biome?.id==='barrow';
+  waterPreview.pads.visible = !frozen && (!biome || ['marsh','greenwood'].includes(biome.id));
   if (mode === 6) {
     for (let y=53; y<=59; y++) for (let x=39; x<=45; x++) {
       if (roundDist(x,y,42,56)<=2) state.surfaces[map.idx(x,y)] = {type:'water',t:3,e:2};

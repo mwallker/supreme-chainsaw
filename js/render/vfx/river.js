@@ -6,8 +6,8 @@ import { waves } from './water.js';
 
 // Showroom only. Record the height of the wet stones along with the bed so
 // the reflected bank and the thin waterline follow the same silhouettes.
-export function dressRiver(r, groups) {
-  const random = mulberry32(147);
+export function dressRiver(r, groups, biome, seed) {
+  const random = mulberry32(biome ? seed : 147);
   const level = r.water.position.y;
   const cx = hx(40,56), cz = hz(40,56);
   const size = 1024, span = 16, step = span/size;
@@ -30,17 +30,33 @@ export function dressRiver(r, groups) {
         if (f>0) heights[j*size+i] = Math.max(heights[j*size+i],encode(y+h*Math.sqrt(f)));
       }
   }
-  for (const side of [-1,1]) for (let x=cx-7;x<cx+7;x+=.09) {
+  // A finite pool may end before the sampling strip. Look for actual
+  // submerged ground before walking to either bank.
+  function bankEdge(x,side) {
     let edge = cz;
+    if (biome && r.gy(x,edge)>=level) {
+      for (let d=.1;d<4;d+=.1) {
+        if (r.gy(x,cz-d)<level) { edge=cz-d; break; }
+        if (r.gy(x,cz+d)<level) { edge=cz+d; break; }
+      }
+      if (edge===cz) return null;
+    }
     while (Math.abs(edge-cz)<5 && r.gy(x,edge)<level) edge+=side*.025;
+    return edge;
+  }
+  for (const side of [-1,1]) for (let x=cx-7;x<cx+7;x+=.09) {
+    const edge = bankEdge(x,side);
+    if (edge===null) continue;
     const colony = vnoise(x*1.6,side+2,91);
     if (random()<.34) {
       const w = .052+.6*colony*random()**1.5;
       stone(x,edge+side*(random()-.6)*.52,w);
       for (let k=0;k<4;k++) stone(x+random()*.32,edge-side*random()*.44,w*(.14+.4*random()));
     }
+    if (biome && (random()>biome.cover || r.gy(x,edge)<level)) continue;
     const z = edge+side*(.04+random()*.43);
-    const scale = .48+colony**3*1.9+random()*.45;
+    if (biome && r.gy(x,z)<level-.025) continue;
+    const scale = (.48+colony**3*1.9+random()*.45)*(biome?.id==='marsh' ? 1.35 : 1);
     groups[random()<.3?'herb':'grass'].push([x,r.gy(x,z)-.01,z,scale,scale*1.6,scale,
       random()*6.28,new THREE.Color(random()<.5?0x929251:0xceaf65)]);
   }
@@ -49,8 +65,8 @@ export function dressRiver(r, groups) {
   // Small rafts in the lee of the bank. Leave the charge and freeze demos clear.
   groups.pad = [];
   for (const [dx,side] of [[-2.6,-1],[.5,1],[3.6,-1]]) {
-    let edge = cz;
-    while (Math.abs(edge-cz)<5 && r.gy(cx+dx,edge)<level) edge+=side*.025;
+    const edge = bankEdge(cx+dx,side);
+    if (edge===null) continue;
     for (let i=0;i<10;i++) {
       const a = i*2.4, radius = .148*Math.sqrt(i);
       const x = cx+dx+radius*Math.cos(a), z = edge-side*.53+radius*Math.sin(a);
@@ -79,6 +95,8 @@ export function dressRiver(r, groups) {
   mat.metalness = 0;
   const frozen = {value:false}, still = {value:false}, rippleStart = {value:-10};
   mat.onBeforeCompile = shader => {
+    shader.uniforms.lavaBank = {value:biome?.id==='ashlands'};
+    shader.uniforms.waterTint = {value:new THREE.Color(({marsh:0xdeb887,dunes:0xaaffed})[biome?.id] ?? 0xffffff)};
     shader.uniforms.frozen = frozen;
     shader.uniforms.fractures = {value:fractureMap()};
     shader.uniforms.still = still;
@@ -90,7 +108,8 @@ export function dressRiver(r, groups) {
       uniform sampler2D bank;
       uniform vec3 region;
       uniform sampler2D fractures;
-      uniform bool frozen;
+      uniform bool frozen, lavaBank;
+      uniform vec3 waterTint;
       uniform bool still;
       uniform float rippleStart;
       uniform float riverTime;
@@ -145,7 +164,17 @@ export function dressRiver(r, groups) {
       float rim = 1.-smoothstep(.002,.016+fwidth(depth),abs(depth-.024-.012*stroke));
       body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
       float opacity = still ? .79-.37*shoal+.12*(1.-eye.y) : .97-.24*shoal;
-      diffuseColor = vec4(body, opacity+.23*rim);
+      diffuseColor = vec4(body*waterTint, opacity+.23*rim);
+      if (lavaBank) {
+        vec2 drift = local*vec2(1.6,2.4)-vec2(.055,.014)*riverTime;
+        float grain = current(drift*8.);
+        float folds = current(drift*2.7+.23*grain);
+        float crust = abs(current(drift+.21*folds)+.13*folds+.05*grain);
+        float heat = (1.-smoothstep(.015,.39,crust))*(1.-.6*shoal);
+        vec3 basalt = vec3(.046,.032,.038)*(1.+.51*folds+.29*grain);
+        diffuseColor = vec4(mix(basalt,vec3(.52,.064,.006),heat),1.);
+        totalEmissiveRadiance += vec3(1.1,.19,.008)*heat*heat;
+      }
       if (frozen) {
         // The pale lip stays locked to the surface. The darker split below
         // it shifts slightly with the eye, like a fault seen through glass.

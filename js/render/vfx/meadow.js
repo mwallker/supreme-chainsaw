@@ -48,19 +48,25 @@ function sunlight(x,z) {
   return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
 }
 
-function groundMaterial(geometry) {
+function groundMaterial(geometry, biome, controls) {
   const pos = geometry.attributes.position;
   const light = new Float32Array(pos.count);
   for (let i=0;i<pos.count;i++) light[i] = sunlight(pos.getX(i),pos.getZ(i));
   geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
-  const strokes = brushMap();
+  const strokes = brushMap(biome ? controls.seed : 804);
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.brushStrength = controls.brush;
+    shader.uniforms.colorRange = controls.variation;
+    shader.uniforms.landDark = {value:new THREE.Color(biome?.dark ?? 0)};
+    shader.uniforms.landLight = {value:new THREE.Color(biome?.light ?? 0)};
     shader.vertexShader = 'attribute float sunlight; varying vec3 field;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight);');
     shader.fragmentShader = `
+      uniform float brushStrength, colorRange;
+      uniform vec3 landDark, landLight;
       varying vec3 field;
       uniform sampler2D strokes;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -68,6 +74,7 @@ function groundMaterial(geometry) {
       vec3 earth = diffuseColor.rgb;
       vec3 dab = texture2D(strokes,field.xy/4.7).rgb-.5;
       vec3 fleck = texture2D(strokes,field.yx/2.1).rgb-.5;
+      dab *= brushStrength; fleck *= brushStrength;
       float paint = dot(dab,vec3(.62,.42,.18)) + dot(fleck,vec3(.26,.17,.1));
       float light = smoothstep(-.1,1.1,field.z+paint*.44);
       float grass = smoothstep(-.06,.105,earth.g-earth.r+paint*.17);
@@ -78,7 +85,15 @@ function groundMaterial(geometry) {
       turf += vec3(.046,.036,.014)*dab.b;
       vec3 soil = mix(dirt,turf,grass)*(1.+paint*.52);
       soil += vec3(.076,.060,.038)*smoothstep(.38,.47,fleck.y)*smoothstep(.05,.4,dab.g);
-      diffuseColor.rgb = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
+      if (landLight.r>0.) {
+        float ridge = sin(field.y*7.+sin(field.x*1.7)+paint*.65);
+        float relief = mix(.18,.82,light)+.09*ridge+.19*paint;
+        soil = mix(landDark,landLight,clamp(relief,0.,1.))*(1.+paint*.39);
+        soil *= mix(1.,.62,shore);
+      } else {
+        soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
+      }
+      diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
     `);
   };
   return mat;
@@ -299,11 +314,15 @@ function stoneMaterial(seed, variation) {
   return mat;
 }
 
-export function dressMeadow(r, stoneSeed = 718) {
-  const map = r.view.map, random = mulberry32(718);
+export function dressMeadow(r, stoneSeed = 718, biome) {
+  const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
+  const controls = {seed:stoneSeed, brush:{value:1}, variation:{value:0}};
+  const root = new THREE.Group();
+  r.scene.add(root);
+  const plants = [];
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
-  r.terrain.material = groundMaterial(r.terrain.geometry);
+  r.terrain.material = groundMaterial(r.terrain.geometry, biome, controls);
   const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[],shade:[]};
   const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
   const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
@@ -316,20 +335,20 @@ export function dressMeadow(r, stoneSeed = 718) {
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     groups[kind].push([x,y-0.007,z,width,size*(pebble?0.41:1),width*(pebble?0.74:1),random()*6.28,color]);
     const radius = pebble?size*1.65:width*0.23;
-    groups.shade.push([x+.32*radius,y+0.004,z-.21*radius,radius,1,radius,0,0xffffff]);
+    if (!biome || pebble) groups.shade.push([x+.32*radius,y+0.004,z-.21*radius,radius,1,radius,0,0xffffff]);
   }
   for (let j=1;j<map.H-1;j++) for (let i=1;i<map.W-1;i++) {
     const tile = map.tile(i,j);
     if (tile===T.SHALLOW) continue;
     const x = hx(i,j), z = hz(i,j);
-    const distance = Math.hypot(x-hx(38,40),z-hz(38,40));
+    const distance = biome ? Math.hypot(x-hx(40,40),z-hz(40,biome.bank)) : Math.hypot(x-hx(38,40),z-hz(38,40));
     const lod = THREE.MathUtils.smoothstep(distance,5,12);
     if (random()<lod*0.94) continue;
     const meadow = tile===T.GRASS;
     const density = vnoise(x*1.17,z*1.17,923);
     // Keep the central surface demos clear, tapering into short turf at the edges.
     const verge = THREE.MathUtils.smoothstep(Math.hypot(x-hx(40,40),z-hz(40,40)),1.9,3.2);
-    const cover = meadow ? 1 : .13;
+    const cover = (meadow ? 1 : .13)*(biome?.cover ?? 1);
     const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*verge+random());
     for (let k=0;k<total;k++) {
       const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
@@ -337,7 +356,7 @@ export function dressMeadow(r, stoneSeed = 718) {
       place(random()<.18 ? 'herb' : 'grass',px,pz,size,pick(grasses));
     }
     // A few colonies, each with a dominant species and smaller satellite blooms.
-    if (meadow && verge>.7 && random()<.068 && density>.32) {
+    if ((!biome || biome.id==='greenwood') && meadow && verge>.7 && random()<.068 && density>.32) {
       const purple = random()<.46;
       const petals = purple ? [0xc1a1d4,0xa78bbb,0xb498c4] :
         random()<.68 ? [0xfff0d8,0xffeee2,0xffdabd] : [0xffbc36,0xffdb59];
@@ -354,20 +373,26 @@ export function dressMeadow(r, stoneSeed = 718) {
       for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
     }
   }
-  const waterPreview = dressRiver(r, groups);
+  const waterPreview = Object.assign(dressRiver(r, groups, biome, stoneSeed), controls);
+  const density = mulberry32(stoneSeed);
+  waterPreview.vegetation = {
+    set value(fraction) {
+      for (const [mesh,count] of plants) mesh.count = Math.round(count*fraction);
+    }
+  };
   // Keep the preview independent of vegetation density and the river RNG.
   const rand = mulberry32(stoneSeed);
   const outcrop = new THREE.Group();
   waterPreview.outcrop = outcrop;
-  r.scene.add(outcrop);
+  root.add(outcrop);
   groups.outcrop = [];
   groups.contact = [];
   for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
       [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
     for (let i=0;i<5;i++) {
       const angle = rand()*6.28, offset = i ? w*(.76+rand()*.63) : 0;
-      const x = hx(34,40)+dx+offset*Math.cos(angle);
-      const z = hz(34,40)+dz+offset*Math.sin(angle);
+      const x = (biome ? hx(40,40)-1.5 : hx(34,40))+dx+offset*Math.cos(angle);
+      const z = (biome ? hz(40,biome.bank)-1.45 : hz(34,40))+dz+offset*Math.sin(angle);
       const size = i ? w*(.09+.25*rand()) : w;
       const y = r.gy(x,z), yaw = rand()*6.28;
       const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*rand());
@@ -391,7 +416,17 @@ export function dressMeadow(r, stoneSeed = 718) {
   const obj = new THREE.Object3D();
   waterPreview.stoneVariation = {value:0};
   const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation);
+  if (biome) {
+    leaves.color.setHex(biome.foliage);
+    stone.color.setHex(biome.rock);
+  }
   function batch(kind,items,geo,material) {
+    const vegetation = biome && (material===leaves || kind==='pad');
+    // A shuffled prefix gives the density slider stable, even coverage.
+    if (vegetation) for (let i=items.length-1;i>0;i--) {
+      const j = Math.floor(density()*(i+1));
+      [items[i],items[j]] = [items[j],items[i]];
+    }
     const shadow = material === shade;
     const mesh = new THREE.InstancedMesh(geo,material,items.length);
     items.forEach(([x,y,z,w,h,d,yaw,color],i)=>{
@@ -402,10 +437,14 @@ export function dressMeadow(r, stoneSeed = 718) {
       mesh.setMatrixAt(i,obj.matrix);
       if (!shadow) mesh.setColorAt(i,color);
     });
+    if (vegetation) {
+      mesh.computeBoundingSphere();
+      plants.push([mesh,items.length]);
+    }
     mesh.receiveShadow = !shadow;
     if (kind==='pad') waterPreview.pads = mesh;
     mesh.castShadow = kind==='outcrop';
-    const parent = kind==='outcrop' || kind==='contact' ? outcrop : r.scene;
+    const parent = kind==='outcrop' || kind==='contact' ? outcrop : root;
     parent.add(mesh);
   }
   for (const [kind,items] of Object.entries(groups)) {
@@ -428,5 +467,16 @@ export function dressMeadow(r, stoneSeed = 718) {
       batch(kind,items,plant(kind),leaves);
     }
   }
+  waterPreview.dispose = ()=>{
+    root.removeFromParent();
+    const materials = new Set([shade, leaves, stone, r.terrain.material]);
+    root.traverse(mesh=>{
+      if (!mesh.isInstancedMesh) return;
+      mesh.dispose();
+      mesh.geometry.dispose();
+      materials.add(mesh.material);
+    });
+    for (const material of materials) material.dispose();
+  };
   return waterPreview;
 }
