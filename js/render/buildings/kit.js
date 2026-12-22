@@ -52,33 +52,48 @@ export class Batch {
   }
 }
 
+/** The same colour laid on again by hand: a little lighter or darker, warmer or cooler. */
+const repaint = (c,rand,k=1) => {
+  const v = 1+(rand()-.5)*.24*k, warm = (rand()-.5)*.14*k;
+  return [c[0]*v*(1+warm),c[1]*v,c[2]*v*(1-warm)];
+};
+const mix = (a,b,t) => [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
+
 /**
  * A hewn length of timber or stone from `a` to `b`: a rectangle with worn corners, swept along
  * its axis. `up` orients the height. The texture runs lengthwise, like wood grain.
- * No two corners are worn alike: `rough` moves each corner in by up to that share of the thickness.
- * `lip` tints the two ends, where fresh wood or stone shows.
+ * The corners are cut by hand: their width wanders along the length, with a chip here and there, and the pale
+ * `edge` colour comes and goes. `ragged` sets how much. `rough` also moves each corner in by up to that share
+ * of the thickness. `lip` tints the two ends, where fresh wood or stone shows.
  */
-export function beam(batch,a,b,up,w,h,{rand,tile=1,tint=[1,1,1],edge=1.16,end=1.05,bevel=.02,smooth=.25,steps=1,wobble=0,taper=1,rough=0,lip:ends}) {
+export function beam(batch,a,b,up,w,h,{rand,tile=1,tint=[1,1,1],edge=1.3,end=1.05,bevel=.02,smooth=.25,steps,wobble=0,taper=1,rough=0,ragged=1,lip:ends}) {
   const along = sub(b,a), length = Math.hypot(...along), Z = unit(along);
-  const X = unit(cross(up,Z)), Y = cross(Z,X);
-  bevel = Math.min(bevel,w*.45,h*.45,length*.45);
+  const X = unit(cross(up,Z)), Y = cross(Z,X), least = Math.min(w,h);
+  bevel = Math.min(bevel,least*.45,length*.45);
+  steps ||= bevel<.01 ? 1 : Math.max(1,Math.min(7,Math.round(length/.2)));
   const cut = bevel*(.7+.6*rand());
   const at = [0,cut/length];
-  for (let i=1;i<steps;i++) at.push(i/steps);
+  for (let i=1;i<steps;i++) at.push((i+(rand()-.5)*.6*ragged)/steps);
   at.push(1-cut/length,1);
-  const last = at.length-1;
-  const worn = [0,1,2,3].map(()=>.45+1.1*rand());
-  const least = Math.min(w,h)*rough, chip = [0,1].map(()=>[0,1,2,3].map(()=>[rand()*least,rand()*least]));
+  const last = at.length-1, four = [0,1,2,3];
+  const chip = [0,1].map(()=>four.map(()=>[rand()*least*rough,rand()*least*rough]));
+  const worn = four.map(()=>.6+.7*rand());
+  const bites = at.map(()=>four.map(q=>{
+    const bite = rand()<.16 ? 2+1.3*rand() : .35+1.15*rand();
+    return Math.min(least*.3/bevel,lerp(worn[q],worn[q]*bite,ragged));
+  }));
   const rings = at.map((t,i)=>{
     const cap = i===0 || i===last, k = lerp(1,taper,t);
-    const hw = w/2*k-(cap ? bevel*.8 : 0), hh = h/2*k-(cap ? bevel*.8 : 0), c = cap ? bevel*.5 : bevel;
-    const ox = i>1 && i<last-1 ? (rand()-.5)*wobble : 0, oy = i>1 && i<last-1 ? (rand()-.5)*wobble : 0;
+    const hw = w/2*k-(cap ? bevel*.8 : 0), hh = h/2*k-(cap ? bevel*.8 : 0);
+    const inner = i>1 && i<last-1, ox = inner ? (rand()-.5)*wobble : 0, oy = inner ? (rand()-.5)*wobble : 0;
     const base = add(add(add(a,along,t),X,ox),Y,oy);
+    // No end is sawn square.
+    const slip = four.map(()=>cap ? (i ? -1 : 1)*rand()*Math.min(bevel*1.3,length*.15)*ragged : 0);
     // Two points per corner, in the order of the sides below.
     return [[1,1,0],[-1,1,1],[-1,1,1],[-1,-1,2],[-1,-1,2],[1,-1,3],[1,-1,3],[1,1,0]].map(([sx,sy,q],m)=>{
-      const cut = c*Math.min(worn[q],1.5), dx = lerp(chip[0][q][0],chip[1][q][0],t), dy = lerp(chip[0][q][1],chip[1][q][1],t);
+      const c = bevel*(cap ? .5 : 1)*bites[i][q], dx = lerp(chip[0][q][0],chip[1][q][0],t), dy = lerp(chip[0][q][1],chip[1][q][1],t);
       const flat = m===0 || m===1 || m===4 || m===5; // on the top or bottom face, else on a side
-      return add(add(base,X,sx*(hw-dx-(flat ? cut : 0))),Y,sy*(hh-dy-(flat ? 0 : cut)));
+      return add(add(add(base,X,sx*(hw-dx-(flat ? c : 0))),Y,sy*(hh-dy-(flat ? 0 : c))),Z,slip[q]);
     });
   });
   // Even sides are the broad faces, odd ones the worn corners.
@@ -89,14 +104,15 @@ export function beam(batch,a,b,up,w,h,{rand,tile=1,tint=[1,1,1],edge=1.16,end=1.
   let u = u0;
   for (let k=0;k<8;k++) {
     const j = (k+1)%8, n = flat[k], u1 = u+widths[k]/tile;
-    const c = scale(tint,k%2 ? lerp(1,edge,rand()) : 1);
     const nk = smooth ? unit(add(n,flat[(k+7)%8],smooth)) : n, nj = smooth ? unit(add(n,flat[j],smooth)) : n;
+    const c = at.map(()=>k%2 ? scale(tint,lerp(.92,edge*1.06,rand())) : repaint(tint,rand,ragged));
     for (let i=0;i<last;i++) {
       const v = v0+at[i]*length/tile, vv = v0+at[i+1]*length/tile;
       const cap = i===0 ? scale(Z,-.8) : i===last-1 ? scale(Z,.8) : null;
       const tilt = m => cap ? unit(add(m,cap)) : m;
+      const pale = cap && (ends || scale(tint,lerp(1,edge,.4+.5*rand())));
       batch.quad([rings[i][k],rings[i][j],rings[i+1][j],rings[i+1][k]],n,[[u,v],[u1,v],[u1,vv],[u,vv]],
-        cap ? (ends || scale(tint,lerp(1,edge,.5))) : c,[tilt(nk),tilt(nj),tilt(nj),tilt(nk)]);
+        pale || [c[i],c[i],c[i+1],c[i+1]],[tilt(nk),tilt(nj),tilt(nj),tilt(nk)]);
     }
     u = u1;
   }
@@ -108,12 +124,64 @@ export function beam(batch,a,b,up,w,h,{rand,tile=1,tint=[1,1,1],edge=1.16,end=1.
   }
 }
 
+/**
+ * A riven board from `a` to `b` whose far end shows, such as a shingle: bowed sides, a broken front edge and
+ * sometimes a split. The top is painted cool behind and warm towards the worn front. `lip` is the fresh wood
+ * along its edges. The back and underside are left open.
+ */
+export function plank(batch,a,b,up,w,t,{rand,tint,lip,tile=1,cols=3,rows=2,ragged=.02,bevel=.013,split=0}) {
+  const along = sub(b,a), L = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
+  const p = (x,y,z) => add(add(add(a,X,x),Y,y),Z,z), u0 = rand(), v0 = rand();
+  const nib = () => bevel*(rand()<.2 ? 1.8+rand() : .4+1.1*rand());
+  const across = Array.from({length:cols+1},(_,c)=>c%cols ? (c+(rand()-.5)*.55)/cols : c/cols);
+  const broken = across.map(()=>ragged*(rand()<.2 ? 1.2+rand() : rand()));
+  const groove = rand()<split ? 1+Math.floor(rand()*(cols-1)) : -1;
+  if (groove>0) broken[groove] += .035+.07*rand();
+  const front = across.map(()=>nib()*1.7), bow = () => rand()*Math.min(.022,w*.08);
+  const line = Array.from({length:rows+1},(_,k)=>({z:k%rows ? L*(k+(rand()-.5)*.5)/rows : L*k/rows, out:[-w/2+bow(),w/2-bow()], cut:[nib(),nib()]}));
+  const rise = line.map((_,k)=>across.map((_,c)=>t/2+(rand()-.5)*t*.16-(k===rows && c===groove ? t*.3 : 0)));
+  const top = line.map((q,k)=>across.map((f,c)=>
+    p(lerp(q.out[0]+q.cut[0],q.out[1]-q.cut[1],f),rise[k][c],k<rows ? q.z : L-broken[c]-front[c])));
+  const worn = line.map((_,k)=>across.map((_,c)=>
+    mix(repaint(tint,rand,1.2),lip,k===rows ? .2+.35*rand() : c%cols ? .08*rand() : .25*rand())));
+  const uv = (x,z) => [u0+x/tile,v0+z/tile];
+  for (let k=0;k<rows;k++) for (let c=0;c<cols;c++)
+    batch.quad([top[k][c],top[k][c+1],top[k+1][c+1],top[k+1][c]],Y,
+      [uv(across[c]*w,line[k].z),uv(across[c+1]*w,line[k].z),uv(across[c+1]*w,line[k+1].z),uv(across[c]*w,line[k+1].z)],
+      [worn[k][c],worn[k][c+1],worn[k+1][c+1],worn[k+1][c]]);
+  const rim = [], foot = [];
+  for (const e of [0,1]) {
+    const n = scale(X,e ? 1 : -1), edge = line.map((q,k)=>{
+      const z = k<rows ? q.z : L-broken[e*cols];
+      return {z, rim:p(q.out[e],t/2-q.cut[e],z), foot:p(q.out[e],-t/2,z), c:scale(lip,.62+.5*rand())};
+    });
+    for (let k=0;k<rows;k++) {
+      const q = edge[k], r = edge[k+1], x = e*w;
+      batch.quad([top[k][e*cols],q.rim,r.rim,top[k+1][e*cols]],unit(add(n,Y)),[uv(x,q.z),uv(x+.02,q.z),uv(x+.02,r.z),uv(x,r.z)],[q.c,q.c,r.c,r.c]);
+      batch.quad([q.rim,q.foot,r.foot,r.rim],n,[uv(x,q.z),uv(x+t,q.z),uv(x+t,r.z),uv(x,r.z)],scale(tint,.72));
+    }
+    rim[e*cols] = edge[rows].rim; foot[e*cols] = edge[rows].foot;
+  }
+  for (let c=1;c<cols;c++) {
+    const x = lerp(line[rows].out[0],line[rows].out[1],across[c]);
+    rim[c] = p(x,rise[rows][c]-front[c],L-broken[c]);
+    foot[c] = p(x,-t/2,L-broken[c]-rand()*t*.2);
+  }
+  const bright = across.map(()=>scale(lip,.95+.55*rand())), cut = across.map((_,c)=>scale(lip,c===groove ? .35 : .66+.3*rand()));
+  for (let c=0;c<cols;c++) {
+    const x = across[c]*w, xx = across[c+1]*w;
+    batch.quad([top[rows][c],top[rows][c+1],rim[c+1],rim[c]],unit(add(Y,Z)),[uv(x,L),uv(xx,L),uv(xx,L+.02),uv(x,L+.02)],[bright[c],bright[c+1],bright[c+1],bright[c]]);
+    batch.quad([rim[c],rim[c+1],foot[c+1],foot[c]],Z,[uv(x,L),uv(xx,L),uv(xx,L+t),uv(x,L+t)],[cut[c],cut[c+1],scale(cut[c+1],.8),scale(cut[c],.8)]);
+  }
+}
+
 /** A roughly squared stone centred on `c`, `w` along X, `h` up and `d` deep along Z. */
-export function stone(batch,c,yaw,w,h,d,{rand,tint,bevel=.035,tile=1.5}) {
+export function stone(batch,c,yaw,w,h,d,{rand,tint,bevel=.035,tile=1.5,rough=.13}) {
   const dx = [Math.cos(yaw),0,-Math.sin(yaw)], roll = (rand()-.5)*.05;
   const axis = unit([dx[0],roll,dx[2]]);
   beam(batch,add(c,axis,-w/2),add(c,axis,w/2),[0,1,0],d,h,
-    {rand,tint,tile,bevel:bevel*(.6+.6*rand()),smooth:.4,edge:1.16,end:1,taper:.92+.16*rand(),rough:.13});
+    {rand,tint,tile,bevel:bevel*(.7+.5*rand()),smooth:.35,edge:1.32,end:1,taper:1+(rand()-.5)*rough*1.3,rough,
+      steps:Math.max(2,Math.min(4,Math.round(w/.13)))});
 }
 
 /** A turned shape around a vertical axis: `profile` is a list of [radius, y]. */

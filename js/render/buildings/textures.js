@@ -6,13 +6,14 @@ import { mulberry32 } from '../../rng.js';
 // Every mark that crosses an edge is drawn again on the opposite side, so the sheets repeat without a seam.
 // The ivy is a cut-out sheet of six leaf clusters and does not repeat. `relief` sets the surface normals.
 const surfaces = {
-  stoneWall: {relief:1.5}, // rendered fieldstone, seven courses per tile
-  stone: {relief:.9},      // bare rock for single blocks
-  wood: {relief:.7},       // timber, grain running vertically
-  thatch: {relief:.9},     // straw running vertically
+  stoneWall: {relief:1.7}, // rendered fieldstone, seven courses per tile
+  stone: {relief:1.1},     // bare rock for single blocks
+  wood: {relief:.9},       // timber, grain running vertically
+  thatch: {relief:1.1},    // straw running vertically
   ivy: {cutout:true},
 };
 
+const lerp = (a,b,t) => a+(b-a)*t;
 const rgb = (c,k=1,a=1) => `rgba(${c.map(v=>Math.max(0,Math.min(255,Math.round(v*k)))).join()},${a})`;
 const blend = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t);
 function sheet(width,height=width) {
@@ -64,6 +65,27 @@ function brush(ctx,size,rand,count,{colors,alpha,w,h,angle=[0,6.3]}) {
   }
 }
 
+/** A dry brush dragged once: bristles run side by side, pick up and give out at different points. */
+function drag(ctx,size,x,y,l,t,angle,rand,color,alpha) {
+  const n = Math.max(3,Math.round(t/(size/170)));
+  wrap(ctx,size,x,y,l/2+t,rand,rand=>{
+    ctx.rotate(angle);
+    const bend = (rand()-.5)*t*.9, tone = .95+.1*rand();
+    for (let i=0;i<n;i++) {
+      const y0 = (i/n-.5)*t, h = t/n*(.7+.7*rand()), from = -l/2*(.55+.45*rand()), to = l/2*(.45+.55*rand());
+      ctx.fillStyle = rgb(color,tone*(.95+.1*rand()),alpha*(.45+.55*rand()));
+      ctx.beginPath(); ctx.moveTo(from,y0+h/2);
+      ctx.quadraticCurveTo((from+to)/2,y0+bend,to,y0+h*.4); ctx.lineTo(to-h,y0+h);
+      ctx.quadraticCurveTo((from+to)/2,y0+h+bend,from,y0+h/2); ctx.fill();
+    }
+  });
+}
+/** Many of them. Fields as for brush(). */
+function drags(ctx,size,rand,count,{colors,alpha,w,h,angle}) {
+  for (let i=0;i<count;i++) drag(ctx,size,rand()*size,rand()*size,w[0]+w[1]*rand(),h[0]+h[1]*rand(),
+    angle[0]+(rand()-.5)*angle[1],rand,colors[Math.floor(rand()*colors.length)],alpha*(.55+.45*rand()));
+}
+
 // Warm taupe stone. All masonry shares this narrow range, so a wall reads as one mass.
 const taupe = [166,139,113], cool = [143,125,124], pale = [212,184,147], umber = [106,82,63];
 /** The planes of one dressed stone, inside a clip: a lit shoulder, a cooler flank and a worn corner or two. */
@@ -111,7 +133,15 @@ const painters = {
         const pair = [[px-a*cut,py],[px,py-b*cut*(.6+.7*rand())]];
         points.push(...(a*b>0 ? pair.reverse() : pair));
       }
-      stones.push({x,y,w,h,points:points.map(([px,py])=>[px,py+wave(x+px,py<0 ? k0 : k1)]),
+      // Between the corners the outline wanders, with a bite out of it here and there.
+      const corners = points.map(([px,py])=>[px,py+wave(x+px,py<0 ? k0 : k1)]), sides = corners.map(([px,py],i)=>{
+        const [nx,ny] = corners[(i+1)%8], l = Math.hypot(nx-px,ny-py), n = Math.max(1,Math.round(l/(22*s)));
+        return Array.from({length:n+1},(_,k)=>{
+          const t = k/n, off = k%n ? (rand()<.13 ? 6+9*rand() : (rand()-.35)*6)*s : 0; // inwards
+          return [lerp(px,nx,t)-(ny-py)/l*off,lerp(py,ny,t)+(nx-px)/l*off];
+        });
+      });
+      stones.push({x,y,w,h,points:corners,sides,rim:sides.flatMap(q=>q.slice(0,-1)),
         tint:blend(blend(taupe,rand()<.22 ? cool : [172,147,118],.55*rand()),umber,.1*rand()), lift:176+44*rand()});
     };
     for (let j=0;j<rows;j++) {
@@ -131,29 +161,42 @@ const painters = {
     for (const q of stones) {
       const reach = Math.max(q.w,q.h)/2+36*s;
       wrap(ctx,size,q.x,q.y,reach,rand,r=>{
-        polygon(ctx,q.points);
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 18*s; ctx.strokeStyle = rgb(umber,1.15,.16); ctx.stroke();
-        q.points.forEach(([px,py],i)=>{
-          const [nx,ny] = q.points[(i+1)%8], low = (py+ny)/2>q.h*.2, deep = r();
-          if (deep<.22) return;
-          ctx.beginPath(); ctx.moveTo(px,py); ctx.quadraticCurveTo((px+nx)/2+(r()-.5)*6*s,(py+ny)/2+(r()-.5)*6*s,nx,ny);
-          ctx.lineWidth = (low ? 9 : 4)*(.5+1.1*deep)*s; ctx.strokeStyle = rgb(umber,.86,.2+.42*deep); ctx.stroke();
-        });
-        polygon(ctx,q.points);
+        polygon(ctx,q.rim);
+        ctx.lineJoin = ctx.lineCap = 'round';
+        ctx.lineWidth = 20*s; ctx.strokeStyle = rgb(umber,1.15,.15); ctx.stroke();
+        // A loaded brush: the line swells, thins and lifts off again.
+        const trace = (side,width,color,from=0,to=1) => {
+          const n = side.length-1, a = Math.floor(from*n), b = Math.max(a+1,Math.ceil(to*n));
+          for (let k=a;k<b;k++) {
+            ctx.beginPath(); ctx.moveTo(...side[k]); ctx.lineTo(...side[k+1]);
+            ctx.lineWidth = width*(.35+1.1*r())*s; ctx.strokeStyle = color; ctx.stroke();
+          }
+        };
+        for (const side of q.sides) {
+          const low = side[0][1]+side.at(-1)[1]>q.h*.4, deep = r();
+          if (deep>.2) trace(side,low ? 13 : 6,rgb(umber,.84,.24+.42*deep),r()*.3,.7+.3*r());
+        }
+        polygon(ctx,q.rim);
         ctx.fillStyle = rgb(q.tint); ctx.fill();
         ctx.clip();
         planes(ctx,q.w,q.h,r,s);
+        // Light catches the upper and left edges, in broken touches.
+        q.sides.forEach((side,i)=>{
+          const lit = side[0][1]+side.at(-1)[1]<-q.h*.5 || side[0][0]+side.at(-1)[0]<-q.w*.6;
+          if (lit && r()<.62) trace(side,9,rgb(pale,1.06,.34+.3*r()),r()*.5,.5+.5*r());
+          else if (!lit && r()<.6) trace(side,12,rgb(cool,.74,.26),r()*.4,.6+.4*r());
+        });
       });
       wrap(height,size,q.x,q.y,reach,rand,()=>{
-        polygon(height,q.points);
+        polygon(height,q.rim);
         height.lineWidth = 9*s; height.strokeStyle = 'rgb(92,92,92)'; height.stroke();
         height.fillStyle = rgb([q.lift,q.lift,q.lift]); height.fill();
       });
     }
-    soften(ctx,size,1);
     // Broad strokes run across several stones and tie them together.
     brush(ctx,size,rand,90,{colors:[pale,cool,[150,116,86],umber],alpha:.15,w:[90*s,190*s],h:[36*s,80*s],angle:[-.2,1.3]});
+    drags(ctx,size,rand,150,{colors:[pale,pale,[158,120,88],cool,umber],alpha:.24,w:[60*s,130*s],h:[16*s,40*s],angle:[-.35,1.5]});
+    drags(ctx,size,rand,16,{colors:[[128,122,72]],alpha:.2,w:[50*s,80*s],h:[14*s,26*s],angle:[1.4,.9]}); // lichen
     // Render still clings to many of the joints, so the drawing of the wall comes and goes.
     each(ctx,(q,r)=>{
       if (r()>.62) return;
@@ -185,18 +228,21 @@ const painters = {
     brush(ctx,size,rand,120,{colors:[pale,cool,taupe,umber],alpha:.2,w:[110*s,190*s],h:[50*s,110*s],angle:[.3,1.5]});
     soften(ctx,size,1);
     brush(ctx,size,rand,60,{colors:[pale,taupe,cool],alpha:.26,w:[40*s,110*s],h:[14*s,30*s],angle:[.2,1.2]});
-    brush(ctx,size,rand,24,{colors:[umber],alpha:.26,w:[24*s,60*s],h:[5*s,10*s],angle:[.2,1.4]});
+    drags(ctx,size,rand,150,{colors:[pale,pale,cool,[158,122,90],umber],alpha:.32,w:[70*s,150*s],h:[20*s,46*s],angle:[-.4,1.7]});
+    drags(ctx,size,rand,26,{colors:[umber],alpha:.42,w:[30*s,70*s],h:[6*s,9*s],angle:[.5,2.4]}); // nicks
+    drags(ctx,size,rand,12,{colors:[[128,122,72]],alpha:.2,w:[60*s,80*s],h:[18*s,30*s],angle:[1.2,1.4]});
     return {color:ctx};
   },
   wood(size,rand) {
     const ctx = sheet(size), s = size/1024, base = [135,107,87], light = [181,149,119], dark = [90,68,57];
     const lengthwise = [Math.PI/2,.05];
     ctx.fillStyle = rgb(base); ctx.fillRect(0,0,size,size);
-    // Quiet planes the width of a brush.
-    brush(ctx,size,rand,70,{colors:[light,dark,base,[124,103,96]],alpha:.26,w:[380*s,420*s],h:[50*s,90*s],angle:lengthwise});
-    soften(ctx,size,3);
-    brush(ctx,size,rand,80,{colors:[light,dark,base],alpha:.13,w:[240*s,360*s],h:[12*s,34*s],angle:lengthwise});
-    soften(ctx,size,1);
+    const violet = [117,98,100], amber = [164,122,88];
+    // Quiet planes the width of a brush, warm over cool.
+    brush(ctx,size,rand,70,{colors:[light,dark,violet,amber],alpha:.3,w:[380*s,420*s],h:[60*s,110*s],angle:lengthwise});
+    soften(ctx,size,4);
+    drags(ctx,size,rand,130,{colors:[light,violet,amber,dark,violet,violet],alpha:.38,w:[170*s,330*s],h:[24*s,58*s],angle:[Math.PI/2,.1]});
+    drags(ctx,size,rand,60,{colors:[light,amber],alpha:.4,w:[60*s,150*s],h:[8*s,18*s],angle:[Math.PI/2,.22]});
     // Grain gathers in loose groups that taper out and leaves calm wood between them.
     const line = (x,y,l,w,color)=>wrap(ctx,size,x,y,l/2+20*s,rand,r=>{
       const sway = (r()-.5)*18*s;
@@ -204,13 +250,13 @@ const painters = {
       ctx.beginPath(); ctx.moveTo(0,-l/2);
       ctx.quadraticCurveTo(w+sway,-l*.1,0,l/2); ctx.quadraticCurveTo(-w+sway,-l*.1,0,-l/2); ctx.fill();
     });
-    for (let g=0;g<13;g++) {
-      const x = (g+.7*rand())/13*size, y = rand()*size, n = 2+Math.floor(rand()*4);
-      for (let i=0;i<n;i++) line((x+i*(9+9*rand())*s)%size,(y+(rand()-.5)*160*s+size)%size,(230+460*rand())*s,(1.5+2.4*rand())*s,rgb(dark,.95,.26+.24*rand()));
+    for (let g=0;g<9;g++) {
+      const x = (g+.8*rand())/9*size, y = rand()*size, n = 1+Math.floor(rand()*3);
+      for (let i=0;i<n;i++) line((x+i*(9+9*rand())*s)%size,(y+(rand()-.5)*160*s+size)%size,(230+460*rand())*s,(2+4*rand())*s,rgb(dark,.9,.3+.28*rand()));
     }
     for (let i=0;i<9;i++) { // an occasional pale split with a dark heart
       const x = rand()*size, y = rand()*size, l = (120+220*rand())*s;
-      line(x,y,l,6*s,rgb(light,1.08,.6)); line((x+4*s)%size,y,l*.8,2.4*s,rgb(dark,.7,.65));
+      line(x,y,l,9*s,rgb(light,1.08,.6)); line((x+5*s)%size,y,l*.85,4*s,rgb(dark,.62,.72));
     }
     for (let i=0;i<3;i++) wrap(ctx,size,rand()*size,rand()*size,90*s,rand,r=>{
       const k = (11+8*r())*s;
@@ -226,11 +272,24 @@ const painters = {
     ctx.fillStyle = rgb(base,.94); ctx.fillRect(0,0,size,size);
     brush(ctx,size,rand,50,{colors:[light,dark,base,[150,112,76]],alpha:.28,w:[240*s,300*s],h:[90*s,150*s],angle:[Math.PI/2,.5]});
     soften(ctx,size,4);
-    // Flattened handfuls of straw, each a single tone.
-    brush(ctx,size,rand,430,{colors:[light,base,dark,base],alpha:.24,w:[110*s,190*s],h:[16*s,38*s],angle:[Math.PI/2,.34]});
-    soften(ctx,size,1);
-    // A few single stalks say what it is made of.
-    brush(ctx,size,rand,820,{colors:[light,light,dark],alpha:.44,w:[60*s,180*s],h:[2*s,3.5*s],angle:[Math.PI/2,.3]});
+    // Flattened handfuls of straw, each one leaf-shaped touch with a shaded root and a lit tip. Downhill is up here.
+    const tones = [light,base,[192,134,74],[150,104,62],[205,150,84],[166,130,80]];
+    for (let i=0;i<360;i++) {
+      const l = (130+150*rand())*s, w = (30+42*rand())*s, c = tones[Math.floor(rand()*tones.length)], turn = (rand()-.5)*.5;
+      wrap(ctx,size,rand()*size,rand()*size,l*.6+w,rand,r=>{
+        ctx.rotate(turn);
+        const lean = (r()-.5)*w, leaf = (k,dy) => {
+          ctx.beginPath(); ctx.moveTo(0,l/2);
+          ctx.bezierCurveTo(-w*k,l*.2,-w*k+lean,-l*.3+dy,lean*1.4,-l/2+dy);
+          ctx.bezierCurveTo(w*k*.8+lean,-l*.34+dy,w*k,l*.1,0,l/2); ctx.fill();
+        };
+        ctx.fillStyle = rgb(dark,.85,.3); leaf(.6,-9*s);
+        const g = ctx.createLinearGradient(0,l/2,0,-l/2);
+        g.addColorStop(0,rgb(c,.86,0)); g.addColorStop(.45,rgb(c,.95,.6)); g.addColorStop(1,rgb(c,1.07,.92));
+        ctx.fillStyle = g; leaf(.56,0);
+      });
+    }
+    drags(ctx,size,rand,130,{colors:[light,dark,[226,180,116]],alpha:.36,w:[70*s,130*s],h:[8*s,14*s],angle:[Math.PI/2,.45]});
     return {color:ctx};
   },
   // Six sprays of lobed leaves over their own shade. Drawn on black, which cutOut() then removes.

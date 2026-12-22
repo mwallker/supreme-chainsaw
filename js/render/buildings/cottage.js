@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { WALL } from './plan.js';
-import { Batch, add, beam, card, cross, lathe, lerp, scale, stone, sub, tone, unit, wisp } from './kit.js';
+import { Batch, add, beam, card, cross, lathe, lerp, plank, scale, stone, sub, tone, unit, wisp } from './kit.js';
 import { furnishings, yardGoods, lantern } from './props.js';
 
 const EAVES = {shingle:.36, thatch:.46}, VERGE = .32; // how far the roof hangs over the walls
@@ -19,7 +19,13 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const thatch = plan.roof==='thatch', reach = main.x1+VERGE;
   // Old ridges settle in the middle. Everything above head height follows the same curve.
   const sag = .05+.1*wear;
-  const warp = p => [p[0],p[1]+sag*((p[0]/reach)**2-.62)*smooth(p[1],1.36,1.8),p[2]];
+  // Nothing in the frame is quite plumb either: it leans and bulges by a few centimetres above knee height.
+  const warp = p => {
+    const free = .11*smooth(p[1],.25,1.6);
+    return [p[0]+free*(vnoise(p[2]*.75+noise,p[1]*.8,61)-.5),
+      p[1]+sag*((p[0]/reach)**2-.62)*smooth(p[1],1.36,1.8)+free*.7*(vnoise(p[0]*.8+noise,p[2]*.8,62)-.5),
+      p[2]+free*(vnoise(p[0]*.75+noise,p[1]*.8,63)-.5)];
+  };
   // Contact shade and moss at the foot, a softer shade under the eaves.
   const shade = p => {
     const h = p[1]-ground(p[0],p[2]);
@@ -38,7 +44,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   function part(name,shader=shade) {
     if (!parts.has(name)) parts.set(name,{batches:{},shader});
     const {batches,shader:tint} = parts.get(name);
-    return new Proxy(batches,{get:(o,id)=>o[id] ||= new Batch(warp,id==='glow' ? null : tint)});
+    return new Proxy(batches,{get:(o,id)=>o[id] ||= new Batch(name==='door' ? null : warp,id==='glow' ? null : tint)});
   }
   let hinge, lamp;
   const base = part('base'), roof = part('roof',roofShade);
@@ -50,9 +56,9 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   // Violet-brown boards that keep to one family, with warm wood where their lower edges are rubbed.
   const shingle = () => {
     const k = R(.8,1);
-    return rand()<.07 ? [.9*k,.88*k,.92*k] : [.74*k,.77*k,.98*k*R(.94,1.06)];
+    return rand()<.08 ? [.88*k,.87*k,.92*k] : [.67*k,.73*k,.98*k*R(.94,1.08)];
   };
-  const rubbed = tint => { const k = tint[0]*R(1.25,1.7); return [k,k*.93,k*.86]; };
+  const rubbed = tint => { const k = tint[0]*R(1.5,2); return [k,k*.93,k*.86]; };
   // Straw fades in broad patches rather than from bundle to bundle.
   const straw = p => {
     const old = vnoise(p[0]*1.1+noise,(p[2]+p[1])*1.3,19), k = R(.9,1.08)*lerp(1.16,.74,old*(.55+.6*wear));
@@ -182,7 +188,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     for (const inner of [false,true]) { // the same frame serves both faces of the wall
       const d = inner ? -WALL-.01 : .02;
       bar([l-.01,o.y0-.02],[l-.01,o.y1+.03],t,.1,d); bar([r+.01,o.y0-.02],[r+.01,o.y1+.03],t,.1,d);
-      bar([l-.15-R(0,.05),o.y1+.05],[r+.15+R(0,.05),o.y1+.05],attic ? .09 : .14,inner ? .09 : .15,d,N,{steps:2,wobble:.02});
+      bar([l-.15-R(0,.05),o.y1+.05],[r+.15+R(0,.05),o.y1+.05],attic ? .09 : .14,inner ? .09 : .15,d,N,{wobble:.022,bevel:.024,edge:1.45,rough:.12});
       if (inner || attic) bar([l-.1,o.y0-.035],[r+.1,o.y0-.035],.08,.12,d);
     }
     if (!attic) stone(stones,outer(s,o.at,o.y0-.06,.03),yawOf(s),o.w+.3,.11,.24,{rand,tint:rock()});
@@ -199,8 +205,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   }
   function doorway3d(s,o,{wood,stone:stones,plain}) {
     const N = out3(s), [l,r] = [o.at-o.w/2,o.at+o.w/2];
-    for (const u of [l,r]) for (const d of [.03,-WALL-.02]) beam(wood,outer(s,u,-.08,d),outer(s,u,o.y1+.04,d),N,.13,.13,{rand,tint:timber(.8),steps:2,wobble:.012});
-    beam(wood,outer(s,l-.22,o.y1+.09,.03),outer(s,r+.22,o.y1+.07,.03),N,.2,.2,{rand,tint:timber(.95),steps:3,wobble:.02,bevel:.03});
+    for (const u of [l,r]) for (const d of [.03,-WALL-.02]) beam(wood,outer(s,u,-.08,d),outer(s,u,o.y1+.04,d),N,.145,.145,{rand,tint:timber(.86),wobble:.018,bevel:.024,edge:1.45,rough:.1});
+    beam(wood,outer(s,l-.22,o.y1+.09,.03),outer(s,r+.22,o.y1+.07,.03),N,.21,.22,{rand,tint:timber(1),wobble:.025,bevel:.032,edge:1.45,rough:.12});
     beam(wood,outer(s,l-.15,o.y1+.08,-WALL-.01),outer(s,r+.15,o.y1+.08,-WALL-.01),N,.16,.12,{rand,tint:timber(.95)});
     // Stones that frame the opening.
     for (const [u,sign] of [[l,-1],[r,1]]) for (let y=low(outer(s,u,0))+.02,odd=rand()<.5;y<o.y1-.05;odd=!odd) {
@@ -218,7 +224,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     // The leaf hangs on its own pivot so it can swing.
     const leaf = part('door',p=>scale([1,1,1],lerp(.6,1,smooth(p[1],0,.5))));
     const w = (o.w-.13)/5;
-    for (let k=0;k<5;k++) beam(leaf.wood,[w*(k+.5),.015,0],[w*(k+.5),o.y1-.01,0],[0,0,1],w*.97,.055,{rand,tint:timber(.72),bevel:.014,edge:1.3});
+    for (let k=0;k<5;k++) beam(leaf.wood,[w*(k+.5),.015,0],[w*(k+.5),o.y1-.01,0],[0,0,1],w*.97,.055,{rand,tint:timber(.76),bevel:.013,edge:1.35,rough:.12});
     for (const y of [.3,1.1]) {
       beam(leaf.wood,[.04,y,-.045],[w*5-.04,y,-.045],[0,0,1],.12,.04,{rand,tint:timber(.7)});
       beam(leaf.plain,[0,y,.035],[w*4.1,y,.035],[0,0,1],.055,.014,{rand,tint:tone(0x3b3a3c),bevel:.005});
@@ -230,7 +236,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   function gable(s,{wood,stone:stones}) {
     const N = out3(s), attic = s.openings.find(o=>o.kind==='attic');
-    beam(wood,outer(s,-.1,eave,.05),outer(s,s.len+.1,eave,.05),N,.17,.16,{rand,tint:timber(.95),steps:4,wobble:.018,bevel:.03});
+    beam(wood,outer(s,-.1,eave,.05),outer(s,s.len+.1,eave,.05),N,.18,.18,{rand,tint:timber(1),wobble:.025,bevel:.03,edge:1.45,rough:.1});
     if (plan.boarded || (s.name==='wing' && thatch)) {
       for (let u=.14;u<s.len-.1;u+=.185) {
         const top = Math.min(topOf(s,u),topOf(s,u+.05))-.03, foot = eave+.06;
@@ -257,7 +263,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     let N = unit(cross(U,D)); if (N[1]<0) N = scale(N,-1);
     const at = (u,t,n=0) => add(add(add(ridge,U,u),D,t),N,n);
     // Closed underside, so no light leaks between the pieces.
-    beam(roof.wood,at(.04,run/2-.02,0),at(length-.04,run/2-.02,0),N,run-.05,.05,{rand,tint:[.34,.31,.32],steps:8,bevel:.01});
+    beam(roof.wood,at(.04,run/2-.02,0),at(length-.04,run/2-.02,0),N,run-.05,.05,{rand,tint:[.34,.31,.32],steps:8,bevel:.01,ragged:0});
     if (thatch) {
       const step = .4, count = Math.ceil((run-.05)/step);
       for (let j=0;j<count;j++) {
@@ -287,25 +293,33 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
         }
       }
     } else {
-      const step = .42, thick = .08, count = Math.ceil((run-.1)/step);
+      const step = .42, count = Math.ceil((run-.1)/step);
       for (let j=0;j<count;j++) {
         const t = run-j*step;
         for (let u=-R(0,.16);u<length;) {
-          const w = R(.27,.5), a = Math.max(0,u), b = Math.min(length,u+w); u += w;
+          const w = R(.25,.5), a = Math.max(0,u), b = Math.min(length,u+w); u += w;
           if (b-a<.07) continue;
           const c = (a+b)/2, slip = rand()<wear*.14 ? R(.04,.12) : 0, foot = t+R(-.02,.035)+slip, tint = shingle();
           if (skip(at(c,Math.max(0,foot-step*.5),.05))) continue;
           if (rand()<wear*.035) continue; // a gap shows the boards beneath
           const skew = R(-1,1)*(.006+.03*wear*rand());
-          beam(roof.wood,at(c-skew,Math.max(.01,foot-step*1.5),.045),at(c+skew,foot,.045+thick*1.6+R(0,.012)),N,(b-a)-.012,thick,
-            {rand,tint,lip:rubbed(tint),edge:1.35,bevel:.016,smooth:.2,tile:1.1,rough:.16});
+          const thick = (j ? .085 : .12)*R(.85,1.15); // the eaves carry the heaviest boards
+          plank(roof.wood,at(c-skew,Math.max(.01,foot-step*1.45),.04),at(c+skew,foot,.15+R(0,.022)),N,(b-a)-R(.004,.02),thick,
+            {rand,tint,lip:rubbed(tint),tile:1.1,cols:b-a>.3 ? 4 : 3,ragged:.026,bevel:.014,split:.2+.25*wear});
         }
       }
     }
     verges.forEach((on,k)=>{
       if (!on) return;
       const u = k ? length+.005 : -.005;
-      beam(roof.wood,at(u,-.07,-.03),at(u,run+.03,-.03),N,.075,.17,{rand,tint:timber(.95),steps:3,wobble:.014,bevel:.02,edge:1.3});
+      // Short lengths, each lapped over the one below it.
+      for (let t=-.07,lap=0;t<run;lap++) {
+        const l = Math.min(R(.42,.78),run+.04-t), to = run+.04-t-l<.2 ? run+.04 : t+l, tint = timber(1.02);
+        const side = (k ? 1 : -1)*(lap%2 ? .012 : 0);
+        beam(roof.wood,at(u+side,t-.03,-.012),at(u+side+R(-.012,.012),to,-.012+R(-.008,.02)),N,.075,.21,
+          {rand,tint,lip:rubbed(tint),bevel:.013,edge:1.5,smooth:.08,rough:.14,taper:R(.94,1.04)});
+        t = to;
+      }
     });
     if (rafters) for (let u=.35;u<length-.2;u+=.56) {
       if (!skip(at(u,run-.1,0))) beam(roof.wood,at(u,run-.5,-.07),at(u,run+.05,-.07),N,.085,.1,{rand,tint:timber(.8)});
@@ -317,7 +331,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     if (thatch) {
       // A thick roll along the top, tied down at intervals and frayed at its ends.
       const roll = [.78,.74,.72];
-      beam(roof.thatch,p(-.06,.24),p(length+.06,.24),UP,.32,.24,{rand,tint:roll,bevel:.085,tile:1.1,smooth:.8,steps:9,wobble:.045,end:.7,edge:1.05});
+      beam(roof.thatch,p(-.06,.24),p(length+.06,.24),UP,.32,.24,{rand,tint:roll,bevel:.085,tile:1.1,smooth:.8,steps:9,wobble:.045,end:.7,edge:1.05,ragged:.2});
       const across = [-U[2],0,U[0]], ties = [];
       for (let u=R(.2,.4);u<length-.1;u+=R(.5,.72)) {
         ties.push(u);
@@ -346,14 +360,14 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
         }
       }
     } else {
-      for (const D of [D1,D2]) for (let u=0;u<length;) {
-        const w = Math.min(R(.3,.46),length-u+.001), tint = scale(shingle(),1.08);
-        const c = add(p(u+w/2,.085),D,.09);
-        const run = scale(D,.105);
-        beam(roof.wood,sub(c,run),add(c,run),UP,w*.97,.045,{rand,tint,lip:rubbed(tint),edge:1.45,bevel:.018,tile:1.1,rough:.12});
-        u += w;
+      // Heavy caps hewn from one piece, laid end to end and none of them level.
+      const end = length+(sideways ? .03 : .1);
+      for (let u=-.1;u<end-.01;) {
+        const l = Math.min(R(.34,.62),end-u), to = end-u-l<.16 ? end : u+l, tint = scale(shingle(),1.14);
+        beam(roof.wood,p(u-.025,.095+R(-.012,.012)),p(to,.095+R(-.008,.022)),UP,.36,.2,
+          {rand,tint,lip:rubbed(tint),bevel:.07,edge:1.12,smooth:.12,ragged:.55,rough:.1,taper:R(.94,1.08),tile:1.1});
+        u = to;
       }
-      beam(roof.wood,p(-.1,.13),p(length+(sideways ? .02 : .1),.13),UP,.11,.09,{rand,tint:timber(.9),steps:7,wobble:.02,bevel:.03});
     }
   }
   const lift = thatch ? .06 : .07, over = EAVES[plan.roof], angle = Math.atan(pitch), cos = Math.cos(angle), sin = Math.sin(angle);
@@ -379,10 +393,10 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     slope([wall-s*.02,annex.high+.06,z0],[0,0,1],D,deep,run,undefined,{rafters:false});
     const x = wall+s*(annex.out-.08), posts = 3;
     const plate = annex.low+.02;
-    beam(roof.wood,[x,plate,annex.z0-.12],[x,plate,annex.z1+.12],UP,.12,.13,{rand,tint:timber(),steps:3,wobble:.02,bevel:.025});
+    beam(roof.wood,[x,plate,annex.z0-.12],[x,plate,annex.z1+.12],UP,.13,.14,{rand,tint:timber(),wobble:.025,bevel:.026,edge:1.4,rough:.1});
     for (let k=0;k<posts;k++) {
       const z = lerp(annex.z0+.02,annex.z1-.02,k/(posts-1)), foot = ground(x,z), lean = R(-.03,.03);
-      beam(base.wood,[x+lean,foot-.1,z],[x,plate-.05,z],[0,0,1],.12,.12,{rand,tint:timber(),steps:3,wobble:.02,bevel:.028});
+      beam(base.wood,[x+lean,foot-.1,z],[x,plate-.05,z],[0,0,1],.14,.14,{rand,tint:timber(),wobble:.025,bevel:.028,edge:1.4,rough:.1});
       stone(base.stone,[x+lean,foot+.02,z],R(0,3),.26,.16,.26,{rand,tint:rock(),bevel:.05});
       for (const dz of [-1,1]) if (k+dz>=0 && k+dz<posts)
         beam(roof.wood,[x,plate-.4,z+dz*.04],[x,plate-.06,z+dz*.34],[s,0,0],.065,.075,{rand,tint:timber(.95)});
@@ -402,7 +416,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   // ---- chimney
   const course = (batch,x,z,w,d,y,h,tint=1) => {
     const t = .17, m = R(.38,.62);
-    const put = (dx,dz,sw,sd) => stone(batch,[x+dx,y+h/2,z+dz],R(-.02,.02),sw*.98,h*.98,sd*.98,{rand,tint:scale(rock(),tint),bevel:.035});
+    const put = (dx,dz,sw,sd) => stone(batch,[x+dx+R(-.008,.008),y+h/2,z+dz+R(-.008,.008)],R(-.03,.03),sw*1.01,h*1.005,sd*1.01,{rand,tint:scale(rock(),tint),bevel:.024,rough:.09});
     if (rand()<.5) {
       for (const k of [-1,1]) { put(-w/2+w*m/2,k*(d-t)/2,w*m,t); put(w/2-w*(1-m)/2,k*(d-t)/2,w*(1-m),t); put(k*(w-t)/2,0,t,d-t*2); }
     } else {
@@ -415,15 +429,14 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       const lower = sidePart(sides.find(s=>s.name===(hand>0 ? 'right' : 'left'))).stone;
       const foot = Math.min(ground(x,z-d/2),ground(x,z+d/2),ground(x+hand*w/2,z))-.1;
       for (let y=foot;y<eave-.02;) {
-        const h = Math.min(R(.18,.26),eave-y), k = 1-smooth(y,.95,1.5);
+        const h = Math.min(R(.22,.34),eave-y), k = 1-smooth(y,.95,1.5);
         course(lower,x+hand*.05*k,z,w+.12*k,d+.38*k,y,h);
         y += h;
       }
     }
-    for (let y=eave;y<top-.02;) { const h = Math.min(R(.17,.24),top-y); course(roof.stone,x,z,w,d,y,h,lerp(1,.82,smooth(y,top-.6,top))); y += h; }
-    course(roof.stone,x,z,w+.15,d+.15,top,.13,.95);
-    course(roof.stone,x,z,w+.02,d+.02,top+.13,.12,.78);
-    const c = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+a*w*.4,top+.12,z+b*d*.4]);
+    for (let y=eave;y<top-.02;) { const h = Math.min(R(.2,.31),top-y); course(roof.stone,x,z,w,d,y,h,lerp(1,.82,smooth(y,top-.6,top))); y += h; }
+    course(roof.stone,x,z,w+.13,d+.13,top,.18,.98);
+        const c = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+a*w*.4,top+.11,z+b*d*.4]);
     roof.plain.quad(c,UP,[[0,0],[1,0],[1,1],[0,1]],[.012,.01,.009]);
     return [x,top+.3,z];
   }
@@ -435,7 +448,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       const w = Math.min(R(.2,.3),z1-z);
       for (let x=x0;x<x1-.02;) {
         const l = Math.min(R(1.1,2.3),x1-x);
-        beam(base.wood,[x+.004,-.03,z+w/2],[x+l-.004,-.03,z+w/2],UP,w*.975,.06,{rand,tint:scale(timber(1.02),1.05),bevel:.008,edge:.7});
+        beam(base.wood,[x+.004,-.03,z+w/2],[x+l-.004,-.03,z+w/2],UP,w*.975,.06,{rand,tint:scale(timber(1.02),1.05),bevel:.009,edge:.72,steps:2});
         x += l;
       }
       z += w;
@@ -458,7 +471,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       card(batch,p,X,Y,unit([n[0],n[1]+.55,n[2]]),pick(),[v*R(.92,1.16),v*g,v*.9]);
     };
     // Each patch climbs from one foot of the wall. It starts beside a corner and avoids the openings.
-    const spots = [];
+    const spots = [], boulders = plan.props.filter(p=>p.kind==='boulder');
     sides.forEach((s,i)=>{
       const weight = {front:1, wing:.55, 'wing-left':.7, 'wing-right':.7, left:.6, right:.6, back:.4}[s.name];
       for (const u of [s.len*.06,s.len*.94]) if (rand()<weight*(.35+.75*plan.ivy)) spots.push([s,u]);
@@ -484,7 +497,9 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
             const y = low(outer(s,v,0))+.12+h;
             if (s.gable && y>topOf(s,v)-.25) break;
             if (s.openings.some(o=>Math.abs(v-o.at)<o.w/2+.13 && y>o.y0-.14 && y<o.y1+.16)) continue;
-            leaf(wall,outer(s,v,y,.06+near*.12),out3(s),size,k);
+            const p = outer(s,v,y,.06+near*.12);
+            if (boulders.some(b=>Math.hypot(p[0]-b.x,p[2]-b.z)<.42*b.scale && y<low(p)+.6*b.scale)) continue;
+            leaf(wall,p,out3(s),size,k);
           }
         }
       }
