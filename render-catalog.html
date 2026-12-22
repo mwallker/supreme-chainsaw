@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Emberwake · Render catalog</title>
+<style>
+  body { margin:0; background:#14181a; color:#f1e6cc; font:14px system-ui }
+  header { position:sticky; top:0; z-index:2; background:#14181af2; padding:12px 16px; border-bottom:1px solid #3a3a38 }
+  h1 { font-size:18px; margin:0 0 8px }
+  h2 { font-size:15px; margin:22px 16px 8px }
+  button { background:#2c2f30; color:inherit; border:1px solid #6b5d48; border-radius:6px; padding:5px 10px; cursor:pointer }
+  button[aria-pressed=true] { background:#5a4423; border-color:#d97b32 }
+  #filters { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; padding:0 16px }
+  article[hidden] { display:none }
+  article { background:#1d2224; border:1px solid #333a3c; border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px }
+  article.rejected { border-color:#ff00c8 }
+  article.approved { border-color:#59b36a }
+  .shots { display:flex; gap:4px }
+  figure { margin:0; flex:1; min-width:0 }
+  figure img, figure div { display:block; width:100%; aspect-ratio:4/3; border-radius:6px; background:#0c0f10 }
+  figure div { display:grid; place-items:center; color:#8d979b; font-size:12px }
+  figcaption { font-size:11px; color:#9aa6aa; text-align:center }
+  .name { display:flex; justify-content:space-between; gap:6px; align-items:baseline }
+  .tag { font-size:11px; padding:1px 6px; border-radius:99px; background:#343b3e; white-space:nowrap }
+  .tag.missing { background:#ff00c8; color:#fff } .tag.split { background:#8a5a12 } .tag.own { background:#2d6a43 }
+  small { color:#aab4b8; min-height:2.6em }
+  .votes { display:flex; gap:6px } .votes button { flex:1 }
+  textarea { width:calc(100% - 32px); margin:16px; height:90px; background:#0c0f10; color:inherit; border:1px solid #444 }
+  /* off screen but laid out: the renderers size their canvas to the parent */
+  #stages { position:fixed; left:-2000px; top:0 }
+  #stages > div { width:320px; height:240px }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<header>
+  <h1>Render catalog</h1>
+  <div id="filters"></div>
+  <div id="status" role="status">Loading…</div>
+</header>
+<main></main>
+<textarea id="export" readonly aria-label="Contents for js/render/status.js"></textarea>
+<div id="stages"><div><canvas id="campaign"></canvas></div><div><canvas id="playground"></canvas></div></div>
+<script type="module">
+import { Renderer } from './js/render/renderer3d.js';
+import { CATALOG, REACTIONS } from './js/render/catalog.js';
+import { NOT_READY } from './js/render/status.js';
+import { SURFACES, TERRAIN } from './js/render/surfaces.js';
+import { ELEMENT_FX } from './js/render/fx.js';
+import { transitionPreview } from './js/render/vfx/transition-preview.js';
+import { transitions } from './js/render/vfx/transitions.js';
+import { biomes, stage, layoutBiome, dressBiome } from './js/render/vfx/biomes.js';
+import { Game } from './js/sim/game.js';
+import { WorldMap } from './js/sim/map.js';
+import { makeEnemy, makePlayer } from './js/sim/entities.js';
+import { CLASSES } from './js/data/classes.js';
+import { LEVELS } from './js/data/levels.js';
+import { T } from './js/data/tiles.js';
+import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
+
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const AT = 40, SEED = 718;
+const disc = (radius, cx = AT, cy = AT) => {
+  const out = [];
+  for (let y = cy - 9; y <= cy + 9; y++) for (let x = cx - 9; x <= cx + 9; x++) if (hexDist(x, y, cx, cy) <= radius) out.push([x, y]);
+  return out;
+};
+
+// ---- the two stages: the game as it ships, and the playground's dressing and sun
+const flat = (tile = T.DIRT) => new WorldMap(80, 80, new Uint8Array(6400).fill(tile));
+const game = { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } };
+const camp = new Renderer($('#campaign'), game);
+const play = new Renderer($('#playground'), { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } });
+Object.assign(play.rig, { key: 1.5, fill: .56 });
+play.rig.sun.set(-28, 29, 18);
+camp.liveTransitions = false;
+let clock = 1000;
+
+function step(r, n = 1, ms = 40) {
+  for (let i = 0; i < n; i++) { r.lastScan = -Infinity; r.frame(ms / 1000, clock += ms); }
+}
+function shot(r) { step(r, 1, 1); return r.cv.toDataURL('image/jpeg', 0.82); }
+function aim(r, x, z, zoom, pitch = 0.8) { Object.assign(r.cam, { x, y: z, zoom, pitch, yaw: Math.PI * 0.25 }); r.camH = null; }
+
+function reset(tile = T.DIRT) {
+  camp.clearFx(); camp.parts = []; camp.rpos.clear();
+  game.map = flat(tile);
+  game.state = { entities: {}, surfaces: {}, ground: {}, time: 720 };
+  camp.resetWorld();
+  camp.resetSurfaceHistory();
+}
+const cells = (list, value, into = 'surfaces') => { for (const [x, y] of list) game.state[into][game.map.idx(x, y)] = { ...value }; };
+const rebuild = () => { camp.resetWorld(); camp.resetSurfaceHistory(); };
+let serial = 0;
+const put = (e) => { e.id = 'e' + ++serial; game.state.entities[e.id] = e; return e; };
+const here = () => [hx(AT, AT), hz(AT, AT)];
+
+// ---- one scene per kind of entry
+const SCENES = {
+  tile(id) {
+    reset(id === 'DIRT' || id === 'FLOOR' ? T.GRASS : T.DIRT);
+    const t = +Object.keys(TERRAIN).find((k) => TERRAIN[k].name === id);
+    for (const [x, y] of disc(3)) game.map.tiles[game.map.idx(x, y)] = t;
+    rebuild(); aim(camp, ...here(), 2.4); step(camp, 4);
+  },
+  surface(id) {
+    reset();
+    cells(disc(2), id === 'fire' ? { type: id, t: 3, f: 1.75 } : { type: id, t: 5 });
+    aim(camp, ...here(), 2.8); step(camp, 25);
+  },
+  ground(id) { reset(); cells(disc(2), { type: id }, 'ground'); aim(camp, ...here(), 2.8); step(camp, 6); },
+  scenery(id) {
+    reset();
+    const [x, z] = here();
+    if (id === 'tufts' || id === 'flowers') for (const [cx, cy] of disc(6)) game.map.tiles[game.map.idx(cx, cy)] = T.GRASS;
+    if (id === 'water') for (const [cx, cy] of disc(5)) game.map.tiles[game.map.idx(cx, cy)] = T.DEEP;
+    if (id === 'walls') game.state.levelInfo = { encounters: [], walls: [[x - 1.6, z + .6, x + .4, z - 1.2, 1.5, .4], [x + .4, z - 1.2, x + 1.8, z + .4, 1.5, .4]] };
+    if (id === 'buildings') game.state.levelInfo = { encounters: [], buildings: [{ ax: x - 1.6, bx: x + 1.6, az: z - 1.2, bz: z + 1.2, rot: 0 }] };
+    rebuild(); aim(camp, x, z, { water: 2, buildings: 1.5, walls: 2.6 }[id] || 3); step(camp, 6);
+  },
+  object(id) {
+    reset();
+    if (id === 'scaffold' || id === 'burning_scaffold' || id === 'ledge') { game.map.elev[game.map.idx(AT + 1, AT)] = 2; rebuild(); }
+    put({ kind: 'object', type: id, x: AT, y: AT, lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] });
+    const tall = ['exit', 'frozen_falls', 'lightning_rod', 'hive', 'lantern', 'tree', 'burning_tree', 'burnt_tree'].includes(id);
+    aim(camp, ...here(), { village_stairs: 2.4, exit: 2.6, sluice: 3, sluice_open: 3 }[id] || (tall ? 3.2 : 5), 0.7); step(camp, 12);
+  },
+  creature(id) {
+    reset();
+    const e = put(makeEnemy(id, AT, AT, 'catalog'));
+    step(camp, 2);
+    const h = camp.creatures.get(e.id).h;
+    aim(camp, ...here(), 5.2 / Math.max(1, h * 0.9), 0.5); step(camp, 10);
+  },
+  npc() { reset(); put({ kind: 'npc', type: 'villager', name: 'Villager', x: AT, y: AT, st: {}, hp: 1, maxHp: 1 }); aim(camp, ...here(), 6, 0.5); step(camp, 10); },
+  player(id) {
+    reset();
+    put(makePlayer({ cls: id, name: CLASSES[id].n, color: '#3a7fae', attrs: {} }, AT, AT));
+    aim(camp, ...here(), 6, 0.5); step(camp, 10);
+  },
+  status(id) {
+    reset();
+    put(makeEnemy('bandit', AT, AT, 'catalog')).st[id] = 2;
+    aim(camp, ...here(), 5.5, 0.55); step(camp, 18);
+  },
+  async fx(id) {
+    reset();
+    const [el, kind] = id.includes('.') ? id.split('.') : [null, id];
+    const line = { fx: AT - 3, fy: AT, tx: AT + 3, ty: AT, x: AT, y: AT, r: 1, c: '#ffd27a' };
+    let f;
+    if (!el) f = { ...line, type: kind, tiles: disc(1) };
+    else if (ELEMENT_FX[el]?.[kind] && (kind === 'beam' || kind === 'boom')) f = { ...line, type: kind, element: el, variant: 'fire', r: el === 'explosion' ? 2 : 1, c: undefined };
+    else f = { ...line, type: 'react', element: el, reaction: kind, as: REACTIONS[id] };
+    if (kind === 'throw') f.ms = 450;
+    const far = ['proj', 'throw', 'beam', 'bolt'].includes(kind);
+    const wide = ['boom', 'splash', 'ping', 'swing', 'hit'].includes(kind);
+    aim(camp, ...here(), far || kind === 'rain' ? 2 : wide || kind === 'zap' ? 2.8 : 5, 0.75); step(camp, 4);
+    camp.addFx(f, clock);
+    const frames = { hit: 2, swing: 3, beam: 3, proj: 5, throw: 5, bolt: 2, zap: 2, rain: 12, ping: 12, flare: 6, levelup: 10 }[kind] || 6;
+    for (let i = 0; i < frames; i++) { await sleep(30); step(camp, 1, 35); }
+  },
+};
+
+// ---- biomes: the campaign level next to the playground's dressing of the same biome
+let land = null;
+function campaignBiome(biome) {
+  const index = LEVELS.findIndex((l) => l.id === biome.id);
+  if (index < 0) return null;
+  const G = new Game({ level: index, headless: true });
+  camp.clearFx(); camp.parts = []; camp.rpos.clear();
+  game.map = G.map;
+  game.state = { ...G.state, time: 720 };
+  camp.resetWorld(); camp.resetSurfaceHistory();
+  const { x, y } = Array.isArray(G.state.spawn) ? { x: G.state.spawn[0], y: G.state.spawn[1] } : G.state.spawn;
+  aim(camp, hx(x, y), hz(x, y), 1.1, 0.75); step(camp, 8);
+  return shot(camp);
+}
+// The playground's own painter. Dressing is slow, so it is reused until the biome, road or decisions change.
+let dressed = '';
+async function dress(id, road = 'stone') {
+  const biome = biomes.find((b) => b.id === id);
+  const key = JSON.stringify([id, road, [...NOT_READY]]);
+  if (key !== dressed) {
+    dressed = key;
+    land?.dispose();
+    layoutBiome(play.view.map, biome, SEED);
+    play.resetWorld();
+    land = dressBiome(play, biome, SEED, id === 'city' ? { shape: 'cross', material: road, width: 3.2, radius: 2.6, angle: 0, points: [] } : null);
+    play.gl.shadowMap.needsUpdate = true;
+    aim(play, hx(stage.x, stage.y), hz(stage.x, biome.bank), 1.25, 0.7);
+    for (let i = 0; i < 8; i++) { land.updateShadows(); step(play); await sleep(60); } // textures load late
+  }
+  return biome;
+}
+async function playgroundShot(x, z, zoom, pitch = 0.75) {
+  aim(play, x, z, zoom, pitch);
+  play.gl.shadowMap.needsUpdate = true;
+  for (let i = 0; i < 3; i++) { land.updateShadows(); step(play); await sleep(30); }
+  return shot(play);
+}
+async function playgroundBiome(biome) {
+  await dress(biome.id);
+  return playgroundShot(hx(stage.x, stage.y), hz(stage.x, biome.bank - 3), 1.25, 0.7);
+}
+// The thickest patch of some instanced scenery near where the camera can see it.
+function patch(kinds, near) {
+  const items = kinds.flatMap((kind) => land.groups?.[kind] || []).filter(([x, , z]) => Math.hypot(x - near[0], z - near[1]) < 7);
+  let best = near, most = -1;
+  for (const [x, , z, w] of items) {
+    let n = w * 4; // prefer the larger one among equals
+    for (const [u, , v] of items) if (Math.hypot(x - u, z - v) < 0.9) n++;
+    if (n > most) { most = n; best = [x, z]; }
+  }
+  return best;
+}
+// What the playground draws for an entry: the biome to dress and where to look.
+const at = (dx, row) => [hx(stage.x, stage.y) + dx, hz(stage.x, row)];
+const PLAYGROUND = {
+  'tile:GRASS': { biome: 'greenwood', look: () => at(-2.6, 38), zoom: 3 },
+  'tile:DIRT': { biome: 'greenwood', look: () => at(0.3, 40), zoom: 3 },
+  'tile:SAND': { biome: 'dunes', look: () => at(-3, 41), zoom: 2.4 },
+  'tile:SHALLOW': { biome: 'greenwood', look: () => at(0, 54), zoom: 2 },
+  'tile:LAVA': { biome: 'ashlands', look: () => at(0, 54), zoom: 2 },
+  'tile:ASH': { biome: 'ashlands', look: () => at(-1, 45), zoom: 2.6 },
+  'scenery:water': { biome: 'greenwood', look: () => at(1.5, 55), zoom: 1.4 },
+  'scenery:tufts': { biome: 'greenwood', look: () => patch(['grass', 'herb'], at(0, 49)), zoom: 3.6 },
+  'scenery:flowers': { biome: 'greenwood', look: () => patch(['lupine', 'flower'], at(0, 49)), zoom: 3.4 },
+  'scenery:boulders': { biome: 'greenwood', look: () => patch(['outcrop'], at(-3, 49)), zoom: 2.6 },
+  'scenery:lilypads': { biome: 'marsh', look: () => patch(['pad'], at(0, 54)), zoom: 3.4 },
+  'scenery:foundation': { biome: 'city', look: () => at(-3.4, 36), zoom: 1.8 },
+  'road:stone': { biome: 'city', road: 'stone', look: () => at(0, 40), zoom: 1.8 },
+  'road:dirt': { biome: 'city', road: 'dirt', look: () => at(0, 40), zoom: 1.8 },
+};
+const NO_CAMPAIGN = ['scenery:boulders', 'scenery:lilypads', 'scenery:foundation', 'road:stone', 'road:dirt'];
+// The playground's smoke is a volume of its own, run by its transition preview.
+let plumes = null;
+async function playgroundSmoke() {
+  await dress('greenwood');
+  if (!plumes) {
+    const panel = document.createElement('div'); // the settings form the preview fills in, never shown
+    panel.innerHTML = '<strong></strong><div class="controls"></div><input type="file"><div role="status"></div><button></button>';
+    plumes = transitionPreview(play, panel, 'emberwake.catalog.smoke');
+  }
+  const [x, z] = at(0, 40);
+  plumes.select(transitions.smoke, x, z, CELL * 4.5);
+  aim(play, x, z, 2.4, 0.7);
+  for (let i = 1; i <= 6; i++) { plumes.update(i * 0.8); land.updateShadows(); step(play, 1, 60); await sleep(30); }
+  const url = shot(play);
+  plumes.select(null, x, z, CELL * 4.5);
+  return url;
+}
+
+async function capture(entry) {
+  const i = entry.key.indexOf(':'), group = entry.key.slice(0, i), id = entry.key.slice(i + 1);
+  if (entry.how === 'ui') return [];
+  if (group === 'biome') {
+    const biome = biomes.find((b) => b.id === id);
+    return [['Campaign', campaignBiome(biome)], ['Playground', await playgroundBiome(biome)]].filter(([, url]) => url);
+  }
+  const list = [], view = PLAYGROUND[entry.key], both = view || entry.key === 'surface:smoke';
+  if (!NO_CAMPAIGN.includes(entry.key)) {
+    await SCENES[group](id);
+    list.push([both ? 'Campaign' : '', shot(camp)]);
+    if (id === 'rain') await sleep(900); // its drops are on timers: let them all land before the next scene
+  }
+  if (view) {
+    await dress(view.biome, view.road);
+    list.push(['Playground', await playgroundShot(...view.look(), view.zoom)]);
+  }
+  if (entry.key === 'surface:smoke') list.push(['Playground', await playgroundSmoke()]);
+  return list;
+}
+
+// ---- page
+const STORE = 'emberwake.catalog.v1';
+let votes = {};
+try { votes = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
+for (const key of NOT_READY) votes[key] = 'rejected';
+const shots = new Map(), cards = new Map();
+const HOW = { all: 'All', missing: 'No handler (pink)', split: 'Split', basic: 'Basic', own: 'Own renderer', undecided: 'Undecided', rejected: 'Not ready' };
+let filter = 'all';
+
+function syncNotReady() {
+  NOT_READY.clear();
+  for (const [key, v] of Object.entries(votes)) if (v === 'rejected') NOT_READY.add(key);
+}
+function show() {
+  for (const e of CATALOG) {
+    const card = cards.get(e.key), v = votes[e.key];
+    card.hidden = filter !== 'all' && (filter === 'rejected' ? v !== 'rejected' : filter === 'undecided' ? !!v : e.how !== filter);
+    card.className = v || '';
+    for (const b of card.querySelectorAll('.votes button')) b.setAttribute('aria-pressed', String(b.dataset.vote === v));
+  }
+  for (const b of $('#filters').children) b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
+  $('#export').value = `export const NOT_READY = new Set([\n${[...NOT_READY].sort().map((k) => `  '${k}',\n`).join('')}]);`;
+}
+function paint(entry) {
+  const box = cards.get(entry.key).querySelector('.shots');
+  const list = shots.get(entry.key) || [];
+  box.replaceChildren(...(list.length ? list : [['', null]]).map(([label, url]) => {
+    const figure = document.createElement('figure');
+    const view = document.createElement(url ? 'img' : 'div');
+    if (url) { view.src = url; view.alt = `${entry.name} ${label}`; } else view.textContent = entry.how === 'ui' ? 'Screen overlay' : 'Rendering…';
+    figure.append(view);
+    if (label) figure.append(Object.assign(document.createElement('figcaption'), { textContent: label }));
+    return figure;
+  }));
+}
+// renders share two WebGL contexts, so they run one after another
+let queue = Promise.resolve();
+const render = (entry) => (queue = queue.then(async () => {
+  try { shots.set(entry.key, await capture(entry)); }
+  catch (e) { console.error(entry.key, e); window.catalogErrors.push(`${entry.key}: ${e.message}`); }
+  paint(entry);
+}));
+
+async function vote(entry, value) {
+  const was = votes[entry.key];
+  if (was === value) delete votes[entry.key]; else votes[entry.key] = value;
+  try { localStorage.setItem(STORE, JSON.stringify(votes)); } catch {}
+  syncNotReady(); show();
+  if ((was === 'rejected') !== (votes[entry.key] === 'rejected')) await render(entry); // preview the pink result
+}
+
+for (const [id, label] of Object.entries(HOW)) {
+  const n = CATALOG.filter((e) => e.how === id).length;
+  const b = document.createElement('button');
+  b.textContent = ['missing', 'split', 'basic', 'own'].includes(id) ? `${label} ${n}` : label;
+  b.dataset.filter = id;
+  b.onclick = () => { filter = id; show(); };
+  $('#filters').append(b);
+}
+let grid, group;
+for (const e of CATALOG) {
+  if (e.group !== group) {
+    group = e.group;
+    grid = Object.assign(document.createElement('div'), { className: 'grid' });
+    $('main').append(Object.assign(document.createElement('h2'), { textContent: group }), grid);
+  }
+  const card = document.createElement('article');
+  card.innerHTML = '<div class="shots"></div><div class="name"><b></b><span class="tag"></span></div><small></small><div class="votes"><button data-vote="approved">Approve</button><button data-vote="rejected">Not ready</button></div>';
+  card.querySelector('b').textContent = e.name;
+  card.querySelector('.tag').textContent = e.how;
+  card.querySelector('.tag').classList.add(e.how);
+  card.querySelector('small').textContent = `${e.key}${e.note ? ' · ' + e.note : ''}`;
+  for (const b of card.querySelectorAll('.votes button')) b.onclick = () => vote(e, b.dataset.vote);
+  cards.set(e.key, card);
+  grid.append(card);
+  paint(e);
+}
+syncNotReady(); show();
+
+window.catalogErrors = [];
+window.catalogShots = shots;
+step(camp, 2); step(play, 2);
+await sleep(1200); // leaf textures
+let done = 0;
+for (const e of CATALOG) { render(e).then(() => { $('#status').textContent = ++done === CATALOG.length ? `${done} previews ready` : `Rendering previews ${done}/${CATALOG.length}…`; if (done === CATALOG.length) window.catalogDone = true; }); }
+</script>
+</html>

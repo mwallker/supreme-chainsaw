@@ -1,3 +1,4 @@
+import { isReady } from '../status.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { paintRoute, roadCenter, roadSpan as span } from './roads.js';
@@ -143,6 +144,7 @@ export function overlayPaving(material, controls) {
     base(shader);
     shader.uniforms.streetMap = {value:controls.pavingMap};
     shader.uniforms.roadDirt = {value:controls.road.material==='dirt'};
+    shader.uniforms.roadMissing = {value:!isReady(`road:${controls.road.material}`)};
     const {cos,sin,repeat} = controls.pavingMap.userData;
     shader.uniforms.roadRepeat = {value:repeat};
     shader.uniforms.roadDirection = {value:new THREE.Vector2(cos,sin)};
@@ -152,7 +154,7 @@ export function overlayPaving(material, controls) {
     shader.fragmentShader = `
       uniform sampler2D streetMap;
       uniform vec2 streetCenter, roadDirection;
-      uniform bool roadDirt, roadRepeat;
+      uniform bool roadDirt, roadRepeat, roadMissing;
       uniform float coverage, reliefScale;
     `+shader.fragmentShader.replace('#include <normal_fragment_begin>',`
       mat2 rotation = mat2(roadDirection,vec2(-roadDirection.y,roadDirection.x));
@@ -177,6 +179,8 @@ export function overlayPaving(material, controls) {
         pavingColor *= 1.+vec3(.35,.07,-.32)*colorRange*dab.r;
         layer = coverage*smoothstep(.04,.96,road.a+.46*paint*road.a*(1.-road.a)*4.);
       }
+      // #ff00c8 in linear light: a road that is not ready.
+      if (roadMissing) pavingColor = vec3(1.,0.,.578);
       diffuseColor.rgb = mix(diffuseColor.rgb,pavingColor,layer);
       #include <normal_fragment_begin>
       // Project the world-space gradient onto the actual ground tangent plane.

@@ -45,7 +45,7 @@ function noiseTexture() {
 
 export function flameMaterial(lowPower) {
   return new THREE.ShaderMaterial({
-    defines: { STEPS: lowPower ? 24 : 48 },
+    defines: { STEPS: lowPower ? 24 : 48, PAINTED_FIRE: 1 },
     // Display-space palette. Keep the existing renderer defaults unless
     // the showroom explicitly overrides them.
     uniforms: {
@@ -275,6 +275,7 @@ export function flameMaterial(lowPower) {
 // The outer vertex alpha comes from the same boundary as the active fire.
 export function scorchMaterial(flame) {
   return new THREE.ShaderMaterial({
+    defines: { PAINTED_FIRE: 1 },
     uniforms: {
       coolCoal: { value: new THREE.Vector3(0.72,0.1,0.012) },
       hotCoal: { value: new THREE.Vector3(1,0.62,0.09) },

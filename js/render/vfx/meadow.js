@@ -5,6 +5,8 @@ import { plantShadows } from './plant-shadows.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
+import { isReady } from '../status.js';
+import { PINK, missingMaterial } from '../missing.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
 
 // Wrap overlapping, chisel-ended strokes. The channels store independent
@@ -170,6 +172,8 @@ function groundMaterial(geometry, biome, controls) {
         soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
       }
       diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
+      // A tile that is not ready arrives pink: keep it pink.
+      if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
   };
   return mat;
@@ -553,6 +557,14 @@ function plantLevels(root, source, kind, meadow, plain) {
   };
 }
 
+// Which catalog entry each instanced batch belongs to.
+const BATCH_KEYS = {
+  grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
+  pad:'scenery:lilypads', stone:'scenery:boulders', outcrop:'scenery:boulders', boulder:'scenery:boulders',
+};
+// Dry biomes paint their whole ground with one material, standing for one tile.
+const DRY_TILES = {dunes:'tile:SAND', ashlands:'tile:ASH'};
+
 export function dressMeadow(r, stoneSeed = 718, biome, road) {
   const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
   const controls = {seed:stoneSeed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}};
@@ -563,8 +575,9 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
   if (biome?.id==='dunes') shapeDunes(r,stoneSeed);
-  r.terrain.material = biome?.id==='dunes' || biome?.id==='ashlands'
-    ? dryGround(r,biome,controls,brushMap(stoneSeed))
+  const dryTile = DRY_TILES[biome?.id];
+  r.terrain.material = dryTile
+    ? isReady(dryTile) ? dryGround(r,biome,controls,brushMap(stoneSeed)) : missingMaterial()
     : groundMaterial(r.terrain.geometry, biome, controls);
   const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[]};
   const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
@@ -635,7 +648,14 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
       groups.grass.push([x,r.gy(x,z)-.006,z,size,size,size,random()*6.28,new THREE.Color(pick(grasses))]);
     }
     overlayPaving(r.terrain.material,controls);
-    if (road.shape==='cross') root.add(cityFoundation(controls,brushMap(stoneSeed),sunlight));
+    if (road.shape==='cross') {
+      const foundation = cityFoundation(controls,brushMap(stoneSeed),sunlight);
+      if (!isReady('scenery:foundation')) {
+        foundation.material.dispose();
+        foundation.material = missingMaterial();
+      }
+      root.add(foundation);
+    }
   }
   const waterPreview = city ? controls : Object.assign(dressRiver(r,groups,biome,stoneSeed),controls);
   const density = mulberry32(stoneSeed);
@@ -707,7 +727,10 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     petals.color.multiply(leaves.color);
     stone.color.setHex(biome.rock);
   }
+  waterPreview.groups = groups;
   function batch(kind,items,geo,material) {
+    const key = BATCH_KEYS[kind], missing = key && !isReady(key);
+    if (missing) material = missingMaterial({side:THREE.DoubleSide});
     const vegetation = material===petals || material===grass;
     // A shuffled prefix gives the density slider stable, even coverage.
     if (biome && vegetation) for (let i=items.length-1;i>0;i--) {
@@ -722,7 +745,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
       obj.scale.set(w,h,d);
       obj.updateMatrix();
       mesh.setMatrixAt(i,obj.matrix);
-      if (!shadow) mesh.setColorAt(i,color);
+      if (!shadow && !missing) mesh.setColorAt(i,color);
     });
     if (vegetation && items.length) {
       mesh.computeBoundingSphere();
@@ -731,7 +754,8 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     mesh.receiveShadow = !shadow;
     // Rocks use the live shadow map. Plants and pebbles are baked into the ground.
     mesh.castShadow = kind==='outcrop' || kind==='boulder';
-    if (items.length && ((vegetation && kind!=='pad') || kind==='stone')) casters.push(mesh);
+    if (items.length && !missing && ((vegetation && kind!=='pad') || kind==='stone')) casters.push(mesh);
+    if (missing && kind==='pad') waterPreview.pads = mesh;
     if (vegetation) {
       const group = new THREE.Group();
       root.add(group);
@@ -777,7 +801,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     beforeRender.call(this,renderer,scene,camera,...args);
     for (const update of updates) update(camera);
   };
-  shadows.shade(r.terrain.material);
+  if (!r.terrain.material.isMeshBasicMaterial) shadows.shade(r.terrain.material);
   waterPreview.updateShadows = shadows.update;
   waterPreview.dispose = ()=>{
     r.scene.onBeforeRender = beforeRender;

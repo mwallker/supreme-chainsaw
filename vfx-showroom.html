@@ -173,9 +173,7 @@
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { biomes, biomeWater, mountBiomes, stage } from './js/render/vfx/biomes.js';
-import { dressMeadow } from './js/render/vfx/meadow.js';
-import { dressEmpty } from './js/render/vfx/empty.js';
+import { biomes, mountBiomes, stage, layoutBiome, dressBiome } from './js/render/vfx/biomes.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { mountFps } from './js/ui/fps.js';
@@ -183,7 +181,6 @@ import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
 import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
 import { applyElement } from './js/sim/rules.js';
-import { T } from './js/data/tiles.js';
 
 // Showroom areas are discs in world space: a hex-distance disc is a hexagon, which is the lattice showing through.
 const spacing = Math.hypot(hx(41,40)-hx(40,40), hz(41,40)-hz(40,40));
@@ -213,10 +210,6 @@ function updateShadows() {
   }
   if (Object.keys(state.entities).length) r.gl.shadowMap.needsUpdate = true;
 }
-// Opt into the painted materials only in the playground.
-r.p.flame.mesh.material.defines.PAINTED_FIRE = 1;
-r.surf.fire.mesh.material.defines.PAINTED_FIRE = 1;
-r.surf.ice.mesh.material.defines.PAINTED_ICE = 1;
 r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
   const log = [gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ');
   console.error('Showroom shader failed', log);
@@ -443,21 +436,10 @@ function setBiome(next) {
   const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,slope,road]);
   if (key !== landKey) {
     landKey = key;
-    const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
-    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
-      const k = map.idx(x,y);
-      // Worn wheel tracks meet a side path in the clearing.
-      const dx = hx(x,y)-hx(stage.x,stage.y), dz = hz(x,y)-hz(stage.x,stage.y);
-      const road = Math.abs(dx+.48*Math.sin(dz*.85));
-      const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
-      const worn = Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57);
-      map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,lands.seed) ? T.SHALLOW
-        : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
-      map.elev[k] = (!flat && x > 55) || (slope && x > stage.x && y < 48) ? 1 : 0;
-    }
+    layoutBiome(map,biome,lands.seed,slope);
     land?.dispose();
     r.resetWorld();
-    land = bare ? dressEmpty(r) : dressMeadow(r,lands.seed,biome,road);
+    land = dressBiome(r,biome,lands.seed,road);
   }
   press(biomeButtons,biome);
   lands.select(biome,land);

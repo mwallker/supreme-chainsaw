@@ -46,6 +46,7 @@ export function fractureMap() {
 
 export function iceMaterial(noiseMap) {
   return new THREE.ShaderMaterial({
+    defines:{ PAINTED_ICE:1 },
     transparent:true, depthWrite:false, vertexColors:true, toneMapped:false,
     polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
     uniforms:{ noiseMap, cracks:{value:fractureMap()}, daylight:{value:1} },

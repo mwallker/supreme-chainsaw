@@ -1,3 +1,5 @@
+import { isReady } from '../status.js';
+import { missingMaterial } from '../missing.js';
 import { lavaSurface } from './drylands.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
@@ -87,6 +89,11 @@ export function dressRiver(r, groups, biome, seed) {
     map.minFilter = map.magFilter = THREE.LinearFilter;
     map.needsUpdate = true;
     return map;
+  }
+  // The river, or the lava that runs in its bed, may not be ready.
+  if (!isReady('scenery:water') || !isReady(biome?.id==='ashlands' ? 'tile:LAVA' : 'tile:SHALLOW')) {
+    r.water.material = missingMaterial();
+    return {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}};
   }
   const bank = depthMap(heights), iceBank = depthMap(bareBed);
   const mat = r.water.material;
