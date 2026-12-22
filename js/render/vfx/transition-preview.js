@@ -45,10 +45,10 @@ function reveal(material, uniforms, {instanced, inverse, glow} = {}) {
 }
 
 // A shallow film reflects the sky, with a bright meniscus where drops merge.
-function rainMaterial(uniforms, daylight, skyNoise) {
+function rainMaterial(uniforms, daylight, skyNoise, outline) {
   return new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, vertexColors:true, toneMapped:false,
-    uniforms:{...uniforms,daylight,skyNoise:{value:skyNoise}},
+    uniforms:{...uniforms,...outline,daylight,skyNoise:{value:skyNoise}},
     vertexShader:`
       varying vec2 spreadPosition;
       varying float wet;
@@ -63,9 +63,12 @@ function rainMaterial(uniforms, daylight, skyNoise) {
       varying float wet;
       varying vec3 eye;
       uniform float daylight;
-      uniform sampler2D skyNoise;
+      uniform sampler2D skyNoise, uField;
+      uniform vec4 uBox;
       void main() {
-        float amount = coverage();
+        // The mesh is a ring of hexagons wider than the puddle. Cut it along the same soft field as every surface.
+        float cover = texture2D(uField,(spreadPosition-uBox.xy)/uBox.zw).r*2.0;
+        float amount = coverage()*smoothstep(0.35,0.65,cover);
         // A still puddle reflects the sky. Only the wet boundary advances.
         vec3 view = normalize(eye);
         float grazing = 1.0-clamp(view.y,0.0,1.0);
@@ -97,7 +100,8 @@ export function transitionPreview(r, panel, key) {
   // Reuse the footprint and animated oil uniforms without touching the oil scene.
   const oil = r.surf.oil.mesh.material;
   const fuel = new THREE.Mesh(r.surf.fire.mesh.geometry,oil.clone());
-  fuel.material.uniforms = {...oil.uniforms};
+  // The oil layer is empty here, so take the outline of the fire that replaces it.
+  fuel.material.uniforms = {...oil.uniforms,...r.surf.fire.U};
   reveal(fuel.material,u,{inverse:true});
   fuel.frustumCulled = false;
   fuel.visible = false;
@@ -105,7 +109,7 @@ export function transitionPreview(r, panel, key) {
   r.scene.add(fuel);
   const water = r.surf.water.mesh;
   const puddle = water.material;
-  const rain = rainMaterial(u,r.surf.ice.mesh.material.uniforms.daylight,noise);
+  const rain = rainMaterial(u,r.surf.ice.mesh.material.uniforms.daylight,noise,r.surf.water.U);
 
   const fields = {
     duration:['Duration (s)',5,1,12,0.1],

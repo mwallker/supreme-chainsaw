@@ -79,7 +79,7 @@ export function dressRiver(r, groups, biome, seed) {
         for (let k=Math.ceil(u-w/step);k<u+w/step;k++)
           if (Math.hypot(j-v,k-u)*step<w) heights[j*size+k] = encode(level-.058);
       groups.pad.push([x,level+.005+i*.0006,z,w,1,w*.86,random()*6.28,
-        new THREE.Color(random()<.5?0x777130:0x575922)]);
+        new THREE.Color(random()<.5?0xfff4cd:0xc9d5af)]);
     }
   }
   function depthMap(data) {

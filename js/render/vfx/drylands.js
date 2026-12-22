@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { vnoise } from '../../rng.js';
 import { hx, hz } from '../../sim/hex.js';
+import { stage } from './biomes.js';
 import { waves } from './water.js';
 
 // Raise only dry sand. Props, the camera and the oasis depth map all sample r.lat.
 export function shapeDunes(r, seed) {
+  const cx = hx(stage.x,stage.y), cz = hz(stage.x,stage.y);
   const geo = r.terrain.geometry, pos = geo.attributes.position;
   for (let i=0;i<pos.count;i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    const dry = THREE.MathUtils.smoothstep(pos.getY(i),r.water.position.y+.04,.05);
+    const dry = THREE.MathUtils.smoothstep(pos.getY(i),r.water.position.y+.04,.05)
+      *THREE.MathUtils.smoothstep(Math.hypot(x-cx,z-cz),stage.radius-.6,stage.radius+2);
     const bend = vnoise(x*.31,z*.24,seed);
     const ridge = .5+.5*Math.sin(1.34*z-.61*x+3*bend);
     r.lat.h[i] += dry*(.48*ridge*ridge+.23*vnoise(x*.28,z*.32,seed+1));

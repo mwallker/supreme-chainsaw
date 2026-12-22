@@ -421,7 +421,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 - **✅ Updated**: the new shader/volume/ribbon visual is what the game draws (or, where the row says "showroom only", exists only in `vfx-showroom.html`).
 - **⚠️ Legacy**: only old/basic rendering: flat `MeshStandardMaterial` decals, generic `boom`/`beam`/`puff` particles, 2D weather overlay, or a flat tile colour.
 - **❌ Missing**: no 3D visual at all (a HUD status chip or log line does not count).
-- Showroom names are the entries in `vfx-showroom.html` (scene list, "Surface transitions" and "Smoke and fog" groups from `js/render/vfx/transitions.js`).
+- Showroom names are the entries in `vfx-showroom.html` (the `sections` table; transitions, smoke and fog come from `js/render/vfx/transitions.js`).
 - Surface transitions come in two forms. The showroom demos (`transition-preview.js`, `flameGrowth` hook) are full shader fronts over one disc. In the game, `rebuildSurfaces` diffs the simulation's surfaces against the previous rebuild (`startTransitions`, logic in `vfx/surface-transitions.js`) and runs **per-cell live transitions** for water→ice (front from the freeze reaction's tile, 85 ms per cell, capped at 1.5 s), oil→fire (the rules' own spill delay `h`, flames grow with it via `fireGrow`) and new water without `h` (rain/melt: staggered fade-in). The old surface stays as a ghost and fades out under the new one. Level loads, scene resets and changes of more than 400 cells do not animate. Spills still fade in hop by hop via `fadeSpills`. Every other pair swaps its decal at the next rebuild.
 
 **How fx are keyed.** `applyElement` and the surface transitions in `rules.js` emit `{type:'react', element, reaction, x, y, as}` (reactions: `steam`, `freeze`, `melt`, `ignite`, `explode`, `smother`, `blow`, `grow`, `shatter`, `wash`, `shock`). `addFx` looks up `ELEMENT_FX[element][kind]` (kind = fx type `beam`/`boom`, or the reaction name); anything without an entry falls back to the generic fx named by `as` (`puff` / `boom` / `flare`). Skills emit only the cast fx; its `element` is derived from the skill's `damageType`/`effectType`. `strike()` in `rules.js` (damage + `applyElement` + riders such as Corroded for poison) is the one entry point abilities, weapon coats and throws use; element colours live in `js/sim/elements.js`.
@@ -434,7 +434,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | blood | ⚠️ Legacy | plain `MeshStandardMaterial` decal, `SURF_COL.blood` in `renderer3d.js` (constructor loop over `SURF_COL`) |
 | oil | ✅ Updated | `js/render/vfx/oil.js` `oilMaterial`; showroom 'Oil slick' |
 | poison | ✅ Updated | `js/render/vfx/poison.js` `poisonMaterial`, `bubbleCycle`; showroom 'Poison pool' |
-| fire | ✅ Updated | `js/render/vfx/fire.js` `flameMaterial`, `scorchMaterial`; showroom 'Single flame', 'Patch', 'Large patch', 'Slope' |
+| fire | ✅ Updated | `js/render/vfx/fire.js` `flameMaterial`, `scorchMaterial`; showroom 'Single flame', 'Fire patch', 'Large fire' |
 | frost | ✅ Updated | `js/render/vfx/frost.js` `iceMaterial`, `frostCast`; showroom 'Ice sheet', 'Frost Ray', 'Frost Nova' |
 | shock | ✅ Updated | `js/render/vfx/lightning.js` `lightning`, `js/render/vfx/electric-water.js`; showroom 'Lightning Lash', 'Electrified water' |
 | smoke | ⚠️ Legacy | in game: `this.p.smoke` sprite particles (`rebuildSurfaces`). New volume exists only as showroom 'Smoke · Rising plume' (`js/render/vfx/smoke.js` `smokeVolume`) |
@@ -453,7 +453,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 | oil | ✅ Updated | `oil.js` `oilMaterial`; showroom 'Oil slick' |
 | oil, congealed (`s.c`) | ✅ Updated | `oil.js` `oilMaterial`: `surfItem` paints congealed cells white, the shader reads it as `cold` (no flow, no rainbow film, waxy crust with pale flecks; edge to liquid oil blends). Thawing swaps back instantly |
 | poison | ✅ Updated | `poison.js`; showroom 'Poison pool' |
-| fire | ✅ Updated | `fire.js` volumetric flames via `fireTiles`/`updateFlames` + `scorchMaterial`; showroom 'Patch' |
+| fire | ✅ Updated | `fire.js` volumetric flames via `fireTiles`/`updateFlames` + `scorchMaterial`; showroom 'Fire patch' |
 | ice (incl. ice bridge over deep water, thin ice) | ✅ Updated | `frost.js` `iceMaterial`, `iceChips`; showroom 'Ice sheet' |
 | steam | ⚠️ Legacy | `this.p.steam` sprite particles |
 | smoke | ⚠️ Legacy | `this.p.smoke` sprite particles (volume is showroom only) |

@@ -13,9 +13,10 @@ The [original brief](https://github.com/mwallker/supreme-chainsaw/blob/docs/elem
 
 From the repository root, run `python3 -m http.server 8080` and open [vfx-showroom.html](http://localhost:8080/vfx-showroom.html). Use this room for visual iteration. It runs the game renderer with a small synthetic map and no campaign, saves or network session.
 
+- Pick a biome at the top and an effect on the left. They are independent: `setBiome` builds the ground and `setEffect` only places surfaces, creatures or objects on the shared `stage` ([biomes.js](../js/render/vfx/biomes.js)), which every biome keeps flat, dry and clear. Add new effects to the `sections` table in the [showroom](../vfx-showroom.html). Judge an effect in **Empty** ([empty.js](../js/render/vfx/empty.js)) first, then against the biomes.
 - Check **Gameplay** at zoom 1 first. Compare **Low** and **Overhead** at 2.2, the closest game zoom. Higher zoom is for inspection. Use Orbit or middle-drag to check depth.
 - Pause, then press Replay to freeze the first frame of a strike. Change the angle or lighting while paused. Resume to check the second pulse and fading sparks.
-- Open **Visual effects**. Reset sliders restores the room slider defaults. Select **Hearthfire** separately to restore the palette. Compare changes on the same paused frame.
+- Open **Effect settings**. Reset sliders restores the room slider defaults. Select **Hearthfire** separately to restore the palette. Compare changes on the same paused frame.
 
 The room and campaign share rendering code. Changes to shaders or the renderer can affect both. Keep experimental defaults in the showroom until the user asks to promote them.
 
@@ -38,7 +39,7 @@ The room and campaign share rendering code. Changes to shaders or the renderer c
 
 At `9dbcc51`, `npm test` passed 44/44 simulation checks. These tests do not evaluate graphics. In headless Chromium, the charged-water scene returned to 20 geometries and 2 textures after 20 replays, and switching scenes cleared the charged layer. Compare counts at the same idle point after warm-up. Absolute counts may vary by environment.
 
-For a visual regression pass, check a single flame, a patch, a burning bandit, a slope and a large patch. Then watch Lightning Lash and Electrified water in daylight and at night. Check that the bolt reaches the surface, ripples spread from contact, and the charged area remains readable after the bolt fades.
+For a visual regression pass, check a single flame, a patch, a burning bandit, a large fire, and a patch with **Ground** set to Slope. Then watch Lightning Lash and Electrified water in daylight and at night. Check that the bolt reaches the surface, ripples spread from contact, and the charged area remains readable after the bolt fades.
 
 - Close-up fire can show sampling bands. Profile large burns on mobile hardware before increasing the sample count. Mobile frame rate and multiplayer visual parity remain unverified.
 - Review the transition examples and terrain with the user at gameplay and close-up scales.
@@ -47,9 +48,9 @@ For a visual regression pass, check a single flame, a patch, a burning bandit, a
 
 ## Current status and next steps
 
-The **Meadow fire** scene combines the painted terrain and flames. Check your current branch and working tree before editing. Root [AGENTS.md](../AGENTS.md) requires relevant checks and fresh approval before each commit or push.
+**Scattered fire** in **Greenwood Road** combines the painted terrain and flames. Check your current branch and working tree before editing. Root [AGENTS.md](../AGENTS.md) requires relevant checks and fresh approval before each commit or push.
 
-The **Surface transitions** group in the scene selector contains three examples.
+The **Surface effects** panel contains three transitions.
 
 - **Water → Ice · Freeze** grows a fractured ice sheet from a movable point.
 - **Dry ground → Water · Rain** grows staggered, seeded spots into a puddle. The final surface is light and still. The earlier dark, flowing appearance was deliberately removed.
@@ -57,9 +58,9 @@ The **Surface transitions** group in the scene selector contains three examples.
 
 All examples share duration, noise strength, noise size and edge softness. Point transitions expose origin X and Z. Rain exposes spot count and seed. The sliders persist under `emberwake.showroom.v1.transition`. An optional tileable image supplies the noise red channel for the current browser session. The preview slider pauses and scrubs, and Replay returns to the beginning. Fire palette and intensity controls remain available during ignition.
 
-[transitions.js](../js/render/vfx/transitions.js) defines the examples and bakes the deterministic arrival field. [transition-preview.js](../js/render/vfx/transition-preview.js) owns the shared controls, noise texture and masks, the still puddle material, and ignition preview. `Renderer.updateFlames` uses the preview's optional `flameGrowth` callback to scale flames and lights. The showroom constructs destination surface tiles in [vfx-showroom.html](../vfx-showroom.html). These shader demonstrations stay in the showroom. The game has its own per-cell versions of freeze, rain and ignition, driven by simulation changes (see [surface-transitions.js](../js/render/vfx/surface-transitions.js) and `startTransitions` in the renderer). While a demo is selected the showroom sets `r.liveTransitions = false`, and `r.resetSurfaceHistory()` runs on every scene change so switching scenes is not animated. The live versions fade whole cells, so they have no noise edge or sub-cell spots. The arrival field currently uses a circular normalized footprint and the examples use a fixed radius of four hex steps. Additional state pairs or gameplay integration need explicit work.
+[transitions.js](../js/render/vfx/transitions.js) defines the examples and bakes the deterministic arrival field. [transition-preview.js](../js/render/vfx/transition-preview.js) owns the shared controls, noise texture and masks, the still puddle material, and ignition preview. `Renderer.updateFlames` uses the preview's optional `flameGrowth` callback to scale flames and lights. The showroom constructs destination surface tiles in [vfx-showroom.html](../vfx-showroom.html). These shader demonstrations stay in the showroom. The game has its own per-cell versions of freeze, rain and ignition, driven by simulation changes (see [surface-transitions.js](../js/render/vfx/surface-transitions.js) and `startTransitions` in the renderer). While a demo is selected the showroom sets `r.liveTransitions = false`, and `r.resetSurfaceHistory()` runs on every effect change so switching effects is not animated. The live versions fade whole cells, so they have no noise edge or sub-cell spots. The arrival field currently uses a circular normalized footprint and the examples use a fixed radius of four hex steps. Additional state pairs or gameplay integration need explicit work.
 
-[meadow.js](../js/render/vfx/meadow.js) dresses the showroom with textured soil, stones, flowers and dense instanced grass. The **Meadow** scene offers a closer view. The center clearing keeps effects visible. Distant vegetation is thinned, and reduced graphics uses fewer plants. This dressing is applied by the showroom and has not been promoted to campaign terrain. The shared renderer and effect materials still serve the campaign, so changes there need regression checks in both contexts.
+[meadow.js](../js/render/vfx/meadow.js) dresses the showroom with textured soil, stones, flowers and dense instanced grass. Deselect the effect to see a biome's bank up close. The center clearing keeps effects visible. Distant vegetation is thinned, and reduced graphics uses fewer plants. This dressing is applied by the showroom and has not been promoted to campaign terrain. The shared renderer and effect materials still serve the campaign, so changes there need regression checks in both contexts.
 
 Next, review the grass and transitions in motion with the user before choosing further visual changes. If extending the system to gameplay, identify the simulation events, the affected tile footprint and how simultaneous or interrupted transitions should behave. Check replay, pause, scene switching, day and night, custom noise, and performance on target hardware. Other state pairs (thaw, burnt out, steam) still swap instantly and need their own entries in `classify`.
 

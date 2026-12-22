@@ -195,6 +195,7 @@ class DecalLayer {
     g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, v * 4), 4));
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.deleteAttribute('normal'); // three.js would refill the old buffer, which still has the previous size
     g.computeVertexNormals();
     this.mesh.visible = v > 0;
     this.baseA = new Float32Array(v);
@@ -285,6 +286,7 @@ class DecalLayer {
     g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(rgba.subarray(0, v * 4), 4));
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.deleteAttribute('normal'); // three.js would refill the old buffer, which still has the previous size
     g.computeVertexNormals();
     g.computeBoundingSphere();
     this.mesh.visible = v > 0;
