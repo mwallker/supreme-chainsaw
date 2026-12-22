@@ -1,176 +1,131 @@
-import { vnoise } from '../../rng.js';
-import { add, beam, card, cross, dot, lathe, lerp, scale, stone, tone, unit } from './kit.js';
+import { at as uvAt } from './atlas.js';
+import { define, element } from './elements.js';
+import { EAVE } from './plan.js';
+import { UP, add, cross, dot, lerp, scale, tone, unit } from './kit.js';
 
-const UP = [0,1,0];
-/** A frame at (x, y, z) turned by `rot`: `at` places points and `dir` turns directions. */
-function frame(x,y,z,rot) {
-  const c = Math.cos(rot), s = Math.sin(rot);
-  const dir = (a,b,d) => [a*c+d*s,b,-a*s+d*c];
-  return {at:(a,b,d)=>add([x,y,z],dir(a,b,d)), dir, rot};
-}
-const iron = tone(0x4a4748), linen = tone(0xc9b48c);
+// Yard goods and furniture, made as elements in the same way as the walls and roofs.
+const iron = tone(0x5a5553), Z = [0,0,1], X = [1,0,0];
 
-/** A lantern on a bracket. Returns where its light comes from. */
-export function lantern({wood,plain,glow},p,out,rand) {
-  const hook = add(add(p,out,.24),UP,.1), side = cross(UP,out);
-  beam(wood,add(p,UP,.1),add(hook,out,.04),UP,.045,.05,{rand,tint:[.6,.55,.52],bevel:.01});
-  beam(wood,add(p,UP,-.09),add(add(p,out,.15),UP,.09),UP,.035,.035,{rand,tint:[.6,.55,.52],bevel:.01});
-  const c = add(hook,UP,-.24), r = .05;
-  beam(plain,add(hook,UP,-.09),add(hook,UP,.02),out,.012,.012,{rand,tint:iron,bevel:.002});
-  lathe(plain,add(c,UP,.115),[[.078,0],[.045,.035],[.012,.062]],{sides:4,tint:iron});
-  lathe(plain,add(c,UP,-.025),[[0,0],[.066,0],[.066,.022],[0,.022]],{sides:4,tint:iron});
-  lathe(glow,c,[[r,0],[r*1.1,.06],[r,.115]],{sides:4,tint:[1.35,.5,.09]});
-  for (let k=0;k<4;k++) { const a = k*Math.PI/2, d = add(scale(side,Math.cos(a)*.056),out,Math.sin(a)*.056);
-    beam(plain,add(c,d),add(add(c,d),UP,.115),out,.011,.011,{rand,tint:iron,bevel:.002}); }
-  return add(add(c,out,.12),UP,.05);
-}
-
-function barrel({wood,plain},[x,y,z],k,rand) {
-  const h = .62*k, r = .25*k, tint = scale([1.2,1.1,1],.85+.25*rand());
-  lathe(wood,[x,y,z],[[r*.8,0],[r*.94,h*.2],[r,h*.5],[r*.94,h*.8],[r*.82,h],[r*.73,h],[r*.73,h-.03],[0,h-.03]],{sides:16,tint,tile:.8,seam:.22});
-  for (const [t,q] of [[.13,.9],[.32,.985],[.68,.985],[.87,.9]])
-    lathe(plain,[x,y+h*t,z],[[r*q,-.022],[r*q+.013,-.018],[r*q+.013,.018],[r*q,.022]],{sides:16,tint:iron});
-}
-function crate({wood},{at,dir},k,rand) {
-  const s = .25*k, h = .44*k, t = .035;
-  const plank = (a,b,up,w,d=t,v=1) => beam(wood,a,b,up,w,d,{rand,tint:scale([1.12,1.05,1],v*(.84+.24*rand())),bevel:.01,edge:1.35});
-  for (const side of [-1,1]) for (let i=0;i<3;i++) {
-    const y = h*(i+.5)/3;
-    plank(at(-s,y,side*s),at(s,y,side*s),dir(0,0,1),h/3-.012);
-    plank(at(side*s,y,-s),at(side*s,y,s),dir(1,0,0),h/3-.012);
-  }
-  for (const a of [-1,1]) for (const b of [-1,1]) plank(at(a*(s+.012),-.01,b*(s+.012)),at(a*(s+.012),h+.015,b*(s+.012)),dir(0,0,1),.065,.065,.9);
-  for (let i=0;i<4;i++) plank(at(-s,h-.012,s*((i+.5)/2-1)),at(s,h-.012,s*((i+.5)/2-1)),UP,s/2-.01);
-}
-function sack({plain},[x,y,z],rand) {
-  const tint = scale(linen,.55+.2*rand());
-  lathe(plain,[x,y-.01,z],[[.15,0],[.2,.05],[.205,.15],[.165,.27],[.07,.35],[.045,.37],[.085,.43],[.05,.44]],{sides:11,tint,seam:.08,lean:[.12*(rand()-.5),.12*(rand()-.5)]});
-  lathe(plain,[x,y+.36,z],[[.058,-.012],[.058,.012]],{sides:8,tint:tone(0x4f3a26)});
-}
-/** A rounded mass with a dozen planes struck off it: broad shoulders, small chips, softened where they meet. */
-function boulder({stone:batch},[x,y,z],k,rand) {
-  const seed = rand()*99, turn = rand()*6, rows = 11, cols = 26, tint = scale([1,.98,.97],.85+.25*rand());
-  const cuts = [];
-  for (let i=0;i<13;i++) {
-    const a = i*2.4+turn+rand()*.7, up = i<2 ? .75+.2*rand() : i<8 ? .1+.35*rand() : .4+.4*rand(), flat = Math.sqrt(1-up*up);
-    cuts.push({n:[Math.cos(a)*flat,up,Math.sin(a)*flat],d:i<8 ? .74+.17*rand() : .9+.08*rand()});
-  }
-  const at = (v,a) => {
-    const dir = [Math.sin(v)*Math.cos(a),Math.cos(v),Math.sin(v)*Math.sin(a)];
-    let r = 1;
-    const hits = cuts.map(cut=>{ const c = dot(dir,cut.n), far = c>.1 ? cut.d/c : 9; r = Math.min(r,far); return far; });
-    let n = scale(dir,Math.exp(-(1-r)/.035)); // the turn from one plane to the next is worn round
-    hits.forEach((far,i)=>{ if (far<9) n = add(n,cuts[i].n,Math.exp(-(far-r)/.035)); });
-    r *= .33*k;
-    // The texture is laid over the crown like a cloth, so it has no seam and hardly stretches.
-    const reach = v*.3*k, uv = [seed+Math.cos(a)*reach,seed+Math.sin(a)*reach];
-    return {p:[x+dir[0]*r*1.25,y-.05+dir[1]*r*1.1,z+dir[2]*r],n:unit(n),uv};
+define('barrel',2,(e,rand)=>{
+  const h = .62, r = .25;
+  e.solid.lathe([0,0,0],[[r*.82,0],[r,h*.32],[r,h*.68],[r*.84,h]],{sides:10,region:'barrel',turn:rand()});
+  e.solid.face(Array.from({length:10},(_,k)=>{ const a = k/10*Math.PI*2; return [Math.cos(a)*r*.8,h-.03,Math.sin(a)*r*.8]; }),UP,
+    Array.from({length:10},(_,k)=>uvAt('lid',.5+Math.cos(k/5*Math.PI)*.48,.5+Math.sin(k/5*Math.PI)*.48)),[.9,.88,.86]);
+  e.solid.lathe([0,0,0],[[r*.84,h],[r*.76,h],[r*.76,h-.04]],{sides:10,region:'edge',v:[.1,.3,.5]});
+});
+define('crate',1,(e,rand)=>e.solid.box(-.25,.25,0,.45,-.25,.25,['crate','crate','crate','crate','crate',null]));
+define('sack',1,e=>{
+  const tint = tone(0xb59c74);
+  e.solid.lathe([0,-.01,0],[[.17,0],[.21,.12],[.15,.29],[.05,.36],[.085,.43],[0,.42]],{sides:8,region:'cloth',tint});
+});
+/** A rounded mass with a dozen planes struck off it. */
+define('boulder',3,(e,rand)=>{
+  const cuts = Array.from({length:12},(_,i)=>{ const a = i*2.4+rand(), up = i<2 ? .8+.2*rand() : .1+.5*rand(), f = Math.sqrt(1-up*up); return {n:[Math.cos(a)*f,up,Math.sin(a)*f],d:.72+.2*rand()}; });
+  const rows = 5, cols = 10, point = (i,k)=>{
+    const v = i/rows*Math.PI*.6, a = (k+(i%2)*.5)/cols*Math.PI*2, d = [Math.sin(v)*Math.cos(a),Math.cos(v),Math.sin(v)*Math.sin(a)];
+    let r = 1, n = d;
+    for (const c of cuts) { const q = dot(d,c.n); if (q>.1 && c.d/q<r) { r = c.d/q; n = c.n; } }
+    r *= .33;
+    return {p:[d[0]*r*1.25,d[1]*r*1.1-.05,d[2]*r],n:unit(add(d,n,4)),uv:uvAt('rock',.5+Math.cos(a)*v*.25,.5+Math.sin(a)*v*.25)};
   };
-  for (let i=0;i<rows;i++) for (let j=0;j<cols;j++) {
-    const v = i/rows*Math.PI*.62, vv = (i+1)/rows*Math.PI*.62, a = j/cols*Math.PI*2+turn, aa = (j+1)/cols*Math.PI*2+turn;
-    const q = [at(v,a),at(v,aa),at(vv,aa),at(vv,a)];
-    batch.quad(q.map(o=>o.p),q[2].n,q.map(o=>o.uv),
-      q.map(o=>scale(tint,.8+.26*Math.max(0,o.n[1]))),q.map(o=>o.n));
+  for (let i=0;i<rows;i++) for (let k=0;k<cols;k++) {
+    const q = i ? [point(i,k),point(i,k+1),point(i+1,k+1),point(i+1,k)] : [point(0,0),point(1,k+1),point(1,k)];
+    e.solid.face(q.map(o=>o.p),q.at(-1).n,q.map(o=>o.uv),q.map(o=>scale([1,1,1],.84+.22*Math.max(0,o.n[1]))),q.map(o=>o.n));
   }
-}
-function shrub({ivy},[x,y,z],k,rand) {
-  for (let i=0;i<20;i++) {
-    const a = rand()*6.28, h = Math.sqrt(rand()), r = (.27*Math.sqrt(1-h*h*.75)+.03)*k;
-    const n = unit([Math.cos(a)*(1.1-h),.25+h,Math.sin(a)*(1.1-h)]), s = (.13+.06*rand())*k;
-    const side = unit(cross(UP,n)), up = cross(n,side), q = Math.floor(rand()*6), v = (.5+.6*h)*(.88+.24*rand());
-    card(ivy,[x+Math.cos(a)*r,y+.05+h*.34*k,z+Math.sin(a)*r],scale(side,s),scale(up,s*1.25),unit(add(n,UP,.7)),
-      [q%3/3+.01,(q<3 ? .5 : 0)+.01,q%3/3+.323,(q<3 ? .5 : 0)+.49],[v*1.04,v,v*.85]);
-  }
-}
-function woodpile({wood},{at,dir},rand) {
+});
+define('woodpile',1,(e,rand)=>{
   for (let row=0;row<4;row++) for (let i=0;i<7-row;i++) {
-    const a = (i-(6-row)/2)*.15, y = .07+row*.125, r = .14+.02*rand(), slip = (rand()-.5)*.05;
-    beam(wood,at(a,y,-.2+slip),at(a,y,.2+slip),dir(0,1,0),r,r,{rand,tint:scale([.8,.74,.7],.8+.35*rand()),bevel:.042,smooth:.7,end:1.75,edge:1.05});
+    const x = (i-(6-row)/2)*.15, y = .07+row*.125, z = .2+.03*(rand()-.5), n = 6, r = .074;
+    const ring = Array.from({length:n},(_,k)=>{ const a = (k+.5)/n*Math.PI*2; return [Math.cos(a)*r,Math.sin(a)*r]; }), id = 'timber'+Math.floor(rand()*8);
+    for (const s of [-1,1]) e.solid.face(ring.map(([a,b])=>[x+a,y+b,s*z]),[0,0,s],ring.map(([a,b])=>uvAt('logend',.5+a/r*.44,.5-b/r*.44)));
+    ring.forEach((p,k)=>{ const q = ring[(k+1)%n]; if (p[1]+q[1]<0 && row) return;
+      e.solid.face([[x+p[0],y+p[1],-z],[x+q[0],y+q[1],-z],[x+q[0],y+q[1],z],[x+p[0],y+p[1],z]],[p[0]+q[0],p[1]+q[1],0],[uvAt(id,.1,k/n),uvAt(id,.1,(k+1)/n),uvAt(id,.32,(k+1)/n),uvAt(id,.32,k/n)],[.8,.75,.72]); });
   }
-}
+});
+/** The lantern hangs on a bracket. Its light is at the origin of the element. */
+define('lantern',1,(e,rand)=>{
+  const s = e.solid;
+  s.bar([0,.33,-.3],[0,.33,.05],UP,.05,.06,{rand,sides:[0,1,2,3]}); s.bar([0,.12,-.28],[0,.31,-.1],UP,.04,.04,{rand,ends:null});
+  s.lathe([0,.19,0],[[.012,0],[.012,.13]],{sides:3,tint:iron});
+  s.lathe([0,.06,0],[[.088,0],[.05,.055],[0,.13]],{sides:4,tint:iron,turn:Math.PI/4}); s.lathe([0,-.085,0],[[.062,0],[.072,.022]],{sides:4,tint:iron,turn:Math.PI/4});
+  e.glow.lathe([0,-.062,0],[[.05,0],[.062,.122]],{sides:4,region:'pane',tint:[1.25,1,.8],turn:Math.PI/4});
+  for (let k=0;k<4;k++) { const a = (k+.5)*Math.PI/2, x = Math.cos(a)*.06, z = Math.sin(a)*.06; s.bar([x*.9,-.065,z*.9],[x*1.1,.062,z*1.1],Z,.014,.014,{rand,region:'white',tint:iron,ends:null}); }
+});
 
+// ---- furniture, standing with its back to -z
+const wood = {ends:'edge'};
+define('hearth',1,(e,rand)=>{ // 1.16 wide, .46 deep, up to the eaves
+  const s = e.solid, w = .58, d = .23;
+  for (const q of [-1,1]) s.box(Math.min(q*w,q*(w-.26)),Math.max(q*w,q*(w-.26)),0,.8,-d,d,['blocks0','blocks1','blocks2','blocks3',null,null]);
+  s.box(-w-.02,w+.02,-.02,.075,-d,d+.12,['blocks0',null,'stone1','stone2','floor',null],[.95,.95,.95]);
+  s.bar([-w-.09,.87,.02],[w+.08,.86,.02],Z,.16,.54,{rand,segments:2});
+  const b = [[-w+.04,d-.02],[w-.04,d-.02],[w-.04,-d],[-w+.04,-d]], t = b.map(([x,z])=>[x*.72,-d+(z+d)*.8]);
+  for (const [i,n,a] of [[0,Z,'blocks2'],[1,X,'blocks1'],[3,[-1,0,0],'blocks3']]) { const j = (i+1)%4, m = (.94+EAVE)/2, mid = b.map((p,k)=>[(p[0]+t[k][0])/2,(p[1]+t[k][1])/2]);
+    for (const [y0,y1,p,q] of [[.94,m,b,mid],[m,EAVE,mid,t]]) s.face([[p[i][0],y0,p[i][1]],[p[j][0],y0,p[j][1]],[q[j][0],y1,q[j][1]],[q[i][0],y1,q[i][1]]],n,[uvAt(a,.01,.99),uvAt(a,.99,.99),uvAt(a,.99,.01),uvAt(a,.01,.01)]); }
+  s.face([[-w+.2,.07,-d+.02],[w-.2,.07,-d+.02],[w-.2,.8,-d+.02],[-w+.2,.8,-d+.02]],Z,Array(4).fill(uvAt('white',.5,.5)),[.035,.024,.02]);
+  for (const [a,b,y] of [[-.22,.18,.13],[.2,-.18,.14],[-.18,-.08,.21]]) s.bar([a,y,-.06],[b,y+.02,.1],UP,.08,.08,{rand,tint:[.3,.22,.18]});
+  for (let i=0;i<9;i++) { const c = [(rand()-.5)*.5,.08,(rand()-.5)*.22], r = .03+.02*rand(); e.glow.lathe(c,[[r,0],[0,r*1.5]],{sides:4,region:'pane',tint:[1.5,.8+.4*rand(),.5]}); }
+});
+define('bed',1,(e,rand)=>{ // 1.62 by .82, its head at +x
+  const s = e.solid, w = .81, d = .41;
+  for (const a of [-1,1]) { const h = a>0 ? .74 : .5;
+    for (const c of [-1,1]) s.bar([a*(w-.04),0,c*(d-.04)],[a*(w-.04),h,c*(d-.04)],Z,.08,.08,{rand});
+    s.box(a*(w-.04)-.02,a*(w-.04)+.02,.2,h-.06,-d+.06,d-.06,[null,null,'crate','crate','edge',null]); }
+  for (const c of [-1,1]) s.bar([-w+.06,.23,c*(d-.03)],[w-.06,.23,c*(d-.03)],UP,.05,.14,{rand,ends:null});
+  const soft = (x0,x1,y0,y1,z,tint)=>{ // a slab with one rounded shoulder all round
+    const o = .045, A = [[x0,z],[x1,z],[x1,-z],[x0,-z]], B = [[x0+o,z-o],[x1-o,z-o],[x1-o,-z+o],[x0+o,-z+o]], uv = (x,q)=>uvAt('cloth',(x+w)/w/2,(q+d)/d/2);
+    s.face(B.map(([x,q])=>[x,y1,q]),UP,B.map(p=>uv(...p)),tint);
+    A.forEach((p,i)=>{ const j = (i+1)%4, q = A[j], n = [[0,.7,1],[1,.7,0],[0,.7,-1],[-1,.7,0]][i];
+      s.face([[p[0],y1-.05,p[1]],[q[0],y1-.05,q[1]],[B[j][0],y1,B[j][1]],[B[i][0],y1,B[i][1]]],n,[uv(...p),uv(...q),uv(...B[j]),uv(...B[i])],tint);
+      s.face([[p[0],y0,p[1]],[q[0],y0,q[1]],[q[0],y1-.05,q[1]],[p[0],y1-.05,p[1]]],[n[0],0,n[2]],[uv(...p),uv(...q),uv(...q),uv(...p)],scale(tint,.9)); }); };
+  soft(-w+.08,w-.08,.24,.38,d-.05,tone(0xcbb795)); soft(-w+.06,.14,.27,.42,d-.01,tone(0x9a5246)); soft(.4,w-.1,.36,.47,d*.74,tone(0xe6dcc4));
+});
+define('table',1,(e,rand)=>{
+  const s = e.solid, w = .46, d = .3;
+  s.box(-w,w,.5,.55,-d,d,['edge','edge','edge','edge','lid','planks'],[1.15,1.08,1]);
+  for (const a of [-1,1]) for (const c of [-1,1]) s.bar([a*(w-.08),0,c*(d-.07)],[a*(w-.09),.5,c*(d-.08)],Z,.075,.075,{rand,ends:null});
+  s.lathe([-.18,.55,.05],[[.06,0],[.02,.02],[.02,.11],[0,.11]],{sides:6,region:'cloth',tint:tone(0xe0d0a8)});
+  e.glow.lathe([-.18,.66,.05],[[.012,0],[.014,.02],[0,.06]],{sides:4,region:'pane',tint:[2,1.4,.9]});
+  s.lathe([.18,.55,-.08],[[.035,0],[.085,.045],[.03,.02]],{sides:7,region:'cloth',tint:tone(0x8a6547)}); s.lathe([.3,.55,.13],[[.036,0],[.038,.09],[0,.06]],{sides:6,region:'cloth',tint:tone(0x85807a)});
+});
+define('stool',1,(e,rand)=>{
+  e.solid.lathe([0,.28,0],[[.13,0],[.145,.025],[0,.05]],{sides:8,region:'lid',tint:[1.1,1.05,1]});
+  for (let k=0;k<3;k++) { const a = k*2.1; e.solid.bar([Math.cos(a)*.13,0,Math.sin(a)*.13],[Math.cos(a)*.07,.29,Math.sin(a)*.07],Z,.045,.045,{rand,ends:null}); }
+});
+define('shelf',1,(e,rand)=>{
+  const s = e.solid, w = .3, d = .13;
+  for (const a of [-1,1]) s.box(a*(w-.025)-.025,a*(w-.025)+.025,0,1.27,-d,d,['edge',null,'timber1','timber2','edge',null]);
+  for (const y of [.1,.48,.86,1.22]) s.box(-w,w,y-.018,y+.018,-d+.01,d-.01,['edge',null,null,null,'lid','lid']);
+  const pots = [0x9c5a43,0x6b8a84,0x9a8560,0x7a6078];
+  for (const y of [.12,.5,.88]) for (let i=0;i<2;i++) { const r = .05+.025*rand(), h = .11+.09*rand(); s.lathe([(i-.5)*.24+(rand()-.5)*.06,y,.02],[[r*.7,0],[r,h*.45],[r*.45,h*.85],[r*.55,h]],{sides:6,region:'cloth',tint:tone(pots[Math.floor(rand()*4)])}); }
+});
+define('chest',1,(e,rand)=>{ // .4 by .62, opening towards +z like the rest
+  const s = e.solid, w = .2, d = .31;
+  s.box(-w,w,0,.3,-d,d,['crate','crate','crate','crate',null,null]);
+  for (const y of [.3]) { s.box(-w-.02,w+.02,y,y+.07,-d-.02,d+.02,['edge','edge','timber3','timber3',null,null]);
+    s.face([[-w-.02,y+.07,-d-.02],[-w-.02,y+.07,d+.02],[-w*.5,y+.12,d+.01],[-w*.5,y+.12,-d-.01]],[-.4,1,0],[uvAt('timber3',0,1),uvAt('timber3',.5,1),uvAt('timber3',.5,0),uvAt('timber3',0,0)]);
+    s.face([[w+.02,y+.07,-d-.02],[w+.02,y+.07,d+.02],[w*.5,y+.12,d+.01],[w*.5,y+.12,-d-.01]],[.4,1,0],[uvAt('timber4',0,1),uvAt('timber4',.5,1),uvAt('timber4',.5,0),uvAt('timber4',0,0)]);
+    s.face([[-w*.5,y+.12,-d-.01],[w*.5,y+.12,-d-.01],[w*.5,y+.12,d+.01],[-w*.5,y+.12,d+.01]],UP,[uvAt('timber5',0,1),uvAt('timber5',0,0),uvAt('timber5',.5,0),uvAt('timber5',.5,1)]); }
+});
+define('rug',1,e=>e.solid.face([[-.675,.012,-.45],[.675,.012,-.45],[.675,.012,.45],[-.675,.012,.45]],UP,[uvAt('rug',0,0),uvAt('rug',1,0),uvAt('rug',1,1),uvAt('rug',0,1)]));
+
+const facing = rot => [[Math.cos(rot),0,-Math.sin(rot)],[Math.sin(rot),0,Math.cos(rot)]];
 /** Things that stand around the outside. */
-export function yardGoods(plan,base,{rand,ground}) {
+export function yardGoods(plan,house,{rand,ground,shrub}) {
   for (const {kind,x,z,rot,scale:k} of plan.props) {
-    const p = [x,ground(x,z),z], f = frame(...p,rot);
-    if (kind==='barrel') barrel(base,p,k,rand);
-    else if (kind==='crate') crate(base,f,k,rand);
-    else if (kind==='sack') sack(base,p,rand);
-    else if (kind==='boulder') boulder(base,p,k,rand);
-    else if (kind==='shrub') shrub(base,p,k,rand);
-    else if (kind==='woodpile') woodpile(base,frame(...p,Math.PI/2),rand);
+    const p = [x,ground(x,z),z], [U,V] = facing(kind==='woodpile' ? Math.PI/2 : rot);
+    if (kind==='shrub') { shrub(p,k); continue; }
+    const id = kind==='barrel' ? 'barrel'+Math.floor(rand()*2) : kind==='boulder' ? 'boulder'+Math.floor(rand()*3) : kind, v = .9+.2*rand();
+    house.place('base',element(id),p,scale(U,k),scale(UP,k),scale(V,k),[v,v,v]);
   }
 }
-
 /** Furniture on the floor. Returns the open fires as [x, y, z]. */
-export function furnishings(plan,base,{rand,timber,rock}) {
-  const {wood,plain,glow,stone:stones} = base, fires = [];
-  for (const {kind,x,z,w,d,rot} of plan.furniture) {
-    const f = frame(x,0,z,rot), {at,dir} = f, side = dir(1,0,0), out = dir(0,0,1);
-    const bar = (a,b,up,bw,bh,o) => beam(wood,at(...a),at(...b),up,bw,bh,{rand,tint:timber(),bevel:.012,edge:1.3,...o});
-    if (kind==='hearth') {
-      // `w` is how far it stands out from the wall and `d` its width, before the turn into the room.
-      const half = d/2, deep = w/2, block = (a,y,c,bw,bh,bd,k=1) => stone(stones,at(a,y,c),rot,bw,bh,bd,{rand,tint:scale(rock(),k)});
-      for (let y=0;y<.78;) { const h = Math.min(.17+.09*rand(),.8-y); for (const s of [-1,1]) block(s*(half-.13),y+h/2,0,.26,h*.98,w); y += h; }
-      for (let i=0;i<4;i++) block((i-1.5)*(d/4),.03,.06,d/4-.01,.09,w+.12);
-      bar([-half-.08,.86,.02],[half+.08,.86,.02],UP,w+.06,.15,{tint:timber(.8),bevel:.025});
-      for (let y=.94;y<plan.eave-.02;) { // the hood narrows towards the flue
-        const h = Math.min(.19+.05*rand(),plan.eave-y), k = lerp(1,.74,(y-.94)/(plan.eave-.94)), m = (.4+.2*rand())*d*k;
-        block(-d*k/2+m/2,y+h/2,-.04,m*.98,h*.98,(w-.06)*k); block(d*k/2-(d*k-m)/2,y+h/2,-.04,(d*k-m)*.98,h*.98,(w-.06)*k);
-        y += h;
-      }
-      const back = [[-half+.2,.05],[half-.2,.05],[half-.2,.8],[-half+.2,.8]];
-      plain.quad(back.map(([a,y])=>at(a,y,-deep+.05)),out,[[0,0],[1,0],[1,1],[0,1]],[.03,.02,.017]);
-      for (const [a,b,y] of [[-.24,.2,.13],[.22,-.18,.14],[-.2,-.1,.21]]) bar([a,y,-.06],[b,y+.02,.1],UP,.075,.075,{tint:[.22,.16,.13],bevel:.024,end:.8});
-      for (let i=0;i<16;i++) { const a = (rand()-.5)*.52, c = (rand()-.5)*.22, s = .02+.025*rand(); lathe(glow,at(a,.085,c),[[s,0],[s*.8,s],[0,s*1.3]],{sides:5,tint:[1.7,.38+.3*rand(),.05]}); }
-      fires.push(at(0,.12,.02));
-    } else if (kind==='bed') {
-      for (const a of [-1,1]) {
-        const head = a>0, h = head ? .72 : .5;
-        for (const c of [-1,1]) bar([a*(w/2-.04),0,c*(d/2-.04)],[a*(w/2-.04),h,c*(d/2-.04)],out,.075,.075);
-        for (let y=.24;y<h-.05;y+=.13) bar([a*(w/2-.04),y,-d/2+.05],[a*(w/2-.04),y,d/2-.05],UP,.035,.12);
-      }
-      for (const c of [-1,1]) bar([-w/2+.05,.23,c*(d/2-.03)],[w/2-.05,.23,c*(d/2-.03)],UP,.045,.13);
-      const quilt = (a0,a1,y,c,tint,folds=0) => { // a soft slab with rounded edges
-        const n = 10, m = 6, p = (i,j) => { const u = i/n*2-1, v = j/m*2-1, e = Math.max(Math.abs(u)**8,Math.abs(v)**4);
-          return at(lerp(a0,a1,i/n),y-.1*e+folds*(vnoise(i*.9,j*.9+a0,plan.seed)-.5),v*c); };
-        for (let i=0;i<n;i++) for (let j=0;j<m;j++) {
-          const q = [p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1)], nrm = unit(cross(add(q[3],q[0],-1),add(q[1],q[0],-1)));
-          plain.quad(q,nrm[1]<0 ? scale(nrm,-1) : nrm,[[0,0],[1,0],[1,1],[0,1]],scale(tint,(i%5===4 ? .8 : 1)*(.92+.14*rand())));
-        }
-      };
-      quilt(-w/2+.08,w/2-.08,.36,d/2-.05,tone(0xbba884));
-      quilt(-w/2+.07,w*.16,.405,d/2-.02,tone(0x7c3d34),.05);
-      quilt(w*.25,w/2-.1,.45,d*.34,tone(0xd6c7a5),.02);
-    } else if (kind==='table') {
-      for (let i=0;i<4;i++) bar([-w/2,.52,d*((i+.5)/4-.5)],[w/2,.52,d*((i+.5)/4-.5)],UP,d/4-.008,.05);
-      for (const a of [-1,1]) for (const c of [-1,1]) bar([a*(w/2-.09),0,c*(d/2-.08)],[a*(w/2-.1),.5,c*(d/2-.09)],out,.07,.07);
-      const c = at(-w*.2,.545,.05);
-      lathe(plain,c,[[.06,0],[.065,.012],[.02,.018],[.02,.1],[0,.1]],{sides:10,tint:linen});
-      lathe(glow,add(c,UP,.105),[[.004,0],[.013,.02],[0,.055]],{sides:6,tint:[2.6,1.4,.4]});
-      lathe(plain,at(w*.2,.545,-.08),[[.035,0],[.085,.045],[.075,.045],[.03,.012]],{sides:12,tint:tone(0x7a5a41)});
-      lathe(plain,at(w*.3,.545,.13),[[.035,0],[.038,.09],[.03,.09],[.028,.01]],{sides:10,tint:tone(0x6c6964)});
-    } else if (kind==='stool') {
-      lathe(wood,at(0,.28,0),[[.13,0],[.145,.02],[.14,.045],[0,.05]],{sides:12,tint:timber()});
-      for (let k=0;k<3;k++) { const a = k*2.1; bar([Math.cos(a)*.12,0,Math.sin(a)*.12],[Math.cos(a)*.07,.29,Math.sin(a)*.07],out,.04,.04); }
-    } else if (kind==='shelf') {
-      for (const a of [-1,1]) bar([a*(w/2-.03),0,0],[a*(w/2-.03),1.25,0],out,.05,d-.02);
-      for (const y of [.1,.48,.86,1.22]) bar([-w/2,y,0],[w/2,y,0],UP,d,.035);
-      const pots = [0x8c4a35,0x5b7a74,0x8a7550,0x6a5068,0x9a8a62];
-      for (const y of [.12,.5,.88]) for (let i=0;i<3;i++) {
-        const r = .042+.022*rand(), h = .11+.09*rand();
-        lathe(plain,at((i-1)*.165,y,.02),[[r*.7,0],[r,h*.4],[r*.85,h*.75],[r*.45,h*.86],[r*.55,h],[0,h]],{sides:10,tint:tone(pots[Math.floor(rand()*5)])});
-      }
-    } else if (kind==='chest') {
-      for (let i=0;i<3;i++) for (const c of [-1,1]) bar([-w/2,.06+i*.1,c*(d/2-.02)],[w/2,.06+i*.1,c*(d/2-.02)],out,.097,.04);
-      for (let i=0;i<3;i++) for (const a of [-1,1]) bar([a*(w/2-.02),.06+i*.1,-d/2],[a*(w/2-.02),.06+i*.1,d/2],side,.097,.04);
-      bar([0,.33,-d/2-.02],[0,.33,d/2+.02],UP,w+.04,.1,{bevel:.04,tint:timber(.85)});
-      for (const c of [-.3,.3]) beam(plain,at(-w/2-.03,.33,c*d),at(w/2+.03,.33,c*d),UP,.05,.125,{rand,tint:iron,bevel:.04});
-    } else if (kind==='rug') {
-      const bands = [0x6e3a30,0xb39866,0x7c4537,0x5d5a48,0x7c4537,0xb39866,0x6e3a30];
-      bands.forEach((c,i)=>{ const a = (i/7-.5)*w, b = ((i+1)/7-.5)*w;
-        plain.quad([at(a,.012,-d/2),at(b,.012,-d/2),at(b,.012,d/2),at(a,.012,d/2)],UP,[[0,0],[1,0],[1,1],[0,1]],tone(c,.9+.15*rand())); });
-    }
+export function furnishings(plan,house) {
+  const fires = [];
+  for (const {kind,x,z,rot} of plan.furniture) {
+    const [U,V] = facing(rot);
+    house.place('base',element(kind),[x,0,z],U,UP,V);
+    if (kind==='hearth') fires.push([x,.12,z]);
   }
   return fires;
 }

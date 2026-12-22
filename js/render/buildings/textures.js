@@ -1,397 +1,416 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
+import { SHEET, PAD, layout } from './atlas.js';
 
-// Surface textures for buildings, painted in code from a fixed seed. Each sheet is worked like a painting:
-// broad soft shapes first, then the planes of the material, then a few crisp marks (docs/VISUAL-STYLE.md).
-// Every mark that crosses an edge is drawn again on the opposite side, so the sheets repeat without a seam.
-// The ivy is a cut-out sheet of six leaf clusters and does not repeat. `relief` sets the surface normals.
-const surfaces = {
-  stoneWall: {relief:1.7}, // rendered fieldstone, seven courses per tile
-  stone: {relief:1.1},     // bare rock for single blocks
-  wood: {relief:.9},       // timber, grain running vertically
-  thatch: {relief:1.1},    // straw running vertically
-  ivy: {cutout:true},
-};
+// Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
+// board and bundle of straw is painted whole, with its own light, shade and worn edge, and one face shows one piece.
+// Pixels are mixed first and then gathered into flat dabs by `gather`, which is what makes it look brushed.
 
 const lerp = (a,b,t) => a+(b-a)*t;
-const rgb = (c,k=1,a=1) => `rgba(${c.map(v=>Math.max(0,Math.min(255,Math.round(v*k)))).join()},${a})`;
-const blend = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t);
-function sheet(width,height=width) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
-  return canvas.getContext('2d',{willReadFrequently:true});
-}
-/**
- * Repeat a drawing across the edges it overlaps, so the sheet tiles. `draw` gets its own random source,
- * restarted for every copy: both halves of a mark cut by an edge must be the same mark.
- */
-function wrap(ctx,size,x,y,reach,rand,draw) {
-  const seed = rand()*2**32;
-  for (const px of [x,x<reach ? x+size : x>size-reach ? x-size : null]) if (px!==null)
-    for (const py of [y,y<reach ? y+size : y>size-reach ? y-size : null]) if (py!==null) {
-      ctx.save(); ctx.translate(px,py); draw(mulberry32(seed)); ctx.restore();
-    }
-}
-/** Blur across the wrapped edges by halving and doubling, which every browser supports. */
-function soften(ctx,size,levels) {
-  const pad = size/8, full = size+pad*2;
-  let from = sheet(full).canvas;
-  for (const x of [-size,0,size]) for (const y of [-size,0,size]) from.getContext('2d').drawImage(ctx.canvas,x+pad,y+pad);
-  for (let i=1;i<levels*2+1;i++) {
-    const n = full/2**(i<=levels ? i : levels*2-i), next = sheet(n);
-    next.drawImage(from,0,0,n,n);
-    from = next.canvas;
-  }
-  ctx.drawImage(from,-pad,-pad);
-}
-function polygon(ctx,points) {
-  ctx.beginPath();
-  points.forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
-  ctx.closePath();
-}
-/** One loaded brush mark: a flat stroke with a few straight, irregular sides. */
-function dab(ctx,w,h,angle,rand) {
-  ctx.rotate(angle);
-  polygon(ctx,[[-w/2,-h*(.1+.3*rand())],[-w*.2,-h*(.35+.2*rand())],[w*.32,-h*(.3+.2*rand())],[w/2,-h*.1*rand()],
-    [w*(.3+.15*rand()),h*(.25+.25*rand())],[-w*.28,h*(.35+.2*rand())]]);
-  ctx.fill();
-}
-/** Scatter brush marks: `size` and `angle` are [least, spread], `colors` are picked at random. */
-function brush(ctx,size,rand,count,{colors,alpha,w,h,angle=[0,6.3]}) {
-  for (let i=0;i<count;i++) {
-    ctx.fillStyle = rgb(colors[Math.floor(rand()*colors.length)],.96+.08*rand(),alpha*(.6+.4*rand()));
-    const l = w[0]+w[1]*rand(), t = h[0]+h[1]*rand(), turn = angle[0]+(rand()-.5)*angle[1];
-    wrap(ctx,size,rand()*size,rand()*size,Math.max(l,t),rand,rand=>dab(ctx,l,t,turn,rand));
-  }
+const clamp = (v,a=0,b=1) => v<a ? a : v>b ? b : v;
+const step = (v,a,b) => { const t = clamp((v-a)/(b-a)); return t*t*(3-2*t); };
+const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+
+const table = (()=>{ const r = mulberry32(4711), t = new Float32Array(65536); for (let i=0;i<65536;i++) t[i] = r(); return t; })();
+/** Smooth noise, 0 to 1. `wrap` repeats it after that many whole steps in x. */
+function noise(x,y,seed=0,wrap=0) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x-xi, fy = y-yi, u = fx*fx*(3-2*fx), v = fy*fy*(3-2*fy);
+  const x0 = wrap ? ((xi%wrap)+wrap)%wrap : xi, x1 = wrap ? (x0+1)%wrap : xi+1, y1 = yi+1, s = Math.floor(seed*977);
+  // The lattice hash is written out four times because this is the busiest line of the painter.
+  const r0 = yi*179+s, r1 = y1*179+s;
+  const a = table[(x0*73+r0+((x0*yi)&255)*31)&65535], b = table[(x1*73+r0+((x1*yi)&255)*31)&65535];
+  const c = table[(x0*73+r1+((x0*y1)&255)*31)&65535], d = table[(x1*73+r1+((x1*y1)&255)*31)&65535];
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
 }
 
-/** A dry brush dragged once: bristles run side by side, pick up and give out at different points. */
-function drag(ctx,size,x,y,l,t,angle,rand,color,alpha) {
-  const n = Math.max(3,Math.round(t/(size/170)));
-  wrap(ctx,size,x,y,l/2+t,rand,rand=>{
-    ctx.rotate(angle);
-    const bend = (rand()-.5)*t*.9, tone = .95+.1*rand();
-    for (let i=0;i<n;i++) {
-      const y0 = (i/n-.5)*t, h = t/n*(.7+.7*rand()), from = -l/2*(.55+.45*rand()), to = l/2*(.45+.55*rand());
-      ctx.fillStyle = rgb(color,tone*(.95+.1*rand()),alpha*(.45+.55*rand()));
-      ctx.beginPath(); ctx.moveTo(from,y0+h/2);
-      ctx.quadraticCurveTo((from+to)/2,y0+bend,to,y0+h*.4); ctx.lineTo(to-h,y0+h);
-      ctx.quadraticCurveTo((from+to)/2,y0+h+bend,from,y0+h/2); ctx.fill();
-    }
-  });
-}
-/** Many of them. Fields as for brush(). */
-function drags(ctx,size,rand,count,{colors,alpha,w,h,angle}) {
-  for (let i=0;i<count;i++) drag(ctx,size,rand()*size,rand()*size,w[0]+w[1]*rand(),h[0]+h[1]*rand(),
-    angle[0]+(rand()-.5)*angle[1],rand,colors[Math.floor(rand()*colors.length)],alpha*(.55+.45*rand()));
-}
-
-// Warm taupe stone. All masonry shares this narrow range, so a wall reads as one mass.
-const taupe = [166,139,113], cool = [143,125,124], pale = [212,184,147], umber = [106,82,63];
-/** The planes of one dressed stone, inside a clip: a lit shoulder, a cooler flank and a worn corner or two. */
-function planes(ctx,w,h,rand,s) {
-  const lean = (rand()-.5)*h*.5, mid = h*(-.12+.3*rand());
-  ctx.fillStyle = rgb(pale,1,.16+.2*rand());
-  polygon(ctx,[[-w,-h],[w,-h],[w,mid+lean-h*.2],[w*.1,mid],[-w,mid-lean]]); ctx.fill();
-  if (rand()<.75) {
-    const side = rand()<.5 ? -1 : 1, x = side*w*(.12+.2*rand());
-    ctx.fillStyle = rgb(cool,.8,.22+.2*rand());
-    polygon(ctx,[[side*w,h],[x-side*w*.3,h],[x,h*.1],[side*w*.36,-h*.12],[side*w,-h*.25]]); ctx.fill();
+/** A small painting. Coordinates are sheet units; `k` is pixels per unit. */
+class Canvas {
+  constructor(w,h,k,wraps=false) {
+    Object.assign(this,{w,h,k,wraps,pw:Math.round(w*k),ph:Math.round(h*k)});
+    this.d = new Float32Array(this.pw*this.ph*3);
   }
-  for (let i=0;i<6;i++) {
-    ctx.save();
-    ctx.translate((rand()-.5)*w*.8,(rand()-.5)*h*.8);
-    ctx.fillStyle = rgb(rand()<.5 ? pale : umber,1,.09+.12*rand());
-    dab(ctx,w*(.3+.3*rand()),h*(.2+.3*rand()),(rand()-.5)*.9,rand);
-    ctx.restore();
+  fill(color) {
+    for (let j=0,i=0;j<this.ph;j++) for (let q=0;q<this.pw;q++,i+=3) {
+      const c = color((q+.5)/this.k,(j+.5)/this.k);
+      this.d[i] = c[0]; this.d[i+1] = c[1]; this.d[i+2] = c[2];
+    }
+    return this;
+  }
+  /**
+   * One piece: a rounded block w by h around (cx,cy) whose outline wanders by `wob` units. `color` gets the
+   * position in the piece from its middle, and the depth inside the outline. It returns [r,g,b,alpha].
+   */
+  block(cx,cy,w,h,{round=10,wob=4,grain=26,turn=0,seed=1,soft=1.4},color) {
+    const {k,pw,ph,d} = this, reach = Math.hypot(w,h)/2*(turn ? 1 : 0)+(turn ? 0 : Math.max(w,h)/2)+wob*2+3, co = Math.cos(turn), si = Math.sin(turn);
+    const ry = turn ? reach : h/2+wob*2+3, rx = turn ? reach : w/2+wob*2+3;
+    for (let j=Math.max(0,Math.floor((cy-ry)*k));j<Math.min(ph,(cy+ry)*k);j++) for (let q=Math.floor((cx-rx)*k);q<(cx+rx)*k;q++) {
+      if (!this.wraps && (q<0 || q>=pw)) continue;
+      const gx = (q+.5)/k-cx, gy = (j+.5)/k-cy, x = gx*co+gy*si, y = gy*co-gx*si;
+      // The outline only wanders near the edge, so points well inside or outside skip the noise.
+      const near = Math.min(w/2-Math.abs(x),h/2-Math.abs(y));
+      if (near<-wob*1.5-soft) continue;
+      let ox = x, oy = y;
+      if (near<30+wob*2) {
+        const fade = Math.min(1,(30+wob*2-near)/20)*wob;
+        ox += ((noise(gx/grain,gy/grain,seed)-.5)*2+(noise(gx/grain*3.1,gy/grain*3.1,seed+5)-.5)*.8)*fade;
+        oy += ((noise(gx/grain,gy/grain,seed+9)-.5)*2+(noise(gx/grain*3.1,gy/grain*3.1,seed+7)-.5)*.8)*fade;
+      }
+      const ax = Math.abs(ox)-w/2+round, ay = Math.abs(oy)-h/2+round;
+      const depth = round-Math.hypot(Math.max(ax,0),Math.max(ay,0))-Math.min(Math.max(ax,ay),0);
+      if (depth<-soft) continue;
+      const c = color(x,y,depth,gx,gy), a = (c[3]??1)*clamp((depth+soft)/(soft*2)), i = (j*pw+((q%pw)+pw)%pw)*3;
+      d[i] += (c[0]-d[i])*a; d[i+1] += (c[1]-d[i+1])*a; d[i+2] += (c[2]-d[i+2])*a;
+    }
+    return this;
+  }
+  /** Gather the pixels into flat dabs: each takes the calmest of the four patches it belongs to. */
+  gather(radius) {
+    const r = Math.max(1,Math.round(radius*this.k)), {pw,ph,d,wraps} = this, W = pw+r*2+1, H = ph+r*2+1;
+    const sums = [0,1,2,3].map(()=>new Float64Array(W*H)); // r, g, b and squared lightness
+    const from = (q,j)=>((clamp(j,0,ph-1))*pw+(wraps ? (q+pw)%pw : clamp(q,0,pw-1)))*3;
+    for (let j=1;j<H;j++) {
+      const row = [0,0,0,0];
+      for (let q=1;q<W;q++) {
+        const i = from(q-1-r,j-1-r), a = d[i], b = d[i+1], c = d[i+2], l = a*.3+b*.55+c*.15, o = j*W+q;
+        row[0] += a; row[1] += b; row[2] += c; row[3] += l*l;
+        for (let m=0;m<4;m++) sums[m][o] = sums[m][o-W]+row[m];
+      }
+    }
+    const [A,B,C,L] = sums, n = (r+1)**2, out = new Float32Array(d.length);
+    for (let j=0;j<ph;j++) for (let q=0;q<pw;q++) {
+      let wa = 0, wb = 0, wc = 0, ws = 0;
+      for (let m=0;m<4;m++) {
+        const x0 = q+(m&1 ? r : 0), y0 = j+(m&2 ? r : 0), o00 = y0*W+x0, o01 = o00+r+1, o10 = o00+(r+1)*W, o11 = o10+r+1;
+        const a = (A[o11]-A[o10]-A[o01]+A[o00])/n, b = (B[o11]-B[o10]-B[o01]+B[o00])/n, c = (C[o11]-C[o10]-C[o01]+C[o00])/n;
+        const mean = a*.3+b*.55+c*.15, vary = Math.max(0,(L[o11]-L[o10]-L[o01]+L[o00])/n-mean*mean), w = 1/(1+vary*vary*.6);
+        wa += a*w; wb += b*w; wc += c*w; ws += w;
+      }
+      const i = (j*pw+q)*3;
+      out[i] = wa/ws; out[i+1] = wb/ws; out[i+2] = wc/ws;
+    }
+    this.d = out;
+    return this;
   }
 }
 
-const painters = {
-  stoneWall(size,rand) {
-    const ctx = sheet(size), height = sheet(size), s = size/1024;
-    // Old lime render: broad warm and cool stains, then the sweep of the trowel.
-    const render = blend(taupe,pale,.12);
-    ctx.fillStyle = rgb(render); ctx.fillRect(0,0,size,size);
-    height.fillStyle = 'rgb(150,150,150)'; height.fillRect(0,0,size,size);
-    brush(ctx,size,rand,46,{colors:[pale,cool,[150,122,96],taupe],alpha:.34,w:[180*s,300*s],h:[110*s,180*s]});
-    soften(ctx,size,5);
-    brush(ctx,size,rand,240,{colors:[pale,taupe,umber],alpha:.09,w:[50*s,120*s],h:[18*s,46*s],angle:[0,1.2]});
-    soften(ctx,size,1);
+// ---- palette, taken from the reference sheets
+const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,98,102], joint = [104,84,70], moss = [128,122,66];
+const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], woodGap = [62,48,43], woodShade = [84,66,64];
 
-    // Squared stones in uneven courses. Taller ones are laid over two courses to break the lines.
-    const rows = 7, share = Array.from({length:rows},()=>.75+.55*rand()), sum = share.reduce((a,b)=>a+b,0), tops = [0];
-    for (const v of share) tops.push(tops.at(-1)+v*size/sum);
-    const wave = (x,k)=>(Math.sin((x/size+k*.37)*Math.PI*2)*10+Math.sin((x/size*2+k*.71)*Math.PI*2)*7)*s;
-    const stones = [];
-    const lay = (x0,y0,x1,y1,k0,k1)=>{
-      const x = (x0+x1)/2, y = (y0+y1)/2, gap = (2.5+3*rand())*s, w = x1-x0-gap*2, h = y1-y0-gap*2, least = Math.min(w,h);
-      const points = [];
-      for (const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
-        // Most corners are nearly square, a few are broken well back.
-        const cut = least*(rand()<.28 ? .2+.2*rand() : .04+.07*rand()), px = a*(w/2-rand()*6*s), py = b*(h/2-rand()*5*s);
-        const pair = [[px-a*cut,py],[px,py-b*cut*(.6+.7*rand())]];
-        points.push(...(a*b>0 ? pair.reverse() : pair));
-      }
-      // Between the corners the outline wanders, with a bite out of it here and there.
-      const corners = points.map(([px,py])=>[px,py+wave(x+px,py<0 ? k0 : k1)]), sides = corners.map(([px,py],i)=>{
-        const [nx,ny] = corners[(i+1)%8], l = Math.hypot(nx-px,ny-py), n = Math.max(1,Math.round(l/(22*s)));
-        return Array.from({length:n+1},(_,k)=>{
-          const t = k/n, off = k%n ? (rand()<.13 ? 6+9*rand() : (rand()-.35)*6)*s : 0; // inwards
-          return [lerp(px,nx,t)-(ny-py)/l*off,lerp(py,ny,t)+(nx-px)/l*off];
-        });
-      });
-      stones.push({x,y,w,h,points:corners,sides,rim:sides.flatMap(q=>q.slice(0,-1)),
-        tint:blend(blend(taupe,rand()<.22 ? cool : [172,147,118],.55*rand()),umber,.1*rand()), lift:176+44*rand()});
-    };
-    for (let j=0;j<rows;j++) {
-      const h = tops[j+1]-tops[j], widths = [];
-      for (let total=0;total<size;) { const w = Math.min(h,150*s)*(.95+1.05*rand()); widths.push(w); total += w; }
-      const k = size/widths.reduce((a,b)=>a+b,0);
-      let x = rand()*size;
-      for (const width of widths) { lay(x%size,tops[j],x%size+width*k,tops[j+1],j,(j+1)%rows); x += width*k; }
-    }
-    for (let i=0;i<7;i++) {
-      const j = Math.floor(rand()*(rows-1)), x = (i+.6*rand())/7*size, w = (125+60*rand())*s;
-      lay(x,tops[j]+14*s,x+w,tops[j+2]-(10+40*rand())*s,j,(j+2)%rows);
-    }
-    const each = (target,draw)=>{ for (const q of stones) wrap(target,size,q.x,q.y,Math.max(q.w,q.h)/2+36*s,rand,r=>draw(q,r)); };
-    // Later stones cover earlier ones, so each brings its own joint. Every side gets a different width and
-    // depth, and some none at all, so no block is outlined.
-    for (const q of stones) {
-      const reach = Math.max(q.w,q.h)/2+36*s;
-      wrap(ctx,size,q.x,q.y,reach,rand,r=>{
-        polygon(ctx,q.rim);
-        ctx.lineJoin = ctx.lineCap = 'round';
-        ctx.lineWidth = 20*s; ctx.strokeStyle = rgb(umber,1.15,.15); ctx.stroke();
-        // A loaded brush: the line swells, thins and lifts off again.
-        const trace = (side,width,color,from=0,to=1) => {
-          const n = side.length-1, a = Math.floor(from*n), b = Math.max(a+1,Math.ceil(to*n));
-          for (let k=a;k<b;k++) {
-            ctx.beginPath(); ctx.moveTo(...side[k]); ctx.lineTo(...side[k+1]);
-            ctx.lineWidth = width*(.35+1.1*r())*s; ctx.strokeStyle = color; ctx.stroke();
-          }
-        };
-        for (const side of q.sides) {
-          const low = side[0][1]+side.at(-1)[1]>q.h*.4, deep = r();
-          if (deep>.2) trace(side,low ? 13 : 6,rgb(umber,.84,.24+.42*deep),r()*.3,.7+.3*r());
-        }
-        polygon(ctx,q.rim);
-        ctx.fillStyle = rgb(q.tint); ctx.fill();
-        ctx.clip();
-        planes(ctx,q.w,q.h,r,s);
-        // Light catches the upper and left edges, in broken touches.
-        q.sides.forEach((side,i)=>{
-          const lit = side[0][1]+side.at(-1)[1]<-q.h*.5 || side[0][0]+side.at(-1)[0]<-q.w*.6;
-          if (lit && r()<.62) trace(side,9,rgb(pale,1.06,.34+.3*r()),r()*.5,.5+.5*r());
-          else if (!lit && r()<.6) trace(side,12,rgb(cool,.74,.26),r()*.4,.6+.4*r());
-        });
-      });
-      wrap(height,size,q.x,q.y,reach,rand,()=>{
-        polygon(height,q.rim);
-        height.lineWidth = 9*s; height.strokeStyle = 'rgb(92,92,92)'; height.stroke();
-        height.fillStyle = rgb([q.lift,q.lift,q.lift]); height.fill();
-      });
-    }
-    // Broad strokes run across several stones and tie them together.
-    brush(ctx,size,rand,90,{colors:[pale,cool,[150,116,86],umber],alpha:.15,w:[90*s,190*s],h:[36*s,80*s],angle:[-.2,1.3]});
-    drags(ctx,size,rand,150,{colors:[pale,pale,[158,120,88],cool,umber],alpha:.24,w:[60*s,130*s],h:[16*s,40*s],angle:[-.35,1.5]});
-    drags(ctx,size,rand,16,{colors:[[128,122,72]],alpha:.2,w:[50*s,80*s],h:[14*s,26*s],angle:[1.4,.9]}); // lichen
-    // Render still clings to many of the joints, so the drawing of the wall comes and goes.
-    each(ctx,(q,r)=>{
-      if (r()>.62) return;
-      for (let i=0;i<3;i++) {
-        const [px,py] = q.points[Math.floor(r()*8)], along = Math.abs(py)>q.h*.3 ? (r()-.5)*.3 : 1.5+(r()-.5)*.3;
-        ctx.save(); ctx.translate(px*(.5+.5*r()),py);
-        ctx.fillStyle = rgb(blend(render,pale,.25*r()),.97,.72);
-        dab(ctx,(46+80*r())*s,(15+22*r())*s,along,r);
-        ctx.restore();
-      }
-    });
-    // A few chipped arrises catch the light.
-    each(ctx,(q,r)=>{
-      if (r()>.42) return;
-      const [px,py] = q.points[Math.floor(r()*4)];
-      ctx.translate(px*.86,py*.8);
-      ctx.fillStyle = rgb(pale,1.08,.5);
-      dab(ctx,(16+26*r())*s,(5+8*r())*s,(r()-.5)*.8,r);
-    });
-    soften(height,size,2);
-    return {color:ctx, height};
-  },
-  stone(size,rand) {
-    const ctx = sheet(size), s = size/1024;
-    ctx.fillStyle = rgb(taupe); ctx.fillRect(0,0,size,size);
-    brush(ctx,size,rand,50,{colors:[pale,cool,taupe,[151,127,103]],alpha:.32,w:[200*s,300*s],h:[120*s,160*s]});
-    soften(ctx,size,4);
-    // Uneven dressed planes with softened wear, then a few chips.
-    brush(ctx,size,rand,120,{colors:[pale,cool,taupe,umber],alpha:.2,w:[110*s,190*s],h:[50*s,110*s],angle:[.3,1.5]});
-    soften(ctx,size,1);
-    brush(ctx,size,rand,60,{colors:[pale,taupe,cool],alpha:.26,w:[40*s,110*s],h:[14*s,30*s],angle:[.2,1.2]});
-    drags(ctx,size,rand,150,{colors:[pale,pale,cool,[158,122,90],umber],alpha:.32,w:[70*s,150*s],h:[20*s,46*s],angle:[-.4,1.7]});
-    drags(ctx,size,rand,26,{colors:[umber],alpha:.42,w:[30*s,70*s],h:[6*s,9*s],angle:[.5,2.4]}); // nicks
-    drags(ctx,size,rand,12,{colors:[[128,122,72]],alpha:.2,w:[60*s,80*s],h:[18*s,30*s],angle:[1.2,1.4]});
-    return {color:ctx};
-  },
-  wood(size,rand) {
-    const ctx = sheet(size), s = size/1024, base = [135,107,87], light = [181,149,119], dark = [90,68,57];
-    const lengthwise = [Math.PI/2,.05];
-    ctx.fillStyle = rgb(base); ctx.fillRect(0,0,size,size);
-    const violet = [117,98,100], amber = [164,122,88];
-    // Quiet planes the width of a brush, warm over cool.
-    brush(ctx,size,rand,70,{colors:[light,dark,violet,amber],alpha:.3,w:[380*s,420*s],h:[60*s,110*s],angle:lengthwise});
-    soften(ctx,size,4);
-    drags(ctx,size,rand,130,{colors:[light,violet,amber,dark,violet,violet],alpha:.38,w:[170*s,330*s],h:[24*s,58*s],angle:[Math.PI/2,.1]});
-    drags(ctx,size,rand,60,{colors:[light,amber],alpha:.4,w:[60*s,150*s],h:[8*s,18*s],angle:[Math.PI/2,.22]});
-    // Grain gathers in loose groups that taper out and leaves calm wood between them.
-    const line = (x,y,l,w,color)=>wrap(ctx,size,x,y,l/2+20*s,rand,r=>{
-      const sway = (r()-.5)*18*s;
-      ctx.fillStyle = color;
-      ctx.beginPath(); ctx.moveTo(0,-l/2);
-      ctx.quadraticCurveTo(w+sway,-l*.1,0,l/2); ctx.quadraticCurveTo(-w+sway,-l*.1,0,-l/2); ctx.fill();
-    });
-    for (let g=0;g<9;g++) {
-      const x = (g+.8*rand())/9*size, y = rand()*size, n = 1+Math.floor(rand()*3);
-      for (let i=0;i<n;i++) line((x+i*(9+9*rand())*s)%size,(y+(rand()-.5)*160*s+size)%size,(230+460*rand())*s,(2+4*rand())*s,rgb(dark,.9,.3+.28*rand()));
-    }
-    for (let i=0;i<9;i++) { // an occasional pale split with a dark heart
-      const x = rand()*size, y = rand()*size, l = (120+220*rand())*s;
-      line(x,y,l,9*s,rgb(light,1.08,.6)); line((x+5*s)%size,y,l*.85,4*s,rgb(dark,.62,.72));
-    }
-    for (let i=0;i<3;i++) wrap(ctx,size,rand()*size,rand()*size,90*s,rand,r=>{
-      const k = (11+8*r())*s;
-      for (const [q,c,a] of [[3.1,dark,.1],[2.1,light,.2],[1.35,dark,.3],[.75,dark,.62]]) {
-        ctx.fillStyle = rgb(c,q<1 ? .7 : 1,a);
-        ctx.beginPath(); ctx.ellipse(0,0,k*q*.62,k*q*1.35,.06,0,7); ctx.fill();
-      }
-    });
-    return {color:ctx};
-  },
-  thatch(size,rand) {
-    const ctx = sheet(size), s = size/1024, base = [174,124,72], light = [216,166,100], dark = [122,82,48];
-    ctx.fillStyle = rgb(base,.94); ctx.fillRect(0,0,size,size);
-    brush(ctx,size,rand,50,{colors:[light,dark,base,[150,112,76]],alpha:.28,w:[240*s,300*s],h:[90*s,150*s],angle:[Math.PI/2,.5]});
-    soften(ctx,size,4);
-    // Flattened handfuls of straw, each one leaf-shaped touch with a shaded root and a lit tip. Downhill is up here.
-    const tones = [light,base,[192,134,74],[150,104,62],[205,150,84],[166,130,80]];
-    for (let i=0;i<360;i++) {
-      const l = (130+150*rand())*s, w = (30+42*rand())*s, c = tones[Math.floor(rand()*tones.length)], turn = (rand()-.5)*.5;
-      wrap(ctx,size,rand()*size,rand()*size,l*.6+w,rand,r=>{
-        ctx.rotate(turn);
-        const lean = (r()-.5)*w, leaf = (k,dy) => {
-          ctx.beginPath(); ctx.moveTo(0,l/2);
-          ctx.bezierCurveTo(-w*k,l*.2,-w*k+lean,-l*.3+dy,lean*1.4,-l/2+dy);
-          ctx.bezierCurveTo(w*k*.8+lean,-l*.34+dy,w*k,l*.1,0,l/2); ctx.fill();
-        };
-        ctx.fillStyle = rgb(dark,.85,.3); leaf(.6,-9*s);
-        const g = ctx.createLinearGradient(0,l/2,0,-l/2);
-        g.addColorStop(0,rgb(c,.86,0)); g.addColorStop(.45,rgb(c,.95,.6)); g.addColorStop(1,rgb(c,1.07,.92));
-        ctx.fillStyle = g; leaf(.56,0);
-      });
-    }
-    drags(ctx,size,rand,130,{colors:[light,dark,[226,180,116]],alpha:.36,w:[70*s,130*s],h:[8*s,14*s],angle:[Math.PI/2,.45]});
-    return {color:ctx};
-  },
-  // Six sprays of lobed leaves over their own shade. Drawn on black, which cutOut() then removes.
-  ivy(size,rand) {
-    const ctx = sheet(size), w = size/3, h = size/2;
-    ctx.fillStyle = '#000'; ctx.fillRect(0,0,size,size);
-    // Five broad lobes: [direction from the tip, length, half width]. Their flanks swell before they meet.
-    const lobes = [[0,1.02,.62],[1.12,.92,.58],[-1.12,.92,.58],[2.2,.66,.6],[-2.2,.66,.6]];
-    const rim = Array.from({length:61},(_,i)=>{
-      const turn = i/60*Math.PI*2;
-      const r = Math.max(.36,...lobes.map(([at,long,half])=>{
-        const off = Math.abs(Math.atan2(Math.sin(turn-at),Math.cos(turn-at)))/half;
-        return off<1 ? long*(1-.6*off**1.35) : 0;
-      }));
-      return [Math.sin(turn)*r,-Math.cos(turn)*r];
-    });
-    const shape = (r,half)=>polygon(ctx,(half ? rim.slice(0,31) : rim).map(([x,y])=>[x*r,y*r]));
-    const leaf = (r,tint)=>{
-      ctx.fillStyle = rgb(tint); shape(r); ctx.fill();
-      ctx.fillStyle = rgb(blend(tint,[70,74,42],.42)); shape(r,true); ctx.fill();   // the half turned from the light
-      ctx.strokeStyle = rgb(blend(tint,[222,200,120],.45),1,.55); ctx.lineWidth = Math.max(1,r*.035);
-      ctx.beginPath(); ctx.moveTo(0,-r*.85); ctx.lineTo(0,r*.3);
-      for (const q of [-1,1]) { ctx.moveTo(0,r*.12); ctx.lineTo(q*r*.62,-r*.28); }
-      ctx.stroke();
-    };
-    const greens = [[126,124,58],[144,137,62],[108,113,56],[168,150,70],[137,121,56]];
-    for (let k=0;k<6;k++) {
-      const cx = (k%3+.5)*w, cy = (Math.floor(k/3)+.5)*h, count = 12;
-      for (let i=0;i<count;i++) {
-        const front = i/count, a = i*2.4+rand()*.8, d = (1-front*.55)*w*.27, r = w*(.145+.065*rand())*(.85+.3*front);
-        ctx.save(); ctx.translate(cx+Math.cos(a)*d,cy+Math.sin(a)*d*1.3); ctx.rotate(Math.PI+(rand()-.5)*1.5);
-        leaf(r,blend([62,66,38],greens[Math.floor(rand()*greens.length)],Math.min(1,.25+1.1*front)));
-        ctx.restore();
-      }
-    }
-    return {color:ctx};
-  },
+/** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
+const shaded = (base,v,light,dark) => v>0 ? mix(base,light,Math.min(1,v)) : mix(base,dark,Math.min(1,-v));
+/** How much a point near the outline faces the light at the upper left: -1 to 1. */
+const facing = (x,y,w,h) => {
+  const a = clamp(x/w*2,-1,1), b = clamp(y/h*2,-1,1);
+  const b2 = b*b, a2 = a*a;
+  return -.85*b*Math.abs(b)*b2*b2-.6*a*Math.abs(a)*a2*a2;
 };
 
-/** Slopes from a height image, or from the lightness of a painting that has none. Reads wrap round the edges. */
-function normalMap(image,size,strength) {
-  const small = sheet(size); // softened, so brush marks tilt the surface instead of roughening it
-  small.drawImage(image,0,0,size,size);
-  soften(small,size,1);
-  const src = small.getImageData(0,0,size,size).data, out = new Uint8Array(size*size*4);
-  const at = (x,y)=>{ const i = (((y+size)%size)*size+(x+size)%size)*4; return (src[i]*.35+src[i+1]*.5+src[i+2]*.15)/255; };
-  const k = strength*size/512;
-  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
-    // Rows are flipped on upload together with the colour map, so +v runs up the image.
-    const dx = (at(x-1,y)-at(x+1,y))*k, dy = (at(x,y+1)-at(x,y-1))*k, l = 127/Math.hypot(dx,dy,1), i = ((size-1-y)*size+x)*4;
-    out[i] = 128+dx*l; out[i+1] = 128+dy*l; out[i+2] = 128+l; out[i+3] = 255;
+/** The look of one stone. */
+function rockPiece(rand,w,h,{base=stoneBase,edge=1,quiet=1}={}) {
+  const seed = Math.floor(rand()*900), warm = rand();
+  const own = mix(mix(base,[186,156,126],warm*.5),stoneShade,rand()<.25 ? .28 : .1*rand());
+  // Two broad planes meet along a wandering line.
+  const turn = .5+rand()*1.1, c = Math.cos(turn), s = Math.sin(turn), at = (rand()-.35)*h*.6, size = Math.min(w,h);
+  return (x,y,depth,gx,gy)=>{
+    const wander = noise(gx/size*2.4,gy/size*2.4,seed)-.5, touch = noise((gx*c+gy*s)/9,(gy*c-gx*s)/46,seed+3)-.5;
+    let v = .1-.34*step(x*c*.5+y*s+wander*size*.55,at-5,at+7)*quiet;
+    v += wander*.3+touch*.2;
+    const rim = 1-step(depth,1,size*.09+5*noise(gx/17,gy/17,seed+11)), f = facing(x,y,w,h);
+    if (f>0) v += rim*f*edge*.85*step(noise(gx/30,gy/30,seed+21),.25,.55); else v += rim*f*.65;
+    return shaded(own,v,stoneLight,stoneShade);
+  };
+}
+/** The look of one board with its grain along y. `front` is how strongly its lower end is worn. */
+function woodPiece(rand,w,h,{front=0,base,cover=0,crack=.5,rimlight=.5}={}) {
+  const seed = Math.floor(rand()*900), own = base || mix(mix(plum,slate,rand()*.8),warmWood,.05+.25*rand());
+  const split = rand()<crack ? (rand()-.5)*w*.6 : null, long = h*(.2+.3*rand()), patch = rand()<.45, rust = rand()<.5;
+  return (x,y,depth,gx,gy)=>{
+    const sway = (noise(gy/90,1,seed)-.5)*16, across = gx+sway;
+    // Two or three broad strokes along the grain and a little bristle in them.
+    let v = (noise(across/(w*.3),gy/(h*.75),seed+1)-.5)*.62+(noise(across/6,gy/90,seed+2)-.5)*.2;
+    let c = own;
+    if (patch) c = mix(c,rust ? [150,96,70] : [92,96,112],.5*step(noise(gx/(w*.35),gy/(h*.3),seed+4),.6,.78));
+    const t = y/h+.5; // 0 at the upper end
+    if (cover) v -= cover*(1-step(t,.08,.42));
+    if (front) c = mix(c,warmWood,front*.55*step(t+(noise(across/20,3,seed+6)-.5)*.3,.5,1));
+    const rim = 1-step(depth,.5,4+5*noise(gx/19,gy/19,seed+7)), low = step(t,.55,1)*front, f = facing(x,y,w,h);
+    v += rim*(f>0 ? f*rimlight : f*.5*(1-low));
+    c = shaded(c,v,[178,146,124],woodShade);
+    // The lower edge is rubbed down to pale wood, in broken touches.
+    if (low) c = mix(c,tan,low*(1-step(depth,1,6+7*noise(gx/13,2,seed+8)))*step(noise(gx/16,gy/12,seed+9),.22,.5)*.95);
+    if (split!==null) {
+      const d = Math.abs(across-sway-split+(noise(gy/34,5,seed)-.5)*4), end = front ? step(y,h/2-long,h/2) : 1-step(Math.abs(y),long*.6,long);
+      c = mix(c,woodGap,(1-step(d,.6*end,1+1.7*end))*step(end,.05,.3)*.85);
+    }
+    return c;
+  };
+}
+
+/** Lay stones in courses between two heights. Later calls may cover earlier stones. */
+function masonry(canvas,rand,y0,y1,rows,wide,{gap=5,round=13,wob=4.5,lost=0,offset}={}) {
+  const share = Array.from({length:rows},()=>.8+.4*rand()), sum = share.reduce((a,b)=>a+b,0);
+  let y = y0;
+  for (const part of share) {
+    const h = (y1-y0)*part/sum, widths = [];
+    for (let total=0;total<canvas.w-wide*.3;) { const w = wide*(.7+.65*rand()); widths.push(w); total += w; }
+    const k = canvas.w/widths.reduce((a,b)=>a+b,0);
+    let x = canvas.wraps ? rand()*canvas.w : offset || 0;
+    for (const raw of widths) {
+      const w = raw*k-gap, hh = h-gap+(rand()-.5)*h*.1, look = rockPiece(rand,w,hh), fade = Math.floor(rand()*900);
+      canvas.block((x+raw*k/2)%canvas.w,y+h/2+(rand()-.5)*4,w,hh,{round:round*(.7+.6*rand()),wob,seed:fade,turn:(rand()-.5)*.05},(px,py,depth,gx,gy)=>{
+        const c = look(px,py,depth,gx,gy);
+        // Render still covers part of the wall, so some outlines are lost.
+        return lost ? [...c,1-lost*step(noise(gx/60,gy/50,fade+2),.55,.72)] : c;
+      });
+      x += raw*k;
+    }
+    y += h;
   }
-  const map = new THREE.DataTexture(out,size,size);
+  return canvas;
+}
+
+const paintings = {
+  wall(p,rand) {
+    const cols = Math.round(p.w/80);
+    p.fill((x,y)=>{
+      const broad = noise(x/p.w*cols,y/80,1,cols), fine = noise(x/p.w*cols*4,y/22,2,cols*4);
+      return mix(mix([158,134,112],[192,162,130],broad),stoneShade,.32*(1-broad)+.1*fine);
+    });
+    masonry(p,rand,2,p.h+14,6,150,{gap:7,round:26,wob:7,lost:.85});
+    // Joints: thin, soft and broken, darker to the lower right of a stone. Moss gathers at the foot.
+    return this.stain(p,.5);
+  },
+  stain(p,amount) {
+    const cols = Math.round(p.w/40);
+    for (let j=0,i=0;j<p.ph;j++) for (let q=0;q<p.pw;q++,i+=3) {
+      const x = (q+.5)/p.k, y = (j+.5)/p.k, m = noise(x/p.w*cols,y/46,31,cols), near = .3+.7*step(y/p.h,.45,1);
+      const a = amount*near*step(m+(noise(x/p.w*cols*3,y/12,33,cols*3)-.5)*.3,.66,.84);
+      for (let c=0;c<3;c++) p.d[i+c] += (moss[c]*(.8+.4*m)-p.d[i+c])*a;
+    }
+    return p;
+  },
+  foot(p,rand) { return this.stain(masonry(p.fill(()=>joint),rand,0,p.h,2,130,{gap:6,round:20,wob:5}),.6); },
+  blocks(p,rand) { return this.stain(masonry(p.fill((x,y)=>mix(joint,stoneShade,noise(x/30,y/30,3)*.5)),rand,0,p.h,2,105,{gap:4,round:12,wob:4,offset:-20*rand()}),.35); },
+  stone(p,rand) { return p.fill(()=>[112,94,78]).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:26,wob:5,seed:rand()*900|0},rockPiece(rand,p.w,p.h)); },
+  rock(p) {
+    return p.fill((x,y)=>{
+      const a = noise(x/70,y/60,41), b = noise((x+y)/26,(y-x)/80,42);
+      return shaded([150,134,126],(step(a,.35,.6)-.55)*.6+(b-.5)*.3,stoneLight,stoneShade);
+    });
+  },
+  plaster(p) {
+    const n = 4;
+    return p.fill((x,y)=>{
+      const a = noise(x/p.w*n,y/70,51,n), b = noise(x/p.w*n*2+y/60,y/26,52,0);
+      return shaded([196,170,140],(a-.5)*.7+(b-.5)*.22-.3*step(y/p.h,.8,1),[224,200,168],[134,112,102]);
+    });
+  },
+  shingle(p,rand) {
+    const w = p.w, h = p.h;
+    p.fill(()=>woodGap);
+    return p.block(w/2,h/2-8,w-6,h+12,{round:15,wob:3.2,seed:rand()*900|0},woodPiece(rand,w,h,{front:1,cover:.55,crack:.4}));
+  },
+  timber(p,rand) {
+    // Painted lying down: x runs along the grain.
+    const base = mix(mix([164,122,88],[142,108,86],rand()),plum,.2*rand()), look = woodPiece(rand,p.h,p.w,{base,crack:.45,rimlight:.95});
+    const nick = Array.from({length:3},()=>rand()*p.w);
+    return p.fill(()=>woodShade).block(p.w/2,p.h/2,p.w+20,p.h+3,{round:6,wob:3,grain:44,seed:rand()*900|0},(x,y,depth,gx,gy)=>{
+      const c = look(y,x,depth,gy,gx);
+      const lit = 1-step(y+p.h/2,3,9+6*noise(gx/40,1,7)), broken = step(noise(gx/46,2,9),.3,.5);
+      const cut = nick.some(n=>Math.abs(gx+p.w/2-n-gy*.3)<2.2 && gy<-p.h*.1);
+      return cut ? mix(c,woodGap,.6) : mix(c,tan,lit*broken*.7);
+    });
+  },
+  boards(p,rand,n,options) {
+    p.fill(()=>woodGap);
+    const w = p.w/n;
+    for (let i=0;i<n;i++) p.block(w*(i+.5),p.h/2,w-3.5,p.h+20,{round:4,wob:2,grain:50,seed:rand()*900|0},
+      woodPiece(rand,w,p.h,{base:mix(mix([138,106,86],plum,rand()*.7),slate,.3*rand()),crack:.6,rimlight:.6,...options}));
+    return p;
+  },
+  planks(p,rand) { return this.boards(p,rand,8); },
+  floor(p,rand) {
+    // Boards run along x; each row is broken by one joint.
+    p.fill(()=>woodGap);
+    const rows = 8, h = p.h/rows;
+    for (let i=0;i<rows;i++) { const from = rand()*p.w;
+      for (const [a,l] of [[0,.45+.15*rand()]].flatMap(([a,l])=>[[a,l],[l,1-l]])) {
+        const w = l*p.w, look = woodPiece(rand,h,w,{base:mix([158,122,92],plum,.35*rand()),crack:.4,rimlight:.35});
+        p.block((from+(a+l/2)*p.w)%p.w,h*(i+.5),w-3,h-2.5,{round:4,wob:1.6,seed:rand()*900|0},(x,y,depth,gx,gy)=>look(y,x,depth,gy,gx));
+      } }
+    return p;
+  },
+  door(p,rand) {
+    this.boards(p,rand,5,{});
+    for (const y of [.2,.76]) p.block(p.w/2-8,p.h*y,p.w-24,30,{round:5,wob:2,seed:rand()*900|0},(x,y,depth,gx,gy)=>{
+      const lit = step(-y,3,12), v = noise(gx/24,gy/12,61);
+      return mix(mix([70,64,68],[98,88,88],v*.6),[150,132,120],lit*.45*step(v,.35,.6));
+    });
+    return p;
+  },
+  edge(p) { return p.fill((x,y)=>shaded([158,116,84],(noise(x/9,y/60,71)-.5)*.9-.5*step(y/p.h,.45,1)+.3*(1-step(y/p.h,0,.3)),tan,woodShade)); },
+  logend(p) {
+    return p.fill(()=>woodGap).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:40,wob:3,seed:8},(x,y,depth)=>{
+      const r = Math.hypot(x*1.05,y)+3*noise(x/14,y/14,81), ring = noise(r/4.5,1,82);
+      return depth<6 ? [92,72,62] : shaded([190,146,104],(ring-.5)*.7-.4*step(y,0,40),[222,184,134],[128,92,72]);
+    });
+  },
+  // A combed bundle: broad overlapping touches of straw, dark where the next course covers them.
+  thatch(p,rand) {
+    const tones = [[196,142,80],[182,128,74],[206,154,90],[170,118,72],[164,134,78],[178,112,72]];
+    const seed = rand()*900|0;
+    p.fill((x,y)=>mix([150,102,62],[182,130,76],noise(x/40,y/120,seed)));
+    for (let i=0;i<26;i++) {
+      const t = i/26, y = lerp(-10,p.h*.93,t)+(rand()-.5)*26, x = rand()*p.w, w = 40+44*rand(), h = 90+70*rand();
+      const c = tones[Math.floor(rand()*(rand()<.75 ? 4 : 6))], own = rand()*900|0, lit = .25+.5*rand();
+      p.block(x,y,w,h,{round:w*.46,wob:7,grain:30,turn:(rand()-.5)*.34,seed:own},(px,py,depth,gx,gy)=>{
+        const s = py/h+.5, v = (noise(px/7,gy/90,own+1)-.5)*.35+(noise(px/22,gy/70,own+2)-.5)*.4;
+        const tip = step(s,.72,1)*(1-step(depth,1,9))*step(noise(gx/14,gy/14,own+3),.35,.6);
+        return [...shaded(c,v+tip*lit-.25*(1-step(depth,0,5))*(px>0 ? 1 : 0),[238,192,122],[116,76,52]),step(s,.02,.4)*.95];
+      });
+    }
+    return p.fillOver((x,y)=>[[96,64,48],.62*(1-step(y/p.h+(noise(x/30,1,seed)-.5)*.12,.1,.42))]);
+  },
+  thatchEnds(p) { return p.fill((x,y)=>shaded([162,110,64],(noise(x/7,y/50,91)-.5)*1.1-.7*step(y/p.h,.3,1)+.15,[222,170,102],[92,60,44])); },
+  thatchRoll(p,rand) {
+    // Straw lies along the roll (x); two cords pinch it.
+    p.fill((x,y)=>mix([128,88,58],[158,112,68],noise(x/90,y/20,101)));
+    for (let i=0;i<34;i++) {
+      const own = rand()*900|0, c = mix([176,124,74],[150,104,66],rand()), w = 110+90*rand(), h = 24+22*rand();
+      p.block(rand()*p.w,rand()*p.h,w,h,{round:h*.45,wob:5,turn:(rand()-.5)*.2,seed:own},(x,y)=>
+        [...shaded(c,(noise(x/80,y/6,own)-.5)*.6+.25*step(-y,h*.1,h*.5),[226,176,108],[104,70,50]),.9]);
+    }
+    for (const x of [.27]) p.block(p.w*x,p.h/2,20,p.h+30,{round:4,wob:3,seed:5},(px,py)=>mix([74,56,48],[128,98,74],step(-px,0,8)*step(noise(px/9,(py+px)/9,103),.4,.6)));
+    return p;
+  },
+  barrel(p,rand) {
+    this.boards(p,rand,10,{crack:.2});
+    for (const [y,h] of [[.14,20],[.36,18],[.68,18],[.9,20]]) for (let j=0,i=0;j<p.ph;j++) for (let q=0;q<p.pw;q++,i+=3) {
+      const d = Math.abs((j+.5)/p.k-y*p.h), v = noise((q+.5)/p.k/p.w*12,y*9,111,12);
+      if (d<h/2) { const c = mix([92,86,88],[160,146,136],(j+.5)/p.k<y*p.h-h*.1 ? .25+.5*v : .1*v); for (let m=0;m<3;m++) p.d[i+m] = c[m]; }
+      else if ((j+.5)/p.k>y*p.h && d<h/2+5) for (let m=0;m<3;m++) p.d[i+m] = lerp(p.d[i+m],woodGap[m],.5);
+    }
+    return p;
+  },
+  lid(p,rand) { return this.boards(p,rand,4,{crack:.2}); },
+  crate(p,rand) {
+    this.boards(p,rand,4,{crack:.4});
+    const bar = (x,y,w,h,upright)=>{ const look = woodPiece(rand,24,p.w,{base:[158,118,86],rimlight:1,crack:0});
+      p.block(x+2,y+4,w,h,{round:3,wob:2,seed:3},()=>[...woodGap,.6]);
+      p.block(x,y,w,h,{round:4,wob:2,seed:rand()*900|0},(a,b,depth,gx,gy)=>upright ? look(a,b,depth,gx,gy) : look(b,a,depth,gy,gx)); };
+    bar(p.w/2,14,p.w,25); bar(p.w/2,p.h-14,p.w,25); bar(14,p.h/2,25,p.h,true); bar(p.w-14,p.h/2,25,p.h,true);
+    return p;
+  },
+  cloth(p) { return p.fill((x,y)=>shaded([206,196,184],(noise(x/34,y/50,121)-.5)*.7+(noise(x/12,y/60,122)-.5)*.2,[240,232,220],[150,134,138])); },
+  rug(p) {
+    const bands = [[120,62,52],[186,156,112],[132,74,60],[98,94,78],[132,74,60],[186,156,112],[120,62,52]];
+    return p.fill((x,y)=>{
+      const t = clamp((x+(noise(x/12,y/12,131)-.5)*5)/p.w,0,.999)*7, c = bands[Math.floor(t)];
+      return shaded(c,(noise(x/40,y/9,132)-.5)*.5,[214,178,132],[70,46,46]);
+    });
+  },
+  // Four small panes behind their bars: hot and pale low in the middle.
+  pane(p) {
+    return p.fill((x,y)=>{
+      const u = x/p.w-.5+(noise(x/18,y/18,141)-.5)*.12, v = y/p.h-.6+(noise(x/15,y/22,142)-.5)*.16, r = Math.hypot(u*1.3,v);
+      const c = mix([255,226,132],[250,162,56],step(r,.1,.36));
+      return mix(c,[196,96,36],step(r,.34,.7));
+    });
+  },
+  white(p) { return p.fill(()=>[236,236,236]); },
+};
+Canvas.prototype.fillOver = function(color) {
+  for (let j=0,i=0;j<this.ph;j++) for (let q=0;q<this.pw;q++,i+=3) {
+    const [c,a] = color((q+.5)/this.k,(j+.5)/this.k);
+    for (let m=0;m<3;m++) this.d[i+m] += (c[m]-this.d[i+m])*a;
+  }
+  return this;
+};
+const joins = new Set(['wall','foot','planks','floor','plaster','thatchRoll','barrel']);
+const dabs = {white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, thatchRoll:3.5, rock:5, plaster:5};
+
+/** Paint every piece and set it on the sheet with a margin, so distant views do not mix neighbours. */
+export function paintSheet(size=SHEET) {
+  const k = size/SHEET, data = new Uint8Array(size*size*4).fill(255);
+  for (const [id,{x,y,w,h}] of Object.entries(layout)) {
+    const kind = id.replace(/\d+$/,''), rand = mulberry32([...id].reduce((n,c)=>n*31+c.charCodeAt(0)|0,17)>>>0);
+    const art = new Canvas(w,h,k,joins.has(kind));
+    paintings[kind](art,rand);
+    if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
+    const px = Math.round(x*k), py = Math.round(y*k), pad = Math.floor(PAD*k), {pw,ph} = art;
+    for (let j=-pad;j<ph+pad;j++) for (let q=-pad;q<pw+pad;q++) {
+      const from = (clamp(j,0,ph-1)*pw+(art.wraps ? (q+pw)%pw : clamp(q,0,pw-1)))*3, to = ((py+j)*size+px+q)*4;
+      data[to] = art.d[from]; data[to+1] = art.d[from+1]; data[to+2] = art.d[from+2];
+    }
+  }
+  return data;
+}
+
+/** Four hanging sprays of ivy on a clear ground. Leaves behind are dark and merge; those in front catch light. */
+function paintIvy(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d'), rand = mulberry32(99), cell = size/2;
+  const css = c=>`rgb(${c.map(Math.round).join()})`;
+  const leaf = (x,y,r,turn,c)=>{
+    ctx.save(); ctx.translate(x,y); ctx.rotate(turn);
+    const points = [];
+    // Five lobes; the notches between them are shallow.
+    for (const [a,l,n] of [[0,1,.55],[1.05,.86,.5],[2.05,.62,.42],[-2.05,.62,.42],[-1.05,.86,.5]]) {
+      const q = l*(.9+.2*rand());
+      points.push([a-.3,n],[a-.12,q*.86],[a,q],[a+.14,q*.84]);
+    }
+    points.sort((p,q)=>p[0]-q[0]);
+    const path = half=>{ ctx.beginPath(); points.forEach(([a,l],i)=>{ if (half && a<-.05) return; const p = [Math.sin(a)*l*r,-Math.cos(a)*l*r]; i ? ctx.lineTo(...p) : ctx.moveTo(...p); }); if (half) ctx.lineTo(0,r*.35); ctx.closePath(); ctx.fill(); };
+    ctx.fillStyle = css(c); path();
+    ctx.fillStyle = css(mix(c,[78,82,44],.3)); path(true);
+    ctx.restore();
+  };
+  const front = [[176,160,70],[158,146,62],[190,166,78],[146,138,64]];
+  for (let k=0;k<4;k++) {
+    const cx = (k%2+.5)*cell, cy = (Math.floor(k/2)+.5)*cell, n = 34;
+    for (let i=0;i<n;i++) {
+      const t = i/n, a = i*2.4+rand(), d = rand()**.8*(1-t*.25)*cell*.36, r = cell*(.1+.035*rand())*(.85+.3*t);
+      const c = t<.35 ? mix([66,70,40],[86,88,46],rand()) : mix([104,104,52],front[Math.floor(rand()*4)],step(t,.35,.75));
+      leaf(cx+Math.cos(a)*d,cy+Math.sin(a)*d*1.05,r,Math.PI+(rand()-.5)*1.7,c);
+    }
+  }
+  // Carry leaf colour under the clear parts, so the edges do not darken at a distance.
+  const image = ctx.getImageData(0,0,size,size), d = image.data;
+  for (let i=0;i<d.length;i+=4) if (d[i+3]<250) { const a = d[i+3]/255; d[i] = lerp(92,d[i],a); d[i+1] = lerp(94,d[i+1],a); d[i+2] = lerp(48,d[i+2],a); }
+  const out = new Uint8Array(d.buffer.slice(0));
+  return out;
+}
+
+function texture(data,size,anisotropy) {
+  const map = new THREE.DataTexture(data,size,size); // the first row is v = 0, as in atlas.js
+  map.colorSpace = THREE.SRGBColorSpace;
   map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = anisotropy;
+  map.needsUpdate = true;
   return map;
 }
-/** Turn the black backing into transparency and carry leaf colour under the soft edge. */
-function cutOut(ctx,size) {
-  const image = ctx.getImageData(0,0,size,size), d = image.data;
-  for (let i=0;i<d.length;i+=4) {
-    const peak = Math.max(d[i],d[i+1],d[i+2]), a = Math.min(1,Math.max(0,(peak-14)/34));
-    d[i+3] = Math.round(a*255);
-    if (a<1) { const lift = Math.min(6,48/Math.max(8,peak)); d[i] = Math.max(d[i]*lift,46); d[i+1] = Math.max(d[i+1]*lift,48); d[i+2] = Math.max(d[i+2]*lift,20); }
-  }
-  ctx.putImageData(image,0,0);
-}
 
-/** One finished sheet: its colour and, for solid surfaces, its normals. */
-export function paintSurface(id,size=1024,anisotropy=8) {
-  const {relief,cutout} = surfaces[id];
-  const {color,height} = painters[id](size,mulberry32(4711));
-  if (cutout) cutOut(color,size);
-  const map = new THREE.CanvasTexture(color.canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const set = {map, normalMap:relief ? normalMap((height || color).canvas,size/2,relief) : null};
-  for (const t of [set.map,set.normalMap]) if (t) {
-    if (!cutout) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = anisotropy;
-    t.needsUpdate = true;
-  }
-  return set;
-}
-
-/** Shared materials for every building in one renderer. */
+/** The three materials shared by every building in one renderer. */
 export function buildingMaterials(reduced,anisotropy=8) {
-  const lambert = o => new THREE.MeshLambertMaterial({vertexColors:true,...o});
+  const size = reduced ? SHEET/2 : SHEET, leafSize = reduced ? 256 : 512;
+  const map = texture(paintSheet(size),size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const materials = {
-    stoneWall:lambert(), stone:lambert(), wood:lambert(),
-    thatch:lambert({side:THREE.DoubleSide}),                      // loose straw is seen from behind at the ends
-    ivy:lambert({side:THREE.DoubleSide, alphaTest:.45}),
-    plain:lambert({side:THREE.DoubleSide}),                       // iron, cloth and glazing bars
-    glow:new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.DoubleSide}), // window panes, coals and lamps
+    solid:new THREE.MeshLambertMaterial({vertexColors:true, map}),
+    leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
+    glow:new THREE.MeshBasicMaterial({vertexColors:true, map, side:THREE.DoubleSide}), // window panes, coals and lamps
   };
-  // Leaves are lit by the normal they are given, whichever side is seen.
-  materials.ivy.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
-      '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+  // Shade on a painted building stays open and violet instead of falling to black.
+  const open = 'reflectedLight.indirectDiffuse *= vec3(1.42,1.36,1.5);';
+  for (const m of [materials.solid,materials.leaf]) m.onBeforeCompile = shader=>{
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
+    // Leaves are lit by the normal they are given, whichever side is seen.
+    if (m===materials.leaf) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
-  for (const id of Object.keys(surfaces)) Object.assign(materials[id],paintSurface(id,reduced ? 512 : 1024,anisotropy));
-  return {materials, dispose() {
-    for (const m of Object.values(materials)) { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }
-  }};
+  materials.leaf.customProgramCacheKey = ()=>'building-leaf';
+  materials.solid.customProgramCacheKey = ()=>'building-solid';
+  return {materials, dispose() { map.dispose(); leaves.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

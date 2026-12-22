@@ -3,11 +3,14 @@
 // can later supply the walls that creatures bump into.
 //
 // Local space in metres: x along the main ridge, +z towards the front, y up from the floor.
+// Walls run on a grid of one metre, the width of a wall panel in elements.js. A doorway takes two panels.
 import { mulberry32 } from '../../rng.js';
 
 export const WALL = .3;       // wall thickness
 export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the half-metre cell grid
 export const DOOR_TOP = 1.46;
+export const EAVE = 1.8;      // height of a wall panel
+export const WINDOW = {w:.56, y0:.66, y1:1.28};
 const mix = (a,b,t) => a+(b-a)*t;
 
 /** Defaults and limits for every option, shared with the showroom controls. */
@@ -29,21 +32,17 @@ export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
   const size = clean('size',rest.size), wear = clean('wear',rest.wear), ivy = clean('ivy',rest.ivy);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed>>>0);
-  const [rRoof,rLen,rDepth,rEave,rPitch,rHand,rWing,rWingW,rWingAt,rWingOut,rAnnex,rAnnexW,rStack,rGable,rCanopy] =
+  const [rRoof,rLen,rDepth,,rPitch,rHand,rWing,,rWingAt,,rAnnex,rAnnexW,rStack,rGable,rCanopy] =
     Array.from({length:15},rand);
   const thatch = roof==='auto' ? rRoof<.4 : roof==='thatch';
-  const length = mix(4.3,6.1,size)+(rLen-.5)*.3, depth = mix(3.2,4,size)+(rDepth-.5)*.2;
+  const whole = (v,min,max) => Math.max(min,Math.min(max,Math.round(v)));
+  const length = whole(mix(4.2,5.8,size)+(rLen-.5)*1.3,4,6), depth = whole(mix(3,4,size)+(rDepth-.5)*.9,3,4);
   const x0 = -length/2, x1 = length/2, z0 = -depth/2, z1 = depth/2;
-  const eave = 1.72+.16*rEave, pitch = thatch ? mix(.98,1.12,rPitch) : mix(.88,1.04,rPitch);
+  const eave = EAVE, pitch = 1;
   const hand = rHand<.5 ? -1 : 1; // the end with the chimney
-
-  let wing = null;
-  if (rWing<.78) {
-    const w = mix(2.1,2.45,rWingW);
-    // Lean away from the hearth, but keep a stretch of front wall on both sides.
-    const room = (length-w)/2-.75, at = -hand*mix(.1,1,rWingAt)*Math.max(0,room);
-    wing = {x0:at-w/2, x1:at+w/2, z1:z1+mix(.75,1.15,rWingOut)};
-  }
+  // The door takes two panels away from the hearth and keeps a panel of front wall on both sides.
+  const places = length-3, near = Math.min(places-1,Math.floor(rWingAt*places)), panel = 1+(hand>0 ? near>>(rPitch<.5 ? 1 : 0) : places-1-(near>>(rPitch<.5 ? 1 : 0)));
+  const wing = rWing<.78 ? {x0:x0+panel, x1:x0+panel+2, z1:z1+1} : null;
 
   // Wall centre lines, anticlockwise seen from above, so (-dz, dx) points outdoors.
   const outline = [[x0,z0],[x0,z1]];
@@ -61,22 +60,25 @@ export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
 
   // The door goes in the wing, or in the front wall of a plain block.
   const doorSide = side(wing ? 'wing' : 'front');
-  const doorAt = wing ? doorSide.len/2 : doorSide.len*(.5-hand*mix(.0,.16,rWingAt));
+  const doorAt = wing ? doorSide.len/2 : panel+1;
   doorSide.openings.push({kind:'door', at:doorAt, w:DOOR, y0:0, y1:DOOR_TOP});
   const door = [doorSide.a[0]+doorSide.dir[0]*doorAt, doorSide.a[1]+doorSide.dir[1]*doorAt];
 
-  const window = (s,at,w=.62,y0=.66,y1=1.3) => s.openings.push({kind:'window', at, w, y0, y1});
+  // Windows take the middle of a panel.
+  const window = (s,k) => s.openings.push({kind:'window', at:k+.5, ...WINDOW});
   for (const s of sides) {
     if (s.name==='front') {
-      // Fill each free stretch of wall that is wide enough for a window and its stone surround.
-      const gaps = s===doorSide ? [[0,doorAt-DOOR/2],[doorAt+DOOR/2,s.len]] : [[0,s.len]];
-      for (const [from,to] of gaps) if (to-from>1.25) window(s,(from+to)/2);
+      // One window in every free stretch of wall.
+      const gaps = s===doorSide ? [[0,panel],[panel+2,s.len]] : [[0,s.len]];
+      for (const [from,to] of gaps) window(s,Math.floor((from+to-1)/2+(s.a[0]<door[0] ? 0 : .5)));
     } else if (s.name==='back') {
-      const n = s.len>5 ? 2 : 1;
-      for (let i=0;i<n;i++) window(s,s.len*(i+1)/(n+1)+(rand()-.5)*.3);
-    } else if (s.name===(hand>0 ? 'left' : 'right')) window(s,s.len/2);
-    if (s.gable && s.name!==(hand>0 ? 'right' : 'left'))
-      s.openings.push({kind:'attic', at:s.len/2, w:.4, y0:eave+.16, y1:eave+.16+Math.min(.46,s.gable*.38)});
+      const first = 1+Math.floor(rand()*(s.len>4 ? 1 : 2));
+      window(s,first); if (s.len>4) window(s,s.len-2);
+    } else if (s.name===(hand>0 ? 'left' : 'right')) window(s,Math.floor(s.len/2-(rand()<.5 ? .5 : 0)));
+    if (s.gable && s.name!==(hand>0 ? 'right' : 'left')) {
+      const y0 = eave+.17+(s.len-2)*.27;
+      s.openings.push({kind:'attic', at:s.len/2, w:.34, y0, y1:y0+.4});
+    }
   }
 
   // Outside stack against the end wall, or one that rises through the ridge above an indoor breast.

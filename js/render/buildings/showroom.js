@@ -4,6 +4,7 @@ import { makeEnemy } from '../../sim/entities.js';
 import { stage } from '../vfx/biomes.js';
 import { cottagePlan, covers, options } from './plan.js';
 import { buildCottage } from './cottage.js';
+import { layOutElements } from './catalog.js';
 import { buildingMaterials } from './textures.js';
 import { chimneySmoke } from './smoke.js';
 
@@ -20,7 +21,7 @@ export function mountBuilding(r,panel,rebuild) {
     if (['auto','shingle','thatch'].includes(saved[1])) choice.roof = saved[1];
     Object.keys(titles).forEach((id,i)=>{ if (/^\d{1,3}$/.test(saved[i+2] || '')) choice[id] = Math.min(100,+saved[i+2])/100; });
   }
-  let plan, model, smoke, shared, floor = 0, opened = 0, inside = false, figure = false, shown = false;
+  let plan, model, smoke, shared, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false;
 
   // ---- controls
   const row = (title,control,output) => {
@@ -49,6 +50,7 @@ export function mountBuilding(r,panel,rebuild) {
   };
   tick('Look inside',on=>{ inside = on; });
   tick('Show a bandit for scale',on=>{ figure = on; stand(); });
+  tick('Show the building elements',on=>{ kit = on; clear(); rebuild(); });
   const reset = make('button',{textContent:'Reset building settings'});
   panel.append(reset);
   seed.onchange = ()=>{ if (!seed.checkValidity()) { seed.reportValidity(); return; } choice.seed = seed.valueAsNumber; apply(); };
@@ -78,6 +80,12 @@ export function mountBuilding(r,panel,rebuild) {
   }
   function build() {
     shared ||= buildingMaterials(r.lowPower,r.lowPower ? 2 : 8);
+    if (kit) {
+      model = layOutElements(shared.materials);
+      model.group.position.set(origin.x,r.gy(origin.x,origin.z)+.12,origin.z);
+      r.scene.add(model.group);
+      return;
+    }
     // Level the floor just above the highest ground under the house. The walls reach down to the rest.
     floor = -Infinity;
     const {main:{x0,x1,z0,z1},wing} = plan;
@@ -106,9 +114,9 @@ export function mountBuilding(r,panel,rebuild) {
   sync();
   return {
     /** Changes whenever the ground around the building has to be dressed again. */
-    get key() { return JSON.stringify([choice.seed,choice.size,choice.roof]); },
+    get key() { return JSON.stringify([choice.seed,choice.size,choice.roof,kit]); },
     get address() { return [choice.seed,choice.roof,...sliders.map(({id})=>Math.round(choice[id]*100))].join('-'); },
-    built:(x,z)=>covers(plan,x-origin.x,z-origin.z,.12),
+    built:(x,z)=>kit ? Math.abs(x-origin.x)<7.6 && Math.abs(z-origin.z)<8.4 : covers(plan,x-origin.x,z-origin.z,.12),
     /** Put the building on freshly made ground, or take it away. */
     show(on) {
       shown = on;
@@ -120,13 +128,13 @@ export function mountBuilding(r,panel,rebuild) {
     update(dt,seconds) {
       if (!model) return;
       const camera = r.camera.position, day = daylight(r.view.state.time);
+      shared.materials.glow.color.setScalar(1.15-.35*day); // a small warm accent by day; at night it carries the picture
+      if (kit) return;
       const target = inside ? 1 : 0, before = opened;
       const step = Math.max(0,dt)*2.5; // the page's first frame can start before its clock
       opened += Math.max(-step,Math.min(step,target-opened));
       model.swing(opened*opened*(3-2*opened));
       if (model.view(inside,camera.x-origin.x,camera.z-origin.z) || opened!==before) r.gl.shadowMap.needsUpdate = true;
-      // Windows stay a small warm accent by day and carry the picture at night.
-      shared.materials.glow.color.setScalar(1.15-.35*day);
       smoke.uniforms.seconds.value = seconds;
       smoke.uniforms.daylight.value = day;
       smoke.mesh.visible = !inside;

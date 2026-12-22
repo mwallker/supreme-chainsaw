@@ -11,8 +11,10 @@ import { makeEnemy } from '../js/sim/entities.js';
 import { hx, hz } from '../js/sim/hex.js';
 import { T } from '../js/data/tiles.js';
 import { cottagePlan } from '../js/render/buildings/plan.js';
+import { layOutElements } from '../js/render/buildings/catalog.js';
 import { buildCottage } from '../js/render/buildings/cottage.js';
-import { buildingMaterials, paintSurface } from '../js/render/buildings/textures.js';
+import { buildingMaterials, paintSheet } from '../js/render/buildings/textures.js';
+import { layout, SHEET } from '../js/render/buildings/atlas.js';
 import { chimneySmoke } from '../js/render/buildings/smoke.js';
 window.report = null;
 try {
@@ -57,23 +59,30 @@ try {
   scenes.push(['cottage', async () => {
     const shared = buildingMaterials(true), smoke = chimneySmoke();
     const home = buildCottage(cottagePlan({ seed: 7 }), shared.materials);
+    if (home.triangles > 12000) throw new Error(`the cottage has ${home.triangles} triangles; the limit is 12000`);
     home.group.position.set(r.cam.x, r.gy(r.cam.x, r.cam.y) + 0.1, r.cam.y);
     home.group.add(smoke.mesh); r.scene.add(home.group);
     r.hearths = [{ x: r.cam.x, y: 1, z: r.cam.y, light: 0.5, flame: 0.4 }];
     await frames(3); home.view(true, 1, 1); await frames(3);
-    r.hearths = []; smoke.dispose(); home.dispose(); shared.dispose();
+    r.hearths = []; smoke.dispose(); home.dispose();
+    // The largest houses stay light too, and the elements view frees what it makes.
+    for (let seed = 0; seed < 30; seed++) {
+      const big = buildCottage(cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), shared.materials);
+      big.dispose();
+      if (big.triangles > 12000) throw new Error(`cottage ${seed} has ${big.triangles} triangles; the limit is 12000`);
+    }
+    const kit = layOutElements(shared.materials);
+    r.scene.add(kit.group); await frames(2); kit.dispose(); shared.dispose();
   }]);
-  // Repeating surfaces must join: compare the step across each edge with the steps inside the sheet.
-  for (const id of ['stoneWall', 'stone', 'wood', 'thatch']) {
-    const { map, normalMap } = paintSurface(id, 512), n = 512;
-    const colour = map.image.getContext('2d').getImageData(0, 0, n, n).data;
-    for (const [what, d, w] of [['colour', colour, n], ['normals', normalMap.image.data, n / 2]])
-      for (const [edge, a, b] of [['side', 4, w * 4], ['top', w * 4, 4]]) {
-        const step = (i) => { let sum = 0; for (let k = 0; k < w; k++) for (let c = 0; c < 3; c++) sum += Math.abs(d[i * a + k * b + c] - d[((i + 1) % w) * a + k * b + c]); return sum; };
-        const inner = Math.max(...Array.from({ length: w - 1 }, (_, i) => step(i)));
-        if (step(w - 1) > inner * 1.1) seams.push(`${id} ${what} has a seam at the ${edge}`);
-      }
-    map.dispose(); normalMap.dispose();
+  // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
+  {
+    const size = SHEET / 2, sheet = paintSheet(size);
+    for (const id of ['wall', 'foot', 'planks', 'floor', 'thatchRoll', 'barrel']) {
+      const { x, y, w, h } = layout[id], [px, py, pw, ph] = [x, y, w, h].map((v) => Math.round(v / 2));
+      const step = (i) => { let sum = 0; for (let j = 0; j < ph; j++) for (let c = 0; c < 3; c++) sum += Math.abs(sheet[((py + j) * size + px + i) * 4 + c] - sheet[((py + j) * size + px + (i + 1) % pw) * 4 + c]); return sum; };
+      const inner = Math.max(...Array.from({ length: pw - 1 }, (_, i) => step(i)));
+      if (step(pw - 1) > inner * 1.1) seams.push(`${id} has a seam at its side`);
+    }
   }
   const snap = () => ({ geometries: r.gl.info.memory.geometries, textures: r.gl.info.memory.textures, programs: r.gl.info.programs.length, children: r.scene.children.length, fx: r.fx.length });
   const cycles = [], failures = [...seams];

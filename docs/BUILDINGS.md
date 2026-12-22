@@ -1,28 +1,38 @@
 # Procedural buildings
 
-Buildings are generated in the browser from a seed. There are no model or image files. The cottage is the first type. It appears only in the [showroom](../vfx-showroom.html): the campaign village still uses its simple houses. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for.
+Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model or image files. The cottage is the first type. It appears only in the [showroom](../vfx-showroom.html): the campaign village still uses its simple houses. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for.
+
+**Show the building elements** in the showroom's building settings lays every element out on the ground. The *Empty* landscape shows them best.
 
 | File in `js/render/buildings/` | Role |
 |---|---|
 | `plan.js` | Turns a seed and options into plain data: outline, openings, chimney, lean-to, furniture and yard goods. No rendering, so it runs in Node. |
-| `kit.js` | Modelling primitives: hewn beams, stones, riven boards, turned shapes, locks of straw and leaf cards. Each writes into one mesh per material. |
-| `cottage.js` | Builds walls, roofs, chimney, floor and ivy from a plan. |
-| `props.js` | Furniture, barrels, crates, boulders, shrubs and the lantern. |
-| `textures.js` | Paints the stone wall, bare stone, wood, thatch and ivy, and derives the surface normals. |
-| `smoke.js`, `showroom.js` | Chimney smoke, and the showroom controls. |
+| `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
+| `textures.js` | Paints the sheet and the ivy, and makes the three materials. |
+| `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
+| `elements.js`, `props.js` | The elements: parts of the house, then yard goods and furniture. |
+| `cottage.js` | Reads a plan and places the elements. |
+| `catalog.js`, `smoke.js`, `showroom.js` | The layout of all elements, chimney smoke, and the showroom controls. |
 
 ## Rules to keep
 
+- **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
+- **Keep elements light.** Model the outline and paint the rest. A cottage has 5,000 to 11,000 triangles, and `npm run test:gl` fails above 12,000. Most of them are roof boards, so check those first.
+- **One face shows one painted piece.** Every shingle, stone, beam and bundle of straw is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects.
+- **Only some pieces join.** The wall, footing, planks, floor, barrel and straw roll continue sideways into the next panel. Panels alternate between the two halves of the wall painting. `npm run test:gl` checks these edges.
+- **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
+- **Bend the house, not the elements.** `warp` in `cottage.js` leans and settles the finished building by a few centimetres. Collision still uses the straight plan, so keep the lean small. Long flat faces need a point every metre or they will not follow the curve.
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
 - **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
-- **Textures must tile.** Draw every mark through `wrap()`. It repeats marks at the opposite edge with the same random numbers, so both halves match. `npm run test:gl` compares each edge with the inside of the sheet.
-- **Paint from large to small.** Each sheet starts with broad soft stains, then the planes of the material, then a few crisp marks. Stone joints vary in width and some are lost, so a wall reads as one mass. Per-piece tints stay in a narrow range, and `roofShade` and `wallShade` carry the larger changes of colour across many pieces.
-- **No straight edges.** `beam` wears each corner by a different amount along its length and breaks up its pale rim (`ragged`, `rough`). `plank` gives shingles a broken, sometimes split front edge. Long trim is made of short lapped pieces. `warp` in `cottage.js` leans the whole frame by a few centimetres. Collision still uses the straight plan, so keep the lean small.
-- **Show the brush.** `drag()` lays one dry-brush stroke and `drags()` many. Use them for the last layers and do not blur them afterwards.
-- **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. The same command checks this.
+- **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
+
+## Adding an element or a building
+
+Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide.
+
+A building is drawn as up to four meshes, all with shared materials: solid surfaces, leaves, glowing panes and the door that swings.
 
 ## Before using them in the campaign
 
-- A cottage has about 90,000 triangles in about 55 meshes, because each wall can be hidden separately. A village needs a lighter version for distant houses, and closed houses should be merged into fewer meshes.
 - The village layout has to supply footprints that match the plans, and `buildWalls` has to use `plan.walls`. Furniture needs blocked cells. This changes pathfinding and line of sight, so run the simulation tests and the balance report afterwards.
 - The renderer hides roofs for one simple house shape. Generated houses open through `view()`.
