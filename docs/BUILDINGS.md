@@ -1,6 +1,6 @@
 # Procedural buildings
 
-Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model or image files. The cottage is the first type. It appears only in the [showroom](../vfx-showroom.html): the campaign village still uses its simple houses. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for.
+Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model files. The roof shingles come from an image; everything else is painted in code. The cottage is the first type. It appears only in the [showroom](../vfx-showroom.html): the campaign village still uses its simple houses. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for.
 
 **Show the building elements** in the showroom's building settings lays every element out on the ground. The *Empty* landscape shows them best.
 
@@ -25,6 +25,16 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
 - **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
 - **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
+
+## Pieces from an image
+
+An image generator can paint a set of separate pieces. Ask for a flat front view, no cast shadows and a plain green (#00FF00) background, with the pieces apart and in level rows. They do not need to tile.
+
+1. `python3 tools/cut-pieces.py sheet.png img/textures/name.webp --count 12` trims the pieces, removes the green and sorts them from narrow to wide.
+2. Add the file to `artwork` in `textures.js`. The cells replace `name0`, `name1` and so on in the atlas.
+3. Compare a sunlit render with the reference and set `calm` and `gain`. The game's sun makes colours warmer and stronger, so an untreated picture looks too red.
+
+Keep the painted version of the piece in `textures.js`: it is shown until the image has loaded, or if it is missing.
 
 ## Adding an element or a building
 

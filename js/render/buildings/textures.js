@@ -4,6 +4,7 @@ import { SHEET, PAD, layout } from './atlas.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board and bundle of straw is painted whole, with its own light, shade and worn edge, and one face shows one piece.
+// A piece can also come from an image: see `artwork`.
 // Pixels are mixed first and then gathered into flat dabs by `gather`, which is what makes it look brushed.
 
 const lerp = (a,b,t) => a+(b-a)*t;
@@ -330,7 +331,43 @@ Canvas.prototype.fillOver = function(color) {
 const joins = new Set(['wall','foot','planks','floor','plaster','thatchRoll','barrel']);
 const dabs = {white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, thatchRoll:3.5, rock:5, plaster:5};
 
-/** Paint every piece and set it on the sheet with a margin, so distant views do not mix neighbours. */
+/**
+ * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
+ * the painted ones once loaded. If an image is missing, the painted pieces stay. `calm` (0 to 1) takes out colour
+ * and `gain` weighs red, green and blue, because the warm sun of the game strengthens both.
+ */
+const artwork = {shingle:{file:'roof-shingles.webp', cols:4, rows:3, calm:.16, gain:[.88,.95,.97]}};
+const loaded = typeof Image==='undefined' ? [] : Object.entries(artwork).map(([id,{file,...art}])=>{
+  const image = new Image();
+  image.src = new URL('../../../img/textures/'+file,import.meta.url).href;
+  return {id,...art,image,ready:image.decode().then(()=>true,()=>{ console.warn('Building artwork not found: '+file); return false; })};
+});
+function setArtwork(data,size,{id,cols,rows,calm,gain,image}) {
+  const k = size/SHEET, cw = image.naturalWidth/cols, ch = image.naturalHeight/rows;
+  for (let i=0;i<cols*rows;i++) {
+    const {x,y,w,h} = layout[id+i], pw = Math.round(w*k), ph = Math.round(h*k), canvas = document.createElement('canvas');
+    canvas.width = pw; canvas.height = ph;
+    const ctx = canvas.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image,i%cols*cw,Math.floor(i/cols)*ch,cw,ch,0,0,pw,ph);
+    const d = ctx.getImageData(0,0,pw,ph).data;
+    for (let q=0;q<d.length;q+=4) {
+      const grey = d[q]*.3+d[q+1]*.59+d[q+2]*.11;
+      for (let m=0;m<3;m++) d[q+m] = lerp(d[q+m],grey,calm)*gain[m];
+    }
+    place(data,size,d,4,pw,ph,Math.round(x*k),Math.round(y*k),false);
+  }
+}
+/** Copy a finished piece to the sheet with a margin, so distant views do not mix neighbours. */
+function place(data,size,from,stride,pw,ph,px,py,wraps) {
+  const pad = Math.floor(PAD*size/SHEET);
+  for (let j=-pad;j<ph+pad;j++) for (let q=-pad;q<pw+pad;q++) {
+    const a = (clamp(j,0,ph-1)*pw+(wraps ? (q+pw)%pw : clamp(q,0,pw-1)))*stride, to = ((py+j)*size+px+q)*4;
+    data[to] = from[a]; data[to+1] = from[a+1]; data[to+2] = from[a+2];
+  }
+}
+
+/** Paint every piece and set it on the sheet. */
 export function paintSheet(size=SHEET) {
   const k = size/SHEET, data = new Uint8Array(size*size*4).fill(255);
   for (const [id,{x,y,w,h}] of Object.entries(layout)) {
@@ -338,11 +375,7 @@ export function paintSheet(size=SHEET) {
     const art = new Canvas(w,h,k,joins.has(kind));
     paintings[kind](art,rand);
     if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
-    const px = Math.round(x*k), py = Math.round(y*k), pad = Math.floor(PAD*k), {pw,ph} = art;
-    for (let j=-pad;j<ph+pad;j++) for (let q=-pad;q<pw+pad;q++) {
-      const from = (clamp(j,0,ph-1)*pw+(art.wraps ? (q+pw)%pw : clamp(q,0,pw-1)))*3, to = ((py+j)*size+px+q)*4;
-      data[to] = art.d[from]; data[to+1] = art.d[from+1]; data[to+2] = art.d[from+2];
-    }
+    place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps);
   }
   return data;
 }
@@ -397,7 +430,7 @@ function texture(data,size,anisotropy) {
 /** The three materials shared by every building in one renderer. */
 export function buildingMaterials(reduced,anisotropy=8) {
   const size = reduced ? SHEET/2 : SHEET, leafSize = reduced ? 256 : 512;
-  const map = texture(paintSheet(size),size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
+  const data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
@@ -412,5 +445,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
   };
   materials.leaf.customProgramCacheKey = ()=>'building-leaf';
   materials.solid.customProgramCacheKey = ()=>'building-solid';
-  return {materials, dispose() { map.dispose(); leaves.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  let disposed = false;
+  for (const art of loaded) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); map.needsUpdate = true; } });
+  return {materials, dispose() { disposed = true; map.dispose(); leaves.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

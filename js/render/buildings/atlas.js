@@ -3,7 +3,7 @@
 export const SHEET = 2048, PAD = 7;
 
 export const pieces = {
-  wall:[800,720],       // 2 m of fieldstone, floor to eaves; joins itself sideways
+  wall:[800,680],       // 2 m of fieldstone, floor to eaves; joins itself sideways
   foot:[800,200],       // 2 m of foundation
   plaster:[300,270],    // the same wall from inside
   planks:[440,440],     // 2 m of upright boards; joins itself sideways
@@ -17,7 +17,7 @@ export const pieces = {
 const several = (id,n,size)=>{ for (let i=0;i<n;i++) pieces[id+i] = size; };
 several('blocks',4,[250,165]);   // two courses of a chimney
 several('stone',8,[128,128]);
-several('shingle',12,[136,204]);
+several('shingle',12,[176,250]);
 several('timber',8,[860,76]);
 several('thatch',6,[220,250]);
 

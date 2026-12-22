@@ -146,7 +146,7 @@ function boards(e,rand,thick,first) {
   for (let i=1;i<n;i++) cuts.push((i+(rand()-.5)*.3)/n);
   cuts.push(1);
   for (let i=0;i<n;i++) {
-    const a = cuts[i]+.004, b = cuts[i+1]-.004, foot = (rand()-.5)*.13-(first ? .04 : 0), skew = (rand()-.5)*.035, z = .125+rand()*.022, k = Math.floor(rand()*12);
+    const a = cuts[i]-.001, b = cuts[i+1]+.001, foot = (rand()-.5)*.13-(first ? .04 : 0), skew = (rand()-.5)*.035, z = .125+rand()*.022, k = Math.max(0,Math.min(11,Math.round(((cuts[i+1]-cuts[i])-.26)*32+(rand()-.5)*9))); // narrow to wide
     const id = 'shingle'+k, c = .022, w = b-a, tilt = (rand()-.5)*.1, N = unit([tilt,-.05,1]), v = .86+.24*rand(), tint = [v,v,v*(.97+.06*rand())];
     const y = 1.42, l = foot+skew, r = foot-skew, back = .035;
     const top = [[a,y,back],[b,y,back],[b,r+c*1.6,z],[b-c,r,z-.006],[a+c,l,z-.006],[a,l+c*1.6,z]];
