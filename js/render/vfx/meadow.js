@@ -1,6 +1,7 @@
 import { dryGround, shapeDunes } from './drylands.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
+import { plantShadows } from './plant-shadows.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
@@ -177,7 +178,7 @@ function groundMaterial(geometry, biome, controls) {
 // Folded leaves have a shaded foot and a lighter, swept tip. Bake one
 // small bouquet per species and vary its scale, rotation and tint per instance.
 function plant(kind, meadow) {
-  const pos = [], colors = [], indices = [];
+  const pos = [], colors = [], indices = [], bladeCoords = [];
   const random = mulberry32(153);
   function point(x,y,z,color) {
     pos.push(x,y,z);
@@ -205,14 +206,36 @@ function plant(kind, meadow) {
     leaf(0,0,.232,0,.009,0x455b2b,0x9b9b52);
     for (let i=0;i<7;i++) leaf(i*2.4,0,.016+random()*.022,.06,.02,0xffae33,0xfff8ee,.22);
   } else if (meadow && kind==='grass') {
-    // A bank of leaves shares a lean, with shorter blades along its edges.
-    for (let i=0;i<9;i++) {
-      const t = (i-4)/4;
-      const h = (.12+.095*random())*(1-.46*t*t);
-      const start = pos.length;
-      leaf(t*1.35+random()*.48,0,h,.06+random()*.09,
-        .009+random()*.01,0x44492f,i%4===1 ? 0xdec78e : 0xb6b677);
-      for (let j=start;j<pos.length;j+=3) pos[j+2] += t*.077;
+    // Young leaves rise through the centre. Older leaves bend back over
+    // the foot, with a little twist so their edges catch the light.
+    for (let i=0;i<12;i++) {
+      const age = i/11, angle = i*2.4+random()*.55;
+      const x = Math.cos(angle), z = Math.sin(angle);
+      const height = (.27+.085*random())*(1-.45*age);
+      const reach = .034+.14*age+.04*random();
+      const width = .009+.011*random(), twist = (random()-.5)*1.8;
+      const dry = i%4===2;
+      const root = new THREE.Color(0x514532);
+      const body = new THREE.Color(dry ? 0xb4a364 : 0x919860);
+      const tip = new THREE.Color(dry ? 0xffe6a8 : 0xd8d399);
+      const start = pos.length/3;
+      for (const [t,span] of [[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]]) {
+        const d = .027*age+reach*t*t;
+        const y = height*t*(1+1.55*age*(1-t)-.42*age*t*t);
+        const turn = angle+twist*t;
+        const color = t<.58 ? root.clone().lerp(body,(t/.58)**2)
+          : body.clone().lerp(tip,((t-.58)/.42)**1.5);
+        const j = pos.length/3;
+        for (const side of span ? [-1,1] : [0]) {
+          const w = width*span*side;
+          point(x*d+.036*t-Math.sin(turn)*w,y,z*d+Math.cos(turn)*w,color);
+          bladeCoords.push(.5+.5*side,t,i+1);
+        }
+        if (j>start) {
+          indices.push(j-2,j-1,j);
+          if (span) indices.push(j-1,j+1,j);
+        }
+      }
     }
   } else {
     const wide = kind==='herb';
@@ -226,6 +249,7 @@ function plant(kind, meadow) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  if (bladeCoords.length) geo.setAttribute('bladeCoord',new THREE.Float32BufferAttribute(bladeCoords,3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   // Grass transmits sunlight. Bias shading toward the canopy normal.
@@ -325,7 +349,8 @@ function stoneGeometry(seed, detail) {
 }
 
 function stoneMaterial(seed, variation, lava) {
-  const mat = new THREE.MeshLambertMaterial();
+  // Cast from both sides. Back faces alone leave a lit seam where a rock meets the ground.
+  const mat = new THREE.MeshLambertMaterial({shadowSide:THREE.DoubleSide});
   const strokes = brushMap(seed);
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
@@ -409,7 +434,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
   const controls = {seed:stoneSeed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}};
   const root = new THREE.Group();
   r.scene.add(root);
-  const plants = [];
+  const plants = [], casters = [];
   const city = biome?.id==='city';
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
@@ -417,7 +442,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
   r.terrain.material = biome?.id==='dunes' || biome?.id==='ashlands'
     ? dryGround(r,biome,controls,brushMap(stoneSeed))
     : groundMaterial(r.terrain.geometry, biome, controls);
-  const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[],shade:[]};
+  const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[]};
   const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
   const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
   const pick = list => list[Math.floor(random()*list.length)];
@@ -434,8 +459,6 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     const width = pebble?size:size*(0.78+random()*0.48);
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     groups[kind].push([x,y-0.007,z,width,size*(pebble?0.41:1),width*(pebble?0.74:1),random()*6.28,color]);
-    const radius = pebble?size*1.65:width*0.23;
-    if (!biome || pebble) groups.shade.push([x+.32*radius,y+0.004,z-.21*radius,radius,1,radius,0,0xffffff]);
   }
   for (let j=1;j<map.H-1;j++) for (let i=1;i<map.W-1;i++) {
     const tile = map.tile(i,j);
@@ -491,7 +514,12 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
   const density = mulberry32(stoneSeed);
   waterPreview.vegetation = {
     set value(fraction) {
-      for (const [mesh,count] of plants) mesh.count = Math.round(count*fraction);
+      for (const [mesh,total] of plants) {
+        const count = Math.round(total*fraction);
+        if (mesh.count===count) continue;
+        mesh.count = count;
+        shadows.invalidate();
+      }
     }
   };
   // Keep the preview independent of vegetation density and the river RNG.
@@ -527,6 +555,27 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
+  const grass = leaves.clone();
+  grass.onBeforeCompile = shader => {
+    leaves.onBeforeCompile(shader);
+    shader.vertexShader = 'attribute vec3 bladeCoord; varying vec3 bladePaint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nbladePaint = bladeCoord;');
+    shader.fragmentShader = 'varying vec3 bladePaint;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>', `
+      #include <color_fragment>
+      // Soft lengthwise folds and a warm, dry crown, subordinate to the
+      // existing vertex colours and the shared light across each tuft.
+      float u = bladePaint.x, v = bladePaint.y;
+      float phase = bladePaint.z*3.71;
+      float across = u+.045*sin(v*4.+phase);
+      float px = fwidth(across);
+      float fold = smoothstep(.44-px,.54+px,across);
+      float vein = 1.-smoothstep(.0,.075+px,abs(across-.47));
+      float fibre = sin(27.*across+phase)*(1.-smoothstep(.035,.14,px));
+      float stroke = (.32*fold-.16+.32*vein+.08*fibre)*(1.-smoothstep(.22,.85,px));
+      diffuseColor.rgb *= 1.+stroke*vec3(1.15,1.,.68);
+    `);
+  };
   const obj = new THREE.Object3D();
   waterPreview.stoneVariation = {value:0};
   const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation, biome?.id==='ashlands');
@@ -535,7 +584,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     stone.color.setHex(biome.rock);
   }
   function batch(kind,items,geo,material) {
-    const vegetation = biome && (material===leaves || kind==='pad');
+    const vegetation = biome && (material===leaves || material===grass || kind==='pad');
     // A shuffled prefix gives the density slider stable, even coverage.
     if (vegetation) for (let i=items.length-1;i>0;i--) {
       const j = Math.floor(density()*(i+1));
@@ -557,7 +606,9 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     }
     mesh.receiveShadow = !shadow;
     if (kind==='pad') waterPreview.pads = mesh;
-    mesh.castShadow = kind==='outcrop';
+    // Rocks use the live shadow map. Plants and pebbles are baked into the ground.
+    mesh.castShadow = kind==='outcrop' || kind==='boulder';
+    if (material===leaves || material===grass || kind==='stone') casters.push(mesh);
     const parent = kind==='outcrop' || kind==='contact' ? outcrop : root;
     parent.add(mesh);
   }
@@ -573,15 +624,20 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
       });
     } else if (kind==='stone') {
       batch(kind,items,stoneGeometry(stoneSeed,0),stone);
-    } else if (kind==='shade' || kind==='contact') {
+    } else if (kind==='contact') {
       batch(kind,items,new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade);
     } else if (kind==='pad') {
       batch(kind,items,lilyPad(),new THREE.MeshLambertMaterial({vertexColors:true}));
     } else {
-      batch(kind,items,plant(kind,!biome?.light),leaves);
+      const painted = kind==='grass' && !biome?.light;
+      batch(kind,items,plant(kind,!biome?.light),painted ? grass : leaves);
     }
   }
+  const shadows = plantShadows(r,casters,r.rig.sun);
+  shadows.shade(r.terrain.material);
+  waterPreview.updateShadows = shadows.update;
   waterPreview.dispose = ()=>{
+    shadows.dispose();
     root.removeFromParent();
     const materials = new Set([shade, leaves, stone, r.terrain.material]);
     root.traverse(mesh=>{

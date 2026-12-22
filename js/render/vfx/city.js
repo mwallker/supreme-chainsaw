@@ -252,7 +252,7 @@ export function cityFoundation(controls, strokes, sunlight) {
   geo.setAttribute('margin',new THREE.Float32BufferAttribute(margins,1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+  const mat = new THREE.MeshLambertMaterial({vertexColors:true,shadowSide:THREE.DoubleSide});
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader=>{
     Object.assign(shader.uniforms,{strokes:{value:strokes},brush,variation});

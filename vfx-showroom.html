@@ -177,6 +177,26 @@ const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+// Late sun for the playground: longer shadows and less sky fill than the game.
+// Plant shadows are baked for this bearing, so set it before the first landscape.
+r.rig.sun.set(-28,29,18);
+r.rig.key = 1.5;
+r.rig.fill = .56;
+r.sun.shadow.camera.far = 100;
+// Rocks and walls stand still: redraw the shadow map only when something can move.
+r.gl.shadowMap.autoUpdate = false;
+function updateShadows() {
+  waterPreview.updateShadows();
+  const camera = r.sun.shadow.camera;
+  // Spend the texels on what the current zoom shows.
+  const half = Math.min(26,Math.max(10,30/r.cam.zoom));
+  if (camera.right !== half) {
+    Object.assign(camera,{left:-half,right:half,top:half,bottom:-half});
+    camera.updateProjectionMatrix();
+    r.gl.shadowMap.needsUpdate = true;
+  }
+  if (Object.keys(state.entities).length) r.gl.shadowMap.needsUpdate = true;
+}
 // Opt into the painted materials only in the playground.
 r.p.flame.mesh.material.defines.PAINTED_FIRE = 1;
 r.surf.fire.mesh.material.defines.PAINTED_FIRE = 1;
@@ -345,6 +365,7 @@ function setup() {
   const transition = transitions[get('scene').value];
   const biome = biomes.find(b=>b.id===sceneSel.value);
   syncPanels(mode, transition, biome);
+  r.gl.shadowMap.needsUpdate = true;
   get('ignite').hidden = mode !== 10;
   const frozen = sceneSel.value === 'Frozen pool';
   get('thaw').hidden = !frozen && ![12,14,15].includes(mode);
@@ -511,6 +532,7 @@ function draw(now) {
     get('timeline').value = (elapsed-1000)/preview.duration;
   }
   applyIntensity();
+  updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();
   if (startup.dataset.failed) return;

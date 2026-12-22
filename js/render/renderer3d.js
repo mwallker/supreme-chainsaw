@@ -619,6 +619,8 @@ export class Renderer {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
+    // where the sun stands relative to the camera target, and scales for its light and the sky's
+    this.rig = { sun: new THREE.Vector3(-14, 26, 9), key: 1, fill: 1 };
     this.lights = [];
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff9a40', 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
@@ -1943,7 +1945,7 @@ export class Renderer {
       }
     }
     this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
-    this.sun.position.set(this.cam.x - 14, 26, this.cam.y + 9);
+    this.sun.position.set(this.cam.x, 0, this.cam.y).add(this.rig.sun);
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     // combat mood
     const inCombat = !!S.combat;
@@ -1952,9 +1954,9 @@ export class Renderer {
     const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
     this.scene.background.lerp(sky, Math.min(1, dt * 2));
     this.scene.fog.color.copy(this.scene.background);
-    this.sun.intensity = 0.45 + 2.15 * dl;
+    this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
     this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
-    this.hemi.intensity = 0.55 + 0.95 * dl;
+    this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
     this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
     this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
