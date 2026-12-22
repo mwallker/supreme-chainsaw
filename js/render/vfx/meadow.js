@@ -1,3 +1,4 @@
+import { dryGround, shapeDunes } from './drylands.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import * as THREE from 'three';
@@ -323,12 +324,13 @@ function stoneGeometry(seed, detail) {
   return geo;
 }
 
-function stoneMaterial(seed, variation) {
+function stoneMaterial(seed, variation, lava) {
   const mat = new THREE.MeshLambertMaterial();
   const strokes = brushMap(seed);
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.lavaLight = {value:lava};
     shader.uniforms.stoneVariation = variation;
     const varyings = 'varying vec3 rockPos, rockNormal, rockOrigin;\n';
     shader.vertexShader = varyings+shader.vertexShader.replace(
@@ -338,7 +340,7 @@ function stoneMaterial(seed, variation) {
       rockNormal = normal;
       rockOrigin = instanceMatrix[3].xyz;
       rockOrigin.y += position.y*instanceMatrix[1].y;`);
-    shader.fragmentShader = varyings+'uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader = varyings+'uniform bool lavaLight; uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`
       #include <color_fragment>
       vec3 q = rockPos;
@@ -392,6 +394,10 @@ function stoneMaterial(seed, variation) {
       float seam = 1.-smoothstep(.0,.019+px,abs(split));
       float lip = 1.-smoothstep(.0,.017+px,abs(split-.024));
       stone *= 1.+taper*(.36*lip-.74*seam);
+      if (lavaLight) {
+        float bounce = (1.-smoothstep(-.1,.09,rockOrigin.y))*(1.-up*.78);
+        totalEmissiveRadiance += vec3(.46,.057,.006)*bounce*(.74+.45*dab);
+      }
       diffuseColor.rgb *= stone*mix(vec3(.28,.31,.4),vec3(1.),dry);
     `);
   };
@@ -407,7 +413,10 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
   const city = biome?.id==='city';
   r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
-  r.terrain.material = groundMaterial(r.terrain.geometry, biome, controls);
+  if (biome?.id==='dunes') shapeDunes(r,stoneSeed);
+  r.terrain.material = biome?.id==='dunes' || biome?.id==='ashlands'
+    ? dryGround(r,biome,controls,brushMap(stoneSeed))
+    : groundMaterial(r.terrain.geometry, biome, controls);
   const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[],shade:[]};
   const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
   const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
@@ -439,7 +448,11 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     const density = vnoise(x*1.17,z*1.17,923);
     // Keep the central surface demos clear, tapering into short turf at the edges.
     const verge = THREE.MathUtils.smoothstep(Math.hypot(x-hx(40,40),z-hz(40,40)),1.9,3.2);
-    const cover = (meadow ? 1 : .13)*(biome?.cover ?? 1);
+    let cover = (meadow ? 1 : .13)*(biome?.cover ?? 1);
+    // Keep the high dunes bare and gather dry scrub on sheltered ground.
+    if (biome?.id==='dunes') cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
+      *THREE.MathUtils.smoothstep(density,.36,.78);
+    if (biome?.id==='ashlands') cover *= .26;
     const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*verge+random());
     for (let k=0;k<total;k++) {
       const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
@@ -516,7 +529,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
   };
   const obj = new THREE.Object3D();
   waterPreview.stoneVariation = {value:0};
-  const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation);
+  const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation, biome?.id==='ashlands');
   if (biome) {
     leaves.color.setHex(biome.foliage);
     stone.color.setHex(biome.rock);
