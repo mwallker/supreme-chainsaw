@@ -596,9 +596,9 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
-    // phones/tablets: lower resolution, no MSAA, smaller shadow map, less grass
+    // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;
