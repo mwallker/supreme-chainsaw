@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cut a painted sheet of separate pieces on flat green into the grid that js/render/buildings/textures.js loads.
+"""Cut a painted sheet of separate pieces on flat green, white or nothing into the grid that js/render/buildings/textures.js loads.
 
     python3 tools/cut-pieces.py sheet.png img/textures/roof-shingles.webp --count 12 --cell 192x256 --gap 3e302b
 
-The pieces must stand in level rows without touching. Each is trimmed, freed of green and stretched to fill
+The pieces must stand in level rows without touching. Each is trimmed, freed of the background and stretched to fill
 its cell over the gap colour, so its wobbly outline stays visible as a dark joint. They are stored from the
 narrowest to the widest; the printed proportions (width / height) help to match them to boards.
 Needs Pillow and numpy.
@@ -17,23 +17,28 @@ p = argparse.ArgumentParser()
 p.add_argument('source'); p.add_argument('target')
 p.add_argument('--count', type=int, default=12); p.add_argument('--cols', type=int, default=4)
 p.add_argument('--cell', type=pair, default=(192, 256))
-p.add_argument('--gap', default='3e302b')
+p.add_argument('--gap', default='3e302b'); p.add_argument('--trim', type=int, default=2, help='pixels to take off all round')
 o = p.parse_args()
 
-art = np.asarray(Image.open(o.source).convert('RGB')).astype(np.float32)
-green = art[..., 1] - np.maximum(art[..., 0], art[..., 2])
-cover = 1 - np.clip((green - 14) / 70, 0, 1)                      # how much of a pixel is paint
-
+image = Image.open(o.source)
+clear = np.asarray(image.convert('RGBA')).astype(np.float32)[..., 3] / 255
+art = np.asarray(image.convert('RGB')).astype(np.float32)
 def spread(mask, n):
     for _ in range(n):
         m = np.pad(mask, 1, mode='edge')
         mask = m[1:-1, 1:-1] | m[:-2, 1:-1] | m[2:, 1:-1] | m[1:-1, :-2] | m[1:-1, 2:]
     return mask
 
-# Green light bleeds a few pixels into the paint. Take it out there and drop the outermost pixel.
-rim = spread(cover < .98, 5)
-art[..., 1] = np.where(rim, np.minimum(art[..., 1], art[..., 0] * .5 + art[..., 2] * .5), art[..., 1])
-cover = np.where(spread(cover < .5, 2), 0, cover)
+if clear.min() < .1:                                               # already cut out
+    cover = clear
+elif art[:8, :8].mean((0, 1)).min() > 200:                        # white: whatever is clearly darker is paint
+    cover = np.clip((250 - art.min(2)) / 60, 0, 1)
+else:
+    cover = 1 - np.clip((art[..., 1] - np.maximum(art[..., 0], art[..., 2]) - 14) / 70, 0, 1)
+    # Green light bleeds a few pixels into the paint.
+    rim = spread(cover < .98, 5)
+    art[..., 1] = np.where(rim, np.minimum(art[..., 1], art[..., 0] * .5 + art[..., 2] * .5), art[..., 1])
+cover = np.where(spread(cover < .5, o.trim), 0, cover)             # drop the blended or outlined border
 gap = np.array([int(o.gap[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
 art = art * cover[..., None] + gap * (1 - cover[..., None])
 
@@ -49,7 +54,7 @@ for y0, y1 in bands(solid.sum(1) > 8, 40):
         box = art[y0 + ys[0]:y0 + ys[-1] + 1, x0:x1]
         pieces.append((box.shape[1] / box.shape[0], Image.fromarray(box.round().astype(np.uint8)).resize(o.cell, Image.LANCZOS)))
 if len(pieces) != o.count:
-    raise SystemExit(f'Found {len(pieces)} pieces instead of {o.count}. They must be apart, in level rows, on green (#00FF00)')
+    raise SystemExit(f'Found {len(pieces)} pieces instead of {o.count}. They must be apart, in level rows, on flat green (#00FF00), white or a clear ground')
 
 pieces.sort(key=lambda q: q[0])
 sheet = Image.new('RGB', (cols * o.cell[0], -(-len(pieces) // cols) * o.cell[1]))

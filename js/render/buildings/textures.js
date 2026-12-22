@@ -336,7 +336,7 @@ const dabs = {white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, 
  * the painted ones once loaded. If an image is missing, the painted pieces stay. `calm` (0 to 1) takes out colour
  * and `gain` weighs red, green and blue, because the warm sun of the game strengthens both.
  */
-const artwork = {shingle:{file:'roof-shingles.webp', cols:4, rows:3, calm:.16, gain:[.88,.95,.97]}};
+const artwork = {shingle:{file:'roof-shingles.webp', cols:4, rows:3, calm:0, gain:[.79,.78,.79]}};
 const loaded = typeof Image==='undefined' ? [] : Object.entries(artwork).map(([id,{file,...art}])=>{
   const image = new Image();
   image.src = new URL('../../../img/textures/'+file,import.meta.url).href;

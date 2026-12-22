@@ -141,16 +141,18 @@ define('beam',4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments
  * One metre of one course. Boards tilt so that their lower edge stands clear of the course below; the painting
  * gives each its worn front, and `thick` is the end you see.
  */
-function boards(e,rand,thick,first) {
+function boards(e,rand,thick,first,turn) {
   const n = 2+(rand()<.6 ? 1 : 0), cuts = [0];
   for (let i=1;i<n;i++) cuts.push((i+(rand()-.5)*.3)/n);
   cuts.push(1);
   for (let i=0;i<n;i++) {
-    const a = cuts[i]-.001, b = cuts[i+1]+.001, foot = (rand()-.5)*.13-(first ? .04 : 0), skew = (rand()-.5)*.035, z = .125+rand()*.022, k = Math.max(0,Math.min(11,Math.round(((cuts[i+1]-cuts[i])-.26)*32+(rand()-.5)*9))); // narrow to wide
-    const id = 'shingle'+k, c = .022, w = b-a, tilt = (rand()-.5)*.1, N = unit([tilt,-.05,1]), v = .86+.24*rand(), tint = [v,v,v*(.97+.06*rand())];
+    const a = cuts[i]-.001, b = cuts[i+1]+.001, foot = (rand()-.5)*.13-(first ? .04 : 0), skew = (rand()-.5)*.035, z = .125+rand()*.022, k = (turn*5+i*7)%12; // no painting twice in a strip, and all of them equally often
+    const id = 'shingle'+k, c = .022, w = b-a, tilt = (rand()-.5)*.1, N = unit([tilt,-.05,1]), v = .84+.28*rand(), warm = (rand()-.5)*.13, tint = [v*(1+warm),v,v*(1-warm)];
+    // Half of the boards show their painting mirrored, and each shows a different length of it.
+    const flip = rand()<.5, start = .02+.2*rand();
     const y = 1.42, l = foot+skew, r = foot-skew, back = .035;
     const top = [[a,y,back],[b,y,back],[b,r+c*1.6,z],[b-c,r,z-.006],[a+c,l,z-.006],[a,l+c*1.6,z]];
-    const uv = top.map(([x,q],m)=>at(id,.03+.94*(x-a)/w,m<2 ? .02 : m===3 || m===4 ? .965 : .93));
+    const uv = top.map(([x,q],m)=>at(id,flip ? 1-(x-a)/w : (x-a)/w,m<2 ? start : m===3 || m===4 ? .975 : .94));
     e.solid.face(top,N,uv,tint);
     const u0 = rand()*.5, edge = (p,n,u,k)=>e.solid.face(p,n,[at('edge',u0+u[0],0),at('edge',u0+u[1],0),at('edge',u0+u[1],1),at('edge',u0+u[0],1)],scale(tint,k));
     edge([top[4],top[3],[b-c,r+.01,z-thick],[a+c,l+.01,z-thick]],[0,-1,0],[0,w],1.05);
@@ -158,8 +160,8 @@ function boards(e,rand,thick,first) {
     edge([top[2],top[1],[b,y,0],[b,r+.03,z-thick]],[1,0,0],[0,.4],.7);
   }
 }
-define('shingles',4,(e,rand)=>boards(e,rand,.085));
-define('shingleEaves',3,(e,rand)=>boards(e,rand,.125,true));
+define('shingles',12,(e,rand,i)=>boards(e,rand,.085,false,i));
+define('shingleEaves',6,(e,rand,i)=>boards(e,rand,.125,true,i+3));
 /** Straw instead: two or three broad bundles with a torn lower edge. */
 function bundles(e,rand,first) {
   const n = 2+(rand()<.5 ? 1 : 0), cuts = [0];
@@ -179,8 +181,8 @@ function bundles(e,rand,first) {
     }
   }
 }
-define('straw',4,(e,rand)=>bundles(e,rand,false));
-define('strawEaves',3,(e,rand)=>bundles(e,rand,true));
+define('straw',8,(e,rand)=>bundles(e,rand,false));
+define('strawEaves',5,(e,rand)=>bundles(e,rand,true));
 define('deck',1,e=>{ // closes the slope below the courses
   e.solid.face([[0,0,.02],[1,0,.02],[1,1,.02],[0,1,.02]],[0,0,1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.3,.27,.27]);
   e.solid.face([[0,0,-.01],[1,0,-.01],[1,1,-.01],[0,1,-.01]],[0,0,-1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.6,.56,.56]);

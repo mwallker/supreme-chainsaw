@@ -28,9 +28,9 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 
 ## Pieces from an image
 
-An image generator can paint a set of separate pieces. Ask for a flat front view, no cast shadows and a plain green (#00FF00) background, with the pieces apart and in level rows. They do not need to tile.
+An image generator can paint a set of separate pieces. Ask for a flat front view, no cast shadows and a plain green (#00FF00), white or transparent background, with the pieces apart and in level rows. They do not need to tile.
 
-1. `python3 tools/cut-pieces.py sheet.png img/textures/name.webp --count 12` trims the pieces, removes the green and sorts them from narrow to wide.
+1. `python3 tools/cut-pieces.py sheet.png img/textures/name.webp --count 12` trims the pieces, removes the background and sorts them from narrow to wide.
 2. Add the file to `artwork` in `textures.js`. The cells replace `name0`, `name1` and so on in the atlas.
 3. Compare a sunlit render with the reference and set `calm` and `gain`. The game's sun makes colours warmer and stronger, so an untreated picture looks too red.
 

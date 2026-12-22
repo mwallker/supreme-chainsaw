@@ -6,8 +6,8 @@ import { furnishings, yardGoods } from './props.js';
 
 const VERGE = .3; // how far the roof hangs over the gables
 const ROOFS = {
-  shingle:{eaves:.36, lift:.05, step:.46, course:['shingles',4], edge:['shingleEaves',3], cap:'ridgeCap', under:[1,1,1]},
-  thatch:{eaves:.42, lift:.06, step:.5, course:['straw',4], edge:['strawEaves',3], cap:'ridgeRoll', under:[1.5,1.05,.65]},
+  shingle:{eaves:.36, lift:.05, step:.46, course:['shingles',12], edge:['shingleEaves',6], cap:'ridgeCap', under:[1,1,1]},
+  thatch:{eaves:.42, lift:.06, step:.5, course:['straw',8], edge:['strawEaves',5], cap:'ridgeRoll', under:[1.5,1.05,.65]},
 };
 const smooth = (v,a,b) => { const t = Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); };
 
@@ -100,10 +100,20 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const at = (u,t,n=0) => add(add(add(foot,U,u),S,t),N,n);
     // The last course ends at the ridge.
     const trim = p => { const t = dot(sub(p,foot),S)-run; return t>0 ? add(p,S,-t) : p; };
-    for (let j=0;j<rows;j++) for (let i=0;i<cols;i++) {
-      if (hidden && [[0,0],[1,0],[0,1],[1,1]].every(([a,b])=>hidden(at((i+a)*du,(j+b)*dt,.2)))) continue;
-      const v = R(.93,1.07), [id,n] = j ? style.course : style.edge;
-      house.place('roof',any(id,n),at(i*du,j*dt),scale(U,du),scale(S,dt),N,[v,v,v],trim);
+    let below = [];
+    for (let j=0;j<rows;j++) {
+      // Strips of uneven length, so their ends never line up from row to row, and no strip beside or above its twin.
+      const ends = Array.from({length:cols+1},(_,i)=>i%cols ? (i+R(-.3,.3))*du : i*du), [id,n] = j ? style.course : style.edge, row = [];
+      for (let i=0;i<cols;i++) {
+        let pick = Math.floor(rand()*n);
+        while (row[i-1]===pick || (j>1 && below.slice(Math.max(0,i-1),i+2).includes(pick))) pick = (pick+1)%n;
+        row.push(pick);
+        const u = ends[i], w = ends[i+1]-u, v = R(.93,1.07);
+        if (hidden && [[0,0],[1,0],[0,1],[1,1]].every(([a,b])=>hidden(at(u+a*w,(j+b)*dt,.2)))) continue;
+        const flip = rand()<.5; // half of the strips run the other way
+        house.place('roof',element(id+pick),at(flip ? u+w : u,j*dt),scale(U,flip ? -w : w),scale(S,dt),N,[v,v,v],trim);
+      }
+      below = row;
     }
     // The backing bends with the courses, so it is laid a metre at a time.
     for (let i=0;i<cols;i++) for (const j of [0,1]) house.place('roof',element('deck'),at(i*du,j*run/2),scale(U,du),scale(S,run/2),N,style.under);
