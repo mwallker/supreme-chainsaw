@@ -128,4 +128,4 @@ Taken from the §1.12 audit. Updated items are not repeated here.
 - Run `npm run dev` and open `http://localhost:8080`; start a solo campaign.
 - In the browser console, `__host.game.loadLevel(3)` jumps to a level (0 to 4). To move the player: `p = __host.game.players()[0]; p.x = ...; p.y = ...; delete p.wx; delete p.wz`. Object positions are in `__host.game.state.entities` (`kind === 'object'`).
 - Pin weather or time: `__host.game.state.wx = 'ash'` (or `{ kind, wind, day }`), `__host.game.state.time = 12 * 60`.
-- `vfx-showroom.html` previews single effects, not levels.
+- `vfx-showroom.html` previews single effects in any biome's landscape, not levels.

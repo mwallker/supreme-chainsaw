@@ -11,7 +11,7 @@ const controls = {
   blastSparks: ['Blast sparks', 100, 0, 200],
   blastSmoke: ['Blast smoke', 100, 0, 200],
   blastDebris: ['Blast debris', 100, 0, 200],
-  blastDust: ['Blast dust ring', 100, 0, 200],
+  blastDust: ['Blast dust', 100, 0, 200],
 };
 
 export const roomControls = {

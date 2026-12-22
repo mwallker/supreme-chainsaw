@@ -1,3 +1,4 @@
+import { lavaSurface } from './drylands.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { hx, hz } from '../../sim/hex.js';
@@ -78,7 +79,7 @@ export function dressRiver(r, groups, biome, seed) {
         for (let k=Math.ceil(u-w/step);k<u+w/step;k++)
           if (Math.hypot(j-v,k-u)*step<w) heights[j*size+k] = encode(level-.058);
       groups.pad.push([x,level+.005+i*.0006,z,w,1,w*.86,random()*6.28,
-        new THREE.Color(random()<.5?0x777130:0x575922)]);
+        new THREE.Color(random()<.5?0xfff4cd:0xc9d5af)]);
     }
   }
   function depthMap(data) {
@@ -94,8 +95,12 @@ export function dressRiver(r, groups, biome, seed) {
   mat.roughness = .86;
   mat.metalness = 0;
   const frozen = {value:false}, still = {value:false}, rippleStart = {value:-10};
+  const region = new THREE.Vector3(x0-step/2,z0-step/2,span);
+  if (biome?.id==='ashlands') {
+    lavaSurface(mat,r.waterTime,iceBank,region);
+    return {still,frozen,rippleStart};
+  }
   mat.onBeforeCompile = shader => {
-    shader.uniforms.lavaBank = {value:biome?.id==='ashlands'};
     shader.uniforms.waterTint = {value:new THREE.Color(({marsh:0xdeb887,dunes:0xaaffed})[biome?.id] ?? 0xffffff)};
     shader.uniforms.frozen = frozen;
     shader.uniforms.fractures = {value:fractureMap()};
@@ -103,12 +108,12 @@ export function dressRiver(r, groups, biome, seed) {
     shader.uniforms.rippleStart = rippleStart;
     shader.uniforms.riverTime = r.waterTime;
     shader.uniforms.bank = {get value() { return frozen.value ? iceBank : bank; }};
-    shader.uniforms.region = {value:new THREE.Vector3(x0-step/2,z0-step/2,span)};
+    shader.uniforms.region = {value:region};
     shader.fragmentShader = `
       uniform sampler2D bank;
       uniform vec3 region;
       uniform sampler2D fractures;
-      uniform bool frozen, lavaBank;
+      uniform bool frozen;
       uniform vec3 waterTint;
       uniform bool still;
       uniform float rippleStart;
@@ -165,16 +170,6 @@ export function dressRiver(r, groups, biome, seed) {
       body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
       float opacity = still ? .79-.37*shoal+.12*(1.-eye.y) : .97-.24*shoal;
       diffuseColor = vec4(body*waterTint, opacity+.23*rim);
-      if (lavaBank) {
-        vec2 drift = local*vec2(1.6,2.4)-vec2(.055,.014)*riverTime;
-        float grain = current(drift*8.);
-        float folds = current(drift*2.7+.23*grain);
-        float crust = abs(current(drift+.21*folds)+.13*folds+.05*grain);
-        float heat = (1.-smoothstep(.015,.39,crust))*(1.-.6*shoal);
-        vec3 basalt = vec3(.046,.032,.038)*(1.+.51*folds+.29*grain);
-        diffuseColor = vec4(mix(basalt,vec3(.52,.064,.006),heat),1.);
-        totalEmissiveRadiance += vec3(1.1,.19,.008)*heat*heat;
-      }
       if (frozen) {
         // The pale lip stays locked to the surface. The darker split below
         // it shifts slightly with the eye, like a fault seen through glass.

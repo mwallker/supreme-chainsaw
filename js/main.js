@@ -499,7 +499,7 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
-  const fpsTick = mountFps({ extra: () => { const i = renderer.gl.info.render; return `${i.calls} calls  ${(i.triangles / 1000).toFixed(0)}k tris`; } });
+  const fpsTick = mountFps({ extra: () => { const i = renderer.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
     fpsTick(now);

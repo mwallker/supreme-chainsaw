@@ -4,6 +4,7 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { PostAA } from './post-aa.js';
 import { iceMaterial, iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
 import { statusMotes } from './vfx/statuses.js';
 import { oilMaterial, oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
@@ -195,6 +196,7 @@ class DecalLayer {
     g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, v * 4), 4));
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.deleteAttribute('normal'); // three.js would refill the old buffer, which still has the previous size
     g.computeVertexNormals();
     this.mesh.visible = v > 0;
     this.baseA = new Float32Array(v);
@@ -285,6 +287,7 @@ class DecalLayer {
     g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, v * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(rgba.subarray(0, v * 4), 4));
     g.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+    g.deleteAttribute('normal'); // three.js would refill the old buffer, which still has the previous size
     g.computeVertexNormals();
     g.computeBoundingSphere();
     this.mesh.visible = v > 0;
@@ -533,9 +536,10 @@ const ELEMENT_FX = {
   explosion: {
     boom(f, { W, add }) {
       const origin = W(f.x, f.y, 0.075);
-      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects);
+      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects,
+        Math.min(1, this.hemi.intensity / (1.5 * this.rig.fill))); // smoke darkens with the sky
       this.flashAt(W(f.x, f.y, 0.65), f.variant === 'poison' ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
-      add(blast.mesh, 1200, blast.update);
+      add(blast.mesh, 800, blast.update);
     },
   },
   frost: {
@@ -597,15 +601,16 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
-    // phones/tablets: lower resolution, no MSAA, smaller shadow map, less grass
+    // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: !this.lowPower, powerPreference: 'high-performance' });
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
+    this.postAA = new PostAA(this.gl);
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -620,6 +625,8 @@ export class Renderer {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
+    // where the sun stands relative to the camera target, and scales for its light and the sky's
+    this.rig = { sun: new THREE.Vector3(-14, 26, 9), key: 1, fill: 1 };
     this.lights = [];
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff9a40', 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
@@ -628,6 +635,7 @@ export class Renderer {
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
+    this.keptFx = new Map(); // shader kind → one effect material that keeps its program linked
     this.lastScan = 0;
     this.terrainBuilt = false;
     this.initPools();
@@ -1638,8 +1646,16 @@ export class Renderer {
     obj.traverse(o => {
       if (o.isInstancedMesh) o.dispose();
       o.geometry?.dispose();
-      o.material?.dispose?.();
+      if (o.material && !this.keepProgram(o)) o.material.dispose?.();
     });
+  }
+  /** three.js drops a shader program with its last material and links it again on the next cast,
+   *  which can stall a frame. Keep one drawn material of each kind alive. */
+  keepProgram({ material: m, isInstancedMesh }) {
+    if (!this.gl.properties.get(m).currentProgram) return false; // never drawn: holds no program
+    const key = [m.type, isInstancedMesh, m.side, m.flatShading, !!m.map, JSON.stringify(m.defines), m.vertexShader, m.fragmentShader].join('|');
+    if (!this.keptFx.has(key)) this.keptFx.set(key, m);
+    return this.keptFx.get(key) === m;
   }
   frostFx(f, W, add, ray) { // frost beam / nova: the shader cast from vfx/frost.js
     const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
@@ -1950,7 +1966,7 @@ export class Renderer {
       }
     }
     this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
-    this.sun.position.set(this.cam.x - 14, 26, this.cam.y + 9);
+    this.sun.position.set(this.cam.x, 0, this.cam.y).add(this.rig.sun);
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     // combat mood
     const inCombat = !!S.combat;
@@ -1959,9 +1975,9 @@ export class Renderer {
     const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
     this.scene.background.lerp(sky, Math.min(1, dt * 2));
     this.scene.fog.color.copy(this.scene.background);
-    this.sun.intensity = 0.45 + 2.15 * dl;
+    this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
     this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
-    this.hemi.intensity = 0.55 + 0.95 * dl;
+    this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
     this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
     this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
@@ -2019,6 +2035,7 @@ export class Renderer {
     });
     this.updateParticles(dt);
     this.gl.render(this.scene, this.camera);
+    this.postAA.render();
     this.updatePlates(S);
   }
 }
