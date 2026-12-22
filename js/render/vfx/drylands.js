@@ -56,14 +56,17 @@ const sand = `
   vec3 shade = mix(vec3(.21,.103,.057),vec3(.38,.206,.113),dry);
   vec3 gold = mix(vec3(.78,.422,.161),vec3(.98,.698,.339),lee);
   vec3 base = mix(shade,gold,dry*(.39+.32*swell+.10*grain));
-  // Offset, splitting wind ripples. Suppress subpixel crests at battle distance.
-  float phase = wind.y*28.+4.6*swell+1.6*current(wind*vec2(.9,2.4));
-  float crest = sin(phase)+.29*sin(phase*1.86+wind.x*.85);
-  float ridge = smoothstep(.36,1.08,crest)-smoothstep(.62,1.1,sin(phase+.93));
-  float ripples = (1.-smoothstep(.6,2.7,fwidth(phase)))*dry*
-                  smoothstep(-.88,.16,current(wind*.82+7.));
+  // Bend the wind field across slopes and let individual crests die out.
+  float bend = current(wind*vec2(.78,1.14)+4.);
+  float phase = wind.y*13.+3.7*swell+2.35*bend;
+  float drift = current(vec2(wind.x*.96,phase*.24)+7.);
+  phase += 1.15*drift+.13*grain;
+  float ridge = smoothstep(.49,1.,sin(phase))-smoothstep(.59,1.,sin(phase+.77));
+  float exposure = current(wind*.82+7.)+.64*drift;
+  float ripples = dry*smoothstep(-.44,.44,exposure)*
+                  (1.-smoothstep(.6,2.7,fwidth(phase)));
   float grit = current(p*86.)*(1.-smoothstep(.3,1.3,fwidth(p.x)*86.));
-  diffuseColor.rgb = base*(1.+strength*(.31*ridge*ripples+.09*grain+.105*grit));
+  diffuseColor.rgb = base*(1.+strength*(.205*ridge*ripples+.09*grain+.105*grit));
   diffuseColor.rgb *= 1.+variation*vec3(.07,.025,-.09)*swell;
 `;
 
