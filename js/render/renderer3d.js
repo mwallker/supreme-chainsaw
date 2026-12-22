@@ -535,9 +535,10 @@ const ELEMENT_FX = {
   explosion: {
     boom(f, { W, add }) {
       const origin = W(f.x, f.y, 0.075);
-      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects);
+      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects,
+        Math.min(1, this.hemi.intensity / (1.5 * this.rig.fill))); // smoke darkens with the sky
       this.flashAt(W(f.x, f.y, 0.65), f.variant === 'poison' ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
-      add(blast.mesh, 1200, blast.update);
+      add(blast.mesh, 800, blast.update);
     },
   },
   frost: {
@@ -633,6 +634,7 @@ export class Renderer {
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
+    this.keptFx = new Map(); // shader kind → one effect material that keeps its program linked
     this.lastScan = 0;
     this.terrainBuilt = false;
     this.initPools();
@@ -1637,8 +1639,16 @@ export class Renderer {
     obj.traverse(o => {
       if (o.isInstancedMesh) o.dispose();
       o.geometry?.dispose();
-      o.material?.dispose?.();
+      if (o.material && !this.keepProgram(o)) o.material.dispose?.();
     });
+  }
+  /** three.js drops a shader program with its last material and links it again on the next cast,
+   *  which can stall a frame. Keep one drawn material of each kind alive. */
+  keepProgram({ material: m, isInstancedMesh }) {
+    if (!this.gl.properties.get(m).currentProgram) return false; // never drawn: holds no program
+    const key = [m.type, isInstancedMesh, m.side, m.flatShading, !!m.map, JSON.stringify(m.defines), m.vertexShader, m.fragmentShader].join('|');
+    if (!this.keptFx.has(key)) this.keptFx.set(key, m);
+    return this.keptFx.get(key) === m;
   }
   frostFx(f, W, add, ray) { // frost beam / nova: the shader cast from vfx/frost.js
     const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);

@@ -295,7 +295,7 @@ const sections = [
       strike:()=>cast({type:'beam', element:'frost', c:'#bfefff', fx:36, fy:40, tx:44, ty:40})},
     'frost-nova': {label:'Frost Nova', every:1500,
       strike:()=>cast({type:'boom', element:'frost', c:'#bfefff', x:40, y:40, r:1})},
-    explosion: {label:'Explosion', controls:'blast', every:1500,
+    explosion: {label:'Explosion', controls:'fireBlast', every:1500,
       strike:()=>cast({type:'boom', element:'explosion', variant:'fire', x:40, y:40, r:2})},
     'poison-explosion': {label:'Poison explosion', controls:'blast', every:1500,
       strike:()=>cast({type:'boom', element:'explosion', variant:'poison', x:40, y:40, r:2})},
@@ -399,6 +399,7 @@ function replay() {
 const FIELDS = {
   fire: ['intensity','transparency','lightRange','density','brightness','fireLight','scorch'],
   bolt: ['glow','flash'],
+  fireBlast: ['flash','blastDensity','blastSize','blastSparks','blastSmoke','blastDust'],
   blast: ['flash','blastDensity','blastSize','blastSparks','blastSmoke','blastDebris','blastDust'],
 };
 function syncPanels() {
@@ -501,7 +502,7 @@ get('light').onclick = () => {
 const query = new URLSearchParams(location.search);
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
-const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `${i.calls} calls  ${(i.triangles / 1000).toFixed(0)}k tris`; } });
+const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
 let last = performance.now();
 function draw(now) {
   fpsTick(now);
