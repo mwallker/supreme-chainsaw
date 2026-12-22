@@ -39,7 +39,7 @@ export function mountFps({ extra, parent = document.body } = {}) {
       const fps = frames * 1000 / span;
       el.style.color = fps >= 50 ? '#cfe' : fps >= 30 ? '#fd8' : '#f99';
       const more = extra ? extra() : '';
-      el.textContent = `${fps.toFixed(0)} fps  ${(span / frames).toFixed(1)} ms  max ${worst.toFixed(0)} ms` + (more ? `\n${more}` : '');
+      el.textContent = `Frames per second: ${fps.toFixed(0)}\nAverage frame time: ${(span / frames).toFixed(1)} ms\nSlowest frame: ${worst.toFixed(1)} ms` + (more ? `\n${more}` : '');
     }
     start = now; frames = 0; worst = 0;
   };
