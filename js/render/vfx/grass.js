@@ -61,7 +61,7 @@ export function plant(kind) {
 }
 
 export function grassMaterial() {
-  const leafTexture = new THREE.TextureLoader().load(new URL('../../../img/terrain/grass-leaf.png', import.meta.url).href);
+  const leafTexture = new THREE.TextureLoader().load(new URL('../../../img/terrain/grass-leaf.webp', import.meta.url).href);
   leafTexture.wrapS = leafTexture.wrapT = THREE.RepeatWrapping;
   leafTexture.colorSpace = THREE.SRGBColorSpace;
   const grassLeaves = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
