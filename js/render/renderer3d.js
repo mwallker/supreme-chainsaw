@@ -15,6 +15,7 @@ import { lightning } from './vfx/lightning.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
 import { explosion } from './vfx/explosion.js';
+import { plant, grassMaterial } from './vfx/grass.js';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -687,7 +688,7 @@ export class Renderer {
       rock: P(new THREE.DodecahedronGeometry(0.38, 0), lam('#ffffff', { flatShading: true }), 1500, { pick: true }),
       bush: P(new THREE.IcosahedronGeometry(0.3, 0), lam('#ffffff', { flatShading: true }), 1500),
       herb: P(new THREE.SphereGeometry(0.065, 6, 4), basic('#ffffff'), 4500, { shadow: false }),
-      tuft: P(new THREE.ConeGeometry(0.035, 0.24, 3).translate(0, 0.12, 0), lam('#ffffff'), 9000, { shadow: false }),
+      tuft: P(plant('grass'), grassMaterial(), 9000, { shadow: false }),
       flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
       iceChips: P(...iceChips(), 1400, { shadow:false }),
@@ -868,12 +869,12 @@ export class Renderer {
     const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
     const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
-    const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3);
+    const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3), grass = new Float32Array(NX * NZ);
     for (let j = 0; j < NZ; j++)
       for (let i = 0; i < NX; i++) {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
-        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99;
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, turf = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99;
         // blend the cells within a metre so the half-metre grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
@@ -884,6 +885,7 @@ export class Renderer {
           const k = map.inb(tx, ty) ? map.idx(tx, ty) : -1;
           const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
           ws += w; h += w * th; m += isM ? w : 0;
+          if (k >= 0 && (map.tiles[k] === T.GRASS || map.tiles[k] === T.FOREST)) turf += w;
           if (k >= 0) { const e = map.elev[k]; if (e < lo) lo = e; if (e > hi) hi = e; }
           const d0 = d2 / 0.2;
           if (d0 < 1) { const w0 = (1 - d0) * (1 - d0); ws0 += w0; h0 += w0 * th; }
@@ -898,6 +900,7 @@ export class Renderer {
         const n = (hash(i, j, 7) - 0.5) * 0.04;
         const vi = j * NX + i;
         LH[vi] = h;
+        grass[vi] = turf / ws;
         pos.set([px, h, pz], vi * 3);
         col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
       }
@@ -910,6 +913,7 @@ export class Renderer {
         const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
         if (!st || LH[vi] < 0) continue;
         const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
+        grass[vi] *= 1 - k;
         col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
       }
     const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
@@ -922,6 +926,7 @@ export class Renderer {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('grassCover', new THREE.BufferAttribute(grass, 1));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -932,7 +937,7 @@ export class Renderer {
     this.hts = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.hts[map.idx(x, y)] = this.gy(hx(x, y), hz(x, y));
     // ---- grass, flowers, walls
-    const tuft = this.p.tuft, flower = this.p.flower, wall = this.p.wall, seg = this.p.wallSeg;
+    const tuft = this.p.tuft, flower = this.p.flower, wall = this.p.wall, seg = this.p.wallSeg, grassTint = new THREE.Color('#d7d2a4');
     tuft.begin(); flower.begin(); wall.begin(); seg.begin();
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
@@ -941,7 +946,9 @@ export class Renderer {
           const n = 1 + Math.floor(hash(x, y, 13) * 3);
           for (let k = 0; k < n; k++) {
             const px = wx + (hash(x, y, 20 + k) - 0.5) * 0.5, pz = wz + (hash(x, y, 30 + k) - 0.5) * 0.5;
-            tuft.add(px, this.gy(px, pz), pz, 1, 0.7 + hash(x, y, 40 + k) * 0.8, 1, 0, C.set(TILES[t].c).multiplyScalar(1.25 + hash(x, y, 50 + k) * 0.3).getHex());
+            const size = 1.05 + hash(x, y, 40 + k) * 0.6;
+            const tint = C.set(TILES[t].c).lerp(grassTint, 0.7).multiplyScalar(0.85 + hash(x, y, 50 + k) * 0.25).getHex();
+            tuft.add(px, this.gy(px, pz), pz, size, size, size, hash(x, y, 60 + k) * Math.PI * 2, tint);
           }
           if (t === T.GRASS && hash(x, y, 21) < 0.3) { const px = wx + (hash(x, y, 22) - 0.5) * 0.4, pz = wz + (hash(x, y, 23) - 0.5) * 0.4; flower.add(px, this.gy(px, pz) + 0.08, pz, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]); }
         }
