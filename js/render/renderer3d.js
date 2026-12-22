@@ -4,6 +4,7 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { PostAA } from './post-aa.js';
 import { iceMaterial, iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
 import { statusMotes } from './vfx/statuses.js';
 import { oilMaterial, oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
@@ -605,6 +606,7 @@ export class Renderer {
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
+    this.postAA = new PostAA(this.gl);
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -2014,6 +2016,7 @@ export class Renderer {
     });
     this.updateParticles(dt);
     this.gl.render(this.scene, this.camera);
+    this.postAA.render();
     this.updatePlates(S);
   }
 }
