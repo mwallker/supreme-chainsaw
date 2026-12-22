@@ -29,9 +29,11 @@ The [illustrated visual style guide](docs/VISUAL-STYLE.md) describes the intende
 
 Use the gear button in the game or **Effect settings** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 
-The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey room), one of the five campaign landscapes or Old Town. The panels on the left pick the **effect**, in three sections: **Surface effects**, **Item and creature effects**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
+The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey room), one of the five campaign landscapes or Old Town. The panels on the left pick the **effect**, in four sections: **Buildings**, **Surface effects**, **Item and creature effects**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
 
 **Biome settings** holds the seed, time of day, weather, flat or sloping ground, the river (flowing, still or frozen), vegetation and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
+
+Choose **Buildings → Cottage** to generate a house from a seed. **Building settings** holds the seed, roof (shingles or thatch), size, wear and ivy. **Another cottage** picks a new seed, and **Look inside** opens the door, roof and nearest walls. The address keeps the house, so a link shows the same one. The campaign still uses its simple houses. See [Buildings](docs/BUILDINGS.md) for how the generator works.
 
 With a fire effect selected, open **Effect settings** to choose Hearthfire (default), Pale gold, Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Hearthfire to restore the warm orange palette if the browser has a different one saved.
 
@@ -258,9 +260,11 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
+  render/buildings/  procedural houses: plan.js (pure layout data), cottage.js (geometry), textures.js (tiling surfaces painted in code)
   ui/        hud.js (panels, drag & drop, context menus, targeting)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
+tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 ```
 

@@ -1,0 +1,182 @@
+// Building plans: pure data from a seed, with no rendering. The model builder draws a plan, and its
+// `walls` use the same [ax, az, bx, bz, height, thickness] segments as the level generator, so a plan
+// can later supply the walls that creatures bump into.
+//
+// Local space in metres: x along the main ridge, +z towards the front, y up from the floor.
+import { mulberry32 } from '../../rng.js';
+
+export const WALL = .3;       // wall thickness
+export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the half-metre cell grid
+export const DOOR_TOP = 1.46;
+const mix = (a,b,t) => a+(b-a)*t;
+
+/** Defaults and limits for every option, shared with the showroom controls. */
+export const options = {
+  size: {initial:.5, min:0, max:1},
+  wear: {initial:.45, min:0, max:1},
+  ivy: {initial:.6, min:0, max:1},
+};
+const clean = (id,value) => {
+  const {initial,min,max} = options[id];
+  return Number.isFinite(value) ? Math.min(max,Math.max(min,value)) : initial;
+};
+
+/**
+ * A stone cottage: one gabled block, usually with a front gable that holds the door,
+ * a chimney over an indoor hearth at one end and sometimes a lean-to at the other.
+ */
+export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
+  const size = clean('size',rest.size), wear = clean('wear',rest.wear), ivy = clean('ivy',rest.ivy);
+  // Always draw every choice, in this order, so moving one control keeps the rest of the building.
+  const rand = mulberry32(seed>>>0);
+  const [rRoof,rLen,rDepth,rEave,rPitch,rHand,rWing,rWingW,rWingAt,rWingOut,rAnnex,rAnnexW,rStack,rGable,rCanopy] =
+    Array.from({length:15},rand);
+  const thatch = roof==='auto' ? rRoof<.4 : roof==='thatch';
+  const length = mix(4.3,6.1,size)+(rLen-.5)*.3, depth = mix(3.2,4,size)+(rDepth-.5)*.2;
+  const x0 = -length/2, x1 = length/2, z0 = -depth/2, z1 = depth/2;
+  const eave = 1.72+.16*rEave, pitch = thatch ? mix(.98,1.12,rPitch) : mix(.88,1.04,rPitch);
+  const hand = rHand<.5 ? -1 : 1; // the end with the chimney
+
+  let wing = null;
+  if (rWing<.78) {
+    const w = mix(2.1,2.45,rWingW);
+    // Lean away from the hearth, but keep a stretch of front wall on both sides.
+    const room = (length-w)/2-.75, at = -hand*mix(.1,1,rWingAt)*Math.max(0,room);
+    wing = {x0:at-w/2, x1:at+w/2, z1:z1+mix(.75,1.15,rWingOut)};
+  }
+
+  // Wall centre lines, anticlockwise seen from above, so (-dz, dx) points outdoors.
+  const outline = [[x0,z0],[x0,z1]];
+  if (wing) outline.push([wing.x0,z1],[wing.x0,wing.z1],[wing.x1,wing.z1],[wing.x1,z1]);
+  outline.push([x1,z1],[x1,z0]);
+  const names = wing ? ['left','front','wing-left','wing','wing-right','front','right','back'] : ['left','front','right','back'];
+  const sides = outline.map((a,i) => {
+    const b = outline[(i+1)%outline.length], len = Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const dir = [(b[0]-a[0])/len,(b[1]-a[1])/len];
+    return {name:names[i], a, b, len, dir, out:[-dir[1],dir[0]], openings:[],
+      // rise of the gable over the middle of this wall
+      gable: names[i]==='left' || names[i]==='right' || names[i]==='wing' ? len/2*pitch : 0};
+  });
+  const side = name => sides.find(s=>s.name===name);
+
+  // The door goes in the wing, or in the front wall of a plain block.
+  const doorSide = side(wing ? 'wing' : 'front');
+  const doorAt = wing ? doorSide.len/2 : doorSide.len*(.5-hand*mix(.0,.16,rWingAt));
+  doorSide.openings.push({kind:'door', at:doorAt, w:DOOR, y0:0, y1:DOOR_TOP});
+  const door = [doorSide.a[0]+doorSide.dir[0]*doorAt, doorSide.a[1]+doorSide.dir[1]*doorAt];
+
+  const window = (s,at,w=.62,y0=.66,y1=1.3) => s.openings.push({kind:'window', at, w, y0, y1});
+  for (const s of sides) {
+    if (s.name==='front') {
+      // Fill each free stretch of wall that is wide enough for a window and its stone surround.
+      const gaps = s===doorSide ? [[0,doorAt-DOOR/2],[doorAt+DOOR/2,s.len]] : [[0,s.len]];
+      for (const [from,to] of gaps) if (to-from>1.25) window(s,(from+to)/2);
+    } else if (s.name==='back') {
+      const n = s.len>5 ? 2 : 1;
+      for (let i=0;i<n;i++) window(s,s.len*(i+1)/(n+1)+(rand()-.5)*.3);
+    } else if (s.name===(hand>0 ? 'left' : 'right')) window(s,s.len/2);
+    if (s.gable && s.name!==(hand>0 ? 'right' : 'left'))
+      s.openings.push({kind:'attic', at:s.len/2, w:.4, y0:eave+.16, y1:eave+.16+Math.min(.46,s.gable*.38)});
+  }
+
+  // Outside stack against the end wall, or one that rises through the ridge above an indoor breast.
+  const outside = rStack<.55, end = hand*length/2;
+  const top = eave+depth/2*pitch;
+  const chimney = {outside, hand, x:outside ? end+hand*(WALL/2+.27) : end-hand*(WALL/2+.27), z:0, w:.62, d:.8,
+    top:top+(outside ? .5 : .72)};
+
+  const annexSide = -hand;
+  const annex = rAnnex<.62 ? {side:annexSide, out:mix(1.25,1.6,rAnnexW), z0:z0+.25, z1:z1-.1,
+    high:eave-.1, low:1.32} : null;
+
+  const furniture = furnish({x0,x1,z0,z1,hand,rand,door,length,depth});
+  const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex,doorSide});
+
+  const walls = [], lintel = eave;
+  for (const s of sides) {
+    const at = t => [s.a[0]+s.dir[0]*t,s.a[1]+s.dir[1]*t];
+    let from = 0;
+    for (const o of s.openings.filter(o=>o.kind==='door')) {
+      walls.push([...at(from),...at(o.at-o.w/2),lintel,WALL]);
+      from = o.at+o.w/2;
+    }
+    walls.push([...at(from),...at(s.len),lintel,WALL]);
+  }
+  return {type:'cottage', seed:seed>>>0, roof:thatch ? 'thatch' : 'shingle', size, wear, ivy,
+    main:{x0,x1,z0,z1}, wing, eave, pitch, ridge:top, outline, sides, door, doorFacing:doorSide.out,
+    chimney, annex, boarded:rGable<.4, canopy:!wing && rCanopy<.7, furniture, props, walls};
+}
+
+// Furniture stands against the walls and leaves the middle and the way from the door open.
+function furnish({x0,x1,z0,z1,hand,rand,door,length}) {
+  const pad = WALL/2+.04, items = [];
+  const add = (kind,x,z,w,d,rot=0) => items.push({kind,x,z,w,d,rot});
+  const near = (end,back) => end>0 ? x1-pad-back : x0+pad+back;
+  // Hearth on the chimney end; the bed lies in the far back corner.
+  add('hearth',near(hand,.2),0,.46,1.16,hand>0 ? -Math.PI/2 : Math.PI/2);
+  add('bed',near(-hand,.82),z0+pad+.42,1.62,.82,hand>0 ? 0 : Math.PI);
+  const tx = near(hand,.95);
+  add('table',tx,z0+pad+.36,.92,.6);
+  add('stool',tx-hand*.74,z0+pad+.3,.28,.28,rand()*3);
+  if (length>4.7) add('shelf',near(-hand,1.95),z0+pad+.13,.6,.26);
+  // The chest takes the front corner by the bed, unless the door opens there.
+  const cx = near(-hand,.24);
+  if (Math.abs(cx-door[0])>1.25) add('chest',cx,z1-pad-.45,.4,.62,hand>0 ? Math.PI/2 : -Math.PI/2);
+  add('rug',mix(0,door[0],.35),.35,1.35,.9,(rand()-.5)*.25);
+  return items;
+}
+
+// Yard goods stay clear of a two metre lane in front of the door.
+function dress({x0,x1,z0,z1,hand,rand,door,wing,annex}) {
+  const items = [];
+  const free = (x,z,r) => !(z>z1-.2 && Math.abs(x-door[0])<DOOR/2+.18+r)
+    && items.every(p=>Math.hypot(p.x-x,p.z-z)>p.r+r-.03);
+  const add = (kind,x,z,r,scale=1,y=0) => { if (free(x,z,r)) items.push({kind,x,z,r,scale,y,rot:rand()*6.28}); };
+  if (annex) {
+    const s = annex.side, wall = s>0 ? x1 : x0;
+    const at = d => wall+s*(WALL/2+d);
+    add('barrel',at(.36),z0+.75,.27,1.05);
+    add('barrel',at(.93),z0+.62,.24,.9);
+    add('crate',at(.4),z0+1.5,.33,1);
+    if (rand()<.7) add('crate',at(.42),z0+2.2,.27,.78);
+    if (rand()<.6) add('sack',at(.98),z0+1.32,.22,1);
+  } else {
+    const s = -hand, wall = s>0 ? x1 : x0;
+    add('woodpile',wall+s*(WALL/2+.24),z0+1.2,.3,1);
+  }
+  // Along the front: goods beside the door, a bench under a window.
+  const front = z1+WALL/2;
+  const spots = [x0+.45,x1-.45,wing ? wing.x0-.42 : door[0]-1.15,wing ? wing.x1+.42 : door[0]+1.15];
+  for (const x of spots) {
+    if (wing && x>wing.x0-.35 && x<wing.x1+.35) continue;
+    const roll = rand();
+    if (roll<.34) add('barrel',x,front+.32,.26,.95);
+    else if (roll<.52) add('crate',x,front+.32,.29,.85);
+    else if (roll<.66) add('sack',x,front+.27,.22,1);
+    else if (roll<.86) add('shrub',x,front+.24,.3,1);
+  }
+  for (const [x,z] of [[x0-.3,z1+.25],[x1+.3,z1+.2],[x0-.32,z0-.2],[x1+.35,z0-.25]]) {
+    const roll = rand();
+    if (annex && Math.sign(x)===annex.side) continue;
+    if (roll<.5) add('boulder',x+(rand()-.5)*.2,z,.3,.8+.5*rand());
+    else if (roll<.85) add('shrub',x,z,.3,1.1);
+  }
+  return items;
+}
+
+/** Is a local point under the building, its lean-to or the flags at its door? `pad` widens the outline. */
+export function covers({main,wing,annex,door},x,z,pad=0) {
+  const inside = (x0,x1,z0,z1) => x>x0-pad && x<x1+pad && z>z0-pad && z<z1+pad;
+  return inside(main.x0,main.x1,main.z0,main.z1)
+    || (!!wing && inside(wing.x0,wing.x1,main.z1,wing.z1))
+    || inside(door[0]-.55,door[0]+.55,door[1],door[1]+2.1)
+    || (!!annex && inside(annex.side>0 ? main.x1 : main.x0-annex.out,annex.side>0 ? main.x1+annex.out : main.x0,annex.z0,annex.z1));
+}
+
+/** Height of the roof surface above a local point, ignoring the lean-to. */
+export function roofHeight({main,wing,eave,pitch},x,z) {
+  let y = eave+((main.z1-main.z0)/2-Math.abs(z-(main.z0+main.z1)/2))*pitch;
+  if (wing && z>(main.z0+main.z1)/2)
+    y = Math.max(y,eave+((wing.x1-wing.x0)/2-Math.abs(x-(wing.x0+wing.x1)/2))*pitch);
+  return y;
+}
