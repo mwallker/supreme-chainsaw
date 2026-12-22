@@ -29,7 +29,7 @@ The [illustrated visual style guide](docs/VISUAL-STYLE.md) describes the intende
 
 Use the gear button in the game or **Visual effects** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 
-The showroom opens on **Fire → Meadow fire** at the **Three-quarter** angle. Choose **World → Meadow** to inspect the grass, wildflowers and paths without fire. Both the painted terrain and the new flame shader are showroom previews.
+The showroom opens on **Fire → Meadow fire** at the **Three-quarter** angle. Choose **World → Meadow** to inspect the grass, wildflowers and paths without fire. In **Visual effects**, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset sliders** restores the 100% default. Both the painted terrain and the new flame shader are showroom previews.
 
 Open **Visual effects** to select Hearthfire (default), Pale gold, Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Hearthfire to restore the warm orange palette if the browser has a different one saved.
 

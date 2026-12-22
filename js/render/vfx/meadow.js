@@ -44,6 +44,67 @@ function brushMap(seed = 804) {
   return texture;
 }
 
+// A separate single-channel map keeps the fine grass independent of the broad
+// soil strokes. Neutral grey preserves the ground, darker marks shade the roots.
+function grassMap(seed) {
+  const size = 1024, random = mulberry32(seed);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0,0,size,size);
+  // Paint a soft, shared foot and an uneven fringe across each bank.
+  // Leave quiet gaps between banks so the underlying earth shows through.
+  const wash = ctx.createRadialGradient(0,0,0,0,0,1);
+  wash.addColorStop(0,'#343434');
+  wash.addColorStop(1,'rgba(52,52,52,0)');
+  const crown = ctx.createLinearGradient(0,0,0,-1);
+  crown.addColorStop(0,'rgba(72,72,72,0)');
+  crown.addColorStop(.38,'#b4b4b4');
+  crown.addColorStop(1,'#fafafa');
+  for (let i=0;i<295;i++) {
+    const x = random()*size, y = random()*size;
+    const wind = .65*Math.sin((x+2*y)*2*Math.PI/size);
+    const angle = wind+(random()-.5)*1.5;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const w = 24+random()*58, h = 16+random()*29;
+    const opacity = .56+random()*.44;
+    const fringe = new Path2D();
+    const count = 4+Math.floor(w/9);
+    for (let j=0;j<count;j++) {
+      const t = (j+random()*.6)/count*2-1;
+      const foot = random()*.35;
+      const top = (.48+random()*.6)*(1-.55*t*t);
+      const lean = (.12+random()*.32)*h/w;
+      const width = (.6+random()*1.7)/count;
+      fringe.moveTo(t-width,foot);
+      fringe.quadraticCurveTo(t-width*.6,-top*.6,t+lean,-top);
+      fringe.quadraticCurveTo(t+width,-top*.38,t+width,foot);
+    }
+    for (const px of [x,x<size/2?x+size:x-size]) for (const py of [y,y<size/2?y+size:y-size]) {
+      if (px<-130 || px>size+130 || py<-130 || py>size+130) continue;
+      ctx.setTransform(dx*w,dy*w,-dy*h,dx*h,px,py);
+      ctx.globalAlpha = opacity*.82;
+      ctx.fillStyle = wash;
+      ctx.fillRect(-1,-1,2,2);
+      ctx.globalAlpha = opacity;
+      ctx.fillStyle = crown;
+      ctx.fill(fringe);
+    }
+  }
+  const pixels = ctx.getImageData(0,0,size,size).data;
+  const mask = new Uint8Array(size*size);
+  for (let i=0;i<mask.length;i++) mask[i] = pixels[i*4];
+  const texture = new THREE.DataTexture(mask,size,size,THREE.RedFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 // Let the same swathes of light cross soil, grass and flower beds.
 function sunlight(x,z) {
   return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
@@ -55,10 +116,17 @@ function groundMaterial(geometry, biome, controls) {
   for (let i=0;i<pos.count;i++) light[i] = sunlight(pos.getX(i),pos.getZ(i));
   geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
-  const strokes = brushMap(biome ? controls.seed : 804);
-  mat.addEventListener('dispose',()=>strokes.dispose());
+  const seed = biome ? controls.seed : 804;
+  const strokes = brushMap(seed);
+  const blades = biome?.light ? null : grassMap(seed);
+  mat.addEventListener('dispose',()=>{
+    strokes.dispose();
+    blades?.dispose();
+  });
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.grassDetail = {value:blades};
+    shader.uniforms.grassStrength = controls.grassStrength;
     shader.uniforms.brushStrength = controls.brush;
     shader.uniforms.colorRange = controls.variation;
     shader.uniforms.landDark = {value:new THREE.Color(biome?.dark ?? 0)};
@@ -66,10 +134,10 @@ function groundMaterial(geometry, biome, controls) {
     shader.vertexShader = 'attribute float sunlight; varying vec3 field;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight);');
     shader.fragmentShader = `
-      uniform float brushStrength, colorRange;
+      uniform float brushStrength, grassStrength, colorRange;
       uniform vec3 landDark, landLight;
       varying vec3 field;
-      uniform sampler2D strokes;
+      uniform sampler2D strokes, grassDetail;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 earth = diffuseColor.rgb;
@@ -92,6 +160,11 @@ function groundMaterial(geometry, biome, controls) {
         soil = mix(landDark,landLight,clamp(relief,0.,1.))*(1.+paint*.39);
         soil *= mix(1.,.62,shore);
       } else {
+        // Keep the original daubs visible and fade the blades along worn paths.
+        float detail = (texture2D(grassDetail,field.xy/4.15).r*255.-128.)/127.;
+        float coverage = grassStrength*brushStrength*smoothstep(.25,.88,grass);
+        vec3 tips = mix(vec3(.43,.64,.36),vec3(.94,.78,.28),light);
+        soil *= 1.+coverage*(tips*max(detail,0.)+vec3(.55,.36,.19)*min(detail,0.));
         soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
       }
       diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
@@ -102,7 +175,7 @@ function groundMaterial(geometry, biome, controls) {
 
 // Folded leaves have a shaded foot and a lighter, swept tip. Bake one
 // small bouquet per species and vary its scale, rotation and tint per instance.
-function plant(kind) {
+function plant(kind, meadow) {
   const pos = [], colors = [], indices = [];
   const random = mulberry32(153);
   function point(x,y,z,color) {
@@ -130,6 +203,16 @@ function plant(kind) {
   } else if (kind==='flower') {
     leaf(0,0,.232,0,.009,0x455b2b,0x9b9b52);
     for (let i=0;i<7;i++) leaf(i*2.4,0,.016+random()*.022,.06,.02,0xffae33,0xfff8ee,.22);
+  } else if (meadow && kind==='grass') {
+    // A bank of leaves shares a lean, with shorter blades along its edges.
+    for (let i=0;i<9;i++) {
+      const t = (i-4)/4;
+      const h = (.12+.095*random())*(1-.46*t*t);
+      const start = pos.length;
+      leaf(t*1.35+random()*.48,0,h,.06+random()*.09,
+        .009+random()*.01,0x44492f,i%4===1 ? 0xdec78e : 0xb6b677);
+      for (let j=start;j<pos.length;j+=3) pos[j+2] += t*.077;
+    }
   } else {
     const wide = kind==='herb';
     for (let i=0;i<(wide?7:9);i++) {
@@ -317,7 +400,7 @@ function stoneMaterial(seed, variation) {
 
 export function dressMeadow(r, stoneSeed = 718, biome, road) {
   const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
-  const controls = {seed:stoneSeed, brush:{value:1}, variation:{value:0}};
+  const controls = {seed:stoneSeed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}};
   const root = new THREE.Group();
   r.scene.add(root);
   const plants = [];
@@ -482,7 +565,7 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     } else if (kind==='pad') {
       batch(kind,items,lilyPad(),new THREE.MeshLambertMaterial({vertexColors:true}));
     } else {
-      batch(kind,items,plant(kind),leaves);
+      batch(kind,items,plant(kind,!biome?.light),leaves);
     }
   }
   waterPreview.dispose = ()=>{

@@ -244,6 +244,7 @@ const baseRange = r.lights[0].distance;
 function applyIntensity() {
   // Compose from the saved sliders on every frame, including paused previews.
   // Leave the coal bed visible at zero so it can be inspected separately.
+  waterPreview.grassStrength.value = settings.grassStrength;
   const power = settings.intensity;
   Object.assign(r.effects,settings);
   r.effects.density *= Math.sqrt(power);
@@ -328,7 +329,8 @@ function syncPanels(mode, transition, biome) {
   let any = fire;
   for (const label of get('effects').querySelectorAll('label')) {
     const id = label.querySelector('input').name;
-    const show = (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id)) || (blast && (id === 'flash' || id.startsWith('blast')));
+    const grass = id === 'grassStrength' && (!biome || biome.id === 'greenwood');
+    const show = grass || (fire && FIRE_FIELDS.includes(id)) || (bolt && LIGHTNING_FIELDS.includes(id)) || (blast && (id === 'flash' || id.startsWith('blast')));
     label.style.display = show ? 'grid' : 'none';
     any ||= show;
   }

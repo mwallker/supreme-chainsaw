@@ -19,6 +19,7 @@ export const roomControls = {
   transparency: ['Fire transparency', 40, 0, 100],
   lightRange: ['Light range', 100, 10, 200],
   ...controls,
+  grassStrength: ['Painted grass', 100, 0, 150],
 };
 
 export function loadEffects(key = campaignKey, fields = controls) {
