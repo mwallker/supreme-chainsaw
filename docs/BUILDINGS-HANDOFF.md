@@ -2,7 +2,7 @@
 
 State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request. [Buildings](BUILDINGS.md) explains the generator and the rules to keep. This page holds what the next session needs besides it.
 
-The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet; the owner has not judged it yet.
+The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet, and once more after their remarks; they have not judged the second version yet.
 
 ## What the owner wants next
 
@@ -41,7 +41,7 @@ Seen up close and not fixed:
 
 ## Limits that matter here
 
-- **Texture space.** The shared sheet is 3,584 units high and 3,181 are used. New or larger wall pieces need a higher `TALL` in `atlas.js`, or their own sheet, as straw has. Painting the sheet takes about 6 seconds in this container.
+- **Texture space.** The shared sheet is 3,584 units high and 3,181 are used. New or larger wall pieces need a higher `TALL` in `atlas.js`, or their own sheet, as straw has. Painting the sheet takes about 5 seconds in this container.
 - **Triangles.** The heaviest of 300 seeds has 9,510 with one storey (limit 10,500) and 11,560 with two (limit 12,000), so two-storey houses have little room left. The far models have at most 749 and 955, the shadows 579 and 743.
 - **Furniture is always drawn**, also in a closed house, because it belongs to the part `base`. It costs 460 to 720 triangles. Hiding it there would pay for a richer interior; this was offered to the owner, not decided.
 - **Looking inside** hides the roof, the upper storey and the walls that face the camera, so what hangs on a wall must belong to the part of that wall.
@@ -54,6 +54,7 @@ Seen up close and not fixed:
 - Occlusion needs a smooth relief. With small wobbles in the outline it looks like burnt fur; `soften` in `hollows` fixes that.
 - Chips and pale edges on shingles and stones come from code, not from textures. The owner is happy with the strength of the pale edge.
 - The first upper plaster was one flat colour and looked empty; strong, dark worn patches looked dirty. The faint patches now are a compromise that the owner has not judged separately.
+- On the first new fieldstone the owner disliked the patchy joints, the ragged, chipped edges and the stripes and hard shadow shapes on the stones. Keep outlines smooth, joints of one tone and changes of colour soft. Too much rounding makes river pebbles.
 - Broad, flat tufts of straw look like wooden shingles, and the owner rejected straw that hangs down over the gables.
 - The ridge sags, so a straight log sinks or floats between its joints. `lash()` moves the ropes to match.
 - A shadow from the full length of the far model's straw is too heavy. `veil` in `far.js` holds shorter sheets for it.

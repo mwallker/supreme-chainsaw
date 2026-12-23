@@ -47,8 +47,10 @@ The sun cannot change baked shade, so bake only what is dark from every side.
 |---|---|
 | Colours of the stones | `rockTones` |
 | Size, joints, tall and split stones | the options of `rubble()` |
-| Pale chipped edge and cool lower edge | `chip` and the two lines after it in `hewnStone` |
-| How much of the joints is filled with pale mortar | `full` in `mortar` |
+| Soft pale edge and cool lower edge | `worn` and the two lines after it in `hewnStone` |
+| Roundness and bends of the outline | `ROUND`; `ox` and `oy` in `hewnStone` |
+| Soft patches on the face | `cloud`, `mottle` and `grain` in `hewnStone` |
+| Colour of the joints | `mortar` |
 | Shade in the joints | `wall` and `foot` in `hollows` |
 
 ## Thatch
