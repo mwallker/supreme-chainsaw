@@ -181,13 +181,13 @@ export class Shape {
   }
 }
 
-/** An element: up to three shapes, one per material. */
+const layers = ['solid','leaf','straw','glow'];
+/** An element: up to four shapes, one per material. */
 export class Element {
-  solid = new Shape(); leaf = new Shape(); glow = new Shape();
-  get triangles() { return (this.solid.index.length+this.leaf.index.length+this.glow.index.length)/3; }
+  solid = new Shape(); leaf = new Shape(); straw = new Shape(); glow = new Shape();
+  get triangles() { return layers.reduce((n,l)=>n+this[l].index.length,0)/3; }
 }
 
-const layers = ['solid','leaf','glow'];
 /**
  * Collects stamped elements. Everything of one material shares one mesh. Parts of the building can still be
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.

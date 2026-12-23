@@ -1,85 +1,97 @@
 import { mulberry32 } from '../../rng.js';
-import { lerp } from './shingles.js';
 
-// Thatch as solid pieces, like the boards in shingles.js. A strip is one sheet of straw that holds two uneven rows of
-// short, broad tufts with torn ends. textures.js projects the tufts on the sheet and works out the shade between them.
-// elements.js models only the outline of the sheet, so both have to read the same tufts.
+// Thatch. Every course is one long, thick band of combed straw that hangs over the course below. The bands are painted
+// here on a sheet of their own with a clear ground, so the pointed ends are cut out by the texture and cost no
+// triangles. elements.js bends a band over a few faces: it swells above its lower edge and turns down at the eaves.
 //
 // x runs along the course in metres. y goes up the slope and counts courses. z is the height above the slope.
-export const STRAW = .5;                                   // metres of slope in one course
-export const SHEAF = {left:-.09, right:1.09, from:-.3, to:1.26}; // the part of x and y that is painted
-export const FRINGE = {drop:.27};                          // metres of straw that hang down at the eaves
-export const sheaves = 12, fringes = 4;
+export const STRAW = .62;             // metres of slope in one course
+export const LENGTH = 4, BANDS = 4;   // metres of a band before it repeats, and the number of different ones
+export const TOP = 1.14, TIP = -.29;  // the part of y that a band covers; its ends hang over the course below
+export const DEEP = (TOP-TIP)*STRAW;  // the same in metres
+export const WIDE = 2048, HIGH = 1664; // the sheet; a band is HIGH/BANDS pixels high
 
-// Ochre and honey for the most part, then brown, and a little olive and rust.
-const tones = [[188,132,76],[198,143,82],[178,121,68],[164,110,64],[205,152,90],[168,126,72],[173,113,65],[184,130,74],[156,105,62]];
+const lerp = (a,b,t) => a+(b-a)*t, clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v));
+const step = (v,a,b) => { const t = clamp((v-a)/(b-a)); return t*t*(3-2*t); };
+const mix = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t);
 
-/** The torn end of a tuft: points from its left corner (0) to its right one (1), with their distance up the slope. */
-function torn(rand,teeth,deep) {
-  const knots = [{t:0, up:deep*(.35+.5*rand())}];
-  for (let k=0;k<teeth;k++) {
-    const t = (k+.5+(rand()-.5)*.5)/teeth;
-    knots.push({t, up:deep*.25*rand()});
-    if (k<teeth-1) knots.push({t:(k+1+(rand()-.5)*.3)/teeth, up:deep*(.5+.6*rand())});
+/** Texture coordinates in band `b`: `x` in metres along it and `d` in metres down from its upper edge. */
+export const comb = (b,x,d) => [x/LENGTH,(b+lerp(.004,.996,clamp(d/DEEP)))/BANDS];
+/** How far a band swells at a point along it, in metres. It repeats with the painting. */
+const swells = Array.from({length:BANDS},(_,b)=>{ const r = mulberry32(310+b); return Array.from({length:LENGTH*2},()=>(r()-.5)*.055); });
+export const swell = (b,x) => swells[b][Math.round(x*2)%(LENGTH*2)];
+/** How far its lower edge reaches down beyond the usual line there, in courses. */
+const waves = Array.from({length:BANDS},(_,b)=>{ const r = mulberry32(730+b); let at = 0; return Array.from({length:LENGTH*2},()=>at = at*.2+(r()-.45)*.24); });
+export const wave = (b,x) => waves[b][Math.round(x*2)%(LENGTH*2)];
+
+// Colours from the owner's picture of the roof, from the shade under a course to the ends in the sun.
+const shade = [116,76,46], brown = [164,110,62], ochre = [186,130,72], gold = [212,155,84], pale = [240,190,108];
+const tones = [[0,pale],[.09,gold],[.24,ochre],[.6,brown]];
+const toneAt = q => { let i = 1; while (i<tones.length-1 && q>tones[i][0]) i++; const [a,p] = tones[i-1], [b,c] = tones[i]; return mix(p,c,clamp((q-a)/(b-a))); };
+
+/** Paint the bands with a brush, one straw at a time. Needs a browser. `size` is the width in pixels. */
+export function paintStraw(size=WIDE) {
+  const k = size/LENGTH, high = Math.round(size*HIGH/WIDE), band = high/BANDS, canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = high;
+  const ctx = canvas.getContext('2d',{willReadFrequently:true}), css = c=>`rgb(${c.map(v=>Math.round(clamp(v,0,255))).join()})`;
+  for (let b=0;b<BANDS;b++) {
+    const rand = mulberry32(5100+b*37), S = (a,c)=>lerp(a,c,rand());
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0,b*band,size,band); ctx.clip();
+    ctx.translate(0,b*band); ctx.scale(k,band/DEEP);
+    // The straw is combed into tufts. Each comes to a ragged point of its own, and some catch more light.
+    const tufts = [];
+    for (let x=0;x<LENGTH-.09;) { const w = S(.12,.34); tufts.push({x:x+w/2, w, low:S(.012,.08), lean:S(-.16,.16), lit:rand()}); x += w; }
+    const tuftAt = x=>{ x = (x+LENGTH)%LENGTH; return tufts.reduce((p,t)=>Math.abs(t.x-x)/t.w<Math.abs(p.x-x)/p.w ? t : p); };
+    const edge = (x,t)=>{ const off = Math.abs(((x-t.x+LENGTH*1.5)%LENGTH)-LENGTH/2)/t.w; return DEEP-t.low-.085*Math.min(1,off*2)**1.6; };
+    /** One straw: slender, a little bent and pointed, darker along one side. Those across the seam are drawn twice. */
+    const straw = (x,tip,long,wide,lean,c,root)=>{
+      const x1 = x+lean*long, bend = S(-.25,.25)*wide*2, y0 = tip-long;
+      const paint = ctx.createLinearGradient(0,y0,0,tip), dark = mix(c,shade,.34);
+      paint.addColorStop(0,css(root)); paint.addColorStop(.75,css(c));
+      for (const o of [0,x<.35 ? LENGTH : x>LENGTH-.35 ? -LENGTH : null]) {
+        if (o===null) continue;
+        const l = x+o, m = (x+x1)/2+o+bend, r = x1+o;
+        ctx.fillStyle = paint;
+        ctx.beginPath(); ctx.moveTo(l-wide*.35,y0); ctx.quadraticCurveTo(m-wide*.95,y0+long*.6,r,tip); ctx.quadraticCurveTo(m+wide*.95,y0+long*.6,l+wide*.35,y0); ctx.fill();
+        ctx.fillStyle = css(dark); ctx.globalAlpha = .5;
+        ctx.beginPath(); ctx.moveTo(m+wide*.28,y0+long*.35); ctx.quadraticCurveTo(m+wide*.3,y0+long*.7,r,tip); ctx.quadraticCurveTo(m+wide*.85,y0+long*.65,m+wide*.28,y0+long*.35); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    };
+    ctx.fillStyle = css(brown); ctx.fillRect(0,0,LENGTH,DEEP*.62);
+    // Dark straw behind, seen between the tufts.
+    for (let i=0;i<360;i++) { const x = rand()*LENGTH, t = tuftAt(x); straw(x,edge(x,t)+S(-.05,.03),S(.24,.36),S(.016,.026),S(-.12,.12),mix(shade,brown,rand()*.6),shade); }
+    // From the lower edge upwards; each row covers the roots of the one below it. The ends in the sun come in heaps.
+    for (let row=0;row<19;row++) {
+      const n = row<3 ? 170 : 150, patch = rand()*9;
+      for (let i=0;i<n;i++) {
+        const x = (i+rand())/n*LENGTH, t = tuftAt(x), up = row*.043+S(0,.055), off = ((x-t.x+LENGTH*1.5)%LENGTH)-LENGTH/2;
+        const tip = edge(x,t)-up, lean = t.lean*(.4+.6*step(.4-up,0,.4))-off*.5+S(-.09,.09);
+        let c = toneAt(up+.1-.17*t.lit);
+        c = mix(c,rand()<.5 ? shade : gold,rand()**2*(row<3 ? .35 : .5));
+        if (up>.1) c = mix(c,shade,.45*step(Math.sin(x/LENGTH*Math.PI*6+b*2+up*9)+Math.sin(x/LENGTH*Math.PI*14+b+patch*.1),.5,1.7)); // broad patches in shade
+        straw(x,tip,S(.17,.3),S(.013,.024),lean,c,mix(c,up<.2 ? ochre : brown,.7));
+      }
+    }
+    // Heaps in the body of the course: a little shade, and a tuft over it whose ends catch the sun.
+    for (let i=0;i<13;i++) {
+      const x = rand()*LENGTH, w = S(.07,.15), tip = DEEP-S(.27,.46), lean = S(-.25,.25), lit = rand();
+      for (const [n,down,c] of [[14,.03,shade],[26,0,null]]) for (let q=0;q<n;q++) {
+        const off = S(-1,1);
+        straw(x+off*w,tip+down-.07*off*off-S(0,.05),S(.13,.22),S(.013,.022),lean-off*.18,c ? mix(c,brown,.35) : mix(ochre,rand()<.35*lit ? pale : gold,rand()*(.4+.6*lit)),brown);
+      }
+    }
+    // A few straws lie loose on top.
+    for (let i=0;i<30;i++) { const x = rand()*LENGTH, t = tuftAt(x); straw(x,edge(x,t)-S(0,.4),S(.12,.2),S(.01,.016),S(-.3,.3),mix(gold,pale,rand()),ochre); }
+    // Shade under the course above, whose ends lie about here.
+    const dim = ctx.createLinearGradient(0,.17,0,.41), a = v=>`rgba(${shade.join()},${v})`;
+    dim.addColorStop(0,a(.75)); dim.addColorStop(.45,a(.4)); dim.addColorStop(1,a(0));
+    ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = dim; ctx.fillRect(0,0,LENGTH,.42);
+    ctx.restore();
   }
-  knots.push({t:1, up:deep*(.35+.5*rand())});
-  return knots;
+  // Carry the colour of straw under the clear parts, so the ends do not darken at a distance.
+  const d = ctx.getImageData(0,0,size,high).data;
+  for (let i=0;i<d.length;i+=4) if (d[i+3]<250) { const a = d[i+3]/255; for (let m=0;m<3;m++) d[i+m] = lerp(ochre[m],d[i+m],a); }
+  return new Uint8Array(d.buffer.slice(0));
 }
-const along = (knots,t) => {
-  let k = 1;
-  while (k<knots.length-1 && t>knots[k].t) k++;
-  const p = knots[k-1], q = knots[k];
-  return lerp(p.up,q.up,Math.max(0,Math.min(1,(t-p.t)/(q.t-p.t || 1))));
-};
-
-const made = new Map(), once = (id,make) => { if (!made.has(id)) made.set(id,make()); return made.get(id); };
-/** Tufts side by side, with borders that lean a little. */
-function row(rand,n,foot,spread,teeth,deep,from=SHEAF.left+.04,to=SHEAF.right-.04) {
-  const cuts = Array.from({length:n+1},(_,k)=>({x:lerp(from,to,(k+(k%n ? (rand()-.5)*.55 : 0))/n), lean:(rand()-.5)*(k%n ? .13 : .05)}));
-  let last = -1;
-  return cuts.slice(1).map((right,k)=>{
-    let tone = Math.floor(rand()*tones.length);
-    if (tone===last) tone = (tone+3)%tones.length; // neighbours differ
-    last = tone;
-    return tuft(rand,cuts[k],right,foot+(rand()-.5)*spread,torn(rand,teeth(rand),deep),tones[tone]);
-  });
-}
-function tuft(rand,left,right,foot,knots,tone) {
-  const edge = c=>y=>c.x+c.lean*y;
-  return {a:edge(left), b:edge(right), foot, knots, tone, seed:Math.floor(rand()*900), high:.012*rand(), bright:rand()<.12, light:(rand()-.5)*.26,
-    /** The lower edge at `t`, from 0 at the left border to 1 at the right one. */
-    line:t=>foot+along(knots,t)};
-}
-
-/** One sheet: `rows` from the lower one up, and a few single `loose` tufts that hide where the rows meet. */
-export const sheaf = i => once('sheaf'+i,()=>{
-  const rand = mulberry32(6400+i*91);
-  const rows = [row(rand,5,-.12,.24,r=>r()<.45 ? 2 : 1,.17),row(rand,5+(i>>1)%2,.43,.34,r=>2+Math.floor(r()*2.5),.17)];
-  const loose = Array.from({length:4},(_,k)=>{
-    const w = .11+.08*rand(), x = lerp(.02,.98-w,(k*.29+rand()*.25)%1), lean = (rand()-.5)*.16;
-    return tuft(rand,{x,lean},{x:x+w,lean:lean+.03*(rand()-.5)},k%2 ? .14+.16*rand() : .68+.14*rand(),torn(rand,2+(k&1),.15),tones[Math.floor(rand()*tones.length)]);
-  });
-  return {rows, loose};
-});
-/** The outline of a sheet, once round: up the right side and down the left one. The lower edge comes first. */
-export const outline = i => once('outline'+i,()=>{
-  const {rows:[low,high]} = sheaf(i), top = SHEAF.to-.01, edge = [];
-  for (const t of low) for (const {t:k,up} of t.knots) { const y = t.foot+up; edge.push([lerp(t.a(y),t.b(y),k),y]); }
-  const r = high.at(-1), l = high[0], yr = r.line(1), yl = l.line(0);
-  return {edge, sides:[[low.at(-1).b(yr),yr],[r.b(yr),yr],[r.b(top),top],[l.a(top),top],[l.a(yl),yl],[low[0].a(yl),yl]]};
-});
-/** The upper surface of a sheet. */
-export const lift = y => .125-.075*(y+.2)/1.46;
-
-/** The straw that hangs below the eaves: two layers of tufts. y counts metres downwards, so the ends are at the largest y. */
-export const fringe = i => once('fringe'+i,()=>{
-  const rand = mulberry32(8800+i*57), hang = (n,reach,spread)=>row(rand,n,-reach,spread,r=>1+(r()<.5 ? 1 : 0),.05,SHEAF.left+.03,SHEAF.right-.03);
-  return {back:hang(5,.225,.05), front:hang(6,.13,.05)};
-});
-export const fringeEdge = i => once('fringeEdge'+i,()=>fringe(i).back.flatMap(t=>t.knots.map(({t:k,up})=>{ const y = t.foot+up; return [lerp(t.a(y),t.b(y),k),-y]; })));
-/** One bundle of the ridge, seen from the side: its strands run along x, the torn ends at x = 1. y goes once round it. */
-export const bundle = once('bundle',()=>{
-  const rand = mulberry32(7307), strands = (n,end,spread,deep)=>row(rand,n,end,spread,r=>2,deep,0,1);
-  return {long:strands(13,.0,.03,.03), short:strands(10,.5,.24,.07)};
-});
-export const CORDS = [.2,.76]; // where cords tie the bundle

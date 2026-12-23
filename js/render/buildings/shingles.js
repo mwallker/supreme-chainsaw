@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../rng.js';
 
-export const lerp = (a,b,t) => a+(b-a)*t;
+const lerp = (a,b,t) => a+(b-a)*t;
 
 // Roof shingles as solid pieces. Each board has a broken front edge, gaps beside it and sometimes a split.
 // textures.js projects these solids on two planes, from above and from the front, and works out the shade in their

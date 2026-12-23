@@ -9,8 +9,8 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `plan.js` | Turns a seed and options into plain data: outline, openings, chimney, lean-to, furniture and yard goods. No rendering, so it runs in Node. |
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
 | `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits. |
-| `straw.js` | Describes the tufts of thatch in the same way, and the outline of each sheet of straw. |
-| `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the three materials. |
+| `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
+| `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the four materials. |
 | `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
 | `elements.js`, `props.js` | The elements: parts of the house, then yard goods and furniture. |
 | `cottage.js` | Reads a plan and places the elements. |
@@ -19,8 +19,8 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 12,000 triangles. Shingled cottages stay below 9,500. The largest thatched ones have about 10,800.
-- **One face shows one painted piece.** Every shingle, stone, beam and tuft of straw is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 12,000 triangles. Shingled cottages stay below 9,500. The largest thatched ones have about 9,900.
+- **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. Panels alternate between the two halves of the wall painting. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
 - **Bend the house, not the elements.** `warp` in `cottage.js` leans and settles the finished building by a few centimetres. Collision still uses the straight plan, so keep the lean small. Long flat faces need a point every metre or they will not follow the curve.
@@ -36,9 +36,17 @@ Three things give shingles, stones and timber their chipped look. None of them c
 2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have baked ones.
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
 
-Straw uses only the first of these. A strip of thatch is one flat sheet with a torn outline, and `straw.js` gives the painter and the modeller the same tufts. Two rows of tufts and a few loose ones are painted on each sheet. Neighbouring sheets overlap a little and lie at two heights (`weave` in `cottage.js`). At the eaves a painted fringe hangs straight down.
-
 The sun cannot change baked shade, so bake only what is dark from every side.
+
+## Thatch
+
+A course of thatch is one long band of straw that hangs over the course below. `paintStraw()` draws four different bands, each four metres long, one straw at a time. The ends are cut out by transparency (`alphaTest`), so the ragged edge costs no triangles.
+
+- **Continuous courses.** `straw0` to `straw15` are the metres of the four bands in order. `thatch()` in `cottage.js` starts each course at a random metre of a band, follows it, and mirrors half of the courses. Do not shuffle the strips of a course, or their edges will show.
+- **Round and uneven.** Each band is bent over a few faces with smooth normals. `swell` changes its thickness and `wave` moves its lower edge. Both repeat with the painting, so neighbouring strips meet.
+- **Edges of the roof.** At the eaves the band turns straight down and a darker layer hangs behind it. `strawVerge` spills over the gables and covers the barge boards.
+- **Ridge.** Three logs run along it. A `lashing` of rope hides every joint between their lengths.
+- **Boards beside straw.** The lean-to and the canopy over the door have warm board roofs, as in the [reference](buildings/reference-thatch-roof.jpg).
 
 ## Pieces from an image
 
@@ -54,7 +62,7 @@ Keep the painted version of the piece in `textures.js`: it is shown until the im
 
 Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide.
 
-A building is drawn as up to four meshes, all with shared materials: solid surfaces, leaves, glowing panes and the door that swings.
+A building is drawn as up to five meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes and the door that swings.
 
 ## Before using them in the campaign
 

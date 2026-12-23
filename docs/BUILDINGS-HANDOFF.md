@@ -2,7 +2,7 @@
 
 State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request. `npm test` and `npm run test:gl` pass. [Buildings](BUILDINGS.md) explains the generator, the rules to keep and how [edges and joints](BUILDINGS.md#edges-and-joints) are made.
 
-Shingles, stones, timber and thatch are done. The owner has not yet judged the new thatch, so start with their comments on it.
+Shingles, stones, timber and thatch are done. The owner rejected the first new thatch, made of flat tufts like wooden shingles, and sent the [thatched roof reference](buildings/reference-thatch-roof.jpg). The thatch was rebuilt after it on the same day. The owner has not yet judged this version, so start with their comments.
 
 ## What the owner asked for
 
@@ -11,47 +11,50 @@ Shingles, stones, timber and thatch are done. The owner has not yet judged the n
 - For shingles and stones: chips and soft pale edges made in code, not from textures, and solid pieces projected on flat faces with ambient occlusion. The owner is happy with the strength of the pale edge for now.
 - Screenshots and maps during the work, not only at the end, so the owner can steer it. Show the ends of the pieces up close.
 
-The references are the [thatched cottage](buildings/reference-thatched-cottage.jpg) and the [building sheet](buildings/reference-building-sheet.jpg), where the speckled background is only a lost transparency.
+For thatch, the thatched roof reference comes first. The others are the [thatched cottage](buildings/reference-thatched-cottage.jpg) and the [building sheet](buildings/reference-building-sheet.jpg), where the speckled background is only a lost transparency.
 
 ## Thatch: how to adjust it
 
+[Thatch](BUILDINGS.md#thatch) explains how it is built.
+
 | What | Where |
 |---|---|
-| Colours of the tufts, and how often each occurs | `tones` in `straw.js` |
-| Number, width, teeth and unevenness of the tufts | `sheaf` in `straw.js` (`row` for the two rows, `loose` for the single tufts) |
-| Bristle, lit ends and slits | `tuft` in `textures.js` |
-| Shade under the course above | `cover` in `sheaf`, `textures.js` |
-| Eaves | `fringe` in `straw.js` and `textures.js`; `straw()` in `elements.js` |
-| Ridge bundles and their cords | `bundle` and `CORDS` in `straw.js`; `ridgeRoll` in `elements.js` |
-| Straw over the barge boards | `barge` in `ROOFS.thatch`, `cottage.js` |
+| Colours, from the ends of the straw up to its roots | `tones` in `straw.js` |
+| Width and raggedness of the tufts at the edge | `tufts` and `edge` in `paintStraw` |
+| Length, width and number of the straws; heaps in the body | the loops at the end of `paintStraw` |
+| Shade under the course above | `dim` in `paintStraw` |
+| Height of a course | `STRAW` in `straw.js` |
+| Thickness, eaves and gables | `course`, `lowest`, `HANG` and `over` in `elements.js` |
+| Logs and ropes | `LOGS`, `log` and `lashing` in `elements.js`; `lash()` in `cottage.js`; `log` and `rope` in `textures.js` |
+| Tint of the boards on the lean-to | `LEAN` in `cottage.js` |
 
 | Colour in sun, RGB | Reference | Ours |
 |---|---|---|
-| Average | 183, 118, 60 | 182, 125, 68 |
-| Darkest tenth | 117, 71, 35 | 118, 68, 37 |
-| Lightest tenth | 235, 163, 91 | 218, 173, 105 |
+| Average | 196, 132, 71 | 188, 131, 69 |
+| Darkest tenth | 140, 84, 42 | 106, 59, 29 |
+| Lightest tenth | 245, 182, 100 | 224, 182, 109 |
 
-An upper strip has 25 to 29 triangles, against 36 to 40 before. Over 300 seeds the heaviest thatched house has 10,791 (seed 110, size 1, wear 1, ivy 1). Each extra tooth on the lower row costs up to 1,000 triangles on such a house.
+Over 300 seeds the heaviest thatched house has 9,884 triangles (seed 236, size 1, wear 1, ivy 1).
 
-The sheet is 3,328 units high and 3,305 are used. `TALL` in `atlas.js` sets the height.
+The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet of 2,048 by 1,664 pixels. `TALL` in `atlas.js` sets the height.
 
 ## Already learned
 
 - Modelling chips on every board took houses to 14,000 triangles. Keep them to the eaves.
 - Occlusion needs a smooth relief. With small wobbles in the outline it looks like burnt fur; `soften` in `hollows` fixes that.
-- The course above is uneven, so occlusion alone leaves bright patches under it. `course` and `sheaf` paint extra shade there.
-- The worn-edge shader makes straw look like scales. `straw()` clears `flats` to switch it off.
-- Strong rust and olive among the tufts look like autumn leaves. Keep the tones close together.
-- Straw has to lie at least 5 cm above the slope, or window lintels show through near the eaves.
-- Pieces that read the shingle artwork are painted in a second pass, chosen by `ofShingles`. Straw does not need that pass.
-- Painting the sheet takes about 4 seconds here. Avoid adding much more.
+- The course above is uneven, so occlusion alone leaves bright patches under it. `course` paints extra shade there.
+- Broad, flat tufts of straw look like wooden shingles. Thatch needs thin pointed straws in thick, soft courses.
+- Deep notches between the tufts at the edge look like icicles, and a dark body with bright ends looks striped.
+- A band of straw has to reach well under the course above (`TOP`), or black slits show below the ends.
+- Pieces that read the shingle artwork are painted in a second pass, chosen by `ofShingles`.
+- Painting the shared sheet takes about 4 seconds here and the straw another 0.5 to 0.7. Avoid adding much more.
 
 ## Looking at it
 
 - Same house for comparison: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60`. The parts are seed, roof, size, wear and ivy.
 - For close-ups with Playwright, serve the page with `window.r = r; window.house = house;` inserted before `const query = new URLSearchParams`. Then set `r.cam.pitch`, `r.cam.yaw`, `r.cam.x` and `r.cam.y`, and the zoom through `nav input` (raise its `max`). The camera aims at the ground, so to centre a point at height h, move the target h / tan(pitch) away from the camera. Wait four frames for each view.
 - In this container `npm run test:gl` needs `CHROME` set to a small script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.
-- To count triangles over many seeds, call `buildCottage(plan, {})` in Node. It needs a `module.register` hook that resolves `three` to `vendor/three.module.min.js`. `paintSheet()` runs there too.
+- To count triangles over many seeds, call `buildCottage(plan, {})` in Node. It needs a `module.register` hook that resolves `three` to `vendor/three.module.min.js`. `paintSheet()` runs there too, but `paintStraw()` needs a browser.
 
 ## Open
 

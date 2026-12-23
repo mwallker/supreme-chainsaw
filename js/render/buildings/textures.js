@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { SHEET, TALL, PAD, layout } from './atlas.js';
 import { COURSE, END, TOP, strip } from './shingles.js';
-import { CORDS, FRINGE, SHEAF, STRAW, bundle, fringe, sheaf } from './straw.js';
+import { paintStraw, WIDE } from './straw.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
-// board and bundle of straw is painted whole, with its own light, shade and worn edge, and one face shows one piece.
+// board is painted whole, with its own light, shade and worn edge, and one face shows one piece.
 // A piece can also come from an image: see `artwork`.
 // Pixels are mixed first and then gathered into flat dabs by `gather`, which is what makes it look brushed.
 
@@ -325,6 +325,20 @@ const paintings = {
       return cut ? mix(c,woodGap,.6) : mix(c,tan,lit*broken*.7);
     });
   },
+  // The outside of a log without its bark: long hewn planes, cracks along the grain and a few knots.
+  log(p,rand) {
+    const seed = rand()*900|0, knots = Array.from({length:3},()=>[rand()*p.w,p.h*(.25+.5*rand()),4+4*rand()]);
+    return p.fill((x,y)=>{
+      let bend = 0, knot = 9;
+      for (const [a,b,r] of knots) { const d = Math.hypot((x-a)/2.6,y-b)/r; knot = Math.min(knot,d); bend += (y<b ? -1 : 1)*r*.8*Math.exp(-d*d*.35); }
+      const g = y-bend+(noise(x/130,y/50,seed)-.5)*22, plane = noise(x/150,g/24,seed+1), fine = noise(x/60,g/5,seed+2), crack = noise(x/90,g/4.5,seed+3);
+      let v = (step(plane,.3,.44)+step(plane,.56,.68)-1)*.42+(fine-.5)*.7;
+      let c = shaded([152,103,66],v,[218,162,108],[84,54,40]);
+      c = mix(c,[58,38,30],step(crack,.72,.9)*.75);
+      c = mix(c,[92,60,42],.8*(1-step(knot,.6,1.3)));
+      return c;
+    });
+  },
   boards(p,rand,n,options) {
     p.fill(()=>woodGap);
     const w = p.w/n;
@@ -359,82 +373,13 @@ const paintings = {
       return depth<6 ? [92,72,62] : shaded([190,146,104],(ring-.5)*.7-.4*step(y,0,40),[222,184,134],[128,92,72]);
     });
   },
-  /**
-   * One tuft of straw at a point: a calm colour of its own, a little bristle, and a pale, torn end. `t` runs across it
-   * and `up` is the distance from its end, in metres like `w`. `lay` counts metres along the straw.
-   */
-  tuft(f,t,up,w,lay) {
-    const a = t*w, grain = noise(a*90,lay*5,f.seed)-.5, broad = noise(a*22,lay*6,f.seed+1)-.5;
-    let v = f.light+grain*.3+broad*.4-.3*step(up,.08,.3);
-    v += .22*(1-step(up,0,.06+.05*noise(a*30,1,f.seed+2)))-.3*step(t,.8,1)*step(noise(lay*12,2,f.seed+3),.3,.6); // lit end, shaded right side
-    let c = shaded(f.tone,v,[236,184,112],[104,64,42]);
-    if (f.bright) c = mix(c,[240,196,122],.6*(1-step(up,.02,.07)));
-    // Slits run up from the notches of the torn end.
-    for (const {t:k,up:deep} of f.knots) if (k>0 && k<1 && deep>.05) {
-      const d = Math.abs(t-k+(noise(lay*14,3,f.seed+k*9)-.5)*.1)*w;
-      c = mix(c,[92,56,38],.6*(1-step(d,.001,.006))*(1-step(up,.03,.1)));
-    }
-    return c;
-  },
-  // The solid tufts of straw.js, seen from above. Loose ones lie on the upper row, and that on the lower one.
-  sheaf(p,rand,i) {
-    const {rows:[low,high],loose} = sheaf(i), wide = SHEAF.right-SHEAF.left, m = p.w/wide;
-    const list = [...loose.map(f=>[f,.02]),...high.map(f=>[f,.012]),...low.map(f=>[f,0])];
-    return p.fill((px,py)=>{
-      const x = SHEAF.left+px/m, y = lerp(SHEAF.to,SHEAF.from,py/p.h), fray = (noise(px/3.2,py/40,i)-.5)*.045;
-      for (const [f,over] of list) {
-        const a = f.a(y), b = f.b(y), t = (x-a)/(b-a);
-        const beside = over===0 && (f===low[0] && t<0 || f===low.at(-1) && t>1); // paint runs on past the outline
-        if ((t<0 || t>1) && !beside) continue;
-        const s = clamp(t), up = (y-f.line(s)-(over ? fray : 0))*STRAW, w = b-a;
-        if (up<0 && over) continue;
-        const side = Math.min(s,1-s)*w, base = Math.max(0,up);
-        const c = this.tuft(f,s,base,w,y*STRAW);
-        // The upper course lies on the last part.
-        const cover = .48*step(y+(noise(px/26,1,i+40)-.5)*.16,.84,1.16);
-        const z = .034+over+f.high-base*.13-.012*(1-clamp(side/.02))**2-.008*(1-clamp(base/.02))**2;
-        return [...mix(c,[74,46,34],cover),z*m];
-      }
-      return [92,60,42,0];
-    });
-  },
-  // What hangs down at the eaves, seen from the front: short tufts over longer ones.
-  fringe(p,rand,i) {
-    const {front,back} = fringe(i), wide = SHEAF.right-SHEAF.left, m = p.w/wide;
-    return p.fill((px,py)=>{
-      const x = SHEAF.left+px/m, y = -py/p.h*FRINGE.drop;
-      for (const [f,over] of [...front.map(f=>[f,.03]),...back.map(f=>[f,0])]) {
-        const a = f.a(y), b = f.b(y), t = (x-a)/(b-a), end = !over && (f===back[0] && t<0 || f===back.at(-1) && t>1);
-        if ((t<0 || t>1) && !end) continue;
-        const s = clamp(t), up = y-f.line(s);
-        if (up<0 && over) continue;
-        const c = this.tuft(f,s,Math.max(0,up),b-a,y);
-        const side = Math.min(s,1-s)*(b-a);
-        return [...mix(c,[84,52,38],(over ? 0 : .16)+.6*(1-step(-y,.0,.08))),(.01+over+f.high-.012*(1-clamp(side/.02))**2)*m];
-      }
-      return [70,44,34,0];
-    });
-  },
-  thatchEnds(p) { return p.fill((x,y)=>shaded([162,110,64],(noise(x/7,y/50,91)-.5)*1.1-.7*step(y/p.h,.3,1)+.15,[222,170,102],[92,60,44])); },
-  thatchRoll(p) {
-    const m = p.w, girth = 1.1; // sheet units and metres round the bundle
-    return p.fill((px,py)=>{
-      const x = px/m, v = py/p.h, y = 1-x, fray = (noise(py/3.2,px/40,17)-.5)*.02;
-      let c = [92,60,42], z = 0;
-      for (const [f,over] of [...bundle.short.map(f=>[f,.025]),...bundle.long.map(f=>[f,0])]) {
-        const a = f.a(y-.5), b = f.b(y-.5), t = (v-a)/(b-a), up = y-f.line(clamp(t))-(over ? fray : 0);
-        if (over && (t<0 || t>1 || up<0) || !over && (t<0 && f!==bundle.long[0] || t>1 && f!==bundle.long.at(-1))) continue;
-        const w = (b-a)*girth, s = clamp(t);
-        c = this.tuft(f,s,Math.max(0,up),w,y);
-        z = .02+over+f.high-Math.max(0,up)*.03-.014*(1-clamp(Math.min(s,1-s)*w/.025))**2;
-        break;
-      }
-      for (const [k,at] of CORDS.entries()) { // two turns of dark cord
-        const d = (x-at+(noise(v*7,k,19)-.5)*.02)/.026, turn = Math.abs(Math.abs(d)-.55)/.5;
-        if (Math.abs(d)<1.05) { c = mix([112,82,62],[62,46,40],clamp(turn*1.2+.4*noise(v*60+d*3,k,23))); z = .062-.02*turn*turn; }
-        else c = mix(c,[84,54,38],.5*(1-step(Math.abs(d),1,2.6)));
-      }
-      return [c[0],c[1],c[2],z*m];
+  // A twisted rope, lying along x.
+  rope(p) {
+    const turns = 11;
+    return p.fill((x,y)=>{
+      const v = y/p.h-.5, t = (x/p.w*turns+v*.9+20)%1, s = Math.abs(t-.5)*2, fine = noise(x/p.w*88,y/9,151,88)-.5;
+      const c = shaded([146,102,66],.5-1.1*s*s-1.1*v*v+fine*.5,[206,158,106],[70,46,36]);
+      return [...mix(c,[52,34,28],step(s,.82,1)*.8),(1-s*s)*7];
     });
   },
   barrel(p,rand) {
@@ -483,9 +428,8 @@ Canvas.prototype.fillOver = function(color) {
 const joins = new Set(['wall','foot','planks','floor','plaster','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[17,.95,5], foot:[17,1,4], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
-  course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2],
-  sheaf:[15,1.35,1.5], fringe:[13,1.2,1.5], thatchRoll:[15,1.2,1.5]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, sheaf:1.2, fringe:1.2, thatchRoll:1.2, rock:5, plaster:5};
+  course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, rope:1, log:1, rock:5, plaster:5};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
@@ -626,29 +570,32 @@ function texture(data,size,anisotropy) {
   return map;
 }
 
-/** The three materials shared by every building in one renderer. */
+/** The four materials shared by every building in one renderer. */
 export function buildingMaterials(reduced,anisotropy=8) {
   const size = reduced ? SHEET/2 : SHEET, leafSize = reduced ? 256 : 512;
   const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
+  const thatch = texture(paintStraw(reduced ? WIDE/2 : WIDE),reduced ? WIDE/2 : WIDE,anisotropy);
+  thatch.wrapS = THREE.RepeatWrapping;
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
+    straw:new THREE.MeshLambertMaterial({vertexColors:true, map:thatch, side:THREE.DoubleSide, alphaTest:.5}),
     glow:new THREE.MeshBasicMaterial({vertexColors:true, map, side:THREE.DoubleSide}), // window panes, coals and lamps
   };
   // Shade on a painted building stays open and violet instead of falling to black.
   const open = 'reflectedLight.indirectDiffuse *= vec3(1.42,1.36,1.5);';
-  for (const m of [materials.solid,materials.leaf]) m.onBeforeCompile = shader=>{
+  for (const m of [materials.solid,materials.leaf,materials.straw]) m.onBeforeCompile = shader=>{
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
     if (m===materials.solid) {
       shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
       shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment);
     }
-    // Leaves are lit by the normal they are given, whichever side is seen.
-    if (m===materials.leaf) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
+    // Leaves and straw are lit by the normal they are given, whichever side is seen.
+    if (m!==materials.solid) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
-  materials.leaf.customProgramCacheKey = ()=>'building-leaf';
+  materials.leaf.customProgramCacheKey = materials.straw.customProgramCacheKey = ()=>'building-leaf';
   materials.solid.customProgramCacheKey = ()=>'building-solid';
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
-  return {materials, dispose() { disposed = true; map.dispose(); leaves.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  return {materials, dispose() { disposed = true; map.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

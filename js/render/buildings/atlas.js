@@ -1,9 +1,8 @@
 // Where each painted piece sits on the shared texture sheet. Pure layout, so geometry can be made before
 // the sheet is painted. Sizes are in units of a sheet 2048 wide; about 400 units are one metre.
 import { strips } from './shingles.js';
-import { fringes, sheaves } from './straw.js';
 
-export const SHEET = 2048, TALL = 3328, PAD = 7; // width, height and the margin round a piece
+export const SHEET = 2048, TALL = 3072, PAD = 7; // width, height and the margin round a piece
 
 export const pieces = {
   wall:[800,680],       // 2 m of fieldstone, floor to eaves; joins itself sideways
@@ -13,9 +12,9 @@ export const pieces = {
   floor:[400,400],
   door:[250,300],
   rock:[240,240],
-  thatchRoll:[440,250], barrel:[440,200],
+  rope:[440,56], barrel:[440,200],
   lid:[110,110], crate:[170,170], cloth:[128,128], pane:[120,130], rug:[200,140], logend:[90,90],
-  edge:[256,40], thatchEnds:[400,60], white:[16,16],
+  edge:[256,40], white:[16,16],
 };
 const several = (id,n,size)=>{ for (let i=0;i<n;i++) pieces[id+i] = size; };
 several('blocks',4,[250,165]);   // two courses of a chimney
@@ -24,8 +23,7 @@ several('shingle',12,[176,250]);
 // Strips of boards from shingles.js, seen from above and from the front.
 for (const [id,n] of Object.entries(strips)) { several(id,n,[326,190]); several(id+'End',n,[326,66]); }
 several('timber',8,[860,76]);
-several('sheaf',sheaves,[326,214]);  // sheets of thatch from straw.js, seen from above
-several('fringe',fringes,[326,76]);  // and what hangs from them at the eaves
+several('log',2,[860,150]);         // the bark of a log, unrolled
 
 /** region name -> {x, y, w, h}. Tall pieces go first, in rows. */
 export const layout = {};
