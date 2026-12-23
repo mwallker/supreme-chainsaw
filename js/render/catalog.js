@@ -32,22 +32,20 @@ function add(group, key, name, handled, how = 'own', note = '') {
   entries.push({ group, key, name, how: handled ? how : 'missing', note: handled ? note : 'No render handler.' });
 }
 
-// ---- biomes: only the playground dresses the ground
-for (const b of biomes) if (b.id !== 'empty') add('Biomes', `biome:${b.id}`, b.name, true, 'split',
-  b.id === 'city' ? 'Playground study, no campaign level.' : 'Playground only. The campaign level draws plain tile colours.');
+// ---- biomes: one painter (vfx/land.js) for the campaign and the playground
+for (const b of biomes) if (b.id !== 'empty') add('Biomes', `biome:${b.id}`, b.name, true, 'own',
+  b.id === 'city' ? 'Playground study, no campaign level.' : '');
 
 // ---- terrain tiles
-const SPLIT_TILES = {
-  SAND: 'Playground paints it with brush strokes.', GRASS: 'Playground paints turf and blades.', DIRT: 'Playground paints soil and worn paths.',
-  LAVA: 'Campaign: flat orange. Playground: molten lava shader.', ASH: 'Playground paints cracked crust with embers.',
-  SHALLOW: 'Playground has its own river with banks and foam.',
+const PAINTED_TILES = {
+  DEEP: 'Painted water, darker where it cannot be waded.', SHALLOW: 'Painted water with banks and foam.',
+  SAND: 'Painted sand.', GRASS: 'Painted turf and blades.', FOREST: 'Painted turf and blades.', DIRT: 'Painted soil and worn paths.',
+  ASH: 'Cracked crust with embers.', LAVA: 'Molten lava.',
 };
-const TILE_NOTES = { FLOOR: 'Flat vertex colour. The playground never paints this tile; its paving is under Roads.' };
 for (const [t, tile] of TILES.entries()) {
   const look = TERRAIN[t], name = look?.name || t;
-  const water = tile.water;
-  add('Terrain tiles', `tile:${name}`, tile.n, !!look, SPLIT_TILES[name] ? 'split' : water ? 'own' : 'basic',
-    SPLIT_TILES[name] || TILE_NOTES[name] || (water ? 'Shared open-water shader over a coloured bed.' : 'Flat vertex colour.'));
+  add('Terrain tiles', `tile:${name}`, tile.n, !!look, PAINTED_TILES[name] ? 'own' : 'basic',
+    PAINTED_TILES[name] || 'Its own colour under the painted brush strokes.');
 }
 
 // ---- surfaces and ground states
@@ -61,18 +59,18 @@ for (const id of Object.keys(GROUND)) add('Ground states', `ground:${id}`, GROUN
   GROUND_LOOKS[id]?.hidden ? 'hidden' : 'basic', GROUND_LOOKS[id]?.hidden ? 'Not drawn by design.' : 'Flat coloured patch.');
 
 // ---- scenery
-add('Scenery', 'scenery:tufts', 'Grass tufts and reeds', true, 'split', 'Playground grows its own, denser plants.');
-add('Scenery', 'scenery:flowers', 'Flowers and lupines', true, 'split', 'Campaign: coloured dots. Playground: petal plants.');
-add('Scenery', 'scenery:water', 'Open water', true, 'split', 'Playground replaces it with its river.');
-add('Scenery', 'scenery:boulders', 'Boulders and pebbles', true, 'split', 'Playground only.');
-add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'split', 'Playground only.');
+add('Scenery', 'scenery:tufts', 'Grass tufts and reeds', true, 'own');
+add('Scenery', 'scenery:flowers', 'Flowers and lupines', true, 'own');
+add('Scenery', 'scenery:water', 'Open water', true, 'own');
+add('Scenery', 'scenery:boulders', 'Boulders and pebbles', true, 'own');
+add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'own');
 add('Scenery', 'scenery:walls', 'Walls', true, 'basic', 'Plain stone blocks. Campaign only.');
 add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes. Campaign only.');
-add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'split', 'Playground only (Old Town).');
+add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'own', 'Old Town study only.');
 
-// ---- roads: the campaign has only the Dirt Road tile
-add('Roads', 'road:stone', 'Stone paving', true, 'split', 'Playground only (Old Town).');
-add('Roads', 'road:dirt', 'Dirt street', true, 'split', 'Playground only (Old Town). Campaign roads are the Dirt Road tile.');
+// ---- roads: the campaign's road is the Dirt Road tile, painted with its biome
+add('Roads', 'road:stone', 'Stone paving', true, 'own', 'Old Town study only.');
+add('Roads', 'road:dirt', 'Dirt street', true, 'own', 'Old Town study only.');
 
 // ---- objects, creatures, players
 for (const id of Object.keys(OBJECTS)) add('Objects', `object:${id}`, OBJECTS[id].n, !!(PROPS[id] || STATIC_PROPS[id]));

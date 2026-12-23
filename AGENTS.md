@@ -18,9 +18,13 @@ Effects, surfaces, ground states, biomes, scenery, objects, creatures and
 statuses are drawn by shared modules under `js/render/`. `index.html` and
 `vfx-showroom.html` both use them; do not add drawing code to one page only.
 
+The ground and environment have one painter: `js/render/vfx/land.js`, which the
+renderer calls whenever it builds the world. Campaign levels and playground
+biomes differ only in the map and scenery it is given.
+
 To add something renderable, add its handler to the shared table the renderer
 dispatches through (`models/creatures.js`, `models/objects.js`, `fx.js`,
-`surfaces.js`, `vfx/statuses.js`, `vfx/biomes.js`). `js/render/catalog.js`
+`surfaces.js`, `vfx/statuses.js`, `vfx/meadow.js`). `js/render/catalog.js`
 lists what those tables cover.
 
 Anything without a proper handler must be drawn with the pink material from

@@ -1,0 +1,25 @@
+// The one way to dress the world's ground, for the campaign and the playground alike. No DOM: the renderer
+// calls this whenever it rebuilds the world.
+import { LEVELS } from '../../data/levels.js';
+import { biomes } from './biome-profiles.js';
+import { dressMeadow } from './meadow.js';
+import { dressEmpty } from './empty.js';
+import { isReady } from '../status.js';
+import { missingMaterial } from '../missing.js';
+
+/** What dresses a campaign level. A level without a biome of its own has no handler. */
+export function levelScenery(state) {
+  const level = LEVELS[state.level ?? 0];
+  return { biome: biomes.find((b) => b.id === level?.id) || null, seed: level?.seed };
+}
+
+/** A biome that is missing or not ready leaves the terrain and water pink. */
+export function dressBiome(r, { biome, seed, road, stage }) {
+  if (!biome || !isReady(`biome:${biome.id}`)) {
+    r.terrain.material.dispose();
+    const pink = r.terrain.material = missingMaterial();
+    r.water.material = pink;
+    return { updateShadows() {}, dispose() { pink.dispose(); } };
+  }
+  return biome.id === 'empty' ? dressEmpty(r) : dressMeadow(r, { biome, seed, road, stage });
+}

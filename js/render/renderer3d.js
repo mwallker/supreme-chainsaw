@@ -8,12 +8,13 @@ import { PostAA } from './post-aa.js';
 import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
 import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
-import { openWater } from './vfx/water.js';
 import { electricWaterMaterial } from './vfx/electric-water.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial } from './vfx/fire.js';
 import { iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
-import { plant, grassMaterial } from './vfx/grass.js';
+import { levelScenery, dressBiome } from './vfx/land.js';
+import { stoneGeometry, stoneMaterial } from './vfx/meadow.js';
+import { shapeDunes } from './vfx/drylands.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
@@ -553,12 +554,13 @@ export class Renderer {
     this.sun = new THREE.DirectionalLight('#fff0d8', 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.lowPower ? 1024 : 2048, this.lowPower ? 1024 : 2048);
-    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 80 });
+    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
     // where the sun stands relative to the camera target, and scales for its light and the sky's
-    this.rig = { sun: new THREE.Vector3(-14, 26, 9), key: 1, fill: 1 };
+    // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
+    this.rig = { sun: new THREE.Vector3(-28, 29, 18), key: 1.5, fill: 0.56 };
     this.lights = [];
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff9a40', 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
@@ -612,16 +614,16 @@ export class Renderer {
     const roundG = new THREE.IcosahedronGeometry(0.5, 0);
     const pineG = new THREE.ConeGeometry(0.48, 1.2, 7).translate(0, 0.6, 0);
     const P = (g, m, cap, o) => new Pool(S, g, m, cap, o);
+    // the same painted stone as the boulders of the biomes
+    this.rockLook = stoneMaterial(718, { value: 0 }, false);
     this.p = {
       trunk: P(trunkG, lam('#ffffff'), 3000, { pick: true }),
       round: P(roundG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
       pine: P(pineG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
       stump: P(new THREE.CylinderGeometry(0.15, 0.17, 0.18, 7).translate(0, 0.09, 0), lam('#7a5230'), 2000),
-      rock: P(new THREE.DodecahedronGeometry(0.38, 0), lam('#ffffff', { flatShading: true }), 1500, { pick: true }),
+      rock: P(stoneGeometry(718, 3), this.rockLook, 1500, { pick: true }),
       bush: P(new THREE.IcosahedronGeometry(0.3, 0), lam('#ffffff', { flatShading: true }), 1500),
       herb: P(new THREE.SphereGeometry(0.065, 6, 4), basic('#ffffff'), 4500, { shadow: false }),
-      tuft: P(plant('grass'), grassMaterial(), 9000, { shadow: false }),
-      flower: P(new THREE.SphereGeometry(0.045, 5, 3), basic('#ffffff'), 2000, { shadow: false }),
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
       iceChips: P(...iceChips(), 1400, { shadow:false }),
       snow: P(new THREE.OctahedronGeometry(1), basic('#ffffff'), 1200, { shadow:false }),
@@ -637,7 +639,7 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
       missing: P(missingPropGeometry(), MISSING, 1000, { pick: true }), // still objects that are not ready
     };
-    this.sceneryMats = [['scenery:tufts', 'tuft'], ['scenery:flowers', 'flower'], ['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
+    this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
       .map(([key, name]) => ({ key, mesh: this.p[name].mesh, material: this.p[name].mesh.material }));
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
     this.p.iceChips.mesh.renderOrder = 3;
@@ -757,6 +759,8 @@ export class Renderer {
     }
     this.roofs = [];
     if (this.hallGroundWalls) { this.scene.remove(this.hallGroundWalls); this.hallGroundWalls.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); this.hallGroundWalls = null; }
+    this.land?.dispose();
+    this.land = null;
     for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
     for (const r of this.creatures.values()) this.scene.remove(r.g);
     for (const r of this.dyn.values()) this.scene.remove(r.g);
@@ -768,7 +772,10 @@ export class Renderer {
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
-    this.buildTerrain();
+    // the playground names its scenery; a campaign level has the biome of the level
+    const scenery = this.scenery || levelScenery(this.view.state);
+    this.buildTerrain(scenery);
+    this.land = dressBiome(this, scenery);
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
   }
@@ -783,7 +790,7 @@ export class Renderer {
    * value at its centre and an even mix at shared edges and corners. Hills, slopes and cliffs follow
    * the simulation's elevation while the grid itself never shows.
    */
-  buildTerrain() {
+  buildTerrain(scenery) {
     const map = this.view.map, W = map.W, H = map.H, N = W * H;
     const top = new Float32Array(N), cols = new Float32Array(N * 3), mtn = new Uint8Array(N);
     for (let y = 0; y < H; y++)
@@ -803,11 +810,13 @@ export class Renderer {
     const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
     const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3), grass = new Float32Array(NX * NZ);
+    // what the painter must not paint over (rock, floor, wall), where the road runs and where sand lies loose
+    const stony = new Float32Array(NX * NZ), road = new Float32Array(NX * NZ), sand = new Float32Array(NX * NZ);
     for (let j = 0; j < NZ; j++)
       for (let i = 0; i < NX; i++) {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
-        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, turf = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99;
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, turf = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
         // blend the cells within a metre so the half-metre grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
@@ -819,6 +828,10 @@ export class Renderer {
           const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
           ws += w; h += w * th; m += isM ? w : 0;
           if (k >= 0 && (map.tiles[k] === T.GRASS || map.tiles[k] === T.FOREST)) turf += w;
+          const tile = k >= 0 ? map.tiles[k] : T.MOUNTAIN;
+          if (tile === T.ROCKY || tile === T.MOUNTAIN || tile === T.WALL || tile === T.FLOOR) stone += w;
+          else if (tile === T.DIRT) way += w;
+          else if (tile === T.SAND) loose += w;
           if (k >= 0) { const e = map.elev[k]; if (e < lo) lo = e; if (e > hi) hi = e; }
           const d0 = d2 / 0.2;
           if (d0 < 1) { const w0 = (1 - d0) * (1 - d0); ws0 += w0; h0 += w0 * th; }
@@ -834,9 +847,18 @@ export class Renderer {
         const vi = j * NX + i;
         LH[vi] = h;
         grass[vi] = turf / ws;
+        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws;
         pos.set([px, h, pz], vi * 3);
         col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
       }
+    // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
+    if (scenery.biome?.id === 'dunes') {
+      const { stage } = scenery;
+      shapeDunes(this.lat, scenery.seed, WATER_Y, stage
+        ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
+        : (k) => sand[k]);
+      for (let vi = 0; vi < NX * NZ; vi++) pos[vi * 3 + 1] = LH[vi];
+    }
     // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
     const rock = new THREE.Color('#77706a');
     for (let j = 1; j < NZ - 1; j++)
@@ -847,6 +869,7 @@ export class Renderer {
         if (!st || LH[vi] < 0) continue;
         const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
         grass[vi] *= 1 - k;
+        stony[vi] += (1 - stony[vi]) * k;
         col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
       }
     const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
@@ -860,6 +883,8 @@ export class Renderer {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('grassCover', new THREE.BufferAttribute(grass, 1));
+    geo.setAttribute('stoneCover', new THREE.BufferAttribute(stony, 1));
+    geo.setAttribute('roadCover', new THREE.BufferAttribute(road, 1));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
@@ -869,25 +894,9 @@ export class Renderer {
     // standing height at every hex centre, from the mesh itself
     this.hts = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.hts[map.idx(x, y)] = this.gy(hx(x, y), hz(x, y));
-    // ---- grass, flowers, walls
+    // ---- walls and buildings (plants and ground paint come from the biome painter)
     for (const { key, mesh: pool, material } of this.sceneryMats) pool.material = isReady(key) ? material : MISSING;
-    const tuft = this.p.tuft, flower = this.p.flower, wall = this.p.wall, seg = this.p.wallSeg, grassTint = new THREE.Color('#d7d2a4');
-    tuft.begin(); flower.begin(); wall.begin(); seg.begin();
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9), wx = hx(x, y), wz = hz(x, y), base = this.hts[i];
-        if ((t === T.GRASS || t === T.FOREST) && h0 < (this.lowPower ? 0.08 : 0.15)) {
-          const n = 1 + Math.floor(hash(x, y, 13) * 3);
-          for (let k = 0; k < n; k++) {
-            const px = wx + (hash(x, y, 20 + k) - 0.5) * 0.5, pz = wz + (hash(x, y, 30 + k) - 0.5) * 0.5;
-            const size = 1.05 + hash(x, y, 40 + k) * 0.6;
-            const tint = C.set(TILES[t].c).lerp(grassTint, 0.7).multiplyScalar(0.85 + hash(x, y, 50 + k) * 0.25).getHex();
-            tuft.add(px, this.gy(px, pz), pz, size, size, size, hash(x, y, 60 + k) * Math.PI * 2, tint);
-          }
-          if (t === T.GRASS && hash(x, y, 21) < 0.3) { const px = wx + (hash(x, y, 22) - 0.5) * 0.4, pz = wz + (hash(x, y, 23) - 0.5) * 0.4; flower.add(px, this.gy(px, pz) + 0.08, pz, 1, 1, 1, 0, ['#f3e37a', '#f7a8c9', '#ffffff', '#b9a4ff'][Math.floor(hash(x, y, 24) * 4)]); }
-        }
-      }
-    tuft.end(); flower.end();
+    const wall = this.p.wall, seg = this.p.wallSeg;
     // walls: free geometry from the level (straight segments at any angle), not from the cells
     wall.begin(); seg.begin();
     const testHall = this.view.state.levelInfo?.buildings?.find((b) => b.splitLevel);
@@ -949,11 +958,11 @@ export class Renderer {
       if (!isReady('scenery:buildings')) for (const part of [group, upper, ground]) if (part) pinkOut(part);
       this.roofs.push({ mesh: group, b, upper, stair, ground, base });
     }
+    // the biome painter gives the water its look
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
-      openWater(this.waterTime,this.lat,WATER_Y)
+      new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.86 })
     );
-    if (!isReady('scenery:water')) water.material = MISSING;
     water.position.set(WX / 2, WATER_Y, WZ / 2);
     water.receiveShadow = true;
     this.scene.add(water);
@@ -1156,6 +1165,7 @@ export class Renderer {
     this.fadeSpills(S, t0);
     elec.length ? this.elec.set(elec) : this.elec.clear();
     this.p.steam.end(); this.p.smoke.end(); this.p.iceChips.end();
+    this.land?.cover?.(S);
   }
 
   /** A creeping spill appears hop by hop: each new cell waits for its turn (`delay`), then fades in. */
@@ -1774,6 +1784,8 @@ export class Renderer {
     if (this.shake > 0.005) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake *= 0.88; } else this.shake = 0;
     this.camera.position.set(this.cam.x + Math.sin(this.cam.yaw) * cp * dist + sx, ty + Math.sin(this.cam.pitch) * dist + sy, this.cam.y + Math.cos(this.cam.yaw) * cp * dist);
     this.camera.lookAt(this.cam.x + sx, ty, this.cam.y);
+    this.camera.updateMatrixWorld();
+    this.land?.update?.(this.camera); // grow what has come into view
     // Cut away walls facing the camera only while the selected character is inside.
     // Re-evaluate each frame so rotating the camera reveals the correct sides.
     const hall = this.roofs?.find((r) => r.b.splitLevel);

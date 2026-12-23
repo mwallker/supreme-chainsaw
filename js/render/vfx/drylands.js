@@ -1,28 +1,18 @@
 import * as THREE from 'three';
 import { vnoise } from '../../rng.js';
-import { hx, hz } from '../../sim/hex.js';
-import { stage } from './biomes.js';
 import { waves } from './water.js';
 
-// Raise only dry sand. Props, the camera and the oasis depth map all sample r.lat.
-export function shapeDunes(r, seed) {
-  const cx = hx(stage.x,stage.y), cz = hz(stage.x,stage.y);
-  const geo = r.terrain.geometry, pos = geo.attributes.position;
-  for (let i=0;i<pos.count;i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const dry = THREE.MathUtils.smoothstep(pos.getY(i),r.water.position.y+.04,.05)
-      *THREE.MathUtils.smoothstep(Math.hypot(x-cx,z-cz),stage.radius-.6,stage.radius+2);
+// Ridge the dry sand of the terrain lattice before anything is placed on it. `weight` says how much of a
+// lattice point is loose sand: 0 keeps it flat.
+export function shapeDunes({S,NX,NZ,h}, seed, level, weight) {
+  for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++) {
+    const k = j*NX+i, x = i*S, z = j*S;
+    const dry = THREE.MathUtils.smoothstep(h[k],level+.04,.05)*weight(k,x,z);
+    if (!dry) continue;
     const bend = vnoise(x*.31,z*.24,seed);
     const ridge = .5+.5*Math.sin(1.34*z-.61*x+3*bend);
-    r.lat.h[i] += dry*(.48*ridge*ridge+.23*vnoise(x*.28,z*.32,seed+1));
-    pos.setY(i,r.lat.h[i]);
+    h[k] += dry*(.48*ridge*ridge+.23*vnoise(x*.28,z*.32,seed+1));
   }
-  const map = r.view.map;
-  for (let y=0;y<map.H;y++) for (let x=0;x<map.W;x++)
-    r.hts[map.idx(x,y)] = r.gy(hx(x,y),hz(x,y));
-  pos.needsUpdate = true;
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
 }
 
 // Gap between the two closest basalt centres, plus a tint per broken plate.
@@ -93,7 +83,7 @@ const ash = `
 
 export function dryGround(r, biome, controls, strokes) {
   const dunes = biome.id === 'dunes';
-  const mat = new THREE.MeshLambertMaterial();
+  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
@@ -101,10 +91,11 @@ export function dryGround(r, biome, controls, strokes) {
     shader.uniforms.strength = controls.brush;
     shader.uniforms.variation = controls.variation;
     shader.uniforms.level = {value:r.water.position.y};
-    shader.vertexShader = 'varying vec3 field;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfield = position;');
+    shader.vertexShader = 'attribute float stoneCover, roadCover; varying vec3 field; varying vec2 made;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nfield = position; made = vec2(stoneCover,roadCover);');
     shader.fragmentShader = `
       varying vec3 field;
+      varying vec2 made;
       uniform sampler2D strokes;
       uniform float strength, variation, level;
       ${waves}
@@ -114,7 +105,14 @@ export function dryGround(r, biome, controls, strokes) {
       float elevation = field.y-level;
       vec3 brush = texture2D(strokes,p/2.7).rgb-.5;
       float grain = dot(brush,vec3(.58,.65,.41))+.3*current(p*13.);
+      #include <color_fragment>
+      vec3 earth = diffuseColor.rgb; // the tile's own colour
       ${dunes ? sand : ash}
+      // Rock, floor and wall keep their own colour under the same grain, and roads stay readable.
+      diffuseColor.rgb = mix(diffuseColor.rgb,earth*(1.+.8*grain),made.x);
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.7,.6,.52),made.y);
+      // A tile that is not ready arrives pink: keep it pink.
+      if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
   };
   return mat;
@@ -132,13 +130,13 @@ export function lavaSurface(mat, clock, bed, region) {
     shader.fragmentShader = `
       uniform float flowTime;
       uniform sampler2D bed;
-      uniform vec3 region;
+      uniform vec4 region;
       ${waves}
       ${basalt}
     `+shader.fragmentShader.replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
       vec2 p = cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz-region.xy;
-      vec2 uv = p/region.z;
+      vec2 uv = p/region.zw;
       float depth = .5-texture2D(bed,uv).r;
       float margin = smoothstep(.01,.21,depth);
       vec2 drift = (p-vec2(.068,.009)*flowTime)*vec2(1.05,1.8);

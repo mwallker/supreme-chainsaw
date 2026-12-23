@@ -31,3 +31,6 @@ for (const id of emitted(/react\(G, '([a-z]+)', '([a-z]+)'/g)) assert.ok(REACTIO
 for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: '([a-z_]+)'/g)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
 
 console.log(`Render catalog checks passed (${CATALOG.length} entries, ${MISSING.length} without a handler)`);
+
+// The renderer and the painter load: a bad import would otherwise only show in the browser.
+await import('../js/render/vfx/land.js');

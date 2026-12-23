@@ -24,39 +24,17 @@ export const waves = `
     return vec3(swell,chop,wind);
   }`;
 
-// Sample the terrain lattice directly so shallows follow irregular banks.
-export function openWater(clock, { S, NX, NZ, h }, level) {
-  const depths = Uint8Array.from(h, y => Math.round(255*THREE.MathUtils.clamp(level-y+0.12,0,1)));
-  const bed = new THREE.DataTexture(depths,NX,NZ,THREE.RedFormat);
-  bed.minFilter = bed.magFilter = THREE.LinearFilter;
-  bed.needsUpdate = true;
-  const material = new THREE.MeshStandardMaterial({
-    color:'#216e95', transparent:true, opacity:0.72, roughness:0.36, metalness:0.08
-  });
-  material.addEventListener('dispose', () => bed.dispose());
-  return shadeWater(material,clock,{ bed, size:new THREE.Vector3(NX,NZ,S) });
-}
-
-// Retain scene lighting, shadows and fog on both puddles and open water.
-export function shadeWater(material, clock, terrain) {
-  material.customProgramCacheKey = () => terrain ? 'water-open' : 'water-puddle';
+// Retain scene lighting, shadows and fog on puddles. Open water is painted by river.js.
+export function shadeWater(material, clock) {
+  material.customProgramCacheKey = () => 'water-puddle';
   material.onBeforeCompile = shader => {
     shader.uniforms.waterTime = clock;
-    if (terrain) {
-      shader.defines.WATER_BED = 1;
-      shader.uniforms.bed = { value:terrain.bed };
-      shader.uniforms.grid = { value:terrain.size };
-    }
     shader.vertexShader = 'varying vec2 waterPos;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nwaterPos = (modelMatrix*vec4(position,1.0)).xz;'
     );
     shader.fragmentShader = `varying vec2 waterPos;
       uniform float waterTime;
-      #ifdef WATER_BED
-        uniform sampler2D bed;
-        uniform vec3 grid;
-      #endif
       ${waves}
     ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `
       #include <normal_fragment_begin>
@@ -68,15 +46,6 @@ export function shadeWater(material, clock, terrain) {
       float facet = smoothstep(-0.26,-0.14,slope) + smoothstep(0.24,0.34,slope);
       diffuseColor.rgb *= 0.75 + 0.12*facet + 0.15*w.x;
       diffuseColor.rgb += vec3(0.025,0.10,0.15)*grazing;
-      #ifdef WATER_BED
-        float depth = texture2D(bed,(waterPos/grid.z+0.5)/grid.xy).r-0.12;
-        float shoal = 1.0-smoothstep(0.0,0.34,depth+0.045*w.x);
-        diffuseColor.rgb *= mix(vec3(0.62,0.66,0.84),vec3(1.3,1.52,1.1),shoal);
-        float wash = depth+0.024*w.y+0.012*w.z;
-        float foam = (1.0-smoothstep(0.005,0.018,abs(wash-0.026)))*smoothstep(-0.44,0.55,w.x+w.z);
-        diffuseColor.rgb += vec3(0.30,0.45,0.43)*foam;
-        diffuseColor.a += 0.18*foam-0.12*shoal;
-      #endif
       float shine = w.z + 0.50*w.y + 0.27*w.x;
       float glint = smoothstep(0.99,1.14,shine);
       totalEmissiveRadiance += vec3(0.002,0.014,0.022)*(0.16*facet + grazing + glint);

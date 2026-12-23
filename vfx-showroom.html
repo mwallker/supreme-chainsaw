@@ -173,7 +173,7 @@
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { biomes, mountBiomes, stage, layoutBiome, dressBiome } from './js/render/vfx/biomes.js';
+import { biomes, mountBiomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { mountFps } from './js/ui/fps.js';
@@ -190,12 +190,6 @@ const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
-// Late sun for the playground: longer shadows and less sky fill than the game.
-// Plant shadows are baked for this bearing, so set it before the first landscape.
-r.rig.sun.set(-28,29,18);
-r.rig.key = 1.5;
-r.rig.fill = .56;
-r.sun.shadow.camera.far = 100;
 // Rocks and walls stand still: redraw the shadow map only when something can move.
 r.gl.shadowMap.autoUpdate = false;
 function updateShadows() {
@@ -437,9 +431,9 @@ function setBiome(next) {
   if (key !== landKey) {
     landKey = key;
     layoutBiome(map,biome,lands.seed,slope);
-    land?.dispose();
+    r.scenery = { biome, seed: lands.seed, road, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
     r.resetWorld();
-    land = dressBiome(r,biome,lands.seed,road);
+    land = r.land;
   }
   press(biomeButtons,biome);
   lands.select(biome,land);

@@ -1,4 +1,4 @@
-import { dryGround, shapeDunes } from './drylands.js';
+import { dryGround } from './drylands.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
@@ -6,12 +6,29 @@ import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { isReady } from '../status.js';
-import { PINK, missingMaterial } from '../missing.js';
+import { missingMaterial } from '../missing.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
+import { discTiles } from '../../util.js';
 
 // Wrap overlapping, chisel-ended strokes. The channels store independent
 // values for broad daubs, small facets and tufts, with mipmaps for distant turf.
-function brushMap(seed = 804) {
+const painted = new Map();
+function keep(key, make) {
+  if (!painted.has(key)) painted.set(key, make());
+  return painted.get(key);
+}
+function brushMap(seed = 804) { return keep(`brush/${seed}`, () => drawBrushMap(seed)); }
+// Loaded once: a rebuilt world must not show black leaves while an image arrives again.
+function leafMap(file, anisotropy) {
+  return keep(file, () => {
+    const map = new THREE.TextureLoader().load(new URL(`../../../img/textures/${file}`,import.meta.url).href);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = anisotropy;
+    return map;
+  });
+}
+function grassMap(seed) { return keep(`grass/${seed}`, () => drawGrassMap(seed)); }
+function drawBrushMap(seed) {
   const size = 512, random = mulberry32(seed);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -50,7 +67,7 @@ function brushMap(seed = 804) {
 
 // A separate single-channel map keeps the fine grass independent of the broad
 // soil strokes. Neutral grey preserves the ground, darker marks shade the roots.
-function grassMap(seed) {
+function drawGrassMap(seed) {
   const size = 1024, random = mulberry32(seed);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -120,9 +137,9 @@ function groundMaterial(geometry, biome, controls) {
   for (let i=0;i<pos.count;i++) light[i] = sunlight(pos.getX(i),pos.getZ(i));
   geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
-  const seed = biome ? controls.seed : 804;
+  const seed = controls.seed;
   const strokes = brushMap(seed);
-  const blades = biome?.light ? null : grassMap(seed);
+  const blades = biome.light ? null : grassMap(seed);
   mat.addEventListener('dispose',()=>{
     strokes.dispose();
     blades?.dispose();
@@ -135,9 +152,10 @@ function groundMaterial(geometry, biome, controls) {
     shader.uniforms.colorRange = controls.variation;
     shader.uniforms.landDark = {value:new THREE.Color(biome?.dark ?? 0)};
     shader.uniforms.landLight = {value:new THREE.Color(biome?.light ?? 0)};
-    shader.vertexShader = 'attribute float sunlight; varying vec3 field;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight);');
+    shader.vertexShader = 'attribute float sunlight, stoneCover, roadCover; varying vec3 field; varying vec2 made;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight); made = vec2(stoneCover,roadCover);');
     shader.fragmentShader = `
+      varying vec2 made;
       uniform float brushStrength, grassStrength, colorRange;
       uniform vec3 landDark, landLight;
       varying vec3 field;
@@ -172,6 +190,9 @@ function groundMaterial(geometry, biome, controls) {
         soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
       }
       diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
+      // Rock, floor and wall keep their own colour under the same brush; a road stays readable on snow and marsh.
+      diffuseColor.rgb = mix(diffuseColor.rgb,earth*(1.+paint*.9)*mix(.78,1.2,light),made.x);
+      if (landLight.r>0.) diffuseColor.rgb *= mix(vec3(1.),vec3(.68,.57,.46),made.y);
       // A tile that is not ready arrives pink: keep it pink.
       if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
@@ -327,7 +348,7 @@ function lilyPad(lod=0) {
 
 // Intersect tilted fracture planes along each radial sample. Blend their
 // normals only across the worn margins, independent of the triangulation.
-function stoneGeometry(seed, detail) {
+export function stoneGeometry(seed, detail) {
   const rand = mulberry32(seed);
   const large = detail >= 3;
   const round = large ? .79 : .92;
@@ -397,7 +418,7 @@ function stoneGeometry(seed, detail) {
   return geo;
 }
 
-function stoneMaterial(seed, variation, lava) {
+export function stoneMaterial(seed, variation, lava) {
   // Cast from both sides. Back faces alone leave a lit seam where a rock meets the ground.
   const mat = new THREE.MeshLambertMaterial({shadowSide:THREE.DoubleSide});
   const strokes = brushMap(seed);
@@ -502,154 +523,48 @@ function plantMaterial(base, controls, pivot) {
 }
 
 // The shuffled source stays intact for density changes and baked shadows.
-// Only visible plants are copied into the three draw batches.
-function plantLevels(root, source, kind, meadow, plain) {
-  const pad = kind==='pad';
-  const levels = [0,1,2].map(level=>{
-    const geo = !level ? source.geometry : pad ? lilyPad(level) : plant(kind,meadow,level);
-    const mesh = new THREE.InstancedMesh(geo,level===2 ? plain : source.material,source.count);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(source.count*3),3)
-      .setUsage(THREE.DynamicDrawUsage);
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    root.add(mesh);
-    return mesh;
-  });
-  const projectionView = new THREE.Matrix4(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
-  const bounds = new THREE.Sphere(), last = new Int8Array(source.count).fill(-1);
-  const matrices = source.instanceMatrix.array;
-  let count = -1;
-  return camera=>{
-    const projection = camera.projectionMatrix;
-    const view = camera.matrixWorldInverse;
-    projectionView.multiplyMatrices(projection,view);
-    if (count===source.count && matrix.equals(projectionView)) return;
-    matrix.copy(projectionView);
-    count = source.count;
-    frustum.setFromProjectionMatrix(matrix);
-    for (const mesh of levels) mesh.count = 0;
-    for (let i=0;i<count;i++) {
-      const offset = i*16, height = matrices[offset+5];
-      bounds.center.fromArray(matrices,offset+12);
-      const width = Math.hypot(matrices[offset],matrices[offset+2]);
-      bounds.radius = pad ? width*1.1 : Math.max(.55*height,.30*width);
-      if (!frustum.intersectsSphere(bounds)) continue;
-      // Larger river reeds stay detailed longer. A dead band avoids flicker.
-      const distance = camera.position.distanceTo(bounds.center)/Math.sqrt(pad ? width*9 : height);
-      const near = last[i]===0 ? 5.2 : 4.7;
-      const far = last[i]===2 ? 10 : 11;
-      const level = distance<near ? 0 : distance<far ? 1 : 2;
-      last[i] = level;
-      const mesh = levels[level], j = mesh.count++;
-      mesh.instanceMatrix.array.set(matrices.subarray(offset,offset+16),j*16);
-      mesh.instanceColor.copyAt(j,source.instanceColor,i);
-    }
-    for (const mesh of levels) {
-      mesh.visible = mesh.count>0;
-      if (!mesh.visible) continue;
-      for (const attribute of [mesh.instanceMatrix,mesh.instanceColor]) {
-        attribute.clearUpdateRanges();
-        attribute.addUpdateRange(0,mesh.count*attribute.itemSize);
-        attribute.needsUpdate = true;
-      }
-    }
-  };
-}
-
+// The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
+const CHUNK = 8, KEEP = 40;
+const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder'];
+const PLANTS = ['grass','herb','flower','lupine','pad'];
 // Which catalog entry each instanced batch belongs to.
 const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
-  pad:'scenery:lilypads', stone:'scenery:boulders', outcrop:'scenery:boulders', boulder:'scenery:boulders',
+  pad:'scenery:lilypads', stone:'scenery:boulders', boulder:'scenery:boulders',
 };
-// Dry biomes paint their whole ground with one material, standing for one tile.
-const DRY_TILES = {dunes:'tile:SAND', ashlands:'tile:ASH'};
+// How much of a tile grows something. A tile that is not listed stays bare.
+const COVER = {[T.GRASS]:1, [T.FOREST]:.8, [T.DIRT]:.13, [T.ROCKY]:.13, [T.SAND]:.13, [T.ASH]:.13};
+// Things lying flat on the ground that plants must not hide.
+const FLATTENS = new Set(['fire','oil','poison','ice','crust']), FLATTENS_GROUND = new Set(['scorch','crater']);
+// Objects that stand among the plants. Anything else gets a small clearing.
+const OVERGROWN = new Set(['tree','burning_tree','burnt_tree','stump','bush','rock','ore','sulfur_rock']);
+const GRASSES = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
+const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
 
-export function dressMeadow(r, stoneSeed = 718, biome, road) {
-  const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
-  const controls = {seed:stoneSeed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}};
-  const root = new THREE.Group();
+/**
+ * Dresses the terrain the renderer has built: painted ground, plants, stones and water. This is the one painter
+ * of the campaign and of the playground. `stage` ({x, z, bank}) is the playground's clearing with its rocks.
+ */
+export function dressMeadow(r, {biome, seed = 718, road = null, stage = null}) {
+  const map = r.view.map;
+  const city = biome.id==='city', dry = biome.id==='dunes' || biome.id==='ashlands';
+  const controls = {seed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}, stoneVariation:{value:0}};
+  const root = new THREE.Group(), pads = new THREE.Group(), outcrop = new THREE.Group();
+  root.add(pads,outcrop);
   r.scene.add(root);
-  const plants = [], casters = [];
-  const city = biome?.id==='city';
-  r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.terrain.material.dispose();
-  if (biome?.id==='dunes') shapeDunes(r,stoneSeed);
-  const dryTile = DRY_TILES[biome?.id];
-  r.terrain.material = dryTile
-    ? isReady(dryTile) ? dryGround(r,biome,controls,brushMap(stoneSeed)) : missingMaterial()
-    : groundMaterial(r.terrain.geometry, biome, controls);
-  const groups = {grass:[],herb:[],flower:[],lupine:[],stone:[]};
-  const grasses = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
-  const stones = [0x887262,0x9f8270,0xb69b77,0x67594c];
-  const pick = list => list[Math.floor(random()*list.length)];
+  r.terrain.material = dry ? dryGround(r,biome,controls,brushMap(seed))
+    : groundMaterial(r.terrain.geometry,biome,controls);
+
   const sprouts = [];
   if (city) {
     controls.road = road;
-    controls.pavingMap = pavingMap(stoneSeed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
-  }
-  function place(kind,x,z,size,tint) {
-    if (city && onStreet(controls.pavingMap,x,z)) return;
-    const y = r.gy(x,z);
-    if (y < 0) return;
-    const pebble = kind==='stone';
-    const width = pebble?size:size*(0.78+random()*0.48);
-    const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
-    // Mix low, spreading tufts with upright ones without changing placement.
-    const height = kind==='grass' && !biome?.light ? 1.65-.82*width/size : pebble ? .41 : 1;
-    groups[kind].push([x,y-0.007,z,width,size*height,width*(pebble?0.74:1),random()*6.28,color]);
-  }
-  for (let j=1;j<map.H-1;j++) for (let i=1;i<map.W-1;i++) {
-    const tile = map.tile(i,j);
-    if (tile===T.SHALLOW) continue;
-    const x = hx(i,j), z = hz(i,j);
-    // Dress both the bank and the stage where the effects play.
-    const distance = biome ? Math.min(Math.hypot(x-hx(40,40),z-hz(40,biome.bank)),Math.hypot(x-hx(40,40),z-hz(40,40))) : Math.hypot(x-hx(38,40),z-hz(38,40));
-    const lod = THREE.MathUtils.smoothstep(distance,5,12);
-    if (random()<lod*0.94) continue;
-    const meadow = tile===T.GRASS;
-    const density = vnoise(x*1.17,z*1.17,923);
-    // Keep the central surface demos clear, tapering into short turf at the edges.
-    const verge = THREE.MathUtils.smoothstep(Math.hypot(x-hx(40,40),z-hz(40,40)),1.9,3.2);
-    let cover = (meadow ? 1 : .13)*(biome?.cover ?? 1);
-    // Keep the high dunes bare and gather dry scrub on sheltered ground.
-    if (biome?.id==='dunes') cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
-      *THREE.MathUtils.smoothstep(density,.36,.78);
-    if (biome?.id==='ashlands') cover *= .26;
-    const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*verge+random());
-    for (let k=0;k<total;k++) {
-      const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
-      const size = (.36+density*.47+random()*.29)*(meadow?1:.54);
-      place(random()<.18 ? 'herb' : 'grass',px,pz,size,pick(grasses));
-    }
-    // A few colonies, each with a dominant species and smaller satellite blooms.
-    if ((!biome || biome.id==='greenwood') && meadow && verge>.7 && random()<.068 && density>.32) {
-      const purple = random()<.46;
-      const petals = purple ? [0xfffaff,0xddd4ff,0xf2e5fc] :
-        random()<.68 ? [0xfff0d8,0xffeee2,0xffdabd] : [0xffbc36,0xffdb59];
-      const stems = (r.lowPower?5:9)+random()*8;
-      for (let k=0;k<stems;k++) {
-        const a = k*2.4, radius = .52*random();
-        const px = x+radius*Math.cos(a), pz = z+radius*.68*Math.sin(a);
-        place('herb',px,pz,.7+random()*.55,0xadb397);
-        place(purple?'lupine':'flower',px,pz,.82+random()*.58-radius*.56,pick(petals));
-      }
-    }
-    if (random()<(meadow ? .045:.27)) {
-      const size = .024+random()**3*.068;
-      for (let k=0;k<4;k++) place('stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+k*.45),pick(stones));
-    }
-  }
-  if (city) {
-    r.water.visible = false;
+    controls.pavingMap = pavingMap(seed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
     controls.coverage = {value:1};
     controls.reliefScale = {value:1};
-    for (const [x,z,size] of sprouts) {
-      groups.grass.push([x,r.gy(x,z)-.006,z,size,size,size,random()*6.28,new THREE.Color(pick(grasses))]);
-    }
     overlayPaving(r.terrain.material,controls);
     if (road.shape==='cross') {
-      const foundation = cityFoundation(controls,brushMap(stoneSeed),sunlight);
+      const foundation = cityFoundation(controls,brushMap(seed),sunlight);
       if (!isReady('scenery:foundation')) {
         foundation.material.dispose();
         foundation.material = missingMaterial();
@@ -657,165 +572,385 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
       root.add(foundation);
     }
   }
-  const waterPreview = city ? controls : Object.assign(dressRiver(r,groups,biome,stoneSeed),controls);
-  const density = mulberry32(stoneSeed);
-  waterPreview.vegetation = {
-    set value(fraction) {
-      for (const [mesh,total] of plants) {
-        const count = Math.round(total*fraction);
-        if (mesh.count===count) continue;
-        mesh.count = count;
-        shadows.invalidate();
+
+  // ---- where nothing may grow
+  const cleared = new Set();
+  const near = (x,y) => discTiles(x,y,1).filter(([i,j])=>map.inb(i,j));
+  for (const e of Object.values(r.view.state.entities || {}))
+    if (e.kind==='object' && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
+  for (const b of r.view.state.levelInfo?.buildings || [])
+    for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
+      const x = hx(i,j), z = hz(i,j);
+      if (x>=b.ax-.2 && x<=b.bx+.2 && z>=b.az-.2 && z<=b.bz+.2) cleared.add(map.idx(i,j));
+    }
+  // Keep the middle of the playground's stage clear, tapering into short turf at its edges.
+  const verge = (x,z) => stage ? THREE.MathUtils.smoothstep(Math.hypot(x-stage.x,z-stage.z),1.9,3.2) : 1;
+
+  const chunks = new Map();
+  function chunk(x,z) {
+    const i = Math.floor(x/CHUNK), j = Math.floor(z/CHUNK), key = `${i},${j}`;
+    let c = chunks.get(key);
+    if (!c) chunks.set(key, c = {i, j, tiles:[], extra:[], meshes:null, seen:0,
+      box:new THREE.Box3(new THREE.Vector3(i*CHUNK-1,-1,j*CHUNK-1), new THREE.Vector3((i+1)*CHUNK+1,7,(j+1)*CHUNK+1))});
+    return c;
+  }
+  for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) chunk(hx(i,j),hz(i,j)).tiles.push([i,j]);
+
+  const instance = (kind,x,y,z,w,h,d,yaw,color,tile) => ({kind,x,y,z,w,h,d,yaw,color,tile});
+  // A plant or pebble standing on the ground.
+  function place(list,random,kind,x,z,size,tint,tile) {
+    if (city && onStreet(controls.pavingMap,x,z)) return;
+    const y = r.gy(x,z);
+    if (y < -.04) return;
+    const pebble = kind==='stone';
+    const width = pebble ? size : size*(0.78+random()*0.48);
+    const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
+    // Mix low, spreading tufts with upright ones without changing placement.
+    const height = kind==='grass' && !biome.light ? 1.65-.82*width/size : pebble ? .41 : 1;
+    list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),random()*6.28,color,tile));
+  }
+  for (const [x,z,size] of sprouts)
+    chunk(x,z).extra.push(instance('grass',x,r.gy(x,z)-.006,z,size,size,size,(x*13+z*7)%6.28,
+      new THREE.Color(GRASSES[Math.abs(Math.floor(x*31+z*17))%GRASSES.length]),-1));
+
+  // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
+  const stones = [], rafts = [];
+  if (!city) {
+    const random = mulberry32(seed+5);
+    const wet = (i,j) => map.inb(i,j) && [T.SHALLOW,T.DEEP,T.LAVA].includes(map.tile(i,j));
+    const add = item => chunk(item.x,item.z).extra.push(item);
+    const level = r.water.position.y;
+    function stone(x,z,w,tile) {
+      const y = r.gy(x,z)-.05*w, h = w*(.45+.32*random()), d = w*.82;
+      const item = instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(0x89756a).multiplyScalar(.48+.65*random()),tile);
+      stones.push(item);
+      add(item);
+    }
+    for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
+      if (wet(i,j)) continue;
+      const k = map.idx(i,j), x = hx(i,j), z = hz(i,j);
+      for (const [u,v] of near(i,j)) {
+        if (!wet(u,v) || cleared.has(k)) continue;
+        const dx = hx(u,v)-x, dz = hz(u,v)-z, length = Math.hypot(dx,dz);
+        const nx = dx/length, nz = dz/length, mx = x+dx/2, mz = z+dz/2;
+        if (verge(mx,mz)<.5) continue;
+        const colony = vnoise(mx*1.6,mz*1.6,91);
+        const along = () => (random()-.5)*.3;
+        if (random()<.45) {
+          // Kept small in the campaign, where a big rock reads as an obstacle.
+          const w = .052+(stage ? .6 : .3)*colony*random()**1.5, a = along();
+          stone(mx-nz*a,mz+nx*a,w,k);
+          for (let p=0;p<2;p++) stone(mx+random()*.32-.16,mz+random()*.32-.16,w*(.14+.4*random()),k);
+          // The pool's sunlit outcrop belongs to the playground's own bank only.
+        }
+        if (map.tile(u,v)===T.LAVA || random()>biome.cover*.9) continue;
+        const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
+        if (y < level-.025) continue;
+        const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
+        add(instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
+          new THREE.Color(random()<.5?0x929251:0xceaf65),k));
+      }
+      // Small rafts in the lee of the bank.
+      if (!['greenwood','marsh'].includes(biome.id) || random()>.05) continue;
+      const open = near(i,j).find(([u,v])=>wet(u,v) && map.tile(u,v)!==T.LAVA);
+      if (!open) continue;
+      const ox = hx(open[0],open[1]), oz = hz(open[0],open[1]);
+      for (let p=0;p<8;p++) {
+        const a = p*2.4, radius = .148*Math.sqrt(p);
+        const px = ox+radius*Math.cos(a), pz = oz+radius*Math.sin(a), w = .078+.064*random();
+        if (r.gy(px,pz)>level-.084 || verge(px,pz)<.5) continue;
+        const item = instance('pad',px,level+.005+p*.0006,pz,w,1,w*.86,random()*6.28,
+          new THREE.Color(random()<.5?0xfff4cd:0xc9d5af),-1);
+        rafts.push(item);
+        add(item);
       }
     }
-  };
-  // Keep the preview independent of vegetation density and the river RNG.
-  const rand = mulberry32(stoneSeed);
-  const outcrop = new THREE.Group();
-  waterPreview.outcrop = outcrop;
-  root.add(outcrop);
-  groups.outcrop = [];
-  groups.contact = [];
-  if (!city) for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
-      [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
-    for (let i=0;i<5;i++) {
-      const angle = rand()*6.28, offset = i ? w*(.76+rand()*.63) : 0;
-      const x = (biome ? hx(40,40)-3.4 : hx(34,40))+dx+offset*Math.cos(angle);
-      const z = (biome ? hz(40,biome.bank)-1.45 : hz(34,40))+dz+offset*Math.sin(angle);
-      const size = i ? w*(.09+.25*rand()) : w;
-      const y = r.gy(x,z), yaw = rand()*6.28;
-      const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*rand());
-      groups.outcrop.push([x,y-.08*size,z,size,size*(.58+.64*rand()),size*(.6+.32*rand()),yaw,tint]);
-      groups.contact.push([x+.18*size,y+.006,z-.1*size,size*1.82,1,size*1.52,yaw]);
-    }
   }
-  const shade = new THREE.ShaderMaterial({
-    transparent:true, depthWrite:false,
-    vertexShader:`varying vec2 uv0;
-      void main(){ uv0=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }`,
-    fragmentShader:`varying vec2 uv0;
-      void main(){gl_FragColor=vec4(0.09,0.067,0.07,0.42*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
-  });
+
+  // ---- the growth of one chunk, the same every time it is grown
+  function grow(c) {
+    const random = mulberry32((seed ^ Math.imul(c.i+101,73856093) ^ Math.imul(c.j+57,19349663))>>>0);
+    const list = [...c.extra];
+    for (const [i,j] of c.tiles) {
+      const tile = map.tile(i,j), k = map.idx(i,j);
+      if (!(tile in COVER) || cleared.has(k)) continue;
+      const x = hx(i,j), z = hz(i,j);
+      const meadow = tile===T.GRASS || tile===T.FOREST;
+      const density = vnoise(x*1.17,z*1.17,923), clear = verge(x,z);
+      let cover = COVER[tile]*biome.cover;
+      // Keep the high dunes bare and gather dry scrub on sheltered ground.
+      if (biome.id==='dunes') cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
+        *THREE.MathUtils.smoothstep(density,.36,.78)*(tile===T.SAND ? 3 : 1);
+      if (biome.id==='ashlands') cover *= .26;
+      const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*clear+random());
+      for (let n=0;n<total;n++) {
+        const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
+        const size = (.36+density*.47+random()*.29)*(meadow?1:.54);
+        place(list,random,random()<.18 ? 'herb' : 'grass',px,pz,size,GRASSES[Math.floor(random()*GRASSES.length)],k);
+      }
+      // A few colonies, each with a dominant species and smaller satellite blooms.
+      if (biome.id==='greenwood' && tile===T.GRASS && clear>.7 && random()<.068 && density>.32) {
+        const purple = random()<.46;
+        const petals = purple ? [0xfffaff,0xddd4ff,0xf2e5fc] :
+          random()<.68 ? [0xfff0d8,0xffeee2,0xffdabd] : [0xffbc36,0xffdb59];
+        const stems = (r.lowPower?5:9)+random()*8;
+        for (let n=0;n<stems;n++) {
+          const a = n*2.4, radius = .52*random();
+          const px = x+radius*Math.cos(a), pz = z+radius*.68*Math.sin(a);
+          place(list,random,'herb',px,pz,.7+random()*.55,0xadb397,k);
+          place(list,random,purple?'lupine':'flower',px,pz,.82+random()*.58-radius*.56,petals[Math.floor(random()*petals.length)],k);
+        }
+      }
+      if (random()<(meadow ? .045 : .2)) {
+        const size = .024+random()**3*.068;
+        for (let n=0;n<4;n++) place(list,random,'stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+n*.45),
+          STONES[Math.floor(random()*STONES.length)],k);
+      }
+    }
+    // A shuffled prefix gives the density slider stable, even coverage.
+    for (let i=list.length-1;i>0;i--) {
+      const j = Math.floor(random()*(i+1));
+      [list[i],list[j]] = [list[j],list[i]];
+    }
+    return list;
+  }
+
+  // ---- shared geometry and materials
   const leaves = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   // The two sides of a translucent blade share the same canopy lighting.
   leaves.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
-  const grass = leaves.clone();
-  grass.onBeforeCompile = leaves.onBeforeCompile;
-  const loader = new THREE.TextureLoader();
-  grass.map = loader.load(new URL('../../../img/textures/grass-blades.webp',import.meta.url).href);
-  grass.map.colorSpace = THREE.SRGBColorSpace;
-  grass.map.anisotropy = 8;
-  grass.addEventListener('dispose',()=>grass.map.dispose());
-  const petals = leaves.clone();
-  petals.onBeforeCompile = leaves.onBeforeCompile;
-  petals.map = loader.load(new URL('../../../img/textures/petals-pads.webp',import.meta.url).href);
-  petals.map.colorSpace = THREE.SRGBColorSpace;
-  petals.map.anisotropy = 4;
-  petals.addEventListener('dispose',()=>petals.map.dispose());
-  const updates = [], sources = [];
-  waterPreview.plantTones = {};
+  const textured = (file,anisotropy) => {
+    const material = leaves.clone();
+    material.onBeforeCompile = leaves.onBeforeCompile;
+    material.map = leafMap(file,anisotropy);
+    return material;
+  };
+  const grass = textured('grass-blades.webp',8), petals = textured('petals-pads.webp',4);
+  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands');
+  leaves.color.setHex(biome.foliage);
+  grass.color.copy(leaves.color);
+  petals.color.multiply(leaves.color);
+  stone.color.setHex(biome.rock);
+  const pink = missingMaterial({side:THREE.DoubleSide});
+
+  const plantTones = {};
   const pivots = {grass:0x938950,herb:0x8e904e,flower:0xe8caa2,lupine:0x974fa9,pad:0x637432};
-  const obj = new THREE.Object3D();
-  waterPreview.stoneVariation = {value:0};
-  const stone = stoneMaterial(stoneSeed, waterPreview.stoneVariation, biome?.id==='ashlands');
-  if (biome) {
-    leaves.color.setHex(biome.foliage);
-    grass.color.copy(leaves.color);
-    petals.color.multiply(leaves.color);
-    stone.color.setHex(biome.rock);
+  const materials = {};
+  for (const kind of PLANTS) {
+    const tone = {value:new THREE.Vector3(0,1,1)}, pivot = new THREE.Color(pivots[kind]);
+    materials[kind] = [plantMaterial(kind==='grass'||kind==='herb' ? grass : petals,tone,pivot), plantMaterial(leaves,tone,pivot)];
+    // Only offer to tune what this biome grows.
+    if ((kind==='flower' || kind==='lupine') && biome.id!=='greenwood') continue;
+    if (kind==='pad' && !['greenwood','marsh'].includes(biome.id)) continue;
+    plantTones[kind] = tone;
   }
-  waterPreview.groups = groups;
-  function batch(kind,items,geo,material) {
-    const key = BATCH_KEYS[kind], missing = key && !isReady(key);
-    if (missing) material = missingMaterial({side:THREE.DoubleSide});
-    const vegetation = material===petals || material===grass;
-    // A shuffled prefix gives the density slider stable, even coverage.
-    if (biome && vegetation) for (let i=items.length-1;i>0;i--) {
-      const j = Math.floor(density()*(i+1));
-      [items[i],items[j]] = [items[j],items[i]];
-    }
-    const shadow = material === shade;
-    const mesh = new THREE.InstancedMesh(geo,material,items.length);
-    items.forEach(([x,y,z,w,h,d,yaw,color],i)=>{
-      obj.position.set(x,y,z);
-      obj.rotation.y = yaw;
-      obj.scale.set(w,h,d);
+  const geometries = new Map();
+  function geometry(kind,variant) {
+    const key = `${kind}/${variant}`;
+    let geo = geometries.get(key);
+    if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
+      : kind==='stone' ? stoneGeometry(seed,0)
+      : kind==='boulder' ? stoneGeometry(seed+variant,!variant ? 1 : r.lowPower ? 3 : 4)
+      : plant(kind,!biome.light,variant));
+    return geo;
+  }
+
+  const obj = new THREE.Object3D();
+  let fraction = 1, covered = new Set(), coveredKey = '';
+  function hide(mesh) {
+    const {tiles,full} = mesh.userData, array = mesh.instanceMatrix.array;
+    array.set(full);
+    for (let i=0;i<tiles.length;i++) if (covered.has(tiles[i]))
+      for (const e of [0,1,2,4,5,6,8,9,10]) array[i*16+e] = 0;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  function batch(kind,items,variant,parent) {
+    const missing = !isReady(BATCH_KEYS[kind]);
+    const vegetation = PLANTS.includes(kind);
+    const mesh = new THREE.InstancedMesh(geometry(kind,variant), missing ? pink : vegetation ? materials[kind][0] : stone, items.length);
+    items.forEach((it,i)=>{
+      obj.position.set(it.x,it.y,it.z);
+      obj.rotation.y = it.yaw;
+      obj.scale.set(it.w,it.h,it.d);
       obj.updateMatrix();
       mesh.setMatrixAt(i,obj.matrix);
-      if (!shadow && !missing) mesh.setColorAt(i,color);
+      if (!missing) mesh.setColorAt(i,it.color);
     });
-    if (vegetation && items.length) {
-      mesh.computeBoundingSphere();
-      plants.push([mesh,items.length]);
-    }
-    mesh.receiveShadow = !shadow;
-    // Rocks use the live shadow map. Plants and pebbles are baked into the ground.
-    mesh.castShadow = kind==='outcrop' || kind==='boulder';
-    if (items.length && !missing && ((vegetation && kind!=='pad') || kind==='stone')) casters.push(mesh);
-    if (missing && kind==='pad') waterPreview.pads = mesh;
-    if (vegetation) {
-      const group = new THREE.Group();
-      root.add(group);
-      if (kind==='pad') waterPreview.pads = group;
-      if (!items.length) {
-        mesh.dispose();
-        geo.dispose();
-        return;
-      }
-      const tone = waterPreview.plantTones[kind] = {value:new THREE.Vector3(0,1,1)};
-      const pivot = new THREE.Color(pivots[kind]);
-      mesh.material = plantMaterial(material,tone,pivot);
-      sources.push(mesh);
-      updates.push(plantLevels(group,mesh,kind,!biome?.light,plantMaterial(leaves,tone,pivot)));
-      return;
-    }
-    const parent = kind==='outcrop' || kind==='contact' ? outcrop : root;
+    mesh.userData = {kind,missing,total:items.length,full:mesh.instanceMatrix.array.slice(),tiles:items.map(it=>it.tile)};
+    mesh.computeBoundingSphere();
+    mesh.receiveShadow = true;
+    // Large rocks use the live shadow map. Plants and pebbles are baked into the ground.
+    mesh.castShadow = kind==='boulder' && variant>0;
+    if (vegetation) mesh.count = Math.round(items.length*fraction);
+    if (covered.size) hide(mesh);
     parent.add(mesh);
+    return mesh;
   }
-  for (const [kind,items] of Object.entries(groups)) {
-    if (kind==='outcrop' || kind==='boulder') {
+  function build(c) {
+    const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
+    for (const item of grow(c)) byKind[item.kind].push(item);
+    c.meshes = [];
+    c.level = 0;
+    for (const kind of KINDS) {
+      const items = byKind[kind];
+      if (!items.length) continue;
       // Only large stones need extra samples along the silhouette.
-      const variants = Array.from({length:7},()=>[]);
-      for (const item of items) variants[item[3]<.16 ? 0 : 1+Math.floor(rand()*6)].push(item);
-      variants.forEach((list,i)=>{
-        if (!list.length) return;
-        const detail = !i ? 1 : kind==='boulder' ? 3 : r.lowPower ? 7 : 14;
-        batch(kind,list,stoneGeometry(stoneSeed+i,detail),stone);
+      const variants = kind==='boulder' ? [0,1,2].map(v=>items.filter((it,i)=>(it.w<.16 ? 0 : 1+i%2)===v)) : [items];
+      variants.forEach((part,v)=>{
+        if (part.length) c.meshes.push(batch(kind,part,kind==='boulder' ? v : 0,kind==='pad' ? pads : root));
       });
-    } else if (kind==='stone') {
-      batch(kind,items,stoneGeometry(stoneSeed,0),stone);
-    } else if (kind==='contact') {
-      batch(kind,items,new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade);
-    } else if (kind==='pad') {
-      batch(kind,items,lilyPad(),petals);
-    } else {
-      batch(kind,items,plant(kind,!biome?.light),kind==='grass'||kind==='herb' ? grass : petals);
     }
   }
-  const shadows = plantShadows(r,casters,r.rig.sun);
-  const beforeRender = r.scene.onBeforeRender;
-  r.scene.onBeforeRender = function(renderer,scene,camera,...args) {
-    beforeRender.call(this,renderer,scene,camera,...args);
-    for (const update of updates) update(camera);
-  };
-  if (!r.terrain.material.isMeshBasicMaterial) shadows.shade(r.terrain.material);
-  waterPreview.updateShadows = shadows.update;
-  waterPreview.dispose = ()=>{
-    r.scene.onBeforeRender = beforeRender;
-    for (const mesh of sources) mesh.dispose();
-    shadows.dispose();
-    root.removeFromParent();
-    const materials = new Set([shade, leaves, grass, petals, stone, r.terrain.material]);
-    root.traverse(mesh=>{
-      if (!mesh.isMesh) return;
-      if (mesh.isInstancedMesh) mesh.dispose();
-      mesh.geometry.dispose();
-      materials.add(mesh.material);
+  function drop(c) {
+    for (const mesh of c.meshes) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    c.meshes = null;
+  }
+
+  // ---- the playground's sunlit outcrop beside its bank
+  if (stage && !city) {
+    const random = mulberry32(seed);
+    const items = [], contact = [];
+    for (const [dx,dz,w] of [[0,0,.94],[-.87,.23,.54],[.74,-.32,.62],
+        [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
+      for (let i=0;i<5;i++) {
+        const angle = random()*6.28, offset = i ? w*(.76+random()*.63) : 0;
+        const x = stage.x-3.4+dx+offset*Math.cos(angle), z = stage.bank-1.45+dz+offset*Math.sin(angle);
+        const size = i ? w*(.09+.25*random()) : w;
+        const y = r.gy(x,z), yaw = random()*6.28;
+        const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*random());
+        items.push({x,y:y-.08*size,z,w:size,h:size*(.58+.64*random()),d:size*(.6+.32*random()),yaw,color:tint});
+        contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});
+      }
+    }
+    const missing = !isReady('scenery:boulders');
+    function fixed(list,geo,material,tinted) {
+      const mesh = new THREE.InstancedMesh(geo,material,list.length);
+      list.forEach((it,i)=>{
+        obj.position.set(it.x,it.y,it.z);
+        obj.rotation.y = it.yaw;
+        obj.scale.set(it.w,it.h,it.d);
+        obj.updateMatrix();
+        mesh.setMatrixAt(i,obj.matrix);
+        if (tinted) mesh.setColorAt(i,it.color);
+      });
+      outcrop.add(mesh);
+      return mesh;
+    }
+    for (let v=0;v<7;v++) {
+      const part = items.filter((it,i)=>(it.w<.16 ? 0 : 1+i%6)===v);
+      if (!part.length) continue;
+      const mesh = fixed(part,stoneGeometry(seed+v,!v ? 1 : r.lowPower ? 7 : 14),missing ? pink : stone,!missing);
+      mesh.castShadow = mesh.receiveShadow = true;
+    }
+    const shade = new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false,
+      vertexShader:`varying vec2 uv0;
+        void main(){ uv0=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }`,
+      fragmentShader:`varying vec2 uv0;
+        void main(){gl_FragColor=vec4(0.09,0.067,0.07,0.42*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
     });
-    for (const material of materials) material.dispose();
+    fixed(contact,new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,false);
+  }
+
+  // ---- water
+  if (city) r.water.visible = false;
+  const river = city ? {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}, focus:{value:new THREE.Vector2()}}
+    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null});
+
+  const shadows = plantShadows(r,r.rig.sun);
+  shadows.shade(r.terrain.material);
+
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
+  const point = new THREE.Vector3();
+  let frame = 0, pending = true, first = true, redraw = false;
+  const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad' && m.userData.kind!=='boulder');
+
+  return {
+    ...controls, ...river, pads, outcrop,
+    plantTones: city ? {grass:plantTones.grass} : plantTones,
+    vegetation: {
+      set value(next) {
+        if (next===fraction) return;
+        fraction = next;
+        for (const c of chunks.values()) for (const mesh of c.meshes || [])
+          if (PLANTS.includes(mesh.userData.kind)) mesh.count = Math.round(mesh.userData.total*next);
+        redraw = true;
+      }
+    },
+    /** Grows what has come into view and picks the level of detail. Called by the renderer every frame. */
+    update(camera) {
+      river.focus.value.set(r.cam.x,r.cam.y);
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      const moved = pending || !projection.equals(last);
+      const fresh = [];
+      if (moved) {
+        last.copy(projection);
+        frustum.setFromProjectionMatrix(projection);
+        frame++;
+        pending = false;
+        const visible = [...chunks.values()].filter(c=>frustum.intersectsBox(c.box))
+          .map(c=>[c,c.box.clampPoint(camera.position,point).distanceTo(camera.position)])
+          .sort((a,b)=>a[1]-b[1]);
+        // Everything in the first view at once, then a couple of chunks a frame.
+        let budget = first ? Infinity : 2;
+        for (const [c,distance] of visible) {
+          if (!c.meshes) {
+            if (budget<=0) { pending = true; continue; }
+            budget--;
+            build(c);
+            fresh.push(...casters(c));
+          }
+          c.seen = frame;
+          const level = distance<4.5 ? 0 : distance<9 ? 1 : 2;
+          if (level===c.level) continue;
+          c.level = level;
+          for (const mesh of c.meshes) {
+            const {kind,missing} = mesh.userData;
+            if (missing || !PLANTS.includes(kind)) continue;
+            mesh.geometry = geometry(kind,level);
+            mesh.material = materials[kind][level===2 ? 1 : 0];
+          }
+        }
+        first = false;
+        const grown = [...chunks.values()].filter(c=>c.meshes);
+        if (grown.length>KEEP) for (const c of grown.sort((a,b)=>a.seen-b.seen).slice(0,grown.length-KEEP))
+          if (c.seen!==frame) drop(c);
+      }
+      if (redraw) shadows.draw([...chunks.values()].flatMap(c=>c.meshes ? casters(c) : []),true);
+      else if (fresh.length) shadows.draw(fresh);
+      redraw = false;
+    },
+    /** Lays plants flat under fire, ice, oil and scorched ground. */
+    cover(state) {
+      const next = new Set();
+      for (const [k,s] of Object.entries(state.surfaces || {})) if (FLATTENS.has(s.type)) next.add(+k);
+      for (const [k,g] of Object.entries(state.ground || {})) if (FLATTENS_GROUND.has(g.type)) next.add(+k);
+      const key = [...next].sort().join();
+      if (key===coveredKey) return;
+      coveredKey = key;
+      covered = next;
+      for (const c of chunks.values()) for (const mesh of c.meshes || []) hide(mesh);
+    },
+    updateShadows() {},
+    dispose() {
+      for (const c of chunks.values()) if (c.meshes) drop(c);
+      shadows.dispose();
+      root.removeFromParent();
+      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials).flat()]);
+      root.traverse(mesh=>{
+        if (!mesh.isMesh) return;
+        if (mesh.isInstancedMesh) mesh.dispose();
+        mesh.geometry.dispose();
+        used.add(mesh.material);
+      });
+      for (const geo of geometries.values()) geo.dispose();
+      for (const material of used) material.dispose();
+    },
   };
-  return waterPreview;
 }

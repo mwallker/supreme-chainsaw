@@ -21,7 +21,7 @@ export const STATIC_PROPS = {
   rock: boulder,
   ore: boulder,
   sulfur_rock: boulder,
-  stone_wall(e, { p, x, y, z, h, h2 }) { p.rock.add(x, y + 0.3, z, 0.62, 1.25, 0.62, h * 6, '#aaa395', e.id, h2, 0); },
+  stone_wall(e, { p, x, y, z, h, h2 }) { p.rock.add(x, y + 0.3, z, ROCK * 0.62, ROCK * 1.25, ROCK * 0.62, h * 6, '#aaa395', e.id, h2, 0); },
   bush(e, { p, x, y, z, h }) {
     p.bush.add(x, y + 0.2, z, 1.1, 0.75, 1.1, h * 6, C.setHSL(0.3, 0.45, 0.28 + h * 0.06).getHex());
     if (!e.picked) for (let k = 0; k < 4; k++) p.herb.add(x + (hash(e.x, e.y, k) - 0.5) * 0.45, y + 0.28 + hash(e.x, e.y, k + 9) * 0.12, z + (hash(e.x, e.y, k + 4) - 0.5) * 0.45, 1, 1, 1, 0, ITEMS[e.herb]?.c || '#fff');
@@ -42,9 +42,10 @@ function tree(e, { p, map, x, y, z, h, h2, s }, burning) {
   }
 }
 
+const ROCK = 0.38; // the shared stone shape has radius one
 function boulder(e, { p, x, y, z, h, h2, s }) {
   const c = e.type === 'ore' ? '#9a7462' : e.type === 'sulfur_rock' ? '#b8ae62' : e.flinty ? '#7b858c' : '#8e9092';
-  p.rock.add(x, y + 0.18, z, s, 0.75 * s, s, h * 6, c, e.id, h2, 0);
+  p.rock.add(x, y + 0.18, z, ROCK * s, ROCK * 0.75 * s, ROCK * s, h * 6, c, e.id, h2, 0);
 }
 
 /** type -> build(group, entity, { open, climb }). */

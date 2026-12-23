@@ -1,26 +1,13 @@
-// Small comparative landscape studies for the showroom only.
+// The playground's controls for the biome it shows. The ground itself is dressed by land.js, as in the campaign.
 import { mountRoads } from './roads.js';
 import { WX } from '../../sim/weather.js';
 import { clockText } from '../../sim/light.js';
 import { initWeather } from '../../ui/weather.js';
 
 import { biomes, biomeWater, stage, layoutBiome } from './biome-profiles.js';
-import { dressMeadow } from './meadow.js';
-import { dressEmpty } from './empty.js';
-import { isReady } from '../status.js';
-import { pinkOut } from '../missing.js';
 
 export { biomes, biomeWater, stage, layoutBiome };
-
-/** The one way to dress a biome's ground. A biome that is not ready leaves the terrain pink. */
-export function dressBiome(r, biome, seed, road) {
-  if (!isReady(`biome:${biome.id}`)) {
-    const land = dressEmpty(r);
-    pinkOut(r.terrain);
-    return land;
-  }
-  return biome.id === 'empty' ? dressEmpty(r) : dressMeadow(r, seed, biome, road);
-}
+export { dressBiome } from './land.js';
 
 export function mountBiomes(r, panel, rebuild) {
   const get = name=>document.getElementById(name);
