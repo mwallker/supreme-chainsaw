@@ -35,7 +35,7 @@ For thatch, the thatched roof reference comes first. The others are the [thatche
 | Darkest tenth | 140, 84, 42 | 106, 59, 29 |
 | Lightest tenth | 245, 182, 100 | 224, 182, 109 |
 
-Over 300 seeds the heaviest thatched house has 11,096 triangles (seed 236, size 1, wear 1, ivy 1).
+Over 300 seeds the heaviest thatched house has 9,498 triangles (seed 236, size 1, wear 1, ivy 1), and the heaviest shingled one 9,436 (seed 40). The far model has at most 755 and the shadow 579.
 
 The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet of 2,048 by 2,080 pixels. `TALL` in `atlas.js` sets the height.
 
@@ -47,6 +47,8 @@ The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet
 - Broad, flat tufts of straw look like wooden shingles. Thatch needs thin pointed straws in thick, soft courses.
 - The owner rejected straw that hangs down over the gables. It has to stick out along the slope, course by course.
 - Deep notches between the tufts at the edge look like icicles, and a dark body with bright ends looks striped.
+- The ridge sags, so a straight log sinks or floats between its joints. `lash()` moves the ropes to match.
+- A shadow from the full length of the far model's straw is too heavy. `veil` in `far.js` holds shorter sheets for it.
 - A band of straw has to reach well under the course above (`TOP`), or black slits show below the ends.
 - Pieces that read the shingle artwork are painted in a second pass, chosen by `ofShingles`.
 - Painting the shared sheet takes about 4 seconds here and the straw another 0.6 to 0.8. Avoid adding much more.
@@ -61,4 +63,5 @@ The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet
 ## Open
 
 - Frame rate on a real graphics card is untested.
+- Levels of detail: the elements and the far model exist. A middle level of about 3,000 triangles and the switch by distance wait until houses stand in a village.
 - Boulders look too smooth. After that comes the next building type. The smithy was suggested, not chosen.

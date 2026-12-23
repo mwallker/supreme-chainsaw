@@ -31,6 +31,15 @@ export class Shape {
     if (dot(flat,n)<0) ring.reverse();
     for (let i=2;i<ring.length;i++) this.index.push(ring[0],ring[i-1],ring[i]);
   }
+  /** A smooth sheet through rows of points {p, n, uv}, which share their corners. */
+  grid(rows,tint=[1,1,1]) {
+    const id = rows.map(row=>row.map(({p,n,uv})=>this.vertex(p,n,uv,tint)));
+    for (let i=1;i<rows.length;i++) for (let k=1;k<rows[i].length;k++) {
+      const a = rows[i-1][k-1], b = rows[i-1][k], c = rows[i][k], d = rows[i][k-1];
+      const out = dot(cross(sub(b.p,a.p),sub(d.p,a.p)),a.n)+dot(cross(sub(d.p,c.p),sub(b.p,c.p)),c.n)>0, [A,B,C,D] = [id[i-1][k-1],id[i-1][k],id[i][k],id[i][k-1]];
+      this.index.push(...(out ? [A,B,C,A,C,D] : [A,C,B,A,D,C]));
+    }
+  }
   /** A flat face whose outline may have notches. Corners in ring order, as for `face`. */
   patch(p,n,uv,c=[1,1,1]) {
     const k = [0,1,2].sort((a,b)=>Math.abs(n[b])-Math.abs(n[a]))[0], q = p.map(v=>[v[(k+1)%3],v[(k+2)%3]]);

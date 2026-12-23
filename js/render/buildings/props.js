@@ -111,9 +111,10 @@ define('rug',1,e=>e.solid.face([[-.675,.012,-.45],[.675,.012,-.45],[.675,.012,.4
 
 const facing = rot => [[Math.cos(rot),0,-Math.sin(rot)],[Math.sin(rot),0,Math.cos(rot)]];
 /** Things that stand around the outside. */
-export function yardGoods(plan,house,{rand,ground,shrub}) {
+export function yardGoods(plan,house,{rand,ground,shrub,far}) {
   for (const {kind,x,z,rot,scale:k} of plan.props) {
     const p = [x,ground(x,z),z], [U,V] = facing(kind==='woodpile' ? Math.PI/2 : rot);
+    far.prop(kind,p,k,U,V);
     if (kind==='shrub') { shrub(p,k); continue; }
     const id = kind==='barrel' ? 'barrel'+Math.floor(rand()*2) : kind==='boulder' ? 'boulder'+Math.floor(rand()*3) : kind, v = .9+.2*rand();
     house.place('base',element(id),p,scale(U,k),scale(UP,k),scale(V,k),[v,v,v]);

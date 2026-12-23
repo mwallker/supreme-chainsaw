@@ -21,7 +21,7 @@ export function mountBuilding(r,panel,rebuild) {
     if (['auto','shingle','thatch'].includes(saved[1])) choice.roof = saved[1];
     Object.keys(titles).forEach((id,i)=>{ if (/^\d{1,3}$/.test(saved[i+2] || '')) choice[id] = Math.min(100,+saved[i+2])/100; });
   }
-  let plan, model, smoke, shared, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false;
+  let plan, model, smoke, shared, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
   const row = (title,control,output) => {
@@ -50,6 +50,7 @@ export function mountBuilding(r,panel,rebuild) {
   };
   tick('Look inside',on=>{ inside = on; });
   tick('Show a bandit for scale',on=>{ figure = on; stand(); });
+  tick('Show the distant model',on=>{ distant = on; model?.recede?.(on); });
   tick('Show the building elements',on=>{ kit = on; clear(); rebuild(); });
   const reset = make('button',{textContent:'Reset building settings'});
   panel.append(reset);
@@ -94,6 +95,7 @@ export function mountBuilding(r,panel,rebuild) {
     floor += .1;
     model = buildCottage(plan,shared.materials,(x,z)=>r.gy(origin.x+x,origin.z+z)-floor);
     model.group.position.set(origin.x,floor,origin.z);
+    model.recede(distant);
     r.scene.add(model.group);
     smoke = chimneySmoke();
     smoke.mesh.position.set(...model.flue);
@@ -145,5 +147,6 @@ export function mountBuilding(r,panel,rebuild) {
       if (inside) for (const fire of model.hearths) r.hearths.push(at(fire,{flame:.4, light:.35+.6*(1-day)}));
     },
     get triangles() { return model?.triangles; },
+    get model() { return model; },
   };
 }

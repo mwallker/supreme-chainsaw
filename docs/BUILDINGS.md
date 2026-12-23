@@ -11,6 +11,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits. |
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
 | `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the four materials. |
+| `far.js` | The far model of a house, which also casts its shadow. |
 | `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
 | `elements.js`, `props.js` | The elements: parts of the house, then yard goods and furniture. |
 | `cottage.js` | Reads a plan and places the elements. |
@@ -19,7 +20,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 12,000 triangles. Shingled cottages stay below 9,500. The largest thatched ones have about 11,100.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles. The largest cottages of both kinds have about 9,500.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. Panels alternate between the two halves of the wall painting. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -45,8 +46,17 @@ A course of thatch is one long band of straw that hangs over the course below. `
 - **Continuous courses.** `straw0` to `straw15` are the metres of the four bands in order. `thatch()` in `cottage.js` starts each course at a random metre of a band, follows it, and mirrors half of the courses. Do not shuffle the strips of a course, or their edges will show.
 - **Round and uneven.** Each band is bent over a few faces with smooth normals. `swell` changes its thickness and `wave` moves its lower edge. Both repeat with the painting, so neighbouring strips meet.
 - **Edges of the roof.** At the eaves the band turns straight down and a darker layer hangs behind it. At the gables every course ends in a tuft, `strawVerge`. Its straws fan out along the slope and stick out past the edge, furthest where the course meets the next one. Two layers below give the end its thickness. The straw must not hang over the barge board like a curtain. The upper layer uses the `LOOSE` band, which is ragged at both ends, so no seam shows on the roof.
-- **Ridge.** Three logs run along it. A `lashing` of rope hides every joint between their lengths.
+- **Ridge.** Three logs run along it. A `lashing` of rope hides every joint between their lengths. The lengths are straight, and the trunk bends only at the joints.
+- **Underside.** One dark sheet, `strawDeck`, closes the slope and is seen from both sides.
 - **Boards beside straw.** The lean-to and the canopy over the door have warm board roofs, as in the [reference](buildings/reference-thatch-roof.jpg).
+
+## Far model and shadows
+
+`far.js` builds the same house again in 400 to 760 triangles: plain walls, one leaning sheet for each course of the roof, one block for the ridge and boxes for the yard goods. `cottage.js` calls it beside its own work, so both models follow one plan. A new part of a house that shows from afar needs a call there too.
+
+- **Shadow.** The far model casts the shadow of a closed house at any distance, in one draw call. Its surfaces lie below the detailed ones, or the house would shade itself in patches. When the house is open to look inside, the elements cast the shadow themselves.
+- **Drawing it.** `recede(true)` shows the far model instead of the elements. Nothing calls it by distance yet. The showroom has the control "Show the distant model".
+- **Limits.** `npm run test:gl` fails above 900 triangles for the far model and 700 for the shadow.
 
 ## Pieces from an image
 

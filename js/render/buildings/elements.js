@@ -168,10 +168,7 @@ define('shingleEaves',strips.eave,(e,rand,i)=>boards(e,'eave',i));
  * `move(x,row,k)` gives the finished point. The normals are smooth, so a course looks round and soft.
  */
 function band(e,b,xs,rows,point,normal,tint=[1,1,1]) {
-  for (let i=1;i<rows.length;i++) for (let k=1;k<xs.length;k++) {
-    const ring = [[k-1,i-1],[k,i-1],[k,i],[k-1,i]];
-    e.straw.face(ring.map(([q,r])=>point(xs[q],rows[r])),normal(xs[k],rows[i]),ring.map(([q,r])=>comb(b,xs[q],rows[r].d)),tint,ring.map(([q,r])=>normal(xs[q],rows[r])));
-  }
+  e.straw.grid(rows.map(row=>xs.map(x=>({p:point(x,row),n:normal(x,row),uv:comb(b,x,row.d)}))),tint);
 }
 const fall = Math.SQRT1_2, HANG = .2; // straight down on a slope with a pitch of one, and the straw that hangs so at the eaves
 const course = [{y:CREST,z:.03},{y:.5,z:.12},{y:.12,z:.185},{y:TIP,z:.112}].map(p=>({...p,d:(CREST-p.y)*STRAW}));
@@ -192,27 +189,25 @@ for (const [name,rows] of [['straw',course],['strawEaves',lowest]]) {
 // The end of a course at the gable, where x points away from the house: a tuft that fans out past the edge of the roof.
 // Its straws run down the slope and outwards, and stick out furthest at the foot, above the next course. Two shorter
 // layers below it give the end its thickness. Each straw line is {root, tip} in x and y, from the inner to the outer one.
-const FAN = [{root:[-.5,.5],tip:[-.34,-.22]},{root:[-.32,.56],tip:[-.04,-.4]},{root:[-.21,.68],tip:[.2,-.34]},{root:[-.13,.84],tip:[.29,-.02]},{root:[-.09,1.02],tip:[.21,.36]},{root:[-.07,1.2],tip:[.13,.7]}];
+const FAN = [{root:[-.5,.5],tip:[-.34,-.22]},{root:[-.32,.56],tip:[-.04,-.4]},{root:[-.21,.68],tip:[.2,-.34]},{root:[-.13,.84],tip:[.29,-.02]},{root:[-.08,1.15],tip:[.16,.6]}];
 for (const [name,rows] of [['strawVerge',course],['strawVergeEaves',lowest]]) define(name,BANDS*2,(e,rand,i)=>{
   const height = y=>{ for (let k=1;k<rows.length;k++) if (y>=rows[k].y || k===rows.length-1) { const a = rows[k-1], b = rows[k]; return lerp(a.z,b.z,Math.min(1,Math.max(0,(a.y-y)/(a.y-b.y)))); } };
   // `out` shortens a layer, `z` lowers it, and `droop` is how far its ends sink below its roots.
-  const layers = [{out:1,z:.03,droop:.015,tint:1.03},{out:.88,z:-.02,droop:.07,tint:1.08},{out:.72,z:-.065,droop:.12,tint:1}];
+  const layers = [{out:1,z:.03,droop:.015,tint:1.03},{out:.88,z:.012,droop:.09,tint:1.08},{out:.74,z:-.03,droop:.13,tint:1}];
   layers.forEach(({out,z,droop,tint},m)=>{
-    const b = m ? (i+m)%BANDS : LOOSE, from = rand()*2.4, lines = FAN.map(({root,tip},k)=>{
-      const x = tip[0]*(tip[0]>0 ? out : 1)+(k>1 ? (rand()-.5)*.05 : 0), y = tip[1]+(rand()-.5)*.08+m*.05;
+    // Only the ends of the lower layers show, so they start further out and do without a bend.
+    const b = m ? (i+m)%BANDS : LOOSE, from = rand()*2.4, lines = FAN.slice(m ? 1 : 0).map(({root,tip},k)=>{
+      const x = tip[0]*(tip[0]>0 ? out : 1)+(tip[0]>0 ? (rand()-.5)*.05 : 0), y = tip[1]+(rand()-.5)*.08+m*.05;
       const mid = [lerp(root[0],x,.5)+.02,lerp(root[1],y,.5)], long = Math.hypot(x-root[0],(root[1]-y)*STRAW);
-      return [[...root,m ? 0 : -.012,DEEP-long],[...mid,.008,DEEP-long/2],[x,y,-droop,DEEP]];
+      return [[...root,m ? -.07 : -.012,DEEP-long],[...mid,.008,DEEP-long/2],[x,y,-droop,DEEP]];
     });
     // The spacing along the band follows the spacing of the ends.
     let at = from; const u = lines.map((l,k)=>{ if (k) at += Math.hypot(l[2][0]-lines[k-1][2][0],(l[2][1]-lines[k-1][2][1])*STRAW); return at; });
     const p = ([x,y,sink])=>[x,y,height(y)+z+sink], n = (k,y)=>unit([(m ? .3 : .05)+.3*k/(lines.length-1),(height(y-.12)-height(y+.12))/(.24*STRAW),1]); // lit like the course it grows from
-    for (let k=1;k<lines.length;k++) for (let q=1;q<3;q++) {
-      const ring = [[k-1,q-1],[k,q-1],[k,q],[k-1,q]];
-      e.straw.face(ring.map(([a,c])=>p(lines[a][c])),n(k,.5),ring.map(([a,c])=>comb(b,u[a],lines[a][c][3])),[tint,tint*.98,tint*.96],ring.map(([a,c])=>n(a,lines[a][c][1])));
-    }
+    e.straw.grid((m ? [0,2] : [0,1,2]).map(c=>lines.map((l,a)=>({p:p(l[c]),n:n(a,l[c][1]),uv:comb(b,u[a],l[c][3])}))),[tint,tint*.98,tint*.96]);
   });
   // The cut side of the course behind the ends: straw that runs down the slope.
-  const b = i%BANDS, side = [1,.5,.1,-.12];
+  const b = i%BANDS, side = [1,.3,-.12];
   for (let k=1;k<side.length;k++) {
     const ring = [[side[k-1],0],[side[k],0],[side[k],1],[side[k-1],1]];
     e.straw.face(ring.map(([y,low])=>[.02,y,low ? -.03 : height(y)]),[1,0,.3],ring.map(([y,low])=>comb(b,1+low*.2,.32+(1-y)*.2)),[.95,.9,.85]);
@@ -222,6 +217,8 @@ define('deck',1,e=>{ // closes the slope below the courses
   e.solid.face([[0,0,.02],[1,0,.02],[1,1,.02],[0,1,.02]],[0,0,1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.3,.27,.27]);
   e.solid.face([[0,0,-.01],[1,0,-.01],[1,1,-.01],[0,1,-.01]],[0,0,-1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.6,.56,.56]);
 });
+// Under straw one sheet closes the slope from both sides. It is dark, because it shows only below the eaves and in gaps.
+define('strawDeck',1,e=>e.straw.grid([1,0].map(y=>[0,1].map(x=>({p:[x,y,0],n:[0,0,-1],uv:comb(1,x,.5-.25*y)}))),[.5,.42,.38]));
 // Ridges run along x with their middle on the ridge line.
 define('ridgeCap',2,(e,rand)=>{
   let x = 0;
@@ -240,19 +237,19 @@ define('ridgeCap',2,(e,rand)=>{
 const LOGS = [[.035,-.145,.125],[.04,.145,.125],[.235,.01,.13]]; // height, distance from the ridge line and radius
 /** One log round the x axis, one unit long and with a radius of one, before it is stretched. */
 define('log',4,(e,rand)=>{
-  const sides = 7, region = 'log'+Math.floor(rand()*2), rows = [0,.5,1].map(x=>{ const r = x===.5 ? .94+.12*rand() : 1, y = x===.5 ? (rand()-.5)*.16 : 0, z = x===.5 ? (rand()-.5)*.16 : 0; return {x,r,y,z}; });
-  const p = ({x,r,y,z},k)=>{ const a = k/sides*Math.PI*2+Math.PI; return [x,y+Math.cos(a)*r,z+Math.sin(a)*r]; }, n = k=>[0,...(a=>[Math.cos(a),Math.sin(a)])(k/sides*Math.PI*2+Math.PI)];
-  for (let i=1;i<3;i++) for (let k=0;k<sides;k++) e.solid.face([p(rows[i-1],k),p(rows[i],k),p(rows[i],k+1),p(rows[i-1],k+1)],n(k+.5),[[i-1,k],[i,k],[i,k+1],[i-1,k+1]].map(([q,m])=>at(region,.02+q*.48,m/sides)),[1,1,1],[n(k),n(k),n(k+1),n(k+1)]);
+  const sides = 7, region = 'log'+Math.floor(rand()*2), from = .02+.1*rand();
+  e.solid.grid([0,1].map(x=>Array.from({length:sides+1},(_,k)=>{ const a = k/sides*Math.PI*2+Math.PI, n = [0,Math.cos(a),Math.sin(a)]; return {p:[x,n[1],n[2]],n,uv:at(region,from+x*.86,k/sides)}; })));
 });
 define('logEnd',1,e=>{ const ring = Array.from({length:7},(_,k)=>k/7*Math.PI*2+Math.PI); e.solid.face(ring.map(a=>[0,Math.cos(a),Math.sin(a)]),[1,0,0],ring.map(a=>at('logend',.5+Math.sin(a)*.46,.5-Math.cos(a)*.46)),[1.1,1.05,1]); });
 define('lashing',2,(e,rand)=>{ // a rope round the three logs, with its middle at x = 0
-  const n = 12, lean = (rand()-.5)*.09, thick = [[-.036,0],[-.02,.036],[.02,.036],[.036,0]];
-  const loop = Array.from({length:n+1},(_,i)=>{
-    const a = lerp(-2.25,2.25,i/n), d = [Math.cos(a),Math.sin(a)], c = LOGS.reduce((p,q)=>q[0]*d[0]+q[1]*d[1]+q[2]>p[0]*d[0]+p[1]*d[1]+p[2] ? q : p);
-    return thick.map(([x,out])=>({p:[x+lean*d[1],c[0]+d[0]*(c[2]+out),c[1]+d[1]*(c[2]+out)], n:unit([x*30,d[0],d[1]])}));
+  const lean = (rand()-.5)*.09, thick = [[-.036,.014],[0,.054],[.036,.014]];
+  // Two or three corners on each log, just before the rope leaves it for the next one.
+  const bends = [-2.25,-1.6,-.95,-.87,-.27,.33,.92,1,1.62,2.25];
+  const loop = bends.map((a,i)=>{
+    const d = [Math.cos(a),Math.sin(a)], c = LOGS.reduce((p,q)=>q[0]*d[0]+q[1]*d[1]+q[2]>p[0]*d[0]+p[1]*d[1]+p[2] ? q : p);
+    return thick.map(([x,out],k)=>({p:[x+lean*d[1],c[0]+d[0]*(c[2]+out),c[1]+d[1]*(c[2]+out)], n:unit([x*30,d[0],d[1]]), uv:at('rope',(a+2.25)/4.5,k/2)}));
   });
-  for (let i=0;i<n;i++) for (let k=0;k<3;k++) { const q = [loop[i][k],loop[i+1][k],loop[i+1][k+1],loop[i][k+1]];
-    e.solid.face(q.map(o=>o.p),unit(add(q[0].n,q[2].n)),[[i,k],[i+1,k],[i+1,k+1],[i,k+1]].map(([u,v])=>at('rope',u/n,[0,.3,.7,1][v])),[1,1,1],q.map(o=>o.n)); }
+  e.solid.grid(loop);
 });
 export { LOGS };
 
