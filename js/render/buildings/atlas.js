@@ -1,8 +1,9 @@
 // Where each painted piece sits on the shared texture sheet. Pure layout, so geometry can be made before
 // the sheet is painted. Sizes are in units of a sheet 2048 wide; about 400 units are one metre.
 import { strips } from './shingles.js';
+import { fringes, sheaves } from './straw.js';
 
-export const SHEET = 2048, TALL = 3072, PAD = 7; // width, height and the margin round a piece
+export const SHEET = 2048, TALL = 3328, PAD = 7; // width, height and the margin round a piece
 
 export const pieces = {
   wall:[800,680],       // 2 m of fieldstone, floor to eaves; joins itself sideways
@@ -23,7 +24,8 @@ several('shingle',12,[176,250]);
 // Strips of boards from shingles.js, seen from above and from the front.
 for (const [id,n] of Object.entries(strips)) { several(id,n,[326,190]); several(id+'End',n,[326,66]); }
 several('timber',8,[860,76]);
-several('thatch',6,[220,250]);
+several('sheaf',sheaves,[326,214]);  // sheets of thatch from straw.js, seen from above
+several('fringe',fringes,[326,76]);  // and what hangs from them at the eaves
 
 /** region name -> {x, y, w, h}. Tall pieces go first, in rows. */
 export const layout = {};

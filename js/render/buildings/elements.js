@@ -2,6 +2,7 @@ import { mulberry32 } from '../../rng.js';
 import { DOOR, DOOR_TOP, EAVE, WALL, WINDOW } from './plan.js';
 import { at } from './atlas.js';
 import { COURSE, END, TOP, strip, strips } from './shingles.js';
+import { CORDS, FRINGE, SHEAF, STRAW, fringeEdge, fringes, lift, outline, sheaves } from './straw.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 
 // The building elements. Each is modelled once with few triangles and stamped wherever a plan needs it.
@@ -162,28 +163,25 @@ function boards(e,kind,i) {
 }
 define('shingles',strips.course,(e,rand,i)=>boards(e,'course',i));
 define('shingleEaves',strips.eave,(e,rand,i)=>boards(e,'eave',i));
-/** Straw instead: two or three broad bundles with a torn lower edge. */
-function bundles(e,rand,first) {
-  const n = 2+(rand()<.5 ? 1 : 0), cuts = [0];
-  for (let i=1;i<n;i++) cuts.push((i+(rand()-.5)*.3)/n);
-  cuts.push(1);
-  for (let i=0;i<n;i++) {
-    const a = cuts[i]-.045, b = cuts[i+1]+.045, id = 'thatch'+Math.floor(rand()*6), foot = (rand()-.5)*.26, z = .12+.045*rand(), m = n>2 ? 3 : 5;
-    const v = .9+.18*rand(), tint = [v,v*(.97+.05*rand()),v*.98], low = [], y = 1.6, thick = first ? .15 : .06;
-    for (let k=0;k<=m;k++) low.push([lerp(a,b,(k+(k%m ? (rand()-.5)*.5 : 0))/m),foot+(rand()<.3 ? -.17 : rand()*.13)-(k%m ? 0 : -.05)-(first ? .06 : 0),z-(k%m ? 0 : .035)]);
-    const uv = p=>at(id,.02+.96*(p[0]-a)/(b-a),lerp(.97,.03,(p[1]-foot+.12)/(y-foot+.12)));
-    const ring = [[b,y,.03],[a,y,.03],...low];
-    for (let k=0;k<m;k++) { // a fan from the upper edge keeps the notches open
-      const p = [low[k],low[k+1],[lerp(a,b,(k+1)/m),y,.03],[lerp(a,b,k/m),y,.03]];
-      e.solid.face(p,[0,-.08,1],p.map(uv),tint);
-      const [q,r] = [low[k],low[k+1]], s = q[0]*.6;
-      e.solid.face([q,r,[r[0],r[1]+.07,r[2]-thick],[q[0],q[1]+.07,q[2]-thick]],[0,-1,.1],[at('thatchEnds',s,0),at('thatchEnds',s+.12,0),at('thatchEnds',s+.12,1),at('thatchEnds',s,1)],tint);
-    }
+/**
+ * Straw instead: one flat sheet of tufts from straw.js with a torn outline. A dark strip set back below its end closes
+ * the gap to the course under it. At the eaves a fringe hangs there instead, straight down.
+ */
+function straw(e,rand,i,eaves) {
+  const s = e.solid, {edge,sides} = outline(i), up = eaves ? .05 : 0, v = .95+.1*rand();
+  const above = ([x,y])=>at('sheaf'+i,(x-SHEAF.left)/(SHEAF.right-SHEAF.left),(SHEAF.to-y)/(SHEAF.to-SHEAF.from));
+  const ring = [...edge,...sides].map(([x,y],k)=>[x,y,lift(y)+up*(1-Math.max(0,y)/SHEAF.to)+(k<edge.length ? (rand()-.6)*.022 : 0)]);
+  s.patch(ring,unit([(rand()-.5)*.12,-.06,1]),ring.map(above),[v,v,v]);
+  if (!eaves) s.face([[.03,.24,.08],[.97,.24,.08],[.97,.24,.02],[.03,.24,.02]],[0,-1,0],[[0,.6],[.8,.6],[.8,1],[0,1]].map(q=>at('thatchEnds',...q)),[.5,.45,.42]);
+  else {
+    const id = 'fringe'+i%fringes, hang = fringeEdge(i%fringes), k = Math.SQRT1_2, y0 = .02, z0 = .13;
+    const p = [[hang.at(-1)[0],0],[hang[0][0],0],...hang];
+    s.patch(p.map(([x,d])=>[x,y0-d*k/STRAW,z0-d*k]),[0,-.7,.7],p.map(([x,d])=>at(id,(x-SHEAF.left)/(SHEAF.right-SHEAF.left),d/FRINGE.drop)),[v,v,v]);
   }
-  e.solid.flats = []; // straw has no hard edges to wear
+  s.flats = []; // straw has no hard edges to wear
 }
-define('straw',8,(e,rand)=>bundles(e,rand,false));
-define('strawEaves',5,(e,rand)=>bundles(e,rand,true));
+define('straw',sheaves,(e,rand,i)=>straw(e,rand,i,false));
+define('strawEaves',sheaves,(e,rand,i)=>straw(e,rand,i,true));
 define('deck',1,e=>{ // closes the slope below the courses
   e.solid.face([[0,0,.02],[1,0,.02],[1,1,.02],[0,1,.02]],[0,0,1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.3,.27,.27]);
   e.solid.face([[0,0,-.01],[1,0,-.01],[1,1,-.01],[0,1,-.01]],[0,0,-1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.6,.56,.56]);
@@ -202,14 +200,21 @@ define('ridgeCap',2,(e,rand)=>{
     x += w;
   }
 });
-define('ridgeRoll',2,(e,rand)=>{
-  const sides = 7, rows = [0,.27,.5,.77,1].map((x,i)=>Array.from({length:sides+1},(_,k)=>{
-    const a = (k%sides)/sides*Math.PI*2, r = (i%2 ? .16 : i===2 ? .2 : .19);
-    return {p:[x,.12+Math.cos(a)*r*.82,Math.sin(a)*r*1.12],n:[0,Math.cos(a),Math.sin(a)],uv:[x,k/sides]};
+define('ridgeRoll',3,(e,rand)=>{ // a tied bundle whose torn end reaches over the next one
+  const sides = 8, s = e.solid, rows = [[0,.15],[CORDS[0],.155],[.5,.2],[CORDS[1],.16],[1.07,.205]].map(([x,r],i,all)=>Array.from({length:sides+1},(_,k)=>{
+    const end = i===all.length-1, a = (k%sides)/sides*Math.PI*2+Math.PI; // the painting is closed at the bottom
+    if (k===sides) return null;
+    const q = r*(end ? .9+.22*rand() : .95+.1*rand());
+    return {p:[x+(end ? (k%2 ? .035 : -.035)+(rand()-.5)*.05 : 0),.1+Math.cos(a)*q*.86,Math.sin(a)*q*1.12], n:[0,Math.cos(a),Math.sin(a)]};
   }));
-  for (let i=0;i<4;i++) for (let k=0;k<sides;k++) { const q = [rows[i][k],rows[i+1][k],rows[i+1][k+1],rows[i][k+1]];
-    e.solid.face(q.map(o=>o.p),q[0].n,q.map(o=>at('thatchRoll',...o.uv)),[1,1,1],q.map(o=>o.n)); }
-  for (const [i,n] of [[0,-1],[4,1]]) e.solid.face(rows[i].slice(0,sides).map(o=>add(o.p,[n,0,0],.015)),[n,0,0],rows[i].slice(0,sides).map(o=>at('thatchEnds',.3+o.p[2]*.6,.3+o.p[1])));
+  for (const row of rows) row[sides] = row[0];
+  for (let i=1;i<rows.length;i++) for (let k=0;k<sides;k++) {
+    const q = [rows[i-1][k],rows[i][k],rows[i][k+1],rows[i-1][k+1]], v = [k,k,k+1,k+1];
+    s.face(q.map(o=>o.p),unit(add(q[0].n,q[2].n)),q.map((o,j)=>at('thatchRoll',lerp(0,1,Math.min(1,Math.max(0,(o.p[0]+.02)/1.12))),v[j]/sides)),[1,1,1],q.map(o=>o.n));
+  }
+  const cap = (row,x,n,tint)=>{ const q = row.slice(0,sides).map(o=>[x,o.p[1],o.p[2]]); s.face(q,[n,0,0],q.map(p=>at('thatchEnds',.3+p[2]*.6,.3+p[1])),tint); };
+  cap(rows[0],0,-1,[1,1,1]); cap(rows[3],.97,1,[.62,.52,.46]); // the hollow behind the torn end
+  s.flats = [];
 });
 
 // ---- chimney: half a metre of stack, about .8 by .62: two courses of four hewn stones round a dark core.

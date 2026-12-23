@@ -2,12 +2,13 @@ import { mulberry32, vnoise } from '../../rng.js';
 import { WALL } from './plan.js';
 import { element } from './elements.js';
 import { Assembly, UP, add, cross, dot, lerp, scale, sub, unit } from './kit.js';
+import { STRAW, sheaves } from './straw.js';
 import { furnishings, yardGoods } from './props.js';
 
 const VERGE = .3; // how far the roof hangs over the gables
 const ROOFS = {
-  shingle:{eaves:.36, lift:.05, step:.46, course:['shingles',12], edge:['shingleEaves',6], cap:'ridgeCap', under:[1,1,1]},
-  thatch:{eaves:.42, lift:.06, step:.5, course:['straw',8], edge:['strawEaves',5], cap:'ridgeRoll', under:[1.5,1.05,.65]},
+  shingle:{eaves:.36, lift:.05, step:.46, course:['shingles',12], edge:['shingleEaves',6], cap:'ridgeCap', caps:2, under:[1,1,1]},
+  thatch:{eaves:.42, lift:.06, step:STRAW, course:['straw',sheaves], edge:['strawEaves',sheaves], cap:'ridgeRoll', caps:3, under:[1.5,1.05,.65], weave:.016, barge:-.09, tuck:.04},
 };
 const smooth = (v,a,b) => { const t = Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); };
 
@@ -111,7 +112,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
         const u = ends[i], w = ends[i+1]-u, v = R(.93,1.07);
         if (hidden && [[0,0],[1,0],[0,1],[1,1]].every(([a,b])=>hidden(at(u+a*w,(j+b)*dt,.2)))) continue;
         const flip = rand()<.5; // half of the strips run the other way
-        house.place('roof',element(id+pick),at(flip ? u+w : u,j*dt),scale(U,flip ? -w : w),scale(S,dt),N,[v,v,v],trim);
+        house.place('roof',element(id+pick),at(flip ? u+w : u,j*dt,i%2*(style.weave || 0)),scale(U,flip ? -w : w),scale(S,dt),N,[v,v,v],trim);
       }
       below = row;
     }
@@ -120,13 +121,13 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     // Barge boards in lapped lengths.
     verges.forEach((on,k)=>{
       if (!on) return;
-      const n = Math.max(1,Math.round(run/.95)), u = k ? length : 0;
-      for (let m=0;m<n;m++) timber('roof',at(u,run*m/n-(m ? .03 : .06),.02+R(0,.02)),at(u+R(-.01,.01),run*(m+1)/n,.03+R(0,.02)),N,.085,.21);
+      const n = Math.max(1,Math.round(run/.95)), u = k ? length : 0, drop = style.barge || 0; // straw lies over the boards
+      for (let m=0;m<n;m++) timber('roof',at(u,run*m/n-(m ? .03 : .06),.02+drop+R(0,.02)),at(u+R(-.01,.01),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21);
     });
   }
   function ridge(a,b) {
     const along = sub(b,a), l = Math.hypot(...along), n = Math.max(1,Math.round(l)), U = scale(along,1/n);
-    for (let k=0;k<n;k++) house.place('roof',any(style.cap,2),add(a,U,k),U,UP,unit(cross(U,UP)),grey(.95,1.08));
+    for (let k=0;k<n;k++) house.place('roof',any(style.cap,style.caps),add(a,U,k),U,UP,unit(cross(U,UP)),grey(.95,1.08));
   }
   const {lift,eaves} = style, k = Math.SQRT1_2, half = (main.z1-main.z0)/2, top = eave+half*pitch+lift, length = main.x1-main.x0+VERGE*2;
   const wx = wing && (wing.x0+wing.x1)/2, wHalf = wing && (wing.x1-wing.x0)/2, wTop = wing && eave+wHalf*pitch+lift;
@@ -142,7 +143,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   }
   if (annex) {
     const s = annex.side, wall = (s>0 ? main.x1 : main.x0)+s*WALL/2, x = wall+s*(annex.out-.08), D = unit([s*annex.out,annex.low-annex.high,0]);
-    slope([wall-s*.02,annex.high+.06,annex.z0-.18],[0,0,1],D,annex.z1-annex.z0+.22,Math.hypot(annex.out,annex.high-annex.low)+.26);
+    slope([wall-s*.02,annex.high+.06+(style.tuck || 0),annex.z0-.18],[0,0,1],D,annex.z1-annex.z0+.22,Math.hypot(annex.out,annex.high-annex.low)+.26);
     timber('roof',[x,annex.low,annex.z0-.14],[x,annex.low,annex.z1+.14],UP,.13,.14);
     for (const t of [0,.5,1]) {
       const z = lerp(annex.z0+.04,annex.z1-.04,t), foot = ground(x,z)-.05;

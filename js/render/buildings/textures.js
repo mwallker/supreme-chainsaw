@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { SHEET, TALL, PAD, layout } from './atlas.js';
 import { COURSE, END, TOP, strip } from './shingles.js';
+import { CORDS, FRINGE, SHEAF, STRAW, bundle, fringe, sheaf } from './straw.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board and bundle of straw is painted whole, with its own light, shade and worn edge, and one face shows one piece.
@@ -358,33 +359,83 @@ const paintings = {
       return depth<6 ? [92,72,62] : shaded([190,146,104],(ring-.5)*.7-.4*step(y,0,40),[222,184,134],[128,92,72]);
     });
   },
-  // A combed bundle: broad overlapping touches of straw, dark where the next course covers them.
-  thatch(p,rand) {
-    const tones = [[196,142,80],[182,128,74],[206,154,90],[170,118,72],[164,134,78],[178,112,72]];
-    const seed = rand()*900|0;
-    p.fill((x,y)=>mix([150,102,62],[182,130,76],noise(x/40,y/120,seed)));
-    for (let i=0;i<26;i++) {
-      const t = i/26, y = lerp(-10,p.h*.93,t)+(rand()-.5)*26, x = rand()*p.w, w = 40+44*rand(), h = 90+70*rand();
-      const c = tones[Math.floor(rand()*(rand()<.75 ? 4 : 6))], own = rand()*900|0, lit = .25+.5*rand();
-      p.block(x,y,w,h,{round:w*.46,wob:7,grain:30,turn:(rand()-.5)*.34,seed:own},(px,py,depth,gx,gy)=>{
-        const s = py/h+.5, v = (noise(px/7,gy/90,own+1)-.5)*.35+(noise(px/22,gy/70,own+2)-.5)*.4;
-        const tip = step(s,.72,1)*(1-step(depth,1,9))*step(noise(gx/14,gy/14,own+3),.35,.6);
-        return [...shaded(c,v+tip*lit-.25*(1-step(depth,0,5))*(px>0 ? 1 : 0),[238,192,122],[116,76,52]),step(s,.02,.4)*.95];
-      });
+  /**
+   * One tuft of straw at a point: a calm colour of its own, a little bristle, and a pale, torn end. `t` runs across it
+   * and `up` is the distance from its end, in metres like `w`. `lay` counts metres along the straw.
+   */
+  tuft(f,t,up,w,lay) {
+    const a = t*w, grain = noise(a*90,lay*5,f.seed)-.5, broad = noise(a*22,lay*6,f.seed+1)-.5;
+    let v = f.light+grain*.3+broad*.4-.3*step(up,.08,.3);
+    v += .22*(1-step(up,0,.06+.05*noise(a*30,1,f.seed+2)))-.3*step(t,.8,1)*step(noise(lay*12,2,f.seed+3),.3,.6); // lit end, shaded right side
+    let c = shaded(f.tone,v,[236,184,112],[104,64,42]);
+    if (f.bright) c = mix(c,[240,196,122],.6*(1-step(up,.02,.07)));
+    // Slits run up from the notches of the torn end.
+    for (const {t:k,up:deep} of f.knots) if (k>0 && k<1 && deep>.05) {
+      const d = Math.abs(t-k+(noise(lay*14,3,f.seed+k*9)-.5)*.1)*w;
+      c = mix(c,[92,56,38],.6*(1-step(d,.001,.006))*(1-step(up,.03,.1)));
     }
-    return p.fillOver((x,y)=>[[96,64,48],.62*(1-step(y/p.h+(noise(x/30,1,seed)-.5)*.12,.1,.42))]);
+    return c;
+  },
+  // The solid tufts of straw.js, seen from above. Loose ones lie on the upper row, and that on the lower one.
+  sheaf(p,rand,i) {
+    const {rows:[low,high],loose} = sheaf(i), wide = SHEAF.right-SHEAF.left, m = p.w/wide;
+    const list = [...loose.map(f=>[f,.02]),...high.map(f=>[f,.012]),...low.map(f=>[f,0])];
+    return p.fill((px,py)=>{
+      const x = SHEAF.left+px/m, y = lerp(SHEAF.to,SHEAF.from,py/p.h), fray = (noise(px/3.2,py/40,i)-.5)*.045;
+      for (const [f,over] of list) {
+        const a = f.a(y), b = f.b(y), t = (x-a)/(b-a);
+        const beside = over===0 && (f===low[0] && t<0 || f===low.at(-1) && t>1); // paint runs on past the outline
+        if ((t<0 || t>1) && !beside) continue;
+        const s = clamp(t), up = (y-f.line(s)-(over ? fray : 0))*STRAW, w = b-a;
+        if (up<0 && over) continue;
+        const side = Math.min(s,1-s)*w, base = Math.max(0,up);
+        const c = this.tuft(f,s,base,w,y*STRAW);
+        // The upper course lies on the last part.
+        const cover = .48*step(y+(noise(px/26,1,i+40)-.5)*.16,.84,1.16);
+        const z = .034+over+f.high-base*.13-.012*(1-clamp(side/.02))**2-.008*(1-clamp(base/.02))**2;
+        return [...mix(c,[74,46,34],cover),z*m];
+      }
+      return [92,60,42,0];
+    });
+  },
+  // What hangs down at the eaves, seen from the front: short tufts over longer ones.
+  fringe(p,rand,i) {
+    const {front,back} = fringe(i), wide = SHEAF.right-SHEAF.left, m = p.w/wide;
+    return p.fill((px,py)=>{
+      const x = SHEAF.left+px/m, y = -py/p.h*FRINGE.drop;
+      for (const [f,over] of [...front.map(f=>[f,.03]),...back.map(f=>[f,0])]) {
+        const a = f.a(y), b = f.b(y), t = (x-a)/(b-a), end = !over && (f===back[0] && t<0 || f===back.at(-1) && t>1);
+        if ((t<0 || t>1) && !end) continue;
+        const s = clamp(t), up = y-f.line(s);
+        if (up<0 && over) continue;
+        const c = this.tuft(f,s,Math.max(0,up),b-a,y);
+        const side = Math.min(s,1-s)*(b-a);
+        return [...mix(c,[84,52,38],(over ? 0 : .16)+.6*(1-step(-y,.0,.08))),(.01+over+f.high-.012*(1-clamp(side/.02))**2)*m];
+      }
+      return [70,44,34,0];
+    });
   },
   thatchEnds(p) { return p.fill((x,y)=>shaded([162,110,64],(noise(x/7,y/50,91)-.5)*1.1-.7*step(y/p.h,.3,1)+.15,[222,170,102],[92,60,44])); },
-  thatchRoll(p,rand) {
-    // Straw lies along the roll (x); two cords pinch it.
-    p.fill((x,y)=>mix([128,88,58],[158,112,68],noise(x/90,y/20,101)));
-    for (let i=0;i<34;i++) {
-      const own = rand()*900|0, c = mix([176,124,74],[150,104,66],rand()), w = 110+90*rand(), h = 24+22*rand();
-      p.block(rand()*p.w,rand()*p.h,w,h,{round:h*.45,wob:5,turn:(rand()-.5)*.2,seed:own},(x,y)=>
-        [...shaded(c,(noise(x/80,y/6,own)-.5)*.6+.25*step(-y,h*.1,h*.5),[226,176,108],[104,70,50]),.9]);
-    }
-    for (const x of [.27]) p.block(p.w*x,p.h/2,20,p.h+30,{round:4,wob:3,seed:5},(px,py)=>mix([74,56,48],[128,98,74],step(-px,0,8)*step(noise(px/9,(py+px)/9,103),.4,.6)));
-    return p;
+  thatchRoll(p) {
+    const m = p.w, girth = 1.1; // sheet units and metres round the bundle
+    return p.fill((px,py)=>{
+      const x = px/m, v = py/p.h, y = 1-x, fray = (noise(py/3.2,px/40,17)-.5)*.02;
+      let c = [92,60,42], z = 0;
+      for (const [f,over] of [...bundle.short.map(f=>[f,.025]),...bundle.long.map(f=>[f,0])]) {
+        const a = f.a(y-.5), b = f.b(y-.5), t = (v-a)/(b-a), up = y-f.line(clamp(t))-(over ? fray : 0);
+        if (over && (t<0 || t>1 || up<0) || !over && (t<0 && f!==bundle.long[0] || t>1 && f!==bundle.long.at(-1))) continue;
+        const w = (b-a)*girth, s = clamp(t);
+        c = this.tuft(f,s,Math.max(0,up),w,y);
+        z = .02+over+f.high-Math.max(0,up)*.03-.014*(1-clamp(Math.min(s,1-s)*w/.025))**2;
+        break;
+      }
+      for (const [k,at] of CORDS.entries()) { // two turns of dark cord
+        const d = (x-at+(noise(v*7,k,19)-.5)*.02)/.026, turn = Math.abs(Math.abs(d)-.55)/.5;
+        if (Math.abs(d)<1.05) { c = mix([112,82,62],[62,46,40],clamp(turn*1.2+.4*noise(v*60+d*3,k,23))); z = .062-.02*turn*turn; }
+        else c = mix(c,[84,54,38],.5*(1-step(Math.abs(d),1,2.6)));
+      }
+      return [c[0],c[1],c[2],z*m];
+    });
   },
   barrel(p,rand) {
     this.boards(p,rand,10,{crack:.2});
@@ -429,11 +480,12 @@ Canvas.prototype.fillOver = function(color) {
   }
   return this;
 };
-const joins = new Set(['wall','foot','planks','floor','plaster','thatchRoll','barrel']);
+const joins = new Set(['wall','foot','planks','floor','plaster','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[17,.95,5], foot:[17,1,4], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
-  course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, thatchRoll:3.5, rock:5, plaster:5};
+  course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2],
+  sheaf:[15,1.35,1.5], fringe:[13,1.2,1.5], thatchRoll:[15,1.2,1.5]};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, sheaf:1.2, fringe:1.2, thatchRoll:1.2, rock:5, plaster:5};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace

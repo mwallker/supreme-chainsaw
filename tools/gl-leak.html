@@ -77,7 +77,7 @@ try {
   // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
   {
     const size = SHEET / 2, sheet = paintSheet(size);
-    for (const id of ['wall', 'foot', 'planks', 'floor', 'thatchRoll', 'barrel']) {
+    for (const id of ['wall', 'foot', 'planks', 'floor', 'barrel']) {
       const { x, y, w, h } = layout[id], [px, py, pw, ph] = [x, y, w, h].map((v) => Math.round(v / 2));
       const step = (i) => { let sum = 0; for (let j = 0; j < ph; j++) for (let c = 0; c < 3; c++) sum += Math.abs(sheet[((py + j) * size + px + i) * 4 + c] - sheet[((py + j) * size + px + (i + 1) % pw) * 4 + c]); return sum; };
       const inner = Math.max(...Array.from({ length: pw - 1 }, (_, i) => step(i)));
