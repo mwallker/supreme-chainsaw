@@ -21,7 +21,7 @@ Three questions are with the owner:
 | Woodwork, beams, sky in the windows, furnished entrance: [Room](BUILDINGS.md#room) | `b7f710e` | Waiting |
 | Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | `0574f04` | Asked for the panel; rejected the wood of the styles |
 | Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | `808907e` | Strokes and edges too sharp |
-| Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | see `git log` | Waiting |
+| Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Waiting |
 
 Both test commands passed after each of these steps.
 
