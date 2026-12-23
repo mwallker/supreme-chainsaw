@@ -182,11 +182,15 @@ define('beam',4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments
 /**
  * One metre of one course. Each board is a flat face and its front end; the gaps, chips and splits of the solid
  * boards in shingles.js are projected on them. At the eaves, where the outline shows, the chips are modelled too.
+ * Higher up a board gets a side only where it stands out beside its neighbour, or at the end of the strip, where the
+ * neighbour is not known.
  */
 function boards(e,kind,i) {
   const s = e.solid, eaves = kind==='eave';
   const above = ([x,y])=>at(kind+i,x,(TOP.to-y)/(TOP.to-TOP.from)), front = ([x,,z])=>at(kind+'End'+i,x,(END.to-z)/(END.to-END.from));
-  for (const {a,b,line,height,z,thick,knots,tilt,tone:v,warm} of strip(kind,i)) {
+  const list = strip(kind,i), hidden = (own,next,x) => next && own.line(x)>next.line(x)-.01 && [own.line(x),1].every(y=>own.height(y)<next.height(y)+.004);
+  for (const [k,board] of list.entries()) {
+    const {a,b,line,height,z,thick,knots,tilt,tone:v,warm} = board, wood = 'shingle'+board.art;
     const N = unit([tilt,-.05,1]), tint = [v*(1+warm),v,v*(1-warm)], y = TOP.to-.01, low = z-thick;
     const back = [[b,y,height(y)],[a,y,height(y)]], under = [[b,line(b)+.02,low],[a,line(a)+.02,low]];
     const edge = eaves ? knots : [{x:a,wide:0,deep:0},{x:b,wide:0,deep:0}];
@@ -197,6 +201,9 @@ function boards(e,kind,i) {
     s.patch(sawn,[0,-1,0],sawn.map(front),scale(tint,1.15));
     if (eaves) [[1,0],[-1,1]].forEach(([d,k])=>{ const m = k ? 0 : edge.length-1, u = (k ? a : b);
       s.face([face[m],end[m],under[k],back[k]],[d,0,0],[at('edge',.3,.3),at('edge',.3,.4),at('edge',.3,1),at('edge',.7,.5)],scale(tint,u===0 || u===1 ? .9 : .6)); });
+    // One triangle, which narrows up the slope. It stops short of the back, so the shader sees no hard edge to wear.
+    else for (const [x,d,next] of [[a,-1,list[k-1]],[b,1,list[k+1]]]) if (!hidden(board,next,x))
+      s.face([[x,line(x),height(line(x))],[x,line(x)+.02,low],[x,1.02,height(1.02)]],[d,0,0],[at(wood,.3,.9),at(wood,.55,.9),at(wood,.3,.15)],scale(tint,.62));
   }
 }
 define('shingles',strips.course,(e,rand,i)=>boards(e,'course',i));

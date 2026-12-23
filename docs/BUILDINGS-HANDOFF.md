@@ -5,6 +5,7 @@ State on 23 December 2026, branch `claude/cool-johnson-36czux`, no pull request.
 ## Where we are
 
 - **Stone: waiting for the owner's verdict.** Wall and chimney now share one stone, with depth in the joints: see [Fieldstone](BUILDINGS.md#fieldstone). The owner said it "looks good on the whole" and named two faults: wall stones larger than the chimney's, and joints of the chimney's cap that did not meet. Both are fixed; they are reviewing the result. **Start with their feedback.**
+- **Shingles, next step, asked for by the owner:** draw a whole course as one primitive and project the boards on it with a normal map, like the stone, instead of modelling every board. Before that, boards got sides where they stand out, and the barge boards were moved clear of them.
 - **Thatch:** approved. **Second storey:** exists only from outside.
 
 Next, in the owner's order: both plasters, windows, interior, other decoration. They have not said what they want from the last three, and no reference shows an interior.
@@ -34,8 +35,8 @@ Known faults: pale strips at the inner corner between house and wing; bright sli
 ## Limits
 
 - **Texture sheet:** 3,443 of 3,584 units used. Larger pieces need a higher `TALL` in `atlas.js` or a sheet of their own. Painting takes about 7 seconds in this container.
-- **Triangles,** most in 300 seeds: 8,772 with one storey (limit 10,500), 10,606 with two (limit 12,000).
-- **Where they go,** house 1, 6,672 in all: roof 2,416 (its lowest course alone 1,056), yard and slabs 1,030, timber 904, walls and footing 844, windows and door 522, floor and furniture 500, chimney 320, ivy 136. About 345 are never seen from anywhere.
+- **Triangles,** most in 300 seeds: 9,211 with one storey (limit 10,500), 10,946 with two (limit 12,000).
+- **Where they go,** house 1, 6,672 before the boards got sides and 7,058 since: roof 2,416, now 2,802 (its lowest course alone 1,056), yard and slabs 1,030, timber 904, walls and footing 844, windows and door 522, floor and furniture 500, chimney 320, ivy 136. About 345 are never seen from anywhere.
 - **Where to save,** estimated and offered to the owner, not decided: furniture hidden in a closed house (460), fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
 - **Speed of the carved joints is unmeasured** on a real graphics card. They cost up to 21 texture reads per pixel of stone close by, and none with reduced effects.
 - **Furniture is always drawn,** 460 to 720 triangles even in a closed house.

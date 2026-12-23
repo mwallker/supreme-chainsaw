@@ -163,8 +163,9 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     // Barge boards in lapped lengths.
     verges.forEach((on,k)=>{
       if (!on) return;
-      const n = Math.max(1,Math.round(run/.95)), u = k ? length : 0, drop = style.barge || 0; // straw lies over the boards
-      for (let m=0;m<n;m++) timber('roof',at(u,run*m/n-(m ? .03 : .06),.02+drop+R(0,.02)),at(u+R(-.01,.01),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21);
+      const n = Math.max(1,Math.round(run/.95)), out = k ? 1 : -1, drop = style.barge || 0; // straw lies over the boards
+      const u = (k ? length : 0)+(style.straw ? 0 : out*.047); // shingles end beside them, so the boards stand clear of the slope
+      for (let m=0;m<n;m++) timber('roof',at(u,run*m/n-(m ? .03 : .06),.02+drop+R(0,.02)),at(u+out*R(0,.008),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21);
     });
   }
   function ridge(a,b,inside=0) {
@@ -198,11 +199,12 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const underMain = p => !low && p[1]<top+.2-Math.abs(p[2])*pitch-.05;
   slope([main.x0-side,top,0],[1,0,0],[0,-k,k],length,(half+eaves)/k,{hidden:underWing});
   slope([main.x0-side,top,0],[1,0,0],[0,-k,-k],length,(half+eaves)/k);
-  ridge([main.x0-side-.03,top+.06,0],[main.x1+side+.03,top+.06,0]);
+  const cap = roof.straw ? .03 : .085; // the ridge covers the barge boards
+  ridge([main.x0-side-cap,top+.06,0],[main.x1+side+cap,top+.06,0]);
   if (wing) {
     const back = low ? main.z1+WALL/2+jetty-.06 : top-wTop, end = wing.z1+wingJetty+VERGE, deep = end-back;
     for (const q of [-1,1]) slope([wx,wTop,back],[0,0,1],[q*k,-k,0],deep,(wHalf+eaves)/k,{hidden:underMain,verges:[false,true]});
-    ridge([wx,wTop+.06,back-.05],[wx,wTop+.06,end+.03],low ? .1 : .5);
+    ridge([wx,wTop+.06,back-.05],[wx,wTop+.06,end+cap],low ? .1 : .5);
   }
   if (annex) {
     const s = annex.side, wall = (s>0 ? main.x1 : main.x0)+s*WALL/2, x = wall+s*(annex.out-.08), D = unit([s*annex.out,annex.low-annex.high,0]);
