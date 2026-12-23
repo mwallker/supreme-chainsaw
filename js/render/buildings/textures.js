@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
-import { SHEET, TALL, PAD, layout, STACK } from './atlas.js';
+import { SHEET, TALL, PAD, layout, STACK, COURSES } from './atlas.js';
 import { COURSE, END, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 
@@ -158,7 +158,7 @@ class Canvas {
 // ---- palette, taken from the reference sheets
 const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,98,102], joint = [104,84,70], moss = [128,122,66];
 // The stones of one wall: all pale and warm, and close to each other.
-const rockTones = [[222,183,147],[213,173,141],[226,189,151],[206,170,143],[220,180,146],[210,173,144]], rockLight = [255,228,194], rockShade = [128,97,79], rockCool = [178,157,147], rockWarm = [232,174,126], rockGap = [48,35,29];
+const rockTones = [[222,183,147],[213,173,141],[226,189,151],[206,170,143],[220,180,146],[210,173,144]], rockGap = [48,35,29];
 const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
 
 /** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
@@ -169,6 +169,9 @@ const facing = (x,y,w,h) => {
   const b2 = b*b, a2 = a*a;
   return -.85*b*Math.abs(b)*b2*b2-.6*a*Math.abs(a)*a2*a2;
 };
+
+/** A colour made lighter by `k`, without a shift of hue where it gets too bright for the sheet. */
+const lighten = (c,k) => { const top = Math.min(k,250/Math.max(...c)); return c.map(v=>v*top); };
 
 /** The look of one stone. */
 function rockPiece(rand,w,h,{base=stoneBase,edge=1,quiet=1}={}) {
@@ -190,8 +193,8 @@ function hewnPiece(rand,w,h) {
   const look = rockPiece(rand,w,h,{edge:.5}), seed = Math.floor(rand()*900), value = 1.03+.16*rand();
   return (x,y,depth,gx,gy)=>{
     const c = look(x,y,depth,gx,gy), f = facing(x,y,w,h), broad = noise(gx/26,gy/26,seed), lip = (2+11*broad*broad+2*(noise(gx/9,gy/9,seed+3)-.5))*(f>0 ? 1.5 : 1), on = 1-step(depth,lip-1,lip+1);
-    const lit = value*lerp(1,f>0 ? 1.3 : .72,on*Math.min(1,Math.abs(f)*2.2));
-    return [Math.min(250,c[0]*lit),Math.min(250,c[1]*lit*(f>0 ? .995 : 1)),Math.min(250,c[2]*lit*(f>0 ? .97 : 1))];
+    const lit = value*lerp(1,f>0 ? 1.3 : .82,on*Math.min(1,Math.abs(f)*2.2));
+    return lighten(c,lit);
   };
 }
 /** The look of one board with its grain along y. `front` is how strongly its lower end is worn. */
@@ -243,11 +246,17 @@ function masonry(canvas,rand,y0,y1,rows,wide,{gap=5,round=13,wob=4.5,offset}={})
  * Fieldstone in rough courses. The lines between the courses wander, a few stones reach through two of them and
  * others are split into two small ones.
  */
-function rubble(canvas,rand,{rows,wide,gap=1.5,tall=.12,split=.22,overhang=0}) {
-  const W = canvas.w, share = Array.from({length:rows},()=>.78+.44*rand()), sum = share.reduce((a,b)=>a+b,0), lines = [0];
+function rubble(canvas,rand,{rows,wide,gap=5,tall=.12,split=.22,overhang=0,flat=[]}) {
+  const W = canvas.w, share = Array.from({length:rows},()=>.86+.28*rand()), sum = share.reduce((a,b)=>a+b,0), lines = [0];
   for (const s of share) lines.push(lines.at(-1)+(canvas.h+overhang)*s/sum);
-  const waves = Math.round(W/160), high = (canvas.h+overhang)/rows;
-  const line = (i,x)=>lines[i]+(i && i<rows ? high*.17*(noise(x/W*waves,i*7.3,201,waves)-.5)*2 : 0);
+  const waves = Math.round(W/160), high = (canvas.h+overhang)/rows, level = [0,...flat,rows], spread = [];
+  // Level lines keep to an even division; those between them are spread to fit.
+  for (let n=1;n<level.length;n++) {
+    const a = level[n-1], b = level[n], from = lines[a], k = (b-a)*high/(lines[b]-from);
+    for (let i=a;i<b;i++) spread[i] = a*high+(lines[i]-from)*k;
+  }
+  lines.splice(0,rows,...spread);
+  const line = (i,x)=>lines[i]+(i && i<rows && !flat.includes(i) ? high*.17*(noise(x/W*waves,i*7.3,201,waves)-.5)*2 : 0);
   // A joint is a line that leans a little. `x` is where it crosses the middle of its course.
   const joint = (x,i)=>({x, lean:(rand()-.5)*.2, y:(lines[i]+lines[i+1])/2}), shift = (j,by)=>({...j,x:j.x+by}), at = (j,y)=>j.x+j.lean*(y-j.y);
   const stones = [];
@@ -269,7 +278,7 @@ function rubble(canvas,rand,{rows,wide,gap=1.5,tall=.12,split=.22,overhang=0}) {
       const ring = [from,...best.map(x=>joint(x,i)),to];
       joints.push(...ring.map(j=>j.x));
       for (let k=1;k<ring.length;k++) {
-        const a = ring[k-1], b = ring[k], w = b.x-a.x, two = i<rows-1 && w<wide*1.15 && next.length<Math.ceil(W/900) && rand()<tall;
+        const a = ring[k-1], b = ring[k], w = b.x-a.x, two = i<rows-1 && !flat.includes(i+1) && w<wide*1.15 && next.length<Math.ceil(W/900) && rand()<tall;
         if (two) next.push([a,b]);
         if (!two && w<wide && rand()<split) { const cut = .38+.24*rand(), tilt = (rand()-.5)*high*.12; stones.push({a,b,top:x=>line(i,x),foot:x=>lerp(line(i,x),line(i+1,x),cut)+tilt},{a,b,top:x=>lerp(line(i,x),line(i+1,x),cut)+tilt,foot:x=>line(i+1,x)}); }
         else stones.push({a,b,top:x=>line(i,x),foot:x=>line(i+1+(two ? 1 : 0),x)});
@@ -287,9 +296,8 @@ function rubble(canvas,rand,{rows,wide,gap=1.5,tall=.12,split=.22,overhang=0}) {
   return canvas;
 }
 /**
- * Paint one stone inside four corners, given clockwise from the upper left. It is made like a roof board in
- * shingles.js: a face of a few broad, crisp planes, some cool and some warm, and around it a worn edge. That edge
- * is thin in most places and here and there a proper chip, whose facets catch the light in turn.
+ * Paint one stone inside four corners, given clockwise from the upper left. Its face is the chimney's stone. Around it
+ * runs a worn edge, thin in most places and wider here and there.
  */
 function hewnStone(canvas,rand,corners,gap,base) {
   const {k,pw,ph,d,wraps} = canvas, R = (a,b)=>a+(b-a)*rand(), cx = corners.reduce((s,p)=>s+p[0],0)/4, cy = corners.reduce((s,p)=>s+p[1],0)/4;
@@ -298,17 +306,17 @@ function hewnStone(canvas,rand,corners,gap,base) {
   // Eight sides: the four of the block and a cut across every corner. Each has knots like the front of a board.
   const side = (p,q,back,cut)=>{
     const l = Math.hypot(q[0]-p[0],q[1]-p[1]) || 1, n = [(q[1]-p[1])/l,-(q[0]-p[0])/l], m = cut ? 1 : Math.max(2,Math.round(l/R(26,38)));
-    const knots = Array.from({length:m+1},(_,j)=>({x:l*(j>0 && j<m ? (j+(rand()-.5)*.7)/m : j/m), wide:cut ? R(5,12) : j>0 && j<m ? (rand()<.42 ? R(9,16) : R(2.5,4.5)) : R(4,8)}));
-    sides.push({n,p,l,back:n[0]*p[0]+n[1]*p[1]-back,knots,up:-n[0]*.5-n[1]*.87,odd:Math.floor(rand()*4)});
+    const knots = Array.from({length:m+1},(_,j)=>({x:l*(j>0 && j<m ? (j+(rand()-.5)*.7)/m : j/m), wide:cut ? R(5,12) : j>0 && j<m ? (rand()<.42 ? R(7,12) : R(2.5,4.5)) : R(4,8)}));
+    sides.push({n,p,l,back:n[0]*p[0]+n[1]*p[1]-back,knots,up:-n[0]*.5-n[1]*.87});
   };
   const cuts = local.map(()=>Math.min(.32*size,rand()<.3 ? size*R(.15,.22) : size*R(.07,.13)));
   local.forEach((p,i)=>{
     const q = local[(i+1)%4], o = local[(i+3)%4], to = (a,b,far)=>{ const l = Math.hypot(b[0]-a[0],b[1]-a[1]) || 1; return [a[0]+(b[0]-a[0])/l*far,a[1]+(b[1]-a[1])/l*far]; };
     side(p,q,gap*R(.2,1)); side(to(p,o,cuts[i]*R(.7,1.3)),to(p,q,cuts[i]*R(.7,1.3)),0,true);
   });
-  const seed = Math.floor(rand()*900), z = canvas.z ||= new Float32Array(pw*ph), value = R(.93,1.05), own = base.map(c=>c*value), turn = R(-1.15,-.55)+(rand()<.25 ? 1.6 : 0), ux = Math.cos(turn), uy = Math.sin(turn);
+  const seed = Math.floor(rand()*900), z = canvas.z ||= new Float32Array(pw*ph), value = R(1.03,1.2), look = rockPiece(rand,x1-x0,y1-y0,{base:mix(stoneBase,base,.3),edge:.5});
   const crack = rand()<.08 && size>75 ? {x:R(-.3,.3)*(x1-x0),long:tall*R(.2,.4),lean:R(-.7,.7)} : null;
-  const pits = Array.from({length:Math.floor(rand()*1.9)},()=>[R(-.32,.32)*(x1-x0),R(-.3,.3)*tall,R(3,6),R(1.5,2.6)]);
+  const pits = Array.from({length:Math.floor(rand()*1.35)},()=>[R(-.32,.32)*(x1-x0),R(-.3,.3)*tall,R(3,6),R(1.5,2.6)]);
   for (let j=Math.max(0,Math.floor((y0-4)*k));j<Math.min(ph,(y1+4)*k);j++) for (let q=Math.floor((x0-4)*k);q<(x1+4)*k;q++) {
     if (!wraps && (q<0 || q>=pw)) continue;
     const x = (q+.5)/k-cx, y = (j+.5)/k-cy, wa = noise(x/24,y/24,seed)-.5, wb = noise(x/24,y/24,seed+2)-.5, fine = noise(x/7,y/7,seed+1)-.5;
@@ -322,21 +330,13 @@ function hewnStone(canvas,rand,corners,gap,base) {
     let a = 1;
     while (a<kn.length-1 && t>kn[a].x) a++;
     const lip = lerp(kn[a-1].wide,kn[a].wide,clamp((t-kn[a-1].x)/(kn[a].x-kn[a-1].x)))*(.78+.44*noise(x/12,y/12,seed+5));
-    // The face: planes that run aslant, lighter above than below, with a drift from cool to warm.
-    const along = (x*ux+y*uy)/size, over = (y*ux-x*uy)/size, plane = noise(along*.42+wa*.12,over*2.3+wb*.25,seed+3), thin = noise(along*.9,over*6+wa*.6,seed+4), hue = noise(x/size*1.1,y/size*1.1,seed+6);
-    let v = (plane>.5 ? .27 : 0)*step(plane,.49,.51)-.36*(1-step(plane,.37,.39))+.13*step(thin,.6,.63)-.13*(1-step(thin,.3,.33))+.06-.3*step(y/tall+.5,.35,1);
-    let c = mix(shaded(own,v,rockLight,rockShade),rockCool,.4*(1-step(hue,.3,.46)));
-    c = mix(c,rockWarm,.42*step(hue,.56,.72));
-    for (const [px,py,r,w] of pits) { const f = Math.hypot((x-px)/r,(y-py+(x-px)*.4)/w)+fine*.5; if (f<1) c = mix(c,rockShade,.7*(1-step(f,.7,1))); else if (f<1.7 && y>py) c = mix(c,rockLight,.4*(1-step(f,1.3,1.7))); }
-    if (crack) { const f = y+tall/2, w = 3.6*(1-f/crack.long), g = Math.abs(x-crack.x-f*crack.lean+wa*10); if (f<crack.long && g<w+1.2) c = g<w ? mix(c,rockGap,.85) : mix(c,rockLight,.35); }
-    // Beyond the lip the stone is broken: two or three facets, pale where they face the light.
-    const broken = step(lip-near,-.9,.9), glint = 1-step(near-lip,0,2.2);
-    if (s.up>-.2) c = mix(c,rockLight,.5*glint); else c = mix(c,rockLight,.3*glint);
-    if (broken>0) {
-      const facet = [.13,-.13,.19,-.04][(a+s.odd)%4];
-      c = mix(c,shaded(own,s.up>0 ? .45*s.up+facet+.3 : .8*s.up+facet*.7,[255,234,204],[104,76,64]),broken);
-    }
-    const o = j*pw+((q%pw)+pw)%pw, i = o*3, r = clamp(near/Math.max(4,lip));
+    // The face is the chimney's stone. Round it runs a lip, pale where it faces the light and darker below.
+    let c = look(x,y,near,x+cx,y+cy);
+    for (const [px,py,r,w] of pits) { const f = Math.hypot((x-px)/r,(y-py+(x-px)*.4)/w)+fine*.5; if (f<1) c = mix(c,stoneShade,.6*(1-step(f,.7,1))); }
+    if (crack) { const f = y+tall/2, w = 3*(1-f/crack.long), g = Math.abs(x-crack.x-f*crack.lean+wa*10); if (f<crack.long && g<w+1.2) c = g<w ? mix(c,rockGap,.6) : mix(c,stoneLight,.3); }
+    const worn = (1-step(near,lip-1,lip+1))*Math.min(1,Math.abs(s.up)*1.6), lit = value*lerp(1,s.up>0 ? 1.3 : .82,worn);
+    c = lighten(c,lit);
+    const o = j*pw+((q%pw)+pw)%pw, i = o*3, r = clamp(near/11);
     z[o] += (11*(1-(1-r)**2)-z[o])*cover;
     for (let m=0;m<3;m++) d[i+m] += (c[m]-d[i+m])*cover;
   }
@@ -346,7 +346,7 @@ function mortar(p) {
   const cols = Math.round(p.w/62);
   return p.fill((x,y)=>{
     const full = step(noise(x/p.w*cols,y/58,41,cols),.36,.6), fine = noise(x/p.w*cols*4,y/16,42,cols*4)-.5;
-    return [...mix([48,35,29],[92,69,55],clamp(full+fine*.25)),full*3];
+    return [...mix([92,69,55],[138,108,86],clamp(full+fine*.4)),full*2];
   });
 }
 /** A breath of moss in the joints, thickest near the foot. It stays off the stones. */
@@ -359,11 +359,21 @@ function overgrow(p,amount) {
   return p;
 }
 
+/** The relief for the normal map: the stones with shallow dents. Finer marks make the stone look scaly. */
+function dented(p,deep) {
+  const cols = Math.round(p.w/62);
+  const top = p.z.reduce((a,b)=>Math.max(a,b),0);
+  p.height = p.smooth(1.5).map(z=>Math.min(1,z/top*1.06)); // steep steps would show as a saw edge
+  p.relief = p.z.map((z,o)=>z+step(z,4,8)*(noise((o%p.pw)/p.pw*cols,Math.floor(o/p.pw)/p.k/38,71,cols)-.5)*deep);
+  return p;
+}
+
 const paintings = {
   wall(p,rand) {
-    overgrow(rubble(mortar(p),rand,{rows:6,wide:138,overhang:14}),.35);
+    overgrow(rubble(mortar(p),rand,{rows:COURSES.rows,wide:128,tall:.03,split:.12,overhang:COURSES.overhang,flat:COURSES.flat}),.35);
+    dented(p,5);
     // Shade below the eaves and near the ground. The house does not shade these panels: see `even` in cottage.js.
-    return p.fillOver((x,y)=>[[58,42,40],.42*(1-step(y,0,150))+.3*step(y,p.h-190,p.h)]);
+    return p.fillOver((x,y)=>[[58,42,40],.42*(1-step(y,0,125))+.3*step(y,p.h-190,p.h)]);
   },
   stain(p,amount) {
     const cols = Math.round(p.w/40);
@@ -378,20 +388,16 @@ const paintings = {
   // Four courses of big hewn stones round the chimney. Every stone turns a corner; the next course goes the other way.
   stack(p,rand) {
     const m = p.w/(STACK.round+STACK.margin*2), n = STACK.courses, high = p.h/n;
-    p.fill((x,y)=>mix([84,66,55],[108,87,72],noise(x/30,y/30,3)));
+    p.fill((x,y)=>mix([102,77,61],[138,108,86],noise(x/30,y/30,3)*.6+noise(x/9,y/9,4)*.4));
     for (let i=0;i<n;i++) {
-      const joints = STACK.corners.map(c=>c+(i%2 ? -1 : 1)*(.2+(rand()-.5)*.1)), y = (i+.5)*high;
+      const joints = STACK.corners.map(c=>c+(i%2 ? -1 : 1)*(.19+.06*rand())) /* clear of the mitres of the cap */, y = (i+.5)*high;
       joints.forEach((a,k)=>{
-        const b = k<3 ? joints[k+1] : joints[0]+STACK.round, w = (b-a)*m-2.5, h = high-2.5, look = hewnPiece(rand,w,h);
-        const shape = {round:7+5*rand(),wob:2,seed:Math.floor(rand()*900),turn:(rand()-.5)*.012,rise:8,bevel:9}, x = ((a+b)/2+STACK.margin)*m;
+        const b = k<3 ? joints[k+1] : joints[0]+STACK.round, w = (b-a)*m-6, h = high-6, look = hewnPiece(rand,w,h);
+        const shape = {round:7+5*rand(),wob:2,seed:Math.floor(rand()*900),turn:(rand()-.5)*.012,rise:9,bevel:11}, x = ((a+b)/2+STACK.margin)*m;
         for (const turn of [-1,0,1]) { const at = x+turn*STACK.round*m; if (at+w/2>0 && at-w/2<p.w) p.block(at,y,w,h,shape,look); }
       });
     }
-    // Shallow dents, for the normal map only. Finer marks make the stone look scaly.
-    const fine = new Float32Array(p.z.length);
-    for (let j=0,o=0;j<p.ph;j++) for (let q=0;q<p.pw;q++,o++) { const x = q/p.k, y = j/p.k, on = step(p.z[o],4,8); fine[o] = p.z[o]+on*((noise((x+y*.6)/62,(y-x*.4)/38,71)-.5)*4); }
-    p.relief = fine;
-    return p;
+    return dented(p,4);
   },
   blocks(p,rand) { return this.stain(masonry(p.fill((x,y)=>mix(joint,stoneShade,noise(x/30,y/30,3)*.5)),rand,0,p.h,2,105,{gap:4,round:12,wob:4,offset:-20*rand()}),.35); },
   stone(p,rand) { return p.fill(()=>[112,94,78]).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:26,wob:5,seed:rand()*900|0,rise:12,bevel:14},rockPiece(rand,p.w,p.h)); },
@@ -579,7 +585,7 @@ Canvas.prototype.fillOver = function(color) {
 };
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
-const hollows = {wall:[7,.6,1], foot:[7,.6,1], blocks:[16,1,4], stack:[8,.55,1], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
+const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
   course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
 const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:5, daub:2};
 
@@ -625,22 +631,30 @@ function place(data,size,from,stride,pw,ph,px,py,wraps) {
 const kindOf = id => id.replace(/\d+$/,''), ofShingles = kind => /^(course|eave)/.test(kind);
 const reliefs = new Map(); // pieces with a relief of their own, for the normal map
 /**
- * A normal map for one piece of the sheet only, so that the flat rest costs no memory. It is laid over the sheet by its
- * offset; outside of it the shader keeps the plain normal, see buildingMaterials.
+ * A normal map for the pieces with a relief. It covers only the part of the sheet that holds them, to save memory, and
+ * is laid over the sheet by its offset; outside of it the shader keeps the plain normal, see buildingMaterials.
  */
-function normalTexture(kind,anisotropy) {
-  const {relief:z,pw,ph} = reliefs.get(kind), {x,y,w,h} = layout[kind], data = new Uint8Array(pw*ph*4);
-  for (let j=0;j<ph;j++) for (let q=0;q<pw;q++) {
-    const get = (a,b)=>z[clamp(b,0,ph-1)*pw+clamp(a,0,pw-1)], k = pw/w/2;
-    let u = (get(q-1,j)-get(q+1,j))*k, v = (get(q,j-1)-get(q,j+1))*k;
-    // A slope of 30 degrees is the most: steeper ones turn the joints black.
-    const over = Math.max(1,Math.hypot(u,v)/.58); u /= over; v /= over;
-    const l = 127.5/Math.hypot(u,v,1), i = (j*pw+q)*4;
-    data[i] = 127.5+u*l; data[i+1] = 127.5+v*l; data[i+2] = 127.5+l; data[i+3] = 255;
+function normalTexture(size,anisotropy) {
+  const k = size/SHEET, all = [...reliefs.keys()].map(id=>layout[id]), edge = (f,g)=>Math.round(f(...all.map(g))*k);
+  const x0 = edge(Math.min,r=>r.x)-PAD, y0 = edge(Math.min,r=>r.y)-PAD, W = edge(Math.max,r=>r.x+r.w)+PAD-x0, H = edge(Math.max,r=>r.y+r.h)+PAD-y0;
+  const data = new Uint8Array(W*H*4);
+  for (let i=0;i<data.length;i+=4) { data[i] = data[i+1] = 128; data[i+2] = data[i+3] = 255; } // alpha is the height
+  for (const [id,{relief:z,height,pw,ph,wraps}] of reliefs) {
+    const left = Math.round(layout[id].x*k)-x0, top = Math.round(layout[id].y*k)-y0, s = pw/layout[id].w/2;
+    const get = (q,j)=>z[clamp(j,0,ph-1)*pw+(wraps ? (q+pw)%pw : clamp(q,0,pw-1))];
+    // The margin repeats the edge of the piece, as on the sheet itself, so that mipmaps do not bleed.
+    for (let j=-PAD;j<ph+PAD;j++) for (let q=-PAD;q<pw+PAD;q++) {
+      const a = wraps ? (q+pw)%pw : clamp(q,0,pw-1), b = clamp(j,0,ph-1);
+      let u = (get(a-1,b)-get(a+1,b))*s, v = (get(a,b-1)-get(a,b+1))*s;
+      const over = Math.max(1,Math.hypot(u,v)/.58); u /= over; v /= over;
+      const l = 127.5/Math.hypot(u,v,1), i = ((j+top)*W+q+left)*4;
+      if (j+top<0 || j+top>=H || q+left<0 || q+left>=W) continue;
+      data[i] = 127.5+u*l; data[i+1] = 127.5+v*l; data[i+2] = 127.5+l; data[i+3] = 255*clamp(height[b*pw+a]);
+    }
   }
-  const map = texture(data,pw,anisotropy);
+  const map = texture(data,W,anisotropy), tall = TALL*k;
   map.colorSpace = THREE.NoColorSpace;
-  map.repeat.set(SHEET/w,TALL/h); map.offset.set(-x/w,-y/h);
+  map.repeat.set(size/W,tall/H); map.offset.set(-x0/W,-y0/H);
   return map;
 }
 function paintPieces(data,size,wanted) {
@@ -656,7 +670,7 @@ function paintPieces(data,size,wanted) {
     paintings[kind](art,rand,+id.slice(kind.length),shingle);
     if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
     if (art.z && hollows[kind]) art.occlude(...hollows[kind]);
-    if (art.relief) reliefs.set(kind,{relief:art.relief, pw:art.pw, ph:art.ph});
+    if (art.relief) reliefs.set(id,{relief:art.relief, height:art.height, pw:art.pw, ph:art.ph, wraps:art.wraps});
     place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps);
   }
 }
@@ -727,8 +741,63 @@ const wornFragment = `
     float band = clamp((width-d)/pixel+.5,0.,1.)*clamp(width/pixel*1.4,0.,1.)*smoothstep(.16,.42,broad);
     float glow = exp(-d*42.)*.3;
     vec3 pale = diffuseColor.rgb*1.3+vec3(.13,.085,.05);
-    diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow));
+    diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow)*smoothstep(.3,.8,raised));
   }
+}
+`;
+
+// Carved stone. The pieces with a relief are looked at along the line of sight, so that the joints lie behind the stones and
+// the near stone hides a part of them. The surface itself stays flat. Far away, where a joint is a pixel wide, this fades out, and
+// with reduced effects only the normal map is left.
+const DEEP = .034, carvedPieces = ['wall','stack']; // depth of a joint in metres; `wall` joins itself sideways and `stack` upwards
+const rectOf = id => { const {x,y,w,h} = layout[id]; return `vec4(${[x/SHEET,y/TALL,w/SHEET,h/TALL].map(v=>v.toFixed(7)).join()})`; };
+const carvedHead = 'uniform vec4 reliefPlace;\n';
+const carvedMap = deepest => `
+vec2 carvedAt = vMapUv, acrossX = dFdx(vMapUv), acrossY = dFdy(vMapUv);
+bool carved = false;
+float raised = 1.; // 1 on a stone, 0 at the bottom of a joint
+{
+  const vec2 sheet = vec2(${SHEET}.,${TALL}.);
+  vec4 rects[2] = vec4[2](${carvedPieces.map(rectOf).join()});
+  vec3 look = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
+  mat3 frame = getTangentFrame(-vViewPosition,normalize(vNormal),vMapUv);
+  vec3 eye = vec3(dot(frame[0],look),dot(frame[1],look),dot(frame[2],look));
+  float coarse = max(length(acrossX*sheet),length(acrossY*sheet)), deep = ${deepest.toFixed(4)}*400.*(1.-smoothstep(2.,5.,coarse));
+  for (int i=0;i<2;i++) {
+    vec4 r = rects[i];
+    vec2 at = (vMapUv-r.xy)/r.zw;
+    if (any(lessThan(at,vec2(0.))) || any(greaterThan(at,vec2(1.)))) continue;
+    carved = true;
+    if (deep<.5) break;
+    vec2 way = -eye.xy/max(eye.z,.35)*deep/(sheet*r.zw), here = at, last = at;
+    float level = 1., before = 0., under = 0.;
+    for (int n=0;n<=20;n++) {
+      here = at+way*(1.-level);
+      here = i==0 ? vec2(fract(here.x),clamp(here.y,0.,1.)) : vec2(clamp(here.x,0.,1.),fract(here.y));
+      under = textureGrad(normalMap,(r.xy+here*r.zw)*reliefPlace.xy+reliefPlace.zw,acrossX*reliefPlace.xy,acrossY*reliefPlace.xy).a-level;
+      if (under>=0.) break;
+      before = under; level -= 1./20.;
+    }
+    // Between the last two steps, where the line of sight meets the stone.
+    level = max(0.,level+(under>0. ? under/(under-before+1e-4)/20. : 0.));
+    here = at+way*(1.-level);
+    here = i==0 ? vec2(fract(here.x),clamp(here.y,0.,1.)) : vec2(clamp(here.x,0.,1.),fract(here.y));
+    carvedAt = r.xy+here*r.zw;
+    raised = level;
+    break;
+  }
+  diffuseColor *= textureGrad(map,carvedAt,acrossX,acrossY);
+}
+`;
+const carvedNormal = `
+if (carved) {
+  vec3 plain = normal;
+  normal = normalize(tbn*(textureGrad(normalMap,carvedAt*reliefPlace.xy+reliefPlace.zw,acrossX*reliefPlace.xy,acrossY*reliefPlace.xy).xyz*2.-1.));
+  #if NUM_DIR_LIGHTS > 0
+    // Slopes that face the sun shine in full, but those that turn away stay soft, or every joint would be edged in black.
+    float fall = dot(plain,directionalLights[0].direction)-dot(normal,directionalLights[0].direction);
+    normal = normalize(mix(normal,plain,.6*smoothstep(0.,.25,fall)));
+  #endif
 }
 `;
 
@@ -749,7 +818,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
   const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const thatch = texture(paintStraw(reduced ? WIDE/2 : WIDE),reduced ? WIDE/2 : WIDE,anisotropy);
   thatch.wrapS = THREE.RepeatWrapping;
-  const relief = normalTexture('stack',anisotropy);
+  const relief = normalTexture(size,anisotropy);
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map, normalMap:relief}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
@@ -763,13 +832,15 @@ export function buildingMaterials(reduced,anisotropy=8) {
     if (m===materials.solid) {
       shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
       shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment)
-        .replace('#include <normal_fragment_maps>',`vec3 plain = normal;\n#include <normal_fragment_maps>\nif (any(lessThan(vNormalMapUv,vec2(0.))) || any(greaterThan(vNormalMapUv,vec2(1.)))) normal = plain;`);
+        .replace('#include <map_fragment>',carvedMap(reduced ? 0 : DEEP)).replace('#include <normal_fragment_maps>',carvedNormal);
+      shader.fragmentShader = carvedHead+shader.fragmentShader;
+      shader.uniforms.reliefPlace = {value:new THREE.Vector4(relief.repeat.x,relief.repeat.y,relief.offset.x,relief.offset.y)};
     }
     // Leaves and straw are lit by the normal they are given, whichever side is seen.
     if (m!==materials.solid) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
   materials.leaf.customProgramCacheKey = materials.straw.customProgramCacheKey = ()=>'building-leaf';
-  materials.solid.customProgramCacheKey = ()=>'building-solid';
+  materials.solid.customProgramCacheKey = ()=>'building-solid'+(reduced ? '-reduced' : '');
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
   return {materials, dispose() { disposed = true; map.dispose(); relief.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};

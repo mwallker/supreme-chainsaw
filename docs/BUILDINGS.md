@@ -34,7 +34,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 Three things give shingles, stones and timber their chipped look. None of them comes from an image.
 
 1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, on a few flat faces. To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
-   The chimney also has a normal map. It is one solid block, `stackSides()` in `elements.js`, with the `stack` painting wrapped round it, so its joints are painted and nothing shows through. `normalTexture()` makes the map from the relief of that one piece and lays it over the sheet by its offset; everywhere else the shader keeps the plain normal. A painting that wants one sets `p.relief`. Only one piece can have a map so far.
+   Stone also has a normal map and real depth in its joints, see [Fieldstone](#fieldstone).
 2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have baked ones.
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
 
@@ -42,25 +42,29 @@ The sun cannot change baked shade, so bake only what is dark from every side.
 
 ## Fieldstone
 
-The wall follows [this reference](buildings/reference-stone-cottage.jpg), and a stone is made like a roof board, so that the wall and the roof look like the work of one hand. `rubble()` in `textures.js` lays the wall and its footing: the lines between the courses wander, some stones reach through two courses and others are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss in the joints.
+The wall began from [this reference](buildings/reference-stone-cottage.jpg). The owner then liked the chimney's stone better, so the wall is now of the same stone and its courses are as high as the chimney's. `rubble()` in `textures.js` lays the wall and its footing: most lines between the courses wander, and a few stones are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss in the joints. The chimney is painted by `paintings.stack` in regular courses.
 
 | What | Where |
 |---|---|
-| Colours of the stones, their light and shade | `rockTones`, `rockLight`, `rockShade` |
-| Drift from cool to warm on one stone | `rockCool`, `rockWarm` and `hue` in `hewnStone` |
-| Size, joints, tall and split stones | the options of `rubble()` |
-| Broad planes that run aslant through the face | `plane` and `thin` in `hewnStone` |
-| Worn edge, its width and its chips | `knots` in `hewnStone` |
-| Contrast between the facets of the edge | `facet` in `hewnStone` |
+| The face of a stone: tones, light and shade | `rockPiece()` with `stoneBase`, `stoneLight` and `stoneShade`; `rockTones` tints the wall a little |
+| Size, joints, tall and split stones | the options of `rubble()`, `COURSES` in `atlas.js` |
+| Worn edge, its width and its strength | `knots`, `lip` and `lit` in `hewnStone`; `hewnPiece` for the chimney |
 | Broken corners | `cuts` in `hewnStone` |
 | Pits and cracks | `pits` and `crack` in `hewnStone` |
-| Colour of the joints | `mortar` |
-| Shade in the joints | `wall` and `foot` in `hollows` |
+| Colour of the joints | `mortar`; the first `fill` of `paintings.stack` |
+| Shade in the joints | `wall`, `foot` and `stack` in `hollows` |
+| Depth of the joints | `DEEP` |
 | Shade below the eaves and near the ground | the last step of `paintings.wall` |
 
 That last shade is painted because a wall panel has corners only at its foot and top: shade set there spreads over the whole wall and makes the stone grey. Elements marked `even` are left out of it, see `shade` in `cottage.js`.
 
-The worn edge needs a balance. Fine noise on it looks like the teeth of a saw, and an edge that is too even makes the stones look flat.
+**Depth.** Wall and chimney are flat, but the shader treats them as carved. `dented()` keeps the height and the relief of a painting, and `normalTexture()` turns them into one texture: normals, with the height in its alpha. `carvedMap` follows the line of sight down into the joints, so from the side a stone hides a part of the joint behind it. `carvedNormal` lights the slopes, and softens those that turn away from the sun, or every joint would get a black edge. The depth fades out where a joint is only a few pixels wide, and reduced effects leave it out.
+
+**Joints must meet.** Where two faces of stone share an edge, take the place along the course from the same formula on both.
+
+- The cap of the chimney is one course that runs up the outside, over the top and down the flue.
+- Sections of the stack are turned by half a circle, but never mirrored, because then the joints of two courses would fall in line.
+- A gable is higher than the wall painting. Two course lines (`COURSES.flat`) run level, and at the `seam` the gable goes on from one to the other, so nothing is stretched.
 
 ## Thatch
 

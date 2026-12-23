@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../rng.js';
 import { DOOR, DOOR_TOP, EAVE, JETTY, UPPER, WALL, WINDOW } from './plan.js';
-import { at, atStack, STACK } from './atlas.js';
+import { at, atStack, STACK, COURSES, wallLine } from './atlas.js';
 import { COURSE, END, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
@@ -78,15 +78,24 @@ define('footing',2,(e,rand,half)=>footing(e,rand,half,0,1));
 define('footingDoor',1,(e,rand)=>{ footing(e,rand,0,0,1-DOOR/2-.06); footing(e,rand,0,1+DOOR/2+.06,2); });
 
 // Gables sit on the eave line, 2, 3 or 4 metres wide, with a pitch of one.
+// A gable of stone is higher than the painting of the wall. At this height a level course line is followed by the courses
+// above another level line, so the stones keep their size.
+const seam = EAVE*(1-wallLine(COURSES.flat[0]))-.07;
+/** The part of a ring of [x, y] points above (`way` 1) or below (-1) the height `y0`. */
+const clip = (ring,y0,way) => ring.flatMap((p,i)=>{
+  const q = ring[(i+1)%ring.length], a = (p[1]-y0)*way, b = (q[1]-y0)*way, cut = [p[0]+(q[0]-p[0])*a/(a-b),y0];
+  return [...(a>=0 ? [p] : []),...(a*b<0 ? [cut] : [])];
+});
 for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDaub','daub']]) define(name,3,(e,rand,i)=>{
   const w = i+2, top = w/2;
   e.even = region==='wall';
   for (let k=0;k<w*2;k++) {
     const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%(region==='wall' ? 4 : 2);
-    const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? wallUV(x,u-Math.floor(a),.07+y*Math.min(1,1.7/top)) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
+    const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? (y>seam ? at('wall',((x+2)%4+u-Math.floor(a))/4,wallLine(COURSES.flat[1])-(y-seam)/EAVE) : wallUV(x,u-Math.floor(a),.07+y)) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
     for (const side of [1,-1]) {
       const ring = [[a,-.05],[b,-.05],[b,yb],[a,ya]]; // reaches below the panel's edge, so no light shows between them
-      e.solid.face(ring.map(([u,y])=>[u,y,side*(region==='wall' ? H+.004 : H+.02)]),[0,0,side],ring.map(([u,y])=>uv(u,y)));
+      for (const [part,above] of region==='wall' ? [[clip(ring,seam,-1),0],[clip(ring,seam,1),1e-6]] : [[ring,0]])
+        if (part.length>2) e.solid.face(part.map(([u,y])=>[u,y,side*(region==='wall' ? H+.004 : H+.02)]),[0,0,side],part.map(([u,y])=>uv(u,above ? Math.max(y,seam+above) : y)));
     }
   }
   // The tie beam at its foot runs out over the corner posts.
@@ -286,15 +295,21 @@ export { LOGS };
 // the normal map, so there are no gaps to look through.
 /** A closed ring of eight points at height `y`, `x` by `z` from the middle, with corners cut by `cut(k)`. */
 function stackRing(x,z,y,cut) {
-  return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b],k)=>{ const c = cut(k), p = [a*(x-c),y,b*z], q = [a*x,y,b*(z-c)]; return {c, from:a===b ? p : q, to:a===b ? q : p}; });
+  return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b],k)=>{ const c = cut(k), p = [a*(x-c),y,b*z], q = [a*x,y,b*(z-c)]; return {from:a===b ? p : q, to:a===b ? q : p}; });
 }
-/** The four sides and four corners between two rings. `turn` shifts the painting round, `long` stretches it. */
-function stackSides(s,low,high,t0,t1,{turn=0,long=1,open=true,tint=[1,1,1]}={}) {
+/**
+ * The four sides and four corners between two rings, round a block of `half` its size each way. `turn` shifts the
+ * painting round. A point takes its place in the painting from where it lies along its side, on every ring.
+ */
+function stackSides(s,low,high,t0,t1,{turn=0,half=[STACK.across/2,STACK.deep/2],open=true,tint=[1,1,1]}={}) {
   const N = [[0,0,1],[1,0,0],[0,0,-1],[-1,0,0]], {corners,round} = STACK;
+  /** How far a point lies from the end of side `k`, in metres of the painting. */
+  const inset = (p,k)=>(1-Math.abs(p[k%2*2])/half[k%2])*(k%2 ? STACK.deep : STACK.across)/2;
   for (let k=0;k<4;k++) {
-    const j = (k+1)%4, a = (corners[k]+turn)%round, b = a+(k%2 ? STACK.deep : STACK.across), side = [low[k],low[j],high[j],high[k]], cuts = side.map(p=>p.c*long);
-    if (open || k<3) s.face([side[0].to,side[1].from,side[2].from,side[3].to],N[k],[atStack(a+cuts[0],t1),atStack(b-cuts[1],t1),atStack(b-cuts[2],t0),atStack(a+cuts[3],t0)],tint);
-    s.face([low[k].from,low[k].to,high[k].to,high[k].from],unit(add(N[k],N[(k+3)%4])),[atStack(a-cuts[0],t1),atStack(a+cuts[0],t1),atStack(a+cuts[3],t0),atStack(a-cuts[3],t0)],tint);
+    const j = (k+1)%4, o = (k+3)%4, a = (corners[k]+turn)%round, b = a+(k%2 ? STACK.deep : STACK.across);
+    const side = [low[k].to,low[j].from,high[j].from,high[k].to], edge = [low[k].from,low[k].to,high[k].to,high[k].from];
+    if (open || k<3) s.face(side,N[k],side.map((p,i)=>atStack(i===0 || i===3 ? a+inset(p,k) : b-inset(p,k),i<2 ? t1 : t0)),tint);
+    s.face(edge,unit(add(N[k],N[o])),edge.map((p,i)=>atStack(i===1 || i===2 ? a+inset(p,k) : a-inset(p,o),i<2 ? t1 : t0)),tint);
   }
 }
 for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,4,(e,rand,i)=>{ // half a metre; `stackWall` has no side towards -x, where the house is
@@ -304,20 +319,25 @@ for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,4,(e
   for (let m=0;m<2;m++) stackSides(e.solid,rings[m],rings[m+1],from+.25*(1-m),from+.25*(2-m),{turn,open});
 });
 define('stackCap',1,e=>{ // a course of thicker stones round the flue, also in one piece
-  const s = e.solid, x = .39, z = .48, h = .2, b = .022, t = .2, long = STACK.round/(4*(x+z)), pale = [1.1,1.08,1.04], dark = [.02,.017,.015];
+  const s = e.solid, x = .39, z = .48, h = .2, b = .022, t = .2, half = [x,z], pale = [1.1,1.08,1.04], dark = [.02,.017,.015], sooty = [.46,.4,.36], smoky = [.13,.105,.09], deep = .32; // the flue goes down into the stack, and its stones into the dark
   const ring = (y,by,c)=>stackRing(x-by,z-by,y,()=>c), low = ring(0,0,.03), high = ring(h-b,0,.03), top = ring(h,b,.022);
-  stackSides(s,low,high,.035,.24,{long,tint:pale}); stackSides(s,high,top,.015,.035,{long,tint:scale(pale,1.12)});
-  // The upper side shows the next course, laid flat with mitred corners, then the dark flue.
+  // One course runs up the outside, over the top and down the flue. Every point takes its place along that course straight
+  // from its place along the side, so a joint goes on in line from face to face. It is the second course of the painting,
+  // whose joints lie between those of the course below.
+  const row = 1/STACK.courses, up = row+.05, over = row+.2;
+  stackSides(s,low,high,up,row*2-.01,{half,tint:pale}); stackSides(s,high,top,up-.015,up,{half,tint:scale(pale,1.12)});
   const outer = top.flatMap(p=>[p.from,p.to]), hole = [[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,c])=>[a*(x-t),h,c*(z-t)]);
   for (let k=0;k<4;k++) {
-    const j = (k+1)%4, along = k%2 ? 2 : 0, sign = k===0 || k===3 ? 1 : -1, a = STACK.corners[k], half = (k%2 ? z : x), wide = (k%2 ? STACK.deep : STACK.across)/(half*2);
-    const uv = p=>atStack(a+(p[along]*sign+half)*wide,.26+.23*Math.min(1,Math.max(0,((k%2 ? x : z)-b-Math.abs(p[2-along]))/(t-b))));
-    const ring = [outer[k*2+1],outer[j*2],hole[j],hole[k]];
-    s.face(ring,UP,ring.map(uv),pale);
-    s.face([outer[k*2],outer[k*2+1],hole[k]],UP,[outer[k*2+1],outer[k*2+1],hole[k]].map(uv),pale);
-    s.face([hole[k],hole[j],[hole[j][0],.05,hole[j][2]],[hole[k][0],.05,hole[k][2]]],[-(k===1)+(k===3),0,-(k===0)+(k===2)],Array(4).fill(at('white',.5,.5)),dark);
+    const j = (k+1)%4, along = k%2 ? 2 : 0, sign = k===0 || k===3 ? 1 : -1, wide = (k%2 ? STACK.deep : STACK.across)/(half[k%2]*2);
+    const place = p=>STACK.corners[k]+(p[along]*sign+half[k%2])*wide, uv = p=>atStack(place(p),lerp(up,over,Math.min(1,Math.max(0,((k%2 ? x : z)-b-Math.abs(p[2-along]))/(t-b)))));
+    for (const ring of [[outer[k*2+1],outer[j*2],hole[j],hole[k]],[outer[k*2],outer[k*2+1],hole[k]]]) s.face(ring,UP,ring.map(uv),pale);
+    // Inside, the course starts at the same height as outside and the next one follows below it.
+    for (const [y0,y1,c0,c1] of [[h,h-.16,sooty,smoky],[h-.16,h-deep,smoky,dark]]) {
+      const wall = [[hole[k],y0],[hole[j],y0],[hole[j],y1],[hole[k],y1]];
+      s.face(wall.map(([p,y])=>[p[0],y,p[2]]),[-(k===1)+(k===3),0,-(k===0)+(k===2)],wall.map(([p,y])=>atStack(place(p),up+h-y)),[c0,c0,c1,c1]);
+    }
   }
-  s.face(hole.map(([a,,c])=>[a,.05,c]),UP,Array(4).fill(at('white',.5,.5)),dark);
+  s.face(hole.map(([a,,c])=>[a,h-deep,c]),UP,Array(4).fill(at('white',.5,.5)),dark);
   s.face([[-x,0,z],[x,0,z],[x,0,-z],[-x,0,-z]],[0,-1,0],Array(4).fill(at('white',.5,.5)),[.3,.25,.22]);
 });
 

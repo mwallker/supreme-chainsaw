@@ -8,8 +8,14 @@ export const SHEET = 2048, TALL = 3584, PAD = 7; // width, height and the margin
 const across = .62, deep = .8, round = 2*(across+deep);
 export const STACK = {across, deep, round, corners:[0,across,across+deep,2*across+deep], margin:.05, courses:4};
 
+// The courses of the fieldstone wall. The lines above the courses in `flat` run level, so that a gable, which is higher
+// than the painting, can go on from the first of them with the part above the second.
+export const COURSES = {rows:7, overhang:14, flat:[1,4], high:680};
+/** How far down the painting the line above course `i` runs, 0 to 1. */
+export const wallLine = i => i*(COURSES.high+COURSES.overhang)/COURSES.rows/COURSES.high;
+
 export const pieces = {
-  wall:[1600,680],      // 4 m of fieldstone, floor to eaves; joins itself sideways
+  wall:[1600,COURSES.high],      // 4 m of fieldstone, floor to eaves; joins itself sideways
   stack:[1176,400],     // a chimney unrolled: STACK.round with a margin at both ends, one metre high
   foot:[800,200],       // 2 m of foundation
   plaster:[300,270],    // the same wall from inside
