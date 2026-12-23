@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
-import { at } from './atlas.js';
+import { at, STACK } from './atlas.js';
 import { EAVE, UPPER, WALL } from './plan.js';
 import { BANDS, DEEP, STRAW, TOP as CREST, comb } from './straw.js';
 import { TOP, strips } from './shingles.js';
@@ -30,7 +30,8 @@ export function farModel({seed,warp,shade,straw}) {
   const block = (part,[x,y0,z],y1,w,d,region,tint=[1,1,1],top=1,X=[1,0,0],Z=[0,0,1],rows=1) => draw(part,({solid})=>{
     const p = (a,b,t)=>add(add([x,lerp(y0,y1,t),z],X,a*w/2*lerp(1,top,t)),Z,b*d/2*lerp(1,top,t)), ring = [[-1,1],[1,1],[1,-1],[-1,-1]];
     ring.forEach(([a,b],k)=>{ const [c,e] = ring[(k+1)%4], n = unit(add(scale(X,a+c),Z,b+e));
-      for (let r=0;r<rows;r++) quad(solid,[p(a,b,r/rows),p(c,e,r/rows),p(c,e,(r+1)/rows),p(a,b,(r+1)/rows)],n,region,tint); });
+      const from = STACK.corners[k]+STACK.margin, all = STACK.round+STACK.margin*2, s = region==='stack' ? [from/all,(from+(k%2 ? STACK.deep : STACK.across))/all] : [0,1];
+      for (let r=0;r<rows;r++) quad(solid,[p(a,b,r/rows),p(c,e,r/rows),p(c,e,(r+1)/rows),p(a,b,(r+1)/rows)],n,region,tint,s); });
     quad(solid,ring.map(([a,b])=>p(a,b,1)),UP,region,scale(tint,1.1));
   });
   return {

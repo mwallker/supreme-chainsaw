@@ -4,8 +4,13 @@ import { strips } from './shingles.js';
 
 export const SHEET = 2048, TALL = 3584, PAD = 7; // width, height and the margin round a piece
 
+// A chimney: its width and depth, the length round it, and the corners along that length, in metres.
+const across = .62, deep = .8, round = 2*(across+deep);
+export const STACK = {across, deep, round, corners:[0,across,across+deep,2*across+deep], margin:.05, courses:4};
+
 export const pieces = {
   wall:[1600,680],      // 4 m of fieldstone, floor to eaves; joins itself sideways
+  stack:[1176,400],     // a chimney unrolled: STACK.round with a margin at both ends, one metre high
   foot:[800,200],       // 2 m of foundation
   plaster:[300,270],    // the same wall from inside
   daub:[800,200],       // 2 m of plaster for a framed storey, squeezed in height; joins itself sideways
@@ -50,6 +55,9 @@ export const layout = {};
   const bottom = Math.max(...Object.values(layout).map(r=>r.y+r.h+PAD));
   if (bottom>TALL) throw new Error(`The building pieces need ${bottom} of ${TALL} units`);
 }
+
+/** Texture coordinates on the unrolled chimney: `s` metres round it, `t` metres down from the top of the painting. */
+export const atStack = (s,t) => at('stack',(s+STACK.margin)/(STACK.round+STACK.margin*2),t);
 
 /** Texture coordinates of a point in a piece: `s` from left to right, `t` from top to bottom, both 0 to 1. */
 export function at(id,s,t) {

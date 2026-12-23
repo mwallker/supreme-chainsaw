@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
-import { SHEET, TALL, PAD, layout } from './atlas.js';
+import { SHEET, TALL, PAD, layout, STACK } from './atlas.js';
 import { COURSE, END, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 
@@ -185,6 +185,15 @@ function rockPiece(rand,w,h,{base=stoneBase,edge=1,quiet=1}={}) {
     return shaded(own,v,stoneLight,stoneShade);
   };
 }
+/** The same stone with a chipped edge: a lip of uneven width, pale above and dark below. */
+function hewnPiece(rand,w,h) {
+  const look = rockPiece(rand,w,h,{edge:.5}), seed = Math.floor(rand()*900), value = 1.03+.16*rand();
+  return (x,y,depth,gx,gy)=>{
+    const c = look(x,y,depth,gx,gy), f = facing(x,y,w,h), broad = noise(gx/26,gy/26,seed), lip = (2+11*broad*broad+2*(noise(gx/9,gy/9,seed+3)-.5))*(f>0 ? 1.5 : 1), on = 1-step(depth,lip-1,lip+1);
+    const lit = value*lerp(1,f>0 ? 1.3 : .72,on*Math.min(1,Math.abs(f)*2.2));
+    return [Math.min(250,c[0]*lit),Math.min(250,c[1]*lit*(f>0 ? .995 : 1)),Math.min(250,c[2]*lit*(f>0 ? .97 : 1))];
+  };
+}
 /** The look of one board with its grain along y. `front` is how strongly its lower end is worn. */
 function woodPiece(rand,w,h,{front=0,base,cover=0,crack=.5,rimlight=.5}={}) {
   const seed = Math.floor(rand()*900), own = base || mix(mix(plum,slate,rand()*.8),warmWood,.05+.25*rand());
@@ -366,6 +375,24 @@ const paintings = {
     return p;
   },
   foot(p,rand) { return overgrow(rubble(mortar(p),rand,{rows:2,wide:150,tall:0,split:0}),.4); },
+  // Four courses of big hewn stones round the chimney. Every stone turns a corner; the next course goes the other way.
+  stack(p,rand) {
+    const m = p.w/(STACK.round+STACK.margin*2), n = STACK.courses, high = p.h/n;
+    p.fill((x,y)=>mix([84,66,55],[108,87,72],noise(x/30,y/30,3)));
+    for (let i=0;i<n;i++) {
+      const joints = STACK.corners.map(c=>c+(i%2 ? -1 : 1)*(.2+(rand()-.5)*.1)), y = (i+.5)*high;
+      joints.forEach((a,k)=>{
+        const b = k<3 ? joints[k+1] : joints[0]+STACK.round, w = (b-a)*m-2.5, h = high-2.5, look = hewnPiece(rand,w,h);
+        const shape = {round:7+5*rand(),wob:2,seed:Math.floor(rand()*900),turn:(rand()-.5)*.012,rise:8,bevel:9}, x = ((a+b)/2+STACK.margin)*m;
+        for (const turn of [-1,0,1]) { const at = x+turn*STACK.round*m; if (at+w/2>0 && at-w/2<p.w) p.block(at,y,w,h,shape,look); }
+      });
+    }
+    // Shallow dents, for the normal map only. Finer marks make the stone look scaly.
+    const fine = new Float32Array(p.z.length);
+    for (let j=0,o=0;j<p.ph;j++) for (let q=0;q<p.pw;q++,o++) { const x = q/p.k, y = j/p.k, on = step(p.z[o],4,8); fine[o] = p.z[o]+on*((noise((x+y*.6)/62,(y-x*.4)/38,71)-.5)*4); }
+    p.relief = fine;
+    return p;
+  },
   blocks(p,rand) { return this.stain(masonry(p.fill((x,y)=>mix(joint,stoneShade,noise(x/30,y/30,3)*.5)),rand,0,p.h,2,105,{gap:4,round:12,wob:4,offset:-20*rand()}),.35); },
   stone(p,rand) { return p.fill(()=>[112,94,78]).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:26,wob:5,seed:rand()*900|0,rise:12,bevel:14},rockPiece(rand,p.w,p.h)); },
   rock(p) {
@@ -552,9 +579,9 @@ Canvas.prototype.fillOver = function(color) {
 };
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
-const hollows = {wall:[7,.6,1], foot:[7,.6,1], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
+const hollows = {wall:[7,.6,1], foot:[7,.6,1], blocks:[16,1,4], stack:[8,.55,1], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
   course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:5, daub:2};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:5, daub:2};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
@@ -596,6 +623,26 @@ function place(data,size,from,stride,pw,ph,px,py,wraps) {
 }
 
 const kindOf = id => id.replace(/\d+$/,''), ofShingles = kind => /^(course|eave)/.test(kind);
+const reliefs = new Map(); // pieces with a relief of their own, for the normal map
+/**
+ * A normal map for one piece of the sheet only, so that the flat rest costs no memory. It is laid over the sheet by its
+ * offset; outside of it the shader keeps the plain normal, see buildingMaterials.
+ */
+function normalTexture(kind,anisotropy) {
+  const {relief:z,pw,ph} = reliefs.get(kind), {x,y,w,h} = layout[kind], data = new Uint8Array(pw*ph*4);
+  for (let j=0;j<ph;j++) for (let q=0;q<pw;q++) {
+    const get = (a,b)=>z[clamp(b,0,ph-1)*pw+clamp(a,0,pw-1)], k = pw/w/2;
+    let u = (get(q-1,j)-get(q+1,j))*k, v = (get(q,j-1)-get(q,j+1))*k;
+    // A slope of 30 degrees is the most: steeper ones turn the joints black.
+    const over = Math.max(1,Math.hypot(u,v)/.58); u /= over; v /= over;
+    const l = 127.5/Math.hypot(u,v,1), i = (j*pw+q)*4;
+    data[i] = 127.5+u*l; data[i+1] = 127.5+v*l; data[i+2] = 127.5+l; data[i+3] = 255;
+  }
+  const map = texture(data,pw,anisotropy);
+  map.colorSpace = THREE.NoColorSpace;
+  map.repeat.set(SHEET/w,TALL/h); map.offset.set(-x/w,-y/h);
+  return map;
+}
 function paintPieces(data,size,wanted) {
   const k = size/SHEET;
   const shingle = (n,s,t)=>{ // from the sheet itself, so that the boards follow the artwork
@@ -609,6 +656,7 @@ function paintPieces(data,size,wanted) {
     paintings[kind](art,rand,+id.slice(kind.length),shingle);
     if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
     if (art.z && hollows[kind]) art.occlude(...hollows[kind]);
+    if (art.relief) reliefs.set(kind,{relief:art.relief, pw:art.pw, ph:art.ph});
     place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps);
   }
 }
@@ -701,8 +749,9 @@ export function buildingMaterials(reduced,anisotropy=8) {
   const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const thatch = texture(paintStraw(reduced ? WIDE/2 : WIDE),reduced ? WIDE/2 : WIDE,anisotropy);
   thatch.wrapS = THREE.RepeatWrapping;
+  const relief = normalTexture('stack',anisotropy);
   const materials = {
-    solid:new THREE.MeshLambertMaterial({vertexColors:true, map}),
+    solid:new THREE.MeshLambertMaterial({vertexColors:true, map, normalMap:relief}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
     straw:new THREE.MeshLambertMaterial({vertexColors:true, map:thatch, side:THREE.DoubleSide, alphaTest:.5}),
     glow:new THREE.MeshBasicMaterial({vertexColors:true, map, side:THREE.DoubleSide}), // window panes, coals and lamps
@@ -713,7 +762,8 @@ export function buildingMaterials(reduced,anisotropy=8) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
     if (m===materials.solid) {
       shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
-      shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment);
+      shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment)
+        .replace('#include <normal_fragment_maps>',`vec3 plain = normal;\n#include <normal_fragment_maps>\nif (any(lessThan(vNormalMapUv,vec2(0.))) || any(greaterThan(vNormalMapUv,vec2(1.)))) normal = plain;`);
     }
     // Leaves and straw are lit by the normal they are given, whichever side is seen.
     if (m!==materials.solid) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
@@ -722,5 +772,5 @@ export function buildingMaterials(reduced,anisotropy=8) {
   materials.solid.customProgramCacheKey = ()=>'building-solid';
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
-  return {materials, dispose() { disposed = true; map.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  return {materials, dispose() { disposed = true; map.dispose(); relief.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

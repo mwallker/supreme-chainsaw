@@ -219,14 +219,14 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   // ---- chimney: sections of stack, broader below the eaves when it stands outside
   const stack = (part,y0,y1,w=()=>1) => {
-    far.block(part,[chimney.x+chimney.hand*.1*(w(0)-1),y0,0],y1,.62*w(0),.8*(1+(w(0)-1)*1.6),'blocks0',[1,1,1],1,[1,0,0],[0,0,1],Math.max(1,Math.round((y1-y0)/.8)));
+    far.block(part,[chimney.x+chimney.hand*.1*(w(0)-1),y0,0],y1,.62*w(0),.8*(1+(w(0)-1)*1.6),'stack',[1,1,1],1,[1,0,0],[0,0,1],Math.max(1,Math.round(y1-y0)));
     const n = Math.max(1,Math.round((y1-y0)/.5)), h = (y1-y0)/n;
     // A slab covers the step where the stack gets narrower.
     for (let i=1;i<n;i++) if (w(i/n)<w((i-1)/n)) { const q = w((i-1)/n); house.place(part,any('flag',4),[chimney.x+chimney.hand*.1*(q-1),y0+h*i+.05,0],[.72*q,0,0],[0,.07,0],[0,0,.86*(1+(q-1)*1.6)],grey(.95,1.05)); }
     for (let i=0;i<n;i++) { const q = w(i/n), turn = rand()<.5 ? 1 : -1;
       // Beside the house the side towards it is out of sight up to the ridge.
       const wall = chimney.outside && y0+h*(i+1)<top, side = wall ? chimney.hand : turn;
-      house.place(part,any(wall ? 'stackWall' : 'stack',3),[chimney.x+chimney.hand*.1*(q-1),y0+h*i,0],[side*q,0,0],[0,h/.5,0],[0,0,turn*(1+(q-1)*1.6)],grey(.94,1.05)); }
+      house.place(part,any(wall ? 'stackWall' : 'stack',4),[chimney.x+chimney.hand*.1*(q-1),y0+h*i,0],[side*q,0,0],[0,h/.5,0],[0,0,turn*(1+(q-1)*1.6)],grey(.98,1.03)); }
   };
   if (chimney.outside) {
     const end = sides.findIndex(s=>s.name===(chimney.hand>0 ? 'right' : 'left'));

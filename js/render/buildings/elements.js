@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../rng.js';
 import { DOOR, DOOR_TOP, EAVE, JETTY, UPPER, WALL, WINDOW } from './plan.js';
-import { at } from './atlas.js';
+import { at, atStack, STACK } from './atlas.js';
 import { COURSE, END, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
@@ -282,30 +282,43 @@ define('lashing',2,(e,rand)=>{ // a rope round the three logs, with its middle a
 });
 export { LOGS };
 
-// ---- chimney: half a metre of stack, about .8 by .62: two courses of four hewn stones round a dark core.
-for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,3,(e,rand,i)=>{ // `stackWall` has no stones' faces towards -x, where the house is
-  const joint = tone(0x5d4c42), t = .2, gap = .007;
-  e.solid.box(-.25,.25,0,.5,-.34,.34,['white','white','white',open ? 'white' : null,null,null],joint);
-  for (let m=0;m<2;m++) {
-    const k = 1+(rand()-.5)*.05, dx = (rand()-.5)*.022, dz = (rand()-.5)*.022, x = .31*k, z = .4*k, y = [m*.25+gap,m*.25+.25-gap], turn = (i+m)%2 ? 1 : -1;
-    // The stones follow each other round the corners; the next course goes the other way.
-    const stone = (x0,x1,z0,z1,faces)=>{
-      const v = .9+.2*rand(), xs = [x0*turn+dx,x1*turn+dx].sort((a,b)=>a-b);
-      if (turn<0) [faces[2],faces[3]] = [faces[3],faces[2]];
-      if (!open) faces[3] = false;
-      e.solid.hewn(xs,y,[z0+dz,z1+dz],{rand,faces:[...faces,'edge',false],chip:.036,cuts:[1,0],tint:[v,v*(.97+.04*rand()),v*(.94+.07*rand())]});
-    };
-    const p = (rand()-.5)*.12, q = (rand()-.5)*.12;
-    stone(-x,x-t-gap+p,z-t,z,[true,false,false,true]); stone(x-t+gap+p,x,-z+t+gap+q,z,[true,false,true,false]);
-    stone(-x+t+gap-p,x,-z,-z+t+q-gap,[false,true,true,false]); stone(-x,-x+t-gap-p,-z,z-t-gap,[false,true,false,true]);
+// ---- chimney: one solid block with its corners broken off. The stones are painted round it and get their relief from
+// the normal map, so there are no gaps to look through.
+/** A closed ring of eight points at height `y`, `x` by `z` from the middle, with corners cut by `cut(k)`. */
+function stackRing(x,z,y,cut) {
+  return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b],k)=>{ const c = cut(k), p = [a*(x-c),y,b*z], q = [a*x,y,b*(z-c)]; return {c, from:a===b ? p : q, to:a===b ? q : p}; });
+}
+/** The four sides and four corners between two rings. `turn` shifts the painting round, `long` stretches it. */
+function stackSides(s,low,high,t0,t1,{turn=0,long=1,open=true,tint=[1,1,1]}={}) {
+  const N = [[0,0,1],[1,0,0],[0,0,-1],[-1,0,0]], {corners,round} = STACK;
+  for (let k=0;k<4;k++) {
+    const j = (k+1)%4, a = (corners[k]+turn)%round, b = a+(k%2 ? STACK.deep : STACK.across), side = [low[k],low[j],high[j],high[k]], cuts = side.map(p=>p.c*long);
+    if (open || k<3) s.face([side[0].to,side[1].from,side[2].from,side[3].to],N[k],[atStack(a+cuts[0],t1),atStack(b-cuts[1],t1),atStack(b-cuts[2],t0),atStack(a+cuts[3],t0)],tint);
+    s.face([low[k].from,low[k].to,high[k].to,high[k].from],unit(add(N[k],N[(k+3)%4])),[atStack(a-cuts[0],t1),atStack(a+cuts[0],t1),atStack(a+cuts[3],t0),atStack(a-cuts[3],t0)],tint);
   }
+}
+for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,4,(e,rand,i)=>{ // half a metre; `stackWall` has no side towards -x, where the house is
+  const from = i%2/2, turn = i>1 ? STACK.round/2 : 0, x = STACK.across/2, z = STACK.deep/2;
+  // The corners wear unevenly, but all sections meet in the same ring.
+  const rings = [0,.25,.5].map((y,m)=>{ const cuts = [0,1,2,3].map(()=>m===1 ? .014+.026*rand() : .022); return stackRing(x,z,y,k=>cuts[k]); });
+  for (let m=0;m<2;m++) stackSides(e.solid,rings[m],rings[m+1],from+.25*(1-m),from+.25*(2-m),{turn,open});
 });
-define('stackCap',1,(e,rand)=>{ // thick stones round the flue
-  const x = .39, z = .48, t = .2, h = .19, g = .006;
-  const b = (x0,x1,z0,z1,faces)=>{ const v = 1+.16*rand(); e.solid.hewn([x0+g,x1-g],[-.01,h+(rand()-.5)*.025],[z0+g,z1-g],{rand,faces:[...faces,true,false],chip:.045,cuts:[1,1],tint:[v,v*.98,v*.94]}); };
-  b(-x,.05,z-t,z,[true,true,'edge',true]); b(.05,x,z-t,z,[true,true,true,'edge']); b(-x,-.03,-z,-z+t,[true,true,'edge',true]); b(-.03,x,-z,-z+t,[true,true,true,'edge']);
-  b(-x,-x+t,-z+t,z-t,[false,false,true,true]); b(x-t,x,-z+t,z-t,[false,false,true,true]);
-  e.solid.box(-x+.055,x-.055,0,.11,-z+.055,z-.055,['white','white','white','white','white',null],[.02,.017,.015]); // the dark inside, also behind the joints
+define('stackCap',1,e=>{ // a course of thicker stones round the flue, also in one piece
+  const s = e.solid, x = .39, z = .48, h = .2, b = .022, t = .2, long = STACK.round/(4*(x+z)), pale = [1.1,1.08,1.04], dark = [.02,.017,.015];
+  const ring = (y,by,c)=>stackRing(x-by,z-by,y,()=>c), low = ring(0,0,.03), high = ring(h-b,0,.03), top = ring(h,b,.022);
+  stackSides(s,low,high,.035,.24,{long,tint:pale}); stackSides(s,high,top,.015,.035,{long,tint:scale(pale,1.12)});
+  // The upper side shows the next course, laid flat with mitred corners, then the dark flue.
+  const outer = top.flatMap(p=>[p.from,p.to]), hole = [[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,c])=>[a*(x-t),h,c*(z-t)]);
+  for (let k=0;k<4;k++) {
+    const j = (k+1)%4, along = k%2 ? 2 : 0, sign = k===0 || k===3 ? 1 : -1, a = STACK.corners[k], half = (k%2 ? z : x), wide = (k%2 ? STACK.deep : STACK.across)/(half*2);
+    const uv = p=>atStack(a+(p[along]*sign+half)*wide,.26+.23*Math.min(1,Math.max(0,((k%2 ? x : z)-b-Math.abs(p[2-along]))/(t-b))));
+    const ring = [outer[k*2+1],outer[j*2],hole[j],hole[k]];
+    s.face(ring,UP,ring.map(uv),pale);
+    s.face([outer[k*2],outer[k*2+1],hole[k]],UP,[outer[k*2+1],outer[k*2+1],hole[k]].map(uv),pale);
+    s.face([hole[k],hole[j],[hole[j][0],.05,hole[j][2]],[hole[k][0],.05,hole[k][2]]],[-(k===1)+(k===3),0,-(k===0)+(k===2)],Array(4).fill(at('white',.5,.5)),dark);
+  }
+  s.face(hole.map(([a,,c])=>[a,.05,c]),UP,Array(4).fill(at('white',.5,.5)),dark);
+  s.face([[-x,0,z],[x,0,z],[x,0,-z],[-x,0,-z]],[0,-1,0],Array(4).fill(at('white',.5,.5)),[.3,.25,.22]);
 });
 
 // ---- ground

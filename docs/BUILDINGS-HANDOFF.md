@@ -27,7 +27,8 @@ Paint is in `textures.js`, shapes are in `elements.js`, and `cottage.js` places 
 
 | Part | Where | Now |
 |---|---|---|
-| Stone wall | `rubble()` and `hewnStone()`; `sheet` and `define('wall')` | New: see [Fieldstone](BUILDINGS.md#fieldstone). One painting of 4 by 1.8 m on flat panels. The chimney still uses the older `masonry()` and `rockPiece()`; in the new reference it is of the same stone as the wall. |
+| Stone wall | `rubble()` and `hewnStone()`; `sheet` and `define('wall')` | New: see [Fieldstone](BUILDINGS.md#fieldstone). One painting of 4 by 1.8 m on flat panels. The owner likes the chimney's stone slightly more. |
+| Chimney | `paintings.stack` and `hewnPiece()`; `stackSides`, `define('stack')` and `define('stackCap')` | New, waiting for the owner's verdict: one solid block with painted stones and a normal map. They disliked separate stones, because one could see through the joints. If they approve, the same approach may be tried on the wall. |
 | Plaster upstairs | `daub()`; `define('frame')` and `gableDaub` | Limewash with patches worn down to the clay. Its piece is 800 by 200 units for 1.7 m of height, so it is blurred upright. |
 | Plaster inside | `plaster()`; the back of `sheet` | Flat, with soft grey clouds. The piece is only 300 by 270 units for 2 m. No beams, skirting or other detail. |
 | Windows | `define('window')`, `windowUpper`, `attic`, `shutter`; `pane()` | One pane painting for all: an orange glow, always lit, on `MeshBasicMaterial`. One size, `WINDOW` in `plan.js`. `windowUpper` and `attic` lie on the wall without a hole. Shutters hang only on some walls. |

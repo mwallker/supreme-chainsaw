@@ -34,6 +34,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 Three things give shingles, stones and timber their chipped look. None of them comes from an image.
 
 1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, on a few flat faces. To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
+   The chimney also has a normal map. It is one solid block, `stackSides()` in `elements.js`, with the `stack` painting wrapped round it, so its joints are painted and nothing shows through. `normalTexture()` makes the map from the relief of that one piece and lays it over the sheet by its offset; everywhere else the shader keeps the plain normal. A painting that wants one sets `p.relief`. Only one piece can have a map so far.
 2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have baked ones.
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
 
