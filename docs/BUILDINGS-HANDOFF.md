@@ -8,12 +8,12 @@ The next task is the thatched roof. Shingles, stones and timber are done and now
 
 - Match the reference: calm, hand-painted brushwork and worn, uneven edges. Realistic or generic materials were rejected.
 - Few triangles and no visibly repeating patterns.
-- For shingles and stones: chips and soft pale edges made in code, not from textures, and solid pieces projected on flat faces with ambient occlusion. The result was shown; the owner has not commented on it yet.
+- For shingles and stones: chips and soft pale edges made in code, not from textures, and solid pieces projected on flat faces with ambient occlusion. The owner is happy with the strength of the pale edge for now.
 - Screenshots and maps during the work, not only at the end, so the owner can steer it. Show the ends of the pieces up close.
 
 ## Thatch: reference and current state
 
-The reference is the thatched cottage. It is not in the repository, so ask the owner to attach it again if you need more than this:
+The reference is the [thatched cottage](buildings/reference-thatched-cottage.jpg); its roof lies at about x 290 to 690, y 100 to 270. The other building types are on the [building sheet](buildings/reference-building-sheet.jpg), where the speckled background is only a lost transparency. What to look for in the straw:
 
 - Short, broad, flat tufts, like overlapping leaves or shingles of straw. Each has one calm colour and a ragged end with a few teeth. Rows are hard to make out.
 - Neighbouring tufts differ in tone: ochre, honey, brown, some olive and rust. A few small tips are bright.
@@ -60,7 +60,6 @@ Not confirmed by the owner. Treat straw like the shingles: describe the tufts of
 
 ## Open
 
-- Is the pale edge on shingles and stones the right strength, or should it be thinner and calmer? The owner was asked and has not answered.
 - Frame rate on a real graphics card is untested.
 - After the thatch: boulders look too smooth, then the next building type. The smithy was suggested, not chosen.
 - If the owner prefers a painted sheet after all, the prompt for it is in this file at `e887f53`.
