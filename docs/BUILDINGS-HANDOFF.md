@@ -14,8 +14,9 @@ The owner asked for it, and nothing of it is done yet. In their words: make the 
 
 ## Where we are
 
-- **Stone: waiting for the owner's verdict.** Wall and chimney now share one stone, with depth in the joints: see [Fieldstone](BUILDINGS.md#fieldstone). The owner said it "looks good on the whole" and named two faults: wall stones larger than the chimney's, and joints of the chimney's cap that did not meet. Both are fixed. They have not given a final verdict.
-- **Shade between parts: waiting for the owner's verdict.** They asked for ambient occlusion at every joint between models, as a Cycles bake would give: see [Edges and joints](BUILDINGS.md#edges-and-joints). `TOUCH` and `REACH` in `joints.js` and the curve in `jointShade` in `textures.js` set how strong it is.
+- **Accepted for now** (23 December): the owner is content with the stone and with everything else as it stands. If they notice faults later, those are fixed separately, so do not reopen these parts unasked.
+- **Stone:** wall and chimney share one stone, with depth in the joints: see [Fieldstone](BUILDINGS.md#fieldstone).
+- **Shade between parts:** ambient occlusion at every joint between models, as a Cycles bake would give: see [Edges and joints](BUILDINGS.md#edges-and-joints). `TOUCH` and `REACH` in `joints.js` and the curve in `jointShade` in `textures.js` set how strong it is.
 - **Thatch:** approved. **Second storey:** exists only from outside.
 
 After the shingles, in the owner's order: both plasters, windows, interior, other decoration. They have not said what they want from the last three, and no reference shows an interior.
