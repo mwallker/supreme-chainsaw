@@ -18,6 +18,9 @@ const smooth = (v,a,b) => { const t = Math.max(0,Math.min(1,(v-a)/(b-a))); retur
 /**
  * Put a plan together from the building elements. `ground(x,z)` gives the land height in the same local space,
  * whose origin is on the floor. Returns the group and a `view()` that opens the house to look inside.
+ *
+ * What stands at first is only a shell. The inner faces of the walls, the floor and the furniture are a second assembly,
+ * which is built when the door or the house is opened for the first time.
  */
 export function buildCottage(plan,materials,ground=()=>-.1) {
   const {main,wing,eave,pitch,sides,wear,chimney,annex,upper,jetty,wingJetty,wingEave} = plan, roof = ROOFS[plan.roof];
@@ -45,7 +48,10 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     return drift(foot*under*over,vnoise(p[0]*.8+p[2]*.7+noise,p[1]*.9,77));
   };
   let slopes = 0;
-  const house = new Assembly({warp,shade}), leaf = new Assembly(), far = farModel({seed:plan.seed,warp,shade,straw:roof.straw});
+  const house = new Assembly({warp,shade}), leaf = new Assembly(), indoors = []; // where the inner halves of the elements belong
+  /** Place an element of the shell and remember its inner half. */
+  const shell = (part,e,...at) => { house.place(part,e,...at); if (e.inside.triangles) indoors.push([part,e.inside,...at]); };
+  const far = farModel({seed:plan.seed,warp,shade,straw:roof.straw});
 
   const out3 = s => [s.out[0],0,s.out[1]], dir3 = s => [s.dir[0],0,s.dir[1]];
   const on = (s,u,y=0,d=0) => [s.a[0]+s.dir[0]*u+s.out[0]*d,y,s.a[1]+s.dir[1]*u+s.out[1]*d];
@@ -64,18 +70,18 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   sides.forEach((s,i)=>{
     far.wall(s,'side'+i,(u,y,d)=>outer(s,u,y,d),{boards:s.gable && (plan.boarded || (s.name==='wing' && plan.roof==='thatch')), post:turnsOut(i)});
     const part = 'side'+i, X = dir3(s), Z = out3(s), doorway = s.openings.find(o=>o.kind==='door'), from = doorway ? doorway.at-1 : 0;
-    const put = (id,u,y=0) => house.place(part,element(id),on(s,u,y),X,UP,Z);
+    const put = (id,u,y=0) => shell(part,element(id),on(s,u,y),X,UP,Z);
     for (let k=0;k<s.len;k++) {
       if (doorway && (k===from || k===from+1)) continue;
       const piece = ((k-from+(doorway ? 0 : i))%4+4)%4, half = Math.abs(k-from)%2, pane = s.openings.find(o=>o.kind==='window' && Math.floor(o.at)===k);
       put((pane ? 'wallWindow' : 'wall')+piece,k);
-      house.place('base',element('footing'+half),on(s,k),X,UP,Z);
+      shell('base',element('footing'+half),on(s,k),X,UP,Z);
       if (!pane) continue;
       put('window'+Math.floor(rand()*2),pane.at);
       if (s.len>2 && (plan.seed*7+i*3)%10<5) for (const q of [-1,1]) house.place(part,element('shutter'),outer(s,pane.at+q*.5,0,.02),X,UP,Z,grey(.85,1.1));
     }
-    house.place(part,element('wallEnd'),on(s,s.len),X,UP,Z);
-    house.place(part,element('wallEnd'),on(s,0),scale(X,-1),UP,Z);
+    shell(part,element('wallEnd'),on(s,s.len),X,UP,Z);
+    shell(part,element('wallEnd'),on(s,0),scale(X,-1),UP,Z);
     if (s.gable) put((plan.boarded || (s.name==='wing' && plan.roof==='thatch') ? 'gableBoards' : 'gable')+(s.len-2),0,EAVE);
     for (const o of s.openings) if (o.kind==='attic') put('attic',o.at,o.y0);
     if (doorway) doorstep(s,doorway,part,put,from);
@@ -101,7 +107,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   function doorstep(s,o,part,put,from) {
     const X = dir3(s), Z = out3(s);
     put('wallDoor',from); put('doorframe',o.at);
-    house.place('base',element('footingDoor'),on(s,from),X,UP,Z);
+    shell('base',element('footingDoor'),on(s,from),X,UP,Z);
     lamp = outer(s,o.at+o.w/2+.27,1.02,.3);
     house.place(part,element('lantern'),lamp,X,UP,Z);
     // The leaf hangs in its own small assembly so that it can swing.
@@ -120,8 +126,11 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   }
 
   // ---- roofs
-  /** Cover one slope. It starts at the ridge point `top`, runs along U for `length` and falls along D for `run`. */
-  function slope(top,U,D,length,run,{hidden,verges=[true,true],style=roof}={}) {
+  /**
+   * Cover one slope. It starts at the ridge point `top`, runs along U for `length` and falls along D for `run`. With
+   * `rooms` below it, its underside shows only where it hangs over the walls.
+   */
+  function slope(top,U,D,length,run,{hidden,verges=[true,true],style=roof,rooms=false}={}) {
     const S = scale(D,-1), foot = add(top,D,run); let N = unit(cross(U,D)); if (N[1]<0) N = scale(N,-1);
     const cols = Math.max(1,Math.round(length)), rows = Math.max(1,Math.round(run/style.step)), du = length/cols, dt = run/rows;
     const at = (u,t,n=0) => add(add(add(foot,U,u),S,t),N,n);
@@ -163,7 +172,12 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       }
     }
     // The backing bends with the courses, so it is laid a metre at a time.
-    for (let i=0;i<cols;i++) for (const j of [0,1]) house.place('roof',element(style.straw ? 'strawDeck' : 'deck'),at(i*du,j*run/2),scale(U,du),scale(S,run/2),N,style.under);
+    for (let i=0;i<cols;i++) for (const j of [0,1]) {
+      const back = (id,high=1)=>house.place('roof',element(id),at(i*du,j*run/2),scale(U,du),scale(S,run/2*high),N,style.under);
+      if (style.straw) { back('strawDeck'); continue; } // light would fall through the straw
+      if (!j) back('deckEdge',.2);
+      if (!j || !rooms || i===0 || i===cols-1) back('deck');
+    }
     house.clan = 0;
     // Barge boards in lapped lengths.
     verges.forEach((on,k)=>{
@@ -202,13 +216,13 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const low = wingEave<eave; // a low wing ends at the upper wall instead of running into the main roof
   const underWing = p => !!wing && !low && p[2]>0 && p[2]<wing.z1+wingJetty && p[1]<wTop+.2-Math.abs(p[0]-wx)*pitch-.05;
   const underMain = p => !low && p[1]<top+.2-Math.abs(p[2])*pitch-.05;
-  slope([main.x0-side,top,0],[1,0,0],[0,-k,k],length,(half+eaves)/k,{hidden:underWing});
-  slope([main.x0-side,top,0],[1,0,0],[0,-k,-k],length,(half+eaves)/k);
+  slope([main.x0-side,top,0],[1,0,0],[0,-k,k],length,(half+eaves)/k,{hidden:underWing,rooms:true});
+  slope([main.x0-side,top,0],[1,0,0],[0,-k,-k],length,(half+eaves)/k,{rooms:true});
   const cap = roof.straw ? .03 : .1; // the ridge covers the barge boards
   ridge([main.x0-side-cap,top+.06,0],[main.x1+side+cap,top+.06,0]);
   if (wing) {
     const back = low ? main.z1+WALL/2+jetty-.06 : top-wTop, end = wing.z1+wingJetty+VERGE, deep = end-back;
-    for (const q of [-1,1]) slope([wx,wTop,back],[0,0,1],[q*k,-k,0],deep,(wHalf+eaves)/k,{hidden:underMain,verges:[false,true]});
+    for (const q of [-1,1]) slope([wx,wTop,back],[0,0,1],[q*k,-k,0],deep,(wHalf+eaves)/k,{hidden:underMain,verges:[false,true],rooms:true});
     ridge([wx,wTop+.06,back-.05],[wx,wTop+.06,end+cap],low ? .1 : .5);
   }
   if (annex) {
@@ -244,11 +258,18 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   far.block('roof',[chimney.x,chimney.top,0],chimney.top+.19,.78,.96,'stone0');
   far.block('roof',[chimney.x,chimney.top+.1,0],chimney.top+.225,.38,.56,'white',[.03,.025,.02]);
 
-  // ---- floor, furniture and yard
-  const boards = (x0,x1,z0,z1) => { for (let x=x0;x<x1;x++) for (let z=z0;z<z1;z++) house.place('base',element('floor'+((x-x0)%2+(z-z0)%2*2)),[x,0,z],[1,0,0],UP,[0,0,1]); };
-  boards(main.x0,main.x1,main.z0,main.z1);
-  if (wing) boards(wing.x0,wing.x1,main.z1,wing.z1);
-  const hearths = furnishings(plan,house);
+  // ---- the inside: the inner faces of the shell, the floor and the furniture
+  const interior = () => {
+    const room = new Assembly({warp,shade});
+    for (const at of indoors) room.place(...at);
+    const boards = (x0,x1,z0,z1) => { for (let x=x0;x<x1;x++) for (let z=z0;z<z1;z++) room.place('base',element('floor'+((x-x0)%2+(z-z0)%2*2)),[x,0,z],[1,0,0],UP,[0,0,1]); };
+    boards(main.x0,main.x1,main.z0,main.z1);
+    if (wing) boards(wing.x0,wing.x1,main.z1,wing.z1);
+    furnishings(plan,room);
+    return room;
+  };
+
+  // ---- yard
 
   // ---- ivy: sprays that climb from the corners and spill over the eaves
   const spray = (part,p,n,size,v) => {
@@ -285,25 +306,42 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   // ---- meshes
   const group = new THREE.Group(), near = house.finish(materials), door = leaf.finish(materials), away = far.finish(materials);
-  const joints = materials.jointed && darkenJoints([{assembly:house},{assembly:leaf, at:hinge.at, yaw:hinge.yaw}],materials.jointed);
+  // The inside shades the shell as well: a point inside a wall is dark. So it is put together for the map, but not kept.
+  const ajarLeaf = {assembly:leaf, at:hinge.at, yaw:hinge.yaw};
+  const joints = materials.jointed && darkenJoints([{assembly:house},ajarLeaf,{assembly:interior(), mute:true}],materials.jointed);
   door.position.set(...hinge.at);
   door.rotation.y = hinge.yaw;
   near.add(door);
   group.add(near,away.group,away.caster);
-  let distant = false, open = false; // open: some walls and the roof are hidden
+  let distant = false, open = false, ajar = false; // open: some walls and the roof are hidden; ajar: the door is not shut
+  let room, inner, innerJoints, visible = ()=>true;
+  /** Build the inside once, when it is first needed. */
+  const enter = () => {
+    if (room) return;
+    room = interior(); inner = room.finish(materials);
+    innerJoints = materials.jointed && darkenJoints([{assembly:room},{assembly:house, mute:true},{...ajarLeaf, mute:true}],materials.jointed);
+    room.show(visible);
+    near.add(inner);
+  };
   // The far model casts the shadow, except when the house is open: then the walls and furniture do it themselves.
   const arrange = () => {
-    if (joints) joints.opened.value = open ? 1 : 0;
+    if (open || ajar) enter();
+    if (inner) inner.visible = open || ajar;
+    for (const j of [joints,innerJoints]) if (j) j.opened.value = open ? 1 : 0;
     near.visible = !distant || open; away.group.visible = !near.visible; away.caster.visible = !open;
     near.traverse(o=>{ if (o.isMesh) o.castShadow = open && o.receiveShadow; });
   };
   arrange();
   return {
-    group, hearths, lamp,
+    group, lamp,
+    /** The open fires as [x, y, z]. */
+    hearths:plan.furniture.filter(f=>f.kind==='hearth').map(f=>[f.x,.12,f.z]),
     flue:[chimney.x,chimney.top+.3,0],
     /** Points just outside the lit windows, for their glow on the ground. */
     windows:sides.flatMap(s=>s.openings.filter(o=>o.kind==='window').map(o=>outer(s,o.at,1,.55))),
-    triangles:house.triangles+leaf.triangles, farTriangles:away.triangles, shadowTriangles:away.shadow,
+    /** What is drawn now; the inside counts only while it shows. */
+    get triangles() { return house.triangles+leaf.triangles+(inner?.visible ? room.triangles : 0); },
+    farTriangles:away.triangles, shadowTriangles:away.shadow,
     /** Draw the far model instead of the elements. A house that is open to look inside always shows its elements. */
     recede(on) { distant = on; arrange(); },
     /** `cut` opens the roof and the walls that face the camera at local (cx,cz). Returns true on a change. */
@@ -311,12 +349,15 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       const turned = open!==cut; if (turned) { open = cut; arrange(); }
       const l = Math.hypot(cx,cz) || 1, stands = sides.map(s=>!cut || (s.out[0]*cx+s.out[1]*cz)/l<.12);
       door.visible = stands[sides.findIndex(s=>s.openings.some(o=>o.kind==='door'))];
-      return house.show(name=>{
+      visible = name=>{
         const i = +name.replace(/\D/g,'');
         return name==='base' || (name==='roof' || name==='upper' ? !cut : name.startsWith('side') ? stands[i] : stands[i] && stands[(i+sides.length-1)%sides.length]);
-      }) || turned;
+      };
+      const changed = house.show(visible);
+      return room?.show(visible) || changed || turned;
     },
-    swing(open) { door.rotation.y = hinge.yaw+open*1.75; },
-    dispose() { group.removeFromParent(); joints?.dispose(); house.dispose(); leaf.dispose(); away.dispose(); },
+    /** Turn the door, from 0 to 1. The inside shows until it is shut. */
+    swing(turn) { door.rotation.y = hinge.yaw+turn*1.75; if (ajar!==(turn>0)) { ajar = turn>0; arrange(); } },
+    dispose() { group.removeFromParent(); joints?.dispose(); innerJoints?.dispose(); room?.dispose(); house.dispose(); leaf.dispose(); away.dispose(); },
   };
 }

@@ -14,7 +14,7 @@ export function layOutElements(materials) {
     const thin = /^(beam|log)/.test(id) ? .16 : 1, low = /^(flag|log)/.test(id) ? .16 : 1; // these are stretched to size in a house
     const o = [(x-(row-1)/2)*(size+gap)-(box[0][0]+box[1][0])/2*fit,(low<1 ? low : -foot*fit)+(roof ? .05 : 0),(z-(rows-1)/2)*1.7];
     // Roof courses lean back as they would on a house; the rest stand as they are used.
-    all.place('all',e,o,[fit*thin,0,0],roof ? [0,fit*.7,-fit*.7] : [0,fit*low,0],roof ? [0,fit*.7,fit*.7] : [0,0,fit*thin]);
+    for (const half of [e,e.inside]) all.place('all',half,o,[fit*thin,0,0],roof ? [0,fit*.7,-fit*.7] : [0,fit*low,0],roof ? [0,fit*.7,fit*.7] : [0,0,fit*thin]);
     if (++k%row) x++; else { x = 0; z++; }
   }
   const group = all.finish(materials);

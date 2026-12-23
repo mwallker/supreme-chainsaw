@@ -120,13 +120,10 @@ export function yardGoods(plan,house,{rand,ground,shrub,far}) {
     house.place('base',element(id),p,scale(U,k),scale(UP,k),scale(V,k),[v,v,v]);
   }
 }
-/** Furniture on the floor. Returns the open fires as [x, y, z]. */
-export function furnishings(plan,house) {
-  const fires = [];
+/** Furniture on the floor. */
+export function furnishings(plan,room) {
   for (const {kind,x,z,rot} of plan.furniture) {
     const [U,V] = facing(rot);
-    house.place('base',element(kind),[x,0,z],U,UP,V);
-    if (kind==='hearth') fires.push([x,.12,z]);
+    room.place('base',element(kind),[x,0,z],U,UP,V);
   }
-  return fires;
 }

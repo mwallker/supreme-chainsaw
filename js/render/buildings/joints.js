@@ -17,7 +17,7 @@ const rays = Array.from({length:RAYS},(_,i)=>{ const r = Math.sqrt((i+.5)/RAYS),
 /**
  * Every shape has the `position` and `index` lists of a mesh, and `part`, which names the part of each triangle. Parts can be
  * hidden to look inside, and 'base' never is. Parts with the same number in `kin`, one for each vertex, do not shade each
- * other; 0 stands for no kin.
+ * other; 0 stands for no kin. A shape marked `mute` casts shade but gets no place on the map.
  * Returns {spots, data, width, height}: for every shape a place on the map for each vertex, and two bytes per texel, 255 in
  * the open. The first counts all neighbours, the second only those that are still there when the house is opened.
  * The first texel is always open, so a mesh without places can use the same material.
@@ -26,7 +26,8 @@ export function bakeJoints(shapes) {
   // One list of corners for all of them.
   const position = shapes.flatMap(s=>s.position), index = [], kin = shapes.flatMap(s=>s.kin), part = shapes.flatMap(s=>s.part), firsts = [];
   let count = 0;
-  for (const s of shapes) { firsts.push(count); for (const i of s.index) index.push(count+i); count += s.position.length/3; }
+  const mute = []; // ranges of triangles
+  for (const s of shapes) { firsts.push(count); if (s.mute) mute.push([index.length/3,(index.length+s.index.length)/3]); for (const i of s.index) index.push(count+i); count += s.position.length/3; }
   const at = i=>[position[i*3],position[i*3+1],position[i*3+2]];
 
   // ---- every triangle that can cast shade, sorted into cells
@@ -55,6 +56,7 @@ export function bakeJoints(shapes) {
   const spot = new Float32Array(count*2), patches = [], stamp = new Int32Array(total).fill(-1);
   let turn = 0;
   for (const own of faces.values()) {
+    if (mute.some(([a,b])=>own[0]>=a && own[0]<b)) continue;
     turn++;
     const corners = [...new Set(own.flatMap(f=>[index[f*3],index[f*3+1],index[f*3+2]]))], points = corners.map(at);
     let n = [0,0,0], along = [1,0,0], longest = 0;

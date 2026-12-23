@@ -8,6 +8,7 @@ import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 // The building elements. Each is modelled once with few triangles and stamped wherever a plan needs it.
 //
 // Wall elements: x runs along the wall, y up from the floor, z outwards from the middle of the wall.
+// A house is a shell: faces that only show from inside go to `e.inside`, and faces that show from nowhere are left out.
 // Roof elements: x runs along the eaves, y up the slope and z away from it. One course is one unit of y.
 // The others stand on the ground around their own middle.
 
@@ -20,6 +21,7 @@ export function element(id) {
   if (!made.has(id)) {
     const [make,i] = recipes[id], e = new Element();
     make(e,mulberry32([...id].reduce((n,c)=>n*33+c.charCodeAt(0)|0,5)>>>0),i);
+    e.inside.even = e.even;
     made.set(id,e);
   }
   return made.get(id);
@@ -30,37 +32,46 @@ export { define };
 
 // ---- walls. The stones are painted four metres long and the plaster two, so the panels 0 to 3 join in that order.
 const wallUV = (part,x,y) => at('wall',(part+x)/4,1-y/EAVE), inUV = (part,x,y) => at('plaster',(part%2+x)/2,1-y/EAVE);
-function sheet(e,half,x0,x1,y0,y1) {
-  const s = e.solid, ring = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
-  s.face(ring.map(([x,y])=>[x,y,H]),[0,0,1],ring.map(([x,y])=>wallUV(half,x,y)));
-  s.face(ring.map(([x,y])=>[x,y,-H]),[0,0,-1],ring.map(([x,y])=>inUV(half,x,y)));
+/**
+ * The two faces of a wall. `cuts` are heights at which a neighbour to the right has a corner on the shared edge, or to the
+ * left if `left` is set. Without a corner there as well, the lean of the house would open a crack.
+ */
+function sheet(e,half,x0,x1,y0,y1,cuts=[],left=false) {
+  const ring = left ? [[x1,y0],[x1,y1],[x0,y1],...cuts.toReversed().map(y=>[x0,y]),[x0,y0]] : [[x0,y0],[x1,y0],...cuts.map(y=>[x1,y]),[x1,y1],[x0,y1]];
+  e.solid.face(ring.map(([x,y])=>[x,y,H]),[0,0,1],ring.map(([x,y])=>wallUV(half,x,y)));
+  e.inside.solid.face(ring.map(([x,y])=>[x,y,-H]),[0,0,-1],ring.map(([x,y])=>inUV(half,x,y)));
 }
-const head = (e,x0,x1,y) => e.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at('wall',0,.1),at('wall',(x1-x0)/4,.1),at('wall',(x1-x0)/4,.24),at('wall',0,.24)]);
+const head = (e,x0,x1,y) => e.inside.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at('wall',0,.1),at('wall',(x1-x0)/4,.1),at('wall',(x1-x0)/4,.24),at('wall',0,.24)]);
 function reveal(e,l,r,y0,y1) {
-  const t = [.62,.56,.52], q = (p,n)=>e.solid.face(p,n,[at('plaster',.1,.2),at('plaster',.2,.2),at('plaster',.2,.8),at('plaster',.1,.8)],t);
-  q([[l,y0,H],[l,y0,-H],[l,y1,-H],[l,y1,H]],[1,0,0]); q([[r,y0,H],[r,y0,-H],[r,y1,-H],[r,y1,H]],[-1,0,0]);
-  q([[l,y1,H],[l,y1,-H],[r,y1,-H],[r,y1,H]],[0,-1,0]);
-  if (y0>0) q([[l,y0,H],[l,y0,-H],[r,y0,-H],[r,y0,H]],UP);
+  // The pane and the door leaf stand in the middle, so one half shows outside and the other inside.
+  for (const [s,z0,z1,u0,u1] of [[e.solid,H,0,.1,.15],[e.inside.solid,0,-H,.15,.2]]) {
+    const q = (a,b,n)=>s.face([[...a,z0],[...a,z1],[...b,z1],[...b,z0]],n,[at('plaster',u0,.2),at('plaster',u1,.2),at('plaster',u1,.8),at('plaster',u0,.8)],[.62,.56,.52]);
+    q([l,y0],[l,y1],[1,0,0]); q([r,y0],[r,y1],[-1,0,0]); q([l,y1],[r,y1],[0,-1,0]);
+    if (y0>0) q([l,y0],[r,y0],UP);
+  }
 }
 define('wall',4,(e,rand,half)=>{ e.even = true; sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
 define('wallWindow',4,(e,rand,half)=>{
   e.even = true;
   const {w,y0,y1} = WINDOW, l = .5-w/2, r = .5+w/2;
-  sheet(e,half,0,l,0,EAVE); sheet(e,half,r,1,0,EAVE); sheet(e,half,l,r,0,y0); sheet(e,half,l,r,y1,EAVE);
+  sheet(e,half,0,l,0,EAVE,[y0,y1]); sheet(e,half,r,1,0,EAVE,[y0,y1],true); sheet(e,half,l,r,0,y0); sheet(e,half,l,r,y1,EAVE);
   head(e,0,1,EAVE); reveal(e,l,r,y0,y1);
 });
 define('wallDoor',1,e=>{ // two metres wide
   e.even = true;
   const half = 0;
   const l = 1-DOOR/2, r = 1+DOOR/2;
-  sheet(e,half,0,l,0,EAVE); sheet(e,half,r,2,0,EAVE); sheet(e,half,l,r,DOOR_TOP,EAVE);
+  sheet(e,half,0,l,0,EAVE,[DOOR_TOP]); sheet(e,half,r,2,0,EAVE,[DOOR_TOP],true); sheet(e,half,l,r,DOOR_TOP,EAVE);
   head(e,0,2,EAVE); reveal(e,l,r,0,DOOR_TOP);
 });
-define('wallEnd',1,e=>e.solid.face([[0,0,H],[0,0,-H],[0,EAVE,-H],[0,EAVE,H]],[1,0,0],[wallUV(0,.4,0),wallUV(0,.7,0),wallUV(0,.7,EAVE),wallUV(0,.4,EAVE)]));
+// The corner post covers the end of a wall, up to a little below its top.
+define('wallEnd',1,e=>{ for (const [s,y0,y1] of [[e.inside.solid,0,EAVE-.35],[e.solid,EAVE-.35,EAVE]])
+  s.face([[0,y0,H],[0,y0,-H],[0,y1,-H],[0,y1,H]],[1,0,0],[wallUV(0,.4,y0),wallUV(0,.7,y0),wallUV(0,.7,y1),wallUV(0,.4,y1)]); });
 
 // Heavier stones at the foot. They stay when the wall above is hidden.
-function footing(e,rand,half,x0,x1) {
-  const s = e.solid, top = .23, out = H+.055, n = Math.max(1,Math.round((x1-x0)/.34)), u = x => (half+x)/2;
+// `jambs` are the ends that show, in a doorway.
+function footing(e,rand,half,x0,x1,jambs=[]) {
+  const s = e.solid, inside = e.inside.solid, top = .23, out = H+.055, n = Math.max(1,Math.round((x1-x0)/.34)), u = x => (half+x)/2;
   const crest = Array.from({length:n+1},(_,i)=>i%n ? top+(rand()-.5)*.05 : top);
   const chips = crest.map((_,i)=>i%n ? (rand()<.4 ? .008 : .02+.035*rand()) : .02); // the front edge is broken by uneven amounts
   for (let i=0;i<n;i++) {
@@ -68,14 +79,17 @@ function footing(e,rand,half,x0,x1) {
     const [c,d] = [chips[i],chips[i+1]];
     s.face([[a,-.27,out+.02],[b,-.27,out+.02],[b,q-d,out],[a,p-c,out]],[0,0,1],[at('foot',u(a),1),at('foot',u(b),1),at('foot',u(b),.04),at('foot',u(a),.04)]);
     s.facets([[a,p-c,out],[b,q-d,out]],[[a,p,out-c*1.1],[b,q,out-d*1.1]],[0,1,1],v=>at('foot',u(v[0]),.24),()=>scale([1.1,1.06,1.01],.8+.35*rand()));
-    s.face([[a,p,out-c*1.1],[b,q,out-d*1.1],[b,q,-H-.02],[a,p,-H-.02]],UP,[at('foot',u(a),.36),at('foot',u(b),.36),at('foot',u(b),.12),at('foot',u(a),.12)],[1.06,1.04,1.02]);
+    // The wall stands on it. Without the wall the rest of its top shows.
+    const line = H-.02, v = z=>.12+.24*(z+H+.02)/(out+H+.02);
+    for (const [shape,za,zb,z1] of [[s,out-c*1.1,out-d*1.1,line],[inside,line,line,-H-.02]])
+      shape.face([[a,p,za],[b,q,zb],[b,q,z1],[a,p,z1]],UP,[at('foot',u(a),v(za)),at('foot',u(b),v(zb)),at('foot',u(b),v(z1)),at('foot',u(a),v(z1))],[1.06,1.04,1.02]);
   }
   s.face([[x0,-1.1,out+.02],[x1,-1.1,out+.02],[x1,-.27,out+.02],[x0,-.27,out+.02]],[0,0,1],[at('foot',u(x0),1),at('foot',u(x1),1),at('foot',u(x1),.1),at('foot',u(x0),.1)],[.7,.7,.7]);
-  for (const [x,d] of [[x0,-1],[x1,1]]) s.face([[x,-.3,out],[x,-.3,-H-.02],[x,top,-H-.02],[x,top-.02,out]],[d,0,0],[at('foot',0,.5),at('foot',.16,.5),at('foot',.16,.04),at('foot',0,.04)]);
-  s.face([[x0,0,-H-.02],[x1,0,-H-.02],[x1,top,-H-.02],[x0,top,-H-.02]],[0,0,-1],[at('foot',u(x0),.46),at('foot',u(x1),.46),at('foot',u(x1),.02),at('foot',u(x0),.02)]);
+  for (const [x,d] of [[x0,-1],[x1,1]]) (jambs.includes(d) ? s : inside).face([[x,-.3,out],[x,-.3,-H-.02],[x,top,-H-.02],[x,top-.02,out]],[d,0,0],[at('foot',0,.5),at('foot',.16,.5),at('foot',.16,.04),at('foot',0,.04)]);
+  inside.face([[x0,0,-H-.02],[x1,0,-H-.02],[x1,top,-H-.02],[x0,top,-H-.02]],[0,0,-1],[at('foot',u(x0),.46),at('foot',u(x1),.46),at('foot',u(x1),.02),at('foot',u(x0),.02)]);
 }
 define('footing',2,(e,rand,half)=>footing(e,rand,half,0,1));
-define('footingDoor',1,(e,rand)=>{ footing(e,rand,0,0,1-DOOR/2-.06); footing(e,rand,0,1+DOOR/2+.06,2); });
+define('footingDoor',1,(e,rand)=>{ footing(e,rand,0,0,1-DOOR/2-.06,[1]); footing(e,rand,0,1+DOOR/2+.06,2,[-1]); });
 
 // Gables sit on the eave line, 2, 3 or 4 metres wide, with a pitch of one.
 // A gable of stone is higher than the painting of the wall. At this height a level course line is followed by the courses
@@ -95,11 +109,11 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDa
     for (const side of [1,-1]) {
       const ring = [[a,-.05],[b,-.05],[b,yb],[a,ya]]; // reaches below the panel's edge, so no light shows between them
       for (const [part,above] of region==='wall' ? [[clip(ring,seam,-1),0],[clip(ring,seam,1),1e-6]] : [[ring,0]])
-        if (part.length>2) e.solid.face(part.map(([u,y])=>[u,y,side*(region==='wall' ? H+.004 : H+.02)]),[0,0,side],part.map(([u,y])=>uv(u,above ? Math.max(y,seam+above) : y)));
+        if (part.length>2) (side>0 ? e : e.inside).solid.face(part.map(([u,y])=>[u,y,side*(region==='wall' ? H+.004 : H+.02)]),[0,0,side],part.map(([u,y])=>uv(u,above ? Math.max(y,seam+above) : y)));
     }
   }
   // The tie beam at its foot runs out over the corner posts.
-  e.solid.bar([.02,-.09,H+.04],[w-.02,-.09,H+.04],[0,0,1],.17,.17,{rand,segments:2,bow:.015,sides:[0,1,2,3]});
+  e.solid.bar([.02,-.09,H+.04],[w-.02,-.09,H+.04],[0,0,1],.17,.17,{rand,segments:2,bow:.015,sides:[1,2,3]});
   // A post up the middle and two struts, as on a framed gable.
   if (region==='daub') for (const u of [-1,1]) { const x = w/2+u*(w/4+.02); e.solid.bar([x,-.02,H+.03],[x,w/4-.02,H+.03],[0,0,1],.13,.08,{rand,sides:[1,2,3],ends:null}); }
   if (region==='planks' && w>2) for (const u of [-1,1]) e.solid.bar([w/2+u*(w/2-.42),.1,H+.05],[w/2+u*.12,top*.62,H+.05],[0,0,1],.12,.08,{rand,sides:[1,2,3],ends:null});
@@ -126,19 +140,19 @@ define('windowUpper',2,(e,rand)=>{ // lies on the plaster, so its panel needs no
   const s = e.solid, Z = [0,0,1], w = WINDOW.w/2, h = WINDOW.y1-WINDOW.y0, z = H+.03;
   for (const [a,b] of [[-w,0],[0,w]]) e.glow.face([[a,0,z+.03],[b,0,z+.03],[b,h,z+.03],[a,h,z+.03]],Z,[at('pane',.04,.96),at('pane',.96,.96),at('pane',.96,.04),at('pane',.04,.04)],[1,.92,.82]);
   for (const x of [-1,1]) s.bar([x*(w+.03),-.02,z],[x*(w+.03),h+.02,z],Z,.09,.12,{rand,sides:[1,2,3],ends:null});
-  s.bar([-w-.14,h+.05,z+.01],[w+.13,h+.06,z+.01],Z,.12,.16,{rand}); s.bar([-w-.11,-.06,z+.02],[w+.12,-.05,z+.02],Z,.1,.19,{rand});
+  s.bar([-w-.14,h+.05,z+.01],[w+.13,h+.06,z+.01],Z,.12,.16,{rand,sides:[1,2,3]}); s.bar([-w-.11,-.06,z+.02],[w+.12,-.05,z+.02],Z,.1,.19,{rand,sides:[1,2,3]});
   s.bar([0,0,z+.04],[0,h,z+.04],Z,.045,.03,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([-w,h/2,z+.04],[w,h/2,z+.04],Z,.035,.03,{rand,sides:[0,2],ends:null,tint:[1.35,1.05,.8]});
 });
 
 // ---- openings, stamped into the panels above
 define('window',2,(e,rand)=>{
-  const {w,y0,y1} = WINDOW, l = -w/2, r = w/2, s = e.solid, Z = [0,0,1], mid = (y0+y1)/2;
+  const {w,y0,y1} = WINDOW, l = -w/2, r = w/2, s = e.solid, inside = e.inside.solid, Z = [0,0,1], mid = (y0+y1)/2;
   s.bar([l-.03,y0-.02,H],[l-.03,y1+.02,H],Z,.1,.12,{rand,sides:[1,2,3],ends:null}); s.bar([r+.03,y0-.02,H],[r+.03,y1+.02,H],Z,.1,.12,{rand,sides:[1,2,3],ends:null});
-  s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand});
+  s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand,sides:[1,2,3]}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand,sides:[1,2,3]});
   s.bar([0,y0,.045],[0,y1,.045],Z,.04,.04,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([l,mid,.045],[r,mid,.045],Z,.04,.04,{rand,sides:[0,2,3],ends:null,tint:[1.35,1.05,.8]});
   for (const [a,b] of [[l,0],[0,r]]) for (const [c,d] of [[y0,mid],[mid,y1]])
     e.glow.face([[a,c,.03],[b,c,.03],[b,d,.03],[a,d,.03]],Z,[at('pane',.04,.96),at('pane',.96,.96),at('pane',.96,.04),at('pane',.04,.04)],c===y0 ? [1.12,1.02,.9] : [.95,.82,.7]);
-  s.bar([l-.06,y1+.04,-H],[r+.06,y1+.04,-H],Z,.12,.06,{rand,sides:[0,1,2,3]}); s.bar([l-.06,y0-.04,-H],[r+.06,y0-.04,-H],Z,.08,.08,{rand,sides:[0,1,2,3]});
+  inside.bar([l-.06,y1+.04,-H],[r+.06,y1+.04,-H],Z,.12,.06,{rand,sides:[0,1,3]}); inside.bar([l-.06,y0-.04,-H],[r+.06,y0-.04,-H],Z,.08,.08,{rand,sides:[0,1,3]});
 });
 define('shutter',1,(e,rand)=>{
   const y0 = WINDOW.y0-.02, y1 = WINDOW.y1+.02, s = e.solid, u = at('planks',.02,.1), v = at('planks',.24,.6);
@@ -151,15 +165,16 @@ define('attic',1,(e,rand)=>{
   const s = e.solid, Z = [0,0,1], w = .17, h = .4, z = H+.05;
   e.glow.face([[-w,0,z],[w,0,z],[w,h,z],[-w,h,z]],Z,[at('pane',.1,.95),at('pane',.9,.95),at('pane',.9,.05),at('pane',.1,.05)]);
   for (const x of [-1,1]) s.bar([x*(w+.03),-.03,z],[x*(w+.03),h+.03,z],Z,.08,.1,{rand,sides:[1,2,3],ends:null});
-  s.bar([-w-.13,h+.05,z],[w+.12,h+.06,z],Z,.1,.14,{rand}); s.bar([-w-.1,-.05,z],[w+.11,-.045,z],Z,.09,.15,{rand});
+  s.bar([-w-.13,h+.05,z],[w+.12,h+.06,z],Z,.1,.14,{rand,sides:[1,2,3]}); s.bar([-w-.1,-.05,z],[w+.11,-.045,z],Z,.09,.15,{rand,sides:[1,2,3]});
   s.bar([0,0,z+.01],[0,h,z+.01],Z,.03,.03,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([-w,h/2,z+.01],[w,h/2,z+.01],Z,.03,.03,{rand,sides:[0,2],ends:null,tint:[1.35,1.05,.8]});
 });
 define('doorframe',1,(e,rand)=>{
-  const s = e.solid, Z = [0,0,1], l = -DOOR/2, r = DOOR/2;
-  for (const x of [l,r]) s.bar([x,-.25,H-.02],[x,DOOR_TOP+.03,H-.02],Z,.15,.2,{rand,segments:2,sides:[0,1,2,3],ends:null});
-  s.bar([l-.25,DOOR_TOP+.08,H+.02],[r+.24,DOOR_TOP+.06,H+.02],Z,.21,.24,{rand,segments:2,bow:.02});
-  for (const x of [l,r]) s.bar([x,0,-H],[x,DOOR_TOP,-H],Z,.13,.07,{rand,ends:null});
-  s.bar([l-.12,DOOR_TOP+.06,-H],[r+.12,DOOR_TOP+.06,-H],Z,.14,.08,{rand});
+  const s = e.solid, inside = e.inside.solid, Z = [0,0,1], l = -DOOR/2, r = DOOR/2;
+  for (const x of [l,r]) s.bar([x,-.25,H-.02],[x,DOOR_TOP+.03,H-.02],Z,.15,.2,{rand,segments:2,sides:[1,2,3],rest:inside,ends:null});
+  s.face([[l,.004,H+.03],[r,.004,H+.03],[r,.004,-.02],[l,.004,-.02]],UP,[at('planks',0,1),at('planks',.6,1),at('planks',.6,.9),at('planks',0,.9)],[.5,.45,.43]); // the sill, which closes the gap below the door
+  s.bar([l-.25,DOOR_TOP+.08,H+.02],[r+.24,DOOR_TOP+.06,H+.02],Z,.21,.24,{rand,segments:2,bow:.02,sides:[1,2,3],rest:inside});
+  for (const x of [l,r]) inside.bar([x,0,-H],[x,DOOR_TOP,-H],Z,.13,.07,{rand,ends:null});
+  inside.bar([l-.12,DOOR_TOP+.06,-H],[r+.12,DOOR_TOP+.06,-H],Z,.14,.08,{rand});
 });
 define('door',1,(e,rand)=>{ // hangs from x = 0
   const w = DOOR-.13;
@@ -264,8 +279,9 @@ for (const [name,rows] of [['strawVerge',course],['strawVergeEaves',lowest]]) de
     e.straw.face(ring.map(([y,low])=>[.02,y,low ? -.03 : height(y)]),[1,0,.3],ring.map(([y,low])=>comb(b,1+low*.2,.32+(1-y)*.2)),[.95,.9,.85]);
   }
 });
-define('deck',1,e=>{ // closes the slope below the courses
-  e.solid.face([[0,0,.02],[1,0,.02],[1,1,.02],[0,1,.02]],[0,0,1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.3,.27,.27]);
+// Closes the slope below the courses. The dark face above it only shows between the boards at the eaves.
+define('deckEdge',1,e=>e.solid.face([[0,0,.02],[1,0,.02],[1,1,.02],[0,1,.02]],[0,0,1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.3,.27,.27]));
+define('deck',1,e=>{
   e.solid.face([[0,0,-.01],[1,0,-.01],[1,1,-.01],[0,1,-.01]],[0,0,-1],[at('planks',0,1),at('planks',.5,1),at('planks',.5,0),at('planks',0,0)],[.6,.56,.56]);
 });
 // Under straw one sheet closes the slope from both sides. It is dark, because it shows only below the eaves and in gaps.

@@ -153,8 +153,11 @@ export class Shape {
     }
     return this.found = [...edges].map(([{first,count},list])=>({first,count,edges:list.sort((a,b)=>b.long-a.long).slice(0,4).map(e=>e.i)}));
   }
-  /** A length of timber from `a` to `b` in one painted piece of `region`: four sides, bent once, and its ends. */
-  bar(a,b,up,w,h,{rand,region='timber'+Math.floor(rand()*8),tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],reach=1.9}={}) {
+  /**
+   * A length of timber from `a` to `b` in one painted piece of `region`: four sides, bent once, and its ends. Side 0 faces
+   * away from `up`. Sides that are not in `sides` go to the shape `rest`, if there is one.
+   */
+  bar(a,b,up,w,h,{rand,region='timber'+Math.floor(rand()*8),tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,reach=1.9}={}) {
     const along = sub(b,a), length = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
     const share = Math.min(1,length/reach), from = rand()*(1-share), rows = [];
     for (let i=0;i<=segments;i++) {
@@ -163,9 +166,9 @@ export class Shape {
         add(add(add(base,X,x*w/2*(1-slack*rand())),Y,y*h/2*(1-slack*rand())),Z,inner ? 0 : (rand()-.5)*Math.min(.04,w*.25,length*.1))));
     }
     const dirs = [scale(Y,-1),X,Y,scale(X,-1)];
-    for (const k of sides) for (let i=0;i<segments;i++) {
-      const j = (k+1)%4, u = from+share*i/segments, v = from+share*(i+1)/segments;
-      this.face([rows[i][k],rows[i][j],rows[i+1][j],rows[i+1][k]],dirs[k],[spot(region,u,1),spot(region,u,0),spot(region,v,0),spot(region,v,1)],scale(tint,k===0 ? .78 : 1));
+    for (const k of rest ? [0,1,2,3] : sides) for (let i=0;i<segments;i++) {
+      const shape = sides.includes(k) ? this : rest, j = (k+1)%4, u = from+share*i/segments, v = from+share*(i+1)/segments;
+      shape.face([rows[i][k],rows[i][j],rows[i+1][j],rows[i+1][k]],dirs[k],[spot(region,u,1),spot(region,u,0),spot(region,v,0),spot(region,v,1)],scale(tint,k===0 ? .78 : 1));
     }
     if (ends) for (const [row,n] of [[rows[0],scale(Z,-1)],[rows[segments],Z]])
       this.face(row,n,[spot(ends,.2,1),spot(ends,.4,1),spot(ends,.4,0),spot(ends,.2,0)],tint);
@@ -199,9 +202,13 @@ export class Shape {
 }
 
 const layers = ['solid','leaf','straw','glow'];
-/** An element: up to four shapes, one per material. */
+/**
+ * An element: up to four shapes, one per material. What can be seen only from inside the house goes to a second element,
+ * `inside`, which is not placed before someone looks in.
+ */
 export class Element {
   solid = new Shape(); leaf = new Shape(); straw = new Shape(); glow = new Shape();
+  get inside() { return this.hidden ||= new Element(); }
   get triangles() { return layers.reduce((n,l)=>n+this[l].index.length,0)/3; }
 }
 
@@ -288,22 +295,23 @@ export class Assembly {
 const STRAW = 255; // straw is painted with its own shade, so it takes shade only from other parts
 /**
  * Darken every place where parts of a finished building meet. `list` has {assembly, at, yaw}, with the place of an assembly
- * that stands apart, such as a door. `jointed(kind,map,opened)` makes a material. Set `opened.value` to 1 when parts are hidden.
+ * that stands apart, such as a door. An assembly marked `mute` casts shade but gets none; it needs no meshes.
+ * `jointed(kind,map,opened)` makes a material. Set `opened.value` to 1 when parts are hidden.
  */
 export function darkenJoints(list,jointed) {
   const shapes = [], meshes = [];
-  for (const {assembly,at,yaw=0} of list) for (const layer of ['solid','straw']) {
-    const mesh = assembly.meshes[layer], own = assembly.shapes[layer], c = Math.cos(yaw), s = Math.sin(yaw);
-    if (!mesh) continue;
+  for (const {assembly,at,yaw=0,mute} of list) for (const layer of ['solid','straw']) {
+    const mesh = assembly.meshes?.[layer], own = assembly.shapes[layer], c = Math.cos(yaw), s = Math.sin(yaw);
+    if (!mesh && !(mute && own.position.length)) continue;
     const position = at ? own.position.map((_,i,p)=>{ const k = i%3, x = p[i-k], z = p[i-k+2]; return at[k]+(k===1 ? p[i] : k ? z*c-x*s : x*c+z*s); }) : own.position;
-    meshes.push({mesh,layer});
-    shapes.push({position, kin:layer==='solid' ? assembly.kin : Array(position.length/3).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
+    if (!mute) meshes.push({mesh,layer,shape:shapes.length});
+    shapes.push({position, mute, kin:layer==='solid' ? assembly.kin : Array(position.length/3).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
       part:[...assembly.parts].flatMap(([name,p])=>Array(p.lists[layer].length/3).fill(name))});
   }
   const {spots,data,width,height} = bakeJoints(shapes), opened = {value:0}, map = new THREE.DataTexture(data,width,height,THREE.RGFormat);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   const materials = Object.fromEntries([...new Set(meshes.map(m=>m.layer))].map(kind=>[kind,jointed(kind,map,opened)]));
-  meshes.forEach(({mesh,layer},i)=>{ mesh.geometry.setAttribute('jointSpot',new THREE.BufferAttribute(spots[i].slice(),2)); mesh.material = materials[layer]; });
+  meshes.forEach(({mesh,layer,shape})=>{ mesh.geometry.setAttribute('jointSpot',new THREE.BufferAttribute(spots[shape].slice(),2)); mesh.material = materials[layer]; });
   return {opened, dispose() { map.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

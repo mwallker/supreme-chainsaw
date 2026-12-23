@@ -21,7 +21,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 8,400 and 9,700.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 7,100 and 8,500 while they are shut.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. The fieldstone is painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -29,6 +29,16 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
 - **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
 - **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
+
+## Shell and inside
+
+Nothing is drawn that the player cannot see. From outside a house is a shell without inner faces, floor or furniture. The inside is a second `Assembly`, built by `enter()` in `cottage.js` when the door or the house is opened for the first time. It is hidden again when the door is shut.
+
+- **Two halves of one element.** A recipe puts faces that only show from inside into `e.inside`. `shell()` in `cottage.js` places the outer half and remembers where the inner one belongs, so the two always fit. Floor and furniture are added by `interior()`.
+- **Leave out what shows from nowhere,** such as the back of a beam that lies in a wall: name the visible `sides` of a `bar()`. Side 0 is its back. `rest` takes the other sides if they show from inside.
+- **No cracks.** Through a gap in the shell one looks right through the house. Where a face ends in the middle of a neighbour's edge, give the neighbour a corner there too (`cuts` in `sheet()`), because the lean of the house bends the edges apart.
+- **Its own shade.** The inside gets a map of its joints when it is built. The map of the shell takes the inside into account, or the shade of the outer joints would change.
+- **The underside of a shingle roof** is only laid where it hangs over the walls. A thatched roof keeps all of it, because light would fall through the straw.
 
 ## Edges and joints
 
@@ -43,7 +53,7 @@ Four things give shingles, stones and timber their chipped look and tie them tog
    - Shingles of one slope and tufts of straw do not shade each other, because their paint already has that shade (`clan` in `kit.js`).
    - Ivy, the ground and the far model take no part.
    - Something round needs `Shape.hoop()` instead of `grid()`, or its patch folds over itself.
-   - The map is made on the processor each time a house is built: about 3 to 4 seconds in the test container, and not measured on a real computer. Leave `jointed` out of the materials to build without it.
+   - The map is made on the processor each time a house is built: about 2 to 3 seconds in the test container and 1 more for the inside, and not measured on a real computer. Leave `jointed` out of the materials to build without it.
 
 The sun cannot change baked shade, so bake only what is dark from every side.
 
@@ -136,9 +146,9 @@ Keep the painted version of the piece in `textures.js`: it is shown until the im
 
 ## Adding an element or a building
 
-Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide.
+Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide. Faces that only show from inside belong in `e.inside`, see [Shell and inside](#shell-and-inside).
 
-A building is drawn as up to five meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes and the door that swings.
+A building is drawn as up to five meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes and the door that swings. An open one has up to two more for its inside.
 
 ## Before using them in the campaign
 

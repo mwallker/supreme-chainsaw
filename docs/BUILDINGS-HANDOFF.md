@@ -10,6 +10,8 @@ The shingles are flat courses now, except the lowest one: see [Shingles](BUILDIN
 - **What changed to the eye:** the lower edge of a flat course is one straight line. Short boards show as dark notches in the painting, so the rows look more even than before. `foot` in `strip()` sets how uneven they are.
 - After their answer, go on with the plasters.
 
+The owner also asked not to draw what the player cannot see, and that is done: the house is a shell and its inside is built apart, see [Shell and inside](BUILDINGS.md#shell-and-inside).
+
 ## Where we are
 
 - **Accepted for now** (23 December): the owner is content with the stone and with everything else as it stands. If they notice faults later, those are fixed separately, so do not reopen these parts unasked.
@@ -39,17 +41,16 @@ Paint is in `textures.js`, shapes in `elements.js`, placement in `cottage.js`.
 | Interior | `furnish()` in `plan.js`; `furnishings()` in `props.js` | Hearth, bed, table, stool, rug, sometimes a shelf and a chest. One room; the wing is empty. No ceiling or stairs. |
 | Yard | `dress()` in `plan.js`; `yardGoods()` in `props.js` | Barrels, crates, sacks, boulders, woodpile, lantern, ivy. The building sheet also shows a bench, a sign, steps and banners. |
 
-Known faults: pale strips at the inner corner between house and wing; bright slits inside along the foot of the walls; hairline cracks beside window panels and in the footing.
+Known faults: pale strips at the inner corner between house and wing; bright slits inside along the foot of the walls.
 
 ## Limits
 
 - **Texture sheet:** 3,443 of 3,584 units used. Larger pieces need a higher `TALL` in `atlas.js` or a sheet of their own. Painting takes about 7 seconds in this container.
-- **Triangles,** most in 300 seeds: 8,370 with one storey (limit 10,500), 9,736 with two (limit 12,000), all at full size.
-- **Where they go,** house 1, 6,076 since the courses are flat and 7,058 before: roof 1,820 (its lowest course alone 1,056), yard and slabs 1,030, timber 904, walls and footing 844, windows and door 522, floor and furniture 500, chimney 320, ivy 136. About 345 are never seen from anywhere.
-- **Where to save,** estimated and offered to the owner, not decided: furniture hidden in a closed house (460), fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
-- **The shade between parts** takes 3 to 4 seconds per house here, on the processor, at every build. Before the campaign it should move to a worker or be stored.
+- **Triangles,** most in 300 seeds: 7,112 with one storey (limit 10,500), 8,462 with two (limit 12,000), all at full size and shut. The limits could come down.
+- **Where they go,** house 1: 5,120 shut, 6,184 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
+- **Where to save,** estimated and offered to the owner, not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
+- **The shade between parts** takes about 2 to 3 seconds per house here, on the processor, at every build, and about 1 more when the house is first opened. The game stands still meanwhile. Before the campaign it should move to a worker or be stored.
 - **Speed of the carved joints is unmeasured** on a real graphics card. They cost up to 21 texture reads per pixel of stone close by, and none with reduced effects.
-- **Furniture is always drawn,** 460 to 720 triangles even in a closed house.
 - **Looking inside** hides the walls that face the camera, so what hangs on a wall must belong to the part of that wall. Furniture must leave the way from door to hearth free; the test walks it.
 - `wall`, `plaster` and `daub` continue sideways into the next panel; `test:gl` checks the edges.
 
