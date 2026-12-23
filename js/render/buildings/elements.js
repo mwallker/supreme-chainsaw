@@ -30,8 +30,8 @@ export const elementNames = () => Object.keys(recipes);
 /** Add an element made elsewhere, such as the yard goods in props.js. */
 export { define };
 
-// ---- walls. The stones are painted four metres long and the plaster two, so the panels 0 to 3 join in that order.
-const wallUV = (part,x,y) => at('wall',(part+x)/4,1-y/EAVE), inUV = (part,x,y) => at('plaster',(part%2+x)/2,1-y/EAVE);
+// ---- walls. Stones and plaster are painted four metres long, so the panels 0 to 3 join in that order.
+const wallUV = (part,x,y) => at('wall',(part+x)/4,1-y/EAVE), inUV = (part,x,y) => at('plaster',(part+x)/4,1-y/EAVE);
 /**
  * The two faces of a wall. `cuts` are heights at which a neighbour to the right has a corner on the shared edge, or to the
  * left if `left` is set. Without a corner there as well, the lean of the house would open a crack.
@@ -44,7 +44,8 @@ function sheet(e,half,x0,x1,y0,y1,cuts=[],left=false) {
 const head = (e,x0,x1,y) => e.inside.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at('wall',0,.1),at('wall',(x1-x0)/4,.1),at('wall',(x1-x0)/4,.24),at('wall',0,.24)]);
 function reveal(e,l,r,y0,y1) {
   // The pane and the door leaf stand in the middle, so one half shows outside and the other inside.
-  for (const [s,z0,z1,u0,u1] of [[e.solid,H,0,.1,.15],[e.inside.solid,0,-H,.15,.2]]) {
+  // They stand out by a millimetre, or the shader would find a hard edge and wear a pale line up the whole wall beside it.
+  for (const [s,z0,z1,u0,u1] of [[e.solid,H+.001,0,.1,.1375],[e.inside.solid,0,-H-.001,.1375,.175]]) {
     const q = (a,b,n)=>s.face([[...a,z0],[...a,z1],[...b,z1],[...b,z0]],n,[at('plaster',u0,.2),at('plaster',u1,.2),at('plaster',u1,.8),at('plaster',u0,.8)],[.62,.56,.52]);
     q([l,y0],[l,y1],[1,0,0]); q([r,y0],[r,y1],[-1,0,0]); q([l,y1],[r,y1],[0,-1,0]);
     if (y0>0) q([l,y0],[r,y0],UP);
@@ -104,7 +105,7 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDa
   const w = i+2, top = w/2;
   e.even = region==='wall';
   for (let k=0;k<w*2;k++) {
-    const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%(region==='wall' ? 4 : 2);
+    const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%(region==='planks' ? 2 : 4);
     const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? (y>seam ? at('wall',((x+2)%4+u-Math.floor(a))/4,wallLine(COURSES.flat[1])-(y-seam)/EAVE) : wallUV(x,u-Math.floor(a),.07+y)) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
     for (const side of [1,-1]) {
       const ring = [[a,-.05],[b,-.05],[b,yb],[a,ya]]; // reaches below the panel's edge, so no light shows between them
@@ -120,10 +121,11 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDa
 });
 
 // ---- the framed storey: a metre of plaster between posts. y runs up from the floor of that storey.
-const daubUV = (half,x,y) => at('daub',(half+x)/2,1-Math.max(0,y)/UPPER);
-define('frame',8,(e,rand,i)=>{ // 0-1 a rail, 2-3 a brace that rises to the right, 4-5 one to the left, 6-7 round a window
-  const s = e.solid, Z = [0,0,1], z = H+.012, half = i%2, kind = i>>1, stick = (a,b,w,sides=[1,2,3])=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides,ends:null,tint:[.95,.92,.9]});
-  s.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],Z,[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>daubUV(half,x,y)));
+const daubUV = (part,x,y) => at('daub',(part+x)/4,1-Math.max(0,y)/UPPER);
+// Posts hide the edges of a panel, so it can show any metre of the plaster, and either way round.
+define('frame',32,(e,rand,i)=>{ // 0-7 a rail, 8-15 a brace that rises to the right, 16-23 one to the left, 24-31 round a window
+  const s = e.solid, Z = [0,0,1], z = H+.012, part = i%4, turned = i&4, kind = i>>3, stick = (a,b,w,sides=[1,2,3])=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides,ends:null,tint:[.95,.92,.9]});
+  s.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],Z,[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>daubUV(part,turned ? 1-x : x,y)));
   stick([0,0],[0,UPPER-.05],.13);
   if (kind===0) stick([.05,.84],[.95,.86],.11,[0,2,3]);
   if (kind===1) stick([.08,.1],[.93,UPPER-.2],.12);

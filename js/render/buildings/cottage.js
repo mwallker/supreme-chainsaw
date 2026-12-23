@@ -94,7 +94,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     far.upper(s,(u,y,d)=>outer(s,u,y,d),plan.boarded);
     for (let k=0;k<s.n;k++) {
       const pane = s.openings.find(o=>o.kind==='upper' && o.panel===k), end = k===0 ? 2 : k===s.n-1 ? 1 : 0;
-      put('frame'+((pane ? 3 : s.n===1 ? 0 : end)*2+k%2),k*w,EAVE,w);
+      put('frame'+((pane ? 3 : s.n===1 ? 0 : end)*8+(plan.seed+i*3+k*5)%8),k*w,EAVE,w); // no panel beside its twin
       if (pane) put('windowUpper'+k%2,pane.at,pane.y0);
     }
     for (let u=.3;u<s.len-.2;u+=.52) put('joist'+Math.floor(u*2)%2,u,EAVE);

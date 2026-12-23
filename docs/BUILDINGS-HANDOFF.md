@@ -2,15 +2,11 @@
 
 State on 23 December 2026, branch `claude/cool-johnson-36czux`, no pull request. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
 
-## Do this next: the lowest shingle course
+## Do this next: the verdict on the plasters, then the windows
 
-The shingles are flat courses now, except the lowest one: see [Shingles](BUILDINGS.md#shingles). That one was left as separate boards on purpose, so that the owner can compare the two and choose.
+Both plasters are painted anew, see [Plaster](BUILDINGS.md#plaster), and wait for the owner's opinion. After that come the windows.
 
-- **Waiting for the owner:** whether they like the flat courses, and whether the lowest course should become flat too. It takes 66 triangles or so a metre against 4, about 1,050 in house 1, but its broken outline shows against the wall, and a flat one would end in a straight line.
-- **What changed to the eye:** the lower edge of a flat course is one straight line. Short boards show as dark notches in the painting, so the rows look more even than before. `foot` in `strip()` sets how uneven they are.
-- After their answer, go on with the plasters.
-
-The owner also asked not to draw what the player cannot see, and that is done: the house is a shell and its inside is built apart, see [Shell and inside](BUILDINGS.md#shell-and-inside).
+Decided on 23 December: the lowest shingle course stays modelled board by board, all others are flat ([Shingles](BUILDINGS.md#shingles)). The house is a shell and its inside is built apart, because the owner does not want faces drawn that the player cannot see ([Shell and inside](BUILDINGS.md#shell-and-inside)).
 
 ## Where we are
 
@@ -19,7 +15,7 @@ The owner also asked not to draw what the player cannot see, and that is done: t
 - **Shade between parts:** ambient occlusion at every joint between models, as a Cycles bake would give: see [Edges and joints](BUILDINGS.md#edges-and-joints). `TOUCH` and `REACH` in `joints.js` and the curve in `jointShade` in `textures.js` set how strong it is.
 - **Thatch:** approved. **Second storey:** exists only from outside.
 
-After the shingles, in the owner's order: both plasters, windows, interior, other decoration. They have not said what they want from the last three, and no reference shows an interior.
+After the plasters, in the owner's order: windows, interior, other decoration. They have not said what they want from these three, and no reference shows an interior.
 
 ## How the owner works
 
@@ -35,8 +31,8 @@ Paint is in `textures.js`, shapes in `elements.js`, placement in `cottage.js`.
 |---|---|---|
 | Stone wall, gable | `rubble()`, `hewnStone()`; `define('wall')`, `define('gable')` | Flat panels. The footing has no depth in its joints, only painted stones and real chips. |
 | Chimney | `paintings.stack`, `hewnPiece()`; `stackSides()`, `define('stackCap')` | One solid block. Its painting repeats every four courses. |
-| Plaster upstairs | `daub()`; `define('frame')`, `gableDaub` | Limewash with faint worn patches. Blurred upright: 200 units for 1.7 m. |
-| Plaster inside | `plaster()`; the back of `sheet` | Flat, with soft grey clouds. No beams or skirting. |
+| Plaster upstairs | `daub()`; `define('frame')`, `gableDaub` | Trowel strokes, hair cracks, and two small places where laths show. Four metres long, 300 units a metre. |
+| Plaster inside | `plaster()`; the inner half of `sheet` | The same strokes, a little darker, and two places where stones show. No beams or skirting. |
 | Windows | `define('window')`, `windowUpper`, `attic`, `shutter`; `pane()` | One size and one painting, always lit. The upper ones have no hole in the wall. |
 | Interior | `furnish()` in `plan.js`; `furnishings()` in `props.js` | Hearth, bed, table, stool, rug, sometimes a shelf and a chest. One room; the wing is empty. No ceiling or stairs. |
 | Yard | `dress()` in `plan.js`; `yardGoods()` in `props.js` | Barrels, crates, sacks, boulders, woodpile, lantern, ivy. The building sheet also shows a bench, a sign, steps and banners. |
@@ -45,7 +41,7 @@ Known faults: pale strips at the inner corner between house and wing; bright sli
 
 ## Limits
 
-- **Texture sheet:** 3,443 of 3,584 units used. Larger pieces need a higher `TALL` in `atlas.js` or a sheet of their own. Painting takes about 7 seconds in this container.
+- **Texture sheet:** 4,026 of 4,096 units used. 4,096 is the most that some graphics cards take, so larger pieces need a sheet of their own. Painting takes about 8 seconds in this container.
 - **Triangles,** most in 300 seeds: 7,112 with one storey (limit 10,500), 8,462 with two (limit 12,000), all at full size and shut. The limits could come down.
 - **Where they go,** house 1: 5,120 shut, 6,184 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
 - **Where to save,** estimated and offered to the owner, not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
@@ -60,14 +56,14 @@ Known faults: pale strips at the inner corner between house and wing; bright sli
 - **Joints must meet** wherever two faces share an edge; the owner looks for this.
 - Shade set on the corners of a wall panel turns the stone grey. Paint it instead (`even`).
 - Keep modelled chips to the eaves: on every board they took houses to 14,000 triangles.
-- Upper plaster: one flat colour looked empty, and strong dark patches looked dirty.
+- Upper plaster: one flat colour looked empty, and strong dark patches looked dirty. Keep the bare places few and small, and clear of the windows.
 - Broad straw tufts look like shingles, and straw must not hang over the gables.
 - The ridge sags; `lash()` moves the ropes to match.
 
 ## Looking at it
 
 - Showroom: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60-2` (seed, roof, size, wear, ivy, storeys).
-- Close-ups: `node tools/shoot-cottage.mjs OUT_DIR stack,cap,gable 1-shingle-50-45-20-1` shows the chimney and the stone; `wall,face,end` the front; `room,room2 --inside` the interior. More views go into `VIEWS`, `--plain` leaves the mesh out, and `--joints` shows the baked shade in its place. Playwright must be found: `NODE_PATH=$(npm root -g)`.
+- Close-ups: `node tools/shoot-cottage.mjs OUT_DIR stack,cap,gable 1-shingle-50-45-20-1` shows the chimney and the stone; `wall,face,end` the front; `room,room2 --inside` the interior; `daub` and `plaster --inside` the two plasters. More views go into `VIEWS`, `--plain` leaves the mesh out, and `--joints` shows the baked shade in its place. Playwright must be found: `NODE_PATH=$(npm root -g)`.
 - Good houses: 1 (outside chimney, low wing), 8 (no wing), 2, 718 (thatch, two storeys).
 - In this container `test:gl` needs `CHROME` set to a script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.
 - To count triangles, call `buildCottage(plan, {})` in Node with a `module.register` hook that resolves `three` to `vendor/three.module.min.js`.

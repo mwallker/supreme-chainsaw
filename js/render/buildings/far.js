@@ -62,7 +62,7 @@ export function farModel({seed,warp,shade,straw}) {
       const Z = [s.out[0],0,s.out[1]], w = s.len/s.n, wide = Math.ceil(s.len/2-.3);
       const panel = (e,u0,u1,y0,y1,d,region,tint,...uv)=>quad(e,[on(u0,y0,d),on(u1,y0,d),on(u1,y1,d),on(u0,y1,d)],Z,region,tint,...uv);
       draw('upper',({solid,glow})=>{
-        for (let i=0;i<wide;i++) panel(solid,s.len*i/wide,s.len*(i+1)/wide,EAVE,EAVE+UPPER,0,'daub',[1,1,1]);
+        for (let i=0;i<wide;i++) panel(solid,s.len*i/wide,s.len*(i+1)/wide,EAVE,EAVE+UPPER,0,'daub',[1,1,1],[i%2/2,i%2/2+.5]);
         for (let k=0;k<=s.n;k++) { const edge = k===0 || k===s.n, a = k*w-(k===0 ? .03 : .06), b = k*w+(k===s.n ? .03 : .06); panel(solid,a-(k===s.n ? .1 : 0),b+(k===0 ? .1 : 0),EAVE,EAVE+UPPER,edge ? .03 : .02,'timber'+pick(8),[.9,.87,.85]); }
         panel(solid,-.05,s.len+.05,EAVE-.24,EAVE+.1,.06,'timber'+pick(8),[.95,.95,.95]);
         if (s.gable) { solid.face([on(0,EAVE+UPPER,0),on(s.len,EAVE+UPPER,0),on(s.len/2,EAVE+UPPER+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>at(boards ? 'planks' : 'daub',u,v)),[.95,.95,.95]);

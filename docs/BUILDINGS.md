@@ -23,12 +23,22 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
 - **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 7,100 and 8,500 while they are shut.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
-- **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. The fieldstone is painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
+- **Only some pieces join.** The wall, footing, planks, floor, barrel and both plasters continue sideways into the next panel. Fieldstone and plaster are painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
 - **Bend the house, not the elements.** `warp` in `cottage.js` leans and settles the finished building by a few centimetres. Collision still uses the straight plan, so keep the lean small. Long flat faces need a point every metre or they will not follow the curve.
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
 - **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
 - **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
+
+## Plaster
+
+`daub()` in `textures.js` paints the plaster of the framed storey and `plaster()` the inside of the stone walls. Both take the same three steps and add no triangles:
+
+- **`limewash()`** lays broad, slightly bent strokes of a trowel over each other. Each has its own tone and a slight tilt.
+- **`flaked()`** breaks the coat away in two small places. Laths show below it upstairs, the stones of the wall inside.
+- **`cracked()`** draws a few hair cracks.
+
+The tilt of the strokes and the broken edges go into the normal map. It covers everything between the pieces that share it, so `atlas.js` keeps plaster and shingle courses together on the sheet.
 
 ## Shell and inside
 
@@ -89,7 +99,7 @@ A course is one plane and one front for every metre, 4 triangles in all, and the
 
 - **One plane for all strips.** `FLAT` gives its front edge and its height, so any two strips meet. A strip stays about a metre long, or the roof would not follow the sag of the ridge.
 - **Tone, chips and notches** are painted by `paintings.course` and `courseEnd`. A board that ends above the front edge leaves a dark notch. `foot` in `strip()` says how short boards may be.
-- **Tilt and edges** come from a normal map of the boards' own. The stone has another, because the scale of its slopes depends on the size of its map.
+- **Tilt and edges** come from a normal map that the boards share with the plaster. The stone has another, because the scale of its slopes depends on the size of its map.
 - **No worn line.** The front stands a millimetre above the plane, so `hardEdges` finds no edge there and the shader rubs no pale line across the notches.
 - **`shingleSide`** closes a course at the end of a slope with one triangle.
 
@@ -124,7 +134,7 @@ About a third of the seeds get a timber-framed storey over the stone one; `store
 
 - **Plan.** `upper` in the plan holds its walls. They stand `JETTY` metres outside the stone ones, and every wall has `n` panels of about a metre. `eave` is the foot of the main roof and `EAVE` the top of the stone wall, which are the same only in a house of one storey.
 - **Wing.** Half of the wings go up as well. The others keep a low roof that ends at the upper wall (`wingEave`).
-- **Elements.** `frame` is a panel of plaster with its post and a rail or brace, `framePost` turns a corner, `joist` is a beam end below the overhang, and `windowUpper` lies on the plaster. `daub` in `textures.js` paints the plaster.
+- **Elements.** `frame` is a panel of plaster with its post and a rail or brace, `framePost` turns a corner, `joist` is a beam end below the overhang, and `windowUpper` lies on the plaster. Its posts hide the edges of the plaster, so a panel shows any of the four metres, also mirrored, and neighbours differ.
 
 ## Far model and shadows
 

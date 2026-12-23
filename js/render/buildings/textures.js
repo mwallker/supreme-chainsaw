@@ -370,6 +370,77 @@ function dented(p,deep) {
   return p;
 }
 
+// ---- plaster. 300 units are a metre here. All three steps carry on across the sides of the canvas.
+const METRE = 300, COAT = 9; // units to a metre, and the thickness of the coat in units
+/** Broad, slightly bent strokes of a trowel, laid over each other. Each is a flat plane of its own tone and tilt. */
+function limewash(p,rand,{light,base,dark}) {
+  const {k,pw,ph,d} = p, cols = Math.round(p.w/300), R = (a,b)=>a+(b-a)*rand();
+  p.fill((x,y)=>[...shaded(base,(noise(x/p.w*cols,y/200,51,cols)-.5)*.5,light,dark),COAT]);
+  for (let n=Math.round(p.w*p.h/3400);n>0;n--) {
+    const cx = rand()*p.w, cy = rand()*p.h, long = R(120,250), wide = R(38,74), turn = R(-.55,.4), bend = R(-.16,.16), tilt = R(-.9,.9), seed = Math.floor(rand()*900);
+    const tone = R(-.3,.42)+(noise(cx/p.w*cols,cy/200,52,cols)-.5)*.5, own = shaded(base,tone,light,dark), co = Math.cos(turn), si = Math.sin(turn), reach = long/2+wide/2;
+    for (let j=Math.max(0,Math.floor((cy-reach)*k));j<Math.min(ph,(cy+reach)*k);j++) for (let q=Math.floor((cx-reach)*k);q<(cx+reach)*k;q++) {
+      const gx = (q+.5)/k-cx, gy = (j+.5)/k-cy, x = gx*co+gy*si, u = Math.abs(x)/long*2, y = gy*co-gx*si-bend*x*x/long*2;
+      if (u>=1 || Math.abs(y)>wide*.7) continue;
+      const v = Math.abs(y)/wide*2+(noise(x/34,y/60,seed)-.5)*.28, a = (1-step(u+(noise(y/7,x/90,seed+6)-.5)*.35,.62,.95))*(1-step(v,.88,.92))*.66; // the sides are crisp, the ends run out
+      if (a<=0) continue;
+      const o = j*pw+((q%pw)+pw)%pw, i = o*3, hair = 1+(noise(x/80,y/3.2,seed+4)-.5)*.045;
+      for (let m=0;m<3;m++) d[i+m] += (own[m]*hair-d[i+m])*a;
+      p.z[o] += (COAT+tilt*y/wide*2-p.z[o])*a;
+    }
+  }
+  return p;
+}
+/** Places where the coat has come off, as [x, y, half width, half height] in metres. `under(x,y,i)` paints what lies below, with its height. */
+function flaked(p,rand,places,under) {
+  const {k,pw,ph,d,z} = p;
+  for (const [mx,my,rw,rh] of places) {
+    const seed = Math.floor(rand()*900), cx = mx*METRE, cy = my*METRE, w = rw*METRE, h = rh*METRE;
+    for (let j=Math.max(0,Math.floor((cy-h*1.6)*k));j<Math.min(ph,(cy+h*1.6)*k);j++) for (let q=Math.floor((cx-w*1.6)*k);q<(cx+w*1.6)*k;q++) {
+      const x = (q+.5)/k, y = (j+.5)/k, dx = (x-cx)/w, dy = (y-cy)/h, l = Math.hypot(dx,dy) || 1;
+      // Distance to the broken edge in units, positive inside. The outline has big bays and small teeth.
+      const edge = .92+(noise(x/h,y/h*1.3,seed)-.5)*1.15+(noise(x/10,y/10,seed+2)-.5)*.3, near = (edge-l)*Math.min(w,h);
+      if (near<-7) continue;
+      const o = j*pw+((q%pw)+pw)%pw, i = o*3, inside = clamp(near*k+.5), up = -dy/l*.8-dx/l*.35; // up: the edge lies above, or to the left
+      const c = under(x,y,o), shade = .5*(1-step(near,0,up>0 ? 9 : 2.5)), rim = (1-step(-near,1.5,5))*(up>0 ? .25 : .75);
+      for (let m=0;m<3;m++) {
+        const coat = lerp(d[i+m],[252,234,204][m],rim*(1-inside));
+        d[i+m] = lerp(coat,lerp(c[m],hollow[m],shade),inside);
+      }
+      z[o] = lerp(z[o],c[3],inside);
+    }
+  }
+  return p;
+}
+/** Hair cracks from [x, y] in metres, `long` metres down, or up if it is negative. */
+function cracked(p,rand,lines) {
+  const {k,pw,ph,d,z} = p;
+  const draw = (x,y,way,left,wide)=>{
+    let turn = 0;
+    const all = left;
+    while (left>0) {
+      turn = clamp(turn+(rand()-.5)*1.1,-1.1,1.1);
+      const step = 5+9*rand();
+      for (let t=0;t<step;t+=.4/k) {
+        const px = x+Math.sin(turn)*t, py = y+Math.cos(turn)*t*way, w = wide*(.35+.65*left/all);
+        for (let j=Math.floor((py-w-1)*k);j<=(py+w+1.5)*k;j++) for (let q=Math.floor((px-w-1)*k);q<=(px+w+1)*k;q++) {
+          if (j<0 || j>=ph) continue;
+          const o = j*pw+((q%pw)+pw)%pw, i = o*3, l = Math.hypot((q+.5)/k-px,(j+.5)/k-py), a = .16*clamp((w-l)*k+.5);
+          if (z[o]<COAT*.6) continue; // not over a place without plaster
+          for (let m=0;m<3;m++) d[i+m] += ([122,84,64][m]-d[i+m])*a;
+        }
+      }
+      x += Math.sin(turn)*step; y += Math.cos(turn)*step*way; left -= step;
+      if (all===left+step || rand()>.09 || wide<.8) continue;
+      draw(x,y,way,left*.5,wide*.7);
+    }
+  };
+  for (const [x,y,long] of lines) draw(x*METRE,y*METRE,Math.sign(long),Math.abs(long)*METRE,1.15);
+  return p;
+}
+/** Keep the relief of the plaster for the normal map, without steps that would show as a saw edge. */
+const smoothed = p => { p.relief = p.smooth(1.5); return p; };
+
 const paintings = {
   wall(p,rand) {
     overgrow(rubble(mortar(p),rand,{rows:COURSES.rows,wide:128,tall:.03,split:.12,overhang:COURSES.overhang,flat:COURSES.flat}),.35);
@@ -409,24 +480,23 @@ const paintings = {
       return shaded([150,134,126],(step(a,.35,.6)-.55)*.6+(b-.5)*.3,stoneLight,stoneShade);
     });
   },
-  plaster(p) {
-    const n = 4;
-    return p.fill((x,y)=>{
-      const a = noise(x/p.w*n,y/70,51,n), b = noise(x/p.w*n*2+y/60,y/26,52,0);
-      return shaded([196,170,140],(a-.5)*.7+(b-.5)*.22-.3*step(y/p.h,.8,1),[224,200,168],[134,112,102]);
-    });
+  // The inside of the stone wall. In two places, clear of the windows, the plaster has come off the stones.
+  plaster(p,rand) {
+    const under = rubble(mortar(new Canvas(p.w,p.h,p.k,true)),rand,{rows:6,wide:105,tall:0,split:.15});
+    limewash(p,rand,{light:[238,218,190],base:[216,190,160],dark:[172,142,120]});
+    flaked(p,rand,[[2.02,.42,.17,.12],[2.96,1.4,.13,.085]],(x,y,i)=>{ const q = i*3, c = lighten([under.d[q],under.d[q+1],under.d[q+2]],1.02); return [c[0],c[1],c[2],under.z[i]*.45]; });
+    cracked(p,rand,[[2.08,.52,.42],[.94,.02,.42],[3.96,.03,.5]]);
+    return smoothed(p).fillOver((x,y)=>[[96,68,58],.26*(1-step(y,0,120))+.34*step(y+(noise(x/p.w*12,y/60,55,12)-.5)*70,p.h-150,p.h)]);
   },
-  // Limewash on clay: broad strokes of the trowel, rain marks at the foot and a few places where it has come off.
-  daub(p) {
-    const n = 4;
-    return p.fill((x,y)=>{
-      const u = x/p.w, v = y/p.h*680; // the piece is squeezed, so measure its height like its width
-      const broad = noise(u*n,v/150,61,n), stroke = noise(u*n*3+v/210,v/38,62,0), fine = noise(u*n*8,v/16,63,n*8), join = step(Math.min(u,1-u),0,.06);
-      let c = shaded([226,192,146],(broad-.5)*.75+(stroke-.5)*.42*join+(fine-.5)*.12-.42*step(v+(broad-.5)*160,520,680)-.3*(1-step(v,0,110)),[250,224,178],[160,120,92]);
-      const worn = noise(u*n*1.5,v/105,64,n*1.5)+(noise(u*n*6,v/26,65,n*6)-.5)*.22;
-      c = mix(c,[250,226,184],.5*step(worn,.77,.81)); // the broken edge catches the light
-      return mix(c,shaded([176,134,94],(fine-.5)*.9+(stroke-.5)*.4,tan,[128,92,68]),.75*step(worn,.81,.85));
+  // Plaster on laths between the timbers of the upper storey.
+  daub(p,rand) {
+    limewash(p,rand,{light:[250,228,194],base:[232,200,164],dark:[188,150,122]});
+    flaked(p,rand,[[1.3,1.47,.15,.085],[3.66,.27,.1,.07]],(x,y)=>{
+      const row = Math.floor(y/19), d = Math.abs(y/19-row-.5)+(noise(x/40,row*3,57)-.5)*.12, v = noise(x/70,y/5,58)-.5+(noise(row*7,2,59)-.5)*.6;
+      return d>.41 ? [96,68,50,0] : [...shaded([190,142,100],v,[222,176,128],[136,96,70]),3.5*(1-(d/.41)**3)];
     });
+    cracked(p,rand,[[1.36,1.4,-.35],[2.3,.02,.42],[.3,1.66,-.36]]);
+    return smoothed(p).fillOver((x,y)=>[[120,82,64],.2*(1-step(y,0,90))+.3*step(y+(noise(x/p.w*12,y/60,56,12)-.5)*70,p.h-120,p.h)]);
   },
   shingle(p,rand) {
     const w = p.w, h = p.h;
@@ -601,8 +671,8 @@ Canvas.prototype.fillOver = function(color) {
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
-  course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:5, daub:2};
+  plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:1, daub:1};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
@@ -648,7 +718,7 @@ const reliefs = new Map(); // pieces with a relief of their own, for the normal 
 /**
  * A normal map for the `kinds` of pieces with a relief. It covers only the part of the sheet that holds them, to save
  * memory, and is laid over the sheet by its offset; outside of it the shader keeps the plain normal, see
- * buildingMaterials. Stone and boards lie far apart on the sheet, so each has a map of its own.
+ * buildingMaterials. The stone has a map of its own; boards and plaster share one.
  */
 function normalTexture(size,anisotropy,kinds) {
   const k = size/SHEET, chosen = [...reliefs].filter(([id])=>kinds.includes(kindOf(id))), all = chosen.map(([id])=>layout[id]), edge = (f,g)=>Math.round(f(...all.map(g))*k);
@@ -805,7 +875,7 @@ float raised = 1.; // 1 on a stone, 0 at the bottom of a joint
   diffuseColor *= textureGrad(map,carvedAt,acrossX,acrossY);
 }
 `;
-// Roof boards have only the normal map. Around them it is even, and there the normal stays as it is.
+// Roof boards and plaster have only the normal map. Around them it is even, and there the normal stays as it is.
 const carvedNormal = `
 vec2 onBoards = vMapUv*boardPlace.xy+boardPlace.zw;
 vec3 bent = textureGrad(boardRelief,onBoards,acrossX*boardPlace.xy,acrossY*boardPlace.xy).xyz*2.-1.;
@@ -849,7 +919,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
   const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const thatch = texture(paintStraw(reduced ? WIDE/2 : WIDE),reduced ? WIDE/2 : WIDE,anisotropy);
   thatch.wrapS = THREE.RepeatWrapping;
-  const relief = normalTexture(size,anisotropy,carvedPieces), boards = normalTexture(size,anisotropy,['course']);
+  const relief = normalTexture(size,anisotropy,carvedPieces), boards = normalTexture(size,anisotropy,['course','plaster','daub']);
   const placeOf = map=>({value:new THREE.Vector4(map.repeat.x,map.repeat.y,map.offset.x,map.offset.y)});
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map, normalMap:relief}),
