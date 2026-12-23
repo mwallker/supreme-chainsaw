@@ -1,59 +1,66 @@
-# Buildings handover
+# Buildings handover: thatch
 
-State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request yet. [Buildings](BUILDINGS.md) explains how the generator works and the rules to keep.
+State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request. The code is as of `e887f53`, where `npm test` and `npm run test:gl` passed. [Buildings](BUILDINGS.md) explains the generator, the rules to keep and how [edges and joints](BUILDINGS.md#edges-and-joints) are made.
 
-## Goal
-
-A procedural generator for hand-painted fantasy buildings that match two reference images from the owner: a sheet of buildings and a thatched cottage. All building types should be walkable. They go into the showroom first, and the cottage is the first type.
-
-## Done
-
-- The cottage is built from a kit of light elements: about 7,600 triangles for a typical shingled house, 12,000 at most.
-- Chipped shingles, stones and timber, all made in code: baked ambient occlusion, broken edges and a worn-edge shader. See [Edges and joints](BUILDINGS.md#edges-and-joints).
-- Shingles come from the owner's second image sheet (`img/textures/roof-shingles.webp`). Everything else is painted in code.
-- The shingle roof no longer repeats: 12 strips and 6 eaves strips, uneven lengths, half of them mirrored, never beside a twin.
+The next task is the thatched roof. Shingles, stones and timber are done and now look clearly better than the straw.
 
 ## What the owner asked for
 
-- Match the reference style: calm, hand-painted brushwork and worn, uneven edges. Realistic or generic materials were rejected.
-- Few triangles: build elements first, then the house from them.
-- No visibly repeating patterns.
-- Chipped ends on shingles and stones come from code, not from textures.
-- Regular screenshots and maps while the work goes on, so the owner can steer it.
-- The owner makes textures with an image generator from prompts we write. Sheets of separate pieces work; tileable textures did not.
+- Match the reference: calm, hand-painted brushwork and worn, uneven edges. Realistic or generic materials were rejected.
+- Few triangles and no visibly repeating patterns.
+- For shingles and stones: chips and soft pale edges made in code, not from textures, and solid pieces projected on flat faces with ambient occlusion. The result was shown; the owner has not commented on it yet.
+- Screenshots and maps during the work, not only at the end, so the owner can steer it. Show the ends of the pieces up close.
 
-## Next
+## Thatch: reference and current state
 
-1. **Thatch**, now the weakest surface: too yellow, with dark slits between bundles and edges like cut card. The owner has the prompt below and has not sent a sheet yet. The atlas holds 6 thatch pieces of 220 × 250. `atlas.js` throws an error if 12 do not fit; `TALL` sets the height of the sheet. Large thatched houses have almost no triangles to spare.
-2. **Boulders**, which look too smooth beside the chipped stones.
-3. Then the next building type. The smithy was suggested, not chosen.
+The reference is the thatched cottage. It is not in the repository, so ask the owner to attach it again if you need more than this:
 
-Still untested: frame rate on a real graphics card. Painting the sheet takes about 1.5 seconds longer than before the occlusion was added (3.7 against 2.2 seconds here, without a graphics card). The campaign does not use these buildings yet.
+- Short, broad, flat tufts, like overlapping leaves or shingles of straw. Each has one calm colour and a ragged end with a few teeth. Rows are hard to make out.
+- Neighbouring tufts differ in tone: ochre, honey, brown, some olive and rust. A few small tips are bright.
+- Dark shows only in small gaps between tufts and under the eaves. The eaves are thick, layered and torn.
+- The ridge is a bundled roll tied with dark cords, with loose ends standing out.
 
-## Adding a sheet
+| Colour, RGB | Reference | Ours in sun |
+|---|---|---|
+| Average | 183, 118, 60 | 198, 145, 82 |
+| Darkest tenth | 117, 71, 35 | 157, 103, 56 |
+| Lightest tenth | 235, 163, 91 | 219, 176, 107 |
 
-Follow [Pieces from an image](BUILDINGS.md#pieces-from-an-image). The shingles were cut with `--count 12 --trim 2`. A sunlit shingle roof averages about RGB (122, 90, 77), against (113, 90, 79) in the reference. The reference images are not in the repository, so ask the owner to attach them again.
+Ours is too yellow, too light and too even. The black slits come from the modelled ends of the bundles, and long blurred strokes hide the single tufts.
 
-## Thatch prompt
+## Suggested approach
 
-Attach the thatched cottage as the style reference and use the highest resolution.
+Not confirmed by the owner. Treat straw like the shingles: describe the tufts of a strip as solid pieces, project them from above and from the front, bake the occlusion, and put the result on a few flat faces. Model the torn outline only at the eaves. This needs no image from the owner and should save triangles.
 
-```
-Game texture sheet of 12 separate hand-painted bundles of roof thatch, arranged in 3 level rows of 4, with wide empty gaps between them. Use the attached image only for painting style and colour, not for its camera angle.
+| What | Where |
+|---|---|
+| Working example | `shingles.js`; `course` and `courseEnd` in `textures.js`; `boards()` in `elements.js` |
+| Straw today | `bundles()` and `ridgeRoll` in `elements.js`; `thatch`, `thatchEnds` and `thatchRoll` in `textures.js` |
+| Course height, overhang, number of strips | `ROOFS.thatch` in `cottage.js` |
+| Occlusion settings | `hollows` in `textures.js`; straw has none yet |
 
-View: every bundle is seen perfectly flat from the front, with no perspective and no visible thickness. The straw runs vertically, with the loose ends at the bottom. No bundle touches another bundle or the image border.
+- **Triangles.** The heaviest thatched house found has 11,974 of 12,000 (seed 110, size 1, ivy 1; 300 seeds tried). Its 107 upper strips cost 4,068 and its 20 eaves strips 776. An upper strip has 36 to 40 triangles, against 8 to 12 for shingles.
+- **Room on the sheet.** 2,897 of 3,072 units of height are used. Replacing the six `thatch` pieces frees more. `TALL` in `atlas.js` sets the height.
 
-Shape: broad, flat, combed bundles of straw, slightly taller than wide, all about the same size. The top edge and sides are nearly straight. The bottom edge is ragged, with uneven tufts of different lengths.
+## Already learned
 
-Painting: stylized hand-painted fantasy game art, soft opaque gouache brushwork. Broad, flat, overlapping leaf-shaped strokes, not single thin straws. Warm golden ochre and honey brown in the middle, gradually darker brown towards the top, lighter straw yellow at the tips. A few muted olive and rust patches. Only a few bright tips. Low contrast, large calm areas. All twelve belong to the same roof, but each is clearly different.
+- Modelling chips on every board took houses to 14,000 triangles. Keep them to the eaves.
+- Occlusion needs a smooth relief. With small wobbles in the outline it looks like burnt fur; `soften` in `hollows` fixes that.
+- The course above is uneven, so occlusion alone leaves bright patches under it. `course` paints extra shade there.
+- The worn-edge shader makes straw look like scales. `bundles()` clears `flats` to switch it off.
+- Pieces that read the shingle artwork are painted in a second pass, chosen by `ofShingles`. Straw does not need that pass.
+- Painting the sheet takes 3.7 seconds here, up from 2.2 before the occlusion. Avoid adding much more.
 
-Light: soft, even light, with no cast shadows and no glossy highlights.
+## Looking at it
 
-Background: fully transparent, or one completely flat, solid bright green (#00FF00), with no gradient, texture or shadow.
-```
+- Same house for comparison: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60`. The parts are seed, roof, size, wear and ivy.
+- For close-ups with Playwright, serve the page with `window.r = r; window.house = house;` inserted before `const query = new URLSearchParams`. Then set `r.cam.pitch`, `r.cam.yaw`, `r.cam.x` and `r.cam.y`, and the zoom through `nav input` (raise its `max`). Allow about 5 seconds for each view.
+- In this container `npm run test:gl` needs `CHROME` set to a small script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.
+- To count triangles over many seeds, call `buildCottage(plan, {})` in Node. It needs a `module.register` hook that resolves `three` to `vendor/three.module.min.js`.
 
-Negative prompt:
+## Open
 
-```
-photorealistic, 3D render, perspective, isometric, thickness, assembled roof, overlapping bundles, drop shadow, thin individual straws, hair, fur, broom, rope, string, black outlines, glossy, high contrast, green straw, leaves, flowers, text, labels, watermark, frame
-```
+- Is the pale edge on shingles and stones the right strength, or should it be thinner and calmer? The owner was asked and has not answered.
+- Frame rate on a real graphics card is untested.
+- After the thatch: boulders look too smooth, then the next building type. The smithy was suggested, not chosen.
+- If the owner prefers a painted sheet after all, the prompt for it is in this file at `e887f53`.
