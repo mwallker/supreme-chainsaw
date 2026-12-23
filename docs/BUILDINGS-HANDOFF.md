@@ -2,7 +2,7 @@
 
 State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request. [Buildings](BUILDINGS.md) explains the generator and the rules to keep. This page holds what the next session needs besides it.
 
-The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet, and several more times after their remarks. The present version follows a [closer reference](buildings/reference-stone-cottage.jpg) they sent; they have not judged it yet.
+The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet, and several more times after their remarks. The present version follows a [closer reference](buildings/reference-stone-cottage.jpg) they sent. Of its first drafts they said: too little contrast and joints too light; pale chips on the corners look like blotches; too much volume and colours off the reference. They then pointed at the roof boards, and the stone now follows the same recipe. They like its colour better; its edges were too jagged at first, then so soft that the stones looked flat. The present version lies between the two; they have not judged it yet.
 
 ## What the owner wants next
 

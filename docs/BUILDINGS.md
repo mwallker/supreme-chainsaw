@@ -41,17 +41,25 @@ The sun cannot change baked shade, so bake only what is dark from every side.
 
 ## Fieldstone
 
-The wall follows [this reference](buildings/reference-stone-cottage.jpg): pale stones in one warm tone, packed closely, with flat angular planes instead of bumps. `rubble()` in `textures.js` lays the wall and its footing. The lines between the courses wander, some stones reach through two courses and others are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss in the joints.
+The wall follows [this reference](buildings/reference-stone-cottage.jpg), and a stone is made like a roof board, so that the wall and the roof look like the work of one hand. `rubble()` in `textures.js` lays the wall and its footing: the lines between the courses wander, some stones reach through two courses and others are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss in the joints.
 
 | What | Where |
 |---|---|
 | Colours of the stones, their light and shade | `rockTones`, `rockLight`, `rockShade` |
+| Drift from cool to warm on one stone | `rockCool`, `rockWarm` and `hue` in `hewnStone` |
 | Size, joints, tall and split stones | the options of `rubble()` |
-| Flat planes along the sides, their width and contrast | `planes` and `plane` in `hewnStone` |
-| Wedges broken out of the edge; short strokes and pits | `wedges` and `marks` |
-| Thin light edge | `thin` and `broken` |
-| Where the joints are level and where they are dark slots | `full` in `mortar` |
+| Broad planes that run aslant through the face | `plane` and `thin` in `hewnStone` |
+| Worn edge, its width and its chips | `knots` in `hewnStone` |
+| Contrast between the facets of the edge | `facet` in `hewnStone` |
+| Broken corners | `cuts` in `hewnStone` |
+| Pits and cracks | `pits` and `crack` in `hewnStone` |
+| Colour of the joints | `mortar` |
 | Shade in the joints | `wall` and `foot` in `hollows` |
+| Shade below the eaves and near the ground | the last step of `paintings.wall` |
+
+That last shade is painted because a wall panel has corners only at its foot and top: shade set there spreads over the whole wall and makes the stone grey. Elements marked `even` are left out of it, see `shade` in `cottage.js`.
+
+The worn edge needs a balance. Fine noise on it looks like the teeth of a saw, and an edge that is too even makes the stones look flat.
 
 ## Thatch
 

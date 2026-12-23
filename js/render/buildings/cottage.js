@@ -33,8 +33,11 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   };
   // Large shapes carry the light: stains drift from warm to cool across many elements at once.
   const drift = (k,t) => { t = smooth(t,.2,.8); return [k*lerp(.86,1.1,t),k*lerp(.88,1.06,t),k*lerp(.98,1.02,t)]; };
-  const shade = (p,part) => {
+  // A wall panel has corners only at its foot and top, so shade set there would spread over all of it. Its
+  // shade is painted on the stones instead: such elements are marked `even`.
+  const shade = (p,part,even) => {
     if (part==='roof') return drift(1,vnoise(p[0]*.62+noise,(p[2]*1.3-p[1])*.62,53));
+    if (even) return drift(1,vnoise(p[0]*.8+p[2]*.7+noise,p[1]*.9,77));
     const foot = lerp(.68,1,smooth(p[1]-ground(p[0],p[2]),-.05,.5));
     if (part==='base') return [foot,foot,foot];
     const under = p[1]<eave+.05 ? lerp(.76,1,smooth(eave-p[1],-.05,.5)) : 1; // shade below the eaves

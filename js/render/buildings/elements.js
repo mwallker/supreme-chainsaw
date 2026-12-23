@@ -42,13 +42,15 @@ function reveal(e,l,r,y0,y1) {
   q([[l,y1,H],[l,y1,-H],[r,y1,-H],[r,y1,H]],[0,-1,0]);
   if (y0>0) q([[l,y0,H],[l,y0,-H],[r,y0,-H],[r,y0,H]],UP);
 }
-define('wall',4,(e,rand,half)=>{ sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
+define('wall',4,(e,rand,half)=>{ e.even = true; sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
 define('wallWindow',4,(e,rand,half)=>{
+  e.even = true;
   const {w,y0,y1} = WINDOW, l = .5-w/2, r = .5+w/2;
   sheet(e,half,0,l,0,EAVE); sheet(e,half,r,1,0,EAVE); sheet(e,half,l,r,0,y0); sheet(e,half,l,r,y1,EAVE);
   head(e,0,1,EAVE); reveal(e,l,r,y0,y1);
 });
 define('wallDoor',1,e=>{ // two metres wide
+  e.even = true;
   const half = 0;
   const l = 1-DOOR/2, r = 1+DOOR/2;
   sheet(e,half,0,l,0,EAVE); sheet(e,half,r,2,0,EAVE); sheet(e,half,l,r,DOOR_TOP,EAVE);
@@ -78,6 +80,7 @@ define('footingDoor',1,(e,rand)=>{ footing(e,rand,0,0,1-DOOR/2-.06); footing(e,r
 // Gables sit on the eave line, 2, 3 or 4 metres wide, with a pitch of one.
 for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDaub','daub']]) define(name,3,(e,rand,i)=>{
   const w = i+2, top = w/2;
+  e.even = region==='wall';
   for (let k=0;k<w*2;k++) {
     const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%(region==='wall' ? 4 : 2);
     const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? wallUV(x,u-Math.floor(a),.07+y*Math.min(1,1.7/top)) : at('planks',(x+u-Math.floor(a))/2,1-y/2);

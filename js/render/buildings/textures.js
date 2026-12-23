@@ -158,7 +158,7 @@ class Canvas {
 // ---- palette, taken from the reference sheets
 const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,98,102], joint = [104,84,70], moss = [128,122,66];
 // The stones of one wall: all pale and warm, and close to each other.
-const rockTones = [[214,183,154],[204,173,146],[217,184,151],[193,163,138],[208,177,150],[199,170,146]], rockLight = [250,222,188], rockShade = [128,100,86];
+const rockTones = [[222,183,147],[213,173,141],[226,189,151],[206,170,143],[220,180,146],[210,173,144]], rockLight = [255,228,194], rockShade = [128,97,79], rockCool = [178,157,147], rockWarm = [232,174,126], rockGap = [48,35,29];
 const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
 
 /** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
@@ -278,70 +278,57 @@ function rubble(canvas,rand,{rows,wide,gap=1.5,tall=.12,split=.22,overhang=0}) {
   return canvas;
 }
 /**
- * Paint one stone inside four corners, given clockwise from the upper left, as in docs/buildings/reference-stone-cottage.jpg.
- * The face is one calm pale tone. Flat, angular planes taper along the sides, paler above and darker below. A thin
- * light edge breaks off here and there, and wedges are broken out of the outline.
+ * Paint one stone inside four corners, given clockwise from the upper left. It is made like a roof board in
+ * shingles.js: a face of a few broad, crisp planes, some cool and some warm, and around it a worn edge. That edge
+ * is thin in most places and here and there a proper chip, whose facets catch the light in turn.
  */
 function hewnStone(canvas,rand,corners,gap,base) {
   const {k,pw,ph,d,wraps} = canvas, R = (a,b)=>a+(b-a)*rand(), cx = corners.reduce((s,p)=>s+p[0],0)/4, cy = corners.reduce((s,p)=>s+p[1],0)/4;
-  const x0 = Math.min(...corners.map(p=>p[0])), x1 = Math.max(...corners.map(p=>p[0])), y0 = Math.min(...corners.map(p=>p[1])), y1 = Math.max(...corners.map(p=>p[1])), size = Math.min(x1-x0,y1-y0);
-  const local = corners.map(p=>[p[0]-cx,p[1]-cy]), flat = local.map((p,i)=>{ const q = local[(i+1)%4], l = Math.hypot(q[0]-p[0],q[1]-p[1]) || 1; return [(q[1]-p[1])/l,-(q[0]-p[0])/l]; });
-  const turned = (n,turn)=>{ const c = Math.cos(turn), s = Math.sin(turn); return [n[0]*c-n[1]*s,n[1]*c+n[0]*s]; }, along = (i,t)=>{ const p = local[i], q = local[(i+1)%4]; return [lerp(p[0],q[0],t),lerp(p[1],q[1],t)]; };
-  const sides = [], planes = [], side = (n,p,back)=>sides.push([...n,n[0]*p[0]+n[1]*p[1]-back]);
-  // A plane covers what lies beyond its line. Its tone follows the way it faces.
-  const plane = (n,p,back)=>{ const up = -n[0]*.45-n[1]*.9; planes.push([...n,n[0]*p[0]+n[1]*p[1]-back,up>0 ? up*R(.25,.6) : up*R(.4,.85)]); };
+  const x0 = Math.min(...corners.map(p=>p[0])), x1 = Math.max(...corners.map(p=>p[0])), y0 = Math.min(...corners.map(p=>p[1])), y1 = Math.max(...corners.map(p=>p[1])), size = Math.min(x1-x0,y1-y0), tall = y1-y0;
+  const local = corners.map(p=>[p[0]-cx,p[1]-cy]), sides = [];
+  // Eight sides: the four of the block and a cut across every corner. Each has knots like the front of a board.
+  const side = (p,q,back,cut)=>{
+    const l = Math.hypot(q[0]-p[0],q[1]-p[1]) || 1, n = [(q[1]-p[1])/l,-(q[0]-p[0])/l], m = cut ? 1 : Math.max(2,Math.round(l/R(26,38)));
+    const knots = Array.from({length:m+1},(_,j)=>({x:l*(j>0 && j<m ? (j+(rand()-.5)*.7)/m : j/m), wide:cut ? R(5,12) : j>0 && j<m ? (rand()<.42 ? R(9,16) : R(2.5,4.5)) : R(4,8)}));
+    sides.push({n,p,l,back:n[0]*p[0]+n[1]*p[1]-back,knots,up:-n[0]*.5-n[1]*.87,odd:Math.floor(rand()*4)});
+  };
+  const cuts = local.map(()=>Math.min(.32*size,rand()<.3 ? size*R(.15,.22) : size*R(.07,.13)));
   local.forEach((p,i)=>{
-    const bend = along(i,R(.25,.75)), back = rand()<.6 ? R(0,.8)*gap : R(1,2.4)*gap, u = flat[(i+3)%4], l = Math.hypot(u[0]+flat[i][0],u[1]+flat[i][1]) || 1, n = [(u[0]+flat[i][0])/l,(u[1]+flat[i][1])/l];
-    side(turned(flat[i],-R(.01,.08)),bend,back); side(turned(flat[i],R(.01,.08)),bend,back);
-    const off = size*(rand()<.35 ? R(.08,.15) : R(.03,.07));
-    side(turned(n,R(-.4,.4)),p,off);
-    // One narrow or broad plane to a side, slanting so that it runs out before the corner, and some at the corners.
-    plane(turned(flat[i],R(-.3,.3)),along(i,R(.1,.9)),back+(rand()<.5 ? size*R(.13,.32) : R(5,11)));
-    if (rand()<.75) plane(turned(n,R(-.5,.5)),p,off+size*R(.1,.34));
+    const q = local[(i+1)%4], o = local[(i+3)%4], to = (a,b,far)=>{ const l = Math.hypot(b[0]-a[0],b[1]-a[1]) || 1; return [a[0]+(b[0]-a[0])/l*far,a[1]+(b[1]-a[1])/l*far]; };
+    side(p,q,gap*R(.2,1)); side(to(p,o,cuts[i]*R(.7,1.3)),to(p,q,cuts[i]*R(.7,1.3)),0,true);
   });
-  // Wedges broken out of the edge: where they start, inwards and sideways, how long and how wide.
-  const wedges = Array.from({length:Math.floor(R(.4,3.4))},()=>{
-    const i = Math.floor(rand()*4), n = turned(flat[i],R(-.5,.5)), long = rand()<.3 ? R(15,28) : R(7,14);
-    return [...along(i,R(.12,.88)),-n[0],-n[1],long,long*R(.25,.55)];
-  });
-  // Short strokes and pits left by the hammer.
-  const marks = Array.from({length:Math.floor(rand()*rand()*5)},()=>{ const a = R(-.3,.9); return [R(-.36,.36)*(x1-x0),R(-.34,.34)*(y1-y0),Math.cos(a),Math.sin(a),R(3,13),R(.8,2)]; });
-  const round = R(2.5,5.5), rise = R(9,13), seed = Math.floor(rand()*900), own = mix(base,stoneLight,.15*rand()), z = canvas.z ||= new Float32Array(pw*ph);
-  const split = turned([1,0],R(0,6.3)), half = size*R(-.15,.2), shift = R(.1,.2);
+  const seed = Math.floor(rand()*900), z = canvas.z ||= new Float32Array(pw*ph), value = R(.93,1.05), own = base.map(c=>c*value), turn = R(-1.15,-.55)+(rand()<.25 ? 1.6 : 0), ux = Math.cos(turn), uy = Math.sin(turn);
+  const crack = rand()<.08 && size>75 ? {x:R(-.3,.3)*(x1-x0),long:tall*R(.2,.4),lean:R(-.7,.7)} : null;
+  const pits = Array.from({length:Math.floor(rand()*1.9)},()=>[R(-.32,.32)*(x1-x0),R(-.3,.3)*tall,R(3,6),R(1.5,2.6)]);
   for (let j=Math.max(0,Math.floor((y0-4)*k));j<Math.min(ph,(y1+4)*k);j++) for (let q=Math.floor((x0-4)*k);q<(x1+4)*k;q++) {
     if (!wraps && (q<0 || q>=pw)) continue;
-    const x = (q+.5)/k-cx, y = (j+.5)/k-cy, wa = noise(x/26,y/26,seed)-.5, wb = noise(x/26,y/26,seed+2)-.5, na = noise(x/9,y/9,seed+1)-.5, nb = noise(x/9,y/9,seed+3)-.5;
-    const ox = x+wa*4.5+na*2, oy = y+wb*4.5+nb*2;
-    let near = 1e9, sum = 0, nx = 0, ny = 0;
-    for (const s of sides) near = Math.min(near,s[2]-s[0]*ox-s[1]*oy);
-    if (near<-3) continue;
-    const edge = near<30;
-    if (edge) { for (const s of sides) { const w = Math.exp((near-s[2]+s[0]*ox+s[1]*oy)/round); sum += w; nx += s[0]*w; ny += s[1]*w; } near -= round*(Math.log(sum)-.69); nx /= sum; ny /= sum; }
-    let cut = 1e9;
-    for (const w of wedges) {
-      const px = ox-w[0], py = oy-w[1], a = px*w[2]+py*w[3], b = Math.abs(py*w[2]-px*w[3]+na*3);
-      cut = Math.min(cut,Math.max((b-w[5]*(1-a/w[4]))*.8,a-w[4]));
-    }
-    const depth = Math.min(near,cut), cover = clamp(depth*k*.8+.5);
+    const x = (q+.5)/k-cx, y = (j+.5)/k-cy, wa = noise(x/24,y/24,seed)-.5, wb = noise(x/24,y/24,seed+2)-.5, fine = noise(x/7,y/7,seed+1)-.5;
+    const ox = x+wa*4+fine*.9, oy = y+wb*4+fine*.9;
+    let near = 1e9, s;
+    for (const e of sides) { const f = e.back-e.n[0]*ox-e.n[1]*oy; if (f<near) { near = f; s = e; } }
+    const cover = clamp(near*k*.8+.5);
     if (cover<=0) continue;
-    // The strongest plane at this point wins. Its border is drawn with a steady hand: crisp, but not jagged.
-    let most = -1.2, tone = 0;
-    for (const p of planes) { const over = p[0]*(x+wa*9+na*2.5)+p[1]*(y+wb*9+nb*2.5)-p[2]; if (over>most) { most = over; tone = p[3]; } }
-    let v = .06+(noise(x/size*1.5+3,y/size*1.5,seed+5)-.5)*.16+(x*split[0]+y*split[1]+wa*14>half ? shift : 0)*.8+na*.04;
-    v += (tone-(v-.06)*.5)*step(most,-1.2,1.2);
-    let c = shaded(own,v,rockLight,rockShade);
-    for (const m of marks) {
-      const px = x-m[0]+na*2, py = y-m[1]+nb*2, a = Math.abs(px*m[2]+py*m[3])/m[4], b = py*m[2]-px*m[3], w = m[5]*(1-a*a);
-      if (a<1 && Math.abs(b)<w+1.6) c = b<w ? mix(c,[134,104,84],.75*(1-step(Math.abs(b),w-.8,w+.4))) : mix(c,rockLight,.45);
+    // The worn edge.
+    const t = clamp((oy-s.p[1])*s.n[0]-(ox-s.p[0])*s.n[1],0,s.l), kn = s.knots;
+    let a = 1;
+    while (a<kn.length-1 && t>kn[a].x) a++;
+    const lip = lerp(kn[a-1].wide,kn[a].wide,clamp((t-kn[a-1].x)/(kn[a].x-kn[a-1].x)))*(.78+.44*noise(x/12,y/12,seed+5));
+    // The face: planes that run aslant, lighter above than below, with a drift from cool to warm.
+    const along = (x*ux+y*uy)/size, over = (y*ux-x*uy)/size, plane = noise(along*.42+wa*.12,over*2.3+wb*.25,seed+3), thin = noise(along*.9,over*6+wa*.6,seed+4), hue = noise(x/size*1.1,y/size*1.1,seed+6);
+    let v = (plane>.5 ? .27 : 0)*step(plane,.49,.51)-.36*(1-step(plane,.37,.39))+.13*step(thin,.6,.63)-.13*(1-step(thin,.3,.33))+.06-.3*step(y/tall+.5,.35,1);
+    let c = mix(shaded(own,v,rockLight,rockShade),rockCool,.4*(1-step(hue,.3,.46)));
+    c = mix(c,rockWarm,.42*step(hue,.56,.72));
+    for (const [px,py,r,w] of pits) { const f = Math.hypot((x-px)/r,(y-py+(x-px)*.4)/w)+fine*.5; if (f<1) c = mix(c,rockShade,.7*(1-step(f,.7,1))); else if (f<1.7 && y>py) c = mix(c,rockLight,.4*(1-step(f,1.3,1.7))); }
+    if (crack) { const f = y+tall/2, w = 3.6*(1-f/crack.long), g = Math.abs(x-crack.x-f*crack.lean+wa*10); if (f<crack.long && g<w+1.2) c = g<w ? mix(c,rockGap,.85) : mix(c,rockLight,.35); }
+    // Beyond the lip the stone is broken: two or three facets, pale where they face the light.
+    const broken = step(lip-near,-.9,.9), glint = 1-step(near-lip,0,2.2);
+    if (s.up>-.2) c = mix(c,rockLight,.5*glint); else c = mix(c,rockLight,.3*glint);
+    if (broken>0) {
+      const facet = [.13,-.13,.19,-.04][(a+s.odd)%4];
+      c = mix(c,shaded(own,s.up>0 ? .45*s.up+facet+.3 : .8*s.up+facet*.7,[255,234,204],[104,76,64]),broken);
     }
-    if (edge) {
-      const up = -nx*.6-ny*.85, broken = step(noise(x/38,y/38,seed+9),.3,.5), thin = 1.5+4.5*noise(x/24,y/24,seed+8)**1.5;
-      if (up>.1) c = mix(c,[255,240,216],broken*Math.min(1,up*1.5)*.85*(1-step(near,thin-.7,thin+.9)));
-      else if (up<-.1) c = mix(c,[128,100,84],Math.min(1,-up*1.3)*.5*(1-step(near,thin,thin+1.5)));
-    }
-    if (cut<2.5) c = mix(c,[150,120,98],.5*(1-step(cut,.8,2.5)));
-    const o = j*pw+((q%pw)+pw)%pw, i = o*3, t = 1-clamp(depth/8);
-    z[o] += (rise*(1-t*t)-z[o])*cover;
+    const o = j*pw+((q%pw)+pw)%pw, i = o*3, r = clamp(near/Math.max(4,lip));
+    z[o] += (11*(1-(1-r)**2)-z[o])*cover;
     for (let m=0;m<3;m++) d[i+m] += (c[m]-d[i+m])*cover;
   }
 }
@@ -350,14 +337,14 @@ function mortar(p) {
   const cols = Math.round(p.w/62);
   return p.fill((x,y)=>{
     const full = step(noise(x/p.w*cols,y/58,41,cols),.36,.6), fine = noise(x/p.w*cols*4,y/16,42,cols*4)-.5;
-    return [...mix([88,67,54],[164,136,113],clamp(full+fine*.25)),full*6];
+    return [...mix([48,35,29],[92,69,55],clamp(full+fine*.25)),full*3];
   });
 }
 /** A breath of moss in the joints, thickest near the foot. It stays off the stones. */
 function overgrow(p,amount) {
   const cols = Math.round(p.w/80);
   for (let j=0,i=0;j<p.ph;j++) for (let q=0;q<p.pw;q++,i+=3) {
-    const y = (j+.5)/p.k, m = noise((q+.5)/p.k/p.w*cols,y/70,31,cols), a = amount*(1-step(p.z[i/3],2,7))*step(m,.5-.15*step(y/p.h,.35,1),.85);
+    const y = (j+.5)/p.k, m = noise((q+.5)/p.k/p.w*cols,y/70,31,cols), a = amount*(1-step(p.z[i/3],2,5))*step(m,.5-.15*step(y/p.h,.35,1),.85);
     for (let c=0;c<3;c++) p.d[i+c] += (moss[c]*.95-p.d[i+c])*a;
   }
   return p;
@@ -365,7 +352,9 @@ function overgrow(p,amount) {
 
 const paintings = {
   wall(p,rand) {
-    return overgrow(rubble(mortar(p),rand,{rows:6,wide:138,overhang:14}),.35);
+    overgrow(rubble(mortar(p),rand,{rows:6,wide:138,overhang:14}),.35);
+    // Shade below the eaves and near the ground. The house does not shade these panels: see `even` in cottage.js.
+    return p.fillOver((x,y)=>[[58,42,40],.42*(1-step(y,0,150))+.3*step(y,p.h-190,p.h)]);
   },
   stain(p,amount) {
     const cols = Math.round(p.w/40);
@@ -563,7 +552,7 @@ Canvas.prototype.fillOver = function(color) {
 };
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
-const hollows = {wall:[8,.55,1], foot:[8,.6,1], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
+const hollows = {wall:[7,.6,1], foot:[7,.6,1], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
   course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
 const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:5, daub:2};
 
