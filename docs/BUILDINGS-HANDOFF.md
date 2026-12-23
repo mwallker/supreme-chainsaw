@@ -2,7 +2,7 @@
 
 State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request. [Buildings](BUILDINGS.md) explains the generator and the rules to keep. This page holds what the next session needs besides it.
 
-The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet, and once more after their remarks; they have not judged the second version yet.
+The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet, and twice more after their remarks; they have not judged the third version yet.
 
 ## What the owner wants next
 
@@ -18,7 +18,7 @@ They have not said what they want from the interior, the windows and the decorat
 - They write in Russian.
 - Match the references: calm, hand-painted brushwork and worn, uneven edges. Realistic or generic materials were rejected.
 - Few triangles and no visibly repeating patterns.
-- Show screenshots during the work, with close-ups, so that they can steer it.
+- Send screenshots as soon as there is something to see, with close-ups, and after every step, so that they can steer it.
 - No new tests until they have seen the final look and confirmed the approach. Run the existing tests only when a change touches code that they cover. `tests/buildings.test.js` covers the plan, and `npm run test:gl` builds and paints the houses.
 
 ## The parts to work on, as they are now
@@ -54,7 +54,7 @@ Seen up close and not fixed:
 - Occlusion needs a smooth relief. With small wobbles in the outline it looks like burnt fur; `soften` in `hollows` fixes that.
 - Chips and pale edges on shingles and stones come from code, not from textures. The owner is happy with the strength of the pale edge.
 - The first upper plaster was one flat colour and looked empty; strong, dark worn patches looked dirty. The faint patches now are a compromise that the owner has not judged separately.
-- On the first new fieldstone the owner disliked the patchy joints, the ragged, chipped edges and the stripes and hard shadow shapes on the stones. Keep outlines smooth, joints of one tone and changes of colour soft. Too much rounding makes river pebbles.
+- On the first new fieldstone the owner disliked the patchy joints, the ragged, chipped edges and the stripes and hard shadow shapes on the stones. The second was too smooth and rounded, and they disliked its colours, which were greenish with blue patches. The third has straight cuts with flat bevels and warm tones from the building sheet.
 - Broad, flat tufts of straw look like wooden shingles, and the owner rejected straw that hangs down over the gables.
 - The ridge sags, so a straight log sinks or floats between its joints. `lash()` moves the ropes to match.
 - A shadow from the full length of the far model's straw is too heavy. `veil` in `far.js` holds shorter sheets for it.

@@ -157,8 +157,8 @@ class Canvas {
 
 // ---- palette, taken from the reference sheets
 const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,98,102], joint = [104,84,70], moss = [128,122,66];
-// The stones of one wall: beige, sand, lilac grey, warm grey and a darker brown.
-const rockTones = [[186,164,142],[190,163,134],[166,151,146],[177,160,146],[158,138,126],[181,156,138]];
+// The stones of one wall, all warm: rose beige, sand, taupe and brown.
+const rockTones = [[190,158,136],[198,164,135],[174,147,135],[184,152,131],[162,134,120],[192,160,141]], rockLight = [226,192,158], rockShade = [118,94,88];
 const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
 
 /** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
@@ -232,8 +232,7 @@ function masonry(canvas,rand,y0,y1,rows,wide,{gap=5,round=13,wob=4.5,offset}={})
 
 /**
  * Fieldstone in rough courses. The lines between the courses wander, a few stones reach through two of them and
- * others are split into two small ones. Every stone is a crooked block with rounded corners and a smooth outline,
- * softly lit from the upper left.
+ * others are split into two small ones. Every stone is a crooked, hewn block, lit from the upper left.
  */
 function rubble(canvas,rand,{rows,wide,gap=2.5,tall=.12,split=.16,overhang=0}) {
   const W = canvas.w, share = Array.from({length:rows},()=>.78+.44*rand()), sum = share.reduce((a,b)=>a+b,0), lines = [0];
@@ -278,51 +277,53 @@ function rubble(canvas,rand,{rows,wide,gap=2.5,tall=.12,split=.16,overhang=0}) {
   }
   return canvas;
 }
-const ROUND = 3.5; // how round the corners of a stone are
-/** Paint one stone inside four corners, given clockwise from the upper left. */
+/**
+ * Paint one hewn stone inside four corners, given clockwise from the upper left. Its outline is made of straight
+ * cuts, and each of them has a flat bevel of its own width that is lit by the way it faces.
+ */
 function hewnStone(canvas,rand,corners,gap,base) {
   const {k,pw,ph,d,wraps} = canvas, cx = corners.reduce((s,p)=>s+p[0],0)/4, cy = corners.reduce((s,p)=>s+p[1],0)/4, sides = [];
   const x0 = Math.min(...corners.map(p=>p[0])), x1 = Math.max(...corners.map(p=>p[0])), y0 = Math.min(...corners.map(p=>p[1])), y1 = Math.max(...corners.map(p=>p[1])), size = Math.min(x1-x0,y1-y0);
-  // Each side is a half plane: its outward normal and how far it lies from the middle.
+  // A cut is a half plane: its outward normal, how far it lies from the middle, the width of its bevel and its light.
+  const cut = (n,p,back,turn,wide)=>{
+    const c = Math.cos(turn), s = Math.sin(turn), m = [n[0]*c-n[1]*s,n[1]*c+n[0]*s];
+    sides.push([...m,m[0]*(p[0]-cx)+m[1]*(p[1]-cy)-back,wide,(-m[0]*.5-m[1]*.85)*(.85+.3*rand())]);
+  };
+  const flat = corners.map((p,i)=>{ const q = corners[(i+1)%4], l = Math.hypot(q[0]-p[0],q[1]-p[1]) || 1; return [(q[1]-p[1])/l,-(q[0]-p[0])/l]; });
   corners.forEach((p,i)=>{
-    const q = corners[(i+1)%4], l = Math.hypot(q[0]-p[0],q[1]-p[1]) || 1, n = [(q[1]-p[1])/l,-(q[0]-p[0])/l];
-    sides.push([...n,n[0]*(p[0]-cx)+n[1]*(p[1]-cy)-gap*(.3+.4*rand())]);
+    // Two cuts to a side, so that it is broken a little somewhere along its length.
+    const q = corners[(i+1)%4], t = .25+.5*rand(), bend = [lerp(p[0],q[0],t),lerp(p[1],q[1],t)], back = gap*(.35+.3*rand()), wide = 5+6*rand();
+    cut(flat[i],bend,back,-.02-.07*rand(),wide); cut(flat[i],bend,back,.02+.07*rand(),wide*(.7+.6*rand()));
+    const n = unit2(flat[(i+3)%4],flat[i]);
+    cut(n,p,gap*.6+size*(rand()<.35 ? .1+.08*rand() : .035+.045*rand()),(rand()-.5)*.8,6+7*rand());
   });
-  // Cut the corners by uneven amounts.
-  corners.forEach((p,i)=>{
-    const u = sides[(i+3)%4], v = sides[i], l = Math.hypot(u[0]+v[0],u[1]+v[1]), turn = (rand()-.5)*.7, n = [(u[0]+v[0])/l,(u[1]+v[1])/l];
-    const m = [n[0]*Math.cos(turn)-n[1]*Math.sin(turn),n[1]*Math.cos(turn)+n[0]*Math.sin(turn)];
-    sides.push([...m,m[0]*(p[0]-cx)+m[1]*(p[1]-cy)-gap*.6-size*(rand()<.25 ? .07+.07*rand() : .01+.04*rand())]);
-  });
-  const seed = Math.floor(rand()*900), own = mix(base,stoneLight,.14*rand()), other = rockTones[Math.floor(rand()*rockTones.length)], rise = 12+5*rand(), z = canvas.z ||= new Float32Array(pw*ph);
+  const seed = Math.floor(rand()*900), own = mix(base,stoneLight,.1*rand()), rise = 12+5*rand(), z = canvas.z ||= new Float32Array(pw*ph);
   for (let j=Math.max(0,Math.floor((y0-4)*k));j<Math.min(ph,(y1+4)*k);j++) for (let q=Math.floor((x0-4)*k);q<(x1+4)*k;q++) {
     if (!wraps && (q<0 || q>=pw)) continue;
-    const x = (q+.5)/k-cx, y = (j+.5)/k-cy;
-    const ox = x+(noise(x/36,y/36,seed)-.5)*7+(noise(x/14,y/14,seed+1)-.5)*2, oy = y+(noise(x/36,y/36,seed+2)-.5)*7+(noise(x/14,y/14,seed+3)-.5)*2; // smooth bends, no teeth
-    // Depth inside the outline, with rounded corners, and the direction in which the nearest edge faces.
-    let near = 1e9, total = 0, nx = 0, ny = 0;
-    for (const s of sides) near = Math.min(near,s[2]-s[0]*ox-s[1]*oy);
-    if (near<-3) continue;
-    // Far inside, the edges no longer matter.
-    if (near>38) total = 1; else for (const s of sides) { const w = Math.exp((near-s[2]+s[0]*ox+s[1]*oy)/ROUND); total += w; nx += s[0]*w; ny += s[1]*w; }
-    const depth = near-ROUND*Math.log(total)+1, cover = clamp(depth*k*.7+.5);
+    const x = (q+.5)/k-cx, y = (j+.5)/k-cy, ox = x+(noise(x/30,y/30,seed)-.5)*3.5, oy = y+(noise(x/30,y/30,seed+2)-.5)*3.5;
+    let depth = 1e9, inner = 1e9, light = 0;
+    for (const s of sides) {
+      const l = s[2]-s[0]*ox-s[1]*oy;
+      if (l<depth) depth = l;
+      if (l/s[3]<inner) { inner = l/s[3]; light = s[4]; }
+    }
+    const cover = clamp(depth*k*.7+.5);
     if (cover<=0) continue;
-    const light = (-nx*.5-ny*.85)/total, cloud = noise(x/size*1.9+3,y/size*1.9,seed+5)-.5, warp = cloud*30;
-    const mottle = noise((x+warp)/23,(y-warp)/19,seed+6)-.5, grain = noise((x-warp)/8,(y+warp)/7,seed+7)-.5;
-    // The face: one calm tone that drifts softly towards a second one, a little darker at the foot. No lines and no strokes.
-    let c = shaded(mix(own,other,.45*step(cloud,-.2,.35)),.08+cloud*.5+mottle*.46+grain*.17-.32*y/size,stoneLight,stoneShade);
-    // The edge is worn round: it fades into the face without a border.
-    const worn = 6+8*noise(x/40,y/40,seed+8), slope = .6*(1-step(depth,worn*.45,worn))+.4*(1-step(depth,0,worn*1.9));
-    c = light>0 ? mix(c,[255,234,204],Math.min(1,light*slope*1.05)) : mix(c,[100,85,88],-light*slope*.72);
+    // The face keeps one colour and only its lightness drifts.
+    const cloud = noise(x/size*1.7+3,y/size*1.7,seed+5)-.5, mottle = noise((x+cloud*30)/21,(y-cloud*30)/18,seed+6)-.5, grain = noise(x/7,y/6,seed+7)-.5;
+    let c = shaded(own,.04+cloud*.3+mottle*.24+grain*.14-.16*y/size,rockLight,rockShade);
+    const bevel = 1-step(inner,.8,1.1);
+    c = light>0 ? mix(c,[250,220,184],light*bevel*.8) : mix(c,[96,76,72],-light*bevel*.5);
     const o = j*pw+((q%pw)+pw)%pw, i = o*3, t = 1-clamp(depth/11);
     z[o] += (rise*(1-t*t)-z[o])*cover;
     for (let m=0;m<3;m++) d[i+m] += (c[m]-d[i+m])*cover;
   }
 }
+const unit2 = (a,b) => { const l = Math.hypot(a[0]+b[0],a[1]+b[1]) || 1; return [(a[0]+b[0])/l,(a[1]+b[1])/l]; };
 /** The ground between the stones: one quiet tone of old mortar, set back behind them. */
 function mortar(p) {
   const cols = Math.round(p.w/80);
-  return p.fill((x,y)=>[...shaded([108,88,76],(noise(x/p.w*cols,y/80,41,cols)-.5)*.5,stoneLight,stoneShade),3]);
+  return p.fill((x,y)=>[...shaded([104,82,70],(noise(x/p.w*cols,y/80,41,cols)-.5)*.5,stoneLight,stoneShade),3]);
 }
 /** A breath of moss in the joints, thickest near the foot. It stays off the stones. */
 function overgrow(p,amount) {
@@ -336,7 +337,7 @@ function overgrow(p,amount) {
 
 const paintings = {
   wall(p,rand) {
-    return overgrow(rubble(mortar(p),rand,{rows:6,wide:138,overhang:14}),.5);
+    return overgrow(rubble(mortar(p),rand,{rows:6,wide:138,overhang:14}),.28);
   },
   stain(p,amount) {
     const cols = Math.round(p.w/40);
@@ -347,7 +348,7 @@ const paintings = {
     }
     return p;
   },
-  foot(p,rand) { return overgrow(rubble(mortar(p),rand,{rows:2,wide:150,tall:0,split:0}),.6); },
+  foot(p,rand) { return overgrow(rubble(mortar(p),rand,{rows:2,wide:150,tall:0,split:0}),.4); },
   blocks(p,rand) { return this.stain(masonry(p.fill((x,y)=>mix(joint,stoneShade,noise(x/30,y/30,3)*.5)),rand,0,p.h,2,105,{gap:4,round:12,wob:4,offset:-20*rand()}),.35); },
   stone(p,rand) { return p.fill(()=>[112,94,78]).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:26,wob:5,seed:rand()*900|0,rise:12,bevel:14},rockPiece(rand,p.w,p.h)); },
   rock(p) {
@@ -536,7 +537,7 @@ const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[11,.6,1.2], foot:[11,.65,1.2], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
   course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:2, foot:2, rope:1, log:1, rock:5, plaster:5, daub:2};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:5, daub:2};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
