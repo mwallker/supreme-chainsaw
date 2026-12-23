@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { at } from './atlas.js';
-import { EAVE, WALL } from './plan.js';
+import { EAVE, UPPER, WALL } from './plan.js';
 import { BANDS, DEEP, STRAW, TOP as CREST, comb } from './straw.js';
 import { TOP, strips } from './shingles.js';
 import { Assembly, Element, UP, add, lerp, scale, tone, unit } from './kit.js';
@@ -52,6 +52,20 @@ export function farModel({seed,warp,shade,straw}) {
           const o = n3===Z ? on(-WALL/2-.03,0,.03) : p; quad(solid,[o,q,add(q,UP,EAVE),add(o,UP,EAVE)],n3,'timber'+pick(8),[1,1,1]); }
       });
       draw('base',({solid})=>{ for (let i=0;i<n;i++) { const a = i*2-(i ? 0 : WALL/2), b = Math.min(s.len,i*2+2)+(i===n-1 ? WALL/2 : 0); panel(solid,a,b,-1.1,.23,.06,'foot',[1,1,1],[0,Math.min(1,(b-a)/2)]); } });
+    },
+    /** One wall of the framed storey: plaster with its posts, and the beam below it. */
+    upper(s,on,boards) {
+      const Z = [s.out[0],0,s.out[1]], w = s.len/s.n, wide = Math.ceil(s.len/2-.3);
+      const panel = (e,u0,u1,y0,y1,d,region,tint,...uv)=>quad(e,[on(u0,y0,d),on(u1,y0,d),on(u1,y1,d),on(u0,y1,d)],Z,region,tint,...uv);
+      draw('upper',({solid,glow})=>{
+        for (let i=0;i<wide;i++) panel(solid,s.len*i/wide,s.len*(i+1)/wide,EAVE,EAVE+UPPER,0,'daub',[1,1,1]);
+        for (let k=0;k<=s.n;k++) { const edge = k===0 || k===s.n, a = k*w-(k===0 ? .03 : .06), b = k*w+(k===s.n ? .03 : .06); panel(solid,a-(k===s.n ? .1 : 0),b+(k===0 ? .1 : 0),EAVE,EAVE+UPPER,edge ? .03 : .02,'timber'+pick(8),[.9,.87,.85]); }
+        panel(solid,-.05,s.len+.05,EAVE-.24,EAVE+.1,.06,'timber'+pick(8),[.95,.95,.95]);
+        if (s.gable) { solid.face([on(0,EAVE+UPPER,0),on(s.len,EAVE+UPPER,0),on(s.len/2,EAVE+UPPER+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>at(boards ? 'planks' : 'daub',u,v)),[.95,.95,.95]);
+          panel(solid,-.1,s.len+.1,EAVE+UPPER-.14,EAVE+UPPER+.06,.05,'timber'+pick(8),[.95,.95,.95]); }
+        for (const o of s.openings) { const l = o.at-o.w/2, r = o.at+o.w/2;
+          panel(solid,l-.09,r+.09,o.y0-.09,o.y1+.12,.035,'timber'+pick(8),[.72,.7,.7]); panel(glow,l+.02,r-.02,o.y0+.02,o.y1-.02,.045,'pane',[.8,.78,.75]); }
+      });
     },
     /** One slope, with the arguments of `slope` in cottage.js. `at(u,t,n)` is a point on it. */
     slope(at3,U,S,N,length,run,{hidden,verges,style}) {

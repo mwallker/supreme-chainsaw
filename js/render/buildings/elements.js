@@ -1,5 +1,5 @@
 import { mulberry32 } from '../../rng.js';
-import { DOOR, DOOR_TOP, EAVE, WALL, WINDOW } from './plan.js';
+import { DOOR, DOOR_TOP, EAVE, JETTY, UPPER, WALL, WINDOW } from './plan.js';
 import { at } from './atlas.js';
 import { COURSE, END, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
@@ -76,11 +76,11 @@ define('footing',2,(e,rand,half)=>footing(e,rand,half,0,1));
 define('footingDoor',1,(e,rand)=>{ footing(e,rand,0,0,1-DOOR/2-.06); footing(e,rand,0,1+DOOR/2+.06,2); });
 
 // Gables sit on the eave line, 2, 3 or 4 metres wide, with a pitch of one.
-for (const [name,region] of [['gable','wall'],['gableBoards','planks']]) define(name,3,(e,rand,i)=>{
+for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDaub','daub']]) define(name,3,(e,rand,i)=>{
   const w = i+2, top = w/2;
   for (let k=0;k<w*2;k++) {
     const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%2;
-    const uv = (u,y) => region==='wall' ? wallUV(x,u-Math.floor(a),.25+y*.72) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
+    const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? wallUV(x,u-Math.floor(a),.25+y*.72) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
     for (const side of [1,-1]) {
       const ring = [[a,-.05],[b,-.05],[b,yb],[a,ya]]; // reaches below the panel's edge, so no light shows between them
       e.solid.face(ring.map(([u,y])=>[u,y,side*(region==='wall' ? H+.004 : H+.02)]),[0,0,side],ring.map(([u,y])=>uv(u,y)));
@@ -89,7 +89,33 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks']]) define(
   // The tie beam at its foot runs out over the corner posts.
   e.solid.bar([.02,-.09,H+.04],[w-.02,-.09,H+.04],[0,0,1],.17,.17,{rand,segments:2,bow:.015,sides:[0,1,2,3]});
   // A post up the middle and two struts, as on a framed gable.
+  if (region==='daub') for (const u of [-1,1]) { const x = w/2+u*(w/4+.02); e.solid.bar([x,-.02,H+.03],[x,w/4-.02,H+.03],[0,0,1],.13,.08,{rand,sides:[1,2,3],ends:null}); }
   if (region==='planks' && w>2) for (const u of [-1,1]) e.solid.bar([w/2+u*(w/2-.42),.1,H+.05],[w/2+u*.12,top*.62,H+.05],[0,0,1],.12,.08,{rand,sides:[1,2,3],ends:null});
+});
+
+// ---- the framed storey: a metre of plaster between posts. y runs up from the floor of that storey.
+const daubUV = (half,x,y) => at('daub',(half+x)/2,1-Math.max(0,y)/UPPER);
+define('frame',8,(e,rand,i)=>{ // 0-1 a rail, 2-3 a brace that rises to the right, 4-5 one to the left, 6-7 round a window
+  const s = e.solid, Z = [0,0,1], z = H+.012, half = i%2, kind = i>>1, stick = (a,b,w,sides=[1,2,3])=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides,ends:null,tint:[.95,.92,.9]});
+  s.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],Z,[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>daubUV(half,x,y)));
+  stick([0,0],[0,UPPER-.05],.13);
+  if (kind===0) stick([.05,.84],[.95,.86],.11,[0,2,3]);
+  if (kind===1) stick([.08,.1],[.93,UPPER-.2],.12);
+  if (kind===2) stick([.92,.1],[.07,UPPER-.2],.12);
+  if (kind===3) stick([.05,.38],[.95,.38],.1,[0,2,3]);
+});
+define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,ends:null,reach:2.1,tint:[.93,.9,.9]}));
+define('joist',2,(e,rand)=>{ // the end of a floor beam below the jetty
+  const v = .85+.2*rand(), w = .06+.01*rand(), z = H+.05, y0 = -.27, y1 = -.1;
+  e.solid.face([[-w,y0,z],[w,y0,z],[w,y1,z],[-w,y1,z]],[0,0,1],[at('logend',.2,.8),at('logend',.8,.8),at('logend',.8,.2),at('logend',.2,.2)],scale([.8,.74,.7],v));
+  for (const x of [-1,1]) e.solid.face([[x*w,y0,z],[x*w,y0,H-JETTY-.02],[x*w,y1,H-JETTY-.02],[x*w,y1,z]],[x,0,0],[at('timber2',0,1),at('timber2',.12,1),at('timber2',.12,0),at('timber2',0,0)],[v,v,v]);
+});
+define('windowUpper',2,(e,rand)=>{ // lies on the plaster, so its panel needs no hole
+  const s = e.solid, Z = [0,0,1], w = WINDOW.w/2, h = WINDOW.y1-WINDOW.y0, z = H+.03;
+  for (const [a,b] of [[-w,0],[0,w]]) e.glow.face([[a,0,z+.03],[b,0,z+.03],[b,h,z+.03],[a,h,z+.03]],Z,[at('pane',.04,.96),at('pane',.96,.96),at('pane',.96,.04),at('pane',.04,.04)],[1,.92,.82]);
+  for (const x of [-1,1]) s.bar([x*(w+.03),-.02,z],[x*(w+.03),h+.02,z],Z,.09,.12,{rand,sides:[1,2,3],ends:null});
+  s.bar([-w-.14,h+.05,z+.01],[w+.13,h+.06,z+.01],Z,.12,.16,{rand}); s.bar([-w-.11,-.06,z+.02],[w+.12,-.05,z+.02],Z,.1,.19,{rand});
+  s.bar([0,0,z+.04],[0,h,z+.04],Z,.045,.03,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([-w,h/2,z+.04],[w,h/2,z+.04],Z,.035,.03,{rand,sides:[0,2],ends:null,tint:[1.35,1.05,.8]});
 });
 
 // ---- openings, stamped into the panels above
@@ -263,11 +289,12 @@ for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,3,(e
     const stone = (x0,x1,z0,z1,faces)=>{
       const v = .9+.2*rand(), xs = [x0*turn+dx,x1*turn+dx].sort((a,b)=>a-b);
       if (turn<0) [faces[2],faces[3]] = [faces[3],faces[2]];
+      if (!open) faces[3] = false;
       e.solid.hewn(xs,y,[z0+dz,z1+dz],{rand,faces:[...faces,'edge',false],chip:.036,cuts:[1,0],tint:[v,v*(.97+.04*rand()),v*(.94+.07*rand())]});
     };
     const p = (rand()-.5)*.12, q = (rand()-.5)*.12;
-    stone(-x,x-t-gap+p,z-t,z,[true,false,false,open]); stone(x-t+gap+p,x,-z+t+gap+q,z,[true,false,true,false]);
-    stone(-x+t+gap-p,x,-z,-z+t+q-gap,[false,true,true,false]); stone(-x,-x+t-gap-p,-z,z-t-gap,[false,true,false,open]);
+    stone(-x,x-t-gap+p,z-t,z,[true,false,false,true]); stone(x-t+gap+p,x,-z+t+gap+q,z,[true,false,true,false]);
+    stone(-x+t+gap-p,x,-z,-z+t+q-gap,[false,true,true,false]); stone(-x,-x+t-gap-p,-z,z-t-gap,[false,true,false,true]);
   }
 });
 define('stackCap',1,(e,rand)=>{ // thick stones round the flue

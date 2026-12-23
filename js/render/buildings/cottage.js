@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
-import { WALL } from './plan.js';
+import { EAVE, WALL } from './plan.js';
 import { LOGS, element } from './elements.js';
 import { Assembly, UP, add, cross, dot, lerp, scale, sub, unit } from './kit.js';
 import { BANDS, LENGTH, STRAW } from './straw.js';
@@ -20,15 +20,15 @@ const smooth = (v,a,b) => { const t = Math.max(0,Math.min(1,(v-a)/(b-a))); retur
  * whose origin is on the floor. Returns the group and a `view()` that opens the house to look inside.
  */
 export function buildCottage(plan,materials,ground=()=>-.1) {
-  const {main,wing,eave,pitch,sides,wear,chimney,annex} = plan, roof = ROOFS[plan.roof];
+  const {main,wing,eave,pitch,sides,wear,chimney,annex,upper,jetty,wingJetty,wingEave} = plan, roof = ROOFS[plan.roof];
   const rand = mulberry32(plan.seed*31+7), noise = (plan.seed%997)*3.1;
   const R = (a,b) => a+(b-a)*rand(), any = (id,n) => element(id+Math.floor(rand()*n));
-  const reach = main.x1+VERGE, sag = .05+.09*wear;
+  const reach = main.x1+jetty+VERGE, sag = .05+.09*wear;
   // The elements are true, but the finished house leans and settles: the ridge sags and the walls bulge a little.
   const warp = p => {
     const free = .12*smooth(p[1],.25,1.6);
     return [p[0]+free*(vnoise(p[2]*.75+noise,p[1]*.8,61)-.5),
-      p[1]+sag*((p[0]/reach)**2-.62)*smooth(p[1],1.36,1.8)+free*.7*(vnoise(p[0]*.8+noise,p[2]*.8,62)-.5),
+      p[1]+sag*((p[0]/reach)**2-.62)*smooth(p[1],eave-.44,eave)+free*.7*(vnoise(p[0]*.8+noise,p[2]*.8,62)-.5),
       p[2]+free*(vnoise(p[0]*.75+noise,p[1]*.8,63)-.5)];
   };
   // Large shapes carry the light: stains drift from warm to cool across many elements at once.
@@ -38,7 +38,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const foot = lerp(.68,1,smooth(p[1]-ground(p[0],p[2]),-.05,.5));
     if (part==='base') return [foot,foot,foot];
     const under = p[1]<eave+.05 ? lerp(.76,1,smooth(eave-p[1],-.05,.5)) : 1; // shade below the eaves
-    return drift(foot*under,vnoise(p[0]*.8+p[2]*.7+noise,p[1]*.9,77));
+    const over = upper && p[1]<EAVE ? lerp(.7,1,smooth(EAVE-p[1],0,.45)) : 1; // and below the upper storey
+    return drift(foot*under*over,vnoise(p[0]*.8+p[2]*.7+noise,p[1]*.9,77));
   };
   const house = new Assembly({warp,shade}), leaf = new Assembly(), far = farModel({seed:plan.seed,warp,shade,straw:roof.straw});
 
@@ -71,10 +72,27 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     }
     house.place(part,element('wallEnd'),on(s,s.len),X,UP,Z);
     house.place(part,element('wallEnd'),on(s,0),scale(X,-1),UP,Z);
-    if (s.gable) put((plan.boarded || (s.name==='wing' && plan.roof==='thatch') ? 'gableBoards' : 'gable')+(s.len-2),0,eave);
+    if (s.gable) put((plan.boarded || (s.name==='wing' && plan.roof==='thatch') ? 'gableBoards' : 'gable')+(s.len-2),0,EAVE);
     for (const o of s.openings) if (o.kind==='attic') put('attic',o.at,o.y0);
     if (doorway) doorstep(s,doorway,part,put,from);
     if (turnsOut(i)) house.place('corner'+i,any('post',3),on(s,0),X,UP,Z,grey(.94,1.06));
+  });
+  // ---- the framed storey, which stands out over the walls below. It opens together with the roof.
+  upper?.forEach((s,i)=>{
+    const X = dir3(s), Z = out3(s), w = s.len/s.n, put = (id,u,y,wide=1) => house.place('upper',element(id),on(s,u,y),scale(X,wide),UP,Z), before = upper[(i+upper.length-1)%upper.length], after = upper[(i+1)%upper.length];
+    const convex = (p,q) => p.dir[0]*q.out[0]+p.dir[1]*q.out[1]>0;
+    far.upper(s,(u,y,d)=>outer(s,u,y,d),plan.boarded);
+    for (let k=0;k<s.n;k++) {
+      const pane = s.openings.find(o=>o.kind==='upper' && o.panel===k), end = k===0 ? 2 : k===s.n-1 ? 1 : 0;
+      put('frame'+((pane ? 3 : s.n===1 ? 0 : end)*2+k%2),k*w,EAVE,w);
+      if (pane) put('windowUpper'+k%2,pane.at,pane.y0);
+    }
+    for (let u=.3;u<s.len-.2;u+=.52) put('joist'+Math.floor(u*2)%2,u,EAVE);
+    timber('upper',outer(s,convex(before,s) ? -.17 : 0,EAVE-.01,-.03),outer(s,s.len+(convex(s,after) ? .17 : 0),EAVE-.01,-.03),Z,.2,.24);
+    if (convex(before,s)) house.place('upper',element('framePost'+i%2),on(s,0,EAVE),X,UP,Z);
+    const base = Math.round(s.gable*2-2*jetty), q = s.len/base;
+    if (s.gable) house.place('upper',element((plan.boarded ? 'gableBoards' : 'gableDaub')+(base-2)),on(s,0,eave),scale(X,q),scale(UP,q),Z);
+    for (const o of s.openings) if (o.kind==='attic') put('attic',o.at,o.y0);
   });
   function doorstep(s,o,part,put,from) {
     const X = dir3(s), Z = out3(s);
@@ -93,7 +111,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     if (plan.canopy) {
       const l = o.at-o.w/2-.22, r = o.at+o.w/2+.22, y = o.y1+.24, D = unit(add(scale(Z,.62),UP,-.36));
       for (const u of [l+.1,r-.1]) { timber('roof',outer(s,u,y-.08,.0),outer(s,u,y-.05,.58),UP,.08,.08); timber('roof',outer(s,u,y-.42,.0),outer(s,u,y-.07,.44),UP,.07,.07); }
-      slope(outer(s,l,y+.27,0),X,D,r-l,.74,{verges:[false,false],style:roof.straw ? LEAN : roof});
+      slope(outer(s,l,y+(upper ? .12 : .27),0),X,D,r-l,.74,{verges:[false,false],style:roof.straw ? LEAN : roof});
     }
   }
 
@@ -170,17 +188,18 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       house.place('roof',any('lashing',2),add(add(a,U,u),sub(add(scale(bent(from),1-t),bent(from+step),t),bent(u))),U,UP,Z,grey(.92,1.06));
     }
   }
-  const {lift,eaves} = roof, k = Math.SQRT1_2, half = (main.z1-main.z0)/2, top = eave+half*pitch+lift, length = main.x1-main.x0+VERGE*2;
-  const wx = wing && (wing.x0+wing.x1)/2, wHalf = wing && (wing.x1-wing.x0)/2, wTop = wing && eave+wHalf*pitch+lift;
-  const underWing = p => !!wing && p[2]>0 && p[2]<wing.z1 && p[1]<wTop+.2-Math.abs(p[0]-wx)*pitch-.05;
-  const underMain = p => p[1]<top+.2-Math.abs(p[2])*pitch-.05;
-  slope([main.x0-VERGE,top,0],[1,0,0],[0,-k,k],length,(half+eaves)/k,{hidden:underWing});
-  slope([main.x0-VERGE,top,0],[1,0,0],[0,-k,-k],length,(half+eaves)/k);
-  ridge([main.x0-VERGE-.03,top+.06,0],[main.x1+VERGE+.03,top+.06,0]);
+  const {lift,eaves} = roof, k = Math.SQRT1_2, half = (main.z1-main.z0)/2+jetty, top = eave+half*pitch+lift, side = VERGE+jetty, length = main.x1-main.x0+side*2;
+  const wx = wing && (wing.x0+wing.x1)/2, wHalf = wing && (wing.x1-wing.x0)/2+wingJetty, wTop = wing && wingEave+wHalf*pitch+lift;
+  const low = wingEave<eave; // a low wing ends at the upper wall instead of running into the main roof
+  const underWing = p => !!wing && !low && p[2]>0 && p[2]<wing.z1+wingJetty && p[1]<wTop+.2-Math.abs(p[0]-wx)*pitch-.05;
+  const underMain = p => !low && p[1]<top+.2-Math.abs(p[2])*pitch-.05;
+  slope([main.x0-side,top,0],[1,0,0],[0,-k,k],length,(half+eaves)/k,{hidden:underWing});
+  slope([main.x0-side,top,0],[1,0,0],[0,-k,-k],length,(half+eaves)/k);
+  ridge([main.x0-side-.03,top+.06,0],[main.x1+side+.03,top+.06,0]);
   if (wing) {
-    const back = top-wTop, deep = wing.z1+VERGE-back;
+    const back = low ? main.z1+WALL/2+jetty-.06 : top-wTop, end = wing.z1+wingJetty+VERGE, deep = end-back;
     for (const q of [-1,1]) slope([wx,wTop,back],[0,0,1],[q*k,-k,0],deep,(wHalf+eaves)/k,{hidden:underMain,verges:[false,true]});
-    ridge([wx,wTop+.06,back-.05],[wx,wTop+.06,wing.z1+VERGE+.03],.5);
+    ridge([wx,wTop+.06,back-.05],[wx,wTop+.06,end+.03],low ? .1 : .5);
   }
   if (annex) {
     const s = annex.side, wall = (s>0 ? main.x1 : main.x0)+s*WALL/2, x = wall+s*(annex.out-.08), D = unit([s*annex.out,annex.low-annex.high,0]);
@@ -199,6 +218,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const stack = (part,y0,y1,w=()=>1) => {
     far.block(part,[chimney.x+chimney.hand*.1*(w(0)-1),y0,0],y1,.62*w(0),.8*(1+(w(0)-1)*1.6),'blocks0',[1,1,1],1,[1,0,0],[0,0,1],Math.max(1,Math.round((y1-y0)/.8)));
     const n = Math.max(1,Math.round((y1-y0)/.5)), h = (y1-y0)/n;
+    // A slab covers the step where the stack gets narrower.
+    for (let i=1;i<n;i++) if (w(i/n)<w((i-1)/n)) { const q = w((i-1)/n); house.place(part,any('flag',4),[chimney.x+chimney.hand*.1*(q-1),y0+h*i+.05,0],[.72*q,0,0],[0,.07,0],[0,0,.86*(1+(q-1)*1.6)],grey(.95,1.05)); }
     for (let i=0;i<n;i++) { const q = w(i/n), turn = rand()<.5 ? 1 : -1;
       // Beside the house the side towards it is out of sight up to the ridge.
       const wall = chimney.outside && y0+h*(i+1)<top, side = wall ? chimney.hand : turn;
@@ -206,9 +227,9 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   };
   if (chimney.outside) {
     const end = sides.findIndex(s=>s.name===(chimney.hand>0 ? 'right' : 'left'));
-    stack('side'+end,Math.min(ground(chimney.x,-.4),ground(chimney.x,.4))-.15,eave,t=>t<.5 ? 1.2 : 1);
+    stack('side'+end,Math.min(ground(chimney.x,-.4),ground(chimney.x,.4))-.15,EAVE,t=>t<.5 ? 1.2 : 1);
   }
-  stack('roof',chimney.outside ? eave : eave+half*pitch-.6,chimney.top); // an indoor stack is hidden up to the roof
+  stack('roof',chimney.outside ? EAVE : eave+half*pitch-.6,chimney.top); // an indoor stack is hidden up to the roof
   house.place('roof',element('stackCap'),[chimney.x,chimney.top,0]);
   far.block('roof',[chimney.x,chimney.top,0],chimney.top+.19,.78,.96,'stone0');
   far.block('roof',[chimney.x,chimney.top+.1,0],chimney.top+.225,.38,.56,'white',[.03,.025,.02]);
@@ -234,16 +255,17 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const weight = {front:1, wing:.5, 'wing-left':.7, 'wing-right':.7, left:.6, right:.6, back:.4}[s.name];
     for (const u of [.12,s.len-.12]) {
       if (rand()>weight*(.35+.7*plan.ivy)) continue;
-      const tall = lerp(.8,s.gable ? 2 : 3,plan.ivy)*R(.7,1.1), turn = eave-eaves*pitch-.02, into = u<1 ? 1 : -1;
+      const tall = lerp(.8,s.gable ? 2 : 3,plan.ivy)*R(.7,1.1), raised = upper && !(low && s.name.startsWith('wing')), turn = (raised ? eave : EAVE)-eaves*pitch-.02, into = u<1 ? 1 : -1;
       for (let h=.1;h<tall;h+=.24) for (let j=0;j<(h<tall*.45 ? 2 : 1);j++) {
         const v = u+into*(R(-.1,.18)+j*.32), size = R(.42,.56)*lerp(1.1,.75,h/tall), light = .82+.25*smooth(h,0,1)+R(-.05,.08);
+        if (raised && h>turn) break;
         if (!s.gable && h>turn) { // over the edge and up the roof
           const t = (h-turn)*.9, p = outer(s,v,turn+t*k+.16,eaves-t*k+.02-WALL/2);
           if (!turnsOut(u<1 ? i : i+1)) break; // no ivy in the valley beside the wing
           spray('roof',p,unit([s.out[0],1,s.out[1]]),size,light);
           spray('roof',add(add(p,dir3(s),into*R(.22,.34)),[s.out[0],-1,s.out[1]],R(-.12,.12)),unit([s.out[0],1,s.out[1]]),size*.85,light);
         } else {
-          const p = outer(s,v,0,.05+.05*rand()); p[1] = ground(p[0],p[2])+.1+h;
+          const p = outer(s,v,0,.05+.05*rand()+(raised && h>EAVE-.35 ? jetty+.03 : 0)); p[1] = ground(p[0],p[2])+.1+h;
           if (s.openings.some(o=>Math.abs(v-o.at)<o.w/2+.24 && p[1]>o.y0-.2 && p[1]<o.y1+.25)) continue;
           spray('side'+i,p,unit(add(out3(s),UP,.4)),size,light);
         }
@@ -279,7 +301,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       door.visible = stands[sides.findIndex(s=>s.openings.some(o=>o.kind==='door'))];
       return house.show(name=>{
         const i = +name.replace(/\D/g,'');
-        return name==='base' || (name==='roof' ? !cut : name.startsWith('side') ? stands[i] : stands[i] && stands[(i+sides.length-1)%sides.length]);
+        return name==='base' || (name==='roof' || name==='upper' ? !cut : name.startsWith('side') ? stands[i] : stands[i] && stands[(i+sides.length-1)%sides.length]);
       }) || turned;
     },
     swing(open) { door.rotation.y = hinge.yaw+open*1.75; },

@@ -13,14 +13,15 @@ const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 
 /** The building on the stage and its controls. `rebuild` is called when its outline changes. */
 export function mountBuilding(r,panel,rebuild) {
-  const choice = {seed:718, roof:'auto', ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))};
-  // A shared link keeps the house: seed, roof, then the sliders in percent.
+  const choice = {seed:718, roof:'auto', storeys:'auto', ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))};
+  // A shared link keeps the house: seed, roof, the sliders in percent, then the storeys.
   const saved = new URLSearchParams(location.search).get('house')?.split('-');
   if (saved) {
     if (/^\d{1,10}$/.test(saved[0]) && +saved[0]<2**32) choice.seed = +saved[0];
     if (['auto','shingle','thatch'].includes(saved[1])) choice.roof = saved[1];
     Object.keys(titles).forEach((id,i)=>{ if (/^\d{1,3}$/.test(saved[i+2] || '')) choice[id] = Math.min(100,+saved[i+2])/100; });
   }
+  if (['1','2'].includes(saved?.[5])) choice.storeys = saved[5];
   let plan, model, smoke, shared, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
@@ -36,6 +37,8 @@ export function mountBuilding(r,panel,rebuild) {
   panel.append(another);
   const roof = row('Roof',make('select',{id:'houseRoof'}));
   for (const [id,name] of [['auto','From seed'],['shingle','Shingles'],['thatch','Thatch']]) roof.add(new Option(name,id));
+  const storeys = row('Storeys',make('select',{id:'houseStoreys'}));
+  for (const [id,name] of [['auto','From seed'],['1','One'],['2','Two']]) storeys.add(new Option(name,id));
   const sliders = Object.entries(titles).map(([id,title])=>{
     const output = make('output',{htmlFor:'house-'+id}), input = make('input',{type:'range', id:'house-'+id, min:0, max:100});
     row(title,input,output);
@@ -56,15 +59,17 @@ export function mountBuilding(r,panel,rebuild) {
   panel.append(reset);
   seed.onchange = ()=>{ if (!seed.checkValidity()) { seed.reportValidity(); return; } choice.seed = seed.valueAsNumber; apply(); };
   roof.onchange = ()=>{ choice.roof = roof.value; apply(); };
+  storeys.onchange = ()=>{ choice.storeys = storeys.value; apply(); };
   another.onclick = ()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); };
   reset.onclick = ()=>{
-    Object.assign(choice,{seed:718, roof:'auto'});
+    Object.assign(choice,{seed:718, roof:'auto', storeys:'auto'});
     for (const {id} of sliders) choice[id] = options[id].initial;
     apply();
   };
   function sync() {
     seed.value = choice.seed;
     roof.value = choice.roof;
+    storeys.value = choice.storeys;
     for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
   }
   function apply() {
@@ -116,8 +121,8 @@ export function mountBuilding(r,panel,rebuild) {
   sync();
   return {
     /** Changes whenever the ground around the building has to be dressed again. */
-    get key() { return JSON.stringify([choice.seed,choice.size,choice.roof,kit]); },
-    get address() { return [choice.seed,choice.roof,...sliders.map(({id})=>Math.round(choice[id]*100))].join('-'); },
+    get key() { return JSON.stringify([choice.seed,choice.size,choice.roof,choice.storeys,kit]); },
+    get address() { return [choice.seed,choice.roof,...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.storeys==='auto' ? [] : [choice.storeys])].join('-'); },
     built:(x,z)=>kit ? Math.abs(x-origin.x)<7.6 && Math.abs(z-origin.z)<8.4 : covers(plan,x-origin.x,z-origin.z,.12),
     /** Put the building on freshly made ground, or take it away. */
     show(on) {

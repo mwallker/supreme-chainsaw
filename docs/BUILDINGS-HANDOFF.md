@@ -35,9 +35,9 @@ For thatch, the thatched roof reference comes first. The others are the [thatche
 | Darkest tenth | 140, 84, 42 | 106, 59, 29 |
 | Lightest tenth | 245, 182, 100 | 224, 182, 109 |
 
-Over 300 seeds the heaviest thatched house has 9,498 triangles (seed 236, size 1, wear 1, ivy 1), and the heaviest shingled one 9,436 (seed 40). The far model has at most 755 and the shadow 579.
+Over 300 seeds with both roofs (size 1, wear 1, ivy 1), the heaviest house of one storey has 9,510 triangles (seed 271, thatch), its far model at most 749 and its shadow 579. With two storeys the heaviest has 11,560 (seed 258, thatch), the far model at most 955 and the shadow 743.
 
-The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet of 2,048 by 2,080 pixels. `TALL` in `atlas.js` sets the height.
+The shared sheet is 3,072 units high and 2,934 are used. Straw has its own sheet of 2,048 by 2,080 pixels. `TALL` in `atlas.js` sets the height.
 
 ## Already learned
 
@@ -55,13 +55,14 @@ The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet
 
 ## Looking at it
 
-- Same house for comparison: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60`. The parts are seed, roof, size, wear and ivy.
+- Same house for comparison: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60-1`. The parts are seed, roof, size, wear, ivy and storeys. Without the last one the seed decides.
 - For close-ups with Playwright, serve the page with `window.r = r; window.house = house;` inserted before `const query = new URLSearchParams`. Then set `r.cam.pitch`, `r.cam.yaw`, `r.cam.x` and `r.cam.y`, and the zoom through `nav input` (raise its `max`). The camera aims at the ground, so to centre a point at height h, move the target h / tan(pitch) away from the camera. Wait four frames for each view.
 - In this container `npm run test:gl` needs `CHROME` set to a small script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.
 - To count triangles over many seeds, call `buildCottage(plan, {})` in Node. It needs a `module.register` hook that resolves `three` to `vendor/three.module.min.js`. `paintSheet()` runs there too, but `paintStraw()` needs a browser.
 
 ## Open
 
+- The second storey is only an outside and waits for the owner's comments. The owner asked for no new tests until the look is approved.
 - Frame rate on a real graphics card is untested.
 - Levels of detail: the elements and the far model exist. A middle level of about 3,000 triangles and the switch by distance wait until houses stand in a village.
 - Boulders look too smooth. After that comes the next building type. The smithy was suggested, not chosen.

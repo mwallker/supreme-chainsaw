@@ -8,6 +8,7 @@ export const pieces = {
   wall:[800,680],       // 2 m of fieldstone, floor to eaves; joins itself sideways
   foot:[800,200],       // 2 m of foundation
   plaster:[300,270],    // the same wall from inside
+  daub:[800,200],       // 2 m of plaster for a framed storey, squeezed in height; joins itself sideways
   planks:[440,440],     // 2 m of upright boards; joins itself sideways
   floor:[400,400],
   door:[250,300],

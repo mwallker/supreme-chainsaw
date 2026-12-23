@@ -20,7 +20,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles. The largest cottages of both kinds have about 9,500.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest have about 9,500 and 11,600.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. Panels alternate between the two halves of the wall painting. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -50,13 +50,21 @@ A course of thatch is one long band of straw that hangs over the course below. `
 - **Underside.** One dark sheet, `strawDeck`, closes the slope and is seen from both sides.
 - **Boards beside straw.** The lean-to and the canopy over the door have warm board roofs, as in the [reference](buildings/reference-thatch-roof.jpg).
 
+## Second storey
+
+About a third of the seeds get a timber-framed storey over the stone one; `storeys` in `cottagePlan()` and the showroom control "Storeys" force it. It is only an outside: there are no stairs, floor or rooms, and looking inside takes it away with the roof.
+
+- **Plan.** `upper` in the plan holds its walls. They stand `JETTY` metres outside the stone ones, and every wall has `n` panels of about a metre. `eave` is the foot of the main roof and `EAVE` the top of the stone wall, which are the same only in a house of one storey.
+- **Wing.** Half of the wings go up as well. The others keep a low roof that ends at the upper wall (`wingEave`).
+- **Elements.** `frame` is a panel of plaster with its post and a rail or brace, `framePost` turns a corner, `joist` is a beam end below the overhang, and `windowUpper` lies on the plaster. `daub` in `textures.js` paints the plaster.
+
 ## Far model and shadows
 
-`far.js` builds the same house again in 400 to 760 triangles: plain walls, one leaning sheet for each course of the roof, one block for the ridge and boxes for the yard goods. `cottage.js` calls it beside its own work, so both models follow one plan. A new part of a house that shows from afar needs a call there too.
+`far.js` builds the same house again in 400 to 960 triangles: plain walls, one leaning sheet for each course of the roof, one block for the ridge and boxes for the yard goods. `cottage.js` calls it beside its own work, so both models follow one plan. A new part of a house that shows from afar needs a call there too.
 
 - **Shadow.** The far model casts the shadow of a closed house at any distance, in one draw call. Its surfaces lie below the detailed ones, or the house would shade itself in patches. When the house is open to look inside, the elements cast the shadow themselves.
 - **Drawing it.** `recede(true)` shows the far model instead of the elements. Nothing calls it by distance yet. The showroom has the control "Show the distant model".
-- **Limits.** `npm run test:gl` fails above 900 triangles for the far model and 700 for the shadow.
+- **Limits.** `npm run test:gl` fails above 900 triangles for the far model and 700 for the shadow. Houses of two storeys may have 1,100 and 900.
 
 ## Pieces from an image
 

@@ -268,6 +268,18 @@ const paintings = {
       return shaded([196,170,140],(a-.5)*.7+(b-.5)*.22-.3*step(y/p.h,.8,1),[224,200,168],[134,112,102]);
     });
   },
+  // Limewash on clay: broad strokes of the trowel, rain marks at the foot and a few places where it has come off.
+  daub(p) {
+    const n = 4;
+    return p.fill((x,y)=>{
+      const u = x/p.w, v = y/p.h*680; // the piece is squeezed, so measure its height like its width
+      const broad = noise(u*n,v/150,61,n), stroke = noise(u*n*3+v/210,v/38,62,0), fine = noise(u*n*8,v/16,63,n*8), join = step(Math.min(u,1-u),0,.06);
+      let c = shaded([226,192,146],(broad-.5)*.75+(stroke-.5)*.42*join+(fine-.5)*.12-.42*step(v+(broad-.5)*160,520,680)-.3*(1-step(v,0,110)),[250,224,178],[160,120,92]);
+      const worn = noise(u*n*1.5,v/105,64,n*1.5)+(noise(u*n*6,v/26,65,n*6)-.5)*.22;
+      c = mix(c,[250,226,184],.5*step(worn,.77,.81)); // the broken edge catches the light
+      return mix(c,shaded([176,134,94],(fine-.5)*.9+(stroke-.5)*.4,tan,[128,92,68]),.75*step(worn,.81,.85));
+    });
+  },
   shingle(p,rand) {
     const w = p.w, h = p.h;
     p.fill(()=>woodGap);
@@ -425,11 +437,11 @@ Canvas.prototype.fillOver = function(color) {
   }
   return this;
 };
-const joins = new Set(['wall','foot','planks','floor','plaster','barrel']);
+const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[17,.95,5], foot:[17,1,4], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
   course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, rope:1, log:1, rock:5, plaster:5};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, rope:1, log:1, rock:5, plaster:5, daub:2};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace

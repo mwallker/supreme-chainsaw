@@ -11,6 +11,8 @@ export const DOOR = 1.2;      // clear opening; narrower gaps can close up on th
 export const DOOR_TOP = 1.46;
 export const EAVE = 1.8;      // height of a wall panel
 export const WINDOW = {w:.56, y0:.66, y1:1.28};
+export const UPPER = 1.7;     // height of the framed storey above
+export const JETTY = .18;     // how far it stands out over the stone walls
 const mix = (a,b,t) => a+(b-a)*t;
 
 /** Defaults and limits for every option, shared with the showroom controls. */
@@ -26,23 +28,27 @@ const clean = (id,value) => {
 
 /**
  * A stone cottage: one gabled block, usually with a front gable that holds the door,
- * a chimney over an indoor hearth at one end and sometimes a lean-to at the other.
+ * a chimney over an indoor hearth at one end and sometimes a lean-to at the other. Some have a timber-framed
+ * storey above. So far that is only an outside: `upper` has its walls, and there are no stairs or rooms.
  */
-export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
+export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {}) {
   const size = clean('size',rest.size), wear = clean('wear',rest.wear), ivy = clean('ivy',rest.ivy);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed>>>0);
-  const [rRoof,rLen,rDepth,,rPitch,rHand,rWing,,rWingAt,,rAnnex,rAnnexW,rStack,rGable,rCanopy] =
+  const [rRoof,rLen,rDepth,rStoreys,rPitch,rHand,rWing,rTall,rWingAt,,rAnnex,rAnnexW,rStack,rGable,rCanopy] =
     Array.from({length:15},rand);
   const thatch = roof==='auto' ? rRoof<.4 : roof==='thatch';
   const whole = (v,min,max) => Math.max(min,Math.min(max,Math.round(v)));
   const length = whole(mix(4.2,5.8,size)+(rLen-.5)*1.3,4,6), depth = whole(mix(3,4,size)+(rDepth-.5)*.9,3,4);
   const x0 = -length/2, x1 = length/2, z0 = -depth/2, z1 = depth/2;
-  const eave = EAVE, pitch = 1;
+  const two = storeys==='auto' ? rStoreys<.35 : +storeys===2, jetty = two ? JETTY : 0;
+  const eave = EAVE+(two ? UPPER : 0), pitch = 1;
   const hand = rHand<.5 ? -1 : 1; // the end with the chimney
   // The door takes two panels away from the hearth and keeps a panel of front wall on both sides.
   const places = length-3, near = Math.min(places-1,Math.floor(rWingAt*places)), panel = 1+(hand>0 ? near>>(rPitch<.5 ? 1 : 0) : places-1-(near>>(rPitch<.5 ? 1 : 0)));
   const wing = rWing<.78 ? {x0:x0+panel, x1:x0+panel+2, z1:z1+1} : null;
+  const tall = two && rTall<.5; // the wing goes up as well; otherwise it keeps a low roof against the upper wall
+  const wingEave = tall ? eave : EAVE;
 
   // Wall centre lines, anticlockwise seen from above, so (-dz, dx) points outdoors.
   const outline = [[x0,z0],[x0,z1]];
@@ -54,7 +60,7 @@ export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
     const dir = [(b[0]-a[0])/len,(b[1]-a[1])/len];
     return {name:names[i], a, b, len, dir, out:[-dir[1],dir[0]], openings:[],
       // rise of the gable over the middle of this wall
-      gable: names[i]==='left' || names[i]==='right' || names[i]==='wing' ? len/2*pitch : 0};
+      gable: (names[i]==='wing' ? !tall : !two && (names[i]==='left' || names[i]==='right')) ? len/2*pitch : 0};
   });
   const side = name => sides.find(s=>s.name===name);
 
@@ -76,20 +82,21 @@ export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
       window(s,first); if (s.len>4) window(s,s.len-2);
     } else if (s.name===(hand>0 ? 'left' : 'right')) window(s,Math.floor(s.len/2-(rand()<.5 ? .5 : 0)));
     if (s.gable && s.name!==(hand>0 ? 'right' : 'left')) {
-      const y0 = eave+.17+(s.len-2)*.27;
+      const y0 = EAVE+.17+(s.len-2)*.27;
       s.openings.push({kind:'attic', at:s.len/2, w:.34, y0, y1:y0+.4});
     }
   }
 
   // Outside stack against the end wall, or one that rises through the ridge above an indoor breast.
   const outside = rStack<.55, end = hand*length/2;
-  const top = eave+depth/2*pitch;
+  const top = eave+(depth/2+jetty)*pitch;
   const chimney = {outside, hand, x:outside ? end+hand*(WALL/2+.27) : end-hand*(WALL/2+.27), z:0, w:.62, d:.8,
     top:top+(outside ? .5 : .72)};
 
   const annexSide = -hand;
   const annex = rAnnex<.62 ? {side:annexSide, out:mix(1.25,1.6,rAnnexW), z0:z0+.25, z1:z1-.1,
-    high:eave-.1, low:1.32} : null;
+    high:EAVE-.1, low:1.32} : null;
+  const upper = two ? upstairs({outline:tall && wing ? outline : [[x0,z0],[x0,z1],[x1,z1],[x1,z0]],hand,eave,pitch,seed}) : null;
 
   const furniture = furnish({x0,x1,z0,z1,hand,rand,door,length,depth});
   const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex,doorSide});
@@ -105,8 +112,26 @@ export function cottagePlan({seed=1, roof='auto', ...rest} = {}) {
     walls.push([...at(from),...at(s.len),lintel,WALL]);
   }
   return {type:'cottage', seed:seed>>>0, roof:thatch ? 'thatch' : 'shingle', size, wear, ivy,
-    main:{x0,x1,z0,z1}, wing, eave, pitch, ridge:top, outline, sides, door, doorFacing:doorSide.out,
+    main:{x0,x1,z0,z1}, wing, storeys:two ? 2 : 1, upper, jetty, wingEave, wingJetty:tall ? jetty : 0, eave, pitch, ridge:top, outline, sides, door, doorFacing:doorSide.out,
     chimney, annex, boarded:rGable<.4, canopy:!wing && rCanopy<.7, furniture, props, walls};
+}
+
+/** The walls of the framed storey, a little outside the stone ones. Their sides have `n` panels each. */
+function upstairs({outline,hand,eave,pitch,seed}) {
+  const rand = mulberry32((seed>>>0)+90210), names = outline.length>4 ? ['left','front','wing-left','wing','wing-right','front','right','back'] : ['left','front','right','back'];
+  const dirs = outline.map((a,i)=>{ const b = outline[(i+1)%outline.length], l = Math.hypot(b[0]-a[0],b[1]-a[1]); return [(b[0]-a[0])/l,(b[1]-a[1])/l]; });
+  const outs = dirs.map(([x,z])=>[-z,x]), last = i=>(i+outline.length-1)%outline.length;
+  // Every corner moves out along both of its walls.
+  const corners = outline.map((p,i)=>[0,1].map(k=>p[k]+(outs[i][k]+outs[last(i)][k])*JETTY));
+  return corners.map((a,i)=>{
+    const b = corners[(i+1)%corners.length], len = Math.hypot(b[0]-a[0],b[1]-a[1]), n = Math.max(1,Math.round(len)), name = names[i], stack = name===(hand>0 ? 'right' : 'left');
+    const gable = name==='left' || name==='right' || name==='wing' ? len/2*pitch : 0, openings = [], k = rand()<.5 ? 0 : 1;
+    // Windows in pairs, or one in the middle. The chimney takes the middle of its wall.
+    const at = name==='wing-left' || name==='wing-right' ? [] : stack ? (k ? [0,n-1] : []) : n<3 ? (name==='wing' ? [0,1] : [n-1]) : n===3 ? [1] : gable ? [1,n-2] : [k,n-1-k,...(n===5 && !k ? [2] : [])];
+    for (const p of new Set(at)) openings.push({kind:'upper', panel:p, at:(p+.5)*len/n, w:WINDOW.w, y0:EAVE+.5, y1:EAVE+.5+WINDOW.y1-WINDOW.y0});
+    if (gable && !stack) { const y0 = eave+.17+(Math.round(len-JETTY*2)-2)*.27; openings.push({kind:'attic', at:len/2, w:.34, y0, y1:y0+.4}); }
+    return {name, a, b, len, n, dir:dirs[i], out:outs[i], gable, openings};
+  });
 }
 
 // Furniture stands against the walls and leaves the middle and the way from the door open.
@@ -176,9 +201,9 @@ export function covers({main,wing,annex,door},x,z,pad=0) {
 }
 
 /** Height of the roof surface above a local point, ignoring the lean-to. */
-export function roofHeight({main,wing,eave,pitch},x,z) {
-  let y = eave+((main.z1-main.z0)/2-Math.abs(z-(main.z0+main.z1)/2))*pitch;
+export function roofHeight({main,wing,eave,wingEave,jetty,wingJetty,pitch},x,z) {
+  let y = eave+((main.z1-main.z0)/2+jetty-Math.abs(z-(main.z0+main.z1)/2))*pitch;
   if (wing && z>(main.z0+main.z1)/2)
-    y = Math.max(y,eave+((wing.x1-wing.x0)/2-Math.abs(x-(wing.x0+wing.x1)/2))*pitch);
+    y = Math.max(y,wingEave+((wing.x1-wing.x0)/2+wingJetty-Math.abs(x-(wing.x0+wing.x1)/2))*pitch);
   return y;
 }

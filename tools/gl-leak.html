@@ -66,9 +66,9 @@ try {
     r.hearths = []; smoke.dispose(); home.dispose();
     // The largest houses stay light too, and the elements view frees what it makes.
     for (let seed = 0; seed < 30; seed++) {
-      const big = buildCottage(cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), shared.materials);
+      const plan = cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), big = buildCottage(plan, shared.materials), two = plan.storeys === 2;
       big.dispose();
-      for (const [id, limit] of [['triangles', 10500], ['farTriangles', 900], ['shadowTriangles', 700]])
+      for (const [id, limit] of [['triangles', two ? 12000 : 10500], ['farTriangles', two ? 1100 : 900], ['shadowTriangles', two ? 900 : 700]])
         if (big[id] > limit) throw new Error(`cottage ${seed} has ${big[id]} ${id}; the limit is ${limit}`);
     }
     const kit = layOutElements(shared.materials);
