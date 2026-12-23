@@ -130,7 +130,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
           const k = (first+(flip ? cols-1-i : i))%LENGTH;
           house.place('roof',element(id+(b*LENGTH+k)),at((flip ? i+1 : i)*du,j*dt),scale(U,flip ? -du : du),scale(S,dt),N,[v,v,v],trim);
         }
-        verges.forEach((on,k)=>{ if (on) house.place('roof',any(j ? 'strawVerge' : 'strawVergeEaves',BANDS),at(k ? length : 0,j*dt),scale(U,k ? 1 : -1),scale(S,dt),N,[v,v,v],trim); });
+        verges.forEach((on,k)=>{ if (on) house.place('roof',any(j ? 'strawVerge' : 'strawVergeEaves',BANDS*2),at(k ? length : 0,j*dt),scale(U,k ? 1 : -1),scale(S,dt),N,[v,v,v],trim); });
       }
     }
     // The backing bends with the courses, so it is laid a metre at a time.

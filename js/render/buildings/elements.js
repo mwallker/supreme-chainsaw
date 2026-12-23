@@ -2,7 +2,7 @@ import { mulberry32 } from '../../rng.js';
 import { DOOR, DOOR_TOP, EAVE, WALL, WINDOW } from './plan.js';
 import { at } from './atlas.js';
 import { COURSE, END, TOP, strip, strips } from './shingles.js';
-import { BANDS, DEEP, LENGTH, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
+import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 
 // The building elements. Each is modelled once with few triangles and stamped wherever a plan needs it.
@@ -189,14 +189,33 @@ for (const [name,rows] of [['straw',course],['strawEaves',lowest]]) {
     band(e,(b+1)%BANDS,xs,back,(x,p)=>[x-from,p.y,p.z],()=>[0,-fall,fall],[.66,.6,.56]);
   });
 }
-// Straw that spills over the gable: x points away from the house. One element for each course.
-for (const [name,rows] of [['strawVerge',course],['strawVergeEaves',lowest]]) define(name,BANDS,(e,rand,b)=>{
-  const list = rows.map((p,i)=>i ? p : {...p,y:.95}), from = rand()*2, along = new Map(list.map(p=>[p,from+(CREST-p.y)*STRAW]));
-  const over = [{x:-.1,z:.045,s:0,d:DEEP-.52,n:[.1,0,1]},{x:.03,z:.02,s:.12,d:DEEP-.38,n:[.6,0,.8]},{x:.1,z:-.1,s:.3,d:DEEP-.22,n:[.9,0,.5]},{x:.14,z:-.25,s:.52,d:DEEP,n:[1,0,.3]}];
-  const start = list.map(()=>(rand()-.5)*.1), last = list.length-1; // the straw over the gable starts along an uneven line and ends short at the corner
-  for (let i=1;i<list.length;i++) for (let k=1;k<over.length;k++) {
-    const ring = [[i-1,k-1],[i-1,k],[i,k],[i,k-1]], at = ([m,q])=>{ const p = list[m], o = over[q]; const part = m===last ? .15 : m===last-1 && last===4 ? .6 : 1; return [o.x+(q ? 0 : start[m]),p.y-o.s*part,p.z+o.z*part]; };
-    e.straw.face(ring.map(at),unit(over[k].n),ring.map(([m,q])=>comb(b,along.get(list[m]),over[q].d)),[1,1,1],ring.map(([,q])=>unit(over[q].n)));
+// The end of a course at the gable, where x points away from the house: a tuft that fans out past the edge of the roof.
+// Its straws run down the slope and outwards, and stick out furthest at the foot, above the next course. Two shorter
+// layers below it give the end its thickness. Each straw line is {root, tip} in x and y, from the inner to the outer one.
+const FAN = [{root:[-.5,.5],tip:[-.34,-.22]},{root:[-.32,.56],tip:[-.04,-.4]},{root:[-.21,.68],tip:[.2,-.34]},{root:[-.13,.84],tip:[.29,-.02]},{root:[-.09,1.02],tip:[.21,.36]},{root:[-.07,1.2],tip:[.13,.7]}];
+for (const [name,rows] of [['strawVerge',course],['strawVergeEaves',lowest]]) define(name,BANDS*2,(e,rand,i)=>{
+  const height = y=>{ for (let k=1;k<rows.length;k++) if (y>=rows[k].y || k===rows.length-1) { const a = rows[k-1], b = rows[k]; return lerp(a.z,b.z,Math.min(1,Math.max(0,(a.y-y)/(a.y-b.y)))); } };
+  // `out` shortens a layer, `z` lowers it, and `droop` is how far its ends sink below its roots.
+  const layers = [{out:1,z:.03,droop:.015,tint:1.03},{out:.88,z:-.02,droop:.07,tint:1.08},{out:.72,z:-.065,droop:.12,tint:1}];
+  layers.forEach(({out,z,droop,tint},m)=>{
+    const b = m ? (i+m)%BANDS : LOOSE, from = rand()*2.4, lines = FAN.map(({root,tip},k)=>{
+      const x = tip[0]*(tip[0]>0 ? out : 1)+(k>1 ? (rand()-.5)*.05 : 0), y = tip[1]+(rand()-.5)*.08+m*.05;
+      const mid = [lerp(root[0],x,.5)+.02,lerp(root[1],y,.5)], long = Math.hypot(x-root[0],(root[1]-y)*STRAW);
+      return [[...root,m ? 0 : -.012,DEEP-long],[...mid,.008,DEEP-long/2],[x,y,-droop,DEEP]];
+    });
+    // The spacing along the band follows the spacing of the ends.
+    let at = from; const u = lines.map((l,k)=>{ if (k) at += Math.hypot(l[2][0]-lines[k-1][2][0],(l[2][1]-lines[k-1][2][1])*STRAW); return at; });
+    const p = ([x,y,sink])=>[x,y,height(y)+z+sink], n = (k,y)=>unit([(m ? .3 : .05)+.3*k/(lines.length-1),(height(y-.12)-height(y+.12))/(.24*STRAW),1]); // lit like the course it grows from
+    for (let k=1;k<lines.length;k++) for (let q=1;q<3;q++) {
+      const ring = [[k-1,q-1],[k,q-1],[k,q],[k-1,q]];
+      e.straw.face(ring.map(([a,c])=>p(lines[a][c])),n(k,.5),ring.map(([a,c])=>comb(b,u[a],lines[a][c][3])),[tint,tint*.98,tint*.96],ring.map(([a,c])=>n(a,lines[a][c][1])));
+    }
+  });
+  // The cut side of the course behind the ends: straw that runs down the slope.
+  const b = i%BANDS, side = [1,.5,.1,-.12];
+  for (let k=1;k<side.length;k++) {
+    const ring = [[side[k-1],0],[side[k],0],[side[k],1],[side[k-1],1]];
+    e.straw.face(ring.map(([y,low])=>[.02,y,low ? -.03 : height(y)]),[1,0,.3],ring.map(([y,low])=>comb(b,1+low*.2,.32+(1-y)*.2)),[.95,.9,.85]);
   }
 });
 define('deck',1,e=>{ // closes the slope below the courses

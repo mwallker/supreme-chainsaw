@@ -24,7 +24,8 @@ For thatch, the thatched roof reference comes first. The others are the [thatche
 | Length, width and number of the straws; heaps in the body | the loops at the end of `paintStraw` |
 | Shade under the course above | `dim` in `paintStraw` |
 | Height of a course | `STRAW` in `straw.js` |
-| Thickness, eaves and gables | `course`, `lowest`, `HANG` and `over` in `elements.js` |
+| Thickness and eaves | `course`, `lowest` and `HANG` in `elements.js` |
+| Tufts that stick out at the gables | `FAN` and `layers` in `elements.js` |
 | Logs and ropes | `LOGS`, `log` and `lashing` in `elements.js`; `lash()` in `cottage.js`; `log` and `rope` in `textures.js` |
 | Tint of the boards on the lean-to | `LEAN` in `cottage.js` |
 
@@ -34,9 +35,9 @@ For thatch, the thatched roof reference comes first. The others are the [thatche
 | Darkest tenth | 140, 84, 42 | 106, 59, 29 |
 | Lightest tenth | 245, 182, 100 | 224, 182, 109 |
 
-Over 300 seeds the heaviest thatched house has 9,884 triangles (seed 236, size 1, wear 1, ivy 1).
+Over 300 seeds the heaviest thatched house has 11,096 triangles (seed 236, size 1, wear 1, ivy 1).
 
-The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet of 2,048 by 1,664 pixels. `TALL` in `atlas.js` sets the height.
+The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet of 2,048 by 2,080 pixels. `TALL` in `atlas.js` sets the height.
 
 ## Already learned
 
@@ -44,10 +45,11 @@ The shared sheet is 3,072 units high and 2,857 are used. Straw has its own sheet
 - Occlusion needs a smooth relief. With small wobbles in the outline it looks like burnt fur; `soften` in `hollows` fixes that.
 - The course above is uneven, so occlusion alone leaves bright patches under it. `course` paints extra shade there.
 - Broad, flat tufts of straw look like wooden shingles. Thatch needs thin pointed straws in thick, soft courses.
+- The owner rejected straw that hangs down over the gables. It has to stick out along the slope, course by course.
 - Deep notches between the tufts at the edge look like icicles, and a dark body with bright ends looks striped.
 - A band of straw has to reach well under the course above (`TOP`), or black slits show below the ends.
 - Pieces that read the shingle artwork are painted in a second pass, chosen by `ofShingles`.
-- Painting the shared sheet takes about 4 seconds here and the straw another 0.5 to 0.7. Avoid adding much more.
+- Painting the shared sheet takes about 4 seconds here and the straw another 0.6 to 0.8. Avoid adding much more.
 
 ## Looking at it
 

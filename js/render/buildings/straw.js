@@ -9,14 +9,16 @@ export const STRAW = .62;             // metres of slope in one course
 export const LENGTH = 4, BANDS = 4;   // metres of a band before it repeats, and the number of different ones
 export const TOP = 1.14, TIP = -.29;  // the part of y that a band covers; its ends hang over the course below
 export const DEEP = (TOP-TIP)*STRAW;  // the same in metres
-export const WIDE = 2048, HIGH = 1664; // the sheet; a band is HIGH/BANDS pixels high
+export const LOOSE = BANDS;            // one more band, whose straws are ragged at both ends, for tufts that lie on a course
+const ALL = BANDS+1;
+export const WIDE = 2048, HIGH = 2080; // the sheet; a band is HIGH/ALL pixels high
 
 const lerp = (a,b,t) => a+(b-a)*t, clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v));
 const step = (v,a,b) => { const t = clamp((v-a)/(b-a)); return t*t*(3-2*t); };
 const mix = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t);
 
 /** Texture coordinates in band `b`: `x` in metres along it and `d` in metres down from its upper edge. */
-export const comb = (b,x,d) => [x/LENGTH,(b+lerp(.004,.996,clamp(d/DEEP)))/BANDS];
+export const comb = (b,x,d) => [x/LENGTH,(b+lerp(.004,.996,clamp(d/DEEP)))/ALL];
 /** How far a band swells at a point along it, in metres. It repeats with the painting. */
 const swells = Array.from({length:BANDS},(_,b)=>{ const r = mulberry32(310+b); return Array.from({length:LENGTH*2},()=>(r()-.5)*.055); });
 export const swell = (b,x) => swells[b][Math.round(x*2)%(LENGTH*2)];
@@ -31,10 +33,10 @@ const toneAt = q => { let i = 1; while (i<tones.length-1 && q>tones[i][0]) i++; 
 
 /** Paint the bands with a brush, one straw at a time. Needs a browser. `size` is the width in pixels. */
 export function paintStraw(size=WIDE) {
-  const k = size/LENGTH, high = Math.round(size*HIGH/WIDE), band = high/BANDS, canvas = document.createElement('canvas');
+  const k = size/LENGTH, high = Math.round(size*HIGH/WIDE), band = high/ALL, canvas = document.createElement('canvas');
   canvas.width = size; canvas.height = high;
   const ctx = canvas.getContext('2d',{willReadFrequently:true}), css = c=>`rgb(${c.map(v=>Math.round(clamp(v,0,255))).join()})`;
-  for (let b=0;b<BANDS;b++) {
+  for (let b=0;b<ALL;b++) {
     const rand = mulberry32(5100+b*37), S = (a,c)=>lerp(a,c,rand());
     ctx.save();
     ctx.beginPath(); ctx.rect(0,b*band,size,band); ctx.clip();
@@ -59,11 +61,11 @@ export function paintStraw(size=WIDE) {
         ctx.globalAlpha = 1;
       }
     };
-    ctx.fillStyle = css(brown); ctx.fillRect(0,0,LENGTH,DEEP*.62);
+    if (b!==LOOSE) { ctx.fillStyle = css(brown); ctx.fillRect(0,0,LENGTH,DEEP*.75); }
     // Dark straw behind, seen between the tufts.
     for (let i=0;i<360;i++) { const x = rand()*LENGTH, t = tuftAt(x); straw(x,edge(x,t)+S(-.05,.03),S(.24,.36),S(.016,.026),S(-.12,.12),mix(shade,brown,rand()*.6),shade); }
     // From the lower edge upwards; each row covers the roots of the one below it. The ends in the sun come in heaps.
-    for (let row=0;row<19;row++) {
+    for (let row=0;row<(b===LOOSE ? 7 : 19);row++) {
       const n = row<3 ? 170 : 150, patch = rand()*9;
       for (let i=0;i<n;i++) {
         const x = (i+rand())/n*LENGTH, t = tuftAt(x), up = row*.043+S(0,.055), off = ((x-t.x+LENGTH*1.5)%LENGTH)-LENGTH/2;
@@ -75,7 +77,7 @@ export function paintStraw(size=WIDE) {
       }
     }
     // Heaps in the body of the course: a little shade, and a tuft over it whose ends catch the sun.
-    for (let i=0;i<13;i++) {
+    if (b!==LOOSE) for (let i=0;i<13;i++) {
       const x = rand()*LENGTH, w = S(.07,.15), tip = DEEP-S(.27,.46), lean = S(-.25,.25), lit = rand();
       for (const [n,down,c] of [[14,.03,shade],[26,0,null]]) for (let q=0;q<n;q++) {
         const off = S(-1,1);
@@ -84,6 +86,7 @@ export function paintStraw(size=WIDE) {
     }
     // A few straws lie loose on top.
     for (let i=0;i<30;i++) { const x = rand()*LENGTH, t = tuftAt(x); straw(x,edge(x,t)-S(0,.4),S(.12,.2),S(.01,.016),S(-.3,.3),mix(gold,pale,rand()),ochre); }
+    if (b===LOOSE) { ctx.restore(); continue; }
     // Shade under the course above, whose ends lie about here.
     const dim = ctx.createLinearGradient(0,.17,0,.41), a = v=>`rgba(${shade.join()},${v})`;
     dim.addColorStop(0,a(.75)); dim.addColorStop(.45,a(.4)); dim.addColorStop(1,a(0));
