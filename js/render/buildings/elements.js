@@ -1,6 +1,6 @@
 import { mulberry32 } from '../../rng.js';
-import { DOOR, DOOR_TOP, EAVE, JETTY, UPPER, WALL, WINDOW } from './plan.js';
-import { at, atStack, STACK, COURSES, wallLine } from './atlas.js';
+import { DOOR, DOOR_TOP, EAVE, GLASS, JETTY, UPPER, WALL, WINDOWS } from './plan.js';
+import { at, atStack, GLAZED, STACK, COURSES, wallLine } from './atlas.js';
 import { COURSE, END, FLAT, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
@@ -52,9 +52,9 @@ function reveal(e,l,r,y0,y1) {
   }
 }
 define('wall',4,(e,rand,half)=>{ e.even = true; sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
-define('wallWindow',4,(e,rand,half)=>{
+define('wallWindow',4*WINDOWS.length,(e,rand,i)=>{ // four panels for every size of window
   e.even = true;
-  const {w,y0,y1} = WINDOW, l = .5-w/2, r = .5+w/2;
+  const {w,y0,y1} = WINDOWS[i>>2], half = i%4, l = .5-w/2, r = .5+w/2;
   sheet(e,half,0,l,0,EAVE,[y0,y1]); sheet(e,half,r,1,0,EAVE,[y0,y1],true); sheet(e,half,l,r,0,y0); sheet(e,half,l,r,y1,EAVE);
   head(e,0,1,EAVE); reveal(e,l,r,y0,y1);
 });
@@ -138,37 +138,47 @@ define('joist',2,(e,rand)=>{ // the end of a floor beam below the jetty
   e.solid.face([[-w,y0,z],[w,y0,z],[w,y1,z],[-w,y1,z]],[0,0,1],[at('logend',.2,.8),at('logend',.8,.8),at('logend',.8,.2),at('logend',.2,.2)],scale([.8,.74,.7],v));
   for (const x of [-1,1]) e.solid.face([[x*w,y0,z],[x*w,y0,H-JETTY-.02],[x*w,y1,H-JETTY-.02],[x*w,y1,z]],[x,0,0],[at('timber2',0,1),at('timber2',.12,1),at('timber2',.12,0),at('timber2',0,0)],[v,v,v]);
 });
-define('windowUpper',2,(e,rand)=>{ // lies on the plaster, so its panel needs no hole
-  const s = e.solid, Z = [0,0,1], w = WINDOW.w/2, h = WINDOW.y1-WINDOW.y0, z = H+.03;
-  for (const [a,b] of [[-w,0],[0,w]]) e.glow.face([[a,0,z+.03],[b,0,z+.03],[b,h,z+.03],[a,h,z+.03]],Z,[at('pane',.04,.96),at('pane',.96,.96),at('pane',.96,.04),at('pane',.04,.04)],[1,.92,.82]);
-  for (const x of [-1,1]) s.bar([x*(w+.03),-.02,z],[x*(w+.03),h+.02,z],Z,.09,.12,{rand,sides:[1,2,3],ends:null});
-  s.bar([-w-.14,h+.05,z+.01],[w+.13,h+.06,z+.01],Z,.12,.16,{rand,sides:[1,2,3]}); s.bar([-w-.11,-.06,z+.02],[w+.12,-.05,z+.02],Z,.1,.19,{rand,sides:[1,2,3]});
-  s.bar([0,0,z+.04],[0,h,z+.04],Z,.045,.03,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([-w,h/2,z+.04],[w,h/2,z+.04],Z,.035,.03,{rand,sides:[0,2],ends:null,tint:[1.35,1.05,.8]});
-});
-
 // ---- openings, stamped into the panels above
-define('window',2,(e,rand)=>{
-  const {w,y0,y1} = WINDOW, l = -w/2, r = w/2, s = e.solid, inside = e.inside.solid, Z = [0,0,1], mid = (y0+y1)/2;
+/** The number of a window among its elements: every size, with every kind of glass, lit and dark. */
+export const windowKind = ({size=0,glass,lit}) => size+WINDOWS.length*(glass+(lit ? 0 : GLASS));
+const kindOfWindow = i => ({size:WINDOWS[i%WINDOWS.length], glass:Math.floor(i/WINDOWS.length)%GLASS, lit:i<WINDOWS.length*GLASS});
+/**
+ * The glass of one window, `w` wide and centred on x = 0, with its wooden bars. A lit one shines by itself, and a dark one
+ * takes the light of the day. Clear glass has a cross of bars; leaded glass has its lines painted, and one bar if it is wide.
+ */
+function glazing(e,rand,{w,y0,y1,z,glass,lit},bar=.04,behind=false) {
+  const l = -w/2, r = w/2, mid = (y0+y1)/2, Z = [0,0,1], [wide,high] = glass ? GLAZED : [w,y1-y0], ring = [[l,y0],[r,y0],[r,y1],[l,y1]];
+  const uv = ring.map(([x,y])=>at('glass'+(glass+(lit ? 0 : GLASS)),.5+x/wide,.5-(y-mid)/high)), tint = lit ? [1.35,1.05,.8] : [.92,.86,.84];
+  (lit ? e.glow : e.solid).face(ring.map(([x,y])=>[x,y,z]),Z,uv,lit ? (glass && w<.5 ? [1.02,.8,.55] : [1.06,.95,.84]) : [1,1,1]);
+  if (behind && !lit) e.inside.solid.face(ring.map(([x,y])=>[x,y,z-.005]),[0,0,-1],uv,[.7,.7,.72]);
+  if (glass===0 || w>.5) e.solid.bar([0,y0,z+.015],[0,y1,z+.015],Z,bar,.04,{rand,sides:[1,2,3],ends:null,tint});
+  if (glass===0) e.solid.bar([l,mid,z+.015],[r,mid,z+.015],Z,bar*.9,.04,{rand,sides:[0,2,3],ends:null,tint});
+}
+define('window',WINDOWS.length*GLASS*2,(e,rand,i)=>{
+  const {size:{w,y0,y1},glass,lit} = kindOfWindow(i), l = -w/2, r = w/2, s = e.solid, inside = e.inside.solid, Z = [0,0,1];
   s.bar([l-.03,y0-.02,H],[l-.03,y1+.02,H],Z,.1,.12,{rand,sides:[1,2,3],ends:null}); s.bar([r+.03,y0-.02,H],[r+.03,y1+.02,H],Z,.1,.12,{rand,sides:[1,2,3],ends:null});
   s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand,sides:[1,2,3]}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand,sides:[1,2,3]});
-  s.bar([0,y0,.045],[0,y1,.045],Z,.04,.04,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([l,mid,.045],[r,mid,.045],Z,.04,.04,{rand,sides:[0,2,3],ends:null,tint:[1.35,1.05,.8]});
-  for (const [a,b] of [[l,0],[0,r]]) for (const [c,d] of [[y0,mid],[mid,y1]])
-    e.glow.face([[a,c,.03],[b,c,.03],[b,d,.03],[a,d,.03]],Z,[at('pane',.04,.96),at('pane',.96,.96),at('pane',.96,.04),at('pane',.04,.04)],c===y0 ? [1.12,1.02,.9] : [.95,.82,.7]);
+  glazing(e,rand,{w,y0,y1,z:.03,glass,lit},.04,true);
   inside.bar([l-.06,y1+.04,-H],[r+.06,y1+.04,-H],Z,.12,.06,{rand,sides:[0,1,3]}); inside.bar([l-.06,y0-.04,-H],[r+.06,y0-.04,-H],Z,.08,.08,{rand,sides:[0,1,3]});
 });
-define('shutter',1,(e,rand)=>{
-  const y0 = WINDOW.y0-.02, y1 = WINDOW.y1+.02, s = e.solid, u = at('planks',.02,.1), v = at('planks',.24,.6);
+define('windowUpper',WINDOWS.length*GLASS*2,(e,rand,i)=>{ // lies on the plaster, so its panel needs no hole
+  const {size,glass,lit} = kindOfWindow(i), s = e.solid, Z = [0,0,1], w = size.w/2, h = size.y1-size.y0, z = H+.03, over = size.w>.6 ? .08 : .13;
+  glazing(e,rand,{w:size.w,y0:0,y1:h,z:z+.03,glass,lit});
+  for (const x of [-1,1]) s.bar([x*(w+.03),-.02,z],[x*(w+.03),h+.02,z],Z,.09,.12,{rand,sides:[1,2,3],ends:null});
+  s.bar([-w-over-.01,h+.05,z+.01],[w+over,h+.06,z+.01],Z,.12,.16,{rand,sides:[1,2,3]}); s.bar([-w-over+.02,-.06,z+.02],[w+over-.01,-.05,z+.02],Z,.1,.19,{rand,sides:[1,2,3]});
+});
+define('shutter',WINDOWS.length,(e,rand,i)=>{
+  const y0 = WINDOWS[i].y0-.02, y1 = WINDOWS[i].y1+.02, s = e.solid, u = at('planks',.02,.1), v = at('planks',.24,.6);
   s.face([[-.14,y0,.03],[.14,y0+.01,.03],[.145,y1,.03],[-.135,y1-.015,.03]],[0,0,1],[[u[0],v[1]],v,[v[0],u[1]],u]);
   for (const x of [-1,1]) s.face([[x*.14,y0,.03],[x*.14,y0,-.01],[x*.14,y1,-.01],[x*.14,y1,.03]],[x,0,0],[at('edge',0,0),at('edge',0,1),at('edge',.6,1),at('edge',.6,0)]);
   for (const y of [y0+.13,y1-.13]) s.bar([-.13,y,.04],[.13,y,.04],[0,0,1],.07,.03,{rand,sides:[0,2],ends:null});
 });
 // A little window high in a gable. It lies on the wall, so the gable needs no hole.
-define('attic',1,(e,rand)=>{
+define('attic',GLASS*2,(e,rand,i)=>{
   const s = e.solid, Z = [0,0,1], w = .17, h = .4, z = H+.05;
-  e.glow.face([[-w,0,z],[w,0,z],[w,h,z],[-w,h,z]],Z,[at('pane',.1,.95),at('pane',.9,.95),at('pane',.9,.05),at('pane',.1,.05)]);
+  glazing(e,rand,{w:w*2,y0:0,y1:h,z,glass:i%GLASS,lit:i<GLASS},.032);
   for (const x of [-1,1]) s.bar([x*(w+.03),-.03,z],[x*(w+.03),h+.03,z],Z,.08,.1,{rand,sides:[1,2,3],ends:null});
   s.bar([-w-.13,h+.05,z],[w+.12,h+.06,z],Z,.1,.14,{rand,sides:[1,2,3]}); s.bar([-w-.1,-.05,z],[w+.11,-.045,z],Z,.09,.15,{rand,sides:[1,2,3]});
-  s.bar([0,0,z+.01],[0,h,z+.01],Z,.03,.03,{rand,sides:[1,2,3],ends:null,tint:[1.35,1.05,.8]}); s.bar([-w,h/2,z+.01],[w,h/2,z+.01],Z,.03,.03,{rand,sides:[0,2],ends:null,tint:[1.35,1.05,.8]});
 });
 define('doorframe',1,(e,rand)=>{
   const s = e.solid, inside = e.inside.solid, Z = [0,0,1], l = -DOOR/2, r = DOOR/2;

@@ -10,7 +10,9 @@ export const WALL = .3;       // wall thickness
 export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the half-metre cell grid
 export const DOOR_TOP = 1.46;
 export const EAVE = 1.8;      // height of a wall panel
-export const WINDOW = {w:.56, y0:.66, y1:1.28};
+/** Small, middling and large windows. `up` is the height of the sill above the floor of the framed storey. */
+export const WINDOWS = [{w:.42, y0:.78, y1:1.24, up:.58}, {w:.56, y0:.66, y1:1.28, up:.5}, {w:.74, y0:.58, y1:1.3, up:.46}];
+export const GLASS = 4;       // ways to divide the glass, see `glass` in textures.js
 export const UPPER = 1.7;     // height of the framed storey above
 export const JETTY = .18;     // how far it stands out over the stone walls
 const mix = (a,b,t) => a+(b-a)*t;
@@ -71,7 +73,11 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
   const door = [doorSide.a[0]+doorSide.dir[0]*doorAt, doorSide.a[1]+doorSide.dir[1]*doorAt];
 
   // Windows take the middle of a panel.
-  const window = (s,k) => s.openings.push({kind:'window', at:k+.5, ...WINDOW});
+  const pick = mulberry32((seed>>>0)+4127), sizes = {}; // draws of their own, so the rest of the house does not depend on them
+  const window = (s,k) => {
+    const size = sizes[s.name] ??= sizeFrom(pick()), {w,y0,y1} = WINDOWS[k===0 || k===s.len-1 ? Math.min(size,1) : size]; // a large one needs room beside the corner
+    s.openings.push({kind:'window', at:k+.5, w, y0, y1, size:WINDOWS.findIndex(q=>q.w===w)});
+  };
   for (const s of sides) {
     if (s.name==='front') {
       // One window in every free stretch of wall.
@@ -98,6 +104,8 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
     high:EAVE-.1, low:1.32} : null;
   const upper = two ? upstairs({outline:tall && wing ? outline : [[x0,z0],[x0,z1],[x1,z1],[x1,z0]],hand,eave,pitch,seed}) : null;
 
+  glaze([...sides,...(upper || [])],pick);
+
   const furniture = furnish({x0,x1,z0,z1,hand,rand,door,length,depth});
   const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex,doorSide});
 
@@ -116,6 +124,17 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
     chimney, annex, boarded:rGable<.4, canopy:!wing && rCanopy<.7, furniture, props, walls};
 }
 
+const sizeFrom = r => r<.28 ? 0 : r<.62 ? 1 : 2;
+
+/** Give every window its glass and decide where a light burns. A house has one kind of glass, and often another in its small windows. */
+function glaze(sides,rand) {
+  const main = Math.floor(rand()*GLASS), other = rand()<.6 ? (main+1+Math.floor(rand()*(GLASS-1)))%GLASS : main;
+  const all = sides.flatMap(s=>s.openings.filter(o=>o.kind!=='door').map(o=>({s,o,order:rand()})));
+  const dark = Math.round(all.length*(.3+.25*rand())), front = all.filter(({s})=>s.name==='front' || s.name==='wing').sort((a,b)=>a.order-b.order);
+  all.sort((a,b)=>b.order-a.order).forEach(({o},i)=>{ o.glass = o.kind==='attic' || o.size===0 ? other : main; o.lit = i>=dark; });
+  if (front.length && !front.some(({o})=>o.lit)) front[0].o.lit = true; // somebody is at home
+}
+
 /** The walls of the framed storey, a little outside the stone ones. Their sides have `n` panels each. */
 function upstairs({outline,hand,eave,pitch,seed}) {
   const rand = mulberry32((seed>>>0)+90210), names = outline.length>4 ? ['left','front','wing-left','wing','wing-right','front','right','back'] : ['left','front','right','back'];
@@ -124,11 +143,14 @@ function upstairs({outline,hand,eave,pitch,seed}) {
   // Every corner moves out along both of its walls.
   const corners = outline.map((p,i)=>[0,1].map(k=>p[k]+(outs[i][k]+outs[last(i)][k])*JETTY));
   return corners.map((a,i)=>{
-    const b = corners[(i+1)%corners.length], len = Math.hypot(b[0]-a[0],b[1]-a[1]), n = Math.max(1,Math.round(len)), name = names[i], stack = name===(hand>0 ? 'right' : 'left');
+    const b = corners[(i+1)%corners.length], len = Math.hypot(b[0]-a[0],b[1]-a[1]), n = Math.max(1,Math.round(len)), name = names[i], size = sizeFrom(rand()), stack = name===(hand>0 ? 'right' : 'left');
     const gable = name==='left' || name==='right' || name==='wing' ? len/2*pitch : 0, openings = [], k = rand()<.5 ? 0 : 1;
     // Windows in pairs, or one in the middle. The chimney takes the middle of its wall.
     const at = name==='wing-left' || name==='wing-right' ? [] : stack ? (k ? [0,n-1] : []) : n<3 ? (name==='wing' ? [0,1] : [n-1]) : n===3 ? [1] : gable ? [1,n-2] : [k,n-1-k,...(n===5 && !k ? [2] : [])];
-    for (const p of new Set(at)) openings.push({kind:'upper', panel:p, at:(p+.5)*len/n, w:WINDOW.w, y0:EAVE+.5, y1:EAVE+.5+WINDOW.y1-WINDOW.y0});
+    for (const p of new Set(at)) {
+      const own = p===0 || p===n-1 ? Math.min(size,1) : size, {w,y0,y1,up} = WINDOWS[own];
+      openings.push({kind:'upper', panel:p, at:(p+.5)*len/n, w, y0:EAVE+up, y1:EAVE+up+y1-y0, size:own});
+    }
     if (gable && !stack) { const y0 = eave+.17+(Math.round(len-JETTY*2)-2)*.27; openings.push({kind:'attic', at:len/2, w:.34, y0, y1:y0+.4}); }
     return {name, a, b, len, n, dir:dirs[i], out:outs[i], gable, openings};
   });

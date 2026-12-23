@@ -21,7 +21,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 7,100 and 8,500 while they are shut.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 7,000 and 8,300 while they are shut.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor, barrel and both plasters continue sideways into the next panel. Fieldstone and plaster are painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -39,6 +39,15 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **`cracked()`** draws a few hair cracks.
 
 The tilt of the strokes and the broken edges go into the normal map. It covers everything between the pieces that share it, so `atlas.js` keeps plaster and shingle courses together on the sheet.
+
+## Windows
+
+`cottagePlan()` gives every window its size, glass and light, from draws of its own, so that the rest of the house stays as it was.
+
+- **Sizes.** `WINDOWS` in `plan.js` has three. All windows of a wall share one, but a large one never stands beside a corner, where the post would cover it.
+- **Glass.** Clear with a wooden cross, or leaded in diamonds, squares or rounds: `glass()` in `textures.js`. A house has one kind, and often another in its small windows. The painting shows a whole large window. A smaller leaded one shows only its middle, so the panes keep their size.
+- **Light.** A third to a half of the windows are dark, but one at the front is always lit. A lit pane shines by itself. A dark one is an ordinary surface and takes the light of the scene. Only lit windows throw light on the ground.
+- **Shutters** are left out where a corner post, the door or its lantern is in the way.
 
 ## Shell and inside
 

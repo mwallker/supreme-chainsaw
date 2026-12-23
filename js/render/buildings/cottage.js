@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
-import { EAVE, WALL } from './plan.js';
-import { LOGS, element } from './elements.js';
+import { EAVE, GLASS, WALL } from './plan.js';
+import { LOGS, element, windowKind } from './elements.js';
 import { Assembly, UP, add, cross, darkenJoints, dot, lerp, scale, sub, unit } from './kit.js';
 import { BANDS, LENGTH, STRAW } from './straw.js';
 import { furnishings, yardGoods } from './props.js';
@@ -65,6 +65,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   const turnsOut = i => { const s = sides[i%sides.length], q = sides[(i+sides.length-1)%sides.length]; return q.dir[0]*s.out[0]+q.dir[1]*s.out[1]>0; };
 
+  /** Lit windows of one kind show their glow either way round. */
+  const turned = (X,{lit},r) => lit && r>=.5 ? scale(X,-1) : X;
   // ---- walls: a row of panels, each with its footing, and an opening where the plan has one
   let hinge, lamp;
   sides.forEach((s,i)=>{
@@ -74,16 +76,18 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     for (let k=0;k<s.len;k++) {
       if (doorway && (k===from || k===from+1)) continue;
       const piece = ((k-from+(doorway ? 0 : i))%4+4)%4, half = Math.abs(k-from)%2, pane = s.openings.find(o=>o.kind==='window' && Math.floor(o.at)===k);
-      put((pane ? 'wallWindow' : 'wall')+piece,k);
+      put(pane ? 'wallWindow'+(pane.size*4+piece) : 'wall'+piece,k);
       shell('base',element('footing'+half),on(s,k),X,UP,Z);
       if (!pane) continue;
-      put('window'+Math.floor(rand()*2),pane.at);
-      if (s.len>2 && (plan.seed*7+i*3)%10<5) for (const q of [-1,1]) house.place(part,element('shutter'),outer(s,pane.at+q*.5,0,.02),X,UP,Z,grey(.85,1.1));
+      shell(part,element('window'+windowKind(pane)),on(s,pane.at),turned(X,pane,rand()),UP,Z);
+      // Shutters need room beside the window, clear of corner posts, the door and its lantern.
+      const wide = pane.w/2+.22, room = Math.min(pane.at,s.len-pane.at)>wide+.3 && s.openings.every(o=>o===pane || o.kind==='attic' || Math.abs(o.at-pane.at)>wide+o.w/2+.45);
+      if (room && (plan.seed*7+i*3)%10<6) for (const q of [-1,1]) house.place(part,element('shutter'+pane.size),outer(s,pane.at+q*wide,0,.02),X,UP,Z,grey(.85,1.1));
     }
     shell(part,element('wallEnd'),on(s,s.len),X,UP,Z);
     shell(part,element('wallEnd'),on(s,0),scale(X,-1),UP,Z);
     if (s.gable) put((plan.boarded || (s.name==='wing' && plan.roof==='thatch') ? 'gableBoards' : 'gable')+(s.len-2),0,EAVE);
-    for (const o of s.openings) if (o.kind==='attic') put('attic',o.at,o.y0);
+    for (const o of s.openings) if (o.kind==='attic') put('attic'+(o.glass+(o.lit ? 0 : GLASS)),o.at,o.y0);
     if (doorway) doorstep(s,doorway,part,put,from);
     if (turnsOut(i)) house.place('corner'+i,any('post',3),on(s,0),X,UP,Z,grey(.94,1.06));
   });
@@ -95,14 +99,14 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     for (let k=0;k<s.n;k++) {
       const pane = s.openings.find(o=>o.kind==='upper' && o.panel===k), end = k===0 ? 2 : k===s.n-1 ? 1 : 0;
       put('frame'+((pane ? 3 : s.n===1 ? 0 : end)*8+(plan.seed+i*3+k*5)%8),k*w,EAVE,w); // no panel beside its twin
-      if (pane) put('windowUpper'+k%2,pane.at,pane.y0);
+      if (pane) house.place('upper',element('windowUpper'+windowKind(pane)),on(s,pane.at,pane.y0),turned(X,pane,k%2),UP,Z);
     }
     for (let u=.3;u<s.len-.2;u+=.52) put('joist'+Math.floor(u*2)%2,u,EAVE);
     timber('upper',outer(s,convex(before,s) ? -.17 : 0,EAVE-.01,-.03),outer(s,s.len+(convex(s,after) ? .17 : 0),EAVE-.01,-.03),Z,.2,.24);
     if (convex(before,s)) house.place('upper',element('framePost'+i%2),on(s,0,EAVE),X,UP,Z);
     const base = Math.round(s.gable*2-2*jetty), q = s.len/base;
     if (s.gable) house.place('upper',element((plan.boarded ? 'gableBoards' : 'gableDaub')+(base-2)),on(s,0,eave),scale(X,q),scale(UP,q),Z);
-    for (const o of s.openings) if (o.kind==='attic') put('attic',o.at,o.y0);
+    for (const o of s.openings) if (o.kind==='attic') put('attic'+(o.glass+(o.lit ? 0 : GLASS)),o.at,o.y0);
   });
   function doorstep(s,o,part,put,from) {
     const X = dir3(s), Z = out3(s);
@@ -338,7 +342,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     hearths:plan.furniture.filter(f=>f.kind==='hearth').map(f=>[f.x,.12,f.z]),
     flue:[chimney.x,chimney.top+.3,0],
     /** Points just outside the lit windows, for their glow on the ground. */
-    windows:sides.flatMap(s=>s.openings.filter(o=>o.kind==='window').map(o=>outer(s,o.at,1,.55))),
+    windows:sides.flatMap(s=>s.openings.filter(o=>o.kind==='window' && o.lit).map(o=>outer(s,o.at,1,.55))),
     /** What is drawn now; the inside counts only while it shows. */
     get triangles() { return house.triangles+leaf.triangles+(inner?.visible ? room.triangles : 0); },
     farTriangles:away.triangles, shadowTriangles:away.shadow,

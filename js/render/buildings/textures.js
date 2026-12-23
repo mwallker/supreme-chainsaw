@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
-import { SHEET, TALL, PAD, layout, STACK, COURSES } from './atlas.js';
+import { SHEET, TALL, PAD, layout, GLAZED, STACK, COURSES } from './atlas.js';
+import { GLASS } from './plan.js';
 import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 
@@ -651,7 +652,35 @@ const paintings = {
       return shaded(c,(noise(x/40,y/9,132)-.5)*.5,[214,178,132],[70,46,46]);
     });
   },
-  // Four small panes behind their bars: hot and pale low in the middle.
+  // The glass of a window, seen whole: clear, or leaded in diamonds, squares or rounds. The first four are lit from inside,
+  // hot and pale low in the middle; the others are dark and hold a little of the sky. Each small pane sits a little askew.
+  glass(p,rand,n) {
+    const kind = n%GLASS, lit = n<GLASS, seed = 150+n*7, LEAD = kind===3 ? .006 : .009, fine = GLAZED[0]/p.w/p.k*.7;
+    return p.fill((px,py)=>{
+      const x = (px/p.w-.5)*GLAZED[0]+(noise(px/22,py/22,seed)-.5)*.007, y = (py/p.h-.5)*GLAZED[1]+(noise(px/22,py/22,seed+1)-.5)*.007;
+      let i, j, u, v, edge; // which pane, the place in it from -1 to 1, and how far the lead is
+      if (kind===1) { const a = x/.17+y/.22, b = x/.17-y/.22; i = Math.floor(a); j = Math.floor(b); const s = a-i-.5, t = b-j-.5; u = s+t; v = s-t; edge = (.5-Math.max(Math.abs(s),Math.abs(t)))*.134; }
+      else if (kind===2) { i = Math.floor(x/.125); j = Math.floor(y/.15+.5); u = (x/.125-i-.5)*2; v = (y/.15+.5-j-.5)*2; edge = Math.min((1-Math.abs(u))*.0625,(1-Math.abs(v))*.075); }
+      else if (kind===3) {
+        let best = 9;
+        for (let q=Math.floor(y/.13);q<=Math.floor(y/.13)+1;q++) { const odd = (q&1)/2, m = Math.round(x/.15-odd), dx = x-(m+odd)*.15, dy = y-q*.13, l = Math.hypot(dx,dy); if (l<best) { best = l; i = m; j = q; u = dx/.07; v = dy/.07; } }
+        edge = Math.abs(.07-best); if (best>.07) { i += 40; u = v = 0; }
+      } else { i = x<0 ? 0 : 1; j = y<0 ? 0 : 1; u = (Math.abs(x)-.2)/.2*(x<0 ? -1 : 1); v = (Math.abs(y)-.19)/.19*(y<0 ? -1 : 1); edge = 1; }
+      const own = noise(i,j,seed+2)-.5, lean = noise(i,j,seed+3)-.5, ring = kind===3 ? Math.hypot(u,v) : 0;
+      const lead = 1-clamp((edge-LEAD)/fine+.5);
+      if (lit) {
+        const r = Math.hypot(x*1.25,y-.07)/.42+(noise(px/26,py/30,seed+4)-.5)*.28+own*(kind ? .34 : .12)+(u*lean-v*.12)*.22;
+        let c = mix(mix([255,228,140],[250,168,62],step(r,.12,.62)),[202,100,38],step(r,.55,1.25));
+        if (kind===3) c = mix(c,[255,238,170],.5*(1-step(ring,.1,.26))+.22*step(ring,.62,.74)*(1-step(ring,.82,.94)));
+        return mix(c,[88,46,30],lead);
+      }
+      const sky = step(x*.9-y*.75+own*(kind ? .34 : .1)+(u*lean-v*.25)*.16+(noise(px/40,py/34,seed+4)-.5)*.3,-.12,.4);
+      let c = mix(mix([72,75,86],[112,123,136],step(sky,.05,.6)),[180,182,181],step(sky,.62,1)*.8);
+      if (kind===3) c = mix(c,[164,170,176],.45*(1-step(ring,.08,.24))+.28*step(ring,.6,.72)*(1-step(ring,.8,.92))*(v<0 ? 1 : .3));
+      return mix(c,[54,46,48],lead);
+    });
+  },
+  // Lamps, candles and coals.
   pane(p) {
     return p.fill((x,y)=>{
       const u = x/p.w-.5+(noise(x/18,y/18,141)-.5)*.12, v = y/p.h-.6+(noise(x/15,y/22,142)-.5)*.16, r = Math.hypot(u*1.3,v);
@@ -672,7 +701,7 @@ const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
   plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:1, daub:1};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:1, daub:1};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace

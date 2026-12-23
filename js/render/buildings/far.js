@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { at, STACK } from './atlas.js';
-import { EAVE, UPPER, WALL } from './plan.js';
+import { EAVE, GLASS, UPPER, WALL } from './plan.js';
 import { BANDS, DEEP, STRAW, TOP as CREST, comb } from './straw.js';
 import { TOP, strips } from './shingles.js';
 import { Assembly, Element, UP, add, lerp, scale, tone, unit } from './kit.js';
@@ -26,6 +26,7 @@ export function farModel({seed,warp,shade,straw}) {
       quad(solid,[p(i,q),p(i+1,q),p(i+1,r),p(i,r)],face,region+pick(2),tint,region==='log' ? [.02,.98] : [.1,.9],[(k-1)/(section.length-1),k/(section.length-1)]); }
     for (const [i,d] of [[0,-1],[n,1]]) solid.face(section.map(q=>p(i,q)),scale(X,d),section.map(([y,z])=>at('logend',.5+z,.5-y)),scale(tint,.7));
   });
+  const pane = (panel,solid,glow,o,top) => panel(o.lit ? glow : solid,o.at-o.w/2+.02,o.at+o.w/2-.02,o.y0+.02,top,.045,'glass'+(o.glass+(o.lit ? 0 : GLASS)),o.lit ? [.95,.9,.84] : [.9,.9,.9]);
   /** An upright box or a tapering one, from `y0` to `y1`, without its underside. */
   const block = (part,[x,y0,z],y1,w,d,region,tint=[1,1,1],top=1,X=[1,0,0],Z=[0,0,1],rows=1) => draw(part,({solid})=>{
     const p = (a,b,t)=>add(add([x,lerp(y0,y1,t),z],X,a*w/2*lerp(1,top,t)),Z,b*d/2*lerp(1,top,t)), ring = [[-1,1],[1,1],[1,-1],[-1,-1]];
@@ -49,7 +50,7 @@ export function farModel({seed,warp,shade,straw}) {
         for (const o of s.openings) {
           const l = o.at-o.w/2, r = o.at+o.w/2;
           panel(solid,l-.09,r+.09,o.kind==='door' ? 0 : o.y0-.09,o.y1+.12,.03,'timber'+pick(8),[.72,.7,.7]);
-          if (o.kind==='door') panel(solid,l+.03,r-.03,.02,o.y1,.04,'door',[.9,.9,.9]); else panel(glow,l+.02,r-.02,o.y0+.02,o.y1-.06,.045,'pane',[.8,.78,.75]);
+          if (o.kind==='door') panel(solid,l+.03,r-.03,.02,o.y1,.04,'door',[.9,.9,.9]); else pane(panel,solid,glow,o,o.y1-.06);
         }
         if (s.gable) panel(solid,-.1,s.len+.1,EAVE-.14,EAVE+.06,.05,'timber'+pick(8),[.95,.95,.95]);
         if (post) for (const [n3,p,q] of [[Z,on(0,0,.03),on(.16,0,.03)],[[-s.dir[0],0,-s.dir[1]],on(-WALL/2-.03,0,.03),on(-WALL/2-.03,0,-.14)]]) {
@@ -68,7 +69,7 @@ export function farModel({seed,warp,shade,straw}) {
         if (s.gable) { solid.face([on(0,EAVE+UPPER,0),on(s.len,EAVE+UPPER,0),on(s.len/2,EAVE+UPPER+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>at(boards ? 'planks' : 'daub',u,v)),[.95,.95,.95]);
           panel(solid,-.1,s.len+.1,EAVE+UPPER-.14,EAVE+UPPER+.06,.05,'timber'+pick(8),[.95,.95,.95]); }
         for (const o of s.openings) { const l = o.at-o.w/2, r = o.at+o.w/2;
-          panel(solid,l-.09,r+.09,o.y0-.09,o.y1+.12,.035,'timber'+pick(8),[.72,.7,.7]); panel(glow,l+.02,r-.02,o.y0+.02,o.y1-.02,.045,'pane',[.8,.78,.75]); }
+          panel(solid,l-.09,r+.09,o.y0-.09,o.y1+.12,.035,'timber'+pick(8),[.72,.7,.7]); pane(panel,solid,glow,o,o.y1-.02); }
       });
     },
     /** One slope, with the arguments of `slope` in cottage.js. `at(u,t,n)` is a point on it. */

@@ -2,11 +2,11 @@
 
 State on 23 December 2026, branch `claude/cool-johnson-36czux`, no pull request. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
 
-## Do this next: the verdict on the plasters, then the windows
+## Do this next: the verdict on the windows, then the interior
 
-Both plasters are painted anew, see [Plaster](BUILDINGS.md#plaster), and wait for the owner's opinion. After that come the windows.
+The windows are done anew, see [Windows](BUILDINGS.md#windows), and wait for the owner's opinion. After that comes the interior. Ask first what they want from it, because no reference shows one.
 
-Decided on 23 December: the lowest shingle course stays modelled board by board, all others are flat ([Shingles](BUILDINGS.md#shingles)). The house is a shell and its inside is built apart, because the owner does not want faces drawn that the player cannot see ([Shell and inside](BUILDINGS.md#shell-and-inside)).
+Decided on 23 December: the plasters are approved. The lowest shingle course stays modelled board by board, all others are flat ([Shingles](BUILDINGS.md#shingles)). The house is a shell and its inside is built apart, because the owner does not want faces drawn that the player cannot see ([Shell and inside](BUILDINGS.md#shell-and-inside)).
 
 ## Where we are
 
@@ -15,7 +15,7 @@ Decided on 23 December: the lowest shingle course stays modelled board by board,
 - **Shade between parts:** ambient occlusion at every joint between models, as a Cycles bake would give: see [Edges and joints](BUILDINGS.md#edges-and-joints). `TOUCH` and `REACH` in `joints.js` and the curve in `jointShade` in `textures.js` set how strong it is.
 - **Thatch:** approved. **Second storey:** exists only from outside.
 
-After the plasters, in the owner's order: windows, interior, other decoration. They have not said what they want from these three, and no reference shows an interior.
+After the windows, in the owner's order: interior, other decoration. They have not said what they want from these two, and no reference shows an interior.
 
 ## How the owner works
 
@@ -33,7 +33,7 @@ Paint is in `textures.js`, shapes in `elements.js`, placement in `cottage.js`.
 | Chimney | `paintings.stack`, `hewnPiece()`; `stackSides()`, `define('stackCap')` | One solid block. Its painting repeats every four courses. |
 | Plaster upstairs | `daub()`; `define('frame')`, `gableDaub` | Trowel strokes, hair cracks, and two small places where laths show. Four metres long, 300 units a metre. |
 | Plaster inside | `plaster()`; the inner half of `sheet` | The same strokes, a little darker, and two places where stones show. No beams or skirting. |
-| Windows | `define('window')`, `windowUpper`, `attic`, `shutter`; `pane()` | One size and one painting, always lit. The upper ones have no hole in the wall. |
+| Windows | `glaze()` in `plan.js`; `define('window')`, `windowUpper`, `attic`, `shutter`, `glazing()`; `glass()` | Three sizes, four kinds of glass, a third to a half of them dark. The upper ones have no hole in the wall. From inside, a lit one still glows as if the light were outside. |
 | Interior | `furnish()` in `plan.js`; `furnishings()` in `props.js` | Hearth, bed, table, stool, rug, sometimes a shelf and a chest. One room; the wing is empty. No ceiling or stairs. |
 | Yard | `dress()` in `plan.js`; `yardGoods()` in `props.js` | Barrels, crates, sacks, boulders, woodpile, lantern, ivy. The building sheet also shows a bench, a sign, steps and banners. |
 
@@ -42,8 +42,8 @@ Known faults: pale strips at the inner corner between house and wing; bright sli
 ## Limits
 
 - **Texture sheet:** 4,026 of 4,096 units used. 4,096 is the most that some graphics cards take, so larger pieces need a sheet of their own. Painting takes about 8 seconds in this container.
-- **Triangles,** most in 300 seeds: 7,112 with one storey (limit 10,500), 8,462 with two (limit 12,000), all at full size and shut. The limits could come down.
-- **Where they go,** house 1: 5,120 shut, 6,184 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
+- **Triangles,** most in 300 seeds: 7,024 with one storey (limit 10,500), 8,338 with two (limit 12,000), all at full size and shut. The limits could come down.
+- **Where they go,** house 1: 5,102 shut, about 6,180 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
 - **Where to save,** estimated and offered to the owner, not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
 - **The shade between parts** takes about 2 to 3 seconds per house here, on the processor, at every build, and about 1 more when the house is first opened. The game stands still meanwhile. Before the campaign it should move to a worker or be stored.
 - **Speed of the carved joints is unmeasured** on a real graphics card. They cost up to 21 texture reads per pixel of stone close by, and none with reduced effects.

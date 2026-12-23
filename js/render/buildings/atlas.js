@@ -31,6 +31,7 @@ export const pieces = {
 const several = (id,n,size)=>{ for (let i=0;i<n;i++) pieces[id+i] = size; };
 several('blocks',4,[250,165]);   // two courses of a chimney
 several('stone',8,[128,128]);
+several('glass',8,[176,176]); // the glass of a whole window, GLAZED metres: four ways to divide it, lit and then dark
 several('shingle',12,[176,250]);
 // Strips of boards from shingles.js, seen from above and from the front.
 for (const [id,n] of Object.entries(strips)) { several(id,n,[326,190]); several(id+'End',n,[326,66]); }
@@ -67,6 +68,9 @@ export const layout = {};
 
 /** Texture coordinates on the unrolled chimney: `s` metres round it, `t` metres down from the top of the painting. */
 export const atStack = (s,t) => at('stack',(s+STACK.margin)/(STACK.round+STACK.margin*2),t);
+
+/** Width and height in metres of the painted windows. A smaller leaded one shows the middle, so its panes keep their size. */
+export const GLAZED = [.8,.76];
 
 /** Texture coordinates of a point in a piece: `s` from left to right, `t` from top to bottom, both 0 to 1. */
 export function at(id,s,t) {
