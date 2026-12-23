@@ -22,7 +22,7 @@ Three questions are with the owner:
 | Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | `0574f04` | Asked for the panel; rejected the wood of the styles |
 | Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | `808907e` | Strokes and edges too sharp |
 | Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Rejected: chips, stripes, noise, strokes too small |
-| Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | HASH | Waiting for their choice |
+| Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | `6dbbc41` | Waiting for their choice |
 
 Both test commands passed after each of these steps.
 
