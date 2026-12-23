@@ -9,6 +9,7 @@ const VIEWS = {
   two:{zoom:1,pitch:.62,at:[0,2.4,0]}, game:{zoom:.8,at:[0,1,0]},
   face:{zoom:1.5,pitch:.5,yaw:-.55,at:[0,2.2,1.6]}, end:{zoom:1.6,pitch:.5,yaw:.5,at:[2.4,2.3,0]}, back:{zoom:1.7,yaw:Math.PI,at:[0,2.4,-1]},
   wall:{zoom:3.2,pitch:.42,yaw:-.35,at:[1.7,1.3,2.2]}, eaves:{zoom:2.8,pitch:.5,at:[1.9,1.5,2.35]},
+  stack:{zoom:2.3,pitch:.35,yaw:-1.15,at:[-2.7,1.2,0]}, gable:{zoom:2.3,pitch:.4,yaw:-2.1,at:[-2.7,1.3,0]}, cap:{zoom:1.9,pitch:.95,yaw:-1.9,at:[-2.7,3.9,0]}, // the chimney of house 1
   room:{zoom:2.1,pitch:.75,at:[0,.6,0]}, room2:{zoom:2.1,pitch:.6,yaw:1.2,at:[0,.6,0]}, // with --inside
 };
 const args = process.argv.slice(2), flags = args.filter(a=>a.startsWith('--')), [out,views='two',house='718-thatch-50-45-60-2'] = args.filter(a=>!a.startsWith('--'));
