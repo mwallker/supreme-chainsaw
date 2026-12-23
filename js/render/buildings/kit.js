@@ -201,13 +201,13 @@ export class Shape {
   }
 }
 
-const layers = ['solid','leaf','straw','glow'];
+const layers = ['solid','leaf','straw','glow','day'], bright = layer => layer==='glow' || layer==='day'; // these shine by themselves
 /**
- * An element: up to four shapes, one per material. What can be seen only from inside the house goes to a second element,
+ * An element: up to five shapes, one per material. What can be seen only from inside the house goes to a second element,
  * `inside`, which is not placed before someone looks in.
  */
 export class Element {
-  solid = new Shape(); leaf = new Shape(); straw = new Shape(); glow = new Shape();
+  solid = new Shape(); leaf = new Shape(); straw = new Shape(); glow = new Shape(); day = new Shape();
   get inside() { return this.hidden ||= new Element(); }
   get triangles() { return layers.reduce((n,l)=>n+this[l].index.length,0)/3; }
 }
@@ -232,7 +232,7 @@ export class Assembly {
         let q = [0,1,2].map(k=>o[k]+X[k]*p[i]+Y[k]*p[i+1]+Z[k]*p[i+2]);
         if (mould) q = mould(q);
         const m = unit([0,1,2].map(k=>nx[k]*n[i]+ny[k]*n[i+1]+nz[k]*n[i+2]));
-        const s = layer!=='glow' && this.shade ? this.shade(q,part,element.even) : [1,1,1];
+        const s = !bright(layer) && this.shade ? this.shade(q,part,element.even) : [1,1,1];
         if (this.warp) q = this.warp(q);
         to.position.push(...q); to.normal.push(...m);
         to.color.push(c[i]*tint[0]*s[0],c[i+1]*tint[1]*s[1],c[i+2]*tint[2]*s[2]);
@@ -266,7 +266,7 @@ export class Assembly {
       const size = [...this.parts.values()].reduce((n,p)=>n+p.lists[layer].length,0);
       geo.setIndex(new THREE.BufferAttribute(new (s.position.length/3>65535 ? Uint32Array : Uint16Array)(size),1));
       const mesh = new THREE.Mesh(geo,materials[layer]);
-      mesh.castShadow = mesh.receiveShadow = layer!=='glow';
+      mesh.castShadow = mesh.receiveShadow = !bright(layer);
       this.meshes[layer] = mesh;
       group.add(mesh);
     }

@@ -1,7 +1,7 @@
 import { at as uvAt } from './atlas.js';
 import { define, element } from './elements.js';
 import { EAVE } from './plan.js';
-import { UP, add, cross, dot, lerp, scale, tone, unit } from './kit.js';
+import { UP, add, cross, dot, lerp, scale, sub, tone, unit } from './kit.js';
 
 // Yard goods and furniture, made as elements in the same way as the walls and roofs.
 const iron = tone(0x5a5553), Z = [0,0,1], X = [1,0,0];
@@ -107,6 +107,32 @@ define('chest',1,(e,rand)=>{ // .4 by .62, opening towards +z like the rest
     s.face([[w+.02,y+.07,-d-.02],[w+.02,y+.07,d+.02],[w*.5,y+.12,d+.01],[w*.5,y+.12,-d-.01]],[.4,1,0],[uvAt('timber4',0,1),uvAt('timber4',.5,1),uvAt('timber4',.5,0),uvAt('timber4',0,0)]);
     s.face([[-w*.5,y+.12,-d-.01],[w*.5,y+.12,-d-.01],[w*.5,y+.12,d+.01],[-w*.5,y+.12,d+.01]],UP,[uvAt('timber5',0,1),uvAt('timber5',0,0),uvAt('timber5',.5,0),uvAt('timber5',.5,1)]); }
 });
+define('mat',1,e=>e.solid.face([[-.43,.012,-.22],[.43,.012,-.22],[.43,.012,.22],[-.43,.012,.22]],UP,[uvAt('cloth',0,0),uvAt('cloth',1,0),uvAt('cloth',1,.5),uvAt('cloth',0,.5)],tone(0x9a8268)));
+define('bench',1,(e,rand)=>{ // .62 by .2, with a pair of boots below it
+  const s = e.solid, w = .31, d = .1, hide = tone(0x8f6a50);
+  s.box(-w,w,.29,.33,-d,d,['edge','edge','edge','edge',null,'timber2'],[1.1,1.04,.98]);
+  for (const a of [-1,1]) s.box(a*(w-.06)-.018,a*(w-.06)+.018,0,.29,-d+.015,d-.015,['edge',null,'timber4','timber6',null,null],[.85,.82,.8]);
+  for (const [x,turn] of [[-.09,.02],[.06,-.015]]) {
+    s.box(x-.04,x+.04,0,.2,-.075,.01,['cloth','cloth','cloth','cloth',null,null],hide);
+    s.face([[x-.045,.2,-.08],[x+.045,.2,-.08],[x+.045,.2,.015],[x-.045,.2,.015]],UP,Array(4).fill(uvAt('white',.5,.5)),[.07,.05,.045]);
+    s.box(x-.042+turn,x+.042+turn,0,.065,.01,.11,['cloth',null,'cloth','cloth',null,'cloth'],scale(hide,1.1));
+  }
+});
+/** A cloak as it hangs from a peg: folds that spread towards the hem. */
+function cloak(s,x,top,long,wide,tint,rand) {
+  const cols = 6, rows = [[0,.26,.05],[.1,.74,.09],[.55,.86,.1],[1,1,.115]], phase = rand()*2;
+  const point = (r,k)=>{ const [t,q,deep] = rows[r], u = k/cols*2-1; return [x+u*wide/2*q,top-t*long-(r===3 ? .012*Math.sin(k*1.7+phase) : 0)-(r===1 ? .06*u*u : 0),.012+deep*Math.sqrt(Math.max(0,1-u*u))*(.86+.14*Math.sin(k*2.6+phase+r*.5))]; };
+  for (let r=0;r<3;r++) for (let k=0;k<cols;k++) {
+    const q = [point(r,k),point(r+1,k),point(r+1,k+1),point(r,k+1)], n = unit(cross(sub(q[1],q[0]),sub(q[3],q[0])));
+    s.face(q,n,q.map(([a,b])=>uvAt('cloth',.5+(a-x)/wide*.9,Math.min(1,(top-b)/long*.95))),scale(tint,.97+.11*Math.sin(k*2.6+phase+.8)));
+  }
+}
+define('cloaks',1,(e,rand)=>{ // a rail with pegs, its back on the wall
+  const s = e.solid, y = 1.3;
+  s.box(-.33,.33,y-.045,y+.045,0,.03,['timber3',null,'edge','edge','edge','edge'],[1.05,1,.95]);
+  for (const x of [-.19,.13]) s.bar([x,y,.02],[x,y+.03,.1],UP,.026,.026,{rand,sides:[0,1,2,3]});
+  cloak(s,-.19,y+.02,.74,.34,tone(0x6d7350),rand); cloak(s,.13,y+.01,.56,.27,tone(0x8a4a40),rand);
+});
 define('rug',1,e=>e.solid.face([[-.675,.012,-.45],[.675,.012,-.45],[.675,.012,.45],[-.675,.012,.45]],UP,[uvAt('rug',0,0),uvAt('rug',1,0),uvAt('rug',1,1),uvAt('rug',0,1)]));
 
 const facing = rot => [[Math.cos(rot),0,-Math.sin(rot)],[Math.sin(rot),0,Math.cos(rot)]];
@@ -120,10 +146,11 @@ export function yardGoods(plan,house,{rand,ground,shrub,far}) {
     house.place('base',element(id),p,scale(U,k),scale(UP,k),scale(V,k),[v,v,v]);
   }
 }
-/** Furniture on the floor. */
-export function furnishings(plan,room) {
-  for (const {kind,x,z,rot} of plan.furniture) {
+/** Furniture on the floor, and what hangs on the walls. `against(side,u,d)` gives the part and the axes of a place on a wall. */
+export function furnishings(plan,room,against) {
+  for (const {kind,side,at} of plan.fittings) { const [part,...axes] = against(side,at,0); room.place(part,element(kind),...axes); }
+  for (const {kind,mat,x,z,rot} of plan.furniture) {
     const [U,V] = facing(rot);
-    room.place('base',element(kind),[x,0,z],U,UP,V);
+    room.place('base',element(mat ? 'mat' : kind),[x,0,z],U,UP,V);
   }
 }

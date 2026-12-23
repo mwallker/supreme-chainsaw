@@ -136,6 +136,7 @@ export function mountBuilding(r,panel,rebuild) {
       if (!model) return;
       const camera = r.camera.position, day = daylight(r.view.state.time);
       shared.materials.glow.color.setScalar(1.15-.35*day); // a small warm accent by day; at night it carries the picture
+      shared.materials.day.color.setRGB(.1+1.5*day,.13+1.5*day,.24+1.36*day); // the sky behind the windows
       if (kit) return;
       const target = inside ? 1 : 0, before = opened;
       const step = Math.max(0,dt)*2.5; // the page's first frame can start before its clock

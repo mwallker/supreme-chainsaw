@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { EAVE, GLASS, WALL } from './plan.js';
-import { LOGS, element, windowKind } from './elements.js';
+import { LOGS, STUB, element, windowKind } from './elements.js';
 import { Assembly, UP, add, cross, darkenJoints, dot, lerp, scale, sub, unit } from './kit.js';
 import { BANDS, LENGTH, STRAW } from './straw.js';
 import { furnishings, yardGoods } from './props.js';
@@ -69,13 +69,19 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const turned = (X,{lit},r) => lit && r>=.5 ? scale(X,-1) : X;
   // ---- walls: a row of panels, each with its footing, and an opening where the plan has one
   let hinge, lamp;
+  /** Skirting and wall plate of one panel, for the inside. */
+  const woodwork = (part,s,k,n) => { for (const id of ['skirting','plate']) indoors.push([part,element(id+n%4),on(s,k),dir3(s),UP,out3(s)]); };
   sides.forEach((s,i)=>{
     far.wall(s,'side'+i,(u,y,d)=>outer(s,u,y,d),{boards:s.gable && (plan.boarded || (s.name==='wing' && plan.roof==='thatch')), post:turnsOut(i)});
     const part = 'side'+i, X = dir3(s), Z = out3(s), doorway = s.openings.find(o=>o.kind==='door'), from = doorway ? doorway.at-1 : 0;
     const put = (id,u,y=0) => shell(part,element(id),on(s,u,y),X,UP,Z);
     for (let k=0;k<s.len;k++) {
-      if (doorway && (k===from || k===from+1)) continue;
+      if (doorway && (k===from || k===from+1)) { // the skirting stops at the frame of the door
+        indoors.push([part,element('plate'+(k+i)%4),on(s,k),dir3(s),UP,out3(s)],[part,element('skirting'+(k+i)%4),on(s,k===from ? k : k+.67),scale(dir3(s),.33),UP,out3(s)]);
+        continue;
+      }
       const piece = ((k-from+(doorway ? 0 : i))%4+4)%4, half = Math.abs(k-from)%2, pane = s.openings.find(o=>o.kind==='window' && Math.floor(o.at)===k);
+      woodwork(part,s,k,k+i);
       put(pane ? 'wallWindow'+(pane.size*4+piece) : 'wall'+piece,k);
       shell('base',element('footing'+half),on(s,k),X,UP,Z);
       if (!pane) continue;
@@ -89,6 +95,10 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     if (s.gable) put((plan.boarded || (s.name==='wing' && plan.roof==='thatch') ? 'gableBoards' : 'gable')+(s.len-2),0,EAVE);
     for (const o of s.openings) if (o.kind==='attic') put('attic'+(o.glass+(o.lit ? 0 : GLASS)),o.at,o.y0);
     if (doorway) doorstep(s,doorway,part,put,from);
+    // The room has a post in every corner, and one where the wing opens.
+    const q = sides[(i+sides.length-1)%sides.length], into = p => scale(out3(p),-1), first = s.name==='wing-left';
+    if (turnsOut(i)) indoors.push(['corner'+i,element('nook'+i%2),on(s,0),into(s),UP,into(q)]);
+    else indoors.push(['corner'+i,element('newel'+i%2),on(s,0),into(first ? s : q),UP,into(first ? q : s)]);
     if (turnsOut(i)) house.place('corner'+i,any('post',3),on(s,0),X,UP,Z,grey(.94,1.06));
   });
   // ---- the framed storey, which stands out over the walls below. It opens together with the roof.
@@ -269,7 +279,19 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const boards = (x0,x1,z0,z1) => { for (let x=x0;x<x1;x++) for (let z=z0;z<z1;z++) room.place('base',element('floor'+((x-x0)%2+(z-z0)%2*2)),[x,0,z],[1,0,0],UP,[0,0,1]); };
     boards(main.x0,main.x1,main.z0,main.z1);
     if (wing) boards(wing.x0,wing.x1,main.z1,wing.z1);
-    furnishings(plan,room);
+    // Beams lie across the room and end on the walls. Their middle goes with the roof when the house is opened, so that
+    // it does not hide who is inside; the ends stay on the walls that stand.
+    const beam = (a,b,up,w,h) => { const along = sub(b,a), X = unit(cross(along,up)); room.place('ceiling',element('beam'+Math.abs(Math.round(a[0]*7))%4),a,scale(X,w),along,scale(unit(cross(X,along)),h)); };
+    const long = main.x1-main.x0, bays = Math.round(long/1.5), y = EAVE-.105, rear = sides.findIndex(s=>s.name==='back');
+    for (let i=1;i<bays;i++) {
+      const x = main.x0+long*i/bays, z0 = main.z0+WALL/2, z1 = main.z1-WALL/2, open = !!wing && x>wing.x0-.1 && x<wing.x1+.1;
+      room.place('side'+rear,element('stub'+i%3),[x,0,z0]);
+      const front = sides.findIndex(s=>s.name==='front' && x>=Math.min(s.a[0],s.b[0]) && x<=Math.max(s.a[0],s.b[0]));
+      if (!open && front>=0) room.place('side'+front,element('stub'+(i+1)%3),[x,0,z1],[-1,0,0],UP,[0,0,-1]);
+      beam([x,y,z0+STUB],[x,y,open || front<0 ? main.z1-.1 : z1-STUB],UP,.17,.17);
+    }
+    if (wing) beam([wing.x0+.15,y,main.z1],[wing.x1-.15,y,main.z1],UP,.2,.19);
+    furnishings(plan,room,(name,u,d)=>{ const i = sides.findIndex(s=>s.name===name), s = sides[i]; return ['side'+i,on(s,u,0,-WALL/2-d),scale(dir3(s),-1),UP,scale(out3(s),-1)]; });
     return room;
   };
 
@@ -355,7 +377,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       door.visible = stands[sides.findIndex(s=>s.openings.some(o=>o.kind==='door'))];
       visible = name=>{
         const i = +name.replace(/\D/g,'');
-        return name==='base' || (name==='roof' || name==='upper' ? !cut : name.startsWith('side') ? stands[i] : stands[i] && stands[(i+sides.length-1)%sides.length]);
+        return name==='base' || (name==='roof' || name==='upper' || name==='ceiling' ? !cut : name.startsWith('side') ? stands[i] : stands[i] && stands[(i+sides.length-1)%sides.length]);
       };
       const changed = house.show(visible);
       return room?.show(visible) || changed || turned;

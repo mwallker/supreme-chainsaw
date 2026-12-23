@@ -955,6 +955,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
     straw:new THREE.MeshLambertMaterial({vertexColors:true, map:thatch, side:THREE.DoubleSide, alphaTest:.5}),
     glow:new THREE.MeshBasicMaterial({vertexColors:true, map, side:THREE.DoubleSide}), // window panes, coals and lamps
+    day:new THREE.MeshBasicMaterial({vertexColors:true, map}), // windows seen from inside; whoever draws the house sets its colour by the hour
   };
   const bare = new THREE.DataTexture(new Uint8Array([255,255]),1,1,THREE.RGFormat); // for whatever has no map of its joints
   bare.needsUpdate = true;

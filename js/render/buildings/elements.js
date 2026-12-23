@@ -150,7 +150,12 @@ function glazing(e,rand,{w,y0,y1,z,glass,lit},bar=.04,behind=false) {
   const l = -w/2, r = w/2, mid = (y0+y1)/2, Z = [0,0,1], [wide,high] = glass ? GLAZED : [w,y1-y0], ring = [[l,y0],[r,y0],[r,y1],[l,y1]];
   const uv = ring.map(([x,y])=>at('glass'+(glass+(lit ? 0 : GLASS)),.5+x/wide,.5-(y-mid)/high)), tint = lit ? [1.35,1.05,.8] : [.92,.86,.84];
   (lit ? e.glow : e.solid).face(ring.map(([x,y])=>[x,y,z]),Z,uv,lit ? (glass && w<.5 ? [1.02,.8,.55] : [1.06,.95,.84]) : [1,1,1]);
-  if (behind && !lit) e.inside.solid.face(ring.map(([x,y])=>[x,y,z-.005]),[0,0,-1],uv,[.7,.7,.72]);
+  if (behind) { // from inside every window shows the sky, whether a light burns or not
+    const inside = e.inside, sky = ring.map(([x,y])=>at('glass'+(glass+GLASS),.5+x/wide,.5-(y-mid)/high)), dim = [.8,.76,.72];
+    inside.day.face(ring.map(([x,y])=>[x,y,z-.015]),[0,0,-1],sky,[1.5,1.5,1.45]);
+    if (glass===0 || w>.5) inside.solid.bar([0,y0,z-.03],[0,y1,z-.03],Z,bar,.04,{rand,sides:[0,1,3],ends:null,tint:dim});
+    if (glass===0) inside.solid.bar([l,mid,z-.03],[r,mid,z-.03],Z,bar*.9,.04,{rand,sides:[0,2,3],ends:null,tint:dim});
+  }
   if (glass===0 || w>.5) e.solid.bar([0,y0,z+.015],[0,y1,z+.015],Z,bar,.04,{rand,sides:[1,2,3],ends:null,tint});
   if (glass===0) e.solid.bar([l,mid,z+.015],[r,mid,z+.015],Z,bar*.9,.04,{rand,sides:[0,2,3],ends:null,tint});
 }
@@ -396,6 +401,39 @@ define('flag',4,(e,rand,i)=>{ // a flat stone, one unit across before it is stre
     e.solid.face([side[k],side[j],[q[0],-1,q[1]],[p[0],-1,p[1]]],out,[uv(side[k]),uv(side[j]),uv(top[j]),uv(top[k])],[.82,.8,.8]); });
 });
 define('floor',4,(e,rand,i)=>{ const u = i%2/2, v = (i>>1)/2; e.solid.face([[0,0,0],[1,0,0],[1,0,1],[0,0,1]],UP,[at('floor',u,v),at('floor',u+.5,v),at('floor',u+.5,v+.5),at('floor',u,v+.5)]); });
+
+// ---- the woodwork of a room. Boards are a metre long like the wall panels, so that they lean with them.
+define('skirting',4,(e,rand,i)=>{ // covers the inner edge of the footing
+  const s = e.solid, id = 'timber'+i*2, z = -H-.038, v = .9+.05*i, u = i%2/2;
+  s.face([[0,-.01,z],[1,-.01,z],[1,.254,z],[0,.254,z]],[0,0,-1],[at(id,u,.95),at(id,u+.5,.95),at(id,u+.5,.05),at(id,u,.05)],[v,v,v]);
+  s.face([[0,.254,z],[1,.254,z],[1,.254,-H],[0,.254,-H]],UP,[at(id,u,.05),at(id,u+.5,.05),at(id,u+.5,.3),at(id,u,.3)],[1.15,1.1,1.05]);
+});
+define('plate',4,(e,rand,i)=>{ // the beam along the top of a wall, which carries the ends of the others
+  const s = e.solid, id = 'timber'+(i*2+1), y0 = EAVE-.15, y1 = EAVE-.01, z = -H-.075, u = i%2/2, uv = (a,b)=>[at(id,u,a),at(id,u+.5,a),at(id,u+.5,b),at(id,u,b)];
+  s.face([[0,y0,z],[1,y0,z],[1,y1,z],[0,y1,z]],[0,0,-1],uv(.95,.05));
+  s.face([[0,y1,z],[1,y1,z],[1,y1,-H],[0,y1,-H]],UP,uv(.05,.5),[1.1,1.06,1.02]);
+  s.face([[0,y0,z],[1,y0,z],[1,y0,-H],[0,y0,-H]],[0,-1,0],uv(.95,.5),[.6,.58,.58]);
+});
+// Posts of a room at x = z = 0, the crossing of two walls. x and z point into the room: `nook` stands in a corner of it,
+// and `newel` covers a corner that juts out, at the way into the wing. There x points into the wing and z into the room.
+const upright = (s,[x0,z0],[x1,z1],n,y,id,tint) => { const w = Math.min(1,Math.hypot(x1-x0,z1-z0)/.38); s.face([[x0,0,z0],[x1,0,z1],[x1,y,z1],[x0,y,z0]],n,[at(id,0,.5-w*.46),at(id,0,.5+w*.46),at(id,y/2.1,.5+w*.46),at(id,y/2.1,.5-w*.46)],tint); };
+define('nook',2,(e,rand,i)=>{ const a = H, b = H+.1, id = 'timber'+(3+i); upright(e.solid,[b,a],[b,b],[1,0,0],EAVE-.14,id); upright(e.solid,[a,b],[b,b],[0,0,1],EAVE-.14,id,[.92,.92,.92]); });
+define('newel',2,(e,rand,i)=>{
+  const a = -.03, b = H+.045, s = e.solid, id = 'timber'+(5+i), y = EAVE-.004;
+  upright(s,[b,a],[b,b],[1,0,0],y,id); upright(s,[a,b],[b,b],[0,0,1],y,id,[.95,.95,.95]);
+  upright(s,[H,a],[b,a],[0,0,-1],y,id); upright(s,[a,H],[a,b],[-1,0,0],y,id);
+  const top = [[-H,-H],[b,-H],[b,b],[-H,b]]; // closes the corner between the tops of the walls as well
+  s.face(top.map(([x,z])=>[x,y,z]),UP,top.map(([x,z])=>at(id,.1+x*.4,.5+z*2)),[1.1,1.05,1]);
+});
+/** What is left of a ceiling beam at the wall, half a metre along z, when the house is open and the beams are out of the way. */
+export const STUB = .42;
+define('stub',3,(e,rand,i)=>{
+  const s = e.solid, w = .085, y0 = EAVE-.19, y1 = EAVE-.02, id = 'timber'+(1+i*2), u = STUB/2, uv = (a,b)=>[at(id,0,a),at(id,u,a),at(id,u,b),at(id,0,b)];
+  s.face([[-w,y0,STUB],[w,y0,STUB],[w,y1,STUB],[-w,y1,STUB]],[0,0,1],[at('logend',.2,.8),at('logend',.8,.8),at('logend',.8,.2),at('logend',.2,.2)],[1.05,.98,.92]);
+  for (const x of [-1,1]) s.face([[x*w,y0,0],[x*w,y0,STUB],[x*w,y1,STUB],[x*w,y1,0]],[x,0,0],uv(.95,.05));
+  s.face([[-w,y1,0],[-w,y1,STUB],[w,y1,STUB],[w,y1,0]],UP,uv(.05,.95),[1.1,1.06,1.02]);
+  s.face([[-w,y0,0],[-w,y0,STUB],[w,y0,STUB],[w,y0,0]],[0,-1,0],uv(.05,.95),[.6,.58,.58]);
+});
 
 // ---- ivy: a hanging spray, one unit tall, of two leaning cards
 define('spray',4,(e,rand,i)=>{

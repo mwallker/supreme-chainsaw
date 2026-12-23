@@ -106,7 +106,9 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
 
   glaze([...sides,...(upper || [])],pick);
 
-  const furniture = furnish({x0,x1,z0,z1,hand,rand,door,length,depth});
+  const furniture = furnish({x0,x1,z0,z1,hand,rand,door,length,wing});
+  // Things on the walls, by the name of the wall and the place along it. The open door leans on the other side of the wing.
+  const fittings = wing ? [{kind:'cloaks', side:'wing-right', at:.5}] : [];
   const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex,doorSide});
 
   const walls = [], lintel = eave;
@@ -121,7 +123,7 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
   }
   return {type:'cottage', seed:seed>>>0, roof:thatch ? 'thatch' : 'shingle', size, wear, ivy,
     main:{x0,x1,z0,z1}, wing, storeys:two ? 2 : 1, upper, jetty, wingEave, wingJetty:tall ? jetty : 0, eave, pitch, ridge:top, outline, sides, door, doorFacing:doorSide.out,
-    chimney, annex, boarded:rGable<.4, canopy:!wing && rCanopy<.7, furniture, props, walls};
+    chimney, annex, boarded:rGable<.4, canopy:!wing && rCanopy<.7, furniture, fittings, props, walls};
 }
 
 const sizeFrom = r => r<.28 ? 0 : r<.62 ? 1 : 2;
@@ -157,7 +159,7 @@ function upstairs({outline,hand,eave,pitch,seed}) {
 }
 
 // Furniture stands against the walls and leaves the middle and the way from the door open.
-function furnish({x0,x1,z0,z1,hand,rand,door,length}) {
+function furnish({x0,x1,z0,z1,hand,rand,door,length,wing}) {
   const pad = WALL/2+.04, items = [];
   const add = (kind,x,z,w,d,rot=0) => items.push({kind,x,z,w,d,rot});
   const near = (end,back) => end>0 ? x1-pad-back : x0+pad+back;
@@ -167,11 +169,13 @@ function furnish({x0,x1,z0,z1,hand,rand,door,length}) {
   const tx = near(hand,.95);
   add('table',tx,z0+pad+.36,.92,.6);
   add('stool',tx-hand*.74,z0+pad+.3,.28,.28,rand()*3);
-  if (length>4.7) add('shelf',near(-hand,1.95),z0+pad+.13,.6,.26);
+  if (length>4.7) add('shelf',near(-hand,2.15),z0+pad+.13,.6,.26); // clear of the windows
   // The chest takes the front corner by the bed, unless the door opens there.
   const cx = near(-hand,.24);
   if (Math.abs(cx-door[0])>1.25) add('chest',cx,z1-pad-.45,.4,.62,hand>0 ? Math.PI/2 : -Math.PI/2);
   add('rug',mix(0,door[0],.35),.35,1.35,.9,(rand()-.5)*.25);
+  // The wing is the way in: a mat behind the door and a narrow bench with boots below the cloaks.
+  if (wing) { items.push({kind:'rug',mat:true,x:door[0],z:wing.z1-pad-.32,w:.86,d:.44,rot:0}); add('bench',wing.x1-pad-.1,z1+.4,.62,.2,-Math.PI/2); }
   return items;
 }
 

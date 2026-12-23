@@ -46,7 +46,7 @@ The tilt of the strokes and the broken edges go into the normal map. It covers e
 
 - **Sizes.** `WINDOWS` in `plan.js` has three. All windows of a wall share one, but a large one never stands beside a corner, where the post would cover it.
 - **Glass.** Clear with a wooden cross, or leaded in diamonds, squares or rounds: `glass()` in `textures.js`. A house has one kind, and often another in its small windows. The painting shows a whole large window. A smaller leaded one shows only its middle, so the panes keep their size.
-- **Light.** A third to a half of the windows are dark, but one at the front is always lit. A lit pane shines by itself. A dark one is an ordinary surface and takes the light of the scene. Only lit windows throw light on the ground.
+- **Light.** A third to a half of the windows are dark, but one at the front is always lit. A lit pane shines by itself. A dark one is an ordinary surface and takes the light of the scene. Only lit windows throw light on the ground. From inside every window shows the sky: see [Room](#room).
 - **Shutters** are left out where a corner post, the door or its lantern is in the way.
 
 ## Shell and inside
@@ -58,6 +58,13 @@ Nothing is drawn that the player cannot see. From outside a house is a shell wit
 - **No cracks.** Through a gap in the shell one looks right through the house. Where a face ends in the middle of a neighbour's edge, give the neighbour a corner there too (`cuts` in `sheet()`), because the lean of the house bends the edges apart.
 - **Its own shade.** The inside gets a map of its joints when it is built. The map of the shell takes the inside into account, or the shade of the outer joints would change.
 - **The underside of a shingle roof** is only laid where it hangs over the walls. A thatched roof keeps all of it, because light would fall through the straw.
+
+## Room
+
+- **Woodwork.** Every wall panel gets a length of `skirting`, which also covers the edge of the footing, and of `plate`, the beam along its top. A `nook` post stands in each corner and a `newel` where the wing opens. They belong to the part of their wall and vanish with it.
+- **Beams** lie across the room. When the house is opened, their middle goes with the roof (part `ceiling`), because it would hide who is inside. The ends (`stub`) stay on the walls that stand. Through an open door the whole beams show.
+- **Sky in the windows.** The inner side of a pane is in the shape `day`, whose material shines by itself. Whoever draws the house sets its colour by the hour, as `showroom.js` does; the game must do the same.
+- **Furniture** on the floor is `plan.furniture`; what hangs on a wall is `plan.fittings`, with the name of the wall and the place along it. In the wing the open door leans on the left wall, so bench and cloaks are on the right.
 
 ## Edges and joints
 
@@ -72,7 +79,7 @@ Four things give shingles, stones and timber their chipped look and tie them tog
    - Shingles of one slope and tufts of straw do not shade each other, because their paint already has that shade (`clan` in `kit.js`).
    - Ivy, the ground and the far model take no part.
    - Something round needs `Shape.hoop()` instead of `grid()`, or its patch folds over itself.
-   - The map is made on the processor each time a house is built: about 2 to 3 seconds in the test container and 1 more for the inside, and not measured on a real computer. Leave `jointed` out of the materials to build without it.
+   - The map is made on the processor each time a house is built: about 2 to 3 seconds in the test container and 1.5 more for the inside, and not measured on a real computer. Leave `jointed` out of the materials to build without it.
 
 The sun cannot change baked shade, so bake only what is dark from every side.
 
@@ -167,7 +174,7 @@ Keep the painted version of the piece in `textures.js`: it is shown until the im
 
 Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide. Faces that only show from inside belong in `e.inside`, see [Shell and inside](#shell-and-inside).
 
-A building is drawn as up to five meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes and the door that swings. An open one has up to two more for its inside.
+A building is drawn as up to five meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes and the door that swings. An open one has up to three more for its inside.
 
 ## Before using them in the campaign
 

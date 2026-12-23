@@ -17,6 +17,7 @@ const VIEWS = {
   stack:{zoom:2.3,pitch:.35,yaw:-1.15,at:[-2.7,1.2,0]}, gable:{zoom:2.3,pitch:.4,yaw:-2.1,at:[-2.7,1.3,0]}, cap:{zoom:1.9,pitch:.95,yaw:-1.9,at:[-2.7,3.9,0]}, // the chimney of house 1
   panes:{zoom:2,pitch:.42,yaw:-.3,at:[.6,1.9,2.6]}, // the windows of the front
   plaster:{zoom:3,pitch:.55,yaw:-.1,at:[.3,1,-1.6]}, // the back wall, with --inside
+  hall:{zoom:2.7,pitch:.6,yaw:-2.2,at:[.4,.6,2.2]}, // the way in, with --inside
   room:{zoom:2.1,pitch:.75,at:[0,.6,0]}, room2:{zoom:2.1,pitch:.6,yaw:1.2,at:[0,.6,0]}, // with --inside
 };
 const args = process.argv.slice(2), flags = args.filter(a=>a.startsWith('--')), [out,views='two',house='718-thatch-50-45-60-2'] = args.filter(a=>!a.startsWith('--'));
