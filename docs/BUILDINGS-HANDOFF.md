@@ -8,7 +8,7 @@ Three questions are with the owner:
 
 1. **Is the interior right,** or should something change? It is the only finished part they have not judged yet.
 2. **Which decoration comes next?** The building sheet shows a bench, a sign, steps and banners. Suggested to them: a bench below a window and stone steps for the cottage, and sign and banners kept for the smithy and the market stall. They have not answered.
-3. **Is the wood right now?** The owner rejected the first wall styles of the house generator, above all their wood, and sent [the stone cottage](buildings/reference-stone-cottage.jpg) as the model for doors, barrels and beams. They then sent a painted crate as a second model. Everything must stay procedural. All wood is painted anew since, the last time with softer strokes and real chips: see [Wood](BUILDINGS.md#wood). Once they accept it: should a seed pick the wall style by itself? Stone is still the default.
+3. **Is the wood right now?** The owner rejected the first wall styles of the house generator, above all their wood, and sent [the stone cottage](buildings/reference-stone-cottage.jpg) as the model for doors, barrels and beams. They then sent a painted crate as a second model, and rejected three more versions. Everything must stay procedural. They now have four ways to choose from, `plain`, `roof`, `stone` and `crate`: when they have chosen, remove the others from `wood.js`. See [Wood](BUILDINGS.md#wood). Once they accept it: should a seed pick the wall style by itself? Stone is still the default.
 
 ## Done on 23 December
 
@@ -21,7 +21,8 @@ Three questions are with the owner:
 | Woodwork, beams, sky in the windows, furnished entrance: [Room](BUILDINGS.md#room) | `b7f710e` | Waiting |
 | Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | `0574f04` | Asked for the panel; rejected the wood of the styles |
 | Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | `808907e` | Strokes and edges too sharp |
-| Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Waiting |
+| Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Rejected: chips, stripes, noise, strokes too small |
+| Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | HASH | Waiting for their choice |
 
 Both test commands passed after each of these steps.
 
@@ -59,8 +60,8 @@ Known faults: pale strips at the inner corner between house and wing. A few hidd
 ## Limits
 
 - **Texture sheet:** 4,070 of 4,096 units used. 4,096 is the most that some graphics cards take, so larger pieces need a sheet of their own. Painting takes about 8 seconds in this container.
-- **Triangles,** most in 300 seeds: 7,024 with one storey (limit 10,500), 8,338 with two (limit 12,000), all at full size and shut. Since the beams have chips, 400 tried combinations reach 9,276 and 11,922, both with timber walls. That is close to the limit: before adding anything, lower `chips` in `elements.js`.
-- **Where they go,** house 1: about 6,000 shut; the figures that follow are from before the chips of the beams, 5,102 shut and 6,668 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
+- **Triangles,** most in 300 seeds: 7,024 with one storey (limit 10,500), 8,338 with two (limit 12,000), all at full size and shut. Since the beams have bevels, 400 tried combinations reach 9,448 and 11,722, both with timber walls. That is close to the limit: before adding anything, lower `cuts` in `elements.js`.
+- **Where they go,** house 1: about 6,500 shut; the figures that follow are from before the bevels of the beams, 5,102 shut and 6,668 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
 - **Where to save,** estimated before the shell and offered to the owner, not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
 - **The shade between parts** takes about 2 to 3 seconds per house here, on the processor, at every build, and about 1.5 more when the house is first opened. The game stands still meanwhile. Before the campaign it should move to a worker or be stored.
 - **Speed of the carved joints is unmeasured** on a real graphics card. They cost up to 21 texture reads per pixel of stone close by, and none with reduced effects.
@@ -72,8 +73,8 @@ Known faults: pale strips at the inner corner between house and wing. A few hidd
 - **Stone the owner rejected:** ragged or saw-like edges, edges so soft that stones look flat, pale blotches on corners, grey or greenish colours, joints that are black or too pale, bumpy relief, separate blocks with gaps.
 - **Joints must meet** wherever two faces share an edge; the owner looks for this.
 - Shade set on the corners of a wall panel turns the stone grey. Paint it instead (`even`).
-- Keep modelled chips of shingles to the eaves: on every board they took houses to 14,000 triangles. Chips on every beam took them to 18,000.
-- **Wood the owner rejected:** one even orange brown without grain, a pale outline round every beam, black ticks, boards of equal width in dark plum. Then also fine fibres and small knots: they want it more hand-painted, in large flat strokes. Then hard jagged strokes and edges; pale wavy lips along the edges, which looked like stains; chips that were plain triangles; soft boards with blurred gaps, which looked like round plastic.
+- Keep modelled chips of shingles to the eaves: on every board they took houses to 14,000 triangles. Scoops cut into every beam took them to 18,000.
+- **Wood the owner rejected:** one even orange brown without grain, a pale outline round every beam, black ticks, boards of equal width in dark plum. Then also fine fibres and small knots: they want it more hand-painted, in large flat strokes. Then hard jagged strokes and edges; pale wavy lips along the edges, which looked like stains; chips that were plain triangles; soft boards with blurred gaps, which looked like round plastic; scoops cut into the edges; hairs of the brush close by; long narrow strokes. When one more guess is rejected, show several versions side by side.
 - Upper plaster: one flat colour looked empty, and strong dark patches looked dirty. Keep the bare places few and small, and clear of the windows.
 - Whole ceiling beams hide the open room and hang in the air where the front walls are gone, so only their ends stay.
 - Plaster, shingle courses and their normal map must stay together on the sheet, and the eight paintings of glass are 176 by 176 because that fills gaps under the shingles. Other sizes make the sheet too tall.

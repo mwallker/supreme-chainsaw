@@ -62,18 +62,21 @@ A style changes only the outer face of the walls. The footing, the corner posts 
 
 Beams, boards, doors, barrels and crates are painted by `wood.js` after [the stone cottage](buildings/reference-stone-cottage.jpg) and a painted crate the owner sent. Nothing comes from an image: `grain()` lays the strokes of one piece on a small canvas of its own.
 
-1. **Light and shade.** A slow noise gives every place its tone, so whole areas are light or dark.
-2. **Strokes.** Long patches along the grain take the tone of their place. Their ends are cut off aslant and run to a point, and their borders melt over about two units. Narrower ones are a little lighter or darker.
-3. **Marks.** One or two cracks that close to a point, with light on the lower lip.
-4. **Hairs of the brush.** The shader adds them close by, because they are finer than the sheet can hold (`wornFragment`). They stay faint: strong thin lines made the wood look like a photograph. There are no knots, which looked like eyes.
+**The owner is choosing between four ways to paint it.** `STYLE` in `wood.js` holds the one in use, and the showroom shows another with `&wood=roof` in its address:
 
-- **Sharpness.** Wood is not run through `gather()`, which makes it look like soap. Boards are flat, with a bevel of two units: a wide one with a deep shade made them look round. Close by, the shader gives the gaps between boards a clean border.
-- **Marks for the shader.** The alpha of the sheet says what a piece is: 0 for beams, 85 for boards with the grain along x, 150 for boards with the grain along y (`grained` in `textures.js`).
+- `plain`, the present one: one calm colour for each piece, darker towards an end, with a few long soft lines.
+- `roof`: a few long planes along the grain with crisp wandering borders and a touch of rust or blue, as on the shingles.
+- `stone`: broad hewn faces that meet along soft slanting lines, as on the fieldstone.
+- `crate`: large slanting patches after the painted crate, with long thin splits.
+
+What holds for all of them:
+
+- **No fine marks.** Fibres, hairs of the brush, small strokes and knots were all rejected.
+- **Sharpness.** Wood is not run through `gather()`, which makes it look like soap. Boards are flat, with a bevel of two units: a wide one with a deep shade made them look round. Close by, the shader gives the gaps between boards a clean border; an alpha of 128 on the sheet marks the boards for it, and 0 marks beams (`grained` in `textures.js`).
 - **Colours** are in `oak`: five tones from violet shade to golden light. They are paler than in the picture, because the warm sun of the game makes them darker and redder. Boards are greyer than beams, so posts stand out from a boarded wall.
-- **Boards** (`sawnBoard()`) have uneven widths. `splinters()` cuts a few notches into their outline, with a long pale slope and a short dark one. A thin broken line of light runs along the lit edge.
+- **Boards** (`sawnBoard()`) have uneven widths, straight edges and seldom a shallow notch (`splinters()`).
 - **Beams** have no painted edges, because `bar()` in `kit.js` shows only as much of the painting as the beam is wide and long. So the grain has one size on a lath and on a post. `timber0` to `timber5` are for beams up to 20 cm, `balk0` and `balk1` for posts. A long beam goes there and back along its painting.
-- **Chips of beams** are cut into the model by `bar()`: `chips` is how many there are on a metre of edge. Each is a shallow scoop of 10 to 14 triangles with smooth light, so it does not look cut with scissors. Only wood near the eye has them: door, windows, posts, frame. Pale patches painted along the edge looked like stains.
-- **Edges of beams** are rounded by the shader, which bends the normal within one or two centimetres and draws a thin worn line.
+- **Edges of beams** are broken off like those of the stone blocks: `worn` in `bar()` is how wide the bevel can get, and `cuts` how often it changes its width in a segment. It costs 6 triangles for an edge of one segment with one change.
 - **Iron** is in `ironwork`: bolts, hinge straps, the ring on the door and hoops.
 
 The shingles keep their own painter, `woodPiece()` in `textures.js`.
@@ -121,7 +124,7 @@ Four things give shingles, stones and timber their chipped look and tie them tog
 1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, see [Shingles](#shingles). To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
    Stone also has a normal map and real depth in its joints, see [Fieldstone](#fieldstone).
 2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have painted ones.
-3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone; beams are rounded there instead, see [Wood](#wood). This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
+3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone; beams have real bevels instead, see [Wood](#wood). This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
 4. **Shade where parts meet.** An element knows nothing of its neighbours, so `joints.js` bakes a map once the house stands. Every flat face gets a patch, and rays from each point look for other parts within 26 cm. The shader darkens those places to a warm brown, most of all where the parts touch. This covers every joint between solid parts, straw and the door without any extra work, and adds no triangles.
    - The map has two channels: all neighbours, and only those that stay when the house is opened.
    - Shingles of one slope and tufts of straw do not shade each other, because their paint already has that shade (`clan` in `kit.js`).

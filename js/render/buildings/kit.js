@@ -162,10 +162,10 @@ export class Shape {
    * away from `up`. Sides that are not in `sides` go to the shape `rest`, if there is one. Every side shows as much of the
    * painting as it is wide and long, so the grain has the same size on a lath and on a post. `real` is the size in the
    * house, [w, h, length], of a bar that is stretched later. A long bar goes there and back along the painting.
-   * The edges between two `sides` have about `chips` notches a metre, cut into the wood: a splinter has come off and left a
-   * shallow scoop.
+   * With `worn` the edges between two `sides` are broken off like those of `hewn`: a bevel up to `worn` metres wide, which
+   * changes its width `cuts` times in every segment.
    */
-  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real,chips=0}={}) {
+  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real,worn=0,cuts=1}={}) {
     const along = sub(b,a), length = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
     const [wide,deep,long] = real || [w,h,length], pick = rand(), broad = Math.max(wide,deep)>TIMBER*1.15, high = broad ? BALK : TIMBER;
     const id = region || (broad ? 'balk'+Math.floor(pick*2) : 'timber'+Math.floor(pick*TIMBERS));
@@ -177,46 +177,39 @@ export class Shape {
         add(add(add(base,X,x*w/2*(1-slack*rand())),Y,y*h/2*(1-slack*rand())),Z,inner ? 0 : (rand()-.5)*Math.min(.04,w*.25,length*.1))));
     }
     const dirs = [scale(Y,-1),X,Y,scale(X,-1)];
-    // Notches of the edge at corner k, by segment: from `a` to `b` along it. `floor` has the steps between, and how far into the side
-    // before the edge and the one after it. Lengths are shares of the segment and of the width of the side.
-    const span = long/segments, breadth = k=>(k+4)%2 ? deep : wide, notches = [0,1,2,3].map(k0=>Array.from({length:segments},()=>{
-      if (!sides.includes(k0) || !sides.includes((k0+3)%4) || Math.min(wide,deep)<.07) return [];
-      const count = Math.min(3,Math.floor(chips*span+rand()));
-      return Array.from({length:count},(_,q)=>{
-        const size = Math.min(.28,span*.5/count)*(.5+.5*rand()), room = 1/count, at = room*(q+.12+.76*rand()), half = Math.min(size/span,room*.8)/2, a = clamp(at-half,room*q+.03,1), b = clamp(at+half,0,room*(q+1)-.03);
-        // A shallow scoop: deepest nearer to one end, and running out flat to the other.
-        const bite = Math.min(.045,Math.min(wide,deep)*.24)*(.45+.55*rand()), lean = .6+.4*rand(), turn = rand()<.5, [from,to] = turn ? [a,b] : [b,a];
-        const floor = [[.1+.08*rand(),.6+.2*rand()],[.3+.12*rand(),1],[.62+.14*rand(),.4+.2*rand()]].filter((_,i)=>i || chips>.4).map(([t,k],i)=>({t:lerp(from,to,t), light:[1.02,1.32,1.42].at(i-(chips>.4 ? 3 : 2)), in:[bite*lean*k/breadth(k0+3),bite*(1.6-lean)*k/breadth(k0)]}));
-        return {a, b, floor:turn ? floor : floor.reverse()};
-      }).filter(c=>c.b-c.a>.01);
-    }));
-    for (const k of rest ? [0,1,2,3] : sides) for (let i=0;i<segments;i++) {
-      const shape = sides.includes(k) ? this : rest, j = (k+1)%4;
-      const part = Math.min(1,breadth(k)/high), top = (pick*7.3+k*.37)%1*(1-part), low = top+part;
-      // A point of this side: `t` along the segment and `s` across, from corner k to corner j.
-      const mark = (t,s)=>({p:lerp3(lerp3(rows[i][k],rows[i+1][k],t),lerp3(rows[i][j],rows[i+1][j],t),s), uv:spot(id,upon((i+t)/segments),lerp(low,top,s))});
-      const far = notches[j][i].flatMap(c=>[mark(c.a,1),...c.floor.map(q=>mark(q.t,1-q.in[0])),mark(c.b,1)]), near = notches[k][i].flatMap(c=>[mark(c.a,0),...c.floor.map(q=>mark(q.t,q.in[1])),mark(c.b,0)]);
-      const ring = [mark(0,0),mark(0,1),...far,mark(1,1),mark(1,0),...near.reverse()], shade = scale(tint,k===0 ? .78 : 1);
-      if (ring.length===4) shape.face(ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade); else shape.patch(ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
-      // The broken wood of each notch at corner k: a line across it at every step, from the side before to this one.
-      const n = (k+3)%4;
-      for (const c of notches[k][i]) {
-        const lines = [{t:c.a,in:[0,0],light:1.16},...c.floor,{t:c.b,in:[0,0],light:1.16}].map(({t,in:[before,after],light})=>{
-          const edge = lerp3(rows[i][k],rows[i+1][k],t), u = upon((i+t)/segments);
-          return {light, p:[lerp3(edge,lerp3(rows[i][n],rows[i+1][n],t),before),lerp3(edge,lerp3(rows[i][j],rows[i+1][j],t),after)], uv:[spot(id,u,low),spot(id,u,lerp(low,top,.25))]};
-        });
-        // Its light turns gradually from one step to the next, so the scoop looks worn and not cut.
-        const out = unit(add(dirs[k],dirs[n])), slopes = lines.slice(1).map((f,q)=>{
-          const e = lines[q], s = unit(cross(sub(add(f.p[0],f.p[1]),add(e.p[0],e.p[1])),q ? sub(e.p[1],e.p[0]) : sub(f.p[1],f.p[0]))); return dot(s,out)<0 ? scale(s,-1) : s; });
-        lines.forEach((l,q)=>{ l.n = unit(add(slopes[Math.max(0,q-1)],slopes[Math.min(q,slopes.length-1)])); l.c = scale(tint,l.light); });
-        for (let q=1;q<lines.length;q++) {
-          const [e,f] = [lines[q-1],lines[q]], ring = [[e,0],[f,0],[f,1],[e,1]].filter(([l,m])=>!m || l!==lines[0] && l!==lines.at(-1));
-          this.face(ring.map(([l,m])=>l.p[m]),out,ring.map(([l,m])=>l.uv[m]),ring.map(([l])=>l.c),ring.map(([l])=>l.n));
-        }
+    const breadth = k=>(k+4)%2 ? deep : wide, beveled = k=>worn>0 && sides.includes(k%4) && sides.includes((k+3)%4);
+    // The bevel at corner k: places along the bar, and how far it reaches into the side before the corner and the one after,
+    // as shares of their width. Most of it is narrow, and here and there a wider piece has broken off.
+    const bevels = [0,1,2,3].map(k=>{
+      if (!beveled(k)) return [{t:0,in:[0,0]},...Array.from({length:segments},(_,i)=>({t:(i+1)/segments,in:[0,0]}))];
+      const list = [], wear = ()=>{ const v = worn*(rand()<.36 ? .7+.3*rand() : .16+.2*rand()), lean = .8+.4*rand(); return [v*lean/breadth(k+3),v*(2-lean)/breadth(k)]; };
+      for (let i=0;i<segments;i++) for (let q=0;q<=cuts;q++) list.push({t:(i+(q ? (q+(rand()-.5)*.6)/(cuts+1) : 0))/segments, in:wear()});
+      return [...list,{t:1,in:wear()}];
+    });
+    const along3 = (k,t)=>{ const i = Math.min(segments-1,Math.floor(t*segments+1e-6)); return lerp3(rows[i][k%4],rows[i+1][k%4],t*segments-i); };
+    const strip = k=>{ const part = Math.min(1,breadth(k)/high), top = (pick*7.3+k*.37)%1*(1-part); return [top+part,top]; };
+    for (const k of rest ? [0,1,2,3] : sides) {
+      const shape = sides.includes(k) ? this : rest, j = (k+1)%4, [low,top] = strip(k), shade = scale(tint,k===0 ? .78 : 1);
+      // A point of this side: `t` along the bar and `s` across, from corner k to corner j.
+      const mark = (t,s)=>({p:lerp3(along3(k,t),along3(j,t),s), uv:spot(id,upon(t),lerp(low,top,s))});
+      for (let i=0;i<segments;i++) {
+        const here = q=>q.t>i/segments-1e-6 && q.t<(i+1)/segments+1e-6;
+        const ring = [...bevels[j].filter(here).map(q=>mark(q.t,1-q.in[0])),...bevels[k].filter(here).reverse().map(q=>mark(q.t,q.in[1]))];
+        shape[ring.length>4 ? 'patch' : 'face'](ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
+      }
+      if (!beveled(k)) continue;
+      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n])), pale = [1.14,1.1,1.04].map((v,m)=>v*tint[m]);
+      const edge = bevels[k].map(q=>{ const e = along3(k,q.t); return [lerp3(e,along3(n,q.t),q.in[0]),lerp3(e,along3(j,q.t),q.in[1]),upon(q.t)]; });
+      for (let q=1;q<edge.length;q++) {
+        const [e,f] = [edge[q-1],edge[q]], ring = [e[0],f[0],f[1],e[1]];
+        this.face(ring,out,[spot(id,e[2],low),spot(id,f[2],low),spot(id,f[2],lerp(low,top,.2)),spot(id,e[2],lerp(low,top,.2))],scale(pale,.92+.14*rand()));
       }
     }
-    if (ends) for (const [row,n] of [[rows[0],scale(Z,-1)],[rows[segments],Z]])
-      this.face(row,n,[spot(ends,.2,1),spot(ends,.4,1),spot(ends,.4,0),spot(ends,.2,0)],tint);
+    if (ends) for (const [t,n] of [[0,scale(Z,-1)],[1,Z]]) {
+      const ring = [0,1,2,3].flatMap(k=>{ const q = bevels[k].at(t ? -1 : 0), e = along3(k,t); return beveled(k) ? [lerp3(e,along3(k+3,t),q.in[0]),lerp3(e,along3(k+1,t),q.in[1])] : [e]; });
+      const [o,x,y] = [0,1,3].map(k=>along3(k,t)), X1 = sub(x,o), Y1 = sub(y,o);
+      this.face(ring,n,ring.map(p=>{ const d = sub(p,o); return spot(ends,.2+.2*clamp(dot(d,X1)/dot(X1,X1)),1-clamp(dot(d,Y1)/dot(Y1,Y1))); }),tint);
+    }
   }
   /** An upright box. `faces` gives the region of [front +z, back, right, left, top, bottom]; null leaves one out. */
   box(x0,x1,y0,y1,z0,z1,faces,tint=[1,1,1]) {
