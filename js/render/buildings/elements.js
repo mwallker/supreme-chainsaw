@@ -3,7 +3,7 @@ import { DOOR, DOOR_TOP, EAVE, GLASS, JETTY, UPPER, WALL, WINDOWS } from './plan
 import { at, atStack, GLAZED, STACK, COURSES, wallLine } from './atlas.js';
 import { COURSE, END, FLAT, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
-import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
+import { Element, UP, add, lerp, scale, unit } from './kit.js';
 
 // The building elements. Each is modelled once with few triangles and stamped wherever a plan needs it.
 //

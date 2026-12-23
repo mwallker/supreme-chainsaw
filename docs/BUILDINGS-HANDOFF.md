@@ -20,7 +20,7 @@ Three questions are with the owner:
 | Windows in three sizes with four kinds of glass, some dark: [Windows](BUILDINGS.md#windows) | `9dd1df2` | Approved |
 | Woodwork, beams, sky in the windows, furnished entrance: [Room](BUILDINGS.md#room) | `b7f710e` | Waiting |
 | Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | `0574f04` | Asked for the panel; rejected the wood of the styles |
-| Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | after `0574f04` | Waiting |
+| Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | `808907e` | Waiting |
 
 Both test commands passed after each of these steps.
 
