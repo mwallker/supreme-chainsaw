@@ -16,6 +16,7 @@ export const UP = [0,1,0];
 
 export class Shape {
   position = []; normal = []; uv = []; color = []; index = [];
+  flats = []; // flat faces as {first, count, n}, for finding hard edges
   vertex(p,n,uv,c) {
     this.position.push(...p); this.normal.push(...n); this.uv.push(...uv); this.color.push(...c);
     return this.position.length/3-1;
@@ -26,8 +27,114 @@ export class Shape {
     // Newell's normal copes with corners that do not lie quite flat.
     let flat = [0,0,0];
     p.forEach((q,i)=>{ flat = add(flat,cross(q,p[(i+1)%p.length])); });
+    if (!normals) this.flats.push({first:ring[0], count:ring.length, n:unit(dot(flat,n)<0 ? scale(flat,-1) : flat)});
     if (dot(flat,n)<0) ring.reverse();
     for (let i=2;i<ring.length;i++) this.index.push(ring[0],ring[i-1],ring[i]);
+  }
+  /** A flat face whose outline may have notches. Corners in ring order, as for `face`. */
+  patch(p,n,uv,c=[1,1,1]) {
+    const k = [0,1,2].sort((a,b)=>Math.abs(n[b])-Math.abs(n[a]))[0], q = p.map(v=>[v[(k+1)%3],v[(k+2)%3]]);
+    const area = (a,b,d) => (q[b][0]-q[a][0])*(q[d][1]-q[a][1])-(q[b][1]-q[a][1])*(q[d][0]-q[a][0]);
+    let left = p.map((_,i)=>i), turn = 0;
+    for (let i=1;i<p.length-1;i++) turn += area(0,i,i+1);
+    if (turn<0) left.reverse();
+    const ring = p.map((v,i)=>this.vertex(v,n,uv[i],c));
+    this.flats.push({first:ring[0], count:ring.length, n:unit(n)});
+    while (left.length>2) {
+      // Cut off the widest corner that holds no other point.
+      let best = -1, most = 1e-9;
+      left.forEach((b,i)=>{
+        const a = left.at(i-1), d = left[(i+1)%left.length], size = area(a,b,d);
+        if (size>most && !left.some(o=>o!==a && o!==b && o!==d && area(a,b,o)>=0 && area(b,d,o)>=0 && area(d,a,o)>=0)) { best = i; most = size; }
+      });
+      if (best<0) break; // the rest is a line
+      const a = left.at(best-1), b = left[best], d = left[(best+1)%left.length];
+      this.index.push(...(n[k]>0 ? [ring[a],ring[b],ring[d]] : [ring[a],ring[d],ring[b]]));
+      left.splice(best,1);
+    }
+  }
+  /** Broken facets between two lines of points, such as a chipped edge. Each catches the light on its own. */
+  facets(a,b,out,uv,tint) {
+    for (let i=1;i<a.length;i++) {
+      const ring = [a[i-1],a[i],b[i],b[i-1]].filter((p,k,all)=>Math.hypot(...sub(p,all[(k+1)%all.length]))>1e-4);
+      if (ring.length<3) continue;
+      let n = [0,0,0];
+      ring.forEach((q,k)=>{ n = add(n,cross(q,ring[(k+1)%ring.length])); });
+      if (dot(n,out)<0) n = scale(n,-1);
+      this.face(ring,unit(n),ring.map(uv),tint(i));
+    }
+  }
+  /**
+   * A hewn block. Every edge between two of its `faces` is broken off by an uneven amount up to `chip`, down to
+   * nothing in places, so the outline is chipped as well. `faces` has [front +z, back, right, left, top, bottom]:
+   * true draws a face, 'edge' only breaks the edges towards it, and anything else leaves it out.
+   * `cuts` is how many times an upright and a level edge change their width.
+   */
+  hewn([x0,x1],[y0,y1],[z0,z1],{rand,faces,chip=.03,cuts=[1,1],tint=[1,1,1],rim=[1.26,1.2,1.12]}) {
+    const lo = [x0,y0,z0], hi = [x1,y1,z1], order = [[2,1],[2,-1],[0,1],[0,-1],[1,1],[1,-1]];
+    const sides = order.map(([axis,sign],i)=>({axis,sign,on:faces[i],id:'stone'+Math.floor(rand()*8),turn:rand()<.5}));
+    const n = s=>[0,1,2].map(k=>k===s.axis ? s.sign : 0), at = (axis,sign)=>sides.find(s=>s.axis===axis && s.sign===sign);
+    // A face shows a painted stone without its outline. Broken edges show only the light middle of one.
+    const spotOn = (s,part=.84)=>p=>{
+      const [u,v] = s.axis===1 ? [0,2] : [s.axis ? 0 : 2,1], q = k=>(p[k]-lo[k])/(hi[k]-lo[k]);
+      return spot(s.id,.5+part*((s.turn ? 1-q(u) : q(u))-.5),.5-part*(q(v)-.5));
+    };
+    const width = new Map(), wide = key=>{ if (!width.has(key)) width.set(key,chip*(.2+.55*rand())); return width.get(key); };
+    const corner = (s,signs)=>[0,1,2].map(k=>{
+      const edge = signs[k]>0 ? hi[k] : lo[k];
+      return k===s.axis || !at(k,signs[k]).on ? edge : edge-signs[k]*wide([s.axis,k,...signs].join());
+    });
+    const outline = new Map(sides.map(s=>[s,[]]));
+    for (let i=0;i<6;i++) for (let j=i+1;j<6;j++) {
+      const a = sides[i], b = sides[j];
+      if (a.axis===b.axis) continue;
+      const run = 3-a.axis-b.axis, ends = [-1,1].map(e=>[0,1,2].map(k=>k===run ? e : k===a.axis ? a.sign : b.sign));
+      const line = s=>ends.map(e=>corner(s,e)), la = line(a), lb = line(b);
+      if (a.on && b.on) {
+        const count = cuts[run===1 ? 0 : 1], ia = [], ib = [];
+        for (let k=1;k<=count;k++) {
+          const t = (k+(rand()-.5)*.55)/(count+1), p = [0,1,2].map(m=>m===run ? lerp(lo[m],hi[m],t) : m===a.axis ? (a.sign>0 ? hi[m] : lo[m]) : b.sign>0 ? hi[m] : lo[m]);
+          const bite = rand()<.4 ? .1 : .6+.75*rand();
+          ia.push(p.map((v,m)=>m===b.axis ? v-b.sign*chip*bite*(.7+.5*rand()) : v)); ib.push(p.map((v,m)=>m===a.axis ? v-a.sign*chip*bite*(.7+.5*rand()) : v));
+        }
+        la.splice(1,0,...ia); lb.splice(1,0,...ib);
+        const low = a.sign<0 && a.axis===1 || b.sign<0 && b.axis===1;
+        this.facets(la,lb,add(n(a),n(b)),spotOn(a.on===true ? a : b,.4),()=>rim.map((c,k)=>c*tint[k]*(low ? .62 : .84+.3*rand())));
+      }
+      outline.get(a).push(...la); outline.get(b).push(...lb);
+    }
+    for (const x of [-1,1]) for (const y of [-1,1]) for (const z of [-1,1]) {
+      const three = [at(0,x),at(1,y),at(2,z)];
+      if (three.every(s=>s.on)) { const p = three.map(s=>corner(s,[x,y,z])); this.face(p,unit([x,y,z]),p.map(spotOn(three.find(s=>s.on===true) || three[0],.4)),scale(rim.map((c,k)=>c*tint[k]),y>0 ? 1.05 : .62)); }
+    }
+    for (const s of sides) if (s.on===true) {
+      // Put the points in ring order round the middle of the face; corners were met twice.
+      const [u,v] = [0,1,2].filter(k=>k!==s.axis), mid = [u,v].map(k=>(lo[k]+hi[k])/2), seen = new Set();
+      const ring = outline.get(s).filter(p=>{ const id = p.map(c=>c.toFixed(5)).join(); return !seen.has(id) && seen.add(id); })
+        .map(p=>[Math.atan2((p[v]-mid[1])/(hi[v]-lo[v]),(p[u]-mid[0])/(hi[u]-lo[u])),p]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
+      this.patch(ring,n(s),ring.map(spotOn(s)),tint);
+    }
+  }
+  /**
+   * Edge detection: where two flat faces meet at an outward angle. Returns [{first, count, edges}], with up to four
+   * edges for each face, as numbers of their first corner. The edges of rounded shapes and of joints do not count.
+   */
+  get hardEdges() {
+    if (this.found) return this.found;
+    const p = i=>this.position.slice(i*3,i*3+3), key = q=>q.map(v=>Math.round(v*2000)).join(), meet = new Map();
+    const middle = f=>{ let c = [0,0,0]; for (let i=0;i<f.count;i++) c = add(c,p(f.first+i),1/f.count); return c; };
+    for (const f of this.flats) for (let i=0;i<f.count;i++) {
+      const a = p(f.first+i), b = p(f.first+(i+1)%f.count), id = [key(a),key(b)].sort().join('|');
+      if (!meet.has(id)) meet.set(id,[]);
+      meet.get(id).push({f,i,a,long:Math.hypot(...sub(a,b))});
+    }
+    const edges = new Map();
+    for (const list of meet.values()) for (const e of list) {
+      if (e.long<.01 || !list.some(o=>o.f!==e.f && dot(o.f.n,e.f.n)<.86 && dot(e.f.n,sub(middle(o.f),e.a))<-1e-4)) continue;
+      if (!edges.has(e.f)) edges.set(e.f,[]);
+      edges.get(e.f).push(e);
+    }
+    return this.found = [...edges].map(([{first,count},list])=>({first,count,edges:list.sort((a,b)=>b.long-a.long).slice(0,4).map(e=>e.i)}));
   }
   /** A length of timber from `a` to `b` in one painted piece of `region`: four sides, bent once, and its ends. */
   bar(a,b,up,w,h,{rand,region='timber'+Math.floor(rand()*8),tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],reach=1.9}={}) {
@@ -86,7 +193,7 @@ const layers = ['solid','leaf','glow'];
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.
  */
 export class Assembly {
-  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
+  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.rims = []; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
   /**
    * Stamp `element` with its origin at `o` and its axes along X, Y and Z, whose lengths scale it.
    * `mould(p)` may bend a finished point and return a new one.
@@ -107,6 +214,15 @@ export class Assembly {
         to.color.push(c[i]*tint[0]*s[0],c[i+1]*tint[1]*s[1],c[i+2]*tint[2]*s[2]);
       }
       for (const v of from.uv) to.uv.push(v);
+      if (layer==='solid') {
+        // Distance in metres from each corner to the hard edges of its face. The shader wears those edges.
+        const at = i=>to.position.slice((first+i)*3,(first+i)*3+3);
+        for (let i=0;i<p.length/3;i++) this.rims.push(9,9,9,9);
+        for (const f of from.hardEdges) f.edges.forEach((e,k)=>{
+          const a = at(f.first+e), along = unit(sub(at(f.first+(e+1)%f.count),a));
+          for (let i=0;i<f.count;i++) this.rims[(first+f.first+i)*4+k] = Math.hypot(...cross(sub(at(f.first+i),a),along));
+        });
+      }
       for (let i=0;i<from.index.length;i+=3) {
         const [a,b,d] = from.index.slice(i,i+3);
         lists[layer].push(first+a,first+(mirrored ? d : b),first+(mirrored ? b : d));
@@ -121,6 +237,7 @@ export class Assembly {
       if (!s.position.length) continue;
       const geo = new THREE.BufferGeometry(), set = (id,list,n)=>geo.setAttribute(id,new THREE.Float32BufferAttribute(list,n));
       set('position',s.position,3); set('normal',s.normal,3); set('uv',s.uv,2); set('color',s.color,3);
+      if (layer==='solid') set('rim',this.rims,4);
       const size = [...this.parts.values()].reduce((n,p)=>n+p.lists[layer].length,0);
       geo.setIndex(new THREE.BufferAttribute(new (s.position.length/3>65535 ? Uint32Array : Uint16Array)(size),1));
       const mesh = new THREE.Mesh(geo,materials[layer]);

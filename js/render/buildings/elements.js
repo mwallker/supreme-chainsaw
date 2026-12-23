@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../rng.js';
 import { DOOR, DOOR_TOP, EAVE, WALL, WINDOW } from './plan.js';
 import { at } from './atlas.js';
+import { COURSE, END, TOP, strip, strips } from './shingles.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 
 // The building elements. Each is modelled once with few triangles and stamped wherever a plan needs it.
@@ -58,14 +59,16 @@ define('wallEnd',1,e=>e.solid.face([[0,0,H],[0,0,-H],[0,EAVE,-H],[0,EAVE,H]],[1,
 function footing(e,rand,half,x0,x1) {
   const s = e.solid, top = .23, out = H+.055, n = Math.max(1,Math.round((x1-x0)/.34)), u = x => (half+x)/2;
   const crest = Array.from({length:n+1},(_,i)=>i%n ? top+(rand()-.5)*.05 : top);
+  const chips = crest.map((_,i)=>i%n ? (rand()<.4 ? .008 : .02+.035*rand()) : .02); // the front edge is broken by uneven amounts
   for (let i=0;i<n;i++) {
     const a = lerp(x0,x1,i/n), b = lerp(x0,x1,(i+1)/n), [p,q] = [crest[i],crest[i+1]];
-    s.face([[a,-.27,out+.02],[b,-.27,out+.02],[b,q-.03,out],[a,p-.03,out]],[0,0,1],[at('foot',u(a),1),at('foot',u(b),1),at('foot',u(b),.04),at('foot',u(a),.04)]);
-    s.face([[a,p-.03,out],[b,q-.03,out],[b,q,H-.03],[a,p,H-.03]],[0,.8,.5],[at('foot',u(a),.16),at('foot',u(b),.16),at('foot',u(b),.07),at('foot',u(a),.07)],[1.12,1.1,1.06]);
-    s.face([[a,p,H-.03],[b,q,H-.03],[b,q,-H-.02],[a,p,-H-.02]],UP,[at('foot',u(a),.4),at('foot',u(b),.4),at('foot',u(b),.12),at('foot',u(a),.12)]);
+    const [c,d] = [chips[i],chips[i+1]];
+    s.face([[a,-.27,out+.02],[b,-.27,out+.02],[b,q-d,out],[a,p-c,out]],[0,0,1],[at('foot',u(a),1),at('foot',u(b),1),at('foot',u(b),.04),at('foot',u(a),.04)]);
+    s.facets([[a,p-c,out],[b,q-d,out]],[[a,p,out-c*1.1],[b,q,out-d*1.1]],[0,1,1],v=>at('foot',u(v[0]),.24),()=>scale([1.1,1.06,1.01],.8+.35*rand()));
+    s.face([[a,p,out-c*1.1],[b,q,out-d*1.1],[b,q,-H-.02],[a,p,-H-.02]],UP,[at('foot',u(a),.36),at('foot',u(b),.36),at('foot',u(b),.12),at('foot',u(a),.12)],[1.06,1.04,1.02]);
   }
   s.face([[x0,-1.1,out+.02],[x1,-1.1,out+.02],[x1,-.27,out+.02],[x0,-.27,out+.02]],[0,0,1],[at('foot',u(x0),1),at('foot',u(x1),1),at('foot',u(x1),.1),at('foot',u(x0),.1)],[.7,.7,.7]);
-  for (const [x,d] of [[x0,-1],[x1,1]]) s.face([[x,-.3,out],[x,-.3,-H-.02],[x,top,-H-.02],[x,top-.03,out]],[d,0,0],[at('foot',0,.5),at('foot',.16,.5),at('foot',.16,.04),at('foot',0,.04)]);
+  for (const [x,d] of [[x0,-1],[x1,1]]) s.face([[x,-.3,out],[x,-.3,-H-.02],[x,top,-H-.02],[x,top-.02,out]],[d,0,0],[at('foot',0,.5),at('foot',.16,.5),at('foot',.16,.04),at('foot',0,.04)]);
   s.face([[x0,0,-H-.02],[x1,0,-H-.02],[x1,top,-H-.02],[x0,top,-H-.02]],[0,0,-1],[at('foot',u(x0),.46),at('foot',u(x1),.46),at('foot',u(x1),.02),at('foot',u(x0),.02)]);
 }
 define('footing',2,(e,rand,half)=>footing(e,rand,half,0,1));
@@ -129,7 +132,7 @@ define('door',1,(e,rand)=>{ // hangs from x = 0
 define('post',3,(e,rand)=>{ // turns a corner and hides the ends of the panels
   e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.37,.37,{rand,segments:2,bow:.012,slack:.05,ends:null,reach:2.1,tint:[.93,.9,.9]});
   const r = .235; // on a foot stone
-  e.solid.box(-r,r,-1,.2+.05*rand(),-r,r,['stone1','stone2','stone3','stone4','stone5',null]);
+  e.solid.hewn([-r,r],[-1,.2+.05*rand()],[-r,r],{rand,faces:[true,true,true,true,true,false],chip:.05,cuts:[0,0]});
 });
 define('stem',2,(e,rand)=>{ // a free post of the lean-to, one metre tall before it is stretched
   e.solid.bar([0,0,0],[0,1,0],[0,0,1],.14,.14,{rand,ends:null,segments:2,bow:.012});
@@ -138,30 +141,27 @@ define('beam',4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments
 
 // ---- roofs
 /**
- * One metre of one course. Boards tilt so that their lower edge stands clear of the course below; the painting
- * gives each its worn front, and `thick` is the end you see.
+ * One metre of one course. Each board is a flat face and its front end; the gaps, chips and splits of the solid
+ * boards in shingles.js are projected on them. At the eaves, where the outline shows, the chips are modelled too.
  */
-function boards(e,rand,thick,first,turn) {
-  const n = 2+(rand()<.6 ? 1 : 0), cuts = [0];
-  for (let i=1;i<n;i++) cuts.push((i+(rand()-.5)*.3)/n);
-  cuts.push(1);
-  for (let i=0;i<n;i++) {
-    const a = cuts[i]-.001, b = cuts[i+1]+.001, foot = (rand()-.5)*.13-(first ? .04 : 0), skew = (rand()-.5)*.035, z = .125+rand()*.022, k = (turn*5+i*7)%12; // no painting twice in a strip, and all of them equally often
-    const id = 'shingle'+k, c = .022, w = b-a, tilt = (rand()-.5)*.1, N = unit([tilt,-.05,1]), v = .84+.28*rand(), warm = (rand()-.5)*.13, tint = [v*(1+warm),v,v*(1-warm)];
-    // Half of the boards show their painting mirrored, and each shows a different length of it.
-    const flip = rand()<.5, start = .02+.2*rand();
-    const y = 1.42, l = foot+skew, r = foot-skew, back = .035;
-    const top = [[a,y,back],[b,y,back],[b,r+c*1.6,z],[b-c,r,z-.006],[a+c,l,z-.006],[a,l+c*1.6,z]];
-    const uv = top.map(([x,q],m)=>at(id,flip ? 1-(x-a)/w : (x-a)/w,m<2 ? start : m===3 || m===4 ? .975 : .94));
-    e.solid.face(top,N,uv,tint);
-    const u0 = rand()*.5, edge = (p,n,u,k)=>e.solid.face(p,n,[at('edge',u0+u[0],0),at('edge',u0+u[1],0),at('edge',u0+u[1],1),at('edge',u0+u[0],1)],scale(tint,k));
-    edge([top[4],top[3],[b-c,r+.01,z-thick],[a+c,l+.01,z-thick]],[0,-1,0],[0,w],1.05);
-    edge([top[5],top[0],[a,y,0],[a,l+.03,z-thick]],[-1,0,0],[0,.4],.7);
-    edge([top[2],top[1],[b,y,0],[b,r+.03,z-thick]],[1,0,0],[0,.4],.7);
+function boards(e,kind,i) {
+  const s = e.solid, eaves = kind==='eave';
+  const above = ([x,y])=>at(kind+i,x,(TOP.to-y)/(TOP.to-TOP.from)), front = ([x,,z])=>at(kind+'End'+i,x,(END.to-z)/(END.to-END.from));
+  for (const {a,b,line,height,z,thick,knots,tilt,tone:v,warm} of strip(kind,i)) {
+    const N = unit([tilt,-.05,1]), tint = [v*(1+warm),v,v*(1-warm)], y = TOP.to-.01, low = z-thick;
+    const back = [[b,y,height(y)],[a,y,height(y)]], under = [[b,line(b)+.02,low],[a,line(a)+.02,low]];
+    const edge = eaves ? knots : [{x:a,wide:0,deep:0},{x:b,wide:0,deep:0}];
+    const face = edge.map(({x,wide})=>{ const q = line(x)+wide/COURSE; return [x,q,height(q)]; }), end = edge.map(({x,deep})=>[x,line(x),z-deep]);
+    const top = [...back,...face], sawn = [...end,...under];
+    s.patch(top,N,top.map(above),tint);
+    if (eaves) s.facets(face,end,[0,-1,1],p=>above([p[0],Math.min(p[1],line(p[0])+.015)]),()=>tint);
+    s.patch(sawn,[0,-1,0],sawn.map(front),scale(tint,1.15));
+    if (eaves) [[1,0],[-1,1]].forEach(([d,k])=>{ const m = k ? 0 : edge.length-1, u = (k ? a : b);
+      s.face([face[m],end[m],under[k],back[k]],[d,0,0],[at('edge',.3,.3),at('edge',.3,.4),at('edge',.3,1),at('edge',.7,.5)],scale(tint,u===0 || u===1 ? .9 : .6)); });
   }
 }
-define('shingles',12,(e,rand,i)=>boards(e,rand,.085,false,i));
-define('shingleEaves',6,(e,rand,i)=>boards(e,rand,.125,true,i+3));
+define('shingles',strips.course,(e,rand,i)=>boards(e,'course',i));
+define('shingleEaves',strips.eave,(e,rand,i)=>boards(e,'eave',i));
 /** Straw instead: two or three broad bundles with a torn lower edge. */
 function bundles(e,rand,first) {
   const n = 2+(rand()<.5 ? 1 : 0), cuts = [0];
@@ -180,6 +180,7 @@ function bundles(e,rand,first) {
       e.solid.face([q,r,[r[0],r[1]+.07,r[2]-thick],[q[0],q[1]+.07,q[2]-thick]],[0,-1,.1],[at('thatchEnds',s,0),at('thatchEnds',s+.12,0),at('thatchEnds',s+.12,1),at('thatchEnds',s,1)],tint);
     }
   }
+  e.solid.flats = []; // straw has no hard edges to wear
 }
 define('straw',8,(e,rand)=>bundles(e,rand,false));
 define('strawEaves',5,(e,rand)=>bundles(e,rand,true));
@@ -211,26 +212,29 @@ define('ridgeRoll',2,(e,rand)=>{
   for (const [i,n] of [[0,-1],[4,1]]) e.solid.face(rows[i].slice(0,sides).map(o=>add(o.p,[n,0,0],.015)),[n,0,0],rows[i].slice(0,sides).map(o=>at('thatchEnds',.3+o.p[2]*.6,.3+o.p[1])));
 });
 
-// ---- chimney: half a metre of stack, about .8 by .62. Each of its two courses is a little out of true.
-define('stack',3,(e,rand)=>{
-  let y = 0;
-  for (const h of [.25,.25]) {
-    const k = 1+(rand()-.5)*.05, dx = (rand()-.5)*.022, dz = (rand()-.5)*.022, x = .31*k, z = .4*k, i = y ? 0 : .5, c = .035;
-    const ring = [[x-c,z],[x,z-c],[x,-z+c],[x-c,-z],[-x+c,-z],[-x,-z+c],[-x,z-c],[-x+c,z]].map(([a,b])=>[a+dx,b+dz]);
-    for (let m=0;m<8;m++) {
-      const p = ring[m], q = ring[(m+1)%8], n = unit([p[1]-q[1],0,q[0]-p[0]]), out = dotOut(n,p) ? n : scale(n,-1), id = 'blocks'+((m>>1)+(y ? 1 : 0))%4, side = m%2;
-      const [s,t] = side ? [.01,.99] : [.0,.05];
-      e.solid.face([[p[0],y,p[1]],[q[0],y,q[1]],[q[0],y+h,q[1]],[p[0],y+h,p[1]]],out,[at(id,s,i+.5),at(id,t,i+.5),at(id,t,i),at(id,s,i)],side ? [1,1,1] : [1.12,1.09,1.04]);
-    }
-    e.solid.face(ring.map(p=>[p[0],y+h,p[1]]),UP,ring.map(()=>at('stone1',.5,.5)),[.85,.83,.8]);
-    y += h;
+// ---- chimney: half a metre of stack, about .8 by .62: two courses of four hewn stones round a dark core.
+for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,3,(e,rand,i)=>{ // `stackWall` has no stones' faces towards -x, where the house is
+  const joint = tone(0x5d4c42), t = .2, gap = .007;
+  e.solid.box(-.25,.25,0,.5,-.34,.34,['white','white','white',open ? 'white' : null,null,null],joint);
+  for (let m=0;m<2;m++) {
+    const k = 1+(rand()-.5)*.05, dx = (rand()-.5)*.022, dz = (rand()-.5)*.022, x = .31*k, z = .4*k, y = [m*.25+gap,m*.25+.25-gap], turn = (i+m)%2 ? 1 : -1;
+    // The stones follow each other round the corners; the next course goes the other way.
+    const stone = (x0,x1,z0,z1,faces)=>{
+      const v = .9+.2*rand(), xs = [x0*turn+dx,x1*turn+dx].sort((a,b)=>a-b);
+      if (turn<0) [faces[2],faces[3]] = [faces[3],faces[2]];
+      e.solid.hewn(xs,y,[z0+dz,z1+dz],{rand,faces:[...faces,'edge',false],chip:.036,cuts:[1,0],tint:[v,v*(.97+.04*rand()),v*(.94+.07*rand())]});
+    };
+    const p = (rand()-.5)*.12, q = (rand()-.5)*.12;
+    stone(-x,x-t-gap+p,z-t,z,[true,false,false,open]); stone(x-t+gap+p,x,-z+t+gap+q,z,[true,false,true,false]);
+    stone(-x+t+gap-p,x,-z,-z+t+q-gap,[false,true,true,false]); stone(-x,-x+t-gap-p,-z,z-t-gap,[false,true,false,open]);
   }
 });
-const dotOut = (n,p) => n[0]*p[0]+n[2]*p[1]>0;
-define('stackCap',1,(e,rand)=>{ // four thick stones round the flue
-  const x = .39, z = .48, t = .2, h = .19, b = (x0,x1,z0,z1)=>{ const k = 1+Math.floor(rand()*7), r = [0,1,2,3,4].map(i=>'stone'+(k+i)%8); e.solid.box(x0,x1,-.01,h+(rand()-.5)*.025,z0,z1,[...r,r[2]],[1.06,1.04,1]); };
-  b(-x,.05,z-t,z); b(.055,x,z-t,z); b(-x,-.03,-z,-z+t); b(-.025,x,-z,-z+t); b(-x,-x+t,-z+t,z-t); b(x-t,x,-z+t,z-t);
-  e.solid.face([[-x+t,.1,-z+t],[x-t,.1,-z+t],[x-t,.1,z-t],[-x+t,.1,z-t]],UP,Array(4).fill(at('white',.5,.5)),[.02,.017,.015]);
+define('stackCap',1,(e,rand)=>{ // thick stones round the flue
+  const x = .39, z = .48, t = .2, h = .19, g = .006;
+  const b = (x0,x1,z0,z1,faces)=>{ const v = 1+.16*rand(); e.solid.hewn([x0+g,x1-g],[-.01,h+(rand()-.5)*.025],[z0+g,z1-g],{rand,faces:[...faces,true,false],chip:.045,cuts:[1,1],tint:[v,v*.98,v*.94]}); };
+  b(-x,.05,z-t,z,[true,true,'edge',true]); b(.05,x,z-t,z,[true,true,true,'edge']); b(-x,-.03,-z,-z+t,[true,true,'edge',true]); b(-.03,x,-z,-z+t,[true,true,true,'edge']);
+  b(-x,-x+t,-z+t,z-t,[false,false,true,true]); b(x-t,x,-z+t,z-t,[false,false,true,true]);
+  e.solid.box(-x+.055,x-.055,0,.11,-z+.055,z-.055,['white','white','white','white','white',null],[.02,.017,.015]); // the dark inside, also behind the joints
 });
 
 // ---- ground
@@ -238,10 +242,13 @@ define('flag',4,(e,rand,i)=>{ // a flat stone, one unit across before it is stre
   const c = ()=>.05+.09*rand(), g = ()=>.5-.05*rand(), n = 8;
   // A square slab with its corners broken off by different amounts.
   const ring = [[1,1],[-1,1],[-1,-1],[1,-1]].flatMap(([x,z])=>{ const p = [[x*g(),z*(g()-c())],[x*(g()-c()),z*g()]]; return x*z>0 ? p : p.reverse(); });
-  const id = 'stone'+i, uv = ([x,z],k=.95)=>at(id,.5+x*k,.5+z*k);
-  e.solid.face(ring.map(([x,z])=>[x*.93,0,z*.93]),UP,ring.map(p=>uv(p)));
-  ring.forEach((p,k)=>{ const q = ring[(k+1)%n], n2 = unit([p[0]+q[0],.35,p[1]+q[1]]);
-    e.solid.face([[p[0]*.93,0,p[1]*.93],[q[0]*.93,0,q[1]*.93],[q[0],-1,q[1]],[p[0],-1,p[1]]],n2,[uv(p),uv(q),uv(q,.78),uv(p,.78)],[.82,.8,.8]); });
+  // `x` and `z` are stretched to size in a house, so chips are measured in shares of the slab.
+  const id = 'stone'+i, uv = ([x,,z])=>at(id,.5+x*.78,.5+z*.78), chips = ring.map(()=>rand()<.35 ? .02 : .05+.06*rand());
+  const top = ring.map(([x,z],k)=>[x*(1-chips[k]*1.5),0,z*(1-chips[k]*1.5)]), side = ring.map(([x,z],k)=>[x,-chips[k]*1.6,z]);
+  e.solid.patch(top,UP,top.map(uv));
+  ring.forEach((p,k)=>{ const j = (k+1)%n, q = ring[j], out = unit([p[0]+q[0],0,p[1]+q[1]]);
+    e.solid.facets([top[k],top[j]],[side[k],side[j]],add(out,UP),uv,()=>scale([1.26,1.2,1.12],.84+.3*rand()));
+    e.solid.face([side[k],side[j],[q[0],-1,q[1]],[p[0],-1,p[1]]],out,[uv(side[k]),uv(side[j]),uv(top[j]),uv(top[k])],[.82,.8,.8]); });
 });
 define('floor',4,(e,rand,i)=>{ const u = i%2/2, v = (i>>1)/2; e.solid.face([[0,0,0],[1,0,0],[1,0,1],[0,0,1]],UP,[at('floor',u,v),at('floor',u+.5,v),at('floor',u+.5,v+.5),at('floor',u,v+.5)]); });
 

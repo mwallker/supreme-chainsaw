@@ -8,7 +8,8 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 |---|---|
 | `plan.js` | Turns a seed and options into plain data: outline, openings, chimney, lean-to, furniture and yard goods. No rendering, so it runs in Node. |
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
-| `textures.js` | Paints the sheet and the ivy, and makes the three materials. |
+| `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits. |
+| `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the three materials. |
 | `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
 | `elements.js`, `props.js` | The elements: parts of the house, then yard goods and furniture. |
 | `cottage.js` | Reads a plan and places the elements. |
@@ -17,7 +18,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. A cottage has 5,000 to 11,000 triangles, and `npm run test:gl` fails above 12,000. Most of them are roof boards, so check those first.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 12,000 triangles. Shingled cottages stay below 9,500. The largest thatched ones come within 100 of the limit, and about 40% of that is straw, so look there first.
 - **One face shows one painted piece.** Every shingle, stone, beam and bundle of straw is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects.
 - **Only some pieces join.** The wall, footing, planks, floor, barrel and straw roll continue sideways into the next panel. Panels alternate between the two halves of the wall painting. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -25,6 +26,16 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
 - **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
 - **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
+
+## Edges and joints
+
+Three things give shingles, stones and timber their chipped look. None of them comes from an image.
+
+1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, on a few flat faces. To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
+2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have baked ones.
+3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
+
+The sun cannot change baked shade, so bake only what is dark from every side.
 
 ## Pieces from an image
 

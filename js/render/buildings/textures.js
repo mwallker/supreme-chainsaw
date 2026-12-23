@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
-import { SHEET, PAD, layout } from './atlas.js';
+import { SHEET, TALL, PAD, layout } from './atlas.js';
+import { COURSE, END, TOP, strip } from './shingles.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board and bundle of straw is painted whole, with its own light, shade and worn edge, and one face shows one piece.
@@ -29,10 +30,13 @@ class Canvas {
   constructor(w,h,k,wraps=false) {
     Object.assign(this,{w,h,k,wraps,pw:Math.round(w*k),ph:Math.round(h*k)});
     this.d = new Float32Array(this.pw*this.ph*3);
+    this.z = null; // relief in sheet units, for pieces with raised parts
   }
+  /** `color` returns [r,g,b] and may add the height of the point. */
   fill(color) {
     for (let j=0,i=0;j<this.ph;j++) for (let q=0;q<this.pw;q++,i+=3) {
       const c = color((q+.5)/this.k,(j+.5)/this.k);
+      if (c.length>3) (this.z ||= new Float32Array(this.pw*this.ph))[i/3] = c[3];
       this.d[i] = c[0]; this.d[i+1] = c[1]; this.d[i+2] = c[2];
     }
     return this;
@@ -40,8 +44,9 @@ class Canvas {
   /**
    * One piece: a rounded block w by h around (cx,cy) whose outline wanders by `wob` units. `color` gets the
    * position in the piece from its middle, and the depth inside the outline. It returns [r,g,b,alpha].
+   * `rise` is how far the block stands out, with an edge rounded over `bevel` units.
    */
-  block(cx,cy,w,h,{round=10,wob=4,grain=26,turn=0,seed=1,soft=1.4},color) {
+  block(cx,cy,w,h,{round=10,wob=4,grain=26,turn=0,seed=1,soft=1.4,rise=0,bevel=12},color) {
     const {k,pw,ph,d} = this, reach = Math.hypot(w,h)/2*(turn ? 1 : 0)+(turn ? 0 : Math.max(w,h)/2)+wob*2+3, co = Math.cos(turn), si = Math.sin(turn);
     const ry = turn ? reach : h/2+wob*2+3, rx = turn ? reach : w/2+wob*2+3;
     for (let j=Math.max(0,Math.floor((cy-ry)*k));j<Math.min(ph,(cy+ry)*k);j++) for (let q=Math.floor((cx-rx)*k);q<(cx+rx)*k;q++) {
@@ -60,6 +65,7 @@ class Canvas {
       const depth = round-Math.hypot(Math.max(ax,0),Math.max(ay,0))-Math.min(Math.max(ax,ay),0);
       if (depth<-soft) continue;
       const c = color(x,y,depth,gx,gy), a = (c[3]??1)*clamp((depth+soft)/(soft*2)), i = (j*pw+((q%pw)+pw)%pw)*3;
+      if (rise) { const o = i/3, z = this.z ||= new Float32Array(pw*ph), t = 1-clamp(depth/bevel); z[o] += (rise*(1-t*t)-z[o])*clamp((depth+soft)/(soft*2)); }
       d[i] += (c[0]-d[i])*a; d[i+1] += (c[1]-d[i+1])*a; d[i+2] += (c[2]-d[i+2])*a;
     }
     return this;
@@ -92,11 +98,65 @@ class Canvas {
     this.d = out;
     return this;
   }
+  /** The relief, averaged over a square of `radius` units. */
+  smooth(radius) {
+    const r = Math.max(1,Math.round(radius*this.k)), {pw,ph,wraps} = this, n = r*2+1;
+    let from = this.z;
+    for (const [lines,length,step,next,round] of [[ph,pw,1,pw,wraps],[pw,ph,pw,1,false]]) {
+      const to = new Float32Array(from.length), index = i=>round ? (i+length)%length : clamp(i,0,length-1);
+      for (let l=0;l<lines;l++) {
+        let sum = 0;
+        for (let i=-r;i<=r;i++) sum += from[l*next+index(i)*step];
+        for (let i=0;i<length;i++) { to[l*next+i*step] = sum/n; sum += from[l*next+index(i+r+1)*step]-from[l*next+index(i-r)*step]; }
+      }
+      from = to;
+    }
+    return from;
+  }
+  /**
+   * Ambient occlusion: how much of the sky each point of the relief sees, looking `reach` units in eight
+   * directions. Hidden points fall towards a dark brown, never to black. `soften` rounds the relief first.
+   * `last` stops the rows whose own height is not real.
+   */
+  occlude(reach,strength,soften=0,last=this.h) {
+    const {pw,ph,d,wraps} = this, fine = soften ? this.smooth(soften) : this.z, k = this.k/2, w = pw>>1, h = ph>>1;
+    // The shade is soft, so half the resolution is enough and four times as fast.
+    const z = new Float32Array(w*h), shade = new Float32Array(w*h), rows = Math.min(h,Math.floor(last*k)), looks = [];
+    for (let j=0;j<h;j++) for (let q=0;q<w;q++) { const i = (j*pw+q)*2; z[j*w+q] = (fine[i]+fine[i+1]+fine[i+pw]+fine[i+pw+1])/4; }
+    for (let a=0;a<8;a++) for (const t of [.15,.35,.65,1]) {
+      const l = Math.max(1,reach*k*t), q = Math.round(Math.cos(a*Math.PI/4+.2)*l), j = Math.round(Math.sin(a*Math.PI/4+.2)*l);
+      looks.push([q,j,k/Math.hypot(q,j)]);
+    }
+    const right = looks.map(l=>l[0]), down = looks.map(l=>l[1]), per = Float64Array.from(looks,l=>l[2]);
+    for (let j=0;j<h;j++) for (let q=0;q<w;q++) {
+      if (j>=rows) { shade[j*w+q] = shade[(j-1)*w+q]; continue; }
+      const own = z[j*w+q];
+      let hidden = 0, steep = 0;
+      for (let m=0;m<32;m++) {
+        let jj = j+down[m], qq = q+right[m];
+        if (jj<0) jj = 0; else if (jj>=h) jj = h-1;
+        if (qq<0) qq = wraps ? qq+w : 0; else if (qq>=w) qq = wraps ? qq-w : w-1;
+        const rise = (z[jj*w+qq]-own)*per[m];
+        if (rise>steep) steep = rise;
+        if ((m&3)===3) { hidden += steep/Math.sqrt(1+steep*steep); steep = 0; }
+      }
+      shade[j*w+q] = Math.min(1,hidden/8*strength)*.85;
+    }
+    for (let j=0;j<ph;j++) {
+      const y = clamp((j-.5)/2,0,h-1), y0 = Math.floor(y), y1 = Math.min(h-1,y0+1), v = y-y0;
+      for (let q=0;q<pw;q++) {
+        const x = clamp((q-.5)/2,0,w-1), x0 = Math.floor(x), x1 = Math.min(w-1,x0+1), u = x-x0, i = (j*pw+q)*3;
+        const s = lerp(lerp(shade[y0*w+x0],shade[y0*w+x1],u),lerp(shade[y1*w+x0],shade[y1*w+x1],u),v);
+        d[i] += (hollow[0]-d[i])*s; d[i+1] += (hollow[1]-d[i+1])*s; d[i+2] += (hollow[2]-d[i+2])*s;
+      }
+    }
+    return this;
+  }
 }
 
 // ---- palette, taken from the reference sheets
 const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,98,102], joint = [104,84,70], moss = [128,122,66];
-const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], woodGap = [62,48,43], woodShade = [84,66,64];
+const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
 
 /** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
 const shaded = (base,v,light,dark) => v>0 ? mix(base,light,Math.min(1,v)) : mix(base,dark,Math.min(1,-v));
@@ -159,7 +219,7 @@ function masonry(canvas,rand,y0,y1,rows,wide,{gap=5,round=13,wob=4.5,lost=0,offs
     let x = canvas.wraps ? rand()*canvas.w : offset || 0;
     for (const raw of widths) {
       const w = raw*k-gap, hh = h-gap+(rand()-.5)*h*.1, look = rockPiece(rand,w,hh), fade = Math.floor(rand()*900);
-      canvas.block((x+raw*k/2)%canvas.w,y+h/2+(rand()-.5)*4,w,hh,{round:round*(.7+.6*rand()),wob,seed:fade,turn:(rand()-.5)*.05},(px,py,depth,gx,gy)=>{
+      canvas.block((x+raw*k/2)%canvas.w,y+h/2+(rand()-.5)*4,w,hh,{round:round*(.7+.6*rand()),wob,seed:fade,turn:(rand()-.5)*.05,rise:15,bevel:15},(px,py,depth,gx,gy)=>{
         const c = look(px,py,depth,gx,gy);
         // Render still covers part of the wall, so some outlines are lost.
         return lost ? [...c,1-lost*step(noise(gx/60,gy/50,fade+2),.55,.72)] : c;
@@ -178,7 +238,7 @@ const paintings = {
       const broad = noise(x/p.w*cols,y/80,1,cols), fine = noise(x/p.w*cols*4,y/22,2,cols*4);
       return mix(mix([158,134,112],[192,162,130],broad),stoneShade,.32*(1-broad)+.1*fine);
     });
-    masonry(p,rand,2,p.h+14,6,150,{gap:7,round:26,wob:7,lost:.85});
+    masonry(p,rand,2,p.h+14,6,150,{gap:5,round:26,wob:6,lost:.7});
     // Joints: thin, soft and broken, darker to the lower right of a stone. Moss gathers at the foot.
     return this.stain(p,.5);
   },
@@ -193,7 +253,7 @@ const paintings = {
   },
   foot(p,rand) { return this.stain(masonry(p.fill(()=>joint),rand,0,p.h,2,130,{gap:6,round:20,wob:5}),.6); },
   blocks(p,rand) { return this.stain(masonry(p.fill((x,y)=>mix(joint,stoneShade,noise(x/30,y/30,3)*.5)),rand,0,p.h,2,105,{gap:4,round:12,wob:4,offset:-20*rand()}),.35); },
-  stone(p,rand) { return p.fill(()=>[112,94,78]).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:26,wob:5,seed:rand()*900|0},rockPiece(rand,p.w,p.h)); },
+  stone(p,rand) { return p.fill(()=>[112,94,78]).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:26,wob:5,seed:rand()*900|0,rise:12,bevel:14},rockPiece(rand,p.w,p.h)); },
   rock(p) {
     return p.fill((x,y)=>{
       const a = noise(x/70,y/60,41), b = noise((x+y)/26,(y-x)/80,42);
@@ -212,6 +272,47 @@ const paintings = {
     p.fill(()=>woodGap);
     return p.block(w/2,h/2-8,w-6,h+12,{round:15,wob:3.2,seed:rand()*900|0},woodPiece(rand,w,h,{front:1,cover:.55,crack:.4}));
   },
+  // Two views of the solid boards in shingles.js. `paint(n,s,t)` reads the artwork of a shingle.
+  course(p,rand,i,paint,kind='course') {
+    const list = strip(kind,i), m = p.w; // sheet units to a metre
+    return p.fill((px,py)=>{
+      const x = px/m, y = lerp(TOP.to,TOP.from,py/p.h), b = list.find(b=>x<b.b) || list.at(-1);
+      const fine = noise(px/9,py/40,b.seed), wave = noise(px/30,py/34,b.seed+3);
+      const side = Math.min(x-b.a,b.b-x)-.004-.007*wave, up = (y-b.line(x))*COURSE, {wide,deep,facet} = b.chip(x);
+      // The break is not a clean cut: it frays into the grain.
+      const reach = wide*(.7+.6*noise(px/7,b.seed,b.seed+5)), cut = clamp(1-up/reach);
+      let z = b.height(y)-deep*cut-.014*(1-clamp(side/.016))**2+.0025*fine;
+      const s = lerp(.06,.94,(x-b.a)/(b.b-b.a)), t = lerp(.885,b.start,clamp((y-b.foot)/(1.42-b.foot)));
+      let c = paint(b.art,b.flip ? 1-s : s,t);
+      c = mix(c,shaded(c,.22,tan,tan),(1-step(up,reach,reach+.02+.05*fine))*.8);
+      const broken = clamp((reach-up)*m/2+.5); // a clean edge one unit wide
+      if (broken>0) c = mix(c,shaded(tan,(noise(px/5,py/16,b.seed+7)-.5)*.5+[.1,-.12,.16,-.04][facet%4],[236,196,146],[140,100,74]),broken);
+      else if (side<.008) c = mix(c,tan,.35*step(noise(px/20,py/22,b.seed+9),.4,.6));
+      if (side<0) { z -= .06; c = woodGap; }
+      const f = b.crack, open = f ? .0075*(1-up/f.long) : 0;
+      if (open>0 && Math.abs(x-f.x+(noise(py/18,3,b.seed)-.5)*.012)<open) { z -= .04; c = woodGap; }
+      // The course above lies on the last part. Its edge is uneven, so the shade under it starts early and stays.
+      if (y>.7) c = mix(c,hollow,.75*step(y,.7,1.03));
+      return [c[0],c[1],c[2],z*m];
+    });
+  },
+  courseEnd(p,rand,i,paint,kind='course') {
+    const list = strip(kind,i), m = p.w;
+    return p.fill((px,py)=>{
+      const x = px/m, h = lerp(END.to,END.from,py/p.h), b = list.find(b=>x<b.b) || list.at(-1);
+      const side = Math.min(x-b.a,b.b-x)-.004-.006*noise(px/30,py/20,b.seed+3), {deep,facet} = b.chip(x), down = b.z-h;
+      const reach = deep*(.7+.6*noise(px/7,b.seed,b.seed+5)), cut = clamp(1-down/reach), grain = noise(px/6,py/50,b.seed+11);
+      let z = -b.line(x)*COURSE-deep*cut-.014*(1-clamp(side/.016))**2;
+      let c = shaded([150,112,84],(grain-.5)*.8+(noise(px/40,py/30,b.seed+13)-.5)*.5,tan,woodShade);
+      c = mix(c,shaded(tan,[.18,-.08,.24,.02][facet%4]+(grain-.5)*.4,[236,196,146],[140,100,74]),clamp((reach-down)*m/2+.5));
+      const f = b.crack;
+      if (side<0 || f && Math.abs(x-f.x)<.0075) { z -= .06; c = woodGap; }
+      if (kind==='course' && h<.085) z = .1; // the course below
+      return [c[0],c[1],c[2],z*m];
+    });
+  },
+  eave(p,rand,i,paint) { return this.course(p,rand,i,paint,'eave'); },
+  eaveEnd(p,rand,i,paint) { return this.courseEnd(p,rand,i,paint,'eave'); },
   timber(p,rand) {
     // Painted lying down: x runs along the grain.
     const base = mix(mix([164,122,88],[142,108,86],rand()),plum,.2*rand()), look = woodPiece(rand,p.h,p.w,{base,crack:.45,rimlight:.95});
@@ -226,7 +327,7 @@ const paintings = {
   boards(p,rand,n,options) {
     p.fill(()=>woodGap);
     const w = p.w/n;
-    for (let i=0;i<n;i++) p.block(w*(i+.5),p.h/2,w-3.5,p.h+20,{round:4,wob:2,grain:50,seed:rand()*900|0},
+    for (let i=0;i<n;i++) p.block(w*(i+.5),p.h/2,w-3.5,p.h+20,{round:4,wob:2,grain:50,seed:rand()*900|0,rise:7,bevel:7},
       woodPiece(rand,w,p.h,{base:mix(mix([138,106,86],plum,rand()*.7),slate,.3*rand()),crack:.6,rimlight:.6,...options}));
     return p;
   },
@@ -238,13 +339,13 @@ const paintings = {
     for (let i=0;i<rows;i++) { const from = rand()*p.w;
       for (const [a,l] of [[0,.45+.15*rand()]].flatMap(([a,l])=>[[a,l],[l,1-l]])) {
         const w = l*p.w, look = woodPiece(rand,h,w,{base:mix([158,122,92],plum,.35*rand()),crack:.4,rimlight:.35});
-        p.block((from+(a+l/2)*p.w)%p.w,h*(i+.5),w-3,h-2.5,{round:4,wob:1.6,seed:rand()*900|0},(x,y,depth,gx,gy)=>look(y,x,depth,gy,gx));
+        p.block((from+(a+l/2)*p.w)%p.w,h*(i+.5),w-3,h-2.5,{round:4,wob:1.6,seed:rand()*900|0,rise:6,bevel:6},(x,y,depth,gx,gy)=>look(y,x,depth,gy,gx));
       } }
     return p;
   },
   door(p,rand) {
     this.boards(p,rand,5,{});
-    for (const y of [.2,.76]) p.block(p.w/2-8,p.h*y,p.w-24,30,{round:5,wob:2,seed:rand()*900|0},(x,y,depth,gx,gy)=>{
+    for (const y of [.2,.76]) p.block(p.w/2-8,p.h*y,p.w-24,30,{round:5,wob:2,seed:rand()*900|0,rise:14,bevel:3},(x,y,depth,gx,gy)=>{
       const lit = step(-y,3,12), v = noise(gx/24,gy/12,61);
       return mix(mix([70,64,68],[98,88,88],v*.6),[150,132,120],lit*.45*step(v,.35,.6));
     });
@@ -299,7 +400,7 @@ const paintings = {
     this.boards(p,rand,4,{crack:.4});
     const bar = (x,y,w,h,upright)=>{ const look = woodPiece(rand,24,p.w,{base:[158,118,86],rimlight:1,crack:0});
       p.block(x+2,y+4,w,h,{round:3,wob:2,seed:3},()=>[...woodGap,.6]);
-      p.block(x,y,w,h,{round:4,wob:2,seed:rand()*900|0},(a,b,depth,gx,gy)=>upright ? look(a,b,depth,gx,gy) : look(b,a,depth,gy,gx)); };
+      p.block(x,y,w,h,{round:4,wob:2,seed:rand()*900|0,rise:16,bevel:4},(a,b,depth,gx,gy)=>upright ? look(a,b,depth,gx,gy) : look(b,a,depth,gy,gx)); };
     bar(p.w/2,14,p.w,25); bar(p.w/2,p.h-14,p.w,25); bar(14,p.h/2,25,p.h,true); bar(p.w-14,p.h/2,25,p.h,true);
     return p;
   },
@@ -329,7 +430,10 @@ Canvas.prototype.fillOver = function(color) {
   return this;
 };
 const joins = new Set(['wall','foot','planks','floor','plaster','thatchRoll','barrel']);
-const dabs = {white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, thatchRoll:3.5, rock:5, plaster:5};
+/** Reach and strength of the shade in the joints, and the last row with a height of its own. */
+const hollows = {wall:[17,.95,5], foot:[17,1,4], blocks:[16,1,4], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
+  course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2]};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, thatchRoll:3.5, rock:5, plaster:5};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
@@ -337,10 +441,13 @@ const dabs = {white:0, pane:3, stone:4, blocks:3.5, wall:4.5, foot:4, thatch:4, 
  * and `gain` weighs red, green and blue, because the warm sun of the game strengthens both.
  */
 const artwork = {shingle:{file:'roof-shingles.webp', cols:4, rows:3, calm:0, gain:[.79,.78,.79]}};
+const artLoaded = new Set();
 const loaded = typeof Image==='undefined' ? [] : Object.entries(artwork).map(([id,{file,...art}])=>{
   const image = new Image();
   image.src = new URL('../../../img/textures/'+file,import.meta.url).href;
-  return {id,...art,image,ready:image.decode().then(()=>true,()=>{ console.warn('Building artwork not found: '+file); return false; })};
+  const entry = {id,...art,image};
+  entry.ready = image.decode().then(()=>{ artLoaded.add(entry); return true; },()=>{ console.warn('Building artwork not found: '+file); return false; });
+  return entry;
 });
 function setArtwork(data,size,{id,cols,rows,calm,gain,image}) {
   const k = size/SHEET, cw = image.naturalWidth/cols, ch = image.naturalHeight/rows;
@@ -367,16 +474,29 @@ function place(data,size,from,stride,pw,ph,px,py,wraps) {
   }
 }
 
-/** Paint every piece and set it on the sheet. */
-export function paintSheet(size=SHEET) {
-  const k = size/SHEET, data = new Uint8Array(size*size*4).fill(255);
+const kindOf = id => id.replace(/\d+$/,''), ofShingles = kind => /^(course|eave)/.test(kind);
+function paintPieces(data,size,wanted) {
+  const k = size/SHEET;
+  const shingle = (n,s,t)=>{ // from the sheet itself, so that the boards follow the artwork
+    const r = layout['shingle'+n], i = (Math.floor((r.y+t*r.h)*k)*size+Math.floor((r.x+s*r.w)*k))*4;
+    return [data[i],data[i+1],data[i+2]];
+  };
   for (const [id,{x,y,w,h}] of Object.entries(layout)) {
-    const kind = id.replace(/\d+$/,''), rand = mulberry32([...id].reduce((n,c)=>n*31+c.charCodeAt(0)|0,17)>>>0);
-    const art = new Canvas(w,h,k,joins.has(kind));
-    paintings[kind](art,rand);
+    const kind = kindOf(id);
+    if (!wanted(kind)) continue;
+    const rand = mulberry32([...id].reduce((n,c)=>n*31+c.charCodeAt(0)|0,17)>>>0), art = new Canvas(w,h,k,joins.has(kind));
+    paintings[kind](art,rand,+id.slice(kind.length),shingle);
     if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
+    if (art.z && hollows[kind]) art.occlude(...hollows[kind]);
     place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps);
   }
+}
+/** Paint every piece and set it on the sheet. */
+export function paintSheet(size=SHEET) {
+  const data = new Uint8Array(size*Math.round(size*TALL/SHEET)*4).fill(255);
+  paintPieces(data,size,kind=>!ofShingles(kind) && ![...artLoaded].some(art=>art.id===kind));
+  for (const art of artLoaded) setArtwork(data,size,art);
+  paintPieces(data,size,ofShingles);
   return data;
 }
 
@@ -416,8 +536,35 @@ function paintIvy(size) {
   return out;
 }
 
+// Worn edges. Every fragment knows its distance to the nearest hard edges of its face (`rim`, see hardEdges in kit.js).
+// A narrow band along them is rubbed down to a paler tone of the same material. Its width wanders and it breaks off
+// in places, and a soft glow of the same colour leads into it. Thinner than a pixel, the band fades instead of flickering.
+const wornVertex = 'attribute vec4 rim;\nvarying vec4 vRim;\nvarying vec3 vSpot;\n';
+const wornNoise = `varying vec4 vRim;
+varying vec3 vSpot;
+float wornHash(vec3 p) { p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float wornNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
+  return mix(mix(mix(wornHash(i),wornHash(i+vec3(1,0,0)),f.x),mix(wornHash(i+vec3(0,1,0)),wornHash(i+vec3(1,1,0)),f.x),f.y),
+    mix(mix(wornHash(i+vec3(0,0,1)),wornHash(i+vec3(1,0,1)),f.x),mix(wornHash(i+vec3(0,1,1)),wornHash(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+`;
+const wornFragment = `
+{
+  float d = min(min(vRim.x,vRim.y),min(vRim.z,vRim.w));
+  if (d < .09) {
+    float broad = wornNoise(vSpot*7.), fine = wornNoise(vSpot*38.), pixel = max(fwidth(d),.0008);
+    float width = .003+.026*broad*broad+.012*(fine-.35);
+    float band = clamp((width-d)/pixel+.5,0.,1.)*clamp(width/pixel*1.4,0.,1.)*smoothstep(.16,.42,broad);
+    float glow = exp(-d*42.)*.3;
+    vec3 pale = diffuseColor.rgb*1.3+vec3(.13,.085,.05);
+    diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow));
+  }
+}
+`;
+
 function texture(data,size,anisotropy) {
-  const map = new THREE.DataTexture(data,size,size); // the first row is v = 0, as in atlas.js
+  const map = new THREE.DataTexture(data,size,data.length/4/size); // the first row is v = 0, as in atlas.js
   map.colorSpace = THREE.SRGBColorSpace;
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
@@ -430,7 +577,7 @@ function texture(data,size,anisotropy) {
 /** The three materials shared by every building in one renderer. */
 export function buildingMaterials(reduced,anisotropy=8) {
   const size = reduced ? SHEET/2 : SHEET, leafSize = reduced ? 256 : 512;
-  const data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
+  const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
@@ -440,12 +587,16 @@ export function buildingMaterials(reduced,anisotropy=8) {
   const open = 'reflectedLight.indirectDiffuse *= vec3(1.42,1.36,1.5);';
   for (const m of [materials.solid,materials.leaf]) m.onBeforeCompile = shader=>{
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
+    if (m===materials.solid) {
+      shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
+      shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment);
+    }
     // Leaves are lit by the normal they are given, whichever side is seen.
     if (m===materials.leaf) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
   materials.leaf.customProgramCacheKey = ()=>'building-leaf';
   materials.solid.customProgramCacheKey = ()=>'building-solid';
   let disposed = false;
-  for (const art of loaded) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); map.needsUpdate = true; } });
+  for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
   return {materials, dispose() { disposed = true; map.dispose(); leaves.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

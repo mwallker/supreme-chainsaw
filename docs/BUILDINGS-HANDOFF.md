@@ -8,25 +8,27 @@ A procedural generator for hand-painted fantasy buildings that match two referen
 
 ## Done
 
-- The cottage is built from a kit of light elements: about 7,800 triangles for a typical house, 12,000 at most.
+- The cottage is built from a kit of light elements: about 7,600 triangles for a typical shingled house, 12,000 at most.
+- Chipped shingles, stones and timber, all made in code: baked ambient occlusion, broken edges and a worn-edge shader. See [Edges and joints](BUILDINGS.md#edges-and-joints).
 - Shingles come from the owner's second image sheet (`img/textures/roof-shingles.webp`). Everything else is painted in code.
 - The shingle roof no longer repeats: 12 strips and 6 eaves strips, uneven lengths, half of them mirrored, never beside a twin.
-- All checks passed at `7216303`: `npm test`, `npm run test:gl` and a run through the showroom controls.
 
 ## What the owner asked for
 
 - Match the reference style: calm, hand-painted brushwork and worn, uneven edges. Realistic or generic materials were rejected.
 - Few triangles: build elements first, then the house from them.
 - No visibly repeating patterns.
+- Chipped ends on shingles and stones come from code, not from textures.
+- Regular screenshots and maps while the work goes on, so the owner can steer it.
 - The owner makes textures with an image generator from prompts we write. Sheets of separate pieces work; tileable textures did not.
 
 ## Next
 
-1. **Thatch**, now the weakest surface: too yellow, with dark slits between bundles and edges like cut card. The owner has the prompt below and has not sent a sheet yet. The atlas holds 6 thatch pieces of 220 × 250 and is nearly full, so 12 need smaller pieces or space taken from others. `atlas.js` throws an error if they do not fit.
-2. **Wall stones**, which are hard to read in shade. Boulders also look too smooth.
+1. **Thatch**, now the weakest surface: too yellow, with dark slits between bundles and edges like cut card. The owner has the prompt below and has not sent a sheet yet. The atlas holds 6 thatch pieces of 220 × 250. `atlas.js` throws an error if 12 do not fit; `TALL` sets the height of the sheet. Large thatched houses have almost no triangles to spare.
+2. **Boulders**, which look too smooth beside the chipped stones.
 3. Then the next building type. The smithy was suggested, not chosen.
 
-Still untested: frame rate on a real graphics card. The campaign does not use these buildings yet.
+Still untested: frame rate on a real graphics card. Painting the sheet takes about 1.5 seconds longer than before the occlusion was added (3.7 against 2.2 seconds here, without a graphics card). The campaign does not use these buildings yet.
 
 ## Adding a sheet
 

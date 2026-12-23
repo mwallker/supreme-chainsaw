@@ -1,6 +1,8 @@
 // Where each painted piece sits on the shared texture sheet. Pure layout, so geometry can be made before
-// the sheet is painted. Sizes are in units of a 2048 sheet; about 400 units are one metre.
-export const SHEET = 2048, PAD = 7;
+// the sheet is painted. Sizes are in units of a sheet 2048 wide; about 400 units are one metre.
+import { strips } from './shingles.js';
+
+export const SHEET = 2048, TALL = 3072, PAD = 7; // width, height and the margin round a piece
 
 export const pieces = {
   wall:[800,680],       // 2 m of fieldstone, floor to eaves; joins itself sideways
@@ -18,6 +20,8 @@ const several = (id,n,size)=>{ for (let i=0;i<n;i++) pieces[id+i] = size; };
 several('blocks',4,[250,165]);   // two courses of a chimney
 several('stone',8,[128,128]);
 several('shingle',12,[176,250]);
+// Strips of boards from shingles.js, seen from above and from the front.
+for (const [id,n] of Object.entries(strips)) { several(id,n,[326,190]); several(id+'End',n,[326,66]); }
 several('timber',8,[860,76]);
 several('thatch',6,[220,250]);
 
@@ -43,11 +47,11 @@ export const layout = {};
     layout[id] = {x:PAD, y:y+PAD, w, h};
   }
   const bottom = Math.max(...Object.values(layout).map(r=>r.y+r.h+PAD));
-  if (bottom>SHEET) throw new Error(`The building pieces need ${bottom} of ${SHEET} units`);
+  if (bottom>TALL) throw new Error(`The building pieces need ${bottom} of ${TALL} units`);
 }
 
 /** Texture coordinates of a point in a piece: `s` from left to right, `t` from top to bottom, both 0 to 1. */
 export function at(id,s,t) {
   const r = layout[id];
-  return [(r.x+s*r.w)/SHEET,(r.y+t*r.h)/SHEET];
+  return [(r.x+s*r.w)/SHEET,(r.y+t*r.h)/TALL];
 }

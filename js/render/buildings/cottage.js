@@ -142,7 +142,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   }
   if (annex) {
     const s = annex.side, wall = (s>0 ? main.x1 : main.x0)+s*WALL/2, x = wall+s*(annex.out-.08), D = unit([s*annex.out,annex.low-annex.high,0]);
-    slope([wall-s*.02,annex.high+.06,annex.z0-.18],[0,0,1],D,annex.z1-annex.z0+.36,Math.hypot(annex.out,annex.high-annex.low)+.26);
+    slope([wall-s*.02,annex.high+.06,annex.z0-.18],[0,0,1],D,annex.z1-annex.z0+.22,Math.hypot(annex.out,annex.high-annex.low)+.26);
     timber('roof',[x,annex.low,annex.z0-.14],[x,annex.low,annex.z1+.14],UP,.13,.14);
     for (const t of [0,.5,1]) {
       const z = lerp(annex.z0+.04,annex.z1-.04,t), foot = ground(x,z)-.05;
@@ -156,13 +156,15 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const stack = (part,y0,y1,w=()=>1) => {
     const n = Math.max(1,Math.round((y1-y0)/.5)), h = (y1-y0)/n;
     for (let i=0;i<n;i++) { const q = w(i/n), turn = rand()<.5 ? 1 : -1;
-      house.place(part,any('stack',3),[chimney.x+chimney.hand*.1*(q-1),y0+h*i,0],[turn*q,0,0],[0,h/.5,0],[0,0,turn*(1+(q-1)*1.6)],grey(.94,1.05)); }
+      // Beside the house the side towards it is out of sight up to the ridge.
+      const wall = chimney.outside && y0+h*(i+1)<top, side = wall ? chimney.hand : turn;
+      house.place(part,any(wall ? 'stackWall' : 'stack',3),[chimney.x+chimney.hand*.1*(q-1),y0+h*i,0],[side*q,0,0],[0,h/.5,0],[0,0,turn*(1+(q-1)*1.6)],grey(.94,1.05)); }
   };
   if (chimney.outside) {
     const end = sides.findIndex(s=>s.name===(chimney.hand>0 ? 'right' : 'left'));
     stack('side'+end,Math.min(ground(chimney.x,-.4),ground(chimney.x,.4))-.15,eave,t=>t<.5 ? 1.2 : 1);
   }
-  stack('roof',eave,chimney.top);
+  stack('roof',chimney.outside ? eave : eave+half*pitch-.6,chimney.top); // an indoor stack is hidden up to the roof
   house.place('roof',element('stackCap'),[chimney.x,chimney.top,0]);
 
   // ---- floor, furniture and yard
