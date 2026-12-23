@@ -64,9 +64,10 @@ try {
     r.hearths = [{ x: r.cam.x, y: 1, z: r.cam.y, light: 0.5, flame: 0.4 }];
     await frames(3); home.recede(true); await frames(2); home.view(true, 1, 1); await frames(3); home.view(false); home.recede(false); await frames(2);
     r.hearths = []; smoke.dispose(); home.dispose();
-    // The largest houses stay light too, and the elements view frees what it makes.
+    // The largest houses stay light too, and the elements view frees what it makes. Counting needs no map of the joints.
+    const { jointed, ...plain } = shared.materials;
     for (let seed = 0; seed < 30; seed++) {
-      const plan = cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), big = buildCottage(plan, shared.materials), two = plan.storeys === 2;
+      const plan = cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), big = buildCottage(plan, plain), two = plan.storeys === 2;
       big.dispose();
       for (const [id, limit] of [['triangles', two ? 12000 : 10500], ['farTriangles', two ? 1100 : 900], ['shadowTriangles', two ? 900 : 700]])
         if (big[id] > limit) throw new Error(`cottage ${seed} has ${big[id]} ${id}; the limit is ${limit}`);

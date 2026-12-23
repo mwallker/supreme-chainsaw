@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { at as spot } from './atlas.js';
+import { bakeJoints } from './joints.js';
 
 // The modelling kit. A Shape is a small piece of geometry whose texture comes from the shared atlas.
 // Elements are made of shapes once (elements.js). An Assembly stamps them into the meshes of one building.
@@ -38,6 +39,13 @@ export class Shape {
       const a = rows[i-1][k-1], b = rows[i-1][k], c = rows[i][k], d = rows[i][k-1];
       const out = dot(cross(sub(b.p,a.p),sub(d.p,a.p)),a.n)+dot(cross(sub(d.p,c.p),sub(b.p,c.p)),c.n)>0, [A,B,C,D] = [id[i-1][k-1],id[i-1][k],id[i][k],id[i][k-1]];
       this.index.push(...(out ? [A,B,C,A,C,D] : [A,C,B,A,D,C]));
+    }
+  }
+  /** The same sheet for something round. Its pieces do not share corners, so that joints.js can lay each of them flat. */
+  hoop(rows,tint=[1,1,1]) {
+    for (let i=1;i<rows.length;i++) for (let k=1;k<rows[i].length;k++) {
+      const ring = [rows[i-1][k-1],rows[i-1][k],rows[i][k],rows[i][k-1]];
+      this.face(ring.map(c=>c.p),ring.reduce((n,c)=>add(n,c.n),[0,0,0]),ring.map(c=>c.uv),tint,ring.map(c=>c.n));
     }
   }
   /** A flat face whose outline may have notches. Corners in ring order, as for `face`. */
@@ -202,7 +210,7 @@ export class Element {
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.
  */
 export class Assembly {
-  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.rims = []; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
+  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.rims = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
   /**
    * Stamp `element` with its origin at `o` and its axes along X, Y and Z, whose lengths scale it.
    * `mould(p)` may bend a finished point and return a new one.
@@ -224,6 +232,7 @@ export class Assembly {
       }
       for (const v of from.uv) to.uv.push(v);
       if (layer==='solid') {
+        for (let i=0;i<p.length;i+=3) this.kin.push(this.clan);
         // Distance in metres from each corner to the hard edges of its face. The shader wears those edges.
         const at = i=>to.position.slice((first+i)*3,(first+i)*3+3);
         for (let i=0;i<p.length/3;i++) this.rims.push(9,9,9,9);
@@ -274,4 +283,27 @@ export class Assembly {
     }
   }
   dispose() { for (const m of Object.values(this.meshes)) m.geometry.dispose(); }
+}
+
+const STRAW = 255; // straw is painted with its own shade, so it takes shade only from other parts
+/**
+ * Darken every place where parts of a finished building meet. `list` has {assembly, at, yaw}, with the place of an assembly
+ * that stands apart, such as a door. `jointed(kind,map,opened)` makes a material. Set `opened.value` to 1 when parts are hidden.
+ */
+export function darkenJoints(list,jointed) {
+  const shapes = [], meshes = [];
+  for (const {assembly,at,yaw=0} of list) for (const layer of ['solid','straw']) {
+    const mesh = assembly.meshes[layer], own = assembly.shapes[layer], c = Math.cos(yaw), s = Math.sin(yaw);
+    if (!mesh) continue;
+    const position = at ? own.position.map((_,i,p)=>{ const k = i%3, x = p[i-k], z = p[i-k+2]; return at[k]+(k===1 ? p[i] : k ? z*c-x*s : x*c+z*s); }) : own.position;
+    meshes.push({mesh,layer});
+    shapes.push({position, kin:layer==='solid' ? assembly.kin : Array(position.length/3).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
+      part:[...assembly.parts].flatMap(([name,p])=>Array(p.lists[layer].length/3).fill(name))});
+  }
+  const {spots,data,width,height} = bakeJoints(shapes), opened = {value:0}, map = new THREE.DataTexture(data,width,height,THREE.RGFormat);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const materials = Object.fromEntries([...new Set(meshes.map(m=>m.layer))].map(kind=>[kind,jointed(kind,map,opened)]));
+  meshes.forEach(({mesh,layer},i)=>{ mesh.geometry.setAttribute('jointSpot',new THREE.BufferAttribute(spots[i].slice(),2)); mesh.material = materials[layer]; });
+  return {opened, dispose() { map.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

@@ -801,6 +801,16 @@ if (carved) {
 }
 `;
 
+// Where two parts of a house meet, see joints.js. The shade is a warm brown, and the brushwork below breaks up its outline.
+const jointHead = 'uniform sampler2D joints;\nuniform float opened;\nvarying vec2 vJoint;\n';
+const jointShade = `
+{
+  vec2 both = texture2D(joints,vJoint).rg;
+  float seen = mix(both.r,both.g,opened), light = dot(diffuseColor.rgb,vec3(.3,.6,.1));
+  diffuseColor.rgb *= mix(vec3(.27,.20,.19),vec3(1.),smoothstep(.27,.98,seen+(light-.3)*seen*(1.-seen)));
+}
+`;
+
 function texture(data,size,anisotropy) {
   const map = new THREE.DataTexture(data,size,data.length/4/size); // the first row is v = 0, as in atlas.js
   map.colorSpace = THREE.SRGBColorSpace;
@@ -825,9 +835,11 @@ export function buildingMaterials(reduced,anisotropy=8) {
     straw:new THREE.MeshLambertMaterial({vertexColors:true, map:thatch, side:THREE.DoubleSide, alphaTest:.5}),
     glow:new THREE.MeshBasicMaterial({vertexColors:true, map, side:THREE.DoubleSide}), // window panes, coals and lamps
   };
+  const bare = new THREE.DataTexture(new Uint8Array([255,255]),1,1,THREE.RGFormat); // for whatever has no map of its joints
+  bare.needsUpdate = true;
   // Shade on a painted building stays open and violet instead of falling to black.
   const open = 'reflectedLight.indirectDiffuse *= vec3(1.42,1.36,1.5);';
-  for (const m of [materials.solid,materials.leaf,materials.straw]) m.onBeforeCompile = shader=>{
+  for (const m of [materials.solid,materials.leaf,materials.straw]) m.onBeforeCompile = function(shader) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
     if (m===materials.solid) {
       shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
@@ -836,12 +848,25 @@ export function buildingMaterials(reduced,anisotropy=8) {
       shader.fragmentShader = carvedHead+shader.fragmentShader;
       shader.uniforms.reliefPlace = {value:new THREE.Vector4(relief.repeat.x,relief.repeat.y,relief.offset.x,relief.offset.y)};
     }
+    if (m!==materials.leaf) {
+      shader.vertexShader = 'attribute vec2 jointSpot;\nvarying vec2 vJoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvJoint = jointSpot;');
+      shader.fragmentShader = jointHead+shader.fragmentShader.replace('#include <normal_fragment_begin>',jointShade+'#include <normal_fragment_begin>');
+      shader.uniforms.joints = {value:this.joints || bare};
+      shader.uniforms.opened = this.opened || {value:0};
+    }
     // Leaves and straw are lit by the normal they are given, whichever side is seen.
     if (m!==materials.solid) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
-  materials.leaf.customProgramCacheKey = materials.straw.customProgramCacheKey = ()=>'building-leaf';
+  materials.leaf.customProgramCacheKey = ()=>'building-leaf';
+  materials.straw.customProgramCacheKey = ()=>'building-straw';
   materials.solid.customProgramCacheKey = ()=>'building-solid'+(reduced ? '-reduced' : '');
+  // Each house has a map of its own joints, so it gets a copy of the material that shares everything else.
+  const jointed = (kind,joints,opened) => {
+    const from = materials[kind], own = from.clone();
+    own.onBeforeCompile = from.onBeforeCompile; own.customProgramCacheKey = from.customProgramCacheKey;
+    return Object.assign(own,{joints, opened});
+  };
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
-  return {materials, dispose() { disposed = true; map.dispose(); relief.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

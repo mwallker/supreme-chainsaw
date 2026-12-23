@@ -12,6 +12,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
 | `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the four materials. |
 | `far.js` | The far model of a house, which also casts its shadow. |
+| `joints.js` | Bakes the shade between the parts of a finished house. |
 | `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
 | `elements.js`, `props.js` | The elements: parts of the house, then yard goods and furniture. |
 | `cottage.js` | Reads a plan and places the elements. |
@@ -31,12 +32,18 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 
 ## Edges and joints
 
-Three things give shingles, stones and timber their chipped look. None of them comes from an image.
+Four things give shingles, stones and timber their chipped look and tie them together. None of them comes from an image.
 
 1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, on a few flat faces. To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
    Stone also has a normal map and real depth in its joints, see [Fieldstone](#fieldstone).
 2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have baked ones.
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
+4. **Shade where parts meet.** An element knows nothing of its neighbours, so `joints.js` bakes a map once the house stands. Every flat face gets a patch, and rays from each point look for other parts within 26 cm. The shader darkens those places to a warm brown, most of all where the parts touch. This covers every joint between solid parts, straw and the door without any extra work, and adds no triangles.
+   - The map has two channels: all neighbours, and only those that stay when the house is opened.
+   - Shingles of one slope and tufts of straw do not shade each other, because their paint already has that shade (`clan` in `kit.js`).
+   - Ivy, the ground and the far model take no part.
+   - Something round needs `Shape.hoop()` instead of `grid()`, or its patch folds over itself.
+   - The map is made on the processor each time a house is built: about 3 to 4 seconds in the test container, and not measured on a real computer. Leave `jointed` out of the materials to build without it.
 
 The sun cannot change baked shade, so bake only what is dark from every side.
 

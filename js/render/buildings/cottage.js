@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { EAVE, WALL } from './plan.js';
 import { LOGS, element } from './elements.js';
-import { Assembly, UP, add, cross, dot, lerp, scale, sub, unit } from './kit.js';
+import { Assembly, UP, add, cross, darkenJoints, dot, lerp, scale, sub, unit } from './kit.js';
 import { BANDS, LENGTH, STRAW } from './straw.js';
 import { furnishings, yardGoods } from './props.js';
 import { farModel } from './far.js';
@@ -44,6 +44,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const over = upper && p[1]<EAVE ? lerp(.7,1,smooth(EAVE-p[1],0,.45)) : 1; // and below the upper storey
     return drift(foot*under*over,vnoise(p[0]*.8+p[2]*.7+noise,p[1]*.9,77));
   };
+  let slopes = 0;
   const house = new Assembly({warp,shade}), leaf = new Assembly(), far = farModel({seed:plan.seed,warp,shade,straw:roof.straw});
 
   const out3 = s => [s.out[0],0,s.out[1]], dir3 = s => [s.dir[0],0,s.dir[1]];
@@ -128,6 +129,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const trim = p => { const t = dot(sub(p,foot),S)-run; return t>0 ? add(p,S,-t) : p; };
     far.slope(at,U,S,N,length,run,{hidden,verges,style});
     let below = [];
+    house.clan = ++slopes; // the shade between the boards of one slope is painted already
     if (style.straw) thatch(); else for (let j=0;j<rows;j++) {
       // Strips of uneven length, so their ends never line up from row to row, and no strip beside or above its twin.
       const ends = Array.from({length:cols+1},(_,i)=>i%cols ? (i+R(-.3,.3))*du : i*du), [id,n] = j ? style.course : style.edge, row = [];
@@ -160,12 +162,13 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     }
     // The backing bends with the courses, so it is laid a metre at a time.
     for (let i=0;i<cols;i++) for (const j of [0,1]) house.place('roof',element(style.straw ? 'strawDeck' : 'deck'),at(i*du,j*run/2),scale(U,du),scale(S,run/2),N,style.under);
+    house.clan = 0;
     // Barge boards in lapped lengths.
     verges.forEach((on,k)=>{
       if (!on) return;
       const n = Math.max(1,Math.round(run/.95)), out = k ? 1 : -1, drop = style.barge || 0; // straw lies over the boards
-      const u = (k ? length : 0)+(style.straw ? 0 : out*.047); // shingles end beside them, so the boards stand clear of the slope
-      for (let m=0;m<n;m++) timber('roof',at(u,run*m/n-(m ? .03 : .06),.02+drop+R(0,.02)),at(u+out*R(0,.008),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21);
+      // Shingles end beside them, so the boards stand clear of the slope. Every other one stands out, so that the laps show.
+      for (let m=0;m<n;m++) { const u = (k ? length : 0)+(style.straw ? 0 : out*.047)+out*(m%2)*.014; timber('roof',at(u,run*m/n-.06,.02+drop+R(0,.02)),at(u+out*R(0,.008),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21); }
     });
   }
   function ridge(a,b,inside=0) {
@@ -199,7 +202,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const underMain = p => !low && p[1]<top+.2-Math.abs(p[2])*pitch-.05;
   slope([main.x0-side,top,0],[1,0,0],[0,-k,k],length,(half+eaves)/k,{hidden:underWing});
   slope([main.x0-side,top,0],[1,0,0],[0,-k,-k],length,(half+eaves)/k);
-  const cap = roof.straw ? .03 : .085; // the ridge covers the barge boards
+  const cap = roof.straw ? .03 : .1; // the ridge covers the barge boards
   ridge([main.x0-side-cap,top+.06,0],[main.x1+side+cap,top+.06,0]);
   if (wing) {
     const back = low ? main.z1+WALL/2+jetty-.06 : top-wTop, end = wing.z1+wingJetty+VERGE, deep = end-back;
@@ -280,13 +283,15 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   // ---- meshes
   const group = new THREE.Group(), near = house.finish(materials), door = leaf.finish(materials), away = far.finish(materials);
+  const joints = materials.jointed && darkenJoints([{assembly:house},{assembly:leaf, at:hinge.at, yaw:hinge.yaw}],materials.jointed);
   door.position.set(...hinge.at);
   door.rotation.y = hinge.yaw;
   near.add(door);
   group.add(near,away.group,away.caster);
-  let distant = false, open = false;
+  let distant = false, open = false; // open: some walls and the roof are hidden
   // The far model casts the shadow, except when the house is open: then the walls and furniture do it themselves.
   const arrange = () => {
+    if (joints) joints.opened.value = open ? 1 : 0;
     near.visible = !distant || open; away.group.visible = !near.visible; away.caster.visible = !open;
     near.traverse(o=>{ if (o.isMesh) o.castShadow = open && o.receiveShadow; });
   };
@@ -310,6 +315,6 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       }) || turned;
     },
     swing(open) { door.rotation.y = hinge.yaw+open*1.75; },
-    dispose() { group.removeFromParent(); house.dispose(); leaf.dispose(); away.dispose(); },
+    dispose() { group.removeFromParent(); joints?.dispose(); house.dispose(); leaf.dispose(); away.dispose(); },
   };
 }

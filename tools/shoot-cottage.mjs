@@ -1,6 +1,7 @@
 // Take close-ups of a cottage in the showroom. For work on its look, not a test. Needs Playwright.
-// node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far] [--plain]
-// Every picture shows the view twice, with textures and as a mesh. `--plain` leaves the mesh out.
+// node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far] [--plain] [--joints]
+// Every picture shows the view twice, with textures and as a mesh. `--plain` leaves the mesh out, and
+// `--joints` shows the shade between the parts (joints.js) in its place.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -10,6 +11,8 @@ const VIEWS = {
   two:{zoom:1,pitch:.62,at:[0,2.4,0]}, game:{zoom:.8,at:[0,1,0]},
   face:{zoom:1.5,pitch:.5,yaw:-.55,at:[0,2.2,1.6]}, end:{zoom:1.6,pitch:.5,yaw:.5,at:[2.4,2.3,0]}, back:{zoom:1.7,yaw:Math.PI,at:[0,2.4,-1]},
   wall:{zoom:3.2,pitch:.42,yaw:-.35,at:[1.7,1.3,2.2]}, eaves:{zoom:2.8,pitch:.5,at:[1.9,1.5,2.35]},
+  joint:{zoom:3.1,pitch:.5,at:[2.55,1.6,2.2]}, // where the barge boards of roof and lean-to meet, house 1
+  ridge:{zoom:1.5,pitch:.6,yaw:-.3,at:[-.6,4.6,0]}, // the chimney in the thatch, house 718
   stack:{zoom:2.3,pitch:.35,yaw:-1.15,at:[-2.7,1.2,0]}, gable:{zoom:2.3,pitch:.4,yaw:-2.1,at:[-2.7,1.3,0]}, cap:{zoom:1.9,pitch:.95,yaw:-1.9,at:[-2.7,3.9,0]}, // the chimney of house 1
   room:{zoom:2.1,pitch:.75,at:[0,.6,0]}, room2:{zoom:2.1,pitch:.6,yaw:1.2,at:[0,.6,0]}, // with --inside
 };
@@ -19,7 +22,7 @@ if (!out || wrong.length) { console.error(`Usage: node tools/shoot-cottage.mjs O
 fs.mkdirSync(out,{recursive:true});
 
 /** Runs in the page: show the house in plain grey with the edges of its triangles, or bring its materials back. */
-async function showMesh(on) {
+async function showMesh([on,joints]) {
   const THREE = await import('three'), meshes = [];
   window.house.model.group.traverseVisible(o=>{ if (o.isMesh && (o.userData.painted || o.geometry.index && o.material.vertexColors)) meshes.push(o); }); // not the smoke
   for (const m of meshes) {
@@ -28,8 +31,9 @@ async function showMesh(on) {
     for (let i=0;i<n;i+=3) { const [a,b,c] = [index.getX(i),index.getX(i+1),index.getX(i+2)]; lines.push(a,b,b,c,c,a); }
     const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position',attributes.position); geometry.setIndex(lines);
     m.userData.painted = m.material;
-    m.material = new THREE.MeshLambertMaterial({color:0xcfc8bd, side:m.material.side, polygonOffset:true, polygonOffsetFactor:1.5, polygonOffsetUnits:2});
-    m.add(m.userData.edges = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x14202e})));
+    if (joints && attributes.jointSpot) m.material = new THREE.ShaderMaterial({uniforms:{joints:{value:m.material.joints}}, vertexShader:'attribute vec2 jointSpot; varying vec2 at; void main() { at = jointSpot; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader:'uniform sampler2D joints; varying vec2 at; void main() { gl_FragColor = vec4(vec3(texture2D(joints,at).r),1.); }'});
+    else m.material = new THREE.MeshLambertMaterial({color:0xcfc8bd, side:m.material.side, polygonOffset:true, polygonOffsetFactor:1.5, polygonOffsetUnits:2});
+    m.add(m.userData.edges = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x14202e, visible:!joints})));
   }
 }
 
@@ -75,9 +79,9 @@ try {
     const file = path.join(out,`${house}-${name}.png`);
     const painted = await page.screenshot(flags.includes('--plain') ? {path:file} : {});
     if (!flags.includes('--plain')) {
-      await page.evaluate(showMesh,true); await frames(2);
+      await page.evaluate(showMesh,[true,flags.includes('--joints')]); await frames(2);
       const mesh = await page.screenshot();
-      await page.evaluate(showMesh,false);
+      await page.evaluate(showMesh,[false]);
       await sheet.setContent(`<body style="margin:0;display:flex;gap:8px;background:#000">${[painted,mesh].map(b=>`<img src="data:image/png;base64,${b.toString('base64')}">`).join('')}`);
       await sheet.screenshot({path:file});
     }

@@ -283,7 +283,7 @@ const LOGS = [[.035,-.145,.125],[.04,.145,.125],[.235,.01,.13]]; // height, dist
 /** One log round the x axis, one unit long and with a radius of one, before it is stretched. */
 define('log',4,(e,rand)=>{
   const sides = 7, region = 'log'+Math.floor(rand()*2), from = .02+.1*rand();
-  e.solid.grid([0,1].map(x=>Array.from({length:sides+1},(_,k)=>{ const a = k/sides*Math.PI*2+Math.PI, n = [0,Math.cos(a),Math.sin(a)]; return {p:[x,n[1],n[2]],n,uv:at(region,from+x*.86,k/sides)}; })));
+  e.solid.hoop([0,1].map(x=>Array.from({length:sides+1},(_,k)=>{ const a = k/sides*Math.PI*2+Math.PI, n = [0,Math.cos(a),Math.sin(a)]; return {p:[x,n[1],n[2]],n,uv:at(region,from+x*.86,k/sides)}; })));
 });
 define('logEnd',1,e=>{ const ring = Array.from({length:7},(_,k)=>k/7*Math.PI*2+Math.PI); e.solid.face(ring.map(a=>[0,Math.cos(a),Math.sin(a)]),[1,0,0],ring.map(a=>at('logend',.5+Math.sin(a)*.46,.5-Math.cos(a)*.46)),[1.1,1.05,1]); });
 define('lashing',2,(e,rand)=>{ // a rope round the three logs, with its middle at x = 0
@@ -294,7 +294,7 @@ define('lashing',2,(e,rand)=>{ // a rope round the three logs, with its middle a
     const d = [Math.cos(a),Math.sin(a)], c = LOGS.reduce((p,q)=>q[0]*d[0]+q[1]*d[1]+q[2]>p[0]*d[0]+p[1]*d[1]+p[2] ? q : p);
     return thick.map(([x,out],k)=>({p:[x+lean*d[1],c[0]+d[0]*(c[2]+out),c[1]+d[1]*(c[2]+out)], n:unit([x*30,d[0],d[1]]), uv:at('rope',(a+2.25)/4.5,k/2)}));
   });
-  e.solid.grid(loop);
+  e.solid.hoop(loop);
 });
 export { LOGS };
 
