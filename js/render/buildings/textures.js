@@ -546,7 +546,8 @@ const paintings = {
   eaveEnd(p,rand,i,paint) { return this.courseEnd(p,rand,i,paint,'eave'); },
   // Beams lying down, with the grain along x, for faces up to TIMBER wide; `balk` is for the broad posts. The edges are not
   // painted, because a narrow beam shows only a part of the height: the shader wears them, see `wornFragment`.
-  timber(p,rand) { return hewnWood(p,rand); },
+  // One painting has a knot, and the posts have none: with more of them the eye finds the same knot twice on a house.
+  timber(p,rand,i) { return hewnWood(p,rand,i===2 ? 1 : 0); },
   balk(p,rand) { return hewnWood(p,rand); },
   // The outside of a log without its bark: long hewn planes, cracks along the grain and a few knots.
   log(p,rand) {
@@ -564,7 +565,7 @@ const paintings = {
   },
   /** Upright boards of uneven width. `n` boards fill the piece; `every` splits it into equal parts that end on a gap. */
   boards(p,rand,n,{every=1,...options}={}) {
-    p.fill(()=>oak.gap);
+    p.fill(()=>oak.seam);
     for (let part=0;part<every;part++) {
       const share = Array.from({length:n/every},()=>.72+.56*rand()), sum = share.reduce((a,b)=>a+b,0);
       let x = p.w*part/every;
@@ -575,7 +576,7 @@ const paintings = {
   planks(p,rand) { return this.boards(p,rand,8,{every:2, warmth:.4, light:.94}); }, // greyer than the beams, which stand out from it
   floor(p,rand) {
     // Boards run along x; each row is broken by one joint.
-    p.fill(()=>oak.gap);
+    p.fill(()=>oak.seam);
     const rows = 8, h = p.h/rows;
     for (let i=0;i<rows;i++) { const from = rand()*p.w;
       for (const [a,l] of [[0,.45+.15*rand()]].flatMap(([a,l])=>[[a,l],[l,1-l]])) sawnBoard(p,rand,(from+(a+l/2)*p.w)%p.w,h*(i+.5),l*p.w-3,h-2.5,{flat:true, light:1.06, worn:.5}); }
@@ -673,7 +674,7 @@ Canvas.prototype.fillOver = function(color) {
 const grained = {timber:0, balk:0, floor:128, planks:128, door:128, barrel:128, lid:128, crate:128};
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
-const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[5,.6], floor:[5,.6], door:[5,.6], barrel:[5,.6], lid:[5,.6], crate:[9,.8],
+const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[5,.2], floor:[5,.2], door:[5,.2], barrel:[5,.2], lid:[5,.2], crate:[9,.6],
   plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
 const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, timber:0, balk:0, planks:0, floor:0, door:0, barrel:0, lid:0, crate:0, rock:5, plaster:1, daub:1};
 
@@ -827,8 +828,9 @@ if (diffuseColor.a > .27 && diffuseColor.a < .8) {
   vec2 at = vMapUv*vec2(${SHEET}.,${TALL}.);
   float thin = max(fwidth(at.x),fwidth(at.y)), wood = smoothstep(.12,.26,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,.01));
   // Close by, the gaps between boards get a clean border again, which the sheet is too coarse for.
+  // What is darker than a gap is the shadow of iron, and stays.
   float l = dot(diffuseColor.rgb,vec3(.3,.6,.1)), close = wood*(1.-smoothstep(.35,.8,thin));
-  vec3 clean = mix(min(diffuseColor.rgb,vec3(.034,.0195,.0145)),diffuseColor.rgb*max(1.,.085/max(l,.01)),smoothstep(.042,.056,l));
+  vec3 clean = mix(mix(diffuseColor.rgb,vec3(.1,.044,.027),smoothstep(.022,.034,l)),diffuseColor.rgb*max(1.,.09/max(l,.01)),smoothstep(.046,.06,l));
   diffuseColor.rgb = mix(diffuseColor.rgb,clean,close);
 }
 {

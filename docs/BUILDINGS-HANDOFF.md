@@ -8,7 +8,7 @@ Three questions are with the owner:
 
 1. **Is the interior right,** or should something change? It is the only finished part they have not judged yet.
 2. **Which decoration comes next?** The building sheet shows a bench, a sign, steps and banners. Suggested to them: a bench below a window and stone steps for the cottage, and sign and banners kept for the smithy and the market stall. They have not answered.
-3. **Is the wood right now?** The owner rejected the first wall styles of the house generator, above all their wood, and sent [the stone cottage](buildings/reference-stone-cottage.jpg) as the model for doors, barrels and beams. They then sent a painted crate as a second model, and rejected three more versions. Everything must stay procedural. They now have four ways to choose from, `plain`, `roof`, `stone` and `crate`: when they have chosen, remove the others from `wood.js`. See [Wood](BUILDINGS.md#wood). Once they accept it: should a seed pick the wall style by itself? Stone is still the default.
+3. **Is the wood right now?** The owner rejected the first wall styles of the house generator, above all their wood, and sent [the stone cottage](buildings/reference-stone-cottage.jpg) as the model for doors, barrels and beams. They then sent a painted crate as a second model, and rejected three more versions. Everything must stay procedural. Of four ways side by side they wanted a mix of the one like the roof and the one like the crate, and sent a painted plank as the model; the wood now follows that plank. See [Wood](BUILDINGS.md#wood). Once they accept it: should a seed pick the wall style by itself? Stone is still the default.
 
 ## Done on 23 December
 
@@ -22,7 +22,8 @@ Three questions are with the owner:
 | Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | `0574f04` | Asked for the panel; rejected the wood of the styles |
 | Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | `808907e` | Strokes and edges too sharp |
 | Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Rejected: chips, stripes, noise, strokes too small |
-| Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | `6dbbc41` | Waiting for their choice |
+| Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | `6dbbc41` | Wanted: between the roof and the crate |
+| Wood after the painted plank: splits with a lit lip, broad flat strokes: [Wood](BUILDINGS.md#wood) | HASH | Waiting |
 
 Both test commands passed after each of these steps.
 

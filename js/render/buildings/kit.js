@@ -198,7 +198,7 @@ export class Shape {
         shape[ring.length>4 ? 'patch' : 'face'](ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
       }
       if (!beveled(k)) continue;
-      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n])), pale = [1.14,1.1,1.04].map((v,m)=>v*tint[m]);
+      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n])), pale = [1.32,1.24,1.08].map((v,m)=>v*tint[m]);
       const edge = bevels[k].map(q=>{ const e = along3(k,q.t); return [lerp3(e,along3(n,q.t),q.in[0]),lerp3(e,along3(j,q.t),q.in[1]),upon(q.t)]; });
       for (let q=1;q<edge.length;q++) {
         const [e,f] = [edge[q-1],edge[q]], ring = [e[0],f[0],f[1],e[1]];

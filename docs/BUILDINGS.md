@@ -62,18 +62,19 @@ A style changes only the outer face of the walls. The footing, the corner posts 
 
 Beams, boards, doors, barrels and crates are painted by `wood.js` after [the stone cottage](buildings/reference-stone-cottage.jpg) and a painted crate the owner sent. Nothing comes from an image: `grain()` lays the strokes of one piece on a small canvas of its own.
 
-**The owner is choosing between four ways to paint it.** `STYLE` in `wood.js` holds the one in use, and the showroom shows another with `&wood=roof` in its address:
+Its model is a painted plank that the owner sent, after they had asked for a mix of the shingles and a painted crate. `grain()` in `wood.js` paints it in this order:
 
-- `plain`, the present one: one calm colour for each piece, darker towards an end, with a few long soft lines.
-- `roof`: a few long planes along the grain with crisp wandering borders and a touch of rust or blue, as on the shingles.
-- `stone`: broad hewn faces that meet along soft slanting lines, as on the fieldstone.
-- `crate`: large slanting patches after the painted crate, with long thin splits.
+1. **Splits** follow the grain and part the face into ridges. Each opens towards one end and closes to a point at the other; many stay a mere line. Below a split the next ridge starts with a lit lip of uneven width, above it the wood falls into shade. This is what makes it look like wood, so keep it when you change the rest. Boards get half as many as beams (`cracks`), or they read as more gaps between boards.
+2. **Strokes** of a flat brush lie between them: straight sides, ends cut off aslant and a little ragged, 10 to 30 units wide. Smaller ones look like noise.
+3. **Knots** are rare: one of the six paintings `timber` has one, and the grain flows round it. Posts have none. The owner found a knot in every other post too many.
 
-What holds for all of them:
+What else to know:
 
-- **No fine marks.** Fibres, hairs of the brush, small strokes and knots were all rejected.
+- **Lines wander** by a quarter of the width over 130 units. With shorter waves a narrow post looks like water.
+- **No fine marks.** Fibres and hairs of the brush were rejected. A split narrower than a unit gets paler, not thinner, or it breaks up into dashes.
 - **Sharpness.** Wood is not run through `gather()`, which makes it look like soap. Boards are flat, with a bevel of two units: a wide one with a deep shade made them look round. Close by, the shader gives the gaps between boards a clean border; an alpha of 128 on the sheet marks the boards for it, and 0 marks beams (`grained` in `textures.js`).
-- **Colours** are in `oak`: five tones from violet shade to golden light. They are paler than in the picture, because the warm sun of the game makes them darker and redder. Boards are greyer than beams, so posts stand out from a boarded wall.
+- **Gaps between boards** are brown (`oak.seam`), not black: the owner found the dark ones too heavy. The shader has the same colour in linear light, in `wornFragment`. Only the splits of beams are as dark as `oak.gap`.
+- **Colours** are in `oak`: five tones from violet shade to golden light. They are paler than in the picture, because the warm sun of the game makes them darker and redder.
 - **Boards** (`sawnBoard()`) have uneven widths, straight edges and seldom a shallow notch (`splinters()`).
 - **Beams** have no painted edges, because `bar()` in `kit.js` shows only as much of the painting as the beam is wide and long. So the grain has one size on a lath and on a post. `timber0` to `timber5` are for beams up to 20 cm, `balk0` and `balk1` for posts. A long beam goes there and back along its painting.
 - **Edges of beams** are broken off like those of the stone blocks: `worn` in `bar()` is how wide the bevel can get, and `cuts` how often it changes its width in a segment. It costs 6 triangles for an edge of one segment with one change.
