@@ -41,15 +41,16 @@ The sun cannot change baked shade, so bake only what is dark from every side.
 
 ## Fieldstone
 
-`rubble()` in `textures.js` lays the wall and its footing. The lines between the courses wander, some stones reach through two courses and others are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss.
+`rubble()` in `textures.js` lays the wall and its footing. The lines between the courses wander, some stones reach through two courses and others are split into two. `hewnStone()` carves the relief and colour of one stone, `relight()` lights that relief from the upper left, `mortar()` paints the ground between the stones and `overgrow()` the moss in the joints.
 
 | What | Where |
 |---|---|
-| Colours of the stones, their light and shade | `rockTones`, `rockLight`, `rockShade` |
+| Colours of the stones | `rockTones` |
 | Size, joints, tall and split stones | the options of `rubble()` |
-| Straight cuts, knocked-off corners and width of the bevel | the calls of `cut` in `hewnStone` |
-| Light on the bevel | `bevel` in `hewnStone` |
-| Soft patches on the face | `cloud`, `mottle` and `grain` in `hewnStone` |
+| Roundness of the corners, width of the worn edge | `round` and `wide` in `hewnStone` |
+| Hewn planes, bumps and pores of the face | `planes`, `broad`, `bump`, `pores` |
+| Broken places and cracks | `breaks` and `cracks` |
+| Strength and colours of the light | `relight` |
 | Colour of the joints | `mortar` |
 | Shade in the joints | `wall` and `foot` in `hollows` |
 
