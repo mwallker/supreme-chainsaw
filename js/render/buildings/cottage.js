@@ -63,8 +63,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     const put = (id,u,y=0) => house.place(part,element(id),on(s,u,y),X,UP,Z);
     for (let k=0;k<s.len;k++) {
       if (doorway && (k===from || k===from+1)) continue;
-      const half = Math.abs(k-from)%2, pane = s.openings.find(o=>o.kind==='window' && Math.floor(o.at)===k);
-      put((pane ? 'wallWindow' : 'wall')+half,k);
+      const piece = ((k-from+(doorway ? 0 : i))%4+4)%4, half = Math.abs(k-from)%2, pane = s.openings.find(o=>o.kind==='window' && Math.floor(o.at)===k);
+      put((pane ? 'wallWindow' : 'wall')+piece,k);
       house.place('base',element('footing'+half),on(s,k),X,UP,Z);
       if (!pane) continue;
       put('window'+Math.floor(rand()*2),pane.at);

@@ -2,10 +2,10 @@
 // the sheet is painted. Sizes are in units of a sheet 2048 wide; about 400 units are one metre.
 import { strips } from './shingles.js';
 
-export const SHEET = 2048, TALL = 3072, PAD = 7; // width, height and the margin round a piece
+export const SHEET = 2048, TALL = 3584, PAD = 7; // width, height and the margin round a piece
 
 export const pieces = {
-  wall:[800,680],       // 2 m of fieldstone, floor to eaves; joins itself sideways
+  wall:[1600,680],      // 4 m of fieldstone, floor to eaves; joins itself sideways
   foot:[800,200],       // 2 m of foundation
   plaster:[300,270],    // the same wall from inside
   daub:[800,200],       // 2 m of plaster for a framed storey, squeezed in height; joins itself sideways

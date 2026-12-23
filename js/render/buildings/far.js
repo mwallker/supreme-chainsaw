@@ -40,8 +40,8 @@ export function farModel({seed,warp,shade,straw}) {
       const Z = [s.out[0],0,s.out[1]], n = Math.ceil(s.len/2);
       const panel = (e,u0,u1,y0,y1,d,region,tint,...uv)=>quad(e,[on(u0,y0,d),on(u1,y0,d),on(u1,y1,d),on(u0,y1,d)],Z,region,tint,...uv);
       draw(part,({solid,glow})=>{
-        for (let i=0;i<n;i++) { const a = i*2, b = Math.min(s.len,a+2); panel(solid,a,b,0,EAVE,0,'wall',[1,1,1],[0,(b-a)/2]); }
-        if (s.gable) solid.face([on(0,EAVE,0),on(s.len,EAVE,0),on(s.len/2,EAVE+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>at(boards ? 'planks' : 'wall',u,v)),[.95,.95,.95]);
+        for (let i=0;i<n;i++) { const a = i*2, b = Math.min(s.len,a+2); panel(solid,a,b,0,EAVE,0,'wall',[1,1,1],[i%2/2,i%2/2+(b-a)/4]); }
+        if (s.gable) solid.face([on(0,EAVE,0),on(s.len,EAVE,0),on(s.len/2,EAVE+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>boards ? at('planks',u,v) : at('wall',u*s.len/4,v)),[.95,.95,.95]);
         for (const o of s.openings) {
           const l = o.at-o.w/2, r = o.at+o.w/2;
           panel(solid,l-.09,r+.09,o.kind==='door' ? 0 : o.y0-.09,o.y1+.12,.03,'timber'+pick(8),[.72,.7,.7]);

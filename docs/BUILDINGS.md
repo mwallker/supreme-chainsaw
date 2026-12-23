@@ -22,7 +22,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
 - **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest have about 9,500 and 11,600.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
-- **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. Panels alternate between the two halves of the wall painting. `npm run test:gl` checks these edges.
+- **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. The fieldstone is painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
 - **Bend the house, not the elements.** `warp` in `cottage.js` leans and settles the finished building by a few centimetres. Collision still uses the straight plan, so keep the lean small. Long flat faces need a point every metre or they will not follow the curve.
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
@@ -38,6 +38,18 @@ Three things give shingles, stones and timber their chipped look. None of them c
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
 
 The sun cannot change baked shade, so bake only what is dark from every side.
+
+## Fieldstone
+
+`rubble()` in `textures.js` lays the wall and its footing. The lines between the courses wander, some stones reach through two courses and others are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss.
+
+| What | Where |
+|---|---|
+| Colours of the stones | `rockTones` |
+| Size, joints, tall and split stones | the options of `rubble()` |
+| Pale chipped edge and cool lower edge | `chip` and the two lines after it in `hewnStone` |
+| How much of the joints is filled with pale mortar | `full` in `mortar` |
+| Shade in the joints | `wall` and `foot` in `hollows` |
 
 ## Thatch
 

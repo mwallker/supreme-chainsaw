@@ -28,22 +28,22 @@ export const elementNames = () => Object.keys(recipes);
 /** Add an element made elsewhere, such as the yard goods in props.js. */
 export { define };
 
-// ---- walls. The painting covers two metres, so odd and even panels show its two halves and join.
-const wallUV = (half,x,y) => at('wall',(half+x)/2,1-y/EAVE), inUV = (half,x,y) => at('plaster',(half+x)/2,1-y/EAVE);
+// ---- walls. The stones are painted four metres long and the plaster two, so the panels 0 to 3 join in that order.
+const wallUV = (part,x,y) => at('wall',(part+x)/4,1-y/EAVE), inUV = (part,x,y) => at('plaster',(part%2+x)/2,1-y/EAVE);
 function sheet(e,half,x0,x1,y0,y1) {
   const s = e.solid, ring = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
   s.face(ring.map(([x,y])=>[x,y,H]),[0,0,1],ring.map(([x,y])=>wallUV(half,x,y)));
   s.face(ring.map(([x,y])=>[x,y,-H]),[0,0,-1],ring.map(([x,y])=>inUV(half,x,y)));
 }
-const head = (e,x0,x1,y) => e.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at('wall',0,.1),at('wall',(x1-x0)/2,.1),at('wall',(x1-x0)/2,.24),at('wall',0,.24)]);
+const head = (e,x0,x1,y) => e.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at('wall',0,.1),at('wall',(x1-x0)/4,.1),at('wall',(x1-x0)/4,.24),at('wall',0,.24)]);
 function reveal(e,l,r,y0,y1) {
   const t = [.62,.56,.52], q = (p,n)=>e.solid.face(p,n,[at('plaster',.1,.2),at('plaster',.2,.2),at('plaster',.2,.8),at('plaster',.1,.8)],t);
   q([[l,y0,H],[l,y0,-H],[l,y1,-H],[l,y1,H]],[1,0,0]); q([[r,y0,H],[r,y0,-H],[r,y1,-H],[r,y1,H]],[-1,0,0]);
   q([[l,y1,H],[l,y1,-H],[r,y1,-H],[r,y1,H]],[0,-1,0]);
   if (y0>0) q([[l,y0,H],[l,y0,-H],[r,y0,-H],[r,y0,H]],UP);
 }
-define('wall',2,(e,rand,half)=>{ sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
-define('wallWindow',2,(e,rand,half)=>{
+define('wall',4,(e,rand,half)=>{ sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
+define('wallWindow',4,(e,rand,half)=>{
   const {w,y0,y1} = WINDOW, l = .5-w/2, r = .5+w/2;
   sheet(e,half,0,l,0,EAVE); sheet(e,half,r,1,0,EAVE); sheet(e,half,l,r,0,y0); sheet(e,half,l,r,y1,EAVE);
   head(e,0,1,EAVE); reveal(e,l,r,y0,y1);
@@ -79,8 +79,8 @@ define('footingDoor',1,(e,rand)=>{ footing(e,rand,0,0,1-DOOR/2-.06); footing(e,r
 for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDaub','daub']]) define(name,3,(e,rand,i)=>{
   const w = i+2, top = w/2;
   for (let k=0;k<w*2;k++) {
-    const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%2;
-    const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? wallUV(x,u-Math.floor(a),.25+y*.72) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
+    const a = k/2, b = (k+1)/2, ya = Math.min(a,w-a), yb = Math.min(b,w-b), x = Math.floor(a)%(region==='wall' ? 4 : 2);
+    const uv = (u,y) => region==='daub' ? daubUV(x,u-Math.floor(a),.3+Math.max(0,y)*.6) : region==='wall' ? wallUV(x,u-Math.floor(a),.07+y*Math.min(1,1.7/top)) : at('planks',(x+u-Math.floor(a))/2,1-y/2);
     for (const side of [1,-1]) {
       const ring = [[a,-.05],[b,-.05],[b,yb],[a,ya]]; // reaches below the panel's edge, so no light shows between them
       e.solid.face(ring.map(([u,y])=>[u,y,side*(region==='wall' ? H+.004 : H+.02)]),[0,0,side],ring.map(([u,y])=>uv(u,y)));

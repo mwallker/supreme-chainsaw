@@ -2,16 +2,16 @@
 
 State on 23 December 2026. Work is on branch `claude/cool-johnson-36czux`, with no pull request. [Buildings](BUILDINGS.md) explains the generator and the rules to keep. This page holds what the next session needs besides it.
 
-The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but does not like the texture of the walls.
+The roofs are done: the owner called the present thatch very good. The timber-framed second storey is new and exists only from outside. The owner chose to stop at the present version for now, but did not like the texture of the walls. The fieldstone has since been painted anew after the building sheet; the owner has not judged it yet.
 
 ## What the owner wants next
 
 1. **Interior.** Continue the work on it.
-2. **Wall texture.** They do not like the present one.
+2. **Wall texture.** The stone came first, at their word. Both plasters are next, in the same manner.
 3. **Windows.**
 4. **Other decorative elements.**
 
-They have not said which wall they mean, what is wrong with it, or what they want from the interior, the windows and the decoration. There are three wall paintings: fieldstone outside, plaster on the upper storey and plaster inside. Show close-ups of all three first and ask which one is meant and whether there is a reference picture. No reference shows an interior.
+They have not said what they want from the interior, the windows and the decoration. No reference shows an interior.
 
 ## How the owner works
 
@@ -27,7 +27,7 @@ Paint is in `textures.js`, shapes are in `elements.js`, and `cottage.js` places 
 
 | Part | Where | Now |
 |---|---|---|
-| Stone wall | `wall()` and `masonry()`; `sheet` and `define('wall')` | One painting of 2 by 1.8 m on flat panels, in two halves. The stones have baked shade but no shape. `lost: .7` hides outlines on purpose, and up close the wall looks soft and dark. In the [building sheet](buildings/reference-building-sheet.jpg) the stones are lighter and each one stands out. |
+| Stone wall | `rubble()` and `hewnStone()`; `sheet` and `define('wall')` | New: see [Fieldstone](BUILDINGS.md#fieldstone). One painting of 4 by 1.8 m on flat panels. The chimney still uses the older `masonry()` and `rockPiece()`. |
 | Plaster upstairs | `daub()`; `define('frame')` and `gableDaub` | Limewash with patches worn down to the clay. Its piece is 800 by 200 units for 1.7 m of height, so it is blurred upright. |
 | Plaster inside | `plaster()`; the back of `sheet` | Flat, with soft grey clouds. The piece is only 300 by 270 units for 2 m. No beams, skirting or other detail. |
 | Windows | `define('window')`, `windowUpper`, `attic`, `shutter`; `pane()` | One pane painting for all: an orange glow, always lit, on `MeshBasicMaterial`. One size, `WINDOW` in `plan.js`. `windowUpper` and `attic` lie on the wall without a hole. Shutters hang only on some walls. |
@@ -41,7 +41,7 @@ Seen up close and not fixed:
 
 ## Limits that matter here
 
-- **Texture space.** The shared sheet is 3,072 units high and 2,934 are used. New or larger wall pieces need a higher `TALL` in `atlas.js`, or their own sheet, as straw has. Painting the sheet takes about 4 seconds in this container.
+- **Texture space.** The shared sheet is 3,584 units high and 3,181 are used. New or larger wall pieces need a higher `TALL` in `atlas.js`, or their own sheet, as straw has. Painting the sheet takes about 6 seconds in this container.
 - **Triangles.** The heaviest of 300 seeds has 9,510 with one storey (limit 10,500) and 11,560 with two (limit 12,000), so two-storey houses have little room left. The far models have at most 749 and 955, the shadows 579 and 743.
 - **Furniture is always drawn**, also in a closed house, because it belongs to the part `base`. It costs 460 to 720 triangles. Hiding it there would pay for a richer interior; this was offered to the owner, not decided.
 - **Looking inside** hides the roof, the upper storey and the walls that face the camera, so what hangs on a wall must belong to the part of that wall.
