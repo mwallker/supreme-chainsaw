@@ -50,6 +50,20 @@ A course of thatch is one long band of straw that hangs over the course below. `
 - **Underside.** One dark sheet, `strawDeck`, closes the slope and is seen from both sides.
 - **Boards beside straw.** The lean-to and the canopy over the door have warm board roofs, as in the [reference](buildings/reference-thatch-roof.jpg).
 
+To change the look:
+
+| What | Where |
+|---|---|
+| Colours, from the ends of the straw up to its roots | `tones` in `straw.js` |
+| Width and raggedness of the tufts at the edge | `tufts` and `edge` in `paintStraw` |
+| Length, width and number of the straws; heaps in the body | the loops at the end of `paintStraw` |
+| Shade under the course above | `dim` in `paintStraw` |
+| Height of a course | `STRAW` in `straw.js` |
+| Thickness and eaves | `course`, `lowest` and `HANG` in `elements.js` |
+| Tufts that stick out at the gables | `FAN` and `layers` in `elements.js` |
+| Logs and ropes | `LOGS`, `log` and `lashing` in `elements.js`; `lash()` in `cottage.js`; `log` and `rope` in `textures.js` |
+| Tint of the boards on the lean-to | `LEAN` in `cottage.js` |
+
 ## Second storey
 
 About a third of the seeds get a timber-framed storey over the stone one; `storeys` in `cottagePlan()` and the showroom control "Storeys" force it. It is only an outside: there are no stairs, floor or rooms, and looking inside takes it away with the roof.
