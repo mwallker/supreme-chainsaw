@@ -1,7 +1,7 @@
 import { mulberry32 } from '../../rng.js';
 import { DOOR, DOOR_TOP, EAVE, JETTY, UPPER, WALL, WINDOW } from './plan.js';
 import { at, atStack, STACK, COURSES, wallLine } from './atlas.js';
-import { COURSE, END, TOP, strip, strips } from './shingles.js';
+import { COURSE, END, FLAT, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
 import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 
@@ -180,33 +180,39 @@ define('beam',4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments
 
 // ---- roofs
 /**
- * One metre of one course. Each board is a flat face and its front end; the gaps, chips and splits of the solid
- * boards in shingles.js are projected on them. At the eaves, where the outline shows, the chips are modelled too.
- * Higher up a board gets a side only where it stands out beside its neighbour, or at the end of the strip, where the
- * neighbour is not known.
+ * One metre of the lowest course. Each board is a flat face and its front end; the gaps and splits of the solid
+ * boards in shingles.js are projected on them. The outline shows against the wall, so the chips are modelled too.
  */
 function boards(e,kind,i) {
-  const s = e.solid, eaves = kind==='eave';
+  const s = e.solid;
   const above = ([x,y])=>at(kind+i,x,(TOP.to-y)/(TOP.to-TOP.from)), front = ([x,,z])=>at(kind+'End'+i,x,(END.to-z)/(END.to-END.from));
-  const list = strip(kind,i), hidden = (own,next,x) => next && own.line(x)>next.line(x)-.01 && [own.line(x),1].every(y=>own.height(y)<next.height(y)+.004);
-  for (const [k,board] of list.entries()) {
-    const {a,b,line,height,z,thick,knots,tilt,tone:v,warm} = board, wood = 'shingle'+board.art;
+  for (const {a,b,line,height,z,thick,knots:edge,tilt,tone:v,warm} of strip(kind,i)) {
     const N = unit([tilt,-.05,1]), tint = [v*(1+warm),v,v*(1-warm)], y = TOP.to-.01, low = z-thick;
     const back = [[b,y,height(y)],[a,y,height(y)]], under = [[b,line(b)+.02,low],[a,line(a)+.02,low]];
-    const edge = eaves ? knots : [{x:a,wide:0,deep:0},{x:b,wide:0,deep:0}];
     const face = edge.map(({x,wide})=>{ const q = line(x)+wide/COURSE; return [x,q,height(q)]; }), end = edge.map(({x,deep})=>[x,line(x),z-deep]);
     const top = [...back,...face], sawn = [...end,...under];
     s.patch(top,N,top.map(above),tint);
-    if (eaves) s.facets(face,end,[0,-1,1],p=>above([p[0],Math.min(p[1],line(p[0])+.015)]),()=>tint);
+    s.facets(face,end,[0,-1,1],p=>above([p[0],Math.min(p[1],line(p[0])+.015)]),()=>tint);
     s.patch(sawn,[0,-1,0],sawn.map(front),scale(tint,1.15));
-    if (eaves) [[1,0],[-1,1]].forEach(([d,k])=>{ const m = k ? 0 : edge.length-1, u = (k ? a : b);
+    [[1,0],[-1,1]].forEach(([d,k])=>{ const m = k ? 0 : edge.length-1, u = (k ? a : b);
       s.face([face[m],end[m],under[k],back[k]],[d,0,0],[at('edge',.3,.3),at('edge',.3,.4),at('edge',.3,1),at('edge',.7,.5)],scale(tint,u===0 || u===1 ? .9 : .6)); });
-    // One triangle, which narrows up the slope. It stops short of the back, so the shader sees no hard edge to wear.
-    else for (const [x,d,next] of [[a,-1,list[k-1]],[b,1,list[k+1]]]) if (!hidden(board,next,x))
-      s.face([[x,line(x),height(line(x))],[x,line(x)+.02,low],[x,1.02,height(1.02)]],[d,0,0],[at(wood,.3,.9),at(wood,.55,.9),at(wood,.3,.15)],scale(tint,.62));
   }
 }
-define('shingles',strips.course,(e,rand,i)=>boards(e,'course',i));
+/**
+ * One metre of a course higher up: one plane for all of its boards and one front. The boards, their tones, chips and
+ * notches are painted, and the normal map gives each its own tilt and edges. All strips share one plane, so they meet.
+ */
+define('shingles',strips.course,(e,rand,i)=>{
+  const s = e.solid, y = FLAT.front, t = v=>(TOP.to-v)/(TOP.to-TOP.from), h = v=>(END.to-v)/(END.to-END.from), top = TOP.to-.01, id = 'course'+i, end = 'courseEnd'+i;
+  s.face([[0,y,FLAT.z],[1,y,FLAT.z],[1,top,FLAT.height(top)],[0,top,FLAT.height(top)]],unit([0,-.05,1]),[at(id,0,t(y)),at(id,1,t(y)),at(id,1,t(top)),at(id,0,t(top))]);
+  // The front stands a millimetre above the plane, so the shader sees no hard edge and rubs no pale line across the notches.
+  s.face([[0,y+.02,FLAT.low],[1,y+.02,FLAT.low],[1,y,FLAT.z+.001],[0,y,FLAT.z+.001]],[0,-1,0],[at(end,0,h(FLAT.low)),at(end,1,h(FLAT.low)),at(end,1,h(FLAT.z)),at(end,0,h(FLAT.z))]);
+});
+// The side of a flat course at the end of a slope, where x points away from the roof.
+define('shingleSide',4,(e,rand,i)=>{
+  const y = FLAT.front, wood = 'shingle'+i*3;
+  e.solid.face([[0,y,FLAT.z],[0,y+.02,FLAT.low],[0,1.02,FLAT.height(1.02)]],[1,0,0],[at(wood,.3,.9),at(wood,.55,.9),at(wood,.3,.15)],[.62,.62,.62]);
+});
 define('shingleEaves',strips.eave,(e,rand,i)=>boards(e,'eave',i));
 /**
  * Straw: one metre of a painted band, bent over rows of points {y, z, d}, where d is the length of straw above them.

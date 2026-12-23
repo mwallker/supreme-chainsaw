@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { SHEET, TALL, PAD, layout, STACK, COURSES } from './atlas.js';
-import { COURSE, END, TOP, strip } from './shingles.js';
+import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
@@ -100,9 +100,8 @@ class Canvas {
     return this;
   }
   /** The relief, averaged over a square of `radius` units. */
-  smooth(radius) {
+  smooth(radius,from=this.z) {
     const r = Math.max(1,Math.round(radius*this.k)), {pw,ph,wraps} = this, n = r*2+1;
-    let from = this.z;
     for (const [lines,length,step,next,round] of [[ph,pw,1,pw,wraps],[pw,ph,pw,1,false]]) {
       const to = new Float32Array(from.length), index = i=>round ? (i+length)%length : clamp(i,0,length-1);
       for (let l=0;l<lines;l++) {
@@ -172,6 +171,9 @@ const facing = (x,y,w,h) => {
 
 /** A colour made lighter by `k`, without a shift of hue where it gets too bright for the sheet. */
 const lighten = (c,k) => { const top = Math.min(k,250/Math.max(...c)); return c.map(v=>v*top); };
+
+/** The colour of one roof board: each is a little lighter or darker, warmer or colder. The factors are for linear light, as on a corner. */
+const boardTone = ({tone:v,warm},c,k=1) => [v*(1+warm)*k,v*k,v*(1-warm)*k].map((f,i)=>Math.min(250,c[i]*f**(1/2.2)));
 
 /** The look of one stone. */
 function rockPiece(rand,w,h,{base=stoneBase,edge=1,quiet=1}={}) {
@@ -433,8 +435,10 @@ const paintings = {
   },
   // Two views of the solid boards in shingles.js. `paint(n,s,t)` reads the artwork of a shingle.
   course(p,rand,i,paint,kind='course') {
-    const list = strip(kind,i), m = p.w; // sheet units to a metre
-    return p.fill((px,py)=>{
+    const list = strip(kind,i), m = p.w, flat = kind==='course'; // `m` is sheet units to a metre
+    if (flat) p.relief = new Float32Array(p.pw*p.ph);
+    let o = 0;
+    p.fill((px,py)=>{
       const x = px/m, y = lerp(TOP.to,TOP.from,py/p.h), b = list.find(b=>x<b.b) || list.at(-1);
       const fine = noise(px/9,py/40,b.seed), wave = noise(px/30,py/34,b.seed+3);
       const side = Math.min(x-b.a,b.b-x)-.004-.007*wave, up = (y-b.line(x))*COURSE, {wide,deep,facet} = b.chip(x);
@@ -452,8 +456,16 @@ const paintings = {
       if (open>0 && Math.abs(x-f.x+(noise(py/18,3,b.seed)-.5)*.012)<open) { z -= .04; c = woodGap; }
       // The course above lies on the last part. Its edge is uneven, so the shade under it starts early and stays.
       if (y>.7) c = mix(c,hollow,.75*step(y,.7,1.03));
+      if (flat) {
+        // One plane carries all the boards, so each brings its own tone, and past its end lies the course below.
+        const past = clamp(-up*m/2+.5);
+        c = mix(boardTone(b,c),hollow,past*.8); z = lerp(z,FLAT.height(1+y),past);
+        p.relief[o++] = (z-FLAT.height(y)+b.tilt*(x-(b.a+b.b)/2)*(1-past))*m;
+      }
       return [c[0],c[1],c[2],z*m];
     });
+    if (flat) p.relief = p.smooth(1,p.relief);
+    return p;
   },
   courseEnd(p,rand,i,paint,kind='course') {
     const list = strip(kind,i), m = p.w;
@@ -466,7 +478,10 @@ const paintings = {
       c = mix(c,shaded(tan,[.18,-.08,.24,.02][facet%4]+(grain-.5)*.4,[236,196,146],[140,100,74]),clamp((reach-down)*m/2+.5));
       const f = b.crack;
       if (side<0 || f && Math.abs(x-f.x)<.0075) { z -= .06; c = woodGap; }
-      if (kind==='course' && h<.085) z = .1; // the course below
+      if (kind==='course') {
+        c = mix(boardTone(b,c,1.15),hollow,.55*step((b.line(x)-FLAT.front)*COURSE,.008,.04)); // a short board ends in the shade
+        if (h<.085) z = .1; // the course below
+      }
       return [c[0],c[1],c[2],z*m];
     });
   },
@@ -631,15 +646,16 @@ function place(data,size,from,stride,pw,ph,px,py,wraps) {
 const kindOf = id => id.replace(/\d+$/,''), ofShingles = kind => /^(course|eave)/.test(kind);
 const reliefs = new Map(); // pieces with a relief of their own, for the normal map
 /**
- * A normal map for the pieces with a relief. It covers only the part of the sheet that holds them, to save memory, and
- * is laid over the sheet by its offset; outside of it the shader keeps the plain normal, see buildingMaterials.
+ * A normal map for the `kinds` of pieces with a relief. It covers only the part of the sheet that holds them, to save
+ * memory, and is laid over the sheet by its offset; outside of it the shader keeps the plain normal, see
+ * buildingMaterials. Stone and boards lie far apart on the sheet, so each has a map of its own.
  */
-function normalTexture(size,anisotropy) {
-  const k = size/SHEET, all = [...reliefs.keys()].map(id=>layout[id]), edge = (f,g)=>Math.round(f(...all.map(g))*k);
+function normalTexture(size,anisotropy,kinds) {
+  const k = size/SHEET, chosen = [...reliefs].filter(([id])=>kinds.includes(kindOf(id))), all = chosen.map(([id])=>layout[id]), edge = (f,g)=>Math.round(f(...all.map(g))*k);
   const x0 = edge(Math.min,r=>r.x)-PAD, y0 = edge(Math.min,r=>r.y)-PAD, W = edge(Math.max,r=>r.x+r.w)+PAD-x0, H = edge(Math.max,r=>r.y+r.h)+PAD-y0;
   const data = new Uint8Array(W*H*4);
   for (let i=0;i<data.length;i+=4) { data[i] = data[i+1] = 128; data[i+2] = data[i+3] = 255; } // alpha is the height
-  for (const [id,{relief:z,height,pw,ph,wraps}] of reliefs) {
+  for (const [id,{relief:z,height,pw,ph,wraps}] of chosen) {
     const left = Math.round(layout[id].x*k)-x0, top = Math.round(layout[id].y*k)-y0, s = pw/layout[id].w/2;
     const get = (q,j)=>z[clamp(j,0,ph-1)*pw+(wraps ? (q+pw)%pw : clamp(q,0,pw-1))];
     // The margin repeats the edge of the piece, as on the sheet itself, so that mipmaps do not bleed.
@@ -649,7 +665,7 @@ function normalTexture(size,anisotropy) {
       const over = Math.max(1,Math.hypot(u,v)/.58); u /= over; v /= over;
       const l = 127.5/Math.hypot(u,v,1), i = ((j+top)*W+q+left)*4;
       if (j+top<0 || j+top>=H || q+left<0 || q+left>=W) continue;
-      data[i] = 127.5+u*l; data[i+1] = 127.5+v*l; data[i+2] = 127.5+l; data[i+3] = 255*clamp(height[b*pw+a]);
+      data[i] = 127.5+u*l; data[i+1] = 127.5+v*l; data[i+2] = 127.5+l; data[i+3] = height ? 255*clamp(height[b*pw+a]) : 255;
     }
   }
   const map = texture(data,W,anisotropy), tall = TALL*k;
@@ -751,7 +767,7 @@ const wornFragment = `
 // with reduced effects only the normal map is left.
 const DEEP = .034, carvedPieces = ['wall','stack']; // depth of a joint in metres; `wall` joins itself sideways and `stack` upwards
 const rectOf = id => { const {x,y,w,h} = layout[id]; return `vec4(${[x/SHEET,y/TALL,w/SHEET,h/TALL].map(v=>v.toFixed(7)).join()})`; };
-const carvedHead = 'uniform vec4 reliefPlace;\n';
+const carvedHead = 'uniform vec4 reliefPlace, boardPlace;\nuniform sampler2D boardRelief;\n';
 const carvedMap = deepest => `
 vec2 carvedAt = vMapUv, acrossX = dFdx(vMapUv), acrossY = dFdy(vMapUv);
 bool carved = false;
@@ -789,10 +805,15 @@ float raised = 1.; // 1 on a stone, 0 at the bottom of a joint
   diffuseColor *= textureGrad(map,carvedAt,acrossX,acrossY);
 }
 `;
+// Roof boards have only the normal map. Around them it is even, and there the normal stays as it is.
 const carvedNormal = `
-if (carved) {
+vec2 onBoards = vMapUv*boardPlace.xy+boardPlace.zw;
+vec3 bent = textureGrad(boardRelief,onBoards,acrossX*boardPlace.xy,acrossY*boardPlace.xy).xyz*2.-1.;
+bool boarded = !carved && all(greaterThan(onBoards,vec2(0.))) && all(lessThan(onBoards,vec2(1.))) && length(bent.xy)>.012;
+if (carved || boarded) {
   vec3 plain = normal;
-  normal = normalize(tbn*(textureGrad(normalMap,carvedAt*reliefPlace.xy+reliefPlace.zw,acrossX*reliefPlace.xy,acrossY*reliefPlace.xy).xyz*2.-1.));
+  if (boarded) normal = normalize(getTangentFrame(-vViewPosition,plain,vMapUv*vec2(${SHEET}.,${TALL}.))*bent);
+  else normal = normalize(tbn*(textureGrad(normalMap,carvedAt*reliefPlace.xy+reliefPlace.zw,acrossX*reliefPlace.xy,acrossY*reliefPlace.xy).xyz*2.-1.));
   #if NUM_DIR_LIGHTS > 0
     // Slopes that face the sun shine in full, but those that turn away stay soft, or every joint would be edged in black.
     float fall = dot(plain,directionalLights[0].direction)-dot(normal,directionalLights[0].direction);
@@ -828,7 +849,8 @@ export function buildingMaterials(reduced,anisotropy=8) {
   const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const thatch = texture(paintStraw(reduced ? WIDE/2 : WIDE),reduced ? WIDE/2 : WIDE,anisotropy);
   thatch.wrapS = THREE.RepeatWrapping;
-  const relief = normalTexture(size,anisotropy);
+  const relief = normalTexture(size,anisotropy,carvedPieces), boards = normalTexture(size,anisotropy,['course']);
+  const placeOf = map=>({value:new THREE.Vector4(map.repeat.x,map.repeat.y,map.offset.x,map.offset.y)});
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map, normalMap:relief}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
@@ -846,7 +868,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
       shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment)
         .replace('#include <map_fragment>',carvedMap(reduced ? 0 : DEEP)).replace('#include <normal_fragment_maps>',carvedNormal);
       shader.fragmentShader = carvedHead+shader.fragmentShader;
-      shader.uniforms.reliefPlace = {value:new THREE.Vector4(relief.repeat.x,relief.repeat.y,relief.offset.x,relief.offset.y)};
+      Object.assign(shader.uniforms,{reliefPlace:placeOf(relief), boardPlace:placeOf(boards), boardRelief:{value:boards}});
     }
     if (m!==materials.leaf) {
       shader.vertexShader = 'attribute vec2 jointSpot;\nvarying vec2 vJoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvJoint = jointSpot;');
@@ -868,5 +890,5 @@ export function buildingMaterials(reduced,anisotropy=8) {
   };
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
-  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); boards.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

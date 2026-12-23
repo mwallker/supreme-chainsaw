@@ -142,6 +142,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
         const flip = rand()<.5; // half of the strips run the other way
         house.place('roof',element(id+pick),at(flip ? u+w : u,j*dt),scale(U,flip ? -w : w),scale(S,dt),N,scale(style.tint || [1,1,1],v),trim);
       }
+      // The lowest course has sides of its own.
+      if (j) for (const [u,out] of [[0,-1],[length,1]]) if (!hidden?.(at(u,j*dt,.2))) house.place('roof',element('shingleSide'+(j*2+(out+1)/2)%4),at(u,j*dt),scale(U,out),scale(S,dt),N,style.tint,trim);
       below = row;
     }
     // Straw runs on from strip to strip, so a course starts anywhere in one of the painted bands and follows it.

@@ -8,7 +8,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 |---|---|
 | `plan.js` | Turns a seed and options into plain data: outline, openings, chimney, lean-to, furniture and yard goods. No rendering, so it runs in Node. |
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
-| `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits. |
+| `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits, and the plane of a flat course. |
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
 | `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the four materials. |
 | `far.js` | The far model of a house, which also casts its shadow. |
@@ -21,7 +21,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest have about 9,500 and 11,600.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 8,400 and 9,700.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor and barrel continue sideways into the next panel. The fieldstone is painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -34,9 +34,9 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 
 Four things give shingles, stones and timber their chipped look and tie them together. None of them comes from an image.
 
-1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, on a few flat faces. To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
+1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, see [Shingles](#shingles). To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
    Stone also has a normal map and real depth in its joints, see [Fieldstone](#fieldstone).
-2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have baked ones.
+2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have painted ones.
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone. This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
 4. **Shade where parts meet.** An element knows nothing of its neighbours, so `joints.js` bakes a map once the house stands. Every flat face gets a patch, and rays from each point look for other parts within 26 cm. The shader darkens those places to a warm brown, most of all where the parts touch. This covers every joint between solid parts, straw and the door without any extra work, and adds no triangles.
    - The map has two channels: all neighbours, and only those that stay when the house is opened.
@@ -72,6 +72,16 @@ That last shade is painted because a wall panel has corners only at its foot and
 - The cap of the chimney is one course that runs up the outside, over the top and down the flue.
 - Sections of the stack are turned by half a circle, but never mirrored, because then the joints of two courses would fall in line.
 - A gable is higher than the wall painting. Two course lines (`COURSES.flat`) run level, and at the `seam` the gable goes on from one to the other, so nothing is stretched.
+
+## Shingles
+
+A course is one plane and one front for every metre, 4 triangles in all, and the boards of `strip()` in `shingles.js` are projected on them. Only the lowest course still has a face for every board (`boards()` in `elements.js`), because its outline shows.
+
+- **One plane for all strips.** `FLAT` gives its front edge and its height, so any two strips meet. A strip stays about a metre long, or the roof would not follow the sag of the ridge.
+- **Tone, chips and notches** are painted by `paintings.course` and `courseEnd`. A board that ends above the front edge leaves a dark notch. `foot` in `strip()` says how short boards may be.
+- **Tilt and edges** come from a normal map of the boards' own. The stone has another, because the scale of its slopes depends on the size of its map.
+- **No worn line.** The front stands a millimetre above the plane, so `hardEdges` finds no edge there and the shader rubs no pale line across the notches.
+- **`shingleSide`** closes a course at the end of a slope with one triangle.
 
 ## Thatch
 

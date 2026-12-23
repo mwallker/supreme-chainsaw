@@ -4,7 +4,8 @@ const lerp = (a,b,t) => a+(b-a)*t;
 
 // Roof shingles as solid pieces. Each board has a broken front edge, gaps beside it and sometimes a split.
 // textures.js projects these solids on two planes, from above and from the front, and works out the shade in their
-// joints. elements.js puts the result on a few flat faces, so both have to read the same boards.
+// joints. elements.js puts the result on flat faces, so both have to read the same boards: a face for every board at the
+// eaves, and one plane for all boards of a `course`, whose own heights and tilts are left to the normal map.
 //
 // x runs along the course in metres. y goes up the slope and counts courses. z is the height above the slope.
 export const COURSE = .46;           // metres of slope in one course
@@ -12,6 +13,9 @@ export const TOP = {from:-.2, to:1.14}; // the part of y in the view from above
 export const END = {from:0, to:.2};     // the part of z in the view from the front
 export const strips = {course:12, eave:6};
 const THICK = {course:.11, eave:.165};
+const BACK = .035, LONG = 1.42;     // height of a board at its upper end, and where that is
+/** The plane of a flat course: its straight front edge in y, its height there, and the height above any y. */
+export const FLAT = {front:-.05, z:.175, low:.06, height:y=>FLAT.z-(y-FLAT.front)*(FLAT.z-BACK)/(LONG-FLAT.front)};
 
 const made = new Map();
 /** The two or three boards of one strip, a metre long. */
@@ -22,8 +26,10 @@ export function strip(kind,i) {
   for (let k=1;k<n;k++) cuts.push((k+(rand()-.5)*.3)/n);
   cuts.push(1);
   for (let k=0;k<n;k++) {
-    const a = cuts[k], b = cuts[k+1], w = b-a, foot = (rand()-.5)*.13-(kind==='eave' ? .04 : 0), skew = (rand()-.5)*.035;
-    const z = (kind==='eave' ? .172 : .158)+rand()*.022, back = .035, m = 4;
+    const a = cuts[k], b = cuts[k+1], w = b-a, eave = kind==='eave', short = rand();
+    // The boards of a flat course end at its front or a little above it, where the painting shows a notch.
+    const foot = eave ? (short-.5)*.13-.04 : FLAT.front+.016+.1*short**1.5, skew = (rand()-.5)*(eave ? .035 : .024);
+    const z = eave ? .172+rand()*.022 : FLAT.height(foot)-.012*rand(), m = 4;
     // Mostly a thin worn edge, here and there a proper chip. The corners are always knocked off a little.
     const knots = Array.from({length:m+1},(_,j)=>{
       const inner = j>0 && j<m, wide = inner ? (rand()<.42 ? .034+.018*rand() : .006+.008*rand()) : .016+.018*rand();
@@ -37,7 +43,7 @@ export function strip(kind,i) {
       /** The front edge, before anything broke off. */
       line:x=>foot+skew*(1-2*(x-a)/w),
       /** The upper surface. */
-      height:y=>z-(y-foot)*(z-back)/(1.42-foot),
+      height:y=>z-(y-foot)*(z-BACK)/(LONG-foot),
       /** How far the broken edge reaches up the board (`wide`) and down its end (`deep`), in metres. */
       chip(x) {
         let j = 1;
