@@ -10,6 +10,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
 | `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits, and the plane of a flat course. |
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
+| `wood.js`, `brush.js` | Paint wood and iron; the noise and blends that all painters share. |
 | `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the four materials. |
 | `far.js` | The far model of a house, which also casts its shadow. |
 | `joints.js` | Bakes the shade between the parts of a finished house. |
@@ -56,6 +57,24 @@ A style changes only the outer face of the walls. The footing, the corner posts 
 - **`boards`** are upright planks, also on the second storey and the gables.
 
 `SKINS` in `elements.js` makes the panels of every style from the same recipe, so that windows and doors fit all of them. A new style needs a line there, a name in `panelOf`, `choices` and `menus`, and its painting in `far.js`.
+
+## Wood
+
+Beams, boards, doors, barrels and crates are painted by `wood.js` after [the stone cottage](buildings/reference-stone-cottage.jpg). Nothing comes from an image: `grain()` lays the strokes of one piece on a small canvas of its own.
+
+1. **Light and shade.** A slow noise gives every place one of a few flat tones, so whole areas are light or dark.
+2. **Strokes.** Broad strokes along the grain take the tone of their place. Their sides are cut straight, one end is pointed and the other torn by the bristles. Two or three lie side by side on a board. A few narrower ones are a tone lighter or darker.
+3. **Marks.** One or two wedge-shaped cracks, mostly from an end, with light on the lower lip.
+
+There are no fibres and no knots: thin lines everywhere made the wood look like a photograph, and knots looked like eyes.
+
+- **Colours** are in `oak`: five tones from violet shade to golden light. They are paler than in the picture, because the warm sun of the game makes them darker and redder. Boards are greyer than beams, so posts stand out from a boarded wall.
+- **Boards** (`sawnBoard()`) have uneven widths. The lit edge is one flat stroke that swells and thins in straight cuts, like a chipped edge.
+- **Beams** have no painted edges, because `bar()` in `kit.js` shows only as much of the painting as the beam is wide and long. So the grain has one size on a lath and on a post. `timber0` to `timber5` are for beams up to 20 cm, `balk0` and `balk1` for posts. A long beam goes there and back along its painting.
+- **Edges of beams** are chipped by the shader, see [Edges and joints](#edges-and-joints). An alpha of 0 on the sheet marks them as beams: they get short chips in place of the band that runs along stone and shingles.
+- **Iron** is in `ironwork`: bolts, hinge straps, the ring on the door and hoops.
+
+The shingles keep their own painter, `woodPiece()` in `textures.js`.
 
 ## Plaster
 

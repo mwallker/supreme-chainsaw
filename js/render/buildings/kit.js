@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { at as spot } from './atlas.js';
+import { at as spot, BALK, LONG, TIMBER, TIMBERS } from './atlas.js';
 import { bakeJoints } from './joints.js';
 
 // The modelling kit. A Shape is a small piece of geometry whose texture comes from the shared atlas.
@@ -155,11 +155,16 @@ export class Shape {
   }
   /**
    * A length of timber from `a` to `b` in one painted piece of `region`: four sides, bent once, and its ends. Side 0 faces
-   * away from `up`. Sides that are not in `sides` go to the shape `rest`, if there is one.
+   * away from `up`. Sides that are not in `sides` go to the shape `rest`, if there is one. Every side shows as much of the
+   * painting as it is wide and long, so the grain has the same size on a lath and on a post. `real` is the size in the
+   * house, [w, h, length], of a bar that is stretched later. A long bar goes there and back along the painting.
    */
-  bar(a,b,up,w,h,{rand,region='timber'+Math.floor(rand()*8),tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,reach=1.9}={}) {
+  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real}={}) {
     const along = sub(b,a), length = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
-    const share = Math.min(1,length/reach), from = rand()*(1-share), rows = [];
+    const [wide,deep,long] = real || [w,h,length], pick = rand(), broad = Math.max(wide,deep)>TIMBER*1.15, high = broad ? BALK : TIMBER;
+    const id = region || (broad ? 'balk'+Math.floor(pick*2) : 'timber'+Math.floor(pick*TIMBERS));
+    const fold = long>LONG && segments%2===0, share = Math.min(1,long/LONG/(fold ? 2 : 1)), from = rand()*(1-share), rows = [];
+    const upon = t => from+share*(fold ? 1-Math.abs(1-2*t) : t);
     for (let i=0;i<=segments;i++) {
       const t = i/segments, inner = i && i<segments, base = add(add(add(a,along,t),X,inner ? (rand()-.5)*2*bow : 0),Y,inner ? (rand()-.5)*2*bow : 0);
       rows.push([[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>
@@ -167,8 +172,9 @@ export class Shape {
     }
     const dirs = [scale(Y,-1),X,Y,scale(X,-1)];
     for (const k of rest ? [0,1,2,3] : sides) for (let i=0;i<segments;i++) {
-      const shape = sides.includes(k) ? this : rest, j = (k+1)%4, u = from+share*i/segments, v = from+share*(i+1)/segments;
-      shape.face([rows[i][k],rows[i][j],rows[i+1][j],rows[i+1][k]],dirs[k],[spot(region,u,1),spot(region,u,0),spot(region,v,0),spot(region,v,1)],scale(tint,k===0 ? .78 : 1));
+      const shape = sides.includes(k) ? this : rest, j = (k+1)%4, u = upon(i/segments), v = upon((i+1)/segments);
+      const part = Math.min(1,(k%2 ? deep : wide)/high), top = (pick*7.3+k*.37)%1*(1-part), low = top+part;
+      shape.face([rows[i][k],rows[i][j],rows[i+1][j],rows[i+1][k]],dirs[k],[spot(id,u,low),spot(id,u,top),spot(id,v,top),spot(id,v,low)],scale(tint,k===0 ? .78 : 1));
     }
     if (ends) for (const [row,n] of [[rows[0],scale(Z,-1)],[rows[segments],Z]])
       this.face(row,n,[spot(ends,.2,1),spot(ends,.4,1),spot(ends,.4,0),spot(ends,.2,0)],tint);

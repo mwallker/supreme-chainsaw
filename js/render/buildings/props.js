@@ -1,4 +1,4 @@
-import { at as uvAt } from './atlas.js';
+import { at as uvAt, TIMBERS } from './atlas.js';
 import { define, element } from './elements.js';
 import { EAVE } from './plan.js';
 import { UP, add, cross, dot, lerp, scale, sub, tone, unit } from './kit.js';
@@ -36,7 +36,7 @@ define('boulder',3,(e,rand)=>{
 define('woodpile',1,(e,rand)=>{
   for (let row=0;row<4;row++) for (let i=0;i<7-row;i++) {
     const x = (i-(6-row)/2)*.15, y = .07+row*.125, z = .2+.03*(rand()-.5), n = 6, r = .074;
-    const ring = Array.from({length:n},(_,k)=>{ const a = (k+.5)/n*Math.PI*2; return [Math.cos(a)*r,Math.sin(a)*r]; }), id = 'timber'+Math.floor(rand()*8);
+    const ring = Array.from({length:n},(_,k)=>{ const a = (k+.5)/n*Math.PI*2; return [Math.cos(a)*r,Math.sin(a)*r]; }), id = 'timber'+Math.floor(rand()*TIMBERS);
     for (const s of [-1,1]) e.solid.face(ring.map(([a,b])=>[x+a,y+b,s*z]),[0,0,s],ring.map(([a,b])=>uvAt('logend',.5+a/r*.44,.5-b/r*.44)));
     ring.forEach((p,k)=>{ const q = ring[(k+1)%n]; if (p[1]+q[1]<0 && row) return;
       e.solid.face([[x+p[0],y+p[1],-z],[x+q[0],y+q[1],-z],[x+q[0],y+q[1],z],[x+p[0],y+p[1],z]],[p[0]+q[0],p[1]+q[1],0],[uvAt(id,.1,k/n),uvAt(id,.1,(k+1)/n),uvAt(id,.32,(k+1)/n),uvAt(id,.32,k/n)],[.8,.75,.72]); });
@@ -94,7 +94,7 @@ define('stool',1,(e,rand)=>{
 });
 define('shelf',1,(e,rand)=>{
   const s = e.solid, w = .3, d = .13;
-  for (const a of [-1,1]) s.box(a*(w-.025)-.025,a*(w-.025)+.025,0,1.27,-d,d,['edge',null,'timber1','timber2','edge',null]);
+  for (const a of [-1,1]) s.box(a*(w-.025)-.025,a*(w-.025)+.025,0,1.27,-d,d,['edge',null,'lid','lid','edge',null]);
   for (const y of [.1,.48,.86,1.22]) s.box(-w,w,y-.018,y+.018,-d+.01,d-.01,['edge',null,null,null,'lid','lid']);
   const pots = [0x9c5a43,0x6b8a84,0x9a8560,0x7a6078];
   for (const y of [.12,.5,.88]) for (let i=0;i<2;i++) { const r = .05+.025*rand(), h = .11+.09*rand(); s.lathe([(i-.5)*.24+(rand()-.5)*.06,y,.02],[[r*.7,0],[r,h*.45],[r*.45,h*.85],[r*.55,h]],{sides:6,region:'cloth',tint:tone(pots[Math.floor(rand()*4)])}); }
@@ -111,7 +111,7 @@ define('mat',1,e=>e.solid.face([[-.43,.012,-.22],[.43,.012,-.22],[.43,.012,.22],
 define('bench',1,(e,rand)=>{ // .62 by .2, with a pair of boots below it
   const s = e.solid, w = .31, d = .1, hide = tone(0x8f6a50);
   s.box(-w,w,.29,.33,-d,d,['edge','edge','edge','edge',null,'timber2'],[1.1,1.04,.98]);
-  for (const a of [-1,1]) s.box(a*(w-.06)-.018,a*(w-.06)+.018,0,.29,-d+.015,d-.015,['edge',null,'timber4','timber6',null,null],[.85,.82,.8]);
+  for (const a of [-1,1]) s.box(a*(w-.06)-.018,a*(w-.06)+.018,0,.29,-d+.015,d-.015,['edge',null,'lid','lid',null,null],[.85,.82,.8]);
   for (const [x,turn] of [[-.09,.02],[.06,-.015]]) {
     s.box(x-.04,x+.04,0,.2,-.075,.01,['cloth','cloth','cloth','cloth',null,null],hide);
     s.face([[x-.045,.2,-.08],[x+.045,.2,-.08],[x+.045,.2,.015],[x-.045,.2,.015]],UP,Array(4).fill(uvAt('white',.5,.5)),[.07,.05,.045]);

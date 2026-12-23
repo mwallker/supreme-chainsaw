@@ -14,6 +14,9 @@ export const COURSES = {rows:7, overhang:14, flat:[1,4], high:680};
 /** How far down the painting the line above course `i` runs, 0 to 1. */
 export const wallLine = i => i*(COURSES.high+COURSES.overhang)/COURSES.rows/COURSES.high;
 
+/** How wide a beam the paintings `timber` and `balk` show, in metres, how long, and how many beams there are. */
+export const TIMBER = .2, BALK = .38, LONG = 2.1, TIMBERS = 6;
+
 export const pieces = {
   wall:[1600,COURSES.high],      // 4 m of fieldstone, floor to eaves; joins itself sideways
   stack:[1176,400],     // a chimney unrolled: STACK.round with a margin at both ends, one metre high
@@ -35,7 +38,8 @@ several('glass',8,[176,176]); // the glass of a whole window, GLAZED metres: fou
 several('shingle',12,[176,250]);
 // Strips of boards from shingles.js, seen from above and from the front.
 for (const [id,n] of Object.entries(strips)) { several(id,n,[326,190]); several(id+'End',n,[326,66]); }
-several('timber',8,[860,76]);
+several('timber',TIMBERS,[860,76]); // beams up to TIMBER wide
+several('balk',2,[860,120]);          // and posts up to BALK
 several('log',2,[860,150]);         // the bark of a log, unrolled
 
 /** region name -> {x, y, w, h}. Tall pieces go first, in rows. */

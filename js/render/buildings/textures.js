@@ -4,28 +4,13 @@ import { SHEET, TALL, PAD, layout, GLAZED, STACK, COURSES } from './atlas.js';
 import { GLASS } from './plan.js';
 import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
+import { clamp, lerp, mix, noise, step } from './brush.js';
+import { hewnWood, ironwork, oak, sawnBoard } from './wood.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board is painted whole, with its own light, shade and worn edge, and one face shows one piece.
 // A piece can also come from an image: see `artwork`.
 // Pixels are mixed first and then gathered into flat dabs by `gather`, which is what makes it look brushed.
-
-const lerp = (a,b,t) => a+(b-a)*t;
-const clamp = (v,a=0,b=1) => v<a ? a : v>b ? b : v;
-const step = (v,a,b) => { const t = clamp((v-a)/(b-a)); return t*t*(3-2*t); };
-const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
-
-const table = (()=>{ const r = mulberry32(4711), t = new Float32Array(65536); for (let i=0;i<65536;i++) t[i] = r(); return t; })();
-/** Smooth noise, 0 to 1. `wrap` repeats it after that many whole steps in x. */
-function noise(x,y,seed=0,wrap=0) {
-  const xi = Math.floor(x), yi = Math.floor(y), fx = x-xi, fy = y-yi, u = fx*fx*(3-2*fx), v = fy*fy*(3-2*fy);
-  const x0 = wrap ? ((xi%wrap)+wrap)%wrap : xi, x1 = wrap ? (x0+1)%wrap : xi+1, y1 = yi+1, s = Math.floor(seed*977);
-  // The lattice hash is written out four times because this is the busiest line of the painter.
-  const r0 = yi*179+s, r1 = y1*179+s;
-  const a = table[(x0*73+r0+((x0*yi)&255)*31)&65535], b = table[(x1*73+r0+((x1*yi)&255)*31)&65535];
-  const c = table[(x0*73+r1+((x0*y1)&255)*31)&65535], d = table[(x1*73+r1+((x1*y1)&255)*31)&65535];
-  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
-}
 
 /** A small painting. Coordinates are sheet units; `k` is pixels per unit. */
 class Canvas {
@@ -558,17 +543,10 @@ const paintings = {
   },
   eave(p,rand,i,paint) { return this.course(p,rand,i,paint,'eave'); },
   eaveEnd(p,rand,i,paint) { return this.courseEnd(p,rand,i,paint,'eave'); },
-  timber(p,rand) {
-    // Painted lying down: x runs along the grain.
-    const base = mix(mix([164,122,88],[142,108,86],rand()),plum,.2*rand()), look = woodPiece(rand,p.h,p.w,{base,crack:.45,rimlight:.95});
-    const nick = Array.from({length:3},()=>rand()*p.w);
-    return p.fill(()=>woodShade).block(p.w/2,p.h/2,p.w+20,p.h+3,{round:6,wob:3,grain:44,seed:rand()*900|0},(x,y,depth,gx,gy)=>{
-      const c = look(y,x,depth,gy,gx);
-      const lit = 1-step(y+p.h/2,3,9+6*noise(gx/40,1,7)), broken = step(noise(gx/46,2,9),.3,.5);
-      const cut = nick.some(n=>Math.abs(gx+p.w/2-n-gy*.3)<2.2 && gy<-p.h*.1);
-      return cut ? mix(c,woodGap,.6) : mix(c,tan,lit*broken*.7);
-    });
-  },
+  // Beams lying down, with the grain along x, for faces up to TIMBER wide; `balk` is for the broad posts. The edges are not
+  // painted, because a narrow beam shows only a part of the height: the shader wears them, see `wornFragment`.
+  timber(p,rand) { return hewnWood(p,rand); },
+  balk(p,rand) { return hewnWood(p,rand); },
   // The outside of a log without its bark: long hewn planes, cracks along the grain and a few knots.
   log(p,rand) {
     const seed = rand()*900|0, knots = Array.from({length:3},()=>[rand()*p.w,p.h*(.25+.5*rand()),4+4*rand()]);
@@ -583,34 +561,31 @@ const paintings = {
       return c;
     });
   },
-  boards(p,rand,n,options) {
-    p.fill(()=>woodGap);
-    const w = p.w/n;
-    for (let i=0;i<n;i++) p.block(w*(i+.5),p.h/2,w-3.5,p.h+20,{round:4,wob:2,grain:50,seed:rand()*900|0,rise:7,bevel:7},
-      woodPiece(rand,w,p.h,{base:mix(mix([138,106,86],plum,rand()*.7),slate,.3*rand()),crack:.6,rimlight:.6,...options}));
+  /** Upright boards of uneven width. `n` boards fill the piece; `every` splits it into equal parts that end on a gap. */
+  boards(p,rand,n,{every=1,...options}={}) {
+    p.fill(()=>oak.gap);
+    for (let part=0;part<every;part++) {
+      const share = Array.from({length:n/every},()=>.72+.56*rand()), sum = share.reduce((a,b)=>a+b,0);
+      let x = p.w*part/every;
+      for (const s of share) { const w = p.w/every*s/sum; sawnBoard(p,rand,x+w/2,p.h/2,w-3,p.h+24,options); x += w; }
+    }
     return p;
   },
-  planks(p,rand) { return this.boards(p,rand,8); },
+  planks(p,rand) { return this.boards(p,rand,8,{every:2, warmth:.4, light:.94}); }, // greyer than the beams, which stand out from it
   floor(p,rand) {
     // Boards run along x; each row is broken by one joint.
-    p.fill(()=>woodGap);
+    p.fill(()=>oak.gap);
     const rows = 8, h = p.h/rows;
     for (let i=0;i<rows;i++) { const from = rand()*p.w;
-      for (const [a,l] of [[0,.45+.15*rand()]].flatMap(([a,l])=>[[a,l],[l,1-l]])) {
-        const w = l*p.w, look = woodPiece(rand,h,w,{base:mix([158,122,92],plum,.35*rand()),crack:.4,rimlight:.35});
-        p.block((from+(a+l/2)*p.w)%p.w,h*(i+.5),w-3,h-2.5,{round:4,wob:1.6,seed:rand()*900|0,rise:6,bevel:6},(x,y,depth,gx,gy)=>look(y,x,depth,gy,gx));
-      } }
+      for (const [a,l] of [[0,.45+.15*rand()]].flatMap(([a,l])=>[[a,l],[l,1-l]])) sawnBoard(p,rand,(from+(a+l/2)*p.w)%p.w,h*(i+.5),l*p.w-3,h-2.5,{flat:true, light:1.06, worn:.5}); }
     return p;
   },
   door(p,rand) {
-    this.boards(p,rand,5,{});
-    for (const y of [.2,.76]) p.block(p.w/2-8,p.h*y,p.w-24,30,{round:5,wob:2,seed:rand()*900|0,rise:14,bevel:3},(x,y,depth,gx,gy)=>{
-      const lit = step(-y,3,12), v = noise(gx/24,gy/12,61);
-      return mix(mix([70,64,68],[98,88,88],v*.6),[150,132,120],lit*.45*step(v,.35,.6));
-    });
+    this.boards(p,rand,5,{cracks:.5});
+    ironwork.strap(p,rand,.2); ironwork.strap(p,rand,.76); ironwork.ring(p,p.w*.86,p.h*.55,19);
     return p;
   },
-  edge(p) { return p.fill((x,y)=>shaded([158,116,84],(noise(x/9,y/60,71)-.5)*.9-.5*step(y/p.h,.45,1)+.3*(1-step(y/p.h,0,.3)),tan,woodShade)); },
+  edge(p) { return p.fill((x,y)=>shaded([134,97,68],(noise(x/9,y/60,71)-.5)*.9-.5*step(y/p.h,.45,1)+.3*(1-step(y/p.h,0,.3)),oak.pale,oak.dark)); },
   logend(p) {
     return p.fill(()=>woodGap).block(p.w/2,p.h/2,p.w-4,p.h-4,{round:40,wob:3,seed:8},(x,y,depth)=>{
       const r = Math.hypot(x*1.05,y)+3*noise(x/14,y/14,81), ring = noise(r/4.5,1,82);
@@ -627,21 +602,16 @@ const paintings = {
     });
   },
   barrel(p,rand) {
-    this.boards(p,rand,10,{crack:.2});
-    for (const [y,h] of [[.14,20],[.36,18],[.68,18],[.9,20]]) for (let j=0,i=0;j<p.ph;j++) for (let q=0;q<p.pw;q++,i+=3) {
-      const d = Math.abs((j+.5)/p.k-y*p.h), v = noise((q+.5)/p.k/p.w*12,y*9,111,12);
-      if (d<h/2) { const c = mix([92,86,88],[160,146,136],(j+.5)/p.k<y*p.h-h*.1 ? .25+.5*v : .1*v); for (let m=0;m<3;m++) p.d[i+m] = c[m]; }
-      else if ((j+.5)/p.k>y*p.h && d<h/2+5) for (let m=0;m<3;m++) p.d[i+m] = lerp(p.d[i+m],woodGap[m],.5);
-    }
+    this.boards(p,rand,10,{cracks:.35, light:1.05});
+    ironwork.hoop(p,.23,24); ironwork.hoop(p,.77,24);
     return p;
   },
-  lid(p,rand) { return this.boards(p,rand,4,{crack:.2}); },
+  lid(p,rand) { return this.boards(p,rand,4,{cracks:.3}); },
   crate(p,rand) {
-    this.boards(p,rand,4,{crack:.4});
-    const bar = (x,y,w,h,upright)=>{ const look = woodPiece(rand,24,p.w,{base:[158,118,86],rimlight:1,crack:0});
-      p.block(x+2,y+4,w,h,{round:3,wob:2,seed:3},()=>[...woodGap,.6]);
-      p.block(x,y,w,h,{round:4,wob:2,seed:rand()*900|0,rise:16,bevel:4},(a,b,depth,gx,gy)=>upright ? look(a,b,depth,gx,gy) : look(b,a,depth,gy,gx)); };
-    bar(p.w/2,14,p.w,25); bar(p.w/2,p.h-14,p.w,25); bar(14,p.h/2,25,p.h,true); bar(p.w-14,p.h/2,25,p.h,true);
+    this.boards(p,rand,4,{cracks:.3, light:.92});
+    const m = 14, bar = (x,y,w,h,flat)=>{ p.block(x+2,y+3,w+2,h+2,{round:3,wob:1,seed:3},()=>[...oak.gap,.7]); sawnBoard(p,rand,x,y,w,h,{flat, light:1.08, rise:16, cracks:.2}); };
+    bar(m,p.h/2,25,p.h,false); bar(p.w-m,p.h/2,25,p.h,false); bar(p.w/2,m,p.w,26,true); bar(p.w/2,p.h-m,p.w,26,true);
+    for (const x of [m,p.w-m]) for (const y of [m,p.h-m]) ironwork.bolt(p,x,y,4.6);
     return p;
   },
   cloth(p) { return p.fill((x,y)=>shaded([206,196,184],(noise(x/34,y/50,121)-.5)*.7+(noise(x/12,y/60,122)-.5)*.2,[240,232,220],[150,134,138])); },
@@ -697,11 +667,13 @@ Canvas.prototype.fillOver = function(color) {
   }
   return this;
 };
+// Beams are marked by an alpha of 0. The sheet is opaque everywhere, and the shader wears their edges in another way.
+const hewn = new Set(['timber','balk']);
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
-const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[12,1.3], floor:[12,1.2], door:[14,1.2], barrel:[12,1.2], lid:[10,1.2], crate:[16,1.2],
+const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[9,1], floor:[9,1], door:[9,1], barrel:[9,1], lid:[9,1], crate:[16,1.2],
   plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, rock:5, plaster:1, daub:1};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, timber:.6, balk:.6, planks:.6, floor:.6, door:.6, barrel:.6, lid:.6, crate:.6, rock:5, plaster:1, daub:1};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
@@ -734,11 +706,11 @@ function setArtwork(data,size,{id,cols,rows,calm,gain,image}) {
   }
 }
 /** Copy a finished piece to the sheet with a margin, so distant views do not mix neighbours. */
-function place(data,size,from,stride,pw,ph,px,py,wraps) {
+function place(data,size,from,stride,pw,ph,px,py,wraps,alpha=255) {
   const pad = Math.floor(PAD*size/SHEET);
   for (let j=-pad;j<ph+pad;j++) for (let q=-pad;q<pw+pad;q++) {
     const a = (clamp(j,0,ph-1)*pw+(wraps ? (q+pw)%pw : clamp(q,0,pw-1)))*stride, to = ((py+j)*size+px+q)*4;
-    data[to] = from[a]; data[to+1] = from[a+1]; data[to+2] = from[a+2];
+    data[to] = from[a]; data[to+1] = from[a+1]; data[to+2] = from[a+2]; data[to+3] = alpha;
   }
 }
 
@@ -786,13 +758,13 @@ function paintPieces(data,size,wanted) {
     if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
     if (art.z && hollows[kind]) art.occlude(...hollows[kind]);
     if (art.relief) reliefs.set(id,{relief:art.relief, height:art.height, pw:art.pw, ph:art.ph, wraps:art.wraps});
-    place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps);
+    place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps,hewn.has(kind) ? 0 : 255);
   }
 }
-/** Paint every piece and set it on the sheet. */
-export function paintSheet(size=SHEET) {
+/** Paint every piece and set it on the sheet. `only` can choose the kinds, for a quick look at a few. */
+export function paintSheet(size=SHEET,only=()=>true) {
   const data = new Uint8Array(size*Math.round(size*TALL/SHEET)*4).fill(255);
-  paintPieces(data,size,kind=>!ofShingles(kind) && ![...artLoaded].some(art=>art.id===kind));
+  paintPieces(data,size,kind=>only(kind) && !ofShingles(kind) && ![...artLoaded].some(art=>art.id===kind));
   for (const art of artLoaded) setArtwork(data,size,art);
   paintPieces(data,size,ofShingles);
   return data;
@@ -851,13 +823,20 @@ const wornFragment = `
 {
   float d = min(min(vRim.x,vRim.y),min(vRim.z,vRim.w));
   if (d < .09) {
+    float beam = clamp(1.-diffuseColor.a,0.,1.);
     float broad = wornNoise(vSpot*7.), fine = wornNoise(vSpot*38.), pixel = max(fwidth(d),.0008);
     float width = .003+.026*broad*broad+.012*(fine-.35);
     float band = clamp((width-d)/pixel+.5,0.,1.)*clamp(width/pixel*1.4,0.,1.)*smoothstep(.16,.42,broad);
-    float glow = exp(-d*42.)*.3;
-    vec3 pale = diffuseColor.rgb*1.3+vec3(.13,.085,.05);
+    float glow = exp(-d*42.)*mix(.3,.12,beam);
+    // The edge of a beam is chipped here and there, in straight cuts as if by a knife. It stays dark between the chips, or
+    // every beam would have an outline. The length along the edge is good for any direction but one, which no beam has.
+    float along = dot(vSpot,vec3(.93,1.31,1.09))*7., cut = floor(along);
+    float chip = mix(wornHash(vec3(cut,3.,7.)),wornHash(vec3(cut+1.,3.,7.)),along-cut)*.05-.021;
+    band = mix(band,clamp((chip-d)/pixel+.5,0.,1.)*step(0.,chip),beam);
+    vec3 pale = diffuseColor.rgb*mix(1.3,1.6,beam)+mix(vec3(.13,.085,.05),vec3(.06,.036,.018),beam);
     diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow)*smoothstep(.3,.8,raised));
   }
+  diffuseColor.a = 1.;
 }
 `;
 

@@ -2,13 +2,13 @@
 
 State on 23 December 2026, branch `claude/cool-johnson-36czux`, no pull request. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
 
-## Do this next: the verdict on the interior, then other decoration
+## Do this next: the verdict on the new wood
 
 Three questions are with the owner:
 
 1. **Is the interior right,** or should something change? It is the only finished part they have not judged yet.
 2. **Which decoration comes next?** The building sheet shows a bench, a sign, steps and banners. Suggested to them: a bench below a window and stone steps for the cottage, and sign and banners kept for the smithy and the market stall. They have not answered.
-3. **Are the new wall styles right?** Timber frame, plaster and boards were added with the house generator and not judged yet. Stone stays the default, so all earlier houses look as before. Should a seed pick the style by itself?
+3. **Is the wood right now?** The owner rejected the first wall styles of the house generator, above all their wood, and sent [the stone cottage](buildings/reference-stone-cottage.jpg) as the model for doors, barrels and beams. Everything must stay procedural. All wood is painted anew since: see [Wood](BUILDINGS.md#wood). Once they accept it: should a seed pick the wall style by itself? Stone is still the default.
 
 ## Done on 23 December
 
@@ -19,7 +19,8 @@ Three questions are with the owner:
 | Both plasters painted anew: [Plaster](BUILDINGS.md#plaster) | `f11c86b` | Approved |
 | Windows in three sizes with four kinds of glass, some dark: [Windows](BUILDINGS.md#windows) | `9dd1df2` | Approved |
 | Woodwork, beams, sky in the windows, furnished entrance: [Room](BUILDINGS.md#room) | `b7f710e` | Waiting |
-| Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | after `8cd712d` | Asked for the panel; the styles wait for their verdict |
+| Panel to generate houses: seed, storeys, roof, chimney, wing, lean-to, canopy, gables and four wall styles: [House generator](BUILDINGS.md#house-generator) | `0574f04` | Asked for the panel; rejected the wood of the styles |
+| Beams, boards, doors, barrels, crates and floor painted anew after the reference: [Wood](BUILDINGS.md#wood) | after `0574f04` | Waiting |
 
 Both test commands passed after each of these steps.
 
@@ -40,7 +41,7 @@ No reference shows an interior.
 
 ## The parts, as they are now
 
-Paint is in `textures.js`, shapes in `elements.js`, placement in `cottage.js`.
+Paint is in `textures.js` and `wood.js`, shapes in `elements.js`, placement in `cottage.js`.
 
 | Part | Where | Now |
 |---|---|---|
@@ -56,7 +57,7 @@ Known faults: pale strips at the inner corner between house and wing. A few hidd
 
 ## Limits
 
-- **Texture sheet:** 4,026 of 4,096 units used. 4,096 is the most that some graphics cards take, so larger pieces need a sheet of their own. Painting takes about 8 seconds in this container.
+- **Texture sheet:** 4,070 of 4,096 units used. 4,096 is the most that some graphics cards take, so larger pieces need a sheet of their own. Painting takes about 8 seconds in this container.
 - **Triangles,** most in 300 seeds: 7,024 with one storey (limit 10,500), 8,338 with two (limit 12,000), all at full size and shut. With timber or board walls about 7,650 and 9,200 in 400 tried combinations. The limits could come down.
 - **Where they go,** house 1: 5,102 shut, 6,668 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
 - **Where to save,** estimated before the shell and offered to the owner, not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
@@ -71,6 +72,7 @@ Known faults: pale strips at the inner corner between house and wing. A few hidd
 - **Joints must meet** wherever two faces share an edge; the owner looks for this.
 - Shade set on the corners of a wall panel turns the stone grey. Paint it instead (`even`).
 - Keep modelled chips to the eaves: on every board they took houses to 14,000 triangles.
+- **Wood the owner rejected:** one even orange brown without grain, a pale outline round every beam, black ticks, boards of equal width in dark plum. Then also fine fibres and small knots: they want it more hand-painted, in large flat strokes.
 - Upper plaster: one flat colour looked empty, and strong dark patches looked dirty. Keep the bare places few and small, and clear of the windows.
 - Whole ceiling beams hide the open room and hang in the air where the front walls are gone, so only their ends stay.
 - Plaster, shingle courses and their normal map must stay together on the sheet, and the eight paintings of glass are 176 by 176 because that fills gaps under the shingles. Other sizes make the sheet too tall.
@@ -82,7 +84,7 @@ Known faults: pale strips at the inner corner between house and wing. A few hidd
 ## Looking at it
 
 - Showroom: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60-2` (seed, roof, size, wear, ivy, storeys, then other choices by name, such as `-skin.timber-wing.none`).
-- Close-ups: `node tools/shoot-cottage.mjs OUT_DIR stack,cap,gable 1-shingle-50-45-20-1` shows the chimney and the stone; `wall,face,end` the front; `room,room2 --inside` the interior; `hall --inside` the entrance; `panes` the windows; `daub` and `plaster --inside` the two plasters; `front` and `side` the walls from low down. More views go into `VIEWS`, `--plain` leaves the mesh out, and `--joints` shows the baked shade in its place. Playwright must be found: `NODE_PATH=$(npm root -g)`.
+- Close-ups: `node tools/shoot-cottage.mjs OUT_DIR stack,cap,gable 1-shingle-50-45-20-1` shows the chimney and the stone; `wall,face,end` the front; `room,room2 --inside` the interior; `hall --inside` the entrance; `panes` the windows; `door` and `barrel` the wood close by; `daub` and `plaster --inside` the two plasters; `front` and `side` the walls from low down. More views go into `VIEWS`, `--plain` leaves the mesh out, and `--joints` shows the baked shade in its place. Playwright must be found: `NODE_PATH=$(npm root -g)`.
 - By night: set `r.view.state.time` to minutes after midnight, such as `23*60`. The tool has no flag for it; a copy with one `page.evaluate` before the pictures did it.
 - Good houses: 1 (outside chimney, low wing), 8 (no wing), 2, 718 (thatch, two storeys).
 - In this container `test:gl` needs `CHROME` set to a script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.

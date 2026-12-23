@@ -12,7 +12,7 @@ import { Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 // Roof elements: x runs along the eaves, y up the slope and z away from it. One course is one unit of y.
 // The others stand on the ground around their own middle.
 
-const H = WALL/2, iron = tone(0x5a5553);
+const H = WALL/2;
 const recipes = {};
 const define = (id,count,make) => { for (let i=0;i<count;i++) recipes[count>1 ? id+i : id] = [make,i]; };
 const made = new Map();
@@ -61,7 +61,7 @@ function reveal(e,l,r,y0,y1) {
   }
 }
 for (const [name,count,uv] of SKINS) {
-  const top = name==='wall' ? ['wall',4,.1,.24] : ['timber1',2.1,.05,.95];
+  const top = name==='wall' ? ['wall',4,.1,.24] : ['balk1',2.1,.05,.95];
   define(name,count,(e,rand,half)=>{ e.even = true; sheet(e,uv,half,0,1,0,EAVE); head(e,0,1,EAVE,top); });
   define(name+'Window',4*WINDOWS.length,(e,rand,i)=>{ // four panels for every size of window
     e.even = true;
@@ -158,7 +158,7 @@ define('frameBoards',8,(e,rand,i)=>{ // the same panel in boards: 0-3 with a rai
   e.solid.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],[0,0,1],[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>uv(x,y)));
   if (i<4) laid(e,rand,[-.015,.85],[1.015,.86],.11,[0,2,3]);
 });
-define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,ends:null,reach:2.1,tint:[.93,.9,.9]}));
+define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,ends:null,tint:[.93,.9,.9]}));
 define('joist',2,(e,rand)=>{ // the end of a floor beam below the jetty
   const v = .85+.2*rand(), w = .06+.01*rand(), z = H+.05, y0 = -.27, y1 = -.1;
   e.solid.face([[-w,y0,z],[w,y0,z],[w,y1,z],[-w,y1,z]],[0,0,1],[at('logend',.2,.8),at('logend',.8,.8),at('logend',.8,.2),at('logend',.2,.2)],scale([.8,.74,.7],v));
@@ -221,20 +221,24 @@ define('doorframe',1,(e,rand)=>{
 });
 define('door',1,(e,rand)=>{ // hangs from x = 0
   const w = DOOR-.13;
-  e.solid.box(0,w,.02,DOOR_TOP-.01,-.03,.03,['door','door','edge','edge',null,null]);
-  e.solid.lathe([w*.88,.64,.03],[[.034,0],[.034,.02],[0,.05]],{sides:6,tint:iron});
+  const y0 = .02, y1 = DOOR_TOP-.01;
+  e.solid.box(0,w,y0,y1,-.03,.03,['door',null,'edge','edge',null,null]);
+  // The back is the front seen through the door, so that the straps start at the hinges on both sides.
+  e.solid.face([[w,y0,-.03],[0,y0,-.03],[0,y1,-.03],[w,y1,-.03]],[0,0,-1],[at('door',1,1),at('door',0,1),at('door',0,0),at('door',1,0)]);
 });
 
 // ---- frame
 define('post',3,(e,rand)=>{ // turns a corner and hides the ends of the panels
-  e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.37,.37,{rand,segments:2,bow:.012,slack:.05,ends:null,reach:2.1,tint:[.93,.9,.9]});
+  e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.37,.37,{rand,segments:2,bow:.012,slack:.05,ends:null,tint:[.93,.9,.9]});
   const r = .235; // on a foot stone
   e.solid.hewn([-r,r],[-1,.2+.05*rand()],[-r,r],{rand,faces:[true,true,true,true,true,false],chip:.05,cuts:[0,0]});
 });
 define('stem',2,(e,rand)=>{ // a free post of the lean-to, one metre tall before it is stretched
   e.solid.bar([0,0,0],[0,1,0],[0,0,1],.14,.14,{rand,ends:null,segments:2,bow:.012});
 });
-define('beam',4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments:2,bow:.05,slack:.06})); // one unit long and thick
+// Timbers one unit long and thick, for any length: `beam` is heavy, `verge` lies along the edge of a roof and `lath` is thin.
+for (const [name,real] of [['beam',[.18,.2,4]],['verge',[.085,.2,1.1]],['lath',[.08,.08,.6]]])
+  define(name,4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments:2,bow:.05,slack:.06,real}));
 
 // ---- roofs
 /**
@@ -430,22 +434,22 @@ define('floor',4,(e,rand,i)=>{ const u = i%2/2, v = (i>>1)/2; e.solid.face([[0,0
 
 // ---- the woodwork of a room. Boards are a metre long like the wall panels, so that they lean with them.
 define('skirting',4,(e,rand,i)=>{ // covers the inner edge of the footing
-  const s = e.solid, id = 'timber'+i*2, z = -H-.038, v = .9+.05*i, u = i%2/2;
-  s.face([[0,-.01,z],[1,-.01,z],[1,.254,z],[0,.254,z]],[0,0,-1],[at(id,u,.95),at(id,u+.5,.95),at(id,u+.5,.05),at(id,u,.05)],[v,v,v]);
+  const s = e.solid, id = 'balk'+(i>>1), z = -H-.038, v = .9+.05*i, u = i%2/2;
+  s.face([[0,-.01,z],[1,-.01,z],[1,.254,z],[0,.254,z]],[0,0,-1],[at(id,u,.75),at(id,u+.5,.75),at(id,u+.5,.05),at(id,u,.05)],[v,v,v]);
   s.face([[0,.254,z],[1,.254,z],[1,.254,-H],[0,.254,-H]],UP,[at(id,u,.05),at(id,u+.5,.05),at(id,u+.5,.3),at(id,u,.3)],[1.15,1.1,1.05]);
 });
 define('plate',4,(e,rand,i)=>{ // the beam along the top of a wall, which carries the ends of the others
-  const s = e.solid, id = 'timber'+(i*2+1), y0 = EAVE-.15, y1 = EAVE-.01, z = -H-.075, u = i%2/2, uv = (a,b)=>[at(id,u,a),at(id,u+.5,a),at(id,u+.5,b),at(id,u,b)];
-  s.face([[0,y0,z],[1,y0,z],[1,y1,z],[0,y1,z]],[0,0,-1],uv(.95,.05));
+  const s = e.solid, id = 'timber'+(1+(i>>1)*2), y0 = EAVE-.15, y1 = EAVE-.01, z = -H-.075, u = i%2/2, uv = (a,b)=>[at(id,u,a),at(id,u+.5,a),at(id,u+.5,b),at(id,u,b)];
+  s.face([[0,y0,z],[1,y0,z],[1,y1,z],[0,y1,z]],[0,0,-1],uv(.8,.1));
   s.face([[0,y1,z],[1,y1,z],[1,y1,-H],[0,y1,-H]],UP,uv(.05,.5),[1.1,1.06,1.02]);
   s.face([[0,y0,z],[1,y0,z],[1,y0,-H],[0,y0,-H]],[0,-1,0],uv(.95,.5),[.6,.58,.58]);
 });
 // Posts of a room at x = z = 0, the crossing of two walls. x and z point into the room: `nook` stands in a corner of it,
 // and `newel` covers a corner that juts out, at the way into the wing. There x points into the wing and z into the room.
 const upright = (s,[x0,z0],[x1,z1],n,y,id,tint) => { const w = Math.min(1,Math.hypot(x1-x0,z1-z0)/.38); s.face([[x0,0,z0],[x1,0,z1],[x1,y,z1],[x0,y,z0]],n,[at(id,0,.5-w*.46),at(id,0,.5+w*.46),at(id,y/2.1,.5+w*.46),at(id,y/2.1,.5-w*.46)],tint); };
-define('nook',2,(e,rand,i)=>{ const a = H, b = H+.1, id = 'timber'+(3+i); upright(e.solid,[b,a],[b,b],[1,0,0],EAVE-.14,id); upright(e.solid,[a,b],[b,b],[0,0,1],EAVE-.14,id,[.92,.92,.92]); });
+define('nook',2,(e,rand,i)=>{ const a = H, b = H+.1, id = 'balk'+i; upright(e.solid,[b,a],[b,b],[1,0,0],EAVE-.14,id); upright(e.solid,[a,b],[b,b],[0,0,1],EAVE-.14,id,[.92,.92,.92]); });
 define('newel',2,(e,rand,i)=>{
-  const a = -.03, b = H+.045, s = e.solid, id = 'timber'+(5+i), y = EAVE-.004;
+  const a = -.03, b = H+.045, s = e.solid, id = 'balk'+i, y = EAVE-.004;
   upright(s,[b,a],[b,b],[1,0,0],y,id); upright(s,[a,b],[b,b],[0,0,1],y,id,[.95,.95,.95]);
   upright(s,[H,a],[b,a],[0,0,-1],y,id); upright(s,[a,H],[a,b],[-1,0,0],y,id);
   const top = [[-H,-H],[b,-H],[b,b],[-H,b]]; // closes the corner between the tops of the walls as well

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
-import { at, STACK } from './atlas.js';
+import { at, STACK, TIMBERS } from './atlas.js';
 import { EAVE, GLASS, UPPER, WALL } from './plan.js';
 import { BANDS, DEEP, STRAW, TOP as CREST, comb } from './straw.js';
 import { TOP, strips } from './shingles.js';
@@ -50,13 +50,13 @@ export function farModel({seed,warp,shade,straw,skin='stone'}) {
         if (s.gable) solid.face([on(0,EAVE,0),on(s.len,EAVE,0),on(s.len/2,EAVE+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>boards ? at('planks',u,v) : at(face,u*s.len/4,v)),[.95,.95,.95]);
         for (const o of s.openings) {
           const l = o.at-o.w/2, r = o.at+o.w/2;
-          panel(solid,l-.09,r+.09,o.kind==='door' ? 0 : o.y0-.09,o.y1+.12,.03,'timber'+pick(8),[.72,.7,.7]);
+          panel(solid,l-.09,r+.09,o.kind==='door' ? 0 : o.y0-.09,o.y1+.12,.03,'timber'+pick(TIMBERS),[.72,.7,.7]);
           if (o.kind==='door') panel(solid,l+.03,r-.03,.02,o.y1,.04,'door',[.9,.9,.9]); else pane(panel,solid,glow,o,o.y1-.06);
         }
-        if (s.gable) panel(solid,-.1,s.len+.1,EAVE-.14,EAVE+.06,.05,'timber'+pick(8),[.95,.95,.95]);
-        if (skin==='timber') for (let k=1;k<s.len;k++) if (!s.openings.some(o=>Math.abs(o.at-k)<o.w/2+.1)) panel(solid,k-.06,k+.06,.2,EAVE,.02,'timber'+pick(8),[.9,.87,.85]);
+        if (s.gable) panel(solid,-.1,s.len+.1,EAVE-.14,EAVE+.06,.05,'timber'+pick(TIMBERS),[.95,.95,.95]);
+        if (skin==='timber') for (let k=1;k<s.len;k++) if (!s.openings.some(o=>Math.abs(o.at-k)<o.w/2+.1)) panel(solid,k-.06,k+.06,.2,EAVE,.02,'timber'+pick(TIMBERS),[.9,.87,.85]);
         if (post) for (const [n3,p,q] of [[Z,on(0,0,.03),on(.16,0,.03)],[[-s.dir[0],0,-s.dir[1]],on(-WALL/2-.03,0,.03),on(-WALL/2-.03,0,-.14)]]) {
-          const o = n3===Z ? on(-WALL/2-.03,0,.03) : p; quad(solid,[o,q,add(q,UP,EAVE),add(o,UP,EAVE)],n3,'timber'+pick(8),[1,1,1]); }
+          const o = n3===Z ? on(-WALL/2-.03,0,.03) : p; quad(solid,[o,q,add(q,UP,EAVE),add(o,UP,EAVE)],n3,'balk'+pick(2),[1,1,1]); }
       });
       draw('base',({solid})=>{ for (let i=0;i<n;i++) { const a = i*2-(i ? 0 : WALL/2), b = Math.min(s.len,i*2+2)+(i===n-1 ? WALL/2 : 0); panel(solid,a,b,-1.1,.23,.06,'foot',[1,1,1],[0,Math.min(1,(b-a)/2)]); } });
     },
@@ -66,12 +66,12 @@ export function farModel({seed,warp,shade,straw,skin='stone'}) {
       const panel = (e,u0,u1,y0,y1,d,region,tint,...uv)=>quad(e,[on(u0,y0,d),on(u1,y0,d),on(u1,y1,d),on(u0,y1,d)],Z,region,tint,...uv);
       draw('upper',({solid,glow})=>{
         for (let i=0;i<wide;i++) panel(solid,s.len*i/wide,s.len*(i+1)/wide,EAVE,EAVE+UPPER,0,skin==='boards' ? 'planks' : 'daub',[1,1,1],skin==='boards' ? [0,1] : [i%2/2,i%2/2+.5]);
-        for (let k=0;k<=s.n;k++) { if (skin==='boards' && k && k<s.n) continue; const edge = k===0 || k===s.n, a = k*w-(k===0 ? .03 : .06), b = k*w+(k===s.n ? .03 : .06); panel(solid,a-(k===s.n ? .1 : 0),b+(k===0 ? .1 : 0),EAVE,EAVE+UPPER,edge ? .03 : .02,'timber'+pick(8),[.9,.87,.85]); }
-        panel(solid,-.05,s.len+.05,EAVE-.24,EAVE+.1,.06,'timber'+pick(8),[.95,.95,.95]);
+        for (let k=0;k<=s.n;k++) { if (skin==='boards' && k && k<s.n) continue; const edge = k===0 || k===s.n, a = k*w-(k===0 ? .03 : .06), b = k*w+(k===s.n ? .03 : .06); panel(solid,a-(k===s.n ? .1 : 0),b+(k===0 ? .1 : 0),EAVE,EAVE+UPPER,edge ? .03 : .02,'timber'+pick(TIMBERS),[.9,.87,.85]); }
+        panel(solid,-.05,s.len+.05,EAVE-.24,EAVE+.1,.06,'timber'+pick(TIMBERS),[.95,.95,.95]);
         if (s.gable) { solid.face([on(0,EAVE+UPPER,0),on(s.len,EAVE+UPPER,0),on(s.len/2,EAVE+UPPER+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>at(boards ? 'planks' : 'daub',u,v)),[.95,.95,.95]);
-          panel(solid,-.1,s.len+.1,EAVE+UPPER-.14,EAVE+UPPER+.06,.05,'timber'+pick(8),[.95,.95,.95]); }
+          panel(solid,-.1,s.len+.1,EAVE+UPPER-.14,EAVE+UPPER+.06,.05,'timber'+pick(TIMBERS),[.95,.95,.95]); }
         for (const o of s.openings) { const l = o.at-o.w/2, r = o.at+o.w/2;
-          panel(solid,l-.09,r+.09,o.y0-.09,o.y1+.12,.035,'timber'+pick(8),[.72,.7,.7]); pane(panel,solid,glow,o,o.y1-.02); }
+          panel(solid,l-.09,r+.09,o.y0-.09,o.y1+.12,.035,'timber'+pick(TIMBERS),[.72,.7,.7]); pane(panel,solid,glow,o,o.y1-.02); }
       });
     },
     /** One slope, with the arguments of `slope` in cottage.js. `at(u,t,n)` is a point on it. */
@@ -95,12 +95,12 @@ export function farModel({seed,warp,shade,straw,skin='stone'}) {
           }
         }
         for (let i=0;i<cols;i++) if (!gone(i,0,rows)) quad(solid,[at3(i*du,0,-.01),at3((i+1)*du,0,-.01),at3((i+1)*du,run,-.01),at3(i*du,run,-.01)],scale(N,-1),'planks',scale(style.under,.58));
-        verges.forEach((on,k)=>{ if (!on) return; const out = style.straw ? .04 : 0, u = k ? length+out : -out, low = style.straw ? -.23 : -.1; quad(solid,[at3(u,0,low),at3(u,run,low),at3(u,run,low+.24),at3(u,0,low+.24)],scale(U,k ? 1 : -1),'timber'+pick(8),[1,1,1]); });
+        verges.forEach((on,k)=>{ if (!on) return; const out = style.straw ? .04 : 0, u = k ? length+out : -out, low = style.straw ? -.23 : -.1; quad(solid,[at3(u,0,low),at3(u,run,low),at3(u,run,low+.24),at3(u,0,low+.24)],scale(U,k ? 1 : -1),'timber'+pick(TIMBERS),[.58,.56,.56]); });
       });
     },
     ridge:(a,b)=>straw ? along('roof',a,b,[[-.08,-.26],[.1,-.27],[.36,-.07],[.36,.09],[.1,.27],[-.08,.26]],'log',[.95,.95,.95])
       : along('roof',a,b,[[-.1,-.225],[.17,-.07],[.17,.07],[-.1,.225]],'shingle',[1.05,1,.95]),
-    flag(p,X,Z,tint) { draw('base',({solid})=>quad(solid,[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>add(add(p,X,a*.47),Z,b*.47)),UP,'stone'+pick(8),tint)); },
+    flag(p,X,Z,tint) { draw('base',({solid})=>quad(solid,[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>add(add(p,X,a*.47),Z,b*.47)),UP,'stone'+pick(TIMBERS),tint)); },
     /** Things in the yard, `p` on the ground and `k` in size. */
     prop(kind,p,k,U,V) {
       const [w,h,d,region,tint,top=1] = {barrel:[.46,.62,.46,'barrel'], crate:[.5,.45,.5,'crate'], sack:[.36,.38,.36,'cloth',tone(0xb59c74),.4], woodpile:[1,.5,.42,'timber0',[.9,.85,.8],.7], boulder:[.7,.32,.56,'rock',[1,1,1],.6], shrub:[.5,.42,.5,null,null,.6]}[kind] || [];
