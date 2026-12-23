@@ -11,7 +11,7 @@ Next, in the owner's order: both plasters, windows, interior, other decoration. 
 
 ## How the owner works
 
-- Writes in Russian. Wants screenshots, with close-ups, as soon as there is something to see and after every step.
+- Writes in Russian. Wants screenshots, with close-ups, as soon as there is something to see and after every step. **Always show the textured view and its mesh side by side,** so that they see where the polygons are; `tools/shoot-cottage.mjs` does this by itself.
 - Wants calm, hand-painted brushwork as in the references, few triangles and no visible repeats. Rejected realistic or generic materials.
 - No new tests until they approve the final look. Run the existing ones when a change touches covered code: `node tests/buildings.test.js` and `npm run test:gl`.
 
@@ -35,8 +35,10 @@ Known faults: pale strips at the inner corner between house and wing; bright sli
 
 - **Texture sheet:** 3,443 of 3,584 units used. Larger pieces need a higher `TALL` in `atlas.js` or a sheet of their own. Painting takes about 7 seconds in this container.
 - **Triangles,** most in 300 seeds: 8,772 with one storey (limit 10,500), 10,606 with two (limit 12,000).
+- **Where they go,** house 1, 6,672 in all: roof 2,416 (its lowest course alone 1,056), yard and slabs 1,030, timber 904, walls and footing 844, windows and door 522, floor and furniture 500, chimney 320, ivy 136. About 345 are never seen from anywhere.
+- **Where to save,** estimated and offered to the owner, not decided: furniture hidden in a closed house (460), fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
 - **Speed of the carved joints is unmeasured** on a real graphics card. They cost up to 21 texture reads per pixel of stone close by, and none with reduced effects.
-- **Furniture is always drawn,** 460 to 720 triangles even in a closed house. Hiding it was offered, not decided.
+- **Furniture is always drawn,** 460 to 720 triangles even in a closed house.
 - **Looking inside** hides the walls that face the camera, so what hangs on a wall must belong to the part of that wall. Furniture must leave the way from door to hearth free; the test walks it.
 - `wall`, `plaster` and `daub` continue sideways into the next panel; `test:gl` checks the edges.
 
@@ -53,7 +55,7 @@ Known faults: pale strips at the inner corner between house and wing; bright sli
 ## Looking at it
 
 - Showroom: `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60-2` (seed, roof, size, wear, ivy, storeys).
-- Close-ups: `node tools/shoot-cottage.mjs OUT_DIR stack,cap,gable 1-shingle-50-45-20-1` shows the chimney and the stone; `wall,face,end` the front; `room,room2 --inside` the interior. More views go into `VIEWS`. Playwright must be found: `NODE_PATH=$(npm root -g)`.
+- Close-ups: `node tools/shoot-cottage.mjs OUT_DIR stack,cap,gable 1-shingle-50-45-20-1` shows the chimney and the stone; `wall,face,end` the front; `room,room2 --inside` the interior. More views go into `VIEWS`, and `--plain` leaves the mesh out. Playwright must be found: `NODE_PATH=$(npm root -g)`.
 - Good houses: 1 (outside chimney, low wing), 8 (no wing), 2, 718 (thatch, two storeys).
 - In this container `test:gl` needs `CHROME` set to a script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.
 - To count triangles, call `buildCottage(plan, {})` in Node with a `module.register` hook that resolves `three` to `vendor/three.module.min.js`.

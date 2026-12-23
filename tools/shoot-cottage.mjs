@@ -1,5 +1,6 @@
 // Take close-ups of a cottage in the showroom. For work on its look, not a test. Needs Playwright.
-// node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far]
+// node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far] [--plain]
+// Every picture shows the view twice, with textures and as a mesh. `--plain` leaves the mesh out.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -14,8 +15,23 @@ const VIEWS = {
 };
 const args = process.argv.slice(2), flags = args.filter(a=>a.startsWith('--')), [out,views='two',house='718-thatch-50-45-60-2'] = args.filter(a=>!a.startsWith('--'));
 const wrong = views.split(',').filter(v=>!VIEWS[v]);
-if (!out || wrong.length) { console.error(`Usage: node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far]\nViews: ${Object.keys(VIEWS).join(', ')}`); process.exit(1); }
+if (!out || wrong.length) { console.error(`Usage: node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far] [--plain]\nViews: ${Object.keys(VIEWS).join(', ')}`); process.exit(1); }
 fs.mkdirSync(out,{recursive:true});
+
+/** Runs in the page: show the house in plain grey with the edges of its triangles, or bring its materials back. */
+async function showMesh(on) {
+  const THREE = await import('three'), meshes = [];
+  window.house.model.group.traverseVisible(o=>{ if (o.isMesh && (o.userData.painted || o.geometry.index && o.material.vertexColors)) meshes.push(o); }); // not the smoke
+  for (const m of meshes) {
+    if (!on) { if (m.userData.painted) { m.material = m.userData.painted; m.userData.edges.removeFromParent(); m.userData.edges.geometry.dispose(); m.userData.edges.material.dispose(); delete m.userData.painted; } continue; }
+    const {index,attributes,drawRange} = m.geometry, n = Math.min(index.count,drawRange.count), lines = [];
+    for (let i=0;i<n;i+=3) { const [a,b,c] = [index.getX(i),index.getX(i+1),index.getX(i+2)]; lines.push(a,b,b,c,c,a); }
+    const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position',attributes.position); geometry.setIndex(lines);
+    m.userData.painted = m.material;
+    m.material = new THREE.MeshLambertMaterial({color:0xcfc8bd, side:m.material.side, polygonOffset:true, polygonOffsetFactor:1.5, polygonOffsetUnits:2});
+    m.add(m.userData.edges = new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:0x14202e})));
+  }
+}
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg'};
@@ -45,6 +61,7 @@ try {
   }
   if (flags.includes('--far')) await page.evaluate(()=>window.house.model.recede(true));
   console.log(house,await page.evaluate(()=>({triangles:house.triangles,far:house.model.farTriangles,shadow:house.model.shadowTriangles})));
+  const sheet = flags.includes('--plain') ? null : await browser.newPage({viewport:{width:2208,height:700}});
   const home = await page.evaluate(()=>({x:r.cam.x,y:r.cam.y,yaw:r.cam.yaw,pitch:r.cam.pitch}));
   for (const name of views.split(',')) {
     await page.evaluate(([view,home])=>{
@@ -56,6 +73,14 @@ try {
     },[VIEWS[name],home]);
     await frames(4);
     const file = path.join(out,`${house}-${name}.png`);
-    await page.screenshot({path:file}); console.log(file);
+    const painted = await page.screenshot(flags.includes('--plain') ? {path:file} : {});
+    if (!flags.includes('--plain')) {
+      await page.evaluate(showMesh,true); await frames(2);
+      const mesh = await page.screenshot();
+      await page.evaluate(showMesh,false);
+      await sheet.setContent(`<body style="margin:0;display:flex;gap:8px;background:#000">${[painted,mesh].map(b=>`<img src="data:image/png;base64,${b.toString('base64')}">`).join('')}`);
+      await sheet.screenshot({path:file});
+    }
+    console.log(file);
   }
 } finally { await browser.close(); server.close(); }
