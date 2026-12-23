@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { at as spot, BALK, LONG, TIMBER, TIMBERS } from './atlas.js';
 import { bakeJoints } from './joints.js';
+import { clamp } from './brush.js';
 
 // The modelling kit. A Shape is a small piece of geometry whose texture comes from the shared atlas.
 // Elements are made of shapes once (elements.js). An Assembly stamps them into the meshes of one building.
@@ -11,6 +12,7 @@ export const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 export const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 export const unit = a => { const l = Math.hypot(...a) || 1; return [a[0]/l,a[1]/l,a[2]/l]; };
 export const lerp = (a,b,t) => a+(b-a)*t;
+const lerp3 = (a,b,t) => a.map((v,k)=>lerp(v,b[k],t));
 export const scale = (c,k) => [c[0]*k,c[1]*k,c[2]*k];
 export const tone = (hex,k=1) => { const c = new THREE.Color(hex); return [c.r*k,c.g*k,c.b*k]; };
 export const UP = [0,1,0];
@@ -143,23 +145,27 @@ export class Shape {
     for (const f of this.flats) for (let i=0;i<f.count;i++) {
       const a = p(f.first+i), b = p(f.first+(i+1)%f.count), id = [key(a),key(b)].sort().join('|');
       if (!meet.has(id)) meet.set(id,[]);
-      meet.get(id).push({f,i,a,long:Math.hypot(...sub(a,b))});
+      meet.get(id).push({f,i,a,b,long:Math.hypot(...sub(a,b))});
     }
+    // A notch splits an edge in two pieces that lie on one line; one of them stands for both.
+    const along = (o,e) => { const d = sub(o.b,o.a); return [e.a,e.b].every(q=>Math.hypot(...cross(sub(q,o.a),d))/o.long<.004); };
     const edges = new Map();
     for (const list of meet.values()) for (const e of list) {
       if (e.long<.01 || !list.some(o=>o.f!==e.f && dot(o.f.n,e.f.n)<.86 && dot(e.f.n,sub(middle(o.f),e.a))<-1e-4)) continue;
       if (!edges.has(e.f)) edges.set(e.f,[]);
       edges.get(e.f).push(e);
     }
-    return this.found = [...edges].map(([{first,count},list])=>({first,count,edges:list.sort((a,b)=>b.long-a.long).slice(0,4).map(e=>e.i)}));
+    return this.found = [...edges].map(([{first,count},list])=>({first,count,edges:list.sort((a,b)=>b.long-a.long).filter((e,i)=>!list.slice(0,i).some(o=>along(o,e))).slice(0,4).map(e=>e.i)}));
   }
   /**
    * A length of timber from `a` to `b` in one painted piece of `region`: four sides, bent once, and its ends. Side 0 faces
    * away from `up`. Sides that are not in `sides` go to the shape `rest`, if there is one. Every side shows as much of the
    * painting as it is wide and long, so the grain has the same size on a lath and on a post. `real` is the size in the
    * house, [w, h, length], of a bar that is stretched later. A long bar goes there and back along the painting.
+   * The edges between two `sides` have about `chips` notches a metre, cut into the wood: a splinter has come off and left a
+   * shallow scoop.
    */
-  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real}={}) {
+  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real,chips=0}={}) {
     const along = sub(b,a), length = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
     const [wide,deep,long] = real || [w,h,length], pick = rand(), broad = Math.max(wide,deep)>TIMBER*1.15, high = broad ? BALK : TIMBER;
     const id = region || (broad ? 'balk'+Math.floor(pick*2) : 'timber'+Math.floor(pick*TIMBERS));
@@ -171,10 +177,43 @@ export class Shape {
         add(add(add(base,X,x*w/2*(1-slack*rand())),Y,y*h/2*(1-slack*rand())),Z,inner ? 0 : (rand()-.5)*Math.min(.04,w*.25,length*.1))));
     }
     const dirs = [scale(Y,-1),X,Y,scale(X,-1)];
+    // Notches of the edge at corner k, by segment: from `a` to `b` along it. `floor` has the steps between, and how far into the side
+    // before the edge and the one after it. Lengths are shares of the segment and of the width of the side.
+    const span = long/segments, breadth = k=>(k+4)%2 ? deep : wide, notches = [0,1,2,3].map(k0=>Array.from({length:segments},()=>{
+      if (!sides.includes(k0) || !sides.includes((k0+3)%4) || Math.min(wide,deep)<.07) return [];
+      const count = Math.min(3,Math.floor(chips*span+rand()));
+      return Array.from({length:count},(_,q)=>{
+        const size = Math.min(.28,span*.5/count)*(.5+.5*rand()), room = 1/count, at = room*(q+.12+.76*rand()), half = Math.min(size/span,room*.8)/2, a = clamp(at-half,room*q+.03,1), b = clamp(at+half,0,room*(q+1)-.03);
+        // A shallow scoop: deepest nearer to one end, and running out flat to the other.
+        const bite = Math.min(.045,Math.min(wide,deep)*.24)*(.45+.55*rand()), lean = .6+.4*rand(), turn = rand()<.5, [from,to] = turn ? [a,b] : [b,a];
+        const floor = [[.1+.08*rand(),.6+.2*rand()],[.3+.12*rand(),1],[.62+.14*rand(),.4+.2*rand()]].filter((_,i)=>i || chips>.4).map(([t,k],i)=>({t:lerp(from,to,t), light:[1.02,1.32,1.42].at(i-(chips>.4 ? 3 : 2)), in:[bite*lean*k/breadth(k0+3),bite*(1.6-lean)*k/breadth(k0)]}));
+        return {a, b, floor:turn ? floor : floor.reverse()};
+      }).filter(c=>c.b-c.a>.01);
+    }));
     for (const k of rest ? [0,1,2,3] : sides) for (let i=0;i<segments;i++) {
-      const shape = sides.includes(k) ? this : rest, j = (k+1)%4, u = upon(i/segments), v = upon((i+1)/segments);
-      const part = Math.min(1,(k%2 ? deep : wide)/high), top = (pick*7.3+k*.37)%1*(1-part), low = top+part;
-      shape.face([rows[i][k],rows[i][j],rows[i+1][j],rows[i+1][k]],dirs[k],[spot(id,u,low),spot(id,u,top),spot(id,v,top),spot(id,v,low)],scale(tint,k===0 ? .78 : 1));
+      const shape = sides.includes(k) ? this : rest, j = (k+1)%4;
+      const part = Math.min(1,breadth(k)/high), top = (pick*7.3+k*.37)%1*(1-part), low = top+part;
+      // A point of this side: `t` along the segment and `s` across, from corner k to corner j.
+      const mark = (t,s)=>({p:lerp3(lerp3(rows[i][k],rows[i+1][k],t),lerp3(rows[i][j],rows[i+1][j],t),s), uv:spot(id,upon((i+t)/segments),lerp(low,top,s))});
+      const far = notches[j][i].flatMap(c=>[mark(c.a,1),...c.floor.map(q=>mark(q.t,1-q.in[0])),mark(c.b,1)]), near = notches[k][i].flatMap(c=>[mark(c.a,0),...c.floor.map(q=>mark(q.t,q.in[1])),mark(c.b,0)]);
+      const ring = [mark(0,0),mark(0,1),...far,mark(1,1),mark(1,0),...near.reverse()], shade = scale(tint,k===0 ? .78 : 1);
+      if (ring.length===4) shape.face(ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade); else shape.patch(ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
+      // The broken wood of each notch at corner k: a line across it at every step, from the side before to this one.
+      const n = (k+3)%4;
+      for (const c of notches[k][i]) {
+        const lines = [{t:c.a,in:[0,0],light:1.16},...c.floor,{t:c.b,in:[0,0],light:1.16}].map(({t,in:[before,after],light})=>{
+          const edge = lerp3(rows[i][k],rows[i+1][k],t), u = upon((i+t)/segments);
+          return {light, p:[lerp3(edge,lerp3(rows[i][n],rows[i+1][n],t),before),lerp3(edge,lerp3(rows[i][j],rows[i+1][j],t),after)], uv:[spot(id,u,low),spot(id,u,lerp(low,top,.25))]};
+        });
+        // Its light turns gradually from one step to the next, so the scoop looks worn and not cut.
+        const out = unit(add(dirs[k],dirs[n])), slopes = lines.slice(1).map((f,q)=>{
+          const e = lines[q], s = unit(cross(sub(add(f.p[0],f.p[1]),add(e.p[0],e.p[1])),q ? sub(e.p[1],e.p[0]) : sub(f.p[1],f.p[0]))); return dot(s,out)<0 ? scale(s,-1) : s; });
+        lines.forEach((l,q)=>{ l.n = unit(add(slopes[Math.max(0,q-1)],slopes[Math.min(q,slopes.length-1)])); l.c = scale(tint,l.light); });
+        for (let q=1;q<lines.length;q++) {
+          const [e,f] = [lines[q-1],lines[q]], ring = [[e,0],[f,0],[f,1],[e,1]].filter(([l,m])=>!m || l!==lines[0] && l!==lines.at(-1));
+          this.face(ring.map(([l,m])=>l.p[m]),out,ring.map(([l,m])=>l.uv[m]),ring.map(([l])=>l.c),ring.map(([l])=>l.n));
+        }
+      }
     }
     if (ends) for (const [row,n] of [[rows[0],scale(Z,-1)],[rows[segments],Z]])
       this.face(row,n,[spot(ends,.2,1),spot(ends,.4,1),spot(ends,.4,0),spot(ends,.2,0)],tint);

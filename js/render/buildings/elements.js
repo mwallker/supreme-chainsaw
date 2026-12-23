@@ -82,7 +82,7 @@ for (const [name,count,uv] of SKINS) {
 }
 
 // The timbers of a framed wall, laid over its plaster. Posts stand between two panels, the rest fills one.
-const laid = (e,rand,a,b,w,sides=[1,2,3])=>e.solid.bar([...a,H+.012],[...b,H+.012],[0,0,1],w,.07,{rand,sides,ends:null,tint:[.95,.92,.9]});
+const laid = (e,rand,a,b,w,sides=[1,2,3])=>e.solid.bar([...a,H+.012],[...b,H+.012],[0,0,1],w,.07,{rand,sides,chips:.15,ends:null,tint:[.95,.92,.9]});
 define('stud',4,(e,rand)=>laid(e,rand,[0,.24],[0,EAVE-.08],.13));
 define('studRail',2,(e,rand)=>laid(e,rand,[.05,.97],[.95,.98],.11,[0,2,3]));
 define('studBrace',4,(e,rand,i)=>{ const [a,b] = i%2 ? [.92,.07] : [.08,.93]; laid(e,rand,[a,.36],[b,EAVE-.2],.12); }); // even ones rise to the right
@@ -135,7 +135,7 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDa
     }
   }
   // The tie beam at its foot runs out over the corner posts.
-  e.solid.bar([.02,-.09,H+.04],[w-.02,-.09,H+.04],[0,0,1],.17,.17,{rand,segments:2,bow:.015,sides:[1,2,3]});
+  e.solid.bar([.02,-.09,H+.04],[w-.02,-.09,H+.04],[0,0,1],.17,.17,{rand,chips:1.3,segments:2,bow:.015,sides:[1,2,3]});
   // A post up the middle and two struts, as on a framed gable.
   if (region==='daub') for (const u of [-1,1]) { const x = w/2+u*(w/4+.02); e.solid.bar([x,-.02,H+.03],[x,w/4-.02,H+.03],[0,0,1],.13,.08,{rand,sides:[1,2,3],ends:null}); }
   if (region==='planks' && w>2) for (const u of [-1,1]) e.solid.bar([w/2+u*(w/2-.42),.1,H+.05],[w/2+u*.12,top*.62,H+.05],[0,0,1],.12,.08,{rand,sides:[1,2,3],ends:null});
@@ -145,7 +145,7 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDa
 const daubUV = (part,x,y) => at('daub',(part+x)/4,1-Math.max(0,y)/UPPER);
 // Posts hide the edges of a panel, so it can show any metre of the plaster, and either way round.
 define('frame',32,(e,rand,i)=>{ // 0-7 a rail, 8-15 a brace that rises to the right, 16-23 one to the left, 24-31 round a window
-  const s = e.solid, Z = [0,0,1], z = H+.012, part = i%4, turned = i&4, kind = i>>3, stick = (a,b,w,sides=[1,2,3])=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides,ends:null,tint:[.95,.92,.9]});
+  const s = e.solid, Z = [0,0,1], z = H+.012, part = i%4, turned = i&4, kind = i>>3, stick = (a,b,w,sides=[1,2,3])=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides,chips:.15,ends:null,tint:[.95,.92,.9]});
   s.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],Z,[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>daubUV(part,turned ? 1-x : x,y)));
   stick([0,0],[0,UPPER-.05],.13);
   if (kind===0) stick([.05,.84],[.95,.86],.11,[0,2,3]);
@@ -158,7 +158,7 @@ define('frameBoards',8,(e,rand,i)=>{ // the same panel in boards: 0-3 with a rai
   e.solid.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],[0,0,1],[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>uv(x,y)));
   if (i<4) laid(e,rand,[-.015,.85],[1.015,.86],.11,[0,2,3]);
 });
-define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,ends:null,tint:[.93,.9,.9]}));
+define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,chips:.25,ends:null,tint:[.93,.9,.9]}));
 define('joist',2,(e,rand)=>{ // the end of a floor beam below the jetty
   const v = .85+.2*rand(), w = .06+.01*rand(), z = H+.05, y0 = -.27, y1 = -.1;
   e.solid.face([[-w,y0,z],[w,y0,z],[w,y1,z],[-w,y1,z]],[0,0,1],[at('logend',.2,.8),at('logend',.8,.8),at('logend',.8,.2),at('logend',.2,.2)],scale([.8,.74,.7],v));
@@ -187,8 +187,8 @@ function glazing(e,rand,{w,y0,y1,z,glass,lit},bar=.04,behind=false) {
 }
 define('window',WINDOWS.length*GLASS*2,(e,rand,i)=>{
   const {size:{w,y0,y1},glass,lit} = kindOfWindow(i), l = -w/2, r = w/2, s = e.solid, inside = e.inside.solid, Z = [0,0,1];
-  s.bar([l-.03,y0-.02,H],[l-.03,y1+.02,H],Z,.1,.12,{rand,sides:[1,2,3],ends:null}); s.bar([r+.03,y0-.02,H],[r+.03,y1+.02,H],Z,.1,.12,{rand,sides:[1,2,3],ends:null});
-  s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand,sides:[1,2,3]}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand,sides:[1,2,3]});
+  s.bar([l-.03,y0-.02,H],[l-.03,y1+.02,H],Z,.1,.12,{rand,chips:.6,sides:[1,2,3],ends:null}); s.bar([r+.03,y0-.02,H],[r+.03,y1+.02,H],Z,.1,.12,{rand,chips:.6,sides:[1,2,3],ends:null});
+  s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand,chips:.9,sides:[1,2,3]}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand,chips:.9,sides:[1,2,3]});
   glazing(e,rand,{w,y0,y1,z:.03,glass,lit},.04,true);
   inside.bar([l-.06,y1+.04,-H],[r+.06,y1+.04,-H],Z,.12,.06,{rand,sides:[0,1,3]}); inside.bar([l-.06,y0-.04,-H],[r+.06,y0-.04,-H],Z,.08,.08,{rand,sides:[0,1,3]});
 });
@@ -196,7 +196,7 @@ define('windowUpper',WINDOWS.length*GLASS*2,(e,rand,i)=>{ // lies on the plaster
   const {size,glass,lit} = kindOfWindow(i), s = e.solid, Z = [0,0,1], w = size.w/2, h = size.y1-size.y0, z = H+.03, over = size.w>.6 ? .08 : .13;
   glazing(e,rand,{w:size.w,y0:0,y1:h,z:z+.03,glass,lit});
   for (const x of [-1,1]) s.bar([x*(w+.03),-.02,z],[x*(w+.03),h+.02,z],Z,.09,.12,{rand,sides:[1,2,3],ends:null});
-  s.bar([-w-over-.01,h+.05,z+.01],[w+over,h+.06,z+.01],Z,.12,.16,{rand,sides:[1,2,3]}); s.bar([-w-over+.02,-.06,z+.02],[w+over-.01,-.05,z+.02],Z,.1,.19,{rand,sides:[1,2,3]});
+  s.bar([-w-over-.01,h+.05,z+.01],[w+over,h+.06,z+.01],Z,.12,.16,{rand,chips:.4,sides:[1,2,3]}); s.bar([-w-over+.02,-.06,z+.02],[w+over-.01,-.05,z+.02],Z,.1,.19,{rand,chips:.4,sides:[1,2,3]});
 });
 define('shutter',WINDOWS.length,(e,rand,i)=>{
   const y0 = WINDOWS[i].y0-.02, y1 = WINDOWS[i].y1+.02, s = e.solid, u = at('planks',.02,.1), v = at('planks',.24,.6);
@@ -209,13 +209,13 @@ define('attic',GLASS*2,(e,rand,i)=>{
   const s = e.solid, Z = [0,0,1], w = .17, h = .4, z = H+.05;
   glazing(e,rand,{w:w*2,y0:0,y1:h,z,glass:i%GLASS,lit:i<GLASS},.032);
   for (const x of [-1,1]) s.bar([x*(w+.03),-.03,z],[x*(w+.03),h+.03,z],Z,.08,.1,{rand,sides:[1,2,3],ends:null});
-  s.bar([-w-.13,h+.05,z],[w+.12,h+.06,z],Z,.1,.14,{rand,sides:[1,2,3]}); s.bar([-w-.1,-.05,z],[w+.11,-.045,z],Z,.09,.15,{rand,sides:[1,2,3]});
+  s.bar([-w-.13,h+.05,z],[w+.12,h+.06,z],Z,.1,.14,{rand,chips:.5,sides:[1,2,3]}); s.bar([-w-.1,-.05,z],[w+.11,-.045,z],Z,.09,.15,{rand,chips:.5,sides:[1,2,3]});
 });
 define('doorframe',1,(e,rand)=>{
   const s = e.solid, inside = e.inside.solid, Z = [0,0,1], l = -DOOR/2, r = DOOR/2;
-  for (const x of [l,r]) s.bar([x,-.25,H-.02],[x,DOOR_TOP+.03,H-.02],Z,.15,.2,{rand,segments:2,sides:[1,2,3],rest:inside,ends:null});
+  for (const x of [l,r]) s.bar([x,-.25,H-.02],[x,DOOR_TOP+.03,H-.02],Z,.15,.2,{rand,chips:1.3,segments:2,sides:[1,2,3],rest:inside,ends:null});
   s.face([[l,.004,H+.03],[r,.004,H+.03],[r,.004,-.02],[l,.004,-.02]],UP,[at('planks',0,1),at('planks',.6,1),at('planks',.6,.9),at('planks',0,.9)],[.5,.45,.43]); // the sill, which closes the gap below the door
-  s.bar([l-.25,DOOR_TOP+.08,H+.02],[r+.24,DOOR_TOP+.06,H+.02],Z,.21,.24,{rand,segments:2,bow:.02,sides:[1,2,3],rest:inside});
+  s.bar([l-.25,DOOR_TOP+.08,H+.02],[r+.24,DOOR_TOP+.06,H+.02],Z,.21,.24,{rand,chips:1.3,segments:2,bow:.02,sides:[1,2,3],rest:inside});
   for (const x of [l,r]) inside.bar([x,0,-H],[x,DOOR_TOP,-H],Z,.13,.07,{rand,ends:null});
   inside.bar([l-.12,DOOR_TOP+.06,-H],[r+.12,DOOR_TOP+.06,-H],Z,.14,.08,{rand});
 });
@@ -229,7 +229,7 @@ define('door',1,(e,rand)=>{ // hangs from x = 0
 
 // ---- frame
 define('post',3,(e,rand)=>{ // turns a corner and hides the ends of the panels
-  e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.37,.37,{rand,segments:2,bow:.012,slack:.05,ends:null,tint:[.93,.9,.9]});
+  e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.37,.37,{rand,segments:2,chips:.4,bow:.012,slack:.05,ends:null,tint:[.93,.9,.9]});
   const r = .235; // on a foot stone
   e.solid.hewn([-r,r],[-1,.2+.05*rand()],[-r,r],{rand,faces:[true,true,true,true,true,false],chip:.05,cuts:[0,0]});
 });
@@ -237,8 +237,8 @@ define('stem',2,(e,rand)=>{ // a free post of the lean-to, one metre tall before
   e.solid.bar([0,0,0],[0,1,0],[0,0,1],.14,.14,{rand,ends:null,segments:2,bow:.012});
 });
 // Timbers one unit long and thick, for any length: `beam` is heavy, `verge` lies along the edge of a roof and `lath` is thin.
-for (const [name,real] of [['beam',[.18,.2,4]],['verge',[.085,.2,1.1]],['lath',[.08,.08,.6]]])
-  define(name,4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments:2,bow:.05,slack:.06,real}));
+for (const [name,real,chips] of [['beam',[.18,.2,4],.25],['verge',[.085,.2,1.1],0],['lath',[.08,.08,.6],0]])
+  define(name,4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments:2,bow:.05,slack:.06,real,chips}));
 
 // ---- roofs
 /**

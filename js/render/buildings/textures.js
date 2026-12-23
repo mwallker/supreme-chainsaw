@@ -32,8 +32,9 @@ class Canvas {
    * One piece: a rounded block w by h around (cx,cy) whose outline wanders by `wob` units. `color` gets the
    * position in the piece from its middle, and the depth inside the outline. It returns [r,g,b,alpha].
    * `rise` is how far the block stands out, with an edge rounded over `bevel` units.
+   * `bite(x,y)` moves the outline inwards at a point, for notches.
    */
-  block(cx,cy,w,h,{round=10,wob=4,grain=26,turn=0,seed=1,soft=1.4,rise=0,bevel=12},color) {
+  block(cx,cy,w,h,{round=10,wob=4,grain=26,turn=0,seed=1,soft=1.4,rise=0,bevel=12,bite},color) {
     const {k,pw,ph,d} = this, reach = Math.hypot(w,h)/2*(turn ? 1 : 0)+(turn ? 0 : Math.max(w,h)/2)+wob*2+3, co = Math.cos(turn), si = Math.sin(turn);
     const ry = turn ? reach : h/2+wob*2+3, rx = turn ? reach : w/2+wob*2+3;
     for (let j=Math.max(0,Math.floor((cy-ry)*k));j<Math.min(ph,(cy+ry)*k);j++) for (let q=Math.floor((cx-rx)*k);q<(cx+rx)*k;q++) {
@@ -49,7 +50,7 @@ class Canvas {
         oy += ((noise(gx/grain,gy/grain,seed+9)-.5)*2+(noise(gx/grain*3.1,gy/grain*3.1,seed+7)-.5)*.8)*fade;
       }
       const ax = Math.abs(ox)-w/2+round, ay = Math.abs(oy)-h/2+round;
-      const depth = round-Math.hypot(Math.max(ax,0),Math.max(ay,0))-Math.min(Math.max(ax,ay),0);
+      const depth = round-Math.hypot(Math.max(ax,0),Math.max(ay,0))-Math.min(Math.max(ax,ay),0)-(bite ? bite(x,y) : 0);
       if (depth<-soft) continue;
       const c = color(x,y,depth,gx,gy), a = (c[3]??1)*clamp((depth+soft)/(soft*2)), i = (j*pw+((q%pw)+pw)%pw)*3;
       if (rise) { const o = i/3, z = this.z ||= new Float32Array(pw*ph), t = 1-clamp(depth/bevel); z[o] += (rise*(1-t*t)-z[o])*clamp((depth+soft)/(soft*2)); }
@@ -602,11 +603,11 @@ const paintings = {
     });
   },
   barrel(p,rand) {
-    this.boards(p,rand,10,{cracks:.35, light:1.05});
+    this.boards(p,rand,10,{cracks:.35, light:1.05, worn:.6});
     ironwork.hoop(p,.23,24); ironwork.hoop(p,.77,24);
     return p;
   },
-  lid(p,rand) { return this.boards(p,rand,4,{cracks:.3}); },
+  lid(p,rand) { return this.boards(p,rand,4,{cracks:.3, worn:.6}); },
   crate(p,rand) {
     this.boards(p,rand,4,{cracks:.3, light:.92});
     const m = 14, bar = (x,y,w,h,flat)=>{ p.block(x+2,y+3,w+2,h+2,{round:3,wob:1,seed:3},()=>[...oak.gap,.7]); sawnBoard(p,rand,x,y,w,h,{flat, light:1.08, rise:16, cracks:.2}); };
@@ -667,13 +668,14 @@ Canvas.prototype.fillOver = function(color) {
   }
   return this;
 };
-// Beams are marked by an alpha of 0. The sheet is opaque everywhere, and the shader wears their edges in another way.
-const hewn = new Set(['timber','balk']);
+// Wood is marked by its alpha, for the shader: beams, whose edges it wears, then boards with the grain along x and along y.
+// The sheet is opaque everywhere.
+const grained = {timber:0, balk:0, floor:85, planks:150, door:150, barrel:150, lid:150, crate:150};
 const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
-const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[9,1], floor:[9,1], door:[9,1], barrel:[9,1], lid:[9,1], crate:[16,1.2],
+const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[5,.6], floor:[5,.6], door:[5,.6], barrel:[5,.6], lid:[5,.6], crate:[9,.8],
   plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, timber:.6, balk:.6, planks:.6, floor:.6, door:.6, barrel:.6, lid:.6, crate:.6, rock:5, plaster:1, daub:1};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, timber:0, balk:0, planks:0, floor:0, door:0, barrel:0, lid:0, crate:0, rock:5, plaster:1, daub:1};
 
 /**
  * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. They replace
@@ -758,7 +760,7 @@ function paintPieces(data,size,wanted) {
     if (dabs[kind]!==0) art.gather(dabs[kind] ?? 3);
     if (art.z && hollows[kind]) art.occlude(...hollows[kind]);
     if (art.relief) reliefs.set(id,{relief:art.relief, height:art.height, pw:art.pw, ph:art.ph, wraps:art.wraps});
-    place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps,hewn.has(kind) ? 0 : 255);
+    place(data,size,art.d,3,art.pw,art.ph,Math.round(x*k),Math.round(y*k),art.wraps,grained[kind] ?? 255);
   }
 }
 /** Paint every piece and set it on the sheet. `only` can choose the kinds, for a quick look at a few. */
@@ -820,21 +822,37 @@ float wornNoise(vec3 x) {
 }
 `;
 const wornFragment = `
+vec2 edgeSlope = vec2(0.);
+float beam = clamp(1.-diffuseColor.a*4.,0.,1.);
+if (diffuseColor.a < .8) {
+  // The hairs of the brush in the wood, finer than the sheet can hold. They fade before they get thinner than a pixel.
+  vec2 at = vMapUv*vec2(${SHEET}.,${TALL}.);
+  if (diffuseColor.a > .46) at = at.yx;
+  float thin = fwidth(at.y), wood = smoothstep(.12,.26,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,.01));
+  float hair = wornNoise(vec3(at.x*.035,at.y*.95,3.)), tuft = wornNoise(vec3(at.x*.05,at.y*.33,8.)), press = smoothstep(.3,.7,wornNoise(vec3(at.x*.02,at.y*.07,5.)));
+  float mark = (smoothstep(.5,.82,hair)-smoothstep(.5,.18,hair))*.1*press*(1.-smoothstep(.45,1.1,thin))+(tuft-.5)*.17*(1.-smoothstep(1.2,3.,thin));
+  diffuseColor.rgb *= 1.+mark*wood;
+  // Close by, the gaps between boards get a clean border again, which the sheet is too coarse for.
+  float l = dot(diffuseColor.rgb,vec3(.3,.6,.1)), close = wood*(1.-smoothstep(.35,.8,thin));
+  vec3 clean = mix(min(diffuseColor.rgb,vec3(.03,.0175,.0135)),diffuseColor.rgb*max(1.,.085/max(l,.01)),smoothstep(.042,.056,l));
+  diffuseColor.rgb = mix(diffuseColor.rgb,clean,close*step(.27,diffuseColor.a));
+}
 {
   float d = min(min(vRim.x,vRim.y),min(vRim.z,vRim.w));
   if (d < .09) {
-    float beam = clamp(1.-diffuseColor.a,0.,1.);
     float broad = wornNoise(vSpot*7.), fine = wornNoise(vSpot*38.), pixel = max(fwidth(d),.0008);
     float width = .003+.026*broad*broad+.012*(fine-.35);
     float band = clamp((width-d)/pixel+.5,0.,1.)*clamp(width/pixel*1.4,0.,1.)*smoothstep(.16,.42,broad);
-    float glow = exp(-d*42.)*mix(.3,.12,beam);
-    // The edge of a beam is chipped here and there, in straight cuts as if by a knife. It stays dark between the chips, or
-    // every beam would have an outline. The length along the edge is good for any direction but one, which no beam has.
-    float along = dot(vSpot,vec3(.93,1.31,1.09))*7., cut = floor(along);
-    float chip = mix(wornHash(vec3(cut,3.,7.)),wornHash(vec3(cut+1.,3.,7.)),along-cut)*.05-.021;
-    band = mix(band,clamp((chip-d)/pixel+.5,0.,1.)*step(0.,chip),beam);
-    vec3 pale = diffuseColor.rgb*mix(1.3,1.6,beam)+mix(vec3(.13,.085,.05),vec3(.06,.036,.018),beam);
-    diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow)*smoothstep(.3,.8,raised));
+    float glow = exp(-d*42.)*.3;
+    vec3 pale = diffuseColor.rgb*1.3+vec3(.13,.085,.05);
+    vec3 rubbed = mix(diffuseColor.rgb,pale,max(band*.8,glow)*smoothstep(.3,.8,raised));
+    // The edge of a beam is rounded, more in some places than in others: edgeSlope bends the normal in carvedNormal. It is
+    // worn paler there, most at the very edge. The chips are geometry.
+    float wear = wornNoise(vSpot*11.), bend = .008+.011*wear, near = 1.-smoothstep(0.,bend,d), line = (.004+.008*fine)*smoothstep(.3,.6,wear);
+    line = (1.-smoothstep(line*.4,line+max(pixel,.002),d))*clamp(line/pixel*.8,0.,1.);
+    vec3 worn = diffuseColor.rgb*(1.+.16*near);
+    diffuseColor.rgb = mix(rubbed,mix(worn,diffuseColor.rgb*1.4+vec3(.045,.03,.017),line*.8),beam);
+    edgeSlope = vec2(dFdx(d),dFdy(d))*beam*near*clamp(bend/pixel*.4,0.,1.);
   }
   diffuseColor.a = 1.;
 }
@@ -888,9 +906,15 @@ const carvedNormal = `
 vec2 onBoards = vMapUv*boardPlace.xy+boardPlace.zw;
 vec3 bent = textureGrad(boardRelief,onBoards,acrossX*boardPlace.xy,acrossY*boardPlace.xy).xyz*2.-1.;
 bool boarded = !carved && all(greaterThan(onBoards,vec2(0.))) && all(lessThan(onBoards,vec2(1.))) && length(bent.xy)>.012;
-if (carved || boarded) {
+bool rounded = dot(edgeSlope,edgeSlope)>0.;
+if (carved || boarded || rounded) {
   vec3 plain = normal;
-  if (boarded) normal = normalize(getTangentFrame(-vViewPosition,plain,vMapUv*vec2(${SHEET}.,${TALL}.))*bent);
+  if (rounded) { // lean towards the edge, along the surface
+    vec3 alongX = dFdx(-vViewPosition), alongY = dFdy(-vViewPosition), r1 = cross(alongY,plain), r2 = cross(plain,alongX);
+    float area = dot(alongX,r1);
+    normal = normalize(plain-.8*(r1*edgeSlope.x+r2*edgeSlope.y)/(abs(area)>1e-12 ? area : 1e-12));
+  }
+  else if (boarded) normal = normalize(getTangentFrame(-vViewPosition,plain,vMapUv*vec2(${SHEET}.,${TALL}.))*bent);
   else normal = normalize(tbn*(textureGrad(normalMap,carvedAt*reliefPlace.xy+reliefPlace.zw,acrossX*reliefPlace.xy,acrossY*reliefPlace.xy).xyz*2.-1.));
   #if NUM_DIR_LIGHTS > 0
     // Slopes that face the sun shine in full, but those that turn away stay soft, or every joint would be edged in black.

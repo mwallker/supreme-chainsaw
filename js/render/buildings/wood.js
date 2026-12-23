@@ -1,6 +1,6 @@
-// Wood and iron, painted after docs/buildings/reference-stone-cottage.jpg the way a painter would: a few flat tones, broad
-// angular strokes along the grain, whole areas of light and shade, and only then a crack or a chipped edge. No fibres.
-// Lengths are sheet units, like everywhere in textures.js.
+// Wood and iron, painted after docs/buildings/reference-stone-cottage.jpg and in the manner of the stone in textures.js:
+// planes of light and shade, strokes along the grain with slanting ends and soft borders, and edges that splinters have come
+// off. Lengths are sheet units, like everywhere in textures.js.
 import { clamp, mix, noise, step } from './brush.js';
 
 /**
@@ -22,39 +22,39 @@ function grain(rand,long,wide,{light=1,cracks=.5,warmth=1}={}) {
   const tone = v=>{ const i = clamp(v,0,3.999), k = Math.floor(i); return mix(oak.tones[k],oak.tones[k+1],i-k).map((c,m)=>c*cast[m]*light); };
   const flow = x => (noise(x/210,1,seed)-.5)*W*.14; // the strokes wander a little across the piece
   /** Light and shade over the piece, in tones. The strokes take their colour from here, so they gather to large areas. */
-  const lit = (x,y) => 2.1+key+(noise(x/170,y/(W*.8),seed+1)-.5)*4;
-  // Whole tones only, or the areas would melt into each other.
-  const flat = v => Math.round(v*1.5)/1.5;
-  /** One stroke of a flat brush: straight cuts in its outline, one end pointed, the other slanted and torn by the bristles. */
-  const stroke = (x,y,length,width,c,alpha=1,blunt=.45)=>{
-    const n = Math.max(3,Math.round(length/38)), turn = rand()<.5, side = ()=>Array.from({length:n+1},(_,i)=>{ const t = i/n; return (t<.02 ? blunt : 1-Math.max(0,t-.45)/.55)*R(.66,1.12); });
-    const up = side(), down = side(), here = flow(x), tilt = R(-.02,.02), tip = R(-.5,.5)*width, slant = R(-1.2,1.2), torn = blunt ? Math.min(width*.8,length*.12) : 0;
-    for (let q=Math.max(0,Math.ceil(x-length/2));q<Math.min(L,x+length/2);q++) {
-      let t = (q-x)/length+.5; if (turn) t = 1-t;
-      const from = t*length;
-      const i = Math.min(n-1,Math.floor(t*n)), f = t*n-i, mid = y+flow(q)-here+tilt*(q-x)+tip*Math.max(0,t-.45);
-      const lo = mid-width/2*(up[i]+(up[i+1]-up[i])*f), hi = mid+width/2*(down[i]+(down[i+1]-down[i])*f);
-      for (let j=Math.max(0,Math.floor(lo));j<=Math.min(W-1,hi);j++) {
-        const bristle = torn && from<torn*3 ? clamp(from-torn*(.6+1.5*noise(j/3.2,2,n*7+here))-slant*(j-mid)+.5) : 1;
-        const a = clamp(Math.min(j+1,hi)-Math.max(j,lo))*alpha*bristle, m = (j*L+q)*3;
+  const lit = (x,y) => 2.1+key+(noise(x/190,y/(W*.9),seed+1)-.5)*3.2;
+  /**
+   * One stroke along the grain: a long patch whose ends are cut off aslant and run to a point, as a flat brush leaves them.
+   * `soft` is how many units its border takes to melt into the paint below. `ends` is how long the points are.
+   */
+  const stroke = (x,y,length,width,c,alpha=1,soft=3,ends=width*R(.9,2))=>{
+    length = Math.max(length,width*3.4);
+    const n = rand()*900, here = flow(x), tilt = R(-.03,.03), slant = R(-1.3,1.3), lean = R(-.5,.5), half = width/2, reach = length/2+half*1.3;
+    for (let q=Math.max(0,Math.ceil(x-reach));q<Math.min(L,x+reach);q++) {
+      const mid = y+flow(q)-here+tilt*(q-x), wave = (noise(q/26,3,n)-.5)*Math.min(5,width*.3);
+      for (let j=Math.max(0,Math.floor(mid-half-soft-3));j<=Math.min(W-1,mid+half+soft+3);j++) {
+        const v = j+.5-mid+wave, u = q-x-slant*v, tip = (length/2-Math.abs(u))/ends*half;
+        const a0 = clamp(Math.min(half-Math.abs(v),tip-Math.abs(v-lean*half*(u>0 ? 1 : -1))*.8)/soft+.5);
+        if (!a0) continue;
+        const a = a0*a0*(3-2*a0)*alpha, m = (j*L+q)*3;
         d[m] += (c[0]-d[m])*a; d[m+1] += (c[1]-d[m+1])*a; d[m+2] += (c[2]-d[m+2])*a;
       }
     }
   };
-  for (let j=0,i=0;j<W;j++) for (let q=0;q<L;q++,i+=3) { const c = tone(flat(lit(q,j))); d[i] = c[0]; d[i+1] = c[1]; d[i+2] = c[2]; }
+  for (let j=0,i=0;j<W;j++) for (let q=0;q<L;q++,i+=3) { const c = tone(lit(q,j)); d[i] = c[0]; d[i+1] = c[1]; d[i+2] = c[2]; }
   /** Cover `share` of the piece with strokes. `off` moves their tone away from the light at that place. */
-  const layer = (share,[l0,l1],[w0,w1],off,alpha)=>{
-    const n = L*W*share/((l0+l1)/2*(w0+w1)/2*.65);
-    for (let k=0;k<n;k++) { const x = R(-.05,1.05)*L, y = R(0,1)*W; stroke(x,y,R(l0,l1),R(w0,w1),tone(flat(lit(x,y))+off()),alpha()); }
+  const layer = (share,[l0,l1],[w0,w1],off,alpha,soft)=>{
+    const n = L*W*share/((l0+l1)/2*(w0+w1)/2*.75);
+    for (let k=0;k<n;k++) { const x = R(-.05,1.05)*L, y = R(0,1)*W; stroke(x,y,R(l0,l1),R(w0,w1),tone(lit(x,y)+off()),alpha(),soft); }
   };
   const broad = W<70 ? W*1.3 : Math.min(W,95); // a narrow board takes two or three strokes side by side
-  layer(2.1,[120,300],[broad*.2,broad*.42],()=>R(-.35,.35),()=>R(.8,1));
-  layer(.22,[60,170],[broad*.09,broad*.18],()=>rand()<.5 ? -.75 : .7,()=>R(.55,.85));
-  layer(.035,[50,120],[2.5,4.5],()=>rand()<.6 ? -1.5 : 1.3,()=>R(.6,.9));
-  // Cracks are wedges. Most open from an end of the piece; the lower lip catches the light.
-  for (let k=Math.floor(cracks*L/300+rand());k>0;k--) {
-    const end = rand()<.6, l = R(60,170), w = R(2.6,4.4), y = R(.2,.8)*W, x = end ? (rand()<.5 ? l*.2 : L-l*.2) : R(.2,.8)*L;
-    stroke(x,y+w*.7,l*.9,w,tone(3.4),.6,.05); stroke(x,y,l,w,oak.gap,.92,.05);
+  layer(1.8,[90,230],[broad*.2,broad*.42],()=>R(-.75,.75),()=>R(.6,.9),2.2);
+  layer(.5,[50,140],[broad*.12,broad*.26],()=>rand()<.5 ? -.6 : .75,()=>R(.5,.8),1.7);
+  layer(.05,[50,130],[2.5,4.5],()=>-1.3,()=>R(.4,.65),1.3);
+  // A crack opens at an end of the piece and closes to a point; the lower lip catches the light.
+  for (let k=Math.floor(cracks*L/330+rand());k>0;k--) {
+    const l = R(60,150), w = R(3.4,5.2), y = R(.22,.78)*W, x = rand()<.6 ? (rand()<.5 ? 0 : L) : R(.2,.8)*L;
+    stroke(x,y+w*.7,l*.9,w,tone(3.6),.55,1.6,l*.42); stroke(x,y,l,w,oak.gap,.85,1.2,l*.48);
   }
   return (a,b)=>{ const i = (clamp(Math.floor(b+W/2),0,W-1)*L+clamp(Math.floor(a+L/2),0,L-1))*3; return [d[i],d[i+1],d[i+2]]; };
 }
@@ -66,24 +66,30 @@ export function hewnWood(p,rand) {
 }
 
 /**
- * A board with its edges, upright or lying `flat`. The edges towards the light are chipped in places, the others are dark.
- * `worn` says how much of the edge is chipped.
+ * A board with its edges, upright or lying `flat`. Splinters have come off the edges: the outline has notches with a long
+ * slope and a short one, and the wood that the notch lays open is pale on the long slope and dark on the short one. A thin
+ * line of light runs along the edges towards the light. `worn` scales the notches. `rise` is how far the board stands out.
  */
-export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=7,...options}={}) {
-  const long = flat ? w : h, wide = flat ? h : w, look = grain(rand,long,wide,{light:light*(.86+.28*rand()),...options}), seed = Math.floor(rand()*900);
-  const chips = straightCuts(rand,long,34), pale = lighter(oak.pale,light);
-  return p.block(cx,cy,w,h,{round:3,wob:1.2,grain:70,seed,soft:.8,rise,bevel:5},(x,y,depth)=>{
-    const [a,b] = flat ? [x,y] : [y,x], side = b/wide*2, end = Math.abs(a)>long/2-8, c = look(a,b);
-    // The lit edge is one flat stroke of light that swells and thins out in straight cuts, as if chipped with a knife.
-    const reach = chips(a+(side<0 ? 0 : 57))*5.5*worn;
-    if (side<0 || end) return mix(c,mix(c,pale,.8),1-step(depth,reach-.5,reach+.5));
-    return mix(c,oak.dark,(1-step(depth,2.4,3.8))*.7);
+export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,...options}={}) {
+  const long = flat ? w : h, wide = flat ? h : w, look = grain(rand,long,wide,{light:light*(.88+.24*rand()),...options}), seed = Math.floor(rand()*900);
+  const scale = worn*Math.min(1,wide/42), edges = [0,1].map(()=>splinters(rand,long,scale));
+  // Where a point lies: along the board, and from its nearer long edge.
+  const place = (x,y) => { const a = flat ? x : y, b = flat ? y : x; return [edges[b<0 ? 0 : 1](a),wide/2-Math.abs(b),b<0]; };
+  const bite = (x,y) => { const [{cut},away] = place(x,y); return cut && away<cut*2+12 ? cut : 0; };
+  return p.block(cx,cy,w,h,{round:3,wob:1.6,grain:44,seed,soft:.6,rise,bevel:2,bite},(x,y,depth)=>{
+    const [{cut,gentle},,near] = place(x,y), rub = noise((flat ? x : y)/23,near ? 1 : 5,seed+5);
+    let c = flat ? look(x,y) : look(y,x);
+    if (cut>.6) { const open = 1-step(depth,cut*.75-.8,cut*.75+.8); c = mix(c,gentle ? mix(lighter(c,1.2),lighter(oak.pale,light),.25) : lighter(c,.62),open*.85); }
+    const upright = w/2-Math.abs(x)<h/2-Math.abs(y), lit = upright ? x<0 : y<0, line = .8+1.7*rub;
+    return lit ? mix(c,lighter(oak.pale,light),.7*step(rub,.38,.62)*(1-step(depth,line,line+.8))) : mix(c,lighter(c,.66),.8*(1-step(depth,1.2,2.2)));
   });
 }
-/** A width along a line that changes in straight cuts about `every` units long, 0 to 1. A third of the line has none. */
-function straightCuts(rand,long,every) {
-  const n = Math.ceil(long/every)+6, v = Array.from({length:n},()=>Math.max(0,rand()*1.45-.45)), at = Array.from({length:n},(_,i)=>i+(rand()-.5)*.7);
-  return a => { const t = clamp((a+long/2)/every+1,0,n-2); let i = Math.floor(t); if (t<at[i] && i) i--; else if (t>at[i+1] && i<n-2) i++; return v[i]+(v[i+1]-v[i])*clamp((t-at[i])/(at[i+1]-at[i])); };
+/** Notches along one edge of a board: at `a`, how deep the edge is cut there and whether that is the gentle slope. */
+function splinters(rand,long,scale) {
+  const list = [];
+  for (let a=-long/2+rand()*170;a<long/2;a+=100+190*rand()) list.push({a, d:(2.5+5*rand())*scale, back:4+5*rand(), on:20+40*rand(), turn:rand()<.5 ? 1 : -1});
+  const none = {cut:0,gentle:false};
+  return a => { for (const s of list) { const t = (a-s.a)*s.turn; if (t>-s.back && t<s.on) return {cut:s.d*(t<0 ? 1+t/s.back : 1-t/s.on), gentle:t>=0}; } return none; };
 }
 
 // ---- wrought iron: dark, cold, with a narrow light along its upper edge
@@ -98,7 +104,7 @@ export const ironwork = {
   /** A hinge strap from the left edge, tapering to a point, at the height `t` of the piece. */
   strap(p,rand,t) {
     const y0 = p.h*t, long = p.w*.68, seed = Math.floor(rand()*900), half = x=>x>long ? -1 : x>long-15 ? 8.5*Math.sqrt(1-((x-long+7.5)/7.5)**2) : 12.5-5.5*x/long;
-    for (const [dy,c] of [[4.5,()=>[...oak.gap,.62]],[0,(x,y,h)=>[...forged(x,y,.75*(1-step(y+h,1,3.2))*step(noise(x/24,1,seed),.25,.5),seed),1]]]) p.fillOver((x,y)=>{
+    for (const [dy,c] of [[4.5,()=>[...oak.gap,.45]],[0,(x,y,h)=>[...forged(x,y,.75*(1-step(y+h,1,3.2))*step(noise(x/24,1,seed),.25,.5),seed),1]]]) p.fillOver((x,y)=>{
       const h = half(x), b = y-y0-dy, a = clamp(h-Math.abs(b)+.5); return a>0 ? [c(x,b,h),a*(c(x,b,h)[3])] : [oak.gap,0]; });
     for (const x of [16,long*.45,long-8]) this.bolt(p,x,y0,3.6);
     return p;
@@ -106,7 +112,7 @@ export const ironwork = {
   /** A ring that hangs from a plate, `r` from its middle to the middle of the iron. */
   ring(p,x0,y0,r) {
     const part = (dx,dy,shade)=>p.fillOver((x,y)=>{ const u = x-x0-dx, v = y-y0-dy, l = Math.hypot(u,v), a = clamp(4.2-Math.abs(l-r)+.5);
-      return [shade ? oak.gap : mix(forged(u,v,0,7),iron.shine,.8*step(-(u*.5+v)/l*(l-r)/3,.1,.7)),a*(shade ? .6 : 1)]; });
+      return [shade ? oak.gap : mix(forged(u,v,0,7),iron.shine,.8*step(-(u*.5+v)/l*(l-r)/3,.1,.7)),a*(shade ? .42 : 1)]; });
     part(2,5,true); p.block(x0+1,y0-r+2,19,19,{round:7,wob:.5},()=>[...oak.gap,.6]);
     p.block(x0,y0-r,17,17,{round:6,wob:.5,seed:4,rise:18,bevel:4},(x,y,depth)=>forged(x,y,.6*(1-step(depth,.5,2.5))*(y<0 ? 1 : 0),9));
     part(0,0,false);
@@ -117,7 +123,7 @@ export const ironwork = {
     const y0 = p.h*t;
     return p.fillOver((x,y)=>{
       const b = y-y0, v = noise(x/p.w*24,2,111,24), in_ = clamp(h/2-Math.abs(b)+.5);
-      if (b>h/2) return [oak.gap,.75*(1-step(b,h/2,h/2+7))];
+      if (b>h/2) return [oak.gap,.45*(1-step(b,h/2,h/2+7))];
       const c = mix(mix([86,83,88],[128,122,124],step(v,.4,.6)),iron.deep,.55*step(b,h*.2,h*.5));
       return [mix(c,iron.shine,.8*(1-step(b+h/2,1.5,4))*step(noise(x/p.w*18,5,112,18),.2,.45)),in_];
     });
