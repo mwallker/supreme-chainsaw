@@ -33,15 +33,24 @@ export { define };
 // ---- walls. Stones and plaster are painted four metres long, so the panels 0 to 3 join in that order.
 const wallUV = (part,x,y) => at('wall',(part+x)/4,1-y/EAVE), inUV = (part,x,y) => at('plaster',(part+x)/4,1-y/EAVE);
 /**
+ * What shows outside on a wall, by the names in `choices.skin`, as [name of the panels, panels, a point of panel `i`]. Timber
+ * is plaster as well, with its beams laid over it. Boards are painted two metres long: two halves, each also mirrored.
+ */
+const plastered = (part,x,y) => at('daub',(part+x)/4,1-y/EAVE);
+const SKINS = [['wall',4,wallUV],['daubWall',4,plastered],['plankWall',4,(i,x,y)=>{ const u = (i%2+x)/2; return at('planks',i>1 ? 1-u : u,1-y/2); }]];
+/** The first part of the names of the panels for a skin. */
+export const panelOf = skin => ({stone:'wall',timber:'daubWall',plaster:'daubWall',boards:'plankWall'})[skin];
+/**
  * The two faces of a wall. `cuts` are heights at which a neighbour to the right has a corner on the shared edge, or to the
  * left if `left` is set. Without a corner there as well, the lean of the house would open a crack.
  */
-function sheet(e,half,x0,x1,y0,y1,cuts=[],left=false) {
+function sheet(e,uv,half,x0,x1,y0,y1,cuts=[],left=false) {
   const ring = left ? [[x1,y0],[x1,y1],[x0,y1],...cuts.toReversed().map(y=>[x0,y]),[x0,y0]] : [[x0,y0],[x1,y0],...cuts.map(y=>[x1,y]),[x1,y1],[x0,y1]];
-  e.solid.face(ring.map(([x,y])=>[x,y,H]),[0,0,1],ring.map(([x,y])=>wallUV(half,x,y)));
+  e.solid.face(ring.map(([x,y])=>[x,y,H]),[0,0,1],ring.map(([x,y])=>uv(half,x,y)));
   e.inside.solid.face(ring.map(([x,y])=>[x,y,-H]),[0,0,-1],ring.map(([x,y])=>inUV(half,x,y)));
 }
-const head = (e,x0,x1,y) => e.inside.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at('wall',0,.1),at('wall',(x1-x0)/4,.1),at('wall',(x1-x0)/4,.24),at('wall',0,.24)]);
+/** The top of a wall, which shows when the house is open: its stones, or the beam on a wall of another style. */
+const head = (e,x0,x1,y,[id,long,t0,t1]) => e.inside.solid.face([[x0,y,H],[x1,y,H],[x1,y,-H],[x0,y,-H]],UP,[at(id,0,t0),at(id,(x1-x0)/long,t0),at(id,(x1-x0)/long,t1),at(id,0,t1)]);
 function reveal(e,l,r,y0,y1) {
   // The pane and the door leaf stand in the middle, so one half shows outside and the other inside.
   // They stand out by a millimetre, or the shader would find a hard edge and wear a pale line up the whole wall beside it.
@@ -51,23 +60,35 @@ function reveal(e,l,r,y0,y1) {
     if (y0>0) q([l,y0],[r,y0],UP);
   }
 }
-define('wall',4,(e,rand,half)=>{ e.even = true; sheet(e,half,0,1,0,EAVE); head(e,0,1,EAVE); });
-define('wallWindow',4*WINDOWS.length,(e,rand,i)=>{ // four panels for every size of window
-  e.even = true;
-  const {w,y0,y1} = WINDOWS[i>>2], half = i%4, l = .5-w/2, r = .5+w/2;
-  sheet(e,half,0,l,0,EAVE,[y0,y1]); sheet(e,half,r,1,0,EAVE,[y0,y1],true); sheet(e,half,l,r,0,y0); sheet(e,half,l,r,y1,EAVE);
-  head(e,0,1,EAVE); reveal(e,l,r,y0,y1);
-});
-define('wallDoor',1,e=>{ // two metres wide
-  e.even = true;
-  const half = 0;
-  const l = 1-DOOR/2, r = 1+DOOR/2;
-  sheet(e,half,0,l,0,EAVE,[DOOR_TOP]); sheet(e,half,r,2,0,EAVE,[DOOR_TOP],true); sheet(e,half,l,r,DOOR_TOP,EAVE);
-  head(e,0,2,EAVE); reveal(e,l,r,0,DOOR_TOP);
-});
-// The corner post covers the end of a wall, up to a little below its top.
-define('wallEnd',1,e=>{ for (const [s,y0,y1] of [[e.inside.solid,0,EAVE-.35],[e.solid,EAVE-.35,EAVE]])
-  s.face([[0,y0,H],[0,y0,-H],[0,y1,-H],[0,y1,H]],[1,0,0],[wallUV(0,.4,y0),wallUV(0,.7,y0),wallUV(0,.7,y1),wallUV(0,.4,y1)]); });
+for (const [name,count,uv] of SKINS) {
+  const top = name==='wall' ? ['wall',4,.1,.24] : ['timber1',2.1,.05,.95];
+  define(name,count,(e,rand,half)=>{ e.even = true; sheet(e,uv,half,0,1,0,EAVE); head(e,0,1,EAVE,top); });
+  define(name+'Window',4*WINDOWS.length,(e,rand,i)=>{ // four panels for every size of window
+    e.even = true;
+    const {w,y0,y1} = WINDOWS[i>>2], half = i%4, l = .5-w/2, r = .5+w/2;
+    sheet(e,uv,half,0,l,0,EAVE,[y0,y1]); sheet(e,uv,half,r,1,0,EAVE,[y0,y1],true); sheet(e,uv,half,l,r,0,y0); sheet(e,uv,half,l,r,y1,EAVE);
+    head(e,0,1,EAVE,top); reveal(e,l,r,y0,y1);
+  });
+  define(name+'Door',1,e=>{ // two metres wide
+    e.even = true;
+    const half = 0;
+    const l = 1-DOOR/2, r = 1+DOOR/2;
+    sheet(e,uv,half,0,l,0,EAVE,[DOOR_TOP]); sheet(e,uv,half,r,2,0,EAVE,[DOOR_TOP],true); sheet(e,uv,half,l,r,DOOR_TOP,EAVE);
+    head(e,0,2,EAVE,top); reveal(e,l,r,0,DOOR_TOP);
+  });
+  // The corner post covers the end of a wall, up to a little below its top.
+  define(name+'End',1,e=>{ for (const [s,y0,y1] of [[e.inside.solid,0,EAVE-.35],[e.solid,EAVE-.35,EAVE]])
+    s.face([[0,y0,H],[0,y0,-H],[0,y1,-H],[0,y1,H]],[1,0,0],[uv(0,.4,y0),uv(0,.7,y0),uv(0,.7,y1),uv(0,.4,y1)]); });
+}
+
+// The timbers of a framed wall, laid over its plaster. Posts stand between two panels, the rest fills one.
+const laid = (e,rand,a,b,w,sides=[1,2,3])=>e.solid.bar([...a,H+.012],[...b,H+.012],[0,0,1],w,.07,{rand,sides,ends:null,tint:[.95,.92,.9]});
+define('stud',4,(e,rand)=>laid(e,rand,[0,.24],[0,EAVE-.08],.13));
+define('studRail',2,(e,rand)=>laid(e,rand,[.05,.97],[.95,.98],.11,[0,2,3]));
+define('studBrace',4,(e,rand,i)=>{ const [a,b] = i%2 ? [.92,.07] : [.08,.93]; laid(e,rand,[a,.36],[b,EAVE-.2],.12); }); // even ones rise to the right
+define('studSill',WINDOWS.length,(e,rand,i)=>laid(e,rand,[.05,WINDOWS[i].y0-.07],[.95,WINDOWS[i].y0-.07],.1,[0,2,3]));
+define('studHead',4,(e,rand)=>laid(e,rand,[-.015,EAVE-.08],[1.015,EAVE-.08],.13,[0,2,3]));
+define('sole',4,(e,rand)=>laid(e,rand,[-.015,.285],[1.015,.285],.13,[0,2,3])); // on the footing, also below boards
 
 // Heavier stones at the foot. They stay when the wall above is hidden.
 // `jambs` are the ends that show, in a doorway.
@@ -131,6 +152,11 @@ define('frame',32,(e,rand,i)=>{ // 0-7 a rail, 8-15 a brace that rises to the ri
   if (kind===1) stick([.08,.1],[.93,UPPER-.2],.12);
   if (kind===2) stick([.92,.1],[.07,UPPER-.2],.12);
   if (kind===3) stick([.05,.38],[.95,.38],.1,[0,2,3]);
+});
+define('frameBoards',8,(e,rand,i)=>{ // the same panel in boards: 0-3 with a rail along its middle, 4-7 without
+  const flip = i&2, uv = (x,y)=>{ const u = (i%2+x)/2; return at('planks',flip ? 1-u : u,1-Math.max(0,y)/2); };
+  e.solid.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],[0,0,1],[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>uv(x,y)));
+  if (i<4) laid(e,rand,[-.015,.85],[1.015,.86],.11,[0,2,3]);
 });
 define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,ends:null,reach:2.1,tint:[.93,.9,.9]}));
 define('joist',2,(e,rand)=>{ // the end of a floor beam below the jetty

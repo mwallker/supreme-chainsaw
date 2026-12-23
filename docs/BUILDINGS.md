@@ -2,7 +2,7 @@
 
 Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model files. The roof shingles come from an image; everything else is painted in code. The cottage is the first type. It appears only in the [showroom](../vfx-showroom.html): the campaign village still uses its simple houses. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for. See the [handover](BUILDINGS-HANDOFF.md) for the current state and next steps.
 
-**Show the building elements** in the showroom's building settings lays every element out on the ground. The *Empty* landscape shows them best.
+**Show the building elements** in the showroom's house generator lays every element out on the ground. The *Empty* landscape shows them best.
 
 | File in `js/render/buildings/` | Role |
 |---|---|
@@ -18,6 +18,22 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `cottage.js` | Reads a plan and places the elements. |
 | `catalog.js`, `smoke.js`, `showroom.js` | The layout of all elements, chimney smoke, and the showroom controls. |
 
+## House generator
+
+Press *Cottage* in the showroom to open its panel. Every menu can follow the seed; it then shows what the seed has picked, such as "Auto: thatch".
+
+| Control | Name in `choices` | Values |
+|---|---|---|
+| Storeys, roof, chimney | `storeys`, `roof`, `chimney` | `1`, `2`; `shingle`, `thatch`; `outside`, `inside` |
+| Front wing | `wing` | `none`, `low` (one storey), `tall` (as high as the house) |
+| Lean-to, door canopy | `leanTo`, `canopy` | `none`, `yes`. Only a house without a front wing has a canopy. |
+| Wall style | `skin` | `stone`, `timber`, `plaster`, `boards`, see [Wall styles](#wall-styles) |
+| Gables | `gables` | `plain` (as the walls), `boards` |
+
+`choices` in `plan.js` lists the values, with the default first, and `cottagePlan()` takes them as options. Everything follows the seed unless told otherwise, except the wall style: it is stone, so that a seed alone keeps giving the same house. The panel makes its menus from `menus` in `showroom.js`.
+
+The address keeps the house: `house=718-thatch-50-45-60-2-wing.none-skin.timber` has the seed, roof, size, wear, ivy and storeys, then any other choice by its name.
+
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
@@ -29,6 +45,17 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
 - **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
 - **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
+
+## Wall styles
+
+A style changes only the outer face of the walls. The footing, the corner posts and the inside stay the same, so bare places in the plaster inside show stones in every style.
+
+- **`stone`** is the [fieldstone](#fieldstone). A second storey above it is framed.
+- **`timber`** is the plaster of the framed storey with beams laid over it. `framing()` in `cottage.js` places them: a post between two panels, a brace beside each corner, and a rail or a window sill elsewhere.
+- **`plaster`** is the same without the beams; only its gables keep a few.
+- **`boards`** are upright planks, also on the second storey and the gables.
+
+`SKINS` in `elements.js` makes the panels of every style from the same recipe, so that windows and doors fit all of them. A new style needs a line there, a name in `panelOf`, `choices` and `menus`, and its painting in `far.js`.
 
 ## Plaster
 

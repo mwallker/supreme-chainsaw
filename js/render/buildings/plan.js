@@ -23,6 +23,16 @@ export const options = {
   wear: {initial:.45, min:0, max:1},
   ivy: {initial:.6, min:0, max:1},
 };
+/**
+ * What a house can be told to be, with its default first. 'auto' leaves the choice to the seed. Walls are of stone unless
+ * told otherwise, so that a seed alone keeps giving the same house.
+ */
+export const choices = {
+  storeys:['auto','1','2'], roof:['auto','shingle','thatch'],
+  skin:['stone','timber','plaster','boards','auto'], gables:['auto','plain','boards'],
+  wing:['auto','none','low','tall'], leanTo:['auto','none','yes'], canopy:['auto','none','yes'], chimney:['auto','outside','inside'],
+};
+const chosen = (id,value) => choices[id].includes(String(value)) ? String(value) : choices[id][0];
 const clean = (id,value) => {
   const {initial,min,max} = options[id];
   return Number.isFinite(value) ? Math.min(max,Math.max(min,value)) : initial;
@@ -33,7 +43,8 @@ const clean = (id,value) => {
  * a chimney over an indoor hearth at one end and sometimes a lean-to at the other. Some have a timber-framed
  * storey above. So far that is only an outside: `upper` has its walls, and there are no stairs or rooms.
  */
-export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {}) {
+export function cottagePlan({seed=1, ...rest} = {}) {
+  const {storeys,roof,skin:walling,gables,wing:front,leanTo,canopy,chimney:stack} = Object.fromEntries(Object.keys(choices).map(id=>[id,chosen(id,rest[id])]));
   const size = clean('size',rest.size), wear = clean('wear',rest.wear), ivy = clean('ivy',rest.ivy);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed>>>0);
@@ -48,8 +59,8 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
   const hand = rHand<.5 ? -1 : 1; // the end with the chimney
   // The door takes two panels away from the hearth and keeps a panel of front wall on both sides.
   const places = length-3, near = Math.min(places-1,Math.floor(rWingAt*places)), panel = 1+(hand>0 ? near>>(rPitch<.5 ? 1 : 0) : places-1-(near>>(rPitch<.5 ? 1 : 0)));
-  const wing = rWing<.78 ? {x0:x0+panel, x1:x0+panel+2, z1:z1+1} : null;
-  const tall = two && rTall<.5; // the wing goes up as well; otherwise it keeps a low roof against the upper wall
+  const wing = (front==='auto' ? rWing<.78 : front!=='none') ? {x0:x0+panel, x1:x0+panel+2, z1:z1+1} : null;
+  const tall = two && (front==='auto' ? rTall<.5 : front==='tall'); // the wing goes up as well; otherwise it keeps a low roof against the upper wall
   const wingEave = tall ? eave : EAVE;
 
   // Wall centre lines, anticlockwise seen from above, so (-dz, dx) points outdoors.
@@ -94,13 +105,13 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
   }
 
   // Outside stack against the end wall, or one that rises through the ridge above an indoor breast.
-  const outside = rStack<.55, end = hand*length/2;
+  const outside = stack==='auto' ? rStack<.55 : stack==='outside', end = hand*length/2;
   const top = eave+(depth/2+jetty)*pitch;
   const chimney = {outside, hand, x:outside ? end+hand*(WALL/2+.27) : end-hand*(WALL/2+.27), z:0, w:.62, d:.8,
     top:top+(outside ? .5 : .72)};
 
   const annexSide = -hand;
-  const annex = rAnnex<.62 ? {side:annexSide, out:mix(1.25,1.6,rAnnexW), z0:z0+.25, z1:z1-.1,
+  const annex = (leanTo==='auto' ? rAnnex<.62 : leanTo==='yes') ? {side:annexSide, out:mix(1.25,1.6,rAnnexW), z0:z0+.25, z1:z1-.1,
     high:EAVE-.1, low:1.32} : null;
   const upper = two ? upstairs({outline:tall && wing ? outline : [[x0,z0],[x0,z1],[x1,z1],[x1,z0]],hand,eave,pitch,seed}) : null;
 
@@ -110,6 +121,10 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
   // Things on the walls, by the name of the wall and the place along it. The open door leans on the other side of the wing.
   const fittings = wing ? [{kind:'cloaks', side:'wing-right', at:.5}] : [];
   const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex,doorSide});
+
+  // What the outside of the walls is made of. A gable of boards is the rule on a wing below thatch.
+  const skin = walling==='auto' ? choices.skin[Math.floor(mulberry32((seed>>>0)+60013)()*4)] : walling;
+  const boarded = skin==='boards' || (gables==='auto' ? rGable<.4 : gables==='boards'), wingBoarded = boarded || (gables==='auto' && thatch);
 
   const walls = [], lintel = eave;
   for (const s of sides) {
@@ -123,7 +138,7 @@ export function cottagePlan({seed=1, roof='auto', storeys='auto', ...rest} = {})
   }
   return {type:'cottage', seed:seed>>>0, roof:thatch ? 'thatch' : 'shingle', size, wear, ivy,
     main:{x0,x1,z0,z1}, wing, storeys:two ? 2 : 1, upper, jetty, wingEave, wingJetty:tall ? jetty : 0, eave, pitch, ridge:top, outline, sides, door, doorFacing:doorSide.out,
-    chimney, annex, boarded:rGable<.4, canopy:!wing && rCanopy<.7, furniture, fittings, props, walls};
+    chimney, annex, skin, boarded, wingBoarded, canopy:!wing && (canopy==='auto' ? rCanopy<.7 : canopy==='yes'), furniture, fittings, props, walls};
 }
 
 const sizeFrom = r => r<.28 ? 0 : r<.62 ? 1 : 2;

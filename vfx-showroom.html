@@ -51,6 +51,10 @@
   #roadGuide[hidden] {display:none}
   #editTools p {font-size:12px;color:#c5d8de}
   #editTools button:disabled {opacity:.5}
+  #house h3 {margin:14px 0 0;padding-top:10px;border-top:1px solid #514f46;font-size:13px;color:#edd19e}
+  #house label:not([hidden]) {margin:8px 0}
+  #house select {max-width:138px;padding:5px;text-overflow:ellipsis}
+  #house select:disabled {opacity:.5;cursor:default}
   #landSeed, #houseSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #landscape output, #house output {font-variant-numeric:tabular-nums;color:#c5d8de}
   #plantColors {width:auto;padding:8px 0;border-block:1px solid #514f46}
@@ -125,7 +129,7 @@
   <label>Core<input id="core" type="color"></label>
   <label>Light<input id="spill" type="color"></label>
 </div><div id="note" hidden>This effect has no adjustable settings.</div><div id="effects"></div></details>
-<details id="buildingSettings" class="panel" hidden><summary>Building settings</summary><div id="house"></div></details>
+<details id="buildingSettings" class="panel" hidden><summary>House generator</summary><div id="house"></div></details>
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>

@@ -13,7 +13,8 @@ import { Assembly, Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 
 const corners = (s,t) => [[s[0],t[1]],[s[1],t[1]],[s[1],t[0]],[s[0],t[0]]];
 
-export function farModel({seed,warp,shade,straw}) {
+export function farModel({seed,warp,shade,straw,skin='stone'}) {
+  const face = {stone:'wall',boards:'planks'}[skin] || 'daub', long = face==='planks' ? 2 : 4; // its painting and how many metres that shows
   const far = new Assembly({warp,shade}), veil = new Assembly({warp}), rand = mulberry32(seed*53+11), pick = n=>Math.floor(rand()*n);
   /** Shapes in the space of the house itself. */
   const draw = (part,make) => { const e = new Element(); make(e); far.place(part,e,[0,0,0]); };
@@ -43,16 +44,17 @@ export function farModel({seed,warp,shade,straw}) {
       const panel = (e,u0,u1,y0,y1,d,region,tint,...uv)=>quad(e,[on(u0,y0,d),on(u1,y0,d),on(u1,y1,d),on(u0,y1,d)],Z,region,tint,...uv);
       draw(part,e=>{
         e.even = true; // as the panels of the near house
-        for (let i=0;i<n;i++) { const a = i*2, b = Math.min(s.len,a+2); panel(e.solid,a,b,0,EAVE,0,'wall',[1,1,1],[i%2/2,i%2/2+(b-a)/4]); }
+        for (let i=0;i<n;i++) { const a = i*2, b = Math.min(s.len,a+2); const u = long===4 ? i%2/2 : 0; panel(e.solid,a,b,0,EAVE,0,face,[1,1,1],[u,u+(b-a)/long]); }
       });
       draw(part,({solid,glow})=>{
-        if (s.gable) solid.face([on(0,EAVE,0),on(s.len,EAVE,0),on(s.len/2,EAVE+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>boards ? at('planks',u,v) : at('wall',u*s.len/4,v)),[.95,.95,.95]);
+        if (s.gable) solid.face([on(0,EAVE,0),on(s.len,EAVE,0),on(s.len/2,EAVE+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>boards ? at('planks',u,v) : at(face,u*s.len/4,v)),[.95,.95,.95]);
         for (const o of s.openings) {
           const l = o.at-o.w/2, r = o.at+o.w/2;
           panel(solid,l-.09,r+.09,o.kind==='door' ? 0 : o.y0-.09,o.y1+.12,.03,'timber'+pick(8),[.72,.7,.7]);
           if (o.kind==='door') panel(solid,l+.03,r-.03,.02,o.y1,.04,'door',[.9,.9,.9]); else pane(panel,solid,glow,o,o.y1-.06);
         }
         if (s.gable) panel(solid,-.1,s.len+.1,EAVE-.14,EAVE+.06,.05,'timber'+pick(8),[.95,.95,.95]);
+        if (skin==='timber') for (let k=1;k<s.len;k++) if (!s.openings.some(o=>Math.abs(o.at-k)<o.w/2+.1)) panel(solid,k-.06,k+.06,.2,EAVE,.02,'timber'+pick(8),[.9,.87,.85]);
         if (post) for (const [n3,p,q] of [[Z,on(0,0,.03),on(.16,0,.03)],[[-s.dir[0],0,-s.dir[1]],on(-WALL/2-.03,0,.03),on(-WALL/2-.03,0,-.14)]]) {
           const o = n3===Z ? on(-WALL/2-.03,0,.03) : p; quad(solid,[o,q,add(q,UP,EAVE),add(o,UP,EAVE)],n3,'timber'+pick(8),[1,1,1]); }
       });
@@ -63,8 +65,8 @@ export function farModel({seed,warp,shade,straw}) {
       const Z = [s.out[0],0,s.out[1]], w = s.len/s.n, wide = Math.ceil(s.len/2-.3);
       const panel = (e,u0,u1,y0,y1,d,region,tint,...uv)=>quad(e,[on(u0,y0,d),on(u1,y0,d),on(u1,y1,d),on(u0,y1,d)],Z,region,tint,...uv);
       draw('upper',({solid,glow})=>{
-        for (let i=0;i<wide;i++) panel(solid,s.len*i/wide,s.len*(i+1)/wide,EAVE,EAVE+UPPER,0,'daub',[1,1,1],[i%2/2,i%2/2+.5]);
-        for (let k=0;k<=s.n;k++) { const edge = k===0 || k===s.n, a = k*w-(k===0 ? .03 : .06), b = k*w+(k===s.n ? .03 : .06); panel(solid,a-(k===s.n ? .1 : 0),b+(k===0 ? .1 : 0),EAVE,EAVE+UPPER,edge ? .03 : .02,'timber'+pick(8),[.9,.87,.85]); }
+        for (let i=0;i<wide;i++) panel(solid,s.len*i/wide,s.len*(i+1)/wide,EAVE,EAVE+UPPER,0,skin==='boards' ? 'planks' : 'daub',[1,1,1],skin==='boards' ? [0,1] : [i%2/2,i%2/2+.5]);
+        for (let k=0;k<=s.n;k++) { if (skin==='boards' && k && k<s.n) continue; const edge = k===0 || k===s.n, a = k*w-(k===0 ? .03 : .06), b = k*w+(k===s.n ? .03 : .06); panel(solid,a-(k===s.n ? .1 : 0),b+(k===0 ? .1 : 0),EAVE,EAVE+UPPER,edge ? .03 : .02,'timber'+pick(8),[.9,.87,.85]); }
         panel(solid,-.05,s.len+.05,EAVE-.24,EAVE+.1,.06,'timber'+pick(8),[.95,.95,.95]);
         if (s.gable) { solid.face([on(0,EAVE+UPPER,0),on(s.len,EAVE+UPPER,0),on(s.len/2,EAVE+UPPER+s.gable,0)],Z,[[0,1],[1,1],[.5,0]].map(([u,v])=>at(boards ? 'planks' : 'daub',u,v)),[.95,.95,.95]);
           panel(solid,-.1,s.len+.1,EAVE+UPPER-.14,EAVE+UPPER+.06,.05,'timber'+pick(8),[.95,.95,.95]); }

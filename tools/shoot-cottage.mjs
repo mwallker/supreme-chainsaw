@@ -10,6 +10,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const VIEWS = {
   two:{zoom:1,pitch:.62,at:[0,2.4,0]}, game:{zoom:.8,at:[0,1,0]},
   face:{zoom:1.5,pitch:.5,yaw:-.55,at:[0,2.2,1.6]}, end:{zoom:1.6,pitch:.5,yaw:.5,at:[2.4,2.3,0]}, back:{zoom:1.7,yaw:Math.PI,at:[0,2.4,-1]},
+  front:{zoom:1.15,pitch:.3,yaw:-.35,at:[0,1.3,1.5]}, side:{zoom:1.15,pitch:.3,yaw:.45,at:[1.5,1.3,0]}, // from low down, so the eaves do not hide the walls
   wall:{zoom:3.2,pitch:.42,yaw:-.35,at:[1.7,1.3,2.2]}, eaves:{zoom:2.8,pitch:.5,at:[1.9,1.5,2.35]},
   joint:{zoom:3.1,pitch:.5,at:[2.55,1.6,2.2]}, // where the barge boards of roof and lean-to meet, house 1
   daub:{zoom:2,pitch:.45,yaw:.6,at:[3,2.6,.2]}, // the plaster upstairs, on the gable of house 718
