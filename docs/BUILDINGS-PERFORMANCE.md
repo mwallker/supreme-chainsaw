@@ -8,7 +8,7 @@ Measured on 24 December 2026 at commit `f1c527f`, in a cloud container without a
 - **Opening the door for the first time** bakes the inside and stops the page for about another second.
 - **The first house of a session** also waits about 6 seconds for the shared textures.
 - **Plan and geometry are not the problem.** Together they take about 20 to 40 ms.
-- **A graphics card does not make any of this faster.** Baking, painting and geometry are JavaScript on the processor. The card matters for what is not measured yet: compiling the shaders, uploading the textures and drawing.
+- **A graphics card does not make any of this faster as it is now.** The shade could [move there](#moving-work-to-the-graphics-card), with a fallback for machines without a card. Baking, painting and geometry are JavaScript on the processor. The card matters for what is not measured yet: compiling the shaders, uploading the textures and drawing.
 
 ## Where the time goes
 
@@ -69,9 +69,67 @@ Tried on copies of `joints.js`, outside the repository. Every variant got the sa
 
 Nobody has looked at pictures of the coarser variants yet.
 
+## Moving work to the graphics card
+
+Looked into on 24 December 2026, not built or tried. The shares come from profiles; every time for a graphics card is an estimate.
+
+| What | Now | Suits the card | Effort |
+|---|---|---|---|
+| **Shade between parts** | 1.6–3 s for a house, about 1 s more inside | **very well** | medium |
+| Filters of the sheet: `gather()`, `occlude()`, `smooth()` | about 15% of the painting, 0.7 s | yes | small |
+| Normal maps | 0.3 s | yes | small |
+| Painting stone, wood and plaster | about 4 s, once | possible | large |
+| Straw and ivy | 0.55 s | no, they are drawn on a canvas | |
+| Plan and geometry | 20–40 ms | not worth it | |
+
+### The shade in a shader
+
+Every point of the map does the same work and needs no other point. In WebGL2:
+
+1. The processor finds faces and neighbours and lays out the map, as now. That is about 0.1 s by the profile.
+2. The triangles and the lists of neighbours go into textures.
+3. A shader sends the rays and writes both channels in one pass.
+4. A few more passes do what `soften()` does. They must stay inside each patch, and mark buried points, which have no value of their own in a map of bytes.
+5. The material uses the finished texture as it is. Nothing is read back.
+
+The largest house needs up to 500 million tests of a ray against a triangle. The estimate is tens of milliseconds on a separate card and up to hundreds on a built-in one, so a house would stop the page for 0.1 to 0.2 s.
+
+- **Long passes** can freeze the screen or lose the WebGL context on a weak card. Share the patches out over several frames.
+- **After a lost context** the map has to be baked again, because a render target does not come back by itself.
+- **Cards round differently,** so compare pictures and not bytes.
+
+### Fallback without a graphics card
+
+The owner requires that houses also work where no graphics card is found. The look must stay the same: the fallback is slower, not simpler. Both ways use the same faces, neighbours, layout and ray directions, and give the material a map of the same form, so the rest of the generator does not know which one ran.
+
+| Order | Way | Used when |
+|---|---|---|
+| 1 | Shader | a real card is found and the shader works |
+| 2 | `bakeJoints()` in a worker | no card is found, or the shader failed |
+| 3 | `bakeJoints()` on the page, as now | the worker cannot start |
+
+Choose once for each renderer, and go down one step at any failure:
+
+- **WebGL draws by software.** `WEBGL_debug_renderer_info` names the renderer: SwiftShader, llvmpipe, softpipe or Microsoft Basic Render Driver. A trial context with `failIfMajorPerformanceCaveat` that is refused says the same.
+- **The name is hidden or unknown.** Do not take that for a missing card. Try the shader with a small first portion and measure it; if it is too slow, go on with the worker.
+- **The shader does not compile, the render target is incomplete, or the textures are larger than the card allows.**
+- **The context is lost while baking.** Use the worker for the rest of the session.
+
+The house stands without this shade until its map is ready, and gets it then, in all three ways. A map that arrives after its house was disposed of is thrown away. If WebGL is missing altogether nothing can be drawn, and the page reports that already.
+
+To test it, a switch in the address should force each way, such as `shade=gpu`, `shade=worker` and `shade=page`. The container has no card, so it takes the second way by itself; the first needs the PC.
+
+### Leave as it is
+
+- **The painting of the sheet.** Its noise comes from a table and could be repeated exactly in a shader, but nearly all painters would have to be written again, and their look is approved. Storing the finished sheet saves more for less work.
+- **WebGPU.** The game draws with WebGL, so results would have to be passed between the two.
+- **Shade worked out in every frame (SSAO).** It needs no baking, but costs time in every frame and changes the look.
+
 ## Suggested steps
 
 Nothing here is decided or built.
+
+Start with a trial of [the shade in a shader](#the-shade-in-a-shader) and compare its time and picture with today's on the PC. The worker of step 1 is needed either way, as the [fallback](#fallback-without-a-graphics-card). If the shader does not pay off, the worker is the only way.
 
 1. **Bake in a worker.** The page would stop for about 40 ms instead of 2 to 3 seconds, and the shade would appear a little after the house. The worker can bake the inside right after the shell, so the door opens without a pause. `joints.js` first has to stop importing its vector functions from `kit.js`: that file imports `three` by its bare name, and import maps do not work in workers.
 2. **One pass for both channels.** 10 to 17% faster outside, about 25% inside, and the look stays.
