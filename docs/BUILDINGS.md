@@ -110,7 +110,7 @@ Nothing is drawn that the player cannot see. From outside a house is a shell wit
 
 - **Two halves of one element.** A recipe puts faces that only show from inside into `e.inside`. `shell()` in `cottage.js` places the outer half and remembers where the inner one belongs, so the two always fit. Floor and furniture are added by `interior()`.
 - **Leave out what shows from nowhere,** such as the back of a beam that lies in a wall: name the visible `sides` of a `bar()`. Side 0 is its back. `rest` takes the other sides if they show from inside.
-- **No cracks.** Through a gap in the shell one looks right through the house. Where a face ends in the middle of a neighbour's edge, give the neighbour a corner there too (`cuts` in `sheet()`), because the lean of the house bends the edges apart.
+- **No cracks.** Through a gap in the shell one looks right through the house. Where a face ends in the middle of a neighbour's edge, give the neighbour a corner there too (`cuts` in `sheet()`), because the lean of the house bends the edges apart. The leaf of the door is wider and higher than what shows of it: it reaches behind the crooked posts and the lintel up to the reveal.
 - **Its own shade.** The inside gets a map of its joints when it is built. The map of the shell takes the inside into account, or the shade of the outer joints would change.
 - **The underside of a shingle roof** is only laid where it hangs over the walls. A thatched roof keeps all of it, because light would fall through the straw.
 

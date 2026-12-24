@@ -228,11 +228,12 @@ export function fittings(shape,w,y0,y1,z,o=[0,0,0],X=[1,0,0],Z=[0,0,1]) {
   plate(shape,'ring',at(w*.86,high(.5)),X,n);
 }
 define('door',1,(e,rand)=>{ // hangs from x = 0
-  const w = DOOR-.13;
-  const y0 = .02, y1 = DOOR_TOP-.01;
-  e.solid.box(0,w,y0,y1,-.03,.03,['door',null,'edge','edge',null,null]);
-  e.solid.face([[w,y0,-.03],[0,y0,-.03],[0,y1,-.03],[w,y1,-.03]],[0,0,-1],[at('door',1,1),at('door',0,1),at('door',0,0),at('door',1,0)]);
-  fittings(e.iron,w,y0,y1,.034); fittings(e.iron,w,y0,y1,-.034);
+  // The leaf reaches behind the posts and the lintel, up to the reveal: those are crooked, and what shows beside it is the
+  // ground behind the house. The iron keeps to the part between the posts.
+  const w = DOOR-.13, l = -.053, r = w+.053, y0 = 0, y1 = DOOR_TOP+.012;
+  e.solid.box(l,r,y0,y1,-.03,.03,['door',null,'edge','edge',null,null]);
+  e.solid.face([[r,y0,-.03],[l,y0,-.03],[l,y1,-.03],[r,y1,-.03]],[0,0,-1],[at('door',1,1),at('door',0,1),at('door',0,0),at('door',1,0)]);
+  fittings(e.iron,w,.02,DOOR_TOP-.01,.034); fittings(e.iron,w,.02,DOOR_TOP-.01,-.034);
 });
 
 // ---- frame

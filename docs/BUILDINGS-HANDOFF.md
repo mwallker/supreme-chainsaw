@@ -2,15 +2,16 @@
 
 State on 24 December 2026, branch `claude/cool-johnson-36czux`, not merged, no pull request. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
 
-## Open with the owner
+## Do this next
 
-1. **Is the wood right now?** After the edge colours, shade and door iron (`3544fdd`) they said it is better and the contrast is right, and wanted softer corners and ends of beams, by a normal map and not by triangles. That is built (`ce23d07`) and waits for their verdict. The outline of a beam is still angular; only triangles would change that. Way back: `051a8df` has the sharp edges, `1e366b8` the version before, which they called almost good and asked to keep.
-2. **Is the interior right?** It is the only other part they have not judged. It has no boards between the ceiling beams and no stairs, and no reference shows one.
-3. **Which decoration comes next?** The building sheet shows a bench, a sign, steps and banners. Suggested: a bench below a window and stone steps for the cottage, the sign and banners later for a smithy and a market stall.
-4. **Should a seed pick the wall style?** Stone is the default until they accept the wood.
-5. **Close the gap between door and jamb?** Grass shows through at the upper right. Offered, not answered.
+The owner put all of this off to a new session:
 
-Everything else outside is approved or accepted for now: stone, shingles, thatch, plaster, windows. Do not reopen these parts unasked; faults they notice are fixed one by one.
+1. **Wood of the floor, barrels and crates.** They do not like it yet and have not said why, so ask first. The wood of the house (beams, posts, frames, door) suits them for now, so leave it alone. The boards of floor, barrels and crates come from `sawnBoard()` in `wood.js`, which also paints the door and the plank walls, so give them options of their own.
+2. **Walls.** The four wall styles, and whether a seed should pick one. Stone is the default until then.
+3. **Interior.** Not judged yet. It has no boards between the ceiling beams and no stairs, and no reference shows one.
+4. **Decoration.** The building sheet shows a bench, a sign, steps and banners. Suggested: a bench below a window and stone steps for the cottage, the sign and banners later for a smithy and a market stall.
+
+Everything else outside is approved or accepted for now: stone, shingles, thatch, plaster, windows, wood of the house. Do not reopen these parts unasked; faults they notice are fixed one by one. Earlier states of the wood: `051a8df` has sharp edges of beams, `1e366b8` is the version before the coloured edges, which they asked to keep.
 
 **Later:** inside of the second storey; a middle level of detail and the switch by distance; boulders, which look too smooth; the next building type (the smithy was suggested, not chosen).
 
@@ -37,7 +38,7 @@ Everything else outside is approved or accepted for now: stone, shingles, thatch
 
 ## Working on it
 
-- **Tests:** `node tests/buildings.test.js` and `npm run test:gl`. Here the second needs `CHROME` set to a script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`.
+- **Tests:** `node tests/buildings.test.js` and `npm run test:gl`. Here the second needs `CHROME` set to a script that runs `/opt/pw-browsers/chromium --no-sandbox "$@"`, and takes up to two minutes.
 - **Showroom:** `vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60-2`. Good houses: 1 (outside chimney, low wing), 8 (no wing), 2, 718 (thatch, two storeys).
 - **Close-ups:** `NODE_PATH=$(npm root -g) node tools/shoot-cottage.mjs OUT_DIR door,barrel 1-shingle-50-45-20-1` shows view and mesh. `VIEWS` in the tool lists all views; `room`, `hall` and `plaster` need `--inside`. `--plain` leaves the mesh out, `--joints` shows the baked shade. It does not print shader errors, so listen to the page's console after changing a shader.
 - **Night:** set `r.view.state.time` to minutes after midnight, such as `23*60`, in a copy of the tool.
