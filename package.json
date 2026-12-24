@@ -8,6 +8,7 @@
     "dev": "node tools/dev-server.mjs",
     "start": "npx --yes http-server -c-1 -p 8080 .",
     "test": "node tests/sim.test.js && node tests/transitions.test.js && node tests/buildings.test.js",
-    "test:gl": "node tools/gl-check.mjs"
+    "test:gl": "node tools/gl-check.mjs",
+    "perf": "node tools/perf-buildings.mjs"
   }
 }

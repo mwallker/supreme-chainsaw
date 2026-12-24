@@ -266,6 +266,7 @@ js/
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
+tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
 ```
 
 The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are pure and shared by host and clients, so the UI can preview results (combine outcome, available interactions, range/LOS) without a round trip, while the host stays authoritative.

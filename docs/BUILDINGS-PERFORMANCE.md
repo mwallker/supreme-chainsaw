@@ -1,6 +1,6 @@
 # Speed of the building generator
 
-Measured on 24 December 2026 at commit `f1c527f`, in a cloud container without a graphics card. This was an analysis only: the code of the generator has not been changed. The next step is to repeat the measurements on a PC with a graphics card, see [Measuring on a PC](#measuring-on-a-pc). Until then, trust the shares in the tables more than the milliseconds.
+Measured on 24 December 2026 at commit `f1c527f`, in a cloud container without a graphics card. This was an analysis only: the code of the generator has not been changed. The same day it was measured again on a PC with a graphics card, see [Results](#results): the shares are the same, and drawing is cheap. Where the tables below name no machine, they are from the container. To measure again, run `npm run perf`, see [Measuring on a PC](#measuring-on-a-pc).
 
 ## In short
 
@@ -8,7 +8,7 @@ Measured on 24 December 2026 at commit `f1c527f`, in a cloud container without a
 - **Opening the door for the first time** bakes the inside and stops the page for about another second.
 - **The first house of a session** also waits about 6 seconds for the shared textures.
 - **Plan and geometry are not the problem.** Together they take about 20 to 40 ms.
-- **A graphics card does not make any of this faster as it is now.** The shade could [move there](#moving-work-to-the-graphics-card), with a fallback for machines without a card. Baking, painting and geometry are JavaScript on the processor. The card matters for what is not measured yet: compiling the shaders, uploading the textures and drawing.
+- **A graphics card does not make any of this faster as it is now.** The shade could [move there](#moving-work-to-the-graphics-card), with a fallback for machines without a card. Baking, painting and geometry are JavaScript on the processor. On the PC the card needs 0.2 to 0.5 ms per frame for a house. Compiling the shaders takes 1.5 s of the first load.
 
 ## Where the time goes
 
@@ -157,90 +157,43 @@ Both concern the showroom, where only one house stands at a time.
 
 ## Measuring on a PC
 
-Use a desktop Chrome or Edge. Run `npm run dev` and open:
+`npm run perf` opens the showroom in a hidden Chrome or Edge on the real graphics card, builds three houses and prints about 40 lines. It takes a minute and a quarter. Every number and a picture of each view are kept in `.perf/`, which git ignores.
 
-`http://localhost:8080/vfx-showroom.html?biome=meadow&effect=cottage&house=718-thatch-50-45-60-2`
+| Command | For |
+|---|---|
+| `npm run perf -- --save before` | keep the result under a name |
+| `npm run perf -- --vs before` | also list what changed since then by more than the noise |
+| `npm run perf -- --only build` | one part: `load`, `build`, `draw` or `cpu` (the profile), or several with commas |
+| `npm run perf -- --show cpu` | details of the last run without measuring: `load`, `build`, `draw`, `cpu`, `textures` |
+| `npm run perf -- --query a=b` | more for the address of the page, for switches in it |
 
-First open `chrome://gpu` and check that WebGL is hardware accelerated and names the right card; a laptop may use the slow one. Plug a laptop in. Close other tabs, and take every number three times. The snippets go into the console of the page (F12) and need no change to the code. They were tried in the container, except that it has no timer for the graphics card, so the third ran there with a stand-in.
+**For each step:** save a result, change the code, run with `--vs`. The report warns when a house is built differently (triangles, or the values of its shade map). Then compare the pictures.
 
-### 1. Work of the processor
+- **complete** is the time until the house stands with its shade, **frozen** how long the page stood still. Today they are the same. If the shade is baked elsewhere, the object from `buildCottage()` has to carry a promise `ready`; without it the script cannot know when the shade is there, and says so.
+- **Stages** are timed by wrappers that the script adds to the modules on their way to the browser. If a function is renamed, the report says which stage is missing; update `STAGES` in `tools/perf-buildings.mjs`. The profile covers the main thread only, not workers.
+- **house** under *Drawing* is the scene with the house minus the scene without it. **solid shader** is what stays of that against plain grey.
+- **The test costs no more than the game.** It draws at the pace of the screen and does not wait for the card. Drawing as fast as possible loads the processor and gives other numbers: JavaScript took 0.3 to 0.8 ms per frame that way and 0.9 to 1.0 ms at the pace of the game.
+- **Without a graphics card** the script draws by software, says so, and leaves the drawing out. That way has not been run to its end yet. Building in software loads all cores.
 
-Compare with [Where the time goes](#where-the-time-goes). It takes about 45 seconds in the container, and the page stands still meanwhile.
+### Results
 
-```js
-{
-  const at = '/js/render/buildings/', [{cottagePlan},{buildCottage},{paintSheet}] = await Promise.all(['plan.js','cottage.js','textures.js'].map(f=>import(at+f)));
-  const time = f=>{ const t = performance.now(), v = f(); return [Math.round(performance.now()-t),v]; }, rows = [];
-  const baked = {jointed:()=>({dispose() {}})}; // switches the baking on without a graphics card
-  const houses = {'1 stone':{seed:1,roof:'shingle',storeys:1}, '718 thatch':{seed:718,roof:'thatch',storeys:2}, '718 timber':{seed:718,roof:'thatch',storeys:2,skin:'timber'}};
-  for (let round=1;round<=3;round++) for (const [house,choice] of Object.entries(houses)) {
-    const plan = cottagePlan(choice), [geometry] = time(()=>buildCottage(plan,{})), [shell,model] = time(()=>buildCottage(plan,baked)), [inside] = time(()=>model.swing(.5));
-    rows.push({house,round,geometry,'shell with shade':shell,'inside with shade':inside});
-  }
-  console.table(rows);
-  console.log('shared sheet, ms:',time(()=>paintSheet())[0]);
-}
-```
-
-### 2. Shaders and textures
-
-This adds up the time that calls to WebGL hold up the page. Run it once, press *Another cottage*, wait for the house, then enter `glTimes()`.
-
-```js
-{
-  const gl = WebGL2RenderingContext.prototype;
-  let calls = {};
-  for (const id of ['compileShader','linkProgram','getProgramParameter','getProgramInfoLog','getShaderInfoLog','texImage2D','texSubImage2D','generateMipmap','bufferData']) {
-    const real = gl[id];
-    gl[id] = function(...args) { const t = performance.now(); try { return real.apply(this,args); } finally { const c = calls[id] ||= {calls:0,ms:0}; c.calls++; c.ms += performance.now()-t; } };
-  }
-  window.glTimes = ()=>{ console.table(calls); calls = {}; };
-}
-```
-
-A compiler works in the background, and the page waits for it in `getProgramParameter` or `getProgramInfoLog`. Chrome also keeps compiled shaders on disk. For the time of a first visit start it with `--disable-gpu-shader-disk-cache` and a fresh `--user-data-dir`. The textures are uploaded with the first house, before the snippet can run, so read them from a recording of the *Performance* panel that starts with a reload.
-
-### 3. Drawing
-
-The counter at the lower left (F3 hides it) shows the frame time, but never less than the screen allows, such as 16.7 ms at 60 Hz. This gives the time of the graphics card itself, as the middle of 120 frames:
-
-```js
-{
-  const gl = document.querySelector('#view canvas').getContext('webgl2'), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-  if (!ext) console.log('This browser has no timer for the graphics card.');
-  else {
-    const open = [], times = [];
-    let running = false, left = 120;
-    const next = ()=>{
-      if (running) gl.endQuery(ext.TIME_ELAPSED_EXT);
-      running = left-->0;
-      if (running) { const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT,q); open.push(q); }
-      while (open.length && gl.getQueryParameter(open[0],gl.QUERY_RESULT_AVAILABLE)) { const q = open.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) times.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6); gl.deleteQuery(q); }
-      if (running || open.length) requestAnimationFrame(next);
-      else { times.sort((a,b)=>a-b); console.log(`graphics card: ${times[times.length>>1]?.toFixed(2)} ms, slowest ${times.at(-1)?.toFixed(2)} ms, ${times.length} frames`); }
-    };
-    requestAnimationFrame(next);
-  }
-}
-```
-
-A card slows itself down when it has little to do, so compare views taken one after the other rather than single numbers. Keep the size of the window, and take:
-
-- the whole house, then the same view with *Show the distant model*: the difference is the price of the detailed house;
-- a stone wall as close as the zoom allows, for the carved joints (up to 21 texture reads per pixel);
-- beams close by, with `-skin.timber` at the end of the address, for the round edges.
-
-### 4. Results
+PC: 24 December 2026, commit `034d6f7`, 1920 × 1080.
 
 | | Container | PC |
 |---|---|---|
-| Processor, graphics card, browser | Xeon 2.3 GHz, none, Chrome 159 | |
-| Seed 1: shell, inside | 1.7 s, 1.1 s | |
-| Seed 718 thatch: shell, inside | 2.4 s, 0.9 s | |
-| Seed 718 timber: shell, inside | 3.0 s, 1.0–1.2 s | |
-| Shared sheet | 4.8 s | |
-| Shaders after *Another cottage* | 0.5 s for 14 programs, by SwiftShader | |
-| Drawing: whole house, distant model | not measurable | |
-| Drawing: stone close by, beams close by | not measurable | |
+| Processor, graphics card, browser | Xeon 2.3 GHz, none, Chrome 159 | Ryzen 7 7800X3D, RTX 5070, Chrome 159 |
+| Seed 1: shell, inside | 1.7 s, 1.1 s | 1.3 s, 0.75 s |
+| Seed 718 thatch: shell, inside | 2.4 s, 0.9 s | 1.8 s, 0.7 s |
+| Seed 718 timber: shell, inside | 3.0 s, 1.0–1.2 s | 2.2 s, 0.7 s |
+| Share of the shade in these | 94–98% | 97–99% |
+| First load until the picture | not measured | 8.2 s in one block |
+| Shared sheet | 4.8 s | 3.5 s |
+| Shingles painted again | 0.7 s | 0.5 s |
+| Shaders of the first load | not measured | 1.5 s for 31 programs |
+| Shaders after a change of the ivy | not measured | 9–14 ms for 2 or 3 programs |
+| Drawing: whole house, distant model | not measurable | 0.22 ms, 0.03 ms |
+| Drawing: stone close by, beams close by | not measurable | 0.36 ms, 0.46 ms |
+| Drawing: whole scene with a house | not measurable | 0.7–0.9 ms |
+| Processor while playing, of one core | not measured | page 13–16%, GPU process 3–5%; no difference without the house |
 
-**Reading the results.** Steps 1 to 4 above help on every machine. The PC shows how much they matter there, and whether shaders and drawing, which nobody has measured, cost more than the baking.
+**Reading the results.** Steps 1 to 4 above are the right ones on the PC as well. The shade decides how long a house takes, the painting how long the first load takes, and the shaders come third. Drawing a house needs no work on a card like this; a weaker one has not been measured.
