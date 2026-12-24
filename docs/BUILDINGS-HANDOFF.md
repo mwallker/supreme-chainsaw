@@ -1,6 +1,15 @@
 # Buildings handover
 
-State on 24 December 2026, branch `claude/cool-johnson-36czux`, not merged, no pull request. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
+State on 24 December 2026. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
+
+**The work is on two branches,** which split after `f1c527f`. Neither is in `main`, which has no buildings at all yet.
+
+| Branch | Has alone |
+|---|---|
+| `claude/cool-johnson-36czux` | the look: fewer hidden faces of beams (`f2be3e1`), new looks for the wood of floor, barrels and crates (`4705070`) |
+| `claude/beautiful-cannon-cm7d09` | the speed: [the analysis](BUILDINGS-PERFORMANCE.md) and `npm run perf`; no code of the generator is changed |
+
+Ask the owner whether to join them before going on. A trial merge had no conflicts; nothing was tested after it. The first branch changes the triangles, so measure a new starting point after joining. Until then, its own copy of this page is newer on the wood (task 1 below) and on the triangles.
 
 ## Do this next
 
@@ -12,6 +21,8 @@ The owner put all of this off to a new session:
 4. **Decoration.** The building sheet shows a bench, a sign, steps and banners. Suggested: a bench below a window and stone steps for the cottage, the sign and banners later for a smithy and a market stall.
 
 Everything else outside is approved or accepted for now: stone, shingles, thatch, plaster, windows, wood of the house. Do not reopen these parts unasked; faults they notice are fixed one by one. Earlier states of the wood: `051a8df` has sharp edges of beams, `1e366b8` is the version before the coloured edges, which they asked to keep.
+
+**Speed** is a task of its own. The owner wants it done in rounds: measure, fix the largest bottleneck, measure again. The measuring is ready, no bottleneck is fixed yet. The first is `bakeJoints()` in `joints.js`, 97 to 99% of the time of a house. [Suggested steps](BUILDINGS-PERFORMANCE.md#suggested-steps) has the order, [Measuring on a PC](BUILDINGS-PERFORMANCE.md#measuring-on-a-pc) the commands. Houses must also work without a graphics card.
 
 **Later:** inside of the second storey; a middle level of detail and the switch by distance; boulders, which look too smooth; the next building type (the smithy was suggested, not chosen).
 
@@ -32,7 +43,7 @@ Everything else outside is approved or accepted for now: stone, shingles, thatch
 
 - **Triangles:** the most in 400 tried combinations are 9,460 with one storey (limit 10,500) and 11,734 with two (limit 12,000), both with timber walls. Before adding anything, lower `cuts` in `elements.js`. Other savings, estimated and not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200).
 - **Texture sheet:** 4,070 of 4,096 units are used, and some graphics cards take no more. Larger pieces need a texture of their own, as the door iron has. The eight paintings of glass are 176 by 176 because that fills gaps under the shingles.
-- **Speed is unmeasured on a real graphics card,** above all the carved stone joints (up to 21 texture reads per pixel close by) and the round edges of beams.
+- **Drawing is cheap on a fast graphics card:** 0.2 to 0.5 ms per frame for a house on an RTX 5070, with the carved stone joints (up to 21 texture reads per pixel close by) and the round edges of beams. A weaker card is not measured.
 - **Baking the shade** stops the game for 2 to 3 seconds per house here. Before the campaign it should move to a worker or be stored. [Speed](BUILDINGS-PERFORMANCE.md) has all measurements, what was tried, and how to repeat them on a PC with a graphics card.
 - **Known faults:** pale strips at the inner corner between house and wing; a few hidden faces are still drawn at the lowest shingle course, posts and beams.
 

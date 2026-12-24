@@ -169,11 +169,12 @@ Both concern the showroom, where only one house stands at a time.
 
 **For each step:** save a result, change the code, run with `--vs`. The report warns when a house is built differently (triangles, or the values of its shade map). Then compare the pictures.
 
+- **One comparison can be wrong.** Of two repeats on unchanged code, one reported nothing and the other called the stone house 10% slower. The cause is not known. Repeat the run before believing a change below about 15%. Do not compare *as played*: the GPU process took 5% of a core in one run and 14% in another.
 - **complete** is the time until the house stands with its shade, **frozen** how long the page stood still. Today they are the same. If the shade is baked elsewhere, the object from `buildCottage()` has to carry a promise `ready`; without it the script cannot know when the shade is there, and says so.
 - **Stages** are timed by wrappers that the script adds to the modules on their way to the browser. If a function is renamed, the report says which stage is missing; update `STAGES` in `tools/perf-buildings.mjs`. The profile covers the main thread only, not workers.
 - **house** under *Drawing* is the scene with the house minus the scene without it. **solid shader** is what stays of that against plain grey.
 - **The test costs no more than the game.** It draws at the pace of the screen and does not wait for the card. Drawing as fast as possible loads the processor and gives other numbers: JavaScript took 0.3 to 0.8 ms per frame that way and 0.9 to 1.0 ms at the pace of the game.
-- **Without a graphics card** the script draws by software, says so, and leaves the drawing out. That way has not been run to its end yet. Building in software loads all cores.
+- **Without a graphics card** the script draws by software, says so, and leaves the drawing out. That way has not been run to its end yet. Building in software loads all cores, so ask the owner before using `--software` on their PC.
 
 ### Results
 
@@ -194,6 +195,6 @@ PC: 24 December 2026, commit `034d6f7`, 1920 × 1080.
 | Drawing: whole house, distant model | not measurable | 0.22 ms, 0.03 ms |
 | Drawing: stone close by, beams close by | not measurable | 0.36 ms, 0.46 ms |
 | Drawing: whole scene with a house | not measurable | 0.7–0.9 ms |
-| Processor while playing, of one core | not measured | page 13–16%, GPU process 3–5%; no difference without the house |
+| Processor while playing, of one core | not measured | page 13–16%, GPU process 3–14%; differs more between runs than with and without the house |
 
 **Reading the results.** Steps 1 to 4 above are the right ones on the PC as well. The shade decides how long a house takes, the painting how long the first load takes, and the shaders come third. Drawing a house needs no work on a card like this; a weaker one has not been measured.
