@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Speed of the building generator on this machine. Serves the repo, opens the showroom in Chrome on the real graphics
-// card, builds houses in it and measures the processor and the card. Prints a short report and keeps every number in
-// .perf/last.json. Needs no packages. See docs/BUILDINGS-PERFORMANCE.md for how to read it.
+// card, builds houses in it and measures the processor and the card. Prints a short report and writes it to .perf/last.txt;
+// every number is in .perf/last.json. Needs no packages. See docs/BUILDINGS-PERFORMANCE.md for how to read it.
 //
 //   npm run perf                      everything, a minute and a quarter
 //   npm run perf -- --save before     also keep the result under a name
@@ -611,7 +611,7 @@ function details(x, topic) {
   return topics[topic]?.() ?? `Topics: ${Object.keys(topics).join(', ')}`;
 }
 
-const read = (name) => { try { return JSON.parse(fs.readFileSync(path.join(KEEP, path.basename(name) + '.json'), 'utf8')); } catch { console.error(`No result "${name}" in .perf. There are: ${fs.existsSync(KEEP) ? fs.readdirSync(KEEP).map((f) => f.replace('.json', '')).join(', ') : 'none'}`); process.exit(1); } };
+const read = (name) => { try { return JSON.parse(fs.readFileSync(path.join(KEEP, path.basename(name) + '.json'), 'utf8')); } catch { console.error(`No result "${name}" in .perf. There are: ${fs.existsSync(KEEP) ? fs.readdirSync(KEEP).filter((f) => f.endsWith('.json')).map((f) => f.replace('.json', '')).join(', ') : 'none'}`); process.exit(1); } };
 const other = option('vs') && read(option('vs')); // before measuring: a wrong name should not cost a run
 if (flag('show')) {
   const last = read('last');
@@ -620,14 +620,14 @@ if (flag('show')) {
   const stop = setTimeout(async () => { console.error('FAIL: no end after 15 minutes'); await live?.close(); process.exit(1); }, 9e5);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, async () => { await live?.close(); process.exit(130); });
   try {
-    const result = await measure();
+    const result = await measure(), text = report(result) + (other ? '\n\n' + compare(other, result) : ''), names = [...new Set(['last', option('save')].filter(Boolean))].map((name) => path.basename(name));
     fs.mkdirSync(KEEP, { recursive: true });
-    for (const name of new Set(['last', option('save')].filter(Boolean))) {
-      fs.writeFileSync(path.join(KEEP, path.basename(name) + '.json'), JSON.stringify(result));
-      for (const [view, data] of Object.entries(pictures)) fs.writeFileSync(path.join(KEEP, `${path.basename(name)}-${view}.png`), data);
+    for (const name of names) {
+      fs.writeFileSync(path.join(KEEP, name + '.json'), JSON.stringify(result));
+      fs.writeFileSync(path.join(KEEP, name + '.txt'), text + '\n');
+      for (const [view, data] of Object.entries(pictures)) fs.writeFileSync(path.join(KEEP, `${name}-${view}.png`), data);
     }
-    console.log(report(result));
-    if (other) console.log('\n' + compare(other, result));
+    console.log(`${text}\n\nWritten to ${names.map((name) => `.perf/${name}.txt`).join(' and ')}`);
   } catch (e) { console.error('FAIL: ' + [e.message, ...warnings].join('\n! ')); process.exitCode = 1; }
   clearTimeout(stop);
 }

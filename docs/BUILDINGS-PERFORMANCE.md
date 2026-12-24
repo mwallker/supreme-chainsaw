@@ -157,7 +157,7 @@ Both concern the showroom, where only one house stands at a time.
 
 ## Measuring on a PC
 
-`npm run perf` opens the showroom in a hidden Chrome or Edge on the real graphics card, builds three houses and prints about 40 lines. It takes a minute and a quarter. Every number and a picture of each view are kept in `.perf/`, which git ignores.
+`npm run perf` opens the showroom in a hidden Chrome or Edge on the real graphics card, builds three houses and prints about 40 lines. It takes a minute and a quarter. The same text is written to `.perf/last.txt`, next to every number (`last.json`) and a picture of each view. Git ignores `.perf/`. The next run overwrites these files; `--save NAME` also keeps them under a name.
 
 | Command | For |
 |---|---|
