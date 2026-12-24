@@ -10,8 +10,8 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
 | `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits, and the plane of a flat course. |
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
-| `wood.js`, `brush.js` | Paint wood and iron; the noise and blends that all painters share. |
-| `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the four materials. |
+| `wood.js`, `iron.js`, `brush.js` | Paint wood; the iron of a door, on a small texture of its own; the noise and blends that all painters share. |
+| `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the materials. |
 | `far.js` | The far model of a house, which also casts its shadow. |
 | `joints.js` | Bakes the shade between the parts of a finished house. |
 | `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
@@ -38,7 +38,7 @@ The address keeps the house: `house=718-thatch-50-45-60-2-wing.none-skin.timber`
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 300 seeds have about 7,000 and 8,300 while they are shut.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 400 tried combinations have about 9,500 and 11,700 while they are shut.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor, barrel and both plasters continue sideways into the next panel. Fieldstone and plaster are painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -229,7 +229,7 @@ Keep the painted version of the piece in `textures.js`: it is shown until the im
 
 Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide. Faces that only show from inside belong in `e.inside`, see [Shell and inside](#shell-and-inside).
 
-A building is drawn as up to five meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes and the door that swings. An open one has up to three more for its inside.
+A building is drawn as up to six meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes, and the door that swings with its iron. An open one has up to three more for its inside.
 
 ## Before using them in the campaign
 
