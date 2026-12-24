@@ -24,7 +24,7 @@ Three questions are with the owner:
 | Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Rejected: chips, stripes, noise, strokes too small |
 | Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | `6dbbc41` | Wanted: between the roof and the crate |
 | Wood after the painted plank: splits with a lit lip, broad flat strokes: [Wood](BUILDINGS.md#wood) | `aa9be88` | Wanted: splits of the beams fewer and lighter, a few knots |
-| The same with those changes | HASH | Waiting |
+| The same with those changes | `197de28` | Waiting |
 
 Both test commands passed after each of these steps.
 
