@@ -6,7 +6,7 @@ State on 24 December 2026, branch `claude/cool-johnson-36czux`, not merged, no p
 
 The owner put all of this off to a new session:
 
-1. **Wood of the floor, barrels and crates.** They do not like it yet and have not said why, so ask first. The wood of the house (beams, posts, frames, door) suits them for now, so leave it alone. The boards of floor, barrels and crates come from `sawnBoard()` in `wood.js`, which also paints the door and the plank walls, so give them options of their own.
+1. **Wood of the floor, barrels and crates.** The owner does not like it yet and asked for several versions side by side. `goods.js` holds them as `looks`: `now` (the first one, still in use), `calm`, `sketch` and `hewn`. They have pictures of all four and have not chosen. Set `chosen` to their choice, then delete the other looks and what only those need. The wood of the house (beams, posts, frames, door) suits them for now, so leave it alone: `sawnBoard()` in `wood.js` paints both, and its new options do nothing unless they are given.
 2. **Walls.** The four wall styles, and whether a seed should pick one. Stone is the default until then.
 3. **Interior.** Not judged yet. It has no boards between the ceiling beams and no stairs, and no reference shows one.
 4. **Decoration.** The building sheet shows a bench, a sign, steps and banners. Suggested: a bench below a window and stone steps for the cottage, the sign and banners later for a smithy and a market stall.
@@ -30,7 +30,7 @@ Everything else outside is approved or accepted for now: stone, shingles, thatch
 
 ## Limits
 
-- **Triangles:** the most in 400 tried combinations are 9,042 with one storey (limit 10,500) and 10,900 with two (limit 12,000), both with timber walls. On 24 December everything that no camera sees was taken out, about 6 to 8 % of a house. About 1,000 more per house can go with changes that hardly show; the owner has pictures and has not decided: barge boards without a bend, one chip less along the edges of windows, posts and eaves, flags without a side in the ground, a simpler rim of the barrel, ropes with two corners less.
+- **Triangles:** the most in 400 tried combinations are 9,042 with one storey (limit 10,500) and 10,900 with two (limit 12,000), both with timber walls. On 24 December everything that no camera sees was taken out, about 6 to 8 % of a house. About 1,000 more per house can go with changes that hardly show; the owner has pictures and has not decided: barge boards without a bend (`verge` and `vergeIn` with `segments:1`), fewer chips (`cuts:0` on corner posts and window jambs, `cuts:1` on lintels, sills, the door frame and the tie beam, `m = 3` at the eaves in `shingles.js`), flags on the ground without the lower half of their sides, a barrel rim of one slope, ropes with eight points in place of ten.
 - **Texture sheet:** 4,070 of 4,096 units are used, and some graphics cards take no more. Larger pieces need a texture of their own, as the door iron has. The eight paintings of glass are 176 by 176 because that fills gaps under the shingles.
 - **Speed is unmeasured on a real graphics card,** above all the carved stone joints (up to 21 texture reads per pixel close by) and the round edges of beams.
 - **Baking the shade** stops the game for 2 to 3 seconds per house here. Before the campaign it should move to a worker or be stored.

@@ -10,6 +10,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
 | `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits, and the plane of a flat course. |
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
+| `goods.js` | The boards of floor, barrels, crates and table, in several looks; `chosen` is the one in use. |
 | `wood.js`, `iron.js`, `brush.js` | Paint wood; the iron of a door, on a small texture of its own; the noise and blends that all painters share. |
 | `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the materials. |
 | `far.js` | The far model of a house, which also casts its shadow. |

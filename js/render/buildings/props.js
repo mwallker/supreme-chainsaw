@@ -1,5 +1,6 @@
 import { at as uvAt, TIMBERS } from './atlas.js';
 import { define, element } from './elements.js';
+import { bedEnd, lidShade } from './goods.js';
 import { EAVE } from './plan.js';
 import { UP, add, cross, dot, lerp, scale, sub, tone, unit } from './kit.js';
 
@@ -8,9 +9,10 @@ const iron = tone(0x5a5553), Z = [0,0,1], X = [1,0,0];
 
 define('barrel',2,(e,rand)=>{
   const h = .62, r = .25;
-  e.solid.lathe([0,0,0],[[r*.82,0],[r,h*.32],[r,h*.68],[r*.84,h]],{sides:10,region:'barrel',turn:rand()});
+  // It bends at the hoops, which hide the crease.
+  e.solid.lathe([0,0,0],[[r*.82,0],[r,h*.24],[r,h*.76],[r*.84,h]],{sides:10,region:'barrel',turn:rand()});
   e.solid.face(Array.from({length:10},(_,k)=>{ const a = k/10*Math.PI*2; return [Math.cos(a)*r*.8,h-.03,Math.sin(a)*r*.8]; }),UP,
-    Array.from({length:10},(_,k)=>uvAt('lid',.5+Math.cos(k/5*Math.PI)*.48,.5+Math.sin(k/5*Math.PI)*.48)),[.9,.88,.86]);
+    Array.from({length:10},(_,k)=>uvAt('lid',.5+Math.cos(k/5*Math.PI)*.48,.5+Math.sin(k/5*Math.PI)*.48)),lidShade);
   e.solid.lathe([0,0,0],[[r*.84,h],[r*.76,h],[r*.76,h-.04]],{sides:10,region:'edge',v:[.1,.3,.5]});
 });
 define('crate',1,(e,rand)=>e.solid.box(-.25,.25,0,.45,-.25,.25,['crate','crate','crate','crate','crate',null]));
@@ -70,7 +72,7 @@ define('bed',1,(e,rand)=>{ // 1.62 by .82, its head at +x
   const s = e.solid, w = .81, d = .41;
   for (const a of [-1,1]) { const h = a>0 ? .74 : .5;
     for (const c of [-1,1]) s.bar([a*(w-.04),0,c*(d-.04)],[a*(w-.04),h,c*(d-.04)],Z,.08,.08,{rand});
-    s.box(a*(w-.04)-.02,a*(w-.04)+.02,.2,h-.06,-d+.06,d-.06,[null,null,'crate','crate','edge',null]); }
+    s.box(a*(w-.04)-.02,a*(w-.04)+.02,.2,h-.06,-d+.06,d-.06,[null,null,bedEnd,bedEnd,'edge',null]); }
   for (const c of [-1,1]) s.bar([-w+.06,.23,c*(d-.03)],[w-.06,.23,c*(d-.03)],UP,.05,.14,{rand,ends:null});
   const soft = (x0,x1,y0,y1,z,tint)=>{ // a slab with one rounded shoulder all round
     const o = .045, A = [[x0,z],[x1,z],[x1,-z],[x0,-z]], B = [[x0+o,z-o],[x1-o,z-o],[x1-o,-z+o],[x0+o,-z+o]], uv = (x,q)=>uvAt('cloth',(x+w)/w/2,(q+d)/d/2);
