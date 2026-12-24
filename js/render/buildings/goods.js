@@ -95,7 +95,6 @@ export const goods = {
   slanted(p,rand,cx,cy,l,h,turn,options) {
     const own = new p.constructor(Math.ceil(l),Math.ceil(h+8),p.k);
     own.fill(()=>[0,0,0]); sawnBoard(own,rand,own.w/2,own.h/2,own.w-2,h,{flat:true,...options});
-    const co = Math.cos(turn), si = Math.sin(turn);
     p.block(cx+2,cy+3,l,h+3,{round:3,wob:0,turn},()=>[...oak.gap,.6]);
     p.block(cx,cy,l,h-1,{round:3,wob:0,turn,rise:10,bevel:2},(x,y)=>{ const q = clamp(Math.floor((x+own.w/2)*own.k),0,own.pw-1), j = clamp(Math.floor((y+own.h/2)*own.k),0,own.ph-1), i = (j*own.pw+q)*3; return [own.d[i],own.d[i+1],own.d[i+2]]; });
   },

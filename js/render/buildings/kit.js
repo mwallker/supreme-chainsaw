@@ -17,7 +17,7 @@ export const scale = (c,k) => [c[0]*k,c[1]*k,c[2]*k];
 export const tone = (hex,k=1) => { const c = new THREE.Color(hex); return [c.r*k,c.g*k,c.b*k]; };
 export const UP = [0,1,0];
 
-export class Shape {
+class Shape {
   position = []; normal = []; uv = []; color = []; index = [];
   soft = new Map(); // corners of beams, whose edges the normal map makes round, see `soften`
   flats = []; // flat faces as {first, count, n}, for finding hard edges

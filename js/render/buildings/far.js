@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { at, STACK, TIMBERS } from './atlas.js';
 import { EAVE, GLASS, UPPER, WALL } from './plan.js';
-import { BANDS, DEEP, STRAW, TOP as CREST, comb } from './straw.js';
+import { BANDS, DEEP, TOP as CREST, comb } from './straw.js';
 import { TOP, strips } from './shingles.js';
 import { fittings } from './elements.js';
 import { Assembly, Element, UP, add, lerp, scale, tone, unit } from './kit.js';

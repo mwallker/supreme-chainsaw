@@ -1,6 +1,6 @@
 # Buildings handover
 
-State on 24 December 2026, branch `claude/cool-johnson-36czux`, not merged, no pull request. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
+State on 24 December 2026, branch `claude/cool-johnson-36czux`, not merged, pull request #30. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
 
 ## Do this next
 
@@ -9,7 +9,7 @@ The owner put all of this off to a new session:
 1. **Wood of the floor, barrels and crates.** The owner does not like it yet and asked for several versions side by side. `goods.js` holds them as `looks`: `now` (the first one, still in use), `calm`, `sketch` and `hewn`. They have pictures of all four and have not chosen. Set `chosen` to their choice, then delete the other looks and what only those need. The wood of the house (beams, posts, frames, door) suits them for now, so leave it alone: `sawnBoard()` in `wood.js` paints both, and its new options do nothing unless they are given.
 2. **Walls.** The four wall styles, and whether a seed should pick one. Stone is the default until then.
 3. **Interior.** Not judged yet. It has no boards between the ceiling beams and no stairs, and no reference shows one.
-4. **Decoration.** The building sheet shows a bench, a sign, steps and banners. Suggested: a bench below a window and stone steps for the cottage, the sign and banners later for a smithy and a market stall.
+4. **Decoration.** The [building sheet](buildings/reference-building-sheet.jpg) shows a bench, a sign, steps and banners. Suggested: a bench below a window and stone steps for the cottage, the sign and banners later for a smithy and a market stall.
 
 Everything else outside is approved or accepted for now: stone, shingles, thatch, plaster, windows, wood of the house. Do not reopen these parts unasked; faults they notice are fixed one by one. Earlier states of the wood: `051a8df` has sharp edges of beams, `1e366b8` is the version before the coloured edges, which they asked to keep.
 
