@@ -6,7 +6,8 @@ import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 import { clamp, lerp, mix, noise, step } from './brush.js';
 import { paintIron } from './iron.js';
-import { hewnWood, ironwork, oak, roundedEdge, sawnBoard } from './wood.js';
+import { goods } from './goods.js';
+import { hewnWood, oak, roundedEdge, sawnBoard } from './wood.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board is painted whole, with its own light, shade and worn edge, and one face shows one piece.
@@ -575,14 +576,7 @@ const paintings = {
     return p;
   },
   planks(p,rand) { return this.boards(p,rand,8,{every:2, warmth:.4, light:.94}); }, // greyer than the beams, which stand out from it
-  floor(p,rand) {
-    // Boards run along x; each row is broken by one joint.
-    p.fill(()=>oak.seam);
-    const rows = 8, h = p.h/rows;
-    for (let i=0;i<rows;i++) { const from = rand()*p.w;
-      for (const [a,l] of [[0,.45+.15*rand()]].flatMap(([a,l])=>[[a,l],[l,1-l]])) sawnBoard(p,rand,(from+(a+l/2)*p.w)%p.w,h*(i+.5),l*p.w-3,h-2.5,{flat:true, light:1.06, worn:.5}); }
-    return p;
-  },
+  floor(p,rand) { return goods.floor(p,rand); },
   door(p,rand) {
     return this.boards(p,rand,5,{cracks:.5}); // its iron is a layer of its own, see iron.js
   },
@@ -602,19 +596,9 @@ const paintings = {
       return [...mix(c,[52,34,28],step(s,.82,1)*.8),(1-s*s)*7];
     });
   },
-  barrel(p,rand) {
-    this.boards(p,rand,10,{cracks:.35, light:1.05, worn:.6});
-    ironwork.hoop(p,.23,24); ironwork.hoop(p,.77,24);
-    return p;
-  },
-  lid(p,rand) { return this.boards(p,rand,4,{cracks:.3, worn:.6}); },
-  crate(p,rand) {
-    this.boards(p,rand,4,{cracks:.3, light:.92});
-    const m = 14, bar = (x,y,w,h,flat)=>{ p.block(x+2,y+3,w+2,h+2,{round:3,wob:1,seed:3},()=>[...oak.gap,.7]); sawnBoard(p,rand,x,y,w,h,{flat, light:1.08, rise:16, cracks:.2}); };
-    bar(m,p.h/2,25,p.h,false); bar(p.w-m,p.h/2,25,p.h,false); bar(p.w/2,m,p.w,26,true); bar(p.w/2,p.h-m,p.w,26,true);
-    for (const x of [m,p.w-m]) for (const y of [m,p.h-m]) ironwork.bolt(p,x,y,4.6);
-    return p;
-  },
+  barrel(p,rand) { return goods.barrel(p,rand); },
+  lid(p,rand) { return goods.lid(p,rand); },
+  crate(p,rand) { return goods.crate(p,rand); },
   cloth(p) { return p.fill((x,y)=>shaded([206,196,184],(noise(x/34,y/50,121)-.5)*.7+(noise(x/12,y/60,122)-.5)*.2,[240,232,220],[150,134,138])); },
   rug(p) {
     const bands = [[120,62,52],[186,156,112],[132,74,60],[98,94,78],[132,74,60],[186,156,112],[120,62,52]];

@@ -83,13 +83,14 @@ for (const [name,count,uv] of SKINS) {
 }
 
 // The timbers of a framed wall, laid over its plaster. Posts stand between two panels, the rest fills one.
-const laid = (e,rand,a,b,w,sides=[1,2,3])=>e.solid.bar([...a,H+.012],[...b,H+.012],[0,0,1],w,.07,{rand,sides,worn:.022,cuts:0,ends:null,tint:[.95,.92,.9]});
+// Of a level one nobody sees the underside, side 3.
+const laid = (e,rand,a,b,w,hide)=>e.solid.bar([...a,H+.012],[...b,H+.012],[0,0,1],w,.07,{rand,sides:[1,2,3],hide,worn:.022,cuts:0,ends:null,tint:[.95,.92,.9]});
 define('stud',4,(e,rand)=>laid(e,rand,[0,.24],[0,EAVE-.08],.13));
-define('studRail',2,(e,rand)=>laid(e,rand,[.05,.97],[.95,.98],.11,[0,2,3]));
+define('studRail',2,(e,rand)=>laid(e,rand,[.05,.97],[.95,.98],.11,[3]));
 define('studBrace',4,(e,rand,i)=>{ const [a,b] = i%2 ? [.92,.07] : [.08,.93]; laid(e,rand,[a,.36],[b,EAVE-.2],.12); }); // even ones rise to the right
-define('studSill',WINDOWS.length,(e,rand,i)=>laid(e,rand,[.05,WINDOWS[i].y0-.07],[.95,WINDOWS[i].y0-.07],.1,[0,2,3]));
-define('studHead',4,(e,rand)=>laid(e,rand,[-.015,EAVE-.08],[1.015,EAVE-.08],.13,[0,2,3]));
-define('sole',4,(e,rand)=>laid(e,rand,[-.015,.285],[1.015,.285],.13,[0,2,3])); // on the footing, also below boards
+define('studSill',WINDOWS.length,(e,rand,i)=>laid(e,rand,[.05,WINDOWS[i].y0-.07],[.95,WINDOWS[i].y0-.07],.1,[3]));
+define('studHead',4,(e,rand)=>laid(e,rand,[-.015,EAVE-.08],[1.015,EAVE-.08],.13,[3]));
+define('sole',4,(e,rand)=>laid(e,rand,[-.015,.285],[1.015,.285],.13,[3])); // on the footing, also below boards
 
 // Heavier stones at the foot. They stay when the wall above is hidden.
 // `jambs` are the ends that show, in a doorway.
@@ -146,20 +147,20 @@ for (const [name,region] of [['gable','wall'],['gableBoards','planks'],['gableDa
 const daubUV = (part,x,y) => at('daub',(part+x)/4,1-Math.max(0,y)/UPPER);
 // Posts hide the edges of a panel, so it can show any metre of the plaster, and either way round.
 define('frame',32,(e,rand,i)=>{ // 0-7 a rail, 8-15 a brace that rises to the right, 16-23 one to the left, 24-31 round a window
-  const s = e.solid, Z = [0,0,1], z = H+.012, part = i%4, turned = i&4, kind = i>>3, stick = (a,b,w,sides=[1,2,3])=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides,worn:.022,cuts:0,ends:null,tint:[.95,.92,.9]});
+  const s = e.solid, Z = [0,0,1], z = H+.012, part = i%4, turned = i&4, kind = i>>3, stick = (a,b,w,hide)=>s.bar([...a,z],[...b,z],Z,w,.07,{rand,sides:[1,2,3],hide,worn:.022,cuts:0,ends:null,tint:[.95,.92,.9]});
   s.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],Z,[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>daubUV(part,turned ? 1-x : x,y)));
   stick([0,0],[0,UPPER-.05],.13);
-  if (kind===0) stick([.05,.84],[.95,.86],.11,[0,2,3]);
+  if (kind===0) stick([.05,.84],[.95,.86],.11,[3]);
   if (kind===1) stick([.08,.1],[.93,UPPER-.2],.12);
   if (kind===2) stick([.92,.1],[.07,UPPER-.2],.12);
-  if (kind===3) stick([.05,.38],[.95,.38],.1,[0,2,3]);
+  if (kind===3) stick([.05,.38],[.95,.38],.1,[3]);
 });
 define('frameBoards',8,(e,rand,i)=>{ // the same panel in boards: 0-3 with a rail along its middle, 4-7 without
   const flip = i&2, uv = (x,y)=>{ const u = (i%2+x)/2; return at('planks',flip ? 1-u : u,1-Math.max(0,y)/2); };
   e.solid.face([[0,-.05,H],[1,-.05,H],[1,UPPER,H],[0,UPPER,H]],[0,0,1],[[0,0],[1,0],[1,UPPER],[0,UPPER]].map(([x,y])=>uv(x,y)));
-  if (i<4) laid(e,rand,[-.015,.85],[1.015,.86],.11,[0,2,3]);
+  if (i<4) laid(e,rand,[-.015,.85],[1.015,.86],.11,[3]);
 });
-define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,worn:.055,ends:null,tint:[.93,.9,.9]}));
+define('framePost',2,(e,rand)=>e.solid.bar([0,-.12,0],[0,UPPER+.02,0],[0,0,1],.36,.36,{rand,slack:.04,worn:.055,sharp:[0],ends:null,tint:[.93,.9,.9]}));
 define('joist',2,(e,rand)=>{ // the end of a floor beam below the jetty
   const v = .85+.2*rand(), w = .06+.01*rand(), z = H+.05, y0 = -.27, y1 = -.1;
   e.solid.face([[-w,y0,z],[w,y0,z],[w,y1,z],[-w,y1,z]],[0,0,1],[at('logend',.2,.8),at('logend',.8,.8),at('logend',.8,.2),at('logend',.2,.2)],scale([.8,.74,.7],v));
@@ -181,15 +182,15 @@ function glazing(e,rand,{w,y0,y1,z,glass,lit},bar=.04,behind=false) {
     const inside = e.inside, sky = ring.map(([x,y])=>at('glass'+(glass+GLASS),.5+x/wide,.5-(y-mid)/high)), dim = [.8,.76,.72];
     inside.day.face(ring.map(([x,y])=>[x,y,z-.015]),[0,0,-1],sky,[1.5,1.5,1.45]);
     if (glass===0 || w>.5) inside.solid.bar([0,y0,z-.03],[0,y1,z-.03],Z,bar,.04,{rand,sides:[0,1,3],ends:null,tint:dim});
-    if (glass===0) inside.solid.bar([l,mid,z-.03],[r,mid,z-.03],Z,bar*.9,.04,{rand,sides:[0,2,3],ends:null,tint:dim});
+    if (glass===0) inside.solid.bar([l,mid,z-.03],[r,mid,z-.03],Z,bar*.9,.04,{rand,sides:[0,1,3],ends:null,tint:dim});
   }
   if (glass===0 || w>.5) e.solid.bar([0,y0,z+.015],[0,y1,z+.015],Z,bar,.04,{rand,sides:[1,2,3],ends:null,tint});
-  if (glass===0) e.solid.bar([l,mid,z+.015],[r,mid,z+.015],Z,bar*.9,.04,{rand,sides:[0,2,3],ends:null,tint});
+  if (glass===0) e.solid.bar([l,mid,z+.015],[r,mid,z+.015],Z,bar*.9,.04,{rand,sides:[1,2,3],hide:[3],ends:null,tint});
 }
 define('window',WINDOWS.length*GLASS*2,(e,rand,i)=>{
   const {size:{w,y0,y1},glass,lit} = kindOfWindow(i), l = -w/2, r = w/2, s = e.solid, inside = e.inside.solid, Z = [0,0,1];
   s.bar([l-.03,y0-.02,H],[l-.03,y1+.02,H],Z,.1,.12,{rand,worn:.02,sides:[1,2,3],ends:null}); s.bar([r+.03,y0-.02,H],[r+.03,y1+.02,H],Z,.1,.12,{rand,worn:.02,sides:[1,2,3],ends:null});
-  s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand,worn:.03,cuts:2,sides:[1,2,3]}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand,worn:.03,cuts:2,sides:[1,2,3]});
+  s.bar([l-.17,y1+.05,H+.015],[r+.16,y1+.06,H+.015],Z,.13,.17,{rand,worn:.03,cuts:2,sides:[1,2,3],hide:[3]}); s.bar([l-.13,y0-.06,H+.02],[r+.14,y0-.05,H+.02],Z,.11,.2,{rand,worn:.03,cuts:2,sides:[1,2,3],hide:[3]});
   glazing(e,rand,{w,y0,y1,z:.03,glass,lit},.04,true);
   inside.bar([l-.06,y1+.04,-H],[r+.06,y1+.04,-H],Z,.12,.06,{rand,sides:[0,1,3]}); inside.bar([l-.06,y0-.04,-H],[r+.06,y0-.04,-H],Z,.08,.08,{rand,sides:[0,1,3]});
 });
@@ -197,13 +198,13 @@ define('windowUpper',WINDOWS.length*GLASS*2,(e,rand,i)=>{ // lies on the plaster
   const {size,glass,lit} = kindOfWindow(i), s = e.solid, Z = [0,0,1], w = size.w/2, h = size.y1-size.y0, z = H+.03, over = size.w>.6 ? .08 : .13;
   glazing(e,rand,{w:size.w,y0:0,y1:h,z:z+.03,glass,lit});
   for (const x of [-1,1]) s.bar([x*(w+.03),-.02,z],[x*(w+.03),h+.02,z],Z,.09,.12,{rand,sides:[1,2,3],ends:null});
-  s.bar([-w-over-.01,h+.05,z+.01],[w+over,h+.06,z+.01],Z,.12,.16,{rand,worn:.024,cuts:0,sides:[1,2,3]}); s.bar([-w-over+.02,-.06,z+.02],[w+over-.01,-.05,z+.02],Z,.1,.19,{rand,worn:.024,cuts:0,sides:[1,2,3]});
+  s.bar([-w-over-.01,h+.05,z+.01],[w+over,h+.06,z+.01],Z,.12,.16,{rand,worn:.024,cuts:0,sides:[1,2,3]}); s.bar([-w-over+.02,-.06,z+.02],[w+over-.01,-.05,z+.02],Z,.1,.19,{rand,worn:.024,cuts:0,sides:[1,2,3],hide:[3]});
 });
 define('shutter',WINDOWS.length,(e,rand,i)=>{
   const y0 = WINDOWS[i].y0-.02, y1 = WINDOWS[i].y1+.02, s = e.solid, u = at('planks',.02,.1), v = at('planks',.24,.6);
   s.face([[-.14,y0,.03],[.14,y0+.01,.03],[.145,y1,.03],[-.135,y1-.015,.03]],[0,0,1],[[u[0],v[1]],v,[v[0],u[1]],u]);
   for (const x of [-1,1]) s.face([[x*.14,y0,.03],[x*.14,y0,-.01],[x*.14,y1,-.01],[x*.14,y1,.03]],[x,0,0],[at('edge',0,0),at('edge',0,1),at('edge',.6,1),at('edge',.6,0)]);
-  for (const y of [y0+.13,y1-.13]) s.bar([-.13,y,.04],[.13,y,.04],[0,0,1],.07,.03,{rand,sides:[0,2],ends:null});
+  for (const y of [y0+.13,y1-.13]) s.bar([-.13,y,.04],[.13,y,.04],[0,0,1],.07,.03,{rand,sides:[1,2],ends:null});
 });
 // A little window high in a gable. It lies on the wall, so the gable needs no hole.
 define('attic',GLASS*2,(e,rand,i)=>{
@@ -216,7 +217,7 @@ define('doorframe',1,(e,rand)=>{
   const s = e.solid, inside = e.inside.solid, Z = [0,0,1], l = -DOOR/2, r = DOOR/2;
   for (const x of [l,r]) s.bar([x,-.25,H-.02],[x,DOOR_TOP+.03,H-.02],Z,.15,.2,{rand,worn:.04,cuts:2,segments:2,sides:[1,2,3],rest:inside,ends:null});
   s.face([[l,.004,H+.03],[r,.004,H+.03],[r,.004,-.02],[l,.004,-.02]],UP,[at('planks',0,1),at('planks',.6,1),at('planks',.6,.9),at('planks',0,.9)],[.5,.45,.43]); // the sill, which closes the gap below the door
-  s.bar([l-.25,DOOR_TOP+.08,H+.02],[r+.24,DOOR_TOP+.06,H+.02],Z,.21,.24,{rand,worn:.04,cuts:2,segments:2,bow:.02,sides:[1,2,3],rest:inside});
+  s.bar([l-.25,DOOR_TOP+.08,H+.02],[r+.24,DOOR_TOP+.06,H+.02],Z,.21,.24,{rand,worn:.04,cuts:2,segments:2,bow:.02,sides:[1,2,3],rest:inside,hide:[3]});
   for (const x of [l,r]) inside.bar([x,0,-H],[x,DOOR_TOP,-H],Z,.13,.07,{rand,ends:null});
   inside.bar([l-.12,DOOR_TOP+.06,-H],[r+.12,DOOR_TOP+.06,-H],Z,.14,.08,{rand});
 });
@@ -238,7 +239,7 @@ define('door',1,(e,rand)=>{ // hangs from x = 0
 
 // ---- frame
 define('post',3,(e,rand)=>{ // turns a corner and hides the ends of the panels
-  e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.4,.4,{rand,segments:2,worn:.05,bow:.012,slack:.05,ends:null,tint:[.93,.9,.9]});
+  e.solid.bar([0,-.1,0],[(rand()-.5)*.02,EAVE-.2,0],[0,0,1],.4,.4,{rand,segments:2,worn:.05,bow:.012,slack:.05,sharp:[0],ends:null,tint:[.93,.9,.9]});
   const r = .235; // on a foot stone
   e.solid.hewn([-r,r],[-1,.2+.05*rand()],[-r,r],{rand,faces:[true,true,true,true,true,false],chip:.05,cuts:[0,0]});
 });
@@ -246,8 +247,9 @@ define('stem',2,(e,rand)=>{ // a free post of the lean-to, one metre tall before
   e.solid.bar([0,0,0],[0,1,0],[0,0,1],.14,.14,{rand,ends:null,segments:2,bow:.012});
 });
 // Timbers one unit long and thick, for any length: `beam` is heavy, `verge` lies along the edge of a roof and `lath` is thin.
-for (const [name,real,worn] of [['beam',[.18,.2,4],.035],['verge',[.085,.2,1.1],.024],['lath',[.08,.08,.6],0]])
-  define(name,4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments:2,bow:.05,slack:.06,real,worn,cuts:0}));
+// `jetty` lies along the foot of the framed storey: its x points down and z away from the wall. x of a `verge` points away from the roof.
+for (const [name,real,worn,less] of [['beam',[.18,.2,4],.035],['jetty',[.2,.24,4],.035,{hide:[0,3],sharp:[0,1]}],['verge',[.085,.2,1.1],.024,{sharp:[1]}],['vergeIn',[.085,.2,1.1],.024,{sharp:[1]}],['lath',[.08,.08,.6],0,{segments:1,hide:['a']}]])
+  define(name,4,(e,rand)=>e.solid.bar([0,0,0],[0,1,0],[0,0,1],1,1,{rand,segments:2,bow:.05,slack:.06,real,worn,cuts:0,...less}));
 
 // ---- roofs
 /**
@@ -394,13 +396,13 @@ function stackSides(s,low,high,t0,t1,{turn=0,half=[STACK.across/2,STACK.deep/2],
     const j = (k+1)%4, o = (k+3)%4, a = (corners[k]+turn)%round, b = a+(k%2 ? STACK.deep : STACK.across);
     const side = [low[k].to,low[j].from,high[j].from,high[k].to], edge = [low[k].from,low[k].to,high[k].to,high[k].from];
     if (open || k<3) s.face(side,N[k],side.map((p,i)=>atStack(i===0 || i===3 ? a+inset(p,k) : b-inset(p,k),i<2 ? t1 : t0)),tint);
-    s.face(edge,unit(add(N[k],N[o])),edge.map((p,i)=>atStack(i===1 || i===2 ? a+inset(p,k) : a-inset(p,o),i<2 ? t1 : t0)),tint);
+    if (Math.hypot(low[k].to[0]-low[k].from[0],low[k].to[2]-low[k].from[2])>1e-6) s.face(edge,unit(add(N[k],N[o])),edge.map((p,i)=>atStack(i===1 || i===2 ? a+inset(p,k) : a-inset(p,o),i<2 ? t1 : t0)),tint);
   }
 }
-for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,4,(e,rand,i)=>{ // half a metre; `stackWall` has no side towards -x, where the house is
+for (const [name,open] of [['stack',true],['stackWall',false]]) define(name,4,(e,rand,i)=>{ // half a metre; `stackWall` has no side towards -x, where the house is, and whole corners there
   const from = i%2/2, turn = i>1 ? STACK.round/2 : 0, x = STACK.across/2, z = STACK.deep/2;
   // The corners wear unevenly, but all sections meet in the same ring.
-  const rings = [0,.25,.5].map((y,m)=>{ const cuts = [0,1,2,3].map(()=>m===1 ? .014+.026*rand() : .022); return stackRing(x,z,y,k=>cuts[k]); });
+  const rings = [0,.25,.5].map((y,m)=>{ const cuts = [0,1,2,3].map(k=>{ const c = m===1 ? .014+.026*rand() : .022; return open || k===1 || k===2 ? c : 0; }); return stackRing(x,z,y,k=>cuts[k]); });
   for (let m=0;m<2;m++) stackSides(e.solid,rings[m],rings[m+1],from+.25*(1-m),from+.25*(2-m),{turn,open});
 });
 define('stackCap',1,e=>{ // a course of thicker stones round the flue, also in one piece

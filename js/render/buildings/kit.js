@@ -171,8 +171,10 @@ export class Shape {
    * house, [w, h, length], of a bar that is stretched later. A long bar goes there and back along the painting.
    * With `worn` the edges between two `sides` are broken off like those of `hewn`: a bevel up to `worn` metres wide, which
    * changes its width `cuts` times in every segment.
+   * What the house hides costs triangles for nothing. `hide` lists sides and ends ('a', 'b') that are left out, and `sharp`
+   * the edges that stay whole: edge k lies between the sides k-1 and k. Neither changes the rest of the bar.
    */
-  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real,worn=0,cuts=1}={}) {
+  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real,worn=0,cuts=1,hide=[],sharp=[]}={}) {
     const along = sub(b,a), length = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
     const [wide,deep,long] = real || [w,h,length], pick = rand(), broad = Math.max(wide,deep)>TIMBER*1.15, high = broad ? BALK : TIMBER;
     const id = region || (broad ? 'balk'+Math.floor(pick*2) : 'timber'+Math.floor(pick*TIMBERS));
@@ -184,14 +186,16 @@ export class Shape {
         add(add(add(base,X,x*w/2*(1-slack*rand())),Y,y*h/2*(1-slack*rand())),Z,inner ? 0 : (rand()-.5)*Math.min(.04,w*.25,length*.1))));
     }
     const dirs = [scale(Y,-1),X,Y,scale(X,-1)];
-    const breadth = k=>(k+4)%2 ? deep : wide, beveled = k=>worn>0 && sides.includes(k%4) && sides.includes((k+3)%4);
+    const breadth = k=>(k+4)%2 ? deep : wide, worked = k=>worn>0 && sides.includes(k%4) && sides.includes((k+3)%4), beveled = k=>worked(k) && !sharp.includes(k%4);
     // The bevel at corner k: places along the bar, and how far it reaches into the side before the corner and the one after,
     // as shares of their width. Most of it is narrow, and here and there a wider piece has broken off.
     const bevels = [0,1,2,3].map(k=>{
-      if (!beveled(k)) return [{t:0,in:[0,0]},...Array.from({length:segments},(_,i)=>({t:(i+1)/segments,in:[0,0]}))];
+      const whole = [{t:0,in:[0,0]},...Array.from({length:segments},(_,i)=>({t:(i+1)/segments,in:[0,0]}))];
+      if (!worked(k)) return whole;
       const list = [], wear = ()=>{ const v = worn*(rand()<.45 ? .75+.4*rand() : .42+.22*rand()), lean = .8+.4*rand(); return [v*lean/breadth(k+3),v*(2-lean)/breadth(k)]; };
       for (let i=0;i<segments;i++) for (let q=0;q<=cuts;q++) list.push({t:(i+(q ? (q+(rand()-.5)*.6)/(cuts+1) : 0))/segments, in:wear()});
-      return [...list,{t:1,in:wear()}];
+      list.push({t:1,in:wear()});
+      return beveled(k) ? list : whole;
     });
     const along3 = (k,t)=>{ const i = Math.min(segments-1,Math.floor(t*segments+1e-6)); return lerp3(rows[i][k%4],rows[i+1][k%4],t*segments-i); };
     const bent = (k,t,m)=>{ const list = bevels[k%4], i = Math.max(1,list.findIndex(q=>q.t>=t-1e-9)), [q,r] = [list[i-1],list[i]]; return lerp(q.in[m],r.in[m],(t-q.t)/(r.t-q.t)); };
@@ -201,7 +205,7 @@ export class Shape {
       const shape = sides.includes(k) ? this : rest, j = (k+1)%4, [low,top] = strip(k), shade = scale(tint,k===0 ? .78 : 1);
       // A point of this side: `t` along the bar and `s` across, from corner k to corner j.
       const mark = (t,s)=>({p:lerp3(along3(k,t),along3(j,t),s), uv:spot(id,upon(t),lerp(low,top,s))});
-      for (let i=0;i<segments;i++) {
+      if (!hide.includes(k)) for (let i=0;i<segments;i++) {
         const here = q=>q.t>i/segments-1e-6 && q.t<(i+1)/segments+1e-6;
         const spots = [...bevels[j].filter(here).map(q=>[q.t,1-q.in[0]]),...bevels[k].filter(here).reverse().map(q=>[q.t,q.in[1]])], ring = spots.map(q=>mark(...q));
         if (seen(k)) this.soften(this.position.length/3,spots.map(([t,s])=>[
@@ -209,7 +213,8 @@ export class Shape {
           ends && {foot:mark(0,s).p, reach:reach.end}, ends && {foot:mark(1,s).p, reach:reach.end}]));
         shape[ring.length>4 ? 'patch' : 'face'](ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
       }
-      if (!beveled(k)) continue;
+      if (!worked(k)) continue;
+      if (!beveled(k)) { for (let q=(cuts+1)*segments;q--;) rand(); continue; } // the draws for its tones, so that the rest stays as it is
       const n = (k+3)%4, out = unit(add(dirs[k],dirs[n]));
       const edge = bevels[k].map(q=>{ const e = along3(k,q.t); return [lerp3(e,along3(n,q.t),q.in[0]),lerp3(e,along3(j,q.t),q.in[1]),upon(q.t)]; });
       // The pieces share their corners, so that joints.js sees one face and its shade runs on from piece to piece.
@@ -225,6 +230,7 @@ export class Shape {
       });
     }
     if (ends) for (const [t,n] of [[0,scale(Z,-1)],[1,Z]]) {
+      if (hide.includes(t ? 'b' : 'a')) continue;
       const ring = [0,1,2,3].flatMap(k=>{ const q = bevels[k].at(t ? -1 : 0), e = along3(k,t); return beveled(k) ? [lerp3(e,along3(k+3,t),q.in[0]),lerp3(e,along3(k+1,t),q.in[1])] : [e]; });
       const [o,x,y] = [0,1,3].map(k=>along3(k,t)), X1 = sub(x,o), Y1 = sub(y,o);
       const foot = (p,k)=>{ const a = along3(k,t), d = sub(along3(k+1,t),a); return add(a,d,dot(sub(p,a),d)/dot(d,d)); };

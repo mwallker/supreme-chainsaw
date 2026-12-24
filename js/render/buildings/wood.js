@@ -16,13 +16,14 @@ const lighter = (c,k) => c.map(v=>v*k), mul = (c,k) => c.map((v,i)=>v*k[i]);
  *
  * Long splits follow the grain and part the face into ridges. Below a split the next ridge starts with a lit lip, above it the
  * wood falls into shade. Flat strokes of a broad brush lie between them. `knot` is where along the piece a knot sits, 0 to 1,
- * and the grain flows round it. `apart` is how far the splits are from each other.
+ * and the grain flows round it. `apart` is how far the splits are from each other. For wood unlike that of the house: `cool`
+ * takes the red out (0 to 1), `calm` weakens the strokes and the lips of the splits, and `range` is how far pieces differ in tone.
  */
-function grain(rand,long,wide,{light=1,cracks=.95,warmth=1,knot=null,split=oak.split,apart=32}={}) {
+function grain(rand,long,wide,{light=1,cracks=.95,warmth=1,knot=null,split=oak.split,apart=32,cool=0,calm=0,range=.35}={}) {
   const L = Math.ceil(long), W = Math.ceil(wide), d = new Float32Array(L*W*3), seed = Math.floor(rand()*900), R = (a,b)=>a+(b-a)*rand(), sign = ()=>rand()<.5 ? 1 : -1;
   // Every piece has a cast and a place on the scale of tones of its own.
-  const cast = mix([.97,1,1.02],[1.05,1,.93],rand()*warmth), key = R(-.35,.35);
-  const tone = v=>{ const i = clamp(v,0,3.999), k = Math.floor(i); return mix(oak.tones[k],oak.tones[k+1],i-k).map((c,m)=>c*cast[m]*light); };
+  const cast = mix([.97,1,1.02],[1.05,1,.93],rand()*warmth), key = R(-range,range), loud = 1-calm;
+  const tone = v=>{ const i = clamp(v,0,3.999), k = Math.floor(i), c = mix(oak.tones[k],oak.tones[k+1],i-k), grey = c[0]*.4+c[1]*.5+c[2]*.1; return c.map((v,m)=>lerp(v,grey*[1.13,.99,.84][m],cool)*cast[m]*light); };
   const eye = knot!==null ? {x:knot*L, y:R(.38,.62)*W, r:Math.min(16,W*.18)} : null;
   // The grain: which line of it runs through a point. Lines wander together, and part before a knot.
   const wander = Array.from({length:Math.ceil(L/130)+2},()=>R(-.5,.5)*Math.min(22,W*.26));
@@ -50,8 +51,8 @@ function grain(rand,long,wide,{light=1,cracks=.95,warmth=1,knot=null,split=oak.s
       let k = 0; while (k<now.length-2 && now[k+1].g<=y) k++;
       const a = now[k], b = now[k+1], under = y-a.g, over = b.g-y, wa = .3+a.s*2.9, wb = b.s*1.1;
       let w = 2.05+key+(noise(q/200,j/(W*1.1),seed+1)-.5)*1.5;
-      w += Math.min(1,a.s*2.2)*(.95*(1-step(under-wa,a.lip*(.4+a.s)-.6,a.lip*(.4+a.s)+.6))+.35*(1-step(under,2,15)));
-      w -= Math.min(1,b.s*2.2)*(.8*(1-step(over-wb,b.dusk*(.4+b.s)-.7,b.dusk*(.4+b.s)+.7))+.4*(1-step(over,2,14)));
+      w += loud*Math.min(1,a.s*2.2)*(.95*(1-step(under-wa,a.lip*(.4+a.s)-.6,a.lip*(.4+a.s)+.6))+.35*(1-step(under,2,15)));
+      w -= loud*Math.min(1,b.s*2.2)*(.8*(1-step(over-wb,b.dusk*(.4+b.s)-.7,b.dusk*(.4+b.s)+.7))+.4*(1-step(over,2,14)));
       v[i] = w;
       // A line narrower than a unit gets paler, not thinner, or it would break up into dashes.
       const dark = (s,off)=>{ const half = s*2.1; return clamp(half+1-Math.abs(off))*Math.min(1,half*1.6)*step(s,.06,.4)*.95; };
@@ -60,7 +61,7 @@ function grain(rand,long,wide,{light=1,cracks=.95,warmth=1,knot=null,split=oak.s
   }
   // Strokes of a flat brush: they follow the grain, with straight sides and ends that are cut off aslant and a little ragged.
   for (let k=Math.ceil(L*W/1150);k>0;k--) {
-    const x = R(-.02,1.02)*L, y = R(0,1)*W, half = R(5,12)*Math.min(1.25,W/90+.25), l = R(20,48)*(half/6.5), by = R(.28,.58)*sign(), slant = R(.4,1.6)*sign(), n = rand()*900, g0 = line(clamp(x,0,L-1),y), tail = rand()<.4 ? R(.3,.6) : 0;
+    const x = R(-.02,1.02)*L, y = R(0,1)*W, half = R(5,12)*Math.min(1.25,W/90+.25), l = R(20,48)*(half/6.5), by = R(.28,.58)*sign()*loud, slant = R(.4,1.6)*sign(), n = rand()*900, g0 = line(clamp(x,0,L-1),y), tail = rand()<.4 ? R(.3,.6) : 0;
     for (let q=Math.max(0,Math.ceil(x-l-20));q<Math.min(L,x+l+20);q++) for (let j=Math.max(0,Math.floor(y-half-26));j<Math.min(W,y+half+26);j++) {
       const g = line(q,j)-g0; if (Math.abs(g)>half+1.5) continue;
       const u = q-x-slant*g+(noise(g/4.5,q>x ? 2 : 7,n)-.5)*13, side = half*(1-.35*step(Math.abs(u)/l,.4,1))-Math.abs(g)+(noise(q/14,g>0 ? 3 : 9,n)-.5)*2;
@@ -77,7 +78,7 @@ function grain(rand,long,wide,{light=1,cracks=.95,warmth=1,knot=null,split=oak.s
       if (f<1.12) { gap[i] *= step(f,1,1.12); const rim = 1-step(Math.abs(f-.95),.05,.13), heart = 1-step(f,.56,.66); w = lerp(w,lerp(2.1+lit*1.1,.95-lit*.8,heart)-rim*1.1,1-step(f,1.02,1.12)); if (f<.4) gap[i] = .55*(1-step(Math.abs(x-h*.5+(noise(j/5,2,seed)-.5)*5),.5,1.5)); }
     }
     // A touch of violet in the shade, of rust here and there.
-    c = mix(mix(tone(w),[112,78,74],.22*(1-step(w,.9,1.9))),[158,92,62],.3*step(hue,.58,.8));
+    c = mix(mix(tone(w),[112,78,74],.22*(1-step(w,.9,1.9))),[158,92,62],.3*(1-cool)*step(hue,.58,.8));
     c = mix(c,split,gap[i]);
     d[i*3] = c[0]; d[i*3+1] = c[1]; d[i*3+2] = c[2];
   }
@@ -94,9 +95,11 @@ export function hewnWood(p,rand,knot=null) {
  * A board with its edges, upright or lying `flat`. Splinters have come off the edges: the outline has notches with a long
  * slope and a short one, and the wood that the notch lays open is pale on the long slope and dark on the short one. A thin
  * line of light runs along the edges towards the light. `worn` scales the notches. `rise` is how far the board stands out.
+ * `zoom` is the size of the grain, for pieces with fewer units to a metre than the beams, `rim` the strength of the pale and
+ * dark edges, and `spread` how much boards differ in lightness.
  */
-export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,...options}={}) {
-  const long = flat ? w : h, wide = flat ? h : w, look = grain(rand,long,wide,{light:light*(.88+.24*rand()),cracks:.5,split:oak.seam,apart:34,...options}), seed = Math.floor(rand()*900);
+export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,zoom=1,rim=1,spread=1,...options}={}) {
+  const long = flat ? w : h, wide = flat ? h : w, face = grain(rand,long/zoom,wide/zoom,{light:light*(1+.24*spread*(rand()-.5)),cracks:.5,split:oak.seam,apart:34,...options}), look = zoom===1 ? face : (a,b)=>face(a/zoom,b/zoom), seed = Math.floor(rand()*900);
   const scale = worn*Math.min(1,wide/42), edges = [0,1].map(()=>splinters(rand,long,scale)), lips = [0,1].map(()=>corners(rand,long));
   // Where a point lies: along the board, and from its nearer long edge.
   const place = (x,y) => { const a = flat ? x : y, b = flat ? y : x; return [edges[b<0 ? 0 : 1](a),wide/2-Math.abs(b),b<0]; };
@@ -108,9 +111,9 @@ export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,...
     // Towards the gaps less of the sky is seen. The edge itself is broken off like that of a stone: pale towards the light and
     // dark away from it, in pieces of uneven width.
     const upright = w/2-Math.abs(x)<h/2-Math.abs(y), lit = upright ? x<0 : y<0, size = Math.min(1,wide/42), lip = lips[near ? 0 : 1](flat ? x : y)*size*(lit ? 1 : .8);
-    c = lighter(c,1-.3*(1-step(depth,lip,lip+9*size)));
+    c = lighter(c,1-.3*rim*(1-step(depth,lip,lip+9*size)));
     const on = 1-step(depth,lip-.6,lip+.6);
-    return lit ? mix(c,mix(lighter(c,1.5),lighter(oak.pale,light),.45),on*(.6+.3*rub)) : mix(c,mul(c,[.62,.57,.6]),on*.9);
+    return lit ? mix(c,mix(lighter(c,1.5),lighter(oak.pale,light),.45),on*rim*(.6+.3*rub)) : mix(c,mul(c,[.62,.57,.6]),on*rim*.9);
   });
 }
 /** The width of the broken edge along a board: straight pieces between corners, mostly narrow. */
@@ -153,13 +156,13 @@ export const ironwork = {
     p.block(x+.8,y+1.6,r*2+2,r*2+2,{round:r+1,wob:0},()=>[...iron.deep,.75]);
     return p.block(x,y,r*2,r*2,{round:r,wob:.3,seed:5,soft:.8,rise:20,bevel:r},(a,b)=>mix(mix(iron.base,iron.deep,clamp((a+b)/r*.6)),iron.shine,.85*(1-step(Math.hypot(a+r*.35,b+r*.4),r*.2,r*.55))));
   },
-  /** A hoop round a barrel at the height `t`, `h` wide. It joins itself sideways. */
-  hoop(p,t,h) {
+  /** A hoop round a barrel at the height `t`, `h` wide and tinted by `tone`. It joins itself sideways. */
+  hoop(p,t,h,tone=[1,1,1]) {
     const y0 = p.h*t;
     return p.fillOver((x,y)=>{
       const b = y-y0, v = noise(x/p.w*24,2,111,24), in_ = clamp(h/2-Math.abs(b)+.5);
       if (b>h/2) return [iron.deep,.45*(1-step(b,h/2,h/2+7))];
-      const c = mix(mix([86,83,88],[128,122,124],step(v,.4,.6)),iron.deep,.55*step(b,h*.2,h*.5));
+      const c = mul(mix(mix([86,83,88],[128,122,124],step(v,.4,.6)),iron.deep,.55*step(b,h*.2,h*.5)),tone);
       return [mix(c,iron.shine,.8*(1-step(b+h/2,1.5,4))*step(noise(x/p.w*18,5,112,18),.2,.45)),in_];
     });
   },

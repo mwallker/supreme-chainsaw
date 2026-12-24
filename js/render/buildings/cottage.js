@@ -57,10 +57,10 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const out3 = s => [s.out[0],0,s.out[1]], dir3 = s => [s.dir[0],0,s.dir[1]];
   const on = (s,u,y=0,d=0) => [s.a[0]+s.dir[0]*u+s.out[0]*d,y,s.a[1]+s.dir[1]*u+s.out[1]*d];
   const outer = (s,u,y,d=0) => on(s,u,y,WALL/2+d);
-  /** A length of timber from a to b, `w` across and `h` deep towards `up`. */
-  const timber = (part,a,b,up,w,h,tint) => {
-    const along = sub(b,a), X = unit(cross(along,up)), v = R(.92,1.08);
-    house.place(part,any(w>.1 ? 'beam' : h>.1 ? 'verge' : 'lath',4),a,scale(X,w),along,scale(unit(cross(X,along)),h),tint || [v,v,v]);
+  /** A length of timber from a to b, `w` across and `h` deep towards `up`. `id` is its element, whose x points towards `out`. */
+  const timber = (part,a,b,up,w,h,{id=w>.1 ? 'beam' : 'lath',tint,out}={}) => {
+    const along = sub(b,a), X = unit(cross(along,up)), Z = unit(cross(X,along)), v = R(.92,1.08);
+    house.place(part,any(id,4),a,scale(X,out && dot(X,out)<0 ? -w : w),along,scale(Z,h),tint || [v,v,v]);
   };
   const grey = (a,b) => { const v = R(a,b); return [v,v,v]; };
 
@@ -135,7 +135,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       if (pane) house.place('upper',element('windowUpper'+windowKind(pane)),on(s,pane.at,pane.y0),turned(X,pane,k%2),UP,Z);
     }
     for (let u=.3;u<s.len-.2;u+=.52) put('joist'+Math.floor(u*2)%2,u,EAVE);
-    timber('upper',outer(s,convex(before,s) ? -.17 : 0,EAVE-.01,-.03),outer(s,s.len+(convex(s,after) ? .17 : 0),EAVE-.01,-.03),Z,.2,.24);
+    timber('upper',outer(s,convex(before,s) ? -.17 : 0,EAVE-.01,-.03),outer(s,s.len+(convex(s,after) ? .17 : 0),EAVE-.01,-.03),Z,.2,.24,{id:'jetty',out:[0,-1,0]});
     if (convex(before,s)) house.place('upper',element('framePost'+i%2),on(s,0,EAVE),X,UP,Z);
     const base = Math.round(s.gable*2-2*jetty), q = s.len/base;
     if (s.gable) house.place('upper',element((plan.boarded ? 'gableBoards' : 'gableDaub')+(base-2)),on(s,0,eave),scale(X,q),scale(UP,q),Z);
@@ -221,7 +221,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
       if (!on) return;
       const n = Math.max(1,Math.round(run/.95)), out = k ? 1 : -1, drop = style.barge || 0; // straw lies over the boards
       // Shingles end beside them, so the boards stand clear of the slope. Every other one stands out, so that the laps show.
-      for (let m=0;m<n;m++) { const u = (k ? length : 0)+(style.straw ? 0 : out*.047)+out*(m%2)*.014; timber('roof',at(u,run*m/n-.06,.02+drop+R(0,.02)),at(u+out*R(0,.008),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21,[.58,.56,.56]); }
+      for (let m=0;m<n;m++) { const u = (k ? length : 0)+(style.straw ? 0 : out*.047)+out*(m%2)*.014; timber('roof',at(u,run*m/n-.06,.02+drop+R(0,.02)),at(u+out*R(0,.008),run*(m+1)/n,.03+drop+R(0,.02)),N,.085,.21,{id:m%2 ? 'verge' : 'vergeIn',tint:[.58,.56,.56],out:scale(U,out)}); }
     });
   }
   function ridge(a,b,inside=0) {
