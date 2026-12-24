@@ -2,7 +2,7 @@
 
 State on 24 December 2026, branch `claude/beautiful-cannon-cm7d09`, not in `main`, which has no buildings at all yet. [Buildings](BUILDINGS.md) explains the generator and its rules; this page holds only what the next session needs besides it.
 
-`claude/cool-johnson-36czux` was merged into this branch and has nothing more. The times in [Speed](BUILDINGS-PERFORMANCE.md) are from before that merge; houses have fewer triangles since.
+`claude/cool-johnson-36czux` was merged into this branch and has nothing more.
 
 ## Do this next
 
@@ -15,7 +15,7 @@ The owner put all of this off to a new session:
 
 Everything else outside is approved or accepted for now: stone, shingles, thatch, plaster, windows, wood of the house. Do not reopen these parts unasked; faults they notice are fixed one by one. Earlier states of the wood: `051a8df` has sharp edges of beams, `1e366b8` is the version before the coloured edges, which they asked to keep.
 
-**Speed** is a task of its own. The owner wants it done in rounds: measure, fix the largest bottleneck, measure again. The measuring is ready, no bottleneck is fixed yet. The first is `bakeJoints()` in `joints.js`, 97 to 99% of the time of a house. [Suggested steps](BUILDINGS-PERFORMANCE.md#suggested-steps) has the order, [Measuring on a PC](BUILDINGS-PERFORMANCE.md#measuring-on-a-pc) the commands. Houses must also work without a graphics card.
+**Speed** is done for now: a new house stops the page for about 0.03 s instead of 1.3 to 2 s, and the first load takes 2.2 s instead of 8.3 s on the PC. [Speed](BUILDINGS-PERFORMANCE.md) has the results, how the workers fit together, what was rejected, and one open question for the owner: whether to ship the painted textures as files. Houses must also work without a graphics card, with the same look: the fallback is slower, not simpler.
 
 **Later:** inside of the second storey; a middle level of detail and the switch by distance; boulders, which look too smooth; the next building type (the smithy was suggested, not chosen).
 
@@ -36,8 +36,8 @@ Everything else outside is approved or accepted for now: stone, shingles, thatch
 
 - **Triangles:** the most in 400 tried combinations are 9,042 with one storey (limit 10,500) and 10,900 with two (limit 12,000), both with timber walls. On 24 December everything that no camera sees was taken out, about 6 to 8 % of a house. About 1,000 more per house can go with changes that hardly show; the owner has pictures and has not decided: barge boards without a bend (`verge` and `vergeIn` with `segments:1`), fewer chips (`cuts:0` on corner posts and window jambs, `cuts:1` on lintels, sills, the door frame and the tie beam, `m = 3` at the eaves in `shingles.js`), flags on the ground without the lower half of their sides, a barrel rim of one slope, ropes with eight points in place of ten.
 - **Texture sheet:** 4,070 of 4,096 units are used, and some graphics cards take no more. Larger pieces need a texture of their own, as the door iron has. The eight paintings of glass are 176 by 176 because that fills gaps under the shingles.
-- **Drawing is cheap on a fast graphics card:** 0.2 to 0.5 ms per frame for a house on an RTX 5070, with the carved stone joints (up to 21 texture reads per pixel close by) and the round edges of beams. A weaker card is not measured.
-- **Baking the shade** stops the game for 2 to 3 seconds per house here. Before the campaign it should move to a worker or be stored. [Speed](BUILDINGS-PERFORMANCE.md) has all measurements, what was tried, and how to repeat them on a PC with a graphics card.
+- **Drawing is cheap on a fast graphics card:** 0.07 to 0.3 ms per frame for a house on an RTX 5070, with the carved stone joints (up to 21 texture reads per pixel close by) and the round edges of beams. A weaker card is not measured.
+- **Painting and baking run in workers.** What they load must not import `three`. A weaker computer has not been measured.
 - **Known faults:** pale strips at the inner corner between house and wing; a few hidden faces are still drawn at the lowest shingle course, posts and beams.
 
 ## Working on it

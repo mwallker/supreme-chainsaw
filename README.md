@@ -260,7 +260,7 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
-  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), textures.js (their paint)
+  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   ui/        hud.js (panels, drag & drop, context menus, targeting)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)

@@ -5,6 +5,7 @@ import { clamp, lerp, mix, noise, step } from './brush.js';
 
 /** Pixels in a metre, and the size of the texture. */
 const FINE = 800, WIDE = 832, HIGH = 320;
+export const IRON = {wide:WIDE, high:HIGH};
 /** Where each piece lies on the texture and its size, and the point of it that is fixed to the door. */
 const plates = {strap0:{x:0,y:0,w:.8,h:.2,at:[0,.1]}, strap1:{x:0,y:.2,w:.8,h:.2,at:[0,.1]}, ring:{x:.8,y:0,w:.24,h:.32,at:[.12,.08]}};
 const LONG = .7;   // of a strap

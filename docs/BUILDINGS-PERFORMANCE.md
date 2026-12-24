@@ -1,14 +1,81 @@
 # Speed of the building generator
 
-Measured on 24 December 2026 at commit `f1c527f`, in a cloud container without a graphics card. This was an analysis only: the code of the generator has not been changed. The same day it was measured again on a PC with a graphics card, see [Results](#results): the shares are the same, and drawing is cheap. Where the tables below name no machine, they are from the container. To measure again, run `npm run perf`, see [Measuring on a PC](#measuring-on-a-pc).
+The bottlenecks found on 24 December 2026 were fixed the same day. This page has the result first, then how it works and what was rejected, then the [analysis it began with](#the-analysis-before), and last [how to measure](#measuring-on-a-pc).
 
-## In short
+## Result
 
-- **Baking the shade between parts takes 94 to 98% of the time of every house:** `bakeJoints()` in `joints.js`, 1.6 to 3 seconds. The page stands still meanwhile.
-- **Opening the door for the first time** bakes the inside and stops the page for about another second.
-- **The first house of a session** also waits about 6 seconds for the shared textures.
-- **Plan and geometry are not the problem.** Together they take about 20 to 40 ms.
-- **A graphics card does not make any of this faster as it is now.** The shade could [move there](#moving-work-to-the-graphics-card), with a fallback for machines without a card. Baking, painting and geometry are JavaScript on the processor. On the PC the card needs 0.2 to 0.5 ms per frame for a house. Compiling the shaders takes 1.5 s of the first load.
+Ryzen 7 7800X3D, RTX 5070, Chrome 159, 1920 × 1080. Before is commit `dac497d`.
+
+| | Before | Now |
+|---|---|---|
+| **New house: the page stands still** (stone, thatch, timber) | 1.3, 1.7, 2.0 s | **0.03–0.04 s** |
+| New house: complete with its shade | 1.3, 1.7, 2.0 s | 0.18, 0.31, 0.31 s |
+| **First look inside: the page stands still** | 0.74–0.79 s | **0.003–0.02 s** |
+| **First load until the picture** | 8.3 s | **2.2 s** |
+| Longest block of the first load | 8.3 s | 0.5 s |
+| Second visit until the picture | not measured | 0.4 s; 1.4 s without the stored textures |
+| Drawing a house, on the card per frame | 0.20–0.45 ms | 0.07–0.27 ms |
+
+- **What it costs.** The first load takes 12.2 s of processor time in all threads instead of 8.9 s. The browser stores 66 MB.
+- **The owner requires** that houses also work where no graphics card is found, with the same look: the fallback is slower, not simpler. Painting and baking never use the card, so only drawing needs it.
+- **Without workers** everything still works on the page (`work=page`): a house takes about half as long as before (0.6 to 1.0 s, measured before the last steps), the first load 6.9 s, a second visit 0.5 s.
+- **Not measured:** a weaker computer, a phone, any browser but Chrome.
+
+### The look
+
+It was kept, but not every byte is the same:
+
+- **Shade between parts.** Outside it differs by 0.02 to 0.06 of 255 on average, inside by 0.4 to 0.5. Where faces touch, rounding used to decide the old values; now a rule does. In the pictures of three houses two traces are visible, both in the room: a thin line under the chest, and a few small spots at the corners of the hearth.
+- **Textures.** Stone relief, boards, straw, iron and edges are identical. Shingles differ by at most 6 of 255. Ivy differs at the edges of its leaves.
+
+## How it works now
+
+| File in `js/render/buildings/` | Role |
+|---|---|
+| `workshop.js` | The pool: up to six workers, two fewer than the processor has threads. If one cannot start or fails, the page does all the work, a task at a time. |
+| `work-thread.js`, `work.js` | The worker, and the tasks that a worker or the page can do. |
+| `joints.js` | Bakes the shade. The faces of a house are shared out, and `join()` puts the parts together. |
+| `painter.js` | All painting. `shareOut()` divides it by the times in `costs`. |
+| `keepsake.js` | Stores the painted textures in the browser (IndexedDB) and reads them on the next visit. |
+| `vector.js` | Vector sums without `three`. |
+
+- **Files that a worker loads must not import `three`,** because import maps do not work in workers.
+- **The shade arrives after the house.** `buildCottage()` returns a house with a promise `ready`. The inside is baked ahead, right after the shell.
+- **Workers must start before the page gets busy:** they need it to load their modules. `prepare()` in `showroom.js` waits for that, about 50 ms.
+- **Stored textures** are used only while `textures.js`, every file it imports except `three`, and the shingle image are unchanged. A change to any of them paints everything again. They are saved two seconds after painting, and not at all if the image was missing.
+- **A house can be replaced at any moment,** also while its shade, the textures or the shaders are still pending. `warm()` therefore does not use `compileAsync()` of three, which never ends if a material is disposed of meanwhile and left the showroom dead.
+- **Shaders** compile while the page goes on (`warm()` in `renderer3d.js`), and the materials of a house are kept for the next one, so a new house links no program.
+- **To compare,** add `work=page` or `work=3` (number of workers) to the address of the showroom.
+
+## Tested and rejected
+
+| Idea | Result |
+|---|---|
+| **Shade in a shader** | Tried in WebGL2 in a worker. 197 ms for the stone shell and 292 ms for timber, plus 158 ms to compile once. The workers are as fast. The rays take only 20 to 40 ms on the card, but preparing the points and lists takes 108 to 155 ms on the processor. It would need the workers as a fallback anyway. |
+| **16 rays instead of 24** | Saves 0 to 40 ms that nobody waits for. The page stands still as long as before, and the shade changes. |
+| **A point every 5 cm instead of 3.6** | Saves 10 to 50 ms, with the same objection. Up to 1.8% of the pixels change by more than 8 of 255. Both together were not tried again. |
+| **More than six workers** | Seven gain little for a house and nothing for the first load. |
+| **Faster painters** | Whole numbers in `noise()` gave 5% with the same bytes, and that is in. Nothing else takes over 9%, so more would mean writing approved painters again. |
+
+**Not tried, and why:**
+
+- **Filters of the sheet and normal maps on the card.** They run in workers now, and only on the first visit.
+- **WebGPU.** The game draws with WebGL, so results would have to be passed between the two.
+- **Shade worked out in every frame (SSAO).** It costs time in every frame and changes the look.
+- **Stored shade for fixed villages.** The campaign has none yet. A map takes 0.8 to 1.6 MB before compression, plus 0.5 MB for the inside.
+
+**Not done, for the owner to decide:** ship the painted textures as files. All of them take 6.7 MB as lossless WebP, against 66 MB raw. The first visit would then paint nothing, but it downloads 6.7 MB, and the files have to be made again after every change to a painter. Reading them must keep alpha exactly, which a canvas does not.
+
+**What is left of the first load:** 0.4 s for the ground of the showroom, which is not part of the generator, and the painting in the workers, about 1.5 s.
+
+## The analysis before
+
+Everything from here to [Measuring on a PC](#measuring-on-a-pc) describes the generator as it was before these changes. Measured on 24 December 2026 at commit `f1c527f`, in a cloud container without a graphics card, and again on the PC, see [Results before the changes](#results-before-the-changes). Where the tables name no machine, they are from the container.
+
+- **Baking the shade between parts took 94 to 98% of the time of every house:** `bakeJoints()`, 1.6 to 3 seconds with the page standing still.
+- **Opening the door for the first time** baked the inside and stopped the page for about another second.
+- **The first house of a session** also waited about 6 seconds for the shared textures.
+- **Plan and geometry were not the problem:** 20 to 40 ms together.
 
 ## Where the time goes
 
@@ -51,7 +118,7 @@ About 80% of it is `open()`, which tests rays against triangles. The rest is spr
 
 In the browser: the sheet 4.8 s, straw 0.55 s, iron 0.3 s, both normal maps 0.3 s, ivy 0.01 s. On the sheet the stone wall takes about 1 s, the shingles 0.85 s, the plaster inside 0.8 s, the plaster outside 0.4 s and the chimney 0.3 s. These five are estimates: each kind was painted alone, less the time that every such run needs anyway.
 
-## What was tried
+## What was tried first
 
 Tried on copies of `joints.js`, outside the repository. Every variant got the same recorded input, and its map was compared with the original byte by byte. Best of two runs, one thread:
 
@@ -67,84 +134,12 @@ Tried on copies of `joints.js`, outside the repository. Every variant got the sa
 - **No gain: a shorter list of neighbours.** Sorting out for every block of 4 by 4 points which triangles are near took as long as it saved. Rays cost the time, not the list.
 - **No gain to expect: fewer triangles in the plan or simpler geometry code.** All of that takes 20 to 40 ms.
 
-Nobody has looked at pictures of the coarser variants yet.
-
-## Moving work to the graphics card
-
-Looked into on 24 December 2026, not built or tried. The shares come from profiles; every time for a graphics card is an estimate.
-
-| What | Now | Suits the card | Effort |
-|---|---|---|---|
-| **Shade between parts** | 1.6–3 s for a house, about 1 s more inside | **very well** | medium |
-| Filters of the sheet: `gather()`, `occlude()`, `smooth()` | about 15% of the painting, 0.7 s | yes | small |
-| Normal maps | 0.3 s | yes | small |
-| Painting stone, wood and plaster | about 4 s, once | possible | large |
-| Straw and ivy | 0.55 s | no, they are drawn on a canvas | |
-| Plan and geometry | 20–40 ms | not worth it | |
-
-### The shade in a shader
-
-Every point of the map does the same work and needs no other point. In WebGL2:
-
-1. The processor finds faces and neighbours and lays out the map, as now. That is about 0.1 s by the profile.
-2. The triangles and the lists of neighbours go into textures.
-3. A shader sends the rays and writes both channels in one pass.
-4. A few more passes do what `soften()` does. They must stay inside each patch, and mark buried points, which have no value of their own in a map of bytes.
-5. The material uses the finished texture as it is. Nothing is read back.
-
-The largest house needs up to 500 million tests of a ray against a triangle. The estimate is tens of milliseconds on a separate card and up to hundreds on a built-in one, so a house would stop the page for 0.1 to 0.2 s.
-
-- **Long passes** can freeze the screen or lose the WebGL context on a weak card. Share the patches out over several frames.
-- **After a lost context** the map has to be baked again, because a render target does not come back by itself.
-- **Cards round differently,** so compare pictures and not bytes.
-
-### Fallback without a graphics card
-
-The owner requires that houses also work where no graphics card is found. The look must stay the same: the fallback is slower, not simpler. Both ways use the same faces, neighbours, layout and ray directions, and give the material a map of the same form, so the rest of the generator does not know which one ran.
-
-| Order | Way | Used when |
-|---|---|---|
-| 1 | Shader | a real card is found and the shader works |
-| 2 | `bakeJoints()` in a worker | no card is found, or the shader failed |
-| 3 | `bakeJoints()` on the page, as now | the worker cannot start |
-
-Choose once for each renderer, and go down one step at any failure:
-
-- **WebGL draws by software.** `WEBGL_debug_renderer_info` names the renderer: SwiftShader, llvmpipe, softpipe or Microsoft Basic Render Driver. A trial context with `failIfMajorPerformanceCaveat` that is refused says the same.
-- **The name is hidden or unknown.** Do not take that for a missing card. Try the shader with a small first portion and measure it; if it is too slow, go on with the worker.
-- **The shader does not compile, the render target is incomplete, or the textures are larger than the card allows.**
-- **The context is lost while baking.** Use the worker for the rest of the session.
-
-The house stands without this shade until its map is ready, and gets it then, in all three ways. A map that arrives after its house was disposed of is thrown away. If WebGL is missing altogether nothing can be drawn, and the page reports that already.
-
-To test it, a switch in the address should force each way, such as `shade=gpu`, `shade=worker` and `shade=page`. The container has no card, so it takes the second way by itself; the first needs the PC.
-
-### Leave as it is
-
-- **The painting of the sheet.** Its noise comes from a table and could be repeated exactly in a shader, but nearly all painters would have to be written again, and their look is approved. Storing the finished sheet saves more for less work.
-- **WebGPU.** The game draws with WebGL, so results would have to be passed between the two.
-- **Shade worked out in every frame (SSAO).** It needs no baking, but costs time in every frame and changes the look.
-
-## Suggested steps
-
-Nothing here is decided or built.
-
-Start with a trial of [the shade in a shader](#the-shade-in-a-shader) and compare its time and picture with today's on the PC. The worker of step 1 is needed either way, as the [fallback](#fallback-without-a-graphics-card). If the shader does not pay off, the worker is the only way.
-
-1. **Bake in a worker.** The page would stop for about 40 ms instead of 2 to 3 seconds, and the shade would appear a little after the house. The worker can bake the inside right after the shell, so the door opens without a pause. `joints.js` first has to stop importing its vector functions from `kit.js`: that file imports `three` by its bare name, and import maps do not work in workers.
-2. **One pass for both channels.** 10 to 17% faster outside, about 25% inside, and the look stays.
-3. **Several workers.** Faces do not depend on each other, so they can be shared out.
-4. **Do not paint the shared textures in every session.** Keep them in the browser after the first time, or store them as files made by the same painters. Alpha on the sheet marks wood (`grained` in `textures.js`), so a file format must keep it exactly. Waiting for `roof-shingles.webp` before painting saves the 0.7 s of painting the shingles twice.
-5. **Only if that is not enough: a coarser map.** This changes the look, so compare pictures first.
-
-If the campaign has fixed villages, their maps can also be stored: one takes 0.8 to 1.6 MB before compression, plus 0.5 MB for the inside.
-
 ## Found on the way
 
-Both concern the showroom, where only one house stands at a time.
+Both concerned the showroom, and both are fixed.
 
-- **The ivy slider bakes all the shade again** (1.9 s), although ivy takes no part in it.
-- **The shader of the house is linked again at every rebuild.** `dispose()` frees the last material that uses it, so WebGL drops the program. Keeping one such material alive would avoid that. What it costs on a real graphics card is not known. *Another cottage* links 14 programs, because the ground is made anew as well; a change of the ivy links the one of the house and one to four others.
+- **The ivy slider baked all the shade again** (1.9 s), although ivy takes no part in it. `kit.js` now remembers the last two maps.
+- **The shader of the house was linked again at every rebuild,** because `dispose()` freed the last material that used it. *Another cottage* linked 14 programs, because the ground was made anew as well. The materials are now kept, and drawing a house got cheaper with it; why is not known.
 
 ## How it was measured
 
@@ -170,13 +165,14 @@ Both concern the showroom, where only one house stands at a time.
 **For each step:** save a result, change the code, run with `--vs`. The report warns when a house is built differently (triangles, or the values of its shade map). Then compare the pictures.
 
 - **One comparison can be wrong.** Of two repeats on unchanged code, one reported nothing and the other called the stone house 10% slower. The cause is not known. Repeat the run before believing a change below about 15%. Do not compare *as played*: the GPU process took 5% of a core in one run and 14% in another.
-- **complete** is the time until the house stands with its shade, **frozen** how long the page stood still. Today they are the same. If the shade is baked elsewhere, the object from `buildCottage()` has to carry a promise `ready`; without it the script cannot know when the shade is there, and says so.
+- **complete** is the time until the house stands with its shade, **frozen** how long the page stood still. The script waits for the promise `ready` of the house, and says so if there is none.
+- **Second visit** opens the page again in the same browser, once the textures are stored.
 - **Stages** are timed by wrappers that the script adds to the modules on their way to the browser. If a function is renamed, the report says which stage is missing; update `STAGES` in `tools/perf-buildings.mjs`. The profile covers the main thread only, not workers.
 - **house** under *Drawing* is the scene with the house minus the scene without it. **solid shader** is what stays of that against plain grey.
 - **The test costs no more than the game.** It draws at the pace of the screen and does not wait for the card. Drawing as fast as possible loads the processor and gives other numbers: JavaScript took 0.3 to 0.8 ms per frame that way and 0.9 to 1.0 ms at the pace of the game.
 - **Without a graphics card** the script draws by software, says so, and leaves the drawing out. That way has not been run to its end yet. Building in software loads all cores, so ask the owner before using `--software` on their PC.
 
-### Results
+### Results before the changes
 
 PC: 24 December 2026, commit `034d6f7`, 1920 × 1080.
 
@@ -196,5 +192,3 @@ PC: 24 December 2026, commit `034d6f7`, 1920 × 1080.
 | Drawing: stone close by, beams close by | not measurable | 0.36 ms, 0.46 ms |
 | Drawing: whole scene with a house | not measurable | 0.7–0.9 ms |
 | Processor while playing, of one core | not measured | page 13–16%, GPU process 3–14%; differs more between runs than with and without the house |
-
-**Reading the results.** Steps 1 to 4 above are the right ones on the PC as well. The shade decides how long a house takes, the painting how long the first load takes, and the shaders come third. Drawing a house needs no work on a card like this; a weaker one has not been measured.

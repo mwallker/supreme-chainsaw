@@ -15,7 +15,9 @@
 // The test must not cost more than the game, or it measures itself. So frames are drawn at the pace of the screen, the card
 // is timed in the background, and nothing is drawn while the script waits. Without a card drawing is not measured.
 //
-// The stages are timed by wrappers that the server adds to the modules it sends, so no source file knows about them.
+// The stages are timed by wrappers that the server adds to the modules it sends, so no source file knows about them. They see
+// only the page: what the workers do shows in the time until a picture or the shade is there. `--query work=page` brings all
+// of it to the page.
 // CHROME=/path/to/chrome chooses a browser.
 
 import http from 'node:http';
@@ -35,7 +37,8 @@ const STAGES = {
   'js/render/buildings/plan.js': { cottagePlan: 'plan' },
   'js/render/buildings/cottage.js': { buildCottage: 'geometry' },
   'js/render/buildings/joints.js': { bakeJoints: 'shade' },
-  'js/render/buildings/textures.js': { buildingMaterials: 'materials', paintSheet: 'sheet', paintPieces: 'sheet', setArtwork: 'artwork', normalTexture: 'normal maps', paintIvy: 'ivy' },
+  'js/render/buildings/textures.js': { buildingMaterials: 'materials' },
+  'js/render/buildings/painter.js': { paintPiece: 'sheet', hang: 'sheet together', normals: 'normal maps', paintIvy: 'ivy' },
   'js/render/buildings/straw.js': { paintStraw: 'straw' },
   'js/render/buildings/iron.js': { paintIron: 'iron' },
   'js/render/vfx/meadow.js': { dressMeadow: 'ground' },
@@ -60,8 +63,6 @@ function probe() {
   let stages = {}, calls = {}, lastStage = 0;
   const stack = [];
   P.stage = (label, f, self, args) => {
-    // The sheet is painted by buildingMaterials(). Alone, it is painted again for an image that came late.
-    if (!stack.length && (label === 'sheet' || label === 'artwork')) label = 'late repaint';
     const own = { nested: 0 }, t = now();
     stack.push(own);
     try { return f.apply(self, args); } finally {
@@ -141,7 +142,9 @@ function probe() {
   /** Wait until the first house stands and nothing has kept the page busy for a while. */
   P.loaded = async () => {
     const quiet = () => first && document.readyState === 'complete' && now() - Math.max(first, lastStage, ...performance.getEntriesByType('resource').map((e) => e.responseEnd)) > 900;
-    while (!quiet()) {
+    let shaded = 0;
+    while (!quiet() || !shaded) {
+      if (first && !shaded) { await window.house.model.ready; shaded = now(); }
       if (P.errors.length || document.getElementById('startup')?.dataset.failed) throw new Error('The showroom failed: ' + (P.errors[0] || document.getElementById('startup').textContent.trim()));
       await pause(100);
     }
@@ -151,11 +154,27 @@ function probe() {
     // Per frame, what the house itself does on the processor.
     const update = window.house.update;
     window.house.update = function (...a) { return P.stage('house in frame', update, this, a); };
-    return { first: round(first), blocks: P.blocks.slice(), ...take(), card: info ? g.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown', timer: !!g.getExtension('EXT_disjoint_timer_query_webgl2'), lowPower: window.r.lowPower, isolated: crossOriginIsolated };
+    return { first: round(first), shaded: round(shaded), blocks: P.blocks.slice(), ...take(), card: info ? g.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown', timer: !!g.getExtension('EXT_disjoint_timer_query_webgl2'), lowPower: window.r.lowPower, isolated: crossOriginIsolated };
+  };
+
+  /** Wait until the page has saved its textures for the next visit, see keepsake.js. */
+  P.saved = async () => {
+    const asked = (ask) => new Promise((yes, no) => { ask.onsuccess = () => yes(ask.result); ask.onerror = () => no(ask.error); });
+    for (let i = 0; i < 80; i++) {
+      if ((await indexedDB.databases()).some((d) => d.name === 'emberwake.buildings')) {
+        const base = await asked(indexedDB.open('emberwake.buildings'));
+        const keys = base.objectStoreNames.length ? await asked(base.transaction('textures').objectStore('textures').getAllKeys()) : [];
+        base.close();
+        if (keys.some((k) => k.startsWith('print'))) return true;
+      }
+      await pause(100);
+    }
+    return false;
   };
 
   // ---- building
-  const change = (id) => document.getElementById(id).dispatchEvent(new Event('change'));
+  /** A change of the ivy would find its shade already baked. */
+  const change = (id) => { window.__baked.length = 0; document.getElementById(id).dispatchEvent(new Event('change')); };
   /** Put a house on the stage with one build, which is not measured. */
   P.choose = (h) => {
     Object.assign(window.__choice, h);
@@ -283,9 +302,10 @@ function probe() {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 const warnings = new Set();
-/** The showroom keeps its renderer, house and choices to itself. These lines let the probe reach them. */
+/** The showroom keeps its renderer, house and choices to itself, and the kit its last maps. These lines let the probe reach them. */
 const REACH = {
   'vfx-showroom.html': ['const query = new URLSearchParams', 'window.r = r; window.house = house; const query = new URLSearchParams'],
+  'js/render/buildings/kit.js': ['const baked = [];', 'const baked = globalThis.__baked = [];'],
   'js/render/buildings/showroom.js': ['const choice = defaults();', 'const choice = window.__choice = defaults();'],
 };
 function instrument(rel, text) {
@@ -451,9 +471,19 @@ async function measure() {
     if (lowPower) warnings.add('The renderer chose its reduced quality, so this is not the picture that players see.');
     if (!isolated) warnings.add('The page is not isolated, so its clock is coarse.');
     if (wants('load')) result.load = {
-      first: stat(loads.map((l) => l.first)), longest: stat(loads.map((l) => Math.max(0, ...l.blocks.map((b) => b[1])))), blocked: stat(loads.map((l) => l.blocks.reduce((n, b) => n + b[1], 0))),
+      first: stat(loads.map((l) => l.first)), shaded: stat(loads.map((l) => l.shaded)), longest: stat(loads.map((l) => Math.max(0, ...l.blocks.map((b) => b[1])))), blocked: stat(loads.map((l) => l.blocks.reduce((n, b) => n + b[1], 0))),
       stages: stagesOf(loads), gl: glOf(loads), cpu: { page: stat(loads.map((l) => l.cpu.page)), card: stat(loads.map((l) => l.cpu.card)) }, blocks: loads.at(-1).blocks,
     };
+
+    // ---- the second visit, in the browser that stays open
+    if (wants('load')) {
+      say('second visit');
+      if (await page.run('saved')) {
+        const rows = [];
+        for (let i = 0; i < RUNS; i++) { await page.open(); rows.push(await page.run('loaded')); }
+        result.load.again = { first: stat(rows.map((l) => l.first)), shaded: stat(rows.map((l) => l.shaded)), longest: stat(rows.map((l) => Math.max(0, ...l.blocks.map((b) => b[1])))) };
+      } else warnings.add('The textures were not saved for a second visit.');
+    }
 
     // ---- houses, one after another in the same page. All are built before any is drawn: drawing leaves shaders behind,
     // which would make a run with `--only build` differ from a full one.
@@ -473,7 +503,7 @@ async function measure() {
       }
       const after = await page.processor(), sum = (rows) => ({ frozen: stat(rows.map((x) => x.frozen)), complete: stat(rows.map((x) => x.complete)), frame: stat(rows.map((x) => x.frame)), wait: stat(rows.map((x) => x.wait)), stages: stagesOf(rows), gl: glOf(rows) });
       ((result.build ||= {})[name] = { shell: sum(shell), inside: sum(inside), cpu: { page: before.page == null ? null : (after.page - before.page) / RUNS, card: before.card == null ? null : (after.card - before.card) / RUNS } });
-      if (!shell[0].stages.shade && !shell[0].ready) warnings.add('bakeJoints() did not run on the page and the house has no promise `ready`: "complete" does not include the shade.');
+      if (!shell[0].stages.shade && !shell[0].ready) warnings.add('The house has no promise `ready`, and its shade was not baked on the page: "complete" does not include it.');
       (result.built ||= {})[name] = await page.run('print');
     }
     if (wants('draw') && soft) warnings.add('Drawing is not measured: without a card it would load every core and say nothing about a card.');
@@ -541,9 +571,10 @@ const spots = ({ total, top }, n) => top.slice(0, n).map((f) => `  ${(f.share * 
 function report(x) {
   const e = x.env, out = [`BUILDINGS  ${e.date}  ${e.commit}  ${e.seconds} s${e.query ? '  ' + e.query : ''}`, `${e.card}; ${e.cpu}; ${e.browser}; ${e.size}`, ...x.warnings.map((w) => '! ' + w), 'Milliseconds, middle of the runs, ± half the spread.'];
   if (x.load) {
-    const { first, longest, blocked, stages, gl, cpu } = x.load;
-    out.push('', `FIRST LOAD  picture after ${show(first, 1)}, longest block ${show(longest)}, blocked in all ${show(blocked)}`, `  page: ${list(stages, 5)}`,
+    const { first, shaded, longest, blocked, stages, gl, cpu } = x.load;
+    out.push('', `FIRST LOAD  picture after ${show(first, 1)}, ${shaded ? `shade after ${show(shaded)}, ` : ''}longest block ${show(longest)}, blocked in all ${show(blocked)}`, `  page: ${list(stages, 5)}`,
       `  WebGL calls: compile ${show(gl.compile)} (${gl.programs.v} programs), upload ${show(gl.upload)} (${(gl.bytes.v / 2 ** 20).toFixed(0)} MB)`, `  processor time: page ${show(cpu.page)} s, GPU process ${show(cpu.card)} s`);
+    if (x.load.again) out.push(`SECOND VISIT  picture after ${show(x.load.again.first, 1)}, shade after ${show(x.load.again.shaded)}, longest block ${show(x.load.again.longest)}`);
   }
   if (x.build) {
     const rows = [['', 'complete', 'frozen', 'shade', 'geometry', 'first frame', 'of it compile', 'upload', 'programs']];
@@ -571,7 +602,7 @@ function report(x) {
 /** Everything that can be compared, by name: [value, spread, smallest change that counts]. */
 function flatten(x) {
   const out = {}, put = (name, s, least) => { if (s) out[name] = [s.v, s.spread, least]; };
-  if (x.load) { for (const k of ['first', 'longest', 'blocked']) put('load ' + k, x.load[k], 30); for (const [k, s] of Object.entries(x.load.stages)) put('load ' + k, s, 15); put('load compile', x.load.gl.compile, 15); put('load upload', x.load.gl.upload, 15); put('load cpu s page', x.load.cpu.page, .3); put('load cpu s GPU process', x.load.cpu.card, .3); }
+  if (x.load) { for (const k of ['first', 'shaded', 'longest', 'blocked']) put('load ' + k, x.load[k], 30); for (const k of ['first', 'shaded', 'longest']) put('second visit ' + k, x.load.again?.[k], 30); for (const [k, s] of Object.entries(x.load.stages)) put('load ' + k, s, 15); put('load compile', x.load.gl.compile, 15); put('load upload', x.load.gl.upload, 15); put('load cpu s page', x.load.cpu.page, .3); put('load cpu s GPU process', x.load.cpu.card, .3); }
   for (const [name, b] of Object.entries(x.build || {})) for (const part of ['shell', 'inside']) { const s = b[part], at = `${name} ${part} `; for (const k of part === 'shell' ? ['complete', 'frozen', 'frame'] : ['complete', 'frozen']) put(at + k, s[k], 5); for (const [k, v] of Object.entries(s.stages)) if (part === 'inside' || k !== 'house in frame') put(at + k, v, 3); put(at + 'compile', s.gl.compile, 3); put(at + 'upload', s.gl.upload, 3); put(at + 'programs', s.gl.programs, .5); }
   for (const [view, d] of Object.entries(x.draw || {})) { for (const [k, name] of Object.entries({ net: 'house', netShadow: 'its shadow', far: 'far model', shader: 'solid shader', scene: 'whole scene' })) put(`${view} ${name}`, d[k], .03); put(`${view} js`, d.js, .15); put(`${view} js of house`, d.own, .02); put(`${view} calls`, { v: d.calls, spread: 0 }, .5); }
   if (x.play) { put('as played page %', { v: x.play.with.page, spread: 0 }, 3); put('as played GPU process %', { v: x.play.with.card, spread: 0 }, 3); }

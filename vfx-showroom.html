@@ -522,7 +522,7 @@ get('light').onclick = () => {
 };
 const query = new URLSearchParams(location.search);
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
-if (effect?.building) zoom.value = 1.1;
+if (effect?.building) { zoom.value = 1.1; await house.prepare(); } // the painters work while the ground is made
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
 let last = performance.now();
@@ -551,7 +551,7 @@ function draw(now) {
   startup.hidden = true;
   requestAnimationFrame(draw);
 }
-// Draw immediately even in embedded views that defer animation callbacks.
-draw(last);
+// Then draw at once, even in embedded views that defer animation callbacks.
+r.warm().then(()=>draw(last = performance.now())).catch(e=>reportFailure(e.message));
 </script>
 </html>

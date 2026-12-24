@@ -1902,6 +1902,21 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ main frame
+  /**
+   * Compile the shaders of everything in `object` before it is drawn, side by side and away from the page. The first frame
+   * would compile them one after another and stand still meanwhile. Returns a promise.
+   */
+  warm(object = this.scene) {
+    // Like compileAsync() of three, which never ends if a material is disposed of while it waits.
+    const left = this.gl.compile(object, this.camera, this.scene);
+    return new Promise(done => {
+      const look = () => {
+        for (const m of left) if (this.gl.properties.get(m).currentProgram?.isReady() !== false) left.delete(m);
+        if (left.size) setTimeout(look, 10); else done();
+      };
+      look();
+    });
+  }
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
