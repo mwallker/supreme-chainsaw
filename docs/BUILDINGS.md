@@ -38,7 +38,7 @@ The address keeps the house: `house=718-thatch-50-45-60-2-wing.none-skin.timber`
 ## Rules to keep
 
 - **Stay on the grid.** Walls run in whole metres, one panel each, and a doorway takes two. Panels are 1.8 m high and roofs have a pitch of one. Roof courses may be stretched a little to fit their slope.
-- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 400 tried combinations have about 9,500 and 11,700 while they are shut.
+- **Keep elements light.** Model the outline and paint the rest. `npm run test:gl` fails above 10,500 triangles for a house of one storey and 12,000 for two. The largest of 400 tried combinations have about 9,000 and 10,900 while they are shut.
 - **One face shows one painted piece.** Every shingle, stone, and beam is painted whole, with its own light, shade and worn edge. Do not lay a repeating material over several objects. Straw is the exception: see [Thatch](#thatch).
 - **Only some pieces join.** The wall, footing, planks, floor, barrel and both plasters continue sideways into the next panel. Fieldstone and plaster are painted four metres long, so the panels `wall0` to `wall3` follow each other in that order; the other pieces have two halves. `npm run test:gl` checks these edges.
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
@@ -109,7 +109,8 @@ The tilt of the strokes and the broken edges go into the normal map. It covers e
 Nothing is drawn that the player cannot see. From outside a house is a shell without inner faces, floor or furniture. The inside is a second `Assembly`, built by `enter()` in `cottage.js` when the door or the house is opened for the first time. It is hidden again when the door is shut.
 
 - **Two halves of one element.** A recipe puts faces that only show from inside into `e.inside`. `shell()` in `cottage.js` places the outer half and remembers where the inner one belongs, so the two always fit. Floor and furniture are added by `interior()`.
-- **Leave out what shows from nowhere,** such as the back of a beam that lies in a wall: name the visible `sides` of a `bar()`. Side 0 is its back. `rest` takes the other sides if they show from inside.
+- **Leave out what shows from nowhere,** such as the back of a beam that lies in a wall: name the visible `sides` of a `bar()`. Side 0 is its back, whichever way the bar runs, and side 2 its front; of a level bar along x side 1 is the top and side 3 the underside. `rest` takes the other sides if they show from inside.
+- **Hidden faces of a beam.** `hide` leaves out sides and ends that the house covers, and `sharp` keeps an edge whole that nobody sees, which leaves no gap. Both keep the shape and the paint of the rest. The underside of rails, sills and the lintel is hidden, because the camera always looks down.
 - **No cracks.** Through a gap in the shell one looks right through the house. Where a face ends in the middle of a neighbour's edge, give the neighbour a corner there too (`cuts` in `sheet()`), because the lean of the house bends the edges apart. The leaf of the door is wider and higher than what shows of it: it reaches behind the crooked posts and the lintel up to the reveal.
 - **Its own shade.** The inside gets a map of its joints when it is built. The map of the shell takes the inside into account, or the shade of the outer joints would change.
 - **The underside of a shingle roof** is only laid where it hangs over the walls. A thatched roof keeps all of it, because light would fall through the straw.

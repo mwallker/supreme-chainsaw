@@ -33,12 +33,12 @@ define('boulder',3,(e,rand)=>{
     e.solid.face(q.map(o=>o.p),q.at(-1).n,q.map(o=>o.uv),q.map(o=>scale([1,1,1],.84+.22*Math.max(0,o.n[1]))),q.map(o=>o.n));
   }
 });
-define('woodpile',1,(e,rand)=>{
+define('woodpile',1,(e,rand)=>{ // stands with its back, towards -z, at a wall
   for (let row=0;row<4;row++) for (let i=0;i<7-row;i++) {
     const x = (i-(6-row)/2)*.15, y = .07+row*.125, z = .2+.03*(rand()-.5), n = 6, r = .074;
     const ring = Array.from({length:n},(_,k)=>{ const a = (k+.5)/n*Math.PI*2; return [Math.cos(a)*r,Math.sin(a)*r]; }), id = 'timber'+Math.floor(rand()*TIMBERS);
-    for (const s of [-1,1]) e.solid.face(ring.map(([a,b])=>[x+a,y+b,s*z]),[0,0,s],ring.map(([a,b])=>uvAt('logend',.5+a/r*.44,.5-b/r*.44)));
-    ring.forEach((p,k)=>{ const q = ring[(k+1)%n]; if (p[1]+q[1]<0 && row) return;
+    e.solid.face(ring.map(([a,b])=>[x+a,y+b,z]),Z,ring.map(([a,b])=>uvAt('logend',.5+a/r*.44,.5-b/r*.44)));
+    ring.forEach((p,k)=>{ const q = ring[(k+1)%n]; if (p[1]+q[1]<-.01) return;
       e.solid.face([[x+p[0],y+p[1],-z],[x+q[0],y+q[1],-z],[x+q[0],y+q[1],z],[x+p[0],y+p[1],z]],[p[0]+q[0],p[1]+q[1],0],[uvAt(id,.1,k/n),uvAt(id,.1,(k+1)/n),uvAt(id,.32,(k+1)/n),uvAt(id,.32,k/n)],[.8,.75,.72]); });
   }
 });
@@ -139,7 +139,7 @@ const facing = rot => [[Math.cos(rot),0,-Math.sin(rot)],[Math.sin(rot),0,Math.co
 /** Things that stand around the outside. */
 export function yardGoods(plan,house,{rand,ground,shrub,far}) {
   for (const {kind,x,z,rot,scale:k} of plan.props) {
-    const p = [x,ground(x,z),z], [U,V] = facing(kind==='woodpile' ? Math.PI/2 : rot);
+    const p = [x,ground(x,z),z], [U,V] = facing(kind==='woodpile' ? Math.PI/2*Math.sign(x) : rot);
     far.prop(kind,p,k,U,V);
     if (kind==='shrub') { shrub(p,k); continue; }
     const id = kind==='barrel' ? 'barrel'+Math.floor(rand()*2) : kind==='boulder' ? 'boulder'+Math.floor(rand()*3) : kind, v = .9+.2*rand();

@@ -30,7 +30,7 @@ Everything else outside is approved or accepted for now: stone, shingles, thatch
 
 ## Limits
 
-- **Triangles:** the most in 400 tried combinations are 9,460 with one storey (limit 10,500) and 11,734 with two (limit 12,000), both with timber walls. Before adding anything, lower `cuts` in `elements.js`. Other savings, estimated and not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200).
+- **Triangles:** the most in 400 tried combinations are 9,042 with one storey (limit 10,500) and 10,900 with two (limit 12,000), both with timber walls. On 24 December everything that no camera sees was taken out, about 6 to 8 % of a house. About 1,000 more per house can go with changes that hardly show; the owner has pictures and has not decided: barge boards without a bend, one chip less along the edges of windows, posts and eaves, flags without a side in the ground, a simpler rim of the barrel, ropes with two corners less.
 - **Texture sheet:** 4,070 of 4,096 units are used, and some graphics cards take no more. Larger pieces need a texture of their own, as the door iron has. The eight paintings of glass are 176 by 176 because that fills gaps under the shingles.
 - **Speed is unmeasured on a real graphics card,** above all the carved stone joints (up to 21 texture reads per pixel close by) and the round edges of beams.
 - **Baking the shade** stops the game for 2 to 3 seconds per house here. Before the campaign it should move to a worker or be stored.
