@@ -24,7 +24,8 @@ Three questions are with the owner:
 | Softer strokes, chips cut into the beams, flat boards with clean gaps: [Wood](BUILDINGS.md#wood) | `4e7f2c4` | Rejected: chips, stripes, noise, strokes too small |
 | Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | `6dbbc41` | Wanted: between the roof and the crate |
 | Wood after the painted plank: splits with a lit lip, broad flat strokes: [Wood](BUILDINGS.md#wood) | `aa9be88` | Wanted: splits of the beams fewer and lighter, a few knots |
-| The same with those changes | `197de28` | Waiting |
+| The same with those changes | `197de28` | "Almost good": keep this version. Wanted: edges in another colour as on the stones, ambient occlusion, the iron of the door as a layer with its own texture |
+| Those three changes: [Wood](BUILDINGS.md#wood) | HASH | Waiting |
 
 Both test commands passed after each of these steps.
 
@@ -62,7 +63,7 @@ Known faults: pale strips at the inner corner between house and wing. A few hidd
 ## Limits
 
 - **Texture sheet:** 4,070 of 4,096 units used. 4,096 is the most that some graphics cards take, so larger pieces need a sheet of their own. Painting takes about 8 seconds in this container.
-- **Triangles,** most in 300 seeds: 7,024 with one storey (limit 10,500), 8,338 with two (limit 12,000), all at full size and shut. Since the beams have bevels, 400 tried combinations reach 9,448 and 11,722, both with timber walls. That is close to the limit: before adding anything, lower `cuts` in `elements.js`.
+- **Triangles,** most in 300 seeds: 7,024 with one storey (limit 10,500), 8,338 with two (limit 12,000), all at full size and shut. Since the beams have bevels, 400 tried combinations reach 9,460 and 11,734, both with timber walls. That is close to the limit: before adding anything, lower `cuts` in `elements.js`.
 - **Where they go,** house 1: about 6,500 shut; the figures that follow are from before the bevels of the beams, 5,102 shut and 6,668 open. It was 7,058 before the flat courses and the shell. The roof takes most, its lowest course alone 1,056.
 - **Where to save,** estimated before the shell and offered to the owner, not decided: fewer chips at the eaves (350), beams without a bend (230), slabs with fewer corners (200), barrel rims (120), chimney sections (110), footing (100).
 - **The shade between parts** takes about 2 to 3 seconds per house here, on the processor, at every build, and about 1.5 more when the house is first opened. The game stands still meanwhile. Before the campaign it should move to a worker or be stored.

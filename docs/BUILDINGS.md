@@ -77,8 +77,10 @@ What else to know:
 - **Colours** are in `oak`: five tones from violet shade to golden light. They are paler than in the picture, because the warm sun of the game makes them darker and redder.
 - **Boards** (`sawnBoard()`) have uneven widths, straight edges and seldom a shallow notch (`splinters()`).
 - **Beams** have no painted edges, because `bar()` in `kit.js` shows only as much of the painting as the beam is wide and long. So the grain has one size on a lath and on a post. `timber0` to `timber5` are for beams up to 20 cm, `balk0` and `balk1` for posts. A long beam goes there and back along its painting.
+- **Edges differ in colour** like those of the stones: pale gold where they face the light, up or to the left of the front, and darker where they do not. For beams `edgeTone` in `kit.js` decides that when a beam gets its place, because the same one stands, lies and slopes. Boards have it painted (`corners()` in `wood.js`).
+- **Shade.** Boards get darker towards their gaps, and where parts meet wood gets a little more of the baked shade than stone (`jointShade` in `textures.js`), because it shows less on a dark colour.
 - **Edges of beams** are broken off like those of the stone blocks: `worn` in `bar()` is how wide the bevel can get, and `cuts` how often it changes its width in a segment. It costs 6 triangles for an edge of one segment with one change.
-- **Iron** is in `ironwork`: bolts, hinge straps, the ring on the door and hoops.
+- **Iron.** Straps and ring of a door are not part of the painted boards. `iron.js` paints them on a small texture of their own with clear parts, 800 pixels to a metre, each with its soft shadow. `fittings()` in `elements.js` lays them on both sides of the door as flat plates, in a layer `iron` with its own material: 12 triangles and one more draw call. The far model has them too. Bolts of crates and hoops of barrels are still on the sheet (`ironwork` in `wood.js`).
 
 The shingles keep their own painter, `woodPiece()` in `textures.js`.
 

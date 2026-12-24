@@ -8,7 +8,7 @@ import { clamp, lerp, mix, noise, step } from './brush.js';
  */
 export const oak = {gap:[52,37,32], split:[76,51,40], seam:[84,56,43], dark:[88,64,58], base:[142,100,76], pale:[232,180,122],
   tones:[[90,64,58],[118,82,68],[146,102,77],[173,123,86],[204,152,102]]};
-const lighter = (c,k) => c.map(v=>v*k);
+const lighter = (c,k) => c.map(v=>v*k), mul = (c,k) => c.map((v,i)=>v*k[i]);
 
 /**
  * The face of one piece of wood, `long` by `wide`, on a small canvas of its own. Returns the colour at a point: `a` along the
@@ -97,7 +97,7 @@ export function hewnWood(p,rand,knot=null) {
  */
 export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,...options}={}) {
   const long = flat ? w : h, wide = flat ? h : w, look = grain(rand,long,wide,{light:light*(.88+.24*rand()),cracks:.5,split:oak.seam,apart:34,...options}), seed = Math.floor(rand()*900);
-  const scale = worn*Math.min(1,wide/42), edges = [0,1].map(()=>splinters(rand,long,scale));
+  const scale = worn*Math.min(1,wide/42), edges = [0,1].map(()=>splinters(rand,long,scale)), lips = [0,1].map(()=>corners(rand,long));
   // Where a point lies: along the board, and from its nearer long edge.
   const place = (x,y) => { const a = flat ? x : y, b = flat ? y : x; return [edges[b<0 ? 0 : 1](a),wide/2-Math.abs(b),b<0]; };
   const bite = (x,y) => { const [{cut},away] = place(x,y); return cut && away<cut*2+12 ? cut : 0; };
@@ -105,9 +105,18 @@ export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,...
     const [{cut,gentle},,near] = place(x,y), rub = noise((flat ? x : y)/23,near ? 1 : 5,seed+5);
     let c = flat ? look(x,y) : look(y,x);
     if (cut>.6) { const open = 1-step(depth,cut*.75-.8,cut*.75+.8); c = mix(c,gentle ? mix(lighter(c,1.2),lighter(oak.pale,light),.25) : lighter(c,.62),open*.85); }
-    const upright = w/2-Math.abs(x)<h/2-Math.abs(y), lit = upright ? x<0 : y<0, line = .8+1.7*rub;
-    return lit ? mix(c,lighter(oak.pale,light),.45*step(rub,.35,.65)*(1-step(depth,line,line+.8))) : mix(c,lighter(c,.66),.8*(1-step(depth,1.2,2.2)));
+    // Towards the gaps less of the sky is seen. The edge itself is broken off like that of a stone: pale towards the light and
+    // dark away from it, in pieces of uneven width.
+    const upright = w/2-Math.abs(x)<h/2-Math.abs(y), lit = upright ? x<0 : y<0, size = Math.min(1,wide/42), lip = lips[near ? 0 : 1](flat ? x : y)*size*(lit ? 1 : .8);
+    c = lighter(c,1-.3*(1-step(depth,lip,lip+9*size)));
+    const on = 1-step(depth,lip-.6,lip+.6);
+    return lit ? mix(c,mix(lighter(c,1.5),lighter(oak.pale,light),.45),on*(.6+.3*rub)) : mix(c,mul(c,[.62,.57,.6]),on*.9);
   });
+}
+/** The width of the broken edge along a board: straight pieces between corners, mostly narrow. */
+function corners(rand,long) {
+  const gap = 27, at = Array.from({length:Math.ceil(long/gap)+2},()=>rand()<.35 ? 3+1.6*rand() : 1.4+1.1*rand());
+  return a => { const u = clamp((a+long/2)/gap,0,at.length-1.001), k = Math.floor(u); return lerp(at[k],at[k+1],u-k); };
 }
 /** Notches along one edge of a board: at `a`, how deep the edge is cut there and whether that is the gentle slope. */
 function splinters(rand,long,scale) {
@@ -125,23 +134,6 @@ export const ironwork = {
   bolt(p,x,y,r) {
     p.block(x+.8,y+1.6,r*2+2,r*2+2,{round:r+1,wob:0},()=>[...iron.deep,.75]);
     return p.block(x,y,r*2,r*2,{round:r,wob:.3,seed:5,soft:.8,rise:20,bevel:r},(a,b)=>mix(mix(iron.base,iron.deep,clamp((a+b)/r*.6)),iron.shine,.85*(1-step(Math.hypot(a+r*.35,b+r*.4),r*.2,r*.55))));
-  },
-  /** A hinge strap from the left edge, tapering to a point, at the height `t` of the piece. */
-  strap(p,rand,t) {
-    const y0 = p.h*t, long = p.w*.68, seed = Math.floor(rand()*900), half = x=>x>long ? -1 : x>long-15 ? 8.5*Math.sqrt(1-((x-long+7.5)/7.5)**2) : 12.5-5.5*x/long;
-    for (const [dy,c] of [[4.5,()=>[...iron.deep,.45]],[0,(x,y,h)=>[...forged(x,y,.75*(1-step(y+h,1,3.2))*step(noise(x/24,1,seed),.25,.5),seed),1]]]) p.fillOver((x,y)=>{
-      const h = half(x), b = y-y0-dy, a = clamp(h-Math.abs(b)+.5); return a>0 ? [c(x,b,h),a*(c(x,b,h)[3])] : [iron.deep,0]; });
-    for (const x of [16,long*.45,long-8]) this.bolt(p,x,y0,3.6);
-    return p;
-  },
-  /** A ring that hangs from a plate, `r` from its middle to the middle of the iron. */
-  ring(p,x0,y0,r) {
-    const part = (dx,dy,shade)=>p.fillOver((x,y)=>{ const u = x-x0-dx, v = y-y0-dy, l = Math.hypot(u,v), a = clamp(4.2-Math.abs(l-r)+.5);
-      return [shade ? iron.deep : mix(forged(u,v,0,7),iron.shine,.8*step(-(u*.5+v)/l*(l-r)/3,.1,.7)),a*(shade ? .42 : 1)]; });
-    part(2,5,true); p.block(x0+1,y0-r+2,19,19,{round:7,wob:.5},()=>[...iron.deep,.6]);
-    p.block(x0,y0-r,17,17,{round:6,wob:.5,seed:4,rise:18,bevel:4},(x,y,depth)=>forged(x,y,.6*(1-step(depth,.5,2.5))*(y<0 ? 1 : 0),9));
-    part(0,0,false);
-    return this.bolt(p,x0,y0-r,3.4);
   },
   /** A hoop round a barrel at the height `t`, `h` wide. It joins itself sideways. */
   hoop(p,t,h) {

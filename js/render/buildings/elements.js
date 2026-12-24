@@ -3,6 +3,7 @@ import { DOOR, DOOR_TOP, EAVE, GLASS, JETTY, UPPER, WALL, WINDOWS } from './plan
 import { at, atStack, GLAZED, STACK, COURSES, wallLine } from './atlas.js';
 import { COURSE, END, FLAT, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';
+import { plate } from './iron.js';
 import { Element, UP, add, lerp, scale, unit } from './kit.js';
 
 // The building elements. Each is modelled once with few triangles and stamped wherever a plan needs it.
@@ -219,12 +220,19 @@ define('doorframe',1,(e,rand)=>{
   for (const x of [l,r]) inside.bar([x,0,-H],[x,DOOR_TOP,-H],Z,.13,.07,{rand,ends:null});
   inside.bar([l-.12,DOOR_TOP+.06,-H],[r+.12,DOOR_TOP+.06,-H],Z,.14,.08,{rand});
 });
+/** The straps and the ring of a door `w` wide that hangs from x = 0, on the side at `z`. Both sides have the straps at the hinges. */
+export function fittings(shape,w,y0,y1,z,o=[0,0,0],X=[1,0,0],Z=[0,0,1]) {
+  const n = z<0 ? scale(Z,-1) : Z, at = (x,y)=>add(add(add(o,X,x),UP,y),Z,z), high = t=>lerp(y1,y0,t);
+  // The end at the hinge lies in the shade of the frame.
+  for (const [id,t] of [['strap0',.2],['strap1',.76]]) plate(shape,id,at(.004,high(t)),X,n,u=>u<.5 ? [.8,.78,.78] : [1,1,1]);
+  plate(shape,'ring',at(w*.86,high(.5)),X,n);
+}
 define('door',1,(e,rand)=>{ // hangs from x = 0
   const w = DOOR-.13;
   const y0 = .02, y1 = DOOR_TOP-.01;
   e.solid.box(0,w,y0,y1,-.03,.03,['door',null,'edge','edge',null,null]);
-  // The back is the front seen through the door, so that the straps start at the hinges on both sides.
   e.solid.face([[w,y0,-.03],[0,y0,-.03],[0,y1,-.03],[w,y1,-.03]],[0,0,-1],[at('door',1,1),at('door',0,1),at('door',0,0),at('door',1,0)]);
+  fittings(e.iron,w,y0,y1,.034); fittings(e.iron,w,y0,y1,-.034);
 });
 
 // ---- frame

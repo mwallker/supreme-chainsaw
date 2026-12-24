@@ -5,6 +5,7 @@ import { GLASS } from './plan.js';
 import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 import { clamp, lerp, mix, noise, step } from './brush.js';
+import { paintIron } from './iron.js';
 import { hewnWood, ironwork, oak, sawnBoard } from './wood.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
@@ -583,9 +584,7 @@ const paintings = {
     return p;
   },
   door(p,rand) {
-    this.boards(p,rand,5,{cracks:.5});
-    ironwork.strap(p,rand,.2); ironwork.strap(p,rand,.76); ironwork.ring(p,p.w*.86,p.h*.55,19);
-    return p;
+    return this.boards(p,rand,5,{cracks:.5}); // its iron is a layer of its own, see iron.js
   },
   edge(p) { return p.fill((x,y)=>shaded([134,97,68],(noise(x/9,y/60,71)-.5)*.9-.5*step(y/p.h,.45,1)+.3*(1-step(y/p.h,0,.3)),oak.pale,oak.dark)); },
   logend(p) {
@@ -828,9 +827,8 @@ if (diffuseColor.a > .27 && diffuseColor.a < .8) {
   vec2 at = vMapUv*vec2(${SHEET}.,${TALL}.);
   float thin = max(fwidth(at.x),fwidth(at.y)), wood = smoothstep(.12,.26,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,.01));
   // Close by, the gaps between boards get a clean border again, which the sheet is too coarse for.
-  // What is darker than a gap is the shadow of iron, and stays.
   float l = dot(diffuseColor.rgb,vec3(.3,.6,.1)), close = wood*(1.-smoothstep(.35,.8,thin));
-  vec3 clean = mix(mix(diffuseColor.rgb,vec3(.1,.044,.027),smoothstep(.022,.034,l)),diffuseColor.rgb*max(1.,.09/max(l,.01)),smoothstep(.046,.06,l));
+  vec3 clean = mix(vec3(.1,.044,.027),diffuseColor.rgb*max(1.,.09/max(l,.01)),smoothstep(.046,.06,l));
   diffuseColor.rgb = mix(diffuseColor.rgb,clean,close);
 }
 {
@@ -910,16 +908,19 @@ if (carved || boarded) {
 
 // Where two parts of a house meet, see joints.js. The shade is a warm brown, and the brushwork below breaks up its outline.
 const jointHead = 'uniform sampler2D joints;\nuniform float opened;\nvarying vec2 vJoint;\n';
-const jointShade = `
+const jointShade = wood => `
 {
   vec2 both = texture2D(joints,vJoint).rg;
   float seen = mix(both.r,both.g,opened), light = dot(diffuseColor.rgb,vec3(.3,.6,.1));
-  diffuseColor.rgb *= mix(vec3(.27,.20,.19),vec3(1.),smoothstep(.27,.98,seen+(light-.3)*seen*(1.-seen)));
+  float least = .27, most = .98;${wood ? `
+  // Wood is darker than stone, so the same shade shows less on it. It gets more.
+  float brown = smoothstep(.3,.55,(diffuseColor.r-diffuseColor.b)/max(diffuseColor.r,.01)); least += .12*brown; most += .05*brown;` : ''}
+  diffuseColor.rgb *= mix(vec3(.27,.20,.19),vec3(1.),smoothstep(least,most,seen+(light-.3)*seen*(1.-seen)));
 }
 `;
 
-function texture(data,size,anisotropy) {
-  const map = new THREE.DataTexture(data,size,data.length/4/size); // the first row is v = 0, as in atlas.js
+function texture(data,size,anisotropy,high=data.length/4/size) {
+  const map = new THREE.DataTexture(data,size,high); // the first row is v = 0, as in atlas.js
   map.colorSpace = THREE.SRGBColorSpace;
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
@@ -929,18 +930,21 @@ function texture(data,size,anisotropy) {
   return map;
 }
 
-/** The four materials shared by every building in one renderer. */
+/** The materials shared by every building in one renderer. */
 export function buildingMaterials(reduced,anisotropy=8) {
   const size = reduced ? SHEET/2 : SHEET, leafSize = reduced ? 256 : 512;
   const late = loaded.filter(art=>!artLoaded.has(art)), data = paintSheet(size), map = texture(data,size,anisotropy), leaves = texture(paintIvy(leafSize),leafSize,anisotropy);
   const thatch = texture(paintStraw(reduced ? WIDE/2 : WIDE),reduced ? WIDE/2 : WIDE,anisotropy);
   thatch.wrapS = THREE.RepeatWrapping;
+  const forged = paintIron(reduced ? .5 : 1), ironwork = texture(forged.data,forged.width,anisotropy);
   const relief = normalTexture(size,anisotropy,carvedPieces), boards = normalTexture(size,anisotropy,['course','plaster','daub']);
   const placeOf = map=>({value:new THREE.Vector4(map.repeat.x,map.repeat.y,map.offset.x,map.offset.y)});
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map, normalMap:relief}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
     straw:new THREE.MeshLambertMaterial({vertexColors:true, map:thatch, side:THREE.DoubleSide, alphaTest:.5}),
+    // Iron that lies on a door. Its soft shadow is part of the painting, so it is blended and leaves no depth.
+    iron:new THREE.MeshLambertMaterial({vertexColors:true, map:ironwork, transparent:true, depthWrite:false, alphaTest:.02, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2}),
     glow:new THREE.MeshBasicMaterial({vertexColors:true, map, side:THREE.DoubleSide}), // window panes, coals and lamps
     day:new THREE.MeshBasicMaterial({vertexColors:true, map}), // windows seen from inside; whoever draws the house sets its colour by the hour
   };
@@ -948,7 +952,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
   bare.needsUpdate = true;
   // Shade on a painted building stays open and violet instead of falling to black.
   const open = 'reflectedLight.indirectDiffuse *= vec3(1.42,1.36,1.5);';
-  for (const m of [materials.solid,materials.leaf,materials.straw]) m.onBeforeCompile = function(shader) {
+  for (const m of [materials.solid,materials.leaf,materials.straw,materials.iron]) m.onBeforeCompile = function(shader) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
     if (m===materials.solid) {
       shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
@@ -957,9 +961,9 @@ export function buildingMaterials(reduced,anisotropy=8) {
       shader.fragmentShader = carvedHead+shader.fragmentShader;
       Object.assign(shader.uniforms,{reliefPlace:placeOf(relief), boardPlace:placeOf(boards), boardRelief:{value:boards}});
     }
-    if (m!==materials.leaf) {
+    if (m!==materials.leaf && m!==materials.iron) {
       shader.vertexShader = 'attribute vec2 jointSpot;\nvarying vec2 vJoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvJoint = jointSpot;');
-      shader.fragmentShader = jointHead+shader.fragmentShader.replace('#include <normal_fragment_begin>',jointShade+'#include <normal_fragment_begin>');
+      shader.fragmentShader = jointHead+shader.fragmentShader.replace('#include <normal_fragment_begin>',jointShade(m===materials.solid)+'#include <normal_fragment_begin>');
       shader.uniforms.joints = {value:this.joints || bare};
       shader.uniforms.opened = this.opened || {value:0};
     }
@@ -967,6 +971,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
     if (m!==materials.solid) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
   materials.leaf.customProgramCacheKey = ()=>'building-leaf';
+  materials.iron.customProgramCacheKey = ()=>'building-iron';
   materials.straw.customProgramCacheKey = ()=>'building-straw';
   materials.solid.customProgramCacheKey = ()=>'building-solid'+(reduced ? '-reduced' : '');
   // Each house has a map of its own joints, so it gets a copy of the material that shares everything else.
@@ -977,5 +982,5 @@ export function buildingMaterials(reduced,anisotropy=8) {
   };
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
-  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); boards.dispose(); leaves.dispose(); thatch.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); boards.dispose(); leaves.dispose(); thatch.dispose(); ironwork.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

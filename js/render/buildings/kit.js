@@ -19,6 +19,7 @@ export const UP = [0,1,0];
 
 export class Shape {
   position = []; normal = []; uv = []; color = []; index = [];
+  broken = new Set(); // corners on the broken edges of beams, see edgeTone
   flats = []; // flat faces as {first, count, n}, for finding hard edges
   vertex(p,n,uv,c) {
     this.position.push(...p); this.normal.push(...n); this.uv.push(...uv); this.color.push(...c);
@@ -182,7 +183,7 @@ export class Shape {
     // as shares of their width. Most of it is narrow, and here and there a wider piece has broken off.
     const bevels = [0,1,2,3].map(k=>{
       if (!beveled(k)) return [{t:0,in:[0,0]},...Array.from({length:segments},(_,i)=>({t:(i+1)/segments,in:[0,0]}))];
-      const list = [], wear = ()=>{ const v = worn*(rand()<.36 ? .7+.3*rand() : .16+.2*rand()), lean = .8+.4*rand(); return [v*lean/breadth(k+3),v*(2-lean)/breadth(k)]; };
+      const list = [], wear = ()=>{ const v = worn*(rand()<.45 ? .75+.4*rand() : .42+.22*rand()), lean = .8+.4*rand(); return [v*lean/breadth(k+3),v*(2-lean)/breadth(k)]; };
       for (let i=0;i<segments;i++) for (let q=0;q<=cuts;q++) list.push({t:(i+(q ? (q+(rand()-.5)*.6)/(cuts+1) : 0))/segments, in:wear()});
       return [...list,{t:1,in:wear()}];
     });
@@ -198,12 +199,13 @@ export class Shape {
         shape[ring.length>4 ? 'patch' : 'face'](ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
       }
       if (!beveled(k)) continue;
-      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n])), pale = [1.32,1.24,1.08].map((v,m)=>v*tint[m]);
+      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n])), first = this.position.length/3;
       const edge = bevels[k].map(q=>{ const e = along3(k,q.t); return [lerp3(e,along3(n,q.t),q.in[0]),lerp3(e,along3(j,q.t),q.in[1]),upon(q.t)]; });
       for (let q=1;q<edge.length;q++) {
         const [e,f] = [edge[q-1],edge[q]], ring = [e[0],f[0],f[1],e[1]];
-        this.face(ring,out,[spot(id,e[2],low),spot(id,f[2],low),spot(id,f[2],lerp(low,top,.2)),spot(id,e[2],lerp(low,top,.2))],scale(pale,.92+.14*rand()));
+        this.face(ring,out,[spot(id,e[2],low),spot(id,f[2],low),spot(id,f[2],lerp(low,top,.2)),spot(id,e[2],lerp(low,top,.2))],scale(tint,.92+.14*rand()));
       }
+      for (let v=first;v<this.position.length/3;v++) this.broken.add(v);
     }
     if (ends) for (const [t,n] of [[0,scale(Z,-1)],[1,Z]]) {
       const ring = [0,1,2,3].flatMap(k=>{ const q = bevels[k].at(t ? -1 : 0), e = along3(k,t); return beveled(k) ? [lerp3(e,along3(k+3,t),q.in[0]),lerp3(e,along3(k+1,t),q.in[1])] : [e]; });
@@ -239,16 +241,22 @@ export class Shape {
   }
 }
 
-const layers = ['solid','leaf','straw','glow','day'], bright = layer => layer==='glow' || layer==='day'; // these shine by themselves
+const layers = ['solid','leaf','straw','iron','glow','day'], bright = layer => layer==='glow' || layer==='day'; // these shine by themselves
 /**
- * An element: up to five shapes, one per material. What can be seen only from inside the house goes to a second element,
+ * An element: up to six shapes, one per material. What can be seen only from inside the house goes to a second element,
  * `inside`, which is not placed before someone looks in.
  */
 export class Element {
-  solid = new Shape(); leaf = new Shape(); straw = new Shape(); glow = new Shape(); day = new Shape();
+  solid = new Shape(); leaf = new Shape(); straw = new Shape(); iron = new Shape(); glow = new Shape(); day = new Shape();
   get inside() { return this.hidden ||= new Element(); }
   get triangles() { return layers.reduce((n,l)=>n+this[l].index.length,0)/3; }
 }
+
+/**
+ * The tone of the broken edge of a beam. As on the stones, it is pale where it faces the light, up or to the left of the
+ * front, and dark where it does not. Known only once the beam has its place, because the same one stands, lies and slopes.
+ */
+const edgeTone = ([x,y,z]) => { const sun = y*.9-x*.45+z*.3; return sun>0 ? [1.9,1.78,1.46] : [.86,.74,.7]; };
 
 /**
  * Collects stamped elements. Everything of one material shares one mesh. Parts of the building can still be
@@ -270,10 +278,11 @@ export class Assembly {
         let q = [0,1,2].map(k=>o[k]+X[k]*p[i]+Y[k]*p[i+1]+Z[k]*p[i+2]);
         if (mould) q = mould(q);
         const m = unit([0,1,2].map(k=>nx[k]*n[i]+ny[k]*n[i+1]+nz[k]*n[i+2]));
+        const lit = from.broken.has(i/3) ? edgeTone(m) : [1,1,1];
         const s = !bright(layer) && this.shade ? this.shade(q,part,element.even) : [1,1,1];
         if (this.warp) q = this.warp(q);
         to.position.push(...q); to.normal.push(...m);
-        to.color.push(c[i]*tint[0]*s[0],c[i+1]*tint[1]*s[1],c[i+2]*tint[2]*s[2]);
+        to.color.push(...[0,1,2].map(k=>c[i+k]*tint[k]*s[k]*lit[k]));
       }
       for (const v of from.uv) to.uv.push(v);
       if (layer==='solid') {
