@@ -3,10 +3,10 @@
 import { clamp, lerp, mix, noise, step } from './brush.js';
 
 /**
- * The colours of the wood: its cracks, the lighter gaps between boards, five tones from shade to light, and the chipped edge. Shade is a little
+ * The colours of the wood: its deepest shade, the splits of beams, the gaps between boards, five tones from shade to light, and the chipped edge. Shade is a little
  * violet and light golden. They are paler than in the picture, because the warm sun of the game makes them darker and redder.
  */
-export const oak = {gap:[52,37,32], seam:[84,56,43], dark:[88,64,58], base:[142,100,76], pale:[232,180,122],
+export const oak = {gap:[52,37,32], split:[76,51,40], seam:[84,56,43], dark:[88,64,58], base:[142,100,76], pale:[232,180,122],
   tones:[[90,64,58],[118,82,68],[146,102,77],[173,123,86],[204,152,102]]};
 const lighter = (c,k) => c.map(v=>v*k);
 
@@ -15,15 +15,15 @@ const lighter = (c,k) => c.map(v=>v*k);
  * grain and `b` across it, from the middle. `warmth` 0 keeps it grey, 1 allows golden pieces.
  *
  * Long splits follow the grain and part the face into ridges. Below a split the next ridge starts with a lit lip, above it the
- * wood falls into shade. Flat strokes of a broad brush lie between them. `knot` is the chance of one knot, which the grain
- * flows round.
+ * wood falls into shade. Flat strokes of a broad brush lie between them. `knot` is where along the piece a knot sits, 0 to 1,
+ * and the grain flows round it. `apart` is how far the splits are from each other.
  */
-function grain(rand,long,wide,{light=1,cracks=1,warmth=1,knot=0,split=oak.gap}={}) {
+function grain(rand,long,wide,{light=1,cracks=.95,warmth=1,knot=null,split=oak.split,apart=32}={}) {
   const L = Math.ceil(long), W = Math.ceil(wide), d = new Float32Array(L*W*3), seed = Math.floor(rand()*900), R = (a,b)=>a+(b-a)*rand(), sign = ()=>rand()<.5 ? 1 : -1;
   // Every piece has a cast and a place on the scale of tones of its own.
   const cast = mix([.97,1,1.02],[1.05,1,.93],rand()*warmth), key = R(-.35,.35);
   const tone = v=>{ const i = clamp(v,0,3.999), k = Math.floor(i); return mix(oak.tones[k],oak.tones[k+1],i-k).map((c,m)=>c*cast[m]*light); };
-  const eye = rand()<knot ? {x:R(.2,.8)*L, y:R(.38,.62)*W, r:Math.min(15,W*.17)} : null;
+  const eye = knot!==null ? {x:knot*L, y:R(.38,.62)*W, r:Math.min(16,W*.18)} : null;
   // The grain: which line of it runs through a point. Lines wander together, and part before a knot.
   const wander = Array.from({length:Math.ceil(L/130)+2},()=>R(-.5,.5)*Math.min(22,W*.26));
   const line = (q,j)=>{
@@ -34,7 +34,7 @@ function grain(rand,long,wide,{light=1,cracks=1,warmth=1,knot=0,split=oak.gap}={
   };
   /** A line of corners along the grain, for borders that a knife or a brush could have left. */
   const jagged = (gap,low,high)=>{ const at = Array.from({length:Math.ceil(L/gap)+2},()=>R(low,high)); return q=>{ const u = q/gap, k = Math.floor(u); return lerp(at[k],at[k+1],u-k); }; };
-  const splits = [], apart = cracks<1 ? 34 : 27;
+  const splits = [];
   for (let g=-24+R(0,16);g<W+30;g+=R(.75,1.5)*apart) {
     // Each opens towards one end and closes to a point at the other. Many stay a mere line.
     const spans = [];
@@ -85,7 +85,7 @@ function grain(rand,long,wide,{light=1,cracks=1,warmth=1,knot=0,split=oak.gap}={
 }
 
 /** A whole piece of the sheet as one hewn beam, with the grain along x. */
-export function hewnWood(p,rand,knot=0) {
+export function hewnWood(p,rand,knot=null) {
   const look = grain(rand,p.w,p.h,{knot});
   return p.fill((x,y)=>look(x-p.w/2,y-p.h/2));
 }
@@ -96,7 +96,7 @@ export function hewnWood(p,rand,knot=0) {
  * line of light runs along the edges towards the light. `worn` scales the notches. `rise` is how far the board stands out.
  */
 export function sawnBoard(p,rand,cx,cy,w,h,{flat=false,light=1,worn=1,rise=5,...options}={}) {
-  const long = flat ? w : h, wide = flat ? h : w, look = grain(rand,long,wide,{light:light*(.88+.24*rand()),cracks:.5,split:oak.seam,...options}), seed = Math.floor(rand()*900);
+  const long = flat ? w : h, wide = flat ? h : w, look = grain(rand,long,wide,{light:light*(.88+.24*rand()),cracks:.5,split:oak.seam,apart:34,...options}), seed = Math.floor(rand()*900);
   const scale = worn*Math.min(1,wide/42), edges = [0,1].map(()=>splinters(rand,long,scale));
   // Where a point lies: along the board, and from its nearer long edge.
   const place = (x,y) => { const a = flat ? x : y, b = flat ? y : x; return [edges[b<0 ? 0 : 1](a),wide/2-Math.abs(b),b<0]; };

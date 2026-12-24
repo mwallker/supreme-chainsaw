@@ -64,16 +64,16 @@ Beams, boards, doors, barrels and crates are painted by `wood.js` after [the sto
 
 Its model is a painted plank that the owner sent, after they had asked for a mix of the shingles and a painted crate. `grain()` in `wood.js` paints it in this order:
 
-1. **Splits** follow the grain and part the face into ridges. Each opens towards one end and closes to a point at the other; many stay a mere line. Below a split the next ridge starts with a lit lip of uneven width, above it the wood falls into shade. This is what makes it look like wood, so keep it when you change the rest. Boards get half as many as beams (`cracks`), or they read as more gaps between boards.
+1. **Splits** follow the grain and part the face into ridges. Each opens towards one end and closes to a point at the other; many stay a mere line. Below a split the next ridge starts with a lit lip of uneven width, above it the wood falls into shade. This is what makes it look like wood, so keep it when you change the rest. `cracks` is how many of them open and `apart` how far they are from each other. Boards get fewer than beams, or they read as more gaps between boards. The owner had those of the beams made fewer and lighter (`oak.split`) once; much fewer, and the beams looked empty.
 2. **Strokes** of a flat brush lie between them: straight sides, ends cut off aslant and a little ragged, 10 to 30 units wide. Smaller ones look like noise.
-3. **Knots** are rare: one of the six paintings `timber` has one, and the grain flows round it. Posts have none. The owner found a knot in every other post too many.
+3. **Knots** are rare: one of the six paintings `timber` and one of the two `balk` have one, and the grain flows round it. A beam shows only a part of its painting, so the place of the knot (`knot`) decides how many beams show it: now about three on the front of a house, at different heights. The owner found one in every post too many, and none too few.
 
 What else to know:
 
 - **Lines wander** by a quarter of the width over 130 units. With shorter waves a narrow post looks like water.
 - **No fine marks.** Fibres and hairs of the brush were rejected. A split narrower than a unit gets paler, not thinner, or it breaks up into dashes.
 - **Sharpness.** Wood is not run through `gather()`, which makes it look like soap. Boards are flat, with a bevel of two units: a wide one with a deep shade made them look round. Close by, the shader gives the gaps between boards a clean border; an alpha of 128 on the sheet marks the boards for it, and 0 marks beams (`grained` in `textures.js`).
-- **Gaps between boards** are brown (`oak.seam`), not black: the owner found the dark ones too heavy. The shader has the same colour in linear light, in `wornFragment`. Only the splits of beams are as dark as `oak.gap`.
+- **Gaps between boards** are brown (`oak.seam`), not black: the owner found the dark ones too heavy. The shader has the same colour in linear light, in `wornFragment`. The splits of beams are a little darker.
 - **Colours** are in `oak`: five tones from violet shade to golden light. They are paler than in the picture, because the warm sun of the game makes them darker and redder.
 - **Boards** (`sawnBoard()`) have uneven widths, straight edges and seldom a shallow notch (`splinters()`).
 - **Beams** have no painted edges, because `bar()` in `kit.js` shows only as much of the painting as the beam is wide and long. So the grain has one size on a lath and on a post. `timber0` to `timber5` are for beams up to 20 cm, `balk0` and `balk1` for posts. A long beam goes there and back along its painting.

@@ -546,9 +546,9 @@ const paintings = {
   eaveEnd(p,rand,i,paint) { return this.courseEnd(p,rand,i,paint,'eave'); },
   // Beams lying down, with the grain along x, for faces up to TIMBER wide; `balk` is for the broad posts. The edges are not
   // painted, because a narrow beam shows only a part of the height: the shader wears them, see `wornFragment`.
-  // One painting has a knot, and the posts have none: with more of them the eye finds the same knot twice on a house.
-  timber(p,rand,i) { return hewnWood(p,rand,i===2 ? 1 : 0); },
-  balk(p,rand) { return hewnWood(p,rand); },
+  // One painting of `timber` and one of `balk` have a knot. A beam shows only a part of its painting, so few of them show it.
+  timber(p,rand,i) { return hewnWood(p,rand,i===4 ? .84 : undefined); },
+  balk(p,rand,i) { return hewnWood(p,rand,i ? .3 : undefined); },
   // The outside of a log without its bark: long hewn planes, cracks along the grain and a few knots.
   log(p,rand) {
     const seed = rand()*900|0, knots = Array.from({length:3},()=>[rand()*p.w,p.h*(.25+.5*rand()),4+4*rand()]);
