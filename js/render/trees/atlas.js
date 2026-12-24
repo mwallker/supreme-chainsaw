@@ -1,0 +1,17 @@
+// Where every painted piece lies on the sheet of a species, in pixels. All species share this layout. The first row of the
+// sheet is v = 0. Pieces of leaves hang from the middle of their upper edge; herbs stand on their lower one.
+export const WIDE = 2048, HIGH = 1024;
+const MARGIN = 8; // clear around leaves, repeated around bark, so that mipmaps do not mix two pieces
+
+const third = 1024/3;
+export const BARK = {long:2.8, round:1.36}; // metres of a trunk that its bark covers, up and round
+/** What the pieces of a species are, by the kind of its leaves. */
+export const layout = {bark:{x:1024+MARGIN, y:0, w:512-2*MARGIN, h:HIGH}, mass:{x:1536, y:0, w:512, h:256}};
+for (let i=0;i<9;i++) layout['spray'+i] = {x:(i%3)*third+MARGIN, y:Math.floor(i/3)*third+MARGIN, w:third-2*MARGIN, h:third-2*MARGIN};
+for (let i=0;i<6;i++) layout['bough'+i] = {x:(i%3)*third+MARGIN, y:Math.floor(i/3)*512+MARGIN, w:third-2*MARGIN, h:512-2*MARGIN};
+for (let i=0;i<2;i++) layout['herb'+i] = {x:1536+i*256+MARGIN, y:256+MARGIN, w:256-2*MARGIN, h:256-2*MARGIN};
+for (let i=0;i<4;i++) layout['fruit'+i] = {x:1536+i*128+MARGIN, y:512+MARGIN, w:128-2*MARGIN, h:256-2*MARGIN};
+export const SPRAYS = 6, LOOSE = 3, BOUGHS = 6; // full sprays, then loose ones for the rim
+
+/** Texture coordinates in a piece: `u` to the right and `v` down, 0 to 1. */
+export const at = (id,u,v) => { const {x,y,w,h} = layout[id]; return [(x+u*w)/WIDE,(y+v*h)/HIGH]; };

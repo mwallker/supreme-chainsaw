@@ -3,21 +3,22 @@ import { perform } from './work.js';
 // Does the long work for buildings away from the page, so that the game goes on meanwhile: painting the shared textures
 // (painter.js) and baking the shade between the parts of a house (joints.js). Where workers cannot start or one of them
 // fails, the page does the same work by itself, a task at a time. That takes longer, but the result is the same.
+// Trees use it for their own tasks, see js/render/trees/work.js.
 
 /** More workers than this gain little, and a core each stays free for the page and for the graphics card. */
 const MOST = 6;
 const hands = () => Math.max(1,Math.min(MOST,(globalThis.navigator?.hardwareConcurrency || 2)-2));
 const breath = () => new Promise(done=>setTimeout(done));
 
-/** `way` can force 'page', or name a number of workers. */
-export function workshop(way) {
-  const size = +way || hands(), waiting = [], idle = [], busy = new Map(), jobs = new Set(); // `busy` has tasks by their number, and `jobs` how to cancel each
+/** `way` can force 'page', or name a number of workers. Others than houses bring their own worker `thread` and what it does, `act`. */
+export function workshop(way,{thread=new URL('./work-thread.js',import.meta.url),act=perform,most=MOST,what='Buildings'}={}) {
+  const size = +way || Math.min(most,hands()), waiting = [], idle = [], busy = new Map(), jobs = new Set(); // `busy` has tasks by their number, and `jobs` how to cancel each
   let begin, present = 0;
   const begun = new Promise(done=>{ begin = done; });
   let onPage = way==='page' || typeof Worker==='undefined', workers = [], next = 0, working = false, closed = false;
   if (!onPage) try {
     for (let i=0;i<size;i++) {
-      const w = new Worker(new URL('./work-thread.js',import.meta.url),{type:'module'});
+      const w = new Worker(thread,{type:'module'});
       w.onmessage = ({data:{id,result,error,begun}})=>{
         if (begun) { idle.push(w); hand(); if (++present===size) setTimeout(begin,5); return; } // sent earlier, or in the last moment before the page gets busy, it would lie there
         if (error) { fail(error); return; }
@@ -35,7 +36,7 @@ export function workshop(way) {
   /** From now on the page works, also on what the workers had begun. */
   function fail(why) {
     if (onPage || closed) return;
-    console.warn('Buildings are made on the page: '+why);
+    console.warn(what+' are made on the page: '+why);
     onPage = true;
     begin();
     for (const w of workers) w.terminate();
@@ -56,7 +57,7 @@ export function workshop(way) {
     working = true;
     while (waiting.length) {
       const own = waiting.shift();
-      try { own.done((await perform(own.task,breath)).result); } catch (e) { own.fail(e); }
+      try { own.done((await act(own.task,breath)).result); } catch (e) { own.fail(e); }
       await breath();
     }
     working = false;
