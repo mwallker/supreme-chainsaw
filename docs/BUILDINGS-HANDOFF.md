@@ -25,7 +25,8 @@ Three questions are with the owner:
 | Four ways to paint the wood, bevels like those of the stone blocks: [Wood](BUILDINGS.md#wood) | `6dbbc41` | Wanted: between the roof and the crate |
 | Wood after the painted plank: splits with a lit lip, broad flat strokes: [Wood](BUILDINGS.md#wood) | `aa9be88` | Wanted: splits of the beams fewer and lighter, a few knots |
 | The same with those changes | `197de28` | "Almost good": keep this version. Wanted: edges in another colour as on the stones, ambient occlusion, the iron of the door as a layer with its own texture |
-| Those three changes: [Wood](BUILDINGS.md#wood) | `3544fdd` | Waiting |
+| Those three changes: [Wood](BUILDINGS.md#wood) | `3544fdd` | The contrast is right. Wanted: softer corners and ends of beams, by normal maps and not by triangles |
+| Round edges by a normal map: [Wood](BUILDINGS.md#wood) | HASH | Waiting |
 
 Both test commands passed after each of these steps.
 

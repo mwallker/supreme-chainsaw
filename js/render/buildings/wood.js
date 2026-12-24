@@ -118,6 +118,24 @@ function corners(rand,long) {
   const gap = 27, at = Array.from({length:Math.ceil(long/gap)+2},()=>rand()<.35 ? 3+1.6*rand() : 1.4+1.1*rand());
   return a => { const u = clamp((a+long/2)/gap,0,at.length-1.001), k = Math.floor(u); return lerp(at[k],at[k+1],u-k); };
 }
+/**
+ * A normal map for the edges of beams, which makes them look round without any triangles. The first row is the edge itself and
+ * the last one is where the flat side begins; u runs along the edge. Red is how far the surface leans over: all the way at the
+ * edge and not at all at the end. The rounding is cut by hand: its width changes from cut to cut, and green follows that.
+ * Alpha is how far the colour of the edge runs over the side, which is different at every cut.
+ */
+export function roundedEdge(rand,width=256,height=32) {
+  const cuts = [], tall = [], data = new Uint8Array(width*height*4);
+  for (let u=0;u<width-8;) { cuts.push([u,.62+.38*rand(),rand()<.3 ? .6+.4*rand() : .35*rand()]); u += 9+Math.floor(20*rand()); }
+  const at = (u,k)=>{ const i = cuts.findLastIndex(c=>c[0]<=u), [a,b] = [cuts[i],cuts[i+1] || [width,...cuts[0].slice(1)]]; return lerp(a[k],b[k],(u-a[0])/(b[0]-a[0])); };
+  const lean = (u,j)=>clamp(1-(j+.5)/height/at(u,1))**1.3;
+  for (let u=0;u<width;u++) { let z = 0; tall.push(Array.from({length:height},(_,j)=>z -= lean(u,j)/height)); }
+  for (let j=0;j<height;j++) for (let u=0;u<width;u++) {
+    const x = lean(u,j), y = (tall[(u+width-1)%width][j]-tall[(u+1)%width][j])*5, l = 127.5/Math.hypot(x,y,1);
+    data.set([127.5+x*l,127.5+y*l,127.5+l,255*at(u,2)],(j*width+u)*4);
+  }
+  return {data,width,height};
+}
 /** Notches along one edge of a board: at `a`, how deep the edge is cut there and whether that is the gentle slope. */
 function splinters(rand,long,scale) {
   const list = [];

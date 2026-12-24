@@ -6,7 +6,7 @@ import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 import { clamp, lerp, mix, noise, step } from './brush.js';
 import { paintIron } from './iron.js';
-import { hewnWood, ironwork, oak, sawnBoard } from './wood.js';
+import { hewnWood, ironwork, oak, roundedEdge, sawnBoard } from './wood.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board is painted whole, with its own light, shade and worn edge, and one face shows one piece.
@@ -811,9 +811,10 @@ function paintIvy(size) {
 // Worn edges. Every fragment knows its distance to the nearest hard edges of its face (`rim`, see hardEdges in kit.js).
 // A narrow band along them is rubbed down to a paler tone of the same material. Its width wanders and it breaks off
 // in places, and a soft glow of the same colour leads into it. Thinner than a pixel, the band fades instead of flickering.
-const wornVertex = 'attribute vec4 rim;\nvarying vec4 vRim;\nvarying vec3 vSpot;\n';
-const wornNoise = `varying vec4 vRim;
-varying vec3 vSpot;
+const wornVertex = 'attribute vec4 rim, soft;\nvarying vec4 vRim, vSoft;\nvarying vec3 vSpot, vSun;\n';
+const wornNoise = `varying vec4 vRim, vSoft;
+varying vec3 vSpot, vSun;
+vec3 edgeTone(vec3 n) { return mix(vec3(.86,.74,.7),vec3(1.9,1.78,1.46),smoothstep(-.04,.04,dot(n,vSun))); }
 float wornHash(vec3 p) { p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float wornNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
@@ -839,8 +840,8 @@ if (diffuseColor.a > .27 && diffuseColor.a < .8) {
     float band = clamp((width-d)/pixel+.5,0.,1.)*clamp(width/pixel*1.4,0.,1.)*smoothstep(.16,.42,broad);
     float glow = exp(-d*42.)*.3;
     vec3 pale = diffuseColor.rgb*1.3+vec3(.13,.085,.05);
-    // Beams have real bevels instead, see bar() in kit.js.
-    diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow)*smoothstep(.3,.8,raised)*(1.-beam));
+    // Beams have real bevels instead, see bar() in kit.js, and carvedNormal gives their edges a colour.
+    diffuseColor.rgb = mix(diffuseColor.rgb,pale,max(band*.8,glow)*smoothstep(.3,.8,raised)*(vSoft==vec4(0.) ? 1.-beam : 0.));
   }
   diffuseColor.a = 1.;
 }
@@ -851,7 +852,7 @@ if (diffuseColor.a > .27 && diffuseColor.a < .8) {
 // with reduced effects only the normal map is left.
 const DEEP = .034, carvedPieces = ['wall','stack']; // depth of a joint in metres; `wall` joins itself sideways and `stack` upwards
 const rectOf = id => { const {x,y,w,h} = layout[id]; return `vec4(${[x/SHEET,y/TALL,w/SHEET,h/TALL].map(v=>v.toFixed(7)).join()})`; };
-const carvedHead = 'uniform vec4 reliefPlace, boardPlace;\nuniform sampler2D boardRelief;\n';
+const carvedHead = 'uniform vec4 reliefPlace, boardPlace;\nuniform sampler2D boardRelief, roundEdge;\n';
 const carvedMap = deepest => `
 vec2 carvedAt = vMapUv, acrossX = dFdx(vMapUv), acrossY = dFdy(vMapUv);
 bool carved = false;
@@ -894,9 +895,38 @@ const carvedNormal = `
 vec2 onBoards = vMapUv*boardPlace.xy+boardPlace.zw;
 vec3 bent = textureGrad(boardRelief,onBoards,acrossX*boardPlace.xy,acrossY*boardPlace.xy).xyz*2.-1.;
 bool boarded = !carved && all(greaterThan(onBoards,vec2(0.))) && all(lessThan(onBoards,vec2(1.))) && length(bent.xy)>.012;
-if (carved || boarded) {
-  vec3 plain = normal;
-  if (boarded) normal = normalize(getTangentFrame(-vViewPosition,plain,vMapUv*vec2(${SHEET}.,${TALL}.))*bent);
+vec3 plain = normal;
+bool rounded = false;
+{
+  // The edges of beams are flat in the mesh. A normal map turns the surface over towards each of them, half of the way to the
+  // side that lies beyond, so both sides meet in one normal. The rim distances tell where the edges are.
+  vec4 reach = abs(vSoft)*.1, rimX = dFdx(vRim), rimY = dFdy(vRim);
+  vec3 pointX = dFdx(-vViewPosition), pointY = dFdy(-vViewPosition), a = cross(pointY,plain), b = cross(plain,pointX);
+  vec2 at = vMapUv*vec2(${SHEET}.,${TALL}.), atX = acrossX*vec2(${SHEET}.,${TALL}.), atY = acrossY*vec2(${SHEET}.,${TALL}.);
+  reach.xy = min(reach.xy,vRim.x+vRim.y); reach.zw = min(reach.zw,vRim.z+vRim.w);
+  vec3 sum = plain, tone = vec3(1.);
+  float most = 0.;
+  // Like the edges of the stones, those of beams are pale where they face the light, up or to the left of the front, and
+  // darker where they do not. A bevel has that colour all over, and it runs a little over the sides next to it.
+  if (abs(vSoft.x)>.8) { tone = edgeTone(plain); most = 1.; }
+  for (int k=0;k<4;k++) {
+    if (reach[k]<.002 || vRim[k]>=reach[k]) continue;
+    vec4 cut = textureGrad(roundEdge,vec2((at.x+at.y)/256.,vRim[k]/reach[k]),vec2((atX.x+atX.y)/256.,rimX[k]/reach[k]),vec2((atY.x+atY.y)/256.,rimY[k]/reach[k]));
+    vec3 lean = cut.xyz*2.-1., towards = -(a*rimX[k]+b*rimY[k])*sign(dot(pointX,a));
+    if (dot(towards,towards)<1e-20) continue;
+    towards = normalize(towards);
+    float share = clamp(lean.x/lean.z,0.,.97);
+    sum += share/(1.-share)*(vSoft[k]<0. ? plain*.924+towards*.383 : (plain+towards)*.707)+cross(plain,towards)*lean.y/lean.z;
+    rounded = true;
+    float lip = .012*cut.a, on = (1.-smoothstep(lip,lip+max(.007,length(vec2(rimX[k],rimY[k]))),vRim[k]))*(vSoft[k]<0. ? 1. : .55);
+    if (on>most) { most = on; tone = edgeTone((plain+towards)*.707); }
+  }
+  if (rounded) normal = normalize(sum);
+  diffuseColor.rgb *= mix(vec3(1.),tone,most);
+}
+if (carved || boarded || rounded) {
+  if (rounded) ;
+  else if (boarded) normal = normalize(getTangentFrame(-vViewPosition,plain,vMapUv*vec2(${SHEET}.,${TALL}.))*bent);
   else normal = normalize(tbn*(textureGrad(normalMap,carvedAt*reliefPlace.xy+reliefPlace.zw,acrossX*reliefPlace.xy,acrossY*reliefPlace.xy).xyz*2.-1.));
   #if NUM_DIR_LIGHTS > 0
     // Slopes that face the sun shine in full, but those that turn away stay soft, or every joint would be edged in black.
@@ -930,6 +960,12 @@ function texture(data,size,anisotropy,high=data.length/4/size) {
   return map;
 }
 
+function edgeTexture() {
+  const {data,width,height} = roundedEdge(mulberry32(23)), map = texture(data,width,8,height);
+  map.colorSpace = THREE.NoColorSpace; map.wrapS = THREE.RepeatWrapping;
+  return map;
+}
+
 /** The materials shared by every building in one renderer. */
 export function buildingMaterials(reduced,anisotropy=8) {
   const size = reduced ? SHEET/2 : SHEET, leafSize = reduced ? 256 : 512;
@@ -938,7 +974,7 @@ export function buildingMaterials(reduced,anisotropy=8) {
   thatch.wrapS = THREE.RepeatWrapping;
   const forged = paintIron(reduced ? .5 : 1), ironwork = texture(forged.data,forged.width,anisotropy);
   const relief = normalTexture(size,anisotropy,carvedPieces), boards = normalTexture(size,anisotropy,['course','plaster','daub']);
-  const placeOf = map=>({value:new THREE.Vector4(map.repeat.x,map.repeat.y,map.offset.x,map.offset.y)});
+  const rounding = edgeTexture(), placeOf = map=>({value:new THREE.Vector4(map.repeat.x,map.repeat.y,map.offset.x,map.offset.y)});
   const materials = {
     solid:new THREE.MeshLambertMaterial({vertexColors:true, map, normalMap:relief}),
     leaf:new THREE.MeshLambertMaterial({vertexColors:true, map:leaves, side:THREE.DoubleSide, alphaTest:.45}),
@@ -955,11 +991,11 @@ export function buildingMaterials(reduced,anisotropy=8) {
   for (const m of [materials.solid,materials.leaf,materials.straw,materials.iron]) m.onBeforeCompile = function(shader) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n'+open);
     if (m===materials.solid) {
-      shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSpot = position;');
+      shader.vertexShader = wornVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRim = rim;\nvSoft = soft;\nvSun = normalMatrix*vec3(-.45,.9,.3);\nvSpot = position;');
       shader.fragmentShader = wornNoise+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>'+wornFragment)
         .replace('#include <map_fragment>',carvedMap(reduced ? 0 : DEEP)).replace('#include <normal_fragment_maps>',carvedNormal);
       shader.fragmentShader = carvedHead+shader.fragmentShader;
-      Object.assign(shader.uniforms,{reliefPlace:placeOf(relief), boardPlace:placeOf(boards), boardRelief:{value:boards}});
+      Object.assign(shader.uniforms,{reliefPlace:placeOf(relief), boardPlace:placeOf(boards), boardRelief:{value:boards}, roundEdge:{value:rounding}});
     }
     if (m!==materials.leaf && m!==materials.iron) {
       shader.vertexShader = 'attribute vec2 jointSpot;\nvarying vec2 vJoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvJoint = jointSpot;');
@@ -982,5 +1018,5 @@ export function buildingMaterials(reduced,anisotropy=8) {
   };
   let disposed = false;
   for (const art of late) art.ready.then(ok=>{ if (ok && !disposed) { setArtwork(data,size,art); if (art.id==='shingle') paintPieces(data,size,ofShingles); map.needsUpdate = true; } });
-  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); boards.dispose(); leaves.dispose(); thatch.dispose(); ironwork.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  return {materials:{...materials, jointed}, dispose() { disposed = true; map.dispose(); bare.dispose(); relief.dispose(); boards.dispose(); rounding.dispose(); leaves.dispose(); thatch.dispose(); ironwork.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
 }

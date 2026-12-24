@@ -19,7 +19,7 @@ export const UP = [0,1,0];
 
 export class Shape {
   position = []; normal = []; uv = []; color = []; index = [];
-  broken = new Set(); // corners on the broken edges of beams, see edgeTone
+  soft = new Map(); // corners of beams, whose edges the normal map makes round, see `soften`
   flats = []; // flat faces as {first, count, n}, for finding hard edges
   vertex(p,n,uv,c) {
     this.position.push(...p); this.normal.push(...n); this.uv.push(...uv); this.color.push(...c);
@@ -73,6 +73,12 @@ export class Shape {
       left.splice(best,1);
     }
   }
+  /**
+   * Let the shader round the edges of a face, whose first corner is `first`. Every corner has up to four edges of the face as
+   * {foot, reach, half}: the nearest point on the edge, how far the rounding goes in metres, and whether a bevel lies beyond,
+   * so that the surface turns by half as much. Edges 0 and 1 lie opposite each other, and so do 2 and 3.
+   */
+  soften(first,corners) { corners.forEach((edges,i)=>this.soft.set(first+i,edges)); }
   /** Broken facets between two lines of points, such as a chipped edge. Each catches the light on its own. */
   facets(a,b,out,uv,tint) {
     for (let i=1;i<a.length;i++) {
@@ -188,6 +194,8 @@ export class Shape {
       return [...list,{t:1,in:wear()}];
     });
     const along3 = (k,t)=>{ const i = Math.min(segments-1,Math.floor(t*segments+1e-6)); return lerp3(rows[i][k%4],rows[i+1][k%4],t*segments-i); };
+    const bent = (k,t,m)=>{ const list = bevels[k%4], i = Math.max(1,list.findIndex(q=>q.t>=t-1e-9)), [q,r] = [list[i-1],list[i]]; return lerp(q.in[m],r.in[m],(t-q.t)/(r.t-q.t)); };
+    const thin = Math.min(wide,deep), seen = k=>sides.includes(k%4), reach = {side:Math.min(.05,.28*thin), bevel:.09, end:Math.min(.06,.32*thin)};
     const strip = k=>{ const part = Math.min(1,breadth(k)/high), top = (pick*7.3+k*.37)%1*(1-part); return [top+part,top]; };
     for (const k of rest ? [0,1,2,3] : sides) {
       const shape = sides.includes(k) ? this : rest, j = (k+1)%4, [low,top] = strip(k), shade = scale(tint,k===0 ? .78 : 1);
@@ -195,21 +203,32 @@ export class Shape {
       const mark = (t,s)=>({p:lerp3(along3(k,t),along3(j,t),s), uv:spot(id,upon(t),lerp(low,top,s))});
       for (let i=0;i<segments;i++) {
         const here = q=>q.t>i/segments-1e-6 && q.t<(i+1)/segments+1e-6;
-        const ring = [...bevels[j].filter(here).map(q=>mark(q.t,1-q.in[0])),...bevels[k].filter(here).reverse().map(q=>mark(q.t,q.in[1]))];
+        const spots = [...bevels[j].filter(here).map(q=>[q.t,1-q.in[0]]),...bevels[k].filter(here).reverse().map(q=>[q.t,q.in[1]])], ring = spots.map(q=>mark(...q));
+        if (seen(k)) this.soften(this.position.length/3,spots.map(([t,s])=>[
+          seen(k+3) && {foot:mark(t,bent(k,t,1)).p, reach:reach.side, half:beveled(k)}, seen(j) && {foot:mark(t,1-bent(j,t,0)).p, reach:reach.side, half:beveled(j)},
+          ends && {foot:mark(0,s).p, reach:reach.end}, ends && {foot:mark(1,s).p, reach:reach.end}]));
         shape[ring.length>4 ? 'patch' : 'face'](ring.map(q=>q.p),dirs[k],ring.map(q=>q.uv),shade);
       }
       if (!beveled(k)) continue;
-      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n])), first = this.position.length/3;
+      const n = (k+3)%4, out = unit(add(dirs[k],dirs[n]));
       const edge = bevels[k].map(q=>{ const e = along3(k,q.t); return [lerp3(e,along3(n,q.t),q.in[0]),lerp3(e,along3(j,q.t),q.in[1]),upon(q.t)]; });
-      for (let q=1;q<edge.length;q++) {
-        const [e,f] = [edge[q-1],edge[q]], ring = [e[0],f[0],f[1],e[1]];
-        this.face(ring,out,[spot(id,e[2],low),spot(id,f[2],low),spot(id,f[2],lerp(low,top,.2)),spot(id,e[2],lerp(low,top,.2))],scale(tint,.92+.14*rand()));
-      }
-      for (let v=first;v<this.position.length/3;v++) this.broken.add(v);
+      // The pieces share their corners, so that joints.js sees one face and its shade runs on from piece to piece.
+      const first = this.position.length/3;
+      this.soften(first,edge.flatMap(o=>[0,1].map(m=>[{foot:o[0], reach:reach.bevel, half:true},{foot:o[1], reach:reach.bevel, half:true},
+        ends && {foot:edge[0][m], reach:reach.end}, ends && {foot:edge.at(-1)[m], reach:reach.end}])));
+      edge.forEach((o,q)=>{
+        const tone = q ? scale(tint,.92+.14*rand()) : tint, i = first+q*2;
+        [low,lerp(low,top,.2)].forEach((v,m)=>this.vertex(o[m],out,spot(id,o[2],v),tone));
+        if (!q) return;
+        const e = edge[q-1], faces = dot(cross(sub(o[0],e[0]),sub(o[1],e[0])),out)>0;
+        this.index.push(...(faces ? [i-2,i,i+1,i-2,i+1,i-1] : [i-2,i+1,i,i-2,i-1,i+1]));
+      });
     }
     if (ends) for (const [t,n] of [[0,scale(Z,-1)],[1,Z]]) {
       const ring = [0,1,2,3].flatMap(k=>{ const q = bevels[k].at(t ? -1 : 0), e = along3(k,t); return beveled(k) ? [lerp3(e,along3(k+3,t),q.in[0]),lerp3(e,along3(k+1,t),q.in[1])] : [e]; });
       const [o,x,y] = [0,1,3].map(k=>along3(k,t)), X1 = sub(x,o), Y1 = sub(y,o);
+      const foot = (p,k)=>{ const a = along3(k,t), d = sub(along3(k+1,t),a); return add(a,d,dot(sub(p,a),d)/dot(d,d)); };
+      this.soften(this.position.length/3,ring.map(p=>[3,1,0,2].map(k=>seen(k) && {foot:foot(p,k), reach:reach.end})));
       this.face(ring,n,ring.map(p=>{ const d = sub(p,o); return spot(ends,.2+.2*clamp(dot(d,X1)/dot(X1,X1)),1-clamp(dot(d,Y1)/dot(Y1,Y1))); }),tint);
     }
   }
@@ -253,17 +272,11 @@ export class Element {
 }
 
 /**
- * The tone of the broken edge of a beam. As on the stones, it is pale where it faces the light, up or to the left of the
- * front, and dark where it does not. Known only once the beam has its place, because the same one stands, lies and slopes.
- */
-const edgeTone = ([x,y,z]) => { const sun = y*.9-x*.45+z*.3; return sun>0 ? [1.9,1.78,1.46] : [.86,.74,.7]; };
-
-/**
  * Collects stamped elements. Everything of one material shares one mesh. Parts of the building can still be
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.
  */
 export class Assembly {
-  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.rims = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
+  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.rims = []; this.softs = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
   /**
    * Stamp `element` with its origin at `o` and its axes along X, Y and Z, whose lengths scale it.
    * `mould(p)` may bend a finished point and return a new one.
@@ -278,11 +291,10 @@ export class Assembly {
         let q = [0,1,2].map(k=>o[k]+X[k]*p[i]+Y[k]*p[i+1]+Z[k]*p[i+2]);
         if (mould) q = mould(q);
         const m = unit([0,1,2].map(k=>nx[k]*n[i]+ny[k]*n[i+1]+nz[k]*n[i+2]));
-        const lit = from.broken.has(i/3) ? edgeTone(m) : [1,1,1];
         const s = !bright(layer) && this.shade ? this.shade(q,part,element.even) : [1,1,1];
         if (this.warp) q = this.warp(q);
         to.position.push(...q); to.normal.push(...m);
-        to.color.push(...[0,1,2].map(k=>c[i+k]*tint[k]*s[k]*lit[k]));
+        to.color.push(...[0,1,2].map(k=>c[i+k]*tint[k]*s[k]));
       }
       for (const v of from.uv) to.uv.push(v);
       if (layer==='solid') {
@@ -294,6 +306,12 @@ export class Assembly {
           const a = at(f.first+e), along = unit(sub(at(f.first+(e+1)%f.count),a));
           for (let i=0;i<f.count;i++) this.rims[(first+f.first+i)*4+k] = Math.hypot(...cross(sub(at(f.first+i),a),along));
         });
+        // The edges of a beam are broken lines, so its corners bring their own distances, and how the shader has to round them.
+        for (let i=0;i<p.length/3;i++) for (let k=0;k<4;k++) {
+          const edge = from.soft.get(i)?.[k], v = edge && sub(edge.foot,p.slice(i*3,i*3+3));
+          if (from.soft.has(i)) this.rims[(first+i)*4+k] = edge ? Math.hypot(...[0,1,2].map(m=>X[m]*v[0]+Y[m]*v[1]+Z[m]*v[2])) : 9;
+          this.softs.push(edge ? Math.round(edge.reach*1270)*(edge.half ? -1 : 1) : 0);
+        }
       }
       for (let i=0;i<from.index.length;i+=3) {
         const [a,b,d] = from.index.slice(i,i+3);
@@ -309,7 +327,7 @@ export class Assembly {
       if (!s.position.length) continue;
       const geo = new THREE.BufferGeometry(), set = (id,list,n)=>geo.setAttribute(id,new THREE.Float32BufferAttribute(list,n));
       set('position',s.position,3); set('normal',s.normal,3); set('uv',s.uv,2); set('color',s.color,3);
-      if (layer==='solid') set('rim',this.rims,4);
+      if (layer==='solid') { set('rim',this.rims,4); geo.setAttribute('soft',new THREE.Int8BufferAttribute(this.softs,4,true)); }
       const size = [...this.parts.values()].reduce((n,p)=>n+p.lists[layer].length,0);
       geo.setIndex(new THREE.BufferAttribute(new (s.position.length/3>65535 ? Uint32Array : Uint16Array)(size),1));
       const mesh = new THREE.Mesh(geo,materials[layer]);
