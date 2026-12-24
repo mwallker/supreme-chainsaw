@@ -64,7 +64,21 @@ It was kept, but not every byte is the same:
 - **Shade worked out in every frame (SSAO).** It costs time in every frame and changes the look.
 - **Stored shade for fixed villages.** The campaign has none yet. A map takes 0.8 to 1.6 MB before compression, plus 0.5 MB for the inside.
 
-**Not done, for the owner to decide:** ship the painted textures as files. All of them take 6.7 MB as lossless WebP, against 66 MB raw. The first visit would then paint nothing, but it downloads 6.7 MB, and the files have to be made again after every change to a painter. Reading them must keep alpha exactly, which a canvas does not.
+### Painted textures as files
+
+Tried on 24 December 2026 outside the repository, not built in; the owner decides. Every texture was stored as lossless WebP, colour and alpha in separate images because a canvas spoils colour under low alpha. All seven came back byte for byte, in workers and on the page. Seconds until the picture on a first visit, middle of 3 to 5 runs, with 30 ms delay for each request where the speed is limited:
+
+| Connection | PC: painted | all files, 6.5 MB | sheet and normal maps, 4.1 MB | Two cores: painted | all files | sheet and normal maps |
+|---|---|---|---|---|---|---|
+| no limit | 1.8 | 1.0 | 1.8 | 6.3 | 2.7 | 3.2 |
+| 100 Mbit/s | 2.7 | 2.1 | 2.1 | 6.9 | 3.6 | 4.0 |
+| 50 Mbit/s | 2.4 | 1.9 | 2.4 | 6.9 | 4.2 | 4.1 |
+| 20 Mbit/s | 2.5 | 4.4 | 2.5 | 6.8 | 5.8 | 5.4 |
+
+- **Single runs differ by up to a second,** so do not read much into differences below half a second.
+- **Two cores** is the same PC with Chrome held to two cores and two workers. It stands for a weaker computer, but its cores are fast; no weak one was measured.
+- **Phones** use textures of half the size, which would be a second set of 2.2 MB. Not timed.
+- **Still to solve:** noticing files that are older than the painters, and painting when a file is missing or damaged. Any change to a painter means new files, and Git keeps the old ones.
 
 **What is left of the first load:** 0.4 s for the ground of the showroom, which is not part of the generator, and the painting in the workers, about 1.5 s.
 

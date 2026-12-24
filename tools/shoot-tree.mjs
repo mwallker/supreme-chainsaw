@@ -66,7 +66,7 @@ const SHEET = `<!doctype html><body style="margin:0;background:#7a6a58"><canvas>
   import { paintSpecies } from '/js/render/trees/painter.js'; import { species } from '/js/render/trees/species.js';
   window.show = id => { const t = performance.now(), {data,width} = paintSpecies(id), ms = performance.now()-t, high = data.length/4/width, c = document.querySelector('canvas'); c.width = width; c.height = high;
     const ramp = Object.values(species[id].seasons)[0].ramp.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))), picture = new ImageData(new Uint8ClampedArray(data),width,high), d = picture.data;
-    for (let y=0,i=0;y<high;y++) for (let x=0;x<width;x++,i+=4) if (x<1024 || x>=1536 && y<512) { const t = Math.min(2.999,Math.max(0,d[i]/255*3.4-.35)), k = Math.floor(t), wood = 1-d[i+2]/255; for (let m=0;m<3;m++) d[i+m] = (ramp[k][m]+(ramp[k+1][m]-ramp[k][m])*(t-k))*(1-wood)+[104,76,52][m]*wood; }
+    for (let y=0,i=0;y<high;y++) for (let x=0;x<width;x++,i+=4) if (x<1024 || x>=1536 && y<512 || x>=1728 && y>=768) { const t = Math.min(2.999,Math.max(0,d[i]/255*3.4-.35)), k = Math.floor(t), wood = 1-d[i+2]/255; for (let m=0;m<3;m++) d[i+m] = (ramp[k][m]+(ramp[k+1][m]-ramp[k][m])*(t-k))*(1-wood)+[104,76,52][m]*wood; }
     const back = new OffscreenCanvas(width,high); back.getContext('2d').putImageData(picture,0,0); c.getContext('2d').drawImage(back,0,0); return ms; };
 </script>`;
 const server = http.createServer((ask,answer)=>{

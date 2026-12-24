@@ -80,10 +80,14 @@ export function mountTrees(r,panel) {
   function apply() { decide(); if (shown) build(); api.changed?.(); }
 
   // ---- trees
-  /** Stand a tree at x, z. Its herbs follow the ground. */
+  /** Stand a tree at x, z. What grows and lies at its foot follows the ground. */
   const place = (plan,x,z,yaw=0,scale=1,tint) => {
     const y = r.gy(x,z);
-    if (scale===1) for (const h of plan.herbs) h.at[1] = Math.max(-.3,Math.min(.3,r.gy(x+h.at[0],z+h.at[2])-y));
+    const rise = (dx,dz)=>Math.max(-.3,Math.min(.3,r.gy(x+dx,z+dz)-y));
+    if (scale===1) {
+      for (const h of [...plan.herbs,...plan.tufts,...plan.stones]) h.at[1] = rise(h.at[0],h.at[2]);
+      for (const s of plan.spurs) s.ground = s.points.map(p=>rise(p[0],p[2]));
+    }
     return {plan, at:[x,y,z], yaw, scale, tint};
   };
   /** Rows across the usual view, one behind the other: the river runs in front. */

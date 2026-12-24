@@ -49,8 +49,11 @@ vec4 paint = texture2D(map,vMapUv);
 {
   vec2 texel = vMapUv*vec2(textureSize(map,0)), dx = dFdx(texel), dy = dFdy(texel);
   float cover = paint.a*(1.+.25*max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))));
+  // A card seen from its edge would be a thin line, so it fades out before.
+  if (vTone.w>.75) cover *= smoothstep(.05,.22,abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),normalize(vViewPosition))));
   diffuseColor.a = clamp((cover-.5)/max(fwidth(cover),.001)+.5,0.,1.);
-  if (diffuseColor.a<.05) discard;
+  // Nobody sees wood from inside, and the far side of a trunk would shine through the seams of the near one as fine dots.
+  if (diffuseColor.a<.05 || vTone.w<.05 && !gl_FrontFacing) discard;
 }
 `;
 // A leaf looks its colour up by how light it is: its paint, its place on the pad, the sky it sees and the side the sun is on. So
@@ -59,14 +62,21 @@ const coloured = `
 {
   vec3 own;
   if (vTone.w<.25) {
-    // The sun of the game makes colours stronger, so bark and fruit get a little paler and darker paint, as leaves do in paintFor.
+    // The sun of the game makes colours stronger and pale ones white, so bark and fruit get paler paint, and white bark is held back.
     own = pow(paint.rgb,vec3(2.2))*vTone.rgb;
-    own = mix(vec3(dot(own,vec3(.3,.59,.11))),own,.8)*.7;
+    float pale = dot(own,vec3(.3,.59,.11));
+    own = mix(vec3(pale),own,.86)*1.5/(1.+.95*pale);
+    // Dark cracks lie deep and pale plates stand out, so the paint of the bark is also its relief.
+    vec2 stepX = dFdx(vMapUv), stepY = dFdy(vMapUv);
+    vec3 grey = vec3(.3,.59,.11), alongX = dFdx(-vViewPosition), alongY = dFdy(-vViewPosition), acrossX = cross(alongY,normal), acrossY = cross(normal,alongX);
+    float high = dot(paint.rgb,grey), area = dot(alongX,acrossX)*faceDirection;
+    vec2 rise = .032*(1.-min(.8,pale))*(vec2(dot(texture2D(map,vMapUv+stepX).rgb,grey),dot(texture2D(map,vMapUv+stepY).rgb,grey))-high);
+    normal = normalize(abs(area)*normal-sign(area)*(rise.x*acrossX+rise.y*acrossY));
   }
   else {
-    float t = .16+.58*vTone.x*mix(.25,1.,vTone.y)-.12*(1.-vTone.y)+(paint.r-.5)*1.2;
+    float t = .17+.68*vTone.x*mix(.35,1.,vTone.y)-.1*(1.-vTone.y)+(paint.r-.5)*1.15;
     #if NUM_DIR_LIGHTS > 0
-      t += (.24*dot(normal,directionalLights[0].direction)-.07)*vTone.y;
+      t += (.34*dot(normal,directionalLights[0].direction)-.1)*vTone.y;
     #endif
     vec3 c;
     float deep = mix(.66,1.,smoothstep(-.3,.06,t)); // below the darkest colour leaves still differ
@@ -137,9 +147,9 @@ export function treeMaterials(reduced,anisotropy=8,way) {
           // Leaves are lit by the shape of their pad, whichever side is seen.
           .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;').replace('#include <normal_fragment_maps>',coloured)
           // The shadow of another pad falls softly on leaves, which already know how much of the sky they see.
-          .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= )(\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^;]*);/,'$1mix(1.,$2,vTone.w>.75 ? .62 : 1.);'))
-          // Shade stays open and cool, as on the buildings.
-          .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vec3(1.42,1.4,1.5);');
+          .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= )(\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^;]*);/,'$1mix(1.,$2,vTone.w>.75 ? .55 : vTone.w<.25 ? .72 : 1.);'))
+          // Shade stays open and cool, as on the buildings, but warm on wood.
+          .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vTone.w<.25 ? vec3(1.6,1.42,1.26) : vec3(1.42,1.4,1.5);');
       };
       m.customProgramCacheKey = ()=>'tree';
       materials.set(key,m);
