@@ -47,7 +47,7 @@ function check(name, lat, walls = null) {
         assert.ok(Math.abs(plane - h[j * NX + i]) < 2e-4, `${name}: the mesh leaves the ground at ${i},${j}`);
       }
   }
-  assert.equal(area, (NX - 1) * (NZ - 1), `${name}: the mesh covers the ground once`);
+  assert.ok(Math.abs(area - (NX - 1) * (NZ - 1)) < 1e-3, `${name}: the mesh covers the ground once`);
   assert.ok(seen.every(Boolean), `${name}: a point is not covered`);
   // An edge without a triangle on its other side is the edge of the map, or there would be a gap.
   for (const [p, q] of edges.values()) if (!edges.has(`${q},${p}`)) {
@@ -100,7 +100,26 @@ assert.ok(cut > 30, 'steep cells are cut into parts');
   }
   assert.ok(moved > 0.1, 'the wall has a relief');
   assert.ok(index.length / 3 < 41 * 41 * 6, 'only the wall gets more triangles');
-  assert.ok(walls.level(10.25, 10) < 0.4 && walls.level(5, 10) === 1, 'the paint can tell the wall from the plain');
+  assert.ok(walls.facing(10.25, 10)[1] < 0.4 && walls.facing(5, 10)[1] === 1, 'the paint can tell the wall from the plain');
+}
+
+// A wall whose edge jumps from one row of the lattice to the next is one face, not a row of pleats: all its triangles look out of the hill.
+{
+  for (const [name, edge] of [['with steps', (i) => 14 + Math.floor(i / 6)], ['at an angle', (i) => 6 + i * 0.7], ['with a bay', (i) => (i > 14 && i < 22 ? 12 : 17)]]) {
+    const wall = lattice(36, 36, (i, j) => (j < edge(i) ? 3 : 0)), { position, index } = groundMesh(wall, wallRelief(wall));
+    let pleats = 0, faces = 0;
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => position[index[t + k] * 3 + d])), high = (a[1] + b[1] + c[1]) / 3;
+      if (high < 0.4 || high > 2.6) continue;
+      const [u, v] = [b, c].map((p) => p.map((q, d) => q - a[d])), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      // The way out is down the hill, measured over a metre.
+      const x = Math.round((a[0] + b[0] + c[0]) / 3 / S), z = Math.round((a[2] + b[2] + c[2]) / 3 / S), out = [0, 0];
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const h = wall.h[Math.min(35, Math.max(0, z + j)) * 36 + Math.min(35, Math.max(0, x + i))]; out[0] -= i * h; out[1] -= j * h; }
+      faces++;
+      if ((n[0] * out[0] + n[2] * out[1]) / Math.hypot(...n) / Math.hypot(...out) < 0.25) pleats++;
+    }
+    assert.ok(faces > 100 && pleats < faces * 0.02, `the wall ${name} has pleats: ${pleats} of ${faces}`);
+  }
 }
 
 // Steps of one level become a slope, everything else keeps its height.

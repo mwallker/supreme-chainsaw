@@ -74,10 +74,10 @@ export function roundWalls({S,NX,NZ,h}, share = () => 1) {
  * all that stands or lies on the ground can go by the lattice. No corner lies on the edge of another triangle, where gaps would sparkle:
  * a large area takes in every corner that its neighbours have on its border.
  *
- * `walls` carves the rock of steep cells, see cliffs.js. `along[k]` is into how many parts the side from point k to the next one in its row is
- * cut, and `across[k]` the same for the next one in its column: a power of two up to FINEST, 1 where the cells on both sides stay as they are.
- * `carve(at)` moves a point. `spots` of the result has x and z of each point before that. `normal` follows the lattice, not the triangles, whose
- * sizes would show in the light; it is zero at the points of walls, which are to follow their triangles.
+ * `walls` carves the rock of steep cells, see cliffs.js. `step(k,n)` is how many metres apart the side between the points k and n is cut, each time
+ * at the same heights on all sides, or 0 where it stays whole. `carve(at)` moves a point. `spots` of the result has x and z of each point before
+ * that. `normal` follows the lattice, not the triangles, whose sizes would show in the light; it is zero at the points of walls, which are to
+ * follow their triangles.
  */
 export function groundMesh({S,NX,NZ,h}, walls = null) {
   const used = new Uint8Array(NX*NZ), index = [], areas = [], gx = new Float32Array(NX*NZ), gz = new Float32Array(NX*NZ);
@@ -85,7 +85,8 @@ export function groundMesh({S,NX,NZ,h}, walls = null) {
     const k = j*NX+i, a = Math.max(0,i-1), b = Math.min(NX-1,i+1), c = Math.max(0,j-1), d = Math.min(NZ-1,j+1);
     gx[k] = (h[j*NX+b]-h[j*NX+a])/((b-a)*S); gz[k] = (h[d*NX+i]-h[c*NX+i])/((d-c)*S);
   }
-  const cut = a => walls && walls.along[a]*walls.along[a+NX]*walls.across[a]*walls.across[a+1]!==1;
+  const steep = new Uint8Array(NX*NZ), cut = a => steep[a]; // cells of a wall
+  if (walls) for (let j=0;j<NZ-1;j++) for (let i=0;i<NX-1;i++) { const a = j*NX+i, b = a+1, c = a+NX, d = c+1; steep[a] = +!!(walls.step(a,b) || walls.step(c,d) || walls.step(a,c) || walls.step(b,d)); }
   // Whether two triangles can stand for all cells of an area, in shape and in light. The line of the water and what lies under it stay as they are.
   const fits = (x0,z0,x1,z1) => {
     const a = z0*NX+x0, b = z0*NX+x1, c = z1*NX+x0, d = z1*NX+x1;
@@ -165,52 +166,93 @@ export function groundMesh({S,NX,NZ,h}, walls = null) {
   }
   for (let k=0;k<index.length;k++) index[k] = own[index[k]];
   const spots = position.filter((_,k)=>k%3!==1);
-  if (walls) carveWalls({S,NX,NZ,h},walls,position,index,own,spots);
+  if (walls) carveWalls({S,NX,NZ,h},walls,steep,position,index,own,spots);
   const normals = new Float32Array(position.length);
   normals.set(normal);
   return {position:new Float32Array(position), index:new Uint32Array(index), spots:new Float32Array(spots), normal:normals};
 }
 
-export const FINEST = 8;
-/** Adds the cells whose sides `walls` cuts. A cell has as many parts as its finer side, and its points on the coarser one slide to those that are there. */
-function carveWalls({S,NX,NZ,h},{along,across,carve},position,index,own,spots) {
-  const points = new Map(), at = [0,0,0], width = NX*FINEST;
-  // `u` and `v` count the finest parts from the corner of the map.
-  const point = (u,v) => {
-    const key = v*width+u;
-    let p = points.get(key);
-    if (p!==undefined) return p;
-    const i = Math.min(NX-2,Math.floor(u/FINEST)), j = Math.min(NZ-2,Math.floor(v/FINEST)), s = u/FINEST-i, t = v/FINEST-j, k = j*NX+i;
-    at[0] = u/FINEST*S; at[2] = v/FINEST*S;
-    // the same two planes as those of a plain cell
-    at[1] = s+t<=1 ? h[k]+(h[k+1]-h[k])*s+(h[k+NX]-h[k])*t : h[k+NX+1]+(h[k+NX]-h[k+NX+1])*(1-s)+(h[k+1]-h[k+NX+1])*(1-t);
-    carve(at);
-    if (u%FINEST || v%FINEST) { p = position.length/3; position.push(at[0],at[1],at[2]); spots.push(u/FINEST*S,v/FINEST*S); }
-    else { p = own[v/FINEST*NX+u/FINEST]; for (let c=0;c<3;c++) position[p*3+c] = at[c]; }
-    points.set(key,p);
-    return p;
-  };
-  const slide = (t,n,m) => Math.floor(t*m/n+.5)*n/m;
-  const add = (a,b,c) => { if (a!==b && b!==c && c!==a) index.push(a,b,c); };
-  for (let j=0;j<NZ-1;j++) for (let i=0;i<NX-1;i++) {
-    const k = j*NX+i, back = along[k], front = along[k+NX], left = across[k], right = across[k+1];
-    const wide = Math.max(back,front), long = Math.max(left,right);
-    if (wide*long===1) continue;
-    let before = null;
-    for (let b=0;b<=long;b++) {
-      const row = [];
-      for (let a=0;a<=wide;a++) {
-        const u = b===0 ? slide(a,wide,back) : b===long ? slide(a,wide,front) : a, v = a===0 ? slide(b,long,left) : a===wide ? slide(b,long,right) : b;
-        row.push(point(i*FINEST+u*FINEST/wide,j*FINEST+v*FINEST/long));
-      }
-      if (before) for (let a=0;a<wide;a++) {
-        const p = before[a], q = before[a+1], r = row[a], s = row[a+1];
-        // Cut through the corner of the cell where there is one: the points beside it may have slid until the fourth lies between them.
-        if ((a===0 && b===1) || (a===wide-1 && b===long)) { add(p,r,s); add(p,s,q); }
-        else { add(p,r,q); add(q,r,s); }
-      }
-      before = row;
+/**
+ * Adds the cells of walls. Their sides are cut at certain heights, the same for all, and the points of a height are joined across the cell. So the
+ * mesh of a wall lies in level rows, whichever way it runs, and cells that share a side have the same points on it.
+ */
+function carveWalls({S,NX,NZ,h},{step,carve},steep,position,index,own,spots) {
+  const sides = new Map(), at = [0,0,0], moved = new Uint8Array(own.length);
+  const corner = k => {
+    if (!moved[k]) { // its place in the plan is still in `spots`
+      moved[k] = 1;
+      const p = own[k]*3;
+      for (let c=0;c<3;c++) at[c] = position[p+c];
+      carve(at);
+      for (let c=0;c<3;c++) position[p+c] = at[c];
     }
+    return own[k];
+  };
+  /** The points of the side from k up to n, without its ends. */
+  const between = (k,n) => {
+    const key = Math.min(k,n)*4+(Math.abs(k-n)===1 ? 0 : Math.abs(k-n)===NX ? 1 : 2);
+    if (sides.has(key)) return sides.get(key);
+    const list = [], each = step(k,n), rise = h[n]-h[k];
+    if (each) for (let m=Math.floor(h[k]/each)+1;m*each<h[n];m++) {
+      const t = (m*each-h[k])/rise;
+      if (Math.min(t,1-t)*rise<.2*each) continue; // too close to a corner for a triangle of its own
+      const x = (k%NX+(n%NX-k%NX)*t)*S, z = (Math.floor(k/NX)+(Math.floor(n/NX)-Math.floor(k/NX))*t)*S;
+      list.push(position.length/3);
+      spots.push(x,z);
+      at[0] = x; at[1] = m*each; at[2] = z;
+      carve(at);
+      position.push(...at);
+    }
+    sides.set(key,list);
+    return list;
+  };
+  const twice = (p,q,r) => (spots[q*2+1]-spots[p*2+1])*(spots[r*2]-spots[p*2])-(spots[q*2]-spots[p*2])*(spots[r*2+1]-spots[p*2+1]), flat = 1e-7*S*S;
+  /** Fills the area inside of `ring`, points of the lattice in the order of their triangles, if one goes up all the way on both sides of it. */
+  function fill(ring) {
+    const n = ring.length, order = ring.map((_,i)=>i).sort((a,b)=>h[ring[a]]-h[ring[b]] || a-b), low = order[0], top = order[n-1];
+    const climb = turn => {
+      const path = [corner(ring[low])];
+      for (let i=low;i!==top;) {
+        const next = (i+turn+n)%n;
+        if (h[ring[next]]<h[ring[i]]) return null;
+        path.push(...between(ring[i],ring[next]),corner(ring[next]));
+        i = next;
+      }
+      return path;
+    };
+    const right = climb(1), left = right && climb(-1);
+    if (!left) return false;
+    // Go up on both sides at once.
+    const found = [right[0],right[1],left[1]], y = p => position[p*3+1];
+    let i = 1, j = 1;
+    while (right.length-1-i+left.length-1-j>1) {
+      const a = i<right.length-1 && twice(right[i],right[i+1],left[j])>flat, b = j<left.length-1 && twice(right[i],left[j+1],left[j])>flat;
+      if (a && (!b || y(right[i+1])<=y(left[j+1]))) { found.push(right[i],right[i+1],left[j]); i++; }
+      else if (b) { found.push(right[i],left[j+1],left[j]); j++; }
+      else return ears([...right,...left.slice(1,-1).reverse()]);
+    }
+    index.push(...found);
+    return true;
+  }
+  /** Fills a ring of points of the mesh one by one. Only needed where a side that climbs less has more points. */
+  function ears(ring) {
+    while (ring.length>2) {
+      let best = -1, short = Infinity;
+      for (let i=0;i<ring.length;i++) {
+        const [p,q,r] = [ring.at(i-1),ring[i],ring[(i+1)%ring.length]], far = Math.hypot(position[p*3]-position[r*3],position[p*3+1]-position[r*3+1],position[p*3+2]-position[r*3+2]);
+        if (far<short && twice(p,q,r)>flat && (ring.length===3 || ring.some((_,k)=>{ const rest = ring.filter((_,o)=>o!==i), m = rest.length; return twice(rest[k%m],rest[(k+1)%m],rest[(k+2)%m])>flat; }))) { best = i; short = far; }
+      }
+      if (best<0) break;
+      index.push(ring.at(best-1),ring[best],ring[(best+1)%ring.length]);
+      ring.splice(best,1);
+    }
+    return true;
+  }
+  for (let j=0;j<NZ-1;j++) for (let i=0;i<NX-1;i++) {
+    const a = j*NX+i, b = a+1, c = a+NX, d = c+1;
+    if (!steep[a] || fill([a,c,d,b])) continue;
+    // A saddle: the two triangles of a plain cell.
+    fill([a,c,b]); fill([b,c,d]);
   }
 }
 

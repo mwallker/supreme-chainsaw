@@ -138,12 +138,12 @@ function sunlight(x,z) {
   return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
 }
 
-function groundMaterial(lat, biome, controls, sun) {
+function groundMaterial(lat, biome, controls, sun, coarse) {
   const {S,NX} = lat;
   const mat = new THREE.MeshLambertMaterial();
   const paint = groundPaint(mat,lat,lat.h.map((_,k)=>sunlight(k%NX*S,Math.floor(k/NX)*S)));
   const seed = controls.seed;
-  const strokes = brushMap(seed), cliffs = cliffFaces(biome.look,strokes,sun);
+  const strokes = brushMap(seed), cliffs = cliffFaces(mat,lat,biome.look,strokes,sun,coarse);
   const {turf,soil,blades:tips,land} = biome.look.ground, blades = turf ? grassMap(seed) : null;
   const pair = colors=>({value:(colors || ['#000000','#000000']).map(c=>new THREE.Color(c))});
   mat.addEventListener('dispose',()=>{
@@ -550,7 +550,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.scene.add(root);
   r.terrain.material.dispose();
   r.terrain.material = dry ? dryGround(r,biome,controls,brushMap(seed))
-    : groundMaterial(r.lat,biome,controls,r.rig.sun);
+    : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
 
   const sprouts = [];
   if (city) {

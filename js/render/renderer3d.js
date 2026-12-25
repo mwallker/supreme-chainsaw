@@ -884,7 +884,9 @@ export class Renderer {
     const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
     const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geo.setAttribute('groundLevel', new THREE.BufferAttribute(Float32Array.from({ length: spots.length / 2 }, (_, k) => walls.level(spots[k * 2], spots[k * 2 + 1])), 1)); // for the paint of cliffs
+    const facing = new Float32Array(position.length); // for the paint of cliffs
+    for (let k = 0; k < spots.length / 2; k++) facing.set(walls.facing(spots[k * 2], spots[k * 2 + 1]), k * 3);
+    geo.setAttribute('groundWall', new THREE.BufferAttribute(facing, 3));
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeVertexNormals();
     for (let k = 0; k < normal.length; k += 3) if (normal[k + 1]) geo.attributes.normal.array.set(normal.subarray(k, k + 3), k);

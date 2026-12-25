@@ -299,6 +299,7 @@ js/
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
+  render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
   render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
   render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)

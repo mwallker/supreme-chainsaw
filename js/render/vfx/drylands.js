@@ -86,7 +86,7 @@ const ash = `
 export function dryGround(r, biome, controls, strokes) {
   const dunes = biome.id === 'dunes', {sand:shade,crest,coal,dust} = biome.look.ground;
   const pair = colors=>({value:colors.map(c=>new THREE.Color(c))});
-  const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat), cliffs = cliffFaces(biome.look,strokes,r.rig.sun);
+  const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat), cliffs = cliffFaces(mat,r.lat,biome.look,strokes,r.rig.sun,r.lowPower);
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
