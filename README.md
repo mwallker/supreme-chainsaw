@@ -41,7 +41,7 @@ With a fire effect selected, open **Effect settings** to choose Hearthfire (defa
 
 In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface effects**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Effect settings, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
 
-The showroom uses the game renderer without a campaign. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
+The showroom uses the game renderer without a campaign. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection. Check **Triangles** beside it to see the edges of every triangle over the darkened picture. The panel in the corner counts the triangles in view; F3 hides and shows it.
 
 ## Starting and continuing
 

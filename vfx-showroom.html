@@ -108,6 +108,7 @@
   <button id="ignite" hidden>Ignite</button>
   <button id="light">Night</button>
   <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
+  <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
 </nav>
 <div id="settings">
 <details id="effectSettings" class="panel"><summary>Effect settings</summary>
@@ -420,12 +421,13 @@ function syncPanels() {
   get('thaw').hidden = !effect?.thaw;
   get('ignite').hidden = !effect?.ignite;
 }
-// Keep both choices in the address, so a reload or a shared link shows the same thing.
+// Keep the choices in the address, so a reload or a shared link shows the same thing.
 function remember() {
   const url = new URL(location.href);
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
+  if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
 // A building clears the plants beneath it, so the ground changes along with it.
@@ -505,6 +507,8 @@ get('light').onclick = () => {
   clock.dispatchEvent(new Event('input'));
 };
 const query = new URLSearchParams(location.search);
+get('mesh').onchange = e => { r.meshView.on = e.target.checked; remember(); };
+get('mesh').checked = r.meshView.on = query.has('mesh');
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
 if (effect?.maker) { zoom.value = effect.zoom; await effect.maker.prepare(); } // the painters work while the ground is made
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
