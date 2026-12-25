@@ -553,7 +553,8 @@ function plantLevels(root, source, kind, meadow, plain) {
   };
 }
 
-export function dressMeadow(r, stoneSeed = 718, biome, road) {
+/** `built(x,z)` marks ground under a building, where nothing grows. */
+export function dressMeadow(r, stoneSeed = 718, biome, road, built) {
   const map = r.view.map, random = mulberry32(biome ? stoneSeed : 718);
   const controls = {seed:stoneSeed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}};
   const root = new THREE.Group();
@@ -584,7 +585,9 @@ export function dressMeadow(r, stoneSeed = 718, biome, road) {
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     // Mix low, spreading tufts with upright ones without changing placement.
     const height = kind==='grass' && !biome?.light ? 1.65-.82*width/size : pebble ? .41 : 1;
-    groups[kind].push([x,y-0.007,z,width,size*height,width*(pebble?0.74:1),random()*6.28,color]);
+    const yaw = random()*6.28;
+    if (built?.(x,z)) return; // after the last draw, so the rest of the meadow stays as it was
+    groups[kind].push([x,y-0.007,z,width,size*height,width*(pebble?0.74:1),yaw,color]);
   }
   for (let j=1;j<map.H-1;j++) for (let i=1;i<map.W-1;i++) {
     const tile = map.tile(i,j);

@@ -1406,6 +1406,12 @@ export class Renderer {
         lightCands.push([p.x, y + 0.8, p.z, 0.8]);
       }
     }
+    // fires and lamps that belong to buildings: { x, y, z, light, flame }, with either strength left out
+    for (const h of this.hearths || []) {
+      if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
+      if (h.flame) flame(h.x, h.y, h.z, h.flame, 0);
+      if (h.light) lightCands.push([h.x, h.y + (h.flame ? 0.4 : 0), h.z, h.light]);
+    }
     fl.end();
     // assign point lights to nearest distinct sources
     if (this.flameGrowth || t - (this.lightT || 0) > 0.3) {
