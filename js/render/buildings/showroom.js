@@ -25,7 +25,7 @@ const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 export function mountBuilding(r,panel,rebuild) {
   const choice = defaults();
   // A shared link keeps the house: seed, roof, the sliders in percent, then the storeys and other choices, such as `skin.boards`.
-  const saved = new URLSearchParams(location.search).get('house')?.split('-');
+  const query = new URLSearchParams(location.search), saved = query.get('house')?.split('-');
   if (saved) {
     if (/^\d{1,10}$/.test(saved[0]) && +saved[0]<2**32) choice.seed = +saved[0];
     if (['auto','shingle','thatch'].includes(saved[1])) choice.roof = saved[1];
@@ -35,7 +35,7 @@ export function mountBuilding(r,panel,rebuild) {
     const [id,value] = word.includes('.') ? word.split('.') : ['storeys',word];
     if (Object.hasOwn(choices,id) && choices[id].includes(value)) choice[id] = value;
   }
-  let plan, model, smoke, shared, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
+  let plan, model, smoke, shared, ready = false, staged = false, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
   const row = (title,control,output) => {
@@ -105,16 +105,22 @@ export function mountBuilding(r,panel,rebuild) {
   }
 
   function clear() {
-    model?.dispose(); smoke?.dispose();
-    model = smoke = null;
+    model?.dispose(); smoke?.mesh.removeFromParent();
+    model = null; staged = false;
     r.hearths = [];
   }
+  /** Begin to paint the textures. A building that is chosen meanwhile waits for them behind the stage. Returns a promise for the start. */
+  const prepare = () => (shared ||= buildingMaterials(r.lowPower,r.lowPower ? 2 : 8,query.get('work'))).materials.shop.begun;
+  /** Bring the building on. The first one waits until its textures are painted and its shaders compiled. */
+  function enter() {
+    const own = model, on = () => { if (model!==own) return; r.scene.add(own.group); staged = true; r.gl.shadowMap.needsUpdate = true; };
+    if (ready) on(); else Promise.all([shared.ready,r.warm(own.group)]).then(()=>{ ready = true; on(); });
+  }
   function build() {
-    shared ||= buildingMaterials(r.lowPower,r.lowPower ? 2 : 8);
     if (kit) {
       model = layOutElements(shared.materials);
       model.group.position.set(origin.x,r.gy(origin.x,origin.z)+.12,origin.z);
-      r.scene.add(model.group);
+      enter();
       return;
     }
     // Level the floor just above the highest ground under the house. The walls reach down to the rest.
@@ -126,10 +132,10 @@ export function mountBuilding(r,panel,rebuild) {
     model = buildCottage(plan,shared.materials,(x,z)=>r.gy(origin.x+x,origin.z+z)-floor);
     model.group.position.set(origin.x,floor,origin.z);
     model.recede(distant);
-    r.scene.add(model.group);
-    smoke = chimneySmoke();
+    smoke ||= chimneySmoke();
     smoke.mesh.position.set(...model.flue);
     model.group.add(smoke.mesh);
+    enter();
   }
   function stand() {
     const {entities} = r.view.state;
@@ -145,6 +151,7 @@ export function mountBuilding(r,panel,rebuild) {
   plan = cottagePlan(choice);
   sync();
   return {
+    prepare,
     /** Changes whenever the ground around the building has to be dressed again. */
     get key() { return JSON.stringify([choice.seed,choice.size,choice.storeys,choice.wing,choice.leanTo,kit]); },
     get address() { return [choice.seed,choice.roof,...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.storeys==='auto' ? [] : [choice.storeys]),
@@ -154,12 +161,12 @@ export function mountBuilding(r,panel,rebuild) {
     show(on) {
       shown = on;
       clear();
-      if (on) build();
+      if (on) { prepare(); build(); }
       stand();
       r.gl.shadowMap.needsUpdate = true;
     },
     update(dt,seconds) {
-      if (!model) return;
+      if (!staged) return;
       const camera = r.camera.position, day = daylight(r.view.state.time);
       shared.materials.glow.color.setScalar(1.15-.35*day); // a small warm accent by day; at night it carries the picture
       shared.materials.day.color.setRGB(.1+1.5*day,.13+1.5*day,.24+1.36*day); // the sky behind the windows
@@ -178,7 +185,7 @@ export function mountBuilding(r,panel,rebuild) {
       if (day<.9) for (const w of model.windows) if (Math.hypot(w[0]-model.lamp[0],w[2]-model.lamp[2])>2.5) r.hearths.push(at(w,{light:.32*(1-day)}));
       if (inside) for (const fire of model.hearths) r.hearths.push(at(fire,{flame:.4, light:.35+.6*(1-day)}));
     },
-    get triangles() { return model?.triangles; },
+    get triangles() { return staged ? model.triangles : undefined; },
     get model() { return model; },
   };
 }

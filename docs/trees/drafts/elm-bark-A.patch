@@ -1,0 +1,216 @@
+--- a/js/render/trees/bark.js	1970-01-01 01:00:00.000000000 +0100
++++ b/js/render/trees/bark.js	2026-12-25 00:40:21.806130300 +0100
+@@ -0,0 +1,181 @@
++import { clamp, lerp, mix, noise } from '../buildings/brush.js';
++import { layout } from './atlas.js';
++
++// The bark of trees, painted like gouache, after the owner's sheets: a few broad shapes of one flat tone each, with crisp but uneven
++// edges. Light and shade are painted, because the trunk itself is smooth: a shape throws a shadow on what lies below it, and catches
++// light along a part of its edge. Dark lines are brown, taper, and run only where one shape lies over another.
++
++// The owner has not chosen yet between these looks. Then the others can go, with all that only they need.
++export const looks = {gouache:'Broad gouache', brush:'Flat brush', ink:'Brush and ink'};
++const {x:X,y:Y,w:W,h:H} = layout.bark;
++const rgb = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)), css = c => `rgb(${c.map(v=>Math.round(clamp(v,0,255))).join()})`;
++/** A tone from a list, dark to light; `t` from 0 to 1. Tones step, so that shapes stay apart. */
++const tone = (list,t,steps=2) => { const v = clamp(t)*(list.length-1), k = Math.min(list.length-2,Math.floor(v)); return mix(list[k],list[k+1],Math.round((v-k)*steps)/steps); };
++
++/** A brush on the bark. What leaves on the right goes on at the left. */
++function easelOf(ctx,rand) {
++  const S = (a,b)=>lerp(a,b,rand()), pick = list=>list[Math.floor(rand()*list.length)];
++  /** Trace a closed shape. Its corners are cut a little round, as a brush leaves them. */
++  const trace = (points,soft=.5) => {
++    const n = points.length;
++    ctx.beginPath();
++    for (const o of [-W,0,W]) {
++      for (let i=0;i<n;i++) {
++        const [a,b,c] = [points[(i+n-1)%n],points[i],points[(i+1)%n]], to = (p,q)=>[lerp(p[0],q[0],soft/2)+X+o,lerp(p[1],q[1],soft/2)+Y], from = to(b,a), next = to(b,c);
++        if (i) ctx.lineTo(...from); else ctx.moveTo(...from);
++        ctx.quadraticCurveTo(b[0]+X+o,b[1]+Y,...next);
++      }
++      ctx.closePath();
++    }
++  };
++  const fill = (points,color,alpha=1,soft)=>{ trace(points,soft); ctx.fillStyle = css(color); ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1; };
++  const inside = (points,paint,soft)=>{ ctx.save(); trace(points,soft); ctx.clip(); paint(); ctx.restore(); };
++  /** Darken what is there, as a thin glaze does. */
++  const glaze = (points,color,alpha,soft)=>{ ctx.globalCompositeOperation = 'multiply'; fill(points,color,alpha,soft); ctx.globalCompositeOperation = 'source-over'; };
++  /** A line of the brush through `points`, thick in the middle of its pressure and pointed at its ends. */
++  const line = (points,wide,color,alpha=1)=>{
++    const n = points.length-1, peak = S(.25,.7), at = points.map((p,i)=>{ const [a,b] = [points[Math.max(0,i-1)],points[Math.min(n,i+1)]], l = Math.hypot(b[0]-a[0],b[1]-a[1]) || 1, t = i/n, r = wide/2*(t<peak ? t/peak : (1-t)/(1-peak))**.7*S(.75,1.2); return [p,[-(b[1]-a[1])/l*r,(b[0]-a[0])/l*r]]; });
++    fill([...at.map(([p,o])=>[p[0]+o[0],p[1]+o[1]]),...at.toReversed().map(([p,o])=>[p[0]-o[0],p[1]-o[1]])],color,alpha);
++  };
++  return {S,pick,fill,inside,glaze,line,cover:c=>{ ctx.fillStyle = css(c); ctx.fillRect(X-8,Y,W+16,H); }};
++}
++const wrap = x => ((x%W)+W)%W;
++/** Smooth noise over the bark that goes on round the trunk: `a` waves round it and `b` along it. */
++const field = (seed,a,b) => (x,y)=>noise(wrap(x)/W*a,y/H*b,seed,a);
++
++// ---- rough bark, which runs up the trunk: elm and pine
++/**
++ * One plate: `long` up the trunk and `wide` to each side of its middle. Both sides wander on their own, with a step here and there, and the
++ * ends are cut off aslant or run out to a point. Returns the outline and its two sides, from the top down.
++ */
++function plate({S},flow,x,y,long,wide,point=.5) {
++  const n = Math.max(4,Math.round(long/36)), slant = S(-.9,.9)*wide, side = way=>{
++    let v = S(.7,1);
++    return Array.from({length:n+1},(_,i)=>{
++      const t = i/n, away = Math.min(t,1-t), end = Math.min(1,away*S(4,8)+(1-point)*S(.35,.85));
++      v = S(0,1)<.26 ? S(.55,1.2) : lerp(v,S(.8,1.05),.35);
++      const q = y+(t-.5)*long+S(-5,5)+way*slant*(1-Math.min(1,away*5));
++      return [x+flow(x,q)+way*wide*v*end,q];
++    });
++  };
++  const left = side(-1), right = side(1);
++  return {ring:[...right,...left.toReversed()], left, right};
++}
++/** A part of a side, to follow with a brush. */
++const part = ({S},side,least,most)=>{ const n = side.length, k = Math.max(3,Math.round(n*S(least,most))), from = Math.floor(S(0,n-k+.99)); return side.slice(from,from+k); };
++/**
++ * One stroke of a flat brush from (x, y), `long` and `wide`, up the trunk or `round` it. Its ends are ragged, and where the brush runs dry
++ * the hairs leave a few broad streaks.
++ */
++function stroke(b,flow,x,y,long,wide,c,{round=false,alpha=1,streaks=2}={}) {
++  const {S,fill} = b, n = Math.max(3,Math.round(long/40)), slant = S(-.8,.8)*wide, at = (t,k)=>{ const u = (t-.5)*long+slant*k, v = k*wide; return round ? [x+u,y+v+flow(x+u,y)] : [x+v+flow(x,y+u),y+u]; };
++  const side = way=>{ let v = 1; return Array.from({length:n-1},(_,i)=>{ v = lerp(v,S(.8,1.08),.6); return at((i+1)/n,way*v); }); }, end = (t,way)=>[-.95,-.5,-.12,.35,.72,.97].map((k,i)=>at(t+way*(i%2 ? S(.01,.09) : S(-.07,.01))*Math.min(1,90/long),k));
++  fill([...end(1,1),...side(1).toReversed(),...end(0,-1).toReversed(),...side(-1)],c,alpha,.35);
++  for (let i=streaks;i>0;i--) { const k = S(-.75,.75), r = S(.07,.17), from = S(0,.45), to = S(.7,1.04), by = S(0,1)<.55; fill([at(from,k),at(lerp(from,to,.4),k-r),at(to,k-r*.6),at(to-.03,k+r*.3),at(lerp(from,to,.5),k+r)],mix(c,by ? b.lit : b.shade,by ? S(.1,.2) : S(.12,.24)),alpha,.3); }
++}
++
++function rough(b,{shade,warm,cool,ink,lit,grid:[nx,ny,wide,long]}) {
++  const {S,fill,inside,glaze,line,cover,look} = b, seed = S(0,60), light = field(seed,3,1.5), hue = field(seed+7,3,2), bend = field(seed+13,2,2.4), flow = (x,y)=>(bend(x,y)-.5)*170;
++  Object.assign(b,{lit,shade});
++  /** Neighbours have much the same tone, so that they join to broad light and dark streaks. */
++  const colour = (x,y,by=0)=>tone(hue(x,y+90)>.52 ? warm : cool,clamp((light(x,y)-.5)*2.1+.48+by));
++  const around = (n,k,put)=>{ for (let i=0;i<n;i++) put(((i*.618+k+S(-.07,.07))%1)*W,(i+S(0,1))/n*H); };
++  cover(shade);
++  if (look==='brush') {
++    const lay = (x,y,k,by=0,more)=>{ const l = S(...long)*k, w = S(...wide)*.62*Math.sqrt(k); stroke(b,flow,x,y,l,w,colour(x,y,by),more); };
++    for (let j=0;j<8;j++) for (let i=0;i<11;i++) lay((i+(j%2)*.5+S(-.2,.2))*W/11,(j+S(-.3,.3))*H/7,1.25,S(-.16,.08));
++    around(70,.2,(x,y)=>lay(x,y,.9,S(-.2,.22)));
++    around(20,.5,(x,y)=>stroke(b,flow,x,y,S(90,230),S(6,13),mix(colour(x,y,-.3),shade,S(.35,.8)),{streaks:1})); // the depth between the ridges
++    around(24,.8,(x,y)=>lay(x,y,.45,S(.12,.34),{streaks:1}));
++    return;
++  }
++  const inky = look==='ink';
++  const lay = (x,y,long,wide,{by=0,point,lines=.35,edge=.4,drop=.5}={})=>{
++    const p = plate(b,flow,x,y,long,wide,point), c = colour(x,y,by+S(-.1,.1));
++    if (!inky && S(0,1)<drop) { const o = S(.08,.2)*wide, d = S(2,8); glaze(p.ring.map(([u,v])=>[u+o,v+d]),mix(shade,[255,255,255],.12),.8); }
++    fill(p.ring,c);
++    inside(p.ring,()=>{
++      // Washes, and strokes of a broad brush along the plate.
++      for (let i=inky ? 1 : 2;i>0;i--) { const w = plate(b,flow,x+S(-.7,.7)*wide,y+S(-.45,.45)*long,long*S(.4,.9),wide*S(.4,.8),.6); fill(w.ring,S(0,1)<.5 ? mix(c,lit,S(.07,.17)) : mix(c,shade,S(.08,.2))); }
++      if (S(0,1)<.5) { const k = S(.3,.6); fill([...p.right.map(([u,v])=>[u+4,v]),...p.right.map(([u,v],i)=>[u-wide*k*(.5+.5*Math.sin(i*1.3+x)),v]).toReversed()],mix(c,shade,S(.18,.34))); } // its side away from the light
++    });
++    if (inky) {
++      if (S(0,1)<.75) line(part(b,p.right,.6,1),S(5,10),ink,.92);
++      if (S(0,1)<.4) line(part(b,p.left,.3,.6),S(3,7),mix(ink,c,.25),.92);
++      return;
++    }
++    if (S(0,1)<edge) line(part(b,p.left,.3,.7).map(([u,v])=>[u+2,v]),S(4,8),mix(c,lit,S(.3,.5)));
++    if (S(0,1)<lines) line(part(b,p.right,.3,.8),S(3,6),mix(ink,c,S(0,.3)),.9);
++  };
++  // First broad ones that cover everything, then those that lie over them.
++  for (let j=0;j<ny+1;j++) for (let i=0;i<nx;i++) lay((i+(j%2)*.5+S(-.2,.2))*W/nx,(j+S(-.25,.25))*H/ny,H/ny*S(1.3,1.8),W/nx*S(.55,.75),{by:-.08,point:.4,drop:.2,lines:.2,edge:.2});
++  around(Math.round(nx*ny*(inky ? .7 : 1)),0,(x,y)=>lay(x,y,S(...long),S(...wide)));
++  if (!inky) around(Math.round(nx*ny*.7),.37,(x,y)=>stroke(b,flow,x,y,S(60,170),S(5,12),colour(x,y,S(-.22,.26)),{streaks:1})); // over the borders, so that some of them are lost
++  around(Math.round(nx*ny*(inky ? .25 : .3)),.71,(x,y)=>lay(x,y,S(...long)*.5,S(...wide)*.5,{by:S(-.3,.3),point:.8}));
++}
++
++// ---- smooth bark, which peels round the trunk: birch and alder
++/** A patch that lies round the trunk, `long` by `high`, with a stepped outline. `point` draws its ends out to long tips. */
++function patch({S},x,y,long,high,point=0) {
++  const n = Math.max(5,Math.round(long/(point ? 25 : 40))), side = way=>{ let v = S(.6,1); return Array.from({length:n+1},(_,i)=>{ const t = i/n, away = Math.min(t,1-t)*2, end = point ? Math.max(.04,(away*S(.85,1.25))**(.8+point)) : Math.min(1,away*S(3,6)+S(.2,.6)); v = S(0,1)<.35 ? S(.68,1.2) : lerp(v,S(.8,1.05),.4); return [x+(t-.5)*long+(i%n ? S(-7,7) : 0),y+way*high/2*v*end]; }); };
++  const up = side(-1), low = side(1);
++  return {ring:[...up,...low.toReversed()], up, low};
++}
++/** A flat sheet of bark that lies round the trunk. Its upper and lower edges are calm; at both ends it is torn. */
++function sheet({S},x,y,long,high) {
++  const n = 5,  edge = way=>Array.from({length:n-1},(_,i)=>[x+((i+1)/n-.5)*long*.86,y+way*high/2*S(.86,1.12)]), torn = way=>{
++    // Tongues of unlike length and height; most are short, and one or two reach far.
++    const out = []; let v = -.5;
++    while (v<.5) { const tall = S(.1,.42), far = S(0,1)**2.5*.36*long-S(0,.06)*long, low = Math.min(.5,v+tall); out.push([x+way*(long/2+far*S(.4,.8)),y+v*high],[x+way*(long/2+far),y+lerp(v,low,S(.3,.7))*high],[x+way*(long/2-S(.02,.1)*long),y+low*high]); v = low; }
++    return out;
++  };
++  return [...edge(-1),...torn(1),...edge(1).toReversed(),...torn(-1).toReversed()];
++}
++function smooth(b,{base,tones,shade,lit,ink,body,dark,scars,eyes,rust}) {
++  const {S,pick,fill,inside,glaze,line,cover,look} = b, seed = S(0,60), light = field(seed,3,2.4), bend = field(seed+13,2,5), flow = (x,y)=>(bend(x,y)-.5)*40, inky = look==='ink', brush = look==='brush';
++  Object.assign(b,{lit,shade});
++  const colour = (x,y,by=0)=>tone(tones,(light(x,y)-.5)*2.2+.5+by);
++  const around = (n,k,put)=>{ for (let i=0;i<n;i++) put(((i*.618+k+S(-.08,.08))%1)*W,(i+S(.1,.9))/n*H); };
++  cover(base);
++  if (brush) {
++    for (let j=0;j<=26;j++) for (let i=0;i<3;i++) { const x = (i+(j%2)*.5+S(-.3,.3))*W/3, y = (j+S(-.3,.3))*H/26; stroke(b,flow,x,y,S(170,290),S(17,27),colour(x,y,S(-.25,.25)),{round:true}); }
++    around(34,.3,(x,y)=>stroke(b,flow,x,y,S(80,200),S(7,16),colour(x,y,S(-.35,.4)),{round:true,streaks:1}));
++  } else {
++    const rows = 11;
++    for (let j=0;j<=rows;j++) for (let i=0;i<3;i++) { const x = (i+(j%2)*.5+S(-.3,.3))*W/3, y = (j+S(-.3,.3))*H/rows; fill(sheet(b,x,y,S(150,290),H/rows*S(.6,1.35)),colour(x,y,S(-.2,.2)),1,.25); }
++    if (!inky) around(46,.3,(x,y)=>stroke(b,flow,x,y,S(60,190),S(5,15),colour(x,y,S(-.3,.35)),{round:true,streaks:1}));
++  }
++  // The edges of thin sheets of bark: a few long lines that follow it round.
++  around(inky ? 22 : 15,.6,(x,y)=>{ const l = S(70,260), n = 6; line(Array.from({length:n+1},(_,i)=>[x+(i/n-.5)*l,y+flow(x+(i/n-.5)*l,y)+S(-3,3)]),inky ? S(4,7) : S(2.5,4.5),mix(colour(x,y),ink,inky ? .75 : S(.3,.55))); });
++  const mark = (x,y,long,high,eye)=>{
++    const rings = [patch(b,x,y,long,high,.55).ring]; // two or three tongues that lie over each other
++    if (high>20) rings.push(patch(b,x+S(-.24,.24)*long,y+S(.18,.34)*high,long*S(.5,.8),high*S(.5,.7),.6).ring);
++    if (high>30) rings.push(patch(b,x+S(-.24,.24)*long,y-S(.18,.34)*high,long*S(.4,.7),high*S(.45,.6),.6).ring);
++    if (!brush) for (const r of rings) glaze(r.map(([u,v])=>[u+2,v+5]),shade,.45,.3);
++    for (const r of rings) fill(r,body,1,.25);
++    // One end of it lies in the shade, with a slanted border.
++    const cut = x+S(-.02,.26)*long, a = S(4,20), z = S(-20,4), border = [[cut+a,y-high],[x+long,y-high],[x+long,y+high],[cut+z,y+high],[cut-S(2,14),y+S(-.2,.2)*high]];
++    for (const r of rings) inside(r,()=>fill(border,dark,1,.2),.25);
++    if (inky) line(part(b,patch(b,x,y,long*1.02,high*1.05,.5).up,.6,.9),S(4,7),ink);
++    if (eye) {
++      // Where a branch was: a rusty hollow under a dark lid, in a few flat pieces.
++      const w = long*S(.15,.21), h = high*S(.34,.42), c = x+S(-.08,.08)*long, d = y+high*.08, at = (u,v)=>[c+u*w,d+v*h];
++      fill([at(-1.25,-.1),at(-.75,-.85),at(-.1,-1.2),at(.6,-1),at(1.2,-.25),at(.95,.35),at(.1,-.2),at(-.8,.2)],dark,1,.4);
++      const core = [at(-.95,.15),at(-.6,-.55),at(0,-.8),at(.55,-.6),at(.9,.05),at(.6,.75),at(-.05,.95),at(-.65,.7)]; fill(core,rust[0],1,.4);
++      inside(core,()=>{ fill([at(-.7,-1),at(.1,-1),at(.25,1),at(-.45,1)],rust[1],1,.2);},.4);
++    }
++  };
++  around(scars,0,(x,y)=>{
++    const big = S(0,1), long = lerp(90,280,big), high = lerp(20,66,big*S(.75,1));
++    mark(x,y,long,high,eyes && big>.6);
++    for (let k=Math.floor(S(0,2.7));k>0;k--) mark(x+S(-.7,.7)*long,y+pick([-1,1])*(high*.55+S(10,30)),S(40,100),S(7,15));
++  });
++}
++
++const list = (...c)=>c.map(rgb), barks = {
++  elm:b=>rough(b,{shade:rgb('#55413a'),cool:list('#4a3c36','#645146','#826d5b','#9f876d','#bba382'),warm:list('#4f372a','#6c4a35','#895a3c','#a3714a','#bd9166'),ink:rgb('#452f27'),lit:rgb('#efd4a4'),grid:[6,4,[24,46],[150,340]]}),
++  pine:b=>rough(b,{shade:rgb('#573322'),cool:list('#5f3d2c','#734930','#885534','#9c6239','#b17543'),warm:list('#6d422b','#864e2e','#9e5e33','#b06e39','#c4854a'),ink:rgb('#4c2a1a'),lit:rgb('#e9b577'),grid:[7,4,[20,40],[130,300]]}),
++  birch:b=>smooth(b,{base:rgb('#e6d3b3'),tones:list('#cfbaa0','#e2cfaf','#f1e2c3','#f9eed6'),shade:rgb('#ab9c95'),lit:rgb('#fff6e2'),ink:rgb('#6a564a'),body:rgb('#94796a'),dark:rgb('#705c51'),scars:11}),
++  alder:b=>smooth(b,{base:rgb('#8f7a65'),tones:list('#746453','#87735e','#9c866e','#b39d80'),shade:rgb('#7b6d64'),lit:rgb('#d2bd9a'),ink:rgb('#45352d'),body:rgb('#745746'),dark:rgb('#594438'),scars:12,eyes:true,rust:list('#7f5743','#996a4d')}),
++};
++export function paintBark(ctx,id,rand,look='gouache') { barks[id]({...easelOf(ctx,rand),look}); }
+--- a/js/render/trees/painter.js	2026-12-25 00:40:21.731118700 +0100
++++ b/js/render/trees/painter.js	2026-12-25 00:40:21.838136200 +0100
+@@ -1,4 +1,5 @@
+ import { mulberry32 } from '../../rng.js';
++import { paintBark } from './bark.js';
+ import { clamp, easel, lerp, mix, noise } from '../buildings/brush.js';
+ import { BOUGHS, HIGH, LOOSE, SPRAYS, WIDE, layout } from './atlas.js';
+ import { species } from './species.js';
+@@ -350,7 +351,7 @@
+   paintHerbs(ctx); paintTufts(ctx); paintStone(ctx);
+   for (let i=0;i<4;i++) { const {x,y,w,h} = layout['fruit'+i], rand = mulberry32(4400+i*13); fruits[own.fruit[i>>1]](ctx,x,y,w,h,(a,b)=>lerp(a,b,rand())); }
+   ctx.save(); ctx.beginPath(); ctx.rect(1024,0,512,HIGH); ctx.clip();
+-  barks[id](barkPainter(ctx,mulberry32(2024)));
++  if (id==='elm') paintBark(ctx,id,mulberry32(2024),'gouache'); else barks[id](barkPainter(ctx,mulberry32(2024)));
+   ctx.restore();
+   // Carry a middle tone under the clear parts, so that edges do not darken at a distance.
+   const d = ctx.getImageData(0,0,wide,high).data;
+--- a/js/render/trees/textures.js	2026-12-25 00:40:21.766627400 +0100
++++ b/js/render/trees/textures.js	2026-12-25 00:40:21.879638900 +0100
+@@ -66,12 +66,6 @@
+     own = pow(paint.rgb,vec3(2.2))*vTone.rgb;
+     float pale = dot(own,vec3(.3,.59,.11));
+     own = mix(vec3(pale),own,.86)*1.5/(1.+.95*pale);
+-    // Dark cracks lie deep and pale plates stand out, so the paint of the bark is also its relief.
+-    vec2 stepX = dFdx(vMapUv), stepY = dFdy(vMapUv);
+-    vec3 grey = vec3(.3,.59,.11), alongX = dFdx(-vViewPosition), alongY = dFdy(-vViewPosition), acrossX = cross(alongY,normal), acrossY = cross(normal,alongX);
+-    float high = dot(paint.rgb,grey), area = dot(alongX,acrossX)*faceDirection;
+-    vec2 rise = .032*(1.-min(.8,pale))*(vec2(dot(texture2D(map,vMapUv+stepX).rgb,grey),dot(texture2D(map,vMapUv+stepY).rgb,grey))-high);
+-    normal = normalize(abs(area)*normal-sign(area)*(rise.x*acrossX+rise.y*acrossY));
+   }
+   else {
+     float t = .17+.68*vTone.x*mix(.35,1.,vTone.y)-.1*(1.-vTone.y)+(paint.r-.5)*1.15;

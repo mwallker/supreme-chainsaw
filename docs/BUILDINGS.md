@@ -12,9 +12,13 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
 | `goods.js` | The boards of floor, barrels, crates and table, in several looks; `chosen` is the one in use. |
 | `wood.js`, `iron.js`, `brush.js` | Paint wood; the iron of a door, on a small texture of its own; the noise and blends that all painters share. |
-| `textures.js` | Paints the sheet and the ivy, bakes the shade in the joints, and makes the materials. |
+| `painter.js` | Paints the sheet, the ivy and the normal maps, and shares that work out. |
+| `textures.js` | Makes the materials and their shaders from the painted textures. |
+| `workshop.js`, `work-thread.js`, `work.js` | Do the painting and baking in workers, or on the page where those fail, see [Speed](BUILDINGS-PERFORMANCE.md#how-it-works-now). |
+| `keepsake.js` | Stores the painted textures in the browser for the next visit. |
 | `far.js` | The far model of a house, which also casts its shadow. |
 | `joints.js` | Bakes the shade between the parts of a finished house. |
+| `vector.js` | Vector sums, also for workers. |
 | `kit.js` | `Shape` for modelling, and `Assembly`, which stamps elements into the meshes of one building. |
 | `elements.js`, `props.js` | The elements: parts of the house, then yard goods and furniture. |
 | `cottage.js` | Reads a plan and places the elements. |
@@ -84,11 +88,11 @@ What else to know:
 - **Edges of beams** are broken off like those of the stone blocks: `worn` in `bar()` is how wide the bevel can get, and `cuts` how often it changes its width in a segment. It costs 6 triangles for an edge of one segment with one change.
 - **Iron.** Straps and ring of a door are not part of the painted boards. `iron.js` paints them on a small texture of their own with clear parts, 800 pixels to a metre, each with its soft shadow. `fittings()` in `elements.js` lays them on both sides of the door as flat plates, in a layer `iron` with its own material: 12 triangles and one more draw call. The far model has them too. Bolts of crates and hoops of barrels are still on the sheet (`ironwork` in `wood.js`).
 
-The shingles keep their own painter, `woodPiece()` in `textures.js`.
+The shingles keep their own painter, `woodPiece()` in `painter.js`.
 
 ## Plaster
 
-`daub()` in `textures.js` paints the plaster of the framed storey and `plaster()` the inside of the stone walls. Both take the same three steps and add no triangles:
+`daub()` in `painter.js` paints the plaster of the framed storey and `plaster()` the inside of the stone walls. Both take the same three steps and add no triangles:
 
 - **`limewash()`** lays broad, slightly bent strokes of a trowel over each other. Each has its own tone and a slight tilt.
 - **`flaked()`** breaks the coat away in two small places. Laths show below it upstairs, the stones of the wall inside.
@@ -101,7 +105,7 @@ The tilt of the strokes and the broken edges go into the normal map. It covers e
 `cottagePlan()` gives every window its size, glass and light, from draws of its own, so that the rest of the house stays as it was.
 
 - **Sizes.** `WINDOWS` in `plan.js` has three. All windows of a wall share one, but a large one never stands beside a corner, where the post would cover it.
-- **Glass.** Clear with a wooden cross, or leaded in diamonds, squares or rounds: `glass()` in `textures.js`. A house has one kind, and often another in its small windows. The painting shows a whole large window. A smaller leaded one shows only its middle, so the panes keep their size.
+- **Glass.** Clear with a wooden cross, or leaded in diamonds, squares or rounds: `glass()` in `painter.js`. A house has one kind, and often another in its small windows. The painting shows a whole large window. A smaller leaded one shows only its middle, so the panes keep their size.
 - **Light.** A third to a half of the windows are dark, but one at the front is always lit. A lit pane shines by itself. A dark one is an ordinary surface and takes the light of the scene. Only lit windows throw light on the ground. From inside every window shows the sky: see [Room](#room).
 - **Shutters** are left out where a corner post, the door or its lantern is in the way.
 
@@ -127,7 +131,7 @@ Nothing is drawn that the player cannot see. From outside a house is a shell wit
 
 Four things give shingles, stones and timber their chipped look and tie them together. None of them comes from an image.
 
-1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `textures.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, see [Shingles](#shingles). To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
+1. **Baked relief.** The painter keeps a height for every point of a piece, and `occlude()` in `painter.js` works out how much of the sky each point sees. Joints darken to brown, not black. Roof boards are projected twice, from above and from the front, see [Shingles](#shingles). To give a new piece this shade, pass `rise` and `bevel` to `block()` and add the piece to `hollows`.
    Stone also has a normal map and real depth in its joints, see [Fieldstone](#fieldstone).
 2. **Broken edges.** `Shape.hewn()` makes a stone block with uneven bevels. Boards at the eaves have real chips, because their outline shows against the wall. Boards higher up only have painted ones.
 3. **Worn edges.** `hardEdges` in `kit.js` finds where two flat faces meet at an outward angle. The shader rubs a narrow, uneven band along those edges down to a paler tone; beams have real bevels instead, see [Wood](#wood). This costs no triangles and works on every new element, as long as neighbouring faces share their corners exactly.
@@ -136,13 +140,13 @@ Four things give shingles, stones and timber their chipped look and tie them tog
    - Shingles of one slope and tufts of straw do not shade each other, because their paint already has that shade (`clan` in `kit.js`).
    - Ivy, the ground and the far model take no part.
    - Something round needs `Shape.hoop()` instead of `grid()`, or its patch folds over itself.
-   - The map is made on the processor each time a house is built: about 2 to 3 seconds in the test container and 1.5 more for the inside, and not measured on a real computer. Leave `jointed` out of the materials to build without it.
+   - Workers make the map each time a house is built, so the shade appears 0.2 to 0.3 seconds after the house on a fast PC. The promise `ready` of the house tells when. Leave `jointed` out of the materials to build without it.
 
 The sun cannot change baked shade, so bake only what is dark from every side.
 
 ## Fieldstone
 
-The wall began from [this reference](buildings/reference-stone-cottage.jpg). The owner then liked the chimney's stone better, so the wall is now of the same stone and its courses are as high as the chimney's. `rubble()` in `textures.js` lays the wall and its footing: most lines between the courses wander, and a few stones are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss in the joints. The chimney is painted by `paintings.stack` in regular courses.
+The wall began from [this reference](buildings/reference-stone-cottage.jpg). The owner then liked the chimney's stone better, so the wall is now of the same stone and its courses are as high as the chimney's. `rubble()` in `painter.js` lays the wall and its footing: most lines between the courses wander, and a few stones are split into two. `hewnStone()` paints one stone, `mortar()` the ground between them and `overgrow()` the moss in the joints. The chimney is painted by `paintings.stack` in regular courses.
 
 | What | Where |
 |---|---|
@@ -198,7 +202,7 @@ To change the look:
 | Height of a course | `STRAW` in `straw.js` |
 | Thickness and eaves | `course`, `lowest` and `HANG` in `elements.js` |
 | Tufts that stick out at the gables | `FAN` and `layers` in `elements.js` |
-| Logs and ropes | `LOGS`, `log` and `lashing` in `elements.js`; `lash()` in `cottage.js`; `log` and `rope` in `textures.js` |
+| Logs and ropes | `LOGS`, `log` and `lashing` in `elements.js`; `lash()` in `cottage.js`; `log` and `rope` in `painter.js` |
 | Tint of the boards on the lean-to | `LEAN` in `cottage.js` |
 
 ## Second storey
@@ -222,14 +226,14 @@ About a third of the seeds get a timber-framed storey over the stone one; `store
 An image generator can paint a set of separate pieces. Ask for a flat front view, no cast shadows and a plain green (#00FF00), white or transparent background, with the pieces apart and in level rows. They do not need to tile.
 
 1. `python3 tools/cut-pieces.py sheet.png img/textures/name.webp --count 12` trims the pieces, removes the background and sorts them from narrow to wide.
-2. Add the file to `artwork` in `textures.js`. The cells replace `name0`, `name1` and so on in the atlas.
+2. Add the file to `artwork` in `painter.js`. The cells replace `name0`, `name1` and so on in the atlas.
 3. Compare a sunlit render with the reference and set `calm` and `gain`. The game's sun makes colours warmer and stronger, so an untreated picture looks too red.
 
-Keep the painted version of the piece in `textures.js`: it is shown until the image has loaded, or if it is missing.
+Keep the painted version of the piece in `painter.js`: it is used if the image is missing.
 
 ## Adding an element or a building
 
-Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `textures.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide. Faces that only show from inside belong in `e.inside`, see [Shell and inside](#shell-and-inside).
+Call `define(name, variants, make)` in `elements.js` or `props.js`, and add a piece to `atlas.js` and `painter.js` if it needs new paint. `Assembly.place(part, element, origin, X, Y, Z, tint)` stamps it; the length of each axis scales it. The name of the part decides what `view()` can hide. Faces that only show from inside belong in `e.inside`, see [Shell and inside](#shell-and-inside).
 
 A building is drawn as up to six meshes, all with shared materials: solid surfaces, leaves, straw, glowing panes, and the door that swings with its iron. An open one has up to three more for its inside.
 

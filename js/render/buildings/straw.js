@@ -1,4 +1,5 @@
 import { mulberry32 } from '../../rng.js';
+import { easel } from './brush.js';
 
 // Thatch. Every course is one long, thick band of combed straw that hangs over the course below. The bands are painted
 // here on a sheet of their own with a clear ground, so the pointed ends are cut out by the texture and cost no
@@ -33,9 +34,7 @@ const toneAt = q => { let i = 1; while (i<tones.length-1 && q>tones[i][0]) i++; 
 
 /** Paint the bands with a brush, one straw at a time. Needs a browser. `size` is the width in pixels. */
 export function paintStraw(size=WIDE) {
-  const k = size/LENGTH, high = Math.round(size*HIGH/WIDE), band = high/ALL, canvas = document.createElement('canvas');
-  canvas.width = size; canvas.height = high;
-  const ctx = canvas.getContext('2d',{willReadFrequently:true}), css = c=>`rgb(${c.map(v=>Math.round(clamp(v,0,255))).join()})`;
+  const k = size/LENGTH, high = Math.round(size*HIGH/WIDE), band = high/ALL, ctx = easel(size,high), css = c=>`rgb(${c.map(v=>Math.round(clamp(v,0,255))).join()})`;
   for (let b=0;b<ALL;b++) {
     const rand = mulberry32(5100+b*37), S = (a,c)=>lerp(a,c,rand());
     ctx.save();

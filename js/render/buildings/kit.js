@@ -1,21 +1,16 @@
 import * as THREE from 'three';
 import { at as spot, BALK, LONG, TIMBER, TIMBERS } from './atlas.js';
-import { bakeJoints } from './joints.js';
+import { join, pack } from './joints.js';
 import { clamp } from './brush.js';
+import { UP, add, cross, dot, lerp, scale, sub, unit } from './vector.js';
+
+export { UP, add, cross, dot, lerp, scale, sub, unit };
 
 // The modelling kit. A Shape is a small piece of geometry whose texture comes from the shared atlas.
 // Elements are made of shapes once (elements.js). An Assembly stamps them into the meshes of one building.
 
-export const sub = (a,b) => [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
-export const add = (a,b,s=1) => [a[0]+b[0]*s,a[1]+b[1]*s,a[2]+b[2]*s];
-export const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-export const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-export const unit = a => { const l = Math.hypot(...a) || 1; return [a[0]/l,a[1]/l,a[2]/l]; };
-export const lerp = (a,b,t) => a+(b-a)*t;
 const lerp3 = (a,b,t) => a.map((v,k)=>lerp(v,b[k],t));
-export const scale = (c,k) => [c[0]*k,c[1]*k,c[2]*k];
 export const tone = (hex,k=1) => { const c = new THREE.Color(hex); return [c.r*k,c.g*k,c.b*k]; };
-export const UP = [0,1,0];
 
 class Shape {
   position = []; normal = []; uv = []; color = []; index = [];
@@ -364,25 +359,63 @@ export class Assembly {
 }
 
 const STRAW = 255; // straw is painted with its own shade, so it takes shade only from other parts
+const baked = []; // the last maps and the houses they are for: a change of the ivy, which has no part in them, needs no new one
+const same = (a,b) => ['position','index','kin','part'].every(k=>a[k].length===b[k].length && a[k].every((v,i)=>v===b[k][i])) && JSON.stringify(a.shapes)===JSON.stringify(b.shapes);
+/** Bake a house from `pack` in a workshop.js. Returns {ready, cancel} as its `run` does. */
+function bake(house,shop) {
+  const known = baked.find(b=>same(b.house,house));
+  if (known) return {ready:Promise.resolve(known.map), cancel() {}};
+  const {ready,cancel} = shop.run(Array.from({length:shop.size},(_,turn)=>({kind:'bake',house,turn,of:shop.size})));
+  return {cancel, ready:ready.then(shares=>{
+    if (!shares) return null;
+    const [map,...rest] = shares;
+    for (const s of rest) join(map.data,s.data);
+    baked.unshift({house,map}); baked.length = Math.min(baked.length,2); // a shell and its inside
+    return map;
+  })};
+}
 /**
  * Darken every place where parts of a finished building meet. `list` has {assembly, at, yaw}, with the place of an assembly
  * that stands apart, such as a door. An assembly marked `mute` casts shade but gets none; it needs no meshes.
- * `jointed(kind,map,opened)` makes a material. Set `opened.value` to 1 when parts are hidden.
+ * `jointed(kind)` lends a material that shows no shade until its `shade(map)` is called, see textures.js. `shop` is a workshop.js.
+ * Returns {ready, open, dress, dispose}. Call `dress` once the assemblies have their meshes; the shade may come before or after
+ * that, and `ready` is a promise for it. Call `open(true)` when parts are hidden.
  */
-export function darkenJoints(list,jointed) {
-  const shapes = [], meshes = [];
+export function darkenJoints(list,jointed,shop) {
+  const shapes = [], painted = [], meshes = [], materials = {};
+  let from = 0, map, spots, gone = false, opened = 0;
   for (const {assembly,at,yaw=0,mute} of list) for (const layer of ['solid','straw']) {
-    const mesh = assembly.meshes?.[layer], own = assembly.shapes[layer], c = Math.cos(yaw), s = Math.sin(yaw);
-    if (!mesh && !(mute && own.position.length)) continue;
+    const own = assembly.shapes[layer], c = Math.cos(yaw), s = Math.sin(yaw), corners = own.position.length/3;
+    if (!corners) continue;
     const position = at ? own.position.map((_,i,p)=>{ const k = i%3, x = p[i-k], z = p[i-k+2]; return at[k]+(k===1 ? p[i] : k ? z*c-x*s : x*c+z*s); }) : own.position;
-    if (!mute) meshes.push({mesh,layer,shape:shapes.length});
-    shapes.push({position, mute, kin:layer==='solid' ? assembly.kin : Array(position.length/3).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
+    if (!mute) painted.push({assembly,layer,from,corners});
+    from += corners;
+    shapes.push({position, mute, kin:layer==='solid' ? assembly.kin : new Uint8Array(corners).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
       part:[...assembly.parts].flatMap(([name,p])=>Array(p.lists[layer].length/3).fill(name))});
   }
-  const {spots,data,width,height} = bakeJoints(shapes), opened = {value:0}, map = new THREE.DataTexture(data,width,height,THREE.RGFormat);
-  map.magFilter = map.minFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  const materials = Object.fromEntries([...new Set(meshes.map(m=>m.layer))].map(kind=>[kind,jointed(kind,map,opened)]));
-  meshes.forEach(({mesh,layer,shape})=>{ mesh.geometry.setAttribute('jointSpot',new THREE.BufferAttribute(spots[shape].slice(),2)); mesh.material = materials[layer]; });
-  return {opened, dispose() { map.dispose(); for (const m of Object.values(materials)) m.dispose(); }};
+  const show = () => {
+    for (const {mesh,from,corners} of meshes) mesh.geometry.setAttribute('jointSpot',new THREE.BufferAttribute(spots.slice(from*2,(from+corners)*2),2));
+    for (const m of Object.values(materials)) m.shade(map);
+  };
+  const job = bake(pack(shapes),shop), ready = job.ready.then(baked=>{
+    if (gone || !baked) return; // the house was taken away meanwhile
+    map = new THREE.DataTexture(baked.data,baked.width,baked.height,THREE.RGFormat);
+    map.magFilter = map.minFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    spots = baked.spots;
+    show();
+  });
+  const open = on => { opened = on ? 1 : 0; for (const m of Object.values(materials)) m.opened.value = opened; };
+  return {ready, open,
+    dress() {
+      for (const {assembly,layer,from,corners} of painted) {
+        const mesh = assembly.meshes[layer];
+        mesh.material = materials[layer] ||= jointed(layer);
+        mesh.geometry.setAttribute('jointSpot',new THREE.BufferAttribute(new Float32Array(corners*2),2)); // the first texel, which is open
+        meshes.push({mesh,from,corners});
+      }
+      open(opened);
+      if (map) show();
+    },
+    dispose() { gone = true; job.cancel(); map?.dispose(); for (const m of Object.values(materials)) m.free(); }};
 }

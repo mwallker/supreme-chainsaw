@@ -20,7 +20,8 @@ const smooth = (v,a,b) => { const t = Math.max(0,Math.min(1,(v-a)/(b-a))); retur
  * whose origin is on the floor. Returns the group and a `view()` that opens the house to look inside.
  *
  * What stands at first is only a shell. The inner faces of the walls, the floor and the furniture are a second assembly,
- * which is built when the door or the house is opened for the first time.
+ * which gets its meshes when the door or the house is opened for the first time. The shade between the parts is baked
+ * elsewhere and comes a moment later, see `ready`.
  */
 export function buildCottage(plan,materials,ground=()=>-.1) {
   const {main,wing,eave,pitch,sides,wear,chimney,annex,upper,jetty,wingJetty,wingEave,skin} = plan, roof = ROOFS[plan.roof];
@@ -355,20 +356,25 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   // ---- meshes
   const group = new THREE.Group(), near = house.finish(materials), door = leaf.finish(materials), away = far.finish(materials);
-  // The inside shades the shell as well: a point inside a wall is dark. So it is put together for the map, but not kept.
-  const ajarLeaf = {assembly:leaf, at:hinge.at, yaw:hinge.yaw};
-  const joints = materials.jointed && darkenJoints([{assembly:house},ajarLeaf,{assembly:interior(), mute:true}],materials.jointed);
+  // The inside shades the shell as well: a point inside a wall is dark. So it is put together now, but gets no meshes yet.
+  const {jointed,shop} = materials, room = interior(), ajarLeaf = {assembly:leaf, at:hinge.at, yaw:hinge.yaw};
+  const joints = jointed && darkenJoints([{assembly:house},ajarLeaf,{assembly:room, mute:true}],jointed,shop);
+  joints?.dress();
   door.position.set(...hinge.at);
   door.rotation.y = hinge.yaw;
   near.add(door);
   group.add(near,away.group,away.caster);
   let distant = false, open = false, ajar = false; // open: some walls and the roof are hidden; ajar: the door is not shut
-  let room, inner, innerJoints, visible = ()=>true;
-  /** Build the inside once, when it is first needed. */
+  let inner, innerJoints, gone = false, visible = ()=>true;
+  const bakeInside = () => { if (jointed && !gone) innerJoints ||= darkenJoints([{assembly:room},{assembly:house, mute:true},{...ajarLeaf, mute:true}],jointed,shop); };
+  // The shade of the inside comes right after that of the shell, so that nobody waits at the door. The page itself bakes it
+  // only when it is needed.
+  if (shop?.away) joints?.ready.then(bakeInside);
+  /** Make the meshes of the inside once, when it is first needed. */
   const enter = () => {
-    if (room) return;
-    room = interior(); inner = room.finish(materials);
-    innerJoints = materials.jointed && darkenJoints([{assembly:room},{assembly:house, mute:true},{...ajarLeaf, mute:true}],materials.jointed);
+    if (inner) return;
+    inner = room.finish(materials);
+    bakeInside(); innerJoints?.dress();
     room.show(visible);
     near.add(inner);
   };
@@ -376,13 +382,15 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const arrange = () => {
     if (open || ajar) enter();
     if (inner) inner.visible = open || ajar;
-    for (const j of [joints,innerJoints]) if (j) j.opened.value = open ? 1 : 0;
+    for (const j of [joints,innerJoints]) j?.open(open);
     near.visible = !distant || open; away.group.visible = !near.visible; away.caster.visible = !open;
     near.traverse(o=>{ if (o.isMesh) o.castShadow = open && o.receiveShadow; });
   };
   arrange();
   return {
     group, lamp,
+    /** A promise for the shade between the parts of what shows now: the house is complete then. */
+    get ready() { return Promise.all([joints?.ready,inner && innerJoints?.ready]); },
     /** The open fires as [x, y, z]. */
     hearths:plan.furniture.filter(f=>f.kind==='hearth').map(f=>[f.x,.12,f.z]),
     flue:[chimney.x,chimney.top+.3,0],
@@ -403,10 +411,10 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
         return name==='base' || (name==='roof' || name==='upper' || name==='ceiling' ? !cut : name.startsWith('side') ? stands[i] : stands[i] && stands[(i+sides.length-1)%sides.length]);
       };
       const changed = house.show(visible);
-      return room?.show(visible) || changed || turned;
+      return inner && room.show(visible) || changed || turned;
     },
     /** Turn the door, from 0 to 1. The inside shows until it is shut. */
     swing(turn) { door.rotation.y = hinge.yaw+turn*1.75; if (ajar!==(turn>0)) { ajar = turn>0; arrange(); } },
-    dispose() { group.removeFromParent(); joints?.dispose(); innerJoints?.dispose(); room?.dispose(); house.dispose(); leaf.dispose(); away.dispose(); },
+    dispose() { gone = true; group.removeFromParent(); joints?.dispose(); innerJoints?.dispose(); if (inner) room.dispose(); house.dispose(); leaf.dispose(); away.dispose(); },
   };
 }
