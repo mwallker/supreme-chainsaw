@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../rng.js';
 import { add, cross, dot, scale, sub, unit } from '../buildings/vector.js';
-import { BARK, BOUGHS, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, at as spot } from './atlas.js';
+import { BARK, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, at as spot } from './atlas.js';
+import { CARD, STRIP, boughFor, boughs } from './bough.js';
 import { along } from './lines.js';
 import { SIDES } from './plan.js';
 import { species } from './species.js';
@@ -41,13 +42,13 @@ class Mesh {
   }
 }
 
-/** How much each level of detail spends: near, middle and far, and the shadow. */
+/** How much each level of detail spends: near, middle and far, and the shadow. `bough` and `below` are the rows and columns of a card, and one of so many `shoots` is left at the top of a pine. */
 const DETAIL = [
-  {sides:12, limb:6, needles:1, blade:1, twigs:true, cols:2, rows:2, cards:1, under:true, core:6, loose:true, fruit:true, herbs:3, spurs:6, stones:7},
-  {sides:8, stem:6, limb:4, needles:.5, blade:1.7, cols:1, rows:2, cards:.62, under:false, core:6, fruit:false, herbs:1, spurs:3, stones:5},
-  {sides:4, stem:4, limb:3, needles:.4, blade:3, cols:1, rows:1, cards:.36, under:false, core:6, big:1.3, herbs:0, few:true},
+  {sides:12, limb:6, needles:1, blade:1, twigs:true, cols:2, rows:2, cards:1, under:true, core:6, loose:true, fruit:true, herbs:3, spurs:6, stones:7, shoots:1},
+  {sides:8, stem:6, limb:4, needles:.5, blade:1.7, cols:1, rows:2, cards:.62, under:false, core:6, fruit:false, herbs:1, spurs:3, stones:5, bough:[3,2], below:[2,1], shoots:2},
+  {sides:4, stem:4, limb:3, needles:.4, blade:3, cols:1, rows:1, cards:.36, under:false, core:6, big:1.3, herbs:0, spurs:3, stones:5, few:true, bough:[2,1], below:[1,1], shoots:3},
 ];
-const SHADOW = {sides:6, stem:5, limb:3, needles:.2, blade:3.4, cols:1, rows:1, cards:.5, under:false, core:6, herbs:0, stones:5, shrink:.93};
+const SHADOW = {sides:6, stem:5, limb:3, needles:.2, blade:3.4, cols:1, rows:1, cards:.5, under:false, core:6, herbs:0, stones:5, shrink:.93, bough:[1,1], below:[1,1], shoots:5};
 
 /** `level` is 0, 1, 2 or 'shadow'. */
 export function growTree(plan,level=0) {
@@ -169,11 +170,12 @@ export function growTree(plan,level=0) {
     const line = points.map(([x,y,z,r],i)=>[x,y+ground[i],z,r]);
     tube(how.spurs>3 ? line : [line[0],line[1],line[4]],how.spurs,{from,tint:wood(1,.6),dim:.97,parts:true});
   }
-  // Bare branches are all that is left of a crown, so they stay at every distance, and only the thinnest are left out.
+  // Bare branches are all that is left of a crown, so they stay at every distance, and only the thinnest are left out. The limbs of a pine
+  // show between its tiers.
   const bare = plan.limbs.some(l=>l.dead);
-  if (!how.few || bare) for (const {points,twig,phase,dead,broken} of plan.limbs) {
-    if (dead ? dead>(how.few ? 1 : level==='shadow' ? 2 : 3) : twig && !how.twigs) continue;
-    const line = level===0 ? points : (dead>1 || how.few ? [0,1] : [0,.5,1]).map(t=>along(points,t));
+  if (!how.few || bare || own.evergreen) for (const {points,twig,phase,dead,broken} of plan.limbs) {
+    if (dead ? dead>(how.few || level==='shadow' ? 2 : 3) : twig && !how.twigs) continue;
+    const line = level===0 ? points : (dead>1 || how.few && !dead ? [0,1] : [0,.5,1]).map(t=>along(points,t));
     tube(twig ? line : line.map(collar),twig ? 3 : how.limb,{local:t=>twig ? .3 : .3*t*t,phase,tint:wood(1),dim:.93,parts:true,cap:broken && !how.few,ring:level===0 && !twig && 'move'});
   }
 
@@ -290,6 +292,23 @@ export function growTree(plan,level=0) {
   }
 
   // ---- boughs
+  // They are laid out before the level of detail comes in, with numbers of their own. If every level drew its own, all of them would
+  // jump to other places when the camera moves away.
+  const numbers = w=>mulberry32(Math.floor(w.phase*2**31)+plan.seed);
+  const strips = own.leaf.size*2*Math.sqrt(big);
+  /** The boughs of a whorl as {a, k, drop, veer, lit, turn, bough, mirror, down, light}: where each points, how long it is and how it hangs. */
+  const layOut = w=>{
+    const rand = numbers(w), S = (a,b)=>lerp(a,b,rand()), count = Math.max(4,Math.round(w.n*lerp(.95,1.25,clamp(w.r-.8)))), list = [];
+    const layer = (first,{to=1.02,down=0,light,dense=1})=>{
+      for (let i=0;i<count;i++) {
+        const a = first+(i+S(-.22,.22))/count*TAU, k = to*S(.84,1.12), drop = w.droop*S(.86,1.16), veer = S(-.12,.12), lit = S(-.07,.07), turn = rand(), bough = boughFor(w.r*k*dense,strips,rand()), mirror = rand()<.5, fate = rand();
+        if (!w.scrap || fate<=w.share) list.push({a,k,drop,veer,lit,turn,bough,mirror,down,light});
+      }
+    };
+    layer(w.turn,{light:[.1,1.05]});
+    if (!w.scrap && w.r>.7) layer(w.turn+.4,{to:.88,down:.1+.07*w.r,light:[.02,.2],dense:.7}); // a dark layer below
+    return list;
+  };
   for (const w of plan.whorls) {
     const self = masses.find(m=>m.at[0]===w.at[0] && m.at[2]===w.at[2] && m.r===w.r*.92), {at,r:reach,phase} = w, r = reach*shrink;
     /** A point of the skirt, `d` from the trunk (0) to the tips (1). */
@@ -298,70 +317,47 @@ export function growTree(plan,level=0) {
       const n = unit([Math.cos(a)*slope,1,Math.sin(a)*slope]);
       return {p:add([at[0]+Math.cos(a)*r*d+w.wind[0]*d*d*.6,at[1]+y,at[2]+Math.sin(a)*r*d+w.wind[1]*d*d*.6],n,lift), n};
     };
-    const ring = (from,to,{light:[l0,l1],down=0,fewer=1,start=w.turn})=>{
-      const long = (to-from)*r*Math.hypot(1,w.droop*.8), broad = Math.min(long*.56,.8), all = Math.round(TAU*r*lerp(from,to,.66)/(broad*.66)*how.cards*fewer), n = w.tip ? w.n : w.scrap ? Math.max(1,Math.round(all*w.share)) : Math.max(4,all);
-      const wide = broad*how.cards**-.42;
-      for (let i=0;i<n;i++) {
-        const a = start+(i+S(-.24,.24))/n*TAU, k = S(.86,1.13), drop = w.droop*S(.88,1.14), veer = S(-.13,.13), roll = S(-.14,.14), own = S(-.1,.1);
-        card('bough'+Math.floor(rand()*BOUGHS),t=>{
-          const d = lerp(from,to*k,t), b = a+veer*t, {p,n:up} = skirt(d,b,drop,lerp(-.03,.05,t)-down);
-          return {p, n:unit(add(up,UP,.4)), side:unit(add([-Math.sin(b),0,Math.cos(b)],up,roll)), wide, light:clamp(lerp(l0,l1,t)+own), local:.2+.4*d};
-        },{rows:how.rows,fold:wide*.3,mirror:rand()<.5,turn:rand(),self,phase});
+    /** A strip of needles from `p` along `d`, folded like a roof and hanging a little. Far away it can be `flat`. */
+    const strip = (p,d,n,long,wide,{lit:[l0,l1],turn,sag=S(.05,.3),thin=.8,flat=how.few})=>{
+      const side = unit(cross(d,n)), up = cross(side,d), piece = 'needles'+Math.floor(rand()*TWIGS), start = 1-Math.min(1,long/STRIP.long), list = [], sky = open(add(p,d,long*.6),self);
+      for (const t of [0,1]) {
+        const q = add(p,d,long*t); q[1] -= sag*long*t*t;
+        list.push((flat ? [-1,1] : [-1,0,1]).map(s=>mesh.vertex(add(add(q,side,s*wide/2*lerp(1,thin,t)),up,s ? -wide*.2 : .02),unit(add(add(n,UP,.35),side,s*.6)),spot(piece,.5+s*.5,lerp(start,1,t)),[lerp(l0,l1,t)-(s ? .05 : 0),sky,turn,scorched],[whole(q[1]),.2+.3*t,phase,.2+.5*t])));
       }
+      mesh.weave(list);
     };
-    if (level===0 || level===1 && w.tip) {
-      // Near by a bough is a limb with twigs on both sides, and every twig a strip of needles, folded like a roof. All of them hang a little.
-      const strip = (p,d,n,long,wide,{lit:[l0,l1],turn,rows=1,sag=S(.05,.3),thin=.8})=>{
-        const side = unit(cross(d,n)), up = cross(side,d), piece = 'needles'+Math.floor(rand()*TWIGS), start = 1-Math.min(1,long/1.05), list = [], sky = open(add(p,d,long*.6),self);
-        for (let i=0;i<=rows;i++) {
-          const t = i/rows, q = add(p,d,long*t); q[1] -= sag*long*t*t;
-          list.push([-1,0,1].map(s=>mesh.vertex(add(add(q,side,s*wide/2*lerp(1,thin,t)),up,s ? -wide*.2 : .02),unit(add(add(n,UP,.35),side,s*.6)),spot(piece,.5+s*.5,lerp(start,1,t)),[lerp(l0,l1,t)-(s ? .05 : 0),sky,turn,scorched],[whole(q[1]),.2+.3*t,phase,.2+.5*t])));
+    if (w.tip) {
+      // The leader, and shoots around it that point up. Further away there are fewer, but wider ones in the same places.
+      const own = numbers(w), tall = r*2.9, foot = [at[0]-w.wind[0],at[1]-tall,at[2]-w.wind[1]], up = unit(sub(at,foot)), wide = strips*how.shoots**.4;
+      for (let q=0;q<2;q++) strip(foot,up,[Math.cos(w.turn+q*1.57),0,Math.sin(w.turn+q*1.57)],tall*1.2,wide,{lit:[.4,.95],turn:own(),sag:0,thin:.3,flat:false});
+      for (let i=0,m=29;i<=m;i++) {
+        const t = i/m, a = w.turn+i*2.4, out = [Math.cos(a),0,Math.sin(a)], d = unit(add(out,UP,lerp(.05,1.5,t))), long = r*lerp(2.6,.75,t)*lerp(.85,1.1,own()), turn = own();
+        if (i%how.shoots===0) strip(add(foot,up,tall*lerp(-.45,.95,t)),d,unit(add(UP,out,-.4)),long,wide*lerp(1,.7,t),{lit:[.3,.6+.35*t],turn,thin:.5});
+      }
+      continue;
+    }
+    for (const {a,k,drop,veer,lit,turn,bough,mirror,down,light:[l0,l1]} of layOut(w)) {
+      const {wide,twigs} = boughs[bough], long = r*k, lie = (d,lift=0)=>skirt(d*k,a+veer*d,drop,lift-down);
+      if (level===0) {
+        // Near by a bough is a limb with twigs on both sides, and every twig a strip of needles. All of them hang a little.
+        for (const twig of twigs) {
+          const {d,slope} = twig, hand = mirror ? -twig.hand : twig.hand, {p,n} = lie(d), ahead = unit(sub(lie(d+.06).p,p)), side = unit(cross(n,ahead));
+          strip(p,unit(add(add(ahead,side,hand*slope),n,S(-.26,.1))),n,twig.long*long*S(.94,1.06),strips,{lit:[lerp(l0,l1,d*.7)+lit,lerp(l0,l1,Math.min(1,d*.7+.42))+lit],turn});
         }
-        mesh.weave(list);
-      };
-      const wide = own.leaf.size*2*Math.sqrt(big);
-      if (w.tip) {
-        // The leader, and shoots around it that point up.
-        const tall = r*2.9, foot = [at[0]-w.wind[0],at[1]-tall,at[2]-w.wind[1]], up = unit(sub(at,foot));
-        for (let q=0;q<2;q++) strip(foot,up,[Math.cos(w.turn+q*1.57),0,Math.sin(w.turn+q*1.57)],tall*1.2,wide,{lit:[.4,.95],turn:rand(),sag:0,thin:.3});
-        for (let i=0,m=level ? 11 : 29;i<=m;i++) { const t = i/m, a = w.turn+i*2.4, out = [Math.cos(a),0,Math.sin(a)], d = unit(add(out,UP,lerp(.05,1.5,t))); strip(add(foot,up,tall*lerp(-.45,.95,t)),d,unit(add(UP,out,-.4)),r*lerp(2.6,.75,t)*S(.85,1.1),wide*lerp(1,.7,t),{lit:[.3,.6+.35*t],turn:rand(),thin:.5}); }
+        for (let j=0,m=3;j<m;j++) { const {p,n} = lie(lerp(.06,1,j/m)), {p:end} = lie(lerp(.06,1,(j+1.12)/m)), way = sub(end,p); strip(p,unit(way),n,Math.hypot(...way),strips,{lit:[lerp(l0,l1,j/m)+lit,lerp(l0,l1,(j+1)/m)+lit+.06],turn,sag:0}); }
         continue;
       }
-      const boughs = (count,first,{from=.06,to=1.02,down=0,lit:[l0,l1],dense=1})=>{
-        for (let i=0;i<count;i++) {
-          if (w.scrap && rand()>w.share) continue;
-          const a = first+(i+S(-.22,.22))/count*TAU, k = to*S(.84,1.12), drop = w.droop*S(.86,1.16), veer = S(-.12,.12), own = S(-.07,.07), turn = rand(), lie = d=>skirt(d*k,a+veer*d,drop,-down);
-          const rows = Math.max(3,Math.round(r*k*(1-from)/(wide*.62)*dense)), spread = Math.min(r*k*.62,Math.PI*r*k/count*1.5);
-          for (let j=0;j<rows;j++) for (const hand of [-1,1]) {
-            const d = lerp(from,.93,(j+.5+hand*.22+S(-.1,.1))/rows), {p,n} = lie(d), ahead = unit(sub(lie(d+.06).p,p)), side = unit(cross(ahead,n)), long = Math.max(wide*1.1,spread*(1.08-d)**.8*S(.62,1.16));
-            strip(p,unit(add(add(ahead,side,hand*lerp(1.25,.8,d)*S(.7,1.3)),n,S(-.26,.1))),n,long,wide,{lit:[lerp(l0,l1,d*.7)+own,lerp(l0,l1,Math.min(1,d*.7+.42))+own],turn});
-          }
-          for (let j=0,m=3;j<m;j++) { const {p,n} = lie(lerp(from,1,j/m)), {p:end} = lie(lerp(from,1,(j+1.12)/m)), way = sub(end,p); strip(p,unit(way),n,Math.hypot(...way),wide,{lit:[lerp(l0,l1,j/m)+own,lerp(l0,l1,(j+1)/m)+own+.06],turn,sag:0}); }
-        }
-      };
-      const count = Math.max(4,Math.round(w.n*lerp(.95,1.25,clamp(r-.8))));
-      if (!w.scrap && r>.7) boughs(count,w.turn+.4,{to:.88,down:.1+.07*r,lit:[.02,.2],dense:.7});
-      boughs(count,w.turn,{lit:[.1,1.05]});
-      continue;
+      // Further away it is one card with the same twigs, bent down at the sides as far as they hang.
+      const [rows,cols] = down ? how.below : how.bough, fold = .14*long;
+      card('bough'+bough,t=>{
+        const d = t*CARD.long, {p,n} = lie(d,-fold*.5), ahead = unit(sub(lie(d+.06).p,lie(d).p));
+        return {p, n:unit(add(n,UP,.4)), side:unit(cross(n,ahead)), wide:CARD.wide*long, light:clamp(lerp(l0,l1,.08+.82*t)+lit), local:.2+.4*d};
+      },{rows,cols,fold,mirror,turn,self,phase});
     }
-    if (w.tip) {
-      // The spire: two crossed twigs that point up, with their roots among the last whorl.
-      const tall = r*3.2, foot = at[1]-tall, [dx,dz] = w.wind;
-      for (let i=0,n=2;i<n;i++) {
-        const a = w.turn+i*Math.PI/n, side = [Math.cos(a),0,Math.sin(a)], out = [-Math.sin(a),0,Math.cos(a)];
-        card('needles'+Math.floor(rand()*TWIGS),t=>({p:[at[0]-dx*(1-t),foot+tall*t*1.05,at[2]-dz*(1-t)], n:unit(add(out,UP,.8)), side, wide:r*lerp(2.2,.5,t), light:lerp(.4,1,t), local:.2}),{rows:1,cols:1,turn:rand(),self,phase});
-      }
-      continue;
-    }
-    if (w.scrap) { ring(.25,.95,{light:[.3,.85],start:rand()*TAU}); continue; }
-    if (how.under) ring(r>1.2 ? .3 : .1,.95,{light:[.06,0],down:.15+.05*r,fewer:.72,start:w.turn+.4});
-    // Each tier is dark where the one above covers it and light at its tips, so that the tiers stand apart.
-    if (r>1.25) { ring(.42,1.02,{light:[.22,.96]}); ring(.02,.7,{light:[.14,.94],start:w.turn+.3}); }
-    else ring(.02,1,{light:[.12,1]});
   }
   // Dry needles on bare branches: each is a thin blade of its own, all around the twig, leaning forward and hanging a little. Painted boughs on
   // cards look like torn leaves here, because nothing hides where they cross.
-  for (const {lines,phase} of plan.sprigs) for (const line of how.few ? lines.slice(0,1) : lines) {
+  for (const {lines,phase} of plan.sprigs) for (const line of lines) {
     const long = Math.hypot(...sub(line.at(-1),line[0])), n = Math.max(3,Math.round((8+long*46)*how.needles)), size = Math.min(.26,.12+long*.22)*Math.sqrt(big)*lerp(.75,1.1,plan.leaf), first = rand()*TAU;
     for (let i=0;i<n;i++) {
       const t = lerp(.3,1,((i+S(.1,.9))/n)**.8), root = along(line,t).slice(0,3), way = unit(sub(along(line,Math.min(1,t+.1)),along(line,Math.min(.9,t)-.1)));

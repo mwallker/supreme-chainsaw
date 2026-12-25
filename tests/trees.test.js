@@ -59,4 +59,35 @@ for (const kind of kinds) for (const shape of Object.keys(species[kind].shapes))
     assert.ok(burnt === 1 ? char / woods > .85 : id === 'ashlands' ? char > 0 : burnt || char === 0, `${name} is charred by ${(char / woods).toFixed(2)}`);
   }
 }
+
+// ---- a bough keeps its place when the level of detail changes
+// In a tier thinned out to a few boughs, needles must lie in the same directions at every level. If each level lays out boughs of its own, the
+// likeness is about 0. It never gets to 1, because a card is a rectangle with twigs painted on it.
+const N = 36, needles = (p, level, [ox, , oz]) => {
+  const m = growTree(p, level), out = Array(N).fill(0), at = (i) => [0, 1, 2].map((n) => m.position[i * 3 + n]);
+  for (let k = 0; k < m.index.length; k += 3) {
+    const corners = [...m.index.slice(k, k + 3)];
+    if (!corners.every((i) => m.tone[i * 4 + 3] >= 150)) continue;
+    const [a, b, c] = corners.map(at), u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]);
+    const area = Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]);
+    for (let i = 0; i < 8; i++) for (let j = 0; i + j < 8; j++) {
+      const s = (i + .33) / 8, t = (j + .33) / 8, x = a[0] + u[0] * s + w[0] * t - ox, z = a[2] + u[2] * s + w[2] * t - oz;
+      out[Math.floor((Math.atan2(z, x) / Math.PI / 2 + 1) * N) % N] += area * Math.hypot(x, z);
+    }
+  }
+  return out;
+};
+const likeness = (a, b) => {
+  const [A, B] = [a, b].map((l) => l.reduce((n, v) => n + v, 0) / N), sum = (f) => a.reduce((n, v, i) => n + f(v - A, b[i] - B), 0);
+  return sum((x, y) => x * y) / Math.sqrt(sum((x) => x * x) * sum((x, y) => y * y));
+};
+const found = levels.slice(1).map(() => []);
+for (const shape of Object.keys(species.pine.shapes)) for (const seed of [718, 31]) {
+  const p = treePlan({ seed, species: 'pine', shape, biome: 'greenwood' }), tiers = p.whorls.filter((w) => !w.tip);
+  for (const w of [tiers[0], tiers[tiers.length >> 1]]) {
+    const thin = { ...p, whorls: [{ ...w, wind: [0, 0], scrap: true, share: .4 }], pads: [], herbs: [], tufts: [], fruit: [] }, near = needles(thin, 0, w.at);
+    levels.slice(1).forEach((level, i) => found[i].push(likeness(near, needles(thin, level, w.at))));
+  }
+}
+found.forEach((list, i) => { const mean = list.reduce((n, v) => n + v, 0) / list.length; assert.ok(mean > .4, `boughs of a pine move at level ${levels[i + 1]}: likeness ${mean.toFixed(2)}`); });
 console.log(`Tree and palette checks passed (${each.length} biomes)`);

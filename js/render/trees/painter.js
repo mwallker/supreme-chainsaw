@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../rng.js';
 import { clamp, easel, lerp, mix, noise } from '../buildings/brush.js';
-import { BOUGHS, HIGH, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, WIDE, layout } from './atlas.js';
+import { HIGH, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, WIDE, layout } from './atlas.js';
+import { CARD, STRIP, boughs } from './bough.js';
 import { species } from './species.js';
 
 // Paints the sheet of a species: sprays of leaves or boughs, bark, fruit, and the herbs, grass and stone at the foot. Runs in a worker, so nothing here may
@@ -140,21 +141,8 @@ function paintTwig(ctx,long,half,S,id) {
   }
   for (let v=0;v<long;v+=70) shoot(...stem(v),S(-.08,.08),Math.min(92,long-v),.58);
 }
-/** A bough of a pine hangs from its root: a fan of twigs with needles, for trees that are not near. Beside them are single twigs, for those that are. */
+/** Single twigs for pines near by, and then whole boughs of them for the others: the twigs of bough.js, each a small copy of one of those strips. */
 function paintBoughs(ctx) {
-  for (let k=0;k<BOUGHS;k++) {
-    const {x,y,w,h} = layout['bough'+k], rand = mulberry32(1700+k*53), S = (a,b)=>lerp(a,b,rand()), rib = x+w/2;
-    ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
-    // Twigs part at the rim, or a bough at a distance looks like one broad leaf. Those behind are dark and short.
-    for (const [t,from,many,reach] of [[.2,.5,7,.62],[.48,0,6,1.04]]) {
-      for (let i=0;i<many;i++) for (const side of [-1,1]) {
-        const v = lerp(.74,.0,(i+from+S(-.25,.25))/many), a = side*lerp(.86,.42,v/.74)+S(-.08,.08), long = Math.min(h*Math.min(.4,.22+.34*(1-v)),(w/2-14)/Math.sin(Math.abs(a)))*reach*S(.74,1.06);
-        needled(ctx,rib,y+v*h,a,long,17,t+S(-.1,.1),{S,step:4,thick:3.4,id:rand()});
-      }
-      needled(ctx,rib,y,S(-.02,.02),h*.94,19,t+.04,{S,step:4,thick:3.4,id:rand()});
-    }
-    ctx.restore();
-  }
   for (let k=0;k<TWIGS;k++) {
     const {x,y,w,h} = layout['needles'+k], rand = mulberry32(2300+k*31);
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
@@ -162,6 +150,26 @@ function paintBoughs(ctx) {
     paintTwig(ctx,w-14,h/2-3,(a,b)=>lerp(a,b,rand()),rand());
     ctx.restore();
   }
+  // Shrunk in steps of a half, because one large step would skip most needles.
+  const scale = ctx.canvas.width/WIDE;
+  let strips = ctx.canvas, area = [0,512*scale,1024*scale,512*scale];
+  for (let i=0;i<2;i++) { const half = easel(area[2]/2,area[3]/2); half.drawImage(strips,...area,0,0,area[2]/2,area[3]/2); strips = half.canvas; area = [0,0,area[2]/2,area[3]/2]; }
+  const px = area[2]/1024;
+  boughs.forEach(({wide,twigs},k)=>{
+    const {x,y,w,h} = layout['bough'+k], unit = h/CARD.long, rand = mulberry32(1700+k*53), metres = STRIP.wide/wide;
+    ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip(); ctx.translate(x+w/2,y);
+    /** A strip from `d` on the rib, dark at its root like those near by, where the light falls on the tips. */
+    const strip = (d,turn,long,dark)=>{
+      const part = Math.min(1,long*metres/STRIP.long), piece = layout['needles'+Math.floor(rand()*TWIGS)], broad = wide*unit*.6, far = long*unit, one = easel(Math.ceil(far),Math.ceil(broad));
+      one.drawImage(strips,(piece.x+piece.w*(1-part))*px,(piece.y-512)*px,piece.w*part*px,piece.h*px,0,0,far,broad);
+      one.globalCompositeOperation = 'source-atop';
+      const g = one.createLinearGradient(0,0,far,0); g.addColorStop(0,`rgba(0,128,255,${dark})`); g.addColorStop(.7,'rgba(0,128,255,0)'); g.addColorStop(.7,'rgba(255,128,255,0)'); g.addColorStop(1,'rgba(255,128,255,.16)'); one.fillStyle = g; one.fillRect(0,0,far,broad);
+      ctx.save(); ctx.translate(0,d*unit); ctx.rotate(Math.PI/2-turn); ctx.drawImage(one.canvas,0,-broad/2); ctx.restore();
+    };
+    for (const {d,hand,slope,long} of twigs) strip(d,hand*Math.atan(slope),long,.5);
+    for (const d of [.06,.37,.69]) strip(d,0,.35,.1);
+    ctx.restore();
+  });
 }
 /** Many leaves without a gap, for what lies behind the sprays. It repeats sideways, and its lower edge is ragged. */
 function paintMass(ctx,{leaf:shape,evergreen}) {
