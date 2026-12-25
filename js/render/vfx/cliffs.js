@@ -80,7 +80,7 @@ const paint = `
       float turn = smoothstep(.40,.60,way-one+.22*(rockTwo.b-rockOne.b));
       vec4 rock = mix(rockOne,rockTwo,turn);
       // Close by, the same rock once more and much smaller gives it a grain.
-      float close = 1.-smoothstep(.003,.008,px);
+      float close = 1.-smoothstep(.005,.012,px);
       vec3 unused;
       if (close>0.) rock += close*vec4(.17,.17,.10,.24)*cliffPiece(one+step(.5,turn),at,mass.yz,dx,dy,4.3,unused);
       vec3 lean = rock.r*mix(alongOne,alongTwo,turn)+rock.g*normalize(vec3(0.,1.+1e-4,0.)-wall*wall.y);
@@ -95,7 +95,7 @@ const paint = `
       float low = at.y-groundCover.b, high = groundCover.a-at.y; // metres above the foot and below the crest
       // Turf hangs over the crest in tongues, and creeps up the foot.
       float fray = .35*cloud.r+.5*wisp.r;
-      float foot = max(groundTone.a,smoothstep(.0,.09,low-.01+.45*cloud.r+.45*wisp.g)); // turf and sand lie against it, but not on top of a mountain
+      float foot = max(groundTone.a,smoothstep(.0,.09,low-.01+.45*cloud.r+.45*wisp.g+.07*(1.-smoothstep(.3,.7,face.y)))); // turf and sand lie against it, but hardly climb a steep face, and not on top of a mountain
       float limit = .70+fray, soft = .03+.5*grain;
       // At the foot the wall ends where the mesh lies down, or the rock would be smeared over the ground.
       float level = min(bare,mix(max(wall.y,face.y),wall.y,smoothstep(.10,.45,low)));
@@ -172,9 +172,9 @@ export function cliffFaces(mat, lat, {rock,cliff}, strokes, sun, coarse = false)
       // Shadows are looked up a little in front of a wall: its own low relief, seen from the sun almost edge on, would lie on it as stripes.
       .replace('#include <shadowmap_vertex>',THREE.ShaderChunk.shadowmap_vertex.replaceAll(/(shadowWorldNormal \* directionalLightShadows\[ i \]\.shadowNormalBias)/g,'$1+groundWall*.3*smoothstep(.3,.8,1.-groundWall.y)'));
     shader.fragmentShader = glsl+shader.fragmentShader.replace('#include <alphamap_fragment>',`${paint}\n#include <alphamap_fragment>`)
-      // Where the wall itself turns away from the sun, no bent face may catch it.
+      // Where the wall itself turns away from the sun, no bent face may catch it. It turns slowly, or single faces would flare up near the shade.
       .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(SUNBEAM,`${SUNBEAM}
-        directLight.color *= 1.-cliff*(1.-smoothstep(-.12,.16,dot(normalize(cliffWall),cliffSun)));`)
+        directLight.color *= 1.-cliff*(1.-smoothstep(-.10,.42,dot(normalize(cliffWall),cliffSun)));`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         if (cliff>0.) normal = normalize(mix(normal,mat3(viewMatrix)*cliffBend,cliff));`);
   };

@@ -110,22 +110,22 @@ export function rockFace({size = 1024, seed = 5, block = [.95,.62]} = {}) {
   for (let k=0;k<h.length;k++) h[k] += .0016*paint[k];
 
   // Light. What lies deeper than its surroundings gets less of the sky, and edges are worn light.
-  const fine = blur(h,N,1), near = blur(h,N,Math.round(.018/scale)), far = blur(h,N,Math.round(.075/scale)), data = new Uint8Array(N*N*4), byte = v => Math.max(0,Math.min(255,Math.round(v)));
+  const fine = blur(h,N,1,1), near = blur(h,N,Math.round(.010/scale)), far = blur(h,N,Math.round(.075/scale)), data = new Uint8Array(N*N*4), byte = v => Math.max(0,Math.min(255,Math.round(v)));
   for (let j=0;j<N;j++) for (let i=0;i<N;i++) {
     const k = j*N+i, dx = (fine[j*N+((i+1)&mask)]-fine[j*N+((i-1)&mask)])/(2*scale), dy = (fine[((j+1)&mask)*N+i]-fine[((j-1)&mask)*N+i])/(2*scale), l = Math.hypot(dx,dy,1);
     const close = fine[k]-near[k], wideOut = h[k]-far[k];
     data[k*4] = byte(128-127*dx/l); data[k*4+1] = byte(128-127*dy/l);
-    data[k*4+2] = byte(128+7000*(close<0 ? close*1.1 : close)+1500*Math.min(.02,wideOut)-70*cracks[k]);
+    data[k*4+2] = byte(128+11000*(close<0 ? close*1.1 : close)+1500*Math.min(.02,wideOut)-70*cracks[k]);
     data[k*4+3] = byte(128+46*paint[k]+34*tone[k]);
   }
   return data;
 }
 
-/** Two passes of a box, which come close to a Gaussian. */
-function blur(from,N,r) {
+/** A box that slides over the tile. Two passes come close to a Gaussian. */
+function blur(from,N,r,passes = 2) {
   let a = Float32Array.from(from), b = new Float32Array(N*N);
   const mask = N-1, w = 1/(2*r+1);
-  for (let pass=0;pass<2;pass++) {
+  for (let pass=0;pass<passes;pass++) {
     for (let j=0;j<N;j++) {
       const row = j*N;
       let sum = 0;
