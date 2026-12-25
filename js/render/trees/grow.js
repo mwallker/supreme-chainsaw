@@ -262,7 +262,7 @@ export function growTree(plan,level=0) {
         }
       }
       // What shows between them is a dark layer of painted sprays, and through that the sky.
-      if (!scrap) { ring(pad.small ? 3 : 7,-.1,.92,{light:[.02,.26],lift:[-.3,-.22],cols:1}); if (!pad.small) ring(4,-.3,.5,{light:[.05,.3],lift:[-.24,-.1],cols:1}); }
+      if (!scrap) { ring(pad.small ? 3 : 7,-.1,.88,{light:[0,.16],lift:[-.3,-.22],cols:1}); if (!pad.small) ring(4,-.3,.5,{light:[0,.18],lift:[-.24,-.1],cols:1}); }
       continue;
     }
     if (scrap) { // withered leaves that still hang on
@@ -324,7 +324,7 @@ export function growTree(plan,level=0) {
         // The leader, and shoots around it that point up.
         const tall = r*2.9, foot = [at[0]-w.wind[0],at[1]-tall,at[2]-w.wind[1]], up = unit(sub(at,foot));
         for (let q=0;q<2;q++) strip(foot,up,[Math.cos(w.turn+q*1.57),0,Math.sin(w.turn+q*1.57)],tall*1.2,wide,{lit:[.4,.95],turn:rand(),sag:0,thin:.3});
-        for (let i=0,m=level ? 11 : 23;i<=m;i++) { const t = i/m, a = w.turn+i*2.4, out = [Math.cos(a),0,Math.sin(a)], d = unit(add(out,UP,lerp(.05,1.5,t))); strip(add(foot,up,tall*lerp(-.45,.95,t)),d,unit(add(UP,out,-.4)),r*lerp(2.1,.7,t)*S(.85,1.1),wide*lerp(1,.7,t),{lit:[.3,.6+.35*t],turn:rand(),thin:.5}); }
+        for (let i=0,m=level ? 11 : 29;i<=m;i++) { const t = i/m, a = w.turn+i*2.4, out = [Math.cos(a),0,Math.sin(a)], d = unit(add(out,UP,lerp(.05,1.5,t))); strip(add(foot,up,tall*lerp(-.45,.95,t)),d,unit(add(UP,out,-.4)),r*lerp(2.6,.75,t)*S(.85,1.1),wide*lerp(1,.7,t),{lit:[.3,.6+.35*t],turn:rand(),thin:.5}); }
         continue;
       }
       const boughs = (count,first,{from=.06,to=1.02,down=0,lit:[l0,l1],dense=1})=>{

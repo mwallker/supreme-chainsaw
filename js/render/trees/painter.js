@@ -106,7 +106,7 @@ function paintLeaves(ctx,{leaf:shape}) {
 function needled(ctx,x,y,turn,long,needle,t,{S,step=needle*.085,thick=needle*.075,id=.5,wood=true}) {
   const s = Math.sin(turn), c = Math.cos(turn), put = (u,v)=>[x+c*u+s*v,y+c*v-s*u];
   if (wood) twig(ctx,[put(0,0),put(0,long*.94)],Math.max(1.5,needle*.07));
-  for (const [low,k] of [[-.17,1],[.06,.92]]) for (let v=S(0,step);v<long;v+=step) for (const side of [-1,1]) {
+  for (const [low,k] of [[-.27,1],[.1,.9]]) for (let v=S(0,step);v<long;v+=step) for (const side of [-1,1]) {
     const end = clamp((long-v)/needle,.35,1), a = side*lerp(.35,.92,end)+S(-.16,.16), l = needle*k*S(.78,1.12)*lerp(.75,1,end)*clamp(.45+v/needle), w = thick*S(.8,1.2);
     const u1 = Math.sin(a)*l, v1 = v+Math.cos(a)*l, nu = Math.cos(a)*w/2, nv = -Math.sin(a)*w/2, foot = put(0,v), tip = put(u1,v1);
     const g = ctx.createLinearGradient(...foot,...tip); g.addColorStop(0,tone(t+low-.12,id)); g.addColorStop(1,tone(t+low+.14+S(-.05,.05),id));
@@ -130,7 +130,7 @@ function paintBoughs(ctx) {
   for (let k=0;k<TWIGS;k++) {
     const {x,y,w,h} = layout['needles'+k], rand = mulberry32(2300+k*31), S = (a,b)=>lerp(a,b,rand());
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
-    needled(ctx,x+w/2,y,0,h-26,w*.54,.5,{S,step:4.6,thick:5,id:rand()});
+    needled(ctx,x+w/2,y,0,h-26,w*.54,.5,{S,step:8.4,thick:5,id:rand()});
     ctx.restore();
   }
 }
