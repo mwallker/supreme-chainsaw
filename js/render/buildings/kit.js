@@ -12,7 +12,7 @@ export { UP, add, cross, dot, lerp, scale, sub, unit };
 const lerp3 = (a,b,t) => a.map((v,k)=>lerp(v,b[k],t));
 export const tone = (hex,k=1) => { const c = new THREE.Color(hex); return [c.r*k,c.g*k,c.b*k]; };
 
-export class Shape {
+class Shape {
   position = []; normal = []; uv = []; color = []; index = [];
   soft = new Map(); // corners of beams, whose edges the normal map makes round, see `soften`
   flats = []; // flat faces as {first, count, n}, for finding hard edges
