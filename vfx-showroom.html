@@ -184,6 +184,7 @@ import { dressMeadow } from './js/render/vfx/meadow.js';
 import { dressEmpty } from './js/render/vfx/empty.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
+import { blow } from './js/render/vfx/wind.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { mountFps } from './js/ui/fps.js';
@@ -552,7 +553,8 @@ function draw(now) {
   }
   applyIntensity();
   house.update(dt,elapsed/1000);
-  trees.update(dt,elapsed/1000);
+  trees.update();
+  blow(effectDt,state.wx?.wind,trees.still); // on a clock of its own, so that a replay does not make the meadow jump
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();

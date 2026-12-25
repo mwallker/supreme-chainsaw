@@ -151,13 +151,9 @@ export function mountTrees(r,panel) {
       stand();
       r.gl.shadowMap.needsUpdate = true;
     },
-    update(dt,seconds) {
-      if (!model) return;
-      shared.uniforms.seconds.value = seconds;
-      const {str,dx,dz} = r.view.state.wx?.wind || {str:1,dx:.87,dz:.5}, force = still ? 0 : [.35,.85,1.9][str] ?? .85;
-      shared.uniforms.wind.value.set(dx*force,0,dz*force);
-      model.look(r.camera);
-    },
+    /** Whether the wind is switched off. The switch is in this panel, so it counts only while the panel is there. */
+    get still() { return shown && still; },
+    update() { model?.look(r.camera); },
     get triangles() { return model?.triangles; },
     get model() { return model; },
   };
