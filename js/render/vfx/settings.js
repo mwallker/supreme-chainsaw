@@ -24,7 +24,8 @@ export const roomControls = {
 // The painted look of the whole picture (paint-filter.js). The campaign uses these initial values.
 export const paintControls = {
   amount: ['Strength', 100, 0, 100],
-  stroke: ['Brush size', 100, 20, 250],
+  detail: ['Fine detail', 85, 0, 100],
+  stroke: ['Brush size', 100, 20, 350],
   flow: ['Stroke length', 80, 0, 200],
   outline: ['Ink outlines', 70, 0, 150],
   relief: ['Paint thickness', 60, 0, 200],

@@ -68,7 +68,7 @@ void main() {
 
 const FINISH_FS = `
 uniform sampler2D frame, painted; uniform vec2 px;
-uniform float amount, outline, relief, steps, richness; varying vec2 vUv;
+uniform float amount, detail, outline, relief, steps, richness; varying vec2 vUv;
 const vec3 LUMA = vec3(.299, .587, .114);
 vec3 at(float x, float y) { return texture2D(painted, vUv + vec2(x, y) * px).rgb; }
 void main() {
@@ -76,6 +76,9 @@ void main() {
   vec3 a = at(-1., -1.), b = at(1., -1.), d = at(-1., 1.), e = at(1., 1.);
   vec3 l = at(-1., 0.), r = at(1., 0.), u = at(0., -1.), v = at(0., 1.);
   vec3 dx = (b + e - a - d) * .25 + (r - l) * .5, dy = (d + e - a - b) * .25 + (v - u) * .5;
+  // Bring back what the dabs swallowed: strong marks such as blades, petals and tile edges return, weak texture stays painted.
+  vec3 lost = raw - c;
+  c += lost * smoothstep(.015, .11, length(lost) / (.3 + dot(c, LUMA))) * detail; // in the dark, less is needed to stand out
   float light = dot(c, LUMA);
 
   // Broad steps of light with a soft border between them.
@@ -124,7 +127,7 @@ export class PaintFilter {
     this.blur = pass({ flow: null, dir: px() }, BLUR_FS);
     this.paint = pass({ frame: null, flow: this.flowA.texture, px: px(), radius: 1, stretch: 0 }, PAINT_FS,
       lowPower ? { TAPS: 3, RINGS: '1.' } : { TAPS: 5, RINGS: '2.' });
-    this.finish = pass({ frame: null, painted: this.painted.texture, px: px(), amount: 1, outline: 0, relief: 0, steps: 0, richness: 0 }, FINISH_FS);
+    this.finish = pass({ frame: null, painted: this.painted.texture, px: px(), amount: 1, detail: 0, outline: 0, relief: 0, steps: 0, richness: 0 }, FINISH_FS);
     this.quad = new FullScreenQuad(this.flow);
   }
   draw(material, target) {
@@ -152,10 +155,10 @@ export class PaintFilter {
     const dot = gl.getPixelRatio(), { flow, blur, paint, finish } = this;
     flow.uniforms.px.value.set(dot / w, dot / h);
     paint.uniforms.px.value.set(1 / w, 1 / h);
-    paint.uniforms.radius.value = 5 * dot * look.stroke;
+    paint.uniforms.radius.value = 3.5 * dot * look.stroke;
     paint.uniforms.stretch.value = look.flow;
     finish.uniforms.px.value.set(dot / w, dot / h);
-    for (const id of ['amount', 'outline', 'relief', 'steps', 'richness']) finish.uniforms[id].value = look[id];
+    for (const id of ['amount', 'detail', 'outline', 'relief', 'steps', 'richness']) finish.uniforms[id].value = look[id];
     // Add to the scene's draw-call counts instead of replacing them.
     const { autoReset } = gl.info;
     gl.info.autoReset = false;
