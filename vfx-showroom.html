@@ -552,7 +552,8 @@ function draw(now) {
   }
   applyIntensity();
   house.update(dt,elapsed/1000);
-  trees.update(dt,elapsed/1000);
+  trees.update();
+  r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();

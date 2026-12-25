@@ -2,6 +2,7 @@ import { dryGround, shapeDunes } from './drylands.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
+import { bending, breeze, gusts } from './wind.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
@@ -474,18 +475,20 @@ function stoneMaterial(seed, variation, lava) {
   return mat;
 }
 
-// Keep the tone attached to the plant when its draw batch changes.
+// Keep the tone attached to the plant when its draw batch changes, and bend it in the wind.
 function plantMaterial(base, controls, pivot) {
   const mat = base.clone();
   mat.onBeforeCompile = shader=>{
     base.onBeforeCompile(shader);
+    Object.assign(shader.uniforms,breeze);
     shader.uniforms.plantTone = controls;
     shader.uniforms.plantPivot = {value:pivot};
-    shader.vertexShader = 'varying vec4 plantTint;\n'+shader.vertexShader.replace(
+    shader.vertexShader = 'varying vec4 plantTint;\n'+gusts+shader.vertexShader.replace(
       '#include <color_vertex>', `
       #include <color_vertex>
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
-      plantTint = vec4(instanceColor,seed*2.-1.);`);
+      plantTint = vec4(instanceColor,seed*2.-1.);`)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+bending());
     shader.fragmentShader = 'varying vec4 plantTint; uniform vec3 plantTone, plantPivot;\n'+
       shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>

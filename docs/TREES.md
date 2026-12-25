@@ -28,7 +28,7 @@ The address keeps the tree, so a link shows the same one: `?effect=tree&tree=718
 | `plan.js` | Turns a seed and options into plain data: trunks, roots, limbs, pads of leaves, tiers of boughs, fruit, and the herbs, grass and stones at the foot. |
 | `grow.js` | Turns a plan into a mesh, at three levels of detail and as a shape for the shadow. |
 | `atlas.js`, `painter.js` | Where each piece lies on the texture sheet of a species, and how it is painted. |
-| `textures.js` | The materials: leaf colours, wind, edges of leaves. |
+| `textures.js` | The materials: leaf colours, how leaves sway, edges of leaves. The wind itself is in [`vfx/wind.js`](../js/render/vfx/wind.js), which the grass shares. |
 | `tree.js` | `plantTrees()` puts one tree or a whole wood on the ground and picks the level of detail for each. |
 | `work.js`, `work-thread.js` | The tasks that run in workers. |
 | `showroom.js` | The panel and the scenes. |
@@ -43,7 +43,7 @@ The address keeps the tree, so a link shows the same one: `?effect=tree&tree=718
 - **The foot stands in the ground.** Four or five uneven roots run out from the trunk, and grass and stones hide the line where it ends. In the showroom, what lies at the foot of a tree follows the ground, but not in a grove, where trees share their meshes.
 - **Shade between pads** is worked out from their places while the tree grows. There is no baking.
 
-To use trees elsewhere, make `treeMaterials()` once, call `plantTrees(places, shared)`, wait for `ready`, and call `look(camera)` before every frame. Trees with the same plan object share their meshes, so a wood needs only a few plans.
+To use trees elsewhere, make `treeMaterials()` once, call `plantTrees(places, shared)`, wait for `ready`, and call `look(camera)` before every frame. They sway in the wind of `vfx/wind.js`, which the renderer drives in every frame. Trees with the same plan object share their meshes, so a wood needs only a few plans.
 
 ## Rules
 

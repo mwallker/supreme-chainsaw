@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
+import { bending, breeze, gusts } from './wind.js';
 
 // Folded leaves have a shaded foot and a lighter, swept tip. Bake one
 // small bouquet per species and vary its scale, rotation and tint per instance.
@@ -60,6 +61,7 @@ export function plant(kind) {
   return geo;
 }
 
+/** The grass of the campaign. Its tufts are low and seen from afar, so they bend further than those of the meadow. */
 export function grassMaterial() {
   const leafTexture = new THREE.TextureLoader().load(new URL('../../../img/terrain/grass-leaf.webp', import.meta.url).href);
   leafTexture.wrapS = leafTexture.wrapT = THREE.RepeatWrapping;
@@ -67,12 +69,15 @@ export function grassMaterial() {
   const grassLeaves = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   grassLeaves.onBeforeCompile = shader => {
     shader.uniforms.leafTexture = {value:leafTexture};
-    shader.vertexShader = 'attribute vec2 leafUv; varying vec2 fiberUv;\n'+shader.vertexShader.replace(
+    Object.assign(shader.uniforms,breeze);
+    shader.vertexShader = 'attribute vec2 leafUv; varying vec2 fiberUv;\n'+gusts+shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       // Vary the sample per tuft without changing the plants' placement.
       vec2 origin = instanceMatrix[3].xz;
       fiberUv = leafUv + vec2(fract(sin(dot(origin,vec2(12.9898,78.233)))*43758.5453),
-                              fract(sin(dot(origin,vec2(39.346,11.135)))*23421.631));`);
+                              fract(sin(dot(origin,vec2(39.346,11.135)))*23421.631));
+      float seed = fract(dot(origin,vec2(.754877,.56984)));
+      ${bending(1.9,.05)}`);
     shader.fragmentShader = 'uniform sampler2D leafTexture; varying vec2 fiberUv;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
       vec3 fiber = texture2D(leafTexture,fiberUv).rgb;

@@ -16,6 +16,7 @@ import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial, scorchMaterial } from './vfx/fire.js';
 import { explosion } from './vfx/explosion.js';
 import { plant, grassMaterial } from './vfx/grass.js';
+import { blow } from './vfx/wind.js';
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
@@ -23,6 +24,7 @@ import { STATUS, GROUND, surfaceAt } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
+import { windAt } from '../sim/weather.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
@@ -601,6 +603,7 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
+    this.wind = null; // the showroom sets its own; otherwise that of the world blows
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -2046,6 +2049,7 @@ export class Renderer {
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
     this.waterTime.value = t;
+    blow(dt, this.wind ?? windAt(S));
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
     this.fx = this.fx.filter((f) => {

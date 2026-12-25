@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { workshop } from '../buildings/workshop.js';
+import { breeze, gusts } from '../vfx/wind.js';
 import { HIGH, WIDE } from './atlas.js';
 import { GROUND, species } from './species.js';
 import { perform } from './work.js';
@@ -10,9 +11,7 @@ import { perform } from './work.js';
 const head = `
 attribute vec4 tone, sway;
 varying vec4 vTone;
-uniform float seconds;
-uniform vec3 wind;
-`;
+${gusts}`;
 // Wind. The tree leans with slow gusts that travel over the land, every pad swings in its own time, and leaves flutter at their
 // tips. It is pushed along the wind of the world, however the tree is turned.
 const swaying = `
@@ -25,8 +24,8 @@ vTone = tone;
     mat4 place = modelMatrix;
   #endif
   vec3 push = normalize(wind+vec3(1e-4,0.,0.))*mat3(place), side = vec3(-push.z,0.,push.x);
-  float force = length(wind), stand = dot(place[3].xz,vec2(.31,.23)), beat = sway.z*6.283+stand;
-  float gust = .55+.45*sin(seconds*.61-stand)*sin(seconds*.23+stand*.4);
+  float force = length(wind), stand = standAt(place[3].xz), beat = sway.z*6.283+stand;
+  float gust = gustAt(stand);
   transformed += push*force*sway.x*(.035+.085*gust+.02*sin(seconds*1.9+stand));
   float swing = sin(seconds*1.45+beat)*.6+sin(seconds*2.6+beat*1.7)*.25;
   transformed += force*sway.y*gust*(push*swing*.09+side*cos(seconds*1.1+beat*1.3)*.05+vec3(0.,swing*.045,0.));
@@ -118,7 +117,7 @@ const colours = list => ({value:list.map((hex,i)=>paintFor(hex,LIGHT[i]))});
  */
 export function treeMaterials(reduced,anisotropy=8,way) {
   const shop = workshop(way,{thread:new URL('./work-thread.js',import.meta.url),act:perform,most:4,what:'Trees'}), wide = WIDE*(reduced ? .5 : 1);
-  const uniforms = {seconds:{value:0}, wind:{value:new THREE.Vector3(.8,0,.45)}}, sheets = new Map(), materials = new Map();
+  const sheets = new Map(), materials = new Map();
   const sheet = id => {
     if (sheets.has(id)) return sheets.get(id);
     const map = new THREE.DataTexture(new Uint8Array(wide*wide*HIGH/WIDE*4),wide,wide*HIGH/WIDE);
@@ -130,7 +129,7 @@ export function treeMaterials(reduced,anisotropy=8,way) {
     sheets.set(id,own);
     return own;
   };
-  return {shop, uniforms,
+  return {shop,
     ready:id=>sheet(id).ready,
     caster:id=>sheet(id).caster,
     of(id,season) {
@@ -141,7 +140,7 @@ export function treeMaterials(reduced,anisotropy=8,way) {
       const m = new THREE.MeshLambertMaterial({map:sheet(id).map, side:THREE.DoubleSide, alphaToCoverage:true, blending:THREE.CustomBlending,
         blendSrc:THREE.OneFactor, blendDst:THREE.ZeroFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor});
       m.onBeforeCompile = shader=>{
-        Object.assign(shader.uniforms,uniforms,{ramp:colours(ramp),turned:colours(turned),ground:colours(GROUND),share:{value:share}});
+        Object.assign(shader.uniforms,breeze,{ramp:colours(ramp),turned:colours(turned),ground:colours(GROUND),share:{value:share}});
         shader.vertexShader = head+shader.vertexShader.replace('#include <begin_vertex>',swaying);
         shader.fragmentShader = shader.fragmentShader.replace('void main() {',fragmentHead+'void main() {').replace('#include <map_fragment>',cutOut)
           // Leaves are lit by the shape of their pad, whichever side is seen.
