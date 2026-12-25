@@ -4,6 +4,7 @@ import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
 import { rockShadows } from './rock-shadows.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
+import { drawOnce, sharedMesh } from '../shared-mesh.js';
 import { bending, breeze, gusts } from './wind.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
@@ -504,6 +505,11 @@ export const turfGrown = (rank, distance, near, share = 1) => Math.min(1,Math.ma
 /** How many of `total` plants have to be drawn if none is nearer than `distance`: the first ones of the list. */
 export const turfCount = (total, distance, near, share = 1) =>
   Math.min(Math.round(total*share),Math.ceil(total*((1+FADE)*share*turfDensity(distance,near)+1/RANKS)));
+/** Rounds a count up to steps, and keeps `was` while that is near enough: the shader hides the few that are too many, and buffers can stay as they are while the camera moves. */
+export function turfStep(count, whole, was = -1) {
+  const step = Math.ceil(whole/16), next = Math.min(whole,Math.ceil(count/Math.max(1,step))*step);
+  return was>=next && was<=Math.min(whole,next+step) ? was : next;
+}
 const THINNING = `
 #define RANKS ${RANKS}.
 uniform float turfNear, turfShare;
@@ -576,7 +582,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function chunk(x,z) {
     const i = Math.floor(x/CHUNK), j = Math.floor(z/CHUNK), key = `${i},${j}`;
     let c = chunks.get(key);
-    if (!c) chunks.set(key, c = {i, j, tiles:[], extra:[], meshes:null, seen:0,
+    if (!c) chunks.set(key, c = {i, j, tiles:[], extra:[], patches:null, seen:0,
       box:new THREE.Box3(new THREE.Vector3(i*CHUNK-1,-1,j*CHUNK-1), new THREE.Vector3((i+1)*CHUNK+1,7,(j+1)*CHUNK+1))});
     return c;
   }
@@ -746,40 +752,55 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   const obj = new THREE.Object3D();
   let fraction = 1, covered = new Set(), coveredKey = '';
-  function hide(mesh) {
-    const {tiles,full} = mesh.userData, array = mesh.instanceMatrix.array;
-    array.set(full);
+  function hide(patch) {
+    const {matrix,full,tiles} = patch;
+    matrix.set(full);
     for (let i=0;i<tiles.length;i++) if (covered.has(tiles[i]))
-      for (const e of [0,1,2,4,5,6,8,9,10]) array[i*16+e] = 0;
-    mesh.instanceMatrix.needsUpdate = true;
+      for (const e of [0,1,2,4,5,6,8,9,10]) matrix[i*16+e] = 0;
+    patch.mesh?.touch();
   }
-  // Everything there is of a mesh, whatever the camera sees.
-  const whole = ({userData:{kind,total}}) => PLANTS.includes(kind) ? Math.round(total*fraction) : total;
+  // Everything there is of a patch, whatever the camera sees.
+  const whole = ({kind,total}) => PLANTS.includes(kind) ? Math.round(total*fraction) : total;
   const packed = new THREE.Color();
-  function batch(kind,items,variant,parent,turf = false) {
-    const missing = !isReady(BATCH_KEYS[kind]);
-    const vegetation = PLANTS.includes(kind);
-    const mesh = new THREE.InstancedMesh(geometry(kind,variant), missing ? pink : vegetation ? materials[kind] : stone, items.length);
+  /** What grows of one kind in one chunk. All chunks share the meshes that draw it: one for each kind and level of detail. */
+  function patchOf(kind,items,turf = false) {
+    const total = items.length, matrix = new Float32Array(total*16), color = new Float32Array(total*3);
     items.forEach((it,i)=>{
       obj.position.set(it.x,it.y,it.z);
       obj.rotation.y = it.yaw;
       obj.scale.set(it.w,it.h,it.d);
       obj.updateMatrix();
-      mesh.setMatrixAt(i,obj.matrix);
-      if (missing) return;
+      obj.matrix.toArray(matrix,i*16);
       packed.copy(it.color);
-      if (turf) packed.r += 2*Math.floor(i/items.length*RANKS);
-      mesh.setColorAt(i,packed);
+      if (turf) packed.r += 2*Math.floor(i/total*RANKS);
+      packed.toArray(color,i*3);
     });
-    mesh.userData = {kind,missing,turf,total:items.length,full:mesh.instanceMatrix.array.slice(),tiles:items.map(it=>it.tile)};
-    Object.assign(mesh.userData,{level:-1, box:new THREE.Box3().setFromPoints(items),
-      leaf:(vegetation ? LEAF[kind] : 1)*items.reduce((most,it)=>Math.max(most,it.w),0)});
-    mesh.computeBoundingSphere();
-    mesh.receiveShadow = true;
-    mesh.count = whole(mesh);
-    if (covered.size) hide(mesh);
-    parent.add(mesh);
-    return mesh;
+    const shape = geometry(kind,0), most = pick=>items.reduce((n,it)=>Math.max(n,pick(it)),0);
+    if (!shape.boundingSphere) shape.computeBoundingSphere();
+    const {center,radius} = shape.boundingSphere, reach = it=>(center.length()+radius)*Math.max(it.w,it.h,it.d);
+    const box = new THREE.Box3().setFromPoints(items), ball = new THREE.Sphere();
+    box.getCenter(ball.center);
+    ball.radius = most(it=>ball.center.distanceTo(it)+reach(it));
+    const patch = {kind,turf,total,matrix,color,full:matrix.slice(),tiles:items.map(it=>it.tile), missing:!isReady(BATCH_KEYS[kind]),
+      box, ball, bounds:box.clone().expandByScalar(most(reach)),
+      leaf:(LEAF[kind] ?? 1)*most(it=>it.w), level:-1, count:-1, away:0, seen:0, mesh:null};
+    if (covered.size) hide(patch);
+    return patch;
+  }
+  const meshes = new Map();
+  function meshOf({kind,missing},level) {
+    const key = `${kind}/${level}`;
+    if (!meshes.has(key)) meshes.set(key,sharedMesh(kind==='pad' ? pads : root,geometry(kind,level),
+      missing ? pink : PLANTS.includes(kind) ? materials[kind] : stone,{tinted:!missing,userData:{kind,level,missing}}));
+    return meshes.get(key);
+  }
+  function show(patch,level,count) {
+    const mesh = meshOf(patch,level);
+    if (patch.mesh!==mesh) {
+      patch.mesh?.leave(patch);
+      mesh.join(patch);
+    } else if (patch.count!==count) mesh.touch();
+    Object.assign(patch,{mesh,level,count});
   }
   const bouldersMissing = !isReady('scenery:boulders'), field = stoneField(root,bouldersMissing ? pink : stone,!bouldersMissing);
   /** A stone for the field: one of the small shape 0, which has no chips, or of a large shape. */
@@ -794,7 +815,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function build(c) {
     const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
     for (const item of grow(c)) byKind[item.kind].push(item);
-    c.meshes = [];
+    c.patches = [];
     c.rocks = [];
     for (const kind of KINDS) {
       const items = byKind[kind];
@@ -805,17 +826,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       }
       // The turf gets sparser with distance. Tall plants also keep their detail longer.
       const turf = kind==='grass' || kind==='herb' ? items.filter(inTurf) : [], rest = turf.length ? items.filter(it=>!inTurf(it)) : items;
-      if (turf.length) c.meshes.push(batch(kind,turf,0,root,true));
-      if (rest.length) c.meshes.push(batch(kind,rest,0,kind==='pad' ? pads : root));
+      if (turf.length) c.patches.push(patchOf(kind,turf,true));
+      if (rest.length) c.patches.push(patchOf(kind,rest));
     }
   }
-  function drop(c) {
-    for (const mesh of c.meshes) {
-      mesh.removeFromParent();
-      mesh.dispose();
-    }
-    c.meshes = c.rocks = null;
-  }
+  const drop = c => { c.patches = c.rocks = null; };
 
   // ---- the playground's sunlit outcrop beside its bank
   let outcropRocks = [];
@@ -868,17 +883,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
-  let rocks = new Set(), rocksKey = null, frame = 0, pending = true, first = true, redraw = false, recast = true, height = 0;
+  let rocks = new Set(), rocksKey = null, shown = [], frame = 0, pending = true, first = true, redraw = false, recast = true, height = 0;
   // Shadows stay when the camera comes closer, so they are always those of all plants in full, whatever
   // was left of a chunk when it was first seen.
-  function bake(meshes,clear) {
-    const counts = meshes.map(m=>m.count);
-    for (const m of meshes) { m.geometry = geometry(m.userData.kind,0); m.count = whole(m); }
-    shadows.draw(meshes,clear);
-    meshes.forEach((m,i)=>{ m.geometry = geometry(m.userData.kind,Math.max(0,m.userData.level)); m.count = counts[i]; });
-  }
+  const bake = (patches,clear) => drawOnce(patches,p=>geometry(p.kind,0),whole,list=>shadows.draw(list,clear));
   const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
-  const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad');
+  const casters = c => c.patches.filter(p=>!p.missing && p.kind!=='pad');
 
   return {
     ...controls, ...river, pads, outcrop,
@@ -887,7 +897,6 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       set value(next) {
         if (next===fraction) return;
         fraction = next;
-        for (const c of chunks.values()) for (const mesh of c.meshes || []) mesh.count = whole(mesh);
         redraw = pending = true;
       }
     },
@@ -896,7 +905,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       river.focus.value.set(r.cam.x,r.cam.y);
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
-      const fresh = [], newRocks = [];
+      const fresh = [], newRocks = [], now = [];
       if (moved) {
         last.copy(projection);
         height = r.gl.domElement.height;
@@ -913,7 +922,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         // Everything in the first view at once, then a couple of chunks a frame.
         let budget = first ? Infinity : 2;
         for (const [c] of visible) {
-          if (!c.meshes) {
+          if (!c.patches) {
             if (budget<=0) { pending = true; continue; }
             budget--;
             build(c);
@@ -922,17 +931,23 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           }
           c.seen = frame;
           // By the plants themselves, not by the chunk: its box is far taller than they are.
-          for (const mesh of c.meshes) {
-            const {kind,missing,turf,total,box,leaf,level:was} = mesh.userData;
-            if (missing) continue;
-            const away = box.distanceToPoint(camera.position);
-            if (turf) mesh.count = turfCount(total,away,near,fraction);
-            const pixels = scale*leaf/away, level = kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was);
-            if (level===was) continue;
-            mesh.userData.level = level;
-            mesh.geometry = geometry(kind,level);
+          for (const patch of c.patches) {
+            const {kind,box,level:was} = patch;
+            // Each lets something through at the corners of the picture that the other one finds.
+            if (!frustum.intersectsBox(patch.bounds) || !frustum.intersectsSphere(patch.ball)) continue;
+            const pixels = scale*patch.leaf/(patch.away = box.distanceToPoint(camera.position));
+            show(patch,patch.missing ? 0 : kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was),
+              patch.turf && !patch.missing ? turfStep(turfCount(patch.total,patch.away,near,fraction),whole(patch),patch.count) : whole(patch));
+            patch.seen = frame;
+            now.push(patch);
           }
         }
+        for (const patch of shown) if (patch.seen!==frame) {
+          patch.mesh.leave(patch);
+          patch.mesh = null;
+        }
+        shown = now;
+        for (const mesh of meshes.values()) mesh.fill();
         first = false;
         const key = visible.map(([c])=>c.rocks?.length ? c.i+','+c.j : '').sort().join(' ')+coveredKey;
         if (key!==rocksKey) {
@@ -940,11 +955,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           rocks = new Set([...outcropRocks,...visible.flatMap(([c])=>c.rocks || [])].filter(s=>!covered.has(s.tile)));
         }
         field.show(rocks,camera,frustum,scale);
-        const grown = [...chunks.values()].filter(c=>c.meshes);
+        const grown = [...chunks.values()].filter(c=>c.patches);
         if (grown.length>KEEP) for (const c of grown.sort((a,b)=>a.seen-b.seen).slice(0,grown.length-KEEP))
           if (c.seen!==frame) drop(c);
       }
-      if (redraw) bake([...chunks.values()].flatMap(c=>c.meshes ? casters(c) : []),true);
+      if (redraw) bake([...chunks.values()].flatMap(c=>c.patches ? casters(c) : []),true);
       else if (fresh.length) bake(fresh);
       redraw = false;
       if (recast) cast([...outcropRocks,...[...chunks.values()].flatMap(c=>c.rocks || [])],true);
@@ -961,11 +976,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       coveredKey = key;
       covered = next;
       recast = pending = true;
-      for (const c of chunks.values()) for (const mesh of c.meshes || []) hide(mesh);
+      for (const c of chunks.values()) for (const patch of c.patches || []) hide(patch);
     },
     updateShadows() {},
     dispose() {
-      for (const c of chunks.values()) if (c.meshes) drop(c);
       shadows.dispose();
       shades.dispose();
       field.dispose();

@@ -6,7 +6,7 @@ import { register } from 'node:module';
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
-const { plant, plantLevel, turfNear, turfDensity, turfGrown, turfCount } = await import('../js/render/vfx/meadow.js');
+const { plant, plantLevel, turfNear, turfDensity, turfGrown, turfCount, turfStep } = await import('../js/render/vfx/meadow.js');
 
 const { blow, breeze } = await import('../js/render/vfx/wind.js');
 
@@ -72,6 +72,36 @@ for (const pitch of [.17, .45, .64, .92, 1.4]) for (const zoom of [.5, 1, 2.2, 5
   }
 }
 assert.ok(turfDensity(25, turfNear(13.5, .92, half)) < .5, 'the far edge of the battle view is not sparser');
+// While the camera moves, the number of plants changes in steps, so that the buffers need not be written in every frame. It is never too low.
+for (const whole of [1, 5, 40, 1200]) for (const [from, to] of [[whole, 0], [0, whole]]) {
+  let was = -1, changes = 0;
+  for (let i = 0; i <= 2000; i++) {
+    const count = Math.round(from + (to - from) * i / 2000), next = turfStep(count, whole, was);
+    assert.ok(next >= count && next <= whole && next - count <= 2 * Math.ceil(whole / 16), `${next} plants for ${count} of ${whole}`);
+    if (next !== was) changes++;
+    was = next;
+  }
+  assert.ok(changes <= 18, `the count of ${whole} plants changes ${changes} times`);
+}
+// Patches that share a mesh are drawn by one call, near ones first, and nothing is written again unless something has changed.
+{
+  const { drawOnce, sharedMesh } = await import('../js/render/shared-mesh.js'), { Group, BufferGeometry, Material } = await import('three');
+  const patch = (id, total, away) => ({ id, away, count: total, matrix: new Float32Array(total * 16).fill(id), color: new Float32Array(total * 3).fill(id) });
+  const parent = new Group(), geometry = new BufferGeometry(), shared = sharedMesh(parent, geometry, new Material(), { userData: { kind: 'grass' } });
+  const seen = () => { const [m] = parent.children; return Array.from({ length: m.count }, (_, i) => { assert.equal(m.instanceMatrix.array[i * 16 + 15], m.instanceColor.array[i * 3 + 2]); return m.instanceMatrix.array[i * 16]; }).join(''); };
+  const [a, b, c] = [patch(1, 2, 9), patch(2, 3, 4), patch(3, 40, 6)];
+  shared.fill(); assert.equal(parent.children.length, 0, 'there is a mesh for nothing');
+  shared.join(a); shared.join(b); shared.fill(); assert.equal(seen(), '22211');
+  const { version } = parent.children[0].instanceMatrix;
+  shared.fill(); assert.equal(parent.children[0].instanceMatrix.version, version, 'the same buffer is written again');
+  b.count = 1; shared.touch(); shared.fill(); assert.equal(seen(), '211');
+  shared.join(c); shared.fill(); assert.equal(seen(), '2' + '3'.repeat(40) + '11'); assert.equal(parent.children.length, 1, 'the smaller mesh is still there');
+  for (const p of [a, b, c]) shared.leave(p);
+  shared.fill(); assert.ok(!parent.children[0].visible, 'an empty mesh is drawn');
+  let drawn = 0;
+  drawOnce([a, b, c], () => geometry, (p) => p.matrix.length / 16, (meshes) => { drawn += meshes.length; assert.equal(meshes[0].count, 45); });
+  assert.equal(drawn, 1);
+}
 // The wind grows with its strength, also between the steps that the campaign has, and blows where it is told to once it has turned.
 const settled = (wind) => { for (let i = 0; i < 200; i++) blow(.05, wind); return breeze.wind.value; };
 let force = -1;

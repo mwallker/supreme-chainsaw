@@ -105,6 +105,20 @@ try {
     await frames(12); // let every fx run out
     cycles.push(snap());
   }
+  // However much land is in view, all of it shares one call for each kind of plant and level of detail. This is the land of the campaign.
+  {
+    window.progress = 'the land from afar';
+    for (let i = 0; i < 6400; i++) map.tiles[i] = i % 80 < 30 ? T.SHALLOW : T.GRASS;
+    r.resetWorld();
+    for (const zoom of [0.6, 1.5]) {
+      r.cam.zoom = zoom; await frames(3);
+      for (let i = 0; i < 6; i++) { r.cam.x += 0.7; await frames(1); }
+      const kinds = [];
+      r.scene.traverseVisible((o) => { if (o.isInstancedMesh && o.userData.kind && o.userData.kind !== 'boulder') kinds.push(`${o.userData.kind} ${o.userData.level}`); });
+      if (!kinds.some((k) => k.startsWith('grass'))) failures.push(`no grass is drawn at zoom ${zoom}`);
+      if (new Set(kinds).size < kinds.length) failures.push(`the same plants are drawn by several calls at zoom ${zoom}: ${kinds.sort().join(', ')}`);
+    }
+  }
   window.report = { cycles, failures, scenes: scenes.map((s) => s[0]) };
 } catch (e) { window.report = { error: String(e && e.stack || e) }; }
 </script>
