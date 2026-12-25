@@ -13,17 +13,35 @@ python3 -m http.server 8080      # or: npm start
 # open http://localhost:8080
 ```
 
+For development use the hot-reload server (no dependencies, `tools/dev-server.mjs`):
+
+```sh
+npm run dev      # http://localhost:8080 (PORT=3000 npm run dev for another port)
+```
+
+Editing a `.css` file swaps the styles in place, so the running game and its state are kept. Any other change under `js/`, `img/`, `vendor/` or to the two HTML pages reloads the tab. Both the game and the [showroom](vfx-showroom.html) are covered, and tabs reconnect after the server restarts. The reload client is injected while serving, so nothing in the sources changes.
+
 It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to reach the page and each other.
 
 ### Visual effects
 
-See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
+The [illustrated visual style guide](docs/VISUAL-STYLE.md) describes the intended appearance and motion of terrain, props, weather and effects, with meadow and flame references and a visual review checklist. See the [elemental VFX handover](docs/VFX-HANDOFF.md) for implementation notes, visual checks and remaining work.
 
-Use the gear button in the game or **Visual effects** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores all eight sliders. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
+Use the gear button in the game or **Effect settings** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 
-In the showroom, open **Visual effects** to select Pale gold (default), Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Pale gold again to reset the palette.
+The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey room), one of the five campaign landscapes or Old Town. The panels on the left pick the **effect**, in five sections: **Buildings**, **Trees**, **Surface effects**, **Item and creature effects**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
 
-The showroom uses the game renderer without a campaign. Switch between a single flame, a burning character, sloped terrain, patches of fire, Lightning Lash and electrified water. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
+**Biome settings** holds the seed, time of day, weather, flat or sloping ground, the river (flowing, still or frozen), vegetation and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
+
+Choose **Buildings → Cottage** to generate a house from a seed. **Building settings** holds the seed, roof (shingles or thatch), size, wear and ivy. **Another cottage** picks a new seed, and **Look inside** opens the door, roof and nearest walls. **Show the building elements** lays out the parts that every house is made of. The address keeps the house, so a link shows the same one. The campaign still uses its simple houses. See [Buildings](docs/BUILDINGS.md) for how the generator works.
+
+Choose **Trees → Tree** to grow a tree from a seed: alder, birch, elm or pine. **Tree generator** holds the seed, species, shape, season, size, foliage and age, and **Show** puts all shapes, all seasons or a whole grove on the ground. The campaign still uses its simple trees. See [Trees](docs/TREES.md) for how the generator works.
+
+With a fire effect selected, open **Effect settings** to choose Hearthfire (default), Pale gold, Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Hearthfire to restore the warm orange palette if the browser has a different one saved.
+
+In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface effects**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Effect settings, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
+
+The showroom uses the game renderer without a campaign. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
 
 ## Starting and continuing
 
@@ -51,13 +69,15 @@ The host's browser runs the authoritative simulation; there is no dedicated serv
 - A heartbeat frees the slot of anyone who disappears without saying goodbye.
 - Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
 
-## The campaign: three levels
+## The campaign: five levels
 
 | Level | Time | Encounters (last one guards the Waygate) |
 |---|---|---|
 | **I. The Greenwood Road** | day | Wolf Pack · The Bog (slimes, poison) · Bandit Scouts (oil barrels) · **The Dire Wolf** |
 | **II. Smugglers' Marsh** | dusk into night, water everywhere | Storm Cultists (rain + lightning) · Oil Depot · Cinder Imps (powder kegs) · **The Warlord** |
 | **III. The Frozen Barrow** | night; the dead see in the dark | Barrow Watch · Wisp Pools (freezing water) · The Ossuary · **The Barrow King** |
+| **IV. The Ashlands** | afternoon; ashfall blinds, water is scarce | Ash Husks (fire fissures) · The Imp Warren · The Cinder Court · **The Magma Warden** |
+| **V. The Dune Wastes** | day; sandstorms, lightning makes glass | Scorpion Nest · The Oasis · The Storm Camp · **The Glass Colossus** |
 
 Each level is generated from a fixed seed: a road runs from the start camp (Level I starts in the village with the merchant and all crafting stations) past four designed encounter sites to a Waygate. There is a rest campfire midway. Fights scale with party size: every extra player adds enemies, and a tuned multiplier sets enemy health and damage. When the boss falls, the whole party gathers at the Waygate to travel on, keeping levels and gear. An objectives panel and minimap markers track progress.
 
@@ -209,12 +229,29 @@ Liquids create surfaces; energies transform them. Everything chains:
 | Surface | + Fire | + Frost | + Lightning | + Water |
 |---|---|---|---|---|
 | **Oil** | whole slick ignites | — | — | — |
-| **Poison** | explodes (chains) | — | — | diluted |
+| **Poison** (puddle) | explodes (chains) | — | — | diluted |
+| **Toxic water** (poison in a pool) | steam (no blast) | ice | whole pool electrified | diluted further |
 | **Water / Blood** | steam (makes everyone Wet) | ice, and anyone standing in it **freezes** | whole pool **electrified**, everyone Shocked | — |
 | **Ice** | melts to water | — | — | — |
 | **Fire** | — | extinguished | — | steam |
 
 Oil barrels explode in fire; powder kegs explode violently and chain to nearby barrels. Trees catch fire and spread it; charred trees yield charcoal. Wounds splash blood, which conducts and freezes like water.
+
+### Spills: volume and quality
+
+Liquids don't just land where they are thrown — they **spread**, and how far and how fast depends on *how much* there is and *how good* it is (`js/data/liquids.js`):
+
+- **Volume.** A flask is 1; a burst barrel is worth 10 (less if you have been filling flasks from it). A splash lands first (about 1.6 m round), then the spill **creeps outwards a few cells every round** through anything that can carry it, growing as a round blot (it measures real distance from where it landed, not hex steps). Poison dropped in a pool dissolves through it and oil floats out across it; on dry ground they hardly move (a barrel creeps a couple of cells, a flask not at all). A burst water barrel floods the ground a little.
+  - **Reach** is proportional to volume: a standard flask creeps **2–3 cells** beyond its splash; a barrel goes **~10× further** (25 cells, ~12 m).
+  - **Speed** is the square root of volume, per round: about 1 cell a round for a flask, 3 for a barrel.
+  - Spreading happens **once per round**: at the end of each combat round, and every 4 s of real time out of combat. The cells won in a round appear as a **wave**, one hop after another (about 0.45 s apart in combat, 1.1 s out of it), and anyone standing in the path is caught only when the wave reaches them.
+  - Bigger spills also last longer (+15% per doubling), and the further a spill creeps the more **diluted** (weaker) it gets: the edge of a cloud barely bites.
+- **Quality** (tiers 1–5: *Weak, Crude, Standard, Potent, Virulent*; `ql` on a flask, barrel or surface). Standard is what everything was before. It scales the **effect** (damage per tick and how many turns you stay poisoned, ×0.6 to ×1.7), the **speed** it spreads at, how far it **reaches** and how long it **lasts**. Oil's quality is its flammability: strong oil burns longer and hotter.
+  - Poison barrels found in levels differ in quality (deeper levels are stronger). A flask filled from a barrel or puddle keeps its quality (*Potent Flask of Poison*), and poison brewed at an **alchemy table** comes out Potent.
+- **Toxic water.** Poison in water makes the pool *toxic* rather than a different substance: everyone wading in it is poisoned, but it is still water: it makes you Wet, conducts lightning, freezes and boils. It does not explode (that needs a neat puddle). Clean water poured in dilutes it; when the poison fades the water is left.
+- **Oil spreads across water too**, and a slick that reaches a flame catches fire. **Fire runs along oil gradually**, as a round front: the cell you light burns at once, then the flames move outwards about 4 cells (2 m) a round (strong oil burns faster, longer and hotter), setting alight whatever stands in the oil as the front reaches it. A blast (barrel, bomb) lights its whole area in the same instant. Poison is different: neat poison explodes at once, but only where it is strong (potency 55% or more), so the thin, diluted edge of a spreading cloud does not burn. The hover tooltip shows a surface's strength and whether it is still spreading.
+- **Liquids follow the terrain.** A spill runs down the local fall line: it streams quickly downhill, creeps slowly uphill and never climbs a step of two levels or more, but it pours over a cliff edge to the ground below. On a slope a spilled flask or barrel therefore makes a long tongue downhill instead of a round pool, and the steeper the slope the narrower the stream (sideways spread is strongly resisted). **Height also dries liquids**: water, blood, oil and poison evaporate about 8% faster per level above the water line, up to twice as fast, so puddles on the village plateau vanish sooner than in the bog (the tooltip says "drying fast up here"). A puddle also dries from its rim inwards (each open side adds 10% evaporation), so thin edges and tongues vanish first and the cells shrink away over their last rounds instead of popping out. Tunables: `SLOPE` and `dryRate` in `js/data/liquids.js`.
+- **Spills are drawn as soft puddles, not hexagons.** Each wet cell adds a wide blurred bump (plus a narrow one so a lone cell stays visible) to a fine field texture laid over the ground; the shader cuts the surface where the field crosses a threshold, with ground-fixed noise roughening the edge. Cells the spill's edge has only just reached carry a part-full weight `f` (0.5–1), so the outline follows the true radius between cells. See `DecalLayer` (blob mode) in `js/render/renderer3d.js`.
 
 ## Crafting & item interactions
 
@@ -260,10 +297,15 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
+  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
+  render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js (panels, drag & drop, context menus, targeting)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
+tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
+tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
+tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
 ```
 
 The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are pure and shared by host and clients, so the UI can preview results (combine outcome, available interactions, range/LOS) without a round trip, while the host stays authoritative.
@@ -276,6 +318,7 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 - **Smooth movement.** The host moves creatures continuously along straight legs and reports where they stand (`wx`, `wz`) together with the corners they turned at since the last report (`tr`). Clients receive those reports in uneven 10 Hz bursts. The renderer queues the reported points per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so corners are rounded a little. A long walk at an awkward angle now deviates 0 m from the straight line (the cell-by-cell version wandered about a metre off it).
 - **Overlays are circles, not cells.** Ranges and blast areas are soft polar meshes that hug the terrain (`DiscLayer`), with a thin rim at exactly the radius; the range disc is tinted by light and left unlit where the caster has no line of sight. On your turn in combat the whole area you can walk to with your movement points is shaded, with a bright edge (`reachField` in `js/sim/map.js`): it bends round walls, cliffs, trees and other creatures exactly as real routes do, and climbs cost their pause. The path preview under the pointer is a dotted line along the real route, green while affordable and red beyond.
 - Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 6 point lights assigned to the nearest fires.
+- **Anti-aliasing** runs in two steps on every device: MSAA on the canvas for triangle edges, then an SMAA pass over the finished frame for edges drawn inside shaders (`js/render/post-aa.js`; the pass itself is vendored from Three.js r160).
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 
 ## Known limitations (it's a prototype)

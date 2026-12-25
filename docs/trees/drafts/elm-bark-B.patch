@@ -1,0 +1,109 @@
+--- a/js/render/trees/painter.js	2026-12-25 00:40:22.072154400 +0100
++++ b/js/render/trees/painter.js	2026-12-25 00:40:22.162154300 +0100
+@@ -1,4 +1,5 @@
+ import { mulberry32 } from '../../rng.js';
++import { slabs } from './slabs.js';
+ import { clamp, easel, lerp, mix, noise } from '../buildings/brush.js';
+ import { BOUGHS, HIGH, LOOSE, SPRAYS, WIDE, layout } from './atlas.js';
+ import { species } from './species.js';
+@@ -350,7 +351,7 @@
+   paintHerbs(ctx); paintTufts(ctx); paintStone(ctx);
+   for (let i=0;i<4;i++) { const {x,y,w,h} = layout['fruit'+i], rand = mulberry32(4400+i*13); fruits[own.fruit[i>>1]](ctx,x,y,w,h,(a,b)=>lerp(a,b,rand())); }
+   ctx.save(); ctx.beginPath(); ctx.rect(1024,0,512,HIGH); ctx.clip();
+-  barks[id](barkPainter(ctx,mulberry32(2024)));
++  if (id==='elm') slabs(ctx,mulberry32(2024),{cool:['#4c3e36','#635145','#776352','#8f775e','#ab9270'],warm:['#543a2e','#6d4b37','#83583d','#9d6e4a','#b78b5f'],pocket:['#4a362d','#5c4436'],ink:'#4d382e',key:2.05,range:5}); else barks[id](barkPainter(ctx,mulberry32(2024)));
+   ctx.restore();
+   // Carry a middle tone under the clear parts, so that edges do not darken at a distance.
+   const d = ctx.getImageData(0,0,wide,high).data;
+--- a/js/render/trees/slabs.js	1970-01-01 01:00:00.000000000 +0100
++++ b/js/render/trees/slabs.js	2026-12-25 00:40:22.195154400 +0100
+@@ -0,0 +1,74 @@
++import { clamp, lerp, mix, noise, step } from '../buildings/brush.js';
++import { layout } from './atlas.js';
++
++// Rough bark after the owner's sheet of the elm: long slabs run up the trunk side by side. Their borders bulge and step back, open here
++// and there to a pointed pocket, and carry a thin line elsewhere. Now and then a slab ends over the next one. Light and dark are large
++// washes that run on over the borders, so that the trunk keeps its form from afar.
++const {x:X,y:Y,w:W,h:H} = layout.bark;
++const rgb = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
++
++export function slabs(ctx,rand,{cool,warm,pocket,ink,count=8,long=[260,480],key=2,range=3.6}) {
++  const S = (a,b)=>lerp(a,b,rand()), seed = S(0,60), [cools,warms] = [cool,warm].map(l=>l.map(rgb)), [deep,brown] = pocket.map(rgb), line = rgb(ink), gauge = W/count;
++  const wave = (gap,size)=>{ const at = Array.from({length:Math.ceil(H/gap)+3},()=>S(-1,1)*size), o = S(0,1); return y=>{ const u = y/gap+o, k = Math.floor(u), f = u-k; return lerp(at[k],at[k+1],f*f*(3-2*f)); }; };
++  // ---- borders
++  const borders = Array.from({length:count},(_,i)=>{
++    const c = new Float32Array(H), left = new Float32Array(H), right = new Float32Array(H), pen = new Float32Array(H), slow = wave(210,gauge*.3), quick = wave(70,gauge*.05), base = (i+S(-.16,.16))*gauge;
++    for (let y=0;y<H;y++) c[y] = base+slow(y)+quick(y);
++    // It bulges little by little and steps back at once.
++    for (let y=-S(0,90);y<H;) { const l = S(110,240), much = S(.07,.17)*gauge*(rand()<.5 ? 1 : -1), up = rand()<.5; for (let q=Math.max(0,Math.ceil(y));q<Math.min(H,y+l);q++) { let t = (q-y)/l; if (up) t = 1-t; c[q] += much*t**1.4*(1-step(t,1-34/l,1)); } y += l; }
++    for (let y=-S(0,200);y<H;) {
++      const l = S(90,230), much = gauge*S(.12,.32), up = rand()<.5, lean = S(.2,.8), a = S(.7,1.2), b = S(.7,1.2);
++      for (let q=Math.max(0,Math.ceil(y));q<Math.min(H,y+l);q++) { let t = (q-y)/l; if (up) t = 1-t; const o = much*Math.min(1,(t/.3)**a)*Math.min(1,((1-t)/.62)**b); left[q] = Math.max(left[q],o*lean); right[q] = Math.max(right[q],o*(1-lean)); }
++      y += l+S(110,340);
++    }
++    const press = wave(80,1); for (let y=0;y<H;y++) pen[y] = clamp(.42+press(y)*.9)*2.6;
++    return {c,left,right,pen};
++  });
++  // ---- slabs, cut into plates
++  const plates = borders.map((_,m)=>{ const list = []; for (let y=-S(0,long[1]);y<H+200;) { const from = y; y += S(...long); list.push({y,slant:S(-70,70),tongue:S(30,80)*(rand()<.5 ? 1 : -1),at:S(.25,.75),by:S(-.7,.6),warm:noise((m+.5)/count*3,(from+y)/2/H*2.2,seed+7,3)+S(-.13,.13)>.5, // a whole plate is warm or cool, and neighbours are much alike
++      side:S(.6,.84),lit:rand()<.6 ? S(.12,.28) : 0,shade:S(7,15),n:S(0,900)}); } return list; });
++  const end = (p,r)=>p.y+p.slant*(r-.5)+p.tongue*(1-Math.abs(r-p.at)/Math.max(p.at,1-p.at))+(noise(r*4,p.n,3)-.5)*8;
++  // ---- strokes of a broad flat brush: each follows its slab and stays inside it
++  const v0 = new Float32Array(W*H);
++  for (let k=130;k>0;k--) {
++    const m = Math.floor(S(0,count)), f = S(.1,.9), y = S(0,H), half = S(6,14), l = S(22,52)*half/7, by = S(.25,.55)*(rand()<.5 ? 1 : -1), slant = S(-.8,.8), n = S(0,900), a = borders[m].c, b = borders[(m+1)%count].c, more = m+1===count ? W : 0;
++    for (let q=Math.max(0,Math.ceil(y-l-16));q<Math.min(H,y+l+16);q++) {
++      const from = Math.ceil(a[q]), to = b[q]+more, middle = lerp(a[q],to,f);
++      for (let x=Math.max(from,Math.floor(middle-half-3));x<Math.min(to,middle+half+3);x++) {
++        const j = x-middle, u = q-y-slant*j+(noise(j/4,q>y ? 2 : 7,n)-.5)*11, on = clamp(half*(1-.3*step(Math.abs(u)/l,.4,1))-Math.abs(j)+(noise(q/16,j>0 ? 3 : 9,n)-.5)*3+.5)*clamp(l-Math.abs(u)+.5);
++        if (on) v0[q*W+((x%W)+W)%W] += by*on;
++      }
++    }
++  }
++  const image = ctx.createImageData(W+16,H), d = image.data, bend = wave(300,40), turn = S(.1,.13);
++  /** Steps between flat tones, each border about two pixels wide. */
++  const flat = v=>{ const k = Math.floor(v); return k+step(v-k,.46,.54); };
++  const tone = (list,v)=>{ const t = clamp(v,.25,3.999), k = Math.floor(t); return mix(list[k],list[k+1],t-k); };
++  for (let y=0;y<H;y++) {
++    const flow = turn*y+bend(y);
++    for (let x=0;x<W;x++) {
++      const u = (((x+flow)%W)+W)%W, field = (a,b,s)=>noise(u/W*a,y/H*b,seed+s,a);
++      let i = Math.floor(u/gauge+.5), at = u; // the border to the left of this point
++      const place = k=>borders[((k%count)+count)%count].c[y]+Math.floor(k/count)*W;
++      while (place(i)>at) i--; while (place(i+1)<=at) i++;
++      const m = ((i%count)+count)%count, a = borders[m], b = borders[(m+1)%count], l = place(i), r = place(i+1), from = at-l-a.right[y], to = r-b.left[y]-at, s = clamp((at-l)/(r-l));
++      const list = plates[m]; let k = 0; while (k<list.length-1 && y>=end(list[k],s)) k++;
++      const p = list[k], under = k ? y-end(list[k-1],s) : 99;
++      // Large washes, one tone for each step, that the borders do not stop.
++      let v = key+(field(2,1.3,0)-.5)*range+(field(5,3.2,1)-.5)*1.7+(noise(u/W*31,y/26,seed+2,31)-.5)*.3+p.by+(s<.5 ? .12 : -.12);
++      const wob = (noise(y/38,p.n,1)-.5)*.2;
++      v = flat(v);
++      v -= .85*step(s-p.side-wob,-.02,.02);
++      if (p.lit) v += .6*(1-step(s-p.lit-wob,-.02,.02));
++      const e = Math.floor(u); v += lerp(v0[y*W+e],v0[y*W+(e+1)%W],u-e);
++      const dusk = p.shade*(.55+.9*noise(at/13,k,seed+4)); v -= 1.15*(1-step(under,dusk-.8,dusk+.8));
++      // The rim of a slab beside a pocket catches the light.
++      const lip = Math.min(1,a.right[y]/4)*(3+4*noise(y/17,m,seed+5)); v += .95*Math.min(1,a.right[y]/3)*(1-step(from,lip-.7,lip+.7));
++      let c = tone(p.warm ? warms : cools,v);
++      const pen = Math.max(1-step(Math.min(from+.2,99),a.pen[y]-.9,a.pen[y]+.6),(1-step(under,1.6,3))*.9)*(a.right[y]>2 ? .35 : .85); c = mix(c,line,pen);
++      const gap = Math.max(1-clamp(from+.5),1-clamp(to+.5)); if (gap) c = mix(c,mix(brown,deep,1-step(to,-3-5*noise(y/21,m,seed+6),-1.4-5*noise(y/21,m,seed+6))<.5 ? .75 : .15),gap);
++      for (const o of [x+8,x+8-W,x+8+W]) if (o>=0 && o<W+16) { const q = (y*(W+16)+o)*4; d[q] = c[0]; d[q+1] = c[1]; d[q+2] = c[2]; d[q+3] = 255; }
++    }
++  }
++  ctx.putImageData(image,X-8,Y);
++}
+--- a/js/render/trees/textures.js	2026-12-25 00:40:22.107654400 +0100
++++ b/js/render/trees/textures.js	2026-12-25 00:40:22.215159800 +0100
+@@ -66,12 +66,6 @@
+     own = pow(paint.rgb,vec3(2.2))*vTone.rgb;
+     float pale = dot(own,vec3(.3,.59,.11));
+     own = mix(vec3(pale),own,.86)*1.5/(1.+.95*pale);
+-    // Dark cracks lie deep and pale plates stand out, so the paint of the bark is also its relief.
+-    vec2 stepX = dFdx(vMapUv), stepY = dFdy(vMapUv);
+-    vec3 grey = vec3(.3,.59,.11), alongX = dFdx(-vViewPosition), alongY = dFdy(-vViewPosition), acrossX = cross(alongY,normal), acrossY = cross(normal,alongX);
+-    float high = dot(paint.rgb,grey), area = dot(alongX,acrossX)*faceDirection;
+-    vec2 rise = .032*(1.-min(.8,pale))*(vec2(dot(texture2D(map,vMapUv+stepX).rgb,grey),dot(texture2D(map,vMapUv+stepY).rgb,grey))-high);
+-    normal = normalize(abs(area)*normal-sign(area)*(rise.x*acrossX+rise.y*acrossY));
+   }
+   else {
+     float t = .17+.68*vTone.x*mix(.35,1.,vTone.y)-.1*(1.-vTone.y)+(paint.r-.5)*1.15;

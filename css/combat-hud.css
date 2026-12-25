@@ -754,3 +754,6 @@
   }
   .party-name { padding: 0 7px; font-size: 11px; line-height: 7px; }
 }
+
+/* a skill without its own art shows its glyph */
+.skill-glyph { display: inline-flex; align-items: center; justify-content: center; font-size: 1.6em; color: #f1e6cf; line-height: 1; }

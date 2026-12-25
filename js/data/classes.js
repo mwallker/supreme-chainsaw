@@ -17,8 +17,10 @@ export const CLASSES = {
     attrs: { might: 3, finesse: 4, intellect: 5, vigor: 3 }, skills: ['acid_splash', 'mend'], passive: 'quick_toss',
     eq: { weapon: 'dagger', armor: 'padded_tunic' },
     inv: [['mortar', 1], ['empty_flask', 2], ['flask_water', 2], ['flask_oil', 2], ['cloth', 2], ['healroot', 2], ['fire_bomb', 2], ['healing_potion', 1], ['smoke_bomb', 1], ['torch', 1], ['gold', 20]] },
-  elementalist: { n: 'Elementalist', glyph: '✧', d: 'Fire, frost and lightning. The environment is the weapon.',
+  elementalist: { n: 'Elementalist', glyph: '✧', d: 'Fire, frost and lightning at first, then wind, earth and nature. The environment is the weapon.',
     attrs: { might: 2, finesse: 3, intellect: 6, vigor: 4 }, skills: ['firebolt', 'frost_ray', 'lightning', 'rain'],
+    // new elements arrive as the Elementalist grows: wind, earth and nature
+    learn: { 2: ['gust'], 3: ['stone_wall'], 4: ['thornvine'], 5: ['cleansing_rain'], 6: ['rockfall'], 7: ['whirlwind'], 8: ['tremor'], 9: ['regrow'] },
     eq: { weapon: 'oak_staff', armor: 'padded_tunic' },
     inv: [['healing_potion', 1], ['tinderbox', 1], ['torch', 1], ['nightsight', 1], ['gold', 15]] },
 };

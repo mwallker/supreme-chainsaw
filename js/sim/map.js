@@ -16,7 +16,7 @@ export const CLIMBERS = new Set(['scaffold', 'ledge']);
 export const EYE = 2; // eye height of a viewer, in levels
 export const BODY = 1.5; // height aimed at on a target, in levels
 const TILE_SIGHT_H = { [T.MOUNTAIN]: 3, [T.WALL]: 5 }; // obstacle height above the tile's ground
-const OBJ_SIGHT_H = { tree: 7, burning_tree: 7, rock: 2, ore: 2 };
+const OBJ_SIGHT_H = { tree: 7, burning_tree: 7, rock: 2, ore: 2, stone_wall: 3 };
 
 export class WorldMap {
   constructor(W, H, tiles, elev) {
@@ -89,7 +89,14 @@ export class NavGrid {
     for (let i = 0; i < N; i++) this.bakeMoves(i);
     this.bakes++;
   }
-  bakeWalk(i) { this.walk[i] = TILES[this.map.tiles[i]].pass && !(this.obj[i] & 1) ? 1 : 0; }
+  bakeWalk(i) { this.walk[i] = (TILES[this.map.tiles[i]].pass || this.bridge?.has(i)) && !(this.obj[i] & 1) ? 1 : 0; }
+  /** Deep-water cells with ice on them can be walked across (M2). */
+  syncBridge(want) {
+    const old = this.bridge || new Set();
+    this.bridge = want;
+    for (const k of old) if (!want.has(k)) this.rebake(k);
+    for (const k of want) if (!old.has(k)) this.rebake(k);
+  }
   bakeMoves(i) {
     const { map } = this, W = map.W, x = i % W, y = (i / W) | 0, o = nbOffsets(y), el = map.elev;
     let m = 0, c = 0;
@@ -163,12 +170,20 @@ export const isCreature = (e) => e.kind === 'player' || e.kind === 'enemy' || e.
 export const isDamageableCreature = (e) => isCreature(e) && (e.kind !== 'npc' || !!e.vulnerable);
 export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
+/** Ice over deep water and a cooled crust over lava can be walked on for a while (M2, L1). */
+export const isBridge = (s, tile) => (s.type === 'ice' && tile === T.DEEP) || (s.type === 'crust' && tile === T.LAVA);
+
 /** Builds lookups: entities per tile, tiles blocked by objects, tiles blocking sight, tiles held by living creatures. */
 export function buildIndex(state, map) {
   const at = new Map(), blockers = new Set(), sight = new Map(), creatures = new Map(), climb = new Set();
+  const br = state.levelInfo?.breaches; // wall cells brought down by blasts (R5): every copy of the world applies them the same way
+  if (br?.length && br.length !== (map.breached || 0)) { for (const k of br) if (map.tiles[k] === T.WALL) map.tiles[k] = T.FLOOR; map.breached = br.length; map.nav = null; }
   const ents = Object.values(state.entities);
   if (!map.nav) { map.extra = stairBlocks(state.levelInfo, map); map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);
+  const bridge = new Set();
+  for (const k in state.surfaces) if (isBridge(state.surfaces[k], map.tiles[k])) bridge.add(+k);
+  if (bridge.size || map.nav.bridge?.size) map.nav.syncBridge(bridge);
   const ws = state.levelInfo?.walls || null;
   if (ws !== (map.walls || null)) bakeWalls(map, ws);
   for (const e of ents) {

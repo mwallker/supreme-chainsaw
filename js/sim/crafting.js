@@ -11,7 +11,8 @@ export function stackAt(e, ref) {
   return e.inv?.[+ref] || null;
 }
 
-export function nearStation(state, e, station) {
+export function nearStation(state, e, station, real = false) {
+  if (!real && station === 'alchemy' && e.cls === 'alchemist') return true; // the Alchemist carries a field kit: brewing anywhere (F5), though only a real table gives the strong brew
   for (const o of Object.values(state.entities)) {
     if (o.kind !== 'object' || OBJECTS[o.type]?.station !== station) continue;
     if (dist(o.x, o.y, e.x, e.y) > 2) continue;
@@ -105,8 +106,11 @@ export function craftRecipe(G, pid, e, rid, apPaid = false) {
   if (!apPaid && !G.spendAp(pid, e, 1)) return;
   for (const [id, q] of Object.entries(r.in)) takeItem(e, id, q);
   const [oid, oq] = r.out;
-  const left = addItem(e, oid, oq);
-  if (left) G.dropItems(e.x, e.y, [{ id: oid, q: left }]);
+  // poison brewed at an alchemy table comes out stronger than a camp-side brew
+  // freshly forged gear is hot for a little while: that is the moment to quench it (I7)
+  const d = oid === 'flask_poison' && nearStation(G.state, e, 'alchemy', true) ? { ql: 4 } : r.station === 'forge' && ITEMS[oid].forged ? { hot: G.state.time } : undefined;
+  const left = addItem(e, oid, oq, d);
+  if (left) G.dropItems(e.x, e.y, [{ id: oid, q: left, ...(d && { d }) }]);
   const fresh = !G.state.recipes.includes(r.id);
   if (fresh) G.state.recipes.push(r.id);
   G.log(`${e.name} crafted ${oq > 1 ? oq + '× ' : ''}${ITEMS[oid].n}${fresh ? ' — new recipe discovered!' : ''}`, fresh ? 'good' : 'craft');

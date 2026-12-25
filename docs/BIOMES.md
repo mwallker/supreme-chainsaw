@@ -1,0 +1,131 @@
+# Biomes: rules and visual checklist
+
+One page per level: what the land is, what the rules do there, and what still needs a visual pass. The rules themselves live in [ELEMENTS.md](ELEMENTS.md) (terrain §1.2, weather §1.7a, set pieces §1.7b, bosses §1.8); this page only points at them. The per-effect visual audit is §1.12 of that file. State as of the Phase E/F code; verify against `js/data/levels.js` before relying on a number.
+
+## Where each thing is defined
+
+| What | File |
+|---|---|
+| Level definitions: seed, size, opening time, weather list, terrain thresholds, `palette`, encounters, supplies | `js/data/levels.js` |
+| Tile types and base colours | `js/data/tiles.js` (`TILES`) |
+| Renderer colour overrides for wall, mountain, floor, ash, lava | `TILE_COL` in `js/render/renderer3d.js` |
+| Level generation, site types (`grass`, `bog`, `marsh`, `camp`, `ruin`, `crypt`, `icepool`, `ash`, `dune`, `oasis`), placement of set pieces | `js/sim/worldgen.js` |
+| Weather and wind (pure functions of seed, clock and the level's list) | `js/sim/weather.js` |
+| World objects (geyser, fissure, sluice, lantern, hive, ...) | `js/data/objects.js` |
+| Weather overlay (rain, snow, fog, haze) | `js/ui/weather.js` |
+
+A level's `palette` re-skins the generated land after generation: Ashlands turns deep water to lava and shallows, sand, grass and forest to ash; Dunes turns grass and forest to sand.
+
+## Overview
+
+| Level | Opens | Weather (first = opening sky) | Land |
+|---|---|---|---|
+| I. Greenwood Road | 10:00 | clear, rain, heat, fog | Grass and forest, a village start, a gas bog |
+| II. Smugglers' Marsh | 19:20 | rain, storm, fog, clear | Water everywhere (22% shallows), dusk into night |
+| III. Frozen Barrow | 22:00 | snow, fog, clear | Moonless night, snow cover, ice pools, crypts |
+| IV. Ashlands | 15:00 | ash, heat, fog, clear | Ash plains and lava lakes, water is scarce |
+| V. Dune Wastes | 09:00 | heat, dust, storm, clear | Sand dunes, an oasis, almost no water |
+
+Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the wind to calm.
+
+## I. The Greenwood Road
+
+- **Rules:** grass and forest floor burn (fire creeps, faster downwind and in heat, slower in rain). The start village and camps are fire-safe (13 m in the village). Fire leaves permanent scorch.
+- **Set pieces:** gas pockets in the bog, a beehive, hanging lanterns at the bandit camp, loose boulders over the Dire Wolf's den, oil barrels at the camp.
+- **Encounters:** Wolf Pack, The Bog (slimes), Bandit Scouts, boss The Dire Wolf (fears fire).
+- **Visual:**
+  - [ ] Grass fire read: flame volumes are done; the scorch patch is a flat decal.
+  - [ ] Hive, lantern and loose-rock models and their break and swarm effects.
+  - [ ] Heat haze (2D overlay) and rain puddles.
+
+## II. Smugglers' Marsh
+
+- **Rules:** rain puddles and floods, wet creatures (shock hurts more), thunderstorms strike tall, wet or metal-clad targets. Wet sites sit in hollows at water level.
+- **Set pieces:** gas pockets, oil depot with oil seeps and a lantern, powder kegs and oil barrels, a steam geyser in the ruins, a sluice gate, loose rock.
+- **Encounters:** Storm Cultists, Oil Depot, Cinder Imps (ruin), The Marsh Hydra (regrows heads unless burned), boss The Warlord.
+- **Visual:**
+  - [ ] Dusk-to-night light and fog over water.
+  - [ ] Storm warning flash (the bolt itself is done; the warning is a generic `boom`).
+  - [ ] Sluice gate open/closed and the flood it releases.
+  - [ ] Geyser rumble then burst; oil seep ooze.
+  - [ ] Gas (invisible by design) and its explosion.
+  - [ ] Mud, steam and smoke (Legacy).
+
+## III. The Frozen Barrow
+
+- **Rules:** snow settles on open ground and smothers fire there; puddles freeze 20% a round; ice lasts about 1.7x longer at night. The dead see in the dark, so carry light or Nightsight. Barrow King freezes all water and oil around him at two thirds and one third health.
+- **Set pieces:** a frozen waterfall (break it with fire or a blast for a flood), geysers in the ossuary, ice pools, crypts, ruin walls. No gas here.
+- **Encounters:** Barrow Watch (ruin), Wisp Pools (freezing water), The Ossuary (crypt), boss The Barrow King.
+- **Visual:**
+  - [ ] Snow ground cover (flat white decal today).
+  - [ ] Rime on thawed ponds (Legacy decal; the frost-mask look of `iceMaterial` is not used).
+  - [ ] Ice thaw and shatter (no melt animation, no shatter fx).
+  - [ ] Frozen waterfall model, break and flood.
+  - [ ] Night lighting and snow overlay (2D canvas).
+
+## IV. The Ashlands
+
+- **Rules:** ash does not burn and blinds people in the open in a breeze or gale. Lava is impassable; frost skins it with a crust that bears weight for a few rounds; water flashes to steam; a shove into lava deals about 12 fire damage. Fire fissures vent every few rounds with a rumble first. Clean water is rare, so frost and steam matter.
+- **Set pieces:** fire fissures, lava lakes (from the palette), oil seeps.
+- **Encounters:** Ash Husks, The Imp Warren, The Cinder Court (ruin), boss The Magma Warden (fire-immune, leaves flames, frost hurts it).
+- **Visual:**
+  - [ ] Ashfall: no overlay or particles for weather `ash` (Missing).
+  - [ ] Lava surface: flat colour today, no glow, flow or heat shimmer.
+  - [ ] Lava crust (Legacy decal) and the steam flash.
+  - [ ] Fissure model, rumble and vent.
+  - [ ] Ash ground colour and scorch on ash.
+  - [ ] Ash blindness feedback.
+
+## V. The Dune Wastes
+
+- **Rules:** sand does not burn. Puddles dry fastest on sand and ash. A sandstorm is a gale, blinds people in the open and buries puddles on sand. Lightning striking sand leaves fulgurite (glass). Lightning rods take the Storm Giant's bolts.
+- **Set pieces:** the oasis (shallow water ring), lanterns, lightning rods (craftable).
+- **Encounters:** Scorpion Nest, The Oasis, The Storm Giant (camp), boss The Glass Colossus (takes heavy shock damage).
+- **Visual:**
+  - [ ] Sandstorm: no overlay or particles for weather `dust` (Missing).
+  - [ ] Dune ground colour and relief (flat sand tile today).
+  - [ ] Fulgurite and the glass left by lightning.
+  - [ ] Oasis water and vegetation.
+  - [ ] Heat haze (2D overlay) and rapid puddle drying.
+  - [ ] Lightning rod model and the strike on it.
+
+## Cross-biome checklist
+
+Taken from the §1.12 audit. Updated items are not repeated here.
+
+**Atmosphere**
+- [ ] Per-biome sky, fog and light. The renderer has no per-level hook that I found (checked by grep, not a full read), only time of day and weather.
+- [ ] Rain, snow, fog and heat haze: move from the 2D canvas overlay to 3D; the fog volume exists only in the showroom ('Fog · Ground mist').
+- [ ] Wind: no streaks, flames do not lean (Missing).
+- [ ] Thunderstorm warning flash.
+
+**Ground states** (all flat `groundL` decals): scorch, mud, vines, resin, crater, rime, snow.
+
+**Surfaces:** blood, steam and smoke (sprite particles; the smoke volume exists only in the showroom), lava crust.
+
+**Transitions without visuals:** ice to water (thaw), fire to scorch, water to steam, water to mud, and every other pair not defined in `transitions.js` (plain swap).
+
+**Reactions still plain:** Steam Burst, Shatter/Brittle, Lava Crust, Cleansing Rain (90 particles), projectiles (small spheres), knockback and falls.
+
+**World objects.** §1.12 does not audit these, so their status is unknown; check each in the level:
+- [ ] geyser
+- [ ] fire fissure
+- [ ] sluice and open sluice
+- [ ] frozen waterfall
+- [ ] beehive
+- [ ] hanging lantern
+- [ ] oil seep
+- [ ] loose rock
+- [ ] lightning rod
+- [ ] fulgurite
+- [ ] ledges and scaffolds
+- [ ] waygate
+
+**Creature statuses:** done, but marked "visual review pending" in §1.12 (Wet, Shocked, Stunned, Static, Rooted, Singed, Slippery, Mired, Blinded, Corroded, Resolute, Nightsight).
+
+## How to look at a level
+
+- Run `npm run dev` and open `http://localhost:8080`; start a solo campaign.
+- In the browser console, `__host.game.loadLevel(3)` jumps to a level (0 to 4). To move the player: `p = __host.game.players()[0]; p.x = ...; p.y = ...; delete p.wx; delete p.wz`. Object positions are in `__host.game.state.entities` (`kind === 'object'`).
+- Pin weather or time: `__host.game.state.wx = 'ash'` (or `{ kind, wind, day }`), `__host.game.state.time = 12 * 60`.
+- `vfx-showroom.html` previews single effects in any biome's landscape, not levels.

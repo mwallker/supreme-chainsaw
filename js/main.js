@@ -1,4 +1,5 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
+import { initWeather } from './ui/weather.js';
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
 import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
@@ -12,7 +13,8 @@ import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { skillIcon } from './ui/skill-art.js';
-import { esc, randomCode, pick } from './util.js';
+import { mountFps } from './ui/fps.js';
+import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
 // Keep the game and its controls inside the part of a mobile page that is actually visible,
@@ -444,6 +446,7 @@ function enterGame(view) {
   showScreen('game');
   const renderer = new Renderer($('#view'), view);
   const ui = new UI(view, renderer);
+  initWeather(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');
   let base = null, baseMap = null, sc = 1, scy = 1, mapOffsetX = 0, mapOffsetY = 0;
   const rebuildBase = () => {
@@ -488,7 +491,7 @@ function enterGame(view) {
       mctx.fillStyle = '#7fd8ff'; mctx.fillRect(info.exit.x * sc - 2.5, info.exit.y * scy - 2.5, 5, 5);
     }
     for (const e of Object.values(S.entities)) {
-      if (e.kind === 'enemy' && !e.dead && ps.some((p) => Math.abs(p.x - e.x) < 28 && Math.abs(p.y - e.y) < 28)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+      if (e.kind === 'enemy' && !e.dead && ps.some((p) => dist(p.x, p.y, e.x, e.y) < 14)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
       else if (e.kind === 'npc' && !e.questId) { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
     }
     for (const e of questMarkers(S)) {
@@ -511,8 +514,10 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
+  const fpsTick = mountFps({ extra: () => { const i = renderer.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
+    fpsTick(now);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     ui.panCamera(dt);

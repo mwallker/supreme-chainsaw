@@ -78,9 +78,39 @@ export function hexLine(ax, ay, bx, by) {
   return out;
 }
 
-/** Cells within distance d of (x, y) sorted nearest first. */
-export function hexRings(x, y, r) {
-  return hexRange(x, y, r).sort((a, b) => hexDist(x, y, a[0], a[1]) - hexDist(x, y, b[0], b[1]));
+/**
+ * A flood fill that grows by real distance: the cells connected to (x, y) through cells `ok(x, y)`
+ * accepts, taken nearest first (by straight-line distance from the start, in metres), until `limit`
+ * cells are taken or the next one lies farther than `maxDist`. The start always comes first, whether
+ * `ok` accepts it or not. Where nothing is in the way it grows as a circle; a plain step-by-step
+ * flood stopped at a count would leave a hexagon. `inb` keeps it on the map.
+ */
+export function floodNear(x, y, ok, { limit = Infinity, maxDist = Infinity, inb = () => true } = {}) {
+  const x0 = hx(x, y), z0 = hz(x, y), out = [];
+  const seen = new Set([x + ',' + y]), heap = [[0, 0, x, y]]; // [distance, order, x, y], a binary min-heap
+  let order = 1;
+  const less = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+  const push = (n) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (!less(heap[i], heap[p])) break; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p; } };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && less(heap[l], heap[m])) m = l; if (r < heap.length && less(heap[r], heap[m])) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; }
+    }
+    return top;
+  };
+  while (heap.length && out.length < limit) {
+    const [d, , cx, cy] = pop();
+    if (d > maxDist + 1e-9) break;
+    out.push([cx, cy]);
+    for (const [nx, ny] of neighbors(cx, cy)) {
+      const key = nx + ',' + ny;
+      if (seen.has(key) || !inb(nx, ny)) continue;
+      seen.add(key);
+      if (ok(nx, ny)) push([Math.hypot(hx(nx, ny) - x0, hz(nx, ny) - z0), order++, nx, ny]);
+    }
+  }
+  return out;
 }
 
 /** World (x, z) → cell containing it. */
