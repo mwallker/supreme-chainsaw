@@ -39,8 +39,8 @@ export function biomeWater({id,bank},x,y,seed) {
   return y>near && y<near+width;
 }
 
-/** Writes a biome's tiles and elevation into an 80x80 stage map. */
-export function layoutBiome(map, biome, seed, slope = false) {
+/** Writes a biome's tiles and elevation into an 80x80 stage map. `turf` leaves out the worn paths. */
+export function layoutBiome(map, biome, seed, slope = false, turf = false) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
@@ -48,7 +48,7 @@ export function layoutBiome(map, biome, seed, slope = false) {
     const dx = hx(x,y)-hx(stage.x,stage.y), dz = hz(x,y)-hz(stage.x,stage.y);
     const road = Math.abs(dx+.48*Math.sin(dz*.85));
     const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
-    const worn = Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57);
+    const worn = !turf && (Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57));
     map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
       : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
     map.elev[k] = (!flat && x > 55) || (slope && x > stage.x && y < 48) ? 1 : 0;

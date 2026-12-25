@@ -2,6 +2,7 @@ import { dryGround } from './drylands.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
+import { bending, breeze, gusts } from './wind.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
@@ -499,18 +500,20 @@ export function stoneMaterial(seed, variation, lava) {
   return mat;
 }
 
-// Keep the tone attached to the plant when its draw batch changes.
+// Keep the tone attached to the plant when its draw batch changes, and bend it in the wind.
 function plantMaterial(base, controls, pivot) {
   const mat = base.clone();
   mat.onBeforeCompile = shader=>{
     base.onBeforeCompile(shader);
+    Object.assign(shader.uniforms,breeze);
     shader.uniforms.plantTone = controls;
     shader.uniforms.plantPivot = {value:pivot};
-    shader.vertexShader = 'varying vec4 plantTint;\n'+shader.vertexShader.replace(
+    shader.vertexShader = 'varying vec4 plantTint;\n'+gusts+shader.vertexShader.replace(
       '#include <color_vertex>', `
       #include <color_vertex>
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
-      plantTint = vec4(instanceColor,seed*2.-1.);`);
+      plantTint = vec4(instanceColor,seed*2.-1.);`)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+bending());
     shader.fragmentShader = 'varying vec4 plantTint; uniform vec3 plantTone, plantPivot;\n'+
       shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
@@ -544,8 +547,9 @@ const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
 /**
  * Dresses the terrain the renderer has built: painted ground, plants, stones and water. This is the one painter
  * of the campaign and of the playground. `stage` ({x, z, bank}) is the playground's clearing with its rocks.
+ * `built(x,z)` marks ground under a building, where nothing grows.
  */
-export function dressMeadow(r, {biome, seed = 718, road = null, stage = null}) {
+export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null}) {
   const map = r.view.map;
   const city = biome.id==='city', dry = biome.id==='dunes' || biome.id==='ashlands';
   const controls = {seed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}, stoneVariation:{value:0}};
@@ -607,7 +611,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null}) {
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     // Mix low, spreading tufts with upright ones without changing placement.
     const height = kind==='grass' && !biome.light ? 1.65-.82*width/size : pebble ? .41 : 1;
-    list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),random()*6.28,color,tile));
+    const yaw = random()*6.28;
+    if (built?.(x,z)) return; // after the last draw, so the rest of the meadow stays as it was
+    list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),yaw,color,tile));
   }
   for (const [x,z,size] of sprouts)
     chunk(x,z).extra.push(instance('grass',x,r.gy(x,z)-.006,z,size,size,size,(x*13+z*7)%6.28,

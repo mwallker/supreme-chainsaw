@@ -45,14 +45,18 @@
   summary {cursor:pointer}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
   #wxfx {position:fixed;inset:0;pointer-events:none}
-  #landscape label:not([hidden]) {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
-  #landscape input[type=range] {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #landscape label:not([hidden]), .maker label {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
+  #landscape input[type=range], .maker input[type=range] {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #roadGuide {position:fixed;inset:0;pointer-events:none}
   #roadGuide[hidden] {display:none}
   #editTools p {font-size:12px;color:#c5d8de}
   #editTools button:disabled {opacity:.5}
-  #landSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
-  #landscape output {font-variant-numeric:tabular-nums;color:#c5d8de}
+  .maker h3 {margin:14px 0 0;padding-top:10px;border-top:1px solid #514f46;font-size:13px;color:#edd19e}
+  .maker label:not([hidden]) {margin:8px 0}
+  .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
+  .maker select:disabled {opacity:.5;cursor:default}
+  #landSeed, #houseSeed, #treeSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
   #plantColors {width:auto;padding:8px 0;border-block:1px solid #514f46}
   #plantColors summary {color:#edd19e}
 </style>
@@ -125,6 +129,8 @@
   <label>Core<input id="core" type="color"></label>
   <label>Light<input id="spill" type="color"></label>
 </div><div id="note" hidden>This effect has no adjustable settings.</div><div id="effects"></div></details>
+<details id="buildingSettings" class="panel" hidden><summary>House generator</summary><div id="house" class="maker"></div></details>
+<details id="treeSettings" class="panel" hidden><summary>Tree generator</summary><div id="tree" class="maker"></div></details>
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
@@ -174,6 +180,8 @@ import { loadEffects, mountEffects, roomControls } from './js/render/vfx/setting
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { biomes, mountBiomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
+import { mountBuilding } from './js/render/buildings/showroom.js';
+import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { mountFps } from './js/ui/fps.js';
@@ -214,6 +222,9 @@ const settings = loadEffects(roomKey,roomControls);
 mountEffects(get('effects'),settings,roomKey,roomControls);
 const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
 const lands = mountBiomes(r,get('landscape'),()=>setBiome(biome));
+const house = mountBuilding(r,get('house'),()=>setBiome(biome));
+const trees = mountTrees(r,get('tree'));
+trees.changed = remember;
 
 // ---- effects
 // An effect only puts surfaces, creatures or objects on the stage. It never touches the ground,
@@ -238,6 +249,12 @@ const change = id => ({label:transitions[id].label, transition:transitions[id],
   controls:id==='ignition' ? 'fire' : null,
   apply:()=>{ if (!transitions[id].volume) cover(disc(4),{type:transitions[id].to, t:5}); }});
 const sections = [
+  ['Buildings', {
+    cottage: {label:'Cottage', maker:house, zoom:1.1}, // `maker` puts something on the stage and has a panel of its own
+  }],
+  ['Trees', {
+    tree: {label:'Tree', maker:trees, zoom:.8},
+  }],
   ['Surface effects', {
     'scattered-fire': {label:'Scattered fire', controls:'fire', apply:()=>cover([
       // Broken fronts, leaving room between the burns.
@@ -313,7 +330,7 @@ for (const [title,list] of sections) {
   box.className = 'panel';
   box.append(Object.assign(document.createElement('h2'),{textContent:title}),items);
   // Press the active effect again to see the biome alone.
-  for (const item of Object.values(list)) effectButtons.set(item,pickButton(items,item.label,()=>setEffect(effect === item ? null : item)));
+  for (const item of Object.values(list)) effectButtons.set(item,pickButton(items,item.label,()=>choose(effect === item ? null : item)));
   get('effectList').append(box);
 }
 const baseRange = r.lights[0].distance;
@@ -372,7 +389,7 @@ let saved;
 try { saved = JSON.parse(localStorage.getItem(paletteKey)); } catch {}
 applyPalette(Array.isArray(saved) && saved.length === 4 && saved.every(v => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v))
   ? saved : presets['Hearthfire']);
-get('biomeSettings').open = get('effectSettings').open = innerWidth >= 960;
+get('biomeSettings').open = get('effectSettings').open = get('buildingSettings').open = get('treeSettings').open = innerWidth >= 960;
 let paused = false, orbit = false, elapsed = 1000;
 let lastStrike = -Infinity;
 get('ripple').onclick = () => { land.rippleStart.value = elapsed/1000; };
@@ -396,6 +413,9 @@ function syncPanels() {
     label.style.display = shown.includes(label.querySelector('input').name) ? 'grid' : 'none';
   get('effects').hidden = !shown.length;
   get('note').hidden = !!shown.length || !!effect?.transition;
+  get('buildingSettings').hidden = effect?.maker !== house;
+  get('treeSettings').hidden = effect?.maker !== trees;
+  get('effectSettings').hidden = !!effect?.maker;
   get('note').textContent = effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
   get('ignite').hidden = !effect?.ignite;
@@ -405,7 +425,15 @@ function remember() {
   const url = new URL(location.href);
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
+  for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
   history.replaceState(null,'',url);
+}
+// A building clears the plants beneath it, so the ground changes along with it.
+function choose(next) {
+  const regrow = next?.maker !== effect?.maker;
+  effect = next;
+  if (next?.maker) zoom.value = next.zoom; // step back far enough to see the roof or the crown
+  if (regrow) setBiome(biome); else setEffect(next);
 }
 function setEffect(next) {
   effect = next;
@@ -415,6 +443,7 @@ function setEffect(next) {
   r.gl.shadowMap.needsUpdate = true;
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),CELL*4.5);
   effect?.apply?.();
+  for (const maker of [house,trees]) maker.show(effect?.maker === maker);
   // Without an effect, visit the bank, where each biome has its water and rocks.
   r.cam.x = hx(stage.x,stage.y);
   r.cam.y = hz(stage.x,effect ? stage.y : biome.bank);
@@ -427,11 +456,11 @@ function setBiome(next) {
   biome = next;
   const road = biome.id === 'city' ? lands.roads.settings() : null;
   const slope = get('landGround').value === 'slope';
-  const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,slope,road]);
+  const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,slope,road,effect?.maker?.key]);
   if (key !== landKey) {
     landKey = key;
-    layoutBiome(map,biome,lands.seed,slope);
-    r.scenery = { biome, seed: lands.seed, road, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
+    layoutBiome(map,biome,lands.seed,slope,effect?.maker?.turf);
+    r.scenery = { biome, seed: lands.seed, road, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
     r.resetWorld();
     land = r.land;
   }
@@ -477,6 +506,7 @@ get('light').onclick = () => {
 };
 const query = new URLSearchParams(location.search);
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
+if (effect?.maker) { zoom.value = effect.zoom; await effect.maker.prepare(); } // the painters work while the ground is made
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
 let last = performance.now();
@@ -497,6 +527,9 @@ function draw(now) {
     get('timeline').value = (elapsed-1000)/preview.duration;
   }
   applyIntensity();
+  house.update(dt,elapsed/1000);
+  trees.update();
+  r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();
@@ -504,7 +537,7 @@ function draw(now) {
   startup.hidden = true;
   requestAnimationFrame(draw);
 }
-// Draw immediately even in embedded views that defer animation callbacks.
-draw(last);
+// Then draw at once, even in embedded views that defer animation callbacks.
+r.warm().then(()=>draw(last = performance.now())).catch(e=>reportFailure(e.message));
 </script>
 </html>

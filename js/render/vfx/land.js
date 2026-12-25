@@ -14,12 +14,12 @@ export function levelScenery(state) {
 }
 
 /** A biome that is missing or not ready leaves the terrain and water pink. */
-export function dressBiome(r, { biome, seed, road, stage }) {
+export function dressBiome(r, { biome, seed, road, stage, built }) {
   if (!biome || !isReady(`biome:${biome.id}`)) {
     r.terrain.material.dispose();
     const pink = r.terrain.material = missingMaterial();
     r.water.material = pink;
     return { updateShadows() {}, dispose() { pink.dispose(); } };
   }
-  return biome.id === 'empty' ? dressEmpty(r) : dressMeadow(r, { biome, seed, road, stage });
+  return biome.id === 'empty' ? dressEmpty(r) : dressMeadow(r, { biome, seed, road, stage, built });
 }

@@ -14,6 +14,7 @@ import { flameGeometry, flameMaterial } from './vfx/fire.js';
 import { iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneGeometry, stoneMaterial } from './vfx/meadow.js';
+import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
@@ -29,6 +30,7 @@ import { STATUS } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
+import { windAt } from '../sim/weather.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
@@ -534,6 +536,7 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
+    this.wind = null; // the showroom sets its own; otherwise that of the world blows
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1343,6 +1346,12 @@ export class Renderer {
         lightCands.push([p.x, y + 0.8, p.z, 0.8]);
       }
     }
+    // fires and lamps that belong to buildings: { x, y, z, light, flame }, with either strength left out
+    for (const h of this.hearths || []) {
+      if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
+      if (h.flame) flame(h.x, h.y, h.z, h.flame, 0);
+      if (h.light) lightCands.push([h.x, h.y + (h.flame ? 0.4 : 0), h.z, h.light]);
+    }
     fl.end();
     // assign point lights to nearest distinct sources
     if (this.flameGrowth || t - (this.lightT || 0) > 0.3) {
@@ -1733,6 +1742,21 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ main frame
+  /**
+   * Compile the shaders of everything in `object` before it is drawn, side by side and away from the page. The first frame
+   * would compile them one after another and stand still meanwhile. Returns a promise.
+   */
+  warm(object = this.scene) {
+    // Like compileAsync() of three, which never ends if a material is disposed of while it waits.
+    const left = this.gl.compile(object, this.camera, this.scene);
+    return new Promise(done => {
+      const look = () => {
+        for (const m of left) if (this.gl.properties.get(m).currentProgram?.isReady() !== false) left.delete(m);
+        if (left.size) setTimeout(look, 10); else done();
+      };
+      look();
+    });
+  }
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
@@ -1864,6 +1888,7 @@ export class Renderer {
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
     this.waterTime.value = t;
+    blow(dt, this.wind ?? windAt(S));
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
     this.fx = this.fx.filter((f) => {

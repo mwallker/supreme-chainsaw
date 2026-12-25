@@ -10,6 +10,13 @@ import { WorldMap } from '../js/sim/map.js';
 import { makeEnemy } from '../js/sim/entities.js';
 import { hx, hz } from '../js/sim/hex.js';
 import { T } from '../js/data/tiles.js';
+import { cottagePlan } from '../js/render/buildings/plan.js';
+import { layOutElements } from '../js/render/buildings/catalog.js';
+import { buildCottage } from '../js/render/buildings/cottage.js';
+import { buildingMaterials } from '../js/render/buildings/textures.js';
+import { paintSheet } from '../js/render/buildings/painter.js';
+import { layout, SHEET } from '../js/render/buildings/atlas.js';
+import { chimneySmoke } from '../js/render/buildings/smoke.js';
 window.report = null;
 try {
   const map = new WorldMap(80, 80, new Uint8Array(6400));
@@ -18,6 +25,7 @@ try {
   const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced: true });
   r.cam.x = hx(40, 40); r.cam.y = hz(40, 40); r.cam.zoom = 2;
   let clock = 0;
+  const seams = [];
   const frames = async (n, ms = 120) => { for (let i = 0; i < n; i++) { r.lastScan = -Infinity; r.frame(0.016, clock += ms); await new Promise((res) => setTimeout(res, 2)); } };
   // Surface transitions run on the wall clock, so wait for real time while still drawing frames.
   const settle = async (ms) => { const end = performance.now() + ms; while (performance.now() < end) await frames(1); };
@@ -49,8 +57,38 @@ try {
       await frames(16);
     }],
   ];
+  scenes.push(['cottage', async () => {
+    const shared = buildingMaterials(true), smoke = chimneySmoke();
+    await shared.ready;
+    const home = buildCottage(cottagePlan({ seed: 7 }), shared.materials);
+    home.group.position.set(r.cam.x, r.gy(r.cam.x, r.cam.y) + 0.1, r.cam.y);
+    await home.ready; home.group.add(smoke.mesh); r.scene.add(home.group);
+    r.hearths = [{ x: r.cam.x, y: 1, z: r.cam.y, light: 0.5, flame: 0.4 }];
+    await frames(3); home.recede(true); await frames(2); home.view(true, 1, 1); await frames(3); home.view(false); home.recede(false); await frames(2);
+    r.hearths = []; smoke.dispose(); home.dispose();
+    // The largest houses stay light too, and the elements view frees what it makes. Counting needs no map of the joints.
+    const { jointed, ...plain } = shared.materials;
+    for (let seed = 0; seed < 30; seed++) {
+      const plan = cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), big = buildCottage(plan, plain), two = plan.storeys === 2;
+      big.dispose();
+      for (const [id, limit] of [['triangles', two ? 12000 : 10500], ['farTriangles', two ? 1100 : 900], ['shadowTriangles', two ? 900 : 700]])
+        if (big[id] > limit) throw new Error(`cottage ${seed} has ${big[id]} ${id}; the limit is ${limit}`);
+    }
+    const kit = layOutElements(shared.materials);
+    r.scene.add(kit.group); await frames(2); kit.dispose(); shared.dispose();
+  }]);
+  // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
+  {
+    const size = SHEET / 2, sheet = paintSheet(size);
+    for (const id of ['wall', 'foot', 'planks', 'floor', 'barrel']) {
+      const { x, y, w, h } = layout[id], [px, py, pw, ph] = [x, y, w, h].map((v) => Math.round(v / 2));
+      const step = (i) => { let sum = 0; for (let j = 0; j < ph; j++) for (let c = 0; c < 3; c++) sum += Math.abs(sheet[((py + j) * size + px + i) * 4 + c] - sheet[((py + j) * size + px + (i + 1) % pw) * 4 + c]); return sum; };
+      const inner = Math.max(...Array.from({ length: pw - 1 }, (_, i) => step(i)));
+      if (step(pw - 1) > inner * 1.1) seams.push(`${id} has a seam at its side`);
+    }
+  }
   const snap = () => ({ geometries: r.gl.info.memory.geometries, textures: r.gl.info.memory.textures, programs: r.gl.info.programs.length, children: r.scene.children.length, fx: r.fx.length });
-  const cycles = [], failures = [];
+  const cycles = [], failures = [...seams];
   const total = +new URLSearchParams(location.search).get('cycles') || 6;
   for (let c = 0; c < total; c++) {
     for (const [name, run] of scenes) {

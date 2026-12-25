@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Shadows of still vegetation, drawn once into a map of the ground. The sun keeps
+// Shadows of vegetation as it stands without wind, drawn once into a map of the ground. The sun keeps
 // a fixed bearing, so thousands of leaves cost the terrain one texture read a frame.
 const MAX_SHADE = .9; // leaves let some light through
 
