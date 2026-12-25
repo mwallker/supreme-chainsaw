@@ -12,6 +12,7 @@ const silhouettes = {
       place = 0.;
       #ifdef USE_INSTANCING_COLOR
         place = floor(instanceColor.r*.5)/PLACES;
+        if (place>0.) place = .1+.9*place; // well apart from the plants that have none
       #endif
       vec4 p = modelMatrix*instanceMatrix*vec4(position,1.);
       // Slide each vertex along the sunbeam until it lands level with its own root.
@@ -85,7 +86,7 @@ export function plantShadows(r, sun, places = 1) {
       gl.setRenderTarget(previous);
       plants.children = [];
     },
-    /** Dim only direct sunlight, so fires and the sky still light a shaded patch. `strength` is an expression for the fragment shader, where `place` is that of the plant, from 0 to 1. */
+    /** Dim only direct sunlight, so fires and the sky still light a shaded patch. `strength` is an expression for the fragment shader, where `place` is that of the plant: from .1 to 1, or 0 if it has none. */
     shade(material, {uniforms = {}, glsl = '', strength = '1.'} = {}) {
       const base = material.onBeforeCompile, key = material.customProgramCacheKey();
       material.customProgramCacheKey = ()=>`${key}|plant-shadows ${strength}`;

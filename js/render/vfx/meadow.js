@@ -516,8 +516,8 @@ const THINNING = `
 uniform float turfFull, turfNone, turfShare;
 float densityAt(float away) { float left = clamp((turfNone-away)/(turfNone-turfFull),0.,1.); return left*left*left; } // turfDensity()
 float grownAt(float rank, float away) { return rank<.5 ? 1. : clamp((1.+${FADE}-rank/RANKS/max(1e-5,turfShare*densityAt(away)))/${FADE},0.,1.); } // turfGrown()
-// What is left of the shadow of a plant. The first few places cannot be told from plants that stay.
-float shadeLeft(float place, float away) { return place<.03 ? 1. : grownAt(place*RANKS,away); }
+// What is left of the shadow of a plant with this place in the map of shadows.
+float shadeLeft(float place, float away) { return place<.05 ? 1. : grownAt(max(1.,(place-.1)/.9*RANKS),away); }
 `;
 
 // Which catalog entry each instanced batch belongs to.
@@ -877,9 +877,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null});
 
   const shadows = plantShadows(r,r.rig.sun,RANKS);
-  // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) some of it stays,
-  // or the land would get lighter with distance.
-  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:`max(shadeLeft(place,length(vViewPosition)),${meadowy ? 'grass*sqrt(densityAt(length(vViewPosition)))' : '0.'})`});
+  // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) half of it stays, or
+  // the meadow would get much lighter as the camera moves away. On sand and snow each spot without its tuft would be seen.
+  const lush = !dry && biome.cover>=.3;
+  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:`max(shadeLeft(place,length(vViewPosition)),${lush ? 'grass*mix(.5,1.,sqrt(densityAt(length(vViewPosition))))' : '0.'})`});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
