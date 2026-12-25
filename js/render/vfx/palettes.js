@@ -46,10 +46,10 @@ export const palettes = {
   },
   barrow:{
     ground:{land:['#7991ac','#e4e9e9']},
-    grass:['#4a5a5c','#76857c','#a5aea0','#dfe4dc'], foot:['#445355','#6e7d76','#9da89c','#dde3dd'],
+    grass:['#524a4c','#857a74','#b3a899','#e8e3da'], foot:['#4b4446','#7c716c','#aa9f92','#e3ddd4'],
     grasses:{
-      cottongrass:{leaf:['#8c7a5c',.6], ear:['#aab3b8','#f8f7f0']}, snowtussock:{leaf:['#a88f62',.7,.85], ear:['#b4c4d2','#f6fafc']},
-      matgrass:{leaf:['#a08e78',.7], ear:['#4e4640','#a59888']}, hairgrass:{leaf:['#7d97a0',.5,.85], ear:['#54505f','#b9b6c4']},
+      cottongrass:{leaf:['#a5805a',.6], ear:['#aab3b8','#f8f7f0']}, snowtussock:{leaf:['#b08a5a',.7,.85], ear:['#b4c4d2','#f6fafc']},
+      matgrass:{leaf:['#a5836c',.7], ear:['#4e4640','#a59888']}, hairgrass:{leaf:['#85808f',.6,.85], ear:['#54505f','#b9b6c4']},
     },
     leaves:['#3c4f55','#627672','#91a09a','#d8e0de'], needles:['#263f33','#3c5a42','#5f7a58','#a3b596'],
     turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:'summer',
@@ -70,10 +70,10 @@ export const palettes = {
   },
   dunes:{
     ground:{sand:['#7e5a44','#a67d5e'], crest:['#e5ae70','#fdda9d']},
-    grass:['#5a452e','#836948','#ad9164','#d8bf90'], foot:['#55412b','#7c6343','#a5895e','#d0b788'],
+    grass:['#64452c','#956c45','#c09562','#e6c690'], foot:['#5e412a','#8d6641','#b68d5d','#ddbd88'],
     grasses:{
-      marram:{leaf:['#8f9a68',.6], ear:['#7c6640','#e0c88e']}, feathergrass:{leaf:['#a99a58',.5], ear:['#b09c7a','#fbf3dc']},
-      spinifex:{leaf:['#9a9444',.65]}, lymegrass:{leaf:['#7d9698',.65], ear:['#8a7a58','#e2d2a0']},
+      marram:{leaf:['#c98d50',.8], ear:['#8c6238','#eccb94']}, feathergrass:{leaf:['#c98c50',.6], ear:['#b09c7a','#fbf3dc']},
+      spinifex:{leaf:['#bd8a3c',.7]}, lymegrass:{leaf:['#b4907c',.85], ear:['#94704a','#ecd2a0']},
     },
     leaves:['#54432e','#7a6545','#a18962','#cbb489'], needles:['#4f4330','#716246','#958461','#bfad84'],
     turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:'late',
