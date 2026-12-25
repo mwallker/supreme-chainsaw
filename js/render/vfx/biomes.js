@@ -4,10 +4,10 @@ import { WX } from '../../sim/weather.js';
 import { clockText } from '../../sim/light.js';
 import { initWeather } from '../../ui/weather.js';
 
-import { biomes, biomeWater, stage, layoutBiome } from './biome-profiles.js';
+import { biomes, biomeWater, hill, stage, layoutBiome } from './biome-profiles.js';
 import { SPARSE } from './meadow.js';
 
-export { biomes, biomeWater, stage, layoutBiome };
+export { biomes, biomeWater, hill, stage, layoutBiome };
 export { dressBiome } from './land.js';
 
 const SIDES = ['N','NE','E','SE','S','SW','W','NW'];

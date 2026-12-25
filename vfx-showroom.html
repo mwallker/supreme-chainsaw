@@ -141,7 +141,7 @@
   <label>Weather<select id="landWeather"></select></label>
   <label title="Chosen with the weather, then yours to change. 100% is a breeze, 200% a gale">Wind strength<output id="windStrengthValue" for="windStrength"></output><input id="windStrength" type="range" max="200" step="5" value="100"></label>
   <label title="The side the wind comes from. The arrow shows where it blows on the screen">Wind from<output for="windFrom"><span id="windFromValue"></span> <span id="windArrow">→</span></output><input id="windFrom" type="range" max="345" step="15" value="270"></label>
-  <label>Ground<select id="landGround"><option value="flat">Flat</option><option value="slope">Slope</option></select></label>
+  <label>Ground<select id="landGround"><option value="flat">Flat</option><option value="slope">Slope</option><option value="hill">Hill and cliff</option></select></label>
   <label>River<select id="landRiver"><option value="flowing">Flowing</option><option value="still">Still</option><option value="frozen">Frozen</option></select></label>
   <button id="ripple" hidden>Ripple</button>
   <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
@@ -190,7 +190,7 @@
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { biomes, mountBiomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
+import { biomes, mountBiomes, hill, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
@@ -444,6 +444,7 @@ function remember() {
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
+  if (get('landGround').value !== 'flat') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
@@ -463,9 +464,10 @@ function setEffect(next) {
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),CELL*4.5);
   effect?.apply?.();
   for (const maker of [house,trees]) maker.show(effect?.maker === maker);
-  // Without an effect, visit the bank, where each biome has its water and rocks.
-  r.cam.x = hx(stage.x,stage.y);
-  r.cam.y = hz(stage.x,effect ? stage.y : biome.bank);
+  // Without an effect, visit the foot of the cliff, or the bank, where each biome has its water and rocks.
+  const cliff = !effect && hill.stands(biome) && get('landGround').value === 'hill';
+  r.cam.x = cliff ? hill.foot.x : hx(stage.x,stage.y);
+  r.cam.y = cliff ? hill.foot.z : hz(stage.x,effect ? stage.y : biome.bank);
   press(effectButtons,effect);
   syncPanels();
   replay();
@@ -474,11 +476,11 @@ function setEffect(next) {
 function setBiome(next) {
   biome = next;
   const road = biome.id === 'city' ? lands.roads.settings() : null;
-  const slope = get('landGround').value === 'slope';
-  const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,slope,road,effect?.maker?.key]);
+  const ground = get('landGround').value;
+  const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,ground,road,effect?.maker?.key]);
   if (key !== landKey) {
     landKey = key;
-    layoutBiome(map,biome,lands.seed,slope,effect?.maker?.turf);
+    layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf);
     r.scenery = { biome, seed: lands.seed, road, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
     r.resetWorld();
     land = r.land;
@@ -488,7 +490,11 @@ function setBiome(next) {
   syncLight();
   setEffect(effect); // same effect, new ground
 }
-get('landGround').onchange = () => setBiome(biome);
+// The hill has the camera's attention instead of an effect, for the view cannot be moved by hand.
+get('landGround').onchange = e => {
+  if (e.target.value === 'hill') { effect = null; zoom.value = hill.zoom; }
+  setBiome(biome);
+};
 r.cam.pitch = +get('angle').value;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
@@ -526,8 +532,10 @@ get('light').onclick = () => {
 const query = new URLSearchParams(location.search);
 get('mesh').onchange = e => { r.meshView.on = e.target.checked; remember(); };
 get('mesh').checked = r.meshView.on = query.has('mesh');
+if ([...get('landGround').options].some(o=>o.value === query.get('ground'))) get('landGround').value = query.get('ground');
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
 if (effect?.maker) { zoom.value = effect.zoom; await effect.maker.prepare(); } // the painters work while the ground is made
+if (!effect && get('landGround').value === 'hill') zoom.value = hill.zoom;
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
 let last = performance.now();

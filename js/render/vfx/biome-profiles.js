@@ -40,8 +40,28 @@ export function biomeWater({id,bank},x,y,seed) {
   return y>near && y<near+width;
 }
 
-/** Writes a biome's tiles and elevation into an 80x80 stage map. `turf` leaves out the worn paths. */
-export function layoutBiome(map, biome, seed, slope = false, turf = false) {
+/**
+ * A hill beside the stage that rises gently from the west and breaks off to the south, the east and the north. The camera of the stage
+ * looks at the corner between the southern face, which lies in the sun, and the eastern one in the shade. In metres; `foot` is the spot
+ * below that corner which the camera visits, `high` in levels of the map, as high as the rocks of a campaign level. The town and the empty
+ * plot stay flat.
+ */
+export const hill = {from:.6, to:17.6, back:2.2, front:11.6, round:2.4, top:15, high:7, foot:{x:14.4, z:12.6}, zoom:1.15, stands:({id})=>id!=='empty' && id!=='city'};
+/** How many levels the hill rises at a point. */
+export function hillLevel(x,z,seed) {
+  const {from,to,back,front,round,top,high} = hill, half = (front-back)/2;
+  // How far the point lies outside of the rock, whose edge is wavy and has a few bays.
+  const dx = x-to+round, dz = Math.abs(z-back-half)-half+round;
+  const bays = 1.5*(vnoise(x*.42+z*.3,z*.42-x*.3+40,seed)-.5)+.5*(vnoise(x*1.3,z*1.3+9,seed)-.5);
+  if (Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz))-round+bays>0) return 0;
+  return Math.round(high*Math.min(1,Math.max(0,(x-from+1.3*(vnoise(x*.3,z*.35,seed+3)-.5))/(top-from))));
+}
+
+/**
+ * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
+ * `turf` leaves out the worn paths.
+ */
+export function layoutBiome(map, biome, seed, ground = 'flat', turf = false) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
@@ -52,6 +72,6 @@ export function layoutBiome(map, biome, seed, slope = false, turf = false) {
     const worn = !turf && (Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57));
     map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
       : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
-    map.elev[k] = slope && x > stage.x && y < 48 ? 1 : 0;
+    map.elev[k] = ground==='slope' ? +(x > stage.x && y < 48) : ground==='hill' && !flat ? hillLevel(hx(x,y),hz(x,y),seed) : 0;
   }
 }

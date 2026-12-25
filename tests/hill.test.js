@@ -1,0 +1,38 @@
+// The hill of the playground: it leaves the stage and the water alone, rises gently on one side and breaks off on the others.
+import assert from 'node:assert/strict';
+import { biomes, biomeWater, hill, hillLevel, layoutBiome, stage } from '../js/render/vfx/biome-profiles.js';
+import { WorldMap } from '../js/sim/map.js';
+import { CELL, hx, hz } from '../js/sim/hex.js';
+
+for (const biome of biomes) for (const seed of [718, 1, 42, 99]) {
+  const map = new WorldMap(80, 80, new Uint8Array(6400)), name = `${biome.id} ${seed}`;
+  const at = (x, y) => map.elev[map.idx(x, y)];
+  layoutBiome(map, biome, seed, 'hill');
+  if (!hill.stands(biome)) { assert.ok(map.elev.every((e) => e === 0), `${name}: must stay flat`); continue; }
+  const heights = [];
+  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+    const px = hx(x, y), pz = hz(x, y);
+    if (Math.hypot(px - hx(stage.x, stage.y), pz - hz(stage.x, stage.y)) < stage.radius + CELL) assert.equal(at(x, y), 0, `${name}: the stage must stay flat`);
+    if (at(x, y)) assert.ok(!biomeWater(biome, px - hx(stage.x, stage.y), y, seed), `${name}: water on the hill`);
+    heights.push(at(x, y));
+  }
+  assert.equal(Math.max(...heights), hill.high, `${name}: the hill has its full height`);
+  // Along the middle one level at a time from the west, on average over at least a metre and a half, and all of them at once in the east.
+  const y = 14, row = Array.from({ length: 80 }, (_, x) => at(x, y)), end = row.findLastIndex((e) => e > 0);
+  for (let x = 1; x <= end; x++) assert.ok(Math.abs(row[x] - row[x - 1]) <= 1, `${name}: the gentle side has a step at ${x}`);
+  assert.ok(row.indexOf(hill.high) * CELL > hill.high * 1.5, `${name}: the gentle side is too steep`);
+  assert.equal(row[end] - row[end + 1], hill.high, `${name}: no cliff in the east`);
+  // and to the south, below the highest part
+  const x = 32, column = Array.from({ length: 40 }, (_, k) => at(x, k)), last = column.findLastIndex((e) => e > 0);
+  assert.ok(column[last] - column[last + 1] >= hill.high - 1, `${name}: no cliff in the south`);
+  // The camera visits the ground below, not the rock.
+  assert.equal(hillLevel(hill.foot.x, hill.foot.z, seed), 0, `${name}: the camera stands in the rock`);
+}
+
+// The other grounds are as they were.
+const map = new WorldMap(80, 80, new Uint8Array(6400));
+layoutBiome(map, biomes.find((b) => b.id === 'greenwood'), 718);
+assert.ok(map.elev.every((e) => e === 0));
+layoutBiome(map, biomes.find((b) => b.id === 'greenwood'), 718, 'slope');
+assert.deepEqual([...new Set(map.elev)].sort(), [0, 1]);
+console.log('Hill checks passed');
