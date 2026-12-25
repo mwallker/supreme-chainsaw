@@ -43,6 +43,7 @@ export const bending = (give=1.4,stiff=.15) => `
   vec2 lean = force*(along*(gust*(.32+.36*wave)+.035*quiver)+across*gust*.08*sin(seconds*1.7+beat));
   float angle = length(lean), turn = angle/(1.+.45*angle)*${give.toFixed(2)}*position.y/(position.y+${stiff.toFixed(2)}); // even a gale does not lay it flat
   vec3 scale2 = vec3(dot(instanceMatrix[0],instanceMatrix[0]),dot(instanceMatrix[1],instanceMatrix[1]),dot(instanceMatrix[2],instanceMatrix[2]));
+  scale2 = max(scale2,vec3(1e-8)); // a plant hidden under fire or ice is scaled to nothing
   float high = position.y*sqrt(scale2.y);
   vec2 push = lean/max(angle,.0001)*sin(turn)*high;
   // From the world back to the plant, which is turned and stretched.

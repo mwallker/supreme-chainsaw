@@ -107,9 +107,12 @@ const LOOKS = {
 };
 
 export const STATUS_LOOKS = Object.keys(LOOKS);
+// Every status with a look somewhere: these motes, plus flames, bubbles, drips, frost motes and the ice shell
+// that the renderer draws itself. Anything else gets pink motes.
+export const STATUS_HANDLED = [...STATUS_LOOKS, 'burning', 'poisoned', 'oiled', 'chilled', 'frozen'];
 
 // Draw every status of this creature that has a look here. Skips a status the creature has at 0 or less.
-export function statusMotes(pool, actor, st, t) {
+export function statusMotes(pool, actor, st, t, show = () => true) {
   const pos = actor.g.position;
-  for (const name of STATUS_LOOKS) if (st[name] > 0 || st[name] === true) LOOKS[name](pool, actor, t, pos);
+  for (const name of STATUS_LOOKS) if ((st[name] > 0 || st[name] === true) && show(name)) LOOKS[name](pool, actor, t, pos);
 }

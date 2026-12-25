@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { hx, hz } from '../../sim/hex.js';
-import { stage } from './biomes.js';
+import { stage } from './biome-profiles.js';
 
 // A grey floor and a few grey solids for scale and shadow. Nothing here moves,
 // and everything stands clear of the stage so no effect touches it.
 export function dressEmpty(r) {
-  r.p.tuft.mesh.visible = r.p.flower.mesh.visible = false;
   r.water.visible = false;
   r.terrain.material.dispose();
   r.terrain.material = new THREE.MeshLambertMaterial({color:0x77787a});
