@@ -103,7 +103,7 @@ function paintLeaves(ctx,{leaf:shape}) {
  * A twig with needles on both sides, from a point towards `turn` (0 is down). The needles point forward, get shorter at the tip and lie in two layers:
  * dark ones below and light ones on top. `needle` is their length in pixels and `t` their tone.
  */
-function needled(ctx,x,y,turn,long,needle,t,{S,step=needle*.085,thick=needle*.075,id=.5,wood=true}) {
+function needled(ctx,x,y,turn,long,needle,t,{S,step,thick,id=.5,wood=true}) {
   const s = Math.sin(turn), c = Math.cos(turn), put = (u,v)=>[x+c*u+s*v,y+c*v-s*u];
   if (wood) twig(ctx,[put(0,0),put(0,long*.94)],Math.max(1.5,needle*.07));
   for (const [low,k] of [[-.27,1],[.1,.9]]) for (let v=S(0,step);v<long;v+=step) for (const side of [-1,1]) {
@@ -113,24 +113,53 @@ function needled(ctx,x,y,turn,long,needle,t,{S,step=needle*.085,thick=needle*.07
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...put(-nu,v-nv)); ctx.lineTo(...put(u1*.6-nu,v+(v1-v)*.6-nv)); ctx.lineTo(...tip); ctx.lineTo(...put(u1*.6+nu,v+(v1-v)*.6+nv)); ctx.lineTo(...put(nu,v+nv)); ctx.fill();
   }
 }
+/**
+ * A twig for a pine near by, that hangs from 0, 0 and is `half` as wide to each side. It carries side shoots of uneven length and angle, and the needles on
+ * them are short and thin. Long needles in even rows on the twig itself look like narrow leaves.
+ */
+function paintTwig(ctx,long,half,S,id) {
+  const NEEDLE = 26, bend = S(-1,1), stem = v=>[Math.sin(v/long*5+bend*3)*half*.07,v];
+  /** A shoot from `x`, `y` towards `turn`. Its needles share a few tones, so that each tone is one path. */
+  const shoot = (x,y,turn,far,t)=>{
+    const s = Math.sin(turn), c = Math.cos(turn), curl = S(-.12,.12), put = (u,v)=>{ const q = u+curl*v*v/far; return [x+c*q+s*v,y+c*v-s*q]; };
+    for (const [low,k] of [[-.34,1],[.12,.88]]) {
+      const tones = [-.12,0,.14].map(d=>({d,path:[]}));
+      for (let v=S(0,4);v<far;v+=S(5,9.5)) for (const side of [-1,1]) {
+        const end = clamp((far-v)/NEEDLE), a = side*lerp(.1,.68,end)+S(-.2,.2), l = NEEDLE*k*S(.7,1.12)*lerp(.5,1,clamp((far-v)/(NEEDLE*1.6))), w = S(1.4,2.1), nu = Math.cos(a)*w, nv = -Math.sin(a)*w;
+        tones[Math.floor(S(0,2.999))].path.push([put(-nu,v-nv),put(Math.sin(a)*l,v+Math.cos(a)*l),put(nu,v+nv)]);
+      }
+      for (const {d,path} of tones) { ctx.fillStyle = tone(t+low+d,id); ctx.beginPath(); for (const [p,q,r] of path) { ctx.moveTo(...p); ctx.lineTo(...q); ctx.lineTo(...r); ctx.closePath(); } ctx.fill(); }
+      if (low<0) twig(ctx,[put(0,0),put(0,far*.5),put(0,far*.92)],2);
+    }
+  };
+  twig(ctx,[0,.2,.4,.6,.8,.96].map(q=>stem(q*long)),4);
+  // Those behind are dark and stay short, so that the ones in front stand apart at the rim.
+  for (const [t,step,reach] of [[.3,30,.74],[.56,58,1.12]]) for (const side of [-1,1]) for (let v=S(-20,10);v<long-30;v+=step*S(.6,1.4)) {
+    const a = S(.38,.74), far = Math.min((half-NEEDLE*.5)/Math.sin(a)*reach*S(.62,1),(long-v)*.85);
+    shoot(...stem(v),side*a,far,t+S(-.08,.08));
+  }
+  for (let v=0;v<long;v+=70) shoot(...stem(v),S(-.08,.08),Math.min(92,long-v),.58);
+}
 /** A bough of a pine hangs from its root: a fan of twigs with needles, for trees that are not near. Beside them are single twigs, for those that are. */
 function paintBoughs(ctx) {
   for (let k=0;k<BOUGHS;k++) {
     const {x,y,w,h} = layout['bough'+k], rand = mulberry32(1700+k*53), S = (a,b)=>lerp(a,b,rand()), rib = x+w/2;
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
-    for (const [t,from] of [[.34,.5],[.52,0]]) {
-      for (let i=0;i<9;i++) for (const side of [-1,1]) {
-        const v = lerp(.72,.0,(i+from+S(-.2,.2))/9), long = h*Math.min(.36,.2+.3*(1-v))*S(.85,1.08), a = side*lerp(.98,.5,v/.72)+S(-.08,.08);
-        needled(ctx,rib,y+v*h,a,Math.min(long,(w/2-14)/Math.sin(Math.abs(a))),28,t+S(-.05,.05),{S,step:4,thick:3.6,id:rand()});
+    // Twigs part at the rim, or a bough at a distance looks like one broad leaf. Those behind are dark and short.
+    for (const [t,from,many,reach] of [[.2,.5,7,.62],[.48,0,6,1.04]]) {
+      for (let i=0;i<many;i++) for (const side of [-1,1]) {
+        const v = lerp(.74,.0,(i+from+S(-.25,.25))/many), a = side*lerp(.86,.42,v/.74)+S(-.08,.08), long = Math.min(h*Math.min(.4,.22+.34*(1-v)),(w/2-14)/Math.sin(Math.abs(a)))*reach*S(.74,1.06);
+        needled(ctx,rib,y+v*h,a,long,17,t+S(-.1,.1),{S,step:4,thick:3.4,id:rand()});
       }
-      needled(ctx,rib,y,S(-.02,.02),h*.93,30,t+.04,{S,step:4,thick:3.6,id:rand()});
+      needled(ctx,rib,y,S(-.02,.02),h*.94,19,t+.04,{S,step:4,thick:3.4,id:rand()});
     }
     ctx.restore();
   }
   for (let k=0;k<TWIGS;k++) {
-    const {x,y,w,h} = layout['needles'+k], rand = mulberry32(2300+k*31), S = (a,b)=>lerp(a,b,rand());
+    const {x,y,w,h} = layout['needles'+k], rand = mulberry32(2300+k*31);
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
-    needled(ctx,x+w/2,y,0,h-26,w*.54,.5,{S,step:8.4,thick:5,id:rand()});
+    ctx.transform(0,1,1,0,x,y+h/2); // from here on it hangs like the others
+    paintTwig(ctx,w-14,h/2-3,(a,b)=>lerp(a,b,rand()),rand());
     ctx.restore();
   }
 }
