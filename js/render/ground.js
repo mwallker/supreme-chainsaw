@@ -5,7 +5,7 @@ import { neighbors } from '../sim/hex.js';
 
 const LEVEL = 1e-4; // heights that differ by less are the same
 const CLOSE = .02, BEND = .1; // how far a slope may be from its true shape, in metres, and from its true steepness
-const ROUNDS = 6; // of `roundWalls`
+const ROUNDS = 6, SHIFT = .2; // of `roundWalls`, and by how many metres it may lift or lower a point: creatures stand on the edge
 const STEPS = 10; // rounds of `easeSteps`, which reach about two metres
 
 /**
@@ -35,7 +35,7 @@ export function easeSteps({W,H,elev}, held = null) {
  * The edge of a cliff runs along the hexes of the map, which shows as a row of teeth. This rounds it: each point of a wall takes in the heights
  * beside it along the wall, not those up and down, so the wall stays as steep as it is. That also makes small rocks smaller; what they lose lies
  * on one side all along their edge, while teeth lose and win by turns, so the loss is evened out in the same way and given back.
- * `share(k)` is how far a point may change, 0 to 1.
+ * No point moves by more than SHIFT, for creatures stand on the edge. `share(k)` is how far a point may change, 0 to 1.
  */
 export function roundWalls({S,NX,NZ,h}, share = () => 1) {
   const at = (list,x,z) => {
@@ -65,7 +65,7 @@ export function roundWalls({S,NX,NZ,h}, share = () => 1) {
   even(h,ROUNDS);
   const loss = before.map((v,k)=>v-h[k]);
   even(loss,ROUNDS*3);
-  for (let k=0;k<h.length;k++) h[k] += loss[k];
+  for (let k=0;k<h.length;k++) h[k] = Math.max(before[k]-SHIFT,Math.min(before[k]+SHIFT,h[k]+loss[k]));
 }
 
 /**
