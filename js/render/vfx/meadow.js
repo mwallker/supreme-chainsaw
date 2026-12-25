@@ -490,7 +490,7 @@ export function plantLevel(pixels, was = -1) {
 
 // The turf is full at the lower edge of the screen and gets sparser from there on, though a patch of the screen still shows more tufts at
 // the upper edge, where they are smaller. It never gets thinner than SPARSEST. Nothing goes missing within CLOSE metres, where single
-// blades can be told apart. Tall plants and flowers all stay.
+// blades can be told apart. Flowers, tall plants and the few tufts on open ground all stay: each of those would be missed.
 const CLOSE = 5, FALL = 1.5, SPARSEST = .2, FADE = .15; // the last plants of those that are left are smaller, so that none appears all at once
 // The place of a plant in the shuffled list of its chunk is packed into its colour, in this many steps.
 const RANKS = 1024;
@@ -507,7 +507,7 @@ export const turfCount = (total, distance, near, share = 1) =>
 const THINNING = `
 #define RANKS ${RANKS}.
 uniform float turfNear, turfShare;
-float densityAt(float away) { return clamp(pow(turfNear/away,${FALL}),${SPARSEST},1.); } // turfDensity()
+float densityAt(float away) { return clamp(pow(turfNear/away,${FALL.toFixed(2)}),${SPARSEST},1.); } // turfDensity()
 float grownAt(float rank, float away) { return clamp((1.+${FADE}-rank/max(.001,turfShare*densityAt(away)))/${FADE},0.,1.); } // turfGrown()
 `;
 
@@ -518,6 +518,7 @@ const BATCH_KEYS = {
 };
 // How much of a tile grows something. A tile that is not listed stays bare.
 const COVER = {[T.GRASS]:1, [T.FOREST]:.8, [T.DIRT]:.13, [T.ROCKY]:.13, [T.SAND]:.13, [T.ASH]:.13};
+const TURF = .3; // ground with less than that is open: snow, sand, paths
 // Things lying flat on the ground that plants must not hide.
 const FLATTENS = new Set(['fire','oil','poison','ice','crust']), FLATTENS_GROUND = new Set(['scorch','crater']);
 // Objects that stand among the plants. Anything else gets a small clearing.
@@ -755,9 +756,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // Everything there is of a mesh, whatever the camera sees.
   const whole = ({userData:{kind,total}}) => PLANTS.includes(kind) ? Math.round(total*fraction) : total;
   const packed = new THREE.Color();
-  function batch(kind,items,variant,parent) {
+  function batch(kind,items,variant,parent,turf = false) {
     const missing = !isReady(BATCH_KEYS[kind]);
-    const vegetation = PLANTS.includes(kind), turf = (kind==='grass' || kind==='herb') && items[0].w<TALL;
+    const vegetation = PLANTS.includes(kind);
     const mesh = new THREE.InstancedMesh(geometry(kind,variant), missing ? pink : vegetation ? materials[kind] : stone, items.length);
     items.forEach((it,i)=>{
       obj.position.set(it.x,it.y,it.z);
@@ -789,6 +790,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     obj.updateMatrix();
     return {x,y,z,w,tile,reach:REACH*Math.max(w,h,d),matrix:Float32Array.from(obj.matrix.elements),color:Float32Array.from(color.toArray()),shape:{seed:seed+shape,large:shape>0}};
   }
+  const dense = tile => COVER[tile]*biome.cover>=TURF, inTurf = it => it.w<TALL && it.tile>=0 && dense(map.tiles[it.tile]);
   function build(c) {
     const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
     for (const item of grow(c)) byKind[item.kind].push(item);
@@ -801,9 +803,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         c.rocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2));
         continue;
       }
-      // Tall plants keep their detail longer than the turf.
-      for (const part of kind==='grass' || kind==='herb' ? [items.filter(it=>it.w<TALL),items.filter(it=>it.w>=TALL)] : [items])
-        if (part.length) c.meshes.push(batch(kind,part,0,kind==='pad' ? pads : root));
+      // The turf gets sparser with distance. Tall plants also keep their detail longer.
+      const turf = kind==='grass' || kind==='herb' ? items.filter(inTurf) : [], rest = turf.length ? items.filter(it=>!inTurf(it)) : items;
+      if (turf.length) c.meshes.push(batch(kind,turf,0,root,true));
+      if (rest.length) c.meshes.push(batch(kind,rest,0,kind==='pad' ? pads : root));
     }
   }
   function drop(c) {
@@ -857,7 +860,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   const shadows = plantShadows(r,r.rig.sun);
   // All plants are in the map, so their shadows fade as the turf gets sparser. They fade more slowly, or the land would get lighter.
-  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:'sqrt(densityAt(length(vViewPosition)))'});
+  shadows.shade(r.terrain.material,dense(T.GRASS) ? {uniforms:sparse, glsl:THINNING, strength:'sqrt(densityAt(length(vViewPosition)))'} : {});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);

@@ -83,7 +83,7 @@ export function plantShadows(r, sun) {
     /** Dim only direct sunlight, so fires and the sky still light a shaded patch. `strength` is an expression for the fragment shader. */
     shade(material, {uniforms = {}, glsl = '', strength = '1.'} = {}) {
       const base = material.onBeforeCompile, key = material.customProgramCacheKey();
-      material.customProgramCacheKey = ()=>key+'|plant-shadows';
+      material.customProgramCacheKey = ()=>`${key}|plant-shadows ${strength}`;
       material.onBeforeCompile = (shader,gl)=>{
         base(shader,gl);
         shader.uniforms.plantShade = {value:target.texture};
