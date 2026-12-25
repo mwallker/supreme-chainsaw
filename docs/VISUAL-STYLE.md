@@ -120,7 +120,7 @@ At gameplay distance the green body and a few sour yellow accents identify the h
 
 | Material | In a still frame | In motion |
 |---|---|---|
-| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. Reflections change with the view while stones beneath the surface stay put. |
+| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. They are few and calm, and cross from two sides: when all of them stretch and run one way, the water looks combed. Reflections change with the view while stones beneath the surface stay put. |
 | **Oil** | A dense, almost black brown-violet body. A few thin blue, purple or amber bands bend over the dark film. Most of the slick stays dark. | The sheen turns slowly with the surface and the viewer. Congealed oil looks dull and waxy, with much less movement. |
 | **Ice** | A broad blue-gray plane with milkier edges, a few sharp glints and tapering fractures. Deep blue seams appear to lie beneath the paler surface. | A reflection can travel across a fixed fracture. The frozen sheet feels solid even while the light changes. |
 | **Mud** | Opaque brown earth with a heavy, soft lip. A few lighter wet ridges cross broad matte areas. | A disturbance subsides slowly. Smooth wet spots briefly catch the light before the surface settles. |
