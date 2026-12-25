@@ -7,8 +7,12 @@ const MAX_SHADE = .9; // leaves let some light through
 const silhouettes = {
   vertexShader: `
     uniform vec2 extent, lean;
-    varying float tip;
+    varying float tip, place;
     void main() {
+      place = 0.;
+      #ifdef USE_INSTANCING_COLOR
+        place = floor(instanceColor.r*.5)/PLACES;
+      #endif
       vec4 p = modelMatrix*instanceMatrix*vec4(position,1.);
       // Slide each vertex along the sunbeam until it lands level with its own root.
       float height = max(0.,p.y-instanceMatrix[3].y);
@@ -16,9 +20,10 @@ const silhouettes = {
       gl_Position = vec4((p.xz+lean*height)/extent*2.-1.,0.,1.);
     }`,
   // Raised tips are smaller than the sun's disc and cast a weaker shadow.
+  // The second channel says which plant it is, so that the shadow can go when the plant does.
   fragmentShader: `
-    varying float tip;
-    void main() { gl_FragColor = vec4(1.-.45*tip); }`,
+    varying float tip, place;
+    void main() { float dark = 1.-.45*tip; gl_FragColor = vec4(dark,dark*(1.-place),0.,1.); }`,
 };
 
 const soften = {
@@ -28,25 +33,25 @@ const soften = {
     uniform sampler2D source;
     uniform vec2 texel;
     void main() {
-      float sum = 0.;
+      vec2 sum = vec2(0.);
       for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++)
-        sum += texture2D(source,at+vec2(i,j)*texel*1.5).r*float((2-abs(i))*(2-abs(j)));
-      gl_FragColor = vec4(sum/16.);
+        sum += texture2D(source,at+vec2(i,j)*texel*1.5).rg*float((2-abs(i))*(2-abs(j)));
+      gl_FragColor = vec4(sum/16.,0.,1.);
     }`,
 };
 
-/** `sun` points from the ground towards the light. */
-export function plantShadows(r, sun) {
+/** `sun` points from the ground towards the light. Plants may have a place among `places`, packed into the red of their colour as twice that number. */
+export function plantShadows(r, sun, places = 1) {
   const {NX,NZ,S} = r.lat;
   const extent = new THREE.Vector2((NX-1)*S,(NZ-1)*S);
   const width = Math.min(r.lowPower ? 2048 : 4096,r.gl.capabilities.maxTextureSize);
   const height = Math.round(width*extent.y/extent.x);
-  const options = {format:THREE.RedFormat, depthBuffer:false};
+  const options = {format:THREE.RGFormat, depthBuffer:false};
   const target = new THREE.WebGLRenderTarget(width,height,{
     ...options, generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter, anisotropy:4});
   // The sharp silhouettes are kept, so vegetation grown later is added to them.
   const sharp = new THREE.WebGLRenderTarget(width,height,options);
-  const shape = new THREE.ShaderMaterial({...silhouettes,
+  const shape = new THREE.ShaderMaterial({...silhouettes, defines:{PLACES:places.toFixed(1)},
     uniforms:{extent:{value:extent}, lean:{value:new THREE.Vector2(-sun.x/sun.y,-sun.z/sun.y)}},
     side:THREE.DoubleSide, depthTest:false, depthWrite:false,
     blending:THREE.CustomBlending, blendEquation:THREE.MaxEquation,
@@ -80,7 +85,7 @@ export function plantShadows(r, sun) {
       gl.setRenderTarget(previous);
       plants.children = [];
     },
-    /** Dim only direct sunlight, so fires and the sky still light a shaded patch. `strength` is an expression for the fragment shader. */
+    /** Dim only direct sunlight, so fires and the sky still light a shaded patch. `strength` is an expression for the fragment shader, where `place` is that of the plant, from 0 to 1. */
     shade(material, {uniforms = {}, glsl = '', strength = '1.'} = {}) {
       const base = material.onBeforeCompile, key = material.customProgramCacheKey();
       material.customProgramCacheKey = ()=>`${key}|plant-shadows ${strength}`;
@@ -94,7 +99,12 @@ export function plantShadows(r, sun) {
         const sunbeam = 'getDirectionalLightInfo( directionalLight, directLight );';
         shader.fragmentShader = 'uniform sampler2D plantShade; varying vec2 plantUv;\n'+glsl+shader.fragmentShader.replace(
           '#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(sunbeam,
-            `${sunbeam}\ndirectLight.color *= 1.-${MAX_SHADE}*(${strength})*texture2D(plantShade,plantUv).r;`));
+            `${sunbeam}
+            {
+              vec2 shadow = texture2D(plantShade,plantUv).rg;
+              float place = 1.-shadow.g/max(shadow.r,.004);
+              directLight.color *= 1.-${MAX_SHADE}*(${strength})*shadow.r;
+            }`));
       };
     },
     dispose() {

@@ -1173,6 +1173,8 @@ export class UI {
   }
 
   // ================================================================ touch
+  /** The limits of the camera in the game: from a good part of the land to a single character. */
+  zoomTo(zoom) { this.r.cam.zoom = Math.max(0.3, Math.min(4, zoom)); }
   bindTouch() {
     const cv = this.r.cv;
     let t0 = null, longTimer = null, pinch = null, panned = false;
@@ -1197,7 +1199,7 @@ export class UI {
       ev.preventDefault();
       if (ev.touches.length === 2 && pinch) {
         const a = pt(ev.touches[0]), b = pt(ev.touches[1]);
-        this.r.cam.zoom = Math.max(0.5, Math.min(2.2, (pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d));
+        this.zoomTo((pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d);
         this.r.cam.yaw = pinch.yaw - (Math.atan2(b.y - a.y, b.x - a.x) - pinch.ang);
         return;
       }
@@ -1284,7 +1286,7 @@ export class UI {
     cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
     cv.addEventListener('wheel', (ev) => {
       ev.preventDefault();
-      this.r.cam.zoom = Math.max(0.5, Math.min(2.2, this.r.cam.zoom * (ev.deltaY > 0 ? 0.9 : 1.1)));
+      this.zoomTo(this.r.cam.zoom * (ev.deltaY > 0 ? 0.9 : 1.1));
     }, { passive: false });
     cv.addEventListener('dragover', (ev) => ev.preventDefault());
     cv.addEventListener('drop', (ev) => {
@@ -1331,8 +1333,8 @@ export class UI {
         ev.preventDefault();
         if (!ev.repeat && this.inCombat() && this.myTurn()) $('#endturn').click();
       }
-      else if (k === '+' || k === '=') this.r.cam.zoom = Math.min(2.2, this.r.cam.zoom * 1.1);
-      else if (k === '-') this.r.cam.zoom = Math.max(0.5, this.r.cam.zoom / 1.1);
+      else if (k === '+' || k === '=') this.zoomTo(this.r.cam.zoom * 1.1);
+      else if (k === '-') this.zoomTo(this.r.cam.zoom / 1.1);
       else if (/^[1-9]$/.test(k)) this.activateAction(+k - 1);
     });
     addEventListener('keyup', (ev) => this.keys.delete(ev.key.toLowerCase()));

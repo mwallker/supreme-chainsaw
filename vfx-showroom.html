@@ -57,6 +57,7 @@
   .maker select:disabled {opacity:.5;cursor:default}
   #landSeed, #houseSeed, #treeSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #windArrow {display:inline-block}
+  #grassReport {display:block;white-space:pre-line;color:#c5d8de;font-variant-numeric:tabular-nums}
   #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
   #plantColors {width:auto;padding:8px 0;border-block:1px solid #514f46}
   #plantColors summary {color:#edd19e}
@@ -108,7 +109,7 @@
   <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
   <button id="light">Night</button>
-  <label title="Or turn the mouse wheel over the scene">Zoom <input type="range" min=".5" max="5" step="any" value="2.2"></label>
+  <label title="Or turn the mouse wheel over the scene">Zoom <input type="range" step="any"></label>
   <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
 </nav>
 <div id="settings">
@@ -144,6 +145,12 @@
   <label>River<select id="landRiver"><option value="flowing">Flowing</option><option value="still">Still</option><option value="frozen">Frozen</option></select></label>
   <button id="ripple" hidden>Ripple</button>
   <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
+  <div id="grassThinning">
+    <label title="Less grass the further it is from the camera. Switch it off to compare">Thin out with distance<input id="grassThin" type="checkbox" checked></label>
+    <label title="All of the grass stands this close to the camera">All grass up to<output id="grassFullValue" for="grassFull"></output><input id="grassFull" type="range" min="1" max="60"></label>
+    <label title="There is no grass further from the camera than that. Flowers and reeds stay">No grass beyond<output id="grassNoneValue" for="grassNone"></output><input id="grassNone" type="range" min="2" max="120"></label>
+    <small id="grassReport" title="How many tufts of those in view go to the graphics card, and how much of the grass is left at three places of the screen"></small>
+  </div>
   <details id="plantColors"><summary>Plant colors</summary>
     <label>Plant<select id="plantKind">
       <option value="grass">Grass and reeds</option><option value="herb">Herbs</option>
@@ -206,14 +213,8 @@ const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduc
 r.gl.shadowMap.autoUpdate = false;
 function updateShadows() {
   land.updateShadows();
-  const camera = r.sun.shadow.camera;
   // Spend the texels on what the current zoom shows.
-  const half = Math.min(26,Math.max(10,30/r.cam.zoom));
-  if (camera.right !== half) {
-    Object.assign(camera,{left:-half,right:half,top:half,bottom:-half});
-    camera.updateProjectionMatrix();
-    r.gl.shadowMap.needsUpdate = true;
-  }
+  r.shadowReach = Math.min(26,Math.max(10,30/r.cam.zoom));
   if (Object.keys(state.entities).length) r.gl.shadowMap.needsUpdate = true;
 }
 r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
@@ -349,7 +350,14 @@ function applyIntensity() {
   r.p.flame.mesh.visible = power > 0;
   for (const light of r.lights) light.distance = baseRange * settings.lightRange;
 }
-const zoom = document.querySelector('nav input');
+// The slider holds the logarithm, so that it zooms evenly from the whole land to a single tuft. 1 is the zoom of a battle.
+const zoom = {
+  slider: document.querySelector('nav input'),
+  get value() { return 2**this.slider.valueAsNumber; },
+  set value(next) { this.slider.value = Math.log2(next); },
+};
+[zoom.slider.min,zoom.slider.max] = [.2,12].map(Math.log2);
+zoom.value = 2.2;
 // The wheel moves the slider, by a tenth for each notch as in the game. A touchpad sends many small steps, and some browsers count in lines.
 document.querySelector('canvas').addEventListener('wheel',e => {
   e.preventDefault();
@@ -530,7 +538,7 @@ function draw(now) {
   const effectDt = paused ? 0 : dt * Number(get('speed').value);
   elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
-  r.cam.zoom = +zoom.value;
+  r.cam.zoom = zoom.value;
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();
     lastStrike = elapsed;
@@ -543,7 +551,7 @@ function draw(now) {
   house.update(dt,elapsed/1000);
   trees.update();
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
-  lands.aim();
+  lands.follow();
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();

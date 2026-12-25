@@ -448,7 +448,7 @@ function plantMaterial(base, controls, pivot, ramp) {
       ${THREE.ShaderChunk.color_vertex.replaceAll('instanceColor','tint')}
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
       plantTint = vec4(tint,seed*2.-1.);`)
-      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed *= grownAt(rank/RANKS,distance(cameraPosition,instanceMatrix[3].xyz));\n'+bending());
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed *= grownAt(rank,distance(cameraPosition,instanceMatrix[3].xyz));\n'+bending());
     shader.fragmentShader = `varying vec4 plantTint; uniform vec3 plantTone, plantPivot;
       ${ramp ? RAMP_GLSL+DYE : 'vec3 dyed(vec3 c) { return c; }'}
     `+shader.fragmentShader.replace('#include <color_fragment>', `
@@ -489,32 +489,35 @@ export function plantLevel(pixels, was = -1) {
   return pixels*(was===0 || was===1 ? SLACK : 1)>=DENSE ? 1 : 2;
 }
 
-// The turf is full at the lower edge of the screen and gets sparser from there on, though a patch of the screen still shows more tufts at
-// the upper edge, where they are smaller. It never gets thinner than SPARSEST. Nothing goes missing within CLOSE metres, where single
-// blades can be told apart. Flowers, tall plants and the few tufts on open ground all stay: each of those would be missed.
-const CLOSE = 5, FALL = 1.5, SPARSEST = .2, FADE = .15; // the last plants of those that are left are smaller, so that none appears all at once
-// The place of a plant in the shuffled list of its chunk is packed into its colour, in this many steps.
+// Grass gets sparser with the distance from the camera: all of it stands within `full` metres and none beyond `none` metres. It has to go
+// quickly: at a flat angle tufts hide each other, so that half of them still look like a full meadow. Flowers and tall plants all stay.
+export const SPARSE = {full:4, none:22};
+const FADE = .15; // the last plants of those that are left are smaller, so that none appears all at once
+// The place of a plant in the shuffled list of its chunk is packed into its colour, in this many steps. It is 0 for plants that stay.
 const RANKS = 1024;
-const sparse = {turfNear:{value:CLOSE}, turfShare:{value:1}};
-/** How far the camera is from the ground at the lower edge of the screen: it is `height` above it, looks down by `pitch` and sees `half` a field of view below that. */
-export const turfNear = (height, pitch, half) => Math.max(CLOSE,height/Math.sin(Math.min(Math.PI/2,pitch+half)));
-/** The share of the turf that is left at a distance. */
-export const turfDensity = (distance, near) => Math.min(1,Math.max(SPARSEST,(near/distance)**FALL));
-/** How large the plant is drawn that has `rank`, from 0 to 1, among those of its chunk. `share` of them are there at all. */
-export const turfGrown = (rank, distance, near, share = 1) => Math.min(1,Math.max(0,(1+FADE-rank/(share*turfDensity(distance,near)))/FADE));
+const sparse = {turfFull:{value:SPARSE.full}, turfNone:{value:SPARSE.none}, turfShare:{value:1}};
+const rankOf = (i, total) => 1+Math.floor(i/total*RANKS);
+/** The share of the grass that is left at a distance from the camera. */
+export const turfDensity = (distance, {full, none} = SPARSE) => Math.min(1,Math.max(0,(none-distance)/(none-full)))**3;
+/** How large plant `i` of the `total` in its chunk is drawn. `share` of them are there at all. */
+export const turfGrown = (i, total, distance, law, share = 1) =>
+  Math.min(1,Math.max(0,(1+FADE-rankOf(i,total)/RANKS/Math.max(1e-5,share*turfDensity(distance,law)))/FADE));
 /** How many of `total` plants have to be drawn if none is nearer than `distance`: the first ones of the list. */
-export const turfCount = (total, distance, near, share = 1) =>
-  Math.min(Math.round(total*share),Math.ceil(total*((1+FADE)*share*turfDensity(distance,near)+1/RANKS)));
+export const turfCount = (total, distance, law, share = 1) =>
+  Math.min(Math.round(total*share),Math.ceil(total*(1+FADE)*share*turfDensity(distance,law)));
 /** Rounds a count up to steps, and keeps `was` while that is near enough: the shader hides the few that are too many, and buffers can stay as they are while the camera moves. */
 export function turfStep(count, whole, was = -1) {
+  if (!count) return 0;
   const step = Math.ceil(whole/16), next = Math.min(whole,Math.ceil(count/Math.max(1,step))*step);
   return was>=next && was<=Math.min(whole,next+step) ? was : next;
 }
 const THINNING = `
 #define RANKS ${RANKS}.
-uniform float turfNear, turfShare;
-float densityAt(float away) { return clamp(pow(turfNear/away,${FALL.toFixed(2)}),${SPARSEST},1.); } // turfDensity()
-float grownAt(float rank, float away) { return clamp((1.+${FADE}-rank/max(.001,turfShare*densityAt(away)))/${FADE},0.,1.); } // turfGrown()
+uniform float turfFull, turfNone, turfShare;
+float densityAt(float away) { float left = clamp((turfNone-away)/(turfNone-turfFull),0.,1.); return left*left*left; } // turfDensity()
+float grownAt(float rank, float away) { return rank<.5 ? 1. : clamp((1.+${FADE}-rank/RANKS/max(1e-5,turfShare*densityAt(away)))/${FADE},0.,1.); } // turfGrown()
+// What is left of the shadow of a plant. The first few places cannot be told from plants that stay.
+float shadeLeft(float place, float away) { return place<.03 ? 1. : grownAt(place*RANKS,away); }
 `;
 
 // Which catalog entry each instanced batch belongs to.
@@ -524,7 +527,6 @@ const BATCH_KEYS = {
 };
 // How much of a tile grows something. A tile that is not listed stays bare.
 const COVER = {[T.GRASS]:1, [T.FOREST]:.8, [T.DIRT]:.13, [T.ROCKY]:.13, [T.SAND]:.13, [T.ASH]:.13};
-const TURF = .3; // ground with less than that is open: snow, sand, paths
 // Things lying flat on the ground that plants must not hide.
 const FLATTENS = new Set(['fire','oil','poison','ice','crust']), FLATTENS_GROUND = new Set(['scorch','crater']);
 // Objects that stand among the plants. Anything else gets a small clearing.
@@ -751,6 +753,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
 
   const obj = new THREE.Object3D();
+  const law = {...SPARSE};
   let fraction = 1, covered = new Set(), coveredKey = '';
   function hide(patch) {
     const {matrix,full,tiles} = patch;
@@ -772,7 +775,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       obj.updateMatrix();
       obj.matrix.toArray(matrix,i*16);
       packed.copy(it.color);
-      if (turf) packed.r += 2*Math.floor(i/total*RANKS);
+      if (turf) packed.r += 2*rankOf(i,total);
       packed.toArray(color,i*3);
     });
     const shape = geometry(kind,0), most = pick=>items.reduce((n,it)=>Math.max(n,pick(it)),0);
@@ -811,7 +814,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     obj.updateMatrix();
     return {x,y,z,w,tile,reach:REACH*Math.max(w,h,d),matrix:Float32Array.from(obj.matrix.elements),color:Float32Array.from(color.toArray()),shape:{seed:seed+shape,large:shape>0}};
   }
-  const dense = tile => COVER[tile]*biome.cover>=TURF, inTurf = it => it.w<TALL && it.tile>=0 && dense(map.tiles[it.tile]);
+  const thins = it => it.w<TALL && it.tile>=0;
   function build(c) {
     const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
     for (const item of grow(c)) byKind[item.kind].push(item);
@@ -824,8 +827,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         c.rocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2));
         continue;
       }
-      // The turf gets sparser with distance. Tall plants also keep their detail longer.
-      const turf = kind==='grass' || kind==='herb' ? items.filter(inTurf) : [], rest = turf.length ? items.filter(it=>!inTurf(it)) : items;
+      // Grass gets sparser with distance. Tall plants also keep their detail longer.
+      const turf = kind==='grass' || kind==='herb' ? items.filter(thins) : [], rest = turf.length ? items.filter(it=>!thins(it)) : items;
       if (turf.length) c.patches.push(patchOf(kind,turf,true));
       if (rest.length) c.patches.push(patchOf(kind,rest));
     }
@@ -873,9 +876,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const river = city ? {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}, focus:{value:new THREE.Vector2()}}
     : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null});
 
-  const shadows = plantShadows(r,r.rig.sun);
-  // All plants are in the map, so their shadows fade as the turf gets sparser. They fade more slowly, or the land would get lighter.
-  shadows.shade(r.terrain.material,dense(T.GRASS) ? {uniforms:sparse, glsl:THINNING, strength:'sqrt(densityAt(length(vViewPosition)))'} : {});
+  const shadows = plantShadows(r,r.rig.sun,RANKS);
+  // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) some of it stays,
+  // or the land would get lighter with distance.
+  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:`max(shadeLeft(place,length(vViewPosition)),${meadowy ? 'grass*sqrt(densityAt(length(vViewPosition)))' : '0.'})`});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
@@ -900,6 +904,23 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         redraw = pending = true;
       }
     },
+    /** How the grass gets sparser with distance. */
+    thinning: {
+      set(next) {
+        if (next.full===law.full && next.none===law.none) return;
+        Object.assign(law,next);
+        pending = true;
+      },
+      /** What came of it in the last frame: how many tufts of those in view the graphics card gets (a few more than have a size there), and what is left at the lower edge, in the middle and at the upper edge of the screen. */
+      report(camera) {
+        const height = camera.position.y-r.camH, down = -Math.asin(camera.getWorldDirection(point).y), half = camera.fov*Math.PI/360;
+        const turf = shown.filter(p=>p.turf), sum = pick=>turf.reduce((n,p)=>n+pick(p),0);
+        return {drawn:sum(p=>p.count), all:sum(whole), places:[down+half,down,down-half].map(angle=>{
+          const away = angle>.01 ? height/Math.sin(Math.min(Math.PI/2,angle)) : Infinity;
+          return {away,share:turfDensity(away,law)};
+        })};
+      },
+    },
     /** Grows what has come into view and picks the level of detail. Called by the renderer every frame. */
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
@@ -910,8 +931,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         last.copy(projection);
         height = r.gl.domElement.height;
         const scale = height/2*camera.projectionMatrix.elements[5]; // pixels per metre at a distance of one metre
-        const pitch = Math.asin(camera.getWorldDirection(point).y*-1), near = turfNear(camera.position.y-r.camH,pitch,camera.fov*Math.PI/360);
-        sparse.turfNear.value = near;
+        sparse.turfFull.value = law.full;
+        sparse.turfNone.value = law.none;
         sparse.turfShare.value = fraction;
         frustum.setFromProjectionMatrix(projection);
         frame++;
@@ -937,7 +958,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
             if (!frustum.intersectsBox(patch.bounds) || !frustum.intersectsSphere(patch.ball)) continue;
             const pixels = scale*patch.leaf/(patch.away = box.distanceToPoint(camera.position));
             show(patch,patch.missing ? 0 : kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was),
-              patch.turf && !patch.missing ? turfStep(turfCount(patch.total,patch.away,near,fraction),whole(patch),patch.count) : whole(patch));
+              patch.turf && !patch.missing ? turfStep(turfCount(patch.total,patch.away,law,fraction),whole(patch),patch.count) : whole(patch));
             patch.seen = frame;
             now.push(patch);
           }

@@ -240,7 +240,7 @@ function probe() {
     const { r, house } = window, { model } = house, zoom = document.querySelector('nav input'), { cam } = r, THREE = await import('three');
     wrapPasses();
     home ||= { x: cam.x, y: cam.y, yaw: cam.yaw, pitch: cam.pitch };
-    zoom.max = 9; zoom.value = view.zoom; cam.pitch = view.pitch; cam.yaw = home.yaw + (view.yaw || 0);
+    zoom.value = Math.log2(view.zoom); cam.pitch = view.pitch; cam.yaw = home.yaw + (view.yaw || 0);
     const back = view.at[1] / Math.tan(cam.pitch); // the camera aims at the ground, so step back until the line of sight meets the point
     cam.x = home.x + view.at[0] - Math.sin(cam.yaw) * back; cam.y = home.y + view.at[2] - Math.cos(cam.yaw) * back;
     const meshes = [], flat = new THREE.MeshBasicMaterial({ color: 0xcfc8bd });

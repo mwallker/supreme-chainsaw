@@ -76,7 +76,7 @@ try {
   for (const name of views.split(',')) {
     await page.evaluate(([view,home])=>{
       const zoom = document.querySelector('nav input'), cam = r.cam;
-      zoom.max = 9; zoom.value = view.zoom; cam.pitch = view.pitch ?? home.pitch; cam.yaw = home.yaw+(view.yaw ?? 0);
+      zoom.value = Math.log2(view.zoom); cam.pitch = view.pitch ?? home.pitch; cam.yaw = home.yaw+(view.yaw ?? 0);
       // The camera aims at the ground, so step back until the line of sight meets the point.
       const back = view.at[1]/Math.tan(cam.pitch);
       cam.x = home.x+view.at[0]-Math.sin(cam.yaw)*back; cam.y = home.y+view.at[2]-Math.cos(cam.yaw)*back;

@@ -539,6 +539,7 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
+    this.shadowReach = null; // metres to each side of the middle, 26 if null: the showroom takes fewer close up
     this.wind = null; // the showroom sets its own; otherwise that of the world blows
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
@@ -1829,9 +1830,12 @@ export class Renderer {
         g.visible = e.type === 'village_stairs' || !(upstairs && inHall && (e.floor || 0) === 0);
       }
     }
-    this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
-    this.sun.position.set(this.cam.x, 0, this.cam.y).add(this.rig.sun);
+    const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
+    this.scene.fog.near = dist + 6 * off; this.scene.fog.far = dist + 42 * off;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
+    const reach = (this.shadowReach ?? 26) * off, box = this.sun.shadow.camera;
+    if (box.right !== reach) { Object.assign(box, { left: -reach, right: reach, top: reach, bottom: -reach, far: 100 * off }); box.updateProjectionMatrix(); this.gl.shadowMap.needsUpdate = true; }
     // combat mood
     const inCombat = !!S.combat;
     this.cv.parentElement.classList.toggle('in-combat', inCombat);

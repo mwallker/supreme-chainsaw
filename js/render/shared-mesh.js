@@ -55,8 +55,13 @@ export function drawOnce(patches, shapeOf, count, draw) {
   const plain = new THREE.MeshBasicMaterial(), meshes = [...shapes].map(([geo,list])=>{
     const m = new THREE.InstancedMesh(geo,plain,list.reduce((n,p)=>n+count(p),0));
     m.frustumCulled = false;
+    if (list.every(p=>p.color)) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count*3),3);
     let at = 0;
-    for (const p of list) { m.instanceMatrix.array.set(p.matrix.subarray(0,count(p)*16),at*16); at += count(p); }
+    for (const p of list) {
+      m.instanceMatrix.array.set(p.matrix.subarray(0,count(p)*16),at*16);
+      m.instanceColor?.array.set(p.color.subarray(0,count(p)*3),at*3);
+      at += count(p);
+    }
     return m;
   }).filter(m=>m.count);
   draw(meshes);

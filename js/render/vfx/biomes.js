@@ -5,6 +5,7 @@ import { clockText } from '../../sim/light.js';
 import { initWeather } from '../../ui/weather.js';
 
 import { biomes, biomeWater, stage, layoutBiome } from './biome-profiles.js';
+import { SPARSE } from './meadow.js';
 
 export { biomes, biomeWater, stage, layoutBiome };
 export { dressBiome } from './land.js';
@@ -13,8 +14,10 @@ const SIDES = ['N','NE','E','SE','S','SW','W','NW'];
 
 export function mountBiomes(r, panel, rebuild) {
   const get = name=>document.getElementById(name);
-  const seed = get('landSeed'), time = get('landTime'), weather = get('landWeather'), force = get('windStrength'), from = get('windFrom'), arrow = get('windArrow');
+  const seed = get('landSeed'), time = get('landTime'), weather = get('landWeather'), force = get('windStrength'), from = get('windFrom'), arrow = get('windArrow'), tufts = get('grassReport');
   for (const [id,w] of Object.entries(WX)) weather.add(new Option(w.n,id));
+  const full = get('grassFull'), none = get('grassNone'), thin = get('grassThin');
+  full.defaultValue = SPARSE.full; none.defaultValue = SPARSE.none;
   let active, landscape;
   const state = r.view.state;
   // The weather overlay only needs a clock and a pinned sky, not a campaign.
@@ -55,6 +58,10 @@ export function mountBiomes(r, panel, rebuild) {
       get(key+'Value').value = percent+'%';
       landscape[key].value = percent/100;
     }
+    get('grassFullValue').value = full.value+' m';
+    get('grassNoneValue').value = none.value+' m';
+    full.disabled = none.disabled = !thin.checked;
+    landscape.thinning?.set(thin.checked ? {full:full.valueAsNumber,none:none.valueAsNumber} : {full:1e4,none:2e4});
     if (landscape.stoneVariation) landscape.stoneVariation.value = landscape.variation.value;
     if (active.river) {
       landscape.still.value = river.value!=='flowing';
@@ -63,7 +70,10 @@ export function mountBiomes(r, panel, rebuild) {
     if (landscape.pads) landscape.pads.visible = ['greenwood','marsh'].includes(active.id) && river.value!=='frozen';
     get('ripple').hidden = !active.river || river.value!=='still';
   }
-  for (const input of panel.querySelectorAll('input[type=range],select')) input.oninput = update;
+  for (const input of [thin,...panel.querySelectorAll('input[type=range],select')]) input.oninput = update;
+  // The two distances push each other along.
+  full.oninput = ()=>{ none.value = Math.max(none.valueAsNumber,full.valueAsNumber+1); update(); };
+  none.oninput = ()=>{ full.value = Math.min(full.valueAsNumber,none.valueAsNumber-1); update(); };
   // Every weather brings its usual wind, which can then be changed.
   const usualWind = ()=>{ force.value = ['storm','dust'].includes(weather.value) ? 200 : 100; };
   weather.oninput = ()=>{ usualWind(); update(); };
@@ -84,6 +94,7 @@ export function mountBiomes(r, panel, rebuild) {
   get('landReset').onclick = ()=>{
     Object.assign(tones,defaults);
     for (const input of panel.querySelectorAll('input')) input.value = input.defaultValue;
+    thin.checked = true;
     weather.value = 'clear';
     get('landGround').value = 'flat';
     if (active.river) river.value = active.river;
@@ -94,11 +105,15 @@ export function mountBiomes(r, panel, rebuild) {
     roads,
     /** The wind that is set in the panel. */
     get wind() { return sky.wx.wind; },
-    /** Keeps the arrow of the wind right while the camera turns. */
-    aim() {
+    /** Keeps the arrow of the wind and the numbers for the grass right while the camera moves. */
+    follow() {
       const {dx,dz} = sky.wx.wind, sin = Math.sin(r.cam.yaw), cos = Math.cos(r.cam.yaw);
       const turn = `rotate(${Math.round(Math.atan2(dx*sin+dz*cos,dx*cos-dz*sin)*180/Math.PI)}deg)`;
       if (arrow.style.transform!==turn) arrow.style.transform = turn;
+      if (!landscape?.thinning || !panel.offsetParent) return;
+      const {drawn,all,places} = landscape.thinning.report(r.camera), left = ({away,share}) => away<500 ? `${Math.round(share*100)}% at ${away.toFixed(away<10 ? 1 : 0)} m` : 'the horizon';
+      const text = `Tufts sent: ${drawn.toLocaleString('en-US')} of ${all.toLocaleString('en-US')} (${all ? Math.round(drawn/all*100) : 0}%)\nLeft at the top edge: ${left(places[2])}\nIn the middle: ${left(places[1])}\nAt the bottom edge: ${left(places[0])}`;
+      if (tufts.textContent!==text) tufts.textContent = text;
     },
     get seed() { return seed.checkValidity() ? seed.valueAsNumber : 718; },
     select(profile, preview) {
@@ -118,6 +133,7 @@ export function mountBiomes(r, panel, rebuild) {
       // Show only what this biome has.
       river.parentElement.hidden = !profile.river;
       seed.parentElement.hidden = profile.id==='empty';
+      get('grassThinning').hidden = !landscape.thinning;
       for (const key of ['vegetation','variation','brush']) get(key).parentElement.hidden = !landscape[key];
       // The painted blades only exist on turf. Bare soils use the brush texture.
       get('grassStrength').parentElement.hidden = profile.id!=='greenwood';
