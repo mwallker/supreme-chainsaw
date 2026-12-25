@@ -1067,14 +1067,14 @@ export class Renderer {
     return !boss || !Object.values(S.entities).some((e) => e.kind === 'enemy' && e.grp === boss.id && !e.dead);
   }
   rebuildStatic(S) {
-    const p = this.p, map = this.view.map;
+    const p = this.p, map = this.view.map, look = (this.scenery || levelScenery(S)).biome?.look;
     const pools = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing'];
     for (const k of pools) p[k].begin();
     for (const e of Object.values(S.entities)) {
       if (e.kind !== 'object' || !STATIC.has(e.type)) continue;
       const x = hx(e.x, e.y), z = hz(e.x, e.y), y = this.th(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
       if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
-      else STATIC_PROPS[e.type](e, { p, map, x, y, z, h, h2, s: 0.85 + h * 0.45 });
+      else STATIC_PROPS[e.type](e, { p, map, look, x, y, z, h, h2, s: 0.85 + h * 0.45 });
     }
     for (const k of pools) p[k].end();
   }

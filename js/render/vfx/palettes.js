@@ -13,6 +13,8 @@
  *   as that, or as large a part of it as a third number says. Its `ear`, if it has one, runs from [shade, light].
  * - `leaves` and `needles` are the crowns in the biome's own `season`. Some leaves have changed to `turned`, as many as `share`. Species
  *   and other seasons differ from them by their usual distance, times `vary`.
+ * - `simple` are the colours on the screen of the plain trees and bushes of the campaign: `round` crowns, `pine` and `bush`. Without it they
+ *   keep a green of their own.
  * - `rock` tints loose stones and cliffs. `cliff` is the rock of steep ground, from its `shade` to its `light` with patches of `vein`: how wide and
  *   high a `block` is in metres, how far their faces `tilt`, how much the layers (`bands`) differ, and [colour, amount] of what lies on a `ledge`.
  * - `bark` is [colour, how much of it covers the wood], and `dusting` what lies on top of leaves and wood, in the same form: snow, ash.
@@ -52,6 +54,7 @@ export const palettes = {
       matgrass:{leaf:['#a5836c',.7], ear:['#4e4640','#a59888']}, hairgrass:{leaf:['#85808f',.6,.85], ear:['#54505f','#b9b6c4']},
     },
     leaves:['#3c4f55','#627672','#91a09a','#d8e0de'], needles:['#263f33','#3c5a42','#5f7a58','#a3b596'],
+    simple:{round:'#87937f', pine:'#6b8077', bush:'#7f9176'},
     turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:'summer',
     cliff:{shade:'#83868e', light:'#c6c5c5', vein:'#a9a6a8', ledge:['#f2f7fa',.95]},
     rock:'#bccae4', petals:'#adb8d0', bark:['#8a8d96',.45], dusting:['#e6ecf0',.9], crown:[0,1], leaf:1, char:0, moss:0,
@@ -76,6 +79,7 @@ export const palettes = {
       spinifex:{leaf:['#bd8a3c',.7]}, lymegrass:{leaf:['#b4907c',.85], ear:['#94704a','#ecd2a0']},
     },
     leaves:['#54432e','#7a6545','#a18962','#cbb489'], needles:['#4f4330','#716246','#958461','#bfad84'],
+    simple:{round:'#a09b5c', pine:'#8b8a56', bush:'#97965a'},
     turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:'late',
     cliff:{shade:'#94796a', light:'#d9bd99', vein:'#cc9d72', block:[1.7,.42], tilt:.4, bands:.42, ledge:['#e5b57c',.8]},
     rock:'#ffddaa', petals:'#ffbc76', bark:['#d8c2a2',.75], dusting:['#e5ae70',.3], crown:[.22,.2], leaf:.75, char:0, moss:0,
