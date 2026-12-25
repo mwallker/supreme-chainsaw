@@ -87,10 +87,10 @@ Measured on 25 December 2026 with `node tools/shoot-tree.mjs --measure` on the P
 
 | | Time |
 |---|---|
-| Another tree stands there after | 32 ms, at most 50 ms |
+| Another tree stands there after | 34 ms, at most 54 ms |
 | Longest time without a frame meanwhile | 4 ms |
-| First tree of a visit stands there after | 0.68 s, with a pause of 0.15 s |
-| A frame: meadow, with one tree, with a grove of 70 | 1.9, 2.0 and 3.8 ms |
+| First tree of a visit stands there after | 0.65 s, with a pause of 0.17 s |
+| A frame: meadow, with one tree, with a grove of 70 | 1.8, 2.0 and 4.0 ms |
 
 About half of the pause at the first tree is the showroom laying its ground again without the worn path. Painting takes 220 to 360 ms for each species, in a worker, so the sheets are not stored between visits as those of the houses are.
 
