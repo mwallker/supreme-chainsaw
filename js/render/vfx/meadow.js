@@ -2,6 +2,8 @@ import { dryGround } from './drylands.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
+import { rockShadows } from './rock-shadows.js';
+import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { bending, breeze, gusts } from './wind.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
@@ -343,78 +345,6 @@ function lilyPad(lod=0) {
     colors.push(light,green,light*.83);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  return geo;
-}
-
-// Intersect tilted fracture planes along each radial sample. Blend their
-// normals only across the worn margins, independent of the triangulation.
-export function stoneGeometry(seed, detail) {
-  const rand = mulberry32(seed);
-  const large = detail >= 3;
-  const round = large ? .79 : .92;
-  const planes = [];
-  function cut(x,y,z,d) {
-    planes.push(new THREE.Vector3(x,y,z).normalize().divideScalar(d));
-  }
-  cut(rand()*.44-.22,1,rand()*.36-.18,.68+.23*rand());
-  const sides = 5+Math.floor(rand()*3);
-  for (let i=0;i<sides;i++) {
-    const a = (i+rand()*.52)*Math.PI*2/sides;
-    cut(Math.cos(a),rand()*.45-.15,Math.sin(a),.73+.25*rand());
-    const pitch = .45+rand(), depth = .76+.32*rand();
-    cut(Math.cos(a+.28),pitch,Math.sin(a+.28),large ? depth+.095 : depth);
-  }
-  // A chip is the intersection of three cuts. Only the innermost
-  // limiting face of each wedge can bite into the exposed crest.
-  const chips = [];
-  if (large) for (let i=0;i<5;i++) {
-    const a = (i+rand()*.72)*Math.PI*2/5;
-    const axis = new THREE.Vector3(Math.cos(a),.58+.52*rand(),Math.sin(a)).normalize();
-    const side = new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
-    const slope = new THREE.Vector3().crossVectors(axis,side);
-    const reach = .75+.19*rand();
-    chips.push([0,2.1,4.2].map(angle=>{
-      const width = .45+.58*rand();
-      return axis.clone().addScaledVector(side,width*Math.cos(angle))
-        .addScaledVector(slope,.64*width*Math.sin(angle)).divideScalar(reach);
-    }));
-  }
-  const geo = new THREE.IcosahedronGeometry(1,detail);
-  const {position,normal} = geo.attributes;
-  const dir = new THREE.Vector3(), n = new THREE.Vector3();
-  for (let i=0;i<position.count;i++) {
-    dir.fromBufferAttribute(position,i);
-    let limit = round;
-    for (const plane of planes) limit = Math.max(limit,dir.dot(plane));
-    const hull = limit;
-    let fracture = null;
-    for (const wedge of chips) {
-      let face = wedge[0];
-      for (let j=1;j<wedge.length;j++)
-        if (dir.dot(wedge[j])<dir.dot(face)) face = wedge[j];
-      if (dir.dot(face)>limit) {
-        fracture = face;
-        limit = dir.dot(face);
-      }
-    }
-    n.copy(dir).multiplyScalar((large ? .025 : .085)+Math.max(0,round+.12-hull)*7);
-    for (const plane of planes) {
-      const weight = Math.max(0,1-(hull-dir.dot(plane))*(large ? 19 : 10));
-      n.addScaledVector(plane,weight*weight);
-    }
-    if (fracture) {
-      // Retain some of the original slope in deep notches. Blend the
-      // supporting planes by the same amount as the radial displacement.
-      const bite = .67;
-      limit = hull+(limit-hull)*bite;
-      n.normalize().multiplyScalar(1-bite).addScaledVector(fracture,bite);
-    }
-    const chip = vnoise(dir.x*6+dir.y*3,dir.z*6-dir.y*4,seed);
-    dir.multiplyScalar((1+(chip-.5)*(large ? .046 : .08))/limit);
-    n.normalize();
-    position.setXYZ(i,dir.x,dir.y,dir.z);
-    normal.setXYZ(i,n.x,n.y,n.z);
-  }
   return geo;
 }
 
@@ -781,8 +711,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const key = `${kind}/${variant}`;
     let geo = geometries.get(key);
     if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
-      : kind==='stone' ? stoneGeometry(seed,0)
-      : kind==='boulder' ? stoneGeometry(seed+variant,!variant ? 1 : r.lowPower ? 3 : 4)
+      : kind==='stone' ? stoneGeometry(seed,-variant,{open:true})
       : plant(kind,meadowy,variant));
     return geo;
   }
@@ -809,30 +738,39 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (!missing) mesh.setColorAt(i,it.color);
     });
     mesh.userData = {kind,missing,total:items.length,full:mesh.instanceMatrix.array.slice(),tiles:items.map(it=>it.tile)};
-    if (vegetation) Object.assign(mesh.userData,{level:-1, box:new THREE.Box3().setFromPoints(items),
-      leaf:LEAF[kind]*items.reduce((most,it)=>Math.max(most,it.w),0)});
+    Object.assign(mesh.userData,{level:-1, box:new THREE.Box3().setFromPoints(items),
+      leaf:(vegetation ? LEAF[kind] : 1)*items.reduce((most,it)=>Math.max(most,it.w),0)});
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
-    // Large rocks use the live shadow map. Plants and pebbles are baked into the ground.
-    mesh.castShadow = kind==='boulder' && variant>0;
     if (vegetation) mesh.count = Math.round(items.length*fraction);
     if (covered.size) hide(mesh);
     parent.add(mesh);
     return mesh;
   }
+  const bouldersMissing = !isReady('scenery:boulders'), field = stoneField(root,bouldersMissing ? pink : stone,!bouldersMissing);
+  /** A stone for the field: one of the small shape 0, which has no chips, or of a large shape. */
+  function rock({x,y,z,w,h,d,yaw,color,tile},shape) {
+    obj.position.set(x,y,z);
+    obj.rotation.y = yaw;
+    obj.scale.set(w,h,d);
+    obj.updateMatrix();
+    return {x,y,z,w,tile,reach:REACH*Math.max(w,h,d),matrix:Float32Array.from(obj.matrix.elements),color:Float32Array.from(color.toArray()),shape:{seed:seed+shape,large:shape>0}};
+  }
   function build(c) {
     const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
     for (const item of grow(c)) byKind[item.kind].push(item);
     c.meshes = [];
+    c.rocks = [];
     for (const kind of KINDS) {
       const items = byKind[kind];
       if (!items.length) continue;
-      // Only large stones need extra samples along the silhouette. Tall plants keep their detail longer than the turf.
-      const variants = kind==='boulder' ? [0,1,2].map(v=>items.filter((it,i)=>(it.w<.16 ? 0 : 1+i%2)===v))
-        : kind==='grass' || kind==='herb' ? [items.filter(it=>it.w<TALL),items.filter(it=>it.w>=TALL)] : [items];
-      variants.forEach((part,v)=>{
-        if (part.length) c.meshes.push(batch(kind,part,kind==='boulder' ? v : 0,kind==='pad' ? pads : root));
-      });
+      if (kind==='boulder') { // only large ones need extra samples along the silhouette
+        c.rocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2));
+        continue;
+      }
+      // Tall plants keep their detail longer than the turf.
+      for (const part of kind==='grass' || kind==='herb' ? [items.filter(it=>it.w<TALL),items.filter(it=>it.w>=TALL)] : [items])
+        if (part.length) c.meshes.push(batch(kind,part,0,kind==='pad' ? pads : root));
     }
   }
   function drop(c) {
@@ -840,10 +778,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       mesh.removeFromParent();
       mesh.dispose();
     }
-    c.meshes = null;
+    c.meshes = c.rocks = null;
   }
 
   // ---- the playground's sunlit outcrop beside its bank
+  let outcropRocks = [];
   if (stage && !city) {
     const random = mulberry32(seed);
     const items = [], contact = [];
@@ -859,26 +798,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});
       }
     }
-    const missing = !isReady('scenery:boulders');
-    function fixed(list,geo,material,tinted) {
-      const mesh = new THREE.InstancedMesh(geo,material,list.length);
-      list.forEach((it,i)=>{
-        obj.position.set(it.x,it.y,it.z);
-        obj.rotation.y = it.yaw;
-        obj.scale.set(it.w,it.h,it.d);
-        obj.updateMatrix();
-        mesh.setMatrixAt(i,obj.matrix);
-        if (tinted) mesh.setColorAt(i,it.color);
-      });
-      outcrop.add(mesh);
-      return mesh;
-    }
-    for (let v=0;v<7;v++) {
-      const part = items.filter((it,i)=>(it.w<.16 ? 0 : 1+i%6)===v);
-      if (!part.length) continue;
-      const mesh = fixed(part,stoneGeometry(seed+v,!v ? 1 : r.lowPower ? 7 : 14),missing ? pink : stone,!missing);
-      mesh.castShadow = mesh.receiveShadow = true;
-    }
+    outcropRocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%6));
     const shade = new THREE.ShaderMaterial({
       transparent:true, depthWrite:false,
       vertexShader:`varying vec2 uv0;
@@ -886,7 +806,15 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       fragmentShader:`varying vec2 uv0;
         void main(){gl_FragColor=vec4(0.09,0.067,0.07,0.42*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
     });
-    fixed(contact,new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,false);
+    const contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,contact.length);
+    contact.forEach(({x,y,z,w,h,d,yaw},i)=>{
+      obj.position.set(x,y,z);
+      obj.rotation.y = yaw;
+      obj.scale.set(w,h,d);
+      obj.updateMatrix();
+      contacts.setMatrixAt(i,obj.matrix);
+    });
+    outcrop.add(contacts);
   }
 
   // ---- water
@@ -896,19 +824,23 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   const shadows = plantShadows(r,r.rig.sun);
   shadows.shade(r.terrain.material);
+  // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
+  const shades = rockShadows(r,r.rig.sun);
+  for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
+  shades.shade(stone,true);
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
-  let frame = 0, pending = true, first = true, redraw = false, height = 0;
+  let rocks = new Set(), rocksKey = null, frame = 0, pending = true, first = true, redraw = false, recast = true, height = 0;
   // Shadows stay when the camera comes closer, so they are always those of the full plants, whatever
   // level of detail a chunk was first seen with.
   function bake(meshes,clear) {
-    const plants = meshes.filter(m=>PLANTS.includes(m.userData.kind));
-    for (const m of plants) m.geometry = geometry(m.userData.kind,0);
+    for (const m of meshes) m.geometry = geometry(m.userData.kind,0);
     shadows.draw(meshes,clear);
-    for (const m of plants) m.geometry = geometry(m.userData.kind,Math.max(0,m.userData.level));
+    for (const m of meshes) m.geometry = geometry(m.userData.kind,Math.max(0,m.userData.level));
   }
-  const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad' && m.userData.kind!=='boulder');
+  const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
+  const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad');
 
   return {
     ...controls, ...river, pads, outcrop,
@@ -927,7 +859,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       river.focus.value.set(r.cam.x,r.cam.y);
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
-      const fresh = [];
+      const fresh = [], newRocks = [];
       if (moved) {
         last.copy(projection);
         height = r.gl.domElement.height;
@@ -946,19 +878,26 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
             budget--;
             build(c);
             fresh.push(...casters(c));
+            newRocks.push(...c.rocks);
           }
           c.seen = frame;
           // By the plants themselves, not by the chunk: its box is far taller than they are.
           for (const mesh of c.meshes) {
             const {kind,missing,box,leaf,level:was} = mesh.userData;
-            if (missing || !PLANTS.includes(kind)) continue;
-            const level = plantLevel(scale*leaf/box.distanceToPoint(camera.position),was);
+            if (missing) continue;
+            const pixels = scale*leaf/box.distanceToPoint(camera.position), level = kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was);
             if (level===was) continue;
             mesh.userData.level = level;
             mesh.geometry = geometry(kind,level);
           }
         }
         first = false;
+        const key = visible.map(([c])=>c.rocks?.length ? c.i+','+c.j : '').sort().join(' ')+coveredKey;
+        if (key!==rocksKey) {
+          rocksKey = key;
+          rocks = new Set([...outcropRocks,...visible.flatMap(([c])=>c.rocks || [])].filter(s=>!covered.has(s.tile)));
+        }
+        field.show(rocks,camera,frustum,scale);
         const grown = [...chunks.values()].filter(c=>c.meshes);
         if (grown.length>KEEP) for (const c of grown.sort((a,b)=>a.seen-b.seen).slice(0,grown.length-KEEP))
           if (c.seen!==frame) drop(c);
@@ -966,6 +905,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (redraw) bake([...chunks.values()].flatMap(c=>c.meshes ? casters(c) : []),true);
       else if (fresh.length) bake(fresh);
       redraw = false;
+      if (recast) cast([...outcropRocks,...[...chunks.values()].flatMap(c=>c.rocks || [])],true);
+      else if (newRocks.length) cast(newRocks);
+      recast = false;
     },
     /** Lays plants flat under fire, ice, oil and scorched ground. */
     cover(state) {
@@ -976,12 +918,15 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (key===coveredKey) return;
       coveredKey = key;
       covered = next;
+      recast = pending = true;
       for (const c of chunks.values()) for (const mesh of c.meshes || []) hide(mesh);
     },
     updateShadows() {},
     dispose() {
       for (const c of chunks.values()) if (c.meshes) drop(c);
       shadows.dispose();
+      shades.dispose();
+      field.dispose();
       root.removeFromParent();
       const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{
