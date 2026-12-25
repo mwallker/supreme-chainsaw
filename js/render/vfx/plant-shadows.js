@@ -80,20 +80,21 @@ export function plantShadows(r, sun) {
       gl.setRenderTarget(previous);
       plants.children = [];
     },
-    /** Dim only direct sunlight, so fires and the sky still light a shaded patch. */
-    shade(material) {
+    /** Dim only direct sunlight, so fires and the sky still light a shaded patch. `strength` is an expression for the fragment shader. */
+    shade(material, {uniforms = {}, glsl = '', strength = '1.'} = {}) {
       const base = material.onBeforeCompile, key = material.customProgramCacheKey();
       material.customProgramCacheKey = ()=>key+'|plant-shadows';
       material.onBeforeCompile = (shader,gl)=>{
         base(shader,gl);
         shader.uniforms.plantShade = {value:target.texture};
         shader.uniforms.plantExtent = {value:extent};
+        Object.assign(shader.uniforms,uniforms);
         shader.vertexShader = 'uniform vec2 plantExtent; varying vec2 plantUv;\n'+shader.vertexShader.replace(
           '#include <begin_vertex>','#include <begin_vertex>\nplantUv = position.xz/plantExtent;');
         const sunbeam = 'getDirectionalLightInfo( directionalLight, directLight );';
-        shader.fragmentShader = 'uniform sampler2D plantShade; varying vec2 plantUv;\n'+shader.fragmentShader.replace(
+        shader.fragmentShader = 'uniform sampler2D plantShade; varying vec2 plantUv;\n'+glsl+shader.fragmentShader.replace(
           '#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(sunbeam,
-            `${sunbeam}\ndirectLight.color *= 1.-${MAX_SHADE}*texture2D(plantShade,plantUv).r;`));
+            `${sunbeam}\ndirectLight.color *= 1.-${MAX_SHADE}*(${strength})*texture2D(plantShade,plantUv).r;`));
       };
     },
     dispose() {

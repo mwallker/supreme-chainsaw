@@ -1,4 +1,4 @@
-// Plants near the camera must not lose their texture, and must not flicker between two levels of detail.
+// Plants near the camera must not lose their texture, and must not flicker between two levels of detail. The turf gets sparser with distance.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
@@ -6,7 +6,7 @@ import { register } from 'node:module';
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
-const { plant, plantLevel } = await import('../js/render/vfx/meadow.js');
+const { plant, plantLevel, turfNear, turfDensity, turfGrown, turfCount } = await import('../js/render/vfx/meadow.js');
 
 assert.deepEqual([Infinity, 20, 4, .5].map((pixels) => plantLevel(pixels)), [0, 0, 1, 2]);
 for (const was of [-1, 0, 1, 2]) for (let pixels = .1, last = 2; pixels < 30; pixels += .01) {
@@ -45,4 +45,29 @@ for (const [kind, meadow] of [['grass', true], ['grass', false], ['herb', true]]
   assert.ok(left.length >= 4 && left.length < nearer.length, `${kind}, level ${level}: ${left.length} of ${nearer.length} leaves`);
   for (const tip of left) assert.ok(nearer.some((other) => Math.hypot(...tip.map((v, i) => v - other[i])) < 1e-5), `${kind}, level ${level}: a leaf stands where there was none`);
 }
+// The turf is full at the lower edge of the screen and gets sparser with the distance from the camera, whatever the camera does.
+const half = Math.PI / 9; // half the field of view of the game
+for (const pitch of [.17, .45, .64, .92, 1.4]) for (const zoom of [.5, 1, 2.2, 5]) {
+  const height = 17 / zoom * Math.sin(pitch), near = turfNear(height, pitch, half), at = `pitch ${pitch}, zoom ${zoom}`;
+  const edge = height / Math.sin(Math.min(Math.PI / 2, pitch + half)); // the nearest ground that is in view
+  assert.ok(Number.isFinite(near) && near >= edge - 1e-9, `${at}: the turf is already sparse at the lower edge`);
+  assert.equal(turfDensity(edge, near), 1, at);
+  for (let away = .5, last = 1; away < 200; away *= 1.03) {
+    const density = turfDensity(away, near);
+    assert.ok(density <= last && density >= .1, `${at}: density ${density} at ${away} m`);
+    last = density;
+  }
+  // As the camera moves, a plant grows or shrinks gradually, and those that are drawn at all include each one that has a size.
+  for (const share of [1, .85, .3]) for (const total of [1, 7, 400]) for (let away = .5; away < 200; away *= 1.2) {
+    const count = turfCount(total, away, near, share);
+    assert.ok(count <= Math.round(total * share), `${at}: more plants than there are`);
+    for (let i = 0; i < Math.round(total * share); i += 1 + (total >> 5)) {
+      const rank = Math.floor(i / total * 1024) / 1024, size = turfGrown(rank, away, near, share);
+      if (i >= count) assert.equal(size, 0, `${at}: plant ${i} of ${total} is cut off at ${away} m`);
+      if (away <= near) assert.equal(size, 1, `${at}: plant ${i} of ${total} is not in full at ${away} m`);
+      assert.ok(Math.abs(size - turfGrown(rank, away * 1.001, near, share)) < .05, `${at}: a plant pops up at ${away} m`);
+    }
+  }
+}
+assert.ok(turfDensity(25, turfNear(13.5, .92, half)) < .5, 'the far edge of the battle view is not sparser');
 console.log('Meadow level of detail checks passed');

@@ -437,14 +437,17 @@ function plantMaterial(base, controls, pivot, ramp) {
     base.onBeforeCompile(shader);
     Object.assign(shader.uniforms,breeze);
     shader.uniforms.plantTone = controls;
+    Object.assign(shader.uniforms,sparse);
     shader.uniforms.plantPivot = {value:pivot};
     if (ramp) shader.uniforms.dye = {value:paintRamp(ramp).map(c=>new THREE.Vector3(...c))};
-    shader.vertexShader = 'varying vec4 plantTint;\n'+gusts+shader.vertexShader.replace(
+    shader.vertexShader = 'varying vec4 plantTint;\n'+gusts+THINNING+shader.vertexShader.replace(
       '#include <color_vertex>', `
-      #include <color_vertex>
+      float rank = floor(instanceColor.r*.5);
+      vec3 tint = vec3(instanceColor.r-2.*rank,instanceColor.gb);
+      ${THREE.ShaderChunk.color_vertex.replaceAll('instanceColor','tint')}
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
-      plantTint = vec4(instanceColor,seed*2.-1.);`)
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+bending());
+      plantTint = vec4(tint,seed*2.-1.);`)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed *= grownAt(rank/RANKS,distance(cameraPosition,instanceMatrix[3].xyz));\n'+bending());
     shader.fragmentShader = `varying vec4 plantTint; uniform vec3 plantTone, plantPivot;
       ${ramp ? RAMP_GLSL+DYE : 'vec3 dyed(vec3 c) { return c; }'}
     `+shader.fragmentShader.replace('#include <color_fragment>', `
@@ -484,6 +487,30 @@ export function plantLevel(pixels, was = -1) {
   if (pixels*(was===0 ? SLACK : 1)>=SHAPED) return 0;
   return pixels*(was===0 || was===1 ? SLACK : 1)>=DENSE ? 1 : 2;
 }
+
+// The turf is full at the lower edge of the screen and gets sparser from there on, though a patch of the screen still shows more tufts at
+// the upper edge, where they are smaller. It never gets thinner than SPARSEST. Nothing goes missing within CLOSE metres, where single
+// blades can be told apart. Tall plants and flowers all stay.
+const CLOSE = 5, FALL = 1.5, SPARSEST = .2, FADE = .15; // the last plants of those that are left are smaller, so that none appears all at once
+// The place of a plant in the shuffled list of its chunk is packed into its colour, in this many steps.
+const RANKS = 1024;
+const sparse = {turfNear:{value:CLOSE}, turfShare:{value:1}};
+/** How far the camera is from the ground at the lower edge of the screen: it is `height` above it, looks down by `pitch` and sees `half` a field of view below that. */
+export const turfNear = (height, pitch, half) => Math.max(CLOSE,height/Math.sin(Math.min(Math.PI/2,pitch+half)));
+/** The share of the turf that is left at a distance. */
+export const turfDensity = (distance, near) => Math.min(1,Math.max(SPARSEST,(near/distance)**FALL));
+/** How large the plant is drawn that has `rank`, from 0 to 1, among those of its chunk. `share` of them are there at all. */
+export const turfGrown = (rank, distance, near, share = 1) => Math.min(1,Math.max(0,(1+FADE-rank/(share*turfDensity(distance,near)))/FADE));
+/** How many of `total` plants have to be drawn if none is nearer than `distance`: the first ones of the list. */
+export const turfCount = (total, distance, near, share = 1) =>
+  Math.min(Math.round(total*share),Math.ceil(total*((1+FADE)*share*turfDensity(distance,near)+1/RANKS)));
+const THINNING = `
+#define RANKS ${RANKS}.
+uniform float turfNear, turfShare;
+float densityAt(float away) { return clamp(pow(turfNear/away,${FALL}),${SPARSEST},1.); } // turfDensity()
+float grownAt(float rank, float away) { return clamp((1.+${FADE}-rank/max(.001,turfShare*densityAt(away)))/${FADE},0.,1.); } // turfGrown()
+`;
+
 // Which catalog entry each instanced batch belongs to.
 const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
@@ -725,9 +752,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (const e of [0,1,2,4,5,6,8,9,10]) array[i*16+e] = 0;
     mesh.instanceMatrix.needsUpdate = true;
   }
+  // Everything there is of a mesh, whatever the camera sees.
+  const whole = ({userData:{kind,total}}) => PLANTS.includes(kind) ? Math.round(total*fraction) : total;
+  const packed = new THREE.Color();
   function batch(kind,items,variant,parent) {
     const missing = !isReady(BATCH_KEYS[kind]);
-    const vegetation = PLANTS.includes(kind);
+    const vegetation = PLANTS.includes(kind), turf = (kind==='grass' || kind==='herb') && items[0].w<TALL;
     const mesh = new THREE.InstancedMesh(geometry(kind,variant), missing ? pink : vegetation ? materials[kind] : stone, items.length);
     items.forEach((it,i)=>{
       obj.position.set(it.x,it.y,it.z);
@@ -735,14 +765,17 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       obj.scale.set(it.w,it.h,it.d);
       obj.updateMatrix();
       mesh.setMatrixAt(i,obj.matrix);
-      if (!missing) mesh.setColorAt(i,it.color);
+      if (missing) return;
+      packed.copy(it.color);
+      if (turf) packed.r += 2*Math.floor(i/items.length*RANKS);
+      mesh.setColorAt(i,packed);
     });
-    mesh.userData = {kind,missing,total:items.length,full:mesh.instanceMatrix.array.slice(),tiles:items.map(it=>it.tile)};
+    mesh.userData = {kind,missing,turf,total:items.length,full:mesh.instanceMatrix.array.slice(),tiles:items.map(it=>it.tile)};
     Object.assign(mesh.userData,{level:-1, box:new THREE.Box3().setFromPoints(items),
       leaf:(vegetation ? LEAF[kind] : 1)*items.reduce((most,it)=>Math.max(most,it.w),0)});
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
-    if (vegetation) mesh.count = Math.round(items.length*fraction);
+    mesh.count = whole(mesh);
     if (covered.size) hide(mesh);
     parent.add(mesh);
     return mesh;
@@ -823,7 +856,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null});
 
   const shadows = plantShadows(r,r.rig.sun);
-  shadows.shade(r.terrain.material);
+  // All plants are in the map, so their shadows fade as the turf gets sparser. They fade more slowly, or the land would get lighter.
+  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:'sqrt(densityAt(length(vViewPosition)))'});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
@@ -832,12 +866,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
   let rocks = new Set(), rocksKey = null, frame = 0, pending = true, first = true, redraw = false, recast = true, height = 0;
-  // Shadows stay when the camera comes closer, so they are always those of the full plants, whatever
-  // level of detail a chunk was first seen with.
+  // Shadows stay when the camera comes closer, so they are always those of all plants in full, whatever
+  // was left of a chunk when it was first seen.
   function bake(meshes,clear) {
-    for (const m of meshes) m.geometry = geometry(m.userData.kind,0);
+    const counts = meshes.map(m=>m.count);
+    for (const m of meshes) { m.geometry = geometry(m.userData.kind,0); m.count = whole(m); }
     shadows.draw(meshes,clear);
-    for (const m of meshes) m.geometry = geometry(m.userData.kind,Math.max(0,m.userData.level));
+    meshes.forEach((m,i)=>{ m.geometry = geometry(m.userData.kind,Math.max(0,m.userData.level)); m.count = counts[i]; });
   }
   const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
   const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad');
@@ -849,9 +884,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       set value(next) {
         if (next===fraction) return;
         fraction = next;
-        for (const c of chunks.values()) for (const mesh of c.meshes || [])
-          if (PLANTS.includes(mesh.userData.kind)) mesh.count = Math.round(mesh.userData.total*next);
-        redraw = true;
+        for (const c of chunks.values()) for (const mesh of c.meshes || []) mesh.count = whole(mesh);
+        redraw = pending = true;
       }
     },
     /** Grows what has come into view and picks the level of detail. Called by the renderer every frame. */
@@ -864,6 +898,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         last.copy(projection);
         height = r.gl.domElement.height;
         const scale = height/2*camera.projectionMatrix.elements[5]; // pixels per metre at a distance of one metre
+        const pitch = Math.asin(camera.getWorldDirection(point).y*-1), near = turfNear(camera.position.y-r.camH,pitch,camera.fov*Math.PI/360);
+        sparse.turfNear.value = near;
+        sparse.turfShare.value = fraction;
         frustum.setFromProjectionMatrix(projection);
         frame++;
         pending = false;
@@ -883,9 +920,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           c.seen = frame;
           // By the plants themselves, not by the chunk: its box is far taller than they are.
           for (const mesh of c.meshes) {
-            const {kind,missing,box,leaf,level:was} = mesh.userData;
+            const {kind,missing,turf,total,box,leaf,level:was} = mesh.userData;
             if (missing) continue;
-            const pixels = scale*leaf/box.distanceToPoint(camera.position), level = kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was);
+            const away = box.distanceToPoint(camera.position);
+            if (turf) mesh.count = turfCount(total,away,near,fraction);
+            const pixels = scale*leaf/away, level = kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was);
             if (level===was) continue;
             mesh.userData.level = level;
             mesh.geometry = geometry(kind,level);
