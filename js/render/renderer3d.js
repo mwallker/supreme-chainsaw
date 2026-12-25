@@ -5,6 +5,7 @@
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
+import { PaintFilter } from './paint-filter.js';
 import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
 import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
@@ -546,6 +547,7 @@ export class Renderer {
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
+    this.paint = new PaintFilter(this.gl, this.lowPower);
     this.postAA = new PostAA(this.gl);
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
@@ -1899,6 +1901,7 @@ export class Renderer {
     });
     this.updateParticles(dt);
     this.gl.render(this.scene, this.camera);
+    this.paint.render();
     this.postAA.render();
     this.updatePlates(S);
   }
