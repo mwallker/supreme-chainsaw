@@ -64,14 +64,14 @@ export const GRASSES = {
     smokegrass:{name:'Smoke grass', size:[.85,1.2], dense:1.2, stays:true,
       leaves:{n:6, high:[.06,.15], reach:[.06,.15], wide:.007, arch:1.2, spread:.05},
       stems:{n:4, high:[.27,.42], reach:[.05,.18], wide:.004, arch:.35, ear:{n:8, long:.12, len:.07, wide:.011, open:.45, belly:.4, taper:.45}}},
-    bloodgrass:{name:'Blood grass', size:[.8,1.2], dense:1.3, stays:true,
+    bloodgrass:{name:'Blood grass', size:[.8,1.2], dense:1.3,
       leaves:{n:15, high:[.16,.38], reach:[.03,.19], wide:.011, arch:.25, spread:.06}},
   },
   dunes:{
     marram:{name:'Marram grass', size:[.8,1.2], dense:1.4, stays:true,
       leaves:{n:17, high:[.2,.6], reach:[.08,.36], wide:.0075, arch:.7, spread:.07},
       stems:{n:2, high:[.56,.68], reach:[.05,.14], wide:.005, ear:{round:.0125, long:.17}}},
-    feathergrass:{name:'Feather grass', size:[.85,1.2], dense:1.3, stays:true,
+    feathergrass:{name:'Feather grass', size:[.85,1.2], dense:1.3,
       leaves:{n:7, high:[.08,.2], reach:[.05,.14], wide:.0055, arch:.7, spread:.04},
       stems:{n:6, high:[.24,.38], reach:[.06,.2], wide:.003, arch:.3, ear:{n:3, long:.03, len:.24, wide:.0065, open:.35, belly:.4, droop:.45, sides:'one'}}},
     spinifex:{name:'Spinifex', size:[.75,1.4], dense:.7,
@@ -81,16 +81,16 @@ export const GRASSES = {
       stems:{n:2, high:[.4,.5], reach:[.03,.1], wide:.006, ear:{n:10, long:.15, len:.05, wide:.01, open:.35, belly:.4, taper:.3, sides:'two'}}},
   },
   city:{
-    wallbarley:{name:'Wall barley', size:[.8,1.15], dense:1.7, stays:true,
+    wallbarley:{name:'Wall barley', size:[1,1.4], dense:2.2, stays:true,
       leaves:{n:6, high:[.07,.17], reach:[.07,.16], wide:.0095, arch:1, spread:.05},
       stems:{n:5, high:[.2,.33], reach:[.06,.18], wide:.004, arch:.4, ear:{n:8, long:.07, len:.085, wide:.0055, open:.3, belly:.25, taper:.1, sides:'two'}}},
-    ryegrass:{name:'Ryegrass', size:[.8,1.15], dense:1.5, stays:true,
+    ryegrass:{name:'Ryegrass', size:[1,1.35], dense:1.9,
       leaves:{n:8, high:[.1,.24], reach:[.08,.2], wide:.009, arch:1, spread:.05},
       stems:{n:4, high:[.24,.36], reach:[.04,.17], wide:.004, ear:{n:10, long:.2, len:.036, wide:.008, open:.65, belly:.4, taper:.25, sides:'two'}}},
-    crabgrass:{name:'Crabgrass', size:[.8,1.3], dense:1.3,
+    crabgrass:{name:'Crabgrass', size:[1.05,1.6], dense:1.5,
       leaves:{n:11, high:[.01,.06], reach:[.12,.26], wide:.0155, arch:2.4, spread:.03},
       stems:{n:4, high:[.12,.2], reach:[.1,.2], wide:.004, arch:.6, ear:{n:4, long:.012, len:.1, wide:.0055, open:1.15, belly:.4, droop:-.2}}},
-    meadowgrass:{name:'Meadow grass', size:[.8,1.2], dense:1.9,
+    meadowgrass:{name:'Meadow grass', size:[1.05,1.5], dense:2.2,
       leaves:{n:13, high:[.06,.16], reach:[.05,.16], wide:.0085, arch:1.2, spread:.06},
       stems:{n:4, high:[.18,.26], reach:[.03,.11], wide:.0035, ear:{n:8, long:.085, len:.048, wide:.009, open:1.05, belly:.7, taper:.7}}},
   },
@@ -233,13 +233,15 @@ export function growGrass({leaves,stems},lod = 0) {
 
 /**
  * Where the kinds grow. Each has colonies of its own, a few steps wide, and neighbours are of different kinds. Of every `share` of the places
- * that could have a colony one does. Returns a function that gives the `kind` at a point and how `strong` its colony is there, or null.
+ * that could have a colony one does. With `gather` they keep to stretches of about so many metres, with bare land between them: evenly spread
+ * over sand or snow they would look like speckles from afar. Returns a function that gives the `kind` at a point and how `strong` its colony is there, or null.
  */
-export function colonies(kinds,seed,{step = 2.1,share = .8} = {}) {
+export function colonies(kinds,seed,{step = 2.1,share = .8,gather = 0} = {}) {
   const spots = new Map();
   function spot(i,j) {
     const key = i*4096+j;
-    if (!spots.has(key)) spots.set(key,hash(i,j,seed+11)>share ? null : {x:(i+.2+.6*hash(i,j,seed+12))*step, z:(j+.2+.6*hash(i,j,seed+13))*step,
+    const bare = hash(i,j,seed+11)>share || (gather && vnoise(i*step/gather,j*step/gather,seed+16)<.5);
+    if (!spots.has(key)) spots.set(key,bare ? null : {x:(i+.2+.6*hash(i,j,seed+12))*step, z:(j+.2+.6*hash(i,j,seed+13))*step,
       reach:step*(.3+.24*hash(i,j,seed+14)), kind:kinds[(((i+2*j)%kinds.length)+kinds.length)%kinds.length]});
     return spots.get(key);
   }

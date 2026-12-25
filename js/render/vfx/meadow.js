@@ -545,7 +545,7 @@ const TINTS = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
 const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
 
 // How far apart the colonies of the biome's own grasses are, and how many of them there are. Bare land stays bare between them.
-const WILDS = {barrow:{step:2.2,share:.72}, ashlands:{step:2.2,share:.7}, dunes:{step:2.3,share:.55}, city:{step:1.8,share:.95}};
+const WILDS = {barrow:{step:2,share:.9,gather:5}, ashlands:{step:2,share:.9,gather:5}, dunes:{step:2,share:.85,gather:7}, city:{step:1.8,share:.95}};
 const between = ([a,b],t) => a+(b-a)*t;
 
 /**
@@ -630,8 +630,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const own = grassesOf(biome.id), kinds = new Map(own.map(kind=>[kind.id,kind])), wilds = {step:2.1, share:.8, ...WILDS[biome.id]};
   const inland = colonies(own.filter(kind=>!kind.bank),seed,wilds), ashore = colonies(own.filter(kind=>kind.bank || kind.wet),seed+31,{step:1.9,share:.9});
   function crowded(x,z,where = inland) {
-    const here = where(x,z);
-    return !!here && here.strong*.7>hash(Math.round(x*512),Math.round(z*512),seed);
+    const stubborn = hash(Math.round(x*512),Math.round(z*512),seed);
+    return stubborn<.7 && (where(x,z)?.strong || 0)*.7>stubborn;
   }
   // A plant or pebble standing on the ground.
   function place(list,random,kind,x,z,size,tint,tile) {
@@ -785,15 +785,16 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       }
     }
     // Drawn from numbers of their own, so that the rest of the meadow stays where it is.
-    const wild = mulberry32((seed+77 ^ Math.imul(c.i+211,83492791) ^ Math.imul(c.j+31,39916801))>>>0), tries = r.lowPower ? 2 : 4;
+    const wild = mulberry32((seed+77 ^ Math.imul(c.i+211,83492791) ^ Math.imul(c.j+31,39916801))>>>0), tries = r.lowPower ? 2 : 4, densest = Math.max(...own.map(kind=>kind.dense));
     if (own.length) for (const [i,j] of c.tiles) {
       const tile = map.tile(i,j), k = map.idx(i,j);
       if (!(tile in COVER) || cleared.has(k)) continue;
       // Sand is at home in the dunes, and ash in the Ashlands. Elsewhere bare ground carries little.
       const home = (biome.id==='dunes' && tile===T.SAND) || (biome.id==='ashlands' && tile===T.ASH) ? 1 : COVER[tile];
       for (let n=0;n<tries;n++) {
-        const px = hx(i,j)+(wild()-.5)*CELL, pz = hz(i,j)+(wild()-.5)*CELL, chance = wild(), here = inland(px,pz);
-        if (!here || chance>here.strong*here.kind.dense*home*verge(px,pz)*(r.lowPower ? .6 : 1)/tries) continue;
+        const px = hx(i,j)+(wild()-.5)*CELL, pz = hz(i,j)+(wild()-.5)*CELL, room = home*(r.lowPower ? .6 : 1)/tries, chance = wild();
+        const here = chance<densest*room && inland(px,pz); // most places need no closer look
+        if (!here || chance>here.strong*here.kind.dense*verge(px,pz)*room) continue;
         place(list,wild,here.kind.id,px,pz,between(here.kind.size,wild()),TINTS[Math.floor(wild()*TINTS.length)],k);
       }
     }

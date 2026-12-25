@@ -84,8 +84,8 @@ export const palettes = {
     ground:{land:['#454030','#8d8658']},
     grass:['#343820','#5f6130','#8f8842','#c4ae62'], foot:['#2f321d','#56572b','#827a3b','#b49d57'],
     grasses:{
-      wallbarley:{leaf:['#7f8a44',.4], ear:['#7a7338','#e2d596']}, ryegrass:{leaf:['#5c7c3c',.45], ear:['#51602f','#a9ae66']},
-      crabgrass:{leaf:['#7c6a48',.45], ear:['#5a3a3c','#a8787a']}, meadowgrass:{leaf:['#6f8f45',.5], ear:['#7d8458','#d6d3a6']},
+      wallbarley:{leaf:['#7f8a44',.4], ear:['#7a7338','#e2d596']}, ryegrass:{leaf:['#5c7c3c',.45], ear:['#6d7a3c','#c9ca84']},
+      crabgrass:{leaf:['#7c6a48',.45], ear:['#6e4348','#c08a88']}, meadowgrass:{leaf:['#6f8f45',.5], ear:['#7d8458','#d6d3a6']},
     },
     leaves:['#3a4329','#5f6334','#878446','#b8a95f'], needles:['#313e2e','#4a5537','#6e7044','#9b9459'],
     turned:['#50472b','#7d6e37','#a18b48','#c5ae62'], share:.07, vary:.7, season:'summer',

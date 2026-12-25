@@ -84,10 +84,12 @@ for (const [kind, meadow] of [['grass', true], ['grass', false], ['herb', true]]
       assert.ok(GRASS_LEAF >= 2 * kind.leaves.wide, `${kind.id} loses its detail too late`);
     }
     // Each kind has its share of the land, in colonies with room between them.
-    const where = colonies(kinds, 718, { share: .55 }), found = new Map();
-    let all = 0;
-    for (let x = 0; x < 40; x += .25) for (let z = 0; z < 40; z += .25, all++) { const here = where(x, z); if (here?.strong > .5) found.set(here.kind.id, (found.get(here.kind.id) || 0) + 1); }
-    for (const { id } of kinds) assert.ok(found.get(id) / all > .01 && found.get(id) / all < .15, `${id} covers ${found.get(id) / all}`);
+    for (const how of [{ share: .55 }, { step: 2, share: .85, gather: 7 }]) {
+      const where = colonies(kinds, 718, how), found = new Map();
+      let all = 0;
+      for (let x = 0; x < 40; x += .25) for (let z = 0; z < 40; z += .25, all++) { const here = where(x, z); if (here?.strong > .5) found.set(here.kind.id, (found.get(here.kind.id) || 0) + 1); }
+      for (const { id } of kinds) assert.ok(found.get(id) / all > .01 && found.get(id) / all < .15, `${id} covers ${found.get(id) / all}`);
+    }
   }
 }
 // The grass gets sparser with the distance from the camera and with nothing else, for all that the sliders of the showroom can be set to.
