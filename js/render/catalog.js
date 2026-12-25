@@ -18,6 +18,7 @@ import { TERRAIN, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { FX, ELEMENT_FX } from './fx.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { biomes } from './vfx/biome-profiles.js';
+import { grassesOf } from './vfx/grasses.js';
 
 /** Element reactions the rules layer raises (see react() in sim/rules.js) and the generic effect each falls back to. */
 export const REACTIONS = {
@@ -67,6 +68,9 @@ add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'own');
 add('Scenery', 'scenery:walls', 'Walls', true, 'basic', 'Plain stone blocks. Campaign only.');
 add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes. Campaign only.');
 add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'own', 'Old Town study only.');
+
+// ---- grasses that belong to one biome each
+for (const b of biomes) for (const { id, name } of grassesOf(b.id)) add('Grasses', `grass:${id}`, name, true, 'own', `${b.name}.`);
 
 // ---- roads: the campaign's road is the Dirt Road tile, painted with its biome
 add('Roads', 'road:stone', 'Stone paving', true, 'own', 'Old Town study only.');

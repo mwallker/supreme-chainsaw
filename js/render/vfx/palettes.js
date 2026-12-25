@@ -9,6 +9,8 @@
  * - `ground` is a meadow when it has `turf`: worn `soil` below it, and `blades` that tint the painted grass. Other ground is `land`,
  *   `sand` with its `crest`, or `coal` under `dust`, each from dark to light.
  * - `grass` dyes tufts, herbs and reeds, and `foot` what grows at the foot of a tree.
+ * - `grasses` are the kinds that only this biome has, see grasses.js. The `leaf` of each is `grass`, dyed with [colour, how much], and as light
+ *   as that, or as large a part of it as a third number says. Its `ear`, if it has one, runs from [shade, light].
  * - `leaves` and `needles` are the crowns in the biome's own `season`. Some leaves have changed to `turned`, as many as `share`. Species
  *   and other seasons differ from them by their usual distance, times `vary`.
  * - `rock` tints loose stones and cliffs. `cliff` is the rock of steep ground, from its `shade` to its `light` with patches of `vein`: how wide and
@@ -21,6 +23,10 @@ export const palettes = {
   greenwood:{
     ground:{soil:['#66543f','#94795a'], turf:['#434a2a','#7d7c3e'], blades:['#a6d69a','#e9e795']},
     grass:['#2f3b20','#5a652d','#8d8e3f','#c6b85e'], foot:['#29321c','#505a29','#83843b','#bbab55'],
+    grasses:{
+      timothy:{leaf:['#6f8436',.35], ear:['#6c6a3c','#dcd09a']}, quaking:{leaf:['#8a8a45',.3], ear:['#6b4a37','#d8b184']},
+      fescue:{leaf:['#6d9284',.6]}, cocksfoot:{leaf:['#5d7a45',.4], ear:['#6b6440','#d6cb98']},
+    },
     leaves:['#2f4027','#53632d','#7d873b','#b4b055'], needles:['#293d2d','#425636','#677542','#9b9b56'],
     turned:['#4a4626','#746b2e','#9c8b39','#c4ad50'], share:.04, vary:.8, season:'summer',
     cliff:{shade:'#55505c', light:'#9c9082', vein:'#9b7f5b', ledge:['#7b8440',.85]},
@@ -29,6 +35,10 @@ export const palettes = {
   marsh:{
     ground:{land:['#34372c','#7a7b4c']},
     grass:['#232e20','#434f2b','#6c7038','#9c9650'], foot:['#20281b','#3d4628','#626436','#8c8649'],
+    grasses:{
+      cattail:{leaf:['#6f8048',.4], ear:['#2c1a10','#8a5a34']}, reed:{leaf:['#8c8a4e',.45], ear:['#4c3a30','#b59a7a']},
+      sedge:{leaf:['#97923e',.55], ear:['#2f2519','#7d6440']}, rush:{leaf:['#3f6a50',.55], ear:['#4a3420','#a07a4a']},
+    },
     leaves:['#28382b','#445332','#6a713c','#989550'], needles:['#233630','#384d3a','#566745','#838756'],
     turned:['#46412a','#6b6234','#8d7e40','#ad9a54'], share:.12, vary:.55, season:'summer',
     cliff:{shade:'#5a5a64', light:'#a9a596', vein:'#8d8763', ledge:['#6f7540',.9]},
@@ -37,6 +47,10 @@ export const palettes = {
   barrow:{
     ground:{land:['#7991ac','#e4e9e9']},
     grass:['#4a5a5c','#76857c','#a5aea0','#dfe4dc'], foot:['#445355','#6e7d76','#9da89c','#dde3dd'],
+    grasses:{
+      cottongrass:{leaf:['#8c7a5c',.6], ear:['#aab3b8','#f8f7f0']}, snowtussock:{leaf:['#a88f62',.7,.85], ear:['#b4c4d2','#f6fafc']},
+      matgrass:{leaf:['#a08e78',.7], ear:['#4e4640','#a59888']}, hairgrass:{leaf:['#7d97a0',.5,.85], ear:['#54505f','#b9b6c4']},
+    },
     leaves:['#3c4f55','#627672','#91a09a','#d8e0de'], needles:['#263f33','#3c5a42','#5f7a58','#a3b596'],
     turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:'summer',
     cliff:{shade:'#83868e', light:'#c6c5c5', vein:'#a9a6a8', ledge:['#f2f7fa',.95]},
@@ -45,6 +59,10 @@ export const palettes = {
   ashlands:{
     ground:{coal:['#26222a','#453e3c'], dust:'#5c5553'},
     grass:['#2c2422','#4f4038','#77604e','#a38a70'], foot:['#2a2220','#4a3b34','#6d5748','#957c64'],
+    grasses:{
+      stubble:{leaf:['#4a4244',.8,.5]}, wiregrass:{leaf:['#96603c',.7]},
+      smokegrass:{leaf:['#857c74',.6], ear:['#6a625e','#d2c8be']}, bloodgrass:{leaf:['#9a3d30',.85,.8]},
+    },
     leaves:['#35291b','#61492a','#8e6f3e','#bb9b5c'], needles:['#33281d','#594430','#80664a','#a88a62'],
     turned:['#33251d','#5b4030','#80603f','#a98358'], share:.45, vary:.06, season:'late',
     cliff:{shade:'#787080', light:'#b5aaa3', vein:'#a18374', block:[.42,1.9], tilt:.5, ledge:['#5c5553',.8]},
@@ -53,6 +71,10 @@ export const palettes = {
   dunes:{
     ground:{sand:['#7e5a44','#a67d5e'], crest:['#e5ae70','#fdda9d']},
     grass:['#5a452e','#836948','#ad9164','#d8bf90'], foot:['#55412b','#7c6343','#a5895e','#d0b788'],
+    grasses:{
+      marram:{leaf:['#8f9a68',.6], ear:['#7c6640','#e0c88e']}, feathergrass:{leaf:['#a99a58',.5], ear:['#b09c7a','#fbf3dc']},
+      spinifex:{leaf:['#9a9444',.65]}, lymegrass:{leaf:['#7d9698',.65], ear:['#8a7a58','#e2d2a0']},
+    },
     leaves:['#54432e','#7a6545','#a18962','#cbb489'], needles:['#4f4330','#716246','#958461','#bfad84'],
     turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:'late',
     cliff:{shade:'#94796a', light:'#d9bd99', vein:'#cc9d72', block:[1.7,.42], tilt:.4, bands:.42, ledge:['#e5b57c',.8]},
@@ -61,6 +83,10 @@ export const palettes = {
   city:{
     ground:{land:['#454030','#8d8658']},
     grass:['#343820','#5f6130','#8f8842','#c4ae62'], foot:['#2f321d','#56572b','#827a3b','#b49d57'],
+    grasses:{
+      wallbarley:{leaf:['#7f8a44',.4], ear:['#7a7338','#e2d596']}, ryegrass:{leaf:['#5c7c3c',.45], ear:['#51602f','#a9ae66']},
+      crabgrass:{leaf:['#7c6a48',.45], ear:['#5a3a3c','#a8787a']}, meadowgrass:{leaf:['#6f8f45',.5], ear:['#7d8458','#d6d3a6']},
+    },
     leaves:['#3a4329','#5f6334','#878446','#b8a95f'], needles:['#313e2e','#4a5537','#6e7044','#9b9459'],
     turned:['#50472b','#7d6e37','#a18b48','#c5ae62'], share:.07, vary:.7, season:'summer',
     cliff:{shade:'#55505c', light:'#a49a8a', vein:'#a3875f', ledge:['#7b8440',.6]},
@@ -70,6 +96,13 @@ export const palettes = {
 
 const parts = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 const hex = c => '#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const mix = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t), light = c => .3*c[0]+.59*c[1]+.11*c[2];
+/** The ramps of a kind of grass that only one biome has, as {leaf, ear}. `ear` is null if it has none. */
+export function grassColours({grass,grasses},id) {
+  const {leaf:[dye,share,lit = 1],ear} = grasses[id], to = parts(dye);
+  return {leaf:grass.map(c=>{ const own = parts(c); return hex(mix(own,to.map(v=>v*light(own)/light(to)),share).map(v=>v*lit)); }),
+    ear:ear ? [0,.33,.67,1].map(t=>hex(mix(...ear.map(parts),t))) : null};
+}
 /**
  * The colours of a tree in a biome, as {ramp, turned, share}. `own` is its species as in trees/species.js, and `common` the species
  * that the ramp of the biome stands for. Without a palette a tree has the colours of its sheet.

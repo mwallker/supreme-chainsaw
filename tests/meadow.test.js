@@ -47,6 +47,49 @@ for (const [kind, meadow] of [['grass', true], ['grass', false], ['herb', true]]
   assert.ok(left.length >= 4 && left.length < nearer.length, `${kind}, level ${level}: ${left.length} of ${nearer.length} leaves`);
   for (const tip of left) assert.ok(nearer.some((other) => Math.hypot(...tip.map((v, i) => v - other[i])) < 1e-5), `${kind}, level ${level}: a leaf stands where there was none`);
 }
+// Every biome has four kinds of grass of its own. They keep to the same rules as the turf.
+{
+  const { GRASSES, GRASS_LEAF, growGrass, grassesOf, colonies } = await import('../js/render/vfx/grasses.js');
+  const { palettes, grassColours } = await import('../js/render/vfx/palettes.js'), ids = new Set();
+  assert.deepEqual(Object.keys(GRASSES).sort(), Object.keys(palettes).sort());
+  for (const [biome, look] of Object.entries(palettes)) {
+    const kinds = grassesOf(biome);
+    assert.equal(kinds.length, 4, `${biome} has ${kinds.length} kinds of grass`);
+    assert.deepEqual(kinds.map((k) => k.id).sort(), Object.keys(look.grasses).sort(), `the palette of ${biome} knows other grasses`);
+    for (const kind of kinds) {
+      assert.ok(!ids.has(kind.id), `${kind.id} grows in two biomes`);
+      ids.add(kind.id);
+      const { leaf, ear } = grassColours(look, kind.id);
+      const eared = !!(kind.stems || kind.leaves.laden);
+      assert.equal(!!ear, eared, `${kind.id}: colours of the ear`);
+      for (const ramp of eared ? [leaf, ear] : [leaf]) assert.ok(ramp.length === 4 && ramp.every((c) => /^#[0-9a-f]{6}$/.test(c)), `${kind.id}: ${ramp}`);
+      const shapes = [0, 1, 2].map((level) => {
+        const { attributes: { position, uv, ear: ears }, index } = growGrass(kind, level), at = `${kind.id}, level ${level}`, ends = [];
+        assert.ok(position.array.every(Number.isFinite) && uv.array.every((v) => v >= 0 && v <= 1) && index.array.every((i) => i < position.count), `${at} is broken`);
+        assert.equal(ears.array.includes(1), eared, `${at}: ears`);
+        let high = 0;
+        for (let i = 0; i < uv.count; i++) {
+          high = Math.max(high, position.getY(i));
+          assert.ok(position.getY(i) > -.06, `${at} grows into the ground`);
+          if (!ears.getX(i) && uv.getY(i) > .999) ends.push([position.getX(i), position.getY(i), position.getZ(i)]);
+        }
+        return { triangles: index.count / 3, ends, high };
+      });
+      const [near, middle, far] = shapes, list = shapes.map((s) => s.triangles);
+      assert.ok(list[0] > list[1] * 1.5 && list[1] > list[2] * 1.5 && list[0] <= 165 && list[1] <= 64 && list[2] <= 18, `${kind.id} has ${list} triangles`);
+      for (const s of [middle, far]) assert.ok(Math.abs(s.high - near.high) < Math.max(.04, near.high * .15), `${kind.id} changes its height`);
+      if (!kind.leaves.blunt) for (const [finer, s] of [[near, middle], [middle, far]]) for (const tip of s.ends)
+        assert.ok(finer.ends.some((other) => Math.hypot(...tip.map((v, i) => v - other[i])) < 1e-5), `${kind.id}: a leaf stands where there was none`);
+      // At the edge between two levels an ear still is some pixels wide.
+      assert.ok(GRASS_LEAF >= 2 * kind.leaves.wide, `${kind.id} loses its detail too late`);
+    }
+    // Each kind has its share of the land, in colonies with room between them.
+    const where = colonies(kinds, 718, { share: .55 }), found = new Map();
+    let all = 0;
+    for (let x = 0; x < 40; x += .25) for (let z = 0; z < 40; z += .25, all++) { const here = where(x, z); if (here?.strong > .5) found.set(here.kind.id, (found.get(here.kind.id) || 0) + 1); }
+    for (const { id } of kinds) assert.ok(found.get(id) / all > .01 && found.get(id) / all < .15, `${id} covers ${found.get(id) / all}`);
+  }
+}
 // The grass gets sparser with the distance from the camera and with nothing else, for all that the sliders of the showroom can be set to.
 for (const law of [undefined, ...[[1, 2], [4, 22], [1, 120], [60, 61], [1e4, 2e4]].map(([full, none]) => ({ full, none }))]) {
   const { full, none } = law || SPARSE, at = `full up to ${full} m, none beyond ${none} m`;

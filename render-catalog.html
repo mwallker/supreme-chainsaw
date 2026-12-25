@@ -50,6 +50,7 @@ import { ELEMENT_FX } from './js/render/fx.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { biomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
+import { GRASSES } from './js/render/vfx/grasses.js';
 import { Game } from './js/sim/game.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy, makePlayer } from './js/sim/entities.js';
@@ -237,6 +238,17 @@ async function playgroundSmoke() {
   return url;
 }
 
+// A kind of grass, where it stands closest together on the stage of its biome.
+async function grassShot(id) {
+  const biome = await dress(Object.keys(GRASSES).find((b) => GRASSES[b][id]));
+  const home = { x: hx(stage.x, stage.y), z: hz(stage.x, (stage.y + biome.bank) / 2) };
+  aim(play, home.x, home.z, 0.8, 0.9);
+  for (let i = 0; i < 12; i++) step(play); // the land grows as it comes into view
+  const spot = play.land.thicket(id, home);
+  if (!spot) throw new Error('it grows nowhere near the stage');
+  return playgroundShot(spot.x, spot.z, 6.5, 0.5);
+}
+
 async function capture(entry) {
   const i = entry.key.indexOf(':'), group = entry.key.slice(0, i), id = entry.key.slice(i + 1);
   if (entry.how === 'ui') return [];
@@ -244,6 +256,7 @@ async function capture(entry) {
     const biome = biomes.find((b) => b.id === id);
     return [['Campaign', campaignBiome(biome)], ['Playground', await playgroundBiome(biome)]].filter(([, url]) => url);
   }
+  if (group === 'grass') return [['Playground', await grassShot(id)]];
   const list = [], view = PLAYGROUND[entry.key];
   if (view) {
     await dress(view.biome, view.road);

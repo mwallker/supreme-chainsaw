@@ -17,6 +17,19 @@ One page per level: what the land is, what the rules do there, and what still ne
 
 A level's `palette` has nothing to do with these colours. It re-skins the generated land after generation: Ashlands turns deep water to lava and shallows, sand, grass and forest to ash; Dunes turns grass and forest to sand.
 
+## Grasses
+
+Besides the common turf, each biome has four kinds of grass that grow nowhere else. Shapes: `js/render/vfx/grasses.js`. Colours: `grasses` in `js/render/vfx/palettes.js`. `render-catalog.html` shows each one up close, under **Grasses**, and can reject it.
+
+| Biome | Kinds |
+|---|---|
+| Greenwood Road | Timothy, quaking grass, sheep's fescue, cocksfoot |
+| Smugglers' Marsh | Cattail (at the water only), common reed, tussock sedge, soft rush |
+| Frozen Barrow | Cottongrass, snow tussock, mat grass, frosted hair grass |
+| Ashlands | Charred stubble, rust wire grass, smoke grass, blood grass |
+| Dunes | Marram grass, feather grass, spinifex, lyme grass |
+| Old Town (playground) | Wall barley, ryegrass, crabgrass, meadow grass |
+
 ## Overview
 
 | Level | Opens | Weather (first = opening sky) | Land |

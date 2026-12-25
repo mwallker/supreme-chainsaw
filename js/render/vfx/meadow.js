@@ -7,8 +7,10 @@ import { rockShadows } from './rock-shadows.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
 import { bending, breeze, gusts } from './wind.js';
+import { GRASS_LEAF, colonies, grassesOf, growGrass } from './grasses.js';
+import { grassColours } from './palettes.js';
 import * as THREE from 'three';
-import { mulberry32, vnoise } from '../../rng.js';
+import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
@@ -433,8 +435,8 @@ export function stoneMaterial(seed, variation, lava) {
 }
 
 // Keep the tone attached to the plant when its draw batch changes, and bend it in the wind.
-// `ramp` dyes them: the texture then only says how light a spot is, and the palette of the biome gives the colour.
-function plantMaterial(base, controls, pivot, ramp) {
+// `ramp` dyes them: the texture then only says how light a spot is, and the palette of the biome gives the colour. `ears` have a ramp of their own.
+function plantMaterial(base, controls, pivot, ramp, ears) {
   const mat = base.clone();
   mat.onBeforeCompile = shader=>{
     base.onBeforeCompile(shader);
@@ -442,17 +444,19 @@ function plantMaterial(base, controls, pivot, ramp) {
     shader.uniforms.plantTone = controls;
     Object.assign(shader.uniforms,sparse);
     shader.uniforms.plantPivot = {value:pivot};
-    if (ramp) shader.uniforms.dye = {value:paintRamp(ramp).map(c=>new THREE.Vector3(...c))};
-    shader.vertexShader = 'varying vec4 plantTint;\n'+gusts+THINNING+shader.vertexShader.replace(
+    const dye = colours => ({value:paintRamp(colours).map(c=>new THREE.Vector3(...c))});
+    if (ramp) shader.uniforms.dye = dye(ramp);
+    if (ears) shader.uniforms.earDye = dye(ears);
+    shader.vertexShader = `varying vec4 plantTint;\n${ears ? 'attribute float ear; varying float onEar;\n' : ''}`+gusts+THINNING+shader.vertexShader.replace(
       '#include <color_vertex>', `
       float rank = floor(instanceColor.r*.5);
       vec3 tint = vec3(instanceColor.r-2.*rank,instanceColor.gb);
       ${THREE.ShaderChunk.color_vertex.replaceAll('instanceColor','tint')}
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
-      plantTint = vec4(tint,seed*2.-1.);`)
+      plantTint = vec4(tint,seed*2.-1.);${ears ? 'onEar = ear;' : ''}`)
       .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed *= grownAt(rank,distance(cameraPosition,instanceMatrix[3].xyz));\n'+bending());
     shader.fragmentShader = `varying vec4 plantTint; uniform vec3 plantTone, plantPivot;
-      ${ramp ? RAMP_GLSL+DYE : 'vec3 dyed(vec3 c) { return c; }'}
+      ${ramp ? RAMP_GLSL+dyeing(ears) : 'vec3 dyed(vec3 c) { return c; }'}
     `+shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       vec3 paint = mix(dyed(plantPivot*diffuse*plantTint.rgb),dyed(diffuseColor.rgb),plantTone.z);
@@ -460,15 +464,17 @@ function plantMaterial(base, controls, pivot, ramp) {
       float grey = dot(paint,vec3(.2126,.7152,.0722));
       diffuseColor.rgb = mix(vec3(grey),paint,plantTone.y);`);
   };
-  mat.customProgramCacheKey = ()=>ramp ? 'plant-dyed' : 'plant';
+  mat.customProgramCacheKey = ()=>ears ? 'plant-dyed-ears' : ramp ? 'plant-dyed' : 'plant';
   return mat;
 }
 // Some of the paint shows through, so that blades of one tuft still differ.
-const DYE = `
+const dyeing = ears => `
   uniform vec3 dye[4];
+  ${ears ? 'uniform vec3 earDye[4]; varying float onEar;' : ''}
   vec3 dyed(vec3 c) {
     float light = dot(c,vec3(.2126,.7152,.0722));
-    vec3 tone = pow(stop(dye,1.3*sqrt(light)-.06),vec3(2.2));
+    float at = 1.3*sqrt(light)-.06;
+    vec3 tone = pow(${ears ? 'onEar>.5 ? stop(earDye,at) : ' : ''}stop(dye,at),vec3(2.2));
     return mix(c*dot(tone,vec3(.2126,.7152,.0722))/max(light,.004),tone,.8);
   }
 `;
@@ -478,6 +484,7 @@ const DYE = `
 const CHUNK = 8, KEEP = 40;
 const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder'];
 const PLANTS = ['grass','herb','flower','lupine','pad'];
+const isPlant = kind => kind!=='stone' && kind!=='boulder'; // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
 const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5};
 // Grass and herbs from this size on, such as reeds, choose their level apart from the turf around them.
@@ -527,14 +534,19 @@ const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
   pad:'scenery:lilypads', stone:'scenery:boulders', boulder:'scenery:boulders',
 };
+const ready = kind => isReady(BATCH_KEYS[kind] || `grass:${kind}`);
 // How much of a tile grows something. A tile that is not listed stays bare.
 const COVER = {[T.GRASS]:1, [T.FOREST]:.8, [T.DIRT]:.13, [T.ROCKY]:.13, [T.SAND]:.13, [T.ASH]:.13};
 // Things lying flat on the ground that plants must not hide.
 const FLATTENS = new Set(['fire','oil','poison','ice','crust']), FLATTENS_GROUND = new Set(['scorch','crater']);
 // Objects that stand among the plants. Anything else gets a small clearing.
 const OVERGROWN = new Set(['tree','burning_tree','burnt_tree','stump','bush','rock','ore','sulfur_rock']);
-const GRASSES = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
+const TINTS = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
 const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
+
+// How far apart the colonies of the biome's own grasses are, and how many of them there are. Bare land stays bare between them.
+const WILDS = {barrow:{step:2.2,share:.72}, ashlands:{step:2.2,share:.7}, dunes:{step:2.3,share:.55}, city:{step:1.8,share:.95}};
+const between = ([a,b],t) => a+(b-a)*t;
 
 /**
  * Dresses the terrain the renderer has built: painted ground, plants, stones and water. This is the one painter
@@ -614,6 +626,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     }
     return null;
   }
+  // The kinds of grass that only this biome has stand in colonies, where the turf makes room for them.
+  const own = grassesOf(biome.id), kinds = new Map(own.map(kind=>[kind.id,kind])), wilds = {step:2.1, share:.8, ...WILDS[biome.id]};
+  const inland = colonies(own.filter(kind=>!kind.bank),seed,wilds), ashore = colonies(own.filter(kind=>kind.bank || kind.wet),seed+31,{step:1.9,share:.9});
+  function crowded(x,z,where = inland) {
+    const here = where(x,z);
+    return !!here && here.strong*.7>hash(Math.round(x*512),Math.round(z*512),seed);
+  }
   // A plant or pebble standing on the ground.
   function place(list,random,kind,x,z,size,tint,tile) {
     if (city && onStreet(controls.pavingMap,x,z)) return;
@@ -623,10 +642,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const width = pebble ? size : size*(0.78+random()*0.48);
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     // Mix low, spreading tufts with upright ones without changing placement.
-    const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : 1;
+    const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : kinds.has(kind) ? .5*(1+width/size) : 1;
     const yaw = random()*6.28;
     // after the last draw, so the rest of the meadow stays as it was
-    if (built?.(x,z)) return;
+    if (built?.(x,z) || (kind==='grass' && crowded(x,z))) return;
     if (onWall(x,z)) {
       const spot = beside(x,z,yaw*7%1);
       if (!spot) return;
@@ -636,7 +655,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
   for (const [x,z,size] of sprouts)
     chunk(x,z).extra.push(instance('grass',x,r.gy(x,z)-.006,z,size,size,size,(x*13+z*7)%6.28,
-      new THREE.Color(GRASSES[Math.abs(Math.floor(x*31+z*17))%GRASSES.length]),-1));
+      new THREE.Color(TINTS[Math.abs(Math.floor(x*31+z*17))%TINTS.length]),-1));
 
   // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
   const stones = [], rafts = [];
@@ -675,8 +694,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
         if (y < level-.025) continue;
         const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
-        add(instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
-          new THREE.Color(random()<.5?0x929251:0xceaf65),k));
+        const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
+          new THREE.Color(random()<.5?0x929251:0xceaf65),k);
+        if (!crowded(px,pz,ashore)) add(reed);
       }
       // Small rafts in the lee of the bank.
       if (!['greenwood','marsh'].includes(biome.id) || random()>.05) continue;
@@ -691,6 +711,21 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           new THREE.Color(random()<.5?0xfff4cd:0xc9d5af),-1);
         rafts.push(item);
         add(item);
+      }
+    }
+    // Cattails and their like, on both sides of the edge of the water.
+    const wading = mulberry32(seed+23);
+    if (own.some(kind=>kind.bank)) for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
+      const k = map.idx(i,j);
+      if (wet(i,j) || cleared.has(k)) continue;
+      for (const [u,v] of near(i,j)) {
+        if (!wet(u,v) || map.tile(u,v)===T.LAVA) continue;
+        const t = .25+.6*wading(), px = hx(i,j)+(hx(u,v)-hx(i,j))*t+(wading()-.5)*.4, pz = hz(i,j)+(hz(u,v)-hz(i,j))*t+(wading()-.5)*.4, here = ashore(px,pz), chance = wading();
+        const y = r.gy(px,pz);
+        if (!here || chance>here.strong*here.kind.dense*(r.lowPower ? .35 : .6) || y<level-.16 || verge(px,pz)<.5 || onWall(px,pz) || built?.(px,pz)) continue;
+        const size = between(here.kind.size,wading())*(stage ? 1 : .85);
+        add(instance(here.kind.id,px,y-.01,pz,size,size*(.88+.24*wading()),size,wading()*6.28,
+          new THREE.Color(TINTS[Math.floor(wading()*TINTS.length)]).multiplyScalar(.5+.5*sunlight(px,pz)),k));
       }
     }
     // Rubble along the foot of cliffs, small enough not to look like an obstacle.
@@ -728,7 +763,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (let n=0;n<total;n++) {
         const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
         const size = (.36+density*.47+random()*.29)*(meadow?1:.54);
-        place(list,random,random()<.18 ? 'herb' : 'grass',px,pz,size,GRASSES[Math.floor(random()*GRASSES.length)],k);
+        place(list,random,random()<.18 ? 'herb' : 'grass',px,pz,size,TINTS[Math.floor(random()*TINTS.length)],k);
       }
       // A few colonies, each with a dominant species and smaller satellite blooms.
       if (biome.id==='greenwood' && tile===T.GRASS && clear>.7 && random()<.068 && density>.32) {
@@ -747,6 +782,19 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         const size = .024+random()**3*.068;
         for (let n=0;n<4;n++) place(list,random,'stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+n*.45),
           STONES[Math.floor(random()*STONES.length)],k);
+      }
+    }
+    // Drawn from numbers of their own, so that the rest of the meadow stays where it is.
+    const wild = mulberry32((seed+77 ^ Math.imul(c.i+211,83492791) ^ Math.imul(c.j+31,39916801))>>>0), tries = r.lowPower ? 2 : 4;
+    if (own.length) for (const [i,j] of c.tiles) {
+      const tile = map.tile(i,j), k = map.idx(i,j);
+      if (!(tile in COVER) || cleared.has(k)) continue;
+      // Sand is at home in the dunes, and ash in the Ashlands. Elsewhere bare ground carries little.
+      const home = (biome.id==='dunes' && tile===T.SAND) || (biome.id==='ashlands' && tile===T.ASH) ? 1 : COVER[tile];
+      for (let n=0;n<tries;n++) {
+        const px = hx(i,j)+(wild()-.5)*CELL, pz = hz(i,j)+(wild()-.5)*CELL, chance = wild(), here = inland(px,pz);
+        if (!here || chance>here.strong*here.kind.dense*home*verge(px,pz)*(r.lowPower ? .6 : 1)/tries) continue;
+        place(list,wild,here.kind.id,px,pz,between(here.kind.size,wild()),TINTS[Math.floor(wild()*TINTS.length)],k);
       }
     }
     // A shuffled prefix gives the density slider stable, even coverage.
@@ -788,12 +836,17 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (kind==='pad' && !['greenwood','marsh'].includes(biome.id)) continue;
     plantTones[kind] = tone;
   }
+  for (const {id} of own) {
+    const {leaf,ear} = grassColours(look,id);
+    materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear);
+  }
   const geometries = new Map();
   function geometry(kind,variant) {
     const key = `${kind}/${variant}`;
     let geo = geometries.get(key);
     if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
       : kind==='stone' ? stoneGeometry(seed,-variant,{open:true})
+      : kinds.has(kind) ? growGrass(kinds.get(kind),variant)
       : plant(kind,meadowy,variant));
     return geo;
   }
@@ -809,7 +862,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     patch.mesh?.touch();
   }
   // Everything there is of a patch, whatever the camera sees.
-  const whole = ({kind,total}) => PLANTS.includes(kind) ? Math.round(total*fraction) : total;
+  const whole = ({kind,total}) => isPlant(kind) ? Math.round(total*fraction) : total;
   const packed = new THREE.Color();
   /** What grows of one kind in one chunk. All chunks share the meshes that draw it: one for each kind and level of detail. */
   function patchOf(kind,items,turf = false) {
@@ -830,9 +883,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const box = new THREE.Box3().setFromPoints(items), ball = new THREE.Sphere();
     box.getCenter(ball.center);
     ball.radius = most(it=>ball.center.distanceTo(it)+reach(it));
-    const patch = {kind,turf,total,matrix,color,full:matrix.slice(),tiles:items.map(it=>it.tile), missing:!isReady(BATCH_KEYS[kind]),
+    const patch = {kind,turf,total,matrix,color,full:matrix.slice(),tiles:items.map(it=>it.tile), missing:!ready(kind),
       box, ball, bounds:box.clone().expandByScalar(most(reach)),
-      leaf:(LEAF[kind] ?? 1)*most(it=>it.w), level:-1, count:-1, away:0, seen:0, mesh:null};
+      leaf:(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*most(it=>it.w), level:-1, count:-1, away:0, seen:0, mesh:null};
     if (covered.size) hide(patch);
     return patch;
   }
@@ -840,7 +893,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function meshOf({kind,missing},level) {
     const key = `${kind}/${level}`;
     if (!meshes.has(key)) meshes.set(key,sharedMesh(kind==='pad' ? pads : root,geometry(kind,level),
-      missing ? pink : PLANTS.includes(kind) ? materials[kind] : stone,{tinted:!missing,userData:{kind,level,missing}}));
+      missing ? pink : isPlant(kind) ? materials[kind] : stone,{tinted:!missing,userData:{kind,level,missing}}));
     return meshes.get(key);
   }
   function show(patch,level,count) {
@@ -860,21 +913,20 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     obj.updateMatrix();
     return {x,y,z,w,tile,reach:REACH*Math.max(w,h,d),matrix:Float32Array.from(obj.matrix.elements),color:Float32Array.from(color.toArray()),shape:{seed:seed+shape,large:shape>0}};
   }
-  const thins = it => it.w<TALL && it.tile>=0;
+  const thins = it => it.tile>=0 && (kinds.has(it.kind) ? !kinds.get(it.kind).stays : it.w<TALL);
   function build(c) {
-    const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
+    const byKind = Object.fromEntries([...KINDS,...kinds.keys()].map(kind=>[kind,[]]));
     for (const item of grow(c)) byKind[item.kind].push(item);
     c.patches = [];
     c.rocks = [];
-    for (const kind of KINDS) {
-      const items = byKind[kind];
+    for (const [kind,items] of Object.entries(byKind)) {
       if (!items.length) continue;
       if (kind==='boulder') { // only large ones need extra samples along the silhouette
         c.rocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2));
         continue;
       }
       // Grass gets sparser with distance. Tall plants also keep their detail longer.
-      const turf = kind==='grass' || kind==='herb' ? items.filter(thins) : [], rest = turf.length ? items.filter(it=>!thins(it)) : items;
+      const turf = kind==='grass' || kind==='herb' || kinds.has(kind) ? items.filter(thins) : [], rest = turf.length ? items.filter(it=>!thins(it)) : items;
       if (turf.length) c.patches.push(patchOf(kind,turf,true));
       if (rest.length) c.patches.push(patchOf(kind,rest));
     }
@@ -1047,6 +1099,17 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (const c of chunks.values()) for (const patch of c.patches || []) hide(patch);
     },
     updateShadows() {},
+    /** A spot near a place where a kind of plant stands close together, among all that has been seen so far, as {x, z}. Null if there is none. */
+    thicket(kind,near) {
+      let best = null, most = -Infinity;
+      for (const c of chunks.values()) for (const p of c.patches || []) if (p.kind===kind) for (let i=0;i<p.total;i++) {
+        const at = n => [p.full[n*16+12],p.full[n*16+14]], [x,z] = at(i);
+        let count = -.6*Math.hypot(x-near.x,z-near.z);
+        for (let n=0;n<p.total;n++) { const [u,v] = at(n); if (Math.hypot(u-x,v-z)<.6) count++; }
+        if (count>most) { most = count; best = {x,z}; }
+      }
+      return best;
+    },
     dispose() {
       shadows.dispose();
       shades.dispose();
