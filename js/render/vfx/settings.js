@@ -31,6 +31,7 @@ export const paintControls = {
   relief: ['Paint thickness', 60, 0, 200],
   steps: ['Light steps', 35, 0, 100],
   richness: ['Color richness', 50, 0, 150],
+  contrast: ['Contrast', 100, 50, 200],
 };
 
 export function loadEffects(key = campaignKey, fields = controls) {

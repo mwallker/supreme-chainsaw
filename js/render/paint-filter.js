@@ -68,7 +68,7 @@ void main() {
 
 const FINISH_FS = `
 uniform sampler2D frame, painted; uniform vec2 px;
-uniform float amount, detail, outline, relief, steps, richness; varying vec2 vUv;
+uniform float amount, detail, outline, relief, steps, richness, contrast; varying vec2 vUv;
 const vec3 LUMA = vec3(.299, .587, .114);
 vec3 at(float x, float y) { return texture2D(painted, vUv + vec2(x, y) * px).rgb; }
 void main() {
@@ -106,7 +106,13 @@ void main() {
   c = mix(vec3(light), c, 1. + .45 * richness);
   c += mix(vec3(-.018, -.004, .03), vec3(.03, .012, -.022), smoothstep(.12, .65, light)) * richness;
   c = mix(c, c * c * (3. - 2. * c), .3 * richness);
-  gl_FragColor = vec4(mix(raw, clamp(c, 0., 1.), amount), 1.);
+  c = clamp(c, 0., 1.);
+
+  // Contrast bends the tones away from a middle grey or towards it. Black and white stay, so nothing is cut off.
+  const float MID = .4;
+  vec3 dark = MID * pow(c / MID, vec3(contrast)), pale = 1. - (1. - MID) * pow((1. - c) / (1. - MID), vec3(contrast));
+  c = mix(dark, pale, step(MID, c));
+  gl_FragColor = vec4(mix(raw, c, amount), 1.);
 }`;
 
 export class PaintFilter {
@@ -127,7 +133,7 @@ export class PaintFilter {
     this.blur = pass({ flow: null, dir: px() }, BLUR_FS);
     this.paint = pass({ frame: null, flow: this.flowA.texture, px: px(), radius: 1, stretch: 0 }, PAINT_FS,
       lowPower ? { TAPS: 3, RINGS: '1.' } : { TAPS: 5, RINGS: '2.' });
-    this.finish = pass({ frame: null, painted: this.painted.texture, px: px(), amount: 1, detail: 0, outline: 0, relief: 0, steps: 0, richness: 0 }, FINISH_FS);
+    this.finish = pass({ frame: null, painted: this.painted.texture, px: px(), amount: 1, detail: 0, outline: 0, relief: 0, steps: 0, richness: 0, contrast: 1 }, FINISH_FS);
     this.quad = new FullScreenQuad(this.flow);
   }
   draw(material, target) {
@@ -158,7 +164,7 @@ export class PaintFilter {
     paint.uniforms.radius.value = 3.5 * dot * look.stroke;
     paint.uniforms.stretch.value = look.flow;
     finish.uniforms.px.value.set(dot / w, dot / h);
-    for (const id of ['amount', 'detail', 'outline', 'relief', 'steps', 'richness']) finish.uniforms[id].value = look[id];
+    for (const id of ['amount', 'detail', 'outline', 'relief', 'steps', 'richness', 'contrast']) finish.uniforms[id].value = look[id];
     // Add to the scene's draw-call counts instead of replacing them.
     const { autoReset } = gl.info;
     gl.info.autoReset = false;
