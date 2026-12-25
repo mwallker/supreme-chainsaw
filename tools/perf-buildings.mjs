@@ -3,12 +3,13 @@
 // card, builds houses in it and measures the processor and the card. Prints a short report and writes it to .perf/last.txt;
 // every number is in .perf/last.json. Needs no packages. See docs/BUILDINGS-PERFORMANCE.md for how to read it.
 //
-//   npm run perf                      everything, a minute and a quarter
+//   npm run perf                      everything, a minute and a half
 //   npm run perf -- --save before     also keep the result under a name
 //   npm run perf -- --vs before       also list what changed since then, by more than the noise
-//   npm run perf -- --show TOPIC      no measuring: details of the last run (load, build, draw, cpu, textures, all)
+//   npm run perf -- --show TOPIC      no measuring: details of the last run (load, build, draw, paint, cpu, textures, all)
+//   npm run perf:paint                only the painted look (js/render/paint-filter.js): frames with it and without it
 //
-//   --only load,build,draw,cpu   only these parts        --runs N         first loads and rounds, 2 by default
+//   --only load,build,draw,paint,cpu   only these parts  --runs N         first loads and rounds, 2 by default
 //   --software                   draw without a card     --headed         show the window
 //   --query "a=b&c=d"            more for the address, for switches in the page   --verbose   progress
 //
@@ -30,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), KEEP = path.join(ROOT, '.perf');
 const args = process.argv.slice(2), flag = (name) => args.includes('--' + name);
 const option = (name, or) => { const i = args.indexOf('--' + name); return i < 0 ? or : args[i + 1]; };
-const RUNS = Math.max(1, +option('runs', 2) || 2), PARTS = option('only', 'load,build,draw,cpu').split(','), wants = (part) => PARTS.includes(part);
+const RUNS = Math.max(1, +option('runs', 2) || 2), PARTS = option('only', 'load,build,draw,paint,cpu').split(','), wants = (part) => PARTS.includes(part);
 
 /** Functions that are timed, by file. The label names the stage; time inside a nested stage counts only there. */
 const STAGES = {
@@ -49,6 +50,8 @@ const HOUSES = [
   { name: 'timber', seed: 718, roof: 'thatch', storeys: '2', skin: 'timber', views: { beams: { zoom: 2, pitch: .45, yaw: .6, at: [3, 2.6, .2], without: ['flat'] } } },
   { name: 'stone', seed: 1, roof: 'shingle', storeys: '1', skin: 'stone', views: { wall: { zoom: 3, pitch: .4, yaw: -2.1, at: [-2.7, 1.3, 0], without: ['flat'] }, room: { inside: true, zoom: 2.1, pitch: .6, yaw: 1.2, at: [0, .6, 0], without: ['flat'] } } },
 ];
+/** Screens for the painted look: its cost follows the number of pixels. */
+const SCREENS = [{ width: 1920, height: 1080 }, { width: 2560, height: 1440 }, { width: 3840, height: 2160 }];
 const SIZE = { width: 1920, height: 1080 }, SMALL = { width: 960, height: 600 }; // the small one without a card; below 600 the renderer reduces its quality
 
 // ---------------------------------------------------------------- in the page
@@ -226,13 +229,22 @@ function probe() {
   function wrapPasses() {
     if (timer !== undefined) return;
     timer = context().getExtension('EXT_disjoint_timer_query_webgl2');
-    const { r } = window, shadow = r.gl.shadowMap, drawShadow = shadow.render, aa = r.postAA, drawAA = aa.render, frame = r.frame;
+    const { r } = window, shadow = r.gl.shadowMap, drawShadow = shadow.render, aa = r.postAA, drawAA = aa.render, brush = r.paint, drawPaint = brush.render, frame = r.frame;
     // Only one query can run at a time, so the passes are timed one after another.
     r.frame = function (...a) { begin('scene'); try { return frame.apply(this, a); } finally { end(); } };
     shadow.render = function (...a) { end(); begin('shadow'); try { return drawShadow.apply(this, a); } finally { end(); begin('scene'); } };
+    brush.render = function (...a) { end(); begin('painting'); try { return drawPaint.apply(this, a); } finally { end(); begin('scene'); } };
     aa.render = function (...a) { end(); begin('smoothing'); try { return drawAA.apply(this, a); } finally { end(); begin('scene'); } };
   }
   let home;
+  /** Times on the card for each pass, from the queries of several frames; `null` if its clock was interrupted. */
+  const readTimes = async (sets, kinds) => {
+    const g = context(), last = sets.at(-1).at(-1)[1];
+    for (let i = 0; i < 500 && !g.getQueryParameter(last, g.QUERY_RESULT_AVAILABLE); i++) await pause(4);
+    const good = !g.getParameter(timer.GPU_DISJOINT_EXT), sums = sets.map((set) => Object.fromEntries(kinds.map((kind) => [kind, good ? set.filter(([k]) => k === kind).reduce((sum, [, q]) => sum + g.getQueryParameter(q, g.QUERY_RESULT) / 1e6, 0) : 0])));
+    for (const set of sets) for (const [, q] of set) g.deleteQuery(q);
+    return good ? sums : null;
+  };
   const kindOf = (m) => /^building-(\w+)/.exec(m.customProgramCacheKey?.() || '')?.[1] || 'glow';
   const middle = (list) => { const s = [...list].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
   /** Draw one view of the house in several variants, in turns, so that a change of the card's clock hits all alike. */
@@ -267,19 +279,53 @@ function probe() {
       }
       const { calls, triangles } = r.gl.info.render, own = take().stages['house in frame'] / frames;
       undo();
-      const g = context(), value = { js: middle(js), house: own, calls, triangles };
+      const value = { js: middle(js), house: own, calls, triangles };
       if (timer) {
-        const last = sets.at(-1).at(-1)[1];
-        for (let i = 0; i < 500 && !g.getQueryParameter(last, g.QUERY_RESULT_AVAILABLE); i++) await pause(4);
-        if (g.getParameter(timer.GPU_DISJOINT_EXT)) lost++;
-        else for (const kind of ['scene', 'shadow', 'smoothing']) value[kind] = middle(sets.map((set) => set.filter(([k]) => k === kind).reduce((sum, [, q]) => sum + g.getQueryParameter(q, g.QUERY_RESULT) / 1e6, 0)));
-        for (const set of sets) for (const [, q] of set) g.deleteQuery(q);
+        const kinds = ['scene', 'shadow', 'smoothing'], times = await readTimes(sets, kinds);
+        if (!times) lost++;
+        else for (const kind of kinds) value[kind] = middle(times.map((x) => x[kind]));
       }
       (out[name] ||= []).push(Object.fromEntries(Object.entries(value).map(([k, v]) => [k, v === null ? null : round(v)])));
     }
     flat.dispose();
     for (let i = 0; i < 2; i++) await tick(); // the picture is taken of the whole house
     return { variants: out, lost, card: !!timer };
+  };
+  /** Draw the game view with the painted look and without it, in turns. `soft`: there is no card, so wait for each frame and time all of it. */
+  P.paint = async (size, { rounds, frames, soft }) => {
+    const { r } = window, zoom = document.querySelector('nav input');
+    wrapPasses();
+    zoom.value = 1;
+    for (let i = 0; i < 100 && r.gl.domElement.width !== size.width; i++) await tick(100);
+    if (r.gl.domElement.width !== size.width) throw new Error(`the canvas did not become ${size.width} wide`);
+    for (let i = 0; i < (soft ? 2 : 20); i++) await tick(100); // until the camera rests
+    const out = { on: [], off: [] }, kinds = ['scene', 'shadow', 'painting', 'smoothing'], saved = r.paint.enabled;
+    let lost = 0;
+    try {
+      for (let n = 0; n < rounds; n++) for (const name of n % 2 ? ['off', 'on'] : ['on', 'off']) {
+        r.paint.enabled = name === 'on';
+        const js = [], sets = [], whole = [];
+        for (let i = 0; i < (soft ? 1 : 3); i++) await tick();
+        if (soft) sync();
+        for (let i = 0; i < frames; i++) {
+          if (timer && !soft) timing = [];
+          const t = now(); // without a card only
+          js.push(soft ? step() : await tick());
+          if (soft) { sync(); whole.push(now() - t); }
+          if (timing) { sets.push(timing); timing = null; }
+        }
+        const value = { js: middle(js) };
+        if (soft) value.total = middle(whole);
+        else if (timer) {
+          const times = await readTimes(sets, kinds);
+          if (!times) lost++;
+          else { for (const kind of kinds) value[kind] = middle(times.map((x) => x[kind])); value.total = middle(times.map((x) => kinds.reduce((sum, k) => sum + x[k], 0))); }
+        }
+        out[name].push(Object.fromEntries(Object.entries(value).map(([k, v]) => [k, round(v)])));
+      }
+    } finally { r.paint.enabled = saved; }
+    take();
+    return { ...out, lost, timed: soft || !!timer };
   };
   P.home = () => { Object.assign(window.r.cam, home); }; // later houses start from here again
   P.frames = async (n) => { for (let i = 0; i < n; i++) await tick(); };
@@ -534,6 +580,22 @@ async function measure() {
       const load = async (on) => { const run = page.run('play', 3500, on); await wait(300); const a = await page.processor(); await wait(1500); const b = await page.processor(), share = (k) => a[k] == null || b[k] == null ? null : (b[k] - a[k]) / (b.at - a.at) * 100; return { rate: await run, page: share('page'), card: share('card') }; };
       result.play = { with: await load(true), without: await load(false) };
     }
+    if (wants('paint') && soft && !flag('software')) warnings.add('The painted look is not measured without a card. `--software --only paint` compares it on the processor.');
+    else if (wants('paint')) {
+      const resize = (size) => page.call('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false });
+      for (const size of soft ? [SMALL] : SCREENS) {
+        const name = `${size.width}x${size.height}`;
+        say(`painted look ${name}`);
+        await resize(size);
+        const { on, off, lost, timed } = await page.run('paint', size, soft ? { rounds: 4, frames: 3, soft } : { rounds: 6, frames: 10 });
+        if (lost) warnings.add(`painted look ${name}: the card's clock was interrupted in ${lost} blocks; they are left out.`);
+        const of = (rows, key) => stat(rows.map((x) => x[key]));
+        (result.paint ||= {})[name] = { timed, soft, filter: of(on, 'painting'), with: of(on, 'total'), without: of(off, 'total'), jsWith: of(on, 'js'), jsWithout: of(off, 'js'),
+          extra: stat(on.map((x, i) => x.total == null || off[i].total == null ? null : x.total - off[i].total)) };
+      }
+      await resize(software ? SMALL : SIZE);
+      await page.run('frames', 3);
+    }
     if (result.draw) result.draw = Object.fromEntries(HOUSES.flatMap((h) => Object.keys(h.views)).map((v) => [v, result.draw[v]]));
     await page.call('HeapProfiler.collectGarbage');
     result.memory = { ...await page.run('memory'), heap: (await page.call('Runtime.getHeapUsage')).usedSize / 2 ** 20 };
@@ -592,6 +654,12 @@ function report(x) {
     if (x.play) out.push(`  as played, percent of one core: ${Object.entries(x.play).map(([k, p]) => `${k} house page ${num(p.page)}, GPU process ${num(p.card)}, ${p.rate.toFixed(0)} frames/s`).join('; ')}`);
     if (!Object.values(x.draw)[0].timed) out.push('  This browser has no timer for the card.');
   }
+  if (x.paint) {
+    const all = Object.entries(x.paint), { soft, timed } = all[0][1];
+    out.push('', `PAINTED LOOK  (${soft ? 'whole frame on the processor; says nothing about a card' : 'time on the card per frame'}; at 60 frames/s a frame has 16.7)`,
+      table([['', 'with', 'without', 'extra', 'extra %', 'filter alone', 'js with', 'js without'], ...all.map(([name, p]) => [name, show(p.with, 1), show(p.without, 1), show(p.extra, 1), p.extra && p.without?.v ? `${(p.extra.v / p.without.v * 100).toFixed(0)}%` : 'n/a', show(p.filter), show(p.jsWith), show(p.jsWithout)])]));
+    if (!timed) out.push('  This browser has no timer for the card.');
+  }
   if (x.cpu) out.push('', `HOT SPOTS  build and first look inside, ${HOUSES[0].name}`, spots(x.cpu.build, 6), '  first load', spots(x.cpu.load, 6));
   const { textures, programs, geometries, heap } = x.memory;
   out.push('', `MEMORY  textures ${textures.reduce((n, t) => n + t.mb, 0).toFixed(0)} MB in ${textures.length}, programs ${programs}, geometries ${geometries}, JS heap ${heap.toFixed(0)} MB`);
@@ -605,12 +673,13 @@ function flatten(x) {
   if (x.load) { for (const k of ['first', 'shaded', 'longest', 'blocked']) put('load ' + k, x.load[k], 30); for (const k of ['first', 'shaded', 'longest']) put('second visit ' + k, x.load.again?.[k], 30); for (const [k, s] of Object.entries(x.load.stages)) put('load ' + k, s, 15); put('load compile', x.load.gl.compile, 15); put('load upload', x.load.gl.upload, 15); put('load cpu s page', x.load.cpu.page, .3); put('load cpu s GPU process', x.load.cpu.card, .3); }
   for (const [name, b] of Object.entries(x.build || {})) for (const part of ['shell', 'inside']) { const s = b[part], at = `${name} ${part} `; for (const k of part === 'shell' ? ['complete', 'frozen', 'frame'] : ['complete', 'frozen']) put(at + k, s[k], 5); for (const [k, v] of Object.entries(s.stages)) if (part === 'inside' || k !== 'house in frame') put(at + k, v, 3); put(at + 'compile', s.gl.compile, 3); put(at + 'upload', s.gl.upload, 3); put(at + 'programs', s.gl.programs, .5); }
   for (const [view, d] of Object.entries(x.draw || {})) { for (const [k, name] of Object.entries({ net: 'house', netShadow: 'its shadow', far: 'far model', shader: 'solid shader', scene: 'whole scene' })) put(`${view} ${name}`, d[k], .03); put(`${view} js`, d.js, .15); put(`${view} js of house`, d.own, .02); put(`${view} calls`, { v: d.calls, spread: 0 }, .5); }
+  for (const [size, p] of Object.entries(x.paint || {})) for (const [k, name] of Object.entries({ with: 'with', without: 'without', extra: 'extra', filter: 'filter alone' })) put(`painted look ${size} ${name}`, p[k], .05);
   if (x.play) { put('as played page %', { v: x.play.with.page, spread: 0 }, 3); put('as played GPU process %', { v: x.play.with.card, spread: 0 }, 3); }
   put('textures MB', { v: x.memory.textures.reduce((n, t) => n + t.mb, 0), spread: 0 }, 1); put('JS heap MB', { v: x.memory.heap, spread: 0 }, 8);
   return out;
 }
 function compare(was, is) {
-  const both = (x) => ({ ...x, ...Object.fromEntries(['load', 'build', 'draw', 'play'].filter((k) => !was[k] || !is[k]).map((k) => [k, undefined])) }); // parts that both have
+  const both = (x) => ({ ...x, ...Object.fromEntries(['load', 'build', 'draw', 'paint', 'play'].filter((k) => !was[k] || !is[k]).map((k) => [k, undefined])) }); // parts that both have
   const a = flatten(both(was)), b = flatten(both(is)), rows = [];
   let same = 0;
   for (const [name, [v, spread, least]] of Object.entries(b)) {
@@ -635,6 +704,7 @@ function details(x, topic) {
     load: () => rows((k) => k.startsWith('load')) + `\n  blocks of the page [start, length]: ${JSON.stringify(x.load?.blocks)}`,
     build: () => rows((k) => HOUSES.some((h) => k.startsWith(h.name))) + `\n  processor s per house: ${Object.entries(x.build || {}).map(([n, b]) => `${n} page ${num(b.cpu.page)}, GPU process ${num(b.cpu.card)}`).join('; ')}`,
     draw: () => rows((k) => views.some((v) => k.startsWith(v))) + `\n  layers of the house: ${Object.entries(x.draw || {}).flatMap(([v, d]) => Object.entries(d.layers).map(([l, s]) => `${v} ${l} ${show(s, 1)}`)).join(', ')}`,
+    paint: () => rows((k) => k.startsWith('painted look')),
     cpu: () => Object.entries(x.cpu || {}).map(([part, { total, top }]) => `  ${part}, ${total} ms with the profiler\n` + top.slice(0, 16).map((f) => `  ${(f.share * 100).toFixed(1).padStart(5)}%  ${f.at}${f.lines.length ? '  lines ' + f.lines.map(([l, p]) => `${l} (${p}%)`).join(' ') : ''}`).join('\n')).join('\n'),
     textures: () => table([['size', 'MB'], ...x.memory.textures.slice(0, 20).map((t) => [`${t.w}x${t.h}`, num(t.mb)])]),
     all: () => report(x),

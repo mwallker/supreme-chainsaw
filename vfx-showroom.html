@@ -33,6 +33,7 @@
   nav {grid-area:play;justify-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:10px}
   details {padding:12px;flex:none}
   details[open] {width:236px}
+  #paintSettings > label {display:block;margin-top:12px}
   #palette {display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px;margin:12px 0;padding-bottom:14px;border-bottom:1px solid #75654e}
   #palette select, #gradient {grid-column:1/-1}
   #palette label {font-size:12px;text-align:center}
@@ -110,6 +111,11 @@
   <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
 </nav>
 <div id="settings">
+<details id="paintSettings" class="panel"><summary>Painted look</summary>
+  <label><input id="paintOn" type="checkbox" checked> Show (untick to compare)</label>
+  <div id="paint"></div>
+  <small id="paintCost" style="display:block;margin-top:8px;color:#bfc7cc"></small>
+</details>
 <details id="effectSettings" class="panel"><summary>Effect settings</summary>
 <div id="transition" hidden>
   <strong>Surface transition</strong>
@@ -176,7 +182,7 @@
 </div>
 </div>
 <script type="module">
-import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
+import { loadEffects, mountEffects, paintControls, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { biomes, mountBiomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
@@ -220,6 +226,31 @@ r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
 const roomKey = 'emberwake.showroom.v1';
 const settings = loadEffects(roomKey,roomControls);
 mountEffects(get('effects'),settings,roomKey,roomControls);
+const paintKey = roomKey+'.paint';
+r.paint.look = loadEffects(paintKey,paintControls);
+mountEffects(get('paint'),r.paint.look,paintKey,paintControls);
+get('paintOn').onchange = e => { r.paint.enabled = e.target.checked; };
+{ // How long the filter takes on the graphics card, averaged over the last frames.
+  const gl = r.gl.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const paint = r.paint.render, out = get('paintCost');
+  let query = null, cost = 0, shownAt = 0;
+  if (!timer) out.textContent = 'This browser cannot measure GPU time.';
+  else r.paint.render = function() {
+    if (query && gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)) {
+      const ms = gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6;
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) cost = cost ? cost*.95+ms*.05 : ms;
+      gl.deleteQuery(query);
+      query = null;
+    }
+    const on = this.enabled && this.look.amount > 0, now = performance.now();
+    if (now-shownAt > 500) { shownAt = now; out.textContent = !on ? 'Filter off' : cost ? `Filter GPU time: ${cost.toFixed(2)} ms` : 'Measuring GPU time…'; }
+    // Queries cannot overlap, so stand back while something else, such as npm run perf, times the card.
+    if (query || !on || gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)) return paint.call(this);
+    gl.beginQuery(timer.TIME_ELAPSED_EXT,query = gl.createQuery());
+    paint.call(this);
+    gl.endQuery(timer.TIME_ELAPSED_EXT);
+  };
+}
 const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
 const lands = mountBiomes(r,get('landscape'),()=>setBiome(biome));
 const house = mountBuilding(r,get('house'),()=>setBiome(biome));
