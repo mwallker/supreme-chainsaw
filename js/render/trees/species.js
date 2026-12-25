@@ -2,14 +2,24 @@
 // sheets in docs/trees. plan.js reads the shapes, painter.js the leaf and bark, and textures.js the colours.
 
 /**
+ * The lobes of a leaf with a saw edge: egg-shaped, up to `wide` on either side, widest at `belly`, with so many `teeth` that stand out by
+ * `deep`.
+ */
+const toothed = ({wide,belly,teeth,deep,point=1}) => {
+  const half = v => wide*(v<belly ? Math.sin(Math.PI/2*(v/belly)**.62) : Math.cos(Math.PI/2*((v-belly)/(1-belly))**(1.25*point)));
+  return Array.from({length:teeth},(_,i)=>{ const a = .02+.9*i/teeth, b = .02+.9*(i+1)/teeth, tip = lerp(a,b,.82); return [half(lerp(a,b,.35))+deep*.9,lerp(a,b,.3),half(tip)+deep,tip+.02,half(b),b]; });
+};
+const lerp = (a,b,t) => a+(b-a)*t;
+/**
  * One half of a leaf, from its stalk (0) to its tip (1), as [across, along]. Each of its `lobes` is a curve [control, point, notch], and
- * `end` the control of the last curve to the tip. `long` is its length as a share of the spray it is painted on.
+ * `end` the control of the last curve to the tip. `long` is its length as a share of the spray it is painted on, and `size` its length on a
+ * tree of common size, in metres. That is twice as large as in nature, so that single leaves can be seen from the camera of the game. A pine has needles, of which only the `size` is given.
  */
 const leaves = {
-  alder:{lobes:[[.42,-.03,.5,.3,.42,.32],[.52,.42,.43,.58,.33,.57],[.35,.68,.25,.8,.17,.77]], end:[.1,.92], long:.38},
-  birch:{lobes:[[.4,.0,.43,.27,.38,.29],[.44,.38,.4,.49,.34,.5],[.35,.6,.28,.7,.23,.7]], end:[.13,.86], long:.36},
-  elm:{lobes:[[.3,-.02,.54,.4,.34,.39],[.42,.48,.41,.71,.22,.67]], end:[.2,.85], long:.42},
-  pine:{lobes:[[.2,.0,.2,.42,.13,.46],[.17,.6,.12,.76,.06,.76]], end:[.04,.92], long:.29},
+  alder:{lobes:toothed({wide:.36,belly:.5,teeth:6,deep:.03,point:1.5}), end:[.06,.97], long:.155, size:.145},
+  birch:{lobes:toothed({wide:.34,belly:.3,teeth:6,deep:.035,point:.8}), end:[.03,.95], long:.145, size:.13},
+  elm:{lobes:toothed({wide:.32,belly:.42,teeth:7,deep:.035}), end:[.03,.96], long:.17, size:.155},
+  pine:{size:.075},
 };
 /**
  * Colours of leaves from their shade to the tips in the sun: [shade, mid, light, highlight]. `turned` is what some of them change to.

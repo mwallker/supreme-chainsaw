@@ -20,14 +20,14 @@ export const palettes = {
     ground:{soil:['#66543f','#94795a'], turf:['#434a2a','#7d7c3e'], blades:['#a6d69a','#e9e795']},
     grass:['#2f3b20','#5a652d','#8d8e3f','#c6b85e'], foot:['#29321c','#505a29','#83843b','#bbab55'],
     leaves:['#2f4027','#53632d','#7d873b','#b4b055'], needles:['#293d2d','#425636','#677542','#9b9b56'],
-    turned:['#4a4626','#746b2e','#9c8b39','#c4ad50'], share:.12, vary:.8, season:'summer',
+    turned:['#4a4626','#746b2e','#9c8b39','#c4ad50'], share:.04, vary:.8, season:'summer',
     rock:'#ffffff', petals:'#ffffff', bark:['#7a6248',.0], dusting:['#ffffff',0], crown:[1,1], leaf:1, char:0, moss:1,
   },
   marsh:{
     ground:{land:['#34372c','#7a7b4c']},
     grass:['#232e20','#434f2b','#6c7038','#9c9650'], foot:['#20281b','#3d4628','#626436','#8c8649'],
     leaves:['#28382b','#445332','#6a713c','#989550'], needles:['#233630','#384d3a','#566745','#838756'],
-    turned:['#46412a','#6b6234','#8d7e40','#ad9a54'], share:.24, vary:.55, season:'summer',
+    turned:['#46412a','#6b6234','#8d7e40','#ad9a54'], share:.12, vary:.55, season:'summer',
     rock:'#bdbcc7', petals:'#b5ce9e', bark:['#6a6858',.35], dusting:['#ffffff',0], crown:[.88,1], leaf:1, char:0, moss:1,
   },
   barrow:{
@@ -55,7 +55,7 @@ export const palettes = {
     ground:{land:['#454030','#8d8658']},
     grass:['#343820','#5f6130','#8f8842','#c4ae62'], foot:['#2f321d','#56572b','#827a3b','#b49d57'],
     leaves:['#3a4329','#5f6334','#878446','#b8a95f'], needles:['#313e2e','#4a5537','#6e7044','#9b9459'],
-    turned:['#50472b','#7d6e37','#a18b48','#c5ae62'], share:.16, vary:.7, season:'summer',
+    turned:['#50472b','#7d6e37','#a18b48','#c5ae62'], share:.07, vary:.7, season:'summer',
     rock:'#eee7db', petals:'#d9cf96', bark:['#7a6248',0], dusting:['#ffffff',0], crown:[1,1], leaf:1, char:0, moss:.7,
   },
 };
@@ -73,5 +73,7 @@ export function crownColours(own,season,palette,common = own) {
   /** `base`, moved as far as `to` lies from `from`, times `vary`. */
   const moved = (base,to,from)=>base.map((c,i)=>{ const a = parts(to[i]), b = parts(from[i]); return hex(parts(c).map((v,k)=>v+(a[k]-b[k])*vary)); });
   const mine = moved(own.evergreen ? palette.needles : palette.leaves,ramp,usual), home = season===palette.season;
+  // Needles do not turn yellow one by one, as leaves do, unless the whole tree dries out.
+  if (own.evergreen && !turned && palette.leaf===1) return {ramp:mine, turned:mine, share:0};
   return {ramp:mine, turned:home || !turned ? palette.turned : moved(mine,turned,ramp), share:home ? palette.share : palette.share+(share-palette.share)*vary};
 }

@@ -54,9 +54,12 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 | `showroom.js` | The panel and the scenes. |
 
 - **The crown comes first.** A shape lists the layers of its crown. Every layer gets its pads of leaves, and every pad a limb that reaches it. Shapes with a `fork` part into two or three heavy boughs, which carry the limbs.
-- **A pad is a low, flat dome.** Painted sprays grow from inside it and point outwards, each at an angle of its own, so that single leaves make the edge of the crown. If they lie flat on the dome like shingles, the crown turns into lumps. The light comes from the dome and not from the single cards, so a pad still reads as one mass.
-- **Leaves are flat and few.** A spray has nine or ten large leaves in three clear tones, with a dark gap under each. Strong marks inside a leaf break it into splinters.
-- **Needles on bare twigs are single blades.** Painted boughs on cards need a full crown around them. On a bare branch one sees where the cards cross, and they look like torn leaves.
+- **A pad is a low, flat dome.** Its light comes from the dome and not from the single leaves, so a pad still reads as one mass.
+- **Near by every leaf is a blade of its own**, folded along its rib, on short twigs that grow out of the pad. Every blade has its own tilt and catches the light its own way. The owner did not like cards with pictures of leaves: up close one saw flat planes. Below the blades lies a dark layer of painted sprays, so that the crown looks deep.
+- **Further away the same leaves are painted on cards**, about 26 to a spray and as large as the single ones, so that the change at 24 m is hard to see. Compare the levels at one distance after changing either: hue and lightness of the crown should stay within 3° and 0.02.
+- **A bough of a pine is a limb with twigs on both sides**, and every twig a strip of painted needles, folded like a roof. Uneven angles and lengths keep it from looking like a comb. Further away a whole bough is one card. Living needles do not turn yellow.
+- **Leaves are about twice as large as in nature**, 13 to 16 cm, so that they can be told apart from the camera of the game. `size` in `species.js` is their length.
+- **Needles on bare twigs are single blades too**, and the last leaves of a withered pad hang on a thin twig that starts at the limb. Nothing may hang in the air.
 - **Bark is round.** Trunks and limbs share their corners and are lit as if they were round, so they need few triangles and show no edges up close. Wood is not drawn from inside: its far side shone through the seams as fine dots. The paint of the bark is also its relief: the shader treats dark spots as deep. So large patches of bark have soft edges, or they look like planes on the round trunk. Only small dark marks are sharp: torn strips across birch and alder, and cracks along elm and pine.
 - **A limb goes on with the bark and the light of the trunk.** It takes its bark from the place where it comes out, in the same size, and its normals turn from those of the trunk to its own within a few of its radii. The owner noticed that limbs differed strongly in colour where they left the trunk.
 - **Leaves are painted without colour.** The sheet holds how light a spot is, and the shader looks up the colour for the season: yellow in the sun, cool in the shade. A new season paints nothing.
@@ -71,27 +74,28 @@ To use trees elsewhere, make `treeMaterials()` once, call `plantTrees(places, sh
 - **One sheet, one material, one draw call** for each species, plan and level of detail. Everything new on a tree goes on the sheet, and nothing painted may reach into the next piece, or slivers of it float beside the tree.
 - **No `three` in `species.js`, `plan.js`, `wither.js`, `lines.js`, `grow.js`, `atlas.js` and `painter.js`, nor in `vfx/palettes.js`.** They run in workers, where the page's import map does not work.
 - **Trees must look the same without workers.** Add `&work=page` to the address to let the page do the work.
+- **Leaves may cost much near by and little elsewhere.** Only trees within 24 m are drawn with single leaves.
 - **Same seed, same tree**, in every biome and however far it has burnt. Draw random numbers in a fixed order, and add new draws at the end. `wither.js` has its own numbers for every limb.
 - **Free what you grow.** `dispose()` on trees and on materials returns all GPU memory.
 
 ## Speed
 
-Measured on 24 December 2026 with `node tools/shoot-tree.mjs --measure` on the PC of the owner (RTX 5070), at 1920 by 1080.
+Measured on 25 December 2026 with `node tools/shoot-tree.mjs --measure` on the PC of the owner (RTX 5070), at 1920 by 1080.
 
 | | Time |
 |---|---|
-| Another tree stands there after | 22 ms, at most 36 ms |
-| Longest time without a frame meanwhile | 2 ms |
-| First tree of a visit stands there after | 0.52 s, with a pause of 0.25 s |
-| A frame: meadow, with one tree, with a grove of 70 | 1.5, 1.9 and 2.9 ms |
+| Another tree stands there after | 32 ms, at most 50 ms |
+| Longest time without a frame meanwhile | 4 ms |
+| First tree of a visit stands there after | 0.68 s, with a pause of 0.15 s |
+| A frame: meadow, with one tree, with a grove of 70 | 1.9, 2.0 and 3.8 ms |
 
-Most of the pause at the first tree, 0.2 s, is the showroom laying its ground again without the worn path. Painting takes 80 to 150 ms for each species, in a worker, so the sheets are not stored between visits as those of the houses are.
+About half of the pause at the first tree is the showroom laying its ground again without the worn path. Painting takes 220 to 360 ms for each species, in a worker, so the sheets are not stored between visits as those of the houses are.
 
 | Triangles | Near | Middle | Far | Shadow |
 |---|---|---|---|---|
-| Typical tree | 4,700 | 1,950 | 570 | 690 |
-| Largest leafy tree of 1,000 seeds, all sliders at 100% | 8,151 | 3,687 | 1,054 | 1,315 |
-| Largest pine of these | 5,299 | 1,013 | 256 | 433 |
+| Typical tree | 9,800 | 1,900 | 560 | 690 |
+| Largest leafy tree of 1,000 seeds, all sliders at 100% | 26,080 | 3,687 | 1,054 | 1,315 |
+| Largest pine of these | 16,732 | 1,273 | 292 | 509 |
 
 No limits are set for trees yet. A house of one storey may have 900 triangles for its far model and 700 for its shadow; a typical tree stays below that, and the largest leafy ones do not.
 
@@ -113,5 +117,5 @@ node tools/shoot-tree.mjs OUT_DIR --sheet alder                      the painted
 
 - The owner has not approved the look yet. `tests/trees.test.js` checks palettes, biomes and fire, but not the look.
 - The campaign does not use these trees yet, and its simple trees do not read the palettes. A `burnt_tree` there would be a plan with `burnt: 1`.
-- The triangles above were counted on trees with full crowns. Bare leafy trees have fewer near by, but up to 2,100 in their shadow. A withered pine costs more than a green one: about 5,500 near, 2,800 at middle distance and 1,500 in its shadow.
+- The triangles above were counted on trees with full crowns. Bare leafy trees have fewer near by, but up to 2,100 in their shadow. A withered pine costs more than a green one at middle distance, about 2,800, and in its shadow, 1,500.
 - `NEAR` and `MIDDLE` in `tree.js`, where the level of detail changes, are set by eye.
