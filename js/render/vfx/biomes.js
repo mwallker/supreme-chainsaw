@@ -96,7 +96,7 @@ export function mountBiomes(r, panel, rebuild) {
     for (const input of panel.querySelectorAll('input')) input.value = input.defaultValue;
     thin.checked = true;
     weather.value = 'clear';
-    get('landGround').value = 'flat';
+    get('landGround').value = 'hill';
     if (active.river) river.value = active.river;
     roads.reset();
     rebuild();

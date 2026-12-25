@@ -100,6 +100,7 @@
 <div id="biomes" class="panel" role="group" aria-label="Biome"></div>
 <aside id="effectList"></aside>
 <nav class="panel">
+  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option></select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
@@ -141,7 +142,7 @@
   <label>Weather<select id="landWeather"></select></label>
   <label title="Chosen with the weather, then yours to change. 100% is a breeze, 200% a gale">Wind strength<output id="windStrengthValue" for="windStrength"></output><input id="windStrength" type="range" max="200" step="5" value="100"></label>
   <label title="The side the wind comes from. The arrow shows where it blows on the screen">Wind from<output for="windFrom"><span id="windFromValue"></span> <span id="windArrow">→</span></output><input id="windFrom" type="range" max="345" step="15" value="270"></label>
-  <label>Ground<select id="landGround"><option value="flat">Flat</option><option value="slope">Slope</option><option value="hill">Hill and cliff</option></select></label>
+  <label>Ground<select id="landGround"><option value="hill" selected>Hill and cliff</option><option value="slope">Slope</option><option value="flat">Flat</option></select></label>
   <label>River<select id="landRiver"><option value="flowing">Flowing</option><option value="still">Still</option><option value="frozen">Frozen</option></select></label>
   <button id="ripple" hidden>Ripple</button>
   <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
@@ -444,7 +445,8 @@ function remember() {
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
-  if (get('landGround').value !== 'flat') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
+  if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
+  url.searchParams.set('view',get('place').value);
   if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
@@ -452,9 +454,35 @@ function remember() {
 function choose(next) {
   const regrow = next?.maker !== effect?.maker;
   effect = next;
+  // Effects play on the stage. Without one, visit the water and the rocks of the biome.
+  const place = next ? 'stage' : 'shore', moved = get('place').value !== place;
+  get('place').value = place;
+  if (moved) settle();
   if (next?.maker) zoom.value = next.zoom; // step back far enough to see the roof or the crown
   if (regrow) setBiome(biome); else setEffect(next);
 }
+// The view cannot be moved by hand, so the camera has a few places to visit. Offer only those that this biome has.
+const places = {
+  stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom}),
+  shore: () => biome.bank !== stage.y && {x:hx(stage.x,stage.y), z:hz(stage.x,biome.bank)},
+  hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
+  cliff: () => places.hill() && hill.foot,
+};
+function visit() {
+  const place = get('place');
+  for (const option of place.options) option.hidden = !places[option.value]();
+  if (!places[place.value]()) { place.value = 'stage'; settle(); }
+  const {x,z} = places[place.value]();
+  r.cam.x = x;
+  r.cam.y = z;
+}
+/** Turns and zooms the camera to suit the place. */
+function settle() {
+  const {zoom:near = 2.2, yaw = Math.PI/4} = places[get('place').value]();
+  zoom.value = near;
+  r.cam.yaw = yaw;
+}
+get('place').onchange = () => { visit(); settle(); remember(); };
 function setEffect(next) {
   effect = next;
   state.entities = {};
@@ -464,10 +492,7 @@ function setEffect(next) {
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),CELL*4.5);
   effect?.apply?.();
   for (const maker of [house,trees]) maker.show(effect?.maker === maker);
-  // Without an effect, visit the foot of the cliff, or the bank, where each biome has its water and rocks.
-  const cliff = !effect && hill.stands(biome) && get('landGround').value === 'hill';
-  r.cam.x = cliff ? hill.foot.x : hx(stage.x,stage.y);
-  r.cam.y = cliff ? hill.foot.z : hz(stage.x,effect ? stage.y : biome.bank);
+  visit();
   press(effectButtons,effect);
   syncPanels();
   replay();
@@ -490,10 +515,11 @@ function setBiome(next) {
   syncLight();
   setEffect(effect); // same effect, new ground
 }
-// The hill has the camera's attention instead of an effect, for the view cannot be moved by hand.
+// Look at the hill as soon as it is chosen.
 get('landGround').onchange = e => {
-  if (e.target.value === 'hill') { effect = null; zoom.value = hill.zoom; }
+  if (e.target.value === 'hill') get('place').value = 'hill';
   setBiome(biome);
+  settle();
 };
 r.cam.pitch = +get('angle').value;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
@@ -519,7 +545,7 @@ get('ignite').onclick = () => {
 };
 get('reset').onclick = () => {
   setEffect(effect);
-  r.cam.yaw = Math.PI/4;
+  r.cam.yaw = places[get('place').value]().yaw ?? Math.PI/4;
 };
 const clock = get('landTime');
 const isNight = () => clock.valueAsNumber < 360 || clock.valueAsNumber >= 1200;
@@ -532,11 +558,12 @@ get('light').onclick = () => {
 const query = new URLSearchParams(location.search);
 get('mesh').onchange = e => { r.meshView.on = e.target.checked; remember(); };
 get('mesh').checked = r.meshView.on = query.has('mesh');
-if ([...get('landGround').options].some(o=>o.value === query.get('ground'))) get('landGround').value = query.get('ground');
+get('landGround').value = ['slope','flat'].includes(query.get('ground')) ? query.get('ground') : 'hill'; // said outright, for a browser may restore the choice of an earlier visit
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
-if (effect?.maker) { zoom.value = effect.zoom; await effect.maker.prepare(); } // the painters work while the ground is made
-if (!effect && get('landGround').value === 'hill') zoom.value = hill.zoom;
+get('place').value = Object.hasOwn(places,query.get('view')) ? query.get('view') : effect ? 'stage' : 'shore';
+if (effect?.maker) await effect.maker.prepare(); // the painters work while the ground is made
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
+settle();
 const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
 let last = performance.now();
 function draw(now) {

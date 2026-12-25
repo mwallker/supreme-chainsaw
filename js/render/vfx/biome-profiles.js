@@ -42,11 +42,11 @@ export function biomeWater({id,bank},x,y,seed) {
 
 /**
  * A hill beside the stage that rises gently from the west and breaks off to the south, the east and the north. The camera of the stage
- * looks at the corner between the southern face, which lies in the sun, and the eastern one in the shade. In metres; `foot` is the spot
- * below that corner which the camera visits, `high` in levels of the map, as high as the rocks of a campaign level. The town and the empty
- * plot stay flat.
+ * looks at the corner between the southern face, which lies in the sun, and the eastern one in the shade. In metres; `high` in levels of
+ * the map, as high as the rocks of a campaign level. The camera visits two spots: `side` shows how the cliff grows out of the gentle slope,
+ * and `foot` lies below the corner. The town and the empty plot stay flat.
  */
-export const hill = {from:.6, to:17.6, back:2.2, front:11.6, round:2.4, top:15, high:7, foot:{x:14.4, z:12.6}, zoom:1.15, stands:({id})=>id!=='empty' && id!=='city'};
+export const hill = {from:.6, to:17.6, back:2.2, front:11.6, round:2.4, top:15, high:7, side:{x:10.3, z:10.6, yaw:-.6, zoom:.9}, foot:{x:14.4, z:12.6, zoom:1.15}, stands:({id})=>id!=='empty' && id!=='city'};
 /** How many levels the hill rises at a point. */
 export function hillLevel(x,z,seed) {
   const {from,to,back,front,round,top,high} = hill, half = (front-back)/2;

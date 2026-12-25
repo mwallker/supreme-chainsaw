@@ -59,7 +59,7 @@ const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swift
 try {
   const page = await browser.newPage({viewport:{width:1100,height:700}});
   page.on('pageerror',e=>console.log('page error:',e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&effect=cottage&house=${house}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&ground=flat&effect=cottage&house=${house}`);
   const frames = n=>page.evaluate(n=>new Promise(done=>{ const next = ()=>n-- ? requestAnimationFrame(next) : done(); next(); }),n);
   await page.waitForFunction(()=>window.house?.triangles,null,{timeout:60000,polling:250});
   await page.waitForLoadState('networkidle');

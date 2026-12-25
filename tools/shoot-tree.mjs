@@ -123,7 +123,7 @@ try {
       picture:async ()=>Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64')};
   };
   if (options.measure) {
-    const middle = list=>list.toSorted((a,b)=>a-b)[list.length>>1], ms = v=>v.toFixed(1)+' ms', most = list=>Math.max(...list), address = `${home}/vfx-showroom.html?biome=greenwood`;
+    const middle = list=>list.toSorted((a,b)=>a-b)[list.length>>1], ms = v=>v.toFixed(1)+' ms', most = list=>Math.max(...list), address = `${home}/vfx-showroom.html?biome=greenwood&ground=flat`;
     const settle = async page=>{ await page.until('()=>window.r && document.getElementById("startup").hidden'); await wait(500); };
     const press = (page,find)=>page.run(`()=>{ const act = ()=>{ ${find} }; return (${change})(act); }`);
     const page = await open(address,1920,1080);
@@ -155,7 +155,7 @@ try {
     await page.until('()=>!!window.show');
     for (const id of options.sheet.split(',')) { console.log(id,Math.round(await page.run('id=>show(id)',id)),'ms'); await page.frames(2); fs.writeFileSync(path.join(out,`sheet-${id}.png`),await page.picture()); }
   } else for (const tree of trees.split(',')) {
-    const page = await open(`${home}/vfx-showroom.html?biome=${options.biome || 'greenwood'}&effect=tree&tree=${tree}${options.query ? '&'+options.query : ''}`,width,height);
+    const page = await open(`${home}/vfx-showroom.html?biome=${options.biome || 'greenwood'}&ground=flat&effect=tree&tree=${tree}${options.query ? '&'+options.query : ''}`,width,height);
     await page.until('()=>window.trees?.triangles && document.getElementById("startup").hidden');
     await page.run(`()=>{ document.head.append(Object.assign(document.createElement('style'),{textContent:'body>*:not(#game){visibility:hidden!important}'})); }`);
     if (options.time) await page.run('t=>{ const c = document.getElementById("landTime"); c.value = t; c.dispatchEvent(new Event("input")); }',options.time);

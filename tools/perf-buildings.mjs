@@ -433,7 +433,7 @@ function hotSpots({ profile }) {
 
 async function measure() {
   const started = Date.now(), server = await serve(), git = (c) => { try { return execSync('git ' + c, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
-  const h = HOUSES[0], address = `http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&effect=cottage&house=${h.seed}-${h.roof}-50-45-60-${h.storeys}${option('query') ? '&' + option('query') : ''}`;
+  const h = HOUSES[0], address = `http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&ground=flat&effect=cottage&house=${h.seed}-${h.roof}-50-45-60-${h.storeys}${option('query') ? '&' + option('query') : ''}`;
   let headed = flag('headed'), software = flag('software');
   const say = (text) => { if (flag('verbose')) process.stderr.write(`${((Date.now() - started) / 1000).toFixed(1)} s  ${text}\n`); };
   const result = { env: { date: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: git('rev-parse --short HEAD') + (git('status --porcelain -- js vendor img vfx-showroom.html') ? '+changes' : ''), cpu: os.cpus()[0].model.trim(), query: option('query') || '' } };
