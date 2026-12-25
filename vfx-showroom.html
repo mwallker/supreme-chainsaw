@@ -56,6 +56,7 @@
   .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
   .maker select:disabled {opacity:.5;cursor:default}
   #landSeed, #houseSeed, #treeSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #windArrow {display:inline-block}
   #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
   #plantColors {width:auto;padding:8px 0;border-block:1px solid #514f46}
   #plantColors summary {color:#edd19e}
@@ -137,6 +138,8 @@
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
   <label>Time of day<output id="landClock" for="landTime"></output><input id="landTime" type="range" min="0" max="1435" step="5" value="720"></label>
   <label>Weather<select id="landWeather"></select></label>
+  <label title="Chosen with the weather, then yours to change. 100% is a breeze, 200% a gale">Wind strength<output id="windStrengthValue" for="windStrength"></output><input id="windStrength" type="range" max="200" step="5" value="100"></label>
+  <label title="The side the wind comes from. The arrow shows where it blows on the screen">Wind from<output for="windFrom"><span id="windFromValue"></span> <span id="windArrow">→</span></output><input id="windFrom" type="range" max="345" step="15" value="270"></label>
   <label>Ground<select id="landGround"><option value="flat">Flat</option><option value="slope">Slope</option></select></label>
   <label>River<select id="landRiver"><option value="flowing">Flowing</option><option value="still">Still</option><option value="frozen">Frozen</option></select></label>
   <button id="ripple" hidden>Ripple</button>
@@ -540,6 +543,7 @@ function draw(now) {
   house.update(dt,elapsed/1000);
   trees.update();
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
+  lands.aim();
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();

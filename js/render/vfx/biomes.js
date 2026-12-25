@@ -9,9 +9,11 @@ import { biomes, biomeWater, stage, layoutBiome } from './biome-profiles.js';
 export { biomes, biomeWater, stage, layoutBiome };
 export { dressBiome } from './land.js';
 
+const SIDES = ['N','NE','E','SE','S','SW','W','NW'];
+
 export function mountBiomes(r, panel, rebuild) {
   const get = name=>document.getElementById(name);
-  const seed = get('landSeed'), time = get('landTime'), weather = get('landWeather');
+  const seed = get('landSeed'), time = get('landTime'), weather = get('landWeather'), force = get('windStrength'), from = get('windFrom'), arrow = get('windArrow');
   for (const [id,w] of Object.entries(WX)) weather.add(new Option(w.n,id));
   let active, landscape;
   const state = r.view.state;
@@ -42,9 +44,10 @@ export function mountBiomes(r, panel, rebuild) {
   function update() {
     if (!active) return;
     state.time = sky.time = time.valueAsNumber;
-    const kind = weather.value;
-    const str = ['storm','dust'].includes(kind) ? 2 : 1;
-    sky.wx = {kind,wind:{str,dx:1,dz:0,from:'W',name:str===2?'Gale':'Breeze'}};
+    const str = force.valueAsNumber/100, bearing = from.valueAsNumber, turn = bearing*Math.PI/180; // north is -z, east is +x
+    sky.wx = {kind:weather.value,wind:{str,dx:-Math.sin(turn),dz:Math.cos(turn),from:SIDES[Math.round(bearing/45)%8],name:str>1?'Gale':'Breeze'}};
+    get('windStrengthValue').value = force.value+'%';
+    get('windFromValue').textContent = `${bearing}° ${sky.wx.wind.from}`;
     get('landClock').value = clockText(state.time);
     for (const key of ['vegetation','variation','brush','grassStrength','coverage','reliefScale']) {
       if (!landscape[key]) continue;
@@ -61,6 +64,9 @@ export function mountBiomes(r, panel, rebuild) {
     get('ripple').hidden = !active.river || river.value!=='still';
   }
   for (const input of panel.querySelectorAll('input[type=range],select')) input.oninput = update;
+  // Every weather brings its usual wind, which can then be changed.
+  const usualWind = ()=>{ force.value = ['storm','dust'].includes(weather.value) ? 200 : 100; };
+  weather.oninput = ()=>{ usualWind(); update(); };
   plantKind.oninput = showPlant;
   for (const input of sliders) input.oninput = ()=>{
     tones[plantKind.value] = sliders.map(s=>s.valueAsNumber);
@@ -86,8 +92,14 @@ export function mountBiomes(r, panel, rebuild) {
   };
   return {
     roads,
-    /** The wind of the chosen weather. */
+    /** The wind that is set in the panel. */
     get wind() { return sky.wx.wind; },
+    /** Keeps the arrow of the wind right while the camera turns. */
+    aim() {
+      const {dx,dz} = sky.wx.wind, sin = Math.sin(r.cam.yaw), cos = Math.cos(r.cam.yaw);
+      const turn = `rotate(${Math.round(Math.atan2(dx*sin+dz*cos,dx*cos-dz*sin)*180/Math.PI)}deg)`;
+      if (arrow.style.transform!==turn) arrow.style.transform = turn;
+    },
     get seed() { return seed.checkValidity() ? seed.valueAsNumber : 718; },
     select(profile, preview) {
       roads.cancel();

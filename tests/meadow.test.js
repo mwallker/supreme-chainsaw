@@ -8,6 +8,8 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 const { plant, plantLevel, turfNear, turfDensity, turfGrown, turfCount } = await import('../js/render/vfx/meadow.js');
 
+const { blow, breeze } = await import('../js/render/vfx/wind.js');
+
 assert.deepEqual([Infinity, 20, 4, .5].map((pixels) => plantLevel(pixels)), [0, 0, 1, 2]);
 for (const was of [-1, 0, 1, 2]) for (let pixels = .1, last = 2; pixels < 30; pixels += .01) {
   const level = plantLevel(pixels, was);
@@ -70,4 +72,10 @@ for (const pitch of [.17, .45, .64, .92, 1.4]) for (const zoom of [.5, 1, 2.2, 5
   }
 }
 assert.ok(turfDensity(25, turfNear(13.5, .92, half)) < .5, 'the far edge of the battle view is not sparser');
+// The wind grows with its strength, also between the steps that the campaign has, and blows where it is told to once it has turned.
+const settled = (wind) => { for (let i = 0; i < 200; i++) blow(.05, wind); return breeze.wind.value; };
+let force = -1;
+for (const str of [0, .25, .5, 1, 1.5, 2]) { const now = settled({ str, dx: 1, dz: 0 }).length(); assert.ok(now > force, `the wind does not grow at ${str}`); force = now; }
+for (const [dx, dz] of [[0, 1], [-1, 0], [.6, -.8]]) { const { x, z } = settled({ str: 2, dx, dz }); assert.ok(Math.hypot(x / force - dx, z / force - dz) < 1e-6, `the wind blows to ${x}, ${z}`); }
+assert.equal(settled({ str: 0, dx: 0, dz: 0 }).length(), 0);
 console.log('Meadow level of detail checks passed');
