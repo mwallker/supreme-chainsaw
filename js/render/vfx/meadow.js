@@ -205,11 +205,10 @@ function groundMaterial(lat, biome, controls) {
 }
 
 const strips = [0,2,1,0,2,0,3,2,0,2,1,0];
-const bladeRows = [
-  [[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]],
-  [[0,.58],[.54,1.05],[1,0]],
-  [[0,.65],[.51,1.1],[1,0]],
-];
+// The corners of a blade of grass, as rows of [how far up it, how wide]. Further away two triangles are left, which still bend, and at last a
+// single one for a young blade, which stands upright anyway. Old ones keep the bend: without it a tuft would collapse. Wider corners make up
+// for the area that is lost.
+const bladeRows = (lod,age) => lod===0 ? [[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]] : lod===2 && age<.5 ? [[0,2.2],[1,0]] : [[0,0],[.5,lod===1 ? 1.6 : 2.2],[1,0]];
 export function plant(kind, meadow, lod=0) {
   const pos = [], colors = [], indices = [], bladeCoords = [];
   const random = mulberry32(153);
@@ -226,6 +225,15 @@ export function plant(kind, meadow, lod=0) {
     const left = strip===null ? u+.015 : (strip+.07)/4;
     const right = strip===null ? u+.485 : (strip+.93)/4;
     const center = (left+right)/2;
+    if (lod===2) {
+      // One triangle: a leaf ends in its tip, and a petal is widest there.
+      const bottom = strip!==null ? 0 : i===0 ? .015 : .515, span = strip!==null ? 1 : .47, petal = strip===null && i>0;
+      const corner = (t,w,c) => { bladeCoords.push(w ? w<0 ? left : right : center,bottom+t*span); point(x*(offset+reach*t)-z*w,y+height*t,z*(offset+reach*t)+x*w,c); };
+      corner(petal ? 0 : 1,0,petal ? base : tip);
+      for (const side of [-1,1]) corner(petal ? .85 : 0,width*side*1.2,petal ? tip : base);
+      indices.push(i,i+1,i+2);
+      return;
+    }
     if (lod) {
       // Flat diamonds keep the petal tips and leaf spread without the fold.
       const bottom = strip!==null ? 0 : i===0 ? .015 : .515;
@@ -276,31 +284,31 @@ export function plant(kind, meadow, lod=0) {
       const strip = strips[i];
       // Keep the same bends and seed sequence when a blade changes level.
       if ((lod===1 && i%4===3) || (lod===2 && i%2)) continue;
-      const start = pos.length/3;
-      for (const [t,span] of bladeRows[lod]) {
+      let below = [];
+      for (const [t,span] of bladeRows(lod,age)) {
         const d = .047*age+reach*t*(.24+.76*t);
         const y = height*t*(1+1.55*age*(1-t)-.42*age*t*t);
         const turn = angle+twist*t;
-        const j = pos.length/3;
+        const row = [];
         for (const side of span ? [-1,1] : [0]) {
           const w = width*span*side;
+          row.push(pos.length/3);
           point(x*d+.036*t-Math.sin(turn)*w,y,z*d+Math.cos(turn)*w,0xffffff);
           // Inset the strip edges and mirror alternate blades.
           bladeCoords.push((strip+.5+side*(i%2 ? -.43 : .43))/4,t);
         }
-        if (j>start) {
-          indices.push(j-2,j-1,j);
-          if (span) indices.push(j-1,j+1,j);
-        }
+        if (below.length>1) indices.push(...below,row[0]);
+        if (below.length && row.length>1) indices.push(below.at(-1),row[1],row[0]);
+        below = row;
       }
     }
   } else {
-    const wide = kind==='herb';
-    for (let i=0;i<(wide?7:9);i++) {
+    // The first leaves point to all sides, however many of them are left.
+    const wide = kind==='herb', count = (wide ? [7,5,4] : [9,6,5])[lod];
+    for (let i=0;i<count;i++) {
       const h = random();
       const offset = random()*.056, reach = .06+(1-h)*.11+random()*.04;
       const width = wide ? .043 : .013+random()*.012;
-      if ((lod===1 && i%3===2) || (lod===2 && i%2)) continue;
       leaf(i*2.4,offset,.044+h*(wide ? .131:.124),reach,width*(lod===2 ? 1.15 : 1),
         0xffffff,0xffffff,0,wide ? i%2*2 : strips[i]);
     }
@@ -539,9 +547,9 @@ const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5};
 // Grass and herbs from this size on, such as reeds, choose their level apart from the turf around them.
 const TALL = 1.2;
 // How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.
-const SHAPED = 8, DENSE = 2, SLACK = 1.06; // it loses detail only a little later, so that it does not flicker between two levels
+const SHAPED = 8, DENSE = 3, SLACK = 1.06; // it loses detail only a little later, so that it does not flicker between two levels
 
-/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them. All have the texture. `was` is the level until now. */
+/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them and simpler still. All have the texture. `was` is the level until now. */
 export function plantLevel(pixels, was = -1) {
   if (pixels*(was===0 ? SLACK : 1)>=SHAPED) return 0;
   return pixels*(was===0 || was===1 ? SLACK : 1)>=DENSE ? 1 : 2;
@@ -892,6 +900,14 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
   let frame = 0, pending = true, first = true, redraw = false, height = 0;
+  // Shadows stay when the camera comes closer, so they are always those of the full plants, whatever
+  // level of detail a chunk was first seen with.
+  function bake(meshes,clear) {
+    const plants = meshes.filter(m=>PLANTS.includes(m.userData.kind));
+    for (const m of plants) m.geometry = geometry(m.userData.kind,0);
+    shadows.draw(meshes,clear);
+    for (const m of plants) m.geometry = geometry(m.userData.kind,Math.max(0,m.userData.level));
+  }
   const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad' && m.userData.kind!=='boulder');
 
   return {
@@ -947,8 +963,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (grown.length>KEEP) for (const c of grown.sort((a,b)=>a.seen-b.seen).slice(0,grown.length-KEEP))
           if (c.seen!==frame) drop(c);
       }
-      if (redraw) shadows.draw([...chunks.values()].flatMap(c=>c.meshes ? casters(c) : []),true);
-      else if (fresh.length) shadows.draw(fresh);
+      if (redraw) bake([...chunks.values()].flatMap(c=>c.meshes ? casters(c) : []),true);
+      else if (fresh.length) bake(fresh);
       redraw = false;
     },
     /** Lays plants flat under fire, ice, oil and scorched ground. */
