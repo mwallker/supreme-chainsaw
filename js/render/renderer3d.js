@@ -1017,7 +1017,7 @@ export class Renderer {
     for (const e of Object.values(S.entities)) {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
-      const open = e.type === 'exit' ? this.exitOpen(S) : null;
+      const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
       const box = e.type === 'crate' || e.type === 'chest';
       const frozen = (box || e.type === 'barrel' || e.type === 'pile') &&
         (e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
@@ -1687,7 +1687,7 @@ export class Renderer {
         const isP = e.kind === 'player', npc = e.kind === 'npc';
         pl.d.className = 'plate ' + (isP ? 'pl' : npc ? 'np' : 'en') + (id === myId ? ' me' : '');
         pl.d.innerHTML = (isP || npc || ENEMIES[e.type]?.boss ? `<b>${esc(e.name)}${isP && !e.online ? ' (offline)' : ''}${e.downed ? ' — DOWN' : ''}</b>` : '') +
-          (npc ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
+          (e.maxHp == null ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
           `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s]?.c || PINK}"></em>`).join('')}</span>`;
       }
       pl.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -100%)`;

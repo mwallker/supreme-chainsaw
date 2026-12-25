@@ -59,6 +59,7 @@ export const CREATURES = {
     inner.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 14), lam('#5a3a1a'), 0, 1.1, 0), mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.2, 12), lam('#5a3a1a'), 0, 1.2, 0));
     inner.add(mesh(new THREE.BoxGeometry(0.4, 0.5, 0.25), lam('#7a5530'), 0, 0.68, -0.25));
   },
+  'npc:townsfolk'(e, { inner }) { humanoid(inner, { body: e.color || '#c9a15e' }); },
   'creature:wolf'(e, r) {
     const { inner } = r;
     const m = lam('#8d8d8d'), dk = lam('#6a6a6a');
@@ -175,7 +176,7 @@ export const CREATURES = {
   },
 };
 
-export const creatureKey = (e) => e.kind === 'player' ? `player:${e.cls}` : e.kind === 'npc' ? 'npc:villager' : `creature:${e.type}`;
+export const creatureKey = (e) => e.kind === 'player' ? `player:${e.cls}` : e.kind === 'npc' ? (e.type === 'merchant' ? 'npc:villager' : 'npc:townsfolk') : `creature:${e.type}`;
 
 export function buildCreature(e) {
   const g = new THREE.Group(), inner = new THREE.Group();

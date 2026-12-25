@@ -141,7 +141,7 @@ const SCENES = {
     const h = camp.creatures.get(e.id).h;
     aim(camp, ...here(), 5.2 / Math.max(1, h * 0.9), 0.5); step(camp, 10);
   },
-  npc() { reset(); put({ kind: 'npc', type: 'villager', name: 'Villager', x: AT, y: AT, st: {}, hp: 1, maxHp: 1 }); aim(camp, ...here(), 6, 0.5); step(camp, 10); },
+  npc(id) { reset(); put({ kind: 'npc', type: id === 'villager' ? 'merchant' : 'quest_contact', name: 'Villager', x: AT, y: AT, st: {}, hp: 1, maxHp: 1 }); aim(camp, ...here(), 6, 0.5); step(camp, 10); },
   player(id) {
     reset();
     put(makePlayer({ cls: id, name: CLASSES[id].n, color: '#3a7fae', attrs: {} }, AT, AT));

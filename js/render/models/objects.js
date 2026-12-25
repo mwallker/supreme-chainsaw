@@ -188,6 +188,26 @@ export const PROPS = {
     g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.75, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), lam('#93602f'), 0, 0.4, 0));
     g.add(mesh(new THREE.BoxGeometry(0.1, 0.14, 0.04), lam(e.locked ? '#c0392b' : '#e8c547'), 0, 0.38, 0.25));
   },
+  quest_cache(g, e) { PROPS.chest(g, e); },
+  quest_ledger(g) {
+    g.add(mesh(new THREE.BoxGeometry(0.55, 0.08, 0.46), wood, 0, 0.63, 0),
+      mesh(new THREE.BoxGeometry(0.1, 0.62, 0.1), dark, 0, 0.31, 0),
+      mesh(new THREE.BoxGeometry(0.32, 0.05, 0.23), lam('#d6bd87'), 0, 0.71, 0));
+  },
+  quest_cell(g, e, { open }) {
+    const iron = lam('#38383a'), bar = new THREE.BoxGeometry(0.045, 1.58, 0.045);
+    g.add(mesh(new THREE.BoxGeometry(1.48, 0.12, 1.24), wood, 0, 0.06, 0),
+      mesh(new THREE.BoxGeometry(1.48, 0.15, 1.24), dark, 0, 1.69, 0));
+    for (let i = -3; i <= 3; i++) {
+      g.add(mesh(bar, iron, i * 0.22, 0.87, -0.55));
+      if (!open || Math.abs(i) > 1) g.add(mesh(bar, iron, i * 0.22, 0.87, 0.55));
+    }
+    for (const x of [-0.66, 0.66]) for (const z of [-0.33, -0.11, 0.11, 0.33]) g.add(mesh(bar, iron, x, 0.87, z));
+  },
+  quest_hatch(g, e, { open }) {
+    g.add(mesh(new THREE.BoxGeometry(0.9, 0.12, 0.72), dark, 0, 0.06, 0),
+      mesh(new THREE.BoxGeometry(0.74, 0.09, 0.62), wood, 0, open ? 0.33 : 0.15, open ? -0.27 : 0, open ? 1.27 : 0));
+  },
   exit(g, e, { open }) {
     const st = lam('#7a7d86', { flatShading: true });
     g.add(mesh(new THREE.BoxGeometry(0.35, 2.2, 0.45), st, -0.85, 1.1, 0), mesh(new THREE.BoxGeometry(0.35, 2.2, 0.45), st, 0.85, 1.1, 0));

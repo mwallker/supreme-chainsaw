@@ -8,7 +8,7 @@ import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js
 import { neighbors, hx, hz, CELL, worldToHex, floodNear } from './hex.js';
 import { CLASSES } from '../data/classes.js';
 import { armorOf, armorMat, resistOf, maxHp, addItem } from './entities.js';
-import { isCreature, walkable, isBridge } from './map.js';
+import { isCreature, isDamageableCreature, walkable, isBridge } from './map.js';
 import { ELEMENT_COLOR } from './elements.js';
 import { weatherAt, windAt, climate, windBias } from './weather.js';
 import { FLOW, SLOPE, BURN_MIN, BURN_RATE, slopeCost, dryRate, DEFAULT_QL, clampQl, qualMult, qualName, reachOf, spreadRate, durScale, barrelVolume } from '../data/liquids.js';
@@ -36,7 +36,7 @@ export const STATUS = {
 const STATUS_IMMUNITY = { burning: 'fire', chilled: 'frost', frozen: 'frost', shocked: 'shock', poisoned: 'poison' };
 
 export function addStatus(G, e, s, turns = 2, o = {}) {
-  if (!isCreature(e) || e.dead || e.kind === 'npc') return;
+  if (!isDamageableCreature(e) || e.dead) return;
   const imm = STATUS_IMMUNITY[s];
   if (imm && resistOf(e, imm) >= 100) return;
   const st = e.st;
@@ -261,6 +261,11 @@ export function igniteGas(G, x, y, src) {
  */
 export function react(G, element, reaction, x, y, o = {}) { G.fx({ type: 'react', element, reaction, x, y, as: 'puff', ...o }); }
 
+/** Tells the quests about a surface reaction. `quantity` counts the affected cells. */
+function questReaction(G, name, x, y, element, surface, src, quantity) {
+  G.questEvent?.('surface_reacted', name, { actor: src?.kind === 'player' ? src : undefined, quantity, data: { x, y, element, surface } });
+}
+
 /**
  * Applies an element to a tile. Liquids (water, oil, poison, blood) create surfaces;
  * energies (fire, frost, shock) transform them. This is where the combo magic lives.
@@ -291,6 +296,7 @@ export function applyElement(G, x, y, el, o = {}) {
   const s = surfaceAt(state, map, k);
   const cur = s?.type || null;
   const here = () => G.creaturesAt(x, y);
+  const signal = (name, quantity) => questReaction(G, name, x, y, el, cur, o.src, quantity);
   if (el === 'fire' && groundAt(state, k)?.type === 'snow') { setGround(G, k, null); react(G, 'fire', 'melt', x, y); if (!s) state.surfaces[k] = { type: 'water', t: 2 }; return; } // snow smothers the flame and melts
 
   switch (el) {
@@ -331,6 +337,7 @@ export function applyElement(G, x, y, el, o = {}) {
         setSurf(G, k, 'poison', life(DUR.poison, pw, ds), 0, potExtra({ ql: pt.ql, pw }));
       }
       if (cur !== 'fire') for (const c of here()) addStatus(G, c, 'poisoned', poisonTurns(pw), { pw });
+      else signal('poison_ignited', 1);
       break;
     }
     case 'fire': {
@@ -348,6 +355,7 @@ export function applyElement(G, x, y, el, o = {}) {
           if (!blasted.has(b)) { blasted.add(b); poisonBlast(G, tx, ty, pw); }
         });
         combo(G, 'Toxic Blast', 'the poison cloud explodes!', 'fire');
+        signal('poison_ignited', tiles.length);
         return;
       }
       if (isWaterish(s)) {
@@ -359,7 +367,7 @@ export function applyElement(G, x, y, el, o = {}) {
       else if (cur === 'steam') { /* nothing */ }
       else if (o.ignite) setSurf(G, k, 'fire', 2);
       if (cur !== 'steam' && !isWaterish(s) && cur !== 'ice' && (cur === 'fire' || o.ignite)) for (const c of here()) addStatus(G, c, 'burning', 2);
-      burnObjects(G, x, y);
+      burnObjects(G, x, y, o.src);
       break;
     }
     case 'wind': { // gusts shove thin things downwind, fan flames, dry puddles and blow out torches
@@ -420,6 +428,7 @@ export function applyElement(G, x, y, el, o = {}) {
           for (const c of G.creaturesAt(tx, ty)) addStatus(G, c, 'frozen', 1);
         }
         if (tiles.length > 1) combo(G, 'Flash Freeze', 'the water freezes solid!', 'frost');
+        signal('water_frozen', tiles.length);
       } else if (cur === 'oil' && !s.c) {
         // cold stiffens oil: no Oiled slow and it will not catch until it thaws
         const tiles = floodSame(G, x, y, (q) => q?.type === 'oil', 40);
@@ -434,7 +443,7 @@ export function applyElement(G, x, y, el, o = {}) {
     }
     case 'shock': {
       // sparks light what burns (R1): oil, strong poison clouds and powder
-      for (const ob of G.objectsAt(x, y)) if (sparkable(ob)) { combo(G, 'Detonation', `the spark sets off the ${objName(ob).toLowerCase()}!`, 'fire'); G.later(180, () => damageObject(G, ob, 99, 'fire')); }
+      for (const ob of G.objectsAt(x, y)) if (sparkable(ob)) { combo(G, 'Detonation', `the spark sets off the ${objName(ob).toLowerCase()}!`, 'fire'); G.later(180, () => damageObject(G, ob, 99, 'fire', o.src)); }
       if (cur === 'oil' ? !s.c : cur === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) {
         if (cur === 'oil') combo(G, 'Spark Ignition', 'the lightning sets the oil alight!', 'fire');
         applyElement(G, x, y, 'fire', { ignite: true, src: o.src });
@@ -443,9 +452,11 @@ export function applyElement(G, x, y, el, o = {}) {
       if (isWaterish(s) || cur === 'steam') {
         const pred = cur === 'steam' ? (q) => q?.type === 'steam' : isWaterish;
         const tiles = floodSame(G, x, y, pred, 60);
+        let newlyCharged = 0;
         for (const [tx, ty] of tiles) {
           const kk = map.idx(tx, ty);
           const sv = surfaceAt(state, map, kk);
+          if (!sv.e) newlyCharged++;
           const live = { ...sv, t: sv.t < 0 ? -1 : Math.max(sv.t, 2), e: 2 }; // toxic water stays toxic while it conducts
           delete live.base;
           state.surfaces[kk] = live;
@@ -456,6 +467,7 @@ export function applyElement(G, x, y, el, o = {}) {
         }
         G.fx({ type: 'zap', tiles: tiles.slice(0, 30) });
         if (tiles.length > 1) combo(G, 'Chain Lightning', 'electricity arcs through the water!', 'shock');
+        if (newlyCharged) signal(cur === 'steam' ? 'steam_charged' : 'water_charged', newlyCharged);
       }
       break;
     }
@@ -643,6 +655,7 @@ function igniteOil(G, x, y, src, h = 0, fire = null) {
     if (id === undefined) {
       id = newSpill(G, { type: 'burn', ox: x, oy: y, p: 0, p0: 0, R: BURN_R, rate: round(BURN_RATE * pw, 2), pw0: pw, ds: 1 });
       if (neighbors(x, y).some(([nx, ny]) => map.inb(nx, ny) && state.surfaces[map.idx(nx, ny)]?.type === 'oil')) G.log('The oil catches fire — the flames start to spread!', 'fire');
+      questReaction(G, 'oil_ignited', x, y, 'fire', 'oil', src, floodSame(G, x, y, (q) => q?.type === 'oil' && !q.c, 80).length); // the whole slick will burn
     }
   }
   const c = { type: 'fire', t: life(DUR.fire + 1, pw), s: id };
@@ -652,7 +665,7 @@ function igniteOil(G, x, y, src, h = 0, fire = null) {
   if ((x + y) % 3 === 0) react(G, 'fire', 'ignite', x, y, { as: 'flare', delay: h }); // a puff of sparks every few cells is plenty
   const hit = () => {
     for (const cr of G.creaturesAt(x, y)) { addStatus(G, cr, 'burning', 3); dealDamage(G, cr, ri(3, 6) * pw, 'fire', src, { noStatus: true }); }
-    burnObjects(G, x, y);
+    burnObjects(G, x, y, src);
   };
   if (G.creaturesAt(x, y).length || G.objectsAt(x, y).length) { if (h > 0) G.later(h, hit); else hit(); } // only where something stands
   return true;
@@ -712,13 +725,13 @@ function poisonBlast(G, x, y, pw = 1) {
   for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(4, 7) * pw, 'fire', null, {});
 }
 
-function burnObjects(G, x, y) {
+function burnObjects(G, x, y, source) {
   for (const ob of G.objectsAt(x, y)) {
     if (ob.type === 'tree') { ob.type = 'burning_tree'; ob.burn = 3; G.log('A tree catches fire!', 'fire'); }
     else if (ob.type === 'scaffold') { ob.type = 'burning_scaffold'; ob.burn = 2; G.dirtyIndex = true; G.log('The scaffold catches fire!', 'fire'); }
     else if ((ob.type === 'campfire' || ob.type === 'forge') && !ob.lit) { ob.lit = true; G.log(`The ${OBJECTS[ob.type].n.toLowerCase()} is lit.`); }
-    else if (ob.type === 'barrel' && (ob.liquid === 'oil' || ob.liquid === 'powder')) G.later(180, () => damageObject(G, ob, 99, 'fire'));
-    else if (ob.type === 'crate') G.later(200, () => damageObject(G, ob, 99, 'fire'));
+    else if (ob.type === 'barrel' && (ob.liquid === 'oil' || ob.liquid === 'powder')) G.later(180, () => damageObject(G, ob, 99, 'fire', source));
+    else if (ob.type === 'crate') G.later(200, () => damageObject(G, ob, 99, 'fire', source));
     else if (ob.type === 'bush' && !ob.picked) { ob.picked = 12; }
   }
 }
@@ -1154,7 +1167,7 @@ export function plungeCreature(G, e) {
 
 /** Effects of the surface a creature stands on. when: 'enter' | 'turn' */
 export function surfaceEffect(G, e, when) {
-  if (e.dead || e.kind === 'npc' || e.flying) return;
+  if (e.dead || !isDamageableCreature(e) || e.flying) return;
   const k = G.map.idx(e.x, e.y), s = surfaceAt(G.state, G.map, k);
   const gt = groundAt(G.state, k)?.type;
   if (e.kind === 'enemy') for (const ob of G.objectsAt(e.x, e.y)) if (ob.type === 'trap') springTrap(G, ob, e); // hidden traps (I6)
@@ -1214,8 +1227,8 @@ export function gearMult(e, type) {
 export function dealDamage(G, t, amount, type, src, o = {}) {
   if (!t || t.dead) return 0;
   if (src?.dm && !o.dot) amount *= src.dm; // per-encounter enemy damage tuning
-  if (t.kind === 'object') return damageObject(G, t, amount, type);
-  if (!isCreature(t) || t.downed || t.kind === 'npc') return 0;
+  if (t.kind === 'object') return damageObject(G, t, amount, type, src);
+  if (!isDamageableCreature(t) || t.downed) return 0;
   const res = resistOf(t, type);
   if (res >= 100) {
     G.float(t, 'Immune', '#aaa');
@@ -1246,10 +1259,15 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
     const k = G.map.idx(t.x, t.y);
     if (!surfaceAt(G.state, G.map, k)) G.state.surfaces[k] = { type: 'blood', t: 4 };
   }
-  if (t.hp <= 0) {
+  if (t.hp <= 0 && !t.dead) {
     t.hp = 0;
     if (t.kind === 'player') downPlayer(G, t);
-    else killEnemy(G, t, src, viaEnv);
+    else if (t.kind === 'npc') {
+      t.dead = true;
+      t.st = {};
+      G.log(`${t.name} dies.`, 'bad');
+      G.npcDefeated?.(t);
+    } else killEnemy(G, t, src, viaEnv);
   }
   return dmg;
 }
@@ -1271,12 +1289,16 @@ function bossPhase(G, t) {
   for (const p of G.players()) if (dist(p.x, p.y, t.x, t.y) <= r && !p.downed) addStatus(G, p, 'chilled', ph === 0 ? 1 : 2);
 }
 
-export function heal(G, t, amount, quiet) {
+export function heal(G, t, amount, quiet, source) {
   if (!t || t.dead) return;
+  const revived = t.downed;
   if (t.downed) { t.downed = false; G.log(`${t.name} is back on their feet!`, 'good'); }
   const before = t.hp;
   t.hp = Math.min(maxHp(t), t.hp + amount);
   if (!quiet || t.hp > before) G.float(t, '+' + (t.hp - before), '#6ee07a');
+  if (revived && t.kind === 'player' && source?.kind === 'player' && source !== t) {
+    G.questEvent?.('ally_revived', t.cls, { actor: source, data: { recipientId: t.id } });
+  }
 }
 
 function downPlayer(G, t) {
@@ -1314,12 +1336,14 @@ function killEnemy(G, t, src, env = false) {
       G.log(`${p.name} reached level ${p.level}! (+2 attribute points)`, 'good');
       for (const id of CLASSES[p.cls]?.learn?.[p.level] || []) if (!p.skills.some((sk) => sk.id === id)) { p.skills.push({ id, cd: 0 }); G.log(`${p.name} learns ${id.replace(/_/g, ' ')}!`, 'good'); }
       G.fx({ type: 'levelup', x: p.x, y: p.y });
+      G.questEvent?.('player_level_up', p.cls, { actor: p, data: { level: p.level } });
     }
   }
   G.dirtyIndex = true;
+  G.enemyDefeated?.(t, src);
 }
 
-export function damageObject(G, ob, amount, type) {
+export function damageObject(G, ob, amount, type, source) {
   const d = OBJECTS[ob.type];
   if (!d?.destructible || ob.gone) return 0;
   if (ob.type === 'barrel' && type === 'fire' && (ob.liquid === 'oil' || ob.liquid === 'powder')) amount = 99;
@@ -1363,7 +1387,7 @@ export function damageObject(G, ob, amount, type) {
         for (const [tx, ty] of circleTiles(x, y, 2)) {
           crackIce(G, tx, ty);
           for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(10, 16), 'physical', null);
-          for (const o2 of G.objectsAt(tx, ty)) if (OBJECTS[o2.type]?.destructible) G.later(150, () => damageObject(G, o2, 99, 'fire'));
+          for (const o2 of G.objectsAt(tx, ty)) if (OBJECTS[o2.type]?.destructible) G.later(150, () => damageObject(G, o2, 99, 'fire', source));
         }
         applyArea(G, x, y, 1, 'fire', { ignite: true });
         blastTerrain(G, x, y, 3);
@@ -1373,6 +1397,8 @@ export function damageObject(G, ob, amount, type) {
         spill(G, x, y, ob.liquid, { r: 1, vol: barrelVolume(ob.uses), ql: ob.ql });
     }
   }
+  G.questEvent?.('object_destroyed', ob.type, { actor: source?.kind === 'player' ? source : undefined,
+    data: { entityId: ob.id, site: ob.questSite, x, y, damageType: type } });
   return amount;
 }
 
@@ -1431,7 +1457,7 @@ export function explosion(G, x, y, r, dmg, type, src) {
   if (r >= 2) G.fx({ type: 'shake', p: 8 });
   for (const [tx, ty] of circleTiles(x, y, r)) {
     for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(dmg[0], dmg[1]), type, src);
-    for (const ob of G.objectsAt(tx, ty)) if (OBJECTS[ob.type]?.destructible) G.later(150, () => damageObject(G, ob, ri(dmg[0], dmg[1]), type === 'physical' ? 'fire' : type));
+    for (const ob of G.objectsAt(tx, ty)) if (OBJECTS[ob.type]?.destructible) G.later(150, () => damageObject(G, ob, ri(dmg[0], dmg[1]), type === 'physical' ? 'fire' : type, src));
   }
 }
 

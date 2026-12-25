@@ -81,6 +81,41 @@ The host's browser runs the authoritative simulation; there is no dedicated serv
 
 Each level is generated from a fixed seed: a road runs from the start camp (Level I starts in the village with the merchant and all crafting stations) past four designed encounter sites to a Waygate. There is a rest campfire midway. Fights scale with party size: every extra player adds enemies, and a tuned multiplier sets enemy health and damage. When the boss falls, the whole party gathers at the Waygate to travel on, keeping levels and gear. An objectives panel and minimap markers track progress.
 
+### Quests
+
+Talk to **Mara** near the Greenwood village campfire to start **The Missing Courier**. Open the **Quest Journal** with **J** or the scroll button to review current objectives and clues. Teal diamonds mark the people and places the party knows to look for.
+
+The party shares quest progress in solo and co-op campaigns. Choices can open or close routes. The player who picks an option pays its cost or receives its reward. Quest outcomes and pending reports are saved with the campaign. If area attacks or hazards kill Iven, return to Mara to report his death. The rescue stays failed after the report.
+
+Author quests in `js/data/quests.js`. An offer enters the first node, and each node can define an objective, a hint, map markers, and outgoing edges. The host checks edges with the same trigger in order. A guarded success edge can fall through to a recovery edge. Give a dialogue choice an `on` ID, a target role, and a label. Use `text` for notes and `say` for NPC replies. A `clue` ID records what the party learned. Mark an NPC `vulnerable: true` and give them HP and a status map to let hazards hurt them and emit `site_died`. Set `handoff: true` on a failed node to keep its report objective available. Use `requires` for quest prerequisites and stable IDs for quests and nodes, since saves refer to them.
+
+| Trigger | Target and event data |
+|---|---|
+| `region_entered` | Region ID. Regions have fine-grid coordinates and a radius in metres. Visits are recorded for the party. |
+| `item_collected`, `item_crafted`, `item_equipped` | Item ID. Collection and crafting include the quantity added or made. |
+| `skill_cast` | Skill ID. Fires even if the cast misses. |
+| `enemy_defeated`, `encounter_alerted`, `encounter_cleared` | Enemy type for a kill and group ID for encounter events. |
+| `rested`, `phase_changed`, `site_died` | Campfire type, new time phase, or quest site role. |
+| `container_opened`, `lock_unlocked` | Container type with `entityId` and `site`. Unlocking also includes `method` (`key` or `force`). |
+| `item_purchased`, `item_transferred` | Item ID with quantity. A purchase includes `cost` and `merchantId`. A transfer includes `recipientId` and counts what the recipient received. |
+| `consumable_used`, `ally_revived` | Item ID for direct use and player class for an ally revived by healing. Both include `recipientId`. |
+| `object_destroyed` | Object type with `entityId`, `site`, `x`, `y`, and `damageType`. |
+| `surface_reacted` | `oil_ignited`, `poison_ignited`, `water_frozen`, `water_charged`, or `steam_charged`. Quantity counts affected cells. The payload includes `x`, `y`, `element`, and the previous `surface`. |
+| `terrain_climbed` | `scaffold` or `ledge`, with landing coordinates and the elevation change `rise`. |
+| `player_level_up`, `party_wiped` | Player class with the new `level`, or campaign level ID with the last combat `round`. |
+
+An edge’s `when` array requires every condition. Nest `all`, `any`, or `not` to combine checks.
+
+- `flag`, `clue`, `visited`, `alerted`, `cleared`, `siteDead`, `siteOpen`, and `questStatus: [questId, status]` check quest knowledge and progress.
+- `phase`, `inCombat`, `partySize`, and `partyDowned` check the time, combat state, and counts of online players.
+- `class`, `actorLevel`, `attribute: [name, minimum]`, `hpFraction`, `statusEffect`, and `skillReady` check the acting character.
+- `item: [itemId, minimum]`, `equipped: [slot, itemId]`, `weaponCoated`, `freeInventorySlots`, and `recipeKnown` check items, equipment, and party recipes.
+- `nearSite: [role, metres]` and `siteContents: [role, itemId, minimum]` check a quest site.
+- `questElapsed: 30` checks minutes since acceptance. For older saves, the timer starts at the first load with quest timers available.
+- `eventField: ['method', 'key']` checks an event field with strict equality. `minQuantity` checks the quantity supplied by the trigger.
+
+Add custom, side-effect-free checks to a quest definition’s `conditions` object. The callback receives the configured value and `{ state, quest, progress, actor, event }`. A new gameplay trigger can be emitted from the host with `game.questEvent('beacon_lit', 'north_tower', { actor, data: { color: 'blue' } })` and matched by an edge with that name and target.
+
 ## Bots & balancing
 
 **Bots for both sides** (`js/sim/bots.js`) share one utility-based brain. For every legal action it estimates expected value from:
@@ -289,5 +324,5 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 ## Known limitations (it's a prototype)
 
 - The whole party is pulled into a fight, even members far away.
-- No fog of war, quests, dialogue or enemy respawns; the host is trusted (no anti-cheat).
+- The world is fully visible. Defeated enemies stay defeated, and the host runs the simulation.
 - Internet play depends on the public PeerJS broker being up; some strict NATs need a TURN server, which isn't included.

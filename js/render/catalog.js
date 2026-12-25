@@ -76,6 +76,7 @@ add('Roads', 'road:dirt', 'Dirt street', true, 'own', 'Old Town study only.');
 for (const id of Object.keys(OBJECTS)) add('Objects', `object:${id}`, OBJECTS[id].n, !!(PROPS[id] || STATIC_PROPS[id]));
 for (const id of Object.keys(ENEMIES)) add('Creatures', `creature:${id}`, ENEMIES[id].n, !!CREATURES[`creature:${id}`]);
 add('Creatures', 'npc:villager', 'Villager (NPC)', !!CREATURES['npc:villager']);
+add('Creatures', 'npc:townsfolk', 'Quest contact (NPC)', !!CREATURES['npc:townsfolk']);
 for (const id of Object.keys(CLASSES)) add('Players', `player:${id}`, CLASSES[id].n, !!CREATURES[`player:${id}`]);
 
 // ---- statuses

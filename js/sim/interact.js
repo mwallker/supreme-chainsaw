@@ -10,6 +10,7 @@ import { tierOfPotency } from '../data/liquids.js';
 import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
 import { isCreature } from './map.js';
+import { questOptions } from './quests.js';
 
 const tools = (s) => ITEMS[s.id].tools;
 const isFireSource = (s) => tools(s).includes('fire');
@@ -35,6 +36,7 @@ function consumeOne(G, e, stack) {
 function give(G, e, id, q, d) {
   const left = addItem(e, id, q, d);
   if (left) G.dropItems(e.x, e.y, [{ id, q: left, ...(d && { d }) }]);
+  if (left < q) G.questEvent?.('item_collected', id, { actor: e, quantity: q - left });
 }
 
 /** ctx: { e, s (stack), t (target entity|null), x, y, surf, tile } */
@@ -94,7 +96,7 @@ export const APPLY_RULES = [
   { id: 'light', label: 'Light', match: (c) => isFireSource(c.s) && c.t && (c.t.type === 'campfire' || c.t.type === 'forge') && !c.t.lit,
     run(G, c) { c.t.lit = true; G.fx({ type: 'flare', x: c.t.x, y: c.t.y }); return `${c.e.name} lights the ${OBJECTS[c.t.type].n.toLowerCase()}.`; } },
   { id: 'ignite_barrel', label: 'Ignite (stand back!)', match: (c) => isFireSource(c.s) && c.t?.type === 'barrel' && (c.t.liquid === 'oil' || c.t.liquid === 'powder'),
-    run(G, c) { G.later(500, () => damageObject(G, c.t, 99, 'fire')); G.float(c.t, 'hisss...', '#ffb347'); return `${c.e.name} lights the fuse...`; } },
+    run(G, c) { G.later(500, () => damageObject(G, c.t, 99, 'fire', c.e)); G.float(c.t, 'hisss...', '#ffb347'); return `${c.e.name} lights the fuse...`; } },
   { id: 'ignite_tree', label: 'Set on fire', match: (c) => isFireSource(c.s) && c.t?.type === 'tree',
     run(G, c) { applyElement(G, c.t.x, c.t.y, 'fire', { ignite: true }); return `${c.e.name} sets the tree alight.`; } },
   { id: 'ignite_creature', label: 'Set on fire', match: (c) => isFireSource(c.s) && c.t && isCreature(c.t) && !c.t.dead && c.t.kind !== 'npc' && c.t !== c.e,
@@ -153,10 +155,10 @@ export const APPLY_RULES = [
       return `${c.e.name} focuses the sun: the ${tree ? 'tree' : 'grass'} begins to smoulder and catches!`;
     } },
   { id: 'unlock', label: 'Unlock', match: (c) => c.s.id === 'rusty_key' && c.t?.type === 'chest' && c.t.locked,
-    run(G, c) { consumeOne(G, c.e, c.s); c.t.locked = false; return `${c.e.name} unlocks the chest.`; } },
+    run(G, c) { consumeOne(G, c.e, c.s); unlock(G, c, 'key'); return `${c.e.name} unlocks the chest.`; } },
   { id: 'smash_lock', label: 'Smash the lock', match: (c) => (tools(c.s).includes('hammer') || ITEMS[c.s.id].weapon?.blunt) && c.t?.type === 'chest' && c.t.locked,
     run(G, c) {
-      if (chance(0.5)) { c.t.locked = false; G.fx({ type: 'chips', x: c.t.x, y: c.t.y, c: '#c79a5b' }); return `${c.e.name} smashes the lock open!`; }
+      if (chance(0.5)) { unlock(G, c, 'force'); G.fx({ type: 'chips', x: c.t.x, y: c.t.y, c: '#c79a5b' }); return `${c.e.name} smashes the lock open!`; }
       G.float(c.t, 'clang', '#bbb'); return `${c.e.name} bashes the lock. It holds... for now.`;
     } },
   { id: 'heal_ally', label: 'Use on ally', match: (c) => !!ITEMS[c.s.id].use?.heal && c.t?.kind === 'player' && c.t !== c.e,
@@ -165,19 +167,25 @@ export const APPLY_RULES = [
 
 function consumeAll(e, stack) { stack.q = 0; e.inv = e.inv.filter((s) => s.q > 0); }
 
+function unlock(G, { t, e }, method) {
+  t.locked = false;
+  G.questEvent?.('lock_unlocked', t.type, { actor: e, data: { entityId: t.id, site: t.questSite, method } });
+}
+
 export function useConsumable(G, target, stack, user) {
   const def = ITEMS[stack.id];
   const u = def.use;
   if (!u) return false;
   const owner = user || target;
   consumeOne(G, owner, stack);
-  if (u.heal) heal(G, target, ri(u.heal[0], u.heal[1]));
+  if (u.heal) heal(G, target, ri(u.heal[0], u.heal[1]), false, owner);
   if (u.status) { target.st[u.status[0]] = u.status[1]; G.float(target, STATUS[u.status[0]].n, STATUS[u.status[0]].c); }
   for (const s of u.cure || []) delete target.st[s];
   if (u.risk && chance(0.35)) { addStatus(G, target, u.risk, 2); G.log(`${target.name} feels sick...`, 'bad'); }
   if (u.returns) give(G, owner, u.returns, 1);
   if (user && user !== target) G.log(`${user.name} uses ${def.n} on ${target.name}.`);
   else G.log(`${target.name} ${u.drink || /Potion|Antidote/.test(def.n) ? 'drinks' : 'uses'} ${def.n}.`);
+  G.questEvent?.('consumable_used', stack.id, { actor: owner, quantity: 1, data: { recipientId: target.id } });
   return true;
 }
 
@@ -193,8 +201,8 @@ export function makeCtx(state, map, e, s, t, x, y) {
 
 /** Default interactions for a target entity (no item). Returns [{id,label}] */
 export function defaultOptions(state, e, t) {
-  const o = [];
-  if (!t) return o;
+  if (!t) return [];
+  const o = questOptions(state, e, t);
   if (t.kind === 'object') {
     switch (t.type) {
       case 'chest': o.push(t.locked ? { id: 'locked', label: 'Open (locked)' } : { id: 'open', label: 'Open' }); break;
@@ -210,7 +218,7 @@ export function defaultOptions(state, e, t) {
       case 'fulgurite': o.push({ id: 'gather_glass', label: 'Gather glass' }); break;
     }
     if (t.type === 'exit') o.push({ id: 'travel', label: 'Travel onward (whole party)' });
-  } else if (t.kind === 'npc') o.push({ id: 'trade', label: 'Trade' });
+  } else if (t.kind === 'npc' && t.type === 'merchant') o.push({ id: 'trade', label: 'Trade' });
   else if (t.kind === 'enemy' && t.dead && t.items?.length) o.push({ id: 'open', label: 'Loot' });
   else if (t.kind === 'enemy' && !t.dead) o.push({ id: 'attack', label: 'Attack' });
   return o;
@@ -222,6 +230,7 @@ export function runDefault(G, pid, e, t, opt) {
       if (t.locked) return G.tell(pid, 'It is locked. A key, or something heavy, might help.');
       if (!G.spendAp(pid, e, 1)) return;
       G.tell(pid, { open: 'container', id: t.id });
+      G.questEvent?.('container_opened', t.type, { actor: e, data: { entityId: t.id, site: t.questSite } });
       return;
     case 'locked': return G.tell(pid, 'Locked. Use a key on it — or a hammer or club to smash the lock.');
     case 'gather':
@@ -236,13 +245,14 @@ export function runDefault(G, pid, e, t, opt) {
       G.log(`${e.name} rests by the fire. Everyone nearby recovers.`, 'good');
       if (phaseOf(G.state.time) === 'night' || phaseOf(G.state.time) === 'dusk') {
         const base = Math.floor(G.state.time / 1440) * 1440, m = G.state.time - base;
-        G.state.time = m < DAY ? base + DAY : base + 1440 + DAY;
+        G.setWorldTime(m < DAY ? base + DAY : base + 1440 + DAY, e);
         G.log('The night passes. Dawn breaks over the village.', 'sys');
       }
+      G.questEvent?.('rested', t.type, { actor: e });
       return;
     case 'smash':
       if (G.inCombat(e)) return G.attack(pid, e, t);
-      damageObject(G, t, 99, 'physical');
+      damageObject(G, t, 99, 'physical', e);
       return;
     case 'open_gate':
       if (!G.spendAp(pid, e, 1)) return;

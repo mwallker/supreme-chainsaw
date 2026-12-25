@@ -167,6 +167,7 @@ export function wallClearance(map, wx, wz) {
 }
 
 export const isCreature = (e) => e.kind === 'player' || e.kind === 'enemy' || e.kind === 'npc';
+export const isDamageableCreature = (e) => isCreature(e) && (e.kind !== 'npc' || !!e.vulnerable);
 export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
 /** Ice over deep water and a cooled crust over lava can be walked on for a while (M2, L1). */

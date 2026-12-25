@@ -3,12 +3,12 @@ import { Emitter } from '../util.js';
 import { WorldMap, buildIndex } from '../sim/map.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 
-export const PROTOCOL = 4; // 4: lobby, tokens, character assignment
+export const PROTOCOL = 7; // 7: shared quest state, vulnerable NPCs, dialogue and exploration
 export const HOST_PID = 'host';
 export const HOST_TOKEN = 'host'; // the host's own entry in `owners`
 const HEARTBEAT_TIMEOUT = 30000; // generous: slow machines and background tabs stall main threads
 
-const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.recipes, round: s.round, spawn: s.spawn, seed: s.seed, time: s.time, level: s.level, levelInfo: s.levelInfo, activated: s.activated, victory: s.victory, maxPlayers: s.maxPlayers, envKills: s.envKills, gust: s.gust });
+const globalsOf = (s) => ({ combat: s.combat, players: s.players, recipes: s.recipes, quests: s.quests, round: s.round, spawn: s.spawn, seed: s.seed, time: s.time, level: s.level, levelInfo: s.levelInfo, activated: s.activated, victory: s.victory, maxPlayers: s.maxPlayers, envKills: s.envKills, gust: s.gust });
 
 /**
  * The host side of a campaign. It has two phases:

@@ -15,6 +15,7 @@ import { weaponOf, speedOf, armorOf, throwRange, throwAp, objectReach, objectThr
 import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
+import { isQuestAction, questJournal } from '../sim/quests.js';
 import { isHead } from '../sim/stairs.js';
 import { esc, dist, areaRadius } from '../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../sim/hex.js';
@@ -232,7 +233,7 @@ export class UI {
     }
     if (this.shop) { const n = S.entities[this.shop]; if (!n || dist(n.x, n.y, me.x, me.y) > 2) this.hide('shop'); }
     const alive = Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp);
-    const oSig = JSON.stringify([S.level, S.victory, [...new Set(alive)]]);
+    const oSig = JSON.stringify([S.level, S.victory, [...new Set(alive)], S.quests]);
     if (oSig !== this.sig.o) { this.sig.o = oSig; if (this.isOpen('journal')) this.renderPanel('journal'); }
     const nSig = JSON.stringify([S.players, S.time]);
     if (nSig !== this.sig.n) { this.sig.n = nSig; this.renderActions(); }
@@ -330,12 +331,21 @@ export class UI {
     const next = info.encounters.find((e) => alive.has(e.id));
     const boss = info.encounters.find((e) => e.boss);
     const open = !boss || !alive.has(boss.id);
+    const entries = questJournal(S);
+    const labels = { available: 'Available', active: 'In progress', completed: 'Completed', failed: 'Failed' };
+    const quests = entries.length ? '<h4>Quests</h4>' + entries.map((entry) => `
+      <article class="quest-entry">
+        <h4>${esc(entry.title)}</h4><small class="quest-status ${entry.status}">${labels[entry.status]}${entry.pendingHandoff ? ' · Report back' : ''}</small>
+        <p>${esc(entry.objective)}</p>
+        ${entry.hint ? `<p class="subtle">${esc(entry.hint)}</p>` : ''}
+        ${entry.history.length ? `<ol>${entry.history.map((note) => `<li>${esc(note)}</li>`).join('')}</ol>` : ''}
+      </article>`).join('') : '';
     body.innerHTML = `<div class="journal"><p class="journal-eyebrow">CURRENT CHAPTER</p><h3>${esc(info.name)}</h3><p class="subtle">Follow the road and clear the encounters to reach the Waygate.</p><h4>Objectives</h4>` +
       info.encounters.map((e) => `<div class="journal-entry ${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}"><span aria-hidden="true">${alive.has(e.id) ? (e.boss ? '☠' : '◇') : '✓'}</span><span>${esc(e.name)}</span><small>${alive.has(e.id) ? (e === next ? 'Next' : 'Ahead') : 'Complete'}</small></div>`).join('') +
       `<div class="journal-gate">${open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'}</div>` +
       (S.victory ? '<div class="journal-gate">✦ Campaign complete!</div>' : '') +
       `<p class="subtle">Elemental kills on this level: <b>${S.envKills || 0}</b>${this.me()?.combos ? ` · reactions you set off: <b>${this.me().combos}</b>` : ''}</p>` +
-      `<p class="subtle">Orange markers on the map show campfires where you can rest.</p></div>`;
+      `<p class="subtle">Orange markers show campfires. Teal diamonds mark known quest contacts and clues.</p>` + quests + '</div>';
   }
   renderActions() {
     const me = this.me();
@@ -795,7 +805,8 @@ export class UI {
   creatureTip(e) {
     const L = [`<h4>${esc(e.name)}</h4>`];
     if (e.kind === 'player') L.push(`Lv ${e.level} ${CLASSES[e.cls].n}`);
-    if (e.kind !== 'npc') L.push(`HP ${e.hp}/${e.maxHp}${e.kind === 'enemy' && ENEMIES[e.type].armor ? ` · Armor ${ENEMIES[e.type].armor}` : ''}`);
+    if (e.maxHp != null) L.push(`HP ${e.hp}/${e.maxHp}${e.kind === 'enemy' && ENEMIES[e.type].armor ? ` · Armor ${ENEMIES[e.type].armor}` : ''}`);
+    if (e.kind === 'npc' && e.vulnerable) L.push('<span class="d">Can be harmed by area attacks and hazards.</span>');
     if (e.kind === 'enemy') {
       const res = ENEMIES[e.type].res || {};
       const parts = Object.entries(res).map(([k, v]) => (v >= 100 ? `immune to ${k}` : v < 0 ? `weak to ${k}` : `resists ${k}`));
@@ -812,6 +823,7 @@ export class UI {
     for (const e of at) {
       if (isCreature(e) && !e.dead) L.push(this.creatureTip(e));
       else if (e.kind === 'enemy' && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>${e.items?.length ? 'Has loot.' : ''}`);
+      else if (e.kind === 'npc' && e.vulnerable && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>`);
       else if (e.kind === 'object') L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
     }
     const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
@@ -1223,7 +1235,7 @@ export class UI {
     if (needsConfirm && this.armed !== key) { this.armed = key; return; }
     this.armed = null;
     if (this.targeting) return this.confirmTarget(x, y, sx, sy);
-    this.defaultClick(x, y);
+    this.defaultClick(x, y, sx, sy);
   }
   longPress(sx, sy) {
     this.armed = null;
@@ -1256,14 +1268,14 @@ export class UI {
       if (this.targeting) return this.confirmTarget(x, y, ev.clientX, ev.clientY);
       const object = (this.v.index.at.get(this.v.map.idx(x, y)) || []).find(t => t.kind === 'object' && OBJECTS[t.type]?.movable);
       if (object) { this.objectDrag = { id: object.id, x: ev.clientX, y: ev.clientY, tileX: x, tileY: y }; this.setHint(`Drag to move · reach ${objectReach(this.me())} m · 1 AP in combat`); return; }
-      this.defaultClick(x, y, ev);
+      this.defaultClick(x, y, ev.clientX, ev.clientY);
     });
     addEventListener('mouseup', (ev) => {
       const drag = this.objectDrag;
       if (!drag || ev.button !== 0) return;
       this.objectDrag = null;
       this.setHint('');
-      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY);
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY, ev.clientX, ev.clientY);
       const rect = cv.getBoundingClientRect();
       if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
       const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
@@ -1339,7 +1351,7 @@ export class UI {
   }
   /** Walkable for the selected character: the cell beyond the head of the hall stairs is upstairs: reached by climbing. */
   canWalk(x, y) { return walkable(this.v.map, this.v.index, x, y) || isHead(this.S.levelInfo, x, y); }
-  defaultClick(x, y) {
+  defaultClick(x, y, sx, sy) {
     const v = this.v, me = this.me();
     if (!v.map.inb(x, y)) return;
     const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id);
@@ -1347,6 +1359,11 @@ export class UI {
     if (enemy) return this.send({ type: 'attack', target: enemy.id });
     for (const t of at) {
       const opts = defaultOptions(this.S, me, t).filter((o) => o.id !== 'smash');
+      if (opts.length > 1 && opts.some((opt) => isQuestAction(opt.id))) {
+        return this.showCtx(sx, sy, t.name || objName(t), opts.map((opt) => ({
+          label: esc(opt.label), fn: () => this.send({ type: 'interact', target: t.id, opt: opt.id }),
+        })));
+      }
       if (opts.length) return this.send({ type: 'interact', target: t.id, opt: opts[0].id });
       // auto-use a gathering tool (axe on tree, pickaxe on rock, knife on wolf...)
       for (const { ref, s } of this.usableStacks()) {
