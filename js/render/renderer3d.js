@@ -17,6 +17,7 @@ import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneGeometry, stoneMaterial } from './vfx/meadow.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
+import { groundMesh } from './ground.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
@@ -793,7 +794,8 @@ export class Renderer {
    * The terrain is a fine regular lattice, unrelated to the hexes. Each lattice point blends the
    * heights and colours of the hexes around it with a smooth kernel that is exactly the tile's own
    * value at its centre and an even mix at shared edges and corners. Hills, slopes and cliffs follow
-   * the simulation's elevation while the grid itself never shows.
+   * the simulation's elevation while the grid itself never shows. The mesh has a corner at every
+   * lattice point where the ground has a shape and few where it is level (see ground.js).
    */
   buildTerrain(scenery) {
     const map = this.view.map, W = map.W, H = map.H, N = W * H;
@@ -814,14 +816,16 @@ export class Renderer {
     const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
     const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
-    const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3), grass = new Float32Array(NX * NZ);
-    // what the painter must not paint over (rock, floor, wall), where the road runs and where sand lies loose
-    const stony = new Float32Array(NX * NZ), road = new Float32Array(NX * NZ), sand = new Float32Array(NX * NZ);
+    // the tiles' colours, what the painter must not paint over (rock, floor, wall) and where the road runs
+    const { red, green, blue, stone: stony, road } = (this.lat.paint = Object.fromEntries(['red', 'green', 'blue', 'stone', 'road'].map((k) => [k, new Float32Array(NX * NZ)])));
+    const sand = new Float32Array(NX * NZ); // where sand lies loose
+    // a campaign map is ringed by rock; the playground is an open plot, whose edge cells go on as they are
+    const { clamp } = THREE.MathUtils, open = !!scenery.stage;
     for (let j = 0; j < NZ; j++)
       for (let i = 0; i < NX; i++) {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
-        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, turf = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
         // blend the cells within a metre so the half-metre grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
@@ -829,10 +833,9 @@ export class Renderer {
           const d2 = ((px - hx(tx, ty)) ** 2 + (pz - hz(tx, ty)) ** 2);
           if (d2 >= 1) continue;
           const w = (1 - d2) * (1 - d2);
-          const k = map.inb(tx, ty) ? map.idx(tx, ty) : -1;
+          const k = map.inb(tx, ty) ? map.idx(tx, ty) : open ? map.idx(clamp(tx, 0, W - 1), clamp(ty, 0, H - 1)) : -1;
           const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
           ws += w; h += w * th; m += isM ? w : 0;
-          if (k >= 0 && (map.tiles[k] === T.GRASS || map.tiles[k] === T.FOREST)) turf += w;
           const tile = k >= 0 ? map.tiles[k] : T.MOUNTAIN;
           if (tile === T.ROCKY || tile === T.MOUNTAIN || tile === T.WALL || tile === T.FLOOR) stone += w;
           else if (tile === T.DIRT) way += w;
@@ -851,10 +854,8 @@ export class Renderer {
         const n = (hash(i, j, 7) - 0.5) * 0.04;
         const vi = j * NX + i;
         LH[vi] = h;
-        grass[vi] = turf / ws;
         stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws;
-        pos.set([px, h, pz], vi * 3);
-        col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
+        red[vi] = r / ws + n; green[vi] = g / ws + n; blue[vi] = b / ws + n;
       }
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
     if (scenery.biome?.id === 'dunes') {
@@ -862,7 +863,6 @@ export class Renderer {
       shapeDunes(this.lat, scenery.seed, WATER_Y, stage
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
-      for (let vi = 0; vi < NX * NZ; vi++) pos[vi * 3 + 1] = LH[vi];
     }
     // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
     const rock = new THREE.Color('#77706a');
@@ -873,26 +873,14 @@ export class Renderer {
         const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
         if (!st || LH[vi] < 0) continue;
         const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
-        grass[vi] *= 1 - k;
         stony[vi] += (1 - stony[vi]) * k;
-        col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
+        red[vi] += (rock.r - red[vi]) * k; green[vi] += (rock.g - green[vi]) * k; blue[vi] += (rock.b - blue[vi]) * k;
       }
-    const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
-    let q = 0;
-    for (let j = 0; j < NZ - 1; j++)
-      for (let i = 0; i < NX - 1; i++) {
-        const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
-        idx.set([a, c, b, b, c, d], q); q += 6;
-      }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('grassCover', new THREE.BufferAttribute(grass, 1));
-    geo.setAttribute('stoneCover', new THREE.BufferAttribute(stony, 1));
-    geo.setAttribute('roadCover', new THREE.BufferAttribute(road, 1));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const { position, index } = groundMesh(this.lat), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
     this.scene.add(mesh);
     this.terrain = mesh;
@@ -963,12 +951,20 @@ export class Renderer {
       if (!isReady('scenery:buildings')) for (const part of [group, upper, ground]) if (part) pinkOut(part);
       this.roofs.push({ mesh: group, b, upper, stair, ground, base });
     }
-    // the biome painter gives the water its look
+    // the biome painter gives the water its look; an open plot has it only where the ground lies below, or it would show past the edges
+    const sea = new THREE.Box2(new THREE.Vector2(-20, -20), new THREE.Vector2(WX + 20, WZ + 20));
+    if (open) {
+      const at = new THREE.Vector2(), wet = new THREE.Box2();
+      LH.forEach((h, vi) => { if (h < WATER_Y) wet.expandByPoint(at.set(vi % NX, Math.floor(vi / NX)).multiplyScalar(S)); });
+      sea.min.set(0, 0); sea.max.set((NX - 1) * S, (NZ - 1) * S);
+      if (!wet.isEmpty()) sea.intersect(wet.expandByScalar(S));
+    }
+    const { x: seaX, y: seaZ } = sea.getSize(new THREE.Vector2()), middle = sea.getCenter(new THREE.Vector2());
     const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(seaX, seaZ).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.86 })
     );
-    water.position.set(WX / 2, WATER_Y, WZ / 2);
+    water.position.set(middle.x, WATER_Y, middle.y);
     water.receiveShadow = true;
     this.scene.add(water);
     this.water = water;

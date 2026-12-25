@@ -52,6 +52,6 @@ export function layoutBiome(map, biome, seed, slope = false, turf = false) {
     const worn = !turf && (Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57));
     map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
       : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
-    map.elev[k] = (!flat && x > 55) || (slope && x > stage.x && y < 48) ? 1 : 0;
+    map.elev[k] = slope && x > stage.x && y < 48 ? 1 : 0;
   }
 }

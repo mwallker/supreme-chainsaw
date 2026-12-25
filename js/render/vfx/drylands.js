@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { vnoise } from '../../rng.js';
 import { waves } from './water.js';
+import { groundPaint } from '../ground.js';
 
 // Ridge the dry sand of the terrain lattice before anything is placed on it. `weight` says how much of a
 // lattice point is loose sand: 0 keeps it flat.
@@ -84,21 +85,20 @@ const ash = `
 export function dryGround(r, biome, controls, strokes) {
   const dunes = biome.id === 'dunes', {sand:shade,crest,coal,dust} = biome.look.ground;
   const pair = colors=>({value:colors.map(c=>new THREE.Color(c))});
-  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+  const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat);
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
+    paint(shader);
     shader.uniforms.strokes = {value:strokes};
     shader.uniforms.low = pair(shade || coal); // the colours of the palette, see palettes.js
     shader.uniforms.high = pair(crest || [dust,dust]);
     shader.uniforms.strength = controls.brush;
     shader.uniforms.variation = controls.variation;
     shader.uniforms.level = {value:r.water.position.y};
-    shader.vertexShader = 'attribute float stoneCover, roadCover; varying vec3 field; varying vec2 made;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfield = position; made = vec2(stoneCover,roadCover);');
+    shader.vertexShader = 'varying vec3 field;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfield = position;');
     shader.fragmentShader = `
       varying vec3 field;
-      varying vec2 made;
       uniform sampler2D strokes;
       uniform float strength, variation, level;
       uniform vec3 low[2], high[2];
@@ -110,7 +110,8 @@ export function dryGround(r, biome, controls, strokes) {
       vec3 brush = texture2D(strokes,p/2.7).rgb-.5;
       float grain = dot(brush,vec3(.58,.65,.41))+.3*current(p*13.);
       #include <color_fragment>
-      vec3 earth = diffuseColor.rgb; // the tile's own colour
+      vec3 earth = groundTone.rgb; // the tile's own colour
+      vec2 made = vec2(groundTone.a,groundCover.r);
       ${dunes ? sand : ash}
       // Rock, floor and wall keep their own colour under the same grain, and roads stay readable.
       diffuseColor.rgb = mix(diffuseColor.rgb,earth*(1.+.8*grain),made.x);

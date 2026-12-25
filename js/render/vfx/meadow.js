@@ -8,6 +8,7 @@ import { mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
+import { groundPaint } from '../ground.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
 import { discTiles } from '../../util.js';
 import { RAMP_GLSL, paintRamp } from './paint.js';
@@ -133,12 +134,10 @@ function sunlight(x,z) {
   return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
 }
 
-function groundMaterial(geometry, biome, controls) {
-  const pos = geometry.attributes.position;
-  const light = new Float32Array(pos.count);
-  for (let i=0;i<pos.count;i++) light[i] = sunlight(pos.getX(i),pos.getZ(i));
-  geometry.setAttribute('sunlight',new THREE.BufferAttribute(light,1));
-  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+function groundMaterial(lat, biome, controls) {
+  const {S,NX} = lat;
+  const mat = new THREE.MeshLambertMaterial();
+  const paint = groundPaint(mat,lat,lat.h.map((_,k)=>sunlight(k%NX*S,Math.floor(k/NX)*S)));
   const seed = controls.seed;
   const strokes = brushMap(seed);
   const {turf,soil,blades:tips,land} = biome.look.ground, blades = turf ? grassMap(seed) : null;
@@ -148,24 +147,26 @@ function groundMaterial(geometry, biome, controls) {
     blades?.dispose();
   });
   mat.onBeforeCompile = shader => {
+    paint(shader);
     shader.uniforms.strokes = {value:strokes};
     shader.uniforms.grassDetail = {value:blades};
     shader.uniforms.grassStrength = controls.grassStrength;
     shader.uniforms.brushStrength = controls.brush;
     shader.uniforms.colorRange = controls.variation;
     Object.assign(shader.uniforms,{soilTone:pair(soil),turfTone:pair(turf),bladeTone:pair(tips),landTone:pair(land),isTurf:{value:!!turf}});
-    shader.vertexShader = 'attribute float sunlight, stoneCover, roadCover; varying vec3 field; varying vec2 made;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight); made = vec2(stoneCover,roadCover);');
+    shader.vertexShader = 'varying vec2 spot;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nspot = position.xz;');
     shader.fragmentShader = `
-      varying vec2 made;
+      varying vec2 spot;
       uniform float brushStrength, grassStrength, colorRange;
       uniform vec3 soilTone[2], turfTone[2], bladeTone[2], landTone[2];
       uniform bool isTurf;
-      varying vec3 field;
       uniform sampler2D strokes, grassDetail;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      vec3 earth = diffuseColor.rgb;
+      vec3 earth = groundTone.rgb;
+      vec3 field = vec3(spot,groundCover.g);
+      vec2 made = vec2(groundTone.a,groundCover.r);
       vec3 dab = texture2D(strokes,field.xy/4.7).rgb-.5;
       vec3 fleck = texture2D(strokes,field.yx/2.1).rgb-.5;
       dab *= brushStrength; fleck *= brushStrength;
@@ -573,7 +574,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.scene.add(root);
   r.terrain.material.dispose();
   r.terrain.material = dry ? dryGround(r,biome,controls,brushMap(seed))
-    : groundMaterial(r.terrain.geometry,biome,controls);
+    : groundMaterial(r.lat,biome,controls);
 
   const sprouts = [];
   if (city) {
