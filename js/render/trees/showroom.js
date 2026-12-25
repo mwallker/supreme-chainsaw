@@ -7,8 +7,8 @@ import { species } from './species.js';
 import { treeMaterials } from './textures.js';
 import { plantTrees } from './tree.js';
 
-const titles = {size:'Size', leaves:'Foliage', age:'Age'};
-const scenes = {one:'One tree', shapes:'All shapes', seasons:'All seasons', grove:'Grove'};
+const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
+const scenes = {one:'One tree', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
 const defaults = () => ({seed:718, species:'auto', shape:'auto', season:'auto', scene:'one', ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))});
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 const all = id => [...new Set(kinds.flatMap(k=>Object.keys(species[k][id])))];
@@ -73,6 +73,7 @@ export function mountTrees(r,panel) {
     for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
   }
   function decide() {
+    choice.biome = r.scenery?.biome?.id; // the palette of the ground, see vfx/palettes.js
     plan = treePlan(choice);
     if (choice.shape!=='auto' && !species[plan.species].shapes[choice.shape]) { choice.shape = 'auto'; plan = treePlan(choice); } // the new species does not grow like that
     sync();
@@ -99,6 +100,7 @@ export function mountTrees(r,panel) {
     const own = species[plan.species];
     if (choice.scene==='shapes') return lined(Object.keys(own.shapes).map((shape,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape, season:plan.season})),6,own.evergreen ? 3 : 4);
     if (choice.scene==='seasons') return lined(Object.keys(own.seasons).map(season=>treePlan({...choice, species:plan.species, shape:plan.shape, season})),5.6,4);
+    if (choice.scene==='fire') return lined([0,.25,.5,.75,1].map(burnt=>treePlan({...choice, species:plan.species, shape:plan.shape, season:plan.season, burnt})),5.6,5);
     if (choice.scene==='grove') {
       // A wood of a few plans, each of which stands in it many times. It leaves the water and the paths free.
       const rand = mulberry32(choice.seed), some = choice.species==='auto' ? kinds : [plan.species], plans = some.flatMap(k=>Array.from({length:some.length>1 ? 2 : 5},(_,i)=>treePlan({...choice, seed:choice.seed+i*17, species:k, season:plan.season}))), list = [];
@@ -147,7 +149,7 @@ export function mountTrees(r,panel) {
     built:()=>false,
     show(on) {
       shown = on;
-      if (on) build(); else clear();
+      if (on) { decide(); build(); } else clear(); // the biome may have changed
       stand();
       r.gl.shadowMap.needsUpdate = true;
     },

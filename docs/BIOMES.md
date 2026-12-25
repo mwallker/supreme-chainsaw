@@ -7,6 +7,7 @@ One page per level: what the land is, what the rules do there, and what still ne
 | What | File |
 |---|---|
 | Level definitions: seed, size, opening time, weather list, terrain thresholds, `palette`, encounters, supplies | `js/data/levels.js` |
+| Colours of ground, grass and trees, one palette for each biome | `js/render/vfx/palettes.js` |
 | Tile types and base colours | `js/data/tiles.js` (`TILES`) |
 | Renderer colour overrides for wall, mountain, floor, ash, lava | `TILE_COL` in `js/render/renderer3d.js` |
 | Level generation, site types (`grass`, `bog`, `marsh`, `camp`, `ruin`, `crypt`, `icepool`, `ash`, `dune`, `oasis`), placement of set pieces | `js/sim/worldgen.js` |
@@ -14,7 +15,7 @@ One page per level: what the land is, what the rules do there, and what still ne
 | World objects (geyser, fissure, sluice, lantern, hive, ...) | `js/data/objects.js` |
 | Weather overlay (rain, snow, fog, haze) | `js/ui/weather.js` |
 
-A level's `palette` re-skins the generated land after generation: Ashlands turns deep water to lava and shallows, sand, grass and forest to ash; Dunes turns grass and forest to sand.
+A level's `palette` has nothing to do with these colours. It re-skins the generated land after generation: Ashlands turns deep water to lava and shallows, sand, grass and forest to ash; Dunes turns grass and forest to sand.
 
 ## Overview
 

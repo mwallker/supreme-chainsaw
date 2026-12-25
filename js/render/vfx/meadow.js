@@ -10,6 +10,7 @@ import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { CELL, hx, hz } from '../../sim/hex.js';
 import { discTiles } from '../../util.js';
+import { RAMP_GLSL, paintRamp } from './paint.js';
 
 // Wrap overlapping, chisel-ended strokes. The channels store independent
 // values for broad daubs, small facets and tufts, with mipmaps for distant turf.
@@ -140,7 +141,8 @@ function groundMaterial(geometry, biome, controls) {
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
   const seed = controls.seed;
   const strokes = brushMap(seed);
-  const blades = biome.light ? null : grassMap(seed);
+  const {turf,soil,blades:tips,land} = biome.look.ground, blades = turf ? grassMap(seed) : null;
+  const pair = colors=>({value:(colors || ['#000000','#000000']).map(c=>new THREE.Color(c))});
   mat.addEventListener('dispose',()=>{
     strokes.dispose();
     blades?.dispose();
@@ -151,14 +153,14 @@ function groundMaterial(geometry, biome, controls) {
     shader.uniforms.grassStrength = controls.grassStrength;
     shader.uniforms.brushStrength = controls.brush;
     shader.uniforms.colorRange = controls.variation;
-    shader.uniforms.landDark = {value:new THREE.Color(biome?.dark ?? 0)};
-    shader.uniforms.landLight = {value:new THREE.Color(biome?.light ?? 0)};
+    Object.assign(shader.uniforms,{soilTone:pair(soil),turfTone:pair(turf),bladeTone:pair(tips),landTone:pair(land),isTurf:{value:!!turf}});
     shader.vertexShader = 'attribute float sunlight, stoneCover, roadCover; varying vec3 field; varying vec2 made;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nfield = vec3(position.xz,sunlight); made = vec2(stoneCover,roadCover);');
     shader.fragmentShader = `
       varying vec2 made;
       uniform float brushStrength, grassStrength, colorRange;
-      uniform vec3 landDark, landLight;
+      uniform vec3 soilTone[2], turfTone[2], bladeTone[2], landTone[2];
+      uniform bool isTurf;
       varying vec3 field;
       uniform sampler2D strokes, grassDetail;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -172,28 +174,28 @@ function groundMaterial(geometry, biome, controls) {
       float grass = smoothstep(-.06,.105,earth.g-earth.r+paint*.17);
       float sand = smoothstep(.3,.58,earth.r);
       float shore = smoothstep(.03,.18,earth.b-earth.r);
-      vec3 dirt = mix(vec3(.15,.095,.064),vec3(.319,.196,.12),light);
-      vec3 turf = mix(vec3(.066,.066,.037),vec3(.184,.155,.05),light);
-      turf += vec3(.046,.036,.014)*dab.b;
+      vec3 dirt = mix(soilTone[0],soilTone[1],light);
+      vec3 turf = mix(turfTone[0],turfTone[1],light);
+      turf += .25*turfTone[1]*dab.b;
       vec3 soil = mix(dirt,turf,grass)*(1.+paint*.52);
       soil += vec3(.076,.060,.038)*smoothstep(.38,.47,fleck.y)*smoothstep(.05,.4,dab.g);
-      if (landLight.r>0.) {
+      if (!isTurf) {
         float ridge = sin(field.y*7.+sin(field.x*1.7)+paint*.65);
         float relief = mix(.18,.82,light)+.09*ridge+.19*paint;
-        soil = mix(landDark,landLight,clamp(relief,0.,1.))*(1.+paint*.39);
+        soil = mix(landTone[0],landTone[1],clamp(relief,0.,1.))*(1.+paint*.39);
         soil *= mix(1.,.62,shore);
       } else {
         // Keep the original daubs visible and fade the blades along worn paths.
         float detail = (texture2D(grassDetail,field.xy/4.15).r*255.-128.)/127.;
         float coverage = grassStrength*brushStrength*smoothstep(.25,.88,grass);
-        vec3 tips = mix(vec3(.43,.64,.36),vec3(.94,.78,.28),light);
+        vec3 tips = mix(bladeTone[0],bladeTone[1],light);
         soil *= 1.+coverage*(tips*max(detail,0.)+vec3(.55,.36,.19)*min(detail,0.));
         soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
       }
       diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
       // Rock, floor and wall keep their own colour under the same brush; a road stays readable on snow and marsh.
       diffuseColor.rgb = mix(diffuseColor.rgb,earth*(1.+paint*.9)*mix(.78,1.2,light),made.x);
-      if (landLight.r>0.) diffuseColor.rgb *= mix(vec3(1.),vec3(.68,.57,.46),made.y);
+      if (!isTurf) diffuseColor.rgb *= mix(vec3(1.),vec3(.68,.57,.46),made.y);
       // A tile that is not ready arrives pink: keep it pink.
       if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
@@ -489,29 +491,42 @@ export function stoneMaterial(seed, variation, lava) {
 }
 
 // Keep the tone attached to the plant when its draw batch changes, and bend it in the wind.
-function plantMaterial(base, controls, pivot) {
+// `ramp` dyes them: the texture then only says how light a spot is, and the palette of the biome gives the colour.
+function plantMaterial(base, controls, pivot, ramp) {
   const mat = base.clone();
   mat.onBeforeCompile = shader=>{
     base.onBeforeCompile(shader);
     Object.assign(shader.uniforms,breeze);
     shader.uniforms.plantTone = controls;
     shader.uniforms.plantPivot = {value:pivot};
+    if (ramp) shader.uniforms.dye = {value:paintRamp(ramp).map(c=>new THREE.Vector3(...c))};
     shader.vertexShader = 'varying vec4 plantTint;\n'+gusts+shader.vertexShader.replace(
       '#include <color_vertex>', `
       #include <color_vertex>
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
       plantTint = vec4(instanceColor,seed*2.-1.);`)
       .replace('#include <begin_vertex>','#include <begin_vertex>\n'+bending());
-    shader.fragmentShader = 'varying vec4 plantTint; uniform vec3 plantTone, plantPivot;\n'+
-      shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.fragmentShader = `varying vec4 plantTint; uniform vec3 plantTone, plantPivot;
+      ${ramp ? RAMP_GLSL+DYE : 'vec3 dyed(vec3 c) { return c; }'}
+    `+shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
-      vec3 paint = mix(plantPivot*diffuse*plantTint.rgb,diffuseColor.rgb,plantTone.z);
+      vec3 paint = mix(dyed(plantPivot*diffuse*plantTint.rgb),dyed(diffuseColor.rgb),plantTone.z);
       paint *= 1.+plantTone.x*plantTint.w*vec3(.44,.08,-.36);
       float grey = dot(paint,vec3(.2126,.7152,.0722));
       diffuseColor.rgb = mix(vec3(grey),paint,plantTone.y);`);
   };
+  mat.customProgramCacheKey = ()=>ramp ? 'plant-dyed' : 'plant';
   return mat;
 }
+// Some of the paint shows through, so that blades of one tuft still differ.
+const DYE = `
+  uniform vec3 dye[4];
+  vec3 dyed(vec3 c) {
+    float light = dot(c,vec3(.2126,.7152,.0722));
+    vec3 tone = pow(stop(dye,1.3*sqrt(light)-.06),vec3(2.2));
+    return mix(c*dot(tone,vec3(.2126,.7152,.0722))/max(light,.004),tone,.8);
+  }
+`;
 
 // The shuffled source stays intact for density changes and baked shadows.
 // The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
@@ -550,7 +565,7 @@ const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
  * `built(x,z)` marks ground under a building, where nothing grows.
  */
 export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null}) {
-  const map = r.view.map;
+  const map = r.view.map, {look} = biome, meadowy = !!look.ground.turf;
   const city = biome.id==='city', dry = biome.id==='dunes' || biome.id==='ashlands';
   const controls = {seed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}, stoneVariation:{value:0}};
   const root = new THREE.Group(), pads = new THREE.Group(), outcrop = new THREE.Group();
@@ -610,7 +625,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const width = pebble ? size : size*(0.78+random()*0.48);
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     // Mix low, spreading tufts with upright ones without changing placement.
-    const height = kind==='grass' && !biome.light ? 1.65-.82*width/size : pebble ? .41 : 1;
+    const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : 1;
     const yaw = random()*6.28;
     if (built?.(x,z)) return; // after the last draw, so the rest of the meadow stays as it was
     list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),yaw,color,tile));
@@ -736,10 +751,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   };
   const grass = textured('grass-blades.webp',8), petals = textured('petals-pads.webp',4);
   const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands');
-  leaves.color.setHex(biome.foliage);
-  grass.color.copy(leaves.color);
-  petals.color.multiply(leaves.color);
-  stone.color.setHex(biome.rock);
+  petals.color.set(look.petals);
+  stone.color.set(look.rock);
   const pink = missingMaterial({side:THREE.DoubleSide});
 
   const plantTones = {};
@@ -747,7 +760,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const materials = {};
   for (const kind of PLANTS) {
     const tone = {value:new THREE.Vector3(0,1,1)}, pivot = new THREE.Color(pivots[kind]);
-    materials[kind] = plantMaterial(kind==='grass'||kind==='herb' ? grass : petals,tone,pivot);
+    const green = kind==='grass' || kind==='herb';
+    materials[kind] = plantMaterial(green ? grass : petals,tone,pivot,green && look.grass);
     // Only offer to tune what this biome grows.
     if ((kind==='flower' || kind==='lupine') && biome.id!=='greenwood') continue;
     if (kind==='pad' && !['greenwood','marsh'].includes(biome.id)) continue;
@@ -760,7 +774,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
       : kind==='stone' ? stoneGeometry(seed,0)
       : kind==='boulder' ? stoneGeometry(seed+variant,!variant ? 1 : r.lowPower ? 3 : 4)
-      : plant(kind,!biome.light,variant));
+      : plant(kind,meadowy,variant));
     return geo;
   }
 

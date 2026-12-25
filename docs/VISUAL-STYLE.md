@@ -55,7 +55,8 @@ A painted edge can be very sharp. **The shape should remain intentional at every
 
 ### Color and light
 
-- **Sunlit turf** has the color of drying grass, with muted olive underneath and small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Sunlit turf** is a muted olive green with small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Trees and grass share one palette.** In every biome the crowns have the greens, straws or grays of the ground below them. A crown that is brighter and greener than its meadow looks pasted in.
 - **Shaded grass** shifts toward moss, gray-green and earthy brown. A little reflected warmth remains near soil. Black gaps between every blade make the field look wiry.
 - **Exposed earth** is dusty ochre, clay and warm umber. The center of a worn track is visually quieter than the verge. Its strongest little shadows sit under stones, clods and overhanging leaves.
 - **Flowers** give relief from the yellow-green field. Cream and warm white catch the sun. Taller lilac and violet blooms carry color into the shade. Yellow flowers sit close to the straw colors around them.

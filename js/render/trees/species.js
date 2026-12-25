@@ -41,7 +41,7 @@ const seasons = {
     autumn:{title:'Autumnal', ramp:['#3f4a28','#66662c','#8f842a','#b99c30'], turned:['#65472a','#a06a28','#cc8430','#eca040'], share:.45},
   },
 };
-/** Plants and grass at the foot of every tree, whatever the season. They match the meadow of the showroom. */
+/** Plants and grass at the foot of a tree where no biome has a palette for them, see vfx/palettes.js. */
 export const GROUND = ['#2b2c15','#575324','#8a7832','#bd9c44'];
 
 /**

@@ -46,8 +46,8 @@ const sand = `
   float swell = current(wind*vec2(.39,.75));
   float lee = smoothstep(.08,.72,elevation+.24*swell);
   float dry = smoothstep(.0,.21,elevation+.025*grain);
-  vec3 shade = mix(vec3(.21,.103,.057),vec3(.38,.206,.113),dry);
-  vec3 gold = mix(vec3(.78,.422,.161),vec3(.98,.698,.339),lee);
+  vec3 shade = mix(low[0],low[1],dry);
+  vec3 gold = mix(high[0],high[1],lee);
   vec3 base = mix(shade,gold,dry*(.39+.32*swell+.10*grain));
   // Bend the wind field across slopes and let individual crests die out.
   float bend = current(wind*vec2(.78,1.14)+4.);
@@ -71,8 +71,8 @@ const ash = `
   float rim = 1.-smoothstep(.0,.032+px,abs(plate.x-.064));
   float powder = smoothstep(-.28,.6,dust);
   float broken = (1.-powder)*(1.-smoothstep(.07,.24,px));
-  vec3 coal = mix(vec3(.019,.016,.023),vec3(.059,.048,.045),plate.y);
-  vec3 cinder = mix(coal,vec3(.107,.091,.087),powder);
+  vec3 coal = mix(low[0],low[1],plate.y);
+  vec3 cinder = mix(coal,high[0],powder);
   cinder *= 1.+strength*(.36*grain+broken*(.26*rim-.82*fissure));
   cinder *= 1.+variation*vec3(.14,.02,-.16)*dust;
   diffuseColor.rgb = cinder;
@@ -82,12 +82,15 @@ const ash = `
 `;
 
 export function dryGround(r, biome, controls, strokes) {
-  const dunes = biome.id === 'dunes';
+  const dunes = biome.id === 'dunes', {sand:shade,crest,coal,dust} = biome.look.ground;
+  const pair = colors=>({value:colors.map(c=>new THREE.Color(c))});
   const mat = new THREE.MeshLambertMaterial({vertexColors:true});
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.low = pair(shade || coal); // the colours of the palette, see palettes.js
+    shader.uniforms.high = pair(crest || [dust,dust]);
     shader.uniforms.strength = controls.brush;
     shader.uniforms.variation = controls.variation;
     shader.uniforms.level = {value:r.water.position.y};
@@ -98,6 +101,7 @@ export function dryGround(r, biome, controls, strokes) {
       varying vec2 made;
       uniform sampler2D strokes;
       uniform float strength, variation, level;
+      uniform vec3 low[2], high[2];
       ${waves}
       ${dunes ? '' : basalt}
     `+shader.fragmentShader.replace('#include <color_fragment>',`

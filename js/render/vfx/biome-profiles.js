@@ -3,27 +3,28 @@ import { LEVELS } from '../../data/levels.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz } from '../../sim/hex.js';
+import { palettes } from './palettes.js';
 
 // Every effect plays on the same spot in every biome. Keep it flat, dry and clear.
 export const stage = {x:40, y:40, radius:4.3};
 
 // `bank` is the row the camera visits when no effect is selected. `river` is how the
 // biome's own water starts out, and is missing where there is none to change.
+// `look` holds all its colours, see palettes.js.
 
 const profiles = {
-  greenwood: { bank:51, river:'flowing', cover:1, foliage:0xffffff, rock:0xffffff },
-  marsh: { bank:52, river:'still', cover:1.2, foliage:0xb5ce9e, rock:0xbdbcc7, dark:0x383836, light:0x858052 },
-  barrow: { bank:51, river:'frozen', cover:.12, foliage:0xadb8d0, rock:0xbccae4, dark:0x7991ac, light:0xe4e9e9 },
-  ashlands: { bank:52, cover:.045, foliage:0x986548, rock:0x8e8390, dark:0x312c34, light:0x79635b },
-  dunes: { bank:54, river:'flowing', cover:.12, foliage:0xffbc76, rock:0xffddaa, dark:0xad7754, light:0xf5cc81 },
+  greenwood: { bank:51, river:'flowing', cover:1 },
+  marsh: { bank:52, river:'still', cover:1.2 },
+  barrow: { bank:51, river:'frozen', cover:.12 },
+  ashlands: { bank:52, cover:.045 },
+  dunes: { bank:54, river:'flowing', cover:.12 },
 };
 export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
-  ...profiles[l.id], id:l.id, name:l.name.replace(/^[IV]+\. (The )?/,'')
+  ...profiles[l.id], id:l.id, look:palettes[l.id], name:l.name.replace(/^[IV]+\. (The )?/,'')
 }));
 
 // Standalone architectural study, outside the campaign.
-biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, foliage:0xd9cf96,
-  rock:0xeee7db, dark:0x463b32, light:0x958560});
+biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, look:palettes.city});
 
 // Plain grey room for judging an effect without scenery. See empty.js.
 biomes.unshift({id:'empty', name:'Empty', bank:stage.y});
