@@ -201,18 +201,13 @@ function groundMaterial(geometry, biome, controls) {
   return mat;
 }
 
-// Mean root, middle and tip colours sampled across each painted strip.
-const bladeTones = [
-  [0x544016,0x94915c,0xc3b98a], [0x6a4415,0xc9a64f,0xebce8d],
-  [0x543f14,0x918b3f,0xc8bc7a], [0x59390f,0xa78933,0xd0b060],
-];
 const strips = [0,2,1,0,2,0,3,2,0,2,1,0];
 const bladeRows = [
   [[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]],
   [[0,.58],[.54,1.05],[1,0]],
   [[0,.65],[.51,1.1],[1,0]],
 ];
-function plant(kind, meadow, lod=0) {
+export function plant(kind, meadow, lod=0) {
   const pos = [], colors = [], indices = [], bladeCoords = [];
   const random = mulberry32(153);
   function point(x,y,z,color) {
@@ -230,18 +225,13 @@ function plant(kind, meadow, lod=0) {
     const center = (left+right)/2;
     if (lod) {
       // Flat diamonds keep the petal tips and leaf spread without the fold.
-      const tones = strip!==null ? bladeTones[strip] : i===0 ? [0x495426,0x899043,0xa8ad56]
-        : kind==='lupine' ? [0x57205d,0x983dac,0xc799e1] : [0xe49536,0xf5d6b3,0xffeee0];
-      const [foot,body,crown] = lod===2 ? tones : [base,mid,tip];
-      if (lod===1) {
-        const bottom = strip!==null ? 0 : i===0 ? .015 : .515;
-        const span = strip!==null ? 1 : .47;
-        bladeCoords.push(center,bottom,left,bottom+.64*span,right,bottom+.64*span,center,bottom+span);
-      }
-      point(x*offset,y,z*offset,foot);
+      const bottom = strip!==null ? 0 : i===0 ? .015 : .515;
+      const span = strip!==null ? 1 : .47;
+      bladeCoords.push(center,bottom,left,bottom+.64*span,right,bottom+.64*span,center,bottom+span);
+      point(x*offset,y,z*offset,base);
       for (const w of [-width,width])
-        point(x*(offset+reach*.32)-z*w,y+height*.64,z*(offset+reach*.32)+x*w,body);
-      point(x*(offset+reach),y+height,z*(offset+reach),crown);
+        point(x*(offset+reach*.32)-z*w,y+height*.64,z*(offset+reach*.32)+x*w,mid);
+      point(x*(offset+reach),y+height,z*(offset+reach),tip);
       indices.push(i,i+2,i+1,i+1,i+2,i+3);
       return;
     }
@@ -284,17 +274,16 @@ function plant(kind, meadow, lod=0) {
       // Keep the same bends and seed sequence when a blade changes level.
       if ((lod===1 && i%4===3) || (lod===2 && i%2)) continue;
       const start = pos.length/3;
-      for (const [row,[t,span]] of bladeRows[lod].entries()) {
+      for (const [t,span] of bladeRows[lod]) {
         const d = .047*age+reach*t*(.24+.76*t);
         const y = height*t*(1+1.55*age*(1-t)-.42*age*t*t);
         const turn = angle+twist*t;
         const j = pos.length/3;
         for (const side of span ? [-1,1] : [0]) {
           const w = width*span*side;
-          const color = lod===2 ? bladeTones[strip][row] : 0xffffff;
-          point(x*d+.036*t-Math.sin(turn)*w,y,z*d+Math.cos(turn)*w,color);
+          point(x*d+.036*t-Math.sin(turn)*w,y,z*d+Math.cos(turn)*w,0xffffff);
           // Inset the strip edges and mirror alternate blades.
-          if (lod!==2) bladeCoords.push((strip+.5+side*(i%2 ? -.43 : .43))/4,t);
+          bladeCoords.push((strip+.5+side*(i%2 ? -.43 : .43))/4,t);
         }
         if (j>start) {
           indices.push(j-2,j-1,j);
@@ -316,7 +305,7 @@ function plant(kind, meadow, lod=0) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  if (bladeCoords.length) geo.setAttribute('uv',new THREE.Float32BufferAttribute(bladeCoords,2));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(bladeCoords,2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   // Grass transmits sunlight. Bias shading toward the canopy normal.
@@ -340,8 +329,7 @@ function lilyPad(lod=0) {
     pos.setXYZ(i,pos.getX(i)*radius,0,pos.getZ(i)*radius);
     const light = i===0 ? .49 : .65+.54*random()+pos.getX(i)*.27;
     const green = light*(.91+.16*random());
-    if (lod===2) colors.push(light*.12,green*.18,light*.029);
-    else colors.push(light,green,light*.83);
+    colors.push(light,green,light*.83);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   return geo;
@@ -530,6 +518,18 @@ function plantMaterial(base, controls, pivot) {
 const CHUNK = 8, KEEP = 40;
 const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder'];
 const PLANTS = ['grass','herb','flower','lupine','pad'];
+// Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
+const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5};
+// Grass and herbs from this size on, such as reeds, choose their level apart from the turf around them.
+const TALL = 1.2;
+// How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.
+const SHAPED = 8, DENSE = 2, SLACK = 1.06; // it loses detail only a little later, so that it does not flicker between two levels
+
+/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them. All have the texture. `was` is the level until now. */
+export function plantLevel(pixels, was = -1) {
+  if (pixels*(was===0 ? SLACK : 1)>=SHAPED) return 0;
+  return pixels*(was===0 || was===1 ? SLACK : 1)>=DENSE ? 1 : 2;
+}
 // Which catalog entry each instanced batch belongs to.
 const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
@@ -747,7 +747,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const materials = {};
   for (const kind of PLANTS) {
     const tone = {value:new THREE.Vector3(0,1,1)}, pivot = new THREE.Color(pivots[kind]);
-    materials[kind] = [plantMaterial(kind==='grass'||kind==='herb' ? grass : petals,tone,pivot), plantMaterial(leaves,tone,pivot)];
+    materials[kind] = plantMaterial(kind==='grass'||kind==='herb' ? grass : petals,tone,pivot);
     // Only offer to tune what this biome grows.
     if ((kind==='flower' || kind==='lupine') && biome.id!=='greenwood') continue;
     if (kind==='pad' && !['greenwood','marsh'].includes(biome.id)) continue;
@@ -776,7 +776,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function batch(kind,items,variant,parent) {
     const missing = !isReady(BATCH_KEYS[kind]);
     const vegetation = PLANTS.includes(kind);
-    const mesh = new THREE.InstancedMesh(geometry(kind,variant), missing ? pink : vegetation ? materials[kind][0] : stone, items.length);
+    const mesh = new THREE.InstancedMesh(geometry(kind,variant), missing ? pink : vegetation ? materials[kind] : stone, items.length);
     items.forEach((it,i)=>{
       obj.position.set(it.x,it.y,it.z);
       obj.rotation.y = it.yaw;
@@ -786,6 +786,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (!missing) mesh.setColorAt(i,it.color);
     });
     mesh.userData = {kind,missing,total:items.length,full:mesh.instanceMatrix.array.slice(),tiles:items.map(it=>it.tile)};
+    if (vegetation) Object.assign(mesh.userData,{level:-1, box:new THREE.Box3().setFromPoints(items),
+      leaf:LEAF[kind]*items.reduce((most,it)=>Math.max(most,it.w),0)});
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
     // Large rocks use the live shadow map. Plants and pebbles are baked into the ground.
@@ -799,12 +801,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const byKind = Object.fromEntries(KINDS.map(kind=>[kind,[]]));
     for (const item of grow(c)) byKind[item.kind].push(item);
     c.meshes = [];
-    c.level = 0;
     for (const kind of KINDS) {
       const items = byKind[kind];
       if (!items.length) continue;
-      // Only large stones need extra samples along the silhouette.
-      const variants = kind==='boulder' ? [0,1,2].map(v=>items.filter((it,i)=>(it.w<.16 ? 0 : 1+i%2)===v)) : [items];
+      // Only large stones need extra samples along the silhouette. Tall plants keep their detail longer than the turf.
+      const variants = kind==='boulder' ? [0,1,2].map(v=>items.filter((it,i)=>(it.w<.16 ? 0 : 1+i%2)===v))
+        : kind==='grass' || kind==='herb' ? [items.filter(it=>it.w<TALL),items.filter(it=>it.w>=TALL)] : [items];
       variants.forEach((part,v)=>{
         if (part.length) c.meshes.push(batch(kind,part,kind==='boulder' ? v : 0,kind==='pad' ? pads : root));
       });
@@ -874,7 +876,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
-  let frame = 0, pending = true, first = true, redraw = false;
+  let frame = 0, pending = true, first = true, redraw = false, height = 0;
   const casters = c => c.meshes.filter(m=>!m.userData.missing && m.userData.kind!=='pad' && m.userData.kind!=='boulder');
 
   return {
@@ -893,10 +895,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      const moved = pending || !projection.equals(last);
+      const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
       const fresh = [];
       if (moved) {
         last.copy(projection);
+        height = r.gl.domElement.height;
+        const scale = height/2*camera.projectionMatrix.elements[5]; // pixels per metre at a distance of one metre
         frustum.setFromProjectionMatrix(projection);
         frame++;
         pending = false;
@@ -905,7 +909,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           .sort((a,b)=>a[1]-b[1]);
         // Everything in the first view at once, then a couple of chunks a frame.
         let budget = first ? Infinity : 2;
-        for (const [c,distance] of visible) {
+        for (const [c] of visible) {
           if (!c.meshes) {
             if (budget<=0) { pending = true; continue; }
             budget--;
@@ -913,14 +917,14 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
             fresh.push(...casters(c));
           }
           c.seen = frame;
-          const level = distance<4.5 ? 0 : distance<9 ? 1 : 2;
-          if (level===c.level) continue;
-          c.level = level;
+          // By the plants themselves, not by the chunk: its box is far taller than they are.
           for (const mesh of c.meshes) {
-            const {kind,missing} = mesh.userData;
+            const {kind,missing,box,leaf,level:was} = mesh.userData;
             if (missing || !PLANTS.includes(kind)) continue;
+            const level = plantLevel(scale*leaf/box.distanceToPoint(camera.position),was);
+            if (level===was) continue;
+            mesh.userData.level = level;
             mesh.geometry = geometry(kind,level);
-            mesh.material = materials[kind][level===2 ? 1 : 0];
           }
         }
         first = false;
@@ -948,7 +952,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (const c of chunks.values()) if (c.meshes) drop(c);
       shadows.dispose();
       root.removeFromParent();
-      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials).flat()]);
+      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{
         if (!mesh.isMesh) return;
         if (mesh.isInstancedMesh) mesh.dispose();
