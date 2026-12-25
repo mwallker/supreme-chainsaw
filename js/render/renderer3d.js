@@ -18,7 +18,7 @@ import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
-import { groundMesh } from './ground.js';
+import { easeSteps, groundMesh, roundWalls } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
@@ -816,6 +816,16 @@ export class Renderer {
         if (ready && (t === T.GRASS || t === T.FOREST)) C.offsetHSL(-0.01 * Math.min(4, map.el(x, y)), 0, 0.012 * map.el(x, y)); // drier, lighter uplands
         cols.set([C.r, C.g, C.b], i * 3);
       }
+    const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
+    // Water, mountains, what is built and the places where one climbs keep the height of their level, and so does the ground right beside them.
+    const held = new Uint8Array(N), inside = (this.view.state.levelInfo?.buildings || []);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = map.tile(x, y), px = hx(x, y), pz = hz(x, y);
+      if (t === T.MOUNTAIN) held[map.idx(x, y)] = 1;
+      else if (TILES[t].water || t === T.LAVA || t === T.FLOOR || t === T.WALL) { held[map.idx(x, y)] = 1; for (const [a, b] of neighbors(x, y)) if (map.inb(a, b)) held[map.idx(a, b)] = 1; }
+      else if (aids.some((e) => Math.hypot(e.x - px, e.z - pz) < 1.3) || inside.some((b) => px > b.ax - 0.6 && px < b.bx + 0.6 && pz > b.az - 0.6 && pz < b.bz + 0.6)) held[map.idx(x, y)] = 1;
+    }
+    easeSteps(map, held).forEach((up, i) => { top[i] += up * ELEV; });
     // ---- lattice
     const S = this.lowPower ? LATTICE * 1.35 : LATTICE;
     const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
@@ -869,13 +879,15 @@ export class Renderer {
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
     }
-    const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
+    // the peaks of mountains stay jagged, and walls keep their place where one climbs
+    roundWalls(this.lat, (k) => (rugged[k] > 0.1 || aids.some((e) => Math.hypot(e.x - (k % NX) * S, e.z - Math.floor(k / NX) * S) < 1.3) ? 0 : 1));
     const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
-    const { position, index, spots } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
+    const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geo.setAttribute('groundLevel', new THREE.BufferAttribute(Float32Array.from({ length: spots.length / 2 }, (_, k) => walls.level(spots[k * 2], spots[k * 2 + 1])), 1)); // for the paint of cliffs
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeVertexNormals();
+    for (let k = 0; k < normal.length; k += 3) if (normal[k + 1]) geo.attributes.normal.array.set(normal.subarray(k, k + 3), k);
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
     this.scene.add(mesh);

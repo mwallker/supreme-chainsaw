@@ -1,11 +1,11 @@
-// The mesh of the ground covers all of it, follows the heights exactly and has no gaps, with few triangles where it is level.
+// The mesh of the ground covers all of it, follows the heights and has no gaps, with few triangles where it is level or slopes evenly.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
-const { groundMesh } = await import('../js/render/ground.js');
+const { easeSteps, groundMesh, roundWalls } = await import('../js/render/ground.js');
 const { wallRelief } = await import('../js/render/vfx/cliffs.js');
 const { mulberry32 } = await import('../js/rng.js');
 
@@ -18,7 +18,10 @@ function lattice(NX, NZ, height) {
 }
 /** Checks the mesh against its lattice and returns the number of triangles. `walls` may cut cells into parts, but not move their points. */
 function check(name, lat, walls = null) {
-  const { NX, NZ, h } = lat, { position, index } = groundMesh(lat, walls);
+  // Points inside of large triangles are laid onto them, by no more than one can see. After that the lattice and the mesh are one.
+  const { NX, NZ, h } = lat, before = h.slice(), { position, index, normal } = groundMesh(lat, walls);
+  for (let k = 0; k < h.length; k++) assert.ok(Math.abs(h[k] - before[k]) < (before[k] < 0 ? 2e-4 : 0.025), `${name}: a point was moved too far`);
+  for (let k = 0; k < normal.length; k += 3) assert.ok(normal[k + 1] > 0 || walls, `${name}: a point without a normal`);
   const at = (v) => [position[v * 3] / S, position[v * 3 + 2] / S], edges = new Map();
   let area = 0;
   const seen = new Uint8Array(NX * NZ); // points under a triangle
@@ -57,7 +60,10 @@ function check(name, lat, walls = null) {
 assert.equal(check('level', lattice(121, 105, () => 0.03)), 2);
 const bump = lattice(129, 129, (i, j) => (i === 20 && j === 15 ? 0.2 : 0));
 assert.ok(check('one bump', bump) < full(129, 129) / 50, 'one bump needs few triangles');
-assert.equal(check('slope', lattice(20, 20, (i) => i * 0.1)), full(20, 20));
+assert.ok(check('slope', lattice(20, 20, (i) => i * 0.1)) < full(20, 20) / 4, 'an even slope needs few triangles');
+assert.equal(check('slope under water', lattice(17, 17, (i) => -3 + i * 0.1 + (i % 2) * 0.01)), full(17, 17), 'the bed of the water stays as it is');
+const hills = lattice(90, 70, (i, j) => 1 + Math.sin(i * 0.09) * Math.cos(j * 0.07));
+assert.ok(check('hills', hills) < full(90, 70) * 0.6, 'gentle hills need fewer triangles');
 check('step', lattice(37, 29, (i, j) => (i > 18 ? 0.45 : 0)));
 check('ramp too gentle to see', lattice(400, 5, (i) => i * 5e-5));
 check('bowl too gentle to see', lattice(65, 65, (i, j) => ((i - 32) ** 2 + (j - 32) ** 2) * 1e-6));
@@ -95,5 +101,38 @@ assert.ok(cut > 30, 'steep cells are cut into parts');
   assert.ok(moved > 0.1, 'the wall has a relief');
   assert.ok(index.length / 3 < 41 * 41 * 6, 'only the wall gets more triangles');
   assert.ok(walls.level(10.25, 10) < 0.4 && walls.level(5, 10) === 1, 'the paint can tell the wall from the plain');
+}
+
+// Steps of one level become a slope, everything else keeps its height.
+{
+  const W = 60, H = 24, field = (level) => Uint8Array.from({ length: W * H }, (_, k) => level(k % W, Math.floor(k / W)));
+  const eased = (elev, held) => { const up = easeSteps({ W, H, elev }, held); return Array.from(elev, (e, k) => e + up[k]); };
+  const stairs = field((x) => Math.min(9, Math.max(0, Math.floor((x - 10) / 4)))), row = eased(stairs).slice(12 * W, 13 * W);
+  for (let x = 18; x < 44; x++) assert.ok(Math.abs(row[x + 1] - row[x] - 0.25) < 0.06, `the stairs show at ${x}: ${row[x + 1] - row[x]}`);
+  assert.ok(row.slice(0, 2).every((h) => h === 0), 'level ground stays exactly as it is');
+  eased(stairs).forEach((h, k) => assert.ok(Math.abs(h - stairs[k]) <= 0.5 + 1e-6, 'a cell leaves its level'));
+  const wall = field((x) => (x < 30 ? 0 : 2));
+  assert.deepEqual(eased(wall), Array.from(wall), 'a wall of two levels stays a wall');
+  const held = field((x) => +(x > 20 && x < 27)), kept = eased(stairs, held);
+  assert.ok(kept.every((h, k) => !held[k] || h === stairs[k]), 'what is held stays');
+}
+
+// The teeth of a cliff's edge go, its steepness and the size of a rock stay.
+{
+  const edge = ({ h, NX }, j) => { let i = 1; while (h[j * NX + i] < 1.5) i++; return i - (h[j * NX + i] - 1.5) / (h[j * NX + i] - h[j * NX + i - 1]); };
+  const spread = (lat) => { const at = Array.from({ length: 20 }, (_, n) => edge(lat, 15 + n)); return Math.max(...at) - Math.min(...at); };
+  const toothed = lattice(40, 50, (i, j) => 3 * Math.min(1, Math.max(0, (i - 20 - (j % 3 ? 0 : 1)) / 2))), was = spread(toothed);
+  roundWalls(toothed);
+  assert.ok(spread(toothed) < was * 0.35, `the teeth are still there: ${spread(toothed)} of ${was}`);
+  assert.ok(toothed.h[25 * 40 + 18] < 0.1 && toothed.h[25 * 40 + 24] > 2.9, 'the wall became a slope');
+  const rock = lattice(41, 41, (i, j) => 3 * Math.min(1, Math.max(0, 7 - Math.hypot(i - 20, j - 20)))), sum = (l) => l.h.reduce((a, b) => a + b, 0), size = sum(rock);
+  roundWalls(rock);
+  assert.ok(Math.abs(sum(rock) / size - 1) < 0.12, `a small rock changed its size: ${sum(rock) / size}`);
+  const gentle = lattice(30, 30, (i, j) => 1 + Math.sin(i * 0.3) * 0.3 + j * 0.05), same = gentle.h.slice();
+  roundWalls(gentle);
+  assert.deepEqual(gentle.h, same, 'only walls are rounded');
+  const kept = lattice(40, 50, (i, j) => 3 * Math.min(1, Math.max(0, (i - 20 - (j % 3 ? 0 : 1)) / 2))), held = kept.h.slice();
+  roundWalls(kept, () => 0);
+  assert.deepEqual(kept.h, held, 'a wall that is held stays');
 }
 console.log('Ground mesh checks passed');

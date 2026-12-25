@@ -1,58 +1,131 @@
 // The ground is a regular lattice of heights (`lat` of the renderer: S is its spacing, NX and NZ its points, h their heights).
 // Its paint lies in textures with a texel for each point, so triangles only follow its shape, and level ground takes few.
 import * as THREE from 'three';
+import { neighbors } from '../sim/hex.js';
 
 const LEVEL = 1e-4; // heights that differ by less are the same
+const CLOSE = .02, BEND = .1; // how far a slope may be from its true shape, in metres, and from its true steepness
+const ROUNDS = 6; // of `roundWalls`
+const STEPS = 10; // rounds of `easeSteps`, which reach about two metres
 
 /**
- * The mesh of a lattice: two triangles for each cell where the ground has a shape, large ones over what is level.
- * The surface still goes through every lattice point. No corner lies on the edge of another triangle, where gaps would
- * sparkle: a large area takes in every corner that its neighbours have on its border.
+ * The simulation counts height in whole levels, so a gentle slope is a staircase with treads of a metre or more. Returns how far to move each
+ * cell, in levels, to make one slope of it: neighbours share their heights unless a wall of two levels or more stands between them. No cell moves
+ * by more than half a level, and `held` ones not at all. Ground without steps nearby stays exactly as it is.
+ */
+export function easeSteps({W,H,elev}, held = null) {
+  const now = Float32Array.from(elev), next = Float32Array.from(elev), links = new Int32Array(W*H*6).fill(-1);
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) neighbors(x,y).forEach(([a,b],n) => {
+    const k = y*W+x, o = b*W+a;
+    if (a>=0 && b>=0 && a<W && b<H && Math.abs(elev[o]-elev[k])<2) links[k*6+n] = o;
+  });
+  for (let round=0;round<STEPS;round++) {
+    for (let k=0;k<W*H;k++) {
+      if (held?.[k]) continue;
+      let sum = 0, n = 0;
+      for (let l=k*6;l<k*6+6;l++) if (links[l]>=0) { sum += now[links[l]]-now[k]; n++; }
+      next[k] = Math.max(elev[k]-.5,Math.min(elev[k]+.5,now[k]+sum/(n+1)));
+    }
+    now.set(next);
+  }
+  return now.map((v,k)=>v-elev[k]);
+}
+
+/**
+ * The edge of a cliff runs along the hexes of the map, which shows as a row of teeth. This rounds it: each point of a wall takes in the heights
+ * beside it along the wall, not those up and down, so the wall stays as steep as it is. That also makes small rocks smaller; what they lose lies
+ * on one side all along their edge, while teeth lose and win by turns, so the loss is evened out in the same way and given back.
+ * `share(k)` is how far a point may change, 0 to 1.
+ */
+export function roundWalls({S,NX,NZ,h}, share = () => 1) {
+  const at = (list,x,z) => {
+    x = Math.max(0,Math.min(NX-1.001,x)); z = Math.max(0,Math.min(NZ-1.001,z));
+    const i = Math.floor(x), j = Math.floor(z), s = x-i, t = z-j, k = j*NX+i;
+    return (list[k]*(1-s)+list[k+1]*s)*(1-t)+(list[k+NX]*(1-s)+list[k+NX+1]*s)*t;
+  };
+  const shares = h.map((v,k)=>v>0 ? share(k) : 0);
+  // Evens out a list along the walls of the lattice.
+  const even = (list,rounds) => {
+    for (let round=0;round<rounds;round++) {
+      const from = list.slice(), shape = list===h ? from : h;
+      for (let j=1;j<NZ-1;j++) for (let i=1;i<NX-1;i++) {
+        const k = j*NX+i;
+        if (!shares[k]) continue;
+        // the slope over nine points, or the teeth would turn it
+        let x = 0, z = 0;
+        for (let n=-1;n<=1;n++) { x += shape[k+n*NX+1]-shape[k+n*NX-1]; z += shape[k+NX+n]-shape[k-NX+n]; }
+        const steep = Math.hypot(x,z)/(6*S);
+        if (steep<.7) continue;
+        const u = -z/(6*S*steep), v = x/(6*S*steep);
+        list[k] += shares[k]*Math.min(1,(steep-.7)/.5)*.5*((at(from,i+u,j+v)+at(from,i-u,j-v))/2-from[k]);
+      }
+    }
+  };
+  const before = h.slice();
+  even(h,ROUNDS);
+  const loss = before.map((v,k)=>v-h[k]);
+  even(loss,ROUNDS*3);
+  for (let k=0;k<h.length;k++) h[k] += loss[k];
+}
+
+/**
+ * The mesh of a lattice: two triangles for each cell where the ground bends, large ones over what is level or slopes evenly. The heights of
+ * points inside of a large triangle are moved onto it (by about CLOSE at most), so afterwards the surface goes through every lattice point again and
+ * all that stands or lies on the ground can go by the lattice. No corner lies on the edge of another triangle, where gaps would sparkle:
+ * a large area takes in every corner that its neighbours have on its border.
  *
  * `walls` carves the rock of steep cells, see cliffs.js. `along[k]` is into how many parts the side from point k to the next one in its row is
  * cut, and `across[k]` the same for the next one in its column: a power of two up to FINEST, 1 where the cells on both sides stay as they are.
- * `carve(at)` moves a point. `spots` of the result has x and z of each point before that.
+ * `carve(at)` moves a point. `spots` of the result has x and z of each point before that. `normal` follows the lattice, not the triangles, whose
+ * sizes would show in the light; it is zero at the points of walls, which are to follow their triangles.
  */
 export function groundMesh({S,NX,NZ,h}, walls = null) {
-  const used = new Uint8Array(NX*NZ), free = new Uint8Array(NX*NZ), index = [], areas = [];
-  // A point is level when all its neighbours are as high. Its normal points straight up, so cells between four such points
-  // can be merged without a change in the light.
-  const level = (i,j) => {
-    for (let b=Math.max(0,j-1);b<=Math.min(NZ-1,j+1);b++) for (let a=Math.max(0,i-1);a<=Math.min(NX-1,i+1);a++)
-      if (Math.abs(h[b*NX+a]-h[j*NX+i])>LEVEL) return 0;
-    return 1;
-  };
-  const flat = Uint8Array.from(h,(_,k)=>level(k%NX,Math.floor(k/NX)));
-  for (let j=0;j<NZ-1;j++) for (let i=0;i<NX-1;i++) {
-    const a = j*NX+i, b = a+1, c = a+NX, d = c+1;
-    free[a] = flat[a] & flat[b] & flat[c] & flat[d];
-    if (free[a]) continue;
-    if (!walls || walls.along[a]*walls.along[c]*walls.across[a]*walls.across[b]===1) index.push(a,c,b,b,c,d);
-    used[a] = used[b] = used[c] = used[d] = 1;
+  const used = new Uint8Array(NX*NZ), index = [], areas = [], gx = new Float32Array(NX*NZ), gz = new Float32Array(NX*NZ);
+  for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++) {
+    const k = j*NX+i, a = Math.max(0,i-1), b = Math.min(NX-1,i+1), c = Math.max(0,j-1), d = Math.min(NZ-1,j+1);
+    gx[k] = (h[j*NX+b]-h[j*NX+a])/((b-a)*S); gz[k] = (h[d*NX+i]-h[c*NX+i])/((d-c)*S);
   }
-  // Cover the rest with squares cut off at the edge of the map. A large one keeps its distance from every shape, so that the
-  // triangles grow step by step and none is a long sliver. `rough` counts the cells that are not free, summed from the corner.
-  const rough = new Uint32Array(NX*NZ);
-  for (let j=1;j<NZ;j++) for (let i=1;i<NX;i++)
-    rough[j*NX+i] = rough[(j-1)*NX+i]+rough[j*NX+i-1]-rough[(j-1)*NX+i-1]+(free[(j-1)*NX+i-1] ? 0 : 1);
-  const shapes = (x0,z0,x1,z1) => rough[z1*NX+x1]-rough[z0*NX+x1]-rough[z1*NX+x0]+rough[z0*NX+x0];
-  // Slopes too gentle for `level` add up over a distance.
-  const even = (x0,z0,x1,z1) => {
-    for (let j=z0;j<=z1;j++) for (let i=x0;i<=x1;i++) if (Math.abs(h[j*NX+i]-h[z0*NX+x0])>LEVEL) return false;
+  const cut = a => walls && walls.along[a]*walls.along[a+NX]*walls.across[a]*walls.across[a+1]!==1;
+  // Whether two triangles can stand for all cells of an area, in shape and in light. The line of the water and what lies under it stay as they are.
+  const fits = (x0,z0,x1,z1) => {
+    const a = z0*NX+x0, b = z0*NX+x1, c = z1*NX+x0, d = z1*NX+x1;
+    let low = 0;
+    for (let j=z0;j<=z1;j++) for (let i=x0;i<=x1;i++) {
+      if (i<x1 && j<z1 && cut(j*NX+i)) return false;
+      low = Math.min(low,h[j*NX+i]);
+    }
+    const near = low<0 ? LEVEL : CLOSE, bend = low<0 ? LEVEL : BEND;
+    for (let j=z0;j<=z1;j++) for (let i=x0;i<=x1;i++) {
+      const u = (i-x0)/(x1-x0), v = (j-z0)/(z1-z0), k = j*NX+i, off = l => Math.abs((v>=u ? l[a]+(l[c]-l[a])*v+(l[d]-l[c])*u : l[a]+(l[b]-l[a])*u+(l[d]-l[b])*v)-l[k]);
+      if (off(h)>near || off(gx)>bend || off(gz)>bend) return false;
+    }
     return true;
   };
-  (function cover(x0,z0,size) {
-    if (x0>=NX-1 || z0>=NZ-1) return;
-    const x1 = Math.min(NX-1,x0+size), z1 = Math.min(NZ-1,z0+size), far = size>>1;
-    if (shapes(x0,z0,x1,z1)===(x1-x0)*(z1-z0)) return;
-    if (size===1 || (!shapes(Math.max(0,x0-far),Math.max(0,z0-far),Math.min(NX-1,x1+far),Math.min(NZ-1,z1+far)) && even(x0,z0,x1,z1))) {
-      const a = z0*NX+x0, b = z0*NX+x1, c = z1*NX+x0, d = z1*NX+x1;
-      areas.push([a,b,c,d]);
-      used[a] = used[b] = used[c] = used[d] = 1;
-      return;
-    }
-    for (const [i,j] of [[0,0],[1,0],[0,1],[1,1]]) cover(x0+i*far,z0+j*far,far);
-  })(0,0,2**Math.ceil(Math.log2(Math.max(NX,NZ))));
+  // Cover the map with squares cut off at its edge, as large as they fit. `sizes` has the power of two of the square on each cell.
+  const sizes = new Uint8Array(NX*NZ), fill = (x0,z0,power) => {
+    for (let j=z0;j<Math.min(NZ-1,z0+2**power);j++) sizes.fill(power,j*NX+x0,j*NX+Math.min(NX-1,x0+2**power));
+  };
+  (function cover(x0,z0,power) {
+    if (x0>=NX-1 || z0>=NZ-1 || !power) return;
+    if (fits(x0,z0,Math.min(NX-1,x0+2**power),Math.min(NZ-1,z0+2**power))) return fill(x0,z0,power);
+    for (const [i,j] of [[0,0],[1,0],[0,1],[1,1]]) cover(x0+i*2**(power-1),z0+j*2**(power-1),power-1);
+  })(0,0,Math.ceil(Math.log2(Math.max(NX,NZ)-1)));
+  // Neighbours are at most twice as large, so that no triangle is a long sliver.
+  for (let power=0;power<14;power++) for (let j=0;j<NZ-1;j++) for (let i=0;i<NX-1;i++) if (sizes[j*NX+i]===power)
+    for (let y=Math.max(0,j-1);y<=Math.min(NZ-2,j+1);y++) for (let x=Math.max(0,i-1);x<=Math.min(NX-2,i+1);x++)
+      for (let much=sizes[y*NX+x];much>power+1;much--) {
+        const x0 = x>>much<<much, z0 = y>>much<<much;
+        fill(x0,z0,much-1); // the four quarters
+        for (const [a,b] of [[1,0],[0,1],[1,1]]) if (x0+a*2**(much-1)<NX-1 && z0+b*2**(much-1)<NZ-1) fill(x0+a*2**(much-1),z0+b*2**(much-1),much-1);
+      }
+  for (let j=0;j<NZ-1;j++) for (let i=0;i<NX-1;i++) {
+    const a = j*NX+i, size = 2**sizes[a];
+    if (i%size || j%size) continue;
+    const x = Math.min(NX-1,i+size), z = Math.min(NZ-1,j+size), b = j*NX+x, c = z*NX+i, d = z*NX+x;
+    used[a] = used[b] = used[c] = used[d] = 1;
+    if (size>1) areas.push([a,b,c,d]);
+    else if (!cut(a)) index.push(a,c,b,b,c,d);
+  }
   const line = (from,to,step) => { const list = []; for (let k=from;k<=to;k+=step) if (used[k]) list.push(k); return list; };
   // Triangles between two opposite sides, whose corners are given in the same direction.
   const zip = (p,q) => {
@@ -60,6 +133,7 @@ export function groundMesh({S,NX,NZ,h}, walls = null) {
       if (i===p.length-1 || (j<q.length-1 && q[j+1]-q[0]<=p[i+1]-p[0])) index.push(p[i],q[j],q[++j]);
       else index.push(p[i],q[j],p[++i]);
   };
+  const whole = index.length;
   for (const [a,b,c,d] of areas) {
     const left = line(a,c,NX), right = line(b,d,NX), back = line(a,b,1), front = line(c,d,1);
     if (left.length+right.length===4) zip(back,front);
@@ -72,19 +146,32 @@ export function groundMesh({S,NX,NZ,h}, walls = null) {
       for (let k=1;k<ring.length;k++) index.push(middle,ring[k-1],ring[k]);
     }
   }
+  // Lay the points inside of large triangles onto them.
+  for (let t=whole;t<index.length;t+=3) {
+    const [p,q,r] = [index[t],index[t+1],index[t+2]], [px,qx,rx] = [p%NX,q%NX,r%NX], [pz,qz,rz] = [p,q,r].map(k=>Math.floor(k/NX)), all = (qz-pz)*(rx-px)-(qx-px)*(rz-pz);
+    for (let j=Math.min(pz,qz,rz);j<=Math.max(pz,qz,rz);j++) for (let i=Math.min(px,qx,rx);i<=Math.max(px,qx,rx);i++) if (!used[j*NX+i]) {
+      const v = ((j-pz)*(rx-px)-(i-px)*(rz-pz))/all, w = ((qz-pz)*(i-px)-(qx-px)*(j-pz))/all;
+      if (v>-1e-9 && w>-1e-9 && v+w<1+1e-9) h[j*NX+i] = h[p]+(h[q]-h[p])*v+(h[r]-h[p])*w;
+    }
+  }
   // Leave out the points without a triangle.
-  const position = [], own = new Uint32Array(NX*NZ);
+  const position = [], normal = [], own = new Uint32Array(NX*NZ);
   for (let k=0;k<used.length;k++) if (used[k]) {
     own[k] = position.length/3;
     position.push(k%NX*S,h[k],Math.floor(k/NX)*S);
+    const i = k%NX, j = Math.floor(k/NX), l = Math.hypot(gx[k],1,gz[k]);
+    if (walls && [[i,j],[i-1,j],[i,j-1],[i-1,j-1]].some(([x,z])=>x>=0 && z>=0 && x<NX-1 && z<NZ-1 && cut(z*NX+x))) normal.push(0,0,0);
+    else normal.push(-gx[k]/l,1/l,-gz[k]/l);
   }
   for (let k=0;k<index.length;k++) index[k] = own[index[k]];
   const spots = position.filter((_,k)=>k%3!==1);
   if (walls) carveWalls({S,NX,NZ,h},walls,position,index,own,spots);
-  return {position:new Float32Array(position), index:new Uint32Array(index), spots:new Float32Array(spots)};
+  const normals = new Float32Array(position.length);
+  normals.set(normal);
+  return {position:new Float32Array(position), index:new Uint32Array(index), spots:new Float32Array(spots), normal:normals};
 }
 
-export const FINEST = 16;
+export const FINEST = 8;
 /** Adds the cells whose sides `walls` cuts. A cell has as many parts as its finer side, and its points on the coarser one slide to those that are there. */
 function carveWalls({S,NX,NZ,h},{along,across,carve},position,index,own,spots) {
   const points = new Map(), at = [0,0,0], width = NX*FINEST;
