@@ -6,6 +6,7 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 const { groundMesh } = await import('../js/render/ground.js');
+const { wallRelief } = await import('../js/render/vfx/cliffs.js');
 const { mulberry32 } = await import('../js/rng.js');
 
 const full = (NX, NZ) => (NX - 1) * (NZ - 1) * 2;
@@ -15,9 +16,9 @@ function lattice(NX, NZ, height) {
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) h[j * NX + i] = height(i, j);
   return { S, NX, NZ, h };
 }
-/** Checks the mesh against its lattice and returns the number of triangles. */
-function check(name, lat) {
-  const { NX, NZ, h } = lat, { position, index } = groundMesh(lat);
+/** Checks the mesh against its lattice and returns the number of triangles. `walls` may cut cells into parts, but not move their points. */
+function check(name, lat, walls = null) {
+  const { NX, NZ, h } = lat, { position, index } = groundMesh(lat, walls);
   const at = (v) => [position[v * 3] / S, position[v * 3 + 2] / S], edges = new Map();
   let area = 0;
   const seen = new Uint8Array(NX * NZ); // points under a triangle
@@ -33,8 +34,8 @@ function check(name, lat) {
     }
     // every lattice point the triangle covers lies in its plane
     const y = tri.map((v) => position[v * 3 + 1]);
-    for (let j = Math.min(a[1], b[1], c[1]); j <= Math.max(a[1], b[1], c[1]); j++)
-      for (let i = Math.min(a[0], b[0], c[0]); i <= Math.max(a[0], b[0], c[0]); i++) {
+    for (let j = Math.ceil(Math.min(a[1], b[1], c[1])); j <= Math.max(a[1], b[1], c[1]); j++)
+      for (let i = Math.ceil(Math.min(a[0], b[0], c[0])); i <= Math.max(a[0], b[0], c[0]); i++) {
         const part = (p, q) => ((q[1] - p[1]) * (i - p[0]) - (q[0] - p[0]) * (j - p[1])) / twice;
         const w = [part(b, c), part(c, a), part(a, b)];
         if (Math.min(...w) < -1e-9) continue;
@@ -66,5 +67,33 @@ for (let seed = 1; seed <= 60; seed++) {
   for (let n = Math.floor(rand() * 9); n--;) spots.push([rand() * NX, rand() * NZ, rand() * 7, rand()]);
   const lat = lattice(NX, NZ, (i, j) => spots.reduce((y, [x, z, r, up]) => (Math.hypot(i - x, j - z) < r ? up : y), 0));
   assert.ok(check(`plateaus ${seed}`, lat) <= full(NX, NZ), `plateaus ${seed}: more triangles than the full lattice`);
+}
+
+// Walls: steep cells are cut into parts, of any number next to any other, and the mesh stays whole.
+const still = (lat) => ({ ...wallRelief(lat), carve() {} });
+let cut = 0;
+for (let seed = 1; seed <= 40; seed++) {
+  const rand = mulberry32(seed + 100), NX = 5 + Math.floor(rand() * 20), NZ = 5 + Math.floor(rand() * 20), spots = [];
+  for (let n = 1 + Math.floor(rand() * 6); n--;) spots.push([rand() * NX, rand() * NZ, 1 + rand() * 7, rand() * 3.5]);
+  const lat = lattice(NX, NZ, (i, j) => spots.reduce((y, [x, z, r, up]) => Math.max(y, up * Math.min(1, Math.max(0, r - Math.hypot(i - x, j - z)))), 0));
+  cut += check(`walls ${seed}`, lat, still(lat)) > groundMesh(lat).index.length / 3;
+}
+assert.ok(cut > 30, 'steep cells are cut into parts');
+
+// Carving moves the points of a wall by less than a cell, and nothing else. Where one climbs, the wall stays.
+{
+  const wall = lattice(41, 41, (i, j) => (i > 20 ? 3 : 0)), aid = { x: 10.25, z: 5 }, walls = wallRelief(wall, {}, [aid]);
+  const { position, spots, index } = groundMesh(wall, walls);
+  assert.equal(spots.length / 2, position.length / 3);
+  let moved = 0;
+  for (let p = 0; p < spots.length / 2; p++) {
+    const x = spots[p * 2], z = spots[p * 2 + 1], far = Math.hypot(position[p * 3] - x, position[p * 3 + 2] - z);
+    moved = Math.max(moved, far);
+    assert.ok(far < 0.35, 'a point of the wall lies too far from where one bumps into it');
+    if (Math.abs(x - 10.25) > 1 || Math.hypot(x - aid.x, z - aid.z) < 0.6) assert.equal(far, 0, `the point at ${x},${z} must stay`);
+  }
+  assert.ok(moved > 0.1, 'the wall has a relief');
+  assert.ok(index.length / 3 < 41 * 41 * 6, 'only the wall gets more triangles');
+  assert.ok(walls.level(10.25, 10) < 0.4 && walls.level(5, 10) === 1, 'the paint can tell the wall from the plain');
 }
 console.log('Ground mesh checks passed');

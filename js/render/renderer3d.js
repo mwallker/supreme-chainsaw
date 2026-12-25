@@ -19,6 +19,7 @@ import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
 import { groundMesh } from './ground.js';
+import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
@@ -802,6 +803,7 @@ export class Renderer {
   buildTerrain(scenery) {
     const map = this.view.map, W = map.W, H = map.H, N = W * H;
     const top = new Float32Array(N), cols = new Float32Array(N * 3), mtn = new Uint8Array(N);
+    const look = scenery.biome?.look, stoneTone = look && rockTone(look), tint = new THREE.Color(); // bare rock is the same stone as the cliffs
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9);
@@ -809,6 +811,7 @@ export class Renderer {
         mtn[i] = t === T.MOUNTAIN ? 1 : 0;
         const ready = TERRAIN[t] && isReady(tileKey(t));
         C.set(ready ? TERRAIN[t].color : PINK).multiplyScalar(t === T.MOUNTAIN || t === T.ROCKY || t === T.WALL ? 0.85 + h0 * 0.25 : 0.94 + h0 * 0.1);
+        if (stoneTone && ready && (t === T.MOUNTAIN || t === T.ROCKY)) C.lerp(tint.copy(stoneTone).multiplyScalar(0.85 + h0 * 0.25), t === T.MOUNTAIN ? 1 : 0.6);
         if (ready && t === T.MOUNTAIN && map.el(x, y) >= 11) C.lerp(new THREE.Color('#e9edf0'), 0.4);
         if (ready && (t === T.GRASS || t === T.FOREST)) C.offsetHSL(-0.01 * Math.min(4, map.el(x, y)), 0, 0.012 * map.el(x, y)); // drier, lighter uplands
         cols.set([C.r, C.g, C.b], i * 3);
@@ -820,7 +823,7 @@ export class Renderer {
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
     // the tiles' colours, what the painter must not paint over (rock, floor, wall) and where the road runs
     const { red, green, blue, stone: stony, road } = (this.lat.paint = Object.fromEntries(['red', 'green', 'blue', 'stone', 'road'].map((k) => [k, new Float32Array(NX * NZ)])));
-    const sand = new Float32Array(NX * NZ); // where sand lies loose
+    const sand = new Float32Array(NX * NZ), rugged = new Float32Array(NX * NZ); // where sand lies loose, and how far a point lies inside of a mountain
     // a campaign map is ringed by rock; the playground is an open plot, whose edge cells go on as they are
     const { clamp } = THREE.MathUtils, open = !!scenery.stage;
     for (let j = 0; j < NZ; j++)
@@ -856,7 +859,7 @@ export class Renderer {
         const n = (hash(i, j, 7) - 0.5) * 0.04;
         const vi = j * NX + i;
         LH[vi] = h;
-        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws;
+        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws; rugged[vi] = m;
         red[vi] = r / ws + n; green[vi] = g / ws + n; blue[vi] = b / ws + n;
       }
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
@@ -866,20 +869,11 @@ export class Renderer {
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
     }
-    // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
-    const rock = new THREE.Color('#77706a');
-    for (let j = 1; j < NZ - 1; j++)
-      for (let i = 1; i < NX - 1; i++) {
-        const vi = j * NX + i;
-        const gx = (LH[vi + 1] - LH[vi - 1]) / (2 * S), gz = (LH[vi + NX] - LH[vi - NX]) / (2 * S);
-        const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
-        if (!st || LH[vi] < 0) continue;
-        const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
-        stony[vi] += (1 - stony[vi]) * k;
-        red[vi] += (rock.r - red[vi]) * k; green[vi] += (rock.g - green[vi]) * k; blue[vi] += (rock.b - blue[vi]) * k;
-      }
-    const { position, index } = groundMesh(this.lat), geo = new THREE.BufferGeometry();
+    const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
+    const walls = wallRelief(this.lat, look, aids, rugged);
+    const { position, index, spots } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geo.setAttribute('groundLevel', new THREE.BufferAttribute(Float32Array.from({ length: spots.length / 2 }, (_, k) => walls.level(spots[k * 2], spots[k * 2 + 1])), 1)); // for the paint of cliffs
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look

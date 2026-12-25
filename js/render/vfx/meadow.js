@@ -1,4 +1,5 @@
 import { dryGround } from './drylands.js';
+import { cliffFaces } from './cliffs.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
@@ -137,12 +138,12 @@ function sunlight(x,z) {
   return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
 }
 
-function groundMaterial(lat, biome, controls) {
+function groundMaterial(lat, biome, controls, sun) {
   const {S,NX} = lat;
   const mat = new THREE.MeshLambertMaterial();
   const paint = groundPaint(mat,lat,lat.h.map((_,k)=>sunlight(k%NX*S,Math.floor(k/NX)*S)));
   const seed = controls.seed;
-  const strokes = brushMap(seed);
+  const strokes = brushMap(seed), cliffs = cliffFaces(biome.look,strokes,sun);
   const {turf,soil,blades:tips,land} = biome.look.ground, blades = turf ? grassMap(seed) : null;
   const pair = colors=>({value:(colors || ['#000000','#000000']).map(c=>new THREE.Color(c))});
   mat.addEventListener('dispose',()=>{
@@ -203,6 +204,7 @@ function groundMaterial(lat, biome, controls) {
       // A tile that is not ready arrives pink: keep it pink.
       if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
+    cliffs(shader);
   };
   return mat;
 }
@@ -548,7 +550,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.scene.add(root);
   r.terrain.material.dispose();
   r.terrain.material = dry ? dryGround(r,biome,controls,brushMap(seed))
-    : groundMaterial(r.lat,biome,controls);
+    : groundMaterial(r.lat,biome,controls,r.rig.sun);
 
   const sprouts = [];
   if (city) {
@@ -591,6 +593,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) chunk(hx(i,j),hz(i,j)).tiles.push([i,j]);
 
   const instance = (kind,x,y,z,w,h,d,yaw,color,tile) => ({kind,x,y,z,w,h,d,yaw,color,tile});
+  /** Where the ground is too steep to hold anything. */
+  function onWall(x,z) {
+    const d = r.lat.S*.75;
+    return Math.hypot(r.gy(x+d,z)-r.gy(x-d,z),r.gy(x,z+d)-r.gy(x,z-d))>2*d*.9;
+  }
   // A plant or pebble standing on the ground.
   function place(list,random,kind,x,z,size,tint,tile) {
     if (city && onStreet(controls.pavingMap,x,z)) return;
@@ -602,7 +609,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     // Mix low, spreading tufts with upright ones without changing placement.
     const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : 1;
     const yaw = random()*6.28;
-    if (built?.(x,z)) return; // after the last draw, so the rest of the meadow stays as it was
+    if (built?.(x,z) || onWall(x,z)) return; // after the last draw, so the rest of the meadow stays as it was
     list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),yaw,color,tile));
   }
   for (const [x,z,size] of sprouts)
@@ -880,7 +887,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) half of it stays, or
   // the meadow would get much lighter as the camera moves away. On sand and snow each spot without its tuft would be seen.
   const lush = !dry && biome.cover>=.3;
-  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:`max(shadeLeft(place,length(vViewPosition)),${lush ? 'grass*mix(.5,1.,sqrt(densityAt(length(vViewPosition))))' : '0.'})`});
+  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:`(1.-cliff)*max(shadeLeft(place,length(vViewPosition)),${lush ? 'grass*mix(.5,1.,sqrt(densityAt(length(vViewPosition))))' : '0.'})`});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);

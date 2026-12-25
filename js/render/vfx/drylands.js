@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { vnoise } from '../../rng.js';
 import { waves } from './water.js';
 import { groundPaint } from '../ground.js';
+import { cliffFaces } from './cliffs.js';
 
 // Ridge the dry sand of the terrain lattice before anything is placed on it. `weight` says how much of a
 // lattice point is loose sand: 0 keeps it flat.
@@ -85,7 +86,7 @@ const ash = `
 export function dryGround(r, biome, controls, strokes) {
   const dunes = biome.id === 'dunes', {sand:shade,crest,coal,dust} = biome.look.ground;
   const pair = colors=>({value:colors.map(c=>new THREE.Color(c))});
-  const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat);
+  const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat), cliffs = cliffFaces(biome.look,strokes,r.rig.sun);
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
@@ -119,6 +120,7 @@ export function dryGround(r, biome, controls, strokes) {
       // A tile that is not ready arrives pink: keep it pink.
       if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
+    cliffs(shader);
   };
   return mat;
 }

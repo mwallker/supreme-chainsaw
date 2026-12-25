@@ -99,13 +99,13 @@ export function plantShadows(r, sun, places = 1) {
           '#include <begin_vertex>','#include <begin_vertex>\nplantUv = position.xz/plantExtent;');
         const sunbeam = 'getDirectionalLightInfo( directionalLight, directLight );';
         shader.fragmentShader = 'uniform sampler2D plantShade; varying vec2 plantUv;\n'+glsl+shader.fragmentShader.replace(
-          '#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(sunbeam,
+          '#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(sunbeam,
             `${sunbeam}
             {
               vec2 shadow = texture2D(plantShade,plantUv).rg;
               float place = 1.-shadow.g/max(shadow.r,.004);
               directLight.color *= 1.-${MAX_SHADE}*(${strength})*shadow.r;
-            }`));
+            }`);
       };
     },
     dispose() {
