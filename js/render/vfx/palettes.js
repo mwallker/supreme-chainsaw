@@ -67,6 +67,7 @@ export const palettes = {
       smokegrass:{leaf:['#857c74',.6], ear:['#6a625e','#d2c8be']}, bloodgrass:{leaf:['#9a3d30',.85,.8]},
     },
     leaves:['#35291b','#61492a','#8e6f3e','#bb9b5c'], needles:['#33281d','#594430','#80664a','#a88a62'],
+    simple:{round:'#7b7a58', pine:'#666a52', bush:'#777a55'},
     turned:['#33251d','#5b4030','#80603f','#a98358'], share:.45, vary:.06, season:'late',
     cliff:{shade:'#787080', light:'#b5aaa3', vein:'#a18374', block:[.42,1.9], tilt:.5, ledge:['#5c5553',.8]},
     rock:'#8e8390', petals:'#986548', bark:['#5a4a40',.6], dusting:['#5c5553',.5], crown:[.13,.1], leaf:.55, char:.42, moss:0,
