@@ -82,7 +82,7 @@ assert.ok(cut > 30, 'steep cells are cut into parts');
 
 // Carving moves the points of a wall by less than a cell, and nothing else. Where one climbs, the wall stays.
 {
-  const wall = lattice(41, 41, (i, j) => (i > 20 ? 3 : 0)), aid = { x: 10.25, z: 5 }, walls = wallRelief(wall, {}, [aid]);
+  const wall = lattice(41, 41, (i, j) => (i > 20 ? 3 : 0)), aid = { x: 10.25, z: 5 }, walls = wallRelief(wall, {}, { aids: [aid] });
   const { position, spots, index } = groundMesh(wall, walls);
   assert.equal(spots.length / 2, position.length / 3);
   let moved = 0;

@@ -593,15 +593,31 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) chunk(hx(i,j),hz(i,j)).tiles.push([i,j]);
 
   const instance = (kind,x,y,z,w,h,d,yaw,color,tile) => ({kind,x,y,z,w,h,d,yaw,color,tile});
-  /** Where the ground is too steep to hold anything. */
+  const uphill = new THREE.Vector2(), ledge = new THREE.Vector2();
+  /** Where the ground is too steep to hold anything. `uphill` then points up the wall. */
   function onWall(x,z) {
     const d = r.lat.S*.75;
-    return Math.hypot(r.gy(x+d,z)-r.gy(x-d,z),r.gy(x,z+d)-r.gy(x,z-d))>2*d*.9;
+    uphill.set(r.gy(x+d,z)-r.gy(x-d,z),r.gy(x,z+d)-r.gy(x,z-d));
+    return uphill.length()>2*d*.9;
+  }
+  /** What would stand on a wall gathers along its foot, close to the rock, or at the crest, whichever is nearer. Null if both are far. */
+  function beside(x,z,share) {
+    onWall(x,z);
+    const dx = uphill.x/uphill.length(), dz = uphill.y/uphill.length();
+    for (let far=.1;far<.8;far+=.1) for (const way of [-far,far]) {
+      if (onWall(x+dx*way,z+dz*way)) continue;
+      // The wall is carved up to .3 m deep, so there is room at the foot.
+      ledge.set(x+dx*way,z+dz*way);
+      const y = r.gy(ledge.x,ledge.y);
+      if (way<0) ledge.addScaledVector(uphill.set(dx,dz),.26*share);
+      return {x:ledge.x,y,z:ledge.y};
+    }
+    return null;
   }
   // A plant or pebble standing on the ground.
   function place(list,random,kind,x,z,size,tint,tile) {
     if (city && onStreet(controls.pavingMap,x,z)) return;
-    const y = r.gy(x,z);
+    let y = r.gy(x,z);
     if (y < -.04) return;
     const pebble = kind==='stone';
     const width = pebble ? size : size*(0.78+random()*0.48);
@@ -609,7 +625,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     // Mix low, spreading tufts with upright ones without changing placement.
     const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : 1;
     const yaw = random()*6.28;
-    if (built?.(x,z) || onWall(x,z)) return; // after the last draw, so the rest of the meadow stays as it was
+    // after the last draw, so the rest of the meadow stays as it was
+    if (built?.(x,z)) return;
+    if (onWall(x,z)) {
+      const spot = beside(x,z,yaw*7%1);
+      if (!spot) return;
+      ({x,y,z} = spot);
+    }
     list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),yaw,color,tile));
   }
   for (const [x,z,size] of sprouts)
@@ -623,9 +645,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const wet = (i,j) => map.inb(i,j) && [T.SHALLOW,T.DEEP,T.LAVA].includes(map.tile(i,j));
     const add = item => chunk(item.x,item.z).extra.push(item);
     const level = r.water.position.y;
-    function stone(x,z,w,tile) {
+    function rubble(x,z,w,tile) {
       const y = r.gy(x,z)-.05*w, h = w*(.45+.32*random()), d = w*.82;
-      const item = instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(0x89756a).multiplyScalar(.48+.65*random()),tile);
+      return instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(0x89756a).multiplyScalar(.48+.65*random()),tile);
+    }
+    function stone(...where) {
+      const item = rubble(...where);
       stones.push(item);
       add(item);
     }
@@ -666,6 +691,20 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           new THREE.Color(random()<.5?0xfff4cd:0xc9d5af),-1);
         rafts.push(item);
         add(item);
+      }
+    }
+    // Rubble along the foot of cliffs, small enough not to look like an obstacle.
+    for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
+      const k = map.idx(i,j), x = hx(i,j), z = hz(i,j);
+      const above = near(i,j).filter(([u,v])=>map.el(u,v)>map.el(i,j)+1);
+      if (!above.length || cleared.has(k) || wet(i,j) || map.tile(i,j)===T.MOUNTAIN || random()>.22) continue;
+      const [u,v] = above[Math.floor(random()*above.length)], mx = (x+hx(u,v))/2, mz = (z+hz(u,v))/2;
+      const spot = onWall(mx,mz) && beside(mx,mz,random());
+      if (!spot || spot.y>r.gy(mx,mz) || spot.y<level+.1) continue;
+      const w = .07+.2*random()**2;
+      for (const size of [w,w*(.25+.3*random()),w*(.2+.2*random())]) {
+        const px = spot.x+(size<w ? random()*.5-.25 : 0), pz = spot.z+(size<w ? random()*.5-.25 : 0);
+        if (!onWall(px,pz) || size===w) add({...rubble(px,pz,size,k), y:Math.min(r.gy(px,pz),spot.y)-.05*size});
       }
     }
   }

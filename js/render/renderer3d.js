@@ -870,7 +870,7 @@ export class Renderer {
         : (k) => sand[k]);
     }
     const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
-    const walls = wallRelief(this.lat, look, aids, rugged);
+    const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
     const { position, index, spots } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geo.setAttribute('groundLevel', new THREE.BufferAttribute(Float32Array.from({ length: spots.length / 2 }, (_, k) => walls.level(spots[k * 2], spots[k * 2 + 1])), 1)); // for the paint of cliffs

@@ -54,7 +54,9 @@ const paint = `
     vec3 at = cliffAt, face = normalize(cliffUp), dx = dFdx(at), dy = dFdy(at);
     float px = max(length(dx),length(dy)), grain = fwidth(cliffLevel); // metres, and the same for the slope
     bool pink = groundTone.r>.7 && groundTone.g<.02 && groundTone.b>.35;
-    if (cliffLevel<.93 && at.y>-.02 && !pink) {
+    // On turf the slope from before the wall was carved counts, or grass would grow on every shelf. Bare stone goes by its shape.
+    float bare = mix(1.,face.y-.14,groundTone.a);
+    if (min(cliffLevel,bare)<.93 && at.y>-.02 && !pink) {
       vec3 w = pow(abs(face),vec3(4.));
       w /= w.x+w.y+w.z;
       vec3 broad = cliffStroke(at,w,dx,dy,vec2(.23,.31)), fine = cliffStroke(at,w,dx,dy,vec2(.71,.93));
@@ -63,8 +65,8 @@ const paint = `
       // Turf hangs over the crest in tongues, and creeps up the foot.
       float fray = .16*broad.r+.13*broad.g+.10*fine.g+.05*fine.b;
       float limit = .70+fray, soft = .012+.5*grain;
-      // The crest follows the slope from before the wall was carved, or turf would grow on every shelf. At the foot the wall ends where it does now.
-      float level = mix(max(cliffLevel,face.y),cliffLevel,smoothstep(.12,.5,low));
+      // At the foot the wall ends where it does now.
+      float level = min(bare,mix(max(cliffLevel,face.y),cliffLevel,smoothstep(.12,.5,low)));
       cliff = (1.-smoothstep(limit-soft,limit+soft,level))*smoothstep(-.02,.06,at.y);
       if (cliff>0.) {
         // The rock comes in large masses, and each of them breaks into blocks of its own. Bend their borders a little, as strokes do.
@@ -99,7 +101,7 @@ const paint = `
         stone = mix(stone,mix(stone*1.6,vec3(1.),.35)*cliffLedge.rgb*(1.+.4*dab+.3*fine.b),rest*cliffLedge.a);
         // The foot stands in the shade of what grows there, and the crest throws a narrow one.
         stone *= mix(.58,1.,smoothstep(-.02,.55,low+.3*dab));
-        stone *= mix(.55,1.,smoothstep(.0,.12,limit-cliffLevel));
+        stone *= mix(.55,1.,smoothstep(.0,.12,limit-level));
         // Light that the ground gives back to the side away from the sun.
         stone *= 1.+1.3*smoothstep(.25,-.35,dot(face,cliffSun));
         diffuseColor.rgb = mix(diffuseColor.rgb,max(stone,vec3(.004)),cliff);
@@ -164,9 +166,9 @@ export function rockTone({rock,cliff}) {
 
 /**
  * Carves the blocks that the paint shows into the steep cells of a lattice, for groundMesh. Around the points of `aids`, where one climbs, the
- * wall stays as it is, and so it does where `rugged` says that a point lies deep inside of a mountain. `level(x,z)` tells how level the ground was before that, as the height of its normal: 1 on a plain and 0 on a wall.
+ * wall stays as it is, and so it does where `rugged` says that a point lies deep inside of a mountain. `coarse` takes fewer points. `level(x,z)` tells how level the ground was before that, as the height of its normal: 1 on a plain and 0 on a wall.
  */
-export function wallRelief({S,NX,NZ,h}, {cliff} = {}, aids = [], rugged = null) {
+export function wallRelief({S,NX,NZ,h}, {cliff} = {}, {aids = [], rugged = null, coarse = false} = {}) {
   const {block,tilt} = {...PLAIN,...cliff}, {smoothstep} = THREE.MathUtils;
   const gx = new Float32Array(NX*NZ), gz = new Float32Array(NX*NZ), along = new Uint8Array(NX*NZ).fill(1), across = new Uint8Array(NX*NZ).fill(1);
   for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++) {
@@ -179,7 +181,7 @@ export function wallRelief({S,NX,NZ,h}, {cliff} = {}, aids = [], rugged = null) 
     const slope = Math.min(Math.hypot(gx[k],gz[k]),Math.hypot(gx[n],gz[n])), rise = Math.abs(h[k]-h[n]);
     if (Math.max(Math.hypot(gx[k],gz[k]),Math.hypot(gx[n],gz[n]))<.9) return 1;
     // Mountains are the largest part of a campaign level, and nobody comes close to them: fewer do there.
-    return rugged && Math.max(rugged[k],rugged[n])>.1 ? Math.max(slope>2.6 ? 2 : 1, rise>2.2 ? 16 : rise>1.1 ? 8 : rise>.55 ? 4 : rise>.27 ? 2 : 1)
+    return coarse || (rugged && Math.max(rugged[k],rugged[n])>.1) ? Math.max(slope>2.6 ? 2 : 1, rise>2.2 ? 16 : rise>1.1 ? 8 : rise>.55 ? 4 : rise>.27 ? 2 : 1)
       : Math.max(slope>1.6 ? 4 : slope>.9 ? 2 : 1, rise>1.4 ? 16 : rise>.7 ? 8 : rise>.35 ? 4 : rise>.2 ? 2 : 1);
   };
   for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++) {
@@ -187,20 +189,37 @@ export function wallRelief({S,NX,NZ,h}, {cliff} = {}, aids = [], rugged = null) 
     if (i<NX-1) along[k] = parts(k,k+1);
     if (j<NZ-1) across[k] = parts(k,k+NX);
   }
-  const lean = [0,0];
-  /** The slope before the wall was carved. */
-  function slopeAt(x,z) {
-    const u = Math.min(NX-1.001,x/S), v = Math.min(NZ-1.001,z/S), i = Math.floor(u), j = Math.floor(v), s = u-i, t = v-j, k = j*NX+i;
-    lean[0] = (gx[k]*(1-s)+gx[k+1]*s)*(1-t)+(gx[k+NX]*(1-s)+gx[k+NX+1]*s)*t;
-    lean[1] = (gz[k]*(1-s)+gz[k+1]*s)*(1-t)+(gz[k+NX]*(1-s)+gz[k+NX+1]*s)*t;
-    return Math.hypot(lean[0],lean[1]);
+  // A wall is carved straight into the hill. Which way that is must not change quickly, or the points would cross each other behind a corner.
+  const inX = calm(gx), inZ = calm(gz);
+  function calm(list) {
+    let from = list;
+    for (let pass=0;pass<3;pass++) {
+      const to = new Float32Array(NX*NZ);
+      for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++) {
+        let sum = 0;
+        for (let b=-1;b<=1;b++) for (let a=-1;a<=1;a++) sum += from[Math.min(NZ-1,Math.max(0,j+b))*NX+Math.min(NX-1,Math.max(0,i+a))];
+        to[j*NX+i] = sum/9;
+      }
+      from = to;
+    }
+    return from;
   }
-  const mass = [0,0,0], own = [0,0,0], middle = [0,0,0], way = [0,0,0];
+  const mix = (g,k,s,t) => (g[k]*(1-s)+g[k+1]*s)*(1-t)+(g[k+NX]*(1-s)+g[k+NX+1]*s)*t;
+  /** The slope before the wall was carved. `lean`, if given, becomes the way up the hill. */
+  function slopeAt(x,z,lean) {
+    const u = Math.min(NX-1.001,x/S), v = Math.min(NZ-1.001,z/S), i = Math.floor(u), j = Math.floor(v), s = u-i, t = v-j, k = j*NX+i;
+    if (lean) {
+      const a = mix(inX,k,s,t), b = mix(inZ,k,s,t), l = Math.max(1e-6,Math.hypot(a,b));
+      lean[0] = a/l; lean[1] = b/l;
+    }
+    return Math.hypot(mix(gx,k,s,t),mix(gz,k,s,t));
+  }
+  const lean = [0,0], mass = [0,0,0], own = [0,0,0], middle = [0,0,0], way = [0,0,0];
   // Each face is a plane through the middle of its block, turned as the paint turns it. The mass stands out or back as a whole. All of them
   // come down to the same groove at the border: the mesh is too coarse for a step, which would turn into teeth.
   const turned = (n,to,scale) => (n[0]-.5)*to[0]*block[0]*scale+(n[1]-.5)*.6*to[1]*block[1]*scale+(n[2]-.5)*to[2]*block[0]*scale;
   function carve(at) {
-    const [x,y,z] = at, slope = slopeAt(x,z);
+    const [x,y,z] = at, slope = slopeAt(x,z,lean);
     let much = smoothstep(slope,.9,2.2);
     for (const a of aids) if (much) much *= smoothstep(Math.hypot(a.x-x,a.z-z),.6,1.3);
     if (!much) return;
@@ -208,7 +227,7 @@ export function wallRelief({S,NX,NZ,h}, {cliff} = {}, aids = [], rugged = null) 
     const rift = blockAt(qx*.4+3,qy*.4+3,qz*.4+3,mass,middle)*block[1]/.4;
     const gap = blockAt(qx+mass[0]*7,qy+mass[1]*7,qz+mass[2]*7,own,way)*block[1];
     const large = .19+.34*(mass[2]-.5)+.55*tilt*turned(mass,middle,2.5), small = .05+.14*(own[2]-.5)+.6*tilt*turned(own,way,1);
-    const out = much*(Math.max(0,Math.min(.38,large))*smoothstep(rift,0,.3)+Math.max(-.05,Math.min(.11,small))*smoothstep(gap,0,.16)-.30)/slope;
+    const out = much*(Math.max(0,Math.min(.38,large))*smoothstep(rift,0,.3)+Math.max(-.05,Math.min(.11,small))*smoothstep(gap,0,.16)-.30);
     at[0] -= lean[0]*out; at[2] -= lean[1]*out;
   }
   return {along, across, carve, level:(x,z) => 1/Math.hypot(1,slopeAt(x,z))};
