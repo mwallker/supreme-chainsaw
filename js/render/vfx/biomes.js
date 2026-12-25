@@ -119,6 +119,8 @@ export function mountBiomes(r, panel, rebuild) {
   };
   return {
     roads,
+    /** The wind of the chosen weather. */
+    get wind() { return sky.wx.wind; },
     get seed() { return seed.checkValidity() ? seed.valueAsNumber : 718; },
     select(profile, preview) {
       roads.cancel();

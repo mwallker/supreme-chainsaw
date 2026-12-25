@@ -488,7 +488,7 @@ function plantMaterial(base, controls, pivot) {
       #include <color_vertex>
       float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
       plantTint = vec4(instanceColor,seed*2.-1.);`)
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+bending);
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+bending());
     shader.fragmentShader = 'varying vec4 plantTint; uniform vec3 plantTone, plantPivot;\n'+
       shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>

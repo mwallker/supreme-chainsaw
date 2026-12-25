@@ -43,7 +43,7 @@ The address keeps the tree, so a link shows the same one: `?effect=tree&tree=718
 - **The foot stands in the ground.** Four or five uneven roots run out from the trunk, and grass and stones hide the line where it ends. In the showroom, what lies at the foot of a tree follows the ground, but not in a grove, where trees share their meshes.
 - **Shade between pads** is worked out from their places while the tree grows. There is no baking.
 
-To use trees elsewhere, make `treeMaterials()` once, call `plantTrees(places, shared)`, wait for `ready`, and call `look(camera)` before every frame. Call `blow(dt, windAt(state))` from `vfx/wind.js` once a frame, or the trees stand still. Trees with the same plan object share their meshes, so a wood needs only a few plans.
+To use trees elsewhere, make `treeMaterials()` once, call `plantTrees(places, shared)`, wait for `ready`, and call `look(camera)` before every frame. They sway in the wind of `vfx/wind.js`, which the renderer drives in every frame. Trees with the same plan object share their meshes, so a wood needs only a few plans.
 
 ## Rules
 
