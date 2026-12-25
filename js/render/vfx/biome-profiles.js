@@ -26,7 +26,7 @@ export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
 // Standalone architectural study, outside the campaign.
 biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, look:palettes.city});
 
-// Plain grey room for judging an effect without scenery. See empty.js.
+// Plain grey floor for judging an effect without scenery. See empty.js.
 biomes.unshift({id:'empty', name:'Empty', bank:stage.y});
 
 export function biomeWater({id,bank},x,y,seed) {

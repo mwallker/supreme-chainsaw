@@ -1646,6 +1646,8 @@ export class Renderer {
       P.setXYZ(n, q.p.x, q.p.y, q.p.z); Cc.setXYZ(n, q.c.r, q.c.g, q.c.b); Sz.setX(n, q.size * 0.01); A.setX(n, 1 - q.t / q.life);
       n++;
     }
+    // Drawing no particles would still be a draw call. The first one builds the shader, so that no blast has to wait for it.
+    this.pts.visible = n > 0 || !this.gl.properties.get(this.pts.material).currentProgram;
     g.setDrawRange(0, n);
     P.needsUpdate = Cc.needsUpdate = Sz.needsUpdate = A.needsUpdate = true;
   }
