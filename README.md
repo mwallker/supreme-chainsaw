@@ -306,7 +306,7 @@ js/
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
-tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
+tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
 ```
 

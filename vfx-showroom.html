@@ -244,7 +244,8 @@ get('paintOn').onchange = e => { r.paint.enabled = e.target.checked; };
     }
     const on = this.enabled && this.look.amount > 0, now = performance.now();
     if (now-shownAt > 500) { shownAt = now; out.textContent = !on ? 'Filter off' : cost ? `Filter GPU time: ${cost.toFixed(2)} ms` : 'Measuring GPU time…'; }
-    if (query || !on) return paint.call(this);
+    // Queries cannot overlap, so stand back while something else, such as npm run perf, times the card.
+    if (query || !on || gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)) return paint.call(this);
     gl.beginQuery(timer.TIME_ELAPSED_EXT,query = gl.createQuery());
     paint.call(this);
     gl.endQuery(timer.TIME_ELAPSED_EXT);
