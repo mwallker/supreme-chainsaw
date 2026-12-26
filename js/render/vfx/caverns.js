@@ -57,7 +57,9 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const roomAt = (x,z) => x<0 || z<0 || x>wide || z>deep ? -9 : look(room,x,z), away = (x,z) => stage ? Math.hypot(x-stage.x,z-stage.z) : Infinity;
   const inMine = (x,z) => !!plan && plan.mine.some((b,i)=>{ const a = plan.mine[i-1]; if (!a) return false; const ux = b.x-a.x, uz = b.z-a.z, t = clamp(((x-a.x)*ux+(z-a.z)*uz)/(ux*ux+uz*uz),0,1); return Math.hypot(x-a.x-t*ux,z-a.z-t*uz)<1.05; });
   const steady = (x,z,d) => Math.max(Math.abs(r.gy(x+d,z)-r.gy(x-d,z)),Math.abs(r.gy(x,z+d)-r.gy(x,z-d)))<d*1.1;
-  const free = (x,z) => away(x,z)>(stage ? 5 : 0) && r.gy(x,z)>level+.05 && !built?.(x,z) && !inMine(x,z);
+  /** Between the hall and the camera of the view under the ceiling, whatever its zoom. */
+  const inSight = (x,z) => { if (!plan) return false; const v = plan.views.inside, dx = Math.sin(v.yaw), dz = Math.cos(v.yaw), along = (x-v.x)*dx+(z-v.z)*dz; return along>1 && along<14 && Math.abs((x-v.x)*dz-(z-v.z)*dx)<.5+.13*along; };
+  const free = (x,z) => !inSight(x,z) && away(x,z)>(stage ? 5 : 0) && r.gy(x,z)>level+.05 && !built?.(x,z) && !inMine(x,z);
 
   // ---- what stands on the floor
   const growths = [], lamps = [], random = mulberry32(seed+811), taken = [];
@@ -111,13 +113,6 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     const x = (i+random())*1.6, z = (j+random())*1.6, space = roomAt(x,z), size = random(), odd = random();
     if (odd>.55 || space<.2 || space>1.1 || !free(x,z) || !steady(x,z,.2) || !apart(x,z,.3)) continue;
     growths.push({kind:'stalagmite',x,z,size:(.25+.85*size*size)*(stage ? 1 : .5),tall:.8+.5*random(),yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
-  }
-
-  // None stands between the hall and the camera of the view under the ceiling, whatever its zoom.
-  if (plan) {
-    const {x,z,yaw} = plan.views.inside, dx = Math.sin(yaw), dz = Math.cos(yaw);
-    const blocks = g => { const along = (g.x-x)*dx+(g.z-z)*dz, off = Math.abs((g.x-x)*dz-(g.z-z)*dx); return g.kind==='stalagmite' && along>1 && along<14 && off<.5+.13*along; };
-    for (let n=growths.length-1;n>=0;n--) if (blocks(growths[n])) growths.splice(n,1);
   }
 
   // ---- the light

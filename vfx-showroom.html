@@ -515,7 +515,7 @@ function setEffect(next) {
   remember();
 }
 function setBiome(next) {
-  const enters = next !== biome && next.look?.cave && !effect; // show the cave, not the bank of its river
+  const enters = next !== biome && next.look?.cave && !effect && (biome || !query.has('view')); // show the cave, not the bank of its river, unless a link names the place
   biome = next;
   const road = biome.id === 'city' ? lands.roads.settings() : null;
   const ground = get('landGround').value;

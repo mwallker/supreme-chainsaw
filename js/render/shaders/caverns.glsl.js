@@ -139,7 +139,8 @@ normal = normalize(normal+mat3(viewMatrix)*vec3(floorBend.x,0.,-floorBend.y)*.45
 /** After the paint of the cliffs: water that ran down the rock, and the rock where it is cut. */
 export const groundRock = /* glsl */ `
 // From inside, the camera may stand in the rock. Then the wall in front of it is open, with all that is carved into it.
-if (caveInside>0. && cliffWall.y<.8 && dot(cliffWall.xz,cameraPosition.xz-cliffAt.xz)<0.) discard;
+// Far off, a wall with floor in front of it stays: only its smooth normal faces away, and there would be a hole.
+if (caveInside>0. && cliffWall.y<.8 && dot(cliffWall.xz,cameraPosition.xz-cliffAt.xz)<0. && (distance(cameraPosition.xz,field.xz)<11. || caveGlowAt(field.xz+.8*normalize(cameraPosition.xz-field.xz)).a<.3)) discard;
 if (cliff>0.) {
   vec3 side = abs(normalize(cliffWall));
   float along = side.x>side.z ? cliffAt.z : cliffAt.x;
