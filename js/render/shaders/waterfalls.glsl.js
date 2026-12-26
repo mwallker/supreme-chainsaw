@@ -294,8 +294,10 @@ export const nearFallShade = /* glsl */ `
   float foot = smoothstep(1.3,.2,besideFall.y-fallFoot.y);
   float ragged = .16*sin(besideFall.x*5.3+besideFall.y*2.1)+.10*sin(besideFall.y*9.+besideFall.z*7.+besideFall.x*3.);
   diffuseColor.rgb *= 1.-fallWet*(1.+.35*foot)*(1.-smoothstep(.55+.35*foot,1.35+.6*foot,far+ragged));
-  // Turf at its foot gives way to wet soil.
-  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.060,.052,.040),1.3*fallWet*foot*(1.-smoothstep(.5,1.7,far+ragged)));
+  // Turf at its foot gives way to wet soil, also on the slope between the rock and the pool. Turf has hardly any blue, unlike rock.
+  float turf = smoothstep(.3,.6,1.-diffuseColor.b/max(diffuseColor.g,.001));
+  float soil = max(1.3*fallWet*(1.-smoothstep(.5,1.7,far+ragged)),min(1.,2.4*fallWet)*turf*(1.-smoothstep(1.3,2.2,far+ragged)));
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.060,.052,.040)*(1.+.5*ragged),foot*soil);
   float shine = 1./(1.+3.2*far*far);
   totalEmissiveRadiance += fallGlow*(.045+.9*diffuseColor.rgb)*shine*shine*(.92+.08*sin(fallTime*2.3+besideFall.y*2.));
 }

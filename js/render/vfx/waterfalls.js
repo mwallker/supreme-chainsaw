@@ -170,7 +170,7 @@ function icicles(r, falls, kind, path, seed, coarse) {
   }
   // What splashed has frozen into low mounds round the foot.
   for (let i=0;i<(coarse ? 4 : 8);i++) {
-    const far = (i+.2+.6*random())/(coarse ? 4 : 8)*2-1, x = path.lip.x+far*path.halfAt(1)*1.1, z = path.lip.z+path.at(1,x-path.lip.x).rock+.16+.2*random(), wide = .13+.13*random(), high = .05+.07*random(), turn = random()*6, rings = [], round = coarse ? 8 : 16;
+    const far = (i+.2+.6*random())/(coarse ? 4 : 8)*2-1, x = path.lip.x+far*path.halfAt(1)*.92, z = path.lip.z+Math.min(path.at(1,x-path.lip.x).rock,path.at(1,0).rock+.12)+.16+.2*random(), wide = .13+.13*random(), high = .05+.07*random(), turn = random()*6, rings = [], round = coarse ? 8 : 16;
     for (let k=0;k<=5;k++) rings.push(Array.from({length:round},(_,n)=>{
       const g = -n/round*Math.PI*2, w = wide*Math.sin(k/5*Math.PI/2+.01)*(1+.16*Math.sin(g*2+turn)+.09*Math.sin(g*5+turn*3));
       return shape.point(x+Math.cos(g)*w*1.25,path.end-.03+high*Math.cos(k/5*Math.PI/2)**.8,z+Math.sin(g)*w,[far,z,1,x-path.lip.x+Math.cos(g)*w],.5);
