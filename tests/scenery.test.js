@@ -81,6 +81,26 @@ LEVELS.forEach(({ id }, i) => {
   for (const yaw of [0, 0.1, 1.5, 1.7, Math.PI, -1.5, -3]) { const { ax, bx, rot } = houseRect({ x: 5, z: 5, yaw, options: { seed: 1 } }); assert.ok(Math.abs(rot) <= Math.PI / 4 + 1e-9 && bx > ax); }
 }
 
+// A house changes nothing but the ground around it: whoever moves one must not move the ledges of the whole level. (Beside an encounter it may:
+// the rock that overlooks the site has to find another place.)
+{
+  const { greenwood } = SCENERY, { houses } = greenwood, bare = (greenwood.houses = [], generateLevel(0));
+  const woods = bare.entities.filter((e) => e.type === 'tree' && !e.look && hx(e.x, e.y) > 30);
+  let stood = 0;
+  for (let k = 0; k < woods.length && stood < 8; k += 11) {
+    const x = hx(woods[k].x, woods[k].y), z = hz(woods[k].x, woods[k].y), far = (l) => l.entities.filter((e) => Math.hypot(hx(e.x, e.y) - x, hz(e.x, e.y) - z) > 12).map((e) => [e.type, e.x, e.y].join());
+    if (bare.info.encounters.some((en) => Math.hypot(hx(en.x, en.y) - x, hz(en.x, en.y) - z) < 12)) continue;
+    greenwood.houses = [{ x, z, seed: 1, stores: [{ type: 'chest', items: [['gold', 1]] }] }];
+    const level = generateLevel(0);
+    if (!housesOf(level.info).length) continue; // no room there
+    stood++;
+    assert.deepEqual(far(level), far(bare), `a house at ${x}, ${z.toFixed(1)} changes what is far away`);
+  }
+  assert.equal(stood, 8, 'houses in the woods');
+  greenwood.houses = houses;
+  warnings.length = 0;
+}
+
 // Something that cannot stand is left out and says why; the level still loads.
 SCENERY.greenwood.trees.push({ near: 'nowhere', x: 0, z: 0, species: 'elm' }, { near: 'start', x: 0.5, z: -0.87, species: 'elm' }, { x: -5, z: 3, species: 'elm' });
 SCENERY.greenwood.houses.push({ near: 'nowhere', x: 0, z: 0, seed: 1 }, { near: 'start', x: 0, z: 0, seed: 1 }, { near: 'start', x: -7, z: -4.5, seed: 1 }, { x: 1, z: 1, seed: 1 });

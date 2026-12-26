@@ -190,7 +190,7 @@ async function campaignBiome(biome) {
   game.state = { ...G.state, time: 720 };
   camp.resetWorld(); camp.resetSurfaceHistory();
   const { x, y } = Array.isArray(G.state.spawn) ? { x: G.state.spawn[0], y: G.state.spawn[1] } : G.state.spawn;
-  aim(camp, hx(x, y), hz(x, y), 1.1, 0.75); step(camp, 1); await camp.growWoods(); step(camp, 8);
+  aim(camp, hx(x, y), hz(x, y), 1.1, 0.75); step(camp, 1); await Promise.all([camp.growWoods(), camp.housesStand]); step(camp, 8);
   return shot(camp);
 }
 // The playground's stage, dressed by the same painter. Dressing is slow, so it is reused until something changes.

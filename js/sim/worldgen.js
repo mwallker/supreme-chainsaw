@@ -111,19 +111,25 @@ export function generateLevel(levelIdx) {
     for (const [x, y, wx, wz] of cellsRound(house)) {
       if (!inbF(x, y)) continue;
       const i = fidx(x, y), t = ((wx - at[0]) * dx + (wz - at[1]) * dz) / long, side = Math.abs((wx - at[0]) * dz - (wz - at[1]) * dx) / long;
-      if (underHouse(house, wx, wz, 0.8)) resF[i] = smoothF[i] = 1;
+      if (underHouse(house, wx, wz, 0.8)) smoothF[i] = 1;
       if (indoors(house, wx, wz)) tiles[i] = T.FLOOR;
       else if (t > 0 && t < long && side < 0.6 && tiles[i] === T.GRASS) tiles[i] = T.DIRT;
     }
   }
   // ---- what stands in the world moves onto the fine grid; scatter that would now stand in water or rock is left out
   const toFine = (x, y) => worldToHex(hx(x, y), hz(x, y));
+  const cut = []; // what a house has taken the place of
   c.entities = c.entities.filter((e) => {
     const ct = c.tiles[e.x + e.y * c.W];
     [e.x, e.y] = toFine(e.x, e.y);
     if (e.hx != null) { e.hx = e.x; e.hy = e.y; }
     const i = fidx(e.x, e.y), t = TILES[tiles[i]];
-    if (SCATTER.has(e.type)) return t.pass && !t.water && !houses.some((h) => underHouse(h, fx(e.x, e.y), fz(e.x, e.y), 0.5));
+    if (SCATTER.has(e.type)) {
+      if (!TILES[wild[i]].pass || TILES[wild[i]].water) return false;
+      if (!houses.some((h) => underHouse(h, fx(e.x, e.y), fz(e.x, e.y), 0.5))) return true;
+      cut.push(e);
+      return false;
+    }
     if (!t.pass && TILES[ct].pass) tiles[i] = ct; // a designed piece keeps the ground it was placed on
     return true;
   });
@@ -137,7 +143,7 @@ export function generateLevel(levelIdx) {
   const spawn = conv({ ...c.spawn });
   fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses });
   info.walls = buildWalls(W, H, tiles, [...houses.map((house) => ({ type: 'house', house })), ...c.shapes], roadF, c.entities);
-  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed, wild, built: (x, y) => houses.some((h) => underHouse(h, fx(x, y), fz(x, y), 0.8)) });
+  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed, wild, cut, built: (x, y) => houses.some((h) => underHouse(h, fx(x, y), fz(x, y), 0.8)) });
   stock({ tiles, W, houses, entities: c.entities, id: def.id }); // after the ledges, whose places depend on what stands there already
   // loose boulders (H4) sit on the highest ground near their site and fall onto it when they are knocked loose
   const taken = new Set(c.entities.map((e) => e.x + e.y * W));
@@ -325,12 +331,12 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
 }
 const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild, built }) {
+function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild, cut, built }) {
   const rng = mulberry32(seed + 31), R = () => rng();
   const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const idx = (x, y) => x + y * W;
   const used = new Set();
-  for (const e of entities) for (const [x, y] of discTiles(e.x, e.y, e.kind === 'object' ? 0.5 : 1)) used.add(idx(x, y));
+  for (const e of [...entities, ...cut]) for (const [x, y] of discTiles(e.x, e.y, e.kind === 'object' ? 0.5 : 1)) used.add(idx(x, y));
   const nearRoad = (x, y, r) => discTiles(x, y, r).some(([ax, ay]) => inb(ax, ay) && roadF[idx(ax, ay)]);
   const open = (x, y, ground = tiles) => inb(x, y) && TILES[ground[idx(x, y)]].pass && !TILES[ground[idx(x, y)]].water;
   const aids = [];
@@ -339,26 +345,33 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
    * A raised patch of radius `rad` metres (`over`: a level its top must rise above): a round top with a slightly irregular edge (a few slow
    * waves around it), its rim the ring of cells just outside, one of which gets the way up.
    */
-  const outcrop = (cx, cy, rad, rise, type, towardX, towardY, over = 0) => {
+  const outcrop = (cx, cy, rad, rise, type, towardX, towardY, over = 0, yields = false) => {
     const ph = R() * Math.PI * 2, amp = 0.08 + R() * 0.12, ox = fx(cx, cy), oz = fz(cx, cy);
     const edge = (x, y) => rad * (1 + amp * Math.sin(3 * Math.atan2(fz(x, y) - oz, fx(x, y) - ox) + ph));
     const near = discTiles(cx, cy, rad * (1 + amp) + CELL + 0.05);
     const disc = near.filter(([x, y]) => dist(x, y, cx, cy) <= edge(x, y));
     const inDisc = new Set(disc.map(([x, y]) => idx(x, y)));
-    if (!disc.every(([x, y]) => open(x, y) && !used.has(idx(x, y)) && !roadF[idx(x, y)] && !built(x, y))) return false;
+    const housed = near.some(([x, y]) => built(x, y));
+    if (housed && !yields || !disc.every(([x, y]) => open(x, y, housed ? wild : tiles) && !used.has(idx(x, y)) && !roadF[idx(x, y)])) return false;
     if (nearRoad(cx, cy, rad + 1)) return false;
     const rim = near.filter(([x, y]) => !inDisc.has(idx(x, y)) && neighbors(x, y).some(([a, b]) => inDisc.has(idx(a, b))));
     let base = over; // an outcrop over a site rises above the site, whatever ground it stands on
     for (const [x, y] of [...disc, ...rim]) if (inb(x, y)) base = Math.max(base, elev[idx(x, y)]);
     const top = Math.min(20, base + rise);
     // the way up: the free rim cell nearest the given point, climbing onto the disc next to it
-    const cand = rim.filter(([x, y]) => open(x, y) && !used.has(idx(x, y)) && top - elev[idx(x, y)] <= CLIMB_AID)
+    const cand = rim.filter(([x, y]) => open(x, y, housed ? wild : tiles) && !used.has(idx(x, y)) && top - elev[idx(x, y)] <= CLIMB_AID)
       .sort((a, b) => Math.hypot(fx(...a) - fx(towardX, towardY), fz(...a) - fz(towardX, towardY)) - Math.hypot(fx(...b) - fx(towardX, towardY), fz(...b) - fz(towardX, towardY)));
     if (!cand.length) return false;
-    for (const [x, y] of disc) { elev[idx(x, y)] = top; if (dist(x, y, cx, cy) > edge(x, y) - CELL && R() < 0.5) tiles[idx(x, y)] = T.ROCKY; used.add(idx(x, y)); }
+    for (const [x, y] of disc) {
+      const rocky = dist(x, y, cx, cy) > edge(x, y) - CELL && R() < 0.5;
+      used.add(idx(x, y));
+      if (housed) continue; // it gives way to the house, once it has taken its random numbers
+      elev[idx(x, y)] = top;
+      if (rocky) tiles[idx(x, y)] = T.ROCKY;
+    }
     const [ax, ay] = cand[0];
     const e = { kind: 'object', type, x: ax, y: ay };
-    entities.push(e); aids.push(e);
+    if (!housed) { entities.push(e); aids.push(e); }
     for (const [x, y] of discTiles(ax, ay, CELL)) used.add(idx(x, y));
     return true;
   };
@@ -376,7 +389,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   for (let n = 0, t = 0; n < 14 && t < 600; t++) {
     const [x, y] = [3 + Math.floor(R() * (W - 6)), 3 + Math.floor(R() * (H - 6))];
     if (!nearRoad(x, y, 12) || discTiles(x, y, 3).some(([ax, ay]) => inb(ax, ay) && resF[idx(ax, ay)])) continue;
-    if (outcrop(x, y, 1.1 + Math.floor(R() * 3) * 0.5, 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y)) n++;
+    if (outcrop(x, y, 1.1 + Math.floor(R() * 3) * 0.5, 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y, 0, true)) n++;
   }
   // ledges up some of the natural cliffs
   for (let y = 2; y < H - 2; y++)
