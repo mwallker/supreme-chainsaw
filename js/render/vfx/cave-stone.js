@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { rockFace } from './rock-face.js';
+import { dripFace } from './drip-face.js';
 import { SIDES, TIPS, gemFaces } from './gem-face.js';
 import { dripFade } from '../shaders/caverns.glsl.js';
 import { bendNormal, dripPaint, gemPaint, stoneHead, stoneVertex, stoneVertexHead } from '../shaders/cave-stone.glsl.js';
@@ -61,33 +62,35 @@ export function sparShape(lod = 0) {
 }
 
 /**
- * A stump of dripstone on a broad foot, 1 m high, `count` with smaller ones beside it. It is cut by a few planes and set off in ledges, like the rock around
- * it. `lod` 0 is the finest.
+ * A stump of dripstone on a broad foot, 1 m high, `count` with smaller ones beside it. Drops hang over each other around it in tiers, and water has cut
+ * flutes between them. `lod` 0 is the finest.
  */
 export function dripShape(count = 3, lod = 0) {
-  const sides = [12,8,6][lod], rows = [12,7,3][lod], random = mulberry32(37), pos = [], normal = [], uv = [], along = [], index = [];
+  const sides = [15,9,6][lod], rows = [15,8,3][lod], random = mulberry32(37), pos = [], normal = [], uv = [], along = [], index = [];
   for (let n=0;n<3;n++) {
     const a = 1+n*2.3+random()*.8, big = n ? .30+.28*random() : 1, x = n ? .20*Math.cos(a) : 0, z = n ? .20*Math.sin(a) : 0, wide = .165*big**.45, lean = [(random()-.5)*.14,(random()-.5)*.14], own = random()*50;
-    const ledges = Array.from({length:4},(_,i)=>({at:.14+.19*i+.12*random(),out:.10+.16*random()})), cuts = Array.from({length:5},(_,i)=>({turn:i*1.26+random()*.7,deep:.80+.16*random()}));
+    const ledges = Array.from({length:4},(_,i)=>({at:.13+.19*i+.13*random(),out:.10+.20*random(),wave:random()*6.28})), flutes = [3,5,7].map(k=>({k,at:random()*6.28,much:.13/Math.sqrt(k)*1.4,twist:random()-.5}));
     if (n>=count) break;
     const first = pos.length/3;
     const radius = (t,turn) => {
-      let w = .30+.70*(1-t)**.85; // a blunt end
-      for (const l of ledges) if (t<l.at) w += l.out*Math.exp(-(l.at-t)*9)*(1-t); // each layer ends in a lip
-      w += .42*Math.exp(-t*11);
-      let limit = 1;
-      for (const c of cuts) limit = Math.min(limit,c.deep/Math.max(.35,Math.cos(turn-c.turn-t*.5)));
-      return wide*w*limit*(1+.22*(vnoise(Math.cos(turn)*1.6+own,Math.sin(turn)*1.6+t*5,7)-.5))*(t>.97 ? .45 : 1);
+      let w = .16+.84*(1-t)**.95; // a blunt end
+      for (const l of ledges) { // a tier is widest where its drops end, and draws in below them
+        const d = t-l.at-.028*Math.sin(3*turn+l.wave)-.016*Math.sin(7*turn+2*l.wave);
+        if (d>0) w += l.out*Math.exp(-d*8)*(1-.75*t); else w -= .10*Math.exp(d*24)*(1-t);
+      }
+      w += .55*Math.exp(-t*12);
+      for (const f of flutes) w *= 1+f.much*Math.cos(f.k*turn+f.at+f.twist*t*3);
+      return wide*Math.max(.09,w)*(1+.24*(vnoise(Math.cos(turn)*1.6+own,Math.sin(turn)*1.6+t*5,7)-.5))*(t>.97 ? .5 : 1);
     };
     for (let j=0;j<=rows;j++) for (let i=0;i<=sides;i++) {
       const t = j/rows, turn = i%sides/sides*Math.PI*2, w = radius(t,turn), e = .02, slope = (radius(Math.min(.96,t+e),turn)-radius(Math.max(0,t-e),turn))/(2*e)/big, round = (radius(t,turn+.2)-radius(t,turn-.2))/.4/w;
       pos.push(x+Math.cos(turn)*w+lean[0]*t*t*big,(t*1.05-.05)*big,z+Math.sin(turn)*w+lean[1]*t*t*big);
       const nx = Math.cos(turn)+round*Math.sin(turn), nz = Math.sin(turn)-round*Math.cos(turn), ny = t>.97 ? 2 : -slope*.8, l = Math.hypot(nx,ny,nz);
-      normal.push(nx/l,ny/l,nz/l); uv.push(-i/sides+own,t*big*.9+own); along.push(0,1,0);
+      normal.push(nx/l,ny/l,nz/l); uv.push(-i/sides+Math.round(own),t*big+own); along.push(0,1,0);
     }
     for (let j=0;j<rows;j++) for (let i=0;i<sides;i++) { const k = first+j*(sides+1)+i, up = k+sides+1; index.push(k,up,k+1,k+1,up,up+1); }
     const top = pos.length/3, k = first+rows*(sides+1);
-    pos.push(x+lean[0]*big,1.015*big,z+lean[1]*big); normal.push(0,1,0); uv.push(own+.5,big*.9+own+.03); along.push(1,0,0);
+    pos.push(x+lean[0]*big,1.015*big,z+lean[1]*big); normal.push(0,1,0); uv.push(Math.round(own)+.5,big+own+.03); along.push(1,0,0);
     for (let i=0;i<sides;i++) index.push(k+i,top,k+i+1);
   }
   return geometry([['position',pos,3],['normal',normal,3],['uv',uv,2],['along',along,3]],index);
@@ -95,7 +98,7 @@ export function dripShape(count = 3, lod = 0) {
 
 function painted(key, uniforms, colours, head = '') {
   const mat = new THREE.MeshLambertMaterial();
-  if (key==='cave-gem') mat.defines = {GEM:''};
+  mat.defines = key==='cave-gem' ? {GEM:''} : key.endsWith('hangs') ? {DRIP:'',HANGS:''} : {DRIP:''};
   mat.customProgramCacheKey = ()=>key;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms,uniforms);
@@ -107,8 +110,9 @@ function painted(key, uniforms, colours, head = '') {
 /** The colour of an instance is the colour of its stone. `inner` is how much light the stone gives, which rises and falls a little with `time`. */
 export const gemMaterial = ({coarse = false, inner = .44, time = {value:0}} = {}) => painted('cave-gem',{stoneSheet:{value:sheet(`gem${coarse}`,coarse ? 512 : 1024,()=>gemFaces({size:coarse ? 512 : 1024}))}, stoneBend:{value:.75}, gemInner:{value:inner}, gemTime:time},gemPaint,'uniform float gemInner, gemTime;\n');
 /**
- * `tones` go from shade to light, and `lime` is what the water left on top. An instance has its brightness in the red of its colour. `hangs` is the uniform
+ * `tones` go from shade to light, and `lime` is what the water left on top. An instance has its brightness in the red of its colour, and in the green how
+ * rusty it is. `hangs` is the uniform
  * that shows what hangs from the ceiling. */
-export const dripMaterial = ({tones,lime,tint = '#ffffff',hangs}) => painted(`cave-drip${hangs ? '-hangs' : ''}`,{...hangs && {caveInside:hangs}, stoneSheet:{value:sheet('drip',512,()=>rockFace({size:512,seed:31,block:[.62,1.5]}))}, stoneBend:{value:1}, dripTones:{value:[...tones,lime].map(c=>new THREE.Color(c).multiply(new THREE.Color(tint)))}},(hangs ? dripFade : '')+dripPaint,'uniform vec3 dripTones[3];\n'+(hangs ? 'uniform float caveInside;\n' : ''));
+export const dripMaterial = ({tones,lime,hangs,coarse = false}) => painted(`cave-drip${hangs ? '-hangs' : ''}`,{...hangs && {caveInside:hangs}, stoneSheet:{value:sheet(`drip${coarse}`,coarse ? 512 : 1024,()=>dripFace({size:coarse ? 512 : 1024}))}, stoneBend:{value:1}, dripTones:{value:[...tones,lime].map(c=>new THREE.Color(c))}},(hangs ? dripFade : '')+dripPaint,'uniform vec3 dripTones[3];\n'+(hangs ? 'uniform float caveInside;\n' : ''));
 /** The rock of the ceiling. */
 export const roofSheet = () => sheet('roof',512,()=>rockFace({size:512,seed:14,block:[.95,1]}));

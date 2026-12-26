@@ -10,7 +10,7 @@ const clamp = (v,a = 0,b = 1) => Math.max(a,Math.min(b,v)), ramp = (v,a,b) => { 
 export const SIDES = Array.from({length:8},(_,i)=>[i/8,0,1/8,1/2]), TIPS = Array.from({length:8},(_,i)=>[i%4/4,1/2+Math.floor(i/4)/4,1/4,1/4]);
 
 /** Short dabs along `way(k)`, an angle, whose one edge is lighter. `long` and `thick` are ranges in texels. */
-function dabs(N,random,count,long,thick,way,free = null) {
+export function dabs(N,random,count,long,thick,way,free = null) {
   const mask = N-1, paint = new Float32Array(N*N), between = ([a,b]) => a+(b-a)*random();
   for (let n=0;n<count;n++) {
     const cx = random()*N|0, cy = random()*N|0, turn = way(cy*N+cx), c = Math.cos(turn), s = Math.sin(turn), big = n<count*.3 ? 1 : .6;
@@ -27,7 +27,7 @@ function dabs(N,random,count,long,thick,way,free = null) {
 }
 
 /** From a relief in texels to bytes: how it leans, the light on edges and in hollows, and the tone. */
-function finish(h,N,tone,{edge = 1,hollow = 1,wide = 12} = {}) {
+export function finish(h,N,tone,{edge = 1,hollow = 1,wide = 12} = {}) {
   const mask = N-1, fine = blur(h,N,1,1), near = blur(h,N,Math.max(1,Math.round(N/340))), far = blur(h,N,Math.round(wide*N/1024)), data = new Uint8Array(N*N*4), byte = v => Math.round(clamp(v,0,255));
   for (let j=0;j<N;j++) for (let i=0;i<N;i++) {
     const k = j*N+i, dx = (fine[j*N+((i+1)&mask)]-fine[j*N+((i-1)&mask)])/2, dy = (fine[((j+1)&mask)*N+i]-fine[((j-1)&mask)*N+i])/2, l = Math.hypot(dx,dy,1);

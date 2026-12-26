@@ -128,6 +128,15 @@ export const groundColours = /* glsl */ `
   vec3 land = mix(dust*(1.+1.05*min(0.,slab.b)+.6*max(0.,slab.b)),worn,bare);
   land *= (1.+.46*slab.a)*(1.+strength*.24*grain); // each slab has a tone of its own, as the stones of the walls do
   floorBend = slab.rg*(.45+.55*bare);
+  // A finer break of the same rock, or the slabs would be smooth from near.
+  vec4 chip = texture2D(cliffRock,p.yx/1.9+.3)*2.-1.;
+  land *= (1.+.22*chip.a)*(chip.b>0. ? 1.+.45*chip.b : 1.+.75*chip.b);
+  floorBend += chip.rg*.35;
+  // Dark rock comes up in places, as wide veins and as single slabs, and soot and damp earth lie in the hollows between.
+  vec4 vast = murk(p*.27+31.);
+  float black = smoothstep(.02,.34,vast.x+.35*small.z+.30*slab.a), one = smoothstep(.30,.62,-slab.a+.5*vast.y+.2*small.x), soot = smoothstep(.10,.6,vast.z+.4*broad.w-.5*slab.b);
+  land = mix(land,dot(land,vec3(.3,.55,.15))*vec3(.40,.41,.50),.85*max(black,.8*one));
+  land *= mix(vec3(1.),vec3(.46,.40,.36),.8*soot);
 
   // Dripstone creeps from the walls over the floor, in low terraces.
   float creep = 1.-smoothstep(.15,.95,room+.55*broad.y+.3*small.x), steps = fract(room*3.4+.9*small.x+.5*broad.y);
@@ -187,7 +196,7 @@ export const groundCutGlow = /* glsl */ `
   totalEmissiveRadiance *= 1.+.6*lip;
   float inner = -caveGlowAt(field.xz).a; // metres into the rock
   vec4 broken = texture2D(cliffRock,field.xz/3.1+.3)*2.-1.;
-  vec3 mass = caveSky+cliffTone[1]*vec3(.19,.178,.18)*(1.+.7*broken.a)*(1.+.9*broken.b)*exp(-1.15*max(0.,inner-.1));
+  vec3 mass = caveSky+cliffTone[1]*vec3(.075,.072,.076)*(1.+.7*broken.a)*(1.+.9*broken.b)*exp(-1.15*max(0.,inner-.1));
   totalEmissiveRadiance = mix(totalEmissiveRadiance,mass,cut);
 }
 `;

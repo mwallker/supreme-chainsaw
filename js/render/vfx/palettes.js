@@ -20,7 +20,7 @@
  *   `deep` ground lies under solid rock: neither the time of day nor the weather reaches it.
  * - `cave` is what only caverns have: the `stone` of what the water has built, from shade to light, the `gems` that shine, and the light that falls in
  *   through the ceiling (`beam`). How far the sun reaches elsewhere is `gloom`.
- *   `lime` is what water left on dripstone.
+ *   `drip` is dripstone, from shade to light, and `lime` what water left on it.
  * - `rock` tints loose stones and cliffs. `cliff` is the rock of steep ground, from its `shade` to its `light` with patches of `vein`: how wide and
  *   high a `block` is in metres, how far their faces `tilt`, how much the layers (`bands`) differ, and [colour, amount] of what lies on a `ledge`.
  * - `bark` is [colour, how much of it covers the wood], and `dusting` what lies on top of leaves and wood, in the same form: snow, ash.
@@ -115,8 +115,8 @@ export const palettes = {
     turned:['#33302c','#575049','#857a6b','#b5a994'], share:.4, vary:.08, season:'late',
     cliff:{shade:'#4b505e', light:'#a19c98', vein:'#8c7565', block:[1.15,1.25], tilt:.6, bands:.2, ledge:['#6d6a68',.35]},
     rock:'#c6cbd8', petals:'#b9c4c6', bark:['#5c5a58',.6], dusting:['#8f8a84',.2], crown:[.1,.08], leaf:.5, char:.1, moss:0,
-    cave:{stone:['#4a4648','#cbb9a2'], gems:['#43868f','#855a8c','#b07c40'], lime:'#a08a6e', beam:'#fff0d6', gloom:.30},
-    air:{sky:'#05070b', sun:['#ffecd0',1.1], fill:['#b4b5bb',1.75], haze:1.1, deep:true},
+    cave:{stone:['#4a4648','#cbb9a2'], gems:['#43868f','#855a8c','#b07c40'], drip:['#4f4644','#c9b196'], lime:'#f4e6c8', beam:'#fff0d6', gloom:.07},
+    air:{sky:'#05070b', sun:['#ffecd0',1.1], fill:['#a9b0c4',.42], haze:1.1, deep:true},
   },
   city:{
     ground:{land:['#454030','#8d8658']},

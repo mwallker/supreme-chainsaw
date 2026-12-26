@@ -23,7 +23,7 @@ import { mineWorks, raise } from './mine.js';
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor
 const LOW = .32; // what is left of a wall that would hide the floor behind it
-const EVEN = {gem:[.17,.76,.4], drip:[.38,.68,1.2], wood:[.05,.52,1.6]}; // see `shade`
+const EVEN = {gem:[.17,.76,.4], drip:[.36,.76,.6], wood:[.05,.52,1.6]}; // see `shade`
 const FAR = 16; // metres that one looks behind a wall for a floor
 
 /** For each lattice point the nearest one where `is` is true, as its number, or -1. */
@@ -73,7 +73,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   function crystals(x,z,size,tint) {
     const wall = wallAt(x,z), color = tints[tint], near = roomAt(x,z)<1.6;
     taken.push({x,z,far:size*.34});
-    lamps.push({x:x-wall.x*.15,z:z-wall.z*.15,reach:1.6+2.*size,power:.26+.55*size,color});
+    lamps.push({x:x-wall.x*.15,z:z-wall.z*.15,reach:2.+2.4*size,power:.30+.62*size,color});
     halos.push({x,z,size,color});
     for (let n=0;n<1+Math.round(3*size);n++) { // small ones gather around it
       const a = random()*6.28, far = n ? (.3+.5*random())*(.5+.5*size) : 0, px = x+far*Math.cos(a), pz = z+far*Math.sin(a), own = n ? size*(.18+.28*random()) : size;
@@ -103,12 +103,12 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const spikes = []; // stalactites: {x, y, z, wide, long}
   for (let j=0;j<deep/.75;j++) for (let i=0;i<wide/.75;i++) {
     const x = (i+random())*.75, z = (j+random())*.75, space = roomAt(x,z), many = vnoise(x*.5,z*.5,seed+823), odd = random(), size = random(), twin = random();
-    if (space<.15 || odd>.12+.62*smoothstep(many,.42,.8) || (hole && Math.hypot(x-hole.x,z-hole.z)<hole.wide+.4)) continue;
-    const long = .3+1.9*size**2.6, thick = .06+.13*Math.sqrt(long);
+    if (space<.15 || odd>.06+.52*smoothstep(many,.42,.8) || (hole && Math.hypot(x-hole.x,z-hole.z)<hole.wide+.4)) continue;
+    const long = .5+2.5*size**2, thick = .09+.17*Math.sqrt(long);
     spikes.push({x,y:roofAt(x,z)+.12,z,wide:thick,long});
     // What drips from a large one builds another below it.
     if (long>.8 && twin<.75 && free(x,z) && steady(x,z,.25) && space>.3 && apart(x,z,.3)) {
-      const own = Math.min(1.5,long*(.5+.45*twin))*(stage ? 1 : .5);
+      const own = Math.min(2.3,long*(.65+.5*twin))*(stage ? 1 : .5);
       growths.push({kind:'stalagmite',x,z,size:own,tall:.8+.5*size,yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
       taken.push({x,z,far:.3*own});
     }
@@ -116,8 +116,8 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   // Groups of them stand at the foot of the walls too.
   for (let j=0;j<deep/1.6;j++) for (let i=0;i<wide/1.6;i++) {
     const x = (i+random())*1.6, z = (j+random())*1.6, space = roomAt(x,z), size = random(), odd = random();
-    if (odd>.55 || space<.2 || space>1.1 || !free(x,z) || !steady(x,z,.2) || !apart(x,z,.3)) continue;
-    growths.push({kind:'stalagmite',x,z,size:(.25+.85*size*size)*(stage ? 1 : .5),tall:.8+.5*random(),yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
+    if (odd>.42 || space<.25 || space>1.1 || !free(x,z) || !steady(x,z,.2) || !apart(x,z,.3)) continue;
+    growths.push({kind:'stalagmite',x,z,size:(.5+1.6*size**2.2)*(stage ? 1 : .5),tall:.8+.5*random(),yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
   }
 
   // ---- the light
@@ -189,7 +189,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     };
     return shade(mat);
   }
-  const drip = {tones:[biome.look.cliff.shade,biome.look.cliff.light],lime:biome.look.cave.lime,tint:biome.look.rock};
+  const drip = {tones:biome.look.cave.drip,lime:biome.look.cave.lime,coarse:r.lowPower};
   const materials = {spar:shade(gemMaterial({coarse:r.lowPower,time:r.waterTime}),{even:EVEN.gem}), stalagmite:shade(dripMaterial(drip),{even:EVEN.drip})}, own = [];
   const hanging = new THREE.Group();
   root.add(hanging);
