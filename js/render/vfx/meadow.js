@@ -392,11 +392,29 @@ export const turfGrown = (i, total, distance, law, share = 1) =>
 /** How many of `total` plants have to be drawn if none is nearer than `distance`: the first ones of the list. */
 export const turfCount = (total, distance, law, share = 1) =>
   Math.min(Math.round(total*share),Math.ceil(total*(1+FADE)*share*turfDensity(distance,law)));
-/** Rounds a count up to steps, and keeps `was` while that is near enough: the shader hides the few that are too many, and buffers can stay as they are while the camera moves. */
-export function turfStep(count, whole, was = -1) {
-  if (!count) return 0;
-  const step = Math.ceil(whole/16), next = Math.min(whole,Math.ceil(count/Math.max(1,step))*step);
-  return was>=next && was<=Math.min(whole,next+step) ? was : next;
+/** How far from its root a plant of this shape can reach, whatever wind bends it: that turns it about the root. */
+export function swayOf({attributes:{position}}) {
+  let far = 0;
+  for (let i=0;i<position.count;i++) far = Math.max(far,Math.hypot(position.getX(i),position.getZ(i))+Math.abs(position.getY(i)));
+  return far;
+}
+/** Whether a ball can be seen. `planes` are the six of a frustum, as 24 numbers. */
+export function inSight(planes, x, y, z, radius) {
+  for (let k=0;k<24;k+=4) if (planes[k]*x+planes[k+1]*y+planes[k+2]*z+planes[k+3]<-radius) return false;
+  return true;
+}
+/**
+ * Calls `each(i, away)` for those plants of a patch that can be seen from `eye`: not for those beside the picture, those under fire or ice, whose
+ * matrix is empty, and with `thin` not for those that the distance has shrunk to nothing. `reach` says how far each goes from its root, and `ball` holds all.
+ */
+export function eachSeen({total, matrix, reach, ball, away:nearest}, {planes, eye, law, share, thin}, each) {
+  const count = thin ? turfCount(total,nearest,law,share) : Math.round(total*share), {x:bx,y:by,z:bz} = ball.center, inside = inSight(planes,bx,by,bz,-ball.radius);
+  for (let i=0;i<count;i++) {
+    const at = i*16, x = matrix[at+12], y = matrix[at+13], z = matrix[at+14];
+    if (!matrix[at+5] || !(inside || inSight(planes,x,y,z,reach[i]))) continue;
+    const away = Math.sqrt((x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2);
+    if (!thin || turfGrown(i,total,away-.01,law,share)) each(i,away); // the shader counts less exactly
+  }
 }
 
 // Which catalog entry each instanced batch belongs to.
@@ -748,12 +766,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     matrix.set(full);
     for (let i=0;i<tiles.length;i++) if (covered.has(tiles[i]))
       for (const e of [0,1,2,4,5,6,8,9,10]) matrix[i*16+e] = 0;
-    patch.mesh?.touch();
   }
   // Everything there is of a patch, whatever the camera sees.
   const whole = ({kind,total}) => isPlant(kind) ? Math.round(total*fraction) : total;
   const packed = new THREE.Color();
-  /** What grows of one kind in one chunk. All chunks share the meshes that draw it: one for each kind and level of detail. */
+  /** What grows of one kind in one chunk. All chunks share the meshes that draw it: one for each kind and level of detail. `reach` is how far each plant goes from its root. */
   function patchOf(kind,items,turf = false) {
     const total = items.length, matrix = new Float32Array(total*16), color = new Float32Array(total*3);
     items.forEach((it,i)=>{
@@ -768,13 +785,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     });
     const shape = geometry(kind,0), most = pick=>items.reduce((n,it)=>Math.max(n,pick(it)),0);
     if (!shape.boundingSphere) shape.computeBoundingSphere();
-    const {center,radius} = shape.boundingSphere, reach = it=>(center.length()+radius)*Math.max(it.w,it.h,it.d);
+    const {center,radius} = shape.boundingSphere, reach = it=>(center.length()+radius)*Math.max(it.w,it.h,it.d), sway = 1.1*swayOf(shape); // simpler leaves are a little wider
     const box = new THREE.Box3().setFromPoints(items), ball = new THREE.Sphere();
     box.getCenter(ball.center);
     ball.radius = most(it=>ball.center.distanceTo(it)+reach(it));
     const patch = {kind,turf,total,matrix,color,full:matrix.slice(),tiles:items.map(it=>it.tile), missing:!ready(kind),
       box, ball, bounds:box.clone().expandByScalar(most(reach)),
-      leaf:(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*most(it=>it.w), level:-1, count:-1, away:0, seen:0, mesh:null};
+      leaf:(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*most(it=>it.w), reach:Float32Array.from(items,it=>sway*Math.max(it.w,it.h,it.d)), level:-1, sent:0, away:0};
     if (covered.size) hide(patch);
     return patch;
   }
@@ -785,13 +802,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing}}));
     return meshes.get(key);
   }
-  function show(patch,level,count) {
-    const mesh = meshOf(patch,level);
-    if (patch.mesh!==mesh) {
-      patch.mesh?.leave(patch);
-      mesh.join(patch);
-    } else if (patch.count!==count) mesh.touch();
-    Object.assign(patch,{mesh,level,count});
+  const planes = new Float64Array(24);
+  /** Gives the plants of a patch that can be seen to the mesh that draws them. */
+  function send(patch,eye) {
+    const mesh = meshOf(patch,patch.level);
+    patch.sent = 0;
+    eachSeen(patch,{planes,eye,law,share:isPlant(patch.kind) ? fraction : 1,thin:patch.turf && !patch.missing},i=>{ mesh.add(patch,i); patch.sent++; });
   }
   const bouldersMissing = !isReady('scenery:boulders'), field = stoneField(root,bouldersMissing ? pink : stone,!bouldersMissing);
   /** A stone for the field: one of the small shape 0, which has no chips, or of a large shape. */
@@ -900,11 +916,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         Object.assign(law,next);
         pending = true;
       },
-      /** What came of it in the last frame: how many tufts of those in view the graphics card gets (a few more than have a size there), and what is left at the lower edge, in the middle and at the upper edge of the screen. */
+      /** What came of it in the last frame: how many tufts the graphics card gets of `all` in the chunks that are in view, and what is left at the lower edge, in the middle and at the upper edge of the screen. */
       report(camera) {
         const height = camera.position.y-r.camH, down = -Math.asin(camera.getWorldDirection(point).y), half = camera.fov*Math.PI/360;
         const turf = shown.filter(p=>p.turf), sum = pick=>turf.reduce((n,p)=>n+pick(p),0);
-        return {drawn:sum(p=>p.count), all:sum(whole), places:[down+half,down,down-half].map(angle=>{
+        return {drawn:sum(p=>p.sent), all:sum(whole), places:[down+half,down,down-half].map(angle=>{
           const away = angle>.01 ? height/Math.sin(Math.min(Math.PI/2,angle)) : Infinity;
           return {away,share:turfDensity(away,law)};
         })};
@@ -948,17 +964,14 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
             // Each lets something through at the corners of the picture that the other one finds.
             if (!frustum.intersectsBox(patch.bounds) || !frustum.intersectsSphere(patch.ball)) continue;
             const pixels = scale*patch.leaf/(patch.away = box.distanceToPoint(camera.position));
-            show(patch,patch.missing ? 0 : kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was),
-              patch.turf && !patch.missing ? turfStep(turfCount(patch.total,patch.away,law,fraction),whole(patch),patch.count) : whole(patch));
-            patch.seen = frame;
+            patch.level = patch.missing ? 0 : kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was);
             now.push(patch);
           }
         }
-        for (const patch of shown) if (patch.seen!==frame) {
-          patch.mesh.leave(patch);
-          patch.mesh = null;
-        }
-        shown = now;
+        shown = now.sort((a,b)=>a.away-b.away); // what is near hides what is behind it
+        frustum.planes.forEach(({normal,constant},k)=>planes.set([normal.x,normal.y,normal.z,constant],k*4));
+        for (const mesh of meshes.values()) mesh.clear();
+        for (const patch of shown) send(patch,camera.position);
         for (const mesh of meshes.values()) mesh.fill();
         first = false;
         const key = visible.map(([c])=>c.rocks?.length ? c.i+','+c.j : '').sort().join(' ')+coveredKey;
