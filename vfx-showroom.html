@@ -295,6 +295,14 @@ const sections = [
       for (const [type,x,y] of [['crate',38,40],['barrel',40,38],['chest',42,40],['pile',40,42]])
         state.entities[type] = {id:type, kind:'object', type, x, y, items:[{id:'potion'}]};
     }},
+    // Some stand in the middle and some far from it, so that one sees them in every light that a biome has.
+    objects: {label:'Barrels, crates and bandits', apply() {
+      [['barrel',0,0],['crate',3,-2],['chest',-3,2],['barrel',-11,-9],['crate',-9,-11],['barrel',9,-10],['chest',11,-8],['barrel',12,3],['crate',-12,4],['barrel',3,12],['chest',-3,-13]].forEach(([type,dx,dy],i)=>{
+        const x = stage.x+dx, y = stage.y+dy;
+        state.entities['object-'+i] = {id:'object-'+i, kind:'object', type, x, y, items:[{id:'potion'}]};
+      });
+      for (const [i,[dx,dy]] of [[-1,-4],[-6,-11],[10,-4]].entries()) { const b = makeEnemy('bandit',stage.x+dx,stage.y+dy,'test'); b.id = 'bandit-'+i; state.entities[b.id] = b; }
+    }},
     'burning-bandit': {label:'Burning bandit', controls:'fire', apply:()=>bandit('target','burning')},
     'chilled-bandit': {label:'Chilled bandit', apply:()=>bandit('target','chilled')},
     'frozen-bandit': {label:'Frozen bandit', thaw:true, apply:()=>bandit('target','frozen')},
