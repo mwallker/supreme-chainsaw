@@ -1,6 +1,7 @@
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { lavaSurface } from './drylands.js';
+import { voidSurface } from './void.js';
 import * as THREE from 'three';
 import { fractureMap } from './frost.js';
 import { waves } from './water.js';
@@ -53,6 +54,10 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
   const region = new THREE.Vector4(-step/2,-stepZ/2,spanX,spanZ);
   if (biome.id==='ashlands') {
     lavaSurface(mat,r.waterTime,iceBank,region);
+    return river;
+  }
+  if (biome.look.ground.crust) {
+    voidSurface(r,mat,iceBank,region,biome.look.glow);
     return river;
   }
   mat.onBeforeCompile = shader => {

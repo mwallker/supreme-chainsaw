@@ -184,6 +184,7 @@ The same world can change mood without losing its painting style. The broad colo
 | **Frozen Barrow** | Cold blue-gray stone and pale snow under a dark sky. | Snow softly rounds the upper edges. Ice catches sharper, colder glints. Deep doorways and blue seams give the whites weight. |
 | **Ashlands** | Matte charcoal, warm dust and occasional intense heat. | Spent ash stays quiet. Active seams catch the underside of nearby rocks with orange light. Distance dissolves into warm haze. |
 | **Dune Wastes** | Bleached gold ridges and cooler sheltered slopes. | Long wind-swept marks, narrow crest shadows and very few sharp highlights. Water at an oasis has a distinctly smoother, cooler sheen. |
+| **The Voidscar** | Dead grey soil under a dark violet sky, eaten by something that is still alive. | Thin branching veins beat slowly and are the brightest marks on the ground. Crust and thorns stay nearly black. Dim violet leans towards red, or it turns blue on the screen. |
 
 ## Visual review
 

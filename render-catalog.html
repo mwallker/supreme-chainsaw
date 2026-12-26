@@ -213,12 +213,15 @@ async function playgroundBiome(biome) {
   await dress(biome.id);
   return playgroundShot(hx(stage.x, stage.y), hz(stage.x, biome.bank - 3), 1.25, 0.7);
 }
-// The Old Town study has no campaign level: its entries are shown on the playground's stage.
+// The Old Town study and the Voidscar have no campaign level: their entries are shown on the playground's stage.
 const at = (dx, row) => [hx(stage.x, stage.y) + dx, hz(stage.x, row)];
 const PLAYGROUND = {
   'scenery:foundation': { biome: 'city', look: () => at(-3.4, 36), zoom: 1.8 },
   'road:stone': { biome: 'city', road: 'stone', look: () => at(0, 40), zoom: 1.8 },
   'road:dirt': { biome: 'city', road: 'dirt', look: () => at(0, 40), zoom: 1.8 },
+  'scenery:crystals': { biome: 'void', plant: 'crystal', zoom: 4 },
+  'scenery:thorns': { biome: 'void', plant: 'thorn', zoom: 4 },
+  'scenery:motes': { biome: 'void', look: () => at(0, 48), zoom: 2.2 },
 };
 // The playground's smoke is a volume of its own, run by its transition preview.
 let plumes = null;
@@ -238,15 +241,15 @@ async function playgroundSmoke() {
   return url;
 }
 
-// A kind of grass, where it stands closest together on the stage of its biome.
-async function grassShot(id) {
-  const biome = await dress(Object.keys(GRASSES).find((b) => GRASSES[b][id]));
-  const home = { x: hx(stage.x, stage.y), z: hz(stage.x, (stage.y + biome.bank) / 2) };
-  aim(play, home.x, home.z, 0.8, 0.9);
+// A kind of plant, where it stands closest together on the stage of its biome.
+async function plantShot(id, home, zoom = 6.5) {
+  const biome = await dress(home);
+  const middle = { x: hx(stage.x, stage.y), z: hz(stage.x, (stage.y + biome.bank) / 2) };
+  aim(play, middle.x, middle.z, 0.8, 0.9);
   for (let i = 0; i < 12; i++) step(play); // the land grows as it comes into view
-  const spot = play.land.thicket(id, home);
+  const spot = play.land.thicket(id, middle);
   if (!spot) throw new Error('it grows nowhere near the stage');
-  return playgroundShot(spot.x, spot.z, 6.5, 0.5);
+  return playgroundShot(spot.x, spot.z, zoom, 0.5);
 }
 
 async function capture(entry) {
@@ -256,9 +259,10 @@ async function capture(entry) {
     const biome = biomes.find((b) => b.id === id);
     return [['Campaign', campaignBiome(biome)], ['Playground', await playgroundBiome(biome)]].filter(([, url]) => url);
   }
-  if (group === 'grass') return [['Playground', await grassShot(id)]];
+  if (group === 'grass') return [['Playground', await plantShot(id, Object.keys(GRASSES).find((b) => GRASSES[b][id]))]];
   const list = [], view = PLAYGROUND[entry.key];
-  if (view) {
+  if (view?.plant) list.push(['Playground', await plantShot(view.plant, view.biome, view.zoom)]);
+  else if (view) {
     await dress(view.biome, view.road);
     list.push(['Playground', await playgroundShot(...view.look(), view.zoom)]);
   } else {
