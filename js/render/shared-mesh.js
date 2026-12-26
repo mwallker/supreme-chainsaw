@@ -5,7 +5,7 @@ import * as THREE from 'three';
  * one as instance `i` of a source {matrix, color}, and then `fill`. The first ones hide what is behind them, so near ones should come first.
  * Without that nothing is written: while the camera stands still the buffers stay as they are.
  */
-export function sharedMesh(parent, geometry, material, {tinted = true, userData = {}} = {}) {
+export function sharedMesh(parent, geometry, material, {tinted = true, userData = {}, name = ''} = {}) {
   let mesh = null, count = 0, room = 0, matrices = null, colors = null;
   function grow() {
     const old = mesh;
@@ -16,6 +16,7 @@ export function sharedMesh(parent, geometry, material, {tinted = true, userData 
     mesh.frustumCulled = false; // only what is in view is added
     mesh.receiveShadow = true;
     mesh.userData = userData;
+    mesh.name = name; // for the list of draw calls
     if (old) {
       mesh.instanceMatrix.array.set(matrices);
       if (tinted) mesh.instanceColor.array.set(colors);
@@ -53,6 +54,7 @@ export function drawOnce(patches, shapeOf, count, draw) {
   for (const p of patches) { const geo = shapeOf(p); if (!shapes.has(geo)) shapes.set(geo,[]); shapes.get(geo).push(p); }
   const plain = new THREE.MeshBasicMaterial(), meshes = [...shapes].map(([geo,list])=>{
     const m = new THREE.InstancedMesh(geo,plain,list.reduce((n,p)=>n+count(p),0));
+    m.name = 'Baked once/Shadows on the ground';
     m.frustumCulled = false;
     if (list.every(p=>p.color)) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count*3),3);
     let at = 0;

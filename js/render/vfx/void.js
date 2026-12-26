@@ -229,6 +229,7 @@ export function voidMotes(r, glow, ready = true) {
   });
   const points = new THREE.Points(geo,mat);
   points.frustumCulled = false;
+  points.name = 'Effects/Void motes';
   return {points,
     update(camera) {
       focus.value.set(r.cam.x,r.gy(r.cam.x,r.cam.y),r.cam.y);

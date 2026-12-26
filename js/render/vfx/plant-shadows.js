@@ -41,6 +41,7 @@ export function plantShadows(r, sun, places = 1) {
   const blur = new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({...soften,
     uniforms:{source:{value:sharp.texture}, texel:{value:new THREE.Vector2(1/width,1/height)}},
     depthTest:false, depthWrite:false}));
+  blur.name = 'Baked once/Shadows on the ground';
   blur.frustumCulled = false;
   const plants = new THREE.Scene();
   plants.overrideMaterial = shape;

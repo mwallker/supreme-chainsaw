@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
+import { named } from '../draw-list.js';
 import { breeze } from './wind.js';
 import { strandTile, waveTile } from './water-maps.js';
 import { clearArc, needed } from './falls-plan.js';
@@ -371,6 +372,7 @@ export function dressFalls(r, falls, {look, water}) {
   const kind = KINDS[falls.kind], ready = isReady(kind.key), icy = isReady('scenery:icefall'), path = flight(r,falls,kind), {lip} = path, {points,seed} = falls;
   const group = new THREE.Group(), pink = missingMaterial({side:THREE.DoubleSide}), land = {x:lip.x, z:lip.z+kind.start*path.time+path.ledge+kind.bulge*.6};
   const level = r.water.position.y, middle = new THREE.Vector3(land.x,(path.top+path.end)/2,(lip.z+land.z)/2);
+  group.name = named('Water',falls.kind+'fall');
   r.scene.add(group);
   const paint = {}; // the colours that a kind takes from the palette
   if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});

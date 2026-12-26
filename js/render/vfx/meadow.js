@@ -9,6 +9,7 @@ import { plantShadows } from './plant-shadows.js';
 import { rockShadows } from './rock-shadows.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
+import { named } from '../draw-list.js';
 import { breeze } from './wind.js';
 import { GRASS_LEAF, colonies, grassesOf, growGrass } from './grasses.js';
 import { grassColours } from './palettes.js';
@@ -815,7 +816,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function meshOf({kind,missing},level) {
     const key = `${kind}/${level}`;
     if (!meshes.has(key)) meshes.set(key,sharedMesh(kind==='pad' ? pads : root,geometry(kind,level),
-      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing}}));
+      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing},name:kind==='stone' ? 'Stones/Pebbles' : named(isPlant(kind) ? 'Plants' : 'Stones',kinds.get(kind)?.name || kind)}));
     return meshes.get(key);
   }
   const planes = new Float64Array(24);
@@ -883,6 +884,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       fragmentShader:contactFragment
     });
     const contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,contact.length);
+    contacts.name = 'Stones/Shade at their foot';
     contact.forEach(({x,y,z,w,h,d,yaw},i)=>{
       obj.position.set(x,y,z);
       obj.rotation.y = yaw;

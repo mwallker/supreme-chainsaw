@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
 import { MeshView } from './mesh-view.js';
 import { trackGpuMemory } from './gpu-cost.js';
+import { named } from './draw-list.js';
 import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
 import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
@@ -37,6 +38,7 @@ import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './
 import { isReady } from './status.js';
 import { T, TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
+import { OBJECTS } from '../data/objects.js';
 import { STATUS } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
@@ -621,6 +623,10 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
       missing: P(missingPropGeometry(), MISSING, 1000, { pick: true }), // still objects that are not ready
     };
+    // for the list of draw calls: the pools by what is in them
+    const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Status motes', oilDrops: 'Surfaces/Oil drops',
+      bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', path: 'Markers/Path', missing: 'Objects/Not ready' };
+    for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named('Objects', id);
     this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
       .map(([key, name]) => ({ key, mesh: this.p[name].mesh, material: this.p[name].mesh.material }));
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
@@ -641,6 +647,7 @@ export class Renderer {
       // every surface is drawn as a soft blob (field texture + each surface's own shader; fire's scorch included)
       this.surf[type] = new DecalLayer(this.scene, this, look.material(shared), look.lift ?? 0.03, true);
       this.surf[type].mesh.receiveShadow = true;
+      this.surf[type].mesh.name = named('Surfaces', type);
     }
     // anything lying on the ground that has no look, or is not ready
     this.missingL = new DecalLayer(this.scene, this, missingMaterial({ vertexColors: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0.055, true);
@@ -654,6 +661,13 @@ export class Renderer {
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
     this.areaL = new FieldLayer(this.scene, this, 0.045);
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
+    this.missingL.mesh.name = 'Surfaces/Not ready';
+    this.groundL.mesh.name = 'Ground/Scorched earth and mud';
+    this.chargedWater.mesh.name = 'Surfaces/Charged water';
+    this.elec.mesh.name = 'Surfaces/Charge';
+    for (const [layer, thing] of [[this.rangeL, 'Range'], [this.aoeL, 'Blast area']]) for (const m of [layer.mesh, layer.rim, layer.rimDark]) m.name = 'Markers/' + thing;
+    this.areaL.mesh.name = 'Markers/Area';
+    this.lightL.mesh.name = 'Markers/Light and shade';
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock, this.p.missing];
     // hover outline (follows the ground) + active turn ring
     // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
@@ -689,6 +703,7 @@ export class Renderer {
     for (const m of hover.children) m.frustumCulled = false;
     this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
     hover.visible = false;
+    hover.name = 'Markers/Pointer';
     this.scene.add(hover);
     // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
     const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
@@ -708,8 +723,10 @@ export class Renderer {
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
     this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
     this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
+    this.routeRibbon.name = this.routeEnd.name = 'Markers/Route';
     this.scene.add(this.routeRibbon, this.routeEnd);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
+    this.ring.name = 'Markers/Active turn';
     this.scene.add(this.ring);
   }
   initParticles() {
@@ -723,6 +740,7 @@ export class Renderer {
     this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: particleVertex, fragmentShader: particleFragment, transparent: true, depthWrite: false }));
     this.pts.frustumCulled = false;
     this.ptsCap = N;
+    this.pts.name = 'Effects/Particles';
     this.scene.add(this.pts);
   }
   initDom() {
@@ -867,6 +885,7 @@ export class Renderer {
     for (let k = 0; k < normal.length; k += 3) if (normal[k + 1]) geo.attributes.normal.array.set(normal.subarray(k, k + 3), k);
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
+    mesh.name = 'Ground/Ground';
     this.scene.add(mesh);
     this.terrain = mesh;
     // standing height at every hex centre, from the mesh itself
@@ -878,7 +897,7 @@ export class Renderer {
     // walls: free geometry from the level (straight segments at any angle), not from the cells
     wall.begin(); seg.begin();
     const testHall = this.view.state.levelInfo?.buildings?.find((b) => b.splitLevel);
-    this.hallGroundWalls = new THREE.Group(); this.scene.add(this.hallGroundWalls);
+    this.hallGroundWalls = new THREE.Group(); this.hallGroundWalls.name = 'Buildings/Hall'; this.scene.add(this.hallGroundWalls);
     for (const [ax, az, bx, bz, h, th, ofHouse] of this.view.state.levelInfo?.walls || []) {
       if (ofHouse) continue; // models/houses.js draws the whole house
       const len = Math.hypot(bx - ax, bz - az);
@@ -899,6 +918,7 @@ export class Renderer {
     for (const b of this.view.state.levelInfo?.buildings || []) {
       if (b.house) continue;
       const group = new THREE.Group(), width = b.bx - b.ax, depth = b.bz - b.az;
+      group.name = 'Buildings/Roofs';
       const pitch = 0.42, slope = depth / 2 / Math.cos(pitch);
       for (const side of [-1, 1]) {
         const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.18, slope + 0.25), new THREE.MeshLambertMaterial({ color: b.splitLevel ? '#685954' : '#725044' }));
@@ -916,8 +936,10 @@ export class Renderer {
       if (b.splitLevel) {
         ground = new THREE.Mesh(new THREE.BoxGeometry(width, .08, depth), new THREE.MeshLambertMaterial({ color: '#9e7447' }));
         ground.position.set(x, base + .04, z); ground.rotation.y = -b.rot; ground.receiveShadow = true;
+        ground.name = 'Buildings/Hall';
         this.scene.add(ground);
         upper = new THREE.Group();
+        upper.name = 'Buildings/Hall';
         const mat = new THREE.MeshLambertMaterial({ color: '#b88b54' });
         const wallMat = new THREE.MeshLambertMaterial({ color: '#b3a28b' });
         // The slab has an opening exactly over the flight (the stairs are plain ground that climbs up to it).
@@ -953,6 +975,7 @@ export class Renderer {
     );
     water.position.set(middle.x, WATER_Y, middle.y);
     water.receiveShadow = true;
+    water.name = 'Water/Water';
     this.scene.add(water);
     this.water = water;
     this.terrainBuilt = true;
@@ -1045,6 +1068,7 @@ export class Renderer {
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       if (shell) g.add(shell);
+      g.name = named('Objects', OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
       this.dyn.set(e.id, { g, key, e, shell });
     }
@@ -1227,6 +1251,7 @@ export class Renderer {
         r = buildCreature(e);
         r.key = key;
         r.g.userData.eid = e.id;
+        r.g.name = named('Creatures', (e.kind === 'enemy' ? ENEMIES[e.type]?.n : e.name) || e.type);
         r.y = this.gy(p.x, p.z);
         r.face = yawOf(e, 3, 6);
         this.scene.add(r.g);
@@ -1624,7 +1649,7 @@ export class Renderer {
   }
   addFx(f, now = performance.now()) { // the showroom drives its own clock
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
-    const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
+    const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic FX of that type.
     if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });

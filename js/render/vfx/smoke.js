@@ -24,6 +24,7 @@ export function smokeVolume(renderer, mask, shared) {
   });
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(2,1,2).translate(0,.5,0),material);
   mesh.visible = false;
+  mesh.name = 'Effects/Smoke';
   renderer.scene.add(mesh);
   let active = false;
   return {

@@ -231,6 +231,7 @@ export function cityFoundation(controls, strokes, sunlight) {
     shader.fragmentShader = foundationHead+shader.fragmentShader.replace('#include <color_fragment>',foundationColours);
   };
   const mesh = new THREE.Mesh(geo,mat);
+  mesh.name = 'Buildings/Foundation';
   mesh.position.set(cx,0,cz);
   mesh.receiveShadow = mesh.castShadow = true;
   return mesh;

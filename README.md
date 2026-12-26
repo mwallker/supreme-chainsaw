@@ -47,6 +47,7 @@ The showroom uses the game renderer without a campaign. Move the camera with `WA
 
 The panel in the bottom left corner of the game, the showroom and the stress test shows frame times and what they are made of. F3 hides and shows it. While it is hidden, nothing is timed.
 
+- **Draw calls** are those of the picture and, apart from them, those into the shadow map. Click the line to list where they come from. A group in the list opens to show what is in it.
 - **CPU** is the time the page's own thread works for a frame, including the steps of the simulation between frames, and its share of the frame time. Workers, the weather overlay and the browser itself are not in it.
 - **GPU** is the time the graphics card works for a frame, and its share of the frame time. A card with little to do lowers its clock, which raises both numbers.
 - **JavaScript memory** is the heap in use. Only Chrome, Edge and other Chromium browsers report it.
@@ -312,6 +313,8 @@ js/
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   ui/fps.js  the performance panel; F3 hides and shows it
   render/gpu-cost.js  times the graphics card and counts the memory it holds, for the performance panel
+  render/draw-list.js  counts draw calls by what is drawn, from the `name` ("Group/thing") of a mesh or its nearest named parent
+  ui/draw-table.js  shows them as a list in the performance panel
   ui/camera-keys.js  moves the camera of the showroom with WASD
   render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
   render/models/houses.js  the houses of the campaign: they open for the player who is inside
@@ -329,6 +332,7 @@ js/
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tests/gpu-cost.test.js   the performance panel: memory is counted right, the card is timed without waiting
+tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
 tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report

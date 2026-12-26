@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
+import { named } from '../draw-list.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
@@ -41,6 +42,7 @@ export function plantTrees(places,shared) {
       const meshes = grown[k].map((data,l)=>{
         const shadow = l===3, mesh = new THREE.InstancedMesh(geometryOf(data,shadow),shadow ? shared.caster(species) : isReady('tree:'+species) ? shared.of(species,season,biome) : MISSING,list.length);
         mesh.frustumCulled = false; // `look` does that for each tree
+        mesh.name = named('Trees',species);
         if (shadow) {
           // One simple shape casts the shadow of every level, and draws nothing itself. It is a little smaller than the crown, so that
           // leaves do not lie in the shade of their own pad in patches.

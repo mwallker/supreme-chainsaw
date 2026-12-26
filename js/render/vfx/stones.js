@@ -146,6 +146,7 @@ export function stoneField(parent, material, tinted) {
     m.frustumCulled = false; // `show` leaves out each stone that is not in view
     m.receiveShadow = true;
     m.userData.kind = 'boulder';
+    m.name = 'Stones/Boulders';
     return m;
   }
   const put = (m,i,s) => { m.instanceMatrix.array.set(s.matrix,i*16); if (tinted) m.instanceColor.array.set(s.color,i*3); };

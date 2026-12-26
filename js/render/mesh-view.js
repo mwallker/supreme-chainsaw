@@ -69,13 +69,14 @@ export class MeshView {
     });
     try {
       gl.autoClear = info.autoReset = shadowMap.autoUpdate = false;
+      info.aside = true; // not for the list of draw calls either, see draw-list.js
       scene.background = null;
       gl.render(shade,camera);
       gl.render(scene,camera);
     } finally {
       for (const [o,material] of painted) o.material = material;
       scene.background = background;
-      gl.autoClear = before.autoClear; info.autoReset = before.counting; shadowMap.autoUpdate = before.shadows;
+      gl.autoClear = before.autoClear; info.autoReset = before.counting; shadowMap.autoUpdate = before.shadows; info.aside = false;
       Object.assign(info.render,before.counts); // the counts stay those of the picture itself
     }
   }

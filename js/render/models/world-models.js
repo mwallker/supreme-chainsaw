@@ -135,6 +135,7 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
   // The renderer keeps its lights 2.5 m apart, so a window beside the lantern would switch it off.
   const windows = model.windows.filter((w) => Math.hypot(w[0] - model.lamp[0], w[2] - model.lamp[2]) > 2.5);
   let cut = false, turned = 0;
+  group.name = `Houses/${MODELS.get(key)?.name || plan.skin}`;
   group.position.set(x, floor, z);
   group.rotation.y = yaw;
   smoke.mesh.position.set(...model.flue);
@@ -166,6 +167,7 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
 export function createHouseParts(r, { x, z }) {
   prepareHouses(r);
   const own = storeOf(r), model = layOutElements(own.building.materials);
+  model.group.name = 'Houses/Parts';
   model.group.position.set(x, r.gy(x, z) + 0.12, z);
   const handle = keep(r, own.houses, {
     key: 'parts', model,

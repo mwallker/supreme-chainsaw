@@ -10,6 +10,7 @@ import { ELEV } from '../../sim/map.js';
 import { groundPaint } from '../ground.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
+import { named } from '../draw-list.js';
 import { cliffFaces } from './cliffs.js';
 import { ROCK, SOLID } from './cave-plan.js';
 import { CELLS, murkMap } from './void.js';
@@ -195,7 +196,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const materials = {spar:shade(spar,{glows:false}), stalagmite:dripstone()}, own = [];
   const hanging = new THREE.Group();
   root.add(hanging);
-  const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } own.push(mesh); parent.add(mesh); return mesh; };
+  const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
   put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},dripstone({roof:true,hangs:true})),'scenery:vault',hanging);
   // The many small ones need fewer triangles.
   for (const [some,shape] of [[spikes.filter(s=>s.long>=.85),[3,0]],[spikes.filter(s=>s.long<.85),[2,1]]]) {
@@ -413,5 +414,6 @@ function shaft(r, {plan:{beam:{x,z,wide}},hole,lean,tone,murk,pixels,seed}) {
   grains.setAttribute('position',new THREE.Float32BufferAttribute(place,3)); grains.setAttribute('own',new THREE.Float32BufferAttribute(own,3));
   const dust = new THREE.Points(grains,new THREE.ShaderMaterial({...glowing,uniforms,vertexShader:glsl.dustVertex(.2),fragmentShader:glsl.dustFragment}));
   const sky = new THREE.Mesh(new THREE.CircleGeometry(wide*1.5,24).rotateX(Math.PI/2).translate(hole.x,8.4,hole.z),new THREE.MeshBasicMaterial({color:color.clone().multiplyScalar(1.5),fog:false}));
+  beam.name = dust.name = 'Cave/Daylight';
   return {beam,dust,sky};
 }
