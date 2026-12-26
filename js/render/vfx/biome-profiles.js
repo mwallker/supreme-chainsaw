@@ -23,6 +23,9 @@ export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
   ...profiles[l.id], id:l.id, look:palettes[l.id], name:l.name.replace(/^[IV]+\. (The )?/,'')
 }));
 
+// Land that the void has corrupted. It has no campaign level yet.
+biomes.push({id:'void', name:'The Voidscar', bank:52, cover:.14, look:palettes.void});
+
 // Standalone architectural study, outside the campaign.
 biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, look:palettes.city});
 
@@ -35,7 +38,7 @@ export function biomeWater({id,bank},x,y,seed) {
   const edge = (vnoise(x*.65,2,seed)-.5)*3;
   if (id==='dunes') return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
   if (id==='marsh') return y>48 && y<63 && (Math.abs(y-56)<2 || vnoise(x*.55,y*.21,seed)>.48);
-  const width = id==='ashlands' ? 5 : 10;
+  const width = id==='ashlands' ? 5 : id==='void' ? 6+3.5*vnoise(x*.5,9,seed) : 10; // the rift is as ragged on the other side
   const near = bank+edge+1.6*Math.sin(x*(id==='ashlands' ? 1.6 : .88));
   return y>near && y<near+width;
 }

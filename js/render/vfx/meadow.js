@@ -1,5 +1,6 @@
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
+import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver } from './river.js';
 import { plantShadows } from './plant-shadows.js';
@@ -15,7 +16,7 @@ import { T } from '../../data/tiles.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { groundPaint } from '../ground.js';
-import { CELL, hx, hz } from '../../sim/hex.js';
+import { CELL, hx, hz, worldToHex } from '../../sim/hex.js';
 import { discTiles } from '../../util.js';
 import { RAMP_GLSL, paintRamp } from './paint.js';
 
@@ -353,14 +354,15 @@ function lilyPad(lod=0) {
   return geo;
 }
 
-export function stoneMaterial(seed, variation, lava) {
+/** `bounce` is the light that shines on the lower side of wet stones, from lava for example, or null. */
+export function stoneMaterial(seed, variation, bounce = null) {
   // Cast from both sides. Back faces alone leave a lit seam where a rock meets the ground.
   const mat = new THREE.MeshLambertMaterial({shadowSide:THREE.DoubleSide});
   const strokes = brushMap(seed);
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
     shader.uniforms.strokes = {value:strokes};
-    shader.uniforms.lavaLight = {value:lava};
+    shader.uniforms.bounceLight = {value:new THREE.Vector3(...(bounce || [0,0,0]))};
     shader.uniforms.stoneVariation = variation;
     const varyings = 'varying vec3 rockPos, rockNormal, rockOrigin;\n';
     shader.vertexShader = varyings+shader.vertexShader.replace(
@@ -370,7 +372,7 @@ export function stoneMaterial(seed, variation, lava) {
       rockNormal = normal;
       rockOrigin = instanceMatrix[3].xyz;
       rockOrigin.y += position.y*instanceMatrix[1].y;`);
-    shader.fragmentShader = varyings+'uniform bool lavaLight; uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader = varyings+'uniform vec3 bounceLight; uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`
       #include <color_fragment>
       vec3 q = rockPos;
@@ -424,10 +426,7 @@ export function stoneMaterial(seed, variation, lava) {
       float seam = 1.-smoothstep(.0,.019+px,abs(split));
       float lip = 1.-smoothstep(.0,.017+px,abs(split-.024));
       stone *= 1.+taper*(.36*lip-.74*seam);
-      if (lavaLight) {
-        float bounce = (1.-smoothstep(-.1,.09,rockOrigin.y))*(1.-up*.78);
-        totalEmissiveRadiance += vec3(.46,.057,.006)*bounce*(.74+.45*dab);
-      }
+      totalEmissiveRadiance += bounceLight*(1.-smoothstep(-.1,.09,rockOrigin.y))*(1.-up*.78)*(.74+.45*dab);
       diffuseColor.rgb *= stone*mix(vec3(.28,.31,.4),vec3(1.),dry);
     `);
   };
@@ -436,7 +435,8 @@ export function stoneMaterial(seed, variation, lava) {
 
 // Keep the tone attached to the plant when its draw batch changes, and bend it in the wind.
 // `ramp` dyes them: the texture then only says how light a spot is, and the palette of the biome gives the colour. `ears` have a ramp of their own.
-function plantMaterial(base, controls, pivot, ramp, ears) {
+// `shine` is the light that the ears give off.
+function plantMaterial(base, controls, pivot, ramp, ears, shine) {
   const mat = base.clone();
   mat.onBeforeCompile = shader=>{
     base.onBeforeCompile(shader);
@@ -446,7 +446,7 @@ function plantMaterial(base, controls, pivot, ramp, ears) {
     shader.uniforms.plantPivot = {value:pivot};
     const dye = colours => ({value:paintRamp(colours).map(c=>new THREE.Vector3(...c))});
     if (ramp) shader.uniforms.dye = dye(ramp);
-    if (ears) shader.uniforms.earDye = dye(ears);
+    if (ears) Object.assign(shader.uniforms,{earDye:dye(ears),shine:{value:new THREE.Color(shine || 0)}});
     shader.vertexShader = `varying vec4 plantTint;\n${ears ? 'attribute float ear; varying float onEar;\n' : ''}`+gusts+THINNING+shader.vertexShader.replace(
       '#include <color_vertex>', `
       float rank = floor(instanceColor.r*.5);
@@ -462,7 +462,7 @@ function plantMaterial(base, controls, pivot, ramp, ears) {
       vec3 paint = mix(dyed(plantPivot*diffuse*plantTint.rgb),dyed(diffuseColor.rgb),plantTone.z);
       paint *= 1.+plantTone.x*plantTint.w*vec3(.44,.08,-.36);
       float grey = dot(paint,vec3(.2126,.7152,.0722));
-      diffuseColor.rgb = mix(vec3(grey),paint,plantTone.y);`);
+      diffuseColor.rgb = mix(vec3(grey),paint,plantTone.y);${ears ? '\ntotalEmissiveRadiance += step(.5,onEar)*shine*(.3+paint);' : ''}`);
   };
   mat.customProgramCacheKey = ()=>ears ? 'plant-dyed-ears' : ramp ? 'plant-dyed' : 'plant';
   return mat;
@@ -470,7 +470,7 @@ function plantMaterial(base, controls, pivot, ramp, ears) {
 // Some of the paint shows through, so that blades of one tuft still differ.
 const dyeing = ears => `
   uniform vec3 dye[4];
-  ${ears ? 'uniform vec3 earDye[4]; varying float onEar;' : ''}
+  ${ears ? 'uniform vec3 earDye[4], shine; varying float onEar;' : ''}
   vec3 dyed(vec3 c) {
     float light = dot(c,vec3(.2126,.7152,.0722));
     float at = 1.3*sqrt(light)-.06;
@@ -482,11 +482,12 @@ const dyeing = ears => `
 // The shuffled source stays intact for density changes and baked shadows.
 // The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
 const CHUNK = 8, KEEP = 40;
-const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder'];
+const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn'];
 const PLANTS = ['grass','herb','flower','lupine','pad'];
-const isPlant = kind => kind!=='stone' && kind!=='boulder'; // the kinds of grass of the biome are plants too
+const GROWTHS = ['crystal','thorn'], SOLID = new Set(['stone','boulder',...GROWTHS]); // what the void grows is as hard as stone, see void.js
+const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
-const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5};
+const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08};
 // Grass and herbs from this size on, such as reeds, choose their level apart from the turf around them.
 const TALL = 1.2;
 // How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.
@@ -532,7 +533,7 @@ float shadeLeft(float place, float away) { return place<.05 ? 1. : grownAt(max(1
 // Which catalog entry each instanced batch belongs to.
 const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
-  pad:'scenery:lilypads', stone:'scenery:boulders', boulder:'scenery:boulders',
+  pad:'scenery:lilypads', stone:'scenery:boulders', boulder:'scenery:boulders', crystal:'scenery:crystals', thorn:'scenery:thorns',
 };
 const ready = kind => isReady(BATCH_KEYS[kind] || `grass:${kind}`);
 // How much of a tile grows something. A tile that is not listed stays bare.
@@ -545,7 +546,7 @@ const TINTS = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
 const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
 
 // How far apart the colonies of the biome's own grasses are, and how many of them there are. Bare land stays bare between them.
-const WILDS = {barrow:{step:2,share:.9,gather:5}, ashlands:{step:2,share:.9,gather:5}, dunes:{step:2,share:.85,gather:7}, city:{step:1.8,share:.95}};
+const WILDS = {void:{step:2,share:.9,gather:5}, barrow:{step:2,share:.9,gather:5}, ashlands:{step:2,share:.9,gather:5}, dunes:{step:2,share:.85,gather:7}, city:{step:1.8,share:.95}};
 const between = ([a,b],t) => a+(b-a)*t;
 
 /**
@@ -561,7 +562,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   root.add(pads,outcrop);
   r.scene.add(root);
   r.terrain.material.dispose();
-  r.terrain.material = dry ? dryGround(r,biome,controls,brushMap(seed))
+  const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
+  r.terrain.material = blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
 
   const sprouts = [];
@@ -656,6 +658,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   for (const [x,z,size] of sprouts)
     chunk(x,z).extra.push(instance('grass',x,r.gy(x,z)-.006,z,size,size,size,(x*13+z*7)%6.28,
       new THREE.Color(TINTS[Math.abs(Math.floor(x*31+z*17))%TINTS.length]),-1));
+
+  for (const {kind,x,z,size,yaw,tone} of blight?.growths || [])
+    if (!cleared.has(map.idx(...worldToHex(x,z)))) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.01,z,size,size*(.85+.3*(tone-.75)),size,yaw,new THREE.Color().setScalar(tone),-1));
 
   // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
   const stones = [], rafts = [];
@@ -820,7 +825,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     return material;
   };
   const grass = textured('grass-blades.webp',8), petals = textured('petals-pads.webp',4);
-  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands');
+  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands' ? [.46,.057,.006] : blight ? [.13,.022,.2] : null);
   petals.color.set(look.petals);
   stone.color.set(look.rock);
   const pink = missingMaterial({side:THREE.DoubleSide});
@@ -839,14 +844,18 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
   for (const {id} of own) {
     const {leaf,ear} = grassColours(look,id);
-    materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear);
+    materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear,look.shine && new THREE.Color(look.glow).multiplyScalar(look.shine));
   }
+  if (blight) materials.crystal = materials.thorn = growthMaterial(r,look.glow);
+  const motes = blight && isReady('scenery:motes') ? voidMotes(r,look.glow) : null;
+  if (motes) root.add(motes.points);
   const geometries = new Map();
   function geometry(kind,variant) {
     const key = `${kind}/${variant}`;
     let geo = geometries.get(key);
     if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
       : kind==='stone' ? stoneGeometry(seed,-variant,{open:true})
+      : GROWTHS.includes(kind) ? voidGrowth(kind,variant)
       : kinds.has(kind) ? growGrass(kinds.get(kind),variant)
       : plant(kind,meadowy,variant));
     return geo;
@@ -894,7 +903,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function meshOf({kind,missing},level) {
     const key = `${kind}/${level}`;
     if (!meshes.has(key)) meshes.set(key,sharedMesh(kind==='pad' ? pads : root,geometry(kind,level),
-      missing ? pink : isPlant(kind) ? materials[kind] : stone,{tinted:!missing,userData:{kind,level,missing}}));
+      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing}}));
     return meshes.get(key);
   }
   function show(patch,level,count) {
@@ -996,6 +1005,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   return {
     ...controls, ...river, pads, outcrop,
+    /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
+    air:look.air,
     plantTones: city ? {grass:plantTones.grass} : plantTones,
     vegetation: {
       set value(next) {
@@ -1024,6 +1035,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     /** Grows what has come into view and picks the level of detail. Called by the renderer every frame. */
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
+      motes?.update(camera);
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
       const fresh = [], newRocks = [], now = [];
@@ -1115,6 +1127,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       shadows.dispose();
       shades.dispose();
       field.dispose();
+      motes?.dispose();
       root.removeFromParent();
       const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{

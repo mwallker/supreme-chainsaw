@@ -80,6 +80,18 @@ export const GRASSES = {
       leaves:{n:9, high:[.08,.3], reach:[.16,.34], wide:.0155, arch:1.7, spread:.05},
       stems:{n:2, high:[.4,.5], reach:[.03,.1], wide:.006, ear:{n:10, long:.15, len:.05, wide:.01, open:.35, belly:.4, taper:.3, sides:'two'}}},
   },
+  void:{
+    grasper:{name:'Graspers', size:[.85,1.35], dense:1.1,
+      leaves:{n:16, high:[.1,.42], reach:[.05,.2], wide:.0125, arch:.9, curl:1.9, spread:.07}},
+    nightbarb:{name:'Nightbarb', size:[.75,1.3], dense:.9,
+      leaves:{n:40, high:[.02,.25], reach:[.02,.24], wide:.006, spread:.05, even:true}},
+    gloombell:{name:'Gloombell', size:[.8,1.2], dense:1.2, stays:true,
+      leaves:{n:6, high:[.07,.17], reach:[.08,.17], wide:.011, arch:1.3, spread:.05},
+      stems:{n:4, high:[.24,.42], reach:[.07,.2], wide:.0045, arch:.55, ear:{round:.022, long:.06}}},
+    wraithgrass:{name:'Wraith grass', size:[.85,1.2], dense:1.2, stays:true,
+      leaves:{n:7, high:[.1,.24], reach:[.06,.17], wide:.007, arch:.9, spread:.05},
+      stems:{n:4, high:[.32,.52], reach:[.06,.2], wide:.004, arch:.35, ear:{n:8, long:.14, len:.085, wide:.01, open:.5, belly:.4, taper:.5, droop:.5}}},
+  },
   city:{
     wallbarley:{name:'Wall barley', size:[1,1.4], dense:2.2, stays:true,
       leaves:{n:6, high:[.07,.17], reach:[.07,.16], wide:.0095, arch:1, spread:.05},

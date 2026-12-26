@@ -7,7 +7,7 @@
 
 /**
  * - `ground` is a meadow when it has `turf`: worn `soil` below it, and `blades` that tint the painted grass. Other ground is `land`,
- *   `sand` with its `crest`, or `coal` under `dust`, each from dark to light.
+ *   `sand` with its `crest`, `coal` under `dust`, or dead `soil` that a `crust` of corruption eats into, each from dark to light.
  * - `grass` dyes tufts, herbs and reeds, and `foot` what grows at the foot of a tree.
  * - `grasses` are the kinds that only this biome has, see grasses.js. The `leaf` of each is `grass`, dyed with [colour, how much], and as light
  *   as that, or as large a part of it as a third number says. Its `ear`, if it has one, runs from [shade, light].
@@ -15,6 +15,9 @@
  *   and other seasons differ from them by their usual distance, times `vary`.
  * - `simple` are the colours on the screen of the plain trees and bushes of the campaign: `round` crowns, `pine` and `bush`. Without it they
  *   keep a green of their own.
+ * - `glow` is the light of what is corrupted: veins, crystals and the rift (see void.js), and also of the ears of its grasses, as far as `shine` says.
+ * - `air` is the mood of the light: the colour of the `sky` and the distance, the `sun` and the light from above (`fill`) as [colour, how strong they
+ *   still are], and how near the `haze` comes, as a part of the usual distance. Without it the light only follows the time of day and the weather.
  * - `rock` tints loose stones and cliffs. `cliff` is the rock of steep ground, from its `shade` to its `light` with patches of `vein`: how wide and
  *   high a `block` is in metres, how far their faces `tilt`, how much the layers (`bands`) differ, and [colour, amount] of what lies on a `ledge`.
  * - `bark` is [colour, how much of it covers the wood], and `dusting` what lies on top of leaves and wood, in the same form: snow, ash.
@@ -84,6 +87,21 @@ export const palettes = {
     turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:'late',
     cliff:{shade:'#94796a', light:'#d9bd99', vein:'#cc9d72', block:[1.7,.42], tilt:.4, bands:.42, ledge:['#e5b57c',.8]},
     rock:'#ffddaa', petals:'#ffbc76', bark:['#d8c2a2',.75], dusting:['#e5ae70',.3], crown:[.22,.2], leaf:.75, char:0, moss:0,
+  },
+  void:{
+    ground:{soil:['#332e38','#736977'], crust:['#140d1a','#3a2747']},
+    grass:['#2c1a33','#573762','#8a5f98','#c39ad0'], foot:['#27182e','#4c3056','#7a5487','#b08abd'],
+    grasses:{
+      grasper:{leaf:['#7a2f86',.85]}, nightbarb:{leaf:['#a05a9a',.7,1.05]},
+      gloombell:{leaf:['#6a4590',.6,.85], ear:['#5b2ba8','#d9b4ff']}, wraithgrass:{leaf:['#83739a',.7], ear:['#6d5a96','#cfc2ea']},
+    },
+    leaves:['#231a30','#43305a','#6b4c8c','#a184c4'], needles:['#201a2c','#3b2f4e','#5d4b78','#8f7bb0'],
+    simple:{round:'#5b4a70', pine:'#463b5a', bush:'#57466c'},
+    turned:['#2c1636','#552a66','#87469c','#bd82cc'], share:.35, vary:.05, season:'late',
+    cliff:{shade:'#5f4a50', light:'#ab8f90', vein:'#80588a', block:[.5,1.7], tilt:.72, ledge:['#241a33',.75]},
+    rock:'#9299cc', petals:'#a98ad0', bark:['#2f2838',.8], dusting:['#2d1f42',.45], crown:[.05,.06], leaf:.5, char:.6, moss:0,
+    glow:'#9c38ff', shine:.5,
+    air:{sky:'#1c1329', sun:['#d2c6ff',.82], fill:['#8f7cd0',1.25], haze:.8},
   },
   city:{
     ground:{land:['#454030','#8d8658']},

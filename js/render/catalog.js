@@ -11,6 +11,7 @@ import { TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES } from '../data/classes.js';
 import { OBJECTS } from '../data/objects.js';
+import { LEVELS } from '../data/levels.js';
 import { STATUS, GROUND } from '../sim/rules.js';
 import { CREATURES } from './models/creatures.js';
 import { PROPS, STATIC_PROPS } from './models/objects.js';
@@ -35,7 +36,7 @@ function add(group, key, name, handled, how = 'own', note = '') {
 
 // ---- biomes: one painter (vfx/land.js) for the campaign and the playground
 for (const b of biomes) if (b.id !== 'empty') add('Biomes', `biome:${b.id}`, b.name, true, 'own',
-  b.id === 'city' ? 'Playground study, no campaign level.' : '');
+  LEVELS.some((l) => l.id === b.id) ? '' : 'Playground only, no campaign level.');
 
 // ---- terrain tiles
 const PAINTED_TILES = {
@@ -65,6 +66,9 @@ add('Scenery', 'scenery:flowers', 'Flowers and lupines', true, 'own');
 add('Scenery', 'scenery:water', 'Open water', true, 'own');
 add('Scenery', 'scenery:boulders', 'Boulders and pebbles', true, 'own');
 add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'own');
+add('Scenery', 'scenery:crystals', 'Void crystals', true, 'own', 'The Voidscar only.');
+add('Scenery', 'scenery:thorns', 'Void thorns', true, 'own', 'The Voidscar only.');
+add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:walls', 'Walls', true, 'basic', 'Plain stone blocks. Campaign only.');
 add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes. Campaign only.');
 add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'own', 'Old Town study only.');

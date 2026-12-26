@@ -624,7 +624,7 @@ export class Renderer {
     const pineG = new THREE.ConeGeometry(0.48, 1.2, 7).translate(0, 0.6, 0);
     const P = (g, m, cap, o) => new Pool(S, g, m, cap, o);
     // the same painted stone as the boulders of the biomes
-    this.rockLook = stoneMaterial(718, { value: 0 }, false);
+    this.rockLook = stoneMaterial(718, { value: 0 });
     this.p = {
       trunk: P(trunkG, lam('#ffffff'), 3000, { pick: true }),
       round: P(roundG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
@@ -1839,7 +1839,8 @@ export class Renderer {
       }
     }
     const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
-    this.scene.fog.near = dist + 6 * off; this.scene.fog.far = dist + 42 * off;
+    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see vfx/palettes.js
+    this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
     const reach = (this.shadowReach ?? 26) * off, box = this.sun.shadow.camera;
@@ -1849,12 +1850,17 @@ export class Renderer {
     this.cv.parentElement.classList.toggle('in-combat', inCombat);
     const dl = daylight(S.time ?? 540);
     const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
-    this.scene.background.lerp(sky, Math.min(1, dt * 2));
+    if (air) sky.set(air.sky).multiplyScalar(0.3 + 0.7 * dl);
+    this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
+    this.mood = air;
     this.scene.fog.color.copy(this.scene.background);
     this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
     this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
     this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
     this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
+    if (air) {
+      for (const [lamp, [color, left]] of [[this.sun, air.sun], [this.hemi, air.fill]]) { lamp.color.lerp(C.set(color), 0.8); lamp.intensity *= left; }
+    }
     this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
       this.lightOvT = now;

@@ -28,6 +28,7 @@ Besides the common turf, each biome has four kinds of grass that grow nowhere el
 | Frozen Barrow | Cottongrass, snow tussock, mat grass, frosted hair grass |
 | Ashlands | Charred stubble, rust wire grass, smoke grass, blood grass |
 | Dunes | Marram grass, feather grass, spinifex, lyme grass |
+| The Voidscar (playground) | Graspers, nightbarb, gloombell, wraith grass |
 | Old Town (playground) | Wall barley, ryegrass, crabgrass, meadow grass |
 
 ## Overview
@@ -103,12 +104,21 @@ Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the win
   - [ ] Heat haze (2D overlay) and rapid puddle drying.
   - [ ] Lightning rod model and the strike on it.
 
+## The Voidscar (playground only)
+
+Dead grey land that a violet corruption eats into. It has no campaign level yet: no enemies, weather list or rules of its own. To make one, add a level with the id `void` to `js/data/levels.js` and move its profile in `js/render/vfx/biome-profiles.js` to those of the campaign. The rift lies where the map has water, and for the rules it is still water.
+
+- **Where it is drawn:** `js/render/vfx/void.js`, which `meadow.js` and `river.js` call for a palette whose ground has a `crust`. `corruption()` decides where the land is corrupted, and the crust, its veins and what grows there all follow it.
+- **What is in it:** a crust with branching veins that beat, a rift in place of the river, crystals and thorns, motes that rise from the ground, and veins that climb the cliffs. The ears of its grasses glow.
+- **Light:** `air` in its palette dims and tints the sun, the sky and the distance. Any biome can have one.
+- **Stage:** corruption is weaker in the middle and no crystals or thorns stand there, so that effects stay readable.
+
 ## Cross-biome checklist
 
 Taken from the §1.12 audit. Updated items are not repeated here.
 
 **Atmosphere**
-- [ ] Per-biome sky, fog and light. The renderer has no per-level hook that I found (checked by grep, not a full read), only time of day and weather.
+- [ ] Per-biome sky, fog and light. The hook is `air` in `js/render/vfx/palettes.js`. Only the Voidscar uses it so far; the campaign levels still follow only the time of day and the weather.
 - [ ] Rain, snow, fog and heat haze: move from the 2D canvas overlay to 3D; the fog volume exists only in the showroom ('Fog · Ground mist').
 - [ ] Wind: no streaks, flames do not lean (Missing).
 - [ ] Thunderstorm warning flash.
