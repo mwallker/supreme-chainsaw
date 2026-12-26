@@ -181,7 +181,7 @@ async function modelShot(key) {
 }
 
 // ---- biomes: the campaign level next to the playground's dressing of the same biome
-function campaignBiome(biome) {
+async function campaignBiome(biome) {
   const index = LEVELS.findIndex((l) => l.id === biome.id);
   if (index < 0) return null;
   const G = new Game({ level: index, headless: true });
@@ -190,7 +190,7 @@ function campaignBiome(biome) {
   game.state = { ...G.state, time: 720 };
   camp.resetWorld(); camp.resetSurfaceHistory();
   const { x, y } = Array.isArray(G.state.spawn) ? { x: G.state.spawn[0], y: G.state.spawn[1] } : G.state.spawn;
-  aim(camp, hx(x, y), hz(x, y), 1.1, 0.75); step(camp, 8);
+  aim(camp, hx(x, y), hz(x, y), 1.1, 0.75); step(camp, 1); await camp.growWoods(); step(camp, 8);
   return shot(camp);
 }
 // The playground's stage, dressed by the same painter. Dressing is slow, so it is reused until something changes.
@@ -266,7 +266,7 @@ async function capture(entry) {
   if (entry.how === 'ui') return [];
   if (group === 'biome') {
     const biome = biomes.find((b) => b.id === id);
-    return [['Campaign', campaignBiome(biome)], ['Playground', await playgroundBiome(biome)]].filter(([, url]) => url);
+    return [['Campaign', await campaignBiome(biome)], ['Playground', await playgroundBiome(biome)]].filter(([, url]) => url);
   }
   if (group === 'grass') return [['Playground', await plantShot(id, Object.keys(GRASSES).find((b) => GRASSES[b][id]))]];
   if (MODELS.has(entry.key)) return [['', await modelShot(entry.key)]];

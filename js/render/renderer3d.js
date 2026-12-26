@@ -24,6 +24,7 @@ import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { FX, ELEMENT_FX } from './fx.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
@@ -61,7 +62,7 @@ function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = 
 
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
-  constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false } = {}) {
+  constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false, draw = true } = {}) {
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -69,6 +70,7 @@ class Pool {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = receive;
+    this.mesh.visible = draw; // the mouse finds it all the same
     this.cap = cap; this.n = 0; this.ids = [];
     this.pick = pick;
     scene.add(this.mesh);
@@ -632,9 +634,10 @@ export class Renderer {
     // the same painted stone as the boulders of the biomes
     this.rockLook = stoneMaterial(718, { value: 0 });
     this.p = {
-      trunk: P(trunkG, lam('#ffffff'), 3000, { pick: true }),
-      round: P(roundG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
-      pine: P(pineG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
+      // what the mouse finds of a tree. Its looks are in models/woods.js
+      trunk: P(trunkG, basic('#ffffff'), 3000, { pick: true, draw: false }),
+      round: P(roundG, basic('#ffffff'), 2500, { pick: true, draw: false }),
+      pine: P(pineG, basic('#ffffff'), 2500, { pick: true, draw: false }),
       stump: P(new THREE.CylinderGeometry(0.15, 0.17, 0.18, 7).translate(0, 0.09, 0), lam('#7a5230'), 2000),
       rock: P(stoneGeometry(718, 3), this.rockLook, 1500, { pick: true }),
       bush: P(new THREE.IcosahedronGeometry(0.3, 0), lam('#ffffff', { flatShading: true }), 1500),
@@ -781,7 +784,7 @@ export class Renderer {
     for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
-    this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.staticSig = this.surfSig = null; this.lastScan = -Infinity; this.lastOv = undefined; this.fireTiles = [];
     this.resetSurfaceHistory();
     this.poisonVents = [];
     this.cam.ox = this.cam.oy = 0;
@@ -1089,12 +1092,15 @@ export class Renderer {
     const look = (this.scenery || levelScenery(S)).biome?.look;
     for (const e of recordsOf(this, S)) if (e.kind === 'object' && STATIC.has(e.type)) this.addStill(e, p, look);
     for (const k of STILL_POOLS) p[k].end();
+    this.growWoods();
   }
+  /** Draws the trees as their records say. Returns a promise for the moment when all of them stand. */
+  growWoods() { return syncWoods(this, recordsOf(this, this.view.state)); }
   /** Adds the instances of one still object to the pools `p`. */
   addStill(e, p, look) {
     const { x, z } = posOf(e), y = this.footing(e), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
     if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
-    else STATIC_PROPS[e.type](e, { p, map: this.view.map, look, x, y, z, h, h2, s: 0.85 + h * 0.45 });
+    else STATIC_PROPS[e.type](e, { p, look, x, y, z, h, h2, s: 0.85 + h * 0.45, tree: isTree(e.type) && treeSize(this, e) });
   }
   /** The box round one still object, which has no mesh of its own to measure. */
   stillBounds(e) {
@@ -1363,9 +1369,9 @@ export class Renderer {
     for (const e of recordsOf(this, S)) {
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
-          const y = this.footing(e), { x: wx, z: wz } = posOf(e);
-          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
-          lightCands.push([wx, y + 1.2, wz, 1.4]);
+          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === 'burning_tree' ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
+          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + (e.type === 'burning_tree' ? 0.1 + i * 0.25 : 0.5 + hash(e.x, e.y, i + 2) * 0.7) * k, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
+          lightCands.push([wx, y + 1.2 * k, wz, 1.4]);
         } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
           const y = this.footing(e) + (e.type === 'forge' ? 0.32 : 0.08), { x: wx, z: wz } = posOf(e);
           flame(wx, y, wz, e.type === 'forge' ? 0.5 : 0.95, 0);

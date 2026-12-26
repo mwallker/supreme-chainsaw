@@ -289,6 +289,7 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
+  data/scenery.js  which trees grow in each level of the campaign and where: edit it to change them
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
@@ -297,7 +298,8 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
-  render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the playground, the stress test and the render catalog
+  render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
+  render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
@@ -309,6 +311,7 @@ js/
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
+tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md

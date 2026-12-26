@@ -25,8 +25,9 @@ function geometryOf({position,normal,uv,tone,sway,index},shadow) {
 export function plantTrees(places,shared) {
   const group = new THREE.Group(), kinds = new Map();
   for (const p of places) { if (!kinds.has(p.plan)) kinds.set(p.plan,[]); kinds.get(p.plan).push(p); }
-  const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
-  const felled = new Set(); // places that are empty now
+  const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), off = new THREE.Vector3(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
+  const hidden = new Set(); // places that are empty now
+  let shade = 0; // the reach of the shadows at the last look
   let gone = false, distant = false, stale = true;
   const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:'grow',plan,levels:LEVELS})));
 
@@ -44,7 +45,7 @@ export function plantTrees(places,shared) {
           // One simple shape casts the shadow of every level, and draws nothing itself. It is a little smaller than the crown, so that
           // leaves do not lie in the shade of their own pad in patches.
           const {geometry} = mesh;
-          mesh.instanceMatrix.array.set(matrices);
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.castShadow = true;
           geometry.setDrawRange(0,0);
           mesh.onBeforeShadow = ()=>geometry.setDrawRange(0,Infinity);
@@ -60,14 +61,6 @@ export function plantTrees(places,shared) {
       });
       stands.push({plan, matrices, tints, meshes, list, last:new Int8Array(list.length).fill(-1), round:Math.hypot(high/2,reach)*1.05, counts:grown[k].map(d=>d.triangles)});
     });
-    for (const p of felled) clear(p);
-  }
-  /** The shadow of a felled tree shrinks to nothing. `look` leaves out the rest. */
-  function clear(place) {
-    const s = stands.find(s=>s.list.includes(place)), shadow = s?.meshes[3];
-    if (!shadow) return;
-    shadow.setMatrixAt(s.list.indexOf(place),matrix.makeScale(0,0,0));
-    shadow.instanceMatrix.needsUpdate = true;
   }
   const ready = Promise.all([job.ready,...[...new Set(places.map(p=>p.plan.species))].map(id=>shared.ready(id))]).then(([grown])=>{ if (gone || !grown) return false; plant(grown); return true; });
 
@@ -78,21 +71,30 @@ export function plantTrees(places,shared) {
     /** The triangles that are drawn now. */
     get triangles() { return stands.reduce((n,s)=>n+s.meshes.slice(0,3).reduce((m,mesh,l)=>m+mesh.count*s.counts[l],0),0); },
     recede(on) { distant = on; stale = true; },
-    /** Take away the tree at `places[i]`. The others stay as they are. */
-    fell(i) { felled.add(places[i]); clear(places[i]); stale = true; },
-    /** Choose what to draw. Costs nothing while the camera stands still. */
-    look(camera) {
+    /** Show the tree at `places[i]`, or take it away. The others stay as they are. Returns whether that changed anything. */
+    show(i,on) {
+      if (hidden.has(places[i])!==on) return false;
+      if (on) hidden.delete(places[i]); else hidden.add(places[i]);
+      return stale = true;
+    },
+    /**
+     * Choose what to draw. Costs nothing while the camera stands still. `sun` is what the shadows cover: a square around `at` that reaches as
+     * far as `reach` to both sides along `right` and `up`. Without it every tree casts one.
+     */
+    look(camera,sun) {
       now.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      if (!stale && seen.equals(now)) return;
-      seen.copy(now); stale = false;
+      if (!stale && seen.equals(now) && shade===sun?.reach) return;
+      seen.copy(now); stale = false; shade = sun?.reach;
       frustum.setFromProjectionMatrix(now);
       const {x,y,z} = camera.position;
       for (const {plan,matrices,tints,meshes,list,last,round} of stands) {
-        for (let l=0;l<3;l++) meshes[l].count = 0;
+        for (const mesh of meshes) mesh.count = 0;
         for (let i=0;i<list.length;i++) {
-          if (felled.has(list[i])) continue;
+          if (hidden.has(list[i])) continue;
           const o = i*16, scale = list[i].scale || 1;
           ball.center.set(matrices[o+12],matrices[o+13]+plan.high*scale/2,matrices[o+14]); ball.radius = round*scale;
+          if (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius)
+            meshes[3].instanceMatrix.array.set(matrices.subarray(o,o+16),meshes[3].count++*16);
           if (!frustum.intersectsSphere(ball)) continue;
           // A larger tree keeps its detail longer. `distance` is that at which one of common size would look the same.
           const distance = Math.hypot(ball.center.x-x,ball.center.y-y,ball.center.z-z)/scale, was = last[i];
@@ -101,11 +103,10 @@ export function plantTrees(places,shared) {
           mesh.instanceMatrix.array.set(matrices.subarray(o,o+16),j*16);
           mesh.instanceColor.array.set(tints.subarray(i*3,i*3+3),j*3);
         }
-        for (let l=0;l<3;l++) {
-          const mesh = meshes[l];
+        for (const mesh of meshes) {
           mesh.visible = mesh.count>0;
           if (!mesh.visible) continue;
-          for (const a of [mesh.instanceMatrix,mesh.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0,mesh.count*a.itemSize); a.needsUpdate = true; }
+          for (const a of [mesh.instanceMatrix,mesh.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0,mesh.count*a.itemSize); a.needsUpdate = true; }
         }
       }
     },

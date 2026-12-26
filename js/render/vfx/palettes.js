@@ -13,8 +13,7 @@
  *   as that, or as large a part of it as a third number says. Its `ear`, if it has one, runs from [shade, light].
  * - `leaves` and `needles` are the crowns in the biome's own `season`. Some leaves have changed to `turned`, as many as `share`. Species
  *   and other seasons differ from them by their usual distance, times `vary`.
- * - `simple` are the colours on the screen of the plain trees and bushes of the campaign: `round` crowns, `pine` and `bush`. Without it they
- *   keep a green of their own.
+ * - `bush` is the colour on the screen of the plain bushes of the campaign. Without it they keep a green of their own.
  * - `glow` is the light of what is corrupted: veins, crystals and the rift (see void.js), and also of the ears of its grasses, as far as `shine` says.
  * - `air` is the mood of the light: the colour of the `sky` and the distance, the `sun` and the light from above (`fill`) as [colour, how strong they
  *   still are], and how near the `haze` comes, as a part of the usual distance. Without it the light only follows the time of day and the weather.
@@ -57,7 +56,7 @@ export const palettes = {
       matgrass:{leaf:['#a5836c',.7], ear:['#4e4640','#a59888']}, hairgrass:{leaf:['#85808f',.6,.85], ear:['#54505f','#b9b6c4']},
     },
     leaves:['#3c4f55','#627672','#91a09a','#d8e0de'], needles:['#263f33','#3c5a42','#5f7a58','#a3b596'],
-    simple:{round:'#87937f', pine:'#6b8077', bush:'#7f9176'},
+    bush:'#7f9176',
     turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:'summer',
     cliff:{shade:'#83868e', light:'#c6c5c5', vein:'#a9a6a8', ledge:['#f2f7fa',.95]},
     rock:'#bccae4', petals:'#adb8d0', bark:['#8a8d96',.45], dusting:['#e6ecf0',.9], crown:[0,1], leaf:1, char:0, moss:0,
@@ -70,7 +69,7 @@ export const palettes = {
       smokegrass:{leaf:['#857c74',.6], ear:['#6a625e','#d2c8be']}, bloodgrass:{leaf:['#9a3d30',.85,.8]},
     },
     leaves:['#35291b','#61492a','#8e6f3e','#bb9b5c'], needles:['#33281d','#594430','#80664a','#a88a62'],
-    simple:{round:'#7b7a58', pine:'#666a52', bush:'#777a55'},
+    bush:'#777a55',
     turned:['#33251d','#5b4030','#80603f','#a98358'], share:.45, vary:.06, season:'late',
     cliff:{shade:'#787080', light:'#b5aaa3', vein:'#a18374', block:[.42,1.9], tilt:.5, ledge:['#5c5553',.8]},
     rock:'#8e8390', petals:'#986548', bark:['#5a4a40',.6], dusting:['#5c5553',.5], crown:[.13,.1], leaf:.55, char:.42, moss:0,
@@ -83,7 +82,7 @@ export const palettes = {
       spinifex:{leaf:['#bd8a3c',.7]}, lymegrass:{leaf:['#b4907c',.85], ear:['#94704a','#ecd2a0']},
     },
     leaves:['#54432e','#7a6545','#a18962','#cbb489'], needles:['#4f4330','#716246','#958461','#bfad84'],
-    simple:{round:'#a09b5c', pine:'#8b8a56', bush:'#97965a'},
+    bush:'#97965a',
     turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:'late',
     cliff:{shade:'#94796a', light:'#d9bd99', vein:'#cc9d72', block:[1.7,.42], tilt:.4, bands:.42, ledge:['#e5b57c',.8]},
     rock:'#ffddaa', petals:'#ffbc76', bark:['#d8c2a2',.75], dusting:['#e5ae70',.3], crown:[.22,.2], leaf:.75, char:0, moss:0,
@@ -96,7 +95,7 @@ export const palettes = {
       gloombell:{leaf:['#6a4590',.6,.85], ear:['#5b2ba8','#d9b4ff']}, wraithgrass:{leaf:['#83739a',.7], ear:['#6d5a96','#cfc2ea']},
     },
     leaves:['#231a30','#43305a','#6b4c8c','#a184c4'], needles:['#201a2c','#3b2f4e','#5d4b78','#8f7bb0'],
-    simple:{round:'#5b4a70', pine:'#463b5a', bush:'#57466c'},
+    bush:'#57466c',
     turned:['#2c1636','#552a66','#87469c','#bd82cc'], share:.35, vary:.05, season:'late',
     cliff:{shade:'#5f4a50', light:'#ab8f90', vein:'#80588a', block:[.5,1.7], tilt:.72, ledge:['#241a33',.75]},
     rock:'#9299cc', petals:'#a98ad0', bark:['#2f2838',.8], dusting:['#2d1f42',.45], crown:[.05,.06], leaf:.5, char:.6, moss:0,

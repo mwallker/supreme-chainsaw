@@ -92,6 +92,16 @@ try {
     if (others.some((m) => m.bounds().isEmpty())) throw new Error('a model has no size');
     clearModels(r); await frames(2);
   }]);
+  // The trees of the campaign: each state of one, a tree that comes later, and another wood after it.
+  scenes.push(['woods', async () => {
+    const put = (id, x, extra) => { state.entities[id] = { id, kind: 'object', type: 'tree', x, y: 40, ...extra }; };
+    for (let i = 0; i < 5; i++) put('t' + i, 37 + i);
+    await frames(1); await r.growWoods();
+    for (const type of ['burning_tree', 'burnt_tree', 'stump', 'tree']) { state.entities.t1.type = type; await frames(2); }
+    put('t9', 43, { look: { species: 'elm', scale: 0.5 } });
+    await frames(1); if (!await r.growWoods()) throw new Error('the second wood does not stand');
+    await frames(3);
+  }]);
   // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
   {
     const size = SHEET / 2, sheet = paintSheet(size);

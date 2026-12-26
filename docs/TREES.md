@@ -1,6 +1,6 @@
 # Procedural trees
 
-Trees are grown and painted in the browser from a seed. There are no model or image files. The generator makes four species (alder, birch, elm and pine) after the owner's concept sheets in [trees/](trees/). Their colours come from the [palette of the biome](#biomes-and-fire), so that they match its grass. The trees appear only in the [showroom](../vfx-showroom.html): the campaign still uses its simple trees. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for.
+Trees are grown and painted in the browser from a seed. There are no model or image files. The generator makes four species (alder, birch, elm and pine) after the owner's concept sheets in [trees/](trees/). Their colours come from the [palette of the biome](#biomes-and-fire), so that they match its grass. They stand in the [showroom](../vfx-showroom.html) and in the campaign. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for.
 
 The [handover](TREES-HANDOFF.md) says what is still open.
 
@@ -38,6 +38,15 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 - **`crown`** says how much of their leaves leafy trees and pines keep. Below 50% whole pads give way to a few loose sprays, pines keep dry needles on a few branches only, and bare branches show.
 - **Any tree can burn down**, in any biome: `treePlan({..., burnt})` from 0 to 1. Leaves are scorched and fall, char climbs from the foot, twigs burn away and limbs break. It stays the same tree, and with more fire no leaf comes back.
 
+## In the campaign
+
+[`js/data/scenery.js`](../js/data/scenery.js) says which trees grow in each level: how dense each wood is, how large its trees are and which kinds it mixes, and single trees on chosen spots. **Edit that file to change a wood.** `tests/scenery.test.js` finds names that do not exist and trees that cannot stand where they are put.
+
+- **The simulation owns the trees.** They block the way and the sight, burn, are felled and grow back as before. `models/woods.js` only draws what their records say. A tree is always the same one, because its look comes from its cell.
+- **Every tree is grown alive, on fire and burnt down at once**, so a change shows another of the three and nothing has to grow in the middle of a fight.
+- **They are small on purpose.** In a dense wood trees stand a metre apart. At a scale of 0.5 and more they hid the fighters; between a third and a half they show as much as the plain cones did.
+- **The mouse finds plain shapes** that are as large as the trees and are not drawn: `trunk`, `round` and `pine` among the pools of the renderer.
+
 ## How it works
 
 | File in `js/render/trees/` | Role |
@@ -51,6 +60,7 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 | `atlas.js`, `painter.js` | Where each piece lies on the texture sheet of a species, and how it is painted. |
 | `textures.js` | The materials: leaf colours, how leaves sway, edges of leaves. The wind itself is in [`vfx/wind.js`](../js/render/vfx/wind.js), which the grass shares. |
 | `tree.js` | `plantTrees()` draws one tree or a whole wood and picks the level of detail for each. Pages call `createTree()` or `createTrees()` in [`models/world-models.js`](../js/render/models/world-models.js), which put them on the ground. Trees that are asked for one after another become one wood. |
+| `../models/woods.js` | The trees of the campaign, see above. |
 | `work.js`, `work-thread.js` | The tasks that run in workers. |
 | `showroom.js` | The panel and the scenes. |
 
@@ -91,6 +101,8 @@ Measured on 25 December 2026 with `node tools/shoot-tree.mjs --measure` on the P
 | Longest time without a frame meanwhile | 4 ms |
 | First tree of a visit stands there after | 0.65 s, with a pause of 0.17 s |
 | A frame: meadow, with one tree, with a grove of 70 | 1.8, 2.0 and 4.0 ms |
+| A frame of the campaign in a dense wood at 1000 by 640, before and after these trees (26 December 2026) | 2.1 and 2.9 ms in the Greenwood, 2.3 and 3.2 ms in the Barrow |
+| The trees of a level stand there after its first frame | 0.6 to 0.75 s |
 
 About half of the pause at the first tree is the showroom laying its ground again without the worn path. Painting takes 220 to 360 ms for each species, in a worker, so the sheets are not stored between visits as those of the houses are.
 
@@ -120,6 +132,5 @@ node tools/shoot-tree.mjs OUT_DIR --sheet alder                      the painted
 ## Open
 
 - The owner has not approved the look yet. `tests/trees.test.js` checks palettes, biomes, fire and that boughs keep their places, but not the look.
-- The campaign does not use these trees yet, and its simple trees do not read the palettes. A `burnt_tree` there would be a plan with `burnt: 1`.
 - The triangles above were counted on trees with full crowns. Bare leafy trees have fewer near by, but up to 2,100 in their shadow. Withered pines cost more than green ones further away, because every bare branch is a mesh.
 - `NEAR` and `MIDDLE` in `tree.js`, where the level of detail changes, are set by eye.

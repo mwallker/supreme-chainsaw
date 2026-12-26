@@ -4,6 +4,7 @@ import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
 import { LEVELS } from '../data/levels.js';
+import { SCENERY } from '../data/scenery.js';
 import { makeEnemy } from './entities.js';
 import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, worldToHex1, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
@@ -107,7 +108,8 @@ export function generateLevel(levelIdx) {
     return true;
   });
   const conv = (o) => { [o.x, o.y] = toFine(o.x, o.y); return o; };
-  const info = c.info;
+  const info = c.info, spots = { start: c.path[0], exit: [c.info.exit.x, c.info.exit.y] };
+  for (const en of info.encounters) spots[en.id] = [en.x, en.y];
   info.encounters.forEach((en) => { conv(en); en.entry = toFine(...en.entry); });
   info.checkpoints.forEach(conv);
   conv(info.exit);
@@ -128,10 +130,26 @@ export function generateLevel(levelIdx) {
       .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || dist(p[0], p[1], en.x, en.y) - dist(q[0], q[1], en.x, en.y))[0];
     if (hi) c.entities.push({ kind: 'object', type: 'loose_rock', x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
   }
+  plantSingles({ W, H, tiles, entities: c.entities, id: def.id, spots });
   info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
   const st = c.entities.find((e) => e.type === 'village_stairs');
   if (st) info.stairs = { x: st.x, y: st.y };
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
+}
+
+/** The single trees of data/scenery.js. `spots` has the coarse cells that they can be measured from. */
+function plantSingles({ W, H, tiles, entities, id, spots }) {
+  for (const { near, x, z, ...look } of SCENERY[id]?.trees || []) {
+    const from = near ? spots[near] && [hx(...spots[near]), hz(...spots[near])] : [0, 0];
+    const skip = (why) => console.warn(`data/scenery.js: the ${look.species || 'tree'} of ${id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`);
+    if (!from) { skip(`there is no "${near}"`); continue; }
+    const [cx, cy] = worldToHex(from[0] + x, from[1] + z), t = cx >= 0 && cy >= 0 && cx < W && cy < H && TILES[tiles[cx + cy * W]];
+    const there = entities.filter((e) => e.x === cx && e.y === cy), other = there.find((e) => !SCATTER.has(e.type));
+    if (!t || !t.pass || t.water) { skip(`nothing can stand on ${t ? t.n.toLowerCase() : 'what is off the map'}`); continue; }
+    if (other) { skip(`there is a ${other.type} already`); continue; }
+    for (const e of there) entities.splice(entities.indexOf(e), 1);
+    entities.push({ kind: 'object', type: 'tree', x: cx, y: cy, look });
+  }
 }
 
 /**
@@ -458,6 +476,7 @@ function generateCoarse(levelIdx) {
   reserve(ex, ey, 2);
 
   // ---------- scatter resources
+  const woods = SCENERY[def.id]?.woods || {}, many = (ground) => woods[ground]?.density || 0;
   const nearWater = (xx, yy) => { for (const [ax, ay] of discC(xx, yy, 2)) { const t = tiles[idx(ax, ay)]; if (t === T.SHALLOW || t === T.DEEP) return true; } return false; };
   for (let yy = 3; yy < H - 3; yy++) for (let xx = 3; xx < W - 3; xx++) {
     const i = idx(xx, yy);
@@ -467,23 +486,23 @@ function generateCoarse(levelIdx) {
     if (roadNear) continue;
     const t = tiles[i], r = R();
     if (t === T.FOREST) {
-      if (r < 0.3) obj('tree', xx, yy);
-      else if (r < 0.34) obj('bush', xx, yy, { herb: R() < 0.45 ? 'stormcap' : R() < 0.7 ? 'nightshade' : 'healroot' });
+      if (r < many('forest')) obj('tree', xx, yy);
+      else if (r < many('forest') + 0.04) obj('bush', xx, yy, { herb: R() < 0.45 ? 'stormcap' : R() < 0.7 ? 'nightshade' : 'healroot' });
     } else if (t === T.GRASS) {
       if (nearWater(xx, yy) && r < 0.05) obj('bush', xx, yy, { herb: 'frostleaf' });
-      else if (r < 0.05) obj('tree', xx, yy);
-      else if (r < 0.075) obj('bush', xx, yy, { herb: R() < 0.7 ? 'healroot' : 'nightshade' });
-      else if (r < 0.083) obj('rock', xx, yy, { uses: 3 });
+      else if (r < many('meadow')) obj('tree', xx, yy);
+      else if (r < many('meadow') + 0.025) obj('bush', xx, yy, { herb: R() < 0.7 ? 'healroot' : 'nightshade' });
+      else if (r < many('meadow') + 0.033) obj('rock', xx, yy, { uses: 3 });
     } else if (t === T.ROCKY) {
       if (r < 0.09) obj('rock', xx, yy, { uses: 3 });
       else if (r < 0.125) obj('ore', xx, yy, { uses: 3 });
       else if (r < 0.145) obj('sulfur_rock', xx, yy, { uses: 3 });
       else if (r < 0.16) obj('bush', xx, yy, { herb: 'emberroot' });
     } else if (t === T.ASH) {
-      if (r < 0.035) obj('burnt_tree', xx, yy);
-      else if (r < 0.06) obj('rock', xx, yy, { uses: 3 });
-      else if (r < 0.08) obj('sulfur_rock', xx, yy, { uses: 3 });
-      else if (r < 0.095) obj('bush', xx, yy, { herb: 'emberroot' });
+      if (r < many('ash')) obj('burnt_tree', xx, yy);
+      else if (r < many('ash') + 0.025) obj('rock', xx, yy, { uses: 3 });
+      else if (r < many('ash') + 0.045) obj('sulfur_rock', xx, yy, { uses: 3 });
+      else if (r < many('ash') + 0.06) obj('bush', xx, yy, { herb: 'emberroot' });
     } else if (t === T.SAND) {
       if (r < 0.03) obj('rock', xx, yy, { uses: 3, flinty: true });
       else if (r < 0.07) obj('bush', xx, yy, { herb: nearWater(xx, yy) ? 'frostleaf' : 'emberroot' });

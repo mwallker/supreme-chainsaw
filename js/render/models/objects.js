@@ -1,7 +1,6 @@
 // Every world object. Still ones are drawn from instanced pools (STATIC_PROPS), the rest are built one by one
 // (PROPS). An object type without a handler here is drawn as a pink placeholder (see missing.js).
 import * as THREE from 'three';
-import { T } from '../../data/tiles.js';
 import { ITEMS } from '../../data/items.js';
 import { hash } from '../../rng.js';
 import { lam, basic } from '../materials.js';
@@ -14,42 +13,37 @@ const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const 
 const stone = lam('#7d7a75'), wood = lam('#7a5130'), dark = lam('#3a2a1a');
 
 const paints = new Map();
-/** The colour of a plain crown or bush: the one that the palette `look` of the biome has for it, a little different for each plant, or else its own `green` as [hue, saturation, lightness]. */
-function leafy(look, part, green, h, h2) {
-  const hex = look?.simple?.[part];
+/** The colour of a bush: the one that the palette `look` of the biome has for it, a little different for each, or else a `green` as [hue, saturation, lightness]. */
+function leafy(look, green, h, h2) {
+  const hex = look?.bush;
   if (!hex) return C.setHSL(...green).getHex();
   if (!paints.has(hex)) paints.set(hex, paintFor(hex).map((v) => v ** 2.2));
   return C.setRGB(...paints.get(hex)).offsetHSL((h2 - 0.5) * 0.03, 0, (h - 0.5) * 0.06).getHex();
 }
 
-/** type -> add instances. `c` is { p: pools, map, look (palette of the biome), x, y, z (world), h, h2 (per-cell random), s (size) }. */
+/** type -> add instances. `c` is { p: pools, look (palette of the biome), x, y, z (world), h, h2 (per-cell random), s (size), tree (what treeSize() in woods.js says of one) }. */
 export const STATIC_PROPS = {
-  tree(e, c) { tree(e, c, false); },
-  burning_tree(e, c) { tree(e, c, true); },
-  burnt_tree(e, { p, x, y, z, s }) { p.trunk.add(x, y, z, s * 0.9, 0.85 * s, s * 0.9, 0, '#1f1a16', e.id); },
+  tree,
+  burning_tree: tree,
+  burnt_tree: tree,
   stump(e, { p, x, y, z, h }) { p.stump.add(x, y, z, 1, 1, 1, h * 6); },
   rock: boulder,
   ore: boulder,
   sulfur_rock: boulder,
   stone_wall(e, { p, x, y, z, h, h2 }) { p.rock.add(x, y + 0.3, z, ROCK * 0.62, ROCK * 1.25, ROCK * 0.62, h * 6, '#aaa395', e.id, h2, 0); },
   bush(e, { p, look, x, y, z, h, h2 }) {
-    p.bush.add(x, y + 0.2, z, 1.1, 0.75, 1.1, h * 6, leafy(look, 'bush', [0.3, 0.45, 0.28 + h * 0.06], h, h2));
+    p.bush.add(x, y + 0.2, z, 1.1, 0.75, 1.1, h * 6, leafy(look, [0.3, 0.45, 0.28 + h * 0.06], h, h2));
     if (!e.picked) for (let k = 0; k < 4; k++) p.herb.add(x + (hash(e.x, e.y, k) - 0.5) * 0.45, y + 0.28 + hash(e.x, e.y, k + 9) * 0.12, z + (hash(e.x, e.y, k + 4) - 0.5) * 0.45, 1, 1, 1, 0, ITEMS[e.herb]?.c || '#fff');
   },
 };
 
-function tree(e, { p, map, look, x, y, z, h, h2, s }, burning) {
-  const pine = map.tile(e.x, e.y) === T.FOREST;
-  p.trunk.add(x, y, z, s, pine ? 0.55 * s : 0.75 * s, s, 0, burning ? '#3b2a1a' : '#6b4526', e.id);
-  if (pine) {
-    const c = burning ? '#3d3020' : leafy(look, 'pine', [0.33 + h2 * 0.05, 0.45, 0.22 + h * 0.06], h, h2);
-    p.pine.add(x, y + 0.4 * s, z, s, s, s, h * 6, c, e.id);
-    p.pine.add(x, y + 0.85 * s, z, s * 0.72, s * 0.8, s * 0.72, h * 3, c, e.id);
-  } else {
-    const c = burning ? '#4a3a20' : leafy(look, 'round', [0.27 + h2 * 0.06, 0.5, 0.3 + h * 0.07], h, h2);
-    p.round.add(x, y + 0.95 * s, z, s * 1.05, s * 0.95, s * 1.05, h * 6, c, e.id);
-    p.round.add(x + 0.18 * s, y + 0.75 * s, z - 0.1, s * 0.6, s * 0.6, s * 0.6, h2 * 6, c, e.id);
-  }
+/** Trees are drawn by woods.js, a whole wood at once. These plain shapes are not seen: they are what the mouse finds, and as large as the tree. */
+function tree(e, { p, x, y, z, tree: { high, reach, pine } }) {
+  const bare = e.type === 'burnt_tree';
+  p.trunk.add(x, y, z, 1, high * (bare ? 0.9 : 0.5), 1, 0, null, e.id);
+  if (bare) return;
+  if (pine) p.pine.add(x, y + high * 0.12, z, reach * 1.7, high * 0.73, reach * 1.7, 0, null, e.id);
+  else p.round.add(x, y + high * 0.68, z, reach * 1.6, high * 0.6, reach * 1.6, 0, null, e.id);
 }
 
 const ROCK = 0.38; // the shared stone shape has radius one

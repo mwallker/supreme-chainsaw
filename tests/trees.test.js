@@ -10,12 +10,11 @@ import { species } from '../js/render/trees/species.js';
 const isHex = (c) => /^#[0-9a-f]{6}$/.test(c), each = Object.entries(palettes);
 // ---- palettes
 for (const b of biomes) if (b.id !== 'empty') assert.equal(b.look, palettes[b.id], `${b.id} has no palette`);
-// On snow, sand and ash nothing is bright green: neither the grass nor the plain trees and bushes of the campaign.
+// On snow, sand and ash nothing is bright green: neither the grass nor the plain bushes of the campaign.
 for (const id of ['barrow', 'dunes', 'ashlands']) {
-  const { grass, foot, simple } = palettes[id], green = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return g - Math.max(r, b); };
-  assert.deepEqual(Object.keys(simple).sort(), ['bush', 'pine', 'round'], `${id}: plain trees and bushes`);
+  const { grass, foot, bush } = palettes[id], green = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return g - Math.max(r, b); };
   for (const c of [...grass, ...foot]) assert.ok(isHex(c) && green(c) <= 0, `${id}: the grass is green, ${c}`);
-  for (const [part, c] of Object.entries(simple)) assert.ok(isHex(c) && green(c) <= 20, `${id}: ${part} is too green, ${c}`);
+  assert.ok(isHex(bush) && green(bush) <= 20, `${id}: the bushes are too green, ${bush}`);
 }
 for (const [id, p] of each) {
   for (const key of ['grass', 'foot', 'leaves', 'needles', 'turned']) {

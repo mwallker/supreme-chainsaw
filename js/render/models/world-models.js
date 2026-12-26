@@ -39,9 +39,8 @@ import { PROPS, STATIC_PROPS } from './objects.js';
  */
 export const MODELS = new Map();
 const SKINS = { stone: 'Fieldstone', timber: 'Timber frame', plaster: 'Plaster', boards: 'Boards' };
-const ONLY_HERE = 'Playground only: the campaign still draws its simple ones.';
-for (const skin of choices.skin) if (skin !== 'auto') MODELS.set(`house:${skin}`, { group: 'Houses', name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, note: ONLY_HERE, sample: { seed: 5, storeys: 1, wing: 'none', leanTo: 'none', gables: 'plain' } });
-for (const id of kinds) MODELS.set(`tree:${id}`, { group: 'Trees', name: species[id].title, handled: true, note: ONLY_HERE, sample: { seed: 718, shape: 'broad' } });
+for (const skin of choices.skin) if (skin !== 'auto') MODELS.set(`house:${skin}`, { group: 'Houses', name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, note: 'Playground only: the campaign still draws its simple ones.', sample: { seed: 5, storeys: 1, wing: 'none', leanTo: 'none', gables: 'plain' } });
+for (const id of kinds) MODELS.set(`tree:${id}`, { group: 'Trees', name: species[id].title, handled: true, sample: { seed: 718, shape: 'broad' } });
 const FILLED = { lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] };
 for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: 'Objects', name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: ['scaffold', 'burning_scaffold', 'ledge'].includes(id) });
 for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: 'Creatures', name: n, sample: {} });
@@ -251,7 +250,7 @@ export function createTree(r, { x, z, yaw, scale = 1, tint, ...options }) {
       if (tree.gone) return;
       tree.gone = true;
       if (!batch.wood) return; // it has not been planted yet
-      if (batch.trees.every((t) => t.gone)) batch.wood.remove(); else batch.wood.model.fell(batch.trees.indexOf(tree));
+      if (batch.trees.every((t) => t.gone)) batch.wood.remove(); else batch.wood.model.show(batch.trees.indexOf(tree), false);
       r.gl.shadowMap.needsUpdate = true;
     },
   };
@@ -267,7 +266,8 @@ function createRecord(r, key, { x, z, ...fields }, base) {
   const redraw = () => { r.lastScan = -Infinity; r.gl.shadowMap.needsUpdate = true; };
   redraw();
   return {
-    key, record, ready: Promise.resolve(true), // the next frame has it
+    key, record,
+    ready: Promise.resolve().then(() => r.growWoods?.() ?? true), // trees have to grow, and the next frame has the rest
     bounds() {
       if (STATIC_PROPS[record.type] && record.kind === 'object') return r.stillBounds(record);
       const group = (r.dyn.get(id) || r.creatures.get(id))?.g; // empty before the first frame
@@ -317,7 +317,11 @@ export function clearModels(r) {
 /** The renderer calls this for every frame, once its camera stands. Returns the lamps and fires of the houses as { x, y, z, light, flame }. */
 export function updateModels(r, seconds, day) {
   const own = storeOf(r), fires = [];
-  for (const wood of own.woods) if (wood.stands) wood.model.look(r.camera);
+  if (own.woods.size) {
+    const { sun } = r, at = sun.target.position, back = sun.position.clone().sub(at).normalize(), right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
+    const lit = { at, right, up: back.cross(right), reach: sun.shadow.camera.right };
+    for (const wood of own.woods) if (wood.stands) wood.model.look(r.camera, lit);
+  }
   if (own.houses.size) {
     const { glow, day: sky } = own.building.materials;
     glow.color.setScalar(1.15 - 0.35 * day); // a small warm accent by day; at night it carries the picture
