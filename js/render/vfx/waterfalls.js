@@ -53,7 +53,7 @@ export function shapeFalls(lat, falls) {
     const {x,z} = curve.getPointAt(i/count), way = curve.getTangentAt(i/count), s = length*i/count, ground = heightAt(lat,x,z);
     if (s>length*.6 && before-ground>.12) break; // here the rock ends
     before = ground;
-    bed = Math.min(bed-.004,ground-.05-.45*smoothstep(s,0,1.5)); // it never runs uphill
+    bed = Math.min(bed-.004,ground-.26-.24*smoothstep(s,0,1.5)); // it never runs uphill, and rises in a basin of its own
     points.push({x,z,s,ax:way.z,az:-way.x,bed});
   }
   for (let j=0;j<NZ;j++) for (let i=0;i<NX;i++) {
@@ -124,7 +124,7 @@ class Shape {
 }
 
 /** How high a stream stands above its bed, and how far to each side its surface goes: under the ground along the banks, but not at the lip, where it would hang beside the rock. */
-const surfaceOf = (points,fill) => p => ({y:p.bed+lerp(.05,fill,smoothstep(p.s,0,1.4)), wide:lerp(.3,LIP+.22,smoothstep(p.s,0,1.3))-.22*smoothstep(p.s,points.at(-1).s-.6,points.at(-1).s)});
+const surfaceOf = (points,fill) => p => ({y:p.bed+lerp(.17,fill,smoothstep(p.s,0,1.4)), wide:lerp(.98,LIP+.22,smoothstep(p.s,0,1.3))-.22*smoothstep(p.s,points.at(-1).s-.6,points.at(-1).s)});
 
 /**
  * The stream on the hill, for dressRiver: it is a part of the river, with the same paint, depth and current. `at` tells how high it stands at a place and
@@ -132,8 +132,11 @@ const surfaceOf = (points,fill) => p => ({y:p.bed+lerp(.05,fill,smoothstep(p.s,0
  */
 function brook(r, {points}, {fill,start}) {
   const surface = surfaceOf(points,fill), end = points.at(-1), position = [], index = [], cols = 6, rows = points.filter((_,i)=>i%3===0 || i===points.length-1), banks = [];
-  rows.forEach((p,j)=>{
-    const {y,wide} = surface(p);
+  const first = rows[0], source = surface(first);
+  // It goes on round behind the spring, under the ground there, or it would end in the open with a straight edge.
+  const all = [...[.94,.8,.55,.28].map(back=>({x:first.x+first.az*back, z:first.z-first.ax*back, ax:first.ax, az:first.az, y:source.y, wide:Math.sqrt(source.wide**2-back**2)})), ...rows.map(p=>({...p,...surface(p)}))];
+  all.forEach((p,j)=>{
+    const {y,wide} = p;
     for (let i=0;i<=cols;i++) { const t = (i/cols*2-1)*wide; position.push(p.x+p.ax*t,y,p.z+p.az*t); }
     if (j) for (let i=0;i<cols;i++) { const a = (j-1)*(cols+1)+i, c = a+cols+1; index.push(a,c,a+1,a+1,c,c+1); }
   });
@@ -398,7 +401,7 @@ export function dressFalls(r, falls, {look, water}) {
   // ---- the stones that belong to it
   const random = mulberry32(seed+53), rocks = [], {shade,light} = look.cliff;
   const stone = (x,z,w)=>rocks.push({x,z,w,tone:new THREE.Color(shade).lerp(new THREE.Color(light),.25+.5*random())});
-  for (let i=0;i<7;i++) { const a = -2.6+i*.62+.3*random(); stone(points[0].x+Math.cos(a)*(.42+.2*random()),points[0].z+Math.sin(a)*(.4+.2*random()),.14+.24*random()); } // round the spring, open to the south
+  for (let i=0;i<7;i++) { const a = -2.6+i*.62+.3*random(); const far = .70+.20*random(); stone(points[0].x+Math.cos(a)*far,points[0].z+Math.sin(a)*far,.16+.24*random()); } // round the spring, open to the south
   for (const side of [-1,1]) { stone(lip.x+side*(.86+.1*random()),lip.z-.32-.15*random(),.25+.12*random()); stone(lip.x+side*(1.16+.2*random()),lip.z-.62-.2*random(),.13+.1*random()); }
   if (!falls.heap) for (const [side,far,w] of [[-1,.18,.34],[1,.1,.4],[-1,.62,.2],[1,.7,.17]]) {
     const x = land.x+side*(path.halfAt(1)+.12+.2*random()), z = land.z-.35+far, wide = w*(.85+.3*random());
