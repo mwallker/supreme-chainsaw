@@ -20,7 +20,7 @@ import { CLASSES } from '../../data/classes.js';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { levelScenery } from '../vfx/land.js';
-import { choices, cottagePlan, covers } from '../buildings/plan.js';
+import { choices, cottagePlan, covers, PATH } from '../buildings/plan.js';
 import { buildCottage } from '../buildings/cottage.js';
 import { layOutElements } from '../buildings/catalog.js';
 import { buildingMaterials } from '../buildings/textures.js';
@@ -74,6 +74,26 @@ function placeAt(x, z, yaw = 0) {
   return { out: (u, v) => [x + u * c + v * s, z - u * s + v * c], back: (wx, wz) => [(wx - x) * c - (wz - z) * s, (wx - x) * s + (wz - z) * c] };
 }
 const show = (r, group) => { r.scene.add(group); r.gl.shadowMap.needsUpdate = true; };
+/**
+ * What the handles of houses, their parts and woods have in common. `handle` with its `model` stays in the set `kept`, which is drawn, until it
+ * is removed. `leave` is called just before its meshes are freed.
+ */
+function keep(r, kept, handle, leave) {
+  const { model } = handle;
+  let distant = false;
+  Object.defineProperty(handle, 'distant', { enumerable: true, get: () => distant, set(on) { if (on !== distant) { distant = on; model.recede?.(on); } } });
+  handle.stands = handle.gone = false;
+  handle.remove = () => {
+    if (handle.gone) return;
+    handle.gone = true; handle.stands = false;
+    kept.delete(handle);
+    leave?.();
+    model.dispose();
+    r.gl.shadowMap.needsUpdate = true;
+  };
+  kept.add(handle);
+  return handle;
+}
 
 // ------------------------------------------------------------ houses
 const PINK = Object.fromEntries(['solid', 'leaf', 'straw', 'iron', 'glow', 'day'].map((layer) => [layer, MISSING]));
@@ -82,7 +102,7 @@ const PINK = Object.fromEntries(['solid', 'leaf', 'straw', 'iron', 'glow', 'day'
 export function houseFootprint({ x, z, yaw = 0, plan, ...options }) {
   const own = plan || cottagePlan(options), c = Math.cos(yaw), s = Math.sin(yaw), { main, wing, annex, door } = own;
   // Growing grass asks for every blade, so most answers come from a circle round the house, and none makes an array.
-  const reach = 0.12 + Math.hypot(Math.max(main.x1, -main.x0) + (annex?.out || 0), Math.max(main.z1, -main.z0, wing?.z1 || 0, door[1] + 2.1)), near = reach * reach;
+  const reach = 0.12 + Math.hypot(Math.max(main.x1, -main.x0) + (annex?.out || 0), Math.max(main.z1, -main.z0, wing?.z1 || 0, door[1] + PATH)), near = reach * reach;
   return (wx, wz) => {
     const dx = wx - x, dz = wz - z;
     return dx * dx + dz * dz < near && covers(own, dx * c - dz * s, dx * s + dz * c, 0.12);
@@ -123,21 +143,9 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, ...option
   group.rotation.y = yaw;
   smoke.mesh.position.set(...model.flue);
   group.add(smoke.mesh);
-  if (distant) model.recede(true);
-  const handle = {
-    key, plan, model, stands: false, gone: false, inside: false, door: 0,
-    get distant() { return distant; },
-    set distant(on) { if (on !== distant) model.recede(distant = on); },
+  const handle = keep(r, own.houses, {
+    key, plan, model, inside: false, door: 0,
     bounds() { group.updateMatrixWorld(true); return group.children.filter((o) => o !== smoke.mesh).reduce((box, o) => box.expandByObject(o), new THREE.Box3()); },
-    remove() {
-      if (handle.gone) return;
-      handle.gone = true; handle.stands = false;
-      own.houses.delete(handle);
-      smoke.mesh.removeFromParent();
-      own.smokes.push(smoke);
-      model.dispose();
-      r.gl.shadowMap.needsUpdate = true;
-    },
     /** Called for every frame. Adds its lamps and fires to `fires`. */
     update(seconds, day, camera, fires) {
       const { inside, door } = handle, moved = door !== turned;
@@ -152,8 +160,8 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, ...option
       if (day < 0.9) for (const w of windows) fires.push(at(w, { light: 0.32 * (1 - day) }));
       if (inside) for (const fire of model.hearths) fires.push(at(fire, { flame: 0.4, light: 0.35 + 0.6 * (1 - day) }));
     },
-  };
-  own.houses.add(handle);
+  }, () => { smoke.mesh.removeFromParent(); own.smokes.push(smoke); });
+  handle.distant = distant;
   handle.ready = raise(r, model, handle).then(() => model.ready).then(() => !handle.gone);
   return handle;
 }
@@ -163,13 +171,11 @@ export function createHouseParts(r, { x, z }) {
   prepareHouses(r);
   const own = storeOf(r), model = layOutElements(own.building.materials);
   model.group.position.set(x, r.gy(x, z) + 0.12, z);
-  const handle = {
-    key: 'parts', model, stands: false, gone: false,
+  const handle = keep(r, own.houses, {
+    key: 'parts', model,
     bounds: () => { model.group.updateMatrixWorld(true); return new THREE.Box3().setFromObject(model.group); },
-    remove() { if (handle.gone) return; handle.gone = true; handle.stands = false; own.houses.delete(handle); model.dispose(); r.gl.shadowMap.needsUpdate = true; },
     update() {},
-  };
-  own.houses.add(handle);
+  });
   handle.ready = raise(r, model, handle);
   return handle;
 }
@@ -181,6 +187,9 @@ function settle(r, plan, y, { out }, scale) {
   for (const h of [...plan.herbs, ...plan.tufts, ...plan.stones]) h.at[1] = rise(h.at[0], h.at[2]);
   for (const s of plan.spurs) s.ground = s.points.map((p) => rise(p[0], p[2]));
 }
+
+/** The room that a tree takes, from the ground up. */
+const treeBox = ({ high, reach }, x, y, z, scale) => new THREE.Box3(new THREE.Vector3(x - reach * scale, y, z - reach * scale), new THREE.Vector3(x + reach * scale, y + high * scale, z + reach * scale));
 
 const landOf = (r) => (r.scenery || levelScenery(r.view.state)).biome?.id;
 /** The plan for some options. `plans` has those that were made before: the same options give the same plan. */
@@ -206,15 +215,10 @@ export function createTrees(r, list) {
   });
   for (const { plan, at: [x, y, z], yaw, scale } of places) if (uses.get(plan) === 1) settle(r, plan, y, placeAt(x, z, yaw), scale);
   const model = plantTrees(places, own.wood);
-  let distant = false;
-  const handle = {
-    key: `tree:${places[0].plan.species}`, model, stands: false, gone: false,
-    get distant() { return distant; },
-    set distant(on) { if (on !== distant) model.recede(distant = on); },
-    bounds: () => places.reduce((box, { plan: { high, reach }, at: [x, y, z], scale: k }) => box.expandByPoint(new THREE.Vector3(x - reach * k, y, z - reach * k)).expandByPoint(new THREE.Vector3(x + reach * k, y + high * k, z + reach * k)), new THREE.Box3()),
-    remove() { if (handle.gone) return; handle.gone = true; handle.stands = false; own.woods.delete(handle); model.dispose(); r.gl.shadowMap.needsUpdate = true; },
-  };
-  own.woods.add(handle);
+  const handle = keep(r, own.woods, {
+    key: `tree:${places[0].plan.species}`, model,
+    bounds: () => places.reduce((box, { plan, at, scale }) => box.union(treeBox(plan, ...at, scale)), new THREE.Box3()),
+  });
   handle.ready = model.ready.then(async (grown) => {
     if (grown && !handle.gone) await r.warm(model.group);
     if (!grown || handle.gone) return false;
@@ -242,7 +246,7 @@ export function createTree(r, { x, z, yaw, scale = 1, tint, ...options }) {
   return {
     key: `tree:${plan.species}`, plan,
     ready: batch.ready.then((stands) => stands && !tree.gone),
-    bounds: () => { const y = r.gy(x, z), out = plan.reach * scale; return new THREE.Box3(new THREE.Vector3(x - out, y, z - out), new THREE.Vector3(x + out, y + plan.high * scale, z + out)); },
+    bounds: () => treeBox(plan, x, r.gy(x, z), z, scale),
     remove() {
       if (tree.gone) return;
       tree.gone = true;

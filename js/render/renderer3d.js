@@ -50,6 +50,7 @@ const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
+const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 /** Where an instance stands, from the arguments of Pool.add(). The matrix is shared: use it at once. */
@@ -1084,11 +1085,10 @@ export class Renderer {
   }
   rebuildStatic(S) {
     const p = this.p;
-    const pools = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing'];
-    for (const k of pools) p[k].begin();
+    for (const k of STILL_POOLS) p[k].begin();
     const look = (this.scenery || levelScenery(S)).biome?.look;
     for (const e of recordsOf(this, S)) if (e.kind === 'object' && STATIC.has(e.type)) this.addStill(e, p, look);
-    for (const k of pools) p[k].end();
+    for (const k of STILL_POOLS) p[k].end();
   }
   /** Adds the instances of one still object to the pools `p`. */
   addStill(e, p, look) {
@@ -1099,7 +1099,7 @@ export class Renderer {
   /** The box round one still object, which has no mesh of its own to measure. */
   stillBounds(e) {
     const box = new THREE.Box3(), part = new THREE.Box3(), pools = {};
-    for (const k of ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']) {
+    for (const k of STILL_POOLS) {
       const { geometry } = this.p[k].mesh;
       if (!geometry.boundingBox) geometry.computeBoundingBox();
       pools[k] = { add: (...at) => box.union(part.copy(geometry.boundingBox).applyMatrix4(poolMatrix(...at))) };

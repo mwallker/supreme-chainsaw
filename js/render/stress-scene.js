@@ -5,7 +5,7 @@ import { CELL, ROW } from '../sim/hex.js';
 import { T } from '../data/tiles.js';
 import { mulberry32 } from '../rng.js';
 import { biomes } from './vfx/biome-profiles.js';
-import { cottagePlan } from './buildings/plan.js';
+import { cottagePlan, PATH } from './buildings/plan.js';
 import { kinds, treePlan } from './trees/plan.js';
 import { createHouse, createTrees, houseFootprint, prepareHouses, prepareTrees } from './models/world-models.js';
 
@@ -17,7 +17,7 @@ const SKINS = ['stone','timber','plaster','boards'];
 /** The outline of a house with its lean-to, the way to its door and its yard goods, about its own origin. */
 function outline({main,wing,annex,door}) {
   const out = side => annex?.side===side ? annex.out : 0;
-  return {x0:main.x0-out(-1)-.5, x1:main.x1+out(1)+.5, z0:main.z0-.5, z1:Math.max(main.z1,wing?.z1 ?? 0,door[1]+2.1)+.3};
+  return {x0:main.x0-out(-1)-.5, x1:main.x1+out(1)+.5, z0:main.z0-.5, z1:Math.max(main.z1,wing?.z1 ?? 0,door[1]+PATH)+.3};
 }
 
 /** Where everything stands: `houses` as {plan, x, z}, from the middle of the village outwards, and `trees` as {plan, x, z, yaw, scale, tint}. */
