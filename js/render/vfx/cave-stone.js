@@ -109,6 +109,6 @@ export const gemMaterial = ({coarse = false, inner = .3} = {}) => painted('cave-
 /**
  * `tones` go from shade to light, and `lime` is what the water left on top. An instance has its brightness in the red of its colour. `hangs` is the uniform
  * that shows what hangs from the ceiling. */
-export const dripMaterial = ({tones,lime,hangs}) => painted(`cave-drip${hangs ? '-hangs' : ''}`,{...hangs && {caveInside:hangs}, stoneSheet:{value:sheet('drip',512,()=>rockFace({size:512,seed:31,block:[.62,1.5]}))}, stoneBend:{value:1}, dripTones:{value:[...tones,lime].map(c=>new THREE.Color(c))}},(hangs ? dripFade : '')+dripPaint,'uniform vec3 dripTones[3];\n'+(hangs ? 'uniform float caveInside;\n' : ''));
+export const dripMaterial = ({tones,lime,tint = '#ffffff',hangs}) => painted(`cave-drip${hangs ? '-hangs' : ''}`,{...hangs && {caveInside:hangs}, stoneSheet:{value:sheet('drip',512,()=>rockFace({size:512,seed:31,block:[.62,1.5]}))}, stoneBend:{value:1}, dripTones:{value:[...tones,lime].map(c=>new THREE.Color(c).multiply(new THREE.Color(tint)))}},(hangs ? dripFade : '')+dripPaint,'uniform vec3 dripTones[3];\n'+(hangs ? 'uniform float caveInside;\n' : ''));
 /** The rock of the ceiling. */
 export const roofSheet = () => sheet('roof',512,()=>rockFace({size:512,seed:14,block:[.95,1]}));

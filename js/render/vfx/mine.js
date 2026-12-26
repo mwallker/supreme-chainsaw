@@ -8,7 +8,7 @@ import '../buildings/props.js';
 import { sharedBuilding } from '../buildings/shared.js';
 
 const {smoothstep, lerp} = THREE.MathUtils;
-const IRON = tone(0x5a5553), RAIL = tone(0x8b8078), OLD = [.70,.72,.76], ORE = [[.60,.58,.62],[.46,.45,.50],[1.10,.76,.38]];
+const IRON = tone(0x5a5553), RAIL = tone(0x8b8078), OLD = [.40,.385,.40], ORE = [[.60,.58,.62],[.46,.45,.50],[1.10,.76,.38]];
 
 const wheel = new Element();
 wheel.solid.lathe([0,-.03,0],[[.0,0],[.115,0],[.115,.022],[.092,.030],[.092,.055],[0,.066]],{sides:12,tint:IRON});
@@ -91,7 +91,7 @@ export function mineWorks(r, {mine}, {roomAt,seed}) {
   for (let round=0;round<60;round++) for (let i=1;i<way.length-1;i++) { way[i].x = (way[i-1].x+2*way[i].x+way[i+1].x)/4; way[i].z = (way[i-1].z+2*way[i].z+way[i+1].z)/4; }
   const line = way.filter(p=>roomAt(p.x,p.z)>.55), last = line.length-1;
   const frame = i => { const p = line[i], q = line[Math.min(last,i+1)], o = line[Math.max(0,i-1)]; return place(p.x,r.gy(p.x,p.z),p.z,Math.atan2(q.z-o.z,q.x-o.x)); };
-  for (let i=3;i<last-2;i+=5) { const z = .06*(rand()-.5), turn = .07*(rand()-.5), half = .45+.06*rand(); piece(e,frame(i),[-turn,.02,z-half],[turn,.02,z+half],.16,.09,{rand,worn:.025,cuts:2,tint:[.72,.74,.78]}); }
+  for (let i=3;i<last-2;i+=5) { const z = .06*(rand()-.5), turn = .07*(rand()-.5), half = .45+.06*rand(); piece(e,frame(i),[-turn,.02,z-half],[turn,.02,z+half],.16,.09,{rand,worn:.025,cuts:2,tint:[.40,.385,.40]}); }
   for (const side of [-.27,.27]) for (let i=0;i<last;i+=6) {
     const a = frame(i), b = frame(Math.min(last,i+6));
     e.solid.bar(a(0,.085,side),b(.015,.085,side),UP,.075,.028,{rand,region:'white',tint:IRON,ends:null}); e.solid.bar(a(0,.118,side),b(.015,.118,side),UP,.042,.05,{rand,region:'white',tint:RAIL,ends:null});

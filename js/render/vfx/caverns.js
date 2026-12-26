@@ -1,9 +1,10 @@
 // Halls and tunnels under solid rock. meadow.js calls this for a biome whose palette has a `cave`, and it goes only by the ground: whatever stands
 // as high as the rock of cave-plan.js is rock, and the rest is floor with a ceiling over it.
 //
-// One looks into a cave from above, so nothing of it may stand in the way: rock in front of a floor is cut off in the vertex shader, and the ceiling has
-// no upper side. Both are there in full as soon as the camera goes down into the hall. Its light comes from the crystals. They never move, so where it
-// gets to is worked out once, around the corners of the rock too, and kept in a map of the ground. Daylight falls in through one hole.
+// One looks into a cave from above, so nothing of it may stand in the way: rock between the camera and what it looks at is
+// cut off in the vertex shader, and the ceiling has no upper side. Both are there in full as soon as the camera goes down into the hall. Its light comes
+// from the crystals. They never move, so where it gets to is worked out once, around the corners of the rock too, and kept in a map of the ground.
+// Daylight falls in through one hole.
 import * as THREE from 'three';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { ELEV } from '../../sim/map.js';
@@ -22,6 +23,7 @@ import { mineWorks, raise } from './mine.js';
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor
 const LOW = .32; // what is left of a wall that would hide the floor behind it
+const EVEN = {gem:[.17,.76,.4], drip:[.38,.68,1.2], wood:[.085,.52,1.6]}; // see `shade`
 const FAR = 16; // metres that one looks behind a wall for a floor
 
 /** For each lattice point the nearest one where `is` is true, as its number, or -1. */
@@ -138,18 +140,21 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   map.minFilter = map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
 
-  const inside = {value:0}, pixels = {value:1}, pair = colors => ({value:colors.map(c=>new THREE.Color(c))}), murk = {value:murkMap()};
+  const inside = {value:0}, focus = {value:new THREE.Vector2()}, pixels = {value:1}, pair = colors => ({value:colors.map(c=>new THREE.Color(c))}), murk = {value:murkMap()};
   const light = {caveGlow:{value:map}, caveSize:{value:new THREE.Vector3(NX,NZ,S)}, caveLean:{value:lean}, caveBeam:{value:plan ? new THREE.Vector4(plan.beam.x,plan.beam.z,plan.beam.wide,gloom) : new THREE.Vector4(-99,-99,.1,gloom)}};
-  /** Lets the crystals shine on a material of the land, and keeps most of the sun from it. `glsl` comes after the light. */
-  function shade(material, {mirror = false, after = ''} = {}) {
+  /** Lets the crystals shine on a material of the land, and keeps most of the sun from it. `after` comes after the light. `even` is [brightness, how much is
+   * kept, light given back]: it draws the paint towards that brightness and lights the side away from the sun, so that all things in the cave have the
+   * contrast of its walls. */
+  function shade(material, {mirror = false, after = '', even = null} = {}) {
     const base = material.onBeforeCompile, key = material.customProgramCacheKey();
-    material.customProgramCacheKey = ()=>`${key}|cave${mirror ? '-mirror' : ''}${after.length}`;
+    material.customProgramCacheKey = ()=>`${key}|cave${mirror ? '-mirror' : ''}${even ? '-even' : ''}${after.length}`;
     material.onBeforeCompile = (shader,gl)=>{
       base.call(material,shader,gl);
-      Object.assign(shader.uniforms,light);
+      Object.assign(shader.uniforms,light,even && {caveEven:{value:new THREE.Vector3(...even)}, caveSun:{value:sun}});
       shader.vertexShader = 'varying vec3 caveAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','vec3 caveWhole = position;\n#include <begin_vertex>').replace('#include <project_vertex>',glsl.lightVertex);
       shader.fragmentShader = glsl.lightHead+shader.fragmentShader.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(SUNBEAM,`${SUNBEAM}\n${glsl.lightSun}`)
-        .replace('#include <lights_fragment_end>',`${glsl.lightGlow(mirror)}\n${after}`);
+        .replace('#include <lights_fragment_end>',`${even ? glsl.evenLight : ''}${glsl.lightGlow(mirror,Boolean(even))}\n${after}`);
+      if (even) shader.fragmentShader = 'uniform vec3 caveEven, caveSun;\n'+shader.fragmentShader.replace('#include <alphamap_fragment>',glsl.evenPaint);
     };
     return material;
   }
@@ -163,7 +168,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     mat.onBeforeCompile = shader => {
       paint(shader);
       Object.assign(shader.uniforms,{strokes:{value:strokes}, murkMap:murk, silt:pair(silt), damp:pair(damp), flow:pair(stone), strength:controls.brush, variation:controls.variation,
-        level:{value:level}, caveTop:{value:TOP}, caveSky:{value:new THREE.Color(biome.look.air.sky)}, caveInside:inside});
+        level:{value:level}, caveTop:{value:TOP}, caveSky:{value:new THREE.Color(biome.look.air.sky)}, caveInside:inside, caveFocus:focus});
       shader.vertexShader = glsl.groundVertexHead+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfield = position;').replace('#include <project_vertex>',glsl.groundVertex(LOW));
       shader.fragmentShader = glsl.groundHead(CELLS)+shader.fragmentShader.replace('#include <color_fragment>',glsl.groundColours);
       cliffs(shader);
@@ -183,8 +188,8 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     };
     return shade(mat);
   }
-  const drip = {tones:[biome.look.cliff.shade,biome.look.cliff.light],lime:stone[1]};
-  const materials = {spar:shade(gemMaterial({coarse:r.lowPower})), stalagmite:shade(dripMaterial(drip))}, own = [];
+  const drip = {tones:[biome.look.cliff.shade,biome.look.cliff.light],lime:biome.look.cave.lime,tint:biome.look.rock};
+  const materials = {spar:shade(gemMaterial({coarse:r.lowPower}),{even:EVEN.gem}), stalagmite:shade(dripMaterial(drip),{even:EVEN.drip})}, own = [];
   const hanging = new THREE.Group();
   root.add(hanging);
   const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
@@ -192,7 +197,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   // The many small ones need fewer triangles.
   for (const [some,shape] of [[spikes.filter(s=>s.long>=.85),[3,1]],[spikes.filter(s=>s.long<.85),[1,1]]]) {
     if (!some.length) continue;
-    const mesh = new THREE.InstancedMesh(dripShape(...shape),shade(dripMaterial({...drip,hangs:inside})),some.length), obj = new THREE.Object3D(), color = new THREE.Color();
+    const mesh = new THREE.InstancedMesh(dripShape(...shape),shade(dripMaterial({...drip,hangs:inside}),{even:EVEN.drip}),some.length), obj = new THREE.Object3D(), color = new THREE.Color();
     some.forEach(({x,y,z,wide,long},i)=>{
       obj.position.set(x,y,z); obj.rotation.set(Math.PI,i*2.4,0); obj.scale.set(wide/.13,long,wide/.13); obj.updateMatrix();
       mesh.setMatrixAt(i,obj.matrix); mesh.setColorAt(i,color.setRGB(.75+.35*hash(i,5,seed),hash(i,6,seed),0));
@@ -202,7 +207,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   // The mine is built of the painted timber of the houses, which may still have to dry.
   const timber = new THREE.Group(), lampGlow = 1.6;
   root.add(timber);
-  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer==='glow') { mat.color.setScalar(lampGlow); return mat; } return shade(mat); });
+  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer==='glow') { mat.color.setScalar(lampGlow); return mat; } return shade(mat,{even:EVEN.wood}); });
   works?.ready.then(stands=>{ if (stands) for (const m of timber.children) { m.name = named('Cave','mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
   const daylight = hole && shaft(r,{plan,hole,lean,tone:dayTone,murk,pixels,seed});
   if (daylight) { put(daylight.sky,'scenery:daylight',hanging); if (isReady('scenery:daylight')) { for (const m of [daylight.beam,daylight.dust]) { own.push(m); root.add(m); } } else for (const m of [daylight.beam,daylight.dust]) { m.geometry.dispose(); m.material.dispose(); } }
@@ -218,6 +223,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
       const dip = -camera.getWorldDirection(down).y; // sine of how far it looks down
       inside.value = (1-smoothstep(dip,.27,.40))*(1-smoothstep(camera.position.y,TOP-.7,TOP+.1));
       hanging.visible = inside.value>.002;
+      focus.value.set(r.cam.x,r.cam.y);
       pixels.value = r.gl.domElement.height/2*camera.projectionMatrix.elements[5];
       if (daylight) daylight.beam.material.uniforms.power.value = lerp(.30,.34,inside.value);
     },

@@ -31,8 +31,9 @@ export const lightHead = /* glsl */ `
   }
 `;
 export const lightSun = 'directLight.color *= mix(caveBeam.w,1.,inBeam(caveAt));';
-/** The light of the crystals comes from where the map of it gets brighter. `mirror` is for water, which shows them upside down. */
-export const lightGlow = (mirror) => /* glsl */ `
+/** The light of the crystals comes from where the map of it gets brighter. `mirror` is for water, which shows them upside down, and `even` for
+ * things that stand in the open and get some of it from every side. */
+export const lightGlow = (mirror, even = false) => /* glsl */ `
 {
   const vec3 LUMA = vec3(.3,.55,.15);
   vec3 face = normal*mat3(viewMatrix);
@@ -41,7 +42,7 @@ export const lightGlow = (mirror) => /* glsl */ `
   float here = dot(glow,LUMA), e = .45;
   vec2 up = vec2(dot(caveGlowAt(q+vec2(e,0.)).rgb-caveGlowAt(q-vec2(e,0.)).rgb,LUMA),dot(caveGlowAt(q+vec2(0.,e)).rgb-caveGlowAt(q-vec2(0.,e)).rgb,LUMA));
   vec3 from = normalize(vec3(up.x,.55*here+.002,up.y));
-  float lit = .22+1.05*max(0.,dot(face,from));
+  float lit = ${even ? '.44+.76' : '.22+1.05'}*max(0.,dot(face,from));
   totalEmissiveRadiance += glow*lit*exp(-.38*max(0.,caveAt.y-1.))*diffuseColor.rgb;
   ${mirror ? `
   vec3 look = normalize(caveAt-cameraPosition);
@@ -52,15 +53,27 @@ export const lightGlow = (mirror) => /* glsl */ `
 }
 #include <lights_fragment_end>`;
 
+/** Draws the paint towards one brightness, and keeps its colour. */
+export const evenPaint = /* glsl */ `
+diffuseColor.rgb *= pow(max(dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)),.0015)/caveEven.x,caveEven.y-1.);
+#include <alphamap_fragment>`;
+
+/** Light that the floor and the walls give back to the side away from the sun, as in cliffs.glsl.js. */
+export const evenLight = /* glsl */ `
+reflectedLight.indirectDiffuse *= 1.+caveEven.z*smoothstep(.30,-.40,dot(normal*mat3(viewMatrix),caveSun));
+`;
+
 // ---- floor and walls
 /**
  * Rock that stands between the camera and a floor behind it is cut off, so that one looks into the halls from above. How high it may stand is where the
- * line of sight to that floor passes over it. `low` is what is left of a wall, in metres.
+ * line of sight to that floor passes over it. `low` is what is left of a wall, in metres. Beyond `caveFocus`, the point that the camera looks at, nothing is in
+ * its way: the wall across the hall stands in full, whatever lies behind it.
  */
 export const groundVertexHead = /* glsl */ `
   attribute vec4 caveEast, caveWest; // metres to the next floor in eight directions, from the east by the south
   attribute float caveFoot; // the height of the nearest floor
   uniform float caveInside;
+  uniform vec2 caveFocus;
   varying vec3 field;
   varying float caveCut;
 `;
@@ -74,7 +87,8 @@ export const groundVertex = (low) => /* glsl */ `
   int one = int(way)%8;
   float behind = mix(room[one],room[(one+1)%8],fract(way)), steep = max(0.,cameraPosition.y-caveFoot)/far;
   float cap = caveFoot+${low.toFixed(2)}+max(0.,behind-.4)*steep*.8;
-  cap = mix(cap,99.,caveInside);
+  float beyond = dot(position.xz-caveFocus,normalize(caveFocus-cameraPosition.xz+1e-4)); // metres
+  cap = mix(cap,99.,max(caveInside,smoothstep(-.3,1.2,beyond)));
   caveCut = position.y-cap;
   transformed.y = min(position.y,cap);
 }
