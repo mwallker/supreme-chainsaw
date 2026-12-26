@@ -1,4 +1,4 @@
-// Oil on the ground, and drops of it.
+// Oil on the ground.
 
 export const oilVertex = /* glsl */ `
 varying vec3 world;
@@ -56,23 +56,4 @@ void main() {
   wax += vec3(0.20,0.24,0.28)*smoothstep(0.62,0.82,field(q*9.0+3.0))*0.55; // cold bloom: pale flecks
   color = mix(color,wax,stiff);
   gl_FragColor = vec4(color*(0.56+0.44*daylight),edge*(0.95-0.23*lip));
-}`;
-
-export const oilDropVertex = /* glsl */ `
-varying vec3 viewNormal;
-void main() {
-  mat3 m = mat3(instanceMatrix);
-  vec3 scale2 = vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
-  viewNormal = normalMatrix*m*(normal/scale2);
-  gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);
-}`;
-
-export const oilDropFragment = /* glsl */ `
-varying vec3 viewNormal;
-void main() {
-  vec3 n = normalize(viewNormal);
-  float rim = 1.0-smoothstep(0.18,0.5,n.z);
-  float shine = smoothstep(0.89,0.97,dot(n,normalize(vec3(-0.54,0.3,0.78))));
-  vec3 ink = mix(vec3(0.07,0.04,0.09),vec3(0.19,0.20,0.39),smoothstep(0.0,0.4,n.y));
-  gl_FragColor = vec4(ink+rim*vec3(0.48,0.28,0.08)+shine*vec3(0.74,0.80,0.73),1.0);
 }`;

@@ -529,20 +529,8 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 
 | State | Visual status | Effect / path |
 |---|---|---|
-| Burning | ✅ Updated | `updateFlames` flame volumes on the creature; showroom 'Burning bandit' |
-| Chilled | ✅ Updated | `frost.js` `chillMotes`; showroom 'Chilled bandit' |
-| Frozen | ✅ Updated | `frost.js` `frozenShell`; showroom 'Frozen bandit' |
-| Poisoned | ✅ Updated | `poison.js` bubbles (`updateLiquids`); showroom 'Poisoned bandit' |
-| Oiled | ✅ Updated | `oil.js` `oilDrips`; showroom 'Oiled bandit' |
-| Frozen items (crate, chest, barrel, pile) | ✅ Updated | `frozenShell(g, box)`; showroom 'Frozen items' |
-| Wet | ✅ Updated | `statuses.js` `statusMotes` (Water beads running down the body), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Shocked / Stunned / Static | ✅ Updated | `statuses.js` `statusMotes` (sparks / orbiting stars / inward motes), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Rooted | ✅ Updated | `statuses.js` `statusMotes` (thorn shoots at the legs), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Singed | ✅ Updated | `statuses.js` `statusMotes` (soot flecks and embers), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Slippery, Mired | ✅ Updated | `statuses.js` `statusMotes` (ground glints / mud clumps), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Blinded | ✅ Updated | `statuses.js` `statusMotes` (grey haze over the eyes), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Corroded | ✅ Updated | `statuses.js` `statusMotes` (lime acid bubbles), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
-| Resolute, Nightsight | ✅ Updated | `statuses.js` `statusMotes` (sand shimmer / violet eyes), drawn from `updateCreatures`; showroom 'Creature statuses' (visual review pending) |
+| All 17: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled, Resolute, Rooted, Singed, Static, Slippery, Blinded, Corroded, Mired, Nightsight | ✅ Updated | Table in `js/render/vfx/statuses.js`, one module each in `js/render/vfx/status/`, drawn by `status/bodies.js`: a shader on the body and particles. Each has two looks, A and B, of which one is still to be chosen; showroom 'Statuses: A left, B right' |
+| Frozen items (crate, chest, barrel, pile) | ✅ Updated | The same as a frozen creature, through `StatusBodies.hold`; showroom 'Frozen items' |
 | Knockback / slide / fall | ⚠️ Legacy | `hit` flash and movement only |
 
 #### World objects and hazards (F, 1.6, 1.7b)

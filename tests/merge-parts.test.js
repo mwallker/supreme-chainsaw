@@ -65,6 +65,8 @@ for (const [name, parts, model] of models) {
   assert.ok(is.Mesh - clear <= 3, `${name} takes ${is.Mesh - clear} calls: plain lit parts, glowing ones and one other material should do`);
   const size = (group) => { group.position.set(0, 0, 0); group.rotation.set(0, 0, 0); return new THREE.Box3().setFromObject(group); }, a = size(parts), b = size(model);
   if (parts.scale.equals(model.scale)) assert.ok(a.min.distanceTo(b.min) + a.max.distanceTo(b.max) < 1e-5, `${name}: the size, which a shell of ice goes by`);
+  // Another number of lights compiles every material of the world again. A model asks for a place in the renderer's pool with `glow` instead.
+  model.traverse((o) => assert.ok(!o.isLight, `${name} has a light of its own`));
   model.traverse((o) => assert.ok(!o.isMesh || !o.material.vertexColors || !o.geometry.userData.shared, `${name}: its shape goes with it`));
 }
 

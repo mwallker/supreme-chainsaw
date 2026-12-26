@@ -8,6 +8,7 @@
 import { Renderer } from '../js/render/renderer3d.js';
 import { WorldMap } from '../js/sim/map.js';
 import { makeEnemy } from '../js/sim/entities.js';
+import { STATUSES, wear } from '../js/render/vfx/statuses.js';
 import { hx, hz } from '../js/sim/hex.js';
 import { T } from '../js/data/tiles.js';
 import { cottagePlan } from '../js/render/buildings/plan.js';
@@ -43,10 +44,18 @@ try {
     ['rain', async () => { cells('water', {}, 36, 40, 7); await settle(2800); }],
     ['fire patch', async () => { cells('fire'); cells('fire', {}, 36, 41); await frames(8); }],
     ['creature states', async () => {
-      for (const [i, st] of ['burning', 'poisoned', 'oiled', 'chilled', 'frozen'].entries()) {
-        const e = makeEnemy('bandit', 36 + i * 2, 40, 'leak'); e.id = 'c' + i; e.st[st] = 2; state.entities[e.id] = e;
-      }
-      await frames(8);
+      // Each status by itself, then all on one body, and then they fade.
+      const ids = Object.keys(STATUSES);
+      for (const [i, id] of ids.entries()) { const e = makeEnemy(i % 5 ? 'bandit' : 'wolf', 33 + i % 9 * 2, 38 + 4 * Math.floor(i / 9), 'leak'); e.id = 'c' + i; state.entities[e.id] = wear(e, id); }
+      await frames(1); await r.bodies.ready(); await frames(8);
+      if ([...r.creatures.values()].some(({ g }) => !g.userData.statusBody?.list.every((l) => l.k.value > 0))) throw new Error('a status does not show');
+      const shaders = r.gl.info.programs.length;
+      for (const id of ids) wear(state.entities.c1, id);
+      await frames(4);
+      if (r.gl.info.programs.length > shaders) throw new Error(`${r.gl.info.programs.length - shaders} shaders were compiled for a combination of statuses`);
+      for (const e of Object.values(state.entities)) { e.st = {}; e.sta = 0; }
+      await frames(60);
+      if ([...r.creatures.values()].some(({ g }) => g.userData.statusBody)) throw new Error('a status does not fade');
     }],
     ['casts and blasts', async () => {
       fx({ type: 'beam', element: 'frost', c: '#bfefff', fx: 36, fy: 40, tx: 44, ty: 40 });
@@ -87,8 +96,8 @@ try {
       createModel(r, 'creature:bandit', { ...at(3), st: { oiled: 2, poisoned: 2 } }), createModel(r, 'object:exit', { ...at(5), yaw: 1 })];
     const stood = await Promise.all([...trees, early, ...others].map((m) => m.ready));
     if (stood.join() !== 'true,true,true,false,true,true,true,true,true,true') throw new Error('stood: ' + stood);
-    await frames(3); trees[1].remove(); await frames(2);
-    if (!r.p.bubbles.n || !r.p.oilDrops.n) throw new Error('a poisoned, oiled creature has no bubbles or no drops');
+    await frames(1); await r.bodies.ready(); await frames(12); trees[1].remove(); await frames(2);
+    if (!r.bodies.air.mesh.visible || !(r.bodies.air.mesh.geometry.instanceCount > 0)) throw new Error('nothing drips from a poisoned, oiled creature');
     if (Math.abs(r.dyn.get(others.at(-1).record.id).g.rotation.y - 1) > 1e-6) throw new Error('the gate did not turn');
     if (others.some((m) => m.bounds().isEmpty())) throw new Error('a model has no size');
     clearModels(r); await frames(2);

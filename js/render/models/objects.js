@@ -218,9 +218,8 @@ export const PROPS = {
     g.add(mesh(new THREE.BoxGeometry(0.35, 2.2, 0.45), st, -0.85, 1.1, 0), mesh(new THREE.BoxGeometry(0.35, 2.2, 0.45), st, 0.85, 1.1, 0));
     g.add(mesh(new THREE.BoxGeometry(2.2, 0.35, 0.55), st, 0, 2.35, 0));
     g.add(mesh(new THREE.PlaneGeometry(1.35, 2), open ? basic('#7fd8ff', { transparent: true, opacity: 0.75, side: THREE.DoubleSide, toneMapped: false }) : basic('#1a1d24', { side: THREE.DoubleSide }), 0, 1.1, 0));
-    if (open) { const l = new THREE.PointLight('#7fd8ff', 4, 7, 1.5); l.position.set(0, 1.2, 0.6); g.add(l); }
+    if (open) g.userData.glow = { color: new THREE.Color('#7fd8ff'), strength: 4, reach: 7, x: 0.6, y: 1.2, z: 0 }; // from the renderer's pool of lamps
     g.rotation.y = Math.PI / 2;
-    
   },
   pile(g, e) {
     g.add(mesh(new THREE.SphereGeometry(0.2, 10, 8).scale(1, 0.7, 1), lam('#8a6a43'), 0, 0.14, 0));
