@@ -914,7 +914,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
       motes?.update(camera);
-      fall?.update({frozen:river.frozen.value});
+      fall?.update({frozen:river.frozen.value, camera});
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
       const fresh = [], newRocks = [], now = [];

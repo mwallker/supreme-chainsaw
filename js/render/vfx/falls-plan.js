@@ -62,3 +62,24 @@ export function clearArc(ideal, least) {
   for (let round=0;round<5;round++) push = push.map((v,j)=>Math.max(v,((push[j-1] ?? v)+(push[j+1] ?? v))/2)); // without a sudden bend
   return ideal.map((z,j)=>z+push[j]);
 }
+
+/**
+ * Which rows of a mesh it needs, as a list of their numbers. `rows` are lists of the same length, with `size` numbers for each point. A row goes when all its
+ * points lie within `slack` of the straight line between those that are kept before and after it. A finer slack keeps every row of a coarser one.
+ */
+export function needed(rows, slack, size = 3) {
+  const keep = [0], points = rows[0].length/size;
+  function split(a, b) {
+    let worst = slack, at = 0;
+    for (let i=a+1;i<b;i++) for (let k=0;k<points;k++) {
+      let along = 0, long = 0, off = 0;
+      for (let n=k*size;n<(k+1)*size;n++) { const way = rows[b][n]-rows[a][n]; long += way*way; along += way*(rows[i][n]-rows[a][n]); }
+      const t = long ? Math.max(0,Math.min(1,along/long)) : 0;
+      for (let n=k*size;n<(k+1)*size;n++) off += (rows[a][n]+t*(rows[b][n]-rows[a][n])-rows[i][n])**2;
+      if (Math.sqrt(off)>worst) { worst = Math.sqrt(off); at = i; }
+    }
+    if (at) { split(a,at); split(at,b); } else keep.push(b);
+  }
+  if (rows.length>1) split(0,rows.length-1);
+  return keep;
+}

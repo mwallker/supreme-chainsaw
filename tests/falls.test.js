@@ -7,8 +7,9 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
 const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
-const { FALLS, clearArc, fallsPlan } = await import('../js/render/vfx/falls-plan.js');
-const { shapeFalls } = await import('../js/render/vfx/waterfalls.js');
+const { FALLS, clearArc, fallsPlan, needed } = await import('../js/render/vfx/falls-plan.js');
+const { dressFalls, fallLevel, shapeFalls } = await import('../js/render/vfx/waterfalls.js');
+const THREE = await import(three);
 const { CATALOG } = await import('../js/render/catalog.js');
 const { WorldMap } = await import('../js/sim/map.js');
 const { CELL, ROW, hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
@@ -100,4 +101,63 @@ const free = Array.from({ length: 21 }, (_, j) => j / 20), ledge = free.map((_, 
 assert.deepEqual(clearArc(free, free.map(() => -1)), free, 'nothing is in the way, and yet the arc changes');
 assert.ok(arc.every((z, j) => z >= ledge[j]), 'the fall goes through the ledge');
 for (let j = 7; j < 20; j++) assert.ok(arc[j + 1] - arc[j] > 0.049, `the fall drops straight down behind the ledge, at ${j}`);
+// A mesh keeps the rows that give it its shape: none on a straight line, and all that stand out by more than the slack.
+const off = ([x, y, z], [ax, ay, az], [bx, by, bz]) => {
+  const d = [bx - ax, by - ay, bz - az], t = Math.max(0, Math.min(1, ((x - ax) * d[0] + (y - ay) * d[1] + (z - az) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)));
+  return Math.hypot(ax + t * d[0] - x, ay + t * d[1] - y, az + t * d[2] - z);
+};
+const bow = Array.from({ length: 41 }, (_, i) => [i / 10, Math.sin(i / 10), 0, i / 10, Math.sin(i / 10) + (i === 23 ? 0.2 : 0), 1]);
+assert.deepEqual(needed(bow.map(([x]) => [x, 2 * x, 0]), 0.001), [0, 40], 'a straight strip needs more than its ends');
+assert.deepEqual(needed(bow.slice(0, 1), 0.001), [0], 'a single row does not stay one');
+const picks = [0.004, 0.01, 0.03].map((slack) => {
+  const kept = needed(bow, slack);
+  for (let n = 1; n < kept.length; n++) for (let i = kept[n - 1]; i <= kept[n]; i++) for (const k of [0, 3]) {
+    assert.ok(off(bow[i].slice(k, k + 3), bow[kept[n - 1]].slice(k, k + 3), bow[kept[n]].slice(k, k + 3)) <= slack + 1e-9, `row ${i} is missed by more than ${slack}`);
+  }
+  assert.ok(kept.includes(23), 'a corner that stands out is lost');
+  return kept;
+});
+for (const [fine, coarse] of [[picks[0], picks[1]], [picks[1], picks[2]]]) assert.ok(coarse.length < fine.length && coarse.every((i) => fine.includes(i)), 'a coarser level has rows of its own');
+
+// The nearer a fall the finer it is, and it does not flicker between two levels.
+assert.deepEqual([900, 381, 379, 131, 129, 0].map((px) => fallLevel(px)), [0, 0, 1, 1, 2, 2]);
+assert.deepEqual([fallLevel(370, 0), fallLevel(385, 1), fallLevel(340, 0)], [0, 0, 1], 'it goes back and forth at the switch');
+
+// What each level may cost at most, in triangles, with the spray. Before there were levels, a fall of water had 6,364 of them at any distance.
+const BUDGET = { water: [3400, 1500, 750], lava: [1600, 1000, 360], sand: [3900, 2050, 1000], void: [1750, 820, 400] }, ICE = [4000, 2100, 1150];
+const facing = (geo, count) => geo.instanceCount !== undefined && geo.isInstancedBufferGeometry ? 2 * geo.instanceCount : count / 3;
+const meshes = (group) => { const list = []; group.traverse((m) => { if (m.isMesh) list.push(m); }); return list; };
+for (const biome of biomes) for (const seed of [718, 5]) {
+  const plan = fallsPlan(biome, seed);
+  if (!plan) continue;
+  const lat = lattice(seed), falls = shapeFalls(lat, plan), { S, NX, NZ, h } = lat, land = new THREE.PlaneGeometry(1, 1, NX - 1, NZ - 1), { position } = land.attributes;
+  for (let k = 0; k < h.length; k++) position.setXYZ(k, k % NX * S, h[k], Math.floor(k / NX) * S);
+  const gy = (x, z) => {
+    const u = Math.max(0, Math.min(NX - 1.001, x / S)), v = Math.max(0, Math.min(NZ - 1.001, z / S)), i = Math.floor(u), j = Math.floor(v), k = j * NX + i;
+    return (h[k] * (1 - u + i) + h[k + 1] * (u - i)) * (1 - v + j) + (h[k + NX] * (1 - u + i) + h[k + NX + 1] * (u - i)) * (v - j);
+  };
+  const r = { gy, lowPower: false, scene: new THREE.Scene(), water: { position: { y: 0.12 } }, waterTime: { value: 0 }, terrain: { geometry: land }, gl: { domElement: { height: 850 }, shadowMap: {} } };
+  const look = { glow: '#a040ff', cliff: { shade: '#444444', light: '#999999' }, ground: { sand: ['#c8a060', '#d8b070'], crest: ['#e0c080', '#f0d090'] } };
+  const fall = dressFalls(r, falls, { look, water: {} }), [flowing, ice] = fall.group.children, camera = new THREE.PerspectiveCamera(30, 1.6, 0.1, 500);
+  const seen = [6, 14, 40].map((far) => {
+    camera.position.set(plan.foot.x, 1, plan.foot.z + far);
+    fall.update({ frozen: 0, camera });
+    return [flowing, ice].filter(Boolean).map((part) => meshes(part).reduce((sum, { geometry }) => sum + facing(geometry, geometry.drawRange.count), 0));
+  });
+  seen.forEach(([wet, icy], level) => {
+    assert.ok(wet > 100 && wet <= BUDGET[plan.kind][level], `${biome.id} ${seed}: ${wet} triangles at level ${level}`);
+    assert.ok(icy === undefined || (icy > 100 && icy <= ICE[level]), `${biome.id} ${seed}: ${icy} triangles of ice at level ${level}`);
+  });
+  for (const { geometry } of meshes(fall.group)) if (geometry.userData.levels) {
+    const { index, attributes, userData: { levels } } = geometry, [full] = levels, corners = new Set(index.array.slice(0, full.count));
+    assert.equal(levels.reduce((sum, { count }) => sum + count, 0), index.count, 'the levels are not the whole index');
+    for (const { start, count } of levels) for (let k = start; k < start + count; k++) assert.ok(corners.has(index.getX(k)), `${biome.id} ${seed}: a level has a point without a normal`);
+    assert.ok(attributes.position.array.every(Number.isFinite), `${biome.id} ${seed}: a point is nowhere`);
+  }
+  r.lowPower = true;
+  camera.position.set(plan.foot.x, 1, plan.foot.z + 5);
+  fall.update({ frozen: 0, camera });
+  assert.ok(meshes(flowing).every(({ geometry: { userData, drawRange } }) => !userData.levels || drawRange.start === userData.levels[1].start), `${biome.id}: reduced graphics draw the finest level`);
+  fall.dispose();
+}
 console.log(`Checked the falls of ${Object.keys(FALLS).length} biomes with ${SEEDS.length} seeds`);
