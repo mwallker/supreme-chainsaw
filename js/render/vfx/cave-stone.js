@@ -92,6 +92,11 @@ export function dripShape(count = 3, lod = 0) {
   return geometry([['position',pos,3],['normal',normal,3],['uv',uv,2],['along',along,3]],index);
 }
 
+// Down to how many pixels a dripstone is thick from its middle to its side for each level of `dripShape`. It gets coarser only a little later than finer.
+const THICK = [46,13,0], SLACK = 1.08;
+/** The level of detail of a dripstone `pixels` thick; `was` is the level until now. */
+export const dripLevel = (pixels, was = -1) => THICK.findIndex((from,i)=>pixels*(i===was ? SLACK : 1)>=from);
+
 function painted(key, uniforms, colours, head = '') {
   const mat = new THREE.MeshLambertMaterial();
   mat.defines = key==='cave-gem' ? {GEM:''} : {DRIP:''};

@@ -131,12 +131,13 @@ export function stoneLevels({seed,large}) {
 /**
  * Stones that lie on the land, each as fine as its size on the screen asks for: one draw call for all that share a shape and a detail.
  * A stone is {x, y, z, w, reach, matrix, color, shape: {seed, large}}; nothing of it is further from its place than `reach`.
+ * Other things that stay where they are can use it as well: `levels(shape)` gives their geometries from fine to coarse, and `level(pixels, was)` picks one.
  */
-export function stoneField(parent, material, tinted) {
+export function stoneField(parent, material, tinted, {levels:make = stoneLevels, level:pick = stoneLevel, name = 'Stones/Boulders', kind = 'boulder', pink = false} = {}) {
   const sets = new Map(), shapes = new Map(), ball = new THREE.Sphere();
   function levels(shape) {
     const key = `${shape.seed}/${shape.large}`;
-    if (!shapes.has(key)) shapes.set(key,stoneLevels(shape));
+    if (!shapes.has(key)) shapes.set(key,make(shape));
     return shapes.get(key);
   }
   function mesh(geo,room) {
@@ -145,8 +146,9 @@ export function stoneField(parent, material, tinted) {
     if (tinted) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room*3),3).setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false; // `show` leaves out each stone that is not in view
     m.receiveShadow = true;
-    m.userData.kind = 'boulder';
-    m.name = 'Stones/Boulders';
+    m.userData.kind = kind;
+    if (pink) m.userData.pink = true;
+    m.name = name;
     return m;
   }
   const put = (m,i,s) => { m.instanceMatrix.array.set(s.matrix,i*16); if (tinted) m.instanceColor.array.set(s.color,i*3); };
@@ -172,7 +174,7 @@ export function stoneField(parent, material, tinted) {
         ball.center.copy(s);
         ball.radius = s.reach;
         if (!frustum.intersectsSphere(ball)) { if (s.set) leave(s); continue; }
-        const level = stoneLevel(scale*s.w/Math.hypot(s.x-x,s.y-y,s.z-z),s.level);
+        const level = pick(scale*s.w/Math.hypot(s.x-x,s.y-y,s.z-z),s.level);
         if (s.set && level===s.level) continue;
         s.level = level;
         const geo = levels(s.shape)[level]; // a coarse shape has the same one at several levels

@@ -17,13 +17,15 @@ import { ROCK, SOLID } from './cave-plan.js';
 import { CELLS, murkMap } from './void.js';
 import { SUNBEAM } from '../shaders/sunbeam.glsl.js';
 import * as glsl from '../shaders/caverns.glsl.js';
-import { dripMaterial, dripShape, gemMaterial, roofSheet } from './cave-stone.js';
+import { dripLevel, dripMaterial, dripShape, gemMaterial, roofSheet } from './cave-stone.js';
+import { stoneField } from './stones.js';
 import { mineWorks, raise } from './mine.js';
 
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor
 const LOW = .32; // what is left of a wall that would hide the floor behind it
 const EVEN = {gem:[.17,.76,.4], drip:[.36,.76,.6], wood:[.05,.52,1.6]}; // see `shade`
+const NEAR = 62; // from so many pixels a metre on the mine is drawn in full
 const FAR = 16; // metres that one looks behind a wall for a floor
 
 /** For each lattice point the nearest one where `is` is true, as its number, or -1. */
@@ -121,7 +123,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   }
 
   // ---- the light
-  const mine = plan && mineWorks(r,plan,{roomAt,seed});
+  const mine = plan && mineWorks(r,plan,{roomAt,seed}), farMine = plan && mineWorks(r,plan,{roomAt,seed,coarse:true});
   if (mine) for (const lamp of mine.lamps) lamps.push({...lamp,reach:6,power:1.15,color:new THREE.Color('#ffc794')});
   if (plan) lamps.push({x:plan.beam.x,z:plan.beam.z,reach:10,power:.55,color:new THREE.Color('#e2d6c4')}); // the bright floor lights up the hall around it
   const glow = new Float32Array(NX*NZ*4), solid = (x,z) => +(roomAt(x,z)<0);
@@ -191,31 +193,31 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   }
   const drip = {tones:biome.look.cave.drip,lime:biome.look.cave.lime,coarse:r.lowPower};
   const materials = {spar:shade(gemMaterial({coarse:r.lowPower,time:r.waterTime}),{even:EVEN.gem}), stalagmite:shade(dripMaterial(drip),{even:EVEN.drip})}, own = [];
-  const hanging = new THREE.Group();
+  const hanging = new THREE.Group(), pose = new THREE.Object3D();
   root.add(hanging);
   const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
   put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},roof()),'scenery:vault',hanging);
   put(new THREE.Mesh(bed(lat,room,toFloor),roof()),'scenery:vault',hanging);
-  // The many small ones need fewer triangles.
-  for (const [some,shape] of [[spikes.filter(s=>s.long>=.85),[3,1]],[spikes.filter(s=>s.long<.85),[1,1]]]) {
-    if (!some.length) continue;
-    const mesh = new THREE.InstancedMesh(dripShape(...shape),shade(dripMaterial({...drip,hangs:inside}),{even:EVEN.drip}),some.length), obj = new THREE.Object3D(), color = new THREE.Color();
-    some.forEach(({x,y,z,wide,long},i)=>{
-      obj.position.set(x,y,z); obj.rotation.set(Math.PI,i*2.4,0); obj.scale.set(wide/.13,long,wide/.13); obj.updateMatrix();
-      mesh.setMatrixAt(i,obj.matrix); mesh.setColorAt(i,color.setRGB(.75+.35*hash(i,5,seed),hash(i,6,seed),0));
-    });
-    put(mesh,'scenery:stalactites',hanging);
-  }
+  // What hangs from the ceiling: only what is in view, and each as fine as its size on the screen asks for. The many small ones have no others beside them.
+  const dripsReady = isReady('scenery:stalactites'), dripStone = dripsReady ? shade(dripMaterial({...drip,hangs:inside}),{even:EVEN.drip}) : missingMaterial();
+  const hangs = stoneField(hanging,dripStone,dripsReady,{levels:({large})=>[0,1,2].map(lod=>dripShape(large ? 3 : 1,lod)), level:dripLevel, name:named('Cave','stalactites'), kind:'stalactite', pink:!dripsReady});
+  const drips = new Set(spikes.map(({x,y,z,wide,long},i)=>{
+    pose.position.set(x,y,z); pose.rotation.set(Math.PI,i*2.4,0); pose.scale.set(wide/.13,long,wide/.13); pose.updateMatrix();
+    return {x,y:y-long/2,z,w:wide,reach:Math.hypot(long*.56,wide*3.2),matrix:pose.matrix.toArray(),color:[.75+.35*hash(i,5,seed),hash(i,6,seed),0],shape:{seed:'drip',large:long>=.85}};
+  }));
+  // Nothing of them is there until one looks from inside, and the shader has to be ready by then.
+  if (dripsReady) { const first = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([],3)),dripStone,1); first.setColorAt(0,new THREE.Color()); first.count = 0; first.receiveShadow = true; first.name = named('Cave','stalactites'); hanging.add(first); }
   if (halos.length && !r.lowPower && isReady('scenery:spars')) put(shimmer(r,halos),'scenery:spars');
   // The mine is built of the painted timber of the houses, which may still have to dry.
   const timber = new THREE.Group(), lampGlow = 1.6;
   root.add(timber);
-  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer==='glow') { mat.color.setScalar(lampGlow); return mat; } return shade(mat,{even:EVEN.wood}); });
-  works?.ready.then(stands=>{ if (stands) for (const m of timber.children) { m.name = named('Cave','mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
+  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer==='glow') { mat.color.setScalar(lampGlow); return mat; } return shade(mat,{even:EVEN.wood}); },farMine.all);
+  works?.ready.then(stands=>{ last.elements.fill(0); if (stands) for (const m of timber.children) { m.name = named('Cave','mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
   const daylight = hole && shaft(r,{plan,hole,lean,tone:dayTone,murk,pixels,seed});
   if (daylight) { put(daylight.sky,'scenery:daylight',hanging); if (isReady('scenery:daylight')) { for (const m of [daylight.beam,daylight.dust]) { own.push(m); root.add(m); } } else for (const m of [daylight.beam,daylight.dust]) { m.geometry.dispose(); m.material.dispose(); } }
 
-  const down = new THREE.Vector3();
+  const down = new THREE.Vector3(), last = new THREE.Matrix4(), projection = new THREE.Matrix4(), frustum = new THREE.Frustum(), site = plan && new THREE.Box3().setFromPoints(plan.mine.map(({x,z})=>new THREE.Vector3(x,1,z)));
+  let coarse = false;
   return {
     root, growths, materials, ready:works?.ready ?? Promise.resolve(true), ground, shade, spikes, lamps,
     /** Whether a point lies in the rock, where nothing grows. */
@@ -227,12 +229,23 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
       inside.value = (1-smoothstep(dip,.27,.40))*(1-smoothstep(camera.position.y,TOP-.7,TOP+.1));
       hanging.visible = inside.value>.002;
       focus.value.set(r.cam.x,r.cam.y);
-      pixels.value = r.gl.domElement.height/2*camera.projectionMatrix.elements[5];
       if (daylight) daylight.beam.material.uniforms.power.value = lerp(.30,.34,inside.value);
+      const scale = r.gl.domElement.height/2*camera.projectionMatrix.elements[5]; // pixels per metre at a distance of one metre
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      if (projection.equals(last) && pixels.value===scale) return;
+      last.copy(projection);
+      pixels.value = scale;
+      if (hanging.visible) hangs.show(drips,camera,frustum.setFromProjectionMatrix(projection),scale);
+      if (!works?.levels.length) return;
+      // From afar one does not see the broken edges of the timber.
+      coarse = scale/Math.max(.1,site.distanceToPoint(camera.position))<NEAR*(coarse ? 1.08 : 1);
+      works.levels.forEach((meshes,i)=>{ for (const m of meshes) m.visible = coarse===(i===1); });
     },
     dispose() {
       root.removeFromParent();
       works?.dispose();
+      hangs.dispose();
+      dripStone.dispose();
       for (const m of own) { m.geometry.dispose(); m.material.dispose(); if (m.isInstancedMesh) m.dispose(); }
       map.dispose();
     },

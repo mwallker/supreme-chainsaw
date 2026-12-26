@@ -374,7 +374,7 @@ const PLANTS = ['grass','herb','flower','lupine','pad'];
 const GROWTHS = ['crystal','thorn'], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set(['stone','boulder',...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
-const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08, spar:.14, stalagmite:.17};
+const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08, spar:.10, stalagmite:.07};
 // Grass and herbs from this size on, such as reeds, never get sparser.
 const TALL = 1.2;
 // How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.

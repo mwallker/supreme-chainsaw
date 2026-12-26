@@ -8,7 +8,7 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { biomes, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
 const { ROCK, SOLID, cavePlan } = await import('../js/render/vfx/cave-plan.js');
-const { dripShape, sparShape } = await import('../js/render/vfx/cave-stone.js');
+const { dripLevel, dripShape, sparShape } = await import('../js/render/vfx/cave-stone.js');
 const { WorldMap } = await import('../js/sim/map.js');
 const { TILES } = await import('../js/data/tiles.js');
 const { hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
@@ -49,6 +49,26 @@ for (const shape of [(lod) => dripShape(3, lod), sparShape]) {
     geo.computeBoundingBox();
     assert.ok(geo.boundingBox.max.y > 0.85 && geo.boundingBox.max.y < 1.15);
   }
+}
+
+// What hangs from the ceiling gets coarser with the distance, and does not flicker on the edge between two levels.
+assert.deepEqual([1000, 60, 20, 1, 0].map((pixels) => dripLevel(pixels)), [0, 0, 1, 2, 2]);
+for (let pixels = 80; pixels > 0; pixels -= .05) for (const was of [0, 1, 2]) {
+  const level = dripLevel(pixels, was);
+  assert.equal(dripLevel(pixels, level), level, `the level flickers at ${pixels} px`);
+}
+
+// The coarse mine is the same mine: every timber, rail and barrel in its place, with far fewer triangles.
+const { mineWorks } = await import('../js/render/vfx/mine.js');
+{
+  const plan = cavePlan(718), [full, far] = [false, true].map((coarse) => mineWorks({ gy: () => 0 }, plan, { roomAt: () => 1.2, seed: 718, coarse })), box = ({ all }) => {
+    const { position } = all.shapes.solid, lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9];
+    for (let i = 0; i < position.length; i++) { lo[i % 3] = Math.min(lo[i % 3], position[i]); hi[i % 3] = Math.max(hi[i % 3], position[i]); }
+    return [...lo, ...hi];
+  }, count = ({ all }) => [...all.parts.values()].reduce((n, p) => n + p.lists.solid.length / 3, 0);
+  assert.deepEqual(full.lamps, far.lamps);
+  box(full).forEach((v, i) => assert.ok(Math.abs(v - box(far)[i]) < .12, 'the coarse mine has another outline'));
+  assert.ok(count(far) < count(full) * .4, `${count(far)} of ${count(full)} triangles`);
 }
 
 // The faces of crystals fill their sheet: each has light and dark in it, and an edge that catches the light.

@@ -77,10 +77,10 @@ Measured on 26 December 2026 in the showroom at 2560 by 1440, with the scattered
 | Dunes (`shore`) | 38 | 78,000 |
 | Voidscar (`shore`) | 48 | 107,000 |
 | Old Town (`stage`) | 19 | 29,000 |
-| Crystal Caverns (`hall`) | 37 | 93,000 |
-| Crystal Caverns (`inside`) | 27 | 169,000 |
+| Crystal Caverns (`hall`) | 37 | 92,000 |
+| Crystal Caverns (`inside`) | 32 | 106,000 |
 
-A frame takes 0.3 to 0.6 ms of the processor in all of them. Under full load the card needs 1.5 ms for the Greenwood and for the hall of the caverns, 1.4 ms for the Voidscar, and 2.2 ms for `inside`, or about 1.3 ms with the fire hidden. Changing to the Greenwood or the caverns again stops the page for 0.16 to 0.2 s.
+A frame takes 0.3 to 0.6 ms of the processor in all of them. Under full load the card needs 1.5 ms for the Greenwood and for the hall of the caverns, 1.4 ms for the Voidscar, and 2.2 ms for `inside`, or about 1.3 ms with the fire hidden (measured before the stalactites had levels of detail). Changing to the Greenwood or the caverns again stops the page for 0.16 to 0.2 s.
 
 The busiest view of each campaign level, at the same date: 39 to 118 calls for the picture and 38 to 66 for shadows.
 
@@ -88,7 +88,7 @@ The busiest view of each campaign level, at the same date: 39 to 118 calls for t
 
 Do not copy these.
 
-- **Ceiling and stalactites of the caverns** are drawn for the whole map, and their detail goes by their length and not by their size on the screen: about 100,000 triangles whenever the camera is under the ceiling. On the playground that takes about 0.15 ms, judged by hiding them. A campaign level in the caverns needs them picked by view first.
+- **The ceiling of the caverns** is one mesh for the whole map, about 8,000 triangles on the playground whenever the camera is under it. A larger campaign level needs it in pieces. The stalactites are picked by view and size.
 - **The mine of the caverns** casts a live shadow though it never moves.
 - **Shadow shapes of trees** are sent to the picture too, as calls without triangles.
 - **Rocks that are game objects** in the campaign cast live shadows, with 320 triangles each.
