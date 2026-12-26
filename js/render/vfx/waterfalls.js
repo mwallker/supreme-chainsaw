@@ -7,6 +7,7 @@ import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { breeze } from './wind.js';
 import { strandTile } from './water-maps.js';
+import { clearArc } from './falls-plan.js';
 import { sheetVertex, sheetHead, sheetColours, sheetNormal, splashVertex, splashHead, splashColours, sprayVertexHead, sprayPlace, sprayHead, sprayColours, iceHead, iceColours, nearFallVertex, nearFallHead, nearFallShade } from '../shaders/waterfalls.glsl.js';
 
 const {smoothstep, lerp} = THREE.MathUtils;
@@ -14,14 +15,23 @@ const {smoothstep, lerp} = THREE.MathUtils;
 /**
  * How each kind moves and what comes with it. `start` is its speed at the lip in m/s, `pull` how fast it gets faster: far less than in nature, or
  * lava would look thin and water would only flicker. It keeps `clear` metres off the rock, and its middle stands out by `bulge`. `splash` is the
- * size of what it does to the place where it lands, `puffs` and `drops` how many there are of them, `flying` the drops that leave it on the way, `glow` the light it throws on the rock, and
+ * size of what it does to the place where it lands, `puffs` and `drops` how many there are of them, `flying` the drops and `shreds` the torn water that leave it on
+ * the way, `glow` the light it throws on the rock, and
  * `wet` how much darker that gets.
+ * `body` gives it depth, so that it is no flat sheet from the side: `count` round strands, `half` as wide as the first to the second number and `thick`
+ * times as deep. Those at the flanks are thrown out as far as the first number of `throwing` says, and those in the middle as far as the second. Along
+ * them run `lumps`, so many metres high and so many radians in a second. With a `core` there are
+ * no strands but one folded body as wide as the lip, so many metres deep both ways.
  */
 const KINDS = {
-  water:{key:'scenery:waterfall', start:1, pull:4.8, clear:.10, bulge:.06, fill:.22, splash:null, puffs:38, drops:80, flying:70, glow:null, wet:.5},
-  lava:{key:'scenery:lavafall', start:.5, pull:.85, clear:.15, bulge:.17, fill:.24, splash:[1.5,1.2], puffs:9, drops:26, glow:[2.6,.42,.05], wet:.35},
-  sand:{key:'scenery:sandfall', start:.95, pull:5, clear:.17, bulge:.07, fill:.3, splash:[1.9,1.9], puffs:20, drops:0, glow:null, wet:0},
-  void:{key:'scenery:voidfall', start:.7, pull:2.2, clear:.2, bulge:.12, fill:.24, splash:[1.6,1.35], puffs:16, drops:34, glow:[.75,.2,1.5], wet:.45},
+  water:{key:'scenery:waterfall', start:1, pull:4.8, clear:.10, bulge:.06, fill:.22, splash:null, puffs:38, drops:80, flying:90, shreds:34, glow:null, wet:.5,
+    body:{count:9, half:[.08,.21], throwing:[.58,1.36], thick:.85, lumps:[.035,12], trickles:4}},
+  lava:{key:'scenery:lavafall', start:.5, pull:.85, clear:.15, bulge:.17, fill:.24, splash:[1.5,1.2], puffs:9, drops:26, glow:[2.6,.42,.05], wet:.35,
+    body:{core:.25, lumps:[.045,4.5]}},
+  sand:{key:'scenery:sandfall', start:.95, pull:5, clear:.17, bulge:.07, fill:.3, splash:[1.9,1.9], puffs:26, drops:0, glow:null, wet:0,
+    body:{count:9, half:[.10,.22], throwing:[.72,1.22], thick:.75, lumps:[.02,10]}},
+  void:{key:'scenery:voidfall', start:.7, pull:2.2, clear:.2, bulge:.12, fill:.24, splash:[1.6,1.35], puffs:16, drops:34, glow:[.75,.2,1.5], wet:.45,
+    body:{count:6, half:[.09,.20], throwing:[.62,1.34], thick:.9, lumps:[.05,5.5]}},
 };
 const LIP = .64, FOOT = .3; // half the width of the sheet at the lip, and how much of it is added on the way down
 const STEP = .1; // metres between the points of the stream
@@ -77,13 +87,16 @@ function flight(r, {points,heap,foot}, {start,pull,clear,fill}) {
     const k = list.findIndex(h=>h<=y); // the first place that is lower: beyond the pool the ground rises again
     return !k ? -BACK : (k-1+(list[k-1]-y)/Math.max(.001,list[k-1]-list[k]))*EACH-BACK;
   }
-  return {lip, top, end, time,
+  const path = {lip, top, end, time,
     halfAt:u=>LIP+FOOT*u**.7,
     /** Height and distance from the lip at a time from 0 to 1, for a strand `across` metres beside the middle. */
     at(u,across,off = clear) {
       const t = time*u, y = Math.max(end,top-sink*t-pull*t*t/2);
       return {y, out:Math.max(start*t,rockAt(across,y)+off*Math.min(1,u*5)), rock:rockAt(across,y), drop:(top-y)/high};
     }};
+  const rows = Array.from({length:23},(_,j)=>j/22);
+  path.ledge = clearArc(rows.map(u=>start*time*u),rows.map(u=>path.at(u,0).out)).at(-1)-start*time; // how far rock below the lip puts off the middle of it
+  return path;
 }
 
 /**
@@ -120,7 +133,7 @@ function stream(r, shape, {points}, {fill}, across, every, clock) {
   });
 }
 
-/** The stream and the sheet that falls, as one ribbon, and a thinner one in front of the sheet, or strands if it is water. */
+/** The stream and a thin sheet that goes over the lip, as one ribbon, and in front of that the body of the fall. */
 function sheets(r, falls, kind, path, coarse) {
   const shape = new Shape(), {points} = falls, cols = coarse ? 8 : 14, rows = coarse ? 14 : 24;
   const across = Array.from({length:cols+1},(_,i)=>i/cols*2-1);
@@ -129,50 +142,100 @@ function sheets(r, falls, kind, path, coarse) {
   let tau = 0;
   for (const p of points) { times.set(p,tau); tau += STEP/lerp(.45,1,smoothstep(p.s/points.at(-1).s,.2,1))/kind.start; }
   tau = times.get(points.at(-1));
+  trickles(r,shape,path,kind.body.trickles,tau,falls.seed,coarse); // first, as the fall hides them
   const lines = stream(r,shape,falls,kind,across,3,p=>times.get(p));
-  for (const front of kind.flying ? [0] : [0,1]) {
-    const list = front ? [] : lines;
-    let before = null;
-    for (let j=front ? 2 : 1;j<=rows;j++) {
-      const u = j/rows, half = path.halfAt(u)*(front ? .8 : 1), spots = across.map(t=>path.at(u,t*half));
-      let outs = spots.map(s=>s.out);
-      for (let round=0;round<3;round++) outs = outs.map((v,i)=>Math.max(spots[i].rock+.09*Math.min(1,u*5),(v*2+(outs[i-1] ?? v)+(outs[i+1] ?? v))/4));
-      if (before) outs = outs.map((v,i)=>Math.max(v,before[i])); // nothing falls back towards the rock
-      before = outs;
-      list.push(across.map((t,i)=>shape.point(path.lip.x+t*half,spots[i].y,path.lip.z+outs[i]+(1-t*t)*(kind.bulge+front*.1)*smoothstep(u,0,.35),[t,tau+u*path.time,spots[i].drop,t*half],front)));
-    }
-    shape.weave(list);
-  }
-  if (kind.flying) strands(shape,path,kind,tau,falls.seed,coarse);
+  const spots = Array.from({length:rows},(_,j)=>across.map(t=>path.at((j+1)/rows,t*path.halfAt((j+1)/rows))));
+  const arcs = across.map((_,i)=>clearArc(spots.map((_,j)=>kind.start*path.time*(j+1)/rows),spots.map(row=>row[i].out)));
+  spots.forEach((row,j)=>{
+    const u = (j+1)/rows, half = path.halfAt(u);
+    let outs = arcs.map(arc=>arc[j]);
+    for (let round=0;round<3;round++) outs = outs.map((v,i)=>Math.max(row[i].rock+.09*Math.min(1,u*5),(v*2+(outs[i-1] ?? v)+(outs[i+1] ?? v))/4));
+    lines.push(across.map((t,i)=>shape.point(path.lip.x+t*half,row[i].y,path.lip.z+outs[i]+(1-t*t)*kind.bulge*smoothstep(u,0,.35),[t,tau+u*path.time,row[i].drop,t*half],0)));
+  });
+  shape.weave(lines);
+  strands(shape,path,kind,tau,falls.seed,coarse);
   return Object.assign(shape.geometry(),{lipAt:tau});
 }
 
+/** How far the rock really reaches out in front of the lip, with all that is carved into it: `(across, y)` to metres, or null where there is none. */
+function carvedFace(r, lip) {
+  const {position} = r.terrain.geometry.attributes, index = r.terrain.geometry.index, near = [], at = n => index ? index.getX(n) : n;
+  for (let n=0,count=index ? index.count : position.count;n<count;n+=3) {
+    const t = [0,1,2].map(k=>{ const v = at(n+k); return [position.getX(v)-lip.x,position.getY(v),position.getZ(v)-lip.z]; });
+    if (t.some(p=>Math.abs(p[0])<1.5 && p[2]>-1 && p[2]<2.5)) near.push(t);
+  }
+  return (x,y) => {
+    let out = null;
+    for (const [a,b,c] of near) {
+      const area = (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);
+      if (Math.abs(area)<1e-7) continue;
+      const s = ((x-a[0])*(c[1]-a[1])-(c[0]-a[0])*(y-a[1]))/area, t = ((b[0]-a[0])*(y-a[1])-(x-a[0])*(b[1]-a[1]))/area;
+      if (s<0 || t<0 || s+t>1) continue;
+      const z = a[2]+s*(b[2]-a[2])+t*(c[2]-a[2]);
+      if (z<2 && (out===null || z>out)) out = z;
+    }
+    return out;
+  };
+}
+
 /**
- * Water does not fall as one curtain. In front of the thin film from the lip hang strands, each thrown out a little further or less far than the
- * next and as wide as it likes, and beside them trickles find their way down the rock. Those at the back come first.
+ * What falls is a bundle of round strands, each with a throw of its own: the stream is fastest in its middle, so that is where they fly furthest, and
+ * the fall bows out. They start at different depths of the stream. What is at the back comes first.
  */
 function strands(shape, path, kind, tau, seed, coarse) {
-  const random = mulberry32(seed+31), rows = coarse ? 12 : 22, sides = coarse ? 3 : 5, list = [];
-  for (let n=0,count=coarse ? 5 : 7;n<count;n++) {
-    const middle = ((n+.2+.6*random())/count*2-1)*LIP*.86;
-    list.push({middle, half:.10+.17*random()**1.4, throwing:.80+.42*random(), drift:(random()-.5)*.16, from:.02+.05*random()});
+  const {count = 0,half:[least,most] = [],throwing:[flank,middle] = [],thick,core} = kind.body, random = mulberry32(seed+31), rows = coarse ? 12 : 22, list = [];
+  const number = coarse ? Math.ceil(count*.7) : count;
+  for (let n=0;n<number;n++) {
+    const far = (n+.2+.6*random())/number*2-1;
+    list.push({x:far*LIP*.9, half:lerp(least,most,random()**1.3), throwing:lerp(middle,flank,far*far)*(.80+.40*random()), drift:(random()-.5)*.16, low:.02+.10*random()});
   }
   list.sort((a,b)=>a.throwing-b.throwing);
-  for (const side of [-1,-1,1,1]) list.unshift({middle:side*(LIP-.04+.20*random()), half:.03+.04*random(), clings:true, drift:side*.10*random(), from:.02+.30*random()});
-  list.forEach(({middle,half,throwing,drift,from,clings},n)=>{
-    const lines = [];
-    let before = -Infinity;
-    for (let j=0;j<=rows;j++) {
-      const u = from+(1-from)*j/rows, x = middle*(1+.30*u**.8)+drift*u+(clings ? .05*Math.sin(u*9+n*2) : 0), wide = half*(clings ? 1 : .62+.75*u), at = path.at(u,x);
-      let out = clings ? at.rock+.035 : Math.max(kind.start*throwing*path.time*u,at.rock+kind.clear*Math.min(1,u*5));
-      if (!clings) before = out = Math.max(before,out);
-      lines.push(Array.from({length:sides+1},(_,i)=>{
-        const t = i/sides*2-1, own = path.at(u,x+t*wide), away = clings ? own.rock+.03+.02*(1-t*t) : Math.max(out,own.rock+.05)+(1-t*t)*wide*.55*Math.min(1,u*6);
-        return shape.point(path.lip.x+x+t*wide,own.y+.01,path.lip.z+away,[t,tau+u*path.time,own.drop,x+t*wide],clings ? -1-n : 1+n);
-      }));
-    }
+  if (core) list.push({x:0, throwing:1, drift:0});
+  // A ring of points across the flow, from the back over one side, the front and the other side. `run` has the way round it, or patterns would be
+  // smeared along the sides. `up` and `out` are where its front looks: that is up at the lip and then more and more outwards.
+  const ring = (sides,x,y,z,up,out,wide,deep,clock,drop,layer,folds) => Array.from({length:sides+1},(_,i)=>{
+    const a = i/sides*Math.PI*2, far = 1+folds*(.6*Math.sin(a*5+seed+1.4*drop)+.4*Math.sin(a*8-seed*2+2.6*drop));
+    return shape.point(path.lip.x+x-Math.sin(a)*wide*(far+1)/2,y-up*Math.cos(a)*deep*far,path.lip.z+z-out*Math.cos(a)*deep*far,[0,clock,drop,(a-Math.PI)*(wide+deep)/2],layer);
+  });
+  list.forEach((strand,n)=>{
+    const sides = (core ? 4 : 1)*(coarse ? 6 : 10), ahead = kind.start*strand.throwing;
+    const spots = Array.from({length:rows+1},(_,j)=>{
+      const u = j/rows, x = strand.x*(1+.30*u**.8)+strand.drift*u, swell = smoothstep(u,0,.3), down = .2+kind.pull*path.time*u, fast = Math.hypot(ahead,down), up = ahead/fast, out = down/fast;
+      const wide = core ? path.halfAt(u)*(.98-.12*u) : strand.half*(.70+.70*u), deep = core ? core*(.25+.75*swell-.2*u) : wide*thick;
+      // It begins under the surface of the stream, and swells out of it.
+      return {u, x, up, out, wide, deep, at:path.at(u,x), under:core ? deep*(1-swell)+.015 : (deep+strand.low)*(1-u)**2};
+    });
+    const arc = clearArc(spots.map(({u,out,under})=>ahead*path.time*u-out*under-(core ? 0 : .12*(1-u))),spots.map(({u,out,deep,at})=>at.rock+kind.clear*Math.min(1,u*5)+deep*.7*out));
+    const lines = spots.map(({u,x,up,out,wide,deep,at,under},j)=>ring(sides,x,at.y-up*under,arc[j],up,out,wide,deep,tau+u*path.time,at.drop,1+n,core ? .42*smoothstep(u,.05,.6) : 0));
+    // A core is bent round the lip: its flanks hang back.
+    if (core) lines.forEach((line,j)=>line.forEach(k=>{ const off = (shape.position[k*3]-path.lip.x)/path.halfAt(j/rows); shape.position[k*3+2] -= .30*off*off*j/rows; }));
     shape.weave(lines);
   });
+}
+
+/** Thin runs of water down the rock beside the fall. */
+function trickles(r, shape, path, count, tau, seed, coarse) {
+  if (!count) return;
+  const random = mulberry32(seed+32), rows = coarse ? 24 : 44;
+  const face = carvedFace(r,path.lip);
+  for (let n=0;n<count;n++) {
+    const side = n%2 ? 1 : -1, x = side*(LIP+.10+.22*random()), half = .022+.030*random(), drift = side*.10*random(), from = .04+.25*random();
+    // Down the rock as it is carved, but never into its cracks, and only as far as it is steep.
+    const spots = [];
+    for (let j=0;j<=rows;j++) {
+      const u = from+(1-from)*j/rows, px = x*(1+.18*u)+drift*u+.05*Math.sin(u*9+n*2), at = path.at(u,px), out = [-.07,0,.07].map(d=>face(px+d,at.y)).filter(z=>z!==null);
+      if (!out.length) { if (spots.length) break; continue; }
+      const z = Math.max(...out), last = spots.at(-1);
+      if (last && z-last.z>1.2*(last.y-at.y)+.02) break;
+      spots.push({u,px,z,y:at.y,drop:at.drop});
+    }
+    for (let round=0;round<4;round++) spots.forEach((p,j)=>{ p.z = Math.max(p.z,((spots[j-1] ?? p).z+(spots[j+1] ?? p).z)/2); });
+    if (spots.length<4) continue;
+    shape.weave(spots.map((p,j)=>{
+      const wide = half*Math.min(1,j/3,(spots.length-1-j)/6)*(1+.35*Math.sin(j*.9+n*3));
+      return [-1,0,1].map(t=>shape.point(path.lip.x+p.px+t*wide,p.y,path.lip.z+p.z+.02+.012*(1-t*t),[t,tau+p.u*path.time,p.drop,t*wide],-1-n));
+    }));
+  }
 }
 
 /** A frozen fall: a sheet over the rock and in front of it icicles, of which the ones in the middle have grown down to the pool. */
@@ -226,14 +289,15 @@ function patch(r, {x,z}, [wide,deep], lies) {
   return geo;
 }
 
-/** Quads that face the camera: `own` has four numbers of each from 0 to 1, and `sort` 0 for a puff, 1 for a drop and 2 for one on its way down. */
-function spray(puffs, drops, flying, seed) {
-  const geo = new THREE.InstancedBufferGeometry(), random = mulberry32(seed+97), count = puffs+drops+flying;
+/** Quads that face the camera: `own` has four numbers of each from 0 to 1, and `sort` 0 for a puff, 1 for a drop, and for what is on its way down 2 if it is a
+ * drop and 3 if it is a shred of water. */
+function spray([puffs,drops,flying,shreds], seed) {
+  const geo = new THREE.InstancedBufferGeometry(), random = mulberry32(seed+97), count = puffs+drops+flying+shreds;
   geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
   geo.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));
   geo.setIndex([0,1,2,0,2,3]);
   geo.setAttribute('own',new THREE.InstancedBufferAttribute(Float32Array.from({length:count*4},()=>random()),4));
-  geo.setAttribute('sort',new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>(i>=puffs)+(i>=puffs+drops)),1));
+  geo.setAttribute('sort',new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>(i>=puffs)+(i>=puffs+drops)+(i>=puffs+drops+flying)),1));
   geo.instanceCount = count;
   return geo;
 }
@@ -248,14 +312,14 @@ function spray(puffs, drops, flying, seed) {
  */
 export function dressFalls(r, falls, {look, water}) {
   const kind = KINDS[falls.kind], ready = isReady(kind.key), icy = isReady('scenery:icefall'), path = flight(r,falls,kind), {lip} = path, {points,seed} = falls;
-  const group = new THREE.Group(), pink = missingMaterial({side:THREE.DoubleSide}), land = {x:lip.x, z:lip.z+path.at(1,0).out+kind.bulge*.6};
+  const group = new THREE.Group(), pink = missingMaterial({side:THREE.DoubleSide}), land = {x:lip.x, z:lip.z+kind.start*path.time+path.ledge+kind.bulge*.6};
   const level = r.water.position.y;
   r.scene.add(group);
   const paint = {}; // the colours that a kind takes from the palette
   if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
   if (falls.kind==='sand') { const {sand,crest} = look.ground; paint.fallTones = {value:[sand[0],sand[1],crest[0],crest[1]].map(c=>new THREE.Color(c))}; }
   if (falls.kind==='void') paint.fallTint = {value:new THREE.Color(look.glow)};
-  const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:land.z-lip.z}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, ...paint};
+  const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:land.z-lip.z-path.ledge}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, fallLumps:{value:new THREE.Vector2(...kind.body.lumps)}, ...paint};
   function material(name, options, edit) {
     const mat = new THREE.MeshLambertMaterial({transparent:true, depthWrite:false, ...options});
     mat.customProgramCacheKey = ()=>`fall-${name}-${falls.kind}`;
@@ -269,16 +333,16 @@ export function dressFalls(r, falls, {look, water}) {
 
   const sheet = sheets(r,falls,kind,path,r.lowPower);
   shared.fallLip.value = sheet.lipAt;
-  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide},shader=>{
-    shader.vertexShader = sheetVertex(shader.vertexShader);
-    shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal(falls.kind));
+  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide, ...falls.kind==='lava' && {depthWrite:true, alphaTest:.03}},shader=>{
+    shader.vertexShader = sheetVertex(shader.vertexShader,true);
+    shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal);
   }),1.2);
   if (ready && kind.splash) add(flowing,patch(r,land,kind.splash,falls.heap ? (x,z)=>Math.min(r.gy(x,z),path.end)+.03 : ()=>level+.012),material('splash',{polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1},shader=>{
     shader.vertexShader = splashVertex(shader.vertexShader);
     shader.fragmentShader = splashHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',splashColours(falls.kind));
   }),1.1);
   if (ready) {
-    const share = r.lowPower ? .5 : 1, mist = add(flowing,spray(Math.round(kind.puffs*share),Math.round(kind.drops*share),Math.round((kind.flying || 0)*share),seed),material('spray',{},shader=>{
+    const share = r.lowPower ? .5 : 1, mist = add(flowing,spray([kind.puffs,kind.drops,kind.flying || 0,kind.shreds || 0].map(n=>Math.round(n*share)),seed),material('spray',{},shader=>{
       Object.assign(shader.uniforms,breeze);
       shader.vertexShader = sprayVertexHead+shader.vertexShader.replace('#include <begin_vertex>',sprayPlace(falls.kind)).replace('#include <project_vertex>',`vec4 mvPosition = viewMatrix*vec4(transformed,1.);
         mvPosition.xy += corner; gl_Position = projectionMatrix*mvPosition;`);

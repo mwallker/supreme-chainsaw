@@ -104,6 +104,7 @@ export const riverSurface = /* glsl */ `
     // What falls into the water beats it up and sends out rings.
     vec2 away = p-fallAt.xy;
     away.x -= clamp(away.x,-fallAt.z,fallAt.z);
+    away.y *= .74; // the strands come down at different distances from the rock
     float far = length(away), beaten = fallAt.w*exp(-far*1.15);
     float uneven = current(p*3.1+vec2(0.,-.9)*riverTime);
     slope = slope*(rough+.30*beaten)+away/(far+.06)*cos(far*19.-riverTime*8.5+1.6*uneven)*.20*beaten*smoothstep(.05,.3,far);
@@ -119,7 +120,7 @@ export const riverSurface = /* glsl */ `
     // Foam: churned up where the fall comes down, carried on from there, and thin along whatever stands in the current.
     float lace = laceAt(p+slope*.3,drift,riverTime), patches = current(p*.8+3.)+.5*current(p*2.3-.05*riverTime);
     float boil = current(p*5.5+vec2(.7*uneven,-1.6*riverTime))+.6*current(p*12.+vec2(1.1,-1.9)*riverTime);
-    float churn = fallAt.w*(1.-smoothstep(.02,.85,far+.13*uneven+.10*boil));
+    float churn = fallAt.w*(1.-smoothstep(.02,.85,far+.13*uneven+.10*boil))*mix(.1,1.,smoothstep(.03,.30,depth+.08*boil)); // it breaks up at the bank
     // Fine bubbles make the water around it pale and dull before there is foam on it.
     float air = clamp(fallAt.w*exp(-far*1.9)*(.9+.3*uneven)+.5*course.a*course.a,0.,1.);
     body = mix(body,mix(waterMurk*3.2,foamTone,.34)*(.82+.12*boil),.72*air);

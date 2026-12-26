@@ -52,3 +52,13 @@ export function fallsPlan(biome, seed, ground = 'hill') {
     return pz>middle.z && pz<mouth && Math.abs(px-bends(pz))<BROOK+ragged;
   }, brook:bends, mouth};
 }
+
+/**
+ * The way out from the rock for what would fly along `ideal` but may not come nearer than `least`, both in metres row by row. What leaves a ledge keeps
+ * its speed: it goes on from there in the same arc, and does not drop straight down until it would have got there anyway.
+ */
+export function clearArc(ideal, least) {
+  let most = 0, push = ideal.map((z,j)=>most = Math.max(most,least[j]-z));
+  for (let round=0;round<5;round++) push = push.map((v,j)=>Math.max(v,((push[j-1] ?? v)+(push[j+1] ?? v))/2)); // without a sudden bend
+  return ideal.map((z,j)=>z+push[j]);
+}

@@ -7,7 +7,7 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
 const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
-const { FALLS, fallsPlan } = await import('../js/render/vfx/falls-plan.js');
+const { FALLS, clearArc, fallsPlan } = await import('../js/render/vfx/falls-plan.js');
 const { shapeFalls } = await import('../js/render/vfx/waterfalls.js');
 const { CATALOG } = await import('../js/render/catalog.js');
 const { WorldMap } = await import('../js/sim/map.js');
@@ -81,4 +81,10 @@ assert.ok(read(course, 10, 4.5).foam > read(course, 10, 9).foam, 'foam does not 
 const lake = channelMap(20, 20, (x, z) => Math.hypot(x - 10, z - 10) < 5, [{ x: 10, z: 10, w: 1 }], null);
 assert.equal(read(lake, 10, 10).deep, 0, 'a stone in the water is no bank');
 for (const [x, z] of [[7, 10], [13, 10], [10, 7]]) { const { vx, vz, foam, deep } = read(lake, x, z); assert.ok(!vx && !vz && !foam && deep > 0.3, 'a lake has a current'); }
+
+// A ledge below the lip puts the arc off, but what leaves it flies on.
+const free = Array.from({ length: 21 }, (_, j) => j / 20), ledge = free.map((_, j) => (j < 6 ? 0.55 : 0)), arc = clearArc(free, ledge);
+assert.deepEqual(clearArc(free, free.map(() => -1)), free, 'nothing is in the way, and yet the arc changes');
+assert.ok(arc.every((z, j) => z >= ledge[j]), 'the fall goes through the ledge');
+for (let j = 7; j < 20; j++) assert.ok(arc[j + 1] - arc[j] > 0.049, `the fall drops straight down behind the ledge, at ${j}`);
 console.log(`Checked the falls of ${Object.keys(FALLS).length} biomes with ${SEEDS.length} seeds`);

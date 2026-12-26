@@ -9,8 +9,16 @@ import { openWater } from './river.glsl.js';
 // middle. `layer` is 1 for what is in front, and the depth of the stream in metres. A pattern that is fixed to the seconds travels with what
 // falls, and stretches as that gets faster. Never multiply the time by anything that differs from place to place: the pattern would be
 // drawn out further and further the longer the scene runs.
-export const sheetVertex = (code) => 'attribute vec4 run; attribute vec2 layer; varying vec4 fallRun; varying vec2 fallLayer;\n'+code.replace(
-  '#include <begin_vertex>','#include <begin_vertex>\nfallRun = run; fallLayer = layer;');
+export const sheetVertex = (code,moves) => `attribute vec4 run; attribute vec2 layer; varying vec4 fallRun; varying vec2 fallLayer;
+${moves ? 'uniform float fallTime; uniform vec2 fallLumps;' : ''}
+${code.replace('#include <begin_vertex>',`#include <begin_vertex>
+fallRun = run; fallLayer = layer;
+${moves ? sheetLumps : ''}`)}`;
+// Lumps travel down the strands, so that their outlines are never straight.
+const sheetLumps = /* glsl */ `if (layer.x>.5) {
+  float q = (run.y-fallTime)*fallLumps.y;
+  transformed += objectNormal*fallLumps.x*smoothstep(.03,.6,run.z)*(.6*sin(q+layer.x*5.)+.45*sin(q*2.3+run.w*7.+layer.x*9.));
+}`;
 
 const TONES = {
   water:`uniform vec3 foamTone; uniform sampler2D strandTile;\n${openWater}`, lava:'', sand:'uniform vec3 fallTones[4];',
@@ -27,21 +35,26 @@ export const sheetHead = (kind) => /* glsl */ `
 const SHEETS = {
   water:/* glsl */ `
   // 0 is the stream and the film that goes over the lip, a positive layer is a strand in front of it, a negative one a trickle on the rock.
-  float layer = fallLayer.x, edge = 1.-abs(t);
+  float layer = fallLayer.x;
   vec2 q = vec2(u*.74+layer*.37,tau*.66+layer*.23);
   vec4 big = texture2D(strandTile,q), small = texture2D(strandTile,q*vec2(2.7,2.2)+.41);
   float much = .62*big.r+.38*small.r;
   // The further it has fallen, the more air is in it.
   float white, cover;
   if (layer>.5) {
-    float thin = mix(.80,.60,smoothstep(.0,.55,drop)), here = much+.42*sqrt(max(0.,edge))-.20*smoothstep(.45,1.,drop)*(1.-small.g);
-    float soft = .05+fwidth(here);
-    cover = smoothstep(thin-soft,thin+soft,here)*smoothstep(.0,.14,drop-.16*fract(layer*.377)+.10*(small.r-.5));
-    white = smoothstep(thin-.05,1.25,here+.12*small.g);
+    float thin = mix(.82,.66,smoothstep(.0,.55,drop)), here = much+.30*edge-.20*smoothstep(.45,1.,drop)*(1.-small.g);
+    float soft = .07+fwidth(much);
+    // At the lip they are clear, and air gets into them on the way down.
+    float airy = smoothstep(.0,.24,drop-.17*fract(layer*.377)+.30*(big.r-.45)*smoothstep(.0,.06,drop)+.10*(small.r-.5));
+    cover = mix(.30*smoothstep(.0,.5,edge)*smoothstep(.02,.13,drop+.05*(big.r-.5)),.97*smoothstep(thin-soft,thin+soft,here),airy);
+    cover *= smoothstep(.02,.50,edge+.70*(small.r-.45)); // frayed, not cut off, where it turns away
+    white = smoothstep(.22,.98,.42*big.r+.62*small.g+.16*edge-.04)*airy;
   } else if (layer<-.5) {
-    float here = 1.05*small.r+.25*big.r+.50*sqrt(max(0.,edge));
-    cover = .55*smoothstep(.72,1.05,here)*smoothstep(0.,.08,drop);
-    white = smoothstep(.80,1.35,here);
+    // Thin runs, which break up and glint
+    vec4 run = texture2D(strandTile,vec2(u*2.1+layer*.37,tau*.9+layer*.23));
+    float here = .80*run.r+.35*run.g+.45*edge;
+    cover = .62*smoothstep(.62,1.15,here)*smoothstep(0.,.35,edge);
+    white = smoothstep(.70,1.35,here);
   } else {
     float thin = mix(.88,.56,smoothstep(.0,.6,drop)), soft = .06+fwidth(much);
     white = smoothstep(thin-soft,thin+soft,much);
@@ -49,9 +62,10 @@ const SHEETS = {
     white *= .55+.45*small.g;
   }
   vec3 foamy = mix(vec3(.31,.42,.46),vec3(1.),white)*foamTone, glassy = waterMurk*1.4;
-  vec3 tone = mix(glassy,foamy,layer==0. ? smoothstep(.02,.5,white) : 1.);
-  fallTilt = (big.b*2.-1.)*.85+(small.b*2.-1.)*.55+(layer>.5 ? .9*t : 0.);
-  totalEmissiveRadiance += skyTone*.16*smoothstep(.62,.9,big.r)*(1.-white)*(layer==0. ? 1. : 0.)*(1.-.7*drop);
+  vec3 tone = mix(glassy,foamy,layer<-.5 ? 1. : smoothstep(.02,layer>.5 ? .22 : .5,white));
+  fallTilt = (big.b*2.-1.)*.85+(small.b*2.-1.)*.55;
+  totalEmissiveRadiance += foamTone*sunTone*sunPower*.06*white; // white water passes light on, also into its shade
+  totalEmissiveRadiance += skyTone*.16*smoothstep(.62,.9,big.r)*(1.-white)*step(-.5,layer)*(1.-.7*drop);
   cover *= landing;
   if (layer==0. && drop<.16) {
     // The stream is water like that of the river, but shallow and quick.
@@ -76,7 +90,6 @@ const SHEETS = {
   vec2 plate = plates(q);
   float grit = .55*current(vec2(u*17.,tau*5.))+.45*current(vec2(u*41.,tau*11.));
   float fold = current(vec2(u*9.+1.2*sway,tau*1.6));
-  float edge = 1.-abs(t);
   float gap = plate.x+.09*grit;
   float width = mix(.13,.42,falls)-.20*(1.-bed)+.10*sway+.06*fold+.10*drop+.35*smoothstep(.72,1.,drop)-.30*smoothstep(.45,0.,edge)*(1.-.4*drop);
   float aa = max(.02,fwidth(gap)*.7);
@@ -89,11 +102,14 @@ const SHEETS = {
     + melt*(vec3(1.15,.10,.004)*(.45+.6*ropes)+vec3(1.9,.78,.07)*pow(heat,1.7)*(.35+.65*ropes)*(.7+.3*pulse)*smoothstep(.0,.5,edge+.2*fold))
     + vec3(.30,.022,.002)*(1.-bed)*(.6+.4*pulse);
   diffuseColor.a = smoothstep(.0,.05,edge-.09-.10*fold*falls-.05*grit+.12*(1.-falls))*smoothstep(0.,.8,fallRun.y)*landing;
-  if (fallLayer.x>.5) diffuseColor.a = 0.;`,
+  if (body0) {
+    diffuseColor.a = landing;
+    totalEmissiveRadiance *= mix(vec3(.62,.34,.25),vec3(1.),smoothstep(.0,.85,edge)); // cooler where it turns away
+  }`,
   sand:/* glsl */ `
   float sway = current(vec2(u*1.6,tau*1.3));
   float rope = current(vec2(u*5.2+3.,.3*fallTime+drop)), streams = current(vec2(u*8.5+.6*sway+own,tau*2.6)), threads = current(vec2(u*24.+sway+own,tau*4.2)), grain = current(vec2(u*62.,tau*24.));
-  float body = .5*rope+.5*streams+.42*threads+.22*grain, edge = 1.-abs(t);
+  float body = .5*rope+.5*streams+.42*threads+.22*grain;
   float ripple = current(vec2(u*2.2+.6*sway,tau*5.5));
   vec3 tone = mix(fallTones[1],fallTones[2],smoothstep(-.9,.25,mix(.55+.25*ripple+.35*streams,body,falls)));
   tone = mix(tone,fallTones[3],smoothstep(.15,.95,mix(.8*streams+.3*ripple+.3*grain,body+.25*drop,falls)));
@@ -101,19 +117,23 @@ const SHEETS = {
   tone *= 1.+.16*grain;
   float fray = smoothstep(.02,.42,edge+.22*streams+.22*threads+.08*grain-.10*drop)*landing;
   float cover = mix(1.,smoothstep(-1.15,-.35,body+.7*edge-.45*drop),falls)*mix(smoothstep(.0,.75,bed+.25*streams+.12*grain),fray,falls)*mix(1.,.93,falls);
-  if (fallLayer.x>.5) cover = smoothstep(.2,.7,body-.2)*fray*.7*smoothstep(.06,.3,drop);
+  if (body0) {
+    // Loose: grains and thin veils, through which the light comes.
+    cover = .90*smoothstep(-.45,.75,.8*body+.30*grain+1.25*edge-.85-.20*drop)*landing*smoothstep(.0,.10,drop);
+    fallLift = 1.9;
+  }
   diffuseColor = vec4(tone,cover*smoothstep(0.,.5,fallRun.y));`,
   void:/* glsl */ `
   // Dark matter that comes apart into wisps, with threads of light in it.
   float sway = current(vec2(u*1.5+own,tau*.9)), curl = current(vec2(u*3.1+.8*sway,tau*1.7+4.));
   float veil = .6*curl+.5*current(vec2(u*7.+1.3*curl+own,tau*2.6)), fine = current(vec2(u*21.+2.*curl,tau*4.5));
-  float edge = 1.-abs(t), beat = .5+.5*sin(fallTime*1.3+3.*sway-drop*5.);
+  float beat = .5+.5*sin(fallTime*1.3+3.*sway-drop*5.);
   float line = current(vec2(u*3.6+1.1*curl+own,tau*1.25+9.)), hair = current(vec2(u*9.5+1.6*sway+own,tau*2.1+2.));
   float thread = 1.-smoothstep(.015,.075+fwidth(line),abs(line)), wisp = 1.-smoothstep(.01,.10+fwidth(hair),abs(hair));
   float run = smoothstep(-.35,.6,veil+.4*sway);
   float cover = smoothstep(.0,.55,edge+.42*veil+.10*fine-.12*drop)*mix(.96,.90,falls)*landing;
   cover = mix(smoothstep(.0,.5,bed+.3*veil),cover,falls);
-  if (fallLayer.x>.5) cover = (.75*thread*run+.35*smoothstep(.3,.9,veil))*smoothstep(.1,.35,drop)*smoothstep(.1,.5,edge+.2*veil);
+  if (body0) cover = max(.62*smoothstep(.0,.8,edge+.35*veil),.85*thread*run)*smoothstep(.0,.12,drop)*landing;
   diffuseColor = vec4(mix(vec3(.010,.004,.020),vec3(.050,.020,.085),smoothstep(-.4,.9,veil+.3*fine)),cover*smoothstep(0.,.9,fallRun.y));
   totalEmissiveRadiance += fallGloom*(.10+.42*smoothstep(-.1,.9,veil+.35*fine)+.30*smoothstep(.45,.05,edge+.3*veil))*(.55+.45*beat)
     + fallTint*(1.5*thread*run*(.4+.6*beat)+.85*wisp*smoothstep(-.4,.5,sway+.3*veil))
@@ -123,14 +143,22 @@ const SHEETS = {
 export const sheetColours = (kind) => /* glsl */ `
   float t = fallRun.x, tau = fallRun.y-fallTime, drop = fallRun.z, depth = fallLayer.y, u = fallRun.w, own = fallLayer.x*17.3;
   float falls = smoothstep(.0,.10,drop), bed = smoothstep(.0,.15,depth); // 0 along the banks
-  float fallTilt = 0.;
+  float fallTilt = 0., fallLift = 1.1;
+  // The strands are closed bodies. One sees only their near side, and they thin out where one looks along it.
+  bool body0 = fallLayer.x>.5;
+  if (body0 && !gl_FrontFacing) discard;
+  if (body0) fallLift = .5;
+  float edge = body0 ? smoothstep(.02,.80,abs(dot(normalize(vNormal),normalize(vViewPosition)))) : 1.-abs(t);
   float landing = 1.-smoothstep(.90,.99,drop+.045*current(vec2(u*9.,fallTime*2.1))); // it goes under in the splash, not along a line
   ${SHEETS[kind]}
 `;
 
 // What falls is lit from all sides, for light goes through it.
-export const sheetNormal = (kind) => /* glsl */ `#include <normal_fragment_maps>
-normal = normalize(normal*faceDirection+(viewMatrix*vec4(${kind==='water' ? '1.1*fallTilt,.55' : '0.,1.1'},0.,0.)).xyz);`;
+export const sheetNormal = /* glsl */ `#include <normal_fragment_maps>
+{
+  vec3 up = (viewMatrix*vec4(0.,1.,0.,0.)).xyz, out0 = normal*faceDirection;
+  normal = normalize(out0+up*fallLift+1.1*fallTilt*normalize(cross(up,out0)+vec3(1e-4,0.,0.)));
+}`;
 
 // ---- where it lands
 export const splashVertex = (code) => 'varying vec3 splashAt;\n'+code.replace('#include <begin_vertex>','#include <begin_vertex>\nsplashAt = position;');
@@ -187,18 +215,24 @@ const PLACES = {
   water:/* glsl */ `
   if (sort<.5) { // water that is thrown up and comes apart
     age = fract(own.x+fallTime*(1.05+.6*own.y));
-    spot += vec3(side*(.95+.25*age),.02+(.35+.75*own.w)*1.7*age*(1.-age),.02+(.10+.42*own.y)*age);
+    spot += vec3(side*(.95+.25*age),.02+(.35+.75*own.w)*1.7*age*(1.-age),.10+(.10+.42*own.y)*age);
     size = vec2(.13+.10*own.w+.22*age,.17+.16*own.w+.16*age);
   } else if (sort<1.5) {
     age = fract(own.x+fallTime*(1.05+.6*own.y));
     float turn = own.z*6.283, fast = .35+1.05*own.w; // up and down again
     spot += vec3(side*.95+cos(turn)*fast*.6*age,.04+(.45+.95*own.y)*2.2*age*(1.-age),.05+(.25+.75*abs(sin(turn)))*fast*.6*age);
     size = vec2(.75,1.3)*(.006+.010*own.z);
-  } else { // drops that leave the strands
+  } else { // drops and shreds that leave the strands, thrown furthest in the middle like these
     age = fract(own.x+fallTime/fallFlight.w);
     float sec = age*fallFlight.w;
-    spot = vec3(fallLand.x+side*(.86+.42*age),fallLand.y+fallHigh-fallFlight.y*sec-.5*fallFlight.z*sec*sec,fallLand.z-fallReach*(1.-age*(.9+.42*own.w))+.10*own.y);
-    size = vec2(.0055+.006*own.y,.010+.030*age);
+    float off = side/fallLand.w, thrown = (1.42-.70*off*off)*(.50+.60*own.w);
+    spot = vec3(fallLand.x+side*(.90+.36*age),fallLand.y+fallHigh-fallFlight.y*sec-.5*fallFlight.z*sec*sec,fallLand.z-fallReach+fallFlight.x*thrown*sec+.06*own.y);
+    size = sort<2.5 ? vec2(.0055+.006*own.y,.010+.030*age) : vec2(.05+.09*own.y,.12+.20*own.y+.16*age);
+    along = normalize((viewMatrix*vec4(0.,fallFlight.y+fallFlight.z*sec,-fallFlight.x*thrown,0.)).xy+vec2(0.,1e-4));
+    if (sort>2.5) {
+      size *= smoothstep(.10,.55,age); // none before the water has come apart
+      age = .16+.50*age;
+    }
   }`,
   lava:/* glsl */ `
   if (sort<.5) {
@@ -230,10 +264,11 @@ const PLACES = {
 export const sprayPlace = (kind) => /* glsl */ `
   float age = 0., side = (own.z*2.-1.)*fallLand.w; vec2 size = vec2(.1);
   vec3 spot = fallLand.xyz;
+  vec2 along = vec2(0.,1.); // where its long side points, as one sees it
   ${PLACES[kind]}
   spot += wind*(.10+.12*own.y)*age*(1.6-sort);
   float turnBy = own.w*6.283+age*(own.y-.5)*2.;
-  vec2 corner = (sort<.5 ? mat2(cos(turnBy),sin(turnBy),-sin(turnBy),cos(turnBy))*position.xy : position.xy)*size;
+  vec2 corner = (sort<.5 ? mat2(cos(turnBy),sin(turnBy),-sin(turnBy),cos(turnBy))*(position.xy*size) : mat2(along.y,-along.x,along)*(position.xy*size));
   sprayAt = position.xy; sprayLife = vec2(age,sort); sprayOwn = own;
   vec3 transformed = spot;
 `;
@@ -254,7 +289,7 @@ export const sprayColours = (kind) => {
   const [puff,drop] = MOTES[kind];
   return /* glsl */ `
   float age = sprayLife.x, reach = length(sprayAt);
-  bool isPuff = sprayLife.y<.5;
+  bool isPuff = sprayLife.y<.5 || sprayLife.y>2.5;
   // Uneven lobes keep the puffs from reading as discs.
   float lobes = current(sprayAt*1.7+sprayOwn.xy*31.)*.34+current(sprayAt*3.9+sprayOwn.zw*17.)*.16;
   float puff = pow(1.-smoothstep(.10,1.,reach+lobes),1.4)*smoothstep(0.,.14,age)*pow(1.-age,1.2), bead = 1.-smoothstep(.15,1.,reach);
