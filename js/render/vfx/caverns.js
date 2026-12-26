@@ -23,7 +23,7 @@ import { mineWorks, raise } from './mine.js';
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor
 const LOW = .32; // what is left of a wall that would hide the floor behind it
-const EVEN = {gem:[.17,.76,.4], drip:[.38,.68,1.2], wood:[.085,.52,1.6]}; // see `shade`
+const EVEN = {gem:[.17,.76,.4], drip:[.38,.68,1.2], wood:[.05,.52,1.6]}; // see `shade`
 const FAR = 16; // metres that one looks behind a wall for a floor
 
 /** For each lattice point the nearest one where `is` is true, as its number, or -1. */
@@ -150,7 +150,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     material.customProgramCacheKey = ()=>`${key}|cave${mirror ? '-mirror' : ''}${even ? '-even' : ''}${after.length}`;
     material.onBeforeCompile = (shader,gl)=>{
       base.call(material,shader,gl);
-      Object.assign(shader.uniforms,light,even && {caveEven:{value:new THREE.Vector3(...even)}, caveSun:{value:sun}});
+      Object.assign(shader.uniforms,light,even && {caveEven:{value:new THREE.Vector3(...even)}, caveSun:{value:sun.clone().normalize()}});
       shader.vertexShader = 'varying vec3 caveAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','vec3 caveWhole = position;\n#include <begin_vertex>').replace('#include <project_vertex>',glsl.lightVertex);
       shader.fragmentShader = glsl.lightHead+shader.fragmentShader.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(SUNBEAM,`${SUNBEAM}\n${glsl.lightSun}`)
         .replace('#include <lights_fragment_end>',`${even ? glsl.evenLight : ''}${glsl.lightGlow(mirror,Boolean(even))}\n${after}`);
