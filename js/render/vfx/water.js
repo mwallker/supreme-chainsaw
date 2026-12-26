@@ -13,14 +13,19 @@ export const waves = `
     return 2.0*mix(mix(waterHash(i),waterHash(i+vec2(1,0)),f.x),
                    mix(waterHash(i+vec2(0,1)),waterHash(i+vec2(1)),f.x),f.y)-1.0;
   }
-  // Wind stretches small ripples across the slower, bending swell.
+  // Two trains of short waves that cross at a flat angle. They run against each other at the same speed, so that the water does not seem to
+  // slide one way. With one train alone it looks combed, and with round waves like smoke.
+  float ripples(vec2 p, float t) {
+    return 0.74*(current(mat2(0.93,0.36,-0.36,0.93)*p*vec2(1.0,2.9) + vec2(-0.10,-0.66)*t)
+               + current(mat2(0.36,0.93,-0.93,0.36)*p*vec2(1.1,2.7) + vec2(-0.11,0.62)*t));
+  }
+  // The swell is slow and wide, and bends the ripples on it. The points where two trains cross slide sideways, so the finer ripples get
+  // their time backwards and slide the other way.
   vec3 waterWaves(vec2 p, float t) {
     float swell = current(p*0.49 + vec2(0.08,-0.13)*t);
-    vec2 q = mat2(0.86,0.51,-0.51,0.86)*p;
-    q.y += 0.26*swell;
-    float chop = current(q*vec2(1.45,3.8) - vec2(0.26,0.76)*t);
-    q.y += 0.055*chop;
-    float wind = current(q*vec2(3.1,13.4) + vec2(0.45,-1.62)*t);
+    vec2 q = p + vec2(0.21,-0.16)*swell;
+    float chop = ripples(q*1.4,0.8*t);
+    float wind = ripples(q*3.4 + 0.15*chop,-1.2*t);
     return vec3(swell,chop,wind);
   }`;
 
@@ -47,7 +52,7 @@ export function shadeWater(material, clock) {
       diffuseColor.rgb *= 0.75 + 0.12*facet + 0.15*w.x;
       diffuseColor.rgb += vec3(0.025,0.10,0.15)*grazing;
       float shine = w.z + 0.50*w.y + 0.27*w.x;
-      float glint = smoothstep(0.99,1.14,shine);
+      float glint = 0.7*smoothstep(1.06,1.42,shine);
       totalEmissiveRadiance += vec3(0.002,0.014,0.022)*(0.16*facet + grazing + glint);
       diffuseColor.rgb += vec3(0.22,0.40,0.45)*glint;
       diffuseColor.a *= 1.0+0.18*glint;

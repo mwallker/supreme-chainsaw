@@ -29,13 +29,13 @@ export function plantTrees(places,shared) {
 
   function plant(grown) {
     [...kinds].forEach(([plan,list],k)=>{
-      const matrices = new Float32Array(list.length*16), tints = new Float32Array(list.length*3), {species,season,high,reach} = plan;
+      const matrices = new Float32Array(list.length*16), tints = new Float32Array(list.length*3), {species,season,biome,high,reach} = plan;
       list.forEach(({at,yaw=0,scale=1,tint=[1,1,1]},i)=>{
         matrix.compose(new THREE.Vector3(...at),turn.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,yaw),new THREE.Vector3(scale,scale,scale)).toArray(matrices,i*16);
         tints.set(tint,i*3);
       });
       const meshes = grown[k].map((data,l)=>{
-        const shadow = l===3, mesh = new THREE.InstancedMesh(geometryOf(data,shadow),shadow ? shared.caster(species) : shared.of(species,season),list.length);
+        const shadow = l===3, mesh = new THREE.InstancedMesh(geometryOf(data,shadow),shadow ? shared.caster(species) : shared.of(species,season,biome),list.length);
         mesh.frustumCulled = false; // `look` does that for each tree
         if (shadow) {
           // One simple shape casts the shadow of every level, and draws nothing itself. It is a little smaller than the crown, so that

@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../rng.js';
 import { clamp, easel, lerp, mix, noise } from '../buildings/brush.js';
-import { BOUGHS, HIGH, LOOSE, SPRAYS, WIDE, layout } from './atlas.js';
+import { HIGH, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, WIDE, layout } from './atlas.js';
+import { CARD, STRIP, boughs } from './bough.js';
 import { species } from './species.js';
 
 // Paints the sheet of a species: sprays of leaves or boughs, bark, fruit, and the herbs, grass and stone at the foot. Runs in a worker, so nothing here may
@@ -35,8 +36,8 @@ function leafPainter(ctx,shape,rand) {
    * the sheets: its outline and the dark gap under it tell it from the next leaf, not marks inside it. `box` is [left, top, right,
    * bottom], and a leaf that would reach out of it moves in.
    */
-  return (x,y,long,turn,t,{shape:own=shape,bend=(rand()-.5)*.24,shade=.5,box}={}) => {
-    const id = rand(), left = outline(own,rand), right = outline(own,rand), c = Math.cos(turn), s = Math.sin(turn);
+  return (x,y,long,turn,t,{shape:own=shape,bend=(rand()-.5)*.24,shade=.5,ribs=true,id=rand(),box}={}) => {
+    const left = outline(own,rand), right = outline(own,rand), c = Math.cos(turn), s = Math.sin(turn);
     const put = ([u,v],dy=0) => { const w = u+bend*v*v; return [x+(c*w+s*v)*long,y+(c*v-s*w)*long+dy]; };
     const path = (list,dy) => { ctx.beginPath(); list.forEach((p,i)=>{ const q = put(p,dy); if (i) ctx.lineTo(...q); else ctx.moveTo(...q); }); ctx.closePath(); };
     const mirrored = left.map(([u,v])=>[-u,v]), whole = [[0,0],...mirrored,[0,1],...right.toReversed()];
@@ -52,6 +53,7 @@ function leafPainter(ctx,shape,rand) {
     const lit = c>=0 ? -1 : 1;
     ctx.fillStyle = wash(.045); path([[0,0],...(lit<0 ? mirrored : right),[0,1]]); ctx.fill();
     ctx.fillStyle = wash(-.035); path([[0,0],...(lit<0 ? right : mirrored),[0,1]]); ctx.fill();
+    if (!ribs) return;
     // Its ribs: one down the middle and one to each lobe, only just to be seen.
     ctx.strokeStyle = tone(t+.13,id); ctx.lineCap = 'round';
     ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1,long*.016); ctx.beginPath(); ctx.moveTo(...put([0,.02])); for (let i=1;i<=6;i++) ctx.lineTo(...put([0,i/6.6])); ctx.stroke();
@@ -66,65 +68,123 @@ const twig = (ctx,points,wide) => {
 };
 
 /**
- * The leaves of a spray, from the back to the front: [across, down, turn, layer]. Those at the back are in shade and those in front in the
- * light, in three clear steps. The outer half has gaps, so that single leaves make the edge of the crown.
+ * Sprays of many small leaves, for trees that are not near. They hang on side twigs in three layers: those at the back are in shade and those in
+ * front in the light. The outer half has gaps, so that single leaves make the edge of the crown. A loose spray has few leaves and shows
+ * its twigs.
  */
-const LEAVES = [[.5,.5,0,0],[.33,.42,-.5,0],[.67,.42,.5,0],[.27,.22,-1.12,0],[.73,.22,1.12,0],[.41,.33,-.26,1],[.61,.31,.3,1],[.34,.08,-.78,1],[.66,.08,.78,1],[.5,.1,.04,2]];
 function paintSprays(ctx,{leaf:shape}) {
   for (let k=0;k<SPRAYS+LOOSE;k++) {
-    const {x,y,w,h} = layout['spray'+k], rand = mulberry32(900+k*41), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), X = u=>x+u*w, Y = v=>y+v*h, box = [x+2,y+2,x+w-2,y+h-2];
+    const {x,y,w,h} = layout['spray'+k], rand = mulberry32(900+k*41), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), box = [x+2,y+2,x+w-2,y+h-2], loose = k>=SPRAYS;
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip(); // nothing may reach into the next piece
-    if (k<SPRAYS) {
-      const lean = S(-.05,.05), fork = v=>[X(.5+lean*v),Y(v)];
-      twig(ctx,[fork(0),fork(.3),fork(.62)],6);
-      for (const side of [-1,1]) { twig(ctx,[fork(.08),[X(.5+side*.13),Y(.2)],[X(.5+side*.24),Y(.3)]],4.5); twig(ctx,[fork(.28),[X(.5+side*.1),Y(.42)],[X(.5+side*.17),Y(.52)]],4); }
-      const bright = k%3; // which leaf in the middle catches the light
-      const gone = 5+Math.floor(rand()*4); // one leaf is missing, so that no two sprays have the same outline
-      LEAVES.forEach(([u,v,turn,layer],i)=>{
-        const t = [.33,.5,.68][Math.max(layer,i===5+bright ? 2 : 0)], place = [X(u+S(-.06,.06)),Y(Math.max(0,v+S(-.05,.05))),shape.long*S(.84,1.1)*w,turn+S(-.26,.26),t+S(-.045,.045),{box}];
-        if (i!==gone) leaf(...place);
-      });
-      ctx.restore();
-      continue;
-    }
-    // A loose spray shows its twig and every leaf by itself.
-    const lean = S(-.12,.12), spine = v=>[X(.5+lean*v*v),Y(v*.66)];
-    twig(ctx,[0,.25,.5,.75,1].map(spine),5);
-    for (let i=5;i>=0;i--) {
-      const v = [.1,.3,.5,.7,.88,1][i], [px,py] = spine(v), side = i===5 ? 0 : i%2 ? 1 : -1;
-      leaf(px+side*w*.05,py,shape.long*S(.62,.78)*w,side*S(.75,1.2)+S(-.1,.1),[.42,.56,.48][i%3]+S(-.04,.04),{box});
+    const lean = S(-.1,.1), stem = v=>[x+w*(.5+lean*v*v),y+h*v*.78];
+    const layers = loose ? [[.5,7,.95]] : [[.25,10,.95],[.41,9,.86],[.56,7,.7]];
+    for (const [t,many,far] of layers) {
+      twig(ctx,[0,.25,.5,.75,1].map(v=>stem(v*far)),loose ? 5 : 4);
+      for (let i=0;i<many;i++) {
+        const q = (i+.4+S(-.2,.2))/many*far, side = i%2 ? 1 : -1, from = stem(q), a = side*lerp(1.15,.35,q)+S(-.18,.18), long = w*lerp(.36,.17,q)*S(.8,1.1), end = v=>[from[0]+Math.sin(a)*long*v,from[1]+(Math.cos(a)*v+.12*v*v)*long];
+        twig(ctx,[end(0),end(.5),end(1)],3);
+        for (const [v,turn] of loose ? [[.5,-.8],[.72,.75],[1,0]] : [[.35,-.9],[.6,.85],[.82,-.6],[1,.1]]) if (rand()<.93) leaf(...end(v),shape.long*S(.82,1.12)*w*(loose ? 1.05 : 1),a+turn+S(-.25,.25),t+S(-.06,.06),{box,ribs:false,shade:.42});
+      }
+      leaf(...stem(far),shape.long*w,lean+S(-.2,.2),t+.04,{box,ribs:false});
     }
     ctx.restore();
   }
 }
-/**
- * A bough of a pine hangs from its root: broad, pointed blades on both sides of a rib, few enough to be told apart. As on a spray, those at
- * the back are dark and those in front light, and their tips stand free along the edge.
- */
-function paintBoughs(ctx,{leaf:shape}) {
-  for (let k=0;k<BOUGHS;k++) {
-    const {x,y,w,h} = layout['bough'+k], rand = mulberry32(1700+k*53), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), rib = x+w/2, box = [x+2,y+2,x+w-2,y+h-2];
-    const blade = (u,v,turn,long,t)=>leaf(rib+u*w,y+v*h,long*h,turn+S(-.07,.07),t+S(-.05,.05),{bend:-Math.sign(turn)*S(.06,.24),shade:.42,box});
+/** Single leaves, for trees near by. */
+function paintLeaves(ctx,{leaf:shape}) {
+  for (let k=0;k<LEAVES;k++) {
+    const {x,y,w,h} = layout['leaf'+k], rand = mulberry32(1300+k*29);
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
-    // A dark ground, so that nothing shows through between the blades.
-    ctx.fillStyle = tone(.24,.5); ctx.beginPath(); ctx.moveTo(rib-w*.16,y); ctx.lineTo(rib-w*.24,y+h*.36); ctx.lineTo(rib,y+h*.74); ctx.lineTo(rib+w*.24,y+h*.36); ctx.lineTo(rib+w*.16,y); ctx.fill();
-    for (let i=0;i<5;i++) { const q = i/4; for (const side of [-1,1]) blade(side*.03,lerp(.5,.02,q)+S(-.02,.02),side*lerp(.42,1.02,q),lerp(.4,.36,q)*S(.92,1.08),lerp(.42,.32,q)); }
-    blade(0,.62,0,.36,.5);
-    for (let i=0;i<4;i++) { const q = i/3; for (const side of rand()<.5 ? [-1,1] : [1,-1]) blade(side*.02,lerp(.46,.06,q)+S(-.03,.03),side*lerp(.2,.62,q),S(.34,.42),.54); }
-    for (const v of [.36,.16,.0]) blade(S(-.05,.05),v+S(-.02,.02),S(-.2,.2),S(.32,.38),.64);
+    ctx.strokeStyle = tone(.4,.5,1); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x+w/2,y); ctx.lineTo(x+w/2,y+h*(LEAF_TOP+.05)); ctx.stroke();
+    leafPainter(ctx,shape,rand)(x+w/2,y+h*LEAF_TOP,h*LEAF_LONG,0,.55,{bend:(rand()-.5)*.1,shade:0,id:.5});
     ctx.restore();
   }
+}
+/**
+ * A twig with needles on both sides, from a point towards `turn` (0 is down). The needles point forward, get shorter at the tip and lie in two layers:
+ * dark ones below and light ones on top. `needle` is their length in pixels and `t` their tone.
+ */
+function needled(ctx,x,y,turn,long,needle,t,{S,step,thick,id=.5,wood=true}) {
+  const s = Math.sin(turn), c = Math.cos(turn), put = (u,v)=>[x+c*u+s*v,y+c*v-s*u];
+  if (wood) twig(ctx,[put(0,0),put(0,long*.94)],Math.max(1.5,needle*.07));
+  for (const [low,k] of [[-.27,1],[.1,.9]]) for (let v=S(0,step);v<long;v+=step) for (const side of [-1,1]) {
+    const end = clamp((long-v)/needle,.35,1), a = side*lerp(.35,.92,end)+S(-.16,.16), l = needle*k*S(.78,1.12)*lerp(.75,1,end)*clamp(.45+v/needle), w = thick*S(.8,1.2);
+    const u1 = Math.sin(a)*l, v1 = v+Math.cos(a)*l, nu = Math.cos(a)*w/2, nv = -Math.sin(a)*w/2, foot = put(0,v), tip = put(u1,v1);
+    const g = ctx.createLinearGradient(...foot,...tip); g.addColorStop(0,tone(t+low-.12,id)); g.addColorStop(1,tone(t+low+.14+S(-.05,.05),id));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(...put(-nu,v-nv)); ctx.lineTo(...put(u1*.6-nu,v+(v1-v)*.6-nv)); ctx.lineTo(...tip); ctx.lineTo(...put(u1*.6+nu,v+(v1-v)*.6+nv)); ctx.lineTo(...put(nu,v+nv)); ctx.fill();
+  }
+}
+/**
+ * A twig for a pine near by, that hangs from 0, 0 and is `half` as wide to each side. It carries side shoots of uneven length and angle, and the needles on
+ * them are short and thin. Long needles in even rows on the twig itself look like narrow leaves.
+ */
+function paintTwig(ctx,long,half,S,id) {
+  const NEEDLE = 26, bend = S(-1,1), stem = v=>[Math.sin(v/long*5+bend*3)*half*.07,v];
+  /** A shoot from `x`, `y` towards `turn`. Its needles share a few tones, so that each tone is one path. */
+  const shoot = (x,y,turn,far,t)=>{
+    const s = Math.sin(turn), c = Math.cos(turn), curl = S(-.12,.12), put = (u,v)=>{ const q = u+curl*v*v/far; return [x+c*q+s*v,y+c*v-s*q]; };
+    for (const [low,k] of [[-.34,1],[.12,.88]]) {
+      const tones = [-.12,0,.14].map(d=>({d,path:[]}));
+      for (let v=S(0,4);v<far;v+=S(5,9.5)) for (const side of [-1,1]) {
+        const end = clamp((far-v)/NEEDLE), a = side*lerp(.1,.68,end)+S(-.2,.2), l = NEEDLE*k*S(.7,1.12)*lerp(.5,1,clamp((far-v)/(NEEDLE*1.6))), w = S(1.4,2.1), nu = Math.cos(a)*w, nv = -Math.sin(a)*w;
+        tones[Math.floor(S(0,2.999))].path.push([put(-nu,v-nv),put(Math.sin(a)*l,v+Math.cos(a)*l),put(nu,v+nv)]);
+      }
+      for (const {d,path} of tones) { ctx.fillStyle = tone(t+low+d,id); ctx.beginPath(); for (const [p,q,r] of path) { ctx.moveTo(...p); ctx.lineTo(...q); ctx.lineTo(...r); ctx.closePath(); } ctx.fill(); }
+      if (low<0) twig(ctx,[put(0,0),put(0,far*.5),put(0,far*.92)],2);
+    }
+  };
+  twig(ctx,[0,.2,.4,.6,.8,.96].map(q=>stem(q*long)),4);
+  // Those behind are dark and stay short, so that the ones in front stand apart at the rim.
+  for (const [t,step,reach] of [[.3,30,.74],[.56,58,1.12]]) for (const side of [-1,1]) for (let v=S(-20,10);v<long-30;v+=step*S(.6,1.4)) {
+    const a = S(.38,.74), far = Math.min((half-NEEDLE*.5)/Math.sin(a)*reach*S(.62,1),(long-v)*.85);
+    shoot(...stem(v),side*a,far,t+S(-.08,.08));
+  }
+  for (let v=0;v<long;v+=70) shoot(...stem(v),S(-.08,.08),Math.min(92,long-v),.58);
+}
+/** Single twigs for pines near by, and then whole boughs of them for the others: the twigs of bough.js, each a small copy of one of those strips. */
+function paintBoughs(ctx) {
+  for (let k=0;k<TWIGS;k++) {
+    const {x,y,w,h} = layout['needles'+k], rand = mulberry32(2300+k*31);
+    ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+    ctx.transform(0,1,1,0,x,y+h/2); // from here on it hangs like the others
+    paintTwig(ctx,w-14,h/2-3,(a,b)=>lerp(a,b,rand()),rand());
+    ctx.restore();
+  }
+  // Shrunk in steps of a half, because one large step would skip most needles.
+  const scale = ctx.canvas.width/WIDE;
+  let strips = ctx.canvas, area = [0,512*scale,1024*scale,512*scale];
+  for (let i=0;i<2;i++) { const half = easel(area[2]/2,area[3]/2); half.drawImage(strips,...area,0,0,area[2]/2,area[3]/2); strips = half.canvas; area = [0,0,area[2]/2,area[3]/2]; }
+  const px = area[2]/1024;
+  boughs.forEach(({wide,twigs},k)=>{
+    const {x,y,w,h} = layout['bough'+k], unit = h/CARD.long, rand = mulberry32(1700+k*53), metres = STRIP.wide/wide;
+    ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip(); ctx.translate(x+w/2,y);
+    /** A strip from `d` on the rib, dark at its root like those near by, where the light falls on the tips. */
+    const strip = (d,turn,long,dark)=>{
+      const part = Math.min(1,long*metres/STRIP.long), piece = layout['needles'+Math.floor(rand()*TWIGS)], broad = wide*unit*.6, far = long*unit, one = easel(Math.ceil(far),Math.ceil(broad));
+      one.drawImage(strips,(piece.x+piece.w*(1-part))*px,(piece.y-512)*px,piece.w*part*px,piece.h*px,0,0,far,broad);
+      one.globalCompositeOperation = 'source-atop';
+      const g = one.createLinearGradient(0,0,far,0); g.addColorStop(0,`rgba(0,128,255,${dark})`); g.addColorStop(.7,'rgba(0,128,255,0)'); g.addColorStop(.7,'rgba(255,128,255,0)'); g.addColorStop(1,'rgba(255,128,255,.16)'); one.fillStyle = g; one.fillRect(0,0,far,broad);
+      ctx.save(); ctx.translate(0,d*unit); ctx.rotate(Math.PI/2-turn); ctx.drawImage(one.canvas,0,-broad/2); ctx.restore();
+    };
+    for (const {d,hand,slope,long} of twigs) strip(d,hand*Math.atan(slope),long,.5);
+    for (const d of [.06,.37,.69]) strip(d,0,.35,.1);
+    ctx.restore();
+  });
 }
 /** Many leaves without a gap, for what lies behind the sprays. It repeats sideways, and its lower edge is ragged. */
 function paintMass(ctx,{leaf:shape,evergreen}) {
   const {x,y,w,h} = layout.mass, rand = mulberry32(77), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand());
   ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
   ctx.fillStyle = tone(.3,.5); ctx.fillRect(x,y,w,h*.7);
-  for (let row=0;row<7;row++) for (let i=0;i<11;i++) {
-    const px = (i+S(-.3,.3)+row%2/2)/11*w, py = lerp(.66,-.12,row/6)*h, long = shape.long*(evergreen ? 300 : 250)*S(.85,1.1), turn = S(-.55,.55)*(evergreen ? .5 : 1), t = .46+S(-.12,.12);
+  if (evergreen) for (let i=0;i<260;i++) {
     // The same draws for each copy, so both ends of the piece fit.
+    const px = S(0,w), py = lerp(.72,-.1,i/259)*h, seed = Math.floor(rand()*1e9), turn = S(-.5,.5), t = .4+S(-.1,.16);
+    for (const o of [-w,0,w]) { const own = mulberry32(seed); needled(ctx,x+px+o,y+py,turn,58,26,t,{S:(a,b)=>lerp(a,b,own()),step:6,thick:3.6,wood:false}); }
+  }
+  else for (let row=0;row<12;row++) for (let i=0;i<20;i++) {
+    const px = (i+S(-.3,.3)+row%2/2)/20*w, py = lerp(.76,-.1,row/11)*h, long = shape.long*300*S(.85,1.1), turn = S(-.9,.9), t = .46+S(-.14,.12);
     const seed = Math.floor(rand()*1e9);
-    for (const o of [-w,0,w]) leafPainter(ctx,shape,mulberry32(seed))(x+px+o,y+py,long,turn,t);
+    for (const o of [-w,0,w]) leafPainter(ctx,shape,mulberry32(seed))(x+px+o,y+py,long,turn,t,{ribs:false});
   }
   ctx.restore();
 }
@@ -345,7 +405,7 @@ function torn({S,shape},x,y,long,high,color,n=3) {
 export function paintSpecies(id,wide=WIDE) {
   const own = species[id], k = wide/WIDE, high = HIGH*k, ctx = easel(wide,high);
   ctx.scale(k,k);
-  if (own.evergreen) paintBoughs(ctx,own); else paintSprays(ctx,own);
+  if (own.evergreen) paintBoughs(ctx); else { paintSprays(ctx,own); paintLeaves(ctx,own); }
   paintMass(ctx,own);
   paintHerbs(ctx); paintTufts(ctx); paintStone(ctx);
   for (let i=0;i<4;i++) { const {x,y,w,h} = layout['fruit'+i], rand = mulberry32(4400+i*13); fruits[own.fruit[i>>1]](ctx,x,y,w,h,(a,b)=>lerp(a,b,rand())); }

@@ -56,6 +56,8 @@
   .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
   .maker select:disabled {opacity:.5;cursor:default}
   #landSeed, #houseSeed, #treeSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #windArrow {display:inline-block}
+  #grassReport {display:block;white-space:pre-line;color:#c5d8de;font-variant-numeric:tabular-nums}
   #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
   #plantColors {width:auto;padding:8px 0;border-block:1px solid #514f46}
   #plantColors summary {color:#edd19e}
@@ -98,6 +100,7 @@
 <div id="biomes" class="panel" role="group" aria-label="Biome"></div>
 <aside id="effectList"></aside>
 <nav class="panel">
+  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option></select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
@@ -107,7 +110,8 @@
   <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
   <button id="light">Night</button>
-  <label>Zoom <input type="range" min=".5" max="5" step=".1" value="2.2"></label>
+  <label title="Or turn the mouse wheel over the scene">Zoom <input type="range" step="any"></label>
+  <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
 </nav>
 <div id="settings">
 <details id="effectSettings" class="panel"><summary>Effect settings</summary>
@@ -136,10 +140,18 @@
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
   <label>Time of day<output id="landClock" for="landTime"></output><input id="landTime" type="range" min="0" max="1435" step="5" value="720"></label>
   <label>Weather<select id="landWeather"></select></label>
-  <label>Ground<select id="landGround"><option value="flat">Flat</option><option value="slope">Slope</option></select></label>
+  <label title="Chosen with the weather, then yours to change. 100% is a breeze, 200% a gale">Wind strength<output id="windStrengthValue" for="windStrength"></output><input id="windStrength" type="range" max="200" step="5" value="100"></label>
+  <label title="The side the wind comes from. The arrow shows where it blows on the screen">Wind from<output for="windFrom"><span id="windFromValue"></span> <span id="windArrow">→</span></output><input id="windFrom" type="range" max="345" step="15" value="270"></label>
+  <label>Ground<select id="landGround"><option value="hill" selected>Hill and cliff</option><option value="slope">Slope</option><option value="flat">Flat</option></select></label>
   <label>River<select id="landRiver"><option value="flowing">Flowing</option><option value="still">Still</option><option value="frozen">Frozen</option></select></label>
   <button id="ripple" hidden>Ripple</button>
   <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
+  <div id="grassThinning">
+    <label title="Less grass the further it is from the camera. Switch it off to compare">Thin out with distance<input id="grassThin" type="checkbox" checked></label>
+    <label title="All of the grass stands this close to the camera">All grass up to<output id="grassFullValue" for="grassFull"></output><input id="grassFull" type="range" min="1" max="60"></label>
+    <label title="There is no grass further from the camera than that. Flowers, reeds and the tallest grasses stay">No grass beyond<output id="grassNoneValue" for="grassNone"></output><input id="grassNone" type="range" min="2" max="120"></label>
+    <small id="grassReport" title="How many tufts of those in view go to the graphics card, and how much of the grass is left at three places of the screen"></small>
+  </div>
   <details id="plantColors"><summary>Plant colors</summary>
     <label>Plant<select id="plantKind">
       <option value="grass">Grass and reeds</option><option value="herb">Herbs</option>
@@ -179,7 +191,7 @@
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { biomes, mountBiomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
+import { biomes, mountBiomes, hill, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
@@ -202,14 +214,8 @@ const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduc
 r.gl.shadowMap.autoUpdate = false;
 function updateShadows() {
   land.updateShadows();
-  const camera = r.sun.shadow.camera;
   // Spend the texels on what the current zoom shows.
-  const half = Math.min(26,Math.max(10,30/r.cam.zoom));
-  if (camera.right !== half) {
-    Object.assign(camera,{left:-half,right:half,top:half,bottom:-half});
-    camera.updateProjectionMatrix();
-    r.gl.shadowMap.needsUpdate = true;
-  }
+  r.shadowReach = Math.min(26,Math.max(10,30/r.cam.zoom));
   if (Object.keys(state.entities).length) r.gl.shadowMap.needsUpdate = true;
 }
 r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
@@ -345,7 +351,20 @@ function applyIntensity() {
   r.p.flame.mesh.visible = power > 0;
   for (const light of r.lights) light.distance = baseRange * settings.lightRange;
 }
-const zoom = document.querySelector('nav input');
+// The slider holds the logarithm, so that it zooms evenly from the whole land to a single tuft. 1 is the zoom of a battle.
+const zoom = {
+  slider: document.querySelector('nav input'),
+  get value() { return 2**this.slider.valueAsNumber; },
+  set value(next) { this.slider.value = Math.log2(next); },
+};
+[zoom.slider.min,zoom.slider.max] = [.2,12].map(Math.log2);
+zoom.value = 2.2;
+// The wheel moves the slider, by a tenth for each notch as in the game. A touchpad sends many small steps, and some browsers count in lines.
+document.querySelector('canvas').addEventListener('wheel',e => {
+  e.preventDefault();
+  const notches = e.deltaY*(e.deltaMode ? 33 : 1)/100;
+  zoom.value = zoom.value*1.1**-Math.max(-3,Math.min(3,notches));
+},{passive:false});
 const presets = {
   'Hearthfire': ['#f3340b','#ff8516','#ffed92','#ff8135'],
   'Pale gold': ['#df6219','#ffcf54','#fff8dc','#ffdc99'],
@@ -420,21 +439,50 @@ function syncPanels() {
   get('thaw').hidden = !effect?.thaw;
   get('ignite').hidden = !effect?.ignite;
 }
-// Keep both choices in the address, so a reload or a shared link shows the same thing.
+// Keep the choices in the address, so a reload or a shared link shows the same thing.
 function remember() {
   const url = new URL(location.href);
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
+  if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
+  url.searchParams.set('view',get('place').value);
+  if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
 // A building clears the plants beneath it, so the ground changes along with it.
 function choose(next) {
   const regrow = next?.maker !== effect?.maker;
   effect = next;
+  // Effects play on the stage. Without one, visit the water and the rocks of the biome.
+  const place = next ? 'stage' : 'shore', moved = get('place').value !== place;
+  get('place').value = place;
+  if (moved) settle();
   if (next?.maker) zoom.value = next.zoom; // step back far enough to see the roof or the crown
   if (regrow) setBiome(biome); else setEffect(next);
 }
+// The view cannot be moved by hand, so the camera has a few places to visit. Offer only those that this biome has.
+const places = {
+  stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom}),
+  shore: () => biome.bank !== stage.y && {x:hx(stage.x,stage.y), z:hz(stage.x,biome.bank)},
+  hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
+  cliff: () => places.hill() && hill.foot,
+};
+function visit() {
+  const place = get('place');
+  for (const option of place.options) option.hidden = !places[option.value]();
+  if (!places[place.value]()) { place.value = 'stage'; settle(); }
+  const {x,z} = places[place.value]();
+  r.cam.x = x;
+  r.cam.y = z;
+}
+/** Turns and zooms the camera to suit the place. */
+function settle() {
+  const {zoom:near = 2.2, yaw = Math.PI/4} = places[get('place').value]();
+  zoom.value = near;
+  r.cam.yaw = yaw;
+}
+get('place').onchange = () => { visit(); settle(); remember(); };
 function setEffect(next) {
   effect = next;
   state.entities = {};
@@ -444,9 +492,7 @@ function setEffect(next) {
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),CELL*4.5);
   effect?.apply?.();
   for (const maker of [house,trees]) maker.show(effect?.maker === maker);
-  // Without an effect, visit the bank, where each biome has its water and rocks.
-  r.cam.x = hx(stage.x,stage.y);
-  r.cam.y = hz(stage.x,effect ? stage.y : biome.bank);
+  visit();
   press(effectButtons,effect);
   syncPanels();
   replay();
@@ -455,11 +501,11 @@ function setEffect(next) {
 function setBiome(next) {
   biome = next;
   const road = biome.id === 'city' ? lands.roads.settings() : null;
-  const slope = get('landGround').value === 'slope';
-  const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,slope,road,effect?.maker?.key]);
+  const ground = get('landGround').value;
+  const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,ground,road,effect?.maker?.key]);
   if (key !== landKey) {
     landKey = key;
-    layoutBiome(map,biome,lands.seed,slope,effect?.maker?.turf);
+    layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf);
     r.scenery = { biome, seed: lands.seed, road, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
     r.resetWorld();
     land = r.land;
@@ -469,7 +515,12 @@ function setBiome(next) {
   syncLight();
   setEffect(effect); // same effect, new ground
 }
-get('landGround').onchange = () => setBiome(biome);
+// Look at the hill as soon as it is chosen.
+get('landGround').onchange = e => {
+  if (e.target.value === 'hill') get('place').value = 'hill';
+  setBiome(biome);
+  settle();
+};
 r.cam.pitch = +get('angle').value;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
@@ -494,7 +545,7 @@ get('ignite').onclick = () => {
 };
 get('reset').onclick = () => {
   setEffect(effect);
-  r.cam.yaw = Math.PI/4;
+  r.cam.yaw = places[get('place').value]().yaw ?? Math.PI/4;
 };
 const clock = get('landTime');
 const isNight = () => clock.valueAsNumber < 360 || clock.valueAsNumber >= 1200;
@@ -505,9 +556,14 @@ get('light').onclick = () => {
   clock.dispatchEvent(new Event('input'));
 };
 const query = new URLSearchParams(location.search);
+get('mesh').onchange = e => { r.meshView.on = e.target.checked; remember(); };
+get('mesh').checked = r.meshView.on = query.has('mesh');
+get('landGround').value = ['slope','flat'].includes(query.get('ground')) ? query.get('ground') : 'hill'; // said outright, for a browser may restore the choice of an earlier visit
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
-if (effect?.maker) { zoom.value = effect.zoom; await effect.maker.prepare(); } // the painters work while the ground is made
+get('place').value = Object.hasOwn(places,query.get('view')) ? query.get('view') : effect ? 'stage' : 'shore';
+if (effect?.maker) await effect.maker.prepare(); // the painters work while the ground is made
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
+settle();
 const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
 let last = performance.now();
 function draw(now) {
@@ -517,7 +573,7 @@ function draw(now) {
   const effectDt = paused ? 0 : dt * Number(get('speed').value);
   elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
-  r.cam.zoom = +zoom.value;
+  r.cam.zoom = zoom.value;
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();
     lastStrike = elapsed;
@@ -530,6 +586,7 @@ function draw(now) {
   house.update(dt,elapsed/1000);
   trees.update();
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
+  lands.follow();
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();

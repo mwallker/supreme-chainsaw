@@ -21,7 +21,7 @@ The last question to the owner has no answer yet: does bark B suit the elm, so t
 - **A**, [patch](trees/drafts/elm-bark-A.patch): broad flat patches in the dark tones of the old bark. They still lie at random.
 - **B**, [patch](trees/drafts/elm-bark-B.patch), recommended: `slabs.js` paints long slabs side by side, warm ones next to grey ones, with brown pockets between them and broad strokes that stay inside their slab. Its slabs still stand out less than on the sheet. Painting takes about 0.35 s instead of 0.1 to 0.15 s, in a worker.
 
-To try one: `git apply docs/trees/drafts/elm-bark-B.patch`, then open `vfx-showroom.html?biome=greenwood&effect=tree&tree=718-elm-broad-summer`. When a bark is chosen, delete `docs/trees/drafts/`.
+The patches were made before the crowns were rebuilt and apply to commit `c44d02d`, not to later ones. To try one: check out `c44d02d` in a separate worktree, run `git apply docs/trees/drafts/elm-bark-B.patch` there, then open `vfx-showroom.html?biome=greenwood&effect=tree&tree=718-elm-broad-summer`. When a bark is chosen, delete `docs/trees/drafts/`.
 
 ## What the owner said about the bark
 

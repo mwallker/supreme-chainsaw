@@ -11,6 +11,7 @@ import { TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES } from '../data/classes.js';
 import { OBJECTS } from '../data/objects.js';
+import { LEVELS } from '../data/levels.js';
 import { STATUS, GROUND } from '../sim/rules.js';
 import { CREATURES } from './models/creatures.js';
 import { PROPS, STATIC_PROPS } from './models/objects.js';
@@ -18,6 +19,7 @@ import { TERRAIN, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { FX, ELEMENT_FX } from './fx.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { biomes } from './vfx/biome-profiles.js';
+import { grassesOf } from './vfx/grasses.js';
 
 /** Element reactions the rules layer raises (see react() in sim/rules.js) and the generic effect each falls back to. */
 export const REACTIONS = {
@@ -34,7 +36,7 @@ function add(group, key, name, handled, how = 'own', note = '') {
 
 // ---- biomes: one painter (vfx/land.js) for the campaign and the playground
 for (const b of biomes) if (b.id !== 'empty') add('Biomes', `biome:${b.id}`, b.name, true, 'own',
-  b.id === 'city' ? 'Playground study, no campaign level.' : '');
+  LEVELS.some((l) => l.id === b.id) ? '' : 'Playground only, no campaign level.');
 
 // ---- terrain tiles
 const PAINTED_TILES = {
@@ -64,9 +66,15 @@ add('Scenery', 'scenery:flowers', 'Flowers and lupines', true, 'own');
 add('Scenery', 'scenery:water', 'Open water', true, 'own');
 add('Scenery', 'scenery:boulders', 'Boulders and pebbles', true, 'own');
 add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'own');
+add('Scenery', 'scenery:crystals', 'Void crystals', true, 'own', 'The Voidscar only.');
+add('Scenery', 'scenery:thorns', 'Void thorns', true, 'own', 'The Voidscar only.');
+add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:walls', 'Walls', true, 'basic', 'Plain stone blocks. Campaign only.');
 add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes. Campaign only.');
 add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'own', 'Old Town study only.');
+
+// ---- grasses that belong to one biome each
+for (const b of biomes) for (const { id, name } of grassesOf(b.id)) add('Grasses', `grass:${id}`, name, true, 'own', `${b.name}.`);
 
 // ---- roads: the campaign's road is the Dirt Road tile, painted with its biome
 add('Roads', 'road:stone', 'Stone paving', true, 'own', 'Old Town study only.');

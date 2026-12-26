@@ -89,16 +89,35 @@ try {
   }
   const snap = () => ({ geometries: r.gl.info.memory.geometries, textures: r.gl.info.memory.textures, programs: r.gl.info.programs.length, children: r.scene.children.length, fx: r.fx.length });
   const cycles = [], failures = [...seams];
+  r.gl.debug.onShaderError = (gl, program, vertex, fragment) => failures.push('shader: ' + [vertex, fragment].map((s) => gl.getShaderInfoLog(s)).join(' ').trim());
   const total = +new URLSearchParams(location.search).get('cycles') || 6;
   for (let c = 0; c < total; c++) {
     for (const [name, run] of scenes) {
       window.progress = `cycle ${c + 1}/${total}: ${name} @ ${Math.round(performance.now())}ms, frames ${r.gl.info.render.frame}`;
-      try { await run(); } catch (e) { failures.push(`${name}: ${e && e.stack || e}`); }
+      try {
+        await run();
+        // The mesh view compiles a second shader for everything in view. Once finds those that break, and again finds those that stay.
+        if (c === 0 || c === 2) { r.meshView.on = true; await frames(2); r.meshView.on = false; }
+      } catch (e) { failures.push(`${name}: ${e && e.stack || e}`); }
       wipe(); await frames(4);
     }
     if (new URLSearchParams(location.search).has('leak')) r.scene.add(new r.scene.constructor()); // self-test: a deliberate leak the check must catch
     await frames(12); // let every fx run out
     cycles.push(snap());
+  }
+  // However much land is in view, all of it shares one call for each kind of plant and level of detail. This is the land of the campaign.
+  {
+    window.progress = 'the land from afar';
+    for (let i = 0; i < 6400; i++) map.tiles[i] = i % 80 < 30 ? T.SHALLOW : T.GRASS;
+    r.resetWorld();
+    for (const zoom of [0.6, 1.5]) {
+      r.cam.zoom = zoom; await frames(3);
+      for (let i = 0; i < 6; i++) { r.cam.x += 0.7; await frames(1); }
+      const kinds = [];
+      r.scene.traverseVisible((o) => { if (o.isInstancedMesh && o.userData.kind && o.userData.kind !== 'boulder') kinds.push(`${o.userData.kind} ${o.userData.level}`); });
+      if (!kinds.some((k) => k.startsWith('grass'))) failures.push(`no grass is drawn at zoom ${zoom}`);
+      if (new Set(kinds).size < kinds.length) failures.push(`the same plants are drawn by several calls at zoom ${zoom}: ${kinds.sort().join(', ')}`);
+    }
   }
   window.report = { cycles, failures, scenes: scenes.map((s) => s[0]) };
 } catch (e) { window.report = { error: String(e && e.stack || e) }; }

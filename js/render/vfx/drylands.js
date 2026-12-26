@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { vnoise } from '../../rng.js';
 import { waves } from './water.js';
+import { groundPaint } from '../ground.js';
+import { cliffFaces } from './cliffs.js';
 
 // Ridge the dry sand of the terrain lattice before anything is placed on it. `weight` says how much of a
 // lattice point is loose sand: 0 keeps it flat.
@@ -46,8 +48,8 @@ const sand = `
   float swell = current(wind*vec2(.39,.75));
   float lee = smoothstep(.08,.72,elevation+.24*swell);
   float dry = smoothstep(.0,.21,elevation+.025*grain);
-  vec3 shade = mix(vec3(.21,.103,.057),vec3(.38,.206,.113),dry);
-  vec3 gold = mix(vec3(.78,.422,.161),vec3(.98,.698,.339),lee);
+  vec3 shade = mix(low[0],low[1],dry);
+  vec3 gold = mix(high[0],high[1],lee);
   vec3 base = mix(shade,gold,dry*(.39+.32*swell+.10*grain));
   // Bend the wind field across slopes and let individual crests die out.
   float bend = current(wind*vec2(.78,1.14)+4.);
@@ -71,8 +73,8 @@ const ash = `
   float rim = 1.-smoothstep(.0,.032+px,abs(plate.x-.064));
   float powder = smoothstep(-.28,.6,dust);
   float broken = (1.-powder)*(1.-smoothstep(.07,.24,px));
-  vec3 coal = mix(vec3(.019,.016,.023),vec3(.059,.048,.045),plate.y);
-  vec3 cinder = mix(coal,vec3(.107,.091,.087),powder);
+  vec3 coal = mix(low[0],low[1],plate.y);
+  vec3 cinder = mix(coal,high[0],powder);
   cinder *= 1.+strength*(.36*grain+broken*(.26*rim-.82*fissure));
   cinder *= 1.+variation*vec3(.14,.02,-.16)*dust;
   diffuseColor.rgb = cinder;
@@ -82,22 +84,25 @@ const ash = `
 `;
 
 export function dryGround(r, biome, controls, strokes) {
-  const dunes = biome.id === 'dunes';
-  const mat = new THREE.MeshLambertMaterial({vertexColors:true});
+  const dunes = biome.id === 'dunes', {sand:shade,crest,coal,dust} = biome.look.ground;
+  const pair = colors=>({value:colors.map(c=>new THREE.Color(c))});
+  const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat), cliffs = cliffFaces(mat,r.lat,biome.look,strokes,r.rig.sun,r.lowPower);
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;
   mat.addEventListener('dispose',()=>strokes.dispose());
   mat.onBeforeCompile = shader => {
+    paint(shader);
     shader.uniforms.strokes = {value:strokes};
+    shader.uniforms.low = pair(shade || coal); // the colours of the palette, see palettes.js
+    shader.uniforms.high = pair(crest || [dust,dust]);
     shader.uniforms.strength = controls.brush;
     shader.uniforms.variation = controls.variation;
     shader.uniforms.level = {value:r.water.position.y};
-    shader.vertexShader = 'attribute float stoneCover, roadCover; varying vec3 field; varying vec2 made;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nfield = position; made = vec2(stoneCover,roadCover);');
+    shader.vertexShader = 'varying vec3 field;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfield = position;');
     shader.fragmentShader = `
       varying vec3 field;
-      varying vec2 made;
       uniform sampler2D strokes;
       uniform float strength, variation, level;
+      uniform vec3 low[2], high[2];
       ${waves}
       ${dunes ? '' : basalt}
     `+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -106,7 +111,8 @@ export function dryGround(r, biome, controls, strokes) {
       vec3 brush = texture2D(strokes,p/2.7).rgb-.5;
       float grain = dot(brush,vec3(.58,.65,.41))+.3*current(p*13.);
       #include <color_fragment>
-      vec3 earth = diffuseColor.rgb; // the tile's own colour
+      vec3 earth = groundTone.rgb; // the tile's own colour
+      vec2 made = vec2(groundTone.a,groundCover.r);
       ${dunes ? sand : ash}
       // Rock, floor and wall keep their own colour under the same grain, and roads stay readable.
       diffuseColor.rgb = mix(diffuseColor.rgb,earth*(1.+.8*grain),made.x);
@@ -114,6 +120,7 @@ export function dryGround(r, biome, controls, strokes) {
       // A tile that is not ready arrives pink: keep it pink.
       if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
     `);
+    cliffs(shader);
   };
   return mat;
 }

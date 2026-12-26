@@ -1,6 +1,7 @@
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { lavaSurface } from './drylands.js';
+import { voidSurface } from './void.js';
 import * as THREE from 'three';
 import { fractureMap } from './frost.js';
 import { waves } from './water.js';
@@ -55,6 +56,10 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
     lavaSurface(mat,r.waterTime,iceBank,region);
     return river;
   }
+  if (biome.look.ground.crust) {
+    voidSurface(r,mat,iceBank,region,biome.look.glow);
+    return river;
+  }
   mat.onBeforeCompile = shader => {
     shader.uniforms.waterTint = {value:new THREE.Color(({marsh:0xdeb887,dunes:0xaaffed})[biome.id] ?? 0xffffff)};
     shader.uniforms.frozen = frozen;
@@ -90,15 +95,13 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
       vec2 local = p-anchor;
       // The sun's glitter path follows the view.
       float sunOffset = dot(p-focus,vec2(axis.y,-axis.x))-1.08;
-      // Anchor the wind to the river while the camera orbits.
-      vec2 q = vec2(local.x-local.y,local.x+local.y)*.7071;
       // Keep the pool's painted surface fixed. Only the local disturbance
       // uses the playback clock, and its envelope goes exactly to zero.
       float flow = still ? 0. : riverTime;
       vec3 w = waterWaves(p,flow*.55);
-      float chop = current(q*vec2(7.,38.) + vec2(w.y,w.z*.7-flow*1.3));
-      float fine = current(q*vec2(17.,85.) + vec2(w.z,chop*.64-flow*1.9));
-      float stroke = .45*w.z+.65*chop+.36*fine;
+      float chop = ripples(local*8. + .5*w.yz,flow*1.1);
+      float fine = ripples(local*19. + .4*vec2(w.z,chop),-flow*1.5);
+      float stroke = .22*w.z+.62*chop+.26*fine;
       float ring = 0.;
       if (still) {
         float age = riverTime-rippleStart;
@@ -112,12 +115,12 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
       // Look back up the bank along the reflected ray. Narrow strokes break
       // the long dark projections of the reeds as the surface moves.
       vec2 ray = axis*clamp(length(eye.xz)/eye.y,.15,2.4);
-      float reach = .47+.21*stroke+.14*current(q*vec2(22.,2.));
+      float reach = .47+.21*stroke+.14*ripples(local*5.,flow*.4);
       float shade = 1.-smoothstep(-.05,.26,depthAt(p-ray*reach));
       shade = max(shade*.76,1.-smoothstep(-.04,.24,depthAt(p-ray*reach*.45)));
-      float sky = smoothstep(-.65,.72,w.x+.36*w.y+.23*stroke);
+      float sky = smoothstep(-.65,.72,w.x+.3*w.y+.12*stroke);
       vec3 body = mix(vec3(.029,.074,.105),vec3(.072,.166,.25),sky);
-      body *= 1.+.13*stroke+.05*fine;
+      body *= 1.+.12*stroke+.07*fine;
       body *= mix(1.,.55,smoothstep(.34,.47,depth)); // deep water, which cannot be waded
       body = mix(body,vec3(.018,.034,.033)*(1.+stroke*.36),max(shade,.87*shoal));
       float crest = chop+.48*fine+.27*w.z;
@@ -125,7 +128,7 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
       float sun = 1.-smoothstep(.03,.52,abs(sunOffset+.22*stroke+.12*w.y));
       float shine = sun*(.06+1.35*smoothstep(.48,1.14,crest))*(1.-shade);
       body += vec3(.96,.54,.27)*shine*(1.-eye.y*.86);
-      body += vec3(.29,.32,.32)*smoothstep(1.13,1.52,crest);
+      body += vec3(.19,.21,.21)*smoothstep(1.24,1.7,crest);
       float rim = 1.-smoothstep(.002,.016+fwidth(depth),abs(depth-.024-.012*stroke));
       body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
       float opacity = still ? .79-.37*shoal+.12*(1.-eye.y) : .97-.24*shoal;

@@ -123,7 +123,7 @@ try {
       picture:async ()=>Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64')};
   };
   if (options.measure) {
-    const middle = list=>list.toSorted((a,b)=>a-b)[list.length>>1], ms = v=>v.toFixed(1)+' ms', most = list=>Math.max(...list), address = `${home}/vfx-showroom.html?biome=greenwood`;
+    const middle = list=>list.toSorted((a,b)=>a-b)[list.length>>1], ms = v=>v.toFixed(1)+' ms', most = list=>Math.max(...list), address = `${home}/vfx-showroom.html?biome=greenwood&ground=flat`;
     const settle = async page=>{ await page.until('()=>window.r && document.getElementById("startup").hidden'); await wait(500); };
     const press = (page,find)=>page.run(`()=>{ const act = ()=>{ ${find} }; return (${change})(act); }`);
     const page = await open(address,1920,1080);
@@ -155,7 +155,7 @@ try {
     await page.until('()=>!!window.show');
     for (const id of options.sheet.split(',')) { console.log(id,Math.round(await page.run('id=>show(id)',id)),'ms'); await page.frames(2); fs.writeFileSync(path.join(out,`sheet-${id}.png`),await page.picture()); }
   } else for (const tree of trees.split(',')) {
-    const page = await open(`${home}/vfx-showroom.html?biome=${options.biome || 'greenwood'}&effect=tree&tree=${tree}${options.query ? '&'+options.query : ''}`,width,height);
+    const page = await open(`${home}/vfx-showroom.html?biome=${options.biome || 'greenwood'}&ground=flat&effect=tree&tree=${tree}${options.query ? '&'+options.query : ''}`,width,height);
     await page.until('()=>window.trees?.triangles && document.getElementById("startup").hidden');
     await page.run(`()=>{ document.head.append(Object.assign(document.createElement('style'),{textContent:'body>*:not(#game){visibility:hidden!important}'})); }`);
     if (options.time) await page.run('t=>{ const c = document.getElementById("landTime"); c.value = t; c.dispatchEvent(new Event("input")); }',options.time);
@@ -165,8 +165,8 @@ try {
     const start = await page.run('()=>({x:r.cam.x,y:r.cam.y,yaw:r.cam.yaw})'), pairs = [];
     for (const name of views.split(',')) {
       await page.run(`([view,home])=>{
-        const zoom = document.querySelector('nav input'), cam = r.cam, high = trees.model.high*view.up;
-        zoom.min = .1; zoom.max = 9; zoom.step = .01; zoom.value = view.zoom; cam.pitch = view.pitch; cam.yaw = home.yaw+(view.yaw || 0);
+        const zoom = {slider:document.querySelector('nav input'), set value(v) { this.slider.value = Math.log2(v); }}, cam = r.cam, high = trees.model.high*view.up;
+        zoom.slider.min = -4; zoom.value = view.zoom; cam.pitch = view.pitch; cam.yaw = home.yaw+(view.yaw || 0);
         // The camera aims at the ground, so step back until the line of sight meets the point. That brings it nearer, so zoom out.
         const back = high/Math.tan(cam.pitch), far = 17/view.zoom;
         if (view.pitch<.3) { zoom.value = view.zoom; const own = r.camera.lookAt; r.camera.lookAt = function(x,y,z) { this.position.y += high; own.call(this,x,y+high,z); }; r.camera.straight = own; cam.x = home.x; cam.y = home.y; return; }

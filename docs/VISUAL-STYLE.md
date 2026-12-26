@@ -55,7 +55,8 @@ A painted edge can be very sharp. **The shape should remain intentional at every
 
 ### Color and light
 
-- **Sunlit turf** has the color of drying grass, with muted olive underneath and small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Sunlit turf** is a muted olive green with small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Trees and grass share one palette.** In every biome the crowns have the greens, straws or grays of the ground below them. A crown that is brighter and greener than its meadow looks pasted in.
 - **Shaded grass** shifts toward moss, gray-green and earthy brown. A little reflected warmth remains near soil. Black gaps between every blade make the field look wiry.
 - **Exposed earth** is dusty ochre, clay and warm umber. The center of a worn track is visually quieter than the verge. Its strongest little shadows sit under stones, clods and overhanging leaves.
 - **Flowers** give relief from the yellow-green field. Cream and warm white catch the sun. Taller lilac and violet blooms carry color into the shade. Yellow flowers sit close to the straw colors around them.
@@ -119,7 +120,7 @@ At gameplay distance the green body and a few sour yellow accents identify the h
 
 | Material | In a still frame | In motion |
 |---|---|---|
-| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. Reflections change with the view while stones beneath the surface stay put. |
+| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. They are few and calm, and cross from two sides: when all of them stretch and run one way, the water looks combed. Reflections change with the view while stones beneath the surface stay put. |
 | **Oil** | A dense, almost black brown-violet body. A few thin blue, purple or amber bands bend over the dark film. Most of the slick stays dark. | The sheen turns slowly with the surface and the viewer. Congealed oil looks dull and waxy, with much less movement. |
 | **Ice** | A broad blue-gray plane with milkier edges, a few sharp glints and tapering fractures. Deep blue seams appear to lie beneath the paler surface. | A reflection can travel across a fixed fracture. The frozen sheet feels solid even while the light changes. |
 | **Mud** | Opaque brown earth with a heavy, soft lip. A few lighter wet ridges cross broad matte areas. | A disturbance subsides slowly. Smooth wet spots briefly catch the light before the surface settles. |
@@ -183,6 +184,7 @@ The same world can change mood without losing its painting style. The broad colo
 | **Frozen Barrow** | Cold blue-gray stone and pale snow under a dark sky. | Snow softly rounds the upper edges. Ice catches sharper, colder glints. Deep doorways and blue seams give the whites weight. |
 | **Ashlands** | Matte charcoal, warm dust and occasional intense heat. | Spent ash stays quiet. Active seams catch the underside of nearby rocks with orange light. Distance dissolves into warm haze. |
 | **Dune Wastes** | Bleached gold ridges and cooler sheltered slopes. | Long wind-swept marks, narrow crest shadows and very few sharp highlights. Water at an oasis has a distinctly smoother, cooler sheen. |
+| **The Voidscar** | Dead grey soil under a dark violet sky, eaten by something that is still alive. | Thin branching veins beat slowly and are the brightest marks on the ground. Crust and thorns stay nearly black. Dim violet leans towards red, or it turns blue on the screen. |
 
 ## Visual review
 

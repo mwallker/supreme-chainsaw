@@ -5,6 +5,7 @@
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
+import { MeshView } from './mesh-view.js';
 import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
 import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
@@ -13,9 +14,12 @@ import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial } from './vfx/fire.js';
 import { iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
-import { stoneGeometry, stoneMaterial } from './vfx/meadow.js';
+import { stoneMaterial } from './vfx/meadow.js';
+import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
+import { easeSteps, groundMesh, roundWalls } from './ground.js';
+import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
@@ -536,6 +540,7 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
+    this.shadowReach = null; // metres to each side of the middle, 26 if null: the showroom takes fewer close up
     this.wind = null; // the showroom sets its own; otherwise that of the world blows
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
@@ -547,6 +552,7 @@ export class Renderer {
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
     this.postAA = new PostAA(this.gl);
+    this.meshView = new MeshView(this.gl); // off until someone sets `on`
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -618,7 +624,7 @@ export class Renderer {
     const pineG = new THREE.ConeGeometry(0.48, 1.2, 7).translate(0, 0.6, 0);
     const P = (g, m, cap, o) => new Pool(S, g, m, cap, o);
     // the same painted stone as the boulders of the biomes
-    this.rockLook = stoneMaterial(718, { value: 0 }, false);
+    this.rockLook = stoneMaterial(718, { value: 0 });
     this.p = {
       trunk: P(trunkG, lam('#ffffff'), 3000, { pick: true }),
       round: P(roundG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
@@ -791,11 +797,13 @@ export class Renderer {
    * The terrain is a fine regular lattice, unrelated to the hexes. Each lattice point blends the
    * heights and colours of the hexes around it with a smooth kernel that is exactly the tile's own
    * value at its centre and an even mix at shared edges and corners. Hills, slopes and cliffs follow
-   * the simulation's elevation while the grid itself never shows.
+   * the simulation's elevation while the grid itself never shows. The mesh has a corner at every
+   * lattice point where the ground has a shape and few where it is level (see ground.js).
    */
   buildTerrain(scenery) {
     const map = this.view.map, W = map.W, H = map.H, N = W * H;
     const top = new Float32Array(N), cols = new Float32Array(N * 3), mtn = new Uint8Array(N);
+    const look = scenery.biome?.look, stoneTone = look && rockTone(look), tint = new THREE.Color(); // bare rock is the same stone as the cliffs
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9);
@@ -803,23 +811,36 @@ export class Renderer {
         mtn[i] = t === T.MOUNTAIN ? 1 : 0;
         const ready = TERRAIN[t] && isReady(tileKey(t));
         C.set(ready ? TERRAIN[t].color : PINK).multiplyScalar(t === T.MOUNTAIN || t === T.ROCKY || t === T.WALL ? 0.85 + h0 * 0.25 : 0.94 + h0 * 0.1);
+        if (stoneTone && ready && (t === T.MOUNTAIN || t === T.ROCKY)) C.lerp(tint.copy(stoneTone).multiplyScalar(0.85 + h0 * 0.25), t === T.MOUNTAIN ? 1 : 0.6);
         if (ready && t === T.MOUNTAIN && map.el(x, y) >= 11) C.lerp(new THREE.Color('#e9edf0'), 0.4);
         if (ready && (t === T.GRASS || t === T.FOREST)) C.offsetHSL(-0.01 * Math.min(4, map.el(x, y)), 0, 0.012 * map.el(x, y)); // drier, lighter uplands
         cols.set([C.r, C.g, C.b], i * 3);
       }
+    const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
+    // Water, mountains, what is built and the places where one climbs keep the height of their level, and so does the ground right beside them.
+    const held = new Uint8Array(N), inside = (this.view.state.levelInfo?.buildings || []);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = map.tile(x, y), px = hx(x, y), pz = hz(x, y);
+      if (t === T.MOUNTAIN) held[map.idx(x, y)] = 1;
+      else if (TILES[t].water || t === T.LAVA || t === T.FLOOR || t === T.WALL) { held[map.idx(x, y)] = 1; for (const [a, b] of neighbors(x, y)) if (map.inb(a, b)) held[map.idx(a, b)] = 1; }
+      else if (aids.some((e) => Math.hypot(e.x - px, e.z - pz) < 1.3) || inside.some((b) => px > b.ax - 0.6 && px < b.bx + 0.6 && pz > b.az - 0.6 && pz < b.bz + 0.6)) held[map.idx(x, y)] = 1;
+    }
+    easeSteps(map, held).forEach((up, i) => { top[i] += up * ELEV; });
     // ---- lattice
     const S = this.lowPower ? LATTICE * 1.35 : LATTICE;
     const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
     const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
-    const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3), grass = new Float32Array(NX * NZ);
-    // what the painter must not paint over (rock, floor, wall), where the road runs and where sand lies loose
-    const stony = new Float32Array(NX * NZ), road = new Float32Array(NX * NZ), sand = new Float32Array(NX * NZ);
+    // the tiles' colours, what the painter must not paint over (rock, floor, wall) and where the road runs
+    const { red, green, blue, stone: stony, road } = (this.lat.paint = Object.fromEntries(['red', 'green', 'blue', 'stone', 'road'].map((k) => [k, new Float32Array(NX * NZ)])));
+    const sand = new Float32Array(NX * NZ), rugged = new Float32Array(NX * NZ); // where sand lies loose, and how far a point lies inside of a mountain
+    // a campaign map is ringed by rock; the playground is an open plot, whose edge cells go on as they are
+    const { clamp } = THREE.MathUtils, open = !!scenery.stage;
     for (let j = 0; j < NZ; j++)
       for (let i = 0; i < NX; i++) {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
-        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, turf = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
         // blend the cells within a metre so the half-metre grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
@@ -827,10 +848,9 @@ export class Renderer {
           const d2 = ((px - hx(tx, ty)) ** 2 + (pz - hz(tx, ty)) ** 2);
           if (d2 >= 1) continue;
           const w = (1 - d2) * (1 - d2);
-          const k = map.inb(tx, ty) ? map.idx(tx, ty) : -1;
+          const k = map.inb(tx, ty) ? map.idx(tx, ty) : open ? map.idx(clamp(tx, 0, W - 1), clamp(ty, 0, H - 1)) : -1;
           const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
           ws += w; h += w * th; m += isM ? w : 0;
-          if (k >= 0 && (map.tiles[k] === T.GRASS || map.tiles[k] === T.FOREST)) turf += w;
           const tile = k >= 0 ? map.tiles[k] : T.MOUNTAIN;
           if (tile === T.ROCKY || tile === T.MOUNTAIN || tile === T.WALL || tile === T.FLOOR) stone += w;
           else if (tile === T.DIRT) way += w;
@@ -849,10 +869,8 @@ export class Renderer {
         const n = (hash(i, j, 7) - 0.5) * 0.04;
         const vi = j * NX + i;
         LH[vi] = h;
-        grass[vi] = turf / ws;
-        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws;
-        pos.set([px, h, pz], vi * 3);
-        col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
+        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws; rugged[vi] = m;
+        red[vi] = r / ws + n; green[vi] = g / ws + n; blue[vi] = b / ws + n;
       }
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
     if (scenery.biome?.id === 'dunes') {
@@ -860,37 +878,19 @@ export class Renderer {
       shapeDunes(this.lat, scenery.seed, WATER_Y, stage
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
-      for (let vi = 0; vi < NX * NZ; vi++) pos[vi * 3 + 1] = LH[vi];
     }
-    // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
-    const rock = new THREE.Color('#77706a');
-    for (let j = 1; j < NZ - 1; j++)
-      for (let i = 1; i < NX - 1; i++) {
-        const vi = j * NX + i;
-        const gx = (LH[vi + 1] - LH[vi - 1]) / (2 * S), gz = (LH[vi + NX] - LH[vi - NX]) / (2 * S);
-        const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
-        if (!st || LH[vi] < 0) continue;
-        const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
-        grass[vi] *= 1 - k;
-        stony[vi] += (1 - stony[vi]) * k;
-        col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
-      }
-    const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
-    let q = 0;
-    for (let j = 0; j < NZ - 1; j++)
-      for (let i = 0; i < NX - 1; i++) {
-        const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
-        idx.set([a, c, b, b, c, d], q); q += 6;
-      }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('grassCover', new THREE.BufferAttribute(grass, 1));
-    geo.setAttribute('stoneCover', new THREE.BufferAttribute(stony, 1));
-    geo.setAttribute('roadCover', new THREE.BufferAttribute(road, 1));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    // the peaks of mountains stay jagged, and walls keep their place where one climbs
+    roundWalls(this.lat, (k) => (rugged[k] > 0.1 || aids.some((e) => Math.hypot(e.x - (k % NX) * S, e.z - Math.floor(k / NX) * S) < 1.3) ? 0 : 1));
+    const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
+    const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    const facing = new Float32Array(position.length); // for the paint of cliffs
+    for (let k = 0; k < spots.length / 2; k++) facing.set(walls.facing(spots[k * 2], spots[k * 2 + 1]), k * 3);
+    geo.setAttribute('groundWall', new THREE.BufferAttribute(facing, 3));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    for (let k = 0; k < normal.length; k += 3) if (normal[k + 1]) geo.attributes.normal.array.set(normal.subarray(k, k + 3), k);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
     this.scene.add(mesh);
     this.terrain = mesh;
@@ -961,12 +961,20 @@ export class Renderer {
       if (!isReady('scenery:buildings')) for (const part of [group, upper, ground]) if (part) pinkOut(part);
       this.roofs.push({ mesh: group, b, upper, stair, ground, base });
     }
-    // the biome painter gives the water its look
+    // the biome painter gives the water its look; an open plot has it only where the ground lies below, or it would show past the edges
+    const sea = new THREE.Box2(new THREE.Vector2(-20, -20), new THREE.Vector2(WX + 20, WZ + 20));
+    if (open) {
+      const at = new THREE.Vector2(), wet = new THREE.Box2();
+      LH.forEach((h, vi) => { if (h < WATER_Y) wet.expandByPoint(at.set(vi % NX, Math.floor(vi / NX)).multiplyScalar(S)); });
+      sea.min.set(0, 0); sea.max.set((NX - 1) * S, (NZ - 1) * S);
+      if (!wet.isEmpty()) sea.intersect(wet.expandByScalar(S));
+    }
+    const { x: seaX, y: seaZ } = sea.getSize(new THREE.Vector2()), middle = sea.getCenter(new THREE.Vector2());
     const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(seaX, seaZ).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.86 })
     );
-    water.position.set(WX / 2, WATER_Y, WZ / 2);
+    water.position.set(middle.x, WATER_Y, middle.y);
     water.receiveShadow = true;
     this.scene.add(water);
     this.water = water;
@@ -1059,14 +1067,14 @@ export class Renderer {
     return !boss || !Object.values(S.entities).some((e) => e.kind === 'enemy' && e.grp === boss.id && !e.dead);
   }
   rebuildStatic(S) {
-    const p = this.p, map = this.view.map;
+    const p = this.p, map = this.view.map, look = (this.scenery || levelScenery(S)).biome?.look;
     const pools = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing'];
     for (const k of pools) p[k].begin();
     for (const e of Object.values(S.entities)) {
       if (e.kind !== 'object' || !STATIC.has(e.type)) continue;
       const x = hx(e.x, e.y), z = hz(e.x, e.y), y = this.th(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
       if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
-      else STATIC_PROPS[e.type](e, { p, map, x, y, z, h, h2, s: 0.85 + h * 0.45 });
+      else STATIC_PROPS[e.type](e, { p, map, look, x, y, z, h, h2, s: 0.85 + h * 0.45 });
     }
     for (const k of pools) p[k].end();
   }
@@ -1648,6 +1656,8 @@ export class Renderer {
       P.setXYZ(n, q.p.x, q.p.y, q.p.z); Cc.setXYZ(n, q.c.r, q.c.g, q.c.b); Sz.setX(n, q.size * 0.01); A.setX(n, 1 - q.t / q.life);
       n++;
     }
+    // Drawing no particles would still be a draw call. The first one builds the shader, so that no blast has to wait for it.
+    this.pts.visible = n > 0 || !this.gl.properties.get(this.pts.material).currentProgram;
     g.setDrawRange(0, n);
     P.needsUpdate = Cc.needsUpdate = Sz.needsUpdate = A.needsUpdate = true;
   }
@@ -1828,20 +1838,29 @@ export class Renderer {
         g.visible = e.type === 'village_stairs' || !(upstairs && inHall && (e.floor || 0) === 0);
       }
     }
-    this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
-    this.sun.position.set(this.cam.x, 0, this.cam.y).add(this.rig.sun);
+    const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
+    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see vfx/palettes.js
+    this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
+    const reach = (this.shadowReach ?? 26) * off, box = this.sun.shadow.camera;
+    if (box.right !== reach) { Object.assign(box, { left: -reach, right: reach, top: reach, bottom: -reach, far: 100 * off }); box.updateProjectionMatrix(); this.gl.shadowMap.needsUpdate = true; }
     // combat mood
     const inCombat = !!S.combat;
     this.cv.parentElement.classList.toggle('in-combat', inCombat);
     const dl = daylight(S.time ?? 540);
     const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
-    this.scene.background.lerp(sky, Math.min(1, dt * 2));
+    if (air) sky.set(air.sky).multiplyScalar(0.3 + 0.7 * dl);
+    this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
+    this.mood = air;
     this.scene.fog.color.copy(this.scene.background);
     this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
     this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
     this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
     this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
+    if (air) {
+      for (const [lamp, [color, left]] of [[this.sun, air.sun], [this.hemi, air.fill]]) { lamp.color.lerp(C.set(color), 0.8); lamp.intensity *= left; }
+    }
     this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
       this.lightOvT = now;
@@ -1899,6 +1918,7 @@ export class Renderer {
     });
     this.updateParticles(dt);
     this.gl.render(this.scene, this.camera);
+    this.meshView.render(this.scene, this.camera);
     this.postAA.render();
     this.updatePlates(S);
   }

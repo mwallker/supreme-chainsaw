@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Emberwake · Stress test</title>
+<style>
+  html, body { height:100% }
+  body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
+  #view { position:fixed; inset:0 }
+  canvas { display:block }
+  #world-ui { display:none }
+  #status { position:fixed; top:12px; left:50%; transform:translateX(-50%); background:#181b20ed; border-radius:10px; padding:8px 14px; font-variant-numeric:tabular-nums }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<div id="game"><div id="view"><canvas></canvas></div></div>
+<div id="status" role="status">Preparing the scene…</div>
+<script type="module">
+// A meadow, a wood and a village that grows to 20 houses while the camera circles. `npm run stress` measures the same scene.
+//   houses=20 trees=400 seed=718 biome=greenwood time=720 zoom=.4 pitch=.64
+//   grass=FULL-NONE   all grass up to FULL metres and none beyond NONE, or grass=game for the distances of the game
+//   far=1             the distant models of the houses
+//   lap=30 every=2    seconds for one circle, and between two houses
+//   measure=1         waits for tools/stress.mjs instead of playing
+import { Renderer } from './js/render/renderer3d.js';
+import { mountStress, stressView, MOST } from './js/render/stress-scene.js';
+import { mountFps } from './js/ui/fps.js';
+
+const status = document.getElementById('status'), query = new URLSearchParams(location.search);
+const fail = message => { window.stressError ||= String(message); status.textContent = 'The scene failed: '+window.stressError; };
+addEventListener('error',e=>{ if (!/ResizeObserver loop/.test(e.message)) fail(e.message); });
+addEventListener('unhandledrejection',e=>fail(e.reason?.stack || e.reason));
+const number = (name,or) => { const v = query.get(name); return v===null || v==='' || !Number.isFinite(+v) ? or : +v; };
+const most = Math.max(0,Math.min(MOST,Math.round(number('houses',MOST))));
+const law = query.get('grass') || '60-120', [full,none] = law.split('-').map(Number);
+if (law!=='game' && !(none>full)) throw new Error('grass= takes two distances such as 60-120, or game');
+
+const r = new Renderer(document.querySelector('canvas'),stressView(number('time',720)));
+r.gl.debug.onShaderError = (gl,program,vertex,fragment) => fail('shader: '+[gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' '));
+Object.assign(r.cam,{zoom:number('zoom',.4), pitch:number('pitch',.64)});
+r.wind = {str:1,dx:1,dz:0};
+// Count everything a frame draws, the shadow map and the smoothing as well.
+r.gl.info.autoReset = false;
+const scene = await mountStress(r,{seed:number('seed',718), trees:number('trees',400), biome:query.get('biome') || 'greenwood', grass:law==='game' ? null : {full,none}, far:query.get('far')==='1'});
+
+let clock = 1000;
+/** One frame of `dt` seconds. */
+function draw(dt) {
+  clock += dt*1000;
+  r.gl.info.reset();
+  scene.update(clock/1000);
+  r.frame(dt,clock);
+}
+const next = () => new Promise(requestAnimationFrame);
+
+if (query.get('measure')==='1') {
+  const gl = r.gl.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), card = gl.getExtension('WEBGL_debug_renderer_info');
+  const mean = list => list.length ? list.reduce((a,b)=>a+b,0)/list.length : null;
+  const part = (list,share) => list.toSorted((a,b)=>a-b)[Math.min(list.length-1,Math.floor(list.length*share))];
+  window.stress = {
+    card:card ? gl.getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown', trees:scene.trees, lowPower:r.lowPower,
+    async grow(count) { const t = performance.now(); while (scene.houses<count) await scene.build(); return performance.now()-t; },
+    /** Turn the camera to a share of the circle and draw until all grass in view has grown. */
+    async look(turn) { r.cam.yaw = Math.PI/4+turn*2*Math.PI; for (let i=0;i<90;i++) { await next(); draw(1/60); } },
+    /** `laps` circles of `frames` steps, the same views in every run. The first circle after a change is for warming up. */
+    async lap(frames,laps) {
+      const between = [], script = [], calls = [], triangles = [], tufts = [], queries = [];
+      let last = null;
+      for (let i=0;i<=frames*laps;i++) {
+        await next();
+        const t = performance.now();
+        if (last!==null) between.push(t-last);
+        last = t;
+        if (i===frames*laps) break;
+        r.cam.yaw = Math.PI/4+i/frames*2*Math.PI;
+        const q = timer && gl.createQuery();
+        if (q) gl.beginQuery(timer.TIME_ELAPSED_EXT,q);
+        draw(1/60);
+        if (q) { gl.endQuery(timer.TIME_ELAPSED_EXT); queries.push(q); }
+        script.push(performance.now()-t);
+        calls.push(r.gl.info.render.calls); triangles.push(r.gl.info.render.triangles);
+        if (i%10===0) tufts.push(r.land.thinning?.report(r.camera).drawn || 0);
+      }
+      let gpu = [];
+      if (queries.length) {
+        for (let i=0;i<500 && !gl.getQueryParameter(queries.at(-1),gl.QUERY_RESULT_AVAILABLE);i++) await new Promise(done=>setTimeout(done,10));
+        if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) gpu = queries.filter(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)).map(q=>gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);
+        for (const q of queries) gl.deleteQuery(q);
+      }
+      return {houses:scene.houses, frame:mean(between), p95:part(between,.95), worst:Math.max(...between), script:mean(script), gpu:mean(gpu), gpuP95:gpu.length ? part(gpu,.95) : null,
+        calls:mean(calls), triangles:mean(triangles), tufts:mean(tufts), geometries:r.gl.info.memory.geometries, textures:r.gl.info.memory.textures};
+    },
+  };
+  status.hidden = true;
+} else {
+  const lap = Math.max(1,number('lap',30)), every = Math.max(0,number('every',2));
+  const tick = mountFps({extra:()=>`Draw calls: ${r.gl.info.render.calls}\nTriangles: ${r.gl.info.render.triangles.toLocaleString('en-US')}`});
+  let last = performance.now(), due = last+every*1000, busy = false;
+  const loop = now => {
+    if (window.stressError) return;
+    const dt = Math.min(.1,Math.max(0,(now-last)/1000));
+    last = now;
+    r.cam.yaw += dt*2*Math.PI/lap;
+    if (!busy && scene.houses<most && now>=due) { busy = true; scene.build().then(()=>{ busy = false; due = performance.now()+every*1000; }); }
+    draw(dt);
+    status.textContent = `Houses: ${scene.houses} of ${most} · trees: ${scene.trees}`;
+    tick(now);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+</script>
+</html>
