@@ -57,6 +57,6 @@ short:
 - Free everything in `dispose()`. Name meshes `Group/thing` with `named()`, so
   that nothing is listed under "Other" in the performance panel (F3).
 
-Measure draw calls and triangles before and after, in the showroom and in a
-campaign level, and report both. Compare pictures too: a faster scene that looks
-worse is not done.
+Measure draw calls and triangles before and after, in the showroom and, for what
+appears there, in a campaign level. Report both. Compare pictures too: a faster
+scene that looks worse is not done.

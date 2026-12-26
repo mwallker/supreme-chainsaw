@@ -8,7 +8,7 @@ Read this before you add or change anything that is drawn: a biome, scenery, a m
 
 Every mesh in view is a call. If it casts a shadow, the campaign draws it a second time in every frame, into the shadow map.
 
-- **Many of the same thing** (stones, plants, crystals): one call for each shape and level of detail, over the whole land and not for each chunk or cell. Use `sharedMesh` ([shared-mesh.js](../js/render/shared-mesh.js)), or `stoneField` ([stones.js](../js/render/vfx/stones.js)) for stones. What a biome grows on its floor goes into the `growths` that [meadow.js](../js/render/vfx/meadow.js) draws, as the crystals of the caverns do, and gets all of this for free.
+- **Many of the same thing** (stones, plants, crystals): one call for each shape and level of detail, over the whole land and not for each chunk or cell. Use `sharedMesh` ([shared-mesh.js](../js/render/shared-mesh.js)), or `stoneField` ([stones.js](../js/render/vfx/stones.js)) for stones. What grows on the land goes through [meadow.js](../js/render/vfx/meadow.js), which then joins it, leaves out what is not in view and picks its detail: a kind needs shapes in `geometry()`, a material in `materials` and its places in the `extra` of a chunk. The Voidscar and the caverns hand over a list of `growths` for that.
 - **A model of many parts:** build it from parts, then call `mergeParts` ([merge-parts.js](../js/render/models/merge-parts.js)). Everything in `models/creatures.js` and `models/objects.js` goes through it already. Plain Lambert and Basic materials that differ only in colour become one mesh; every other solid material adds one, and every see-through part stays a call. `tests/merge-parts.test.js` allows three solid meshes.
 - **A fixed structure**, such as the mine of the caverns: write its boxes into one geometry with colours at the corners.
 - **Vary colour, size and age by instance colour, vertex colour or uniform**, not by a new material.
@@ -49,10 +49,10 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 ## Measure before and after
 
 1. **Count first.** Run `npm run dev` and open `http://localhost:8080/vfx-showroom.html?biome=ID&view=PLACE`. Click **Draw calls** in the panel to see which group they come from. A script can read `document.querySelector('#performance').textContent` two seconds after loading; [stress.mjs](../tools/stress.mjs) shows how to start Chrome on the real card. Note calls and triangles at the same place, zoom and window size, before the change and after it.
-2. **Then the campaign.** The showroom draws the shadow map only on demand, so it says 0 for shadows. In the campaign every caster costs a call in each frame.
+2. **Then the campaign,** for whatever appears there; the Voidscar, Old Town and the caverns do not. The showroom draws the shadow map only on demand, so it says 0 for shadows, while in the campaign every caster costs a call in each frame. Open `http://localhost:8080/`, choose New campaign, Solo, a hero and start: the same panel is there, and `window.__game.renderer` is the renderer. That is the first level. For another one, a test page can give a `Renderer` the `map`, `state` and `index` of `new Game({level: 2, headless: true})` ([game.js](../js/sim/game.js)); [gl-leak.html](../tools/gl-leak.html) shows how such a page is set up.
 3. **Then time,** if the counts or the shaders changed much. `npm run stress` measures grass, trees and houses under full load, `npm run perf -- --only draw` the houses. Neither shows the other biomes.
 4. **Compare pictures** from before and after at full size, in every biome that the change touches. Faster and visibly worse is not done.
-5. Run `npm test`, then `npm run test:gl`, not both at once: the simulation test has a time limit. `test:gl` finds what effects and models leave behind, but it does not change biomes. For a new biome, switch to it and back to **Empty** several times: calls, triangles and GPU memory must come back to the same numbers.
+5. Run `npm test`, then `npm run test:gl`, not both at once: the simulation test has a time limit. `test:gl` finds what effects and models leave behind, but it does not change biomes. For a new biome, switch to it and back to **Empty** six times. `renderer.info.memory` (geometries and textures) must be the same after each round, and the GPU memory in the panel must not keep climbing; 1 MB more or less is normal.
 
 Say in the commit or the report what the counts were before and after.
 
@@ -61,7 +61,7 @@ Say in the commit or the report what the counts were before and after.
 - **A `biome` that does not exist shows the Greenwood** without a word. The ids are in [biome-profiles.js](../js/render/vfx/biome-profiles.js): the Voidscar is `void`, Old Town is `city`.
 - **The GPU time of the panel is not the cost of the scene.** A card with little to do lowers its clock: the panel says 3.7 ms where the same frame takes 1.5 ms under full load. Compare times only under the same load, in turns, several times.
 - **Hiding a thing does not tell what it costs,** since what was behind it is drawn instead. Compare whole scenes.
-- **The showroom always has an effect in it.** From under the ceiling of the caverns the fire takes 0.9 of 2.2 ms.
+- **The showroom always has an effect in it.** From under the ceiling of the caverns the fire takes about 0.9 of 2.2 ms.
 - **The owner's card is fast** (RTX 5070). A frame that looks free there can be slow elsewhere, so counts matter even if the time does not move. No weak card has been measured.
 
 ## Numbers to compare with
@@ -80,7 +80,7 @@ Measured on 26 December 2026 in the showroom at 2560 by 1440, with the scattered
 | Crystal Caverns (`hall`) | 37 | 93,000 |
 | Crystal Caverns (`inside`) | 27 | 169,000 |
 
-A frame takes 0.3 to 0.6 ms of the processor in all of them. Under full load the card needs 1.5 ms for the Greenwood and for the hall of the caverns, 1.4 ms for the Voidscar, and 2.2 ms for `inside`, where 0.9 ms of it goes when the fire does. Changing to the Greenwood or the caverns again stops the page for 0.16 to 0.2 s.
+A frame takes 0.3 to 0.6 ms of the processor in all of them. Under full load the card needs 1.5 ms for the Greenwood and for the hall of the caverns, 1.4 ms for the Voidscar, and 2.2 ms for `inside`, or about 1.3 ms with the fire hidden. Changing to the Greenwood or the caverns again stops the page for 0.16 to 0.2 s.
 
 The busiest view of each campaign level, at the same date: 39 to 118 calls for the picture and 38 to 66 for shadows.
 
@@ -88,7 +88,7 @@ The busiest view of each campaign level, at the same date: 39 to 118 calls for t
 
 Do not copy these.
 
-- **Ceiling and stalactites of the caverns** are drawn for the whole map, and their detail goes by their length and not by their size on the screen: about 100,000 triangles whenever the camera is under the ceiling. On the playground that takes 0.15 ms. A campaign level in the caverns needs them picked by view first.
+- **Ceiling and stalactites of the caverns** are drawn for the whole map, and their detail goes by their length and not by their size on the screen: about 100,000 triangles whenever the camera is under the ceiling. On the playground that takes about 0.15 ms, judged by hiding them. A campaign level in the caverns needs them picked by view first.
 - **The mine of the caverns** casts a live shadow though it never moves.
 - **Shadow shapes of trees** are sent to the picture too, as calls without triangles.
 - **Rocks that are game objects** in the campaign cast live shadows, with 320 triangles each.
