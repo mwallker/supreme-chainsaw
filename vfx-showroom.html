@@ -100,7 +100,7 @@
 <div id="biomes" class="panel" role="group" aria-label="Biome"></div>
 <aside id="effectList"></aside>
 <nav class="panel">
-  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option></select>
+  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option></select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
@@ -192,6 +192,7 @@ import { loadEffects, mountEffects, roomControls } from './js/render/vfx/setting
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { biomes, mountBiomes, hill, stage, layoutBiome } from './js/render/vfx/biomes.js';
+import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
@@ -321,7 +322,7 @@ r.rebuildSurfaces = function(S) {
   if (effect?.transition?.from === 'water') this.surf.water.set(disc(4).map(([x,y])=>this.surfItem(x,y,{type:'water',t:5})));
 };
 
-let biome, land, landKey, effect = null;
+let biome, land, landKey, falls = null, effect = null;
 const biomeButtons = new Map(), effectButtons = new Map();
 function pickButton(parent,label,onclick) {
   const b = document.createElement('button');
@@ -468,10 +469,12 @@ const places = {
   shore: () => biome.bank !== stage.y && {x:hx(stage.x,stage.y), z:hz(stage.x,biome.bank)},
   hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
   cliff: () => places.hill() && hill.foot,
+  falls: () => falls?.view,
 };
 function visit() {
   const place = get('place');
   for (const option of place.options) option.hidden = !places[option.value]();
+  if (falls) place.querySelector('[value=falls]').textContent = falls.name;
   if (!places[place.value]()) { place.value = 'stage'; settle(); }
   const {x,z} = places[place.value]();
   r.cam.x = x;
@@ -506,8 +509,9 @@ function setBiome(next) {
   const key = JSON.stringify([biome.id,biome.id === 'empty' ? 0 : lands.seed,ground,road,effect?.maker?.key]);
   if (key !== landKey) {
     landKey = key;
-    layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf);
-    r.scenery = { biome, seed: lands.seed, road, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
+    falls = fallsPlan(biome,lands.seed,ground);
+    layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf,falls);
+    r.scenery = { biome, seed: lands.seed, road, falls, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
     r.resetWorld();
     land = r.land;
   }

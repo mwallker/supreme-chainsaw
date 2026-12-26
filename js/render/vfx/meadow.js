@@ -2,7 +2,8 @@ import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
-import { dressRiver } from './river.js';
+import { dressRiver, waterTint } from './river.js';
+import { dressFalls } from './waterfalls.js';
 import { plantShadows } from './plant-shadows.js';
 import { rockShadows } from './rock-shadows.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
@@ -433,6 +434,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
   r.terrain.material = blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
+  const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,tint:waterTint(biome)}) : null;
+  const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z);
 
   const sprouts = [];
   if (city) {
@@ -515,7 +518,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : kinds.has(kind) ? .5*(1+width/size) : 1;
     const yaw = random()*6.28;
     // after the last draw, so the rest of the meadow stays as it was
-    if (built?.(x,z) || (kind==='grass' && crowded(x,z))) return;
+    if (taken(x,z) || (kind==='grass' && crowded(x,z))) return;
     if (onWall(x,z)) {
       const spot = beside(x,z,yaw*7%1);
       if (!spot) return;
@@ -528,7 +531,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       new THREE.Color(TINTS[Math.abs(Math.floor(x*31+z*17))%TINTS.length]),-1));
 
   for (const {kind,x,z,size,yaw,tone} of blight?.growths || [])
-    if (!cleared.has(map.idx(...worldToHex(x,z)))) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.01,z,size,size*(.85+.3*(tone-.75)),size,yaw,new THREE.Color().setScalar(tone),-1));
+    if (!cleared.has(map.idx(...worldToHex(x,z))) && !fall?.covers(x,z)) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.01,z,size,size*(.85+.3*(tone-.75)),size,yaw,new THREE.Color().setScalar(tone),-1));
 
   // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
   const stones = [], rafts = [];
@@ -537,9 +540,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const wet = (i,j) => map.inb(i,j) && [T.SHALLOW,T.DEEP,T.LAVA].includes(map.tile(i,j));
     const add = item => chunk(item.x,item.z).extra.push(item);
     const level = r.water.position.y;
-    function rubble(x,z,w,tile) {
-      const y = r.gy(x,z)-.05*w, h = w*(.45+.32*random()), d = w*.82;
-      return instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(0x89756a).multiplyScalar(.48+.65*random()),tile);
+    function rubble(x,z,w,tile,{tone = 0x89756a, dark = .48, sunk = .05} = {}) {
+      const y = r.gy(x,z)-sunk*w, h = w*(.45+.32*random()), d = w*.82;
+      return instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(tone).multiplyScalar(dark+.65*random()),tile);
     }
     function stone(...where) {
       const item = rubble(...where);
@@ -556,7 +559,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (verge(mx,mz)<.5) continue;
         const colony = vnoise(mx*1.6,mz*1.6,91);
         const along = () => (random()-.5)*.3;
-        if (random()<.45) {
+        const steep = fall && (map.el(i,j)>map.el(u,v) || onWall(mx,mz)); // where a pool lies at the foot of a cliff
+        if (random()<.45 && !steep) {
           // Kept small in the campaign, where a big rock reads as an obstacle.
           const w = .052+(stage ? .6 : .3)*colony*random()**1.5, a = along();
           stone(mx-nz*a,mz+nx*a,w,k);
@@ -565,7 +569,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         }
         if (map.tile(u,v)===T.LAVA || random()>biome.cover*.9) continue;
         const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
-        if (y < level-.025) continue;
+        if (y < level-.025 || steep || (fall && onWall(px,pz))) continue;
         const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
         const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
           new THREE.Color(random()<.5?0x929251:0xceaf65),k);
@@ -579,7 +583,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (let p=0;p<8;p++) {
         const a = p*2.4, radius = .148*Math.sqrt(p);
         const px = ox+radius*Math.cos(a), pz = oz+radius*Math.sin(a), w = .078+.064*random();
-        if (r.gy(px,pz)>level-.084 || verge(px,pz)<.5) continue;
+        if (r.gy(px,pz)>level-.084 || verge(px,pz)<.5 || fall?.covers(px,pz)) continue;
         const item = instance('pad',px,level+.005+p*.0006,pz,w,1,w*.86,random()*6.28,
           new THREE.Color(random()<.5?0xfff4cd:0xc9d5af),-1);
         rafts.push(item);
@@ -595,7 +599,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (!wet(u,v) || map.tile(u,v)===T.LAVA) continue;
         const t = .25+.6*wading(), px = hx(i,j)+(hx(u,v)-hx(i,j))*t+(wading()-.5)*.4, pz = hz(i,j)+(hz(u,v)-hz(i,j))*t+(wading()-.5)*.4, here = ashore(px,pz), chance = wading();
         const y = r.gy(px,pz);
-        if (!here || chance>here.strong*here.kind.dense*(r.lowPower ? .35 : .6) || y<level-.16 || verge(px,pz)<.5 || onWall(px,pz) || built?.(px,pz)) continue;
+        if (!here || chance>here.strong*here.kind.dense*(r.lowPower ? .35 : .6) || y<level-.16 || verge(px,pz)<.5 || onWall(px,pz) || taken(px,pz)) continue;
         const size = between(here.kind.size,wading())*(stage ? 1 : .85);
         add(instance(here.kind.id,px,y-.01,pz,size,size*(.88+.24*wading()),size,wading()*6.28,
           new THREE.Color(TINTS[Math.floor(wading()*TINTS.length)]).multiplyScalar(.5+.5*sunlight(px,pz)),k));
@@ -612,9 +616,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const w = .07+.2*random()**2;
       for (const size of [w,w*(.25+.3*random()),w*(.2+.2*random())]) {
         const px = spot.x+(size<w ? random()*.5-.25 : 0), pz = spot.z+(size<w ? random()*.5-.25 : 0);
-        if (!onWall(px,pz) || size===w) add({...rubble(px,pz,size,k), y:Math.min(r.gy(px,pz),spot.y)-.05*size});
+        if (onWall(px,pz) && size!==w) continue;
+        const item = {...rubble(px,pz,size,k), y:Math.min(r.gy(px,pz),spot.y)-.05*size};
+        if (!fall?.covers(px,pz)) add(item);
       }
     }
+    for (const {x,z,w,tone} of fall?.rocks || []) stone(x,z,w,map.idx(...worldToHex(x,z)),{tone,dark:.6,sunk:.22});
   }
 
   // ---- the growth of one chunk, the same every time it is grown
@@ -859,6 +866,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
+  if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
@@ -902,6 +910,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
       motes?.update(camera);
+      fall?.update({frozen:river.frozen.value});
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
       const fresh = [], newRocks = [], now = [];
@@ -994,6 +1003,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       shades.dispose();
       field.dispose();
       motes?.dispose();
+      fall?.dispose();
       root.removeFromParent();
       const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{

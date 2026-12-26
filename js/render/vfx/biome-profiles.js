@@ -69,9 +69,9 @@ export function hillLevel(x,z,seed) {
 
 /**
  * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
- * `turf` leaves out the worn paths.
+ * `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
  */
-export function layoutBiome(map, biome, seed, ground = 'flat', turf = false) {
+export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
@@ -83,5 +83,6 @@ export function layoutBiome(map, biome, seed, ground = 'flat', turf = false) {
     map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
       : y >= 49 ? T.GRASS : sandPatch(dx,dz,seed) ? T.SAND : worn ? T.DIRT : T.GRASS;
     map.elev[k] = ground==='slope' ? +(x > stage.x && y < 48) : ground==='hill' && !flat ? hillLevel(hx(x,y),hz(x,y),seed) : 0;
+    if (!map.elev[k] && falls?.wet(hx(x,y),hz(x,y))) map.tiles[k] = T.SHALLOW;
   }
 }

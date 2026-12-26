@@ -31,6 +31,19 @@ Besides the common turf, each biome has four kinds of grass that grow nowhere el
 | The Voidscar (playground) | Graspers, nightbarb, gloombell, wraith grass |
 | Old Town (playground) | Wall barley, ryegrass, crabgrass, meadow grass |
 
+## Falls
+
+What pours over the cliff of each biome in the playground. Where: `js/render/vfx/falls-plan.js`. Look: `js/render/vfx/waterfalls.js` and `js/render/shaders/waterfalls.glsl.js`. `render-catalog.html` shows each kind under **Scenery** and can reject it. No level has a fall yet.
+
+| Biome | Falls | Lands in |
+|---|---|---|
+| Greenwood Road | Clear water | A pool, and a brook to the river |
+| Smugglers' Marsh | Murky water with dull foam | A pool, and a brook to the marsh |
+| Frozen Barrow | An icefall; it flows when the river does | A frozen pool and brook |
+| Ashlands | Lava with a crust that tears at the lip | A lava pool that feeds the lava river |
+| Dunes | Sand, as there is almost no water | A heap of sand |
+| The Voidscar (playground) | Void matter | The rift |
+
 ## Overview
 
 | Level | Opens | Weather (first = opening sky) | Land |

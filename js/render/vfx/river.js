@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { fractureMap } from './frost.js';
 import { riverHead, riverSurface } from '../shaders/river.glsl.js';
 
+/** The colour of the water of a biome, as it differs from the usual one. */
+export const waterTint = biome => ({marsh:0xdeb887,dunes:0xaaffed})[biome.id] ?? 0xffffff;
+
 // The painted water of the campaign and the playground. The height of the wet stones is recorded with the bed so
 // the reflected bank and the thin waterline follow the same silhouettes.
 export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
@@ -61,7 +64,7 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
     return river;
   }
   mat.onBeforeCompile = shader => {
-    shader.uniforms.waterTint = {value:new THREE.Color(({marsh:0xdeb887,dunes:0xaaffed})[biome.id] ?? 0xffffff)};
+    shader.uniforms.waterTint = {value:new THREE.Color(waterTint(biome))};
     shader.uniforms.frozen = frozen;
     shader.uniforms.fractures = {value:fractureMap()};
     shader.uniforms.still = still;

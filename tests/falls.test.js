@@ -1,0 +1,68 @@
+// The falls of the playground: they run down the hill, go over its edge and reach the river of the biome, whatever the seed.
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(
+  `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
+
+const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
+const { FALLS, fallsPlan } = await import('../js/render/vfx/falls-plan.js');
+const { shapeFalls } = await import('../js/render/vfx/waterfalls.js');
+const { CATALOG } = await import('../js/render/catalog.js');
+const { WorldMap } = await import('../js/sim/map.js');
+const { CELL, ROW, hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
+const { T } = await import('../js/data/tiles.js');
+
+const SEEDS = [718, 1, 42, 99, 7, 1234];
+const lattice = (seed) => {
+  const S = 0.34, NX = 90, NZ = 60, h = new Float32Array(NX * NZ);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) h[j * NX + i] = hillLevel(i * S, j * S, seed) * 0.45;
+  return { S, NX, NZ, h };
+};
+
+for (const biome of biomes) for (const seed of SEEDS) {
+  const name = `${biome.id} ${seed}`, plan = fallsPlan(biome, seed);
+  assert.equal(!!plan, hill.stands(biome), `${name}: a fall wherever there is a hill`);
+  for (const ground of ['flat', 'slope']) assert.equal(fallsPlan(biome, seed, ground), null, `${name}: no fall without a cliff`);
+  if (!plan) continue;
+  assert.ok(FALLS[biome.id].name && CATALOG.some((e) => e.key === `scenery:${plan.kind}fall`), `${name}: no card in the catalog`);
+
+  // The stream lies on the hill and ends at its southern edge.
+  const lip = plan.stream.at(-1);
+  for (const { x, z } of plan.stream) assert.ok(hillLevel(x, z, seed) >= 5, `${name}: the stream leaves the hill`);
+  assert.equal(hillLevel(lip.x, lip.z + 0.1, seed), 0, `${name}: the lip is not at the edge`);
+
+  // Its bed always runs downhill and is dug into the ground, and nothing else is touched.
+  const lat = lattice(seed), before = lat.h.slice(), { points } = shapeFalls(lat, plan);
+  assert.ok(points.length > 40, `${name}: the stream is cut short`);
+  for (let i = 1; i < points.length; i++) assert.ok(points[i].bed < points[i - 1].bed, `${name}: the stream runs uphill`);
+  assert.ok(points.at(-1).bed > 1.5, `${name}: hardly any height to fall from`);
+  lat.h.forEach((h, k) => {
+    const x = k % lat.NX * lat.S, z = Math.floor(k / lat.NX) * lat.S, near = Math.min(...points.map((p) => Math.hypot(p.x - x, p.z - z)));
+    assert.ok(h === before[k] || (h < before[k] && near < 1.2) || (h > before[k] && plan.heap && Math.hypot(plan.foot.x - x, plan.foot.z - z) < plan.heap.wide), `${name}: the ground changed at ${x}, ${z}`);
+  });
+
+  // The pool lies at the foot of the rock, and the brook takes it to the river. The stage stays dry, and heights are as they were.
+  const map = new WorldMap(80, 80, new Uint8Array(6400)), plain = new WorldMap(80, 80, new Uint8Array(6400));
+  layoutBiome(map, biome, seed, 'hill', false, plan);
+  layoutBiome(plain, biome, seed, 'hill');
+  assert.deepEqual(map.elev, plain.elev);
+  const changed = [...map.tiles.keys()].filter((k) => map.tiles[k] !== plain.tiles[k]);
+  for (const k of changed) {
+    assert.ok(map.tiles[k] === T.SHALLOW && !map.elev[k], `${name}: water on the hill`);
+    assert.ok(Math.hypot(hx(k % 80, Math.floor(k / 80)) - hx(stage.x, stage.y), hz(k % 80, Math.floor(k / 80)) - hz(stage.x, stage.y)) > stage.radius + CELL, `${name}: water on the stage`);
+  }
+  if (plan.heap) { assert.equal(changed.length, 0, `${name}: sand makes no pool`); continue; }
+  const start = map.idx(...worldToHex(plan.foot.x, plan.foot.z)), seen = new Set([start]), todo = [start];
+  assert.equal(map.tiles[start], T.SHALLOW, `${name}: it does not land in its pool`);
+  let river = false;
+  while (todo.length && !river) {
+    const k = todo.pop(), x = k % 80, y = Math.floor(k / 80);
+    river = biomeWater(biome, hx(x, y) - hx(stage.x, stage.y), y, seed);
+    for (const [a, b] of neighbors(x, y)) { const n = map.idx(a, b); if (map.inb(a, b) && map.tiles[n] === T.SHALLOW && !seen.has(n)) { seen.add(n); todo.push(n); } }
+  }
+  assert.ok(river, `${name}: the brook does not reach the river`);
+  assert.ok(plan.mouth < (80 * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
+}
+console.log(`Checked the falls of ${Object.keys(FALLS).length} biomes with ${SEEDS.length} seeds`);
