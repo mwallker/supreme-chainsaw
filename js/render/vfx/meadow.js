@@ -549,31 +549,34 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       stones.push(item);
       add(item);
     }
+    /** Stones and reeds at a place on the bank. `nx`, `nz` point to the water, which stands at `high`. `most` is the size of the largest stone. */
+    function shore(mx,mz,nx,nz,k,{high = level, most = stage ? .6 : .3, often = .45, steep = false, bare = false} = {}) {
+      const colony = vnoise(mx*1.6,mz*1.6,91);
+      const along = () => (random()-.5)*.3;
+      if (random()<often && !steep) {
+        // Kept small in the campaign, where a big rock reads as an obstacle.
+        const w = .052+most*colony*random()**1.5, a = along();
+        stone(mx-nz*a,mz+nx*a,w,k);
+        for (let p=0;p<2;p++) stone(mx+random()*.32-.16,mz+random()*.32-.16,w*(.14+.4*random()),k);
+        // The pool's sunlit outcrop belongs to the playground's own bank only.
+      }
+      if (bare || random()>biome.cover*.9) return;
+      const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
+      if (y < high-.025 || steep || (fall && onWall(px,pz))) return;
+      const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
+      const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
+        new THREE.Color(random()<.5?0x929251:0xceaf65),k);
+      if (!crowded(px,pz,ashore)) add(reed);
+    }
     for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
       if (wet(i,j)) continue;
       const k = map.idx(i,j), x = hx(i,j), z = hz(i,j);
       for (const [u,v] of near(i,j)) {
         if (!wet(u,v) || cleared.has(k)) continue;
-        const dx = hx(u,v)-x, dz = hz(u,v)-z, length = Math.hypot(dx,dz);
-        const nx = dx/length, nz = dz/length, mx = x+dx/2, mz = z+dz/2;
+        const dx = hx(u,v)-x, dz = hz(u,v)-z, length = Math.hypot(dx,dz), mx = x+dx/2, mz = z+dz/2;
         if (verge(mx,mz)<.5) continue;
-        const colony = vnoise(mx*1.6,mz*1.6,91);
-        const along = () => (random()-.5)*.3;
-        const steep = fall && (map.el(i,j)>map.el(u,v) || onWall(mx,mz)); // where a pool lies at the foot of a cliff
-        if (random()<.45 && !steep) {
-          // Kept small in the campaign, where a big rock reads as an obstacle.
-          const w = .052+(stage ? .6 : .3)*colony*random()**1.5, a = along();
-          stone(mx-nz*a,mz+nx*a,w,k);
-          for (let p=0;p<2;p++) stone(mx+random()*.32-.16,mz+random()*.32-.16,w*(.14+.4*random()),k);
-          // The pool's sunlit outcrop belongs to the playground's own bank only.
-        }
-        if (map.tile(u,v)===T.LAVA || random()>biome.cover*.9) continue;
-        const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
-        if (y < level-.025 || steep || (fall && onWall(px,pz))) continue;
-        const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
-        const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
-          new THREE.Color(random()<.5?0x929251:0xceaf65),k);
-        if (!crowded(px,pz,ashore)) add(reed);
+        // steep: where a pool lies at the foot of a cliff
+        shore(mx,mz,dx/length,dz/length,k,{steep:fall && (map.el(i,j)>map.el(u,v) || onWall(mx,mz)), bare:map.tile(u,v)===T.LAVA});
       }
       // Small rafts in the lee of the bank.
       if (!['greenwood','marsh'].includes(biome.id) || random()>.05) continue;
@@ -590,6 +593,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         add(item);
       }
     }
+    for (const {x,z,nx,nz,y} of fall?.stream?.banks || []) shore(x,z,nx,nz,map.idx(...worldToHex(x,z)),{high:y, most:.48, often:.85, bare:biome.id==='ashlands'});
     // Cattails and their like, on both sides of the edge of the water.
     const wading = mulberry32(seed+23);
     if (own.some(kind=>kind.bank)) for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
@@ -855,7 +859,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // ---- water
   if (city) r.water.visible = false;
   const river = city ? {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}, focus:{value:new THREE.Vector2()}}
-    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null, landing:fall?.landing});
+    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null, fall});
 
   const shadows = plantShadows(r,r.rig.sun,RANKS);
   // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) half of it stays, or

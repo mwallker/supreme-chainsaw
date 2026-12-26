@@ -66,25 +66,20 @@ const SHEETS = {
   // The strands shade each other: they are darker where they turn away, and the further back they hang. Without this they run into one white band.
   float open = layer>.5 ? smoothstep(-.05,.95,edge+.35*(small.g-.5))*mix(.64,1.,smoothstep(.3,.9,depth)) : 1.;
   tone *= mix(vec3(.40,.52,.58),vec3(1.),open);
-  fallTilt = (big.b*2.-1.)*.85+(small.b*2.-1.)*.55;
-  totalEmissiveRadiance += foamTone*sunTone*sunPower*.085*white*open; // white water passes light on, also into its shade
-  totalEmissiveRadiance += skyTone*.16*smoothstep(.62,.9,big.r)*(1.-white)*step(-.5,layer)*(1.-.7*drop);
+  float over = smoothstep(.0,.16,drop); // before that it is water like that of the river
+  fallTilt = ((big.b*2.-1.)*.85+(small.b*2.-1.)*.55)*over;
+  totalEmissiveRadiance += foamTone*sunTone*sunPower*.085*white*open*over; // white water passes light on, also into its shade
+  totalEmissiveRadiance += skyTone*.16*smoothstep(.62,.9,big.r)*(1.-white)*step(-.5,layer)*(1.-.7*drop)*over;
   cover *= landing;
   if (layer==0. && drop<.16) {
-    // The stream is water like that of the river, but shallow and quick.
-    vec3 eye = normalize(vViewPosition)*mat3(viewMatrix);
+    vec3 eye = normalize(vViewPosition)*mat3(viewMatrix), body, gleam;
     vec2 p = cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz;
-    vec3 wave = wavesAt(vec2(u,tau*.8)*.8,fallTime*.35), body, gleam;
-    seeWater(p,eye,depth*1.7,wave.xy*.12,.35,fallTime,body,gleam);
-    // Drawn out towards the lip: streaks of foam from the banks and the stones there.
-    float near = smoothstep(.9,.0,fallLip-fallRun.y), foam = .75*smoothstep(.80,1.12,big.r*.55+.45*small.g+.55*near*smoothstep(.55,.05,edge)+.35*(1.-smoothstep(.0,.07,depth))*smoothstep(-.1,.6,wave.z));
-    body = mix(body,foamTone*(.72+.30*small.r),foam);
-    float over = smoothstep(.0,.16,drop);
-    totalEmissiveRadiance += gleam*(1.-foam)*(1.-over);
+    seeWater(p,eye,min(depth*2.,.45),wavesAt(p,fallTime).xy*.29,.2,fallTime,body,gleam);
+    totalEmissiveRadiance += gleam*(1.-over);
     tone = mix(body,tone,over);
-    cover = mix(max(smoothstep(.004,.05,depth),foam),cover,over);
+    cover = mix(1.,cover,over);
   }
-  diffuseColor = vec4(tone,cover*smoothstep(0.,.35,fallRun.y));`,
+  diffuseColor = vec4(tone,cover*rise);`,
   lava:/* glsl */ `
   // Crust forms on the stream, tears apart over the edge and hangs in the melt as dark rags.
   float sway = current(vec2(u*1.7,tau*.9));
@@ -104,7 +99,7 @@ const SHEETS = {
   totalEmissiveRadiance += vec3(.34,.026,.002)*rim*rim*(1.-melt)
     + melt*(vec3(1.15,.10,.004)*(.45+.6*ropes)+vec3(1.9,.78,.07)*pow(heat,1.7)*(.35+.65*ropes)*(.7+.3*pulse)*smoothstep(.0,.5,edge+.2*fold))
     + vec3(.30,.022,.002)*(1.-bed)*(.6+.4*pulse);
-  diffuseColor.a = smoothstep(.0,.05,edge-.09-.10*fold*falls-.05*grit+.12*(1.-falls))*smoothstep(0.,.8,fallRun.y)*landing;
+  diffuseColor.a = smoothstep(.0,.05,edge-.09-.10*fold*falls-.05*grit+.12*(1.-falls))*rise*landing;
   if (body0) {
     diffuseColor.a = landing;
     totalEmissiveRadiance *= mix(vec3(.62,.34,.25),vec3(1.),smoothstep(.0,.85,edge)); // cooler where it turns away
@@ -125,7 +120,7 @@ const SHEETS = {
     cover = .90*smoothstep(-.45,.75,.8*body+.30*grain+1.25*edge-.85-.20*drop)*landing*smoothstep(.0,.10,drop);
     fallLift = 1.9;
   }
-  diffuseColor = vec4(tone,cover*smoothstep(0.,.5,fallRun.y));`,
+  diffuseColor = vec4(tone,cover*rise);`,
   void:/* glsl */ `
   // Dark matter that comes apart into wisps, with threads of light in it.
   float sway = current(vec2(u*1.5+own,tau*.9)), curl = current(vec2(u*3.1+.8*sway,tau*1.7+4.));
@@ -137,7 +132,7 @@ const SHEETS = {
   float cover = smoothstep(.0,.55,edge+.42*veil+.10*fine-.12*drop)*mix(.96,.90,falls)*landing;
   cover = mix(smoothstep(.0,.5,bed+.3*veil),cover,falls);
   if (body0) cover = max(.62*smoothstep(.0,.8,edge+.35*veil),.85*thread*run)*smoothstep(.0,.12,drop)*landing;
-  diffuseColor = vec4(mix(vec3(.010,.004,.020),vec3(.050,.020,.085),smoothstep(-.4,.9,veil+.3*fine)),cover*smoothstep(0.,.9,fallRun.y));
+  diffuseColor = vec4(mix(vec3(.010,.004,.020),vec3(.050,.020,.085),smoothstep(-.4,.9,veil+.3*fine)),cover*rise);
   totalEmissiveRadiance += fallGloom*(.10+.42*smoothstep(-.1,.9,veil+.35*fine)+.30*smoothstep(.45,.05,edge+.3*veil))*(.55+.45*beat)
     + fallTint*(1.5*thread*run*(.4+.6*beat)+.85*wisp*smoothstep(-.4,.5,sway+.3*veil))
     + vec3(.55,.32,.62)*thread*thread*run*beat*.8
@@ -152,6 +147,7 @@ export const sheetColours = (kind) => /* glsl */ `
   if (body0 && !gl_FrontFacing) discard;
   if (body0) fallLift = .5;
   float edge = body0 ? smoothstep(.02,.80,abs(dot(normalize(vNormal),normalize(vViewPosition)))) : 1.-abs(t);
+  float rise = smoothstep(0.,min(fallLip,.5),fallRun.y); // it begins on top of the stream
   float landing = 1.-smoothstep(.90,.99,drop+.045*current(vec2(u*9.,fallTime*2.1))); // it goes under in the splash, not along a line
   ${SHEETS[kind]}
 `;

@@ -144,7 +144,7 @@ export const strandTile = coarse => kept(`strands${coarse}`,()=>{
  * where it can leave the map at two places or where a fall feeds it. `solid(x,z)` tells what stands in it, and `landing` is {x, z, half} of a fall.
  */
 export const DEEPEST = 1.28, FASTEST = .8;
-export function channelMap(spanX, spanZ, wetAt, solids, landing) {
+export function channelMap(spanX, spanZ, wetAt, solids, landing, streamAt = () => null) {
   const fine = Math.min(6,300/Math.max(spanX,spanZ)), W = Math.ceil(spanX*fine), H = Math.ceil(spanZ*fine), step = spanX/W, stepZ = spanZ/H;
   const wet = new Uint8Array(W*H), far = new Float32Array(W*H);
   for (let j=0;j<H;j++) for (let i=0;i<W;i++) wet[j*W+i] = +wetAt((i+.5)*step,(j+.5)*stepZ);
@@ -158,6 +158,11 @@ export function channelMap(spanX, spanZ, wetAt, solids, landing) {
 
   const speedX = new Float32Array(W*H), speedZ = new Float32Array(W*H), foam = new Float32Array(W*H);
   const cells = [], gates = [];
+  // A stream on a hill has its own current. It is no part of the water below, even if that comes close to it on the map.
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) {
+    const k = j*W+i, own = wet[k] && streamAt((i+.5)*step,(j+.5)*stepZ);
+    if (own) { speedX[k] = own.vx; speedZ[k] = own.vz; foam[k] = .03+.34*Math.exp(-own.lip/.55); wet[k] = 0; }
+  }
   for (let j=0;j<H;j++) for (let i=0;i<W;i++) if (wet[j*W+i]) (i<1 || j<1 || i>=W-1 || j>=H-1 ? gates : cells).push(j*W+i);
   const source = landing ? cells.filter(k=>Math.hypot((k%W+.5)*step-landing.x,(Math.floor(k/W)+.5)*stepZ-landing.z)<landing.half+.25) : [];
   if (gates.length) {

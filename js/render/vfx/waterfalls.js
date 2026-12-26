@@ -123,19 +123,53 @@ class Shape {
   }
 }
 
-/** The rows of points across the stream, down to the lip. `clock(p)` is what goes into `run` for the way so far. */
-function stream(r, shape, {points}, {fill}, across, every, clock) {
+/** How high a stream stands above its bed, and how far to each side its surface goes: under the ground along the banks, but not at the lip, where it would hang beside the rock. */
+const surfaceOf = (points,fill) => p => ({y:p.bed+lerp(.05,fill,smoothstep(p.s,0,1.4)), wide:lerp(.3,LIP+.22,smoothstep(p.s,0,1.3))-.22*smoothstep(p.s,points.at(-1).s-.6,points.at(-1).s)});
+
+/**
+ * The stream on the hill, for dressRiver: it is a part of the river, with the same paint, depth and current. `at` tells how high it stands at a place and
+ * where it flows to in m/s, or null beside it. `banks` are places at the edge of the water with the way to it.
+ */
+function brook(r, {points}, {fill,start}) {
+  const surface = surfaceOf(points,fill), end = points.at(-1), position = [], index = [], cols = 6, rows = points.filter((_,i)=>i%3===0 || i===points.length-1), banks = [];
+  rows.forEach((p,j)=>{
+    const {y,wide} = surface(p);
+    for (let i=0;i<=cols;i++) { const t = (i/cols*2-1)*wide; position.push(p.x+p.ax*t,y,p.z+p.az*t); }
+    if (j) for (let i=0;i<cols;i++) { const a = (j-1)*(cols+1)+i, c = a+cols+1; index.push(a,c,a+1,a+1,c,c+1); }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+  geometry.setAttribute('normal',new THREE.Float32BufferAttribute(position.map((_,k)=>+(k%3===1)),3));
+  geometry.setIndex(index);
+  for (const p of rows) if (p.s>.9 && p.s<end.s-.5) for (const side of [-1,1]) {
+    const {y} = surface(p);
+    let far = .3;
+    while (far<1.1 && r.gy(p.x+p.ax*side*far,p.z+p.az*side*far)<y) far += .03;
+    banks.push({x:p.x+p.ax*side*far, z:p.z+p.az*side*far, nx:-p.ax*side, nz:-p.az*side, y});
+  }
+  const [x0,x1,z0,z1] = [Math.min(...points.map(p=>p.x))-1.2,Math.max(...points.map(p=>p.x))+1.2,Math.min(...points.map(p=>p.z))-1.2,end.z+.1];
+  return {geometry, banks, at(x,z) {
+    if (x<x0 || x>x1 || z<z0 || z>z1) return null;
+    let near = 1.2, best = null;
+    for (const p of points) { const far = Math.hypot(p.x-x,p.z-z); if (far<near) { near = far; best = p; } }
+    if (!best || (best===end && (x-end.x)*-end.az+(z-end.z)*end.ax>.06)) return null;
+    const fast = start*lerp(.35,.75,smoothstep(best.s/end.s,.2,1))*(1-.6*smoothstep(near,.2,.75));
+    return {y:surface(best).y, vx:-best.az*fast, vz:best.ax*fast, lip:end.s-best.s};
+  }};
+}
+
+/** The stream as a ribbon of the sheet: rows of points from edge to edge. */
+function stream(r, shape, points, surface, across, every, clock, lift = 0) {
   const last = points.length-1;
   return points.filter((_,i)=>i%every===0 || i>=last-3).map(p=>{
-    // Wider than its bed, so that the ground cuts it off along the banks, but not at the lip, where it would hang beside the rock.
-    const wide = lerp(.3,LIP+.22,smoothstep(p.s,0,1.3))-.22*smoothstep(p.s,points[last].s-.6,points[last].s), y = p.bed+lerp(.05,fill,smoothstep(p.s,0,1.4));
-    return across.map(t=>{ const x = p.x+p.ax*t*wide, z = p.z+p.az*t*wide; return shape.point(x,y,z,[t,clock(p),0,t*wide],0,Math.max(0,y-r.gy(x,z))); });
+    const {y,wide} = surface(p);
+    return across.map(t=>{ const x = p.x+p.ax*t*wide, z = p.z+p.az*t*wide; return shape.point(x,y+lift,z,[t,clock(p),0,t*wide],0,Math.max(0,y-r.gy(x,z))); });
   });
 }
 
-/** The stream and a thin sheet that goes over the lip, as one ribbon, and in front of that the body of the fall. */
+/** The thin sheet that goes over the lip, and in front of it the body of the fall. It begins on top of the stream just before the lip; sand has no river, and so the whole stream is in here. */
 function sheets(r, falls, kind, path, coarse) {
-  const shape = new Shape(), {points} = falls, cols = coarse ? 8 : 14, rows = coarse ? 14 : 24;
+  const shape = new Shape(), surface = surfaceOf(falls.points,kind.fill), from = falls.heap ? 0 : falls.points.at(-1).s-.55, points = falls.points.filter(p=>p.s>=from), cols = coarse ? 8 : 14, rows = coarse ? 14 : 24;
   const across = Array.from({length:cols+1},(_,i)=>i/cols*2-1);
   // The stream speeds up towards the lip. Both parts go on with the same clock.
   const times = new Map();
@@ -143,7 +177,7 @@ function sheets(r, falls, kind, path, coarse) {
   for (const p of points) { times.set(p,tau); tau += STEP/lerp(.45,1,smoothstep(p.s/points.at(-1).s,.2,1))/kind.start; }
   tau = times.get(points.at(-1));
   trickles(r,shape,path,kind.body.trickles,tau,falls.seed,coarse); // first, as the fall hides them
-  const lines = stream(r,shape,falls,kind,across,3,p=>times.get(p));
+  const lines = stream(r,shape,points,surface,across,falls.heap ? 3 : 1,p=>times.get(p),falls.heap ? 0 : .012);
   const slim = kind.body.core ? 0 : .2; // it stays behind the strands, but lies on a core
   const spots = Array.from({length:rows},(_,j)=>across.map(t=>path.at((j+1)/rows,t*path.halfAt((j+1)/rows))));
   const arcs = across.map((_,i)=>clearArc(spots.map((_,j)=>kind.start*path.time*(j+1)/rows),spots.map(row=>row[i].out)));
@@ -242,7 +276,7 @@ function trickles(r, shape, path, count, tau, seed, coarse) {
 /** A frozen fall: a sheet over the rock and in front of it icicles, of which the ones in the middle have grown down to the pool. */
 function icicles(r, falls, kind, path, seed, coarse) {
   const shape = new Shape(), random = mulberry32(seed+71), sides = coarse ? 5 : 8, cols = coarse ? 10 : 22, rows = coarse ? 8 : 14;
-  const across = Array.from({length:cols+1},(_,i)=>i/cols*2-1), lines = stream(r,shape,falls,kind,across,4,p=>p.s);
+  const across = Array.from({length:cols+1},(_,i)=>i/cols*2-1), lines = stream(r,shape,falls.points.slice(-3),surfaceOf(falls.points,kind.fill),across,1,p=>p.s,-.05); // out from under the ice of the stream
   const flute = t => .07*Math.abs(Math.sin(t*9.3+1))+.05*Math.abs(Math.sin(t*17+.4));
   for (let j=1;j<=rows;j++) {
     const u = (j/rows)**.6, half = path.halfAt(u)*1.05;
@@ -364,7 +398,6 @@ export function dressFalls(r, falls, {look, water}) {
   const random = mulberry32(seed+53), rocks = [], {shade,light} = look.cliff;
   const stone = (x,z,w)=>rocks.push({x,z,w,tone:new THREE.Color(shade).lerp(new THREE.Color(light),.25+.5*random())});
   for (let i=0;i<7;i++) { const a = -2.6+i*.62+.3*random(); stone(points[0].x+Math.cos(a)*(.42+.2*random()),points[0].z+Math.sin(a)*(.4+.2*random()),.14+.24*random()); } // round the spring, open to the south
-  for (const p of points) if (p.s>1.2 && Math.round(p.s/STEP)%4===0) for (const side of [-1,1]) if (random()<.74) { const far = side*(.66+.3*random()); stone(p.x+p.ax*far,p.z+p.az*far,.05+.22*random()**2.2); }
   for (const side of [-1,1]) { stone(lip.x+side*(.86+.1*random()),lip.z-.32-.15*random(),.25+.12*random()); stone(lip.x+side*(1.16+.2*random()),lip.z-.62-.2*random(),.13+.1*random()); }
   if (!falls.heap) for (const [side,far,w] of [[-1,.18,.34],[1,.1,.4],[-1,.62,.2],[1,.7,.17]]) {
     const x = land.x+side*(path.halfAt(1)+.12+.2*random()), z = land.z-.35+far, wide = w*(.85+.3*random());
@@ -373,7 +406,7 @@ export function dressFalls(r, falls, {look, water}) {
 
   const glow = kind.glow && ready ? kind.glow : [0,0,0], wet = ready ? kind.wet : 0;
   return {
-    group, rocks, landing:falls.kind==='water' && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
+    group, rocks, stream:falls.heap ? null : brook(r,falls,kind), landing:falls.kind==='water' && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
     covers:(x,z)=>points.some(p=>Math.hypot(p.x-x,p.z-z)<.72) || (Math.abs(x-lip.x)<path.halfAt(1)+.1 && z>lip.z-.3 && z<land.z+.5) || Math.hypot(x-land.x,z-land.z)<1.25,
     shade(mat) {
       const base = mat.onBeforeCompile, key = mat.customProgramCacheKey();
@@ -393,7 +426,7 @@ export function dressFalls(r, falls, {look, water}) {
     },
     dispose() {
       group.removeFromParent();
-      group.traverse(m=>{ m.geometry?.dispose(); m.material?.dispose(); });
+      group.traverse(m=>{ m.geometry?.dispose(); if (m.material!==r.water?.material) m.material?.dispose(); });
     },
   };
 }

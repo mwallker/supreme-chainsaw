@@ -9,7 +9,7 @@ import { waves } from './water.glsl.js';
 export const openWater = /* glsl */ `
   uniform sampler2D waveTile, gravelTile;
   uniform vec3 waterAbsorb, waterMurk, bedStone, bedMud, skyTone, sunTone;
-  uniform float bedStones, sunPower;
+  uniform float bedStones, foamLap, sunPower;
   // Slope along x and z, and height. Three sheets of waves cross, so that they move without sliding one way.
   vec3 wavesAt(vec2 p, float t) {
     const mat2 turn = mat2(.6,.8,-.8,.6), back = mat2(-.28,.96,-.96,-.28);
@@ -27,6 +27,17 @@ export const openWater = /* glsl */ `
   float laceAt(vec2 p, vec2 drift, float t) {
     float k = fract(t*.4), h = fract(t*.4+.5);
     return mix(foamOn(p-drift*(k-.5)*2.5),foamOn(p-drift*(h-.5)*2.5+.37),abs(2.*k-1.));
+  }
+  // Foam along banks and stones. A broken line laps at the edge of the water, and shreds of it drift a little further out. 'depth' is as in the bed
+  // map, 'far' the way to the bank in metres, and 'lively' says how much the water moves.
+  float bankFoam(vec2 p, float depth, float far, float lace, float lively, float t) {
+    float where = current(p*.85+11.), other = current(p*2.6-5.);
+    float lap = .5+.5*sin(1.25*t+4.*where+2.*other); // comes and goes, and not everywhere at once
+    float wide = (.034+.050*lap)*(.80+.45*where)*mix(.65,1.,lively)*(.35+.65*foamLap);
+    float line = 1.-smoothstep(wide*.45,wide,depth+.060*(lace-.55)+.012*other);
+    line *= max(1.-smoothstep(.002,.013,depth),smoothstep(.38,.68,lace+.10*other)); // whole at the very edge, then full of holes
+    float shreds = (1.-smoothstep(.02,.30+.16*lap,far))*smoothstep(-.65,.35,where+.35*other+.35*lively-.8*(1.-foamLap));
+    return (.45+.55*foamLap)*max(.92*line*smoothstep(-.80,-.15,where+.5*other+.4*lively),.80*smoothstep(.92,1.14,lace+.62*shreds)*step(.001,shreds));
   }
   vec3 bedAt(vec2 p, float deep) {
     // Two layers of the tile hide that it repeats. Deep down it blurs.
@@ -124,11 +135,12 @@ export const riverSurface = /* glsl */ `
     // Fine bubbles make the water around it pale and dull before there is foam on it.
     float air = clamp(fallAt.w*exp(-far*1.9)*(.9+.3*uneven)+.5*course.a*course.a,0.,1.);
     body = mix(body,mix(waterMurk*3.2,foamTone,.34)*(.82+.12*boil),.72*air);
-    float contact = (1.-smoothstep(.0,.075,depth))*smoothstep(.1,.9,patches+.4*wave.z+(still ? -.35 : .6*length(drift)/FASTEST));
-    float amount = max(course.a*(.95+.30*patches),.46*contact);
-    float foam = .85*smoothstep(1.-.62*amount,1.12-.50*amount,lace+.15), froth = smoothstep(.10,.75,churn+.30*(lace-.5)+.10*boil);
+    float amount = course.a*(.95+.30*patches), lively = still ? 0. : clamp(length(drift)/FASTEST*1.6,0.,1.);
+    float far0 = -1.05*log(max(.02,1.-course.r*DEEPEST/.95)); // metres to the bank, the reverse of what channelMap does
+    float foam = .85*smoothstep(1.07-.74*amount,1.19-.63*amount,lace+.15), froth = smoothstep(.10,.75,churn+.30*(lace-.5)+.10*boil);
+    foam = max(foam,bankFoam(p+slope*.12,depth,far0,lace,lively,riverTime));
     foam = max(foam,.94*froth);
-    body = mix(body,foamTone*mix(.80+.25*lace,.66+.26*boil+.24*lace,froth),foam);
+    body = mix(body,foamTone*mix(.62+.52*lace,.66+.26*boil+.24*lace,froth),foam);
     gleam *= 1.-foam;
     totalEmissiveRadiance += gleam;
     diffuseColor = vec4(body,max(smoothstep(.002,.055,depth),foam*smoothstep(-.03,.01,depth)));
