@@ -27,6 +27,9 @@ import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { openHouses, syncHouses } from './models/houses.js';
 import { FX, ELEMENT_FX } from './fx.js';
+import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
+import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
+import { particleFragment, particleVertex } from './shaders/particles.glsl.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
 import { isReady } from './status.js';
@@ -108,15 +111,9 @@ const BLOB_TEX = 3; // field texels per cell
 const BLOB_MAX = 1024; // texture side cap
 const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
 /**
- * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
- * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
- * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
- */
-const BLOB_GLSL = `
-float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`;
-/**
- * Cuts a liquid layer to the soft outline of its field texture (see DecalLayer.setBlob). Two kinds of material:
+ * Cuts a liquid layer to the soft outline of its field texture (a blurred sum of the cells, in world space, see DecalLayer.setBlob),
+ * roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex cells, so it is a smooth,
+ * irregular curve with no trace of the lattice. Two kinds of material:
  *  - the surfaces' own ShaderMaterials (ice, oil, poison, charged water) already roughen their edge from a `mask` varying
  *    (the vertex alpha); the field replaces that mask with one that falls from the vertex alpha to nothing across the outline,
  *    so each surface keeps drawing its own rim (frost lip, oil film edge, poison foam) along the new organic contour;
@@ -132,19 +129,8 @@ function blobShader(mat, U) {
       .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform sampler2D uField;
-uniform vec4 uBox;
-varying vec2 vWP;${BLOB_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec2 uv = (vWP - uBox.xy) / uBox.zw;
-  float cover = texture2D(uField, uv).r * 2.0;
-  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
-  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
-  diffuseColor.a *= edge;
-  if (diffuseColor.a < 0.01) discard;
-}`);
+      .replace('#include <common>', blobHead)
+      .replace('#include <color_fragment>', blobCut(BLOB_T));
   };
   mat.customProgramCacheKey = () => prevKey + '|blob';
 }
@@ -152,13 +138,7 @@ function blobMask(mat, U) {
   Object.assign(mat.uniforms, U);
   const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('blob mask: shader has no "' + from + '"'); return src.replace(from, to); };
   mat.vertexShader = swap(swap(mat.vertexShader, 'varying float mask;', 'varying float maskRaw;\nvarying vec2 vWP;'), 'mask = color.a;', 'maskRaw = color.a;\n        vWP = position.xz;');
-  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', `varying float maskRaw;
-      varying vec2 vWP;
-      uniform sampler2D uField;
-      uniform vec4 uBox;`), 'void main() {', `void main() {
-        float cover = texture2D(uField, (vWP - uBox.xy) / uBox.zw).r * 2.0;
-        if (cover < ${(BLOB_T - 0.35).toFixed(2)}) discard;
-        float mask = maskRaw * smoothstep(${(BLOB_T - 0.3).toFixed(2)}, ${(BLOB_T + 0.4).toFixed(2)}, cover);`);
+  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', blobMaskHead), 'void main() {', blobMaskMain(BLOB_T));
   mat.needsUpdate = true;
 }
 class DecalLayer {
@@ -461,25 +441,11 @@ class DiscLayer {
  * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
  * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
  */
-const FIELD_VS = `attribute float val; varying float vV; void main(){ vV=val; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
-// the edge is classified per pixel from the interpolated distance-to-edge, so it is a smooth curve however coarse the lattice is
-const FIELD_FS = `uniform vec3 uFill; uniform float uA; uniform float uBand; varying float vV;
-void main(){
-  float w = 0.025, v = vV;
-  float inM = smoothstep(-w, w, v);
-  float fillM = smoothstep(uBand - w, uBand + w, v);
-  float stripM = inM * (1.0 - fillM);
-  float outM = (1.0 - inM) * smoothstep(-0.16 - 0.05, -0.16 + 0.05, v);
-  float a = fillM * uA + stripM * 0.95 + outM * 0.5;
-  if (a < 0.003) discard;
-  vec3 c = (uFill * fillM * uA + vec3(1.0) * stripM * 0.95 + vec3(0.02, 0.03, 0.05) * outM * 0.5) / a;
-  gl_FragColor = vec4(c, a);
-}`;
 
 class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: FIELD_VS, fragmentShader: FIELD_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.14 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
@@ -533,11 +499,6 @@ class FieldLayer {
   }
   clear() { this.mesh.visible = false; }
 }
-
-const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3 pcolor; varying vec3 vC; varying float vA;
-void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
-const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
-
 
 export class Renderer {
   constructor(canvas, view, { reduced = false } = {}) {
@@ -757,7 +718,7 @@ export class Renderer {
     g.setAttribute('pcolor', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
-    this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: PARTICLE_VS, fragmentShader: PARTICLE_FS, transparent: true, depthWrite: false }));
+    this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: particleVertex, fragmentShader: particleFragment, transparent: true, depthWrite: false }));
     this.pts.frustumCulled = false;
     this.ptsCap = N;
     this.scene.add(this.pts);

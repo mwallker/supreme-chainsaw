@@ -1,44 +1,21 @@
 import * as THREE from 'three';
+import { plantShadowVertex, plantShadowFragment, softenVertex, softenFragment, plantShadeSunbeam } from '../shaders/plant-shadows.glsl.js';
+import { SUNBEAM } from '../shaders/sunbeam.glsl.js';
 
 // Shadows of vegetation as it stands without wind, drawn once into a map of the ground. The sun keeps
 // a fixed bearing, so thousands of leaves cost the terrain one texture read a frame.
 const MAX_SHADE = .9; // leaves let some light through
 
 const silhouettes = {
-  vertexShader: `
-    uniform vec2 extent, lean;
-    varying float tip, place;
-    void main() {
-      place = 0.;
-      #ifdef USE_INSTANCING_COLOR
-        place = floor(instanceColor.r*.5)/PLACES;
-        if (place>0.) place = .1+.9*place; // well apart from the plants that have none
-      #endif
-      vec4 p = modelMatrix*instanceMatrix*vec4(position,1.);
-      // Slide each vertex along the sunbeam until it lands level with its own root.
-      float height = max(0.,p.y-instanceMatrix[3].y);
-      tip = smoothstep(.04,.6,height);
-      gl_Position = vec4((p.xz+lean*height)/extent*2.-1.,0.,1.);
-    }`,
+  vertexShader: plantShadowVertex,
   // Raised tips are smaller than the sun's disc and cast a weaker shadow.
   // The second channel says which plant it is, so that the shadow can go when the plant does.
-  fragmentShader: `
-    varying float tip, place;
-    void main() { float dark = 1.-.45*tip; gl_FragColor = vec4(dark,dark*(1.-place),0.,1.); }`,
+  fragmentShader: plantShadowFragment,
 };
 
 const soften = {
-  vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy,0.,1.); }',
-  fragmentShader: `
-    varying vec2 at;
-    uniform sampler2D source;
-    uniform vec2 texel;
-    void main() {
-      vec2 sum = vec2(0.);
-      for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++)
-        sum += texture2D(source,at+vec2(i,j)*texel*1.5).rg*float((2-abs(i))*(2-abs(j)));
-      gl_FragColor = vec4(sum/16.,0.,1.);
-    }`,
+  vertexShader: softenVertex,
+  fragmentShader: softenFragment,
 };
 
 /** `sun` points from the ground towards the light. Plants may have a place among `places`, packed into the red of their colour as twice that number. */
@@ -97,15 +74,8 @@ export function plantShadows(r, sun, places = 1) {
         Object.assign(shader.uniforms,uniforms);
         shader.vertexShader = 'uniform vec2 plantExtent; varying vec2 plantUv;\n'+shader.vertexShader.replace(
           '#include <begin_vertex>','#include <begin_vertex>\nplantUv = position.xz/plantExtent;');
-        const sunbeam = 'getDirectionalLightInfo( directionalLight, directLight );';
         shader.fragmentShader = 'uniform sampler2D plantShade; varying vec2 plantUv;\n'+glsl+shader.fragmentShader.replace(
-          '#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(sunbeam,
-            `${sunbeam}
-            {
-              vec2 shadow = texture2D(plantShade,plantUv).rg;
-              float place = 1.-shadow.g/max(shadow.r,.004);
-              directLight.color *= 1.-${MAX_SHADE}*(${strength})*shadow.r;
-            }`);
+          '#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(SUNBEAM,plantShadeSunbeam(MAX_SHADE,strength));
       };
     },
     dispose() {

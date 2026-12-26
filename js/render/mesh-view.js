@@ -2,18 +2,18 @@
 // Every material gets a twin with the same vertex shader, so grass and leaves sway together with their edges. The twin draws one
 // colour and cuts nothing out, so the clear parts of painted cards show too.
 import * as THREE from 'three';
+import { darkenFragment, darkenVertex, edgeFragment, liftedMain } from './shaders/mesh-view.glsl.js';
 
-const LINE = 'void main() { gl_FragColor = vec4(.93,.97,1.,.45); }';
 // The picture is darkened first, so that pale edges show on snow and sand too.
 const shade = new THREE.Scene(), DARKER = .5;
 {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({transparent:true, depthTest:false, depthWrite:false,
-    vertexShader:'void main() { gl_Position = vec4(position.xy,0.,1.); }', fragmentShader:`void main() { gl_FragColor = vec4(0.,0.,0.,${DARKER}); }`}));
+    vertexShader:darkenVertex, fragmentShader:darkenFragment(DARKER)}));
   quad.frustumCulled = false;
   shade.add(quad);
 }
 /** The same shader, but a little nearer to the camera, or half of the edges would sink into their own surface. */
-const lifted = shader => shader.replace(/void\s+main\s*\(/,'void placed(')+'\nvoid main() { placed(); gl_Position.z += projectionMatrix[3][2]*.002; }';
+const lifted = shader => shader.replace(/void\s+main\s*\(/,'void placed(')+liftedMain;
 const hidden = new THREE.MeshBasicMaterial({visible:false});
 
 function twinOf(material) {
@@ -23,7 +23,7 @@ function twinOf(material) {
   twin.onBeforeCompile = (shader,gl)=>{
     material.onBeforeCompile(shader,gl);
     shader.vertexShader = lifted(shader.vertexShader);
-    shader.fragmentShader = LINE;
+    shader.fragmentShader = edgeFragment;
   };
   twin.customProgramCacheKey = ()=>material.customProgramCacheKey()+'|mesh-view';
   return Object.assign(twin,{wireframe:true, transparent:true, opacity:1, blending:THREE.NormalBlending, depthTest:true, depthWrite:false, polygonOffset:false});

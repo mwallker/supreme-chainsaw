@@ -305,6 +305,7 @@ js/
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
+  render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import
   render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
   render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
@@ -313,6 +314,7 @@ js/
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
+tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
 tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
