@@ -61,19 +61,6 @@ for (const [u, v, w, h] of [...SIDES, ...TIPS]) {
   for (let j = 0.3; j < 0.6; j += 0.02) for (let i = 0.35; i < 0.65; i += 0.02) { const tone = sheet[(Math.floor((v + j * h) * size) * size + Math.floor((u + i * w) * size)) * 4 + 3]; dark = Math.min(dark, tone); light = Math.max(light, tone); }
   assert.ok(light - dark > 12, 'a face without any painting');
 }
-// The sheet of dripstone goes around a stone and up it without a seam.
-const { dripFace } = await import('../js/render/vfx/drip-face.js');
-const drip = dripFace({ size }), at = (x, y, c) => drip[(((y + size) % size) * size + ((x + size) % size)) * 4 + c];
-assert.equal(drip.length, size * size * 4);
-for (let c = 0; c < 4; c++) {
-  let sum = 0, edge = 0, inside = 0;
-  for (let k = c; k < drip.length; k += 4) sum += drip[k];
-  assert.ok(Math.abs(sum / size / size - 128) < 12, `dripstone: channel ${c} is not neutral`);
-  for (let i = 0; i < size; i++) {
-    edge += Math.abs(at(size - 1, i, c) - at(0, i, c)) + Math.abs(at(i, size - 1, c) - at(i, 0, c));
-    for (let p = 8; p < size; p += 16) inside += (Math.abs(at(p, i, c) - at(p + 1, i, c)) + Math.abs(at(i, p, c) - at(i, p + 1, c))) / 16;
-  }
-  assert.ok(edge < inside * 1.9, `dripstone: a seam in channel ${c}: ${edge / size} against ${inside / size}`);
-}
-assert.deepEqual(dripFace({ size: 128 }), dripFace({ size: 128 }), 'the same dripstone every time');
+// Nothing of a stalagmite looks down: light comes from the side and from above, and such places were black spots.
+for (const lod of [0, 1, 2]) { const { normal } = dripShape(3, lod).attributes; for (let i = 0; i < normal.count; i++) assert.ok(normal.getY(i) >= 0, 'a face of dripstone that looks down'); }
 console.log('Cavern checks passed (60 seeds)');

@@ -115,7 +115,7 @@ export const palettes = {
     turned:['#33302c','#575049','#857a6b','#b5a994'], share:.4, vary:.08, season:'late',
     cliff:{shade:'#4b505e', light:'#a19c98', vein:'#8c7565', block:[1.15,1.25], tilt:.6, bands:.2, ledge:['#6d6a68',.35]},
     rock:'#c6cbd8', petals:'#b9c4c6', bark:['#5c5a58',.6], dusting:['#8f8a84',.2], crown:[.1,.08], leaf:.5, char:.1, moss:0,
-    cave:{stone:['#4a4648','#cbb9a2'], gems:['#43868f','#855a8c','#b07c40'], drip:['#4f4644','#c9b196'], lime:'#f4e6c8', beam:'#fff0d6', gloom:.07},
+    cave:{stone:['#4a4648','#cbb9a2'], gems:['#43868f','#855a8c','#b07c40'], drip:['#514b4e','#b5a796'], lime:'#e6dac4', beam:'#fff0d6', gloom:.07},
     air:{sky:'#05070b', sun:['#ffecd0',1.1], fill:['#a9b0c4',.42], haze:1.1, deep:true},
   },
   city:{

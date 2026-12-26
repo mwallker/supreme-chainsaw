@@ -19,11 +19,8 @@ export const stoneVertex = /* glsl */ `
   #endif
   #ifdef USE_INSTANCING
   #ifdef DRIP
-  // The sheet keeps its scale however large the stone is, so that it is as sharp on a big one. It goes around in whole turns.
-  stoneUv *= vec2(max(1.,floor(length(instanceMatrix[0].xyz)*.8+.5)),length(instanceMatrix[1].xyz)*.9);
-  #ifdef HANGS
-  stoneUv.y = -stoneUv.y; // water runs down there too
-  #endif
+  // The sheet goes around once, and up as far as its pieces keep their shape.
+  stoneUv.y *= length(instanceMatrix[1].xyz)/length(instanceMatrix[0].xyz);
   #endif
   stoneUp = mat3(instanceMatrix)*stoneUp; stoneFace = mat3(instanceMatrix)*stoneFace; stoneAt = (instanceMatrix*vec4(position,1.)).xyz;
   #endif`;
@@ -74,27 +71,23 @@ stone = vColor.rgb;
   totalEmissiveRadiance += gemInner*shine*mix(hue*hue,sqrt(hue),.06+.34*clear*clear);
 }`;
 
-/** Wet lime: light above and dark in the grooves like the walls, stained by iron, and with a gloss where light falls on it from the side. */
+/** The rock of the walls and its rules, see cliffs.glsl.js: light above, shade below, worn edges and cracks. Lime runs down it, and it is wet. */
 export const dripPaint = /* glsl */ `
 ${lean}
 {
-  #ifdef HANGS
-  stoneBent = normalize(stoneBent-2.*stoneBend*stonePiece.g*normalize(stoneUp)*.7); // the sheet stands on its head
-  #endif
   float bright = 1., rust = .5;
   #ifdef USE_COLOR
   bright = vColor.r; rust = vColor.g;
   #endif
-  float up = smoothstep(-.55,.75,stoneBent.y+.25*stonePiece.a);
-  vec3 stone = mix(dripTones[0],dripTones[1],clamp(.12+.62*up+.42*stonePiece.a,0.,1.));
-  stone *= mix(vec3(1.),vec3(1.16,.90,.70),.8*rust*smoothstep(-.1,-.7,stonePiece.a)); // iron in the darker ribs
-  // Fresh lime lies on the newest drops, most of all towards the end.
-  float fresh = smoothstep(.15,.85,stonePiece.a+.55*stoneGrow.x+.35*stonePiece.b-.15);
-  stone = mix(stone,dripTones[2]*(.55+.45*up),.62*fresh);
-  stone *= stonePiece.b>0. ? 1.+.85*stonePiece.b : max(.22,1.+.85*stonePiece.b);
-  stone *= mix(.45,1.,smoothstep(-.03,.18,stoneGrow.x));
+  float up = smoothstep(-.35,.75,stoneBent.y+.10*stonePiece.a);
+  vec3 stone = mix(dripTones[0],dripTones[1],clamp(.25+.60*up+.22*stonePiece.a,0.,1.));
+  stone *= mix(vec3(1.),vec3(1.12,.95,.80),rust);
+  // Lime lies on the end and on whatever stands out.
+  stone = mix(stone,dripTones[2]*(.60+.40*up),.55*smoothstep(.25,.95,stoneGrow.x+.30*stonePiece.a+.55*stonePiece.b));
+  stone *= stonePiece.b>0. ? 1.+.75*stonePiece.b : max(.30,1.+.95*stonePiece.b);
+  stone *= mix(.55,1.,smoothstep(-.03,.14,stoneGrow.x));
   diffuseColor.rgb = max(stone,vec3(.004))*bright;
   vec3 see = normalize(cameraPosition-caveAt);
   float gloss = pow(1.-clamp(dot(stoneBent,see),0.,1.),3.)*(.35+.65*smoothstep(-.3,.4,stonePiece.b));
-  totalEmissiveRadiance += caveGlowAt(caveAt.xz+stoneBent.xz*.7).rgb*gloss*1.1;
+  totalEmissiveRadiance += caveGlowAt(caveAt.xz+stoneBent.xz*.7).rgb*gloss*.6;
 }`;
