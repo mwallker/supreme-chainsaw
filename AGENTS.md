@@ -39,3 +39,24 @@ user rejects in `render-catalog.html` goes into `NOT_READY` in
 
 Run `npm test` after renderer changes: `tests/catalog.test.js` fails when
 something the simulation emits is missing from the catalog.
+
+## Keep it fast
+
+Read `docs/PERFORMANCE.md` before adding or changing anything that is drawn. In
+short:
+
+- Draw repeated things in one call for each shape and level of detail, with
+  `sharedMesh` or `stoneField`. Bake models made of parts with `mergeParts`.
+- Draw only what is in view, and choose its detail by its size in pixels.
+- Bake the light and shadows of what never moves. Add no lights to the scene;
+  fires and lamps share the renderer's pool.
+- While nothing changes, do no work. Create no objects in code that runs every
+  frame, and animate in the shader.
+- Give patched materials a full `customProgramCacheKey`, warm shaders with
+  `r.warm()`, and make `r.lowPower` cheaper.
+- Free everything in `dispose()`. Name meshes `Group/thing` with `named()`, so
+  that nothing is listed under "Other" in the performance panel (F3).
+
+Measure draw calls and triangles before and after, in the showroom and in a
+campaign level, and report both. Compare pictures too: a faster scene that looks
+worse is not done.
