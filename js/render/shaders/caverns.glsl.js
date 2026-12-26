@@ -64,16 +64,18 @@ reflectedLight.indirectDiffuse *= 1.+caveEven.z*smoothstep(.30,-.40,dot(normal*m
 `;
 
 // ---- floor and walls
+const LANE = .42;
 /**
  * Rock that stands between the camera and a floor behind it is cut off, so that one looks into the halls from above. How high it may stand is where the
- * line of sight to that floor passes over it. `low` is what is left of a wall, in metres. Beyond `caveFocus`, the point that the camera looks at, nothing is in
- * its way: the wall across the hall stands in full, whatever lies behind it.
+ * line of sight to that floor passes over it. `low` is what is left of a wall, in metres. Only a lane from the camera to
+ * `caveFocus`, the point that it looks at, is kept open: rock beyond that point and to the sides of the lane stands in full, whatever lies behind it.
  */
 export const groundVertexHead = /* glsl */ `
   attribute vec4 caveEast, caveWest; // metres to the next floor in eight directions, from the east by the south
   attribute float caveFoot; // the height of the nearest floor
   uniform float caveInside;
   uniform vec2 caveFocus;
+  uniform float caveTop;
   varying vec3 field;
   varying float caveCut;
 `;
@@ -87,8 +89,10 @@ export const groundVertex = (low) => /* glsl */ `
   int one = int(way)%8;
   float behind = mix(room[one],room[(one+1)%8],fract(way)), steep = max(0.,cameraPosition.y-caveFoot)/far;
   float cap = caveFoot+${low.toFixed(2)}+max(0.,behind-.4)*steep*.8;
-  float beyond = dot(position.xz-caveFocus,normalize(caveFocus-cameraPosition.xz+1e-4)); // metres
-  cap = mix(cap,99.,max(caveInside,smoothstep(-.3,1.2,beyond)));
+  vec2 ahead = normalize(caveFocus-cameraPosition.xz+1e-4), off = position.xz-caveFocus;
+  float beyond = dot(off,ahead), aside = abs(off.x*ahead.y-off.y*ahead.x); // metres
+  float lane = ${LANE.toFixed(2)}*distance(cameraPosition,vec3(caveFocus.x,caveFoot,caveFocus.y))/projectionMatrix[0][0]; // a share of what one sees to each side
+  cap = mix(cap,max(cap,caveTop+1.),max(caveInside,max(smoothstep(-.3,1.2,beyond),smoothstep(lane,lane+1.2,aside))));
   caveCut = position.y-cap;
   transformed.y = min(position.y,cap);
 }
@@ -120,10 +124,10 @@ export const groundColours = /* glsl */ `
   float bare = smoothstep(-.10,.42,.75*broad.x+.30*small.y+.55*slab.a+.35*slab.b+.10*grain);
   vec3 dust = mix(silt[0],silt[1],clamp(.46+.50*broad.z+.18*small.x+.20*grain,0.,1.));
   vec3 worn = mix(damp[0],damp[1],clamp(.48+.45*slab.a+.35*broad.y+.12*grain,0.,1.));
-  worn *= slab.b>0. ? 1.+.8*slab.b : 1.+.9*slab.b;
-  vec3 land = mix(dust*(1.+.25*min(0.,slab.b)),worn,bare);
-  land *= 1.+strength*.07*grain;
-  floorBend = slab.rg*(.25+.75*bare);
+  worn *= slab.b>0. ? 1.+1.8*slab.b : 1.+1.35*slab.b;
+  vec3 land = mix(dust*(1.+1.05*min(0.,slab.b)+.6*max(0.,slab.b)),worn,bare);
+  land *= (1.+.46*slab.a)*(1.+strength*.24*grain); // each slab has a tone of its own, as the stones of the walls do
+  floorBend = slab.rg*(.45+.55*bare);
 
   // Dripstone creeps from the walls over the floor, in low terraces.
   float creep = 1.-smoothstep(.15,.95,room+.55*broad.y+.3*small.x), steps = fract(room*3.4+.9*small.x+.5*broad.y);
@@ -144,7 +148,7 @@ export const groundColours = /* glsl */ `
 
 /** The slabs of the floor catch the light as the walls do. */
 export const groundNormal = /* glsl */ `#include <normal_fragment_maps>
-normal = normalize(normal+mat3(viewMatrix)*vec3(floorBend.x,0.,-floorBend.y)*.45*(1.-cliff));`;
+normal = normalize(normal+mat3(viewMatrix)*vec3(floorBend.x,0.,-floorBend.y)*.95*(1.-cliff));`;
 
 /** After the paint of the cliffs: water that ran down the rock, and the rock where it is cut. */
 export const groundRock = /* glsl */ `
@@ -252,4 +256,28 @@ varying float light;
 void main() {
   float d = length(gl_PointCoord-.5)*2.;
   gl_FragColor = vec4(tone*light*(1.-smoothstep(.2,1.,d))*.55,1.);
+}`;
+
+// ---- the air around crystals
+/** The disc stands a little nearer than its crystals, so that it does not end at the floor or at the wall behind them. */
+export const shimmerVertex = /* glsl */ `
+attribute vec4 at; // where, and how wide
+attribute vec3 tone;
+uniform float gemTime;
+varying vec2 off;
+varying vec3 shine;
+void main() {
+  vec4 seen = viewMatrix*vec4(at.xyz,1.);
+  seen.xyz *= 1.-min(.5,.7*at.w/length(seen.xyz));
+  off = position.xy;
+  shine = tone*(.9+.1*sin(gemTime*.7+at.x*1.7+at.z*1.3))*smoothstep(.6,2.5,-seen.z);
+  gl_Position = projectionMatrix*(seen+vec4(position.xy*at.w,0.,0.));
+}`;
+export const shimmerFragment = /* glsl */ `
+uniform float power;
+varying vec2 off;
+varying vec3 shine;
+void main() {
+  float d = 1.-min(1.,length(off));
+  gl_FragColor = vec4(shine*power*d*d*(.4+.6*d),1.);
 }`;

@@ -104,8 +104,8 @@ function painted(key, uniforms, colours, head = '') {
   };
   return mat;
 }
-/** The colour of an instance is the colour of its stone. `inner` is how much light the stone holds. */
-export const gemMaterial = ({coarse = false, inner = .3} = {}) => painted('cave-gem',{stoneSheet:{value:sheet(`gem${coarse}`,coarse ? 512 : 1024,()=>gemFaces({size:coarse ? 512 : 1024}))}, stoneBend:{value:.75}, gemInner:{value:inner}},gemPaint,'uniform float gemInner;\n');
+/** The colour of an instance is the colour of its stone. `inner` is how much light the stone gives, which rises and falls a little with `time`. */
+export const gemMaterial = ({coarse = false, inner = .44, time = {value:0}} = {}) => painted('cave-gem',{stoneSheet:{value:sheet(`gem${coarse}`,coarse ? 512 : 1024,()=>gemFaces({size:coarse ? 512 : 1024}))}, stoneBend:{value:.75}, gemInner:{value:inner}, gemTime:time},gemPaint,'uniform float gemInner, gemTime;\n');
 /**
  * `tones` go from shade to light, and `lime` is what the water left on top. An instance has its brightness in the red of its colour. `hangs` is the uniform
  * that shows what hangs from the ceiling. */

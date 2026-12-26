@@ -66,14 +66,15 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const free = (x,z) => !inSight(x,z) && away(x,z)>(stage ? 5 : 0) && r.gy(x,z)>level+.05 && !built?.(x,z) && !inMine(x,z);
 
   // ---- what stands on the floor
-  const growths = [], lamps = [], random = mulberry32(seed+811), taken = [];
+  const growths = [], lamps = [], halos = [], random = mulberry32(seed+811), taken = [];
   const apart = (x,z,far) => taken.every(t=>Math.hypot(t.x-x,t.z-z)>far+t.far);
   /** Which way the nearest wall lies. */
   const wallAt = (x,z) => { const d = .4, a = roomAt(x-d,z)-roomAt(x+d,z), b = roomAt(x,z-d)-roomAt(x,z+d), l = Math.hypot(a,b) || 1; return {x:a/l,z:b/l}; };
   function crystals(x,z,size,tint) {
     const wall = wallAt(x,z), color = tints[tint], near = roomAt(x,z)<1.6;
     taken.push({x,z,far:size*.34});
-    lamps.push({x:x-wall.x*.15,z:z-wall.z*.15,reach:1.3+1.7*size,power:.12+.30*size,color});
+    lamps.push({x:x-wall.x*.15,z:z-wall.z*.15,reach:1.6+2.*size,power:.26+.55*size,color});
+    halos.push({x,z,size,color});
     for (let n=0;n<1+Math.round(3*size);n++) { // small ones gather around it
       const a = random()*6.28, far = n ? (.3+.5*random())*(.5+.5*size) : 0, px = x+far*Math.cos(a), pz = z+far*Math.sin(a), own = n ? size*(.18+.28*random()) : size;
       if (n && (!free(px,pz) || roomAt(px,pz)<.12 || !steady(px,pz,.2))) continue;
@@ -189,7 +190,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     return shade(mat);
   }
   const drip = {tones:[biome.look.cliff.shade,biome.look.cliff.light],lime:biome.look.cave.lime,tint:biome.look.rock};
-  const materials = {spar:shade(gemMaterial({coarse:r.lowPower}),{even:EVEN.gem}), stalagmite:shade(dripMaterial(drip),{even:EVEN.drip})}, own = [];
+  const materials = {spar:shade(gemMaterial({coarse:r.lowPower,time:r.waterTime}),{even:EVEN.gem}), stalagmite:shade(dripMaterial(drip),{even:EVEN.drip})}, own = [];
   const hanging = new THREE.Group();
   root.add(hanging);
   const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
@@ -204,6 +205,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     });
     put(mesh,'scenery:stalactites',hanging);
   }
+  if (halos.length && !r.lowPower && isReady('scenery:spars')) put(shimmer(r,halos),'scenery:spars');
   // The mine is built of the painted timber of the houses, which may still have to dry.
   const timber = new THREE.Group(), lampGlow = 1.6;
   root.add(timber);
@@ -234,6 +236,21 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
       map.dispose();
     },
   };
+}
+
+/** The air around crystals that shine: one soft disc for each group of them, which faces the camera. */
+function shimmer(r, halos) {
+  const geo = new THREE.InstancedBufferGeometry(), at = [], tone = [];
+  geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
+  geo.setIndex([0,1,2,0,2,3]);
+  for (const {x,z,size,color} of halos) { at.push(x,r.gy(x,z)+.42*size,z,.35+.95*size); tone.push(color.r,color.g,color.b); }
+  geo.setAttribute('at',new THREE.InstancedBufferAttribute(new Float32Array(at),4));
+  geo.setAttribute('tone',new THREE.InstancedBufferAttribute(new Float32Array(tone),3));
+  geo.instanceCount = halos.length;
+  const mesh = new THREE.Mesh(geo,new THREE.ShaderMaterial({vertexShader:glsl.shimmerVertex, fragmentShader:glsl.shimmerFragment, uniforms:{gemTime:r.waterTime, power:{value:.95}},
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
+  mesh.frustumCulled = false; // they lie all over the land
+  return mesh;
 }
 
 /** Tells the mesh of the ground how far it is to the next floor behind each of its points, in eight directions, and how high the nearest floor lies. */

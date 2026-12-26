@@ -59,7 +59,12 @@ stone = vColor.rgb;
   // Dirt lies at the foot.
   paint = mix(vec3(.10,.085,.07),paint,smoothstep(-.06,.13,up+.05*stonePiece.a));
   diffuseColor.rgb = paint;
-  totalEmissiveRadiance += gemInner*stone*paint*(.35+1.1*max(0.,stonePiece.a+.25))*(1.-.6*up);
+  // It shines from within: clear shards let more light out than cloudy ones, cracks stay dark, and one sees deepest into a face that one looks straight at.
+  float clear = smoothstep(-.45,.75,stonePiece.a+.3*(stoneGrow.y-.5)), deepIn = abs(dot(normalize(vViewPosition),normalize(mat3(viewMatrix)*stoneFace)));
+  float shine = (.12+1.05*clear)*(.45+.55*deepIn)*(1.2-.55*up)*smoothstep(-.02,.22,up)*(1.+(stonePiece.b<0. ? .75 : .45)*stonePiece.b);
+  shine *= .9+.1*sin(gemTime*.7+stoneAt.x*1.7+stoneAt.z*1.3);
+  vec3 hue = stone/max(max(stone.r,stone.g),max(stone.b,.01));
+  totalEmissiveRadiance += gemInner*shine*mix(hue*hue,sqrt(hue),.06+.34*clear*clear);
 }`;
 
 /** The rules of the walls in cliffs.glsl.js: light above, shade below, worn edges and dark hollows. */
