@@ -319,6 +319,7 @@ js/
   render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
   render/models/houses.js  the houses of the campaign: they open for the player who is inside
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
+  render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
@@ -333,6 +334,7 @@ tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tests/gpu-cost.test.js   the performance panel: memory is counted right, the card is timed without waiting
 tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
+tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
 tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report

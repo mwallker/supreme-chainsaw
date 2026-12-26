@@ -4,6 +4,7 @@ import { ENEMIES } from '../../data/enemies.js';
 import { lam, basic } from '../materials.js';
 import { missingCreature, pinkOut } from '../missing.js';
 import { isReady } from '../status.js';
+import { mergeParts } from './merge-parts.js';
 
 const G = {
   torso: new THREE.CylinderGeometry(0.19, 0.24, 0.52, 10),
@@ -189,5 +190,6 @@ export function buildCreature(e) {
     build(e, r);
     if (!isReady(key)) pinkOut(g);
   }
+  mergeParts(inner);
   return r;
 }

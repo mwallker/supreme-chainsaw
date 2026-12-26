@@ -6,6 +6,7 @@ import { hash } from '../../rng.js';
 import { lam, basic } from '../materials.js';
 import { missingProp, pinkOut } from '../missing.js';
 import { isReady } from '../status.js';
+import { mergeParts } from './merge-parts.js';
 import { paintFor } from '../vfx/paint.js';
 
 const C = new THREE.Color();
@@ -236,5 +237,6 @@ export function buildObject(e, open, climb) {
     build(g, e, { open, climb });
     if (!isReady(`object:${e.type}`)) pinkOut(g);
   }
+  mergeParts(g);
   return g;
 }
