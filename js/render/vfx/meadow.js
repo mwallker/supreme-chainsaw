@@ -2,7 +2,7 @@ import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
-import { dressRiver, waterTint } from './river.js';
+import { dressRiver, waterLook } from './river.js';
 import { dressFalls } from './waterfalls.js';
 import { plantShadows } from './plant-shadows.js';
 import { rockShadows } from './rock-shadows.js';
@@ -434,7 +434,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
   r.terrain.material = blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
-  const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,tint:waterTint(biome)}) : null;
+  const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
   const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z);
 
   const sprouts = [];
@@ -855,7 +855,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // ---- water
   if (city) r.water.visible = false;
   const river = city ? {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}, focus:{value:new THREE.Vector2()}}
-    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null});
+    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null, landing:fall?.landing});
 
   const shadows = plantShadows(r,r.rig.sun,RANKS);
   // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) half of it stays, or

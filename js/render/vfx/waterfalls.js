@@ -6,6 +6,7 @@ import { mulberry32 } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { breeze } from './wind.js';
+import { strandTile } from './water-maps.js';
 import { sheetVertex, sheetHead, sheetColours, sheetNormal, splashVertex, splashHead, splashColours, sprayVertexHead, sprayPlace, sprayHead, sprayColours, iceHead, iceColours, nearFallVertex, nearFallHead, nearFallShade } from '../shaders/waterfalls.glsl.js';
 
 const {smoothstep, lerp} = THREE.MathUtils;
@@ -13,11 +14,11 @@ const {smoothstep, lerp} = THREE.MathUtils;
 /**
  * How each kind moves and what comes with it. `start` is its speed at the lip in m/s, `pull` how fast it gets faster: far less than in nature, or
  * lava would look thin and water would only flicker. It keeps `clear` metres off the rock, and its middle stands out by `bulge`. `splash` is the
- * size of what it does to the place where it lands, `puffs` and `drops` how many there are of them, `glow` the light it throws on the rock, and
+ * size of what it does to the place where it lands, `puffs` and `drops` how many there are of them, `flying` the drops that leave it on the way, `glow` the light it throws on the rock, and
  * `wet` how much darker that gets.
  */
 const KINDS = {
-  water:{key:'scenery:waterfall', start:1, pull:4.2, clear:.17, bulge:.10, fill:.22, splash:[1.75,1.45], puffs:26, drops:46, glow:null, wet:.5},
+  water:{key:'scenery:waterfall', start:1, pull:4.8, clear:.10, bulge:.06, fill:.22, splash:null, puffs:38, drops:80, flying:70, glow:null, wet:.5},
   lava:{key:'scenery:lavafall', start:.5, pull:.85, clear:.15, bulge:.17, fill:.24, splash:[1.5,1.2], puffs:9, drops:26, glow:[2.6,.42,.05], wet:.35},
   sand:{key:'scenery:sandfall', start:.95, pull:5, clear:.17, bulge:.07, fill:.3, splash:[1.9,1.9], puffs:20, drops:0, glow:null, wet:0},
   void:{key:'scenery:voidfall', start:.7, pull:2.2, clear:.2, bulge:.12, fill:.24, splash:[1.6,1.35], puffs:16, drops:34, glow:[.75,.2,1.5], wet:.45},
@@ -87,7 +88,8 @@ function flight(r, {points,heap,foot}, {start,pull,clear,fill}) {
 
 /**
  * Collects triangles. `run` of a corner is {t, tau, drop, across}: from edge to edge as -1 to 1, seconds on the way, how far down it is as 0 to 1, and metres
- * from the middle. `front` is 0 for what lies on the rock and up to 1 for what stands in front of that, and `depth` how deep a stream is, in metres.
+ * from the middle. `front` is 0 for what lies on the rock and up to 1 for what stands in front of that, or the number of a strand of water, and `depth` how
+ * deep a stream is, in metres.
  */
 class Shape {
   position = []; run = []; layer = []; index = [];
@@ -118,7 +120,7 @@ function stream(r, shape, {points}, {fill}, across, every, clock) {
   });
 }
 
-/** The stream and the sheet that falls, as one ribbon, and a thinner one in front of the sheet. */
+/** The stream and the sheet that falls, as one ribbon, and a thinner one in front of the sheet, or strands if it is water. */
 function sheets(r, falls, kind, path, coarse) {
   const shape = new Shape(), {points} = falls, cols = coarse ? 8 : 14, rows = coarse ? 14 : 24;
   const across = Array.from({length:cols+1},(_,i)=>i/cols*2-1);
@@ -128,7 +130,7 @@ function sheets(r, falls, kind, path, coarse) {
   for (const p of points) { times.set(p,tau); tau += STEP/lerp(.45,1,smoothstep(p.s/points.at(-1).s,.2,1))/kind.start; }
   tau = times.get(points.at(-1));
   const lines = stream(r,shape,falls,kind,across,3,p=>times.get(p));
-  for (const front of [0,1]) {
+  for (const front of kind.flying ? [0] : [0,1]) {
     const list = front ? [] : lines;
     let before = null;
     for (let j=front ? 2 : 1;j<=rows;j++) {
@@ -141,7 +143,36 @@ function sheets(r, falls, kind, path, coarse) {
     }
     shape.weave(list);
   }
-  return shape.geometry();
+  if (kind.flying) strands(shape,path,kind,tau,falls.seed,coarse);
+  return Object.assign(shape.geometry(),{lipAt:tau});
+}
+
+/**
+ * Water does not fall as one curtain. In front of the thin film from the lip hang strands, each thrown out a little further or less far than the
+ * next and as wide as it likes, and beside them trickles find their way down the rock. Those at the back come first.
+ */
+function strands(shape, path, kind, tau, seed, coarse) {
+  const random = mulberry32(seed+31), rows = coarse ? 12 : 22, sides = coarse ? 3 : 5, list = [];
+  for (let n=0,count=coarse ? 5 : 7;n<count;n++) {
+    const middle = ((n+.2+.6*random())/count*2-1)*LIP*.86;
+    list.push({middle, half:.10+.17*random()**1.4, throwing:.80+.42*random(), drift:(random()-.5)*.16, from:.02+.05*random()});
+  }
+  list.sort((a,b)=>a.throwing-b.throwing);
+  for (const side of [-1,-1,1,1]) list.unshift({middle:side*(LIP-.04+.20*random()), half:.03+.04*random(), clings:true, drift:side*.10*random(), from:.02+.30*random()});
+  list.forEach(({middle,half,throwing,drift,from,clings},n)=>{
+    const lines = [];
+    let before = -Infinity;
+    for (let j=0;j<=rows;j++) {
+      const u = from+(1-from)*j/rows, x = middle*(1+.30*u**.8)+drift*u+(clings ? .05*Math.sin(u*9+n*2) : 0), wide = half*(clings ? 1 : .62+.75*u), at = path.at(u,x);
+      let out = clings ? at.rock+.035 : Math.max(kind.start*throwing*path.time*u,at.rock+kind.clear*Math.min(1,u*5));
+      if (!clings) before = out = Math.max(before,out);
+      lines.push(Array.from({length:sides+1},(_,i)=>{
+        const t = i/sides*2-1, own = path.at(u,x+t*wide), away = clings ? own.rock+.03+.02*(1-t*t) : Math.max(out,own.rock+.05)+(1-t*t)*wide*.55*Math.min(1,u*6);
+        return shape.point(path.lip.x+x+t*wide,own.y+.01,path.lip.z+away,[t,tau+u*path.time,own.drop,x+t*wide],clings ? -1-n : 1+n);
+      }));
+    }
+    shape.weave(lines);
+  });
 }
 
 /** A frozen fall: a sheet over the rock and in front of it icicles, of which the ones in the middle have grown down to the pool. */
@@ -195,35 +226,36 @@ function patch(r, {x,z}, [wide,deep], lies) {
   return geo;
 }
 
-/** Quads that face the camera: `own` has four numbers of each from 0 to 1, and `sort` 0 for a puff and 1 for a drop. */
-function spray(puffs, drops, seed) {
-  const geo = new THREE.InstancedBufferGeometry(), random = mulberry32(seed+97), count = puffs+drops;
+/** Quads that face the camera: `own` has four numbers of each from 0 to 1, and `sort` 0 for a puff, 1 for a drop and 2 for one on its way down. */
+function spray(puffs, drops, flying, seed) {
+  const geo = new THREE.InstancedBufferGeometry(), random = mulberry32(seed+97), count = puffs+drops+flying;
   geo.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
   geo.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));
   geo.setIndex([0,1,2,0,2,3]);
   geo.setAttribute('own',new THREE.InstancedBufferAttribute(Float32Array.from({length:count*4},()=>random()),4));
-  geo.setAttribute('sort',new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>+(i>=puffs)),1));
+  geo.setAttribute('sort',new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>(i>=puffs)+(i>=puffs+drops)),1));
   geo.instanceCount = count;
   return geo;
 }
 
 /**
- * Draws a fall that shapeFalls has made room for. `look` is the palette of the biome and `tint` the colour of its water. Returns
+ * Draws a fall that shapeFalls has made room for. `look` is the palette of the biome and `water` what waterLook tells of its water. Returns
+ * - `landing`: where water comes down, for the painter of the river, as {x, z, half},
  * - `rocks`: stones that belong to it, as {x, z, w, tone}, round the spring, at the lip and in the pool, broken from the cliff,
  * - `covers(x,z)`: where it leaves no room for plants,
  * - `shade(material)`: wets the rock behind it, or throws its light on it,
  * - `update({frozen})`, to call in every frame, and `dispose()`.
  */
-export function dressFalls(r, falls, {look, tint = '#ffffff'}) {
+export function dressFalls(r, falls, {look, water}) {
   const kind = KINDS[falls.kind], ready = isReady(kind.key), icy = isReady('scenery:icefall'), path = flight(r,falls,kind), {lip} = path, {points,seed} = falls;
   const group = new THREE.Group(), pink = missingMaterial({side:THREE.DoubleSide}), land = {x:lip.x, z:lip.z+path.at(1,0).out+kind.bulge*.6};
   const level = r.water.position.y;
   r.scene.add(group);
   const paint = {}; // the colours that a kind takes from the palette
-  if (falls.kind==='water') paint.fallTint = {value:new THREE.Color(tint)};
+  if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
   if (falls.kind==='sand') { const {sand,crest} = look.ground; paint.fallTones = {value:[sand[0],sand[1],crest[0],crest[1]].map(c=>new THREE.Color(c))}; }
   if (falls.kind==='void') paint.fallTint = {value:new THREE.Color(look.glow)};
-  const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, ...paint};
+  const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:land.z-lip.z}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, ...paint};
   function material(name, options, edit) {
     const mat = new THREE.MeshLambertMaterial({transparent:true, depthWrite:false, ...options});
     mat.customProgramCacheKey = ()=>`fall-${name}-${falls.kind}`;
@@ -235,16 +267,18 @@ export function dressFalls(r, falls, {look, tint = '#ffffff'}) {
   group.add(flowing);
   if (ice) group.add(ice);
 
-  add(flowing,sheets(r,falls,kind,path,r.lowPower),!ready ? pink : material('sheet',{side:THREE.DoubleSide},shader=>{
+  const sheet = sheets(r,falls,kind,path,r.lowPower);
+  shared.fallLip.value = sheet.lipAt;
+  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide},shader=>{
     shader.vertexShader = sheetVertex(shader.vertexShader);
-    shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal);
+    shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal(falls.kind));
   }),1.2);
-  if (ready) add(flowing,patch(r,land,kind.splash,falls.heap ? (x,z)=>Math.min(r.gy(x,z),path.end)+.03 : ()=>level+.012),material('splash',{polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1},shader=>{
+  if (ready && kind.splash) add(flowing,patch(r,land,kind.splash,falls.heap ? (x,z)=>Math.min(r.gy(x,z),path.end)+.03 : ()=>level+.012),material('splash',{polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1},shader=>{
     shader.vertexShader = splashVertex(shader.vertexShader);
     shader.fragmentShader = splashHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',splashColours(falls.kind));
   }),1.1);
   if (ready) {
-    const share = r.lowPower ? .5 : 1, mist = add(flowing,spray(Math.round(kind.puffs*share),Math.round(kind.drops*share),seed),material('spray',{},shader=>{
+    const share = r.lowPower ? .5 : 1, mist = add(flowing,spray(Math.round(kind.puffs*share),Math.round(kind.drops*share),Math.round((kind.flying || 0)*share),seed),material('spray',{},shader=>{
       Object.assign(shader.uniforms,breeze);
       shader.vertexShader = sprayVertexHead+shader.vertexShader.replace('#include <begin_vertex>',sprayPlace(falls.kind)).replace('#include <project_vertex>',`vec4 mvPosition = viewMatrix*vec4(transformed,1.);
         mvPosition.xy += corner; gl_Position = projectionMatrix*mvPosition;`);
@@ -271,7 +305,7 @@ export function dressFalls(r, falls, {look, tint = '#ffffff'}) {
 
   const glow = kind.glow && ready ? kind.glow : [0,0,0], wet = ready ? kind.wet : 0;
   return {
-    group, rocks,
+    group, rocks, landing:falls.kind==='water' && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
     covers:(x,z)=>points.some(p=>Math.hypot(p.x-x,p.z-z)<.72) || (Math.abs(x-lip.x)<path.halfAt(1)+.1 && z>lip.z-.3 && z<land.z+.5) || Math.hypot(x-land.x,z-land.z)<1.25,
     shade(mat) {
       const base = mat.onBeforeCompile, key = mat.customProgramCacheKey();

@@ -2,6 +2,7 @@
 // stops and starts again with the scene.
 import { waves } from './water.glsl.js';
 import { basalt } from './drylands.glsl.js';
+import { openWater } from './river.glsl.js';
 
 // ---- the sheet, from the spring down to where it lands
 // `run` is how far across it is from edge to edge as -1 to 1, the seconds until it gets there, how far down as 0 to 1, and metres from the
@@ -12,12 +13,12 @@ export const sheetVertex = (code) => 'attribute vec4 run; attribute vec2 layer; 
   '#include <begin_vertex>','#include <begin_vertex>\nfallRun = run; fallLayer = layer;');
 
 const TONES = {
-  water:'uniform vec3 fallTint;\n#define fallFoam mix(vec3(dot(fallTint,vec3(.3,.6,.1))),fallTint,.45)', lava:'', sand:'uniform vec3 fallTones[4];',
+  water:`uniform vec3 foamTone; uniform sampler2D strandTile;\n${openWater}`, lava:'', sand:'uniform vec3 fallTones[4];',
   void:'uniform vec3 fallTint;\n#define fallGloom (fallTint*vec3(1.12,1.4,.6))',
 };
 export const sheetHead = (kind) => /* glsl */ `
   varying vec4 fallRun; varying vec2 fallLayer;
-  uniform float fallTime, fallHigh;
+  uniform float fallTime, fallHigh, fallLip;
   uniform vec4 fallLand;
   ${waves}
   ${kind==='lava' ? basalt : TONES[kind]}
@@ -25,30 +26,48 @@ export const sheetHead = (kind) => /* glsl */ `
 
 const SHEETS = {
   water:/* glsl */ `
-  // Ropes of water keep their place at the lip. What travels down them are knots and gaps.
-  float sway = current(vec2(u*1.3,tau*1.1));
-  float rope = current(vec2(u*4.6+3.,.22*fallTime+drop*.8));
-  float knots = current(vec2(u*4.4+.9*sway+own,tau*5.2)), threads = current(vec2(u*11.+1.8*sway+.8*knots+own,tau*8.5+7.)), fine = current(vec2(u*29.+2.*knots+own,tau*15.));
-  float body = .42*rope+.66*knots+.52*threads+.26*fine;
-  float white = smoothstep(.10-.55*drop,.95-.60*drop,body);
-  white = max(white,.8*smoothstep(.10,.03,drop)*falls*smoothstep(-.2,.7,threads+.4*fine)); // it breaks at the lip
-  // The stream above has the colours of the river: dark over its shoals, with a thin waterline, and ripples that run along it.
-  vec2 q = vec2(u,tau*.75);
-  float chop = ripples(q*vec2(7.,8.)+.4*sway,fallTime*.9), small = ripples(q*vec2(17.,19.)+.4*chop,-fallTime*1.3), stroke = .30*sway+.62*chop+.26*small;
-  float shoal = 1.-smoothstep(0.,.17,depth), bank = 1.-smoothstep(.002,.016+fwidth(depth),abs(depth-.018-.010*stroke));
-  vec3 river = mix(vec3(.029,.074,.105),vec3(.066,.152,.228),smoothstep(-.65,.75,.8*sway+.3*chop))*(1.+.13*stroke+.07*small);
-  river = mix(river,vec3(.018,.034,.033)*(1.+.36*stroke),.87*shoal);
-  river += vec3(.17,.19,.19)*smoothstep(1.1,1.65,chop+.48*small+.35*sway)+vec3(.30,.30,.24)*bank*smoothstep(-.23,.56,stroke);
-  vec3 deep = mix(vec3(.055,.135,.185),vec3(.25,.41,.49),smoothstep(-.7,.7,body));
-  vec3 tone = mix(river,deep,falls);
-  tone = mix(tone*fallTint,vec3(.80,.89,.92)*fallFoam,white*falls);
-  float edge = 1.-abs(t);
-  float fray = smoothstep(.02,.34,edge+.20*knots+.16*threads+.05*fine+.05)*smoothstep(0.,.16,edge+.05*fine)*landing;
-  float gaps = smoothstep(-.95,-.35,body+.45*edge-.25*drop);
-  float cover = mix(.97-.24*shoal,mix(.62,.95,white)*gaps,falls)*mix(1.,fray,falls);
-  if (fallLayer.x>.5) cover = smoothstep(.18,.62,body-.25+.25*drop)*fray*.85*smoothstep(.08,.3,drop); // only the brightest strands stand in front
-  cover *= smoothstep(0.,.35,fallRun.y);
-  diffuseColor = vec4(tone,cover);`,
+  // 0 is the stream and the film that goes over the lip, a positive layer is a strand in front of it, a negative one a trickle on the rock.
+  float layer = fallLayer.x, edge = 1.-abs(t);
+  vec2 q = vec2(u*.74+layer*.37,tau*.66+layer*.23);
+  vec4 big = texture2D(strandTile,q), small = texture2D(strandTile,q*vec2(2.7,2.2)+.41);
+  float much = .62*big.r+.38*small.r;
+  // The further it has fallen, the more air is in it.
+  float white, cover;
+  if (layer>.5) {
+    float thin = mix(.80,.60,smoothstep(.0,.55,drop)), here = much+.42*sqrt(max(0.,edge))-.20*smoothstep(.45,1.,drop)*(1.-small.g);
+    float soft = .05+fwidth(here);
+    cover = smoothstep(thin-soft,thin+soft,here)*smoothstep(.0,.14,drop-.16*fract(layer*.377)+.10*(small.r-.5));
+    white = smoothstep(thin-.05,1.25,here+.12*small.g);
+  } else if (layer<-.5) {
+    float here = 1.05*small.r+.25*big.r+.50*sqrt(max(0.,edge));
+    cover = .55*smoothstep(.72,1.05,here)*smoothstep(0.,.08,drop);
+    white = smoothstep(.80,1.35,here);
+  } else {
+    float thin = mix(.88,.56,smoothstep(.0,.6,drop)), soft = .06+fwidth(much);
+    white = smoothstep(thin-soft,thin+soft,much);
+    cover = mix(mix(.86,.22,smoothstep(.02,.42,drop)),.92,white)*smoothstep(.0,.13,edge+.55*(much-.55)-.10*drop);
+    white *= .55+.45*small.g;
+  }
+  vec3 foamy = mix(vec3(.31,.42,.46),vec3(1.),white)*foamTone, glassy = waterMurk*1.4;
+  vec3 tone = mix(glassy,foamy,layer==0. ? smoothstep(.02,.5,white) : 1.);
+  fallTilt = (big.b*2.-1.)*.85+(small.b*2.-1.)*.55+(layer>.5 ? .9*t : 0.);
+  totalEmissiveRadiance += skyTone*.16*smoothstep(.62,.9,big.r)*(1.-white)*(layer==0. ? 1. : 0.)*(1.-.7*drop);
+  cover *= landing;
+  if (layer==0. && drop<.16) {
+    // The stream is water like that of the river, but shallow and quick.
+    vec3 eye = normalize(vViewPosition)*mat3(viewMatrix);
+    vec2 p = cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz;
+    vec3 wave = wavesAt(vec2(u,tau*.8)*.8,fallTime*.35), body, gleam;
+    seeWater(p,eye,depth*1.7,wave.xy*.12,.35,fallTime,body,gleam);
+    // Drawn out towards the lip: streaks of foam from the banks and the stones there.
+    float near = smoothstep(.9,.0,fallLip-fallRun.y), foam = .75*smoothstep(.80,1.12,big.r*.55+.45*small.g+.55*near*smoothstep(.55,.05,edge)+.35*(1.-smoothstep(.0,.07,depth))*smoothstep(-.1,.6,wave.z));
+    body = mix(body,foamTone*(.72+.30*small.r),foam);
+    float over = smoothstep(.0,.16,drop);
+    totalEmissiveRadiance += gleam*(1.-foam)*(1.-over);
+    tone = mix(body,tone,over);
+    cover = mix(max(smoothstep(.004,.05,depth),foam),cover,over);
+  }
+  diffuseColor = vec4(tone,cover*smoothstep(0.,.35,fallRun.y));`,
   lava:/* glsl */ `
   // Crust forms on the stream, tears apart over the edge and hangs in the melt as dark rags.
   float sway = current(vec2(u*1.7,tau*.9));
@@ -104,13 +123,14 @@ const SHEETS = {
 export const sheetColours = (kind) => /* glsl */ `
   float t = fallRun.x, tau = fallRun.y-fallTime, drop = fallRun.z, depth = fallLayer.y, u = fallRun.w, own = fallLayer.x*17.3;
   float falls = smoothstep(.0,.10,drop), bed = smoothstep(.0,.15,depth); // 0 along the banks
+  float fallTilt = 0.;
   float landing = 1.-smoothstep(.90,.99,drop+.045*current(vec2(u*9.,fallTime*2.1))); // it goes under in the splash, not along a line
   ${SHEETS[kind]}
 `;
 
 // What falls is lit from all sides, for light goes through it.
-export const sheetNormal = /* glsl */ `#include <normal_fragment_maps>
-normal = normalize(normal*faceDirection+1.1*(viewMatrix*vec4(0.,1.,0.,0.)).xyz);`;
+export const sheetNormal = (kind) => /* glsl */ `#include <normal_fragment_maps>
+normal = normalize(normal*faceDirection+(viewMatrix*vec4(${kind==='water' ? '1.1*fallTilt,.55' : '0.,1.1'},0.,0.)).xyz);`;
 
 // ---- where it lands
 export const splashVertex = (code) => 'varying vec3 splashAt;\n'+code.replace('#include <begin_vertex>','#include <begin_vertex>\nsplashAt = position;');
@@ -121,16 +141,8 @@ export const splashHead = (kind) => /* glsl */ `
   ${waves}
   ${TONES[kind]}
 `;
+// Water has none: there the pool itself is stirred up, see fallAt in river.glsl.js.
 const SPLASHES = {
-  water:/* glsl */ `
-  float swirl = current(at*2.1+vec2(.0,-.35)*fallTime);
-  float boil = current(at*6.5+vec2(.9*swirl,-1.7*fallTime))+.6*current(at*13.+vec2(1.3*fallTime,-1.1*fallTime));
-  float churn = 1.-smoothstep(.10,.85,far+.20*boil+.14*swirl);
-  // Rings of foam run outwards and break up on the way.
-  float wave = sin((far-.62*fallTime)*13.+2.2*swirl+.7*boil), ring = smoothstep(.35,.95,wave+.35*boil)*smoothstep(1.35,.35,far)*smoothstep(-.5,.35,swirl+.3*boil);
-  float lace = smoothstep(.30,.75,current(at*4.2+vec2(.5*swirl,-.55*fallTime))+.35*boil)*smoothstep(1.2,.4,far);
-  float foam = max(churn*(.72+.28*boil),max(.55*ring,.42*lace));
-  diffuseColor = vec4(mix(vec3(.55,.68,.73),vec3(.88,.93,.94),smoothstep(.2,.9,foam))*fallFoam,clamp(foam,0.,.95)*rim);`,
   lava:/* glsl */ `
   float swirl = current(at*2.4+vec2(0.,-.12)*fallTime), grit = current(vec2(round0*6.,far*7.-.7*fallTime)), fold = current(vec2(round0*2.6+.6*swirl,far*4.2-.45*fallTime));
   float near = max(0.,far+.16*swirl+.07*grit), well = exp(-near*near*8.);
@@ -167,21 +179,26 @@ export const splashColours = (kind) => /* glsl */ `
 // ---- mist, drops, embers, dust and motes
 export const sprayVertexHead = /* glsl */ `
   attribute vec4 own; attribute float sort;
-  uniform float fallTime, fallHigh; uniform vec4 fallLand; uniform vec3 wind;
+  uniform float fallTime, fallHigh, fallReach; uniform vec4 fallLand, fallFlight; uniform vec3 wind;
   varying vec2 sprayAt, sprayLife; varying vec4 sprayOwn;
 `;
 // Each sets `spot`, `size` in metres and `age` from 0 to 1.
 const PLACES = {
   water:/* glsl */ `
-  if (sort<.5) {
-    age = fract(own.x+fallTime*(.20+.14*own.y));
-    spot += vec3(side*(1.+.5*age),.06+(.25+.95*own.z)*sqrt(age),.05+(.1+.75*own.w)*age);
-    size = vec2(.20+.50*age+.22*own.y);
-  } else {
+  if (sort<.5) { // water that is thrown up and comes apart
     age = fract(own.x+fallTime*(1.05+.6*own.y));
-    float turn = own.z*6.283, fast = .35+.95*own.w; // up and down again
-    spot += vec3(side*.95+cos(turn)*fast*.55*age,.04+(.45+.75*own.y)*2.2*age*(1.-age),.05+(.25+.75*abs(sin(turn)))*fast*.55*age);
-    size = vec2(.75,1.5)*(.007+.011*own.z);
+    spot += vec3(side*(.95+.25*age),.02+(.35+.75*own.w)*1.7*age*(1.-age),.02+(.10+.42*own.y)*age);
+    size = vec2(.13+.10*own.w+.22*age,.17+.16*own.w+.16*age);
+  } else if (sort<1.5) {
+    age = fract(own.x+fallTime*(1.05+.6*own.y));
+    float turn = own.z*6.283, fast = .35+1.05*own.w; // up and down again
+    spot += vec3(side*.95+cos(turn)*fast*.6*age,.04+(.45+.95*own.y)*2.2*age*(1.-age),.05+(.25+.75*abs(sin(turn)))*fast*.6*age);
+    size = vec2(.75,1.3)*(.006+.010*own.z);
+  } else { // drops that leave the strands
+    age = fract(own.x+fallTime/fallFlight.w);
+    float sec = age*fallFlight.w;
+    spot = vec3(fallLand.x+side*(.86+.42*age),fallLand.y+fallHigh-fallFlight.y*sec-.5*fallFlight.z*sec*sec,fallLand.z-fallReach*(1.-age*(.9+.42*own.w))+.10*own.y);
+    size = vec2(.0055+.006*own.y,.010+.030*age);
   }`,
   lava:/* glsl */ `
   if (sort<.5) {
@@ -228,7 +245,7 @@ export const sprayHead = (kind) => /* glsl */ `
 `;
 // A puff and a drop of each kind: how much it covers, its colour and its own light.
 const MOTES = {
-  water:[['puff*.20','vec3(.86,.92,.94)*fallFoam','vec3(0.)'],['bead*.85*smoothstep(1.,.7,age)','vec3(.92,.96,.97)*fallFoam','vec3(.03)']],
+  water:[['.62*splat*smoothstep(0.,.08,age)','foamTone*(.86+.3*lobes)','vec3(0.)'],['bead*.85*smoothstep(1.,.7,age)','foamTone','.05*skyTone']],
   lava:[['puff*.17','vec3(.16,.13,.13)','vec3(.10,.012,.001)*(1.-age)'],['bead*smoothstep(1.,.5,age)','vec3(0.)','mix(vec3(1.7,.62,.06),vec3(1.1,.10,.004),age)']],
   sand:[['puff*.24','mix(fallTones[2],fallTones[3],.5)','vec3(0.)'],['0.','vec3(1.)','vec3(0.)']],
   void:[['puff*.30','vec3(.03,.012,.05)','fallGloom*.16*(1.-age)'],['bead*smoothstep(1.,.6,age)*(.55+.45*sin(fallTime*5.+sprayOwn.z*40.))','vec3(0.)','fallTint*1.5+vec3(.4,.3,.45)*sprayOwn.y']],
@@ -241,6 +258,8 @@ export const sprayColours = (kind) => {
   // Uneven lobes keep the puffs from reading as discs.
   float lobes = current(sprayAt*1.7+sprayOwn.xy*31.)*.34+current(sprayAt*3.9+sprayOwn.zw*17.)*.16;
   float puff = pow(1.-smoothstep(.10,1.,reach+lobes),1.4)*smoothstep(0.,.14,age)*pow(1.-age,1.2), bead = 1.-smoothstep(.15,1.,reach);
+  // Torn clumps of drops, which thin out from their edges.
+  float torn = .40*current(sprayAt*2.4+sprayOwn.xy*23.)+.36*current(sprayAt*vec2(8.,5.)+sprayOwn.zw*41.)+.34*current(sprayAt*vec2(19.,12.)+sprayOwn.yx*57.), splat = smoothstep(.0,.42,torn+.62-1.05*reach-.85*age);
   diffuseColor = isPuff ? vec4(${puff[1]},${puff[0]}) : vec4(${drop[1]},${drop[0]});
   totalEmissiveRadiance += isPuff ? ${puff[2]} : ${drop[2]};
 `;

@@ -65,4 +65,20 @@ for (const biome of biomes) for (const seed of SEEDS) {
   assert.ok(river, `${name}: the brook does not reach the river`);
   assert.ok(plan.mouth < (80 * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
 }
+// The map of the river: deeper away from the banks, with a current from the fall to where the water leaves the land. A lake has none.
+const { channelMap, DEEPEST, FASTEST } = await import('../js/render/vfx/water-maps.js');
+const read = (map, x, z) => {
+  const { width, height, data } = map.image, k = 4 * (Math.min(height - 1, Math.floor(z / 20 * height)) * width + Math.min(width - 1, Math.floor(x / 20 * width)));
+  return { deep: data[k] / 255 * DEEPEST, vx: (data[k + 1] - 128) / 127 * FASTEST, vz: (data[k + 2] - 128) / 127 * FASTEST, foam: data[k + 3] / 255 };
+};
+const fallsAt = { x: 10, z: 3, half: 0.7 };
+const course = channelMap(20, 20, (x, z) => (Math.abs(x - 10) < 1.2 && z > 1.5 && z < 12) || (z > 11 && z < 16), [], fallsAt);
+assert.equal(read(course, 3, 3).deep, 0, 'dry land has a depth');
+assert.ok(read(course, 5, 13.5).deep > read(course, 5, 11.3).deep, 'it is not deeper away from the bank');
+assert.ok(read(course, 10, 8).vz > 0.1 && Math.abs(read(course, 10, 8).vx) < 0.05, 'the brook does not run away from the fall');
+assert.ok(read(course, 3, 13.5).vx > 0.02 && read(course, 17, 13.5).vx > 0.02, 'the river does not run on past the brook');
+assert.ok(read(course, 10, 4.5).foam > read(course, 10, 9).foam, 'foam does not thin out on its way');
+const lake = channelMap(20, 20, (x, z) => Math.hypot(x - 10, z - 10) < 5, [{ x: 10, z: 10, w: 1 }], null);
+assert.equal(read(lake, 10, 10).deep, 0, 'a stone in the water is no bank');
+for (const [x, z] of [[7, 10], [13, 10], [10, 7]]) { const { vx, vz, foam, deep } = read(lake, x, z); assert.ok(!vx && !vz && !foam && deep > 0.3, 'a lake has a current'); }
 console.log(`Checked the falls of ${Object.keys(FALLS).length} biomes with ${SEEDS.length} seeds`);
