@@ -185,6 +185,7 @@ The same world can change mood without losing its painting style. The broad colo
 | **Ashlands** | Matte charcoal, warm dust and occasional intense heat. | Spent ash stays quiet. Active seams catch the underside of nearby rocks with orange light. Distance dissolves into warm haze. |
 | **Dune Wastes** | Bleached gold ridges and cooler sheltered slopes. | Long wind-swept marks, narrow crest shadows and very few sharp highlights. Water at an oasis has a distinctly smoother, cooler sheen. |
 | **The Voidscar** | Dead grey soil under a dark violet sky, eaten by something that is still alive. | Thin branching veins beat slowly and are the brightest marks on the ground. Crust and thorns stay nearly black. Dim violet leans towards red, or it turns blue on the screen. |
+| **The Crystal Caverns** | Grey rock and trodden earth in a calm half-light, with one warm shaft of day. | Lanterns pick out worn timber. Crystals are solid stone with chalky, chipped edges, and tint only what is close to them. Cut rock shows its inside, then fades into the dark. |
 
 ## Visual review
 

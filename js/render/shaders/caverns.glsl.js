@@ -94,36 +94,32 @@ export const groundHead = (cells) => /* glsl */ `
 
 export const groundColours = /* glsl */ `
   vec2 p = field.xz;
-  vec3 brush = texture2D(strokes,p/2.7).rgb-.5, fleck = texture2D(strokes,p.yx/1.1).rgb-.5;
-  vec4 broad = murk(p*.62), small = murk(p*2.3+7.), fine = murk(p*11.3);
-  float grain = dot(brush,vec3(.58,.65,.41))+.3*fine.x;
+  vec3 brush = texture2D(strokes,p/2.7).rgb-.5;
+  vec4 broad = murk(p*.62), small = murk(p*2.3+7.);
+  float grain = dot(brush,vec3(.58,.65,.41));
   #include <color_fragment>
   vec3 earth = groundTone.rgb;
   float room = caveGlowAt(p).a; // metres to the nearest rock
 
-  // Silt that the water left behind, with grit in it, over worn stone.
-  // It is the rock of the walls, trodden flat: silt fills its hollows first.
-  vec4 slab = texture2D(cliffRock,p/5.3+.04*broad.xy)*2.-1.;
-  float bare = smoothstep(-.34,.10,broad.x+.40*small.y+.30*grain+.55*slab.b);
-  vec3 dust = mix(silt[0],silt[1],smoothstep(-.8,.8,.5*broad.z+.40*small.x+.55*grain));
-  vec3 worn = mix(damp[0],damp[1],smoothstep(-.7,.8,.7*slab.a+.4*broad.y+.35*small.z+.4*grain));
+  // The rock of the walls, trodden flat. Earth lies on it, and leaves the higher slabs bare.
+  vec4 slab = texture2D(cliffRock,p/5.3+.02*broad.xy)*2.-1.;
+  float bare = smoothstep(-.10,.42,.75*broad.x+.30*small.y+.55*slab.a+.35*slab.b+.10*grain);
+  vec3 dust = mix(silt[0],silt[1],clamp(.46+.50*broad.z+.18*small.x+.20*grain,0.,1.));
+  vec3 worn = mix(damp[0],damp[1],clamp(.48+.45*slab.a+.35*broad.y+.12*grain,0.,1.));
   worn *= slab.b>0. ? 1.+.8*slab.b : 1.+.9*slab.b;
-  vec3 land = mix(dust,worn,bare);
-  land *= 1.+strength*(.20*grain+.16*fleck.b);
-  floorBend = slab.rg*bare;
-  // Grit: single light and dark grains.
-  float grit = murk(p*21.).z+.5*murk(p*37.).x;
-  land *= 1.+.22*smoothstep(.42,.6,grit)-.2*smoothstep(.42,.6,-grit);
+  vec3 land = mix(dust*(1.+.25*min(0.,slab.b)),worn,bare);
+  land *= 1.+strength*.07*grain;
+  floorBend = slab.rg*(.25+.75*bare);
 
   // Dripstone creeps from the walls over the floor, in low terraces.
   float creep = 1.-smoothstep(.15,.95,room+.55*broad.y+.3*small.x), steps = fract(room*3.4+.9*small.x+.5*broad.y);
   vec3 sinter = mix(flow[0],flow[1],.35+.35*smoothstep(-.6,.7,small.w+.6*grain)+.3*smoothstep(.55,.95,steps));
   sinter *= .62+.38*smoothstep(0.,.25,steps);
-  land = mix(land,sinter*.8,.62*creep*step(.0,room));
+  land = mix(land,sinter*.8,.40*creep*step(.0,room));
 
   // Shallow films of water in the hollows and along the river.
   float shore = 1.-smoothstep(.0,.16,field.y-level-.02*grain);
-  floorWet = max(smoothstep(.36,.45,broad.w*.8+.26*small.x-.22*slab.b)*(1.-creep)*(1.-smoothstep(.02,.4,abs(dFdx(field.y))+abs(dFdy(field.y)))),shore);
+  floorWet = max(smoothstep(.40,.56,broad.w*.8+.20*small.x-.22*slab.b)*(1.-creep)*(1.-smoothstep(.02,.4,abs(dFdx(field.y))+abs(dFdy(field.y)))),shore);
   floorWet *= 1.-inBeam(caveAt); // it dries up where daylight falls
   land *= mix(1.,.42,floorWet);
   floorBend *= 1.-floorWet;
@@ -165,99 +161,42 @@ export const groundCutGlow = /* glsl */ `
   vec3 speck = floor(caveAt*120.), h = fract(sin(vec3(dot(speck,vec3(12.99,78.23,37.72)),dot(speck,vec3(39.35,11.13,83.16)),dot(speck,vec3(73.16,52.24,9.15))))*43758.55);
   float catches = pow(max(0.,dot(normalize(h-.5),-look)),18.), near = 1.-smoothstep(.004,.010,length(fwidth(caveAt)));
   totalEmissiveRadiance += step(.97,h.x)*catches*near*caveGlowAt(caveAt.xz+(normal*mat3(viewMatrix)).xz*.5).rgb*2.2;
-  // What is cut, and the top of the rock, is black. A pale line follows the edge.
+  // Where rock is cut, one sees its inside: dim near the hall, and lost in the dark further in. A pale line follows the edge.
   float cut = max(smoothstep(-.02,.03,caveCut),smoothstep(caveTop-.34,caveTop-.12,field.y+.16*murk(field.xz*1.3).x));
   float lip = smoothstep(-.17,-.03,caveCut)*(1.-smoothstep(-.02,.03,caveCut));
   float left = (1.+.6*lip)*(1.-cut); // the light is summed up by now
   reflectedLight.directDiffuse *= left; reflectedLight.indirectDiffuse *= left;
   totalEmissiveRadiance *= 1.+.6*lip;
   float inner = -caveGlowAt(field.xz).a; // metres into the rock
-  vec3 mass = caveSky+vec3(.012,.015,.022)*exp(-max(0.,inner)*1.7)*max(0.,.8+.8*murk(field.xz*2.1).y+.5*murk(field.xz*7.).x);
+  vec4 broken = texture2D(cliffRock,field.xz/3.1+.3)*2.-1.;
+  vec3 mass = caveSky+cliffTone[1]*vec3(.19,.178,.18)*(1.+.7*broken.a)*(1.+.9*broken.b)*exp(-1.15*max(0.,inner-.1));
   totalEmissiveRadiance = mix(totalEmissiveRadiance,mass,cut);
 }
 `;
 
-// ---- the ceiling and dripstone
-export const dripHead = (cells) => /* glsl */ `
+// ---- the ceiling
+export const roofHead = /* glsl */ `
   varying vec3 caveNormal;
-  uniform sampler2D strokes;
-  uniform vec3 flow[2], rockTone[2];
+  uniform sampler2D roofSheet;
+  uniform vec3 rockTone[2];
   uniform float caveInside;
-  ${noise(cells)}
-  vec4 murkAll(vec3 p, vec3 n) { vec3 w = n*n; return murk(p.zy)*w.x+murk(p.xz)*w.y+murk(p.xy)*w.z; }
+  vec4 roofPiece = vec4(0.);
 `;
 /** Only seen from inside. It comes and goes grain by grain. */
 export const dripFade = /* glsl */ `
 if (caveInside<.999 && fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))))>=caveInside) discard;
 `;
-export const dripColours = (roof) => /* glsl */ `
+/** The rock of the walls, seen from below. */
+export const roofColours = /* glsl */ `
 #include <color_fragment>
 {
-  vec3 n = normalize(caveNormal), at = caveAt;
-  vec4 broad = murkAll(at*.7,n), small = murkAll(at*3.1+5.,n), fine = murkAll(at*13.,n);
-  vec3 daub = texture2D(strokes,vec2(at.x*.8+at.z*.6,at.y*.55)*.8).rgb-.5;
-  float tone = .45*broad.x+.3*small.y+.3*fine.x+1.1*dot(daub,vec3(.5,.5,.4));
-  ${roof ? `
-  float seam = abs(broad.w+.3*small.z), crack = 1.-smoothstep(.02,.09,seam);
-  vec3 stone = mix(rockTone[0],rockTone[1],smoothstep(-.8,.8,tone));
-  stone = mix(stone,mix(flow[0],flow[1],.5+.4*small.x),.45*smoothstep(.05,.5,broad.y));
-  stone *= 1.-.5*crack;` : `
-  // Built up in rings, which the water keeps wet.
-  float ring = sin(at.y*(26.+6.*vColor.g)+2.2*small.x+3.*broad.x);
-  vec3 stone = mix(flow[0],flow[1],smoothstep(-.8,.9,tone+.09*ring));
-  stone *= .94+.06*smoothstep(-.4,.5,ring);
-  stone *= .72+.28*smoothstep(-.2,.35,small.w+.6*broad.z); // dark where it is wet`}
-  diffuseColor.rgb = stone*${roof ? '1.' : 'vColor.r'};
+  roofPiece = texture2D(roofSheet,caveAt.xz/4.)*2.-1.;
+  vec3 stone = mix(rockTone[0],rockTone[1],.42+.35*roofPiece.a+.25*caveNormal.x);
+  stone *= roofPiece.b>0. ? 1.+.6*roofPiece.b : 1.+.85*roofPiece.b;
+  diffuseColor.rgb = stone;
 }`;
-/** Wet stone shines at its edges in the colour of the crystals nearby. */
-export const dripShine = /* glsl */ `
-{
-  vec3 look = normalize(vViewPosition);
-  float edge = pow(1.-clamp(dot(normal,look),0.,1.),3.);
-  totalEmissiveRadiance += .16*edge*caveGlowAt(caveAt.xz+(normal*mat3(viewMatrix)).xz*.8).rgb;
-}
-`;
-
-// ---- crystals
-export const gemVertex = /* glsl */ `
-#include <begin_vertex>
-grown = grow; spot = position; stands = instanceMatrix[3].xyz;
-gemNormal = mat3(instanceMatrix)*normal;`;
-export const gemHead = (cells) => /* glsl */ `
-  varying vec3 grown, spot, stands, gemNormal;
-  uniform float caveTime;
-  ${noise(cells)}
-`;
-export const gemGlow = /* glsl */ `
-#include <emissivemap_fragment>
-{
-  // grown: along the stem, a number of its own, and across a face from -1 to 1 at its edges
-  float t = clamp(grown.x,0.,1.), tone = grown.y, side = abs(grown.z);
-  vec3 hue = vColor.rgb, look = normalize(vViewPosition), into = look*mat3(viewMatrix);
-  float facing = clamp(dot(normal,look),0.,1.);
-  // Clouds and flaws inside lie deeper than the face, so they move against it.
-  vec3 inside = spot-into*(.10+.05*tone);
-  vec4 cloud = murk(vec2(inside.x+inside.z*.7,inside.y*.55)*7.+tone*31.), flaw = murk(vec2(inside.z-inside.x*.6,inside.y*.9)*17.+tone*13.);
-  float veil = smoothstep(-.35,.75,cloud.x+.4*flaw.y);
-  // Planes inside the stem, and the fine steps in which it grew.
-  float plane = dot(inside.xz,vec2(cos(tone*6.),sin(tone*6.)))*11.+tone*5.+.5*cloud.z, split = fract(plane), soft = fwidth(plane);
-  float planes = mix(.5,mix(split,.0,smoothstep(1.-soft-.02,1.,split)),1.-smoothstep(.3,.9,soft));
-  float grew = murk(vec2(tone*17.+floor(grown.x*2.),spot.y*19.)).x+.6*murk(vec2(tone*7.,spot.y*47.)).y;
-  float px = fwidth(grown.z), rim = smoothstep(.84-px,.97,side);
-  float beat = .88+.12*sin(caveTime*.7+stands.x*1.7+stands.z*2.3+tone*6.);
-  // Clear and pale at the point, deep and bright towards the root.
-  vec3 deep = hue*(.12+.88*hue*hue), pale = mix(hue,vec3(1.),.6);
-  float core = mix(1.,.35,smoothstep(.0,.95,t))*(.35+.65*facing);
-  vec3 light = deep*(.12+1.0*core*veil)+hue*.22*veil*veil*(1.-t)+pale*.26*pow(veil,5.)*facing*(1.-.6*t);
-  light += pale*(rim*(.05+.16*t)+.10*smoothstep(.7,1.,t));
-  light *= .72+.62*planes;
-  light *= 1.+.30*smoothstep(.1,.5,grew)-.18*smoothstep(.1,.5,-grew);
-  light += hue*.45*pow(1.-facing,2.5);
-  // Each face catches a different part of the hall.
-  light *= .66+.55*fract(tone*7.3+dot(floor(normalize(gemNormal)*3.),vec3(.37,.21,.53)));
-  totalEmissiveRadiance += light*beat*.95;
-  diffuseColor.rgb = mix(deep*.35,pale*.30,rim*.35+.25*t);
-}`;
+export const roofNormal = /* glsl */ `#include <normal_fragment_maps>
+normal = normalize(normal+mat3(viewMatrix)*vec3(roofPiece.r,0.,roofPiece.g)*.9);`;
 
 // ---- the shaft of daylight
 export const beamVertex = /* glsl */ `
@@ -276,7 +215,8 @@ uniform float caveTime, power;
 ${noise(cells)}
 void main() {
   float through = abs(dot(normalize(face),normalize(cameraPosition-at)));
-  float turn = atan(face.z,face.x+1e-5), streak = .62+.5*murk(vec2(turn*2.6+.05*caveTime,high*.35)).x+.35*murk(vec2(turn*6.,high*.2-.03*caveTime)).y;
+  vec2 turn = normalize(face.xz+1e-5); // no angle, which would jump once on the way round
+  float streak = .62+.5*murk(turn*2.6+vec2(.05*caveTime,high*.35)).x+.35*murk(turn*6.+vec2(high*.2,-.03*caveTime)).y;
   float smoke = .8+.5*murk(at.xy*.45+vec2(.04,-.02)*caveTime).z;
   float light = pow(through,1.7)*streak*smoke*smoothstep(0.,.28,high)*smoothstep(1.,.45,high);
   gl_FragColor = vec4(tone*light*power,1.);

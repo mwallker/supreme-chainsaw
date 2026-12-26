@@ -1,7 +1,8 @@
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
-import { cavern, dripShape, sparShape } from './caverns.js';
+import { cavern } from './caverns.js';
+import { dripShape, sparShape } from './cave-stone.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver, waterLook } from './river.js';
 import { dressFalls } from './waterfalls.js';
@@ -927,6 +928,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     air:look.air,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
     footAt:cave?.footAt,
+    /** Whether all of it stands: the timber of a mine is painted first. */
+    ready:cave?.ready,
     plantTones: city ? {grass:plantTones.grass} : plantTones,
     vegetation: {
       set value(next) {

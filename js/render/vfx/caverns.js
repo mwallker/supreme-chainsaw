@@ -16,10 +16,12 @@ import { ROCK, SOLID } from './cave-plan.js';
 import { CELLS, murkMap } from './void.js';
 import { SUNBEAM } from '../shaders/sunbeam.glsl.js';
 import * as glsl from '../shaders/caverns.glsl.js';
+import { dripMaterial, dripShape, gemMaterial, roofSheet } from './cave-stone.js';
+import { mineWorks, raise } from './mine.js';
 
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor
-const LOW = .5; // what is left of a wall that would hide the floor behind it
+const LOW = .32; // what is left of a wall that would hide the floor behind it
 const FAR = 16; // metres that one looks behind a wall for a floor
 
 /** For each lattice point the nearest one where `is` is true, as its number, or -1. */
@@ -69,7 +71,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   function crystals(x,z,size,tint) {
     const wall = wallAt(x,z), color = tints[tint], near = roomAt(x,z)<1.6;
     taken.push({x,z,far:size*.34});
-    lamps.push({x:x-wall.x*.15,z:z-wall.z*.15,reach:2+2.7*size,power:.34+.58*size,color});
+    lamps.push({x:x-wall.x*.15,z:z-wall.z*.15,reach:1.3+1.7*size,power:.12+.30*size,color});
     for (let n=0;n<1+Math.round(3*size);n++) { // small ones gather around it
       const a = random()*6.28, far = n ? (.3+.5*random())*(.5+.5*size) : 0, px = x+far*Math.cos(a), pz = z+far*Math.sin(a), own = n ? size*(.18+.28*random()) : size;
       if (n && (!free(px,pz) || roomAt(px,pz)<.12 || !steady(px,pz,.2))) continue;
@@ -117,8 +119,8 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
 
   // ---- the light
   const mine = plan && mineWorks(r,plan,{roomAt,seed});
-  if (mine) for (const lamp of mine.lamps) lamps.push({...lamp,reach:4.6,power:1.5,color:new THREE.Color('#ff9a45')});
-  if (plan) lamps.push({x:plan.beam.x,z:plan.beam.z,reach:9.5,power:.42,color:new THREE.Color('#9fb9e6')}); // the bright floor lights up the hall around it
+  if (mine) for (const lamp of mine.lamps) lamps.push({...lamp,reach:6,power:1.15,color:new THREE.Color('#ffc794')});
+  if (plan) lamps.push({x:plan.beam.x,z:plan.beam.z,reach:10,power:.55,color:new THREE.Color('#e2d6c4')}); // the bright floor lights up the hall around it
   const glow = new Float32Array(NX*NZ*4), solid = (x,z) => +(roomAt(x,z)<0);
   for (const {x,z,reach,power,color} of lamps) {
     const n = Math.ceil(reach/S), i0 = Math.round(x/S), j0 = Math.round(z/S);
@@ -139,15 +141,15 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const inside = {value:0}, pixels = {value:1}, pair = colors => ({value:colors.map(c=>new THREE.Color(c))}), murk = {value:murkMap()};
   const light = {caveGlow:{value:map}, caveSize:{value:new THREE.Vector3(NX,NZ,S)}, caveLean:{value:lean}, caveBeam:{value:plan ? new THREE.Vector4(plan.beam.x,plan.beam.z,plan.beam.wide,gloom) : new THREE.Vector4(-99,-99,.1,gloom)}};
   /** Lets the crystals shine on a material of the land, and keeps most of the sun from it. `glsl` comes after the light. */
-  function shade(material, {mirror = false, glows = true, after = ''} = {}) {
+  function shade(material, {mirror = false, after = ''} = {}) {
     const base = material.onBeforeCompile, key = material.customProgramCacheKey();
-    material.customProgramCacheKey = ()=>`${key}|cave${mirror ? '-mirror' : ''}${glows ? '' : '-sun'}${after.length}`;
+    material.customProgramCacheKey = ()=>`${key}|cave${mirror ? '-mirror' : ''}${after.length}`;
     material.onBeforeCompile = (shader,gl)=>{
       base.call(material,shader,gl);
       Object.assign(shader.uniforms,light);
       shader.vertexShader = 'varying vec3 caveAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','vec3 caveWhole = position;\n#include <begin_vertex>').replace('#include <project_vertex>',glsl.lightVertex);
       shader.fragmentShader = glsl.lightHead+shader.fragmentShader.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(SUNBEAM,`${SUNBEAM}\n${glsl.lightSun}`)
-        .replace('#include <lights_fragment_end>',`${glows ? glsl.lightGlow(mirror) : '#include <lights_fragment_end>'}\n${after}`);
+        .replace('#include <lights_fragment_end>',`${glsl.lightGlow(mirror)}\n${after}`);
     };
     return material;
   }
@@ -171,45 +173,43 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   }
 
   // ---- dripstone, on the floor and under the ceiling
-  function dripstone({roof = false, hangs = false} = {}) {
-    const mat = new THREE.MeshLambertMaterial({shadowSide:THREE.DoubleSide});
-    mat.customProgramCacheKey = ()=>`cave-drip${roof ? '-roof' : ''}${hangs ? '-hangs' : ''}`;
+  function roof() {
+    const mat = new THREE.MeshLambertMaterial();
+    mat.customProgramCacheKey = ()=>'cave-roof';
     mat.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms,{strokes:{value:strokes}, murkMap:murk, flow:pair(stone), rockTone:pair([biome.look.cliff.shade,biome.look.cliff.light]), caveInside:inside});
-      shader.vertexShader = 'varying vec3 caveNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>\ncaveNormal = ${roof ? 'normal' : 'mat3(instanceMatrix)*normal'};`);
-      shader.fragmentShader = glsl.dripHead(CELLS)+shader.fragmentShader.replace('#include <color_fragment>',(hangs ? glsl.dripFade : '')+glsl.dripColours(roof));
+      Object.assign(shader.uniforms,{roofSheet:{value:roofSheet()}, rockTone:pair([biome.look.cliff.shade,biome.look.cliff.light]), caveInside:inside});
+      shader.vertexShader = 'varying vec3 caveNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncaveNormal = normal;');
+      shader.fragmentShader = glsl.roofHead+shader.fragmentShader.replace('#include <color_fragment>',glsl.dripFade+glsl.roofColours).replace('#include <normal_fragment_maps>',glsl.roofNormal);
     };
-    return shade(mat,{after:glsl.dripShine});
+    return shade(mat);
   }
-  const spar = new THREE.MeshLambertMaterial();
-  spar.customProgramCacheKey = ()=>'cave-spar';
-  spar.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms,{murkMap:murk, caveTime:r.waterTime});
-    shader.vertexShader = 'attribute vec3 grow; varying vec3 grown, spot, stands, gemNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',glsl.gemVertex);
-    shader.fragmentShader = glsl.gemHead(CELLS)+shader.fragmentShader.replace('#include <emissivemap_fragment>',glsl.gemGlow);
-  };
-  const materials = {spar:shade(spar,{glows:false}), stalagmite:dripstone()}, own = [];
+  const drip = {tones:[biome.look.cliff.shade,biome.look.cliff.light],lime:stone[1]};
+  const materials = {spar:shade(gemMaterial({coarse:r.lowPower})), stalagmite:shade(dripMaterial(drip))}, own = [];
   const hanging = new THREE.Group();
   root.add(hanging);
   const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
-  put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},dripstone({roof:true,hangs:true})),'scenery:vault',hanging);
+  put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},roof()),'scenery:vault',hanging);
   // The many small ones need fewer triangles.
-  for (const [some,shape] of [[spikes.filter(s=>s.long>=.85),[3,0]],[spikes.filter(s=>s.long<.85),[2,1]]]) {
+  for (const [some,shape] of [[spikes.filter(s=>s.long>=.85),[3,1]],[spikes.filter(s=>s.long<.85),[1,1]]]) {
     if (!some.length) continue;
-    const mesh = new THREE.InstancedMesh(dripShape(...shape),dripstone({hangs:true}),some.length), obj = new THREE.Object3D(), color = new THREE.Color();
+    const mesh = new THREE.InstancedMesh(dripShape(...shape),shade(dripMaterial({...drip,hangs:inside})),some.length), obj = new THREE.Object3D(), color = new THREE.Color();
     some.forEach(({x,y,z,wide,long},i)=>{
-      obj.position.set(x,y,z); obj.rotation.set(Math.PI,i*2.4,0); obj.scale.set(wide/.17,long,wide/.17); obj.updateMatrix();
+      obj.position.set(x,y,z); obj.rotation.set(Math.PI,i*2.4,0); obj.scale.set(wide/.13,long,wide/.13); obj.updateMatrix();
       mesh.setMatrixAt(i,obj.matrix); mesh.setColorAt(i,color.setRGB(.75+.35*hash(i,5,seed),hash(i,6,seed),0));
     });
     put(mesh,'scenery:stalactites',hanging);
   }
-  if (mine) put(new THREE.Mesh(mine.geometry,shade(new THREE.MeshLambertMaterial({vertexColors:true}))),'scenery:mine').castShadow = true;
+  // The mine is built of the painted timber of the houses, which may still have to dry.
+  const timber = new THREE.Group(), lampGlow = 1.6;
+  root.add(timber);
+  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer==='glow') { mat.color.setScalar(lampGlow); return mat; } return shade(mat); });
+  works?.ready.then(stands=>{ if (stands) for (const m of timber.children) { m.name = named('Cave','mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
   const daylight = hole && shaft(r,{plan,hole,lean,tone:dayTone,murk,pixels,seed});
   if (daylight) { put(daylight.sky,'scenery:daylight',hanging); if (isReady('scenery:daylight')) { for (const m of [daylight.beam,daylight.dust]) { own.push(m); root.add(m); } } else for (const m of [daylight.beam,daylight.dust]) { m.geometry.dispose(); m.material.dispose(); } }
 
   const down = new THREE.Vector3();
   return {
-    root, growths, materials, ground, shade, spikes, lamps,
+    root, growths, materials, ready:works?.ready ?? Promise.resolve(true), ground, shade, spikes, lamps,
     /** Whether a point lies in the rock, where nothing grows. */
     solid:(x,z) => roomAt(x,z)<.05,
     /** The height of the floor that is nearest to a point: the camera does not climb over the rock. */
@@ -223,6 +223,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     },
     dispose() {
       root.removeFromParent();
+      works?.dispose();
       for (const m of own) { m.geometry.dispose(); m.material.dispose(); if (m.isInstancedMesh) m.dispose(); }
       map.dispose();
     },
@@ -282,111 +283,6 @@ function vault({roomAt,roofAt,wide,deep,step,hole}, material) {
   geo.setIndex(index);
   geo.computeVertexNormals();
   return new THREE.Mesh(geo,material);
-}
-
-/** A cone of dripstone that stands on its foot, 1 m high, with smaller ones beside it. `lod` 0 is the finest. */
-export function dripShape(count = 3, lod = 0) {
-  const sides = [11,7,5][lod], rows = [9,5,2][lod], random = mulberry32(37), pos = [], normal = [], index = [];
-  for (let n=0;n<3;n++) {
-    const a = random()*6.28, big = n ? .3+.35*random() : 1, x = n ? .2*Math.cos(a) : 0, z = n ? .2*Math.sin(a) : 0, wide = .17*Math.sqrt(big), bend = (random()-.5)*.09, own = random()*50;
-    if (n>=count) break;
-    const first = pos.length/3, radius = t => wide*((1-t)**.72*(1+.10*Math.sin(t*17+own)*(1-t))+.35*Math.exp(-t*14)+.03*(1-t));
-    for (let j=0;j<=rows;j++) for (let i=0;i<=sides;i++) {
-      const t = j/rows, turn = i%sides/sides*Math.PI*2, lump = 1+.12*Math.sin(2*turn+own+4*t)+.07*Math.sin(5*turn+own*3), w = (j===rows ? .004 : radius(t))*lump, slope = (radius(Math.min(1,t+.03))-radius(Math.max(0,t-.03)))/.06/big;
-      pos.push(x+Math.cos(turn)*w+bend*t*t,(t*1.04-.04)*big,z+Math.sin(turn)*w);
-      const l = Math.hypot(1,slope); normal.push(Math.cos(turn)/l,-slope/l,Math.sin(turn)/l);
-    }
-    for (let j=0;j<rows;j++) for (let i=0;i<sides;i++) { const k = first+j*(sides+1)+i, up = k+sides+1; index.push(k,up,k+1,k+1,up,up+1); }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
-  geo.setIndex(index);
-  return geo;
-}
-
-/** A cluster of crystals that lean to the east, about 1 m high: prisms of six sides with a point that is cut a little askew. */
-export function sparShape(lod = 0) {
-  const count = [11,7,4][lod], random = mulberry32(4177), pos = [], normal = [], grow = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
-  const face = (corners,tone) => {
-    n.crossVectors(a.subVectors(corners[1].p,corners[0].p),b.subVectors(corners[2].p,corners[0].p)).normalize();
-    for (const {p,t,side} of corners) { pos.push(p.x,p.y,p.z); normal.push(n.x,n.y,n.z); grow.push(t,tone,side); }
-  };
-  for (let i=0;i<11;i++) {
-    const big = i ? .24+.62*random()**1.3 : 1, turn = i ? (i%2 ? 1 : -1)*(.25+2.3*random()) : .2, tilt = i ? .2+.62*random() : .17, tone = random(), start = random()*6.28, thick = .75+.55*random(), skew = random()-.5, off = i ? .07+.13*random() : 0;
-    if (i>=count) break;
-    const out = new THREE.Vector3(Math.cos(turn),0,Math.sin(turn)), axis = out.clone().multiplyScalar(Math.sin(tilt)).setY(Math.cos(tilt)), u = new THREE.Vector3(-out.z,0,out.x), v = u.clone().cross(axis), foot = out.clone().multiplyScalar(off).setY(-.06);
-    const wide = .105*thick*big**.7, long = big*1.04, sides = 6;
-    // The sides of a real crystal are not equally wide.
-    const turns = Array.from({length:sides},(_,k)=>start+(k+.28*Math.sin(k*2.6+tone*9))/sides*Math.PI*2);
-    const ring = (t,w) => turns.map((s,k)=>({t,p:foot.clone().addScaledVector(axis,long*(t+(t>.5 ? .07*Math.sin(s+skew*6) : 0))).addScaledVector(u,Math.cos(s)*w).addScaledVector(v,Math.sin(s)*w)}));
-    const low = ring(0,wide*.86), high = ring(.78+.06*skew,wide), tip = {t:1,side:0,p:foot.clone().addScaledVector(axis,long).addScaledVector(u,skew*wide*.7).addScaledVector(v,(tone-.5)*wide*.6)};
-    for (let k=0;k<sides;k++) {
-      const m = (k+1)%sides, at = (c,side)=>({...c,side});
-      face([at(low[k],-1),at(high[k],-1),at(high[m],1)],tone); face([at(low[k],-1),at(high[m],1),at(low[m],1)],tone); face([at(high[k],-1),tip,at(high[m],1)],tone);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  for (const [name,list] of [['position',pos],['normal',normal],['grow',grow]]) geo.setAttribute(name,new THREE.Float32BufferAttribute(list,3));
-  return geo;
-}
-
-/** Timber frames, rails with a cart, and lanterns along the mine of a plan, as one geometry with the places of its `lamps`. */
-function mineWorks(r, {mine}, {roomAt,seed}) {
-  const pos = [], normal = [], color = [], random = mulberry32(seed+831), m = new THREE.Matrix4(), part = new THREE.Vector3(), tone = new THREE.Color(), lamps = [], turnOnly = new THREE.Matrix3();
-  /** A box in the frame `at` (a matrix), at x, y, z, `size` metres large and turned by `spin`. */
-  function box(at,x,y,z,size,paint,spin = [0,0,0]) {
-    const geo = new THREE.BoxGeometry(...size).toNonIndexed();
-    m.makeRotationFromEuler(new THREE.Euler(...spin)).setPosition(x,y,z).premultiply(at);
-    turnOnly.setFromMatrix4(m);
-    for (let i=0;i<36;i++) {
-      part.fromBufferAttribute(geo.attributes.position,i);
-      const rough = .9+.2*hash(Math.round(part.x*9),Math.round(part.y*9+part.z*31),7);
-      part.applyMatrix4(m); pos.push(part.x,part.y,part.z);
-      part.fromBufferAttribute(geo.attributes.normal,i).applyMatrix3(turnOnly); normal.push(part.x,part.y,part.z);
-      tone.set(paint).multiplyScalar(rough); color.push(tone.r,tone.g,tone.b);
-    }
-    geo.dispose();
-  }
-  const way = [];
-  for (let i=1;i<mine.length;i++) { const a = mine[i-1], b = mine[i], long = Math.hypot(b.x-a.x,b.z-a.z); for (let d=0;d<long;d+=.1) way.push({x:lerp(a.x,b.x,d/long),z:lerp(a.z,b.z,d/long)}); }
-  // The corners of the line are rounded, as rails are.
-  for (let round=0;round<60;round++) for (let i=1;i<way.length-1;i++) { way[i].x = (way[i-1].x+2*way[i].x+way[i+1].x)/4; way[i].z = (way[i-1].z+2*way[i].z+way[i+1].z)/4; }
-  const line = way.filter(p=>roomAt(p.x,p.z)>.55), frame = i => { const p = line[i], q = line[Math.min(line.length-1,i+1)], o = line[Math.max(0,i-1)]; return new THREE.Matrix4().makeRotationY(-Math.atan2(q.z-o.z,q.x-o.x)).setPosition(p.x,r.gy(p.x,p.z),p.z); };
-  const WOOD = ['#5c452f','#6d5238','#4e3b2a'], IRON = '#5a524c', pick = () => WOOD[Math.floor(random()*3)];
-  for (let i=2;i<line.length-2;i+=4) box(frame(i),0,.02,(random()-.5)*.05,[.13,.06,.86+.1*random()],pick(),[0,(random()-.5)*.12,0]);
-  for (let i=0;i<line.length-2;i+=2) for (const side of [-.27,.27]) { box(frame(i),.1,.085,side,[.23,.035,.05],IRON); box(frame(i),.1,.115,side,[.23,.025,.032],'#8a8078'); }
-  let count = 0;
-  for (let i=16;i<line.length-6;i+=17) {
-    const at = frame(i), high = 1.8+.12*random();
-    for (const side of [-1,1]) {
-      box(at,0,high/2-.05,side*.98,[.17,high+.1,.17],pick(),[side*.05,(random()-.5)*.3,0]);
-      box(at,0,high-.24,side*.74,[.1,.62,.1],pick(),[side*-.78,0,0]);
-    }
-    box(at,0,high+.05,0,[.2,.19,2.36],pick(),[(random()-.5)*.04,0,0]);
-    for (let n=0;n<3;n++) box(at,.2+n*.16,high+.17,(random()-.5)*.2,[.13,.035,2.1+.3*random()],pick());
-    if (count++%2===0) {
-      const spot = new THREE.Vector3(.02,high-.34,.55).applyMatrix4(at);
-      box(at,.02,high-.14,.55,[.015,.22,.015],IRON); box(at,.02,high-.25,.55,[.13,.025,.13],IRON); box(at,.02,high-.44,.55,[.13,.025,.13],IRON);
-      box(at,.02,high-.345,.55,[.085,.15,.085],'#ffffff');
-      for (let v=color.length-108;v<color.length;v+=3) { color[v] = 9; color[v+1] = 4.6; color[v+2] = 1.5; } // its light is the brightest thing here
-      lamps.push({x:spot.x,z:spot.z});
-    }
-  }
-  // A cart full of ore stands where the tunnel is widest.
-  let stop = 0;
-  for (let i=20;i<line.length-20;i++) if (roomAt(line[i].x,line[i].z)>roomAt(line[stop].x,line[stop].z)) stop = i;
-  const cart = frame(stop);
-  for (const side of [-1,1]) {
-    box(cart,0,.46,side*.31,[.92,.42,.04],pick(),[side*.14,0,0]); box(cart,side*.45,.46,0,[.04,.42,.62],pick(),[0,0,side*-.1]);
-    box(cart,0,.36,side*.345,[.96,.05,.03],IRON); box(cart,0,.62,side*.375,[1,.05,.03],IRON);
-    for (const end of [-.27,.27]) for (let n=0;n<4;n++) box(cart,end,.19,side*.27,[.2,.075,.05],IRON,[0,0,n*Math.PI/4]);
-  }
-  box(cart,0,.27,0,[.84,.06,.54],pick());
-  for (let n=0;n<16;n++) box(cart,(random()-.5)*.68,.6+.12*random(),(random()-.5)*.4,[.12+.12*random(),.12+.1*random(),.12+.1*random()],random()<.25 ? '#c98a3c' : '#5d5a60',[random()*3,random()*3,random()*3]);
-  const geometry = new THREE.BufferGeometry();
-  for (const [name,list] of [['position',pos],['normal',normal],['color',color]]) geometry.setAttribute(name,new THREE.Float32BufferAttribute(list,3));
-  return {geometry,lamps};
 }
 
 /** Daylight: the `sky` in the hole of the ceiling, the `beam` that slants down from it, and `dust` in that. */

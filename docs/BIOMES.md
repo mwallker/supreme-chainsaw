@@ -132,7 +132,8 @@ Halls and tunnels cut out of solid rock. There is no campaign level yet, so no e
 
 - **Where it is drawn:** `js/render/vfx/caverns.js`, which `meadow.js` calls for a palette with a `cave`. The layout of the playground is `js/render/vfx/cave-plan.js`. The painter goes only by heights: ground from `SOLID` levels up is rock, the rest is floor under a ceiling.
 - **Places** in the bottom bar: Hall, Crystal grotto, Dripstone gallery, Old mine, and Under the ceiling, the one view from which the ceiling shows.
-- **Light:** daylight falls through one hole onto the stage, so that effects stay readable. All else is lit by crystals and lanterns. Time of day, weather and wind do not reach it (`deep` in the `air` of its palette).
+- **Materials:** those of the rest of the game. The mine is built of the timber, iron, barrels and lanterns of the houses (`js/render/vfx/mine.js`). Dripstone and ceiling are carved by the painter of the cliffs, and the faces of crystals by one of the same kind (`cave-stone.js`, `gem-face.js`). The user rejected the first version, with procedural noise on plain shapes and rooms flooded with turquoise and pink.
+- **Light:** daylight falls through one hole onto the stage, so that effects stay readable. Lanterns warm the mine, and an even, neutral light lies over the rest, so that rock, earth and wood keep their own colours. Crystals tint only what is close to them. Time of day, weather and wind do not reach it (`deep` in the `air` of its palette).
 - **What a level would still need:** a layout in `worldgen.js`, picking of cells behind walls that are cut away (the mouse still meets the whole wall), and rules.
 
 ## Cross-biome checklist

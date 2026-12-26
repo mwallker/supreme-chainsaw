@@ -24,7 +24,7 @@ import { levelScenery } from '../vfx/land.js';
 import { choices, cottagePlan, covers, PATH } from '../buildings/plan.js';
 import { buildCottage } from '../buildings/cottage.js';
 import { layOutElements } from '../buildings/catalog.js';
-import { buildingMaterials } from '../buildings/textures.js';
+import { sharedBuilding } from '../buildings/shared.js';
 import { chimneySmoke } from '../buildings/smoke.js';
 import { kinds, treePlan } from '../trees/plan.js';
 import { species } from '../trees/species.js';
@@ -62,7 +62,7 @@ const quality = (r) => [r.lowPower, r.lowPower ? 2 : 8];
  * painters work by themselves, and `ready` for the end. `way` can force where the work is done, see buildings/workshop.js.
  */
 export function prepareHouses(r, way) {
-  const { ready, materials } = (storeOf(r).building ||= buildingMaterials(...quality(r), way));
+  const { ready, materials } = (storeOf(r).building ||= sharedBuilding(r, way));
   return { begun: materials.shop.begun, ready };
 }
 /** The same for trees. Each species is painted when the first one of it is planted. */

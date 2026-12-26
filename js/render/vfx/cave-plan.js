@@ -38,7 +38,7 @@ export function cavePlan(seed) {
   const climb = [[4.6,-4],[7.4,-5.4+roam(7,.4)],[grotto.x,grotto.z]], rise = [[-1.6,-5],[-1+roam(8,.7),-8.4],[gallery.x,gallery.z]];
   const mine = [[-7.2,-1.6],[-10+roam(9,.4),-4.2],[pit.x,pit.z],[-17.6,-7.6+roam(10,.8)]];
   // Pillars that hold the ceiling, none of them near the stage.
-  const pillars = [[-5.9+roam(11,.3),-3.6,.75],[5.7,2.1+roam(12,.5),.62],[1.9+roam(13,.4),-5.9,.6],[gallery.x+1.7,gallery.z+.5,.55],[-9.6,5+roam(14,.3),.6]];
+  const pillars = [[-5.9+roam(11,.3),-3.6,.75],[1.9+roam(13,.4),-5.9,.6],[gallery.x+1.7,gallery.z+.5,.55],[-9.6,5+roam(14,.3),.6]];
   function room(x,z,wet) {
     const rough = 1.15*(vnoise(x*.55+60,z*.55+60,seed+11)-.5)+.6*(vnoise(x*1.5+60,z*1.5+60,seed+12)-.5);
     let deep = oval(x,z,-.7,.5,8.8,7.3)+rough*1.3;

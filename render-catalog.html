@@ -211,6 +211,7 @@ async function dress(id, road = 'stone', ground = 'flat') {
     play.resetWorld();
     play.gl.shadowMap.needsUpdate = true;
     aim(play, hx(stage.x, stage.y), hz(stage.x, biome.bank), 1.25, 0.7);
+    await play.land?.ready;
     for (let i = 0; i < 8; i++) { step(play); await sleep(60); } // textures load late
   }
   return biome;

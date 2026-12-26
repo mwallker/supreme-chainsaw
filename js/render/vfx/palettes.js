@@ -106,7 +106,7 @@ export const palettes = {
     air:{sky:'#1c1329', sun:['#d2c6ff',.82], fill:['#8f7cd0',1.25], haze:.8},
   },
   caverns:{
-    ground:{silt:['#6a5e55','#ab9a87'], damp:['#4d525c','#8d8f93']},
+    ground:{silt:['#62574b','#94836e'], damp:['#565252','#9a948c']},
     grass:['#2b3230','#4b5650','#768279','#a9b3a6'], foot:['#262c2b','#434d48','#69746c','#98a295'],
     grasses:{},
     leaves:['#26302f','#42524c','#6b7c70','#a0ae9c'], needles:['#202b2c','#374842','#5a6d60','#8c9d8a'],
@@ -114,8 +114,8 @@ export const palettes = {
     turned:['#33302c','#575049','#857a6b','#b5a994'], share:.4, vary:.08, season:'late',
     cliff:{shade:'#4b505e', light:'#a19c98', vein:'#8c7565', block:[1.15,1.25], tilt:.6, bands:.2, ledge:['#6d6a68',.35]},
     rock:'#c6cbd8', petals:'#b9c4c6', bark:['#5c5a58',.6], dusting:['#8f8a84',.2], crown:[.1,.08], leaf:.5, char:.1, moss:0,
-    cave:{stone:['#4a4648','#cbb9a2'], gems:['#36d3f2','#f56bd0','#ffb04f'], beam:'#e4efff', gloom:.26},
-    air:{sky:'#05070b', sun:['#e4ecff',1.05], fill:['#8ea3cc',.85], haze:1.1, deep:true},
+    cave:{stone:['#4a4648','#cbb9a2'], gems:['#6f9da0','#a07c98','#c29a62'], beam:'#fff0d6', gloom:.30},
+    air:{sky:'#05070b', sun:['#ffecd0',1.1], fill:['#b4b5bb',1.75], haze:1.1, deep:true},
   },
   city:{
     ground:{land:['#454030','#8d8658']},

@@ -8,7 +8,7 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { biomes, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
 const { ROCK, SOLID, cavePlan } = await import('../js/render/vfx/cave-plan.js');
-const { dripShape, sparShape } = await import('../js/render/vfx/caverns.js');
+const { dripShape, sparShape } = await import('../js/render/vfx/cave-stone.js');
 const { WorldMap } = await import('../js/sim/map.js');
 const { TILES } = await import('../js/data/tiles.js');
 const { hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
@@ -49,5 +49,16 @@ for (const shape of [(lod) => dripShape(3, lod), sparShape]) {
     geo.computeBoundingBox();
     assert.ok(geo.boundingBox.max.y > 0.85 && geo.boundingBox.max.y < 1.15);
   }
+}
+
+// The faces of crystals fill their sheet: each has light and dark in it, and an edge that catches the light.
+const { SIDES, TIPS, gemFaces } = await import('../js/render/vfx/gem-face.js');
+const size = 256, sheet = gemFaces({ size });
+assert.equal(sheet.length, size * size * 4);
+for (const [u, v, w, h] of [...SIDES, ...TIPS]) {
+  assert.ok(u >= 0 && v >= 0 && u + w <= 1 && v + h <= 1);
+  let dark = 255, light = 0;
+  for (let j = 0.3; j < 0.6; j += 0.02) for (let i = 0.35; i < 0.65; i += 0.02) { const tone = sheet[(Math.floor((v + j * h) * size) * size + Math.floor((u + i * w) * size)) * 4 + 3]; dark = Math.min(dark, tone); light = Math.max(light, tone); }
+  assert.ok(light - dark > 12, 'a face without any painting');
 }
 console.log('Cavern checks passed (60 seeds)');
