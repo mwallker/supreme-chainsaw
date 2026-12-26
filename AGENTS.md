@@ -40,6 +40,12 @@ user rejects in `render-catalog.html` goes into `NOT_READY` in
 Run `npm test` after renderer changes: `tests/catalog.test.js` fails when
 something the simulation emits is missing from the catalog.
 
+## Match the look of the game
+
+Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,
+contrast and light" lists looks that were rejected, and the checks to make before
+showing new work. When the user rejects another look, add it to that table.
+
 ## Keep it fast
 
 Read `docs/PERFORMANCE.md` before adding or changing anything that is drawn. In
