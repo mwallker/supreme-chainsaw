@@ -1069,6 +1069,7 @@ export class Renderer {
       // props of the simulation sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = e.yaw ?? climb.yaw;
       else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       if (shell) g.add(shell);
@@ -1257,6 +1258,7 @@ export class Renderer {
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
       }
+      r.e = e; // the simulation may have replaced the record
       const gx = p.x, gz = p.z;
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
@@ -1308,8 +1310,8 @@ export class Renderer {
     oilDrops.begin();
     bubbles.begin();
     ripples.begin();
-    for (const [id, r] of this.creatures) {
-      const e = S.entities[id];
+    for (const r of this.creatures.values()) {
+      const e = r.e;
       if (!e?.st || e.dead || e.downed) continue;
       if (e.st.oiled && isReady('status:oiled')) oilDrips(oilDrops,r,t);
       if (!e.st.poisoned || !isReady('status:poisoned')) continue;

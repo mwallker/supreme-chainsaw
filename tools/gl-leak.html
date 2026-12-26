@@ -82,10 +82,13 @@ try {
     const at = (i) => ({ x: r.cam.x - 3 + i * 1.5, z: r.cam.y });
     const trees = [0, 1, 2].map((i) => createTree(r, { ...at(i), seed: 7, species: 'elm' })), early = createTree(r, at(3));
     early.remove();
-    const others = [createModel(r, 'object:campfire', { ...at(0), lit: true }), createModel(r, 'object:rock', at(1)), createModel(r, 'creature:wolf', { ...at(2), yaw: 1 }), createModel(r, 'nonsense', at(4))];
+    const others = [createModel(r, 'object:campfire', { ...at(0), lit: true }), createModel(r, 'object:rock', at(1)), createModel(r, 'creature:wolf', { ...at(2), yaw: 1 }), createModel(r, 'nonsense', at(4)),
+      createModel(r, 'creature:bandit', { ...at(3), st: { oiled: 2, poisoned: 2 } }), createModel(r, 'object:exit', { ...at(5), yaw: 1 })];
     const stood = await Promise.all([...trees, early, ...others].map((m) => m.ready));
-    if (stood.join() !== 'true,true,true,false,true,true,true,true') throw new Error('stood: ' + stood);
+    if (stood.join() !== 'true,true,true,false,true,true,true,true,true,true') throw new Error('stood: ' + stood);
     await frames(3); trees[1].remove(); await frames(2);
+    if (!r.p.bubbles.n || !r.p.oilDrops.n) throw new Error('a poisoned, oiled creature has no bubbles or no drops');
+    if (Math.abs(r.dyn.get(others.at(-1).record.id).g.rotation.y - 1) > 1e-6) throw new Error('the gate did not turn');
     if (others.some((m) => m.bounds().isEmpty())) throw new Error('a model has no size');
     clearModels(r); await frames(2);
   }]);
