@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["import"],
+  "env": { "browser": true, "node": true, "es2024": true },
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-undef": "error",
+    "import/named": "error",
+    "no-unused-vars": ["warn", { "args": "none" }],
+    "no-unused-expressions": "off"
+  },
+  "ignorePatterns": ["vendor/**"],
+  "overrides": [
+    { "files": ["tools/shoot-cottage.mjs"], "globals": { "r": "readonly" } }
+  ]
+}
