@@ -199,6 +199,7 @@ import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { recordsOf } from './js/render/models/world-models.js';
 import { mountFps } from './js/ui/fps.js';
+import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
 import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
@@ -459,11 +460,13 @@ function choose(next) {
   // Effects play on the stage. Without one, visit the water and the rocks of the biome.
   const place = next ? 'stage' : 'shore', moved = get('place').value !== place;
   get('place').value = place;
+  aim = null;
   if (moved) settle();
   if (next?.maker) zoom.value = next.zoom; // step back far enough to see the roof or the crown
   if (regrow) setBiome(biome); else setEffect(next);
 }
-// The view cannot be moved by hand, so the camera has a few places to visit. Offer only those that this biome has.
+// Places for the camera to visit; WASD moves it on from there. Offer only those that this biome has.
+let aim = null; // the place the camera was last sent to: a changed setting must not undo what WASD did. Null sends it there again
 const places = {
   stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom}),
   shore: () => biome.bank !== stage.y && {x:hx(stage.x,stage.y), z:hz(stage.x,biome.bank)},
@@ -477,6 +480,8 @@ function visit() {
   if (falls) place.querySelector('[value=falls]').textContent = falls.name;
   if (!places[place.value]()) { place.value = 'stage'; settle(); }
   const {x,z} = places[place.value]();
+  if (aim?.x === x && aim.z === z) return;
+  aim = {x,z};
   r.cam.x = x;
   r.cam.y = z;
 }
@@ -486,7 +491,7 @@ function settle() {
   zoom.value = near;
   r.cam.yaw = yaw;
 }
-get('place').onchange = () => { visit(); settle(); remember(); };
+get('place').onchange = () => { aim = null; visit(); settle(); remember(); };
 function setEffect(next) {
   effect = next;
   state.entities = {};
@@ -523,6 +528,7 @@ function setBiome(next) {
 // Look at the hill as soon as it is chosen.
 get('landGround').onchange = e => {
   if (e.target.value === 'hill') get('place').value = 'hill';
+  aim = null;
   setBiome(biome);
   settle();
 };
@@ -549,6 +555,7 @@ get('ignite').onclick = () => {
   get('ignite').hidden = true;
 };
 get('reset').onclick = () => {
+  aim = null;
   setEffect(effect);
   r.cam.yaw = places[get('place').value]().yaw ?? Math.PI/4;
 };
@@ -570,6 +577,7 @@ if (effect?.maker) await effect.maker.prepare(); // the painters work while the 
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 settle();
 const fpsTick = mountFps({ extra: () => { const i = r.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
+const moveCamera = mountCameraKeys(r.cam,{left:hx(0,0), right:hx(map.W-1,0), top:hz(0,0), bottom:hz(0,map.H-1)});
 let last = performance.now();
 function draw(now) {
   fpsTick(now);
@@ -579,6 +587,7 @@ function draw(now) {
   elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = zoom.value;
+  if (moveCamera(dt)) r.gl.shadowMap.needsUpdate = true; // the shadows are drawn around the camera
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();
     lastStrike = elapsed;

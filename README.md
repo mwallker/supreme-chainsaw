@@ -41,7 +41,7 @@ With a fire effect selected, open **Effect settings** to choose Hearthfire (defa
 
 In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface effects**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Effect settings, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
 
-The showroom uses the game renderer without a campaign. Use Orbit or drag with the middle mouse button to turn the camera, and the mouse wheel or the slider to zoom. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view. The game goes from .3 to 4 and the showroom from .2, with all of its land in view, to 12. Check **Triangles** beside it to see the edges of every triangle over the darkened picture. The panel in the corner counts the triangles in view; F3 hides and shows it.
+The showroom uses the game renderer without a campaign. Move the camera with `WASD`; Replay or another choice under Place brings it back. Use Orbit or drag with the middle mouse button to turn the camera, and the mouse wheel or the slider to zoom. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view. The game goes from .3 to 4 and the showroom from .2, with all of its land in view, to 12. Check **Triangles** beside it to see the edges of every triangle over the darkened picture. The panel in the corner counts the triangles in view; F3 hides and shows it.
 
 ## Starting and continuing
 
@@ -299,6 +299,7 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
+  ui/camera-keys.js  moves the camera of the showroom with WASD
   render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
   render/models/houses.js  the houses of the campaign: they open for the player who is inside
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
