@@ -43,6 +43,13 @@ export function biomeWater({id,bank},x,y,seed) {
   return y>near && y<near+width;
 }
 
+/** Whether a point lies on the patch of loose sand beside the stage: a slanted oval with uneven lobes. In metres from the stage. */
+function sandPatch(x,z,seed) {
+  const dx = x-11, dz = z+4.6, along = (dx*.8-dz*.6)/7, across = (dx*.6+dz*.8)/4.4, a = Math.atan2(across,along);
+  const lobes = .13*Math.sin(2*a+seed)+.12*Math.sin(3*a+seed*1.7)+.06*Math.sin(5*a+seed*2.3);
+  return Math.hypot(x,z)>stage.radius && Math.hypot(along,across) < 1+lobes+.16*(vnoise(x*.8,z*.8+30,seed)-.5);
+}
+
 /**
  * A hill beside the stage that rises gently from the west and breaks off to the south, the east and the north. The camera of the stage
  * looks at the corner between the southern face, which lies in the sun, and the eastern one in the shade. In metres; `high` in levels of
@@ -74,7 +81,7 @@ export function layoutBiome(map, biome, seed, ground = 'flat', turf = false) {
     const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
     const worn = !turf && (Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57));
     map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
-      : y >= 49 ? T.GRASS : x > 48 ? T.SAND : worn ? T.DIRT : T.GRASS;
+      : y >= 49 ? T.GRASS : sandPatch(dx,dz,seed) ? T.SAND : worn ? T.DIRT : T.GRASS;
     map.elev[k] = ground==='slope' ? +(x > stage.x && y < 48) : ground==='hill' && !flat ? hillLevel(hx(x,y),hz(x,y),seed) : 0;
   }
 }
