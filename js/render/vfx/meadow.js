@@ -847,7 +847,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear,look.shine && new THREE.Color(look.glow).multiplyScalar(look.shine));
   }
   if (blight) materials.crystal = materials.thorn = growthMaterial(r,look.glow);
-  const motes = blight && isReady('scenery:motes') ? voidMotes(r,look.glow) : null;
+  const motes = blight ? voidMotes(r,look.glow,isReady('scenery:motes')) : null;
   if (motes) root.add(motes.points);
   const geometries = new Map();
   function geometry(kind,variant) {

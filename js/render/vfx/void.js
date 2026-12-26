@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { groundPaint } from '../ground.js';
+import { PINK } from '../missing.js';
 import { cliffFaces } from './cliffs.js';
 
 const {smoothstep} = THREE.MathUtils;
@@ -368,8 +369,8 @@ export function growthMaterial(r, glow) {
   return mat;
 }
 
-/** Sparks that rise from the ground around the camera and fade. They repeat in a box that moves along with it, so there are always as many. */
-export function voidMotes(r, glow) {
+/** Sparks that rise from the ground around the camera and fade. Drawn as flat pink dots while they are not `ready`. They repeat in a box that moves along with it, so there are always as many. */
+export function voidMotes(r, glow, ready = true) {
   const count = r.lowPower ? 160 : 420, BOX = 17, random = mulberry32(911), place = new Float32Array(count*3), own = new Float32Array(count*3);
   for (let i=0;i<count*3;i++) { place[i] = random(); own[i] = random(); }
   const geo = new THREE.BufferGeometry();
@@ -377,8 +378,8 @@ export function voidMotes(r, glow) {
   geo.setAttribute('own',new THREE.BufferAttribute(own,3));
   const focus = {value:new THREE.Vector3()}, pixels = {value:1};
   const mat = new THREE.ShaderMaterial({
-    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-    uniforms:{voidTime:r.waterTime, focus, pixels, voidLight:{value:new THREE.Color(glow)}},
+    transparent:true, depthWrite:false, blending:ready ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms:{voidTime:r.waterTime, focus, pixels, voidLight:{value:new THREE.Color(ready ? glow : PINK)}},
     vertexShader:`
       attribute vec3 own;
       uniform vec3 focus;
@@ -395,13 +396,19 @@ export function voidMotes(r, glow) {
         white = own.x;
         light = smoothstep(0.,.12,age)*(1.-smoothstep(.45,1.,age))*(.55+.45*sin(voidTime*(1.5+3.*own.x)+own.y*60.));
       }`,
-    fragmentShader:`
+    fragmentShader:ready ? `
       uniform vec3 voidLight;
       varying float light, white;
       void main() {
         float d = length(gl_PointCoord-.5)*2.;
         float core = 1.-smoothstep(.1,.42,d), halo = pow(max(0.,1.-d),2.);
         gl_FragColor = vec4(pow(voidLight,vec3(.6))*(.55*halo+.8*core)+vec3(.6,.45,.6)*core*white,light);
+      }` : `
+      uniform vec3 voidLight;
+      void main() {
+        if (length(gl_PointCoord-.5)>.5) discard;
+        gl_FragColor = vec4(voidLight,1.);
+        #include <colorspace_fragment>
       }`,
   });
   const points = new THREE.Points(geo,mat);
