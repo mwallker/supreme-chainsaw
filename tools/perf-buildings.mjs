@@ -58,6 +58,7 @@ const SIZE = { width: 1920, height: 1080 }, SMALL = { width: 960, height: 600 };
 function probe() {
   const real = requestAnimationFrame.bind(window), now = () => performance.now(), round = (v) => Math.round(v * 1000) / 1000;
   const P = window.__perf = { blocks: [], errors: [] };
+  try { localStorage.setItem('emberwake.fps.v1', 'off'); } catch { /* no storage on this page */ } // the panel times the card too, and only one can at a time
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
   // ---- stages: own time, without that of nested stages

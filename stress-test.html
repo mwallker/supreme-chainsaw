@@ -93,17 +93,18 @@ if (query.get('measure')==='1') {
   status.hidden = true;
 } else {
   const lap = Math.max(1,number('lap',30)), every = Math.max(0,number('every',2));
-  const tick = mountFps({extra:()=>`Draw calls: ${r.gl.info.render.calls}\nTriangles: ${r.gl.info.render.triangles.toLocaleString('en-US')}`});
+  const panel = mountFps(r.gl);
   let last = performance.now(), due = last+every*1000, busy = false;
   const loop = now => {
     if (window.stressError) return;
+    panel.begin(now);
     const dt = Math.min(.1,Math.max(0,(now-last)/1000));
     last = now;
     r.cam.yaw += dt*2*Math.PI/lap;
     if (!busy && scene.houses<most && now>=due) { busy = true; scene.build().then(()=>{ busy = false; due = performance.now()+every*1000; }); }
     draw(dt);
     status.textContent = `Houses: ${scene.houses} of ${most} · trees: ${scene.trees}`;
-    tick(now);
+    panel.end();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

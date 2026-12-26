@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
 import { MeshView } from './mesh-view.js';
+import { trackGpuMemory } from './gpu-cost.js';
 import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
 import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
@@ -515,6 +516,7 @@ export class Renderer {
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    trackGpuMemory(this.gl.getContext()); // before anything is uploaded
     this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;

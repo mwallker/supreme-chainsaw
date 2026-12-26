@@ -13,7 +13,7 @@ import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { skillIcon } from './ui/skill-art.js';
-import { mountFps } from './ui/fps.js';
+import { countWork, mountFps } from './ui/fps.js';
 import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -208,11 +208,12 @@ $('#conn-cancel').onclick = () => location.reload();
 /** Fixed-rate session ticks on a worker timer (keeps running in background tabs). Lobby pings ride on it too. */
 function startTicker(session) {
   if (session.ticker) return;
+  const step = () => countWork(() => session.step());
   try {
     const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' })));
-    w.onmessage = () => session.step();
+    w.onmessage = step;
     session.ticker = w;
-  } catch { session.ticker = setInterval(() => session.step(), 100); }
+  } catch { session.ticker = setInterval(step, 100); }
 }
 const charLine = (c) => c ? `<b>${esc(c.name)}</b> <span class="subtle">${c.level ? 'Lv ' + c.level + ' ' : ''}${CLASSES[c.cls].n}${c.hero ? ' · ' + esc(HEROES[c.hero].title) : ''}</span>` : '';
 const portrait = (c) => `<div class="por" style="background:${c ? c.color : '#554'}">${c ? CLASSES[c.cls].glyph : '?'}</div>`;
@@ -514,16 +515,17 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
-  const fpsTick = mountFps({ extra: () => { const i = renderer.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
+  const panel = mountFps(renderer.gl);
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
-    fpsTick(now);
+    panel.begin(now);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     ui.panCamera(dt);
     renderer.frame(dt, now);
     ui.frame();
     if (now - lastMini > 250) { lastMini = now; drawMini(); }
+    panel.end();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
