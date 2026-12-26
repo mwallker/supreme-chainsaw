@@ -13,6 +13,7 @@
 // A key that status.js calls not ready, and one that nobody knows, is drawn pink.
 import * as THREE from 'three';
 import { hash } from '../../rng.js';
+import { placeAt } from '../../util.js';
 import { hx, hz, worldToHex } from '../../sim/hex.js';
 import { OBJECTS } from '../../data/objects.js';
 import { ENEMIES } from '../../data/enemies.js';
@@ -39,7 +40,7 @@ import { PROPS, STATIC_PROPS } from './objects.js';
  */
 export const MODELS = new Map();
 const SKINS = { stone: 'Fieldstone', timber: 'Timber frame', plaster: 'Plaster', boards: 'Boards' };
-for (const skin of choices.skin) if (skin !== 'auto') MODELS.set(`house:${skin}`, { group: 'Houses', name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, note: 'Playground only: the campaign still draws its simple ones.', sample: { seed: 5, storeys: 1, wing: 'none', leanTo: 'none', gables: 'plain' } });
+for (const skin of choices.skin) if (skin !== 'auto') MODELS.set(`house:${skin}`, { group: 'Houses', name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, sample: { seed: 5, storeys: 1, wing: 'none', leanTo: 'none', gables: 'plain' } });
 for (const id of kinds) MODELS.set(`tree:${id}`, { group: 'Trees', name: species[id].title, handled: true, sample: { seed: 718, shape: 'broad' } });
 const FILLED = { lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] };
 for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: 'Objects', name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: ['scaffold', 'burning_scaffold', 'ledge'].includes(id) });
@@ -67,11 +68,6 @@ export function prepareHouses(r, way) {
 /** The same for trees. Each species is painted when the first one of it is planted. */
 export function prepareTrees(r, way) { return { begun: (storeOf(r).wood ||= treeMaterials(...quality(r), way)).shop.begun }; }
 
-/** From the own coordinates of a model at x, z that is turned by `yaw` to those of the world, and back. */
-function placeAt(x, z, yaw = 0) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  return { out: (u, v) => [x + u * c + v * s, z - u * s + v * c], back: (wx, wz) => [(wx - x) * c - (wz - z) * s, (wx - x) * s + (wz - z) * c] };
-}
 const show = (r, group) => { r.scene.add(group); r.gl.shadowMap.needsUpdate = true; };
 /**
  * What the handles of houses, their parts and woods have in common. `handle` with its `model` stays in the set `kept`, which is drawn, until it
@@ -121,9 +117,10 @@ async function raise(r, model, handle) {
 
 /**
  * A house whose middle is at x, z. The handle also has `plan`, `model` (see buildings/cottage.js), `stands`, and what can change later:
- * `inside` opens it towards the camera, `door` is how far its door is open, from 0 to 1, and `distant` draws the far model.
+ * `inside` opens it towards the camera, `door` is how far its door is open, from 0 to 1, and `distant` draws the far model. `lift` is how far
+ * its floor lies above the highest ground below it.
  */
-export function createHouse(r, { x, z, yaw = 0, plan, distant = false, ...options }) {
+export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.1, ...options }) {
   prepareHouses(r);
   plan ||= cottagePlan(options);
   const own = storeOf(r), key = `house:${plan.skin}`, { materials } = own.building, { out, back } = placeAt(x, z, yaw), pink = !isReady(key);
@@ -131,7 +128,7 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, ...option
   const { main: { x0, x1, z0, z1 }, wing } = plan;
   let floor = -Infinity;
   for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) floor = Math.max(floor, r.gy(...out(x0 + (x1 - x0) * i / 8, z0 + ((wing?.z1 ?? z1) - z0) * j / 8)));
-  floor += 0.1;
+  floor += lift;
   const model = buildCottage(plan, pink ? PINK : materials, (u, v) => r.gy(...out(u, v)) - floor), { group } = model;
   const smoke = own.smokes.pop() || chimneySmoke(); // kept for the next house, or its shader would be compiled again
   const at = ([u, y, v], rest) => { const [wx, wz] = out(u, v); return { x: wx, y: floor + y, z: wz, ...rest }; };

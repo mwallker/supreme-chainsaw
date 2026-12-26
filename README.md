@@ -289,7 +289,8 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
-  data/scenery.js  which trees grow in each level of the campaign and where: edit it to change them
+  data/scenery.js  which houses stand and which trees grow in each level of the campaign, and where: edit it to change them
+  sim/houses.js  the walls, doorways and furniture of those houses, from the plans that are drawn
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
@@ -299,6 +300,7 @@ js/
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
+  render/models/houses.js  the houses of the campaign: they open for the player who is inside
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh

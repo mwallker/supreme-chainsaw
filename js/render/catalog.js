@@ -66,7 +66,7 @@ add('Scenery', 'scenery:crystals', 'Void crystals', true, 'own', 'The Voidscar o
 add('Scenery', 'scenery:thorns', 'Void thorns', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:walls', 'Walls', true, 'basic', 'Plain stone blocks. Campaign only.');
-add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes. Campaign only.');
+add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes: the hall of the village, and the houses of old saves.');
 add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'own', 'Old Town study only.');
 
 // ---- grasses that belong to one biome each

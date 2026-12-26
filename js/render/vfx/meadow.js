@@ -588,7 +588,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const near = (x,y) => discTiles(x,y,1).filter(([i,j])=>map.inb(i,j));
   for (const e of Object.values(r.view.state.entities || {}))
     if (e.kind==='object' && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
-  for (const b of r.view.state.levelInfo?.buildings || [])
+  for (const b of r.view.state.levelInfo?.buildings || []) if (!b.house) // a house has `built`
     for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
       const x = hx(i,j), z = hz(i,j);
       if (x>=b.ax-.2 && x<=b.bx+.2 && z>=b.az-.2 && z<=b.bz+.2) cleared.add(map.idx(i,j));

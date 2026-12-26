@@ -10,6 +10,16 @@
 //               encounter in levels.js such as 'g3'. Without it they count from the corner of the map
 //     x, z      metres to the east and to the south
 //
+// `houses` can be entered: their walls stop everyone, their doors open by themselves, and nobody walks through the furniture.
+//     near, x, z   the middle of the house, measured like that of a tree
+//     facing       the side that the door looks to: north, east, south or west, and `turn` degrees from there
+//     seed         another house of the same kind. What is left out below follows it
+//     skin         stone, timber, plaster or boards
+//     roof         shingle or thatch.    storeys  1 or 2, and 2 is taller outside but has no upper floor yet
+//     wing, leanTo, canopy, chimney, gables, and size, wear and ivy from 0 to 1: see docs/BUILDINGS.md
+//     stores       what is kept inside, along the walls: chests and crates with their items as [id, how many]
+// The large hall of the village is not among them. It has two floors to walk on, and is built in sim/worldgen.js.
+//
 // What a tree can be told, in both lists: `species` alder, birch, elm or pine. `shape` tall, broad, open, young, leaning, multi or aged; not
 // every species has them all, see trees/species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
 // tree of the same kind, and `yaw` to turn it. What is left out follows the seed. The colours are those of the biome, see palettes.js.
@@ -23,8 +33,15 @@ export const SCENERY = {
         { share: 3, species: 'elm', shape: 'broad' }, { share: 3, species: 'birch', shape: 'tall' }, { share: 3, species: 'alder', shape: 'tall' },
         { share: 1, species: 'pine', shape: 'tall' }] },
     },
+    houses: [
+      { near: 'start', x: -7, z: -4.8, facing: 'south', turn: 5, seed: 718, skin: 'stone', roof: 'thatch', storeys: 1, wing: 'none', leanTo: 'none', size: 0.6,
+        stores: [{ type: 'chest', items: [['healing_potion', 2], ['string', 3], ['feather', 4], ['gold', 10]] }] },
+      { near: 'start', x: -7.4, z: 6, facing: 'north', turn: -4, seed: 7, skin: 'timber', roof: 'shingle', storeys: 1, wing: 'none', leanTo: 'none', size: 0.6,
+        stores: [{ type: 'crate', items: [['wood', 3], ['raw_meat', 2]] }, { type: 'crate', items: [['stone', 3], ['healroot', 2]] }] },
+      { near: 'start', x: -0.8, z: 7.6, facing: 'north', turn: 3, seed: 12, skin: 'boards', roof: 'shingle', storeys: 1, wing: 'none', leanTo: 'none', size: 0 },
+    ],
     trees: [
-      { near: 'start', x: -5.5, z: -1.8, species: 'elm', shape: 'aged', seed: 11, scale: 0.8 },
+      { near: 'start', x: -9.8, z: -0.4, species: 'elm', shape: 'aged', seed: 11, scale: 0.8 },
       { near: 'start', x: 7.4, z: -2.6, species: 'birch', shape: 'multi', seed: 4, scale: 0.65 },
       { near: 'start', x: 3.6, z: 8.2, species: 'alder', shape: 'broad', seed: 9, scale: 0.6 },
     ],

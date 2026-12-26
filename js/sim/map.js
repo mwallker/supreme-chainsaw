@@ -3,6 +3,7 @@ import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
 import { neighbors, nbOffsets, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
 import { stairBlocks } from './stairs.js';
+import { houseBlocks } from './houses.js';
 
 // Elevation: every cell has an integer height level. Neighbours more than CLIMB levels apart are a
 // cliff: you can't step across unless a climbing aid (a scaffold or rock ledges) stands on one of
@@ -179,7 +180,7 @@ export function buildIndex(state, map) {
   const br = state.levelInfo?.breaches; // wall cells brought down by blasts (R5): every copy of the world applies them the same way
   if (br?.length && br.length !== (map.breached || 0)) { for (const k of br) if (map.tiles[k] === T.WALL) map.tiles[k] = T.FLOOR; map.breached = br.length; map.nav = null; }
   const ents = Object.values(state.entities);
-  if (!map.nav) { map.extra = stairBlocks(state.levelInfo, map); map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
+  if (!map.nav) { map.extra = [...stairBlocks(state.levelInfo, map), ...houseBlocks(state.levelInfo, map)]; map.nav = new NavGrid(map); map.nav.bake(ents); } // level load: bake the walkable grid
   else map.nav.sync(ents);
   const bridge = new Set();
   for (const k in state.surfaces) if (isBridge(state.surfaces[k], map.tiles[k])) bridge.add(+k);

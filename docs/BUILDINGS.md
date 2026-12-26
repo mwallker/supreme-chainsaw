@@ -1,6 +1,6 @@
 # Procedural buildings
 
-Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model files. The roof shingles come from an image; everything else is painted in code. The cottage is the first type. It appears only in the [showroom](../vfx-showroom.html): the campaign village still uses its simple houses. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for. See the [handover](BUILDINGS-HANDOFF.md) for the current state and next steps.
+Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model files. The roof shingles come from an image; everything else is painted in code. The cottage is the first type. It stands in the village of the campaign and in the [showroom](../vfx-showroom.html). Only the hall of the village, which has two floors to walk on, is still a simple one. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for. See the [handover](BUILDINGS-HANDOFF.md) for the current state and next steps.
 
 **Show the building elements** in the showroom's house generator lays every element out on the ground. The *Empty* landscape shows them best.
 
@@ -35,6 +35,17 @@ house.remove();
 ```
 
 [`world-models.js`](../js/render/models/world-models.js) paints the shared textures once for each renderer, levels the floor, and looks after the smoke, the lamps and the light of the windows. Make the ground first, because the house stands on it. `houseFootprint()` tells which ground a house will take, so that nothing grows there. The playground, the stress test and the render catalog all build their houses this way. In the catalog each wall style has a card, and a rejected style is drawn pink.
+
+## In the campaign
+
+[`js/data/scenery.js`](../js/data/scenery.js) says which houses stand in each level, where, which way their door looks and what is kept inside. **Edit that file to add or move a house.** `tests/scenery.test.js` finds names that do not exist, houses one cannot enter and chests out of reach.
+
+- **What you see is what blocks.** [`sim/houses.js`](../js/sim/houses.js) takes the walls, the doorway and the furniture from the same plan that is drawn. One walks over rugs and stools, and round everything else.
+- **The level fits itself to a house:** its ground becomes level, as low as the lowest place there, a trodden way leads from the door, and no grass, trees or stones stand in it.
+- **A house opens for whoever plays.** The roof and the near walls go while the local player is inside, and the door opens for everyone who comes near. [`models/houses.js`](../js/render/models/houses.js) does both.
+- **Blasts do not break its walls.** They bring down ruins and palisades only, as before.
+- **Two storeys are for show.** There is no way up yet.
+- **A saved game keeps the village it was saved with**, simple houses included.
 
 ## House generator
 

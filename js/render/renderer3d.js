@@ -25,6 +25,7 @@ import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
+import { openHouses, syncHouses } from './models/houses.js';
 import { FX, ELEMENT_FX } from './fx.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
@@ -794,6 +795,7 @@ export class Renderer {
     const scenery = this.scenery || levelScenery(this.view.state);
     this.buildTerrain(scenery);
     this.land = dressBiome(this, scenery);
+    this.housesStand = syncHouses(this);
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
   }
@@ -913,7 +915,8 @@ export class Renderer {
     wall.begin(); seg.begin();
     const testHall = this.view.state.levelInfo?.buildings?.find((b) => b.splitLevel);
     this.hallGroundWalls = new THREE.Group(); this.scene.add(this.hallGroundWalls);
-    for (const [ax, az, bx, bz, h, th] of this.view.state.levelInfo?.walls || []) {
+    for (const [ax, az, bx, bz, h, th, ofHouse] of this.view.state.levelInfo?.walls || []) {
+      if (ofHouse) continue; // models/houses.js draws the whole house
       const len = Math.hypot(bx - ax, bz - az);
       let lo = Infinity, hi = -Infinity;
       for (let k = 0; k <= 4; k++) { const g = this.gy(ax + ((bx - ax) * k) / 4, az + ((bz - az) * k) / 4); lo = Math.min(lo, g); hi = Math.max(hi, g); }
@@ -930,6 +933,7 @@ export class Renderer {
     wall.end(); seg.end();
     // Separate meshes let each client reveal only the building they occupy.
     for (const b of this.view.state.levelInfo?.buildings || []) {
+      if (b.house) continue;
       const group = new THREE.Group(), width = b.bx - b.ax, depth = b.bz - b.az;
       const pitch = 0.42, slope = depth / 2 / Math.cos(pitch);
       for (const side of [-1, 1]) {
@@ -1918,6 +1922,7 @@ export class Renderer {
     }
     this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
+    openHouses(this, me && (this.rpos.get(me.id) || posOf(me)), this.rpos, dt);
     this.updateFlames(S, t, updateModels(this, t, dl));
     this.updateLiquids(S, t, dl);
     this.surf.ice.mesh.material.uniforms.daylight.value = dl;

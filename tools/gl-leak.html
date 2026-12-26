@@ -16,6 +16,7 @@ import { buildCottage } from '../js/render/buildings/cottage.js';
 import { buildingMaterials } from '../js/render/buildings/textures.js';
 import { paintSheet } from '../js/render/buildings/painter.js';
 import { layout, SHEET } from '../js/render/buildings/atlas.js';
+import { houseAt, houseRect, houseWalls } from '../js/sim/houses.js';
 import { clearModels, createHouse, createHouseParts, createModel, createTree, prepareHouses } from '../js/render/models/world-models.js';
 window.report = null;
 try {
@@ -101,6 +102,17 @@ try {
     put('t9', 43, { look: { species: 'elm', scale: 0.5 } });
     await frames(1); if (!await r.growWoods()) throw new Error('the second wood does not stand');
     await frames(3);
+  }]);
+  // The houses of the campaign: one looks inside, a wall elsewhere falls, and the level has none any more.
+  scenes.push(['village', async () => {
+    const house = houseAt(r.cam.x, r.cam.y, { seed: 7, leanTo: 'none' }), info = state.levelInfo;
+    state.levelInfo = { encounters: [], ...info, buildings: [houseRect(house)], walls: houseWalls(house), wallRev: (info?.wallRev || 0) + 1 };
+    await frames(1); if (!(await r.housesStand).every(Boolean)) throw new Error('a house does not stand');
+    const count = r.scene.children.length;
+    await frames(3); state.levelInfo.wallRev++; await frames(2);
+    if (r.scene.children.length !== count) throw new Error('the house did not stay when a wall fell');
+    state.levelInfo = { encounters: [], ...info, wallRev: state.levelInfo.wallRev + 1 };
+    await frames(3); if (r.scene.children.length >= count) throw new Error('the house is still there');
   }]);
   // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
   {

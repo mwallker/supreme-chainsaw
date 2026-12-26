@@ -2,6 +2,11 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 export const roll = (r) => ri(r[0], r[1]);
 export const chance = (p) => Math.random() < p;
+/** From the own coordinates of a thing at x, z that is turned by `yaw` to those of the world, and back. */
+export function placeAt(x, z, yaw = 0) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return { out: (u, v) => [x + u * c + v * s, z - u * s + v * c], back: (wx, wz) => [(wx - x) * c - (wz - z) * s, (wx - x) * s + (wz - z) * c] };
+}
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const shuffle = (a) => {
   for (let i = a.length - 1; i > 0; i--) {
