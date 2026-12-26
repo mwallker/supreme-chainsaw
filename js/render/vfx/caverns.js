@@ -195,6 +195,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   root.add(hanging);
   const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
   put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},roof()),'scenery:vault',hanging);
+  put(new THREE.Mesh(bed(lat,room,toFloor),roof()),'scenery:vault',hanging);
   // The many small ones need fewer triangles.
   for (const [some,shape] of [[spikes.filter(s=>s.long>=.85),[3,1]],[spikes.filter(s=>s.long<.85),[1,1]]]) {
     if (!some.length) continue;
@@ -236,6 +237,25 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
       map.dispose();
     },
   };
+}
+
+/** Rock at the height of the floor, under all that stands. From inside one sees it where a wall is left out because the camera stands in it. */
+function bed({S,NX,NZ,h}, room, toFloor) {
+  const foot = k => toFloor[k]<0 ? 0 : h[toFloor[k]];
+  const step = 3, wide = Math.floor((NX-1)/step)+1, deep = Math.floor((NZ-1)/step)+1, pos = [], index = [], under = (i,j)=>room[j*step*NX+i*step]<1.4;
+  /** It reaches a little way under the floor, and never above it. */
+  const low = (i,j) => { let y = Infinity; for (let b=Math.max(0,j-step);b<=Math.min(NZ-1,j+step);b++) for (let a=Math.max(0,i-step);a<=Math.min(NX-1,i+step);a++) y = Math.min(y,foot(b*NX+a)); return y-.02; };
+  for (let j=0;j<deep;j++) for (let i=0;i<wide;i++) pos.push(i*step*S,low(i*step,j*step),j*step*S);
+  for (let j=0;j<deep-1;j++) for (let i=0;i<wide-1;i++) {
+    if (!(under(i,j) || under(i+1,j) || under(i,j+1) || under(i+1,j+1))) continue;
+    const k = j*wide+i, down = k+wide;
+    index.push(k,down,k+1,k+1,down,down+1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** The air around crystals that shine: one soft disc for each group of them, which faces the camera. */
