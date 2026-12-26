@@ -1,7 +1,6 @@
 // Core interaction rules: statuses, surfaces & elements, damage, death.
 // All functions take the host Game `G` and mutate authoritative state.
 import { T, TILES } from '../data/tiles.js';
-import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js';

@@ -337,7 +337,7 @@ export function growTree(plan,level=0) {
       continue;
     }
     for (const {a,k,drop,veer,lit,turn,bough,mirror,down,light:[l0,l1]} of layOut(w)) {
-      const {wide,twigs} = boughs[bough], long = r*k, lie = (d,lift=0)=>skirt(d*k,a+veer*d,drop,lift-down);
+      const {twigs} = boughs[bough], long = r*k, lie = (d,lift=0)=>skirt(d*k,a+veer*d,drop,lift-down);
       if (level===0) {
         // Near by a bough is a limb with twigs on both sides, and every twig a strip of needles. All of them hang a little.
         for (const twig of twigs) {

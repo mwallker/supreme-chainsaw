@@ -149,7 +149,6 @@ function splinters(rand,long,scale) {
 
 // ---- wrought iron, with cold shadows so that the shader does not take them for gaps in the wood: dark, cold, with a narrow light along its upper edge
 const iron = {deep:[36,32,33], base:[72,68,71], light:[116,110,111], shine:[196,184,174]};
-const forged = (x,y,up,seed)=>{ const v = noise(x/17,y/9,seed); return mix(mix(iron.base,v>.5 ? iron.light : iron.deep,Math.abs(v-.5)*1.1),iron.shine,up); };
 export const ironwork = {
   /** The round head of a bolt with its shadow below. */
   bolt(p,x,y,r) {

@@ -2,11 +2,10 @@
 // and designed encounter sites placed along the road (deterministic per level seed).
 import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
-import { OBJECTS } from '../data/objects.js';
 import { LEVELS } from '../data/levels.js';
 import { SCENERY } from '../data/scenery.js';
 import { makeEnemy } from './entities.js';
-import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, worldToHex1, CELL, ROW } from './hex.js';
+import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
 import { CLIMB, CLIMB_AID } from './map.js';
 import { cellsRound, doorway, houseAt, houseRect, houseWalls, indoors, storeCells, underHouse } from './houses.js';
@@ -18,7 +17,6 @@ const discC = (cx, cy, r) => hexRange(cx, cy, Math.ceil(r * 1.16) + 1).filter(([
 const LAND_LEVELS = 6; // elevation levels between the shore and the foothills
 const SCATTER = new Set(['tree', 'bush', 'rock', 'ore', 'sulfur_rock', 'burnt_tree']);
 const isWaterT = (t) => t === T.DEEP || t === T.SHALLOW || t === T.LAVA;
-const cls = (t) => (isWaterT(t) ? 0 : t === T.MOUNTAIN ? 2 : 1); // water, land, mountain
 
 /**
  * A level is planned on a coarse 1 m hex grid (where the road runs, where sites, camps and scatter go:
@@ -291,7 +289,7 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
       // the door goes in the side nearest the door point, centred on it, 1.4 m wide
       const du = (sh.door[0] - cx) * c + (sh.door[1] - cz) * s, dv = -(sh.door[0] - cx) * s + (sh.door[1] - cz) * c;
       const sides = [[[-hw, -hd], [hw, -hd]], [[hw, -hd], [hw, hd]], [[hw, hd], [-hw, hd]], [[-hw, hd], [-hw, -hd]]];
-      const dist = (sd) => { const [[u0, v0], [u1, v1]] = sd; return u0 === u1 ? Math.abs(du - u0) : Math.abs(dv - v0); };
+      const dist = (sd) => { const [[u0, v0], [u1]] = sd; return u0 === u1 ? Math.abs(du - u0) : Math.abs(dv - v0); };
       const doorSide = sides.reduce((a, b) => (dist(b) < dist(a) ? b : a));
       for (const sd of sides) {
         const [[u0, v0], [u1, v1]] = sd;
@@ -510,7 +508,7 @@ function generateCoarse(levelIdx) {
       tiles[i] = siteTile(enc.clear, d, R, () => marshNoise(xx, yy));
     }
     // keep the road open through walls
-    for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const [ox, oy] of [[0, 0], [0, 1], [0, -1]]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
+    for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const oy of [0, 1, -1]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
     reserve(cx, cy, r + 1);
     if (enc.clear === 'crypt' || enc.clear === 'ruin') shapes.push({ type: 'ring', x: hx(cx, cy), z: hz(cx, cy), r: r - 0.35, broken: enc.clear === 'ruin', rot: R() * Math.PI });
     const entry = path[Math.max(0, pi - r - 4)];

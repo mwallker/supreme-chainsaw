@@ -15,7 +15,7 @@ const {smoothstep} = THREE.MathUtils;
  * crust covers the soil. `growths` are {kind, x, z, size, yaw, tone}. On the playground's `stage` it is weaker, and nothing grows there.
  */
 export function corruption(r, seed, {stage = null, built = null} = {}) {
-  const {S,NX,NZ,h} = r.lat, level = r.water.position.y, wide = (NX-1)*S, deep = (NZ-1)*S;
+  const {S,NX,NZ} = r.lat, level = r.water.position.y, wide = (NX-1)*S, deep = (NZ-1)*S;
   const away = (x,z) => stage ? Math.hypot(x-stage.x,z-stage.z) : Infinity;
   const spread = (x,z) => {
     const patches = .72*vnoise(x*.24,z*.24,seed+401)+.28*vnoise(x*.7,z*.7,seed+402);

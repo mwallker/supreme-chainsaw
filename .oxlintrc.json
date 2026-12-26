@@ -6,7 +6,7 @@
   "rules": {
     "no-undef": "error",
     "import/named": "error",
-    "no-unused-vars": ["warn", { "args": "none" }],
+    "no-unused-vars": ["error", { "args": "none", "ignoreRestSiblings": true }],
     "no-unused-expressions": "off"
   },
   "ignorePatterns": ["vendor/**"],

@@ -1080,7 +1080,6 @@ export class UI {
     // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it
     if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
       this.r.hover = null;
-      const tip = $('#tip');
       this.hideTileTip();
       this.tipKey = null;
       return;

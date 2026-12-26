@@ -34,7 +34,6 @@ import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
 import { isReady } from './status.js';
 import { T, TILES } from '../data/tiles.js';
-import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { STATUS } from '../sim/rules.js';
 import { hash } from '../rng.js';
@@ -160,7 +159,7 @@ class DecalLayer {
     let v = 0, t = 0;
     const B = new THREE.Color();
     this.start = new Map();
-    for (const [x, y, c, a = 1] of items) {
+    for (const [x, y, , a = 1] of items) {
       if (!map.inb(x, y)) continue;
       this.start.set(map.idx(x, y), v);
       const own = member.get(map.idx(x, y));
