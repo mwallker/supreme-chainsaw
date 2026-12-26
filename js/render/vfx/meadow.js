@@ -173,10 +173,10 @@ function groundMaterial(lat, biome, controls, sun, coarse) {
 }
 
 const strips = [0,2,1,0,2,0,3,2,0,2,1,0];
-// The corners of a blade of grass, as rows of [how far up it, how wide]. Further away two triangles are left, which still bend, and at last a
-// single one for a young blade, which stands upright anyway. Old ones keep the bend: without it a tuft would collapse. Wider corners make up
-// for the area that is lost.
-const bladeRows = (lod,age) => lod===0 ? [[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]] : lod===2 && age<.5 ? [[0,2.2],[1,0]] : [[0,0],[.5,lod===1 ? 1.6 : 2.2],[1,0]];
+// The corners of a blade of grass, as rows of [how far up it, how wide]. At the usual size three triangles are left, which bend once. From afar it
+// is two, and a single one for a young blade, which stands upright anyway. Old ones keep the bend: without it a tuft would collapse. Wider corners
+// make up for the area that is lost.
+const bladeRows = (lod,age) => [[[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]],[[0,.6],[.55,1.15],[1,0]],age<.5 ? [[0,2.2],[1,0]] : [[0,0],[.5,2.2],[1,0]]][lod];
 export function plant(kind, meadow, lod=0) {
   const pos = [], colors = [], indices = [], bladeCoords = [];
   const random = mulberry32(153);
@@ -202,10 +202,17 @@ export function plant(kind, meadow, lod=0) {
       indices.push(i,i+1,i+2);
       return;
     }
+    if (lod && strip!==null) {
+      // Turf keeps the outline of its leaves and loses only the fold.
+      const at = (t,w,c) => { bladeCoords.push(w ? w<0 ? left : right : center,t); const d = offset+reach*(t<1 ? t/2 : 1); point(x*d-z*w,y+height*t,z*d+x*w,c); };
+      for (const [t,w,c] of [[0,.55,base],[.64,1,mid]]) for (const side of [-1,1]) at(t,width*w*side,c);
+      at(1,0,tip);
+      for (const k of [0,1,3,0,3,2,2,3,4]) indices.push(i+k);
+      return;
+    }
     if (lod) {
       // Flat diamonds keep the petal tips and leaf spread without the fold.
-      const bottom = strip!==null ? 0 : i===0 ? .015 : .515;
-      const span = strip!==null ? 1 : .47;
+      const bottom = i===0 ? .015 : .515, span = .47;
       bladeCoords.push(center,bottom,left,bottom+.64*span,right,bottom+.64*span,center,bottom+span);
       point(x*offset,y,z*offset,base);
       for (const w of [-width,width])
@@ -251,7 +258,7 @@ export function plant(kind, meadow, lod=0) {
       // Favour sage and olive, with a few wheat and ochre leaves.
       const strip = strips[i];
       // Keep the same bends and seed sequence when a blade changes level.
-      if ((lod===1 && i%4===3) || (lod===2 && i%2)) continue;
+      if (lod===2 && i%2) continue;
       let below = [];
       for (const [t,span] of bladeRows(lod,age)) {
         const d = .047*age+reach*t*(.24+.76*t);
@@ -271,8 +278,8 @@ export function plant(kind, meadow, lod=0) {
       }
     }
   } else {
-    // The first leaves point to all sides, however many of them are left.
-    const wide = kind==='herb', count = (wide ? [7,5,4] : [9,6,5])[lod];
+    // The first leaves point to all sides, however many of them are left. At the usual size that is all of them, or the ground would look bare.
+    const wide = kind==='herb', count = (wide ? [7,7,5] : [9,9,7])[lod];
     for (let i=0;i<count;i++) {
       const h = random();
       const offset = random()*.056, reach = .06+(1-h)*.11+random()*.04;
@@ -365,12 +372,12 @@ const GROWTHS = ['crystal','thorn'], SOLID = new Set(['stone','boulder',...GROWT
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
 const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08};
-// Grass and herbs from this size on, such as reeds, choose their level apart from the turf around them.
+// Grass and herbs from this size on, such as reeds, never get sparser.
 const TALL = 1.2;
 // How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.
 const SHAPED = 8, DENSE = 3, SLACK = 1.06; // it loses detail only a little later, so that it does not flicker between two levels
 
-/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them and simpler still. All have the texture. `was` is the level until now. */
+/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them and simpler still. All have the texture. `was` is the level until now, or anything else if there was none. */
 export function plantLevel(pixels, was = -1) {
   if (pixels*(was===0 ? SLACK : 1)>=SHAPED) return 0;
   return pixels*(was===0 || was===1 ? SLACK : 1)>=DENSE ? 1 : 2;
@@ -791,7 +798,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     ball.radius = most(it=>ball.center.distanceTo(it)+reach(it));
     const patch = {kind,turf,total,matrix,color,full:matrix.slice(),tiles:items.map(it=>it.tile), missing:!ready(kind),
       box, ball, bounds:box.clone().expandByScalar(most(reach)),
-      leaf:(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*most(it=>it.w), reach:Float32Array.from(items,it=>sway*Math.max(it.w,it.h,it.d)), level:-1, sent:0, away:0};
+      leaf:Float32Array.from(items,it=>(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*it.w), reach:Float32Array.from(items,it=>sway*Math.max(it.w,it.h,it.d)), level:new Uint8Array(total).fill(9), sent:0, away:0};
     if (covered.size) hide(patch);
     return patch;
   }
@@ -803,11 +810,16 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     return meshes.get(key);
   }
   const planes = new Float64Array(24);
-  /** Gives the plants of a patch that can be seen to the mesh that draws them. */
-  function send(patch,eye) {
-    const mesh = meshOf(patch,patch.level);
+  /** Gives the plants of a patch that can be seen to the meshes that draw them: each has its own level of detail, by its size on the screen. `scale` is how many pixels a metre has at a distance of one metre. */
+  function send(patch,eye,scale) {
+    const {kind,missing,leaf,level} = patch, levels = [];
     patch.sent = 0;
-    eachSeen(patch,{planes,eye,law,share:isPlant(patch.kind) ? fraction : 1,thin:patch.turf && !patch.missing},i=>{ mesh.add(patch,i); patch.sent++; });
+    eachSeen(patch,{planes,eye,law,share:isPlant(kind) ? fraction : 1,thin:patch.turf && !missing},(i,away)=>{
+      const pixels = scale*leaf[i]/away, now = missing ? 0 : kind==='stone' ? +(pixels<(level[i]===1 ? 5.4 : 5)) : plantLevel(pixels,level[i]);
+      level[i] = now;
+      (levels[now] ||= meshOf(patch,now)).add(patch,i);
+      patch.sent++;
+    });
   }
   const bouldersMissing = !isReady('scenery:boulders'), field = stoneField(root,bouldersMissing ? pink : stone,!bouldersMissing);
   /** A stone for the field: one of the small shape 0, which has no chips, or of a large shape. */
@@ -960,18 +972,16 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           c.seen = frame;
           // By the plants themselves, not by the chunk: its box is far taller than they are.
           for (const patch of c.patches) {
-            const {kind,box,level:was} = patch;
             // Each lets something through at the corners of the picture that the other one finds.
             if (!frustum.intersectsBox(patch.bounds) || !frustum.intersectsSphere(patch.ball)) continue;
-            const pixels = scale*patch.leaf/(patch.away = box.distanceToPoint(camera.position));
-            patch.level = patch.missing ? 0 : kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was);
+            patch.away = patch.box.distanceToPoint(camera.position);
             now.push(patch);
           }
         }
         shown = now.sort((a,b)=>a.away-b.away); // what is near hides what is behind it
         frustum.planes.forEach(({normal,constant},k)=>planes.set([normal.x,normal.y,normal.z,constant],k*4));
         for (const mesh of meshes.values()) mesh.clear();
-        for (const patch of shown) send(patch,camera.position);
+        for (const patch of shown) send(patch,camera.position,scale);
         for (const mesh of meshes.values()) mesh.fill();
         first = false;
         const key = visible.map(([c])=>c.rocks?.length ? c.i+','+c.j : '').sort().join(' ')+coveredKey;

@@ -11,6 +11,10 @@ const { eachSeen, plant, plantLevel, SPARSE, swayOf, turfDensity, turfGrown, tur
 const { blow, breeze } = await import('../js/render/vfx/wind.js');
 
 assert.deepEqual([Infinity, 20, 4, .5].map((pixels) => plantLevel(pixels)), [0, 0, 1, 2]);
+assert.deepEqual([20, 7.8, 4, .5].map((pixels) => plantLevel(pixels, 9)), [0, 1, 1, 2], 'a plant that has not been seen yet has no level to keep to');
+// What the turf may cost at each level, in triangles: nearly all of it is seen at the middle one.
+for (const [kind, meadow, most] of [['grass', true, [84, 36, 9]], ['grass', false, [45, 27, 7]], ['herb', true, [35, 21, 5]]])
+  most.forEach((limit, level) => assert.ok(plant(kind, meadow, level).index.count / 3 <= limit, `${kind}, level ${level} has more than ${limit} triangles`));
 for (const was of [-1, 0, 1, 2]) for (let pixels = .1, last = 2; pixels < 30; pixels += .01) {
   const level = plantLevel(pixels, was);
   assert.ok(level <= last, `a wider leaf has less detail at ${pixels} px`);
@@ -36,7 +40,7 @@ for (const kind of ['grass', 'herb', 'flower', 'lupine']) for (const meadow of [
   });
   assert.ok(triangles[0] > triangles[1] && triangles[1] > triangles[2], `${kind} does not get simpler: ${triangles}`);
 }
-// Further away a plant has fewer leaves, but those that are left do not move: a tip that is there at one level is there at all nearer ones.
+// Far away a plant has fewer leaves, but those that are left do not move: a tip that is there at one level is there at all nearer ones.
 const tips = (kind, meadow, level) => { // the tip of a leaf is at the top of its texture
   const { attributes: { position, uv } } = plant(kind, meadow, level), list = [];
   for (let i = 0; i < uv.count; i++) if (uv.getY(i) > .999) list.push([position.getX(i), position.getY(i), position.getZ(i)]);
@@ -44,7 +48,7 @@ const tips = (kind, meadow, level) => { // the tip of a leaf is at the top of it
 };
 for (const [kind, meadow] of [['grass', true], ['grass', false], ['herb', true]]) for (const level of [1, 2]) {
   const nearer = tips(kind, meadow, level - 1), left = tips(kind, meadow, level);
-  assert.ok(left.length >= 4 && left.length < nearer.length, `${kind}, level ${level}: ${left.length} of ${nearer.length} leaves`);
+  assert.ok(left.length >= 4 && (level === 1 ? left.length === nearer.length : left.length < nearer.length), `${kind}, level ${level}: ${left.length} of ${nearer.length} leaves`); // at the usual size the turf keeps all
   for (const tip of left) assert.ok(nearer.some((other) => Math.hypot(...tip.map((v, i) => v - other[i])) < 1e-5), `${kind}, level ${level}: a leaf stands where there was none`);
 }
 // Every biome has four kinds of grass of its own. They keep to the same rules as the turf.
