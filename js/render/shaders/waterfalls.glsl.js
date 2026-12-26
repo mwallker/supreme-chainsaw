@@ -1,7 +1,7 @@
 // What pours over a cliff: water and its ice, lava, sand and the matter of the void. Everything that moves is a function of the time alone, so it
 // stops and starts again with the scene.
 import { waves } from './water.glsl.js';
-import { basalt } from './drylands.glsl.js';
+import { molten } from './lava.glsl.js';
 import { openWater } from './river.glsl.js';
 
 // ---- the sheet, from the spring down to where it lands
@@ -21,7 +21,7 @@ const sheetLumps = /* glsl */ `if (layer.x>.5) {
 }`;
 
 const TONES = {
-  water:`uniform vec3 foamTone; uniform sampler2D strandTile;\n${openWater}`, lava:'', sand:'uniform vec3 fallTones[4];',
+  water:`uniform vec3 foamTone; uniform sampler2D strandTile;\n${openWater}`, lava:molten, sand:'uniform vec3 fallTones[4];',
   void:'uniform vec3 fallTint;\n#define fallGloom (fallTint*vec3(1.12,1.4,.6))',
 };
 export const sheetHead = (kind) => /* glsl */ `
@@ -29,7 +29,7 @@ export const sheetHead = (kind) => /* glsl */ `
   uniform float fallTime, fallHigh, fallLip;
   uniform vec4 fallLand;
   ${waves}
-  ${kind==='lava' ? basalt : TONES[kind]}
+  ${TONES[kind]}
 `;
 
 const SHEETS = {
@@ -81,29 +81,15 @@ const SHEETS = {
   }
   diffuseColor = vec4(tone,cover*rise);`,
   lava:/* glsl */ `
-  // Crust forms on the stream, tears apart over the edge and hangs in the melt as dark rags.
-  float sway = current(vec2(u*1.7,tau*.9));
-  vec2 q = vec2(u*2.3+.5*sway,tau*1.15);
-  q = warpStone(q);
-  vec2 plate = plates(q);
-  float grit = .55*current(vec2(u*17.,tau*5.))+.45*current(vec2(u*41.,tau*11.));
-  float fold = current(vec2(u*9.+1.2*sway,tau*1.6));
-  float gap = plate.x+.09*grit;
-  float width = mix(.13,.42,falls)-.20*(1.-bed)+.10*sway+.06*fold+.10*drop+.35*smoothstep(.72,1.,drop)-.30*smoothstep(.45,0.,edge)*(1.-.4*drop);
-  float aa = max(.02,fwidth(gap)*.7);
-  float melt = 1.-smoothstep(width-aa,width+aa,gap), heat = 1.-smoothstep(0.,max(.02,width),max(0.,gap));
-  float ropes = .5+.5*fold+.25*grit, pulse = .5+.5*sin(fallTime*1.1+3.*sway+drop*4.);
-  vec3 crust = mix(vec3(.018,.013,.018),vec3(.085,.058,.056),plate.y)*(1.+.7*grit+.35*fold);
-  float rim = exp(-max(0.,gap-width)*9.);
-  diffuseColor = vec4(crust*(1.-melt),1.);
-  totalEmissiveRadiance += vec3(.34,.026,.002)*rim*rim*(1.-melt)
-    + melt*(vec3(1.15,.10,.004)*(.45+.6*ropes)+vec3(1.9,.78,.07)*pow(heat,1.7)*(.35+.65*ropes)*(.7+.3*pulse)*smoothstep(.0,.5,edge+.2*fold))
-    + vec3(.30,.022,.002)*(1.-bed)*(.6+.4*pulse);
-  diffuseColor.a = smoothstep(.0,.05,edge-.09-.10*fold*falls-.05*grit+.12*(1.-falls))*rise*landing;
-  if (body0) {
-    diffuseColor.a = landing;
-    totalEmissiveRadiance *= mix(vec3(.62,.34,.25),vec3(1.),smoothstep(.0,.85,edge)); // cooler where it turns away
-  }`,
+  // Ropes of the same melt as in the river, drawn out by the fall. Here and there they part, and a darker red shows between them.
+  vec3 folds = foldsAt(vec2(u*1.15,fallRun.y*.62),fallTime*vec2(.62,.585));
+  float gap = smoothstep(1.05,1.45,foldOf(vec2(u*.80+.31,(fallRun.y-fallTime)*.40))+.25*folds.y)*smoothstep(.12,.40,drop)*(1.-smoothstep(.75,.95,drop));
+  folds.z -= 1.; // no cooled skin on what falls
+  float heat = heatOf(folds,.30*falls-.30*(1.-smoothstep(.0,.55,edge))*smoothstep(.03,.25,drop)+.35*smoothstep(.75,1.,drop));
+  heat = mix(heat,.30+.10*folds.y,gap*smoothstep(.25,.6,edge));
+  diffuseColor = vec4(0.,0.,0.,smoothstep(.0,.05,edge-.09-.05*folds.y*falls+.12*(1.-falls))*rise*landing);
+  if (body0) diffuseColor.a = landing*smoothstep(.0,.08,drop); // it rises out of the stream without an edge
+  totalEmissiveRadiance += glowOf(heat);`,
   sand:/* glsl */ `
   float sway = current(vec2(u*1.6,tau*1.3));
   float rope = current(vec2(u*5.2+3.,.3*fallTime+drop)), streams = current(vec2(u*8.5+.6*sway+own,tau*2.6)), threads = current(vec2(u*24.+sway+own,tau*4.2)), grain = current(vec2(u*62.,tau*24.));
@@ -168,14 +154,8 @@ export const splashHead = (kind) => /* glsl */ `
   ${waves}
   ${TONES[kind]}
 `;
-// Water has none: there the pool itself is stirred up, see fallAt in river.glsl.js.
+// Water and lava have none: there the pool itself is stirred up, see fallAt in river.glsl.js and lava.glsl.js.
 const SPLASHES = {
-  lava:/* glsl */ `
-  float swirl = current(at*2.4+vec2(0.,-.12)*fallTime), grit = current(vec2(round0*6.,far*7.-.7*fallTime)), fold = current(vec2(round0*2.6+.6*swirl,far*4.2-.45*fallTime));
-  float near = max(0.,far+.16*swirl+.07*grit), well = exp(-near*near*8.);
-  float vein = 1.-smoothstep(.03,.30,abs(fold+.2*grit)), light = well*(.62+.38*vein)+.45*vein*smoothstep(1.,.25,near);
-  diffuseColor = vec4(0.,0.,0.,smoothstep(.04,.55,light)*rim);
-  totalEmissiveRadiance += mix(vec3(.42,.022,.002),vec3(1.55,.36,.02),smoothstep(.2,1.05,light*(.72+.28*vein)+.22*grit));`,
   sand:/* glsl */ `
   // It slides down the heap in fans, which start and stop.
   float fan = current(vec2(round0*2.3,.35*fallTime)), slide = current(vec2(round0*5.5+.5*fan,far*3.2-1.7*fallTime)), grain = current(vec2(round0*34.,far*30.-9.*fallTime));
@@ -339,7 +319,7 @@ export const nearFallVertex = (code) => 'varying vec3 besideFall;\n'+code.replac
 }`);
 export const nearFallHead = /* glsl */ `
   varying vec3 besideFall;
-  uniform vec3 fallTop, fallFoot, fallGlow; uniform float fallWet, fallTime;
+  uniform vec3 fallTop, fallFoot; uniform vec4 fallGlow; uniform float fallWet, fallTime; // w of the glow: how far to each side it shines from
 `;
 export const nearFallShade = /* glsl */ `
 {
@@ -352,7 +332,8 @@ export const nearFallShade = /* glsl */ `
   float turf = smoothstep(.3,.6,1.-diffuseColor.b/max(diffuseColor.g,.001));
   float soil = max(1.3*fallWet*(1.-smoothstep(.5,1.7,far+ragged)),min(1.,2.4*fallWet)*turf*(1.-smoothstep(1.3,2.2,far+ragged)));
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.060,.052,.040)*(1.+.5*ragged),foot*soil);
+  far = max(0.,far-fallGlow.w);
   float shine = 1./(1.+3.2*far*far);
-  totalEmissiveRadiance += fallGlow*(.045+.9*diffuseColor.rgb)*shine*shine*(.92+.08*sin(fallTime*2.3+besideFall.y*2.));
+  totalEmissiveRadiance += fallGlow.rgb*(.045+.9*diffuseColor.rgb)*shine*shine*(.92+.08*sin(fallTime*2.3+besideFall.y*2.));
 }
 #include <lights_lambert_fragment>`;

@@ -6,7 +6,7 @@ import { mulberry32 } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { breeze } from './wind.js';
-import { strandTile } from './water-maps.js';
+import { strandTile, waveTile } from './water-maps.js';
 import { clearArc } from './falls-plan.js';
 import { sheetVertex, sheetHead, sheetColours, sheetNormal, splashVertex, splashHead, splashColours, sprayVertexHead, sprayPlace, sprayHead, sprayColours, iceHead, iceColours, nearFallVertex, nearFallHead, nearFallShade } from '../shaders/waterfalls.glsl.js';
 
@@ -16,7 +16,7 @@ const {smoothstep, lerp} = THREE.MathUtils;
  * How each kind moves and what comes with it. `start` is its speed at the lip in m/s, `pull` how fast it gets faster: far less than in nature, or
  * lava would look thin and water would only flicker. It keeps `clear` metres off the rock, and its middle stands out by `bulge`. `splash` is the
  * size of what it does to the place where it lands, `puffs` and `drops` how many there are of them, `flying` the drops and `shreds` the torn water that leave it on
- * the way, `glow` the light it throws on the rock, and
+ * the way, `glow` the light it throws on the rock and how many metres to each side of the middle that comes from, and
  * `wet` how much darker that gets.
  * `body` gives it depth, so that it is no flat sheet from the side: `count` round strands, `half` as wide as the first to the second number and `thick`
  * times as deep. Those at the flanks are thrown out as far as the first number of `throwing` says, and those in the middle as far as the second. Along
@@ -26,11 +26,11 @@ const {smoothstep, lerp} = THREE.MathUtils;
 const KINDS = {
   water:{key:'scenery:waterfall', start:1, pull:4.8, clear:.10, bulge:.06, fill:.22, splash:null, puffs:38, drops:80, flying:90, shreds:34, glow:null, wet:.5,
     body:{count:10, half:[.08,.20], throwing:[.34,1.52], thick:.85, lumps:[.035,12], trickles:4}},
-  lava:{key:'scenery:lavafall', start:.5, pull:.85, clear:.15, bulge:.17, fill:.24, splash:[1.5,1.2], puffs:9, drops:26, glow:[2.6,.42,.05], wet:.35,
+  lava:{key:'scenery:lavafall', start:.5, pull:.85, clear:.15, bulge:.17, fill:.24, splash:null, puffs:9, drops:26, glow:[3.1,.66,.11,.55], wet:.35,
     body:{core:.25, lumps:[.045,4.5]}},
   sand:{key:'scenery:sandfall', start:.95, pull:5, clear:.17, bulge:.07, fill:.3, splash:[1.9,1.9], puffs:26, drops:0, glow:null, wet:0,
     body:{count:9, half:[.10,.22], throwing:[.50,1.32], thick:.75, lumps:[.02,10]}},
-  void:{key:'scenery:voidfall', start:.7, pull:2.2, clear:.2, bulge:.12, fill:.24, splash:[1.6,1.35], puffs:16, drops:34, glow:[.75,.2,1.5], wet:.45,
+  void:{key:'scenery:voidfall', start:.7, pull:2.2, clear:.2, bulge:.12, fill:.24, splash:[1.6,1.35], puffs:16, drops:34, glow:[.75,.2,1.5,0], wet:.45,
     body:{count:6, half:[.09,.20], throwing:[.45,1.45], thick:.9, lumps:[.05,5.5]}},
 };
 const LIP = .64, FOOT = .3; // half the width of the sheet at the lip, and how much of it is added on the way down
@@ -128,7 +128,7 @@ const surfaceOf = (points,fill) => p => ({y:p.bed+lerp(.05,fill,smoothstep(p.s,0
 
 /**
  * The stream on the hill, for dressRiver: it is a part of the river, with the same paint, depth and current. `at` tells how high it stands at a place and
- * where it flows to in m/s, or null beside it. `banks` are places at the edge of the water with the way to it.
+ * where it flows to in m/s, how many metres from the spring that is and how many beside the middle, or null beside the stream. `banks` are places at the edge of the water with the way to it.
  */
 function brook(r, {points}, {fill,start}) {
   const surface = surfaceOf(points,fill), end = points.at(-1), position = [], index = [], cols = 6, rows = points.filter((_,i)=>i%3===0 || i===points.length-1), banks = [];
@@ -153,8 +153,8 @@ function brook(r, {points}, {fill,start}) {
     let near = 1.2, best = null;
     for (const p of points) { const far = Math.hypot(p.x-x,p.z-z); if (far<near) { near = far; best = p; } }
     if (!best || (best===end && (x-end.x)*-end.az+(z-end.z)*end.ax>.06)) return null;
-    const fast = start*lerp(.35,.75,smoothstep(best.s/end.s,.2,1))*(1-.6*smoothstep(near,.2,.75));
-    return {y:surface(best).y, vx:-best.az*fast, vz:best.ax*fast, lip:end.s-best.s};
+    const fast = start*lerp(.35,.75,smoothstep(best.s/end.s,.2,1))*(1-.6*smoothstep(near,.2,.75)), dx = x-best.x, dz = z-best.z;
+    return {y:surface(best).y, vx:-best.az*fast, vz:best.ax*fast, lip:end.s-best.s, s:best.s-dx*best.az+dz*best.ax, side:dx*best.ax+dz*best.az};
   }};
 }
 
@@ -339,7 +339,7 @@ function spray([puffs,drops,flying,shreds], seed) {
 
 /**
  * Draws a fall that shapeFalls has made room for. `look` is the palette of the biome and `water` what waterLook tells of its water. Returns
- * - `landing`: where water comes down, for the painter of the river, as {x, z, half},
+ * - `landing`: where water or lava comes down, for the painter of the river, as {x, z, half},
  * - `rocks`: stones that belong to it, as {x, z, w, tone}, round the spring, at the lip and in the pool, broken from the cliff,
  * - `covers(x,z)`: where it leaves no room for plants,
  * - `shade(material)`: wets the rock behind it, or throws its light on it,
@@ -352,6 +352,7 @@ export function dressFalls(r, falls, {look, water}) {
   r.scene.add(group);
   const paint = {}; // the colours that a kind takes from the palette
   if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
+  if (falls.kind==='lava') paint.waveTile = {value:waveTile(r.lowPower)};
   if (falls.kind==='sand') { const {sand,crest} = look.ground; paint.fallTones = {value:[sand[0],sand[1],crest[0],crest[1]].map(c=>new THREE.Color(c))}; }
   if (falls.kind==='void') paint.fallTint = {value:new THREE.Color(look.glow)};
   const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:new THREE.Vector2(land.z-lip.z,path.ledge)}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, fallLumps:{value:new THREE.Vector2(...kind.body.lumps)}, ...paint};
@@ -404,16 +405,16 @@ export function dressFalls(r, falls, {look, water}) {
     if (r.gy(x,z)<path.end+.35) stone(x,z,wide); // at the foot, and not up on a ledge beside the fall
   }
 
-  const glow = kind.glow && ready ? kind.glow : [0,0,0], wet = ready ? kind.wet : 0;
+  const glow = kind.glow && ready ? kind.glow : [0,0,0,0], wet = ready ? kind.wet : 0;
   return {
-    group, rocks, stream:falls.heap ? null : brook(r,falls,kind), landing:falls.kind==='water' && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
+    group, rocks, stream:falls.heap ? null : brook(r,falls,kind), landing:(falls.kind==='water' || falls.kind==='lava') && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
     covers:(x,z)=>points.some(p=>Math.hypot(p.x-x,p.z-z)<.72) || (Math.abs(x-lip.x)<path.halfAt(1)+.1 && z>lip.z-.3 && z<land.z+.5) || Math.hypot(x-land.x,z-land.z)<1.25,
     shade(mat) {
       const base = mat.onBeforeCompile, key = mat.customProgramCacheKey();
       mat.customProgramCacheKey = ()=>`${key}|fall`;
       mat.onBeforeCompile = (shader,gl)=>{
         base.call(mat,shader,gl);
-        Object.assign(shader.uniforms,{fallTime:r.waterTime, fallTop:{value:new THREE.Vector3(lip.x,path.top,lip.z+.1)}, fallFoot:{value:new THREE.Vector3(land.x,path.end,land.z-.1)}, fallGlow:{value:new THREE.Vector3(...glow)}, fallWet:{value:wet}});
+        Object.assign(shader.uniforms,{fallTime:r.waterTime, fallTop:{value:new THREE.Vector3(lip.x,path.top,lip.z+.1)}, fallFoot:{value:new THREE.Vector3(land.x,path.end,land.z-.1)}, fallGlow:{value:new THREE.Vector4(...glow)}, fallWet:{value:wet}});
         shader.vertexShader = nearFallVertex(shader.vertexShader);
         shader.fragmentShader = nearFallHead+shader.fragmentShader.replace('#include <lights_lambert_fragment>',nearFallShade);
       };

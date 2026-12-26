@@ -66,7 +66,7 @@ for (const biome of biomes) for (const seed of SEEDS) {
   assert.ok(plan.mouth < (80 * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
 }
 // The map of the river: deeper away from the banks, with a current from the fall to where the water leaves the land. A lake has none.
-const { channelMap, DEEPEST, FASTEST } = await import('../js/render/vfx/water-maps.js');
+const { channelMap, courseMap, DEEPEST, FASTEST } = await import('../js/render/vfx/water-maps.js');
 const read = (map, x, z) => {
   const { width, height, data } = map.image, k = 4 * (Math.min(height - 1, Math.floor(z / 20 * height)) * width + Math.min(width - 1, Math.floor(x / 20 * width)));
   return { deep: data[k] / 255 * DEEPEST, vx: (data[k + 1] - 128) / 127 * FASTEST, vz: (data[k + 2] - 128) / 127 * FASTEST, foam: data[k + 3] / 255 };
@@ -81,6 +81,19 @@ assert.ok(read(course, 10, 4.5).foam > read(course, 10, 9).foam, 'foam does not 
 const lake = channelMap(20, 20, (x, z) => Math.hypot(x - 10, z - 10) < 5, [{ x: 10, z: 10, w: 1 }], null);
 assert.equal(read(lake, 10, 10).deep, 0, 'a stone in the water is no bank');
 for (const [x, z] of [[7, 10], [13, 10], [10, 7]]) { const { vx, vz, foam, deep } = read(lake, x, z); assert.ok(!vx && !vz && !foam && deep > 0.3, 'a lake has a current'); }
+
+// Lava is painted in metres along its course and across it. These go on evenly, also into a pocket at the bank, or the paint would be crushed.
+const at = (map, x, z) => { const { width, height, data } = map.image, k = 4 * (Math.floor(z / 20 * height) * width + Math.floor(x / 20 * width)); return { along: data[k], across: data[k + 1], flows: data[k + 2], far: data[k + 3] }; };
+const inBed = (x, z) => Math.abs(z - 10) < 1.5 || (x > 6 && x < 6.6 && z > 11.7 && z < 12.2), lava = courseMap(20, 20, inBed, [], null);
+for (let x = 2; x < 18; x += 2) {
+  const here = at(lava, x, 10), next = at(lava, x + 1, 10), side = at(lava, x, 10.8);
+  assert.ok(here.flows === 1 && next.along - here.along > 0.5 && next.along - here.along < 1.7, `the course of the lava does not go on at ${x}`);
+  assert.ok(Math.abs(side.across - here.across) > 0.4 && Math.abs(side.along - here.along) < 0.4, `the way across is not across at ${x}`);
+}
+assert.ok(Math.abs(at(lava, 6.3, 12).along - at(lava, 6.3, 11.3).along) < 1, 'a pocket at the bank has a course of its own');
+assert.ok(at(lava, 10, 10).far > 1 && at(lava, 10, 3).far === 0, 'the way to the bank is wrong');
+const still = courseMap(20, 20, (x, z) => Math.hypot(x - 10, z - 10) < 5, [], null);
+assert.ok(at(still, 10, 10).flows === 0 && Math.abs(at(still, 12, 10).along - at(still, 8, 10).along) > 1.5, 'a lake of lava runs somewhere, or has no paint');
 
 // A ledge below the lip puts the arc off, but what leaves it flies on.
 const free = Array.from({ length: 21 }, (_, j) => j / 20), ledge = free.map((_, j) => (j < 6 ? 0.55 : 0)), arc = clearArc(free, ledge);

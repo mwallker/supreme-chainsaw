@@ -704,7 +704,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     return material;
   };
   const grass = textured('grass-blades.webp',8), petals = textured('petals-pads.webp',4);
-  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands' ? [.46,.057,.006] : blight ? [.13,.022,.2] : null);
+  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands' ? [.40,.075,.014] : blight ? [.13,.022,.2] : null);
   petals.color.set(look.petals);
   stone.color.set(look.rock);
   const pink = missingMaterial({side:THREE.DoubleSide});

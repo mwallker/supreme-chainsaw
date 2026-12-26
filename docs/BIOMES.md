@@ -40,7 +40,7 @@ What pours over the cliff of each biome in the playground. Where: `js/render/vfx
 | Greenwood Road | Clear water | A pool, and a brook to the river |
 | Smugglers' Marsh | Murky water with dull foam | A pool, and a brook to the marsh |
 | Frozen Barrow | An icefall; it flows when the river does | A frozen pool and brook |
-| Ashlands | Lava with a crust that tears at the lip | A lava pool that feeds the lava river |
+| Ashlands | Glowing lava in thick ropes | A lava pool that feeds the lava river |
 | Dunes | Sand, as there is almost no water | A heap of sand |
 | The Voidscar (playground) | Void matter | The rift |
 
@@ -98,7 +98,7 @@ Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the win
 - **Encounters:** Ash Husks, The Imp Warren, The Cinder Court (ruin), boss The Magma Warden (fire-immune, leaves flames, frost hurts it).
 - **Visual:**
   - [ ] Ashfall: no overlay or particles for weather `ash` (Missing).
-  - [ ] Lava surface: flat colour today, no glow, flow or heat shimmer.
+  - [x] Lava surface: glows and flows, and lights the rocks beside it. No heat shimmer.
   - [ ] Lava crust (Legacy decal) and the steam flash.
   - [ ] Fissure model, rumble and vent.
   - [ ] Ash ground colour and scorch on ash.

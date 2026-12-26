@@ -4,7 +4,7 @@ import { lavaSurface } from './drylands.js';
 import { voidSurface } from './void.js';
 import * as THREE from 'three';
 import { fractureMap } from './frost.js';
-import { DEEPEST, FASTEST, channelMap, gravelTile, waveTile } from './water-maps.js';
+import { DEEPEST, FASTEST, channelMap, courseMap, gravelTile, waveTile } from './water-maps.js';
 import { riverHead, riverSurface } from '../shaders/river.glsl.js';
 
 /**
@@ -85,15 +85,18 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor, fall}) {
   mat.roughness = .86;
   mat.metalness = 0;
   const region = new THREE.Vector4(-step/2,-stepZ/2,spanX,spanZ);
+  const course = [spanX,spanZ,(x,z)=>r.gy(x,z)<surface(x,z)-.03,stones.filter(s=>s.w>.16 && s.y+s.h>surface(s.x,s.z)).map(s=>({x:s.x,z:s.z,w:s.w})),landing,stream?.at];
   if (biome.id==='ashlands') {
-    lavaSurface(mat,r.waterTime,iceBank,region);
+    const flow = courseMap(...course);
+    mat.addEventListener('dispose',()=>flow.dispose());
+    lavaSurface(r,mat,iceBank,region,flow,landing);
     return river;
   }
   if (biome.look.ground.crust) {
     voidSurface(r,mat,iceBank,region,biome.look.glow);
     return river;
   }
-  const channel = channelMap(spanX,spanZ,(x,z)=>r.gy(x,z)<surface(x,z)-.03,stones.filter(s=>s.w>.16 && s.y+s.h>surface(s.x,s.z)).map(s=>({x:s.x,z:s.z,w:s.w})),landing,stream?.at), look = waterLook(r,biome);
+  const channel = channelMap(...course), look = waterLook(r,biome);
   mat.addEventListener('dispose',()=>channel.dispose());
   mat.roughness = 1;
   mat.defines = {...mat.defines, DEEPEST:DEEPEST.toFixed(3), FASTEST:FASTEST.toFixed(3)};

@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { vnoise } from '../../rng.js';
 import { groundPaint } from '../ground.js';
 import { cliffFaces } from './cliffs.js';
-import { dryHead, dryColours, lavaHead, lavaFlow } from '../shaders/drylands.glsl.js';
+import { dryHead, dryColours } from '../shaders/drylands.glsl.js';
+import { lavaHead, lavaFlow } from '../shaders/lava.glsl.js';
+import { waves } from '../shaders/water.glsl.js';
+import { waveTile } from './water-maps.js';
 
 // Ridge the dry sand of the terrain lattice before anything is placed on it. `weight` says how much of a
 // lattice point is loose sand: 0 keeps it flat.
@@ -38,15 +41,13 @@ export function dryGround(r, biome, controls, strokes) {
   return mat;
 }
 
-// Use the same bed as the river, but no water reflections or foam. The
-// cooling crust travels slowly while brighter melt wells up through gaps.
-export function lavaSurface(mat, clock, bed, region) {
+/** Lava in the bed of the river: `course` is what courseMap tells of its current, and `landing` where a fall comes down in it, as {x, z, half}. */
+export function lavaSurface(r, mat, bed, region, course, landing) {
   mat.customProgramCacheKey = ()=>'ashlands-lava';
   mat.transparent = false;
   mat.onBeforeCompile = shader => {
-    shader.uniforms.flowTime = clock;
-    shader.uniforms.bed = {value:bed};
-    shader.uniforms.region = {value:region};
-    shader.fragmentShader = lavaHead+shader.fragmentShader.replace('#include <normal_fragment_begin>',lavaFlow);
+    Object.assign(shader.uniforms,{flowTime:r.waterTime, bed:{value:bed}, region:{value:region}, course:{value:course}, waveTile:{value:waveTile(r.lowPower)},
+      fallAt:{value:landing ? new THREE.Vector4(landing.x,landing.z,landing.half,1) : new THREE.Vector4()}});
+    shader.fragmentShader = lavaHead(waves)+shader.fragmentShader.replace('#include <normal_fragment_begin>',lavaFlow);
   };
 }

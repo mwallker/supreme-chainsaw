@@ -1,4 +1,4 @@
-// Dry ground: the sand of the dunes, the ash of the caldera and the lava between its plates.
+// Dry ground: the sand of the dunes and the ash of the caldera. The lava is in lava.glsl.js.
 import { waves } from './water.glsl.js';
 
 // Gap between the two closest basalt centres, plus a tint per broken plate.
@@ -64,7 +64,7 @@ export const dryAsh = /* glsl */ `
   diffuseColor.rgb = cinder;
   float bank = 1.-smoothstep(.01,.19,elevation);
   float embers = broken*fissure*smoothstep(.57,.96,current(p*1.68+12.)+.23*grain);
-  totalEmissiveRadiance += vec3(.83,.092,.008)*(embers*strength+.13*bank*bank);
+  totalEmissiveRadiance += vec3(.83,.092,.008)*embers*strength+vec3(1.5,.30,.06)*cinder*bank*bank*(.75+.5*grain); // and the light of the lava on what lies beside it
 `;
 
 export const dryHead = (dunes) => /* glsl */ `
@@ -90,51 +90,4 @@ export const dryColours = (dunes) => /* glsl */ `
   diffuseColor.rgb *= mix(vec3(1.),vec3(.7,.6,.52),made.y);
   // A tile that is not ready arrives pink: keep it pink.
   if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
-`;
-
-export const lavaHead = /* glsl */ `
-  uniform float flowTime;
-  uniform sampler2D bed;
-  uniform vec4 region;
-  ${waves}
-  ${basalt}
-`;
-
-export const lavaFlow = /* glsl */ `
-  #include <normal_fragment_begin>
-  vec2 p = cameraPosition.xz-(vViewPosition*mat3(viewMatrix)).xz-region.xy;
-  vec2 uv = p/region.zw;
-  float depth = .5-texture2D(bed,uv).r;
-  float margin = smoothstep(.01,.21,depth);
-  vec2 drift = (p-vec2(.068,.009)*flowTime)*vec2(1.05,1.8);
-  float tide = current(drift*.81+vec2(.043,-.092)*flowTime);
-  vec2 q = warpStone(drift+vec2(.23*tide,.13*sin(drift.x*2.+flowTime*.31)));
-  q += .11*vec2(current(q*3.1),current(q*3.7+3.));
-  vec2 plate = plates(q);
-  // Keep fine cinders in the moving frame, independent of the large folds.
-  float scale = max(fwidth(drift.x),fwidth(drift.y));
-  float chips = current(drift*63.)*(1.-smoothstep(.007,.023,scale));
-  float grit = current(drift*19.+q)*.55+current(q*8.)*.68+.27*chips;
-  float gap = plate.x+.055*grit;
-  // Plates weld together in cool stretches and split into rafts in hot runs.
-  float run = smoothstep(-.64,.52,tide+.36*current(q*2.3)+.15*grit);
-  float width = mix(-.024,.24,run)*(.23+.77*margin);
-  float aa = max(.008,fwidth(gap)*.57);
-  float melt = 1.-smoothstep(width-aa,width+aa,gap);
-  float heat = 1.-smoothstep(.0,max(.005,width)+aa,max(.0,gap));
-  float glow = exp(-max(0.,gap-width)*10.);
-  float pulse = .5+.5*sin(flowTime*1.25+4.*tide+q.x);
-  float hot = heat*heat*(.23+.77*pulse)*margin*run;
-  float fold = current(q*vec2(4.,17.)+grit*.43);
-  vec3 crust = mix(vec3(.016,.013,.019),vec3(.081,.061,.063),plate.y);
-  float split = abs(current(drift*5.6+.12*grit)+.16*fold);
-  float hairline = (1.-smoothstep(.018,.056+fwidth(split),split))
-                    *(1.-smoothstep(.018,.065,scale));
-  float lip = 1.-smoothstep(.0,.034+aa,abs(gap-width-.043));
-  diffuseColor = vec4(crust*(1.+grit*.42+fold*.27+.45*lip+.28*chips)*(1.-.52*hairline)*(1.-melt),1.);
-  totalEmissiveRadiance += (.32+.68*margin)*(
-      vec3(.26,.018,.002)*glow*glow
-    + vec3(1.32,.105,.003)*melt*(.47+.61*run+.19*grit)
-    + vec3(.51,.037,.002)*hairline*run*exp(-gap*3.)
-    + vec3(2.1,.94,.085)*hot);
 `;

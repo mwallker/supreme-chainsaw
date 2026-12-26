@@ -108,7 +108,8 @@ export const stoneColours = /* glsl */ `
   float seam = 1.-smoothstep(.0,.019+px,abs(split));
   float lip = 1.-smoothstep(.0,.017+px,abs(split-.024));
   stone *= 1.+taper*(.36*lip-.74*seam);
-  totalEmissiveRadiance += bounceLight*(1.-smoothstep(-.1,.09,rockOrigin.y))*(1.-up*.78)*(.74+.45*dab);
+  float low = 1.-smoothstep(-.12,.26,rockOrigin.y);
+  totalEmissiveRadiance += bounceLight*low*low*(1.-up*.85)*(.55+.9*dab);
   diffuseColor.rgb *= stone*mix(vec3(.28,.31,.4),vec3(1.),dry);
 `;
 
