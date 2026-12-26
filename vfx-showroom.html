@@ -101,7 +101,7 @@
 <div id="biomes" class="panel" role="group" aria-label="Biome"></div>
 <aside id="effectList"></aside>
 <nav class="panel">
-  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option></select>
+  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option><option value="hall">Hall</option><option value="grotto">Crystal grotto</option><option value="gallery">Dripstone gallery</option><option value="mine">Old mine</option><option value="inside">Under the ceiling</option></select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
@@ -194,6 +194,7 @@ import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { biomes, mountBiomes, hill, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { fallsPlan } from './js/render/vfx/falls-plan.js';
+import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
@@ -324,7 +325,7 @@ r.rebuildSurfaces = function(S) {
   if (effect?.transition?.from === 'water') this.surf.water.set(disc(4).map(([x,y])=>this.surfItem(x,y,{type:'water',t:5})));
 };
 
-let biome, land, landKey, falls = null, effect = null;
+let biome, land, landKey, falls = null, cave = null, effect = null;
 const biomeButtons = new Map(), effectButtons = new Map();
 function pickButton(parent,label,onclick) {
   const b = document.createElement('button');
@@ -459,7 +460,7 @@ function choose(next) {
   const regrow = next?.maker !== effect?.maker;
   effect = next;
   // Effects play on the stage. Without one, visit the water and the rocks of the biome.
-  const place = next ? 'stage' : 'shore', moved = get('place').value !== place;
+  const place = next ? 'stage' : cave ? 'hall' : 'shore', moved = get('place').value !== place;
   get('place').value = place;
   aim = null;
   if (moved) settle();
@@ -474,23 +475,28 @@ const places = {
   hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
   cliff: () => places.hill() && hill.foot,
   falls: () => falls?.view,
+  ...Object.fromEntries(['hall','grotto','gallery','mine','inside'].map(name=>[name,()=>cave?.views[name]])),
 };
 function visit() {
   const place = get('place');
   for (const option of place.options) option.hidden = !places[option.value]();
   if (falls) place.querySelector('[value=falls]').textContent = falls.name;
-  if (!places[place.value]()) { place.value = 'stage'; settle(); }
+  if (!places[place.value]()) { place.value = cave && !effect ? 'hall' : 'stage'; settle(); }
   const {x,z} = places[place.value]();
   if (aim?.x === x && aim.z === z) return;
   aim = {x,z};
   r.cam.x = x;
   r.cam.y = z;
 }
+let usualAngle = null;
 /** Turns and zooms the camera to suit the place. */
 function settle() {
-  const {zoom:near = 2.2, yaw = Math.PI/4} = places[get('place').value]();
+  const {zoom:near = 2.2, yaw = Math.PI/4, pitch} = places[get('place').value](), angle = get('angle');
   zoom.value = near;
   r.cam.yaw = yaw;
+  // Some places need a camera of their own. The one that was chosen comes back afterwards.
+  if (pitch) { usualAngle ??= angle.value; angle.value = pitch; } else if (usualAngle) { angle.value = usualAngle; usualAngle = null; } else return;
+  r.cam.pitch = +angle.value;
 }
 get('place').onchange = () => { aim = null; visit(); settle(); remember(); };
 function setEffect(next) {
@@ -509,6 +515,7 @@ function setEffect(next) {
   remember();
 }
 function setBiome(next) {
+  const enters = next !== biome && next.look?.cave && !effect; // show the cave, not the bank of its river
   biome = next;
   const road = biome.id === 'city' ? lands.roads.settings() : null;
   const ground = get('landGround').value;
@@ -516,14 +523,17 @@ function setBiome(next) {
   if (key !== landKey) {
     landKey = key;
     falls = fallsPlan(biome,lands.seed,ground);
+    cave = biome.look?.cave ? cavePlan(lands.seed) : null;
     layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf,falls);
-    r.scenery = { biome, seed: lands.seed, road, falls, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
+    r.scenery = { biome, seed: lands.seed, road, falls, cave, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: hz(stage.x,biome.bank) } };
     r.resetWorld();
     land = r.land;
   }
   press(biomeButtons,biome);
+  get('light').hidden = !!cave; // neither day nor night down there
   lands.select(biome,land);
   syncLight();
+  if (enters && !cave.views[get('place').value]) { get('place').value = 'hall'; aim = null; settle(); }
   setEffect(effect); // same effect, new ground
 }
 // Look at the hill as soon as it is chosen.

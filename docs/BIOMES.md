@@ -126,12 +126,21 @@ Dead grey land that a violet corruption eats into. It has no campaign level yet:
 - **Light:** `air` in its palette dims and tints the sun, the sky and the distance. Any biome can have one.
 - **Stage:** corruption is weaker in the middle and no crystals or thorns stand there, so that effects stay readable.
 
+## The Crystal Caverns (playground only)
+
+Halls and tunnels cut out of solid rock. There is no campaign level yet, so no enemies, weather list or rules of its own (falling ceilings, darkness).
+
+- **Where it is drawn:** `js/render/vfx/caverns.js`, which `meadow.js` calls for a palette with a `cave`. The layout of the playground is `js/render/vfx/cave-plan.js`. The painter goes only by heights: ground from `SOLID` levels up is rock, the rest is floor under a ceiling.
+- **Places** in the bottom bar: Hall, Crystal grotto, Dripstone gallery, Old mine, and Under the ceiling, the one view from which the ceiling shows.
+- **Light:** daylight falls through one hole onto the stage, so that effects stay readable. All else is lit by crystals and lanterns. Time of day, weather and wind do not reach it (`deep` in the `air` of its palette).
+- **What a level would still need:** a layout in `worldgen.js`, picking of cells behind walls that are cut away (the mouse still meets the whole wall), and rules.
+
 ## Cross-biome checklist
 
 Taken from the §1.12 audit. Updated items are not repeated here.
 
 **Atmosphere**
-- [ ] Per-biome sky, fog and light. The hook is `air` in `js/render/vfx/palettes.js`. Only the Voidscar uses it so far; the campaign levels still follow only the time of day and the weather.
+- [ ] Per-biome sky, fog and light. The hook is `air` in `js/render/vfx/palettes.js`. Only the Voidscar and the Crystal Caverns use it so far; the campaign levels still follow only the time of day and the weather.
 - [ ] Rain, snow, fog and heat haze: move from the 2D canvas overlay to 3D; the fog volume exists only in the showroom ('Fog · Ground mist').
 - [ ] Wind: no streaks, flames do not lean (Missing).
 - [ ] Thunderstorm warning flash.

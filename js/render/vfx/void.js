@@ -54,10 +54,12 @@ function keep(key, make) {
   if (!pictures.has(key)) pictures.set(key,make());
   return pictures.get(key);
 }
-const CELLS = 32, VEINS = 8; // how many waves of the noise there are until it repeats, and the side of the picture of veins in metres
+/** How many waves of the noise there are until it repeats. */
+export const CELLS = 32;
+const VEINS = 8; // the side of the picture of veins in metres
 
 /** Four soft noises from -1 to 1. One look at it costs far less than working them out for every pixel. */
-const murkMap = () => keep('murk',()=>{
+export const murkMap = () => keep('murk',()=>{
   const size = 512, data = new Uint16Array(size*size*4), step = CELLS/size, half = THREE.DataUtils.toHalfFloat;
   for (let c=0;c<4;c++) {
     const random = mulberry32(61+c), grid = Float32Array.from({length:CELLS*CELLS},()=>random()*2-1), at = (i,j) => grid[(j%CELLS)*CELLS+i%CELLS];

@@ -8,6 +8,7 @@ for (const biome of biomes) for (const seed of [718, 1, 42, 99]) {
   const map = new WorldMap(80, 80, new Uint8Array(6400)), name = `${biome.id} ${seed}`;
   const at = (x, y) => map.elev[map.idx(x, y)];
   layoutBiome(map, biome, seed, 'hill');
+  if (biome.look?.cave) continue; // rock of its own, see caverns.test.js
   if (!hill.stands(biome)) { assert.ok(map.elev.every((e) => e === 0), `${name}: must stay flat`); continue; }
   const heights = [];
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {

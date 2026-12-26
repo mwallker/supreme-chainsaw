@@ -1,6 +1,7 @@
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
+import { cavern, dripShape, sparShape } from './caverns.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver, waterLook } from './river.js';
 import { dressFalls } from './waterfalls.js';
@@ -366,12 +367,12 @@ function plantMaterial(base, controls, pivot, ramp, ears, shine) {
 // The shuffled source stays intact for density changes and baked shadows.
 // The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
 const CHUNK = 8, KEEP = 40;
-const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn'];
+const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn','spar','stalagmite'];
 const PLANTS = ['grass','herb','flower','lupine','pad'];
-const GROWTHS = ['crystal','thorn'], SOLID = new Set(['stone','boulder',...GROWTHS]); // what the void grows is as hard as stone, see void.js
+const GROWTHS = ['crystal','thorn'], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set(['stone','boulder',...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
-const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08};
+const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08, spar:.14, stalagmite:.17};
 // Grass and herbs from this size on, such as reeds, never get sparser.
 const TALL = 1.2;
 // How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.
@@ -428,6 +429,7 @@ export function eachSeen({total, matrix, reach, ball, away:nearest}, {planes, ey
 const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
   pad:'scenery:lilypads', stone:'scenery:boulders', boulder:'scenery:boulders', crystal:'scenery:crystals', thorn:'scenery:thorns',
+  spar:'scenery:spars', stalagmite:'scenery:stalagmites',
 };
 const ready = kind => isReady(BATCH_KEYS[kind] || `grass:${kind}`);
 // How much of a tile grows something. A tile that is not listed stays bare.
@@ -448,7 +450,7 @@ const between = ([a,b],t) => a+(b-a)*t;
  * of the campaign and of the playground. `stage` ({x, z, bank}) is the playground's clearing with its rocks.
  * `built(x,z)` marks ground under a building, where nothing grows.
  */
-export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null}) {
+export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null, cave:plan = null}) {
   const map = r.view.map, {look} = biome, meadowy = !!look.ground.turf;
   const city = biome.id==='city', dry = biome.id==='dunes' || biome.id==='ashlands';
   const controls = {seed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}, stoneVariation:{value:0}};
@@ -457,10 +459,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.scene.add(root);
   r.terrain.material.dispose();
   const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
-  r.terrain.material = blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
+  const cave = look.cave ? cavern(r,biome,seed,{stage,plan,built,strokes:brushMap(seed)}) : null;
+  if (cave) root.add(cave.root);
+  r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
   const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
-  const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z);
+  const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z) || !!cave?.solid(x,z);
 
   const sprouts = [];
   if (city) {
@@ -557,6 +561,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   for (const {kind,x,z,size,yaw,tone} of blight?.growths || [])
     if (!cleared.has(map.idx(...worldToHex(x,z))) && !fall?.covers(x,z)) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.01,z,size,size*(.85+.3*(tone-.75)),size,yaw,new THREE.Color().setScalar(tone),-1));
+
+  for (const {kind,x,z,size,tall,yaw,color} of cave?.growths || [])
+    if (!cleared.has(map.idx(...worldToHex(x,z)))) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.02,z,size,size*tall,size,yaw,color,-1));
 
   // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
   const stones = [], rafts = [];
@@ -751,6 +758,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear,look.shine && new THREE.Color(look.glow).multiplyScalar(look.shine));
   }
   if (blight) materials.crystal = materials.thorn = growthMaterial(r,look.glow);
+  if (cave) Object.assign(materials,cave.materials);
   const motes = blight ? voidMotes(r,look.glow,isReady('scenery:motes')) : null;
   if (motes) root.add(motes.points);
   const geometries = new Map();
@@ -760,6 +768,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
       : kind==='stone' ? stoneGeometry(seed,-variant,{open:true})
       : GROWTHS.includes(kind) ? voidGrowth(kind,variant)
+      : DRIPS[kind] ? DRIPS[kind](variant)
       : kinds.has(kind) ? growGrass(kinds.get(kind),variant)
       : plant(kind,meadowy,variant));
     return geo;
@@ -899,6 +908,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
+  if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
@@ -913,6 +923,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     ...controls, ...river, pads, outcrop,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
+    /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
+    footAt:cave?.footAt,
     plantTones: city ? {grass:plantTones.grass} : plantTones,
     vegetation: {
       set value(next) {
@@ -942,6 +954,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
       motes?.update(camera);
+      cave?.update(camera);
       fall?.update({frozen:river.frozen.value, camera});
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
@@ -1030,6 +1043,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       shades.dispose();
       field.dispose();
       motes?.dispose();
+      cave?.dispose();
       fall?.dispose();
       root.removeFromParent();
       const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);

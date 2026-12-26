@@ -15,15 +15,16 @@ const WATERS = {
   greenwood:{absorb:[2.3,1.12,1.45], murk:'#1d3838', gravel:'#c9b594', mud:'#5d4c36', stones:1, foam:'#dfe6e2', lap:1},
   marsh:{absorb:[3.6,2.7,5.2], murk:'#2d331d', gravel:'#8f8a68', mud:'#4a4430', stones:.45, foam:'#a9a684', lap:.42},
   barrow:{absorb:[2.3,.8,.62], murk:'#1c3f50', gravel:'#a9b3ba', mud:'#565c60', stones:1, foam:'#e6eef0', lap:1},
+  caverns:{absorb:[2.4,.62,.55], murk:'#0c2f3a', gravel:'#8e97a0', mud:'#4a4a4e', stones:.8, foam:'#c9dadf', lap:.6},
   dunes:{absorb:[2.7,.72,.50], murk:'#125059', gravel:'#e0bd86', mud:'#b18b58', stones:.22, foam:'#e8e6d6', lap:.7},
 };
 /** What the shader of clear water needs, see openWater in river.glsl.js. */
 export function waterLook(r, biome) {
-  const {absorb,murk,gravel,mud,stones,foam,lap} = WATERS[biome.id] || WATERS.greenwood, color = c => ({value:new THREE.Color(c)});
+  const {absorb,murk,gravel,mud,stones,foam,lap} = WATERS[biome.id] || WATERS.greenwood, color = c => ({value:new THREE.Color(c)}), sunny = biome.look.cave ? .06 : 1; // no sun glitters on a river under the rock
   return {
     waveTile:{value:waveTile(r.lowPower)}, gravelTile:{value:gravelTile(r.lowPower)},
     waterAbsorb:{value:new THREE.Vector3(...absorb)}, waterMurk:color(murk), bedStone:color(gravel), bedMud:color(mud), bedStones:{value:stones}, foamLap:{value:lap}, foamTone:color(foam),
-    skyTone:{value:r.scene.background}, sunTone:{value:r.sun.color}, sunPower:{get value() { return r.sun.intensity; }},
+    skyTone:{value:r.scene.background}, sunTone:{value:r.sun.color}, sunPower:{get value() { return r.sun.intensity*sunny; }},
   };
 }
 

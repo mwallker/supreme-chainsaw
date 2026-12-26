@@ -65,6 +65,8 @@ add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'own');
 add('Scenery', 'scenery:crystals', 'Void crystals', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:thorns', 'Void thorns', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.');
+for (const [key, name] of [['spars', 'Glowing crystals'], ['stalagmites', 'Stalagmites'], ['stalactites', 'Stalactites'], ['vault', 'Ceiling of a cave'], ['mine', 'Mine: timber, rails, cart and lanterns'], ['daylight', 'Shaft of daylight']])
+  add('Scenery', `scenery:${key}`, name, true, 'own', 'The Crystal Caverns only.');
 const NO_LEVEL = 'Playground only: no level has a fall yet.';
 add('Scenery', 'scenery:waterfall', 'Waterfall', true, 'own', NO_LEVEL);
 add('Scenery', 'scenery:icefall', 'Icefall', true, 'own', `Any waterfall whose river is frozen. ${NO_LEVEL}`);

@@ -51,12 +51,13 @@ for (const [kind, meadow] of [['grass', true], ['grass', false], ['herb', true]]
   assert.ok(left.length >= 4 && (level === 1 ? left.length === nearer.length : left.length < nearer.length), `${kind}, level ${level}: ${left.length} of ${nearer.length} leaves`); // at the usual size the turf keeps all
   for (const tip of left) assert.ok(nearer.some((other) => Math.hypot(...tip.map((v, i) => v - other[i])) < 1e-5), `${kind}, level ${level}: a leaf stands where there was none`);
 }
-// Every biome has four kinds of grass of its own. They keep to the same rules as the turf.
+// Every biome under the sky has four kinds of grass of its own. They keep to the same rules as the turf.
 {
   const { GRASSES, GRASS_LEAF, growGrass, grassesOf, colonies } = await import('../js/render/vfx/grasses.js');
   const { palettes, grassColours } = await import('../js/render/vfx/palettes.js'), ids = new Set();
-  assert.deepEqual(Object.keys(GRASSES).sort(), Object.keys(palettes).sort());
-  for (const [biome, look] of Object.entries(palettes)) {
+  const sunny = Object.entries(palettes).filter(([, look]) => !look.cave);
+  assert.deepEqual(Object.keys(GRASSES).sort(), sunny.map(([id]) => id).sort());
+  for (const [biome, look] of sunny) {
     const kinds = grassesOf(biome);
     assert.equal(kinds.length, 4, `${biome} has ${kinds.length} kinds of grass`);
     assert.deepEqual(kinds.map((k) => k.id).sort(), Object.keys(look.grasses).sort(), `the palette of ${biome} knows other grasses`);
