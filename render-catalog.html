@@ -44,6 +44,7 @@
 <script type="module">
 import { Renderer } from './js/render/renderer3d.js';
 import { CATALOG, REACTIONS } from './js/render/catalog.js';
+import { MODELS, clearModels, createModel } from './js/render/models/world-models.js';
 import { NOT_READY } from './js/render/status.js';
 import { SURFACES, TERRAIN } from './js/render/surfaces.js';
 import { ELEMENT_FX } from './js/render/fx.js';
@@ -53,8 +54,7 @@ import { biomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { GRASSES } from './js/render/vfx/grasses.js';
 import { Game } from './js/sim/game.js';
 import { WorldMap } from './js/sim/map.js';
-import { makeEnemy, makePlayer } from './js/sim/entities.js';
-import { CLASSES } from './js/data/classes.js';
+import { makeEnemy } from './js/sim/entities.js';
 import { LEVELS } from './js/data/levels.js';
 import { T } from './js/data/tiles.js';
 import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
@@ -83,9 +83,23 @@ function step(r, n = 1, ms = 40) {
 }
 function shot(r) { step(r, 1, 1); return r.cv.toDataURL('image/jpeg', 0.82); }
 function aim(r, x, z, zoom, pitch = 0.8) { Object.assign(r.cam, { x, y: z, zoom, pitch, yaw: Math.PI * 0.25 }); r.camH = null; }
+/** Aims so that all of `box` above the ground just fits into the picture, with its middle in the middle. `share` is how much of the picture it takes. */
+function fit(r, box, pitch, share = 0.84) {
+  box.min.y = Math.max(box.min.y, r.gy(...here()) - 0.05); // the walls of a house go on below
+  const yaw = Math.PI * 0.25, sin = Math.sin(pitch), cos = Math.cos(pitch), [sx, sz] = [Math.sin(yaw), Math.cos(yaw)], middle = box.getCenter(box.min.clone());
+  // The camera looks at a point a little above the ground. Move that away from it until the line of sight goes through the middle.
+  const low = r.surfAt(middle.x, middle.z) * 0.8 + 0.3, back = (middle.y - low) * cos / sin, x = middle.x - sx * back, z = middle.z - sz * back;
+  const high = Math.tan(r.camera.fov * Math.PI / 360) * share, wide = high * r.cv.clientWidth / r.cv.clientHeight;
+  let away = 17 / 7; // nothing is shown larger than this
+  for (let i = 0; i < 8; i++) {
+    const dx = (i & 1 ? box.max : box.min).x - x, dy = (i & 2 ? box.max : box.min).y - low, dz = (i & 4 ? box.max : box.min).z - z, along = dx * sx + dz * sz;
+    away = Math.max(away, along * cos + dy * sin + Math.max(Math.abs(dx * sz - dz * sx) / wide, Math.abs(dy * cos - along * sin) / high));
+  }
+  aim(r, x, z, 17 / away, pitch);
+}
 
 function reset(tile = T.DIRT) {
-  camp.clearFx(); camp.parts = []; camp.rpos.clear();
+  camp.clearFx(); camp.parts = []; camp.rpos.clear(); clearModels(camp);
   game.map = flat(tile);
   game.state = { entities: {}, surfaces: {}, ground: {}, time: 720 };
   camp.resetWorld();
@@ -128,26 +142,6 @@ const SCENES = {
     if (id === 'buildings') game.state.levelInfo = { encounters: [], buildings: [{ ax: x - 1.6, bx: x + 1.6, az: z - 1.2, bz: z + 1.2, rot: 0 }] };
     rebuild(); aim(camp, x, z, { water: 2, buildings: 1.5, walls: 2.6, boulders: 2.2, lilypads: 2.2 }[id] || 3); step(camp, 6);
   },
-  object(id) {
-    reset();
-    if (id === 'scaffold' || id === 'burning_scaffold' || id === 'ledge') { game.map.elev[game.map.idx(AT + 1, AT)] = 2; rebuild(); }
-    put({ kind: 'object', type: id, x: AT, y: AT, lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] });
-    const tall = ['exit', 'frozen_falls', 'lightning_rod', 'hive', 'lantern', 'tree', 'burning_tree', 'burnt_tree'].includes(id);
-    aim(camp, ...here(), { village_stairs: 2.4, exit: 2.6, sluice: 3, sluice_open: 3 }[id] || (tall ? 3.2 : 5), 0.7); step(camp, 12);
-  },
-  creature(id) {
-    reset();
-    const e = put(makeEnemy(id, AT, AT, 'catalog'));
-    step(camp, 2);
-    const h = camp.creatures.get(e.id).h;
-    aim(camp, ...here(), 5.2 / Math.max(1, h * 0.9), 0.5); step(camp, 10);
-  },
-  npc(id) { reset(); put({ kind: 'npc', type: id === 'villager' ? 'merchant' : 'quest_contact', name: 'Villager', x: AT, y: AT, st: {}, hp: 1, maxHp: 1 }); aim(camp, ...here(), 6, 0.5); step(camp, 10); },
-  player(id) {
-    reset();
-    put(makePlayer({ cls: id, name: CLASSES[id].n, color: '#3a7fae', attrs: {} }, AT, AT));
-    aim(camp, ...here(), 6, 0.5); step(camp, 10);
-  },
   status(id) {
     reset();
     put(makeEnemy('bandit', AT, AT, 'catalog')).st[id] = 2;
@@ -171,12 +165,27 @@ const SCENES = {
   },
 };
 
+// ---- models: each is made as everywhere else, see js/render/models/world-models.js, and the camera steps back to suit its size
+async function modelShot(key) {
+  reset();
+  const { sample, cliff } = MODELS.get(key), [x, z] = here();
+  if (cliff) { game.map.elev[game.map.idx(AT + 1, AT)] = 2; rebuild(); }
+  const model = createModel(camp, key, { ...sample, x, z });
+  if (!await model.ready) throw new Error('it was removed before it stood');
+  step(camp, 2);
+  const box = model.bounds(), round = key.startsWith('tree:') && (box.max.x - box.min.x) * (1 - Math.SQRT1_2) / 2;
+  if (round) for (const k of ['x', 'z']) { box.min[k] += round; box.max[k] -= round; } // a crown has no corners
+  fit(camp, box, key.startsWith('object:') ? 0.7 : 0.5, key.startsWith('house:') ? 1.2 : undefined); // nor does a roof reach the corners of its box
+  step(camp, 12);
+  return shot(camp);
+}
+
 // ---- biomes: the campaign level next to the playground's dressing of the same biome
 function campaignBiome(biome) {
   const index = LEVELS.findIndex((l) => l.id === biome.id);
   if (index < 0) return null;
   const G = new Game({ level: index, headless: true });
-  camp.clearFx(); camp.parts = []; camp.rpos.clear();
+  camp.clearFx(); camp.parts = []; camp.rpos.clear(); clearModels(camp);
   game.map = G.map;
   game.state = { ...G.state, time: 720 };
   camp.resetWorld(); camp.resetSurfaceHistory();
@@ -260,6 +269,7 @@ async function capture(entry) {
     return [['Campaign', campaignBiome(biome)], ['Playground', await playgroundBiome(biome)]].filter(([, url]) => url);
   }
   if (group === 'grass') return [['Playground', await plantShot(id, Object.keys(GRASSES).find((b) => GRASSES[b][id]))]];
+  if (MODELS.has(entry.key)) return [['', await modelShot(entry.key)]];
   const list = [], view = PLAYGROUND[entry.key];
   if (view?.plant) list.push(['Playground', await plantShot(view.plant, view.biome, view.zoom)]);
   else if (view) {

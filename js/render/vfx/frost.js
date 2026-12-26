@@ -214,6 +214,7 @@ export function iceChips() {
 
 const shellGeo = crystalGeometry(true);
 const boxGeo = crystalGeometry(true,true);
+shellGeo.userData.shared = boxGeo.userData.shared = true; // stays when a frozen thing goes
 let shellMat;
 export function frozenShell(target, box = false) {
   // Exclude the parent's world transform when a moving actor freezes.

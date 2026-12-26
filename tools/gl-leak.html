@@ -16,7 +16,7 @@ import { buildCottage } from '../js/render/buildings/cottage.js';
 import { buildingMaterials } from '../js/render/buildings/textures.js';
 import { paintSheet } from '../js/render/buildings/painter.js';
 import { layout, SHEET } from '../js/render/buildings/atlas.js';
-import { chimneySmoke } from '../js/render/buildings/smoke.js';
+import { clearModels, createHouse, createHouseParts, createModel, createTree, prepareHouses } from '../js/render/models/world-models.js';
 window.report = null;
 try {
   const map = new WorldMap(80, 80, new Uint8Array(6400));
@@ -58,16 +58,16 @@ try {
     }],
   ];
   scenes.push(['cottage', async () => {
-    const shared = buildingMaterials(true), smoke = chimneySmoke();
-    await shared.ready;
-    const home = buildCottage(cottagePlan({ seed: 7 }), shared.materials);
-    home.group.position.set(r.cam.x, r.gy(r.cam.x, r.cam.y) + 0.1, r.cam.y);
-    await home.ready; home.group.add(smoke.mesh); r.scene.add(home.group);
-    r.hearths = [{ x: r.cam.x, y: 1, z: r.cam.y, light: 0.5, flame: 0.4 }];
-    await frames(3); home.recede(true); await frames(2); home.view(true, 1, 1); await frames(3); home.view(false); home.recede(false); await frames(2);
-    r.hearths = []; smoke.dispose(); home.dispose();
+    await prepareHouses(r).ready;
+    const home = createHouse(r, { x: r.cam.x, z: r.cam.y, yaw: 0.4, seed: 7 });
+    await home.ready;
+    await frames(3); home.distant = true; await frames(2); Object.assign(home, { inside: true, door: 1 }); await frames(3); Object.assign(home, { inside: false, door: 0 }); home.distant = false; await frames(2);
+    home.remove();
+    const parts = createHouseParts(r, { x: r.cam.x, z: r.cam.y });
+    await parts.ready; await frames(2); parts.remove();
     // The largest houses stay light too, and the elements view frees what it makes. Counting needs no map of the joints.
-    const { jointed, ...plain } = shared.materials;
+    const shared = buildingMaterials(true), { jointed, ...plain } = shared.materials;
+    await shared.ready;
     for (let seed = 0; seed < 30; seed++) {
       const plan = cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), big = buildCottage(plan, plain), two = plan.storeys === 2;
       big.dispose();
@@ -76,6 +76,18 @@ try {
     }
     const kit = layOutElements(shared.materials);
     r.scene.add(kit.group); await frames(2); kit.dispose(); shared.dispose();
+  }]);
+  // One of each kind through the module that the pages use, a tree that goes before the others, and one that goes before it stands.
+  scenes.push(['models', async () => {
+    const at = (i) => ({ x: r.cam.x - 3 + i * 1.5, z: r.cam.y });
+    const trees = [0, 1, 2].map((i) => createTree(r, { ...at(i), seed: 7, species: 'elm' })), early = createTree(r, at(3));
+    early.remove();
+    const others = [createModel(r, 'object:campfire', { ...at(0), lit: true }), createModel(r, 'object:rock', at(1)), createModel(r, 'creature:wolf', { ...at(2), yaw: 1 }), createModel(r, 'nonsense', at(4))];
+    const stood = await Promise.all([...trees, early, ...others].map((m) => m.ready));
+    if (stood.join() !== 'true,true,true,false,true,true,true,true') throw new Error('stood: ' + stood);
+    await frames(3); trees[1].remove(); await frames(2);
+    if (others.some((m) => m.bounds().isEmpty())) throw new Error('a model has no size');
+    clearModels(r); await frames(2);
   }]);
   // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
   {

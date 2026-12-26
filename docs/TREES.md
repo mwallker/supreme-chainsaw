@@ -50,7 +50,7 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 | `bough.js` | How twigs lie on a bough of a pine, for the mesh near by and for the painted cards further away. |
 | `atlas.js`, `painter.js` | Where each piece lies on the texture sheet of a species, and how it is painted. |
 | `textures.js` | The materials: leaf colours, how leaves sway, edges of leaves. The wind itself is in [`vfx/wind.js`](../js/render/vfx/wind.js), which the grass shares. |
-| `tree.js` | `plantTrees()` puts one tree or a whole wood on the ground and picks the level of detail for each. |
+| `tree.js` | `plantTrees()` draws one tree or a whole wood and picks the level of detail for each. Pages call `createTree()` or `createTrees()` in [`models/world-models.js`](../js/render/models/world-models.js), which put them on the ground. Trees that are asked for one after another become one wood. |
 | `work.js`, `work-thread.js` | The tasks that run in workers. |
 | `showroom.js` | The panel and the scenes. |
 

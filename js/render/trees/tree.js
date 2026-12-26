@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { MISSING } from '../missing.js';
+import { isReady } from '../status.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
@@ -24,6 +26,7 @@ export function plantTrees(places,shared) {
   const group = new THREE.Group(), kinds = new Map();
   for (const p of places) { if (!kinds.has(p.plan)) kinds.set(p.plan,[]); kinds.get(p.plan).push(p); }
   const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
+  const felled = new Set(); // places that are empty now
   let gone = false, distant = false, stale = true;
   const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:'grow',plan,levels:LEVELS})));
 
@@ -35,7 +38,7 @@ export function plantTrees(places,shared) {
         tints.set(tint,i*3);
       });
       const meshes = grown[k].map((data,l)=>{
-        const shadow = l===3, mesh = new THREE.InstancedMesh(geometryOf(data,shadow),shadow ? shared.caster(species) : shared.of(species,season,biome),list.length);
+        const shadow = l===3, mesh = new THREE.InstancedMesh(geometryOf(data,shadow),shadow ? shared.caster(species) : isReady('tree:'+species) ? shared.of(species,season,biome) : MISSING,list.length);
         mesh.frustumCulled = false; // `look` does that for each tree
         if (shadow) {
           // One simple shape casts the shadow of every level, and draws nothing itself. It is a little smaller than the crown, so that
@@ -57,6 +60,14 @@ export function plantTrees(places,shared) {
       });
       stands.push({plan, matrices, tints, meshes, list, last:new Int8Array(list.length).fill(-1), round:Math.hypot(high/2,reach)*1.05, counts:grown[k].map(d=>d.triangles)});
     });
+    for (const p of felled) clear(p);
+  }
+  /** The shadow of a felled tree shrinks to nothing. `look` leaves out the rest. */
+  function clear(place) {
+    const s = stands.find(s=>s.list.includes(place)), shadow = s?.meshes[3];
+    if (!shadow) return;
+    shadow.setMatrixAt(s.list.indexOf(place),matrix.makeScale(0,0,0));
+    shadow.instanceMatrix.needsUpdate = true;
   }
   const ready = Promise.all([job.ready,...[...new Set(places.map(p=>p.plan.species))].map(id=>shared.ready(id))]).then(([grown])=>{ if (gone || !grown) return false; plant(grown); return true; });
 
@@ -67,6 +78,8 @@ export function plantTrees(places,shared) {
     /** The triangles that are drawn now. */
     get triangles() { return stands.reduce((n,s)=>n+s.meshes.slice(0,3).reduce((m,mesh,l)=>m+mesh.count*s.counts[l],0),0); },
     recede(on) { distant = on; stale = true; },
+    /** Take away the tree at `places[i]`. The others stay as they are. */
+    fell(i) { felled.add(places[i]); clear(places[i]); stale = true; },
     /** Choose what to draw. Costs nothing while the camera stands still. */
     look(camera) {
       now.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
@@ -77,6 +90,7 @@ export function plantTrees(places,shared) {
       for (const {plan,matrices,tints,meshes,list,last,round} of stands) {
         for (let l=0;l<3;l++) meshes[l].count = 0;
         for (let i=0;i<list.length;i++) {
+          if (felled.has(list[i])) continue;
           const o = i*16, scale = list[i].scale || 1;
           ball.center.set(matrices[o+12],matrices[o+13]+plan.high*scale/2,matrices[o+14]); ball.radius = round*scale;
           if (!frustum.intersectsSphere(ball)) continue;

@@ -21,6 +21,7 @@ const G = {
   flask: new THREE.SphereGeometry(0.06, 8, 6),
   pack: new THREE.BoxGeometry(0.3, 0.32, 0.16),
 };
+for (const shape of Object.values(G)) shape.userData.shared = true; // stays when one of its creatures goes
 const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; };
 
 function humanoid(inner, { body, head = '#e3b48b', legs, robe = false }) {

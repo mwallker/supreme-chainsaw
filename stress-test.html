@@ -48,7 +48,6 @@ let clock = 1000;
 function draw(dt) {
   clock += dt*1000;
   r.gl.info.reset();
-  scene.update(clock/1000);
   r.frame(dt,clock);
 }
 const next = () => new Promise(requestAnimationFrame);

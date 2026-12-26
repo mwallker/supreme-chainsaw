@@ -196,6 +196,7 @@ import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
+import { recordsOf } from './js/render/models/world-models.js';
 import { mountFps } from './js/ui/fps.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
@@ -216,7 +217,7 @@ function updateShadows() {
   land.updateShadows();
   // Spend the texels on what the current zoom shows.
   r.shadowReach = Math.min(26,Math.max(10,30/r.cam.zoom));
-  if (Object.keys(state.entities).length) r.gl.shadowMap.needsUpdate = true;
+  if (recordsOf(r,state).length) r.gl.shadowMap.needsUpdate = true;
 }
 r.gl.debug.onShaderError = (gl, program, vertex, fragment) => {
   const log = [gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' ');
@@ -583,8 +584,7 @@ function draw(now) {
     get('timeline').value = (elapsed-1000)/preview.duration;
   }
   applyIntensity();
-  house.update(dt,elapsed/1000);
-  trees.update();
+  house.update(dt);
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
   lands.follow();
   updateShadows();

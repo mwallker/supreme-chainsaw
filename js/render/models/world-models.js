@@ -1,0 +1,324 @@
+// The one way to put a 3D model into the world: "a house there", "a tree here". The playground, the stress test and the render
+// catalog make their models with these functions. Nothing is modelled here: each function hands over to the module that does it.
+//
+//   createHouse(r, { x, z, yaw, seed, skin, roof, … })      choices and sliders of buildings/plan.js, or a finished `plan`
+//   createTree(r, { x, z, yaw, scale, seed, species, … })    options of trees/plan.js, or a finished `plan`
+//   createTrees(r, [{ … }, { … }])                           a whole wood as one model
+//   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
+//   createCreature(r, 'creature:wolf', { x, z, yaw, … })     a key of CREATURES in creatures.js
+//   createModel(r, 'house:timber', { x, z, … })              any of them by its key in MODELS
+//
+// `r` is the renderer and x, z are metres in the world; the height comes from the ground, so make the ground first. Every function
+// returns { key, ready, bounds(), remove() }: `ready` is a promise for true once the model stands, or false if it was removed before.
+// A key that status.js calls not ready, and one that nobody knows, is drawn pink.
+import * as THREE from 'three';
+import { hash } from '../../rng.js';
+import { hx, hz, worldToHex } from '../../sim/hex.js';
+import { OBJECTS } from '../../data/objects.js';
+import { ENEMIES } from '../../data/enemies.js';
+import { CLASSES } from '../../data/classes.js';
+import { MISSING } from '../missing.js';
+import { isReady } from '../status.js';
+import { levelScenery } from '../vfx/land.js';
+import { choices, cottagePlan, covers } from '../buildings/plan.js';
+import { buildCottage } from '../buildings/cottage.js';
+import { layOutElements } from '../buildings/catalog.js';
+import { buildingMaterials } from '../buildings/textures.js';
+import { chimneySmoke } from '../buildings/smoke.js';
+import { kinds, treePlan } from '../trees/plan.js';
+import { species } from '../trees/species.js';
+import { treeMaterials } from '../trees/textures.js';
+import { plantTrees } from '../trees/tree.js';
+import { CREATURES } from './creatures.js';
+import { PROPS, STATIC_PROPS } from './objects.js';
+
+// ------------------------------------------------------------ what there is
+/**
+ * Every kind of model by its key, for the render catalog. `sample` is how a card shows it, `handled` whether somebody draws it, and
+ * `cliff` marks what leans on a rock face.
+ */
+export const MODELS = new Map();
+const SKINS = { stone: 'Fieldstone', timber: 'Timber frame', plaster: 'Plaster', boards: 'Boards' };
+const ONLY_HERE = 'Playground only: the campaign still draws its simple ones.';
+for (const skin of choices.skin) if (skin !== 'auto') MODELS.set(`house:${skin}`, { group: 'Houses', name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, note: ONLY_HERE, sample: { seed: 5, storeys: 1, wing: 'none', leanTo: 'none', gables: 'plain' } });
+for (const id of kinds) MODELS.set(`tree:${id}`, { group: 'Trees', name: species[id].title, handled: true, note: ONLY_HERE, sample: { seed: 718, shape: 'broad' } });
+const FILLED = { lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] };
+for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: 'Objects', name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: ['scaffold', 'burning_scaffold', 'ledge'].includes(id) });
+for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: 'Creatures', name: n, sample: {} });
+MODELS.set('npc:villager', { group: 'Creatures', name: 'Villager (NPC)', sample: {} });
+MODELS.set('npc:townsfolk', { group: 'Creatures', name: 'Quest contact (NPC)', sample: {} });
+for (const [id, { n }] of Object.entries(CLASSES)) MODELS.set(`player:${id}`, { group: 'Players', name: n, sample: { color: '#3a7fae' } });
+for (const [key, m] of MODELS) m.handled ??= !!CREATURES[key];
+
+// ------------------------------------------------------------ what each renderer has
+const stores = new WeakMap();
+function storeOf(r) {
+  if (!stores.has(r)) stores.set(r, { records: new Map(), houses: new Set(), woods: new Set(), smokes: [], serial: 0, building: null, wood: null, painted: false, batch: null });
+  return stores.get(r);
+}
+const quality = (r) => [r.lowPower, r.lowPower ? 2 : 8];
+/**
+ * What all houses of a renderer share. It takes a while to paint, so ask for it early: `begun` is a promise for the moment when the
+ * painters work by themselves, and `ready` for the end. `way` can force where the work is done, see buildings/workshop.js.
+ */
+export function prepareHouses(r, way) {
+  const { ready, materials } = (storeOf(r).building ||= buildingMaterials(...quality(r), way));
+  return { begun: materials.shop.begun, ready };
+}
+/** The same for trees. Each species is painted when the first one of it is planted. */
+export function prepareTrees(r, way) { return { begun: (storeOf(r).wood ||= treeMaterials(...quality(r), way)).shop.begun }; }
+
+/** From the own coordinates of a model at x, z that is turned by `yaw` to those of the world, and back. */
+function placeAt(x, z, yaw = 0) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return { out: (u, v) => [x + u * c + v * s, z - u * s + v * c], back: (wx, wz) => [(wx - x) * c - (wz - z) * s, (wx - x) * s + (wz - z) * c] };
+}
+const show = (r, group) => { r.scene.add(group); r.gl.shadowMap.needsUpdate = true; };
+
+// ------------------------------------------------------------ houses
+const PINK = Object.fromEntries(['solid', 'leaf', 'straw', 'iron', 'glow', 'day'].map((layer) => [layer, MISSING]));
+
+/** The ground that a house will take, as a test (x, z) => boolean. Nothing should grow there, so it is known before the house is built. */
+export function houseFootprint({ x, z, yaw = 0, plan, ...options }) {
+  const own = plan || cottagePlan(options), c = Math.cos(yaw), s = Math.sin(yaw), { main, wing, annex, door } = own;
+  // Growing grass asks for every blade, so most answers come from a circle round the house, and none makes an array.
+  const reach = 0.12 + Math.hypot(Math.max(main.x1, -main.x0) + (annex?.out || 0), Math.max(main.z1, -main.z0, wing?.z1 || 0, door[1] + 2.1)), near = reach * reach;
+  return (wx, wz) => {
+    const dx = wx - x, dz = wz - z;
+    return dx * dx + dz * dz < near && covers(own, dx * c - dz * s, dx * s + dz * c, 0.12);
+  };
+}
+
+/** Brings a building on. The first one waits until its textures are painted and its shaders compiled. Resolves to whether it stands. */
+async function raise(r, model, handle) {
+  const own = storeOf(r);
+  if (!own.painted) {
+    await Promise.all([prepareHouses(r).ready, r.warm(model.group)]);
+    own.painted = true;
+  }
+  if (!handle.gone) { show(r, model.group); handle.stands = true; }
+  return !handle.gone;
+}
+
+/**
+ * A house whose middle is at x, z. The handle also has `plan`, `model` (see buildings/cottage.js), `stands`, and what can change later:
+ * `inside` opens it towards the camera, `door` is how far its door is open, from 0 to 1, and `distant` draws the far model.
+ */
+export function createHouse(r, { x, z, yaw = 0, plan, distant = false, ...options }) {
+  prepareHouses(r);
+  plan ||= cottagePlan(options);
+  const own = storeOf(r), key = `house:${plan.skin}`, { materials } = own.building, { out, back } = placeAt(x, z, yaw), pink = !isReady(key);
+  // Level the floor just above the highest ground under the house. The walls reach down to the rest.
+  const { main: { x0, x1, z0, z1 }, wing } = plan;
+  let floor = -Infinity;
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) floor = Math.max(floor, r.gy(...out(x0 + (x1 - x0) * i / 8, z0 + ((wing?.z1 ?? z1) - z0) * j / 8)));
+  floor += 0.1;
+  const model = buildCottage(plan, pink ? PINK : materials, (u, v) => r.gy(...out(u, v)) - floor), { group } = model;
+  const smoke = own.smokes.pop() || chimneySmoke(); // kept for the next house, or its shader would be compiled again
+  const at = ([u, y, v], rest) => { const [wx, wz] = out(u, v); return { x: wx, y: floor + y, z: wz, ...rest }; };
+  // The renderer keeps its lights 2.5 m apart, so a window beside the lantern would switch it off.
+  const windows = model.windows.filter((w) => Math.hypot(w[0] - model.lamp[0], w[2] - model.lamp[2]) > 2.5);
+  let cut = false, turned = 0;
+  group.position.set(x, floor, z);
+  group.rotation.y = yaw;
+  smoke.mesh.position.set(...model.flue);
+  group.add(smoke.mesh);
+  if (distant) model.recede(true);
+  const handle = {
+    key, plan, model, stands: false, gone: false, inside: false, door: 0,
+    get distant() { return distant; },
+    set distant(on) { if (on !== distant) model.recede(distant = on); },
+    bounds() { group.updateMatrixWorld(true); return group.children.filter((o) => o !== smoke.mesh).reduce((box, o) => box.expandByObject(o), new THREE.Box3()); },
+    remove() {
+      if (handle.gone) return;
+      handle.gone = true; handle.stands = false;
+      own.houses.delete(handle);
+      smoke.mesh.removeFromParent();
+      own.smokes.push(smoke);
+      model.dispose();
+      r.gl.shadowMap.needsUpdate = true;
+    },
+    /** Called for every frame. Adds its lamps and fires to `fires`. */
+    update(seconds, day, camera, fires) {
+      const { inside, door } = handle, moved = door !== turned;
+      if (moved) model.swing(turned = door);
+      if ((inside || cut) && model.view(inside, ...back(camera.position.x, camera.position.z)) || moved) r.gl.shadowMap.needsUpdate = true;
+      cut = inside;
+      smoke.uniforms.seconds.value = seconds;
+      smoke.uniforms.daylight.value = day;
+      smoke.mesh.visible = !inside && !pink;
+      if (pink) return;
+      if (day < 1) fires.push(at(model.lamp, { light: 0.5 * (1 - day) }));
+      if (day < 0.9) for (const w of windows) fires.push(at(w, { light: 0.32 * (1 - day) }));
+      if (inside) for (const fire of model.hearths) fires.push(at(fire, { flame: 0.4, light: 0.35 + 0.6 * (1 - day) }));
+    },
+  };
+  own.houses.add(handle);
+  handle.ready = raise(r, model, handle).then(() => model.ready).then(() => !handle.gone);
+  return handle;
+}
+
+/** Every element that houses are made of, in rows on the ground round x, z. A look at the kit, not a thing of the world, so it is not in MODELS. */
+export function createHouseParts(r, { x, z }) {
+  prepareHouses(r);
+  const own = storeOf(r), model = layOutElements(own.building.materials);
+  model.group.position.set(x, r.gy(x, z) + 0.12, z);
+  const handle = {
+    key: 'parts', model, stands: false, gone: false,
+    bounds: () => { model.group.updateMatrixWorld(true); return new THREE.Box3().setFromObject(model.group); },
+    remove() { if (handle.gone) return; handle.gone = true; handle.stands = false; own.houses.delete(handle); model.dispose(); r.gl.shadowMap.needsUpdate = true; },
+    update() {},
+  };
+  own.houses.add(handle);
+  handle.ready = raise(r, model, handle);
+  return handle;
+}
+
+// ------------------------------------------------------------ trees
+/** Lets what grows and lies at the foot of a tree follow the ground there. */
+function settle(r, plan, y, { out }, scale) {
+  const rise = (u, v) => Math.max(-0.3, Math.min(0.3, (r.gy(...out(u * scale, v * scale)) - y) / scale));
+  for (const h of [...plan.herbs, ...plan.tufts, ...plan.stones]) h.at[1] = rise(h.at[0], h.at[2]);
+  for (const s of plan.spurs) s.ground = s.points.map((p) => rise(p[0], p[2]));
+}
+
+const landOf = (r) => (r.scenery || levelScenery(r.view.state)).biome?.id;
+/** The plan for some options. `plans` has those that were made before: the same options give the same plan. */
+function planTree(r, { plan, ...options }, plans) {
+  if (plan) return plan;
+  const id = JSON.stringify(Object.entries(options).sort());
+  if (!plans.has(id)) plans.set(id, treePlan({ biome: landOf(r), ...options }));
+  return plans.get(id);
+}
+
+/**
+ * A wood. Trees with the same plan, or with the same options, share their meshes: a wood of a few plans is much cheaper to draw than one of
+ * as many plans as trees. Each entry is { x, z, yaw, scale, tint } with a `plan` or the options of one. Without a `biome` they have the colours of
+ * the land they stand on. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
+ */
+export function createTrees(r, list) {
+  prepareTrees(r);
+  const own = storeOf(r), plans = new Map(), uses = new Map();
+  const places = list.map(({ x, z, yaw = 0, scale = 1, tint, ...options }) => {
+    const plan = planTree(r, options, plans);
+    uses.set(plan, (uses.get(plan) || 0) + 1);
+    return { plan, at: [x, r.gy(x, z), z], yaw, scale, tint };
+  });
+  for (const { plan, at: [x, y, z], yaw, scale } of places) if (uses.get(plan) === 1) settle(r, plan, y, placeAt(x, z, yaw), scale);
+  const model = plantTrees(places, own.wood);
+  let distant = false;
+  const handle = {
+    key: `tree:${places[0].plan.species}`, model, stands: false, gone: false,
+    get distant() { return distant; },
+    set distant(on) { if (on !== distant) model.recede(distant = on); },
+    bounds: () => places.reduce((box, { plan: { high, reach }, at: [x, y, z], scale: k }) => box.expandByPoint(new THREE.Vector3(x - reach * k, y, z - reach * k)).expandByPoint(new THREE.Vector3(x + reach * k, y + high * k, z + reach * k)), new THREE.Box3()),
+    remove() { if (handle.gone) return; handle.gone = true; handle.stands = false; own.woods.delete(handle); model.dispose(); r.gl.shadowMap.needsUpdate = true; },
+  };
+  own.woods.add(handle);
+  handle.ready = model.ready.then(async (grown) => {
+    if (grown && !handle.gone) await r.warm(model.group);
+    if (!grown || handle.gone) return false;
+    show(r, model.group);
+    return handle.stands = true;
+  });
+  return handle;
+}
+
+/** One tree. Those that are asked for one after another, without a pause between them, become one wood, so a loop of calls stays cheap to draw. */
+export function createTree(r, { x, z, yaw, scale = 1, tint, ...options }) {
+  const own = storeOf(r);
+  if (!own.batch) {
+    const batch = own.batch = { trees: [], plans: new Map(), wood: null };
+    batch.ready = Promise.resolve().then(() => {
+      own.batch = null;
+      batch.trees = batch.trees.filter((t) => !t.gone);
+      if (!batch.trees.length) return false;
+      batch.wood = createTrees(r, batch.trees.map((t) => t.place));
+      return batch.wood.ready;
+    });
+  }
+  const batch = own.batch, plan = planTree(r, options, batch.plans), tree = { place: { x, z, yaw, scale, tint, plan }, gone: false };
+  batch.trees.push(tree);
+  return {
+    key: `tree:${plan.species}`, plan,
+    ready: batch.ready.then((stands) => stands && !tree.gone),
+    bounds: () => { const y = r.gy(x, z), out = plan.reach * scale; return new THREE.Box3(new THREE.Vector3(x - out, y, z - out), new THREE.Vector3(x + out, y + plan.high * scale, z + out)); },
+    remove() {
+      if (tree.gone) return;
+      tree.gone = true;
+      if (!batch.wood) return; // it has not been planted yet
+      if (batch.trees.every((t) => t.gone)) batch.wood.remove(); else batch.wood.model.fell(batch.trees.indexOf(tree));
+      r.gl.shadowMap.needsUpdate = true;
+    },
+  };
+}
+
+// ------------------------------------------------------------ objects, creatures and players
+// The renderer draws these from the records of the simulation. A model made here is one more record of that kind which the simulation
+// does not know, so it looks the same: with its flames, its light and its place in the shared pools.
+function createRecord(r, key, { x, z, ...fields }, base) {
+  const own = storeOf(r), [cx, cy] = worldToHex(x, z), id = `model:${++own.serial}`, record = { ...base, ...fields, id, x: cx, y: cy };
+  if (Math.hypot(x - hx(cx, cy), z - hz(cx, cy)) > 1e-6) Object.assign(record, { wx: x, wz: z }); // off the middle of its cell, see entPos()
+  own.records.set(id, record);
+  const redraw = () => { r.lastScan = -Infinity; r.gl.shadowMap.needsUpdate = true; };
+  redraw();
+  return {
+    key, record, ready: Promise.resolve(true), // the next frame has it
+    bounds() {
+      if (STATIC_PROPS[record.type] && record.kind === 'object') return r.stillBounds(record);
+      const group = (r.dyn.get(id) || r.creatures.get(id))?.g; // empty before the first frame
+      group?.updateMatrixWorld(true);
+      return group ? new THREE.Box3().setFromObject(group) : new THREE.Box3();
+    },
+    remove() { if (own.records.delete(id)) redraw(); },
+  };
+}
+/** `yaw` turns what is built one by one; still objects such as rocks and bushes are turned by their cell. */
+export const createObject = (r, type, options) => createRecord(r, `object:${type}`, options, { kind: 'object', type });
+
+/** Stands still where it is put. Players take the gear of their class. */
+export function createCreature(r, key, options) {
+  const [kind, id] = key.split(':');
+  const base = kind === 'player' ? { kind, type: 'player', cls: id, eq: Object.fromEntries(Object.entries(CLASSES[id]?.eq || {}).map(([slot, item]) => [slot, { id: item, q: 1 }])) }
+    : kind === 'npc' ? { kind, type: id === 'villager' ? 'merchant' : 'quest_contact' } : { kind: 'enemy', type: id };
+  return createRecord(r, key, options, { ...base, st: {} });
+}
+
+/** Everything the renderer has to draw from records: what is in the simulation, and what was made here. */
+export function recordsOf(r, state) {
+  const { records } = storeOf(r), list = Object.values(state.entities);
+  return records.size ? [...list, ...records.values()] : list;
+}
+/** Which way a record looks when nothing has turned it yet. */
+export const yawOf = (e, salt, turn) => e.yaw ?? hash(e.x, e.y, salt) * turn;
+
+// ------------------------------------------------------------ all of them
+/** Any model by its key. One that nobody knows becomes a pink block. */
+export function createModel(r, key, options) {
+  const [kind, id] = key.split(':');
+  if (kind === 'house' && MODELS.has(key)) return createHouse(r, { ...options, skin: id });
+  if (kind === 'tree' && MODELS.has(key)) return createTree(r, { ...options, species: id });
+  if (['creature', 'npc', 'player'].includes(kind)) return createCreature(r, key, options);
+  return createObject(r, kind === 'object' ? id : key, options);
+}
+
+/** Take away everything that was made for this renderer. The painted textures stay for the next models. */
+export function clearModels(r) {
+  const own = storeOf(r);
+  for (const t of own.batch?.trees || []) t.gone = true;
+  for (const model of [...own.houses, ...own.woods]) model.remove();
+  if (own.records.size) { own.records.clear(); r.lastScan = -Infinity; r.gl.shadowMap.needsUpdate = true; }
+}
+
+/** The renderer calls this for every frame, once its camera stands. Returns the lamps and fires of the houses as { x, y, z, light, flame }. */
+export function updateModels(r, seconds, day) {
+  const own = storeOf(r), fires = [];
+  for (const wood of own.woods) if (wood.stands) wood.model.look(r.camera);
+  if (own.houses.size) {
+    const { glow, day: sky } = own.building.materials;
+    glow.color.setScalar(1.15 - 0.35 * day); // a small warm accent by day; at night it carries the picture
+    sky.color.setRGB(0.1 + 1.5 * day, 0.13 + 1.5 * day, 0.24 + 1.36 * day); // the sky behind the windows
+    for (const house of own.houses) if (house.stands) house.update(seconds, day, r.camera, fires);
+  }
+  return fires;
+}

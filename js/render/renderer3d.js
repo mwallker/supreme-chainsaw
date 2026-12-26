@@ -23,6 +23,7 @@ import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
+import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { FX, ELEMENT_FX } from './fx.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
@@ -51,6 +52,12 @@ const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
+/** Where an instance stands, from the arguments of Pool.add(). The matrix is shared: use it at once. */
+function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
+  E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
+  return M4.compose(V, Q, S3);
+}
+
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
   constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false } = {}) {
@@ -68,9 +75,7 @@ class Pool {
   begin() { this.n = 0; }
   add(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
     if (this.n >= this.cap) return;
-    E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
-    M4.compose(V, Q, S3);
-    this.mesh.setMatrixAt(this.n, M4);
+    this.mesh.setMatrixAt(this.n, poolMatrix(x, y, z, sx, sy, sz, ry, color, id, rx, rz));
     if (color) this.mesh.setColorAt(this.n, C.set(color));
     this.ids[this.n] = id;
     this.n++;
@@ -771,8 +776,8 @@ export class Renderer {
     this.land?.dispose();
     this.land = null;
     for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
-    for (const r of this.creatures.values()) this.scene.remove(r.g);
-    for (const r of this.dyn.values()) this.scene.remove(r.g);
+    for (const r of this.creatures.values()) this.drop(r.g);
+    for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
     this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
@@ -985,6 +990,8 @@ export class Renderer {
     const m = this.view.map;
     return m.inb(x, y) ? this.hts[m.idx(x, y)] : 0;
   }
+  /** Height of the ground under an object: that of its cell, or of the exact spot where it stands. */
+  footing(e) { return e.wx === undefined ? this.th(e.x, e.y) : this.gy(e.wx, e.wz); }
   /** Ground height at world position (wx, wz): exactly the terrain mesh's surface. */
   gy(wx, wz) {
     const L = this.lat;
@@ -1013,16 +1020,23 @@ export class Renderer {
   surfTop(x, y) { return Math.max(this.th(x, y), WATER_Y); }
   surfY(x, y) { return this.surfTop(x, y) + 0.025; }
 
+  /** Takes an object or a creature away and frees the shapes that only it had. Its materials may be in use elsewhere. */
+  drop(group) {
+    this.scene.remove(group);
+    group.traverse(({ geometry }) => { if (geometry && !geometry.userData.shared) geometry.dispose(); });
+  }
+
   // ------------------------------------------------------------ world objects
   scanObjects(S) {
     const map = this.view.map;
     const sig = [];
-    for (const e of Object.values(S.entities)) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
+    const records = recordsOf(this, S);
+    for (const e of records) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
     if (s !== this.staticSig) { this.staticSig = s; this.rebuildStatic(S); }
     // dynamic (few, individually modelled)
     const seen = new Set();
-    for (const e of Object.values(S.entities)) {
+    for (const e of records) {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
@@ -1039,7 +1053,7 @@ export class Renderer {
         if (r.shell) r.shell.visible = !!frozen;
         continue;
       }
-      if (r) this.scene.remove(r.g);
+      if (r) this.drop(r.g);
       let climb = null;
       if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
         // face the highest neighbouring cell and reach up to it
@@ -1050,33 +1064,47 @@ export class Renderer {
       }
       const g = buildObject(e, open, climb);
       const shell = frozen ? frozenShell(g,box) : null;
-      g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
-      // props sit on their cell's centre; rotation and size are free
-      if (climb) g.rotation.y = climb.yaw;
-      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      const { x, z } = posOf(e);
+      g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
+      // props of the simulation sit on their cell's centre; rotation and size are free
+      if (climb) g.rotation.y = e.yaw ?? climb.yaw;
+      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       if (shell) g.add(shell);
       this.scene.add(g);
       this.dyn.set(e.id, { g, key, e, shell });
     }
-    for (const [id, r] of this.dyn) if (!seen.has(id)) { this.scene.remove(r.g); this.dyn.delete(id); }
+    for (const [id, r] of this.dyn) if (!seen.has(id)) { this.drop(r.g); this.dyn.delete(id); }
   }
   exitOpen(S) {
     const boss = S.levelInfo?.encounters.find((x) => x.boss);
     return !boss || !Object.values(S.entities).some((e) => e.kind === 'enemy' && e.grp === boss.id && !e.dead);
   }
   rebuildStatic(S) {
-    const p = this.p, map = this.view.map, look = (this.scenery || levelScenery(S)).biome?.look;
+    const p = this.p;
     const pools = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing'];
     for (const k of pools) p[k].begin();
-    for (const e of Object.values(S.entities)) {
-      if (e.kind !== 'object' || !STATIC.has(e.type)) continue;
-      const x = hx(e.x, e.y), z = hz(e.x, e.y), y = this.th(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
-      if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
-      else STATIC_PROPS[e.type](e, { p, map, look, x, y, z, h, h2, s: 0.85 + h * 0.45 });
-    }
+    const look = (this.scenery || levelScenery(S)).biome?.look;
+    for (const e of recordsOf(this, S)) if (e.kind === 'object' && STATIC.has(e.type)) this.addStill(e, p, look);
     for (const k of pools) p[k].end();
+  }
+  /** Adds the instances of one still object to the pools `p`. */
+  addStill(e, p, look) {
+    const { x, z } = posOf(e), y = this.footing(e), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
+    if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
+    else STATIC_PROPS[e.type](e, { p, map: this.view.map, look, x, y, z, h, h2, s: 0.85 + h * 0.45 });
+  }
+  /** The box round one still object, which has no mesh of its own to measure. */
+  stillBounds(e) {
+    const box = new THREE.Box3(), part = new THREE.Box3(), pools = {};
+    for (const k of ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']) {
+      const { geometry } = this.p[k].mesh;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      pools[k] = { add: (...at) => box.union(part.copy(geometry.boundingBox).applyMatrix4(poolMatrix(...at))) };
+    }
+    this.addStill(e, pools);
+    return box;
   }
   /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
   surfItem(x, y, s) {
@@ -1212,7 +1240,7 @@ export class Renderer {
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
     let ringAt = null;
-    for (const e of Object.values(S.entities)) {
+    for (const e of recordsOf(this, S)) {
       if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
       const p = this.rpos.get(e.id) || posOf(e);
       if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
@@ -1220,12 +1248,12 @@ export class Renderer {
       const key = [e.type, e.cls, e.color, e.eq?.offhand?.id].join('|');
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
-        if (r) this.scene.remove(r.g);
+        if (r) this.drop(r.g);
         r = buildCreature(e);
         r.key = key;
         r.g.userData.eid = e.id;
         r.y = this.gy(p.x, p.z);
-        r.face = hash(e.x, e.y, 3) * 6;
+        r.face = yawOf(e, 3, 6);
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
       }
@@ -1255,7 +1283,7 @@ export class Renderer {
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
     this.p.snow.end();
-    for (const [id, r] of this.creatures) if (!seen.has(id)) { this.scene.remove(r.g); this.creatures.delete(id); }
+    for (const [id, r] of this.creatures) if (!seen.has(id)) { this.drop(r.g); this.creatures.delete(id); }
     this.ring.visible = !!ringAt;
     if (ringAt) { this.ring.position.set(ringAt[0], ringAt[1] + 0.04, ringAt[2]); const s = 1 + Math.sin(t * 6) * 0.08; this.ring.scale.set(s, 1, s); }
   }
@@ -1302,7 +1330,7 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ dynamic flames & lights
-  updateFlames(S, t) {
+  updateFlames(S, t, houseFires) {
     const fl = this.p.flame;
     fl.begin();
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
@@ -1330,14 +1358,14 @@ export class Renderer {
     }
     // Surface flames occupy the first instances, before props and creatures.
     uniforms.groundCount.value = fl.n;
-    for (const e of Object.values(S.entities)) {
+    for (const e of recordsOf(this, S)) {
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
-          const y = this.th(e.x, e.y), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
+          const y = this.footing(e), { x: wx, z: wz } = posOf(e);
           for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
           lightCands.push([wx, y + 1.2, wz, 1.4]);
         } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
-          const y = this.th(e.x, e.y) + (e.type === 'forge' ? 0.32 : 0.08), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
+          const y = this.footing(e) + (e.type === 'forge' ? 0.32 : 0.08), { x: wx, z: wz } = posOf(e);
           flame(wx, y, wz, e.type === 'forge' ? 0.5 : 0.95, 0);
           lightCands.push([wx, y + 0.6, wz, 1.3]);
         }
@@ -1354,8 +1382,8 @@ export class Renderer {
         lightCands.push([p.x, y + 0.8, p.z, 0.8]);
       }
     }
-    // fires and lamps that belong to buildings: { x, y, z, light, flame }, with either strength left out
-    for (const h of this.hearths || []) {
+    // fires and lamps that belong to houses: { x, y, z, light, flame }, with either strength left out
+    for (const h of houseFires) {
       if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
       if (h.flame) flame(h.x, h.y, h.z, h.flame, 0);
       if (h.light) lightCands.push([h.x, h.y + (h.flame ? 0.4 : 0), h.z, h.light]);
@@ -1882,7 +1910,7 @@ export class Renderer {
     }
     this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
-    this.updateFlames(S, t);
+    this.updateFlames(S, t, updateModels(this, t, dl));
     this.updateLiquids(S, t, dl);
     this.surf.ice.mesh.material.uniforms.daylight.value = dl;
     this.updateOverlay();

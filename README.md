@@ -297,6 +297,7 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
+  render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the playground, the stress test and the render catalog
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code

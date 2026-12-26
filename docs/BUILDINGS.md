@@ -24,6 +24,18 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `cottage.js` | Reads a plan and places the elements. |
 | `catalog.js`, `smoke.js`, `showroom.js` | The layout of all elements, chimney smoke, and the showroom controls. |
 
+## Put a house into the world
+
+```js
+import { createHouse } from './js/render/models/world-models.js';
+const house = createHouse(r, { x: 20, z: 30, yaw: .4, seed: 718, skin: 'timber', roof: 'thatch' });
+await house.ready;   // it stands, with its shade
+house.inside = true; // opens it towards the camera; `door` from 0 to 1 and `distant` can change as well
+house.remove();
+```
+
+[`world-models.js`](../js/render/models/world-models.js) paints the shared textures once for each renderer, levels the floor, and looks after the smoke, the lamps and the light of the windows. Make the ground first, because the house stands on it. `houseFootprint()` tells which ground a house will take, so that nothing grows there. The playground, the stress test and the render catalog all build their houses this way. In the catalog each wall style has a card, and a rejected style is drawn pink.
+
 ## House generator
 
 Press *Cottage* in the showroom to open its panel. Every menu can follow the seed; it then shows what the seed has picked, such as "Auto: thatch".
@@ -124,7 +136,7 @@ Nothing is drawn that the player cannot see. From outside a house is a shell wit
 
 - **Woodwork.** Every wall panel gets a length of `skirting`, which also covers the edge of the footing, and of `plate`, the beam along its top. A `nook` post stands in each corner and a `newel` where the wing opens. They belong to the part of their wall and vanish with it.
 - **Beams** lie across the room. When the house is opened, their middle goes with the roof (part `ceiling`), because it would hide who is inside. The ends (`stub`) stay on the walls that stand. Through an open door the whole beams show.
-- **Sky in the windows.** The inner side of a pane is in the shape `day`, whose material shines by itself. Whoever draws the house sets its colour by the hour, as `showroom.js` does; the game must do the same.
+- **Sky in the windows.** The inner side of a pane is in the shape `day`, whose material shines by itself. `updateModels()` in `models/world-models.js` sets its colour by the hour.
 - **Furniture** on the floor is `plan.furniture`; what hangs on a wall is `plan.fittings`, with the name of the wall and the place along it. In the wing the open door leans on the left wall, so bench and cloaks are on the right.
 
 ## Edges and joints

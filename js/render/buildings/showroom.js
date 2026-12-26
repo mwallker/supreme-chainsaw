@@ -1,12 +1,7 @@
-import { hx, hz, worldToHex } from '../../sim/hex.js';
-import { daylight } from '../../sim/light.js';
-import { makeEnemy } from '../../sim/entities.js';
+import { hx, hz } from '../../sim/hex.js';
 import { stage } from '../vfx/biomes.js';
-import { choices, cottagePlan, covers, options } from './plan.js';
-import { buildCottage } from './cottage.js';
-import { layOutElements } from './catalog.js';
-import { buildingMaterials } from './textures.js';
-import { chimneySmoke } from './smoke.js';
+import { createCreature, createHouse, createHouseParts, houseFootprint, prepareHouses } from '../models/world-models.js';
+import { choices, cottagePlan, options } from './plan.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
 /** The menus of the panel under their headings: the title of each choice in plan.js and of its values. */
@@ -35,7 +30,7 @@ export function mountBuilding(r,panel,rebuild) {
     const [id,value] = word.includes('.') ? word.split('.') : ['storeys',word];
     if (Object.hasOwn(choices,id) && choices[id].includes(value)) choice[id] = value;
   }
-  let plan, model, smoke, shared, ready = false, staged = false, floor = 0, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
+  let plan, footprint, house, visitor, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
   const row = (title,control,output) => {
@@ -76,7 +71,7 @@ export function mountBuilding(r,panel,rebuild) {
   heading('View');
   tick('Look inside',on=>{ inside = on; });
   tick('Show a bandit for scale',on=>{ figure = on; stand(); });
-  tick('Show the distant model',on=>{ distant = on; model?.recede?.(on); });
+  tick('Show the distant model',on=>{ distant = on; if (house) house.distant = on; });
   tick('Show the building elements',on=>{ kit = on; clear(); rebuild(); });
   const reset = make('button',{textContent:'Reset house'});
   panel.append(reset);
@@ -97,66 +92,41 @@ export function mountBuilding(r,panel,rebuild) {
     selects.wing.options[3].disabled = plan.storeys===1;
     for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
   }
-  function apply() {
+  function decide() {
     plan = cottagePlan(choice);
+    footprint = houseFootprint({...origin,plan});
     sync();
+  }
+  function apply() {
+    decide();
     clear();
     rebuild();
   }
 
-  function clear() {
-    model?.dispose(); smoke?.mesh.removeFromParent();
-    model = null; staged = false;
-    r.hearths = [];
-  }
+  function clear() { house?.remove(); house = null; }
   /** Begin to paint the textures. A building that is chosen meanwhile waits for them behind the stage. Returns a promise for the start. */
-  const prepare = () => (shared ||= buildingMaterials(r.lowPower,r.lowPower ? 2 : 8,query.get('work'))).materials.shop.begun;
-  /** Bring the building on. The first one waits until its textures are painted and its shaders compiled. */
-  function enter() {
-    const own = model, on = () => { if (model!==own) return; r.scene.add(own.group); staged = true; r.gl.shadowMap.needsUpdate = true; };
-    if (ready) on(); else Promise.all([shared.ready,r.warm(own.group)]).then(()=>{ ready = true; on(); });
-  }
+  const prepare = () => prepareHouses(r,query.get('work')).begun;
   function build() {
-    if (kit) {
-      model = layOutElements(shared.materials);
-      model.group.position.set(origin.x,r.gy(origin.x,origin.z)+.12,origin.z);
-      enter();
-      return;
-    }
-    // Level the floor just above the highest ground under the house. The walls reach down to the rest.
-    floor = -Infinity;
-    const {main:{x0,x1,z0,z1},wing} = plan;
-    for (let i=0;i<=8;i++) for (let j=0;j<=8;j++)
-      floor = Math.max(floor,r.gy(origin.x+x0+(x1-x0)*i/8,origin.z+z0+((wing?.z1 ?? z1)-z0)*j/8));
-    floor += .1;
-    model = buildCottage(plan,shared.materials,(x,z)=>r.gy(origin.x+x,origin.z+z)-floor);
-    model.group.position.set(origin.x,floor,origin.z);
-    model.recede(distant);
-    smoke ||= chimneySmoke();
-    smoke.mesh.position.set(...model.flue);
-    model.group.add(smoke.mesh);
-    enter();
+    if (kit) { house = createHouseParts(r,origin); return; }
+    house = createHouse(r,{...origin,plan,distant});
+    Object.assign(house,{inside, door:ease()});
   }
+  const ease = () => opened*opened*(3-2*opened);
   function stand() {
-    const {entities} = r.view.state;
-    delete entities.visitor;
-    if (shown && figure) {
-      const [x,z] = plan.door, [ox,oz] = plan.doorFacing;
-      const [cx,cy] = worldToHex(origin.x+x+ox*1.5+oz*.55,origin.z+z+oz*1.5-ox*.55);
-      entities.visitor = Object.assign(makeEnemy('bandit',cx,cy,'test'),{id:'visitor'});
-    }
-    r.lastScan = -Infinity;
+    visitor?.remove(); visitor = null;
+    if (!shown || !figure) return;
+    const [x,z] = plan.door, [ox,oz] = plan.doorFacing;
+    visitor = createCreature(r,'creature:bandit',{x:origin.x+x+ox*1.5+oz*.55, z:origin.z+z+oz*1.5-ox*.55});
   }
 
-  plan = cottagePlan(choice);
-  sync();
+  decide();
   return {
     prepare,
     /** Changes whenever the ground around the building has to be dressed again. */
     get key() { return JSON.stringify([choice.seed,choice.size,choice.storeys,choice.wing,choice.leanTo,kit]); },
     get address() { return [choice.seed,choice.roof,...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.storeys==='auto' ? [] : [choice.storeys]),
       ...Object.keys(selects).filter(id=>id!=='roof' && id!=='storeys' && choice[id]!==choices[id][0]).map(id=>id+'.'+choice[id])].join('-'); },
-    built:(x,z)=>kit ? Math.abs(x-origin.x)<7.6 && Math.abs(z-origin.z)<8.4 : covers(plan,x-origin.x,z-origin.z,.12),
+    built:(x,z)=>kit ? Math.abs(x-origin.x)<7.6 && Math.abs(z-origin.z)<8.4 : footprint(x,z),
     /** Put the building on freshly made ground, or take it away. */
     show(on) {
       shown = on;
@@ -165,27 +135,14 @@ export function mountBuilding(r,panel,rebuild) {
       stand();
       r.gl.shadowMap.needsUpdate = true;
     },
-    update(dt,seconds) {
-      if (!staged) return;
-      const camera = r.camera.position, day = daylight(r.view.state.time);
-      shared.materials.glow.color.setScalar(1.15-.35*day); // a small warm accent by day; at night it carries the picture
-      shared.materials.day.color.setRGB(.1+1.5*day,.13+1.5*day,.24+1.36*day); // the sky behind the windows
-      if (kit) return;
-      const target = inside ? 1 : 0, before = opened;
+    /** Open or shut the house a little further. */
+    update(dt) {
+      if (!house?.stands || kit) return;
       const step = Math.max(0,dt)*2.5; // the page's first frame can start before its clock
-      opened += Math.max(-step,Math.min(step,target-opened));
-      model.swing(opened*opened*(3-2*opened));
-      if (model.view(inside,camera.x-origin.x,camera.z-origin.z) || opened!==before) r.gl.shadowMap.needsUpdate = true;
-      smoke.uniforms.seconds.value = seconds;
-      smoke.uniforms.daylight.value = day;
-      smoke.mesh.visible = !inside;
-      const at = ([x,y,z],extra) => ({x:origin.x+x, y:floor+y, z:origin.z+z, ...extra});
-      r.hearths = [at(model.lamp,{light:.5*(1-day)})];
-      // The renderer keeps its lights 2.5 m apart, so a window beside the lantern would switch it off.
-      if (day<.9) for (const w of model.windows) if (Math.hypot(w[0]-model.lamp[0],w[2]-model.lamp[2])>2.5) r.hearths.push(at(w,{light:.32*(1-day)}));
-      if (inside) for (const fire of model.hearths) r.hearths.push(at(fire,{flame:.4, light:.35+.6*(1-day)}));
+      opened += Math.max(-step,Math.min(step,(inside ? 1 : 0)-opened));
+      Object.assign(house,{inside, door:ease()});
     },
-    get triangles() { return staged ? model.triangles : undefined; },
-    get model() { return model; },
+    get triangles() { return house?.stands ? house.model.triangles : undefined; },
+    get model() { return house?.model; },
   };
 }

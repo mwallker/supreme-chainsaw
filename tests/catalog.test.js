@@ -10,13 +10,46 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { CATALOG, REACTIONS } = await import('../js/render/catalog.js');
 const { NOT_READY } = await import('../js/render/status.js');
+const { cottagePlan, covers } = await import('../js/render/buildings/plan.js');
 const { TILES } = await import('../js/data/tiles.js');
+const { MODELS, createCreature, createModel, createObject, createTree, clearModels, houseFootprint, recordsOf } = await import('../js/render/models/world-models.js');
 const { SURFACES, TERRAIN } = await import('../js/render/surfaces.js');
 
 const keys = new Set(CATALOG.map((e) => e.key));
 assert.equal(keys.size, CATALOG.length, 'catalog keys are unique');
 for (const key of NOT_READY) assert.ok(keys.has(key), `status.js lists an unknown key: ${key}`);
 for (const t of TILES.keys()) assert.ok(TERRAIN[t], `tile ${TILES[t].n} has no terrain look`);
+
+// Whatever models/world-models.js can make has a card, and the generated ones are among it.
+for (const [key, { name, group, sample }] of MODELS) assert.ok(keys.has(key) && name && group && sample, `${key} has no card`);
+for (const kind of ['house', 'tree', 'object', 'creature', 'npc', 'player']) assert.ok([...MODELS.keys()].some((key) => key.startsWith(kind + ':')), `no ${kind} in MODELS`);
+
+// Models that are drawn from records: exact spots, turning, and taking them away again.
+{
+  const r = { gl: { shadowMap: {} } }, state = { entities: { a: { id: 'a' } } };
+  const barrel = createObject(r, 'barrel', { x: 10.1, z: 7.3, yaw: 1, liquid: 'water' });
+  assert.deepEqual([barrel.record.wx, barrel.record.wz, barrel.record.yaw, barrel.record.liquid, barrel.record.kind], [10.1, 7.3, 1, 'water', 'object']);
+  assert.equal(createCreature(r, 'player:sellsword', { x: 3, z: 3 }).record.eq.offhand.id, 'wooden_shield');
+  assert.equal(createCreature(r, 'npc:villager', { x: 3, z: 3 }).record.type, 'merchant');
+  assert.equal(createModel(r, 'windmill', { x: 3, z: 3 }).record.type, 'windmill', 'a kind that nobody knows goes to the pink block');
+  assert.equal(recordsOf(r, state).length, 5);
+  barrel.remove();
+  assert.equal(recordsOf(r, state).length, 4);
+  clearModels(r);
+  assert.deepEqual(recordsOf(r, state), [state.entities.a], 'the simulation keeps its own');
+  // A tree that goes before it was planted never stands.
+  const early = createTree({ ...r, scenery: { biome: { id: 'greenwood' } } }, { x: 1, z: 1, seed: 3 });
+  early.remove();
+  assert.equal(await early.ready, false);
+  // The ground of a house turns with it: 90 degrees swap its length and its depth.
+  const plan = { seed: 5, wing: 'none', leanTo: 'none', x: 20, z: 30 }, lies = houseFootprint(plan), turned = houseFootprint({ ...plan, yaw: Math.PI / 2 });
+  assert.ok(lies(17.6, 30) && !lies(20, 27.8) && !turned(17.6, 30) && turned(20, 27.8) && turned(20, 30));
+  // Its shortcut for what is far away leaves nothing out.
+  for (let seed = 0; seed < 60; seed++) {
+    const own = cottagePlan({ seed, size: seed % 3 / 2 }), lies = houseFootprint({ x: 0, z: 0, plan: own });
+    for (let x = -8; x <= 8; x += 0.25) for (let z = -8; z <= 8; z += 0.25) assert.equal(lies(x, z), covers(own, x, z, 0.12), `house ${seed} at ${x}, ${z}`);
+  }
+}
 
 // What is allowed to be pink. Give a new thing a handler, or list it here on purpose.
 const MISSING = ['creature:barrow_king', 'creature:dire_wolf'];

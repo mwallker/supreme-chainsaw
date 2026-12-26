@@ -27,6 +27,11 @@ dispatches through (`models/creatures.js`, `models/objects.js`, `fx.js`,
 `surfaces.js`, `vfx/statuses.js`, `vfx/meadow.js`). `js/render/catalog.js`
 lists what those tables cover.
 
+Pages put 3D models into the world with the functions of
+`js/render/models/world-models.js` (`createHouse`, `createTree`, `createObject`,
+`createCreature`), never by calling a builder themselves. A new kind of generated
+model gets its function and an entry in `MODELS` there, and so a catalog card.
+
 Anything without a proper handler must be drawn with the pink material from
 `js/render/missing.js`, never with a stand-in that looks finished. A handler the
 user rejects in `render-catalog.html` goes into `NOT_READY` in
