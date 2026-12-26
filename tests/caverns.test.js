@@ -51,6 +51,9 @@ for (const shape of [(lod) => dripShape(3, lod), sparShape]) {
   }
 }
 
+// Crystals lose stones and sides with the distance, not only stones.
+assert.deepEqual([0, 1, 2].map((lod) => { const g = sparShape(lod); return (g.index ? g.index.count : g.attributes.position.count) / 3; }), [144, 78, 48]);
+
 // What hangs from the ceiling gets coarser with the distance, and does not flicker on the edge between two levels.
 assert.deepEqual([1000, 60, 20, 1, 0].map((pixels) => dripLevel(pixels)), [0, 0, 1, 2, 2]);
 for (let pixels = 80; pixels > 0; pixels -= .05) for (const was of [0, 1, 2]) {

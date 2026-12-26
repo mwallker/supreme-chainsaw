@@ -45,13 +45,14 @@ export function sparShape(lod = 0) {
     const wear = Array.from({length:6},()=>[.78+.44*random(),random()]), pick = Math.floor(random()*8);
     if (i>=count) continue;
     const out = new THREE.Vector3(Math.cos(turn),0,Math.sin(turn)), axis = out.clone().multiplyScalar(Math.sin(tilt)).setY(Math.cos(tilt)), u = new THREE.Vector3(-out.z,0,out.x), v = u.clone().cross(axis), foot = out.clone().multiplyScalar(off).setY(-.07);
-    const wide = .135*thick*big**.75, long = big*1.05, neck = .66+.10*skew;
-    const turns = wear.map(([w],k)=>start+(k+.42*(w-1))/6*Math.PI*2);
+    // Small and distant ones have four sides, a little wider, so that they look as thick as those with six.
+    const sides = lod>1 || lod && i ? 4 : 6, wide = .135*thick*big**.75*(sides<6 ? 1.08 : 1), long = big*1.05, neck = .66+.10*skew;
+    const turns = wear.slice(0,sides).map(([w],k)=>start+(k+.42*(w-1))/sides*Math.PI*2);
     const at = (t,w,s) => foot.clone().addScaledVector(axis,long*t).addScaledVector(u,Math.cos(s)*w).addScaledVector(v,Math.sin(s)*w);
     // The point lies off the middle, so its faces are unequal, and some begin lower than others.
     const low = turns.map(s=>at(0,wide*.80,s)), high = turns.map((s,k)=>({t:neck+.13*(wear[k][1]-.5)+.09*Math.cos(s-start),s})).map(({t,s})=>({t,p:at(t,wide,s)})), tip = at(1,0,0).addScaledVector(u,skew*wide*.8).addScaledVector(v,(wear[0][1]-.5)*wide*.8);
-    for (let k=0;k<6;k++) {
-      const m = (k+1)%6, own = wear[k][1], [sx,sy,sw,sh] = SIDES[(pick+k*3)%8], [tx,ty,tw,th] = TIPS[(pick+k)%8];
+    for (let k=0;k<sides;k++) {
+      const m = (k+1)%sides, own = wear[k][1], [sx,sy,sw,sh] = SIDES[(pick+k*3)%8], [tx,ty,tw,th] = TIPS[(pick+k)%8];
       const L0 = {p:low[k],t:0,at:[sx,sy]}, R0 = {p:low[m],t:0,at:[sx+sw,sy]}, L1 = {p:high[k].p,t:high[k].t,at:[sx,sy+sh]}, R1 = {p:high[m].p,t:high[m].t,at:[sx+sw,sy+sh]};
       face([L0,L1,R1],axis,own); face([L0,R1,R0],axis,own);
       face([{...L1,at:[tx,ty]},{p:tip,t:1,at:[tx+tw/2,ty+th]},{...R1,at:[tx+tw,ty]}],axis,(own+.37)%1);
