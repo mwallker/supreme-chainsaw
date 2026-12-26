@@ -128,13 +128,15 @@ Dead grey land that a violet corruption eats into. It has no campaign level yet:
 
 ## The Crystal Caverns (playground only)
 
+What was rejected here and why is in the [style guide](VISUAL-STYLE.md#textures-contrast-and-light).
+
 Halls and tunnels cut out of solid rock. There is no campaign level yet, so no enemies, weather list or rules of its own (falling ceilings, darkness).
 
 - **Where it is drawn:** `js/render/vfx/caverns.js`, which `meadow.js` calls for a palette with a `cave`. The layout of the playground is `js/render/vfx/cave-plan.js`. The painter goes only by heights: ground from `SOLID` levels up is rock, the rest is floor under a ceiling.
 - **Places** in the bottom bar: Hall, Crystal grotto, Dripstone gallery, Old mine, and Under the ceiling, the one view from which the ceiling shows.
 - **Materials:** those of the rest of the game. The mine is built of the timber, iron, barrels and lanterns of the houses (`js/render/vfx/mine.js`). Dripstone and ceiling are carved by the painter of the cliffs, and the faces of crystals by one of the same kind (`cave-stone.js`, `gem-face.js`). The rock on dripstone keeps the shape of its pieces on stones of any size. The user rejected a small sheet stretched over it (blurred) and a sheet of its own with ribs and hanging drops (strange). The user rejected the first version, with procedural noise on plain shapes and rooms flooded with turquoise and pink.
 - **Tone:** the walls set it. `EVEN` in `caverns.js` draws the paint of crystals, dripstone and timber towards one brightness and lights their dark sides, so that their contrast is close to that of the walls; the slabs of the floor are painted to match. Crystals glow and colour the floor and the rock near them, but do not flood whole halls. The cave is dark on purpose: hardly any light comes from everywhere (`fill` and `gloom` of the palette), only from the shaft of daylight, crystals and lanterns. The timber is darker than in the houses, and the stones of the crystals are deep in colour, not pale.
-- **Light:** daylight falls through one hole onto the stage, so that effects stay readable. Lanterns warm the mine, and an even, neutral light lies over the rest, so that rock, earth and wood keep their own colours. Crystals tint only what is close to them. Time of day, weather and wind do not reach it (`deep` in the `air` of its palette).
+- **Light:** daylight falls through one hole onto the stage, so that effects stay readable. Lanterns warm the mine. The little light that lies over the rest is neutral, so that rock, earth and wood keep their own colours. Crystals tint only what is close to them. Time of day, weather and wind do not reach it (`deep` in the `air` of its palette).
 - **What a level would still need:** a layout in `worldgen.js`, picking of cells behind walls that are cut away (the mouse still meets the whole wall), and rules.
 
 ## Cross-biome checklist
