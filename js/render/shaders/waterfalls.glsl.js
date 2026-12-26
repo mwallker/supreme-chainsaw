@@ -48,7 +48,7 @@ const SHEETS = {
     float airy = smoothstep(.0,.24,drop-.17*fract(layer*.377)+.30*(big.r-.45)*smoothstep(.0,.06,drop)+.10*(small.r-.5));
     cover = mix(.30*smoothstep(.0,.5,edge)*smoothstep(.02,.13,drop+.05*(big.r-.5)),.97*smoothstep(thin-soft,thin+soft,here),airy);
     cover *= smoothstep(.02,.50,edge+.70*(small.r-.45)); // frayed, not cut off, where it turns away
-    white = smoothstep(.22,.98,.42*big.r+.62*small.g+.16*edge-.04)*airy;
+    white = smoothstep(.30,1.04,.46*big.r+.62*small.g+.16*edge-.04)*airy;
   } else if (layer<-.5) {
     // Thin runs, which break up and glint
     vec4 run = texture2D(strandTile,vec2(u*2.1+layer*.37,tau*.9+layer*.23));
@@ -61,10 +61,13 @@ const SHEETS = {
     cover = mix(mix(.86,.22,smoothstep(.02,.42,drop)),.92,white)*smoothstep(.0,.13,edge+.55*(much-.55)-.10*drop);
     white *= .55+.45*small.g;
   }
-  vec3 foamy = mix(vec3(.31,.42,.46),vec3(1.),white)*foamTone, glassy = waterMurk*1.4;
+  vec3 foamy = mix(layer>.5 ? vec3(.21,.32,.36) : vec3(.31,.42,.46),vec3(1.),white)*foamTone, glassy = waterMurk*1.4;
   vec3 tone = mix(glassy,foamy,layer<-.5 ? 1. : smoothstep(.02,layer>.5 ? .22 : .5,white));
+  // The strands shade each other: they are darker where they turn away, and the further back they hang. Without this they run into one white band.
+  float open = layer>.5 ? smoothstep(-.05,.95,edge+.35*(small.g-.5))*mix(.64,1.,smoothstep(.3,.9,depth)) : 1.;
+  tone *= mix(vec3(.40,.52,.58),vec3(1.),open);
   fallTilt = (big.b*2.-1.)*.85+(small.b*2.-1.)*.55;
-  totalEmissiveRadiance += foamTone*sunTone*sunPower*.06*white; // white water passes light on, also into its shade
+  totalEmissiveRadiance += foamTone*sunTone*sunPower*.085*white*open; // white water passes light on, also into its shade
   totalEmissiveRadiance += skyTone*.16*smoothstep(.62,.9,big.r)*(1.-white)*step(-.5,layer)*(1.-.7*drop);
   cover *= landing;
   if (layer==0. && drop<.16) {
@@ -207,7 +210,8 @@ export const splashColours = (kind) => /* glsl */ `
 // ---- mist, drops, embers, dust and motes
 export const sprayVertexHead = /* glsl */ `
   attribute vec4 own; attribute float sort;
-  uniform float fallTime, fallHigh, fallReach; uniform vec4 fallLand, fallFlight; uniform vec3 wind;
+  uniform float fallTime, fallHigh; uniform vec2 fallReach; uniform vec4 fallLand, fallFlight; // fallReach: how far out it lands, and how much of that is due to a ledge
+  uniform vec3 wind;
   varying vec2 sprayAt, sprayLife; varying vec4 sprayOwn;
 `;
 // Each sets `spot`, `size` in metres and `age` from 0 to 1.
@@ -226,7 +230,7 @@ const PLACES = {
     age = fract(own.x+fallTime/fallFlight.w);
     float sec = age*fallFlight.w;
     float off = side/fallLand.w, thrown = (1.42-.70*off*off)*(.50+.60*own.w);
-    spot = vec3(fallLand.x+side*(.90+.36*age),fallLand.y+fallHigh-fallFlight.y*sec-.5*fallFlight.z*sec*sec,fallLand.z-fallReach+fallFlight.x*thrown*sec+.06*own.y);
+    spot = vec3(fallLand.x+side*(sort<2.5 ? .90 : .74)*(1.+.40*age),fallLand.y+fallHigh-fallFlight.y*sec-.5*fallFlight.z*sec*sec,fallLand.z-fallReach.x+fallReach.y*smoothstep(0.,.3,age)+fallFlight.x*thrown*sec+.06*own.y);
     size = sort<2.5 ? vec2(.0055+.006*own.y,.010+.030*age) : vec2(.05+.09*own.y,.12+.20*own.y+.16*age);
     along = normalize((viewMatrix*vec4(0.,fallFlight.y+fallFlight.z*sec,-fallFlight.x*thrown,0.)).xy+vec2(0.,1e-4));
     if (sort>2.5) {

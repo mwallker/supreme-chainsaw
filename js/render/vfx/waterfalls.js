@@ -25,13 +25,13 @@ const {smoothstep, lerp} = THREE.MathUtils;
  */
 const KINDS = {
   water:{key:'scenery:waterfall', start:1, pull:4.8, clear:.10, bulge:.06, fill:.22, splash:null, puffs:38, drops:80, flying:90, shreds:34, glow:null, wet:.5,
-    body:{count:9, half:[.08,.21], throwing:[.58,1.36], thick:.85, lumps:[.035,12], trickles:4}},
+    body:{count:10, half:[.08,.20], throwing:[.34,1.52], thick:.85, lumps:[.035,12], trickles:4}},
   lava:{key:'scenery:lavafall', start:.5, pull:.85, clear:.15, bulge:.17, fill:.24, splash:[1.5,1.2], puffs:9, drops:26, glow:[2.6,.42,.05], wet:.35,
     body:{core:.25, lumps:[.045,4.5]}},
   sand:{key:'scenery:sandfall', start:.95, pull:5, clear:.17, bulge:.07, fill:.3, splash:[1.9,1.9], puffs:26, drops:0, glow:null, wet:0,
-    body:{count:9, half:[.10,.22], throwing:[.72,1.22], thick:.75, lumps:[.02,10]}},
+    body:{count:9, half:[.10,.22], throwing:[.50,1.32], thick:.75, lumps:[.02,10]}},
   void:{key:'scenery:voidfall', start:.7, pull:2.2, clear:.2, bulge:.12, fill:.24, splash:[1.6,1.35], puffs:16, drops:34, glow:[.75,.2,1.5], wet:.45,
-    body:{count:6, half:[.09,.20], throwing:[.62,1.34], thick:.9, lumps:[.05,5.5]}},
+    body:{count:6, half:[.09,.20], throwing:[.45,1.45], thick:.9, lumps:[.05,5.5]}},
 };
 const LIP = .64, FOOT = .3; // half the width of the sheet at the lip, and how much of it is added on the way down
 const STEP = .1; // metres between the points of the stream
@@ -144,13 +144,14 @@ function sheets(r, falls, kind, path, coarse) {
   tau = times.get(points.at(-1));
   trickles(r,shape,path,kind.body.trickles,tau,falls.seed,coarse); // first, as the fall hides them
   const lines = stream(r,shape,falls,kind,across,3,p=>times.get(p));
+  const slim = kind.body.core ? 0 : .2; // it stays behind the strands, but lies on a core
   const spots = Array.from({length:rows},(_,j)=>across.map(t=>path.at((j+1)/rows,t*path.halfAt((j+1)/rows))));
   const arcs = across.map((_,i)=>clearArc(spots.map((_,j)=>kind.start*path.time*(j+1)/rows),spots.map(row=>row[i].out)));
   spots.forEach((row,j)=>{
     const u = (j+1)/rows, half = path.halfAt(u);
     let outs = arcs.map(arc=>arc[j]);
     for (let round=0;round<3;round++) outs = outs.map((v,i)=>Math.max(row[i].rock+.09*Math.min(1,u*5),(v*2+(outs[i-1] ?? v)+(outs[i+1] ?? v))/4));
-    lines.push(across.map((t,i)=>shape.point(path.lip.x+t*half,row[i].y,path.lip.z+outs[i]+(1-t*t)*kind.bulge*smoothstep(u,0,.35),[t,tau+u*path.time,row[i].drop,t*half],0)));
+    lines.push(across.map((t,i)=>shape.point(path.lip.x+t*half*(1-slim*smoothstep(u,0,.6)),row[i].y,path.lip.z+outs[i]+(1-t*t)*kind.bulge*smoothstep(u,0,.35),[t,tau+u*path.time,row[i].drop,t*half],0)));
   });
   shape.weave(lines);
   strands(shape,path,kind,tau,falls.seed,coarse);
@@ -193,9 +194,9 @@ function strands(shape, path, kind, tau, seed, coarse) {
   if (core) list.push({x:0, throwing:1, drift:0});
   // A ring of points across the flow, from the back over one side, the front and the other side. `run` has the way round it, or patterns would be
   // smeared along the sides. `up` and `out` are where its front looks: that is up at the lip and then more and more outwards.
-  const ring = (sides,x,y,z,up,out,wide,deep,clock,drop,layer,folds) => Array.from({length:sides+1},(_,i)=>{
+  const ring = (sides,x,y,z,up,out,wide,deep,clock,drop,layer,folds,front) => Array.from({length:sides+1},(_,i)=>{
     const a = i/sides*Math.PI*2, far = 1+folds*(.6*Math.sin(a*5+seed+1.4*drop)+.4*Math.sin(a*8-seed*2+2.6*drop));
-    return shape.point(path.lip.x+x-Math.sin(a)*wide*(far+1)/2,y-up*Math.cos(a)*deep*far,path.lip.z+z-out*Math.cos(a)*deep*far,[0,clock,drop,(a-Math.PI)*(wide+deep)/2],layer);
+    return shape.point(path.lip.x+x-Math.sin(a)*wide*(far+1)/2,y-up*Math.cos(a)*deep*far,path.lip.z+z-out*Math.cos(a)*deep*far,[0,clock,drop,(a-Math.PI)*(wide+deep)/2],layer,front);
   });
   list.forEach((strand,n)=>{
     const sides = (core ? 4 : 1)*(coarse ? 6 : 10), ahead = kind.start*strand.throwing;
@@ -205,8 +206,8 @@ function strands(shape, path, kind, tau, seed, coarse) {
       // It begins under the surface of the stream, and swells out of it.
       return {u, x, up, out, wide, deep, at:path.at(u,x), under:core ? deep*(1-swell)+.015 : (deep+strand.low)*(1-u)**2};
     });
-    const arc = clearArc(spots.map(({u,out,under})=>ahead*path.time*u-out*under-(core ? 0 : .12*(1-u))),spots.map(({u,out,deep,at})=>at.rock+kind.clear*Math.min(1,u*5)+deep*.7*out));
-    const lines = spots.map(({u,x,up,out,wide,deep,at,under},j)=>ring(sides,x,at.y-up*under,arc[j],up,out,wide,deep,tau+u*path.time,at.drop,1+n,core ? .42*smoothstep(u,.05,.6) : 0));
+    const arc = clearArc(spots.map(({u,out,under})=>ahead*path.time*u-out*under-(core ? 0 : .12*(1-u))),spots.map(({u,out,deep,at})=>at.rock+kind.clear*.5*Math.min(1,u*5)+deep*.6*out));
+    const lines = spots.map(({u,x,up,out,wide,deep,at,under},j)=>ring(sides,x,at.y-up*under,arc[j],up,out,wide,deep,tau+u*path.time,at.drop,1+n,core ? .42*smoothstep(u,.05,.6) : 0,lerp(.3,1,n/Math.max(1,list.length-1))));
     // A core is bent round the lip: its flanks hang back.
     if (core) lines.forEach((line,j)=>line.forEach(k=>{ const off = (shape.position[k*3]-path.lip.x)/path.halfAt(j/rows); shape.position[k*3+2] -= .30*off*off*j/rows; }));
     shape.weave(lines);
@@ -225,7 +226,7 @@ function trickles(r, shape, path, count, tau, seed, coarse) {
     for (let j=0;j<=rows;j++) {
       const u = from+(1-from)*j/rows, px = x*(1+.18*u)+drift*u+.05*Math.sin(u*9+n*2), at = path.at(u,px), out = [-.07,0,.07].map(d=>face(px+d,at.y)).filter(z=>z!==null);
       if (!out.length) { if (spots.length) break; continue; }
-      const z = Math.max(...out), last = spots.at(-1);
+      const last = spots.at(-1), z = Math.max(...out,last?.z ?? -1); // under an overhang it falls, and does not run back in
       if (last && z-last.z>1.2*(last.y-at.y)+.02) break;
       spots.push({u,px,z,y:at.y,drop:at.drop});
     }
@@ -319,7 +320,7 @@ export function dressFalls(r, falls, {look, water}) {
   if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
   if (falls.kind==='sand') { const {sand,crest} = look.ground; paint.fallTones = {value:[sand[0],sand[1],crest[0],crest[1]].map(c=>new THREE.Color(c))}; }
   if (falls.kind==='void') paint.fallTint = {value:new THREE.Color(look.glow)};
-  const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:land.z-lip.z-path.ledge}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, fallLumps:{value:new THREE.Vector2(...kind.body.lumps)}, ...paint};
+  const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:new THREE.Vector2(land.z-lip.z,path.ledge)}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, fallLumps:{value:new THREE.Vector2(...kind.body.lumps)}, ...paint};
   function material(name, options, edit) {
     const mat = new THREE.MeshLambertMaterial({transparent:true, depthWrite:false, ...options});
     mat.customProgramCacheKey = ()=>`fall-${name}-${falls.kind}`;
@@ -333,7 +334,7 @@ export function dressFalls(r, falls, {look, water}) {
 
   const sheet = sheets(r,falls,kind,path,r.lowPower);
   shared.fallLip.value = sheet.lipAt;
-  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide, ...falls.kind==='lava' && {depthWrite:true, alphaTest:.03}},shader=>{
+  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide, forceSinglePass:true, ...falls.kind==='lava' && {depthWrite:true, alphaTest:.03}},shader=>{
     shader.vertexShader = sheetVertex(shader.vertexShader,true);
     shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal);
   }),1.2);
@@ -365,7 +366,10 @@ export function dressFalls(r, falls, {look, water}) {
   for (let i=0;i<7;i++) { const a = -2.6+i*.62+.3*random(); stone(points[0].x+Math.cos(a)*(.42+.2*random()),points[0].z+Math.sin(a)*(.4+.2*random()),.14+.24*random()); } // round the spring, open to the south
   for (const p of points) if (p.s>1.2 && Math.round(p.s/STEP)%4===0) for (const side of [-1,1]) if (random()<.74) { const far = side*(.66+.3*random()); stone(p.x+p.ax*far,p.z+p.az*far,.05+.22*random()**2.2); }
   for (const side of [-1,1]) { stone(lip.x+side*(.86+.1*random()),lip.z-.32-.15*random(),.25+.12*random()); stone(lip.x+side*(1.16+.2*random()),lip.z-.62-.2*random(),.13+.1*random()); }
-  if (!falls.heap) for (const [side,far,w] of [[-1,.18,.34],[1,.1,.4],[-1,.62,.2],[1,.7,.17]]) stone(land.x+side*(path.halfAt(1)+.12+.2*random()),land.z-.35+far,w*(.85+.3*random()));
+  if (!falls.heap) for (const [side,far,w] of [[-1,.18,.34],[1,.1,.4],[-1,.62,.2],[1,.7,.17]]) {
+    const x = land.x+side*(path.halfAt(1)+.12+.2*random()), z = land.z-.35+far, wide = w*(.85+.3*random());
+    if (r.gy(x,z)<path.end+.35) stone(x,z,wide); // at the foot, and not up on a ledge beside the fall
+  }
 
   const glow = kind.glow && ready ? kind.glow : [0,0,0], wet = ready ? kind.wet : 0;
   return {
