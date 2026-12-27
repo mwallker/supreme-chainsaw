@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// GPU resource leak check. Serves the repo, opens tools/gl-leak.html in headless Chrome (software GL) and
+// GPU resource leak check. Serves the repo, opens tools/gl-leak.html in headless Chrome and
 // verifies that cycling every effect through the renderer does not grow geometries, textures, programs,
 // scene children or live fx. Skips (exit 0) when no Chrome/Chromium/Edge is installed.
 //
 //   npm run test:gl          (CHROME=/path/to/chrome to choose a browser; CYCLES=n; GL_SELFTEST_LEAK=1 must make it fail)
+//
+// It draws on the graphics card. SOFTWARE=1 draws on the processor instead, for a machine without a card, and takes all of its cores.
+// On Windows the check and its browser keep to two cores, so that the computer stays free for other work; ALL_CORES=1 lifts that.
 
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,8 +35,13 @@ const server = http.createServer((req, res) => {
   });
 }).listen(0, '127.0.0.1');
 await new Promise((r) => server.on('listening', r));
+if (process.platform === 'win32' && !process.env.ALL_CORES) { // the browser inherits it
+  try { execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${process.pid}).ProcessorAffinity = 3`], { stdio: 'ignore' }); }
+  catch { console.log('Could not keep to two cores'); }
+}
+const software = process.env.SOFTWARE || process.env.CI ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'emberwake-gl-'));
-const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=0', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=0', ...software,
   '--ignore-gpu-blocklist', '--no-first-run', '--window-size=320,200', '--user-data-dir=' + profile, `http://127.0.0.1:${server.address().port}/tools/gl-leak.html?cycles=${process.env.CYCLES || 6}${process.env.GL_SELFTEST_LEAK ? '&leak' : ''}`], { stdio: 'ignore' });
 
 let ws, code = 1;
