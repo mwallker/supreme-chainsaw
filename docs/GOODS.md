@@ -42,7 +42,7 @@ An object of the game takes its seed from its `id`, so it stays the same whereve
 
 | Triangles, median of 150 seeds | Full | Plain | Far |
 |---|---|---|---|
-| Barrel | 536 | 244 | 66 |
+| Barrel | 550 | 244 | 66 |
 | Crate | 678 | 232 | 10 |
 | Chest | 534 | 216 | 26 |
 

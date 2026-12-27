@@ -79,12 +79,14 @@ function barrel(e,plan,level) {
       const low = rows[j-1]*high, up = rows[j]*high, tint = paint && rows[j-1]===BELT[0] ? times(q.tint,scale(paint,q.paint)) : q.tint;
       board(s,[a,b,c,d],n,[uv(low,0),uv(low,wide),uv(up,wider),uv(up,0)],tint,[left,right,end,false],lean);
       if (fine) { // the gap to the next one
-        const m = out(q.a+q.w), top = j===rows.length-1 ? Math.min(topOf(q,true),topOf(next,false)) : up, r = [low,up].map((_,i)=>radius[j-1+i]+Math.min(q.out,next.out)*Math.min(1,.4+rows[j-1+i])-.004), p = [ring(q.a+q.w-.022,r[0],low),ring(q.a+q.w+.022,r[0],low),ring(q.a+q.w+.022,r[1],top),ring(q.a+q.w-.022,r[1],top)];
+        // From edge to edge: any deeper, and one could look past it into the barrel.
+        const m = out(q.a+q.w), p = [b,corner(j-1,false,next),corner(j,false,next),c];
         s.face(p,m,Array(4).fill(PLAIN[0]),paint && rows[j-1]===BELT[0] ? scale(SEAM,.7) : SEAM,Array(4).fill(m));
       }
     }
     // The end of the stave, and its inner side down to the lid, the liquid or the floor.
-    const J = rows.length-1, [c,d] = [corner(J,true),corner(J,false)], inner = v=>{ const l = Math.hypot(v[0],v[2]), k = (l-thick)/l; return [v[0]*k,v[1],v[2]*k]; }, [ci,di] = [inner(c),inner(d)];
+    const J = rows.length-1, [c,d] = [corner(J,true),corner(J,false)], inner = v=>{ const l = Math.hypot(v[0],v[2]), k = (l-thick)/l; return [v[0]*k,v[1],v[2]*k]; }, [ci,di] = [c,d].map((v,k)=>{ const [x,y,z] = inner(v), r = Math.hypot(x,z), a = k ? q.a : q.a+q.w; return ring(a,r,y); });
+    if (fine) s.face([c,ci,corner(J,false,next)],UP,Array(3).fill(PLAIN[0]),SEAM,Array(3).fill(UP)); // the gap goes over the rim
     s.face([d,c,ci,di],UP,[at('edge',.1+i*.05,.05),at('edge',.2+i*.05,.05),at('edge',.2+i*.05,.4),at('edge',.1+i*.05,.4)],scale(q.tint,1.12));
     const foot = !open ? high-lid.deep-.006 : plan.level!==null ? plan.level*high-.004 : .03, r = girth(plan,foot/high)-thick, deep = open ? plan.level===null ? .16 : .45 : .6;
     const wide = [di,ci].map((v,i)=>ring((i ? q.a+q.w : q.a)+(i ? .012 : -.012),Math.hypot(v[0],v[2]),v[1])), p = [...wide,ring(q.a+q.w+.02,r,foot),ring(q.a-.02,r,foot)], t = open ? .8 : .85;
@@ -94,7 +96,7 @@ function barrel(e,plan,level) {
   const disc = (y,r,sides=12) => Array.from({length:sides},(_,k)=>ring(k/sides*TAU,r,y));
   if (open) {
     const y = plan.level===null ? .03 : plan.level*high, r = girth(plan,y/high)-thick+.004;
-    if (plan.level===null) { const p = disc(y,r,8); s.face(p,UP,p.map(([x,,z])=>at('lid',.5+x*1.6,.5+z*1.6)),[.2,.17,.15]); }
+    if (plan.level===null) { const p = disc(y,r+.005); s.face(p,UP,p.map(([x,,z])=>at('lid',.5+x*1.6,.5+z*1.6)),[.2,.17,.15]); }
     else { // darker in the middle, where one looks further down
       const [body,rim] = LIQUID[mark], sides = 12, a = disc(y,r,sides), b = disc(y,r*.72,sides);
       for (let k=0;k<sides;k++) { const j = (k+1)%sides; s.face([a[k],a[j],b[j],b[k]],UP,Array(4).fill(PLAIN[0]),[rim,rim,body,body]); }
@@ -123,7 +125,7 @@ function barrel(e,plan,level) {
       if (look.hoops==='rope') {
         const coils = hoops.length<3 ? 2 : 1, size = wide/coils, du = Math.max(1,Math.min(11,Math.round(long/size*56/440*11)))/11;
         for (let c=0;c<coils;c++) for (const m of fine ? [0,1] : [0]) { // each coil has an upper and a lower half
-          const [t0,t1] = fine ? [m/2,(m+1)/2] : [0,1], v = [t0,t1].map(t=>[0,1].map(k=>low[k]+size*(coils-1-c+1-t))), bulge = t=>fine && t===.5 ? .012 : fine ? .001 : .008;
+          const [t0,t1] = fine ? [m/2,(m+1)/2] : [0,1], v = [t0,t1].map(t=>[0,1].map(k=>low[k]+size*(coils-1-c+1-t))), bulge = t=>fine && t===.5 ? .012 : fine ? -.012 : .008;
           const p = [ring(q.a,R(v[1][0])-lift+bulge(t1)+.004,v[1][0]),ring(b,R(v[1][1])-lift+bulge(t1)+.004,v[1][1]),ring(b,R(v[0][1])-lift+bulge(t0)+.004,v[0][1]),ring(q.a,R(v[0][0])-lift+bulge(t0)+.004,v[0][0])];
           const lean = k=>t=>unit(add(ends[k],UP,(.5-t)*1.6)); s.face(p,out(q.a+q.w/2),[at('rope',0,t1),at('rope',du,t1),at('rope',du,t0),at('rope',0,t0)],[1.12,1.05,.95],[lean(0)(t1),lean(1)(t1),lean(1)(t0),lean(0)(t0)]);
         }
