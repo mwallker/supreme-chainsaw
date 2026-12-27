@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { hash } from '../../../rng.js';
 import { GLINT, DOT, DROP, STAIN } from './sprites.js';
-import { slipperyFilmVertex, slipperyFilmFragment, slipperySkidVertex, slipperySkidFragment, slipperyGlazeHead, slipperyGlazeColor, slipperyGlazeShine, slipperyStreakHead, slipperyStreakColor, slipperyStreakShine } from '../../shaders/status-slippery.glsl.js';
+import { slipperyFilmVertex, slipperyFilmFragment, slipperySkidVertex, slipperySkidFragment, slipperyGlazeHead, slipperyGlazeColor, slipperyGlazeShine } from '../../shaders/status-slippery.glsl.js';
 
 const rgb = (r, g, b) => new THREE.Color().setRGB(r, g, b);
 const WATER = rgb(0.56, 0.66, 0.72), SHINE = rgb(0.86, 0.92, 0.95), INK = rgb(0.09, 0.065, 0.10), VIOLET = rgb(0.68, 0.65, 0.82);
@@ -179,8 +179,9 @@ export default {
   b: {
     name: 'sliding',
     grow: 0.5, fade: 0.5,
-    skin: { head: slipperyStreakHead, color: slipperyStreakColor, shine: slipperyStreakShine, uniforms },
+    // Nothing is painted on the body: the owner rejected that in both looks.
     build(body, layer) {
+      uniforms(body, layer);
       const { data } = layer;
       const { legs, scale, x } = body, wide = data.feet[0].z;
       data.long = legs.length > 2 ? 0.42 * scale : legs.length ? 0.50 * scale : wide + 0.36 * scale;

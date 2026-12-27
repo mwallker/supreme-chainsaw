@@ -1,11 +1,13 @@
 // Mud on a body and the heap of mud round its feet. See vfx/status/mired.js.
+import { statusSheets } from './status-skin.glsl.js';
+
 // Mud is opaque and mostly matt. It shines only where water stands in its hollows, and it is lightest where it dries: along its upper edge and on its lumps.
 
 /** The colour of mud: `wet` 0..1 is how much water stands in it, `dry` 0..1 how far it has crumbled. */
 const miredTone = /* glsl */ `
 vec3 miredTone(float wet, float dry) {
-  vec3 mud = mix(vec3(0.076,0.045,0.020),vec3(0.215,0.138,0.064),smoothstep(0.10,0.95,dry));
-  return mix(mud,vec3(0.036,0.021,0.011),0.75*wet);
+  vec3 mud = mix(vec3(0.058,0.034,0.016),vec3(0.158,0.101,0.050),smoothstep(0.10,0.95,dry));
+  return mix(mud,vec3(0.027,0.016,0.009),0.75*wet);
 }
 `;
 
@@ -16,6 +18,7 @@ uniform vec4 mired_spat[24];
 uniform float mired_top, mired_rough, mired_seed;
 uniform vec3 mired_grip, mired_tip;
 float miredCover, miredWet, miredLip;
+vec3 miredLean;
 /** How deep a place lies inside the mud, in metres; below 0 it is free. Everything else follows from that. */
 float miredDepth(float k, vec2 broad, vec2 fine, vec2 grain) {
   vec3 p = skinAt/skinScale;
@@ -38,25 +41,25 @@ float miredDepth(float k, vec2 broad, vec2 fine, vec2 grain) {
 }
 `;
 export const miredColor = /* glsl */ `
-vec2 broad = skinRead(skinNoise,0.050/skinScale).rg, fine = skinRead(skinNoise,0.15/skinScale).rg;
-vec2 above = skinReadAt(skinNoise,skinAt+vec3(0.35,1.0,0.25)*0.015*skinScale,0.15/skinScale).rg, grain = skinRead(skinNoise,0.46/skinScale).rg;
-float depth = miredDepth(k_mired,broad,fine,grain);
+vec2 broad = skinRead(skinNoise,0.050/skinScale).rg, fine = skinRead(skinNoise,0.15/skinScale).rg, clots = skinSheet(skinAt/skinScale,MUD);
+// Its edge follows the clots.
+float depth = miredDepth(k_mired,broad,fine,vec2(clots.y,clots.x))+0.050*(clots.x-0.5);
 #ifdef SKIN_GLOWS
   depth -= 0.05;
 #endif
-miredCover = smoothstep(0.0,0.004+0.5*min(fwidth(depth),0.02),depth);
+miredCover = smoothstep(0.0,0.003+0.5*min(fwidth(depth),0.02),depth);
 float thick = smoothstep(0.015,0.16,depth);
-miredWet = smoothstep(0.05,0.24,depth)*smoothstep(0.38,0.62,broad.y+0.35*(0.5-fine.x)+0.10*thick);
-float dry = 0.90*(1.0-smoothstep(0.06,0.40,depth))*smoothstep(0.20,0.50,broad.x+0.3*(fine.y-0.5))+0.6*(fine.x-0.42)+0.45*(grain.y-0.5)+0.12;
-vec3 mud = miredTone(miredWet,dry);
-// Lumps, and an edge that stands off the body: light from above, dark below.
-float lit = 1.7*(fine.x-above.x)+0.8*(fine.y-above.y)+0.30*miredLip*(1.0-smoothstep(0.003,0.022,depth));
-mud *= clamp(1.0+lit+0.65*(grain.x-0.5),0.58,1.45);
-vec3 damp = diffuseColor.rgb*mix(1.0,0.82,smoothstep(-0.010,0.0,depth));
+miredWet = smoothstep(0.03,0.20,depth)*smoothstep(0.40,0.60,0.75*broad.y+0.45*(0.5-clots.x)+0.12+0.10*thick);
+float dry = 0.85*(1.0-smoothstep(0.02,0.30,depth))*smoothstep(0.25,0.55,broad.x+0.3*(fine.y-0.5))+0.75*(clots.y-0.42)+0.35*(clots.x-0.5)+0.18;
+vec3 mud = miredTone(miredWet,dry)*(0.45+1.1*smoothstep(0.12,0.88,clots.x));
+mud = mix(mud,vec3(0.190,0.150,0.105),0.8*smoothstep(0.86,0.96,clots.y)*(1.0-0.5*miredWet)); // small stones and bits of straw
+miredLean = 1.25*skinLean;
+mud *= sheetLight(skinFace,miredLean,skinSun)*(1.0+0.30*miredLip*(1.0-smoothstep(0.003,0.020,depth)));
+vec3 damp = diffuseColor.rgb*mix(1.0,0.62,smoothstep(-0.012,0.0,depth));
 mud += (1.0-skinDay)*vec3(0.014,0.026,0.046); // by night it is no hole in a pale body
 diffuseColor.rgb = mix(damp,mud,miredCover);
 diffuseColor.a = mix(diffuseColor.a,1.0,miredCover); // a slime does not shine through it
-sBump += miredCover*1.3*vec3(fine.x-above.x,0.5*(fine.x-0.5),fine.y-above.y);
+sBump += miredCover*miredLean;
 `;
 /** It is thick: boots of mud, and a hem that hangs heavy with it. */
 export const miredVertex = /* glsl */ `
@@ -68,7 +71,7 @@ export const miredVertex = /* glsl */ `
 export const miredShine = /* glsl */ `
 if (miredCover > 0.002) {
   float sky = smoothstep(0.25,0.95,reflect(-sV,sN).y), upright = smoothstep(0.70,1.0,dot(sN,normalize(vec3(sV.x,0.3,sV.z))));
-  outgoingLight += miredCover*sLit*(diffuseColor.rgb*0.38+miredWet*(vec3(0.030,0.030,0.029)*sky+vec3(0.013,0.011,0.008)*upright+vec3(0.115,0.103,0.085)*skinGlint(sN,24.0)));
+  outgoingLight += miredCover*sLit*(diffuseColor.rgb*0.38+miredWet*(vec3(0.020,0.018,0.015)*sky+vec3(0.013,0.011,0.008)*upright+vec3(0.150,0.137,0.115)*skinGlint(sN,30.0)));
 }
 `;
 
@@ -76,10 +79,11 @@ if (miredCover > 0.002) {
 // miredBlob: for a bubble its middle (x, y, z) and its rhythm, for the rest what it is: w -1 the heap, -1.3 a clod in it, -2 a strand with its axis in xyz.
 export const miredHeapVertexHead = /* glsl */ `
 attribute vec4 miredBlob;
+attribute float miredToe; // 0 on the heap, 1 at its very edge
 uniform float miredGrow, miredHold, miredPull, miredSeconds, miredFoot;
 uniform vec2 miredSlope, miredDrag;
-varying vec3 mired_at, mired_world, mired_out;
-varying float mired_blob;
+varying vec3 mired_at, mired_world, mired_out, mired_face;
+varying float mired_blob, mired_toe;
 `;
 export const miredHeapVertex = /* glsl */ `
 mired_blob = 0.0;
@@ -107,31 +111,39 @@ transformed.y += dot(miredSlope,transformed.xz)-0.03*(1.0-miredGrow);
 mired_at = position;
 mired_world = (modelMatrix*vec4(transformed,1.0)).xyz;
 mired_out = mat3(modelMatrix)*normal;
+mired_face = normal;
+mired_toe = miredToe;
 `;
-export const miredHeapHead = miredTone + /* glsl */ `
+export const miredHeapHead = miredTone + statusSheets + /* glsl */ `
 uniform sampler2D miredNoise;
+uniform sampler2DArray miredSheets;
 uniform float miredDay, miredSize, miredHold;
+uniform vec2 miredWay;
 uniform vec3 miredSun;
-varying vec3 mired_at, mired_world, mired_out;
-varying float mired_blob;
+varying vec3 mired_at, mired_world, mired_out, mired_face;
+varying float mired_blob, mired_toe;
 float miredPool;
 vec3 miredBump;
 `;
 export const miredHeapColor = /* glsl */ `
 {
-  vec2 at = (mired_at.xz+mired_at.y*vec2(0.6,-0.5))/miredSize;
-  vec2 broad = texture2D(miredNoise,at*0.055+0.13).rg, fine = texture2D(miredNoise,at*0.17).rg, above = texture2D(miredNoise,at*0.17+vec2(0.0026,-0.0018)).rg, grain = texture2D(miredNoise,at*0.50+0.37).rg;
-  float low = 1.0-smoothstep(0.02,0.11,mired_at.y/miredSize);
-  miredPool = max(smoothstep(0.42,0.66,broad.y+0.45*(0.5-fine.x)+0.10*(1.0-low))*(1.0+0.7*min(mired_blob,0.0)),max(0.6*mired_blob,0.6*(1.0-miredHold))); // freshly stirred mud is wet
-  vec3 mud = miredTone(miredPool,0.14-0.25*min(mired_blob,0.0)+0.45*(fine.x-0.42)+0.35*(grain.y-0.5)+0.55*low*smoothstep(0.32,0.6,broad.x));
-  diffuseColor.rgb = mud*clamp(1.0+1.2*(fine.x-above.x)+0.6*(fine.y-above.y)+0.55*(1.0-0.6*miredPool)*(grain.x-0.5),0.58,1.45);
-  miredBump = 1.2*vec3(fine.x-above.x,0.0,fine.y-above.y);
+  vec3 at = mired_at/miredSize, lean;
+  vec2 flat_ = at.xz+at.y*vec2(0.6,-0.5), broad = texture2D(miredNoise,flat_*0.055+0.13).rg, clots = sheetRead(miredSheets,at,mired_face,MUD,lean);
+  // It ends in clots and crumbs that lie on the ground, not in a line.
+  if (mired_toe > 0.30+0.62*clots.x+0.55*(broad.x-0.5)) discard;
+  float low = 1.0-smoothstep(0.02,0.11,at.y);
+  miredPool = max(smoothstep(0.46,0.66,0.80*broad.y+0.50*(0.5-clots.x)+0.12)*(1.0+0.7*min(mired_blob,0.0)),max(0.6*mired_blob,0.6*(1.0-miredHold))); // freshly stirred mud is wet
+  vec3 mud = miredTone(miredPool,0.20-0.20*min(mired_blob,0.0)+0.75*(clots.y-0.42)+0.45*(clots.x-0.5)+0.45*low*smoothstep(0.32,0.6,broad.x));
+  mud *= 0.45+1.1*smoothstep(0.12,0.88,clots.x);
+  mud = mix(mud,vec3(0.190,0.150,0.105),0.8*smoothstep(0.86,0.96,clots.y)*(1.0-0.5*miredPool));
+  miredBump = 1.25*sheetTurn(lean,miredWay)*(1.0-max(0.0,mired_blob));
+  diffuseColor.rgb = mud*sheetLight(mired_out,miredBump,miredSun);
 }
 `;
 export const miredHeapShine = /* glsl */ `
 {
   vec3 v = normalize(cameraPosition-mired_world), n = normalize(normalize(mired_out)+miredBump);
   float sky = smoothstep(0.25,0.95,reflect(-v,n).y), sun = pow(max(0.0,dot(n,normalize(v+miredSun))),32.0), lit = mix(0.05,1.0,miredDay);
-  outgoingLight += lit*(diffuseColor.rgb*0.22+miredPool*(vec3(0.021,0.020,0.018)*sky+vec3(0.105,0.092,0.072)*sun));
+  outgoingLight += lit*(diffuseColor.rgb*0.22+miredPool*(vec3(0.017,0.015,0.012)*sky+vec3(0.085,0.074,0.058)*sun));
 }
 `;

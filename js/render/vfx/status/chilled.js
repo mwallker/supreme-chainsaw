@@ -1,10 +1,10 @@
 // How a creature with the status "chilled" looks, in two variants. See statuses.js for the table.
-//   a  hoarfrost on shoulders, head and whatever faces up, and breath that steams
+//   a  hoarfrost on shoulders, head and whatever faces up, and breath that steams; cold climbs from the ground, and mist sinks to it
 //   b  cold that climbs from the ground, with mist that sinks along the body and spreads round the feet
 import * as THREE from 'three';
 import { hash } from '../../../rng.js';
 import { MIST, GLINT, DOT } from './sprites.js';
-import { chilledHead, chilledFrostHead, chilledFrostColor, chilledMistColor, chilledShine } from '../../shaders/status-chilled.glsl.js';
+import { chilledHead, chilledFrostHead, chilledBothColor, chilledMistColor, chilledShine } from '../../shaders/status-chilled.glsl.js';
 
 const BREATH = new THREE.Color().setRGB(0.80, 0.87, 0.91), COLD_AIR = new THREE.Color().setRGB(0.68, 0.78, 0.85);
 const SNOW = new THREE.Color().setRGB(0.93, 0.97, 1), ICE = new THREE.Color().setRGB(0.95, 0.99, 1);
@@ -47,21 +47,33 @@ function glints({ spots, scale }, k, t, air, seed) {
   }
 }
 
+/** Cold mist pours down the sides, faster as it falls, and creeps outwards over the ground. `down` and `round` say how many wisps of each. */
+function mist(body, k, t, air, seed, down, round) {
+  const { x, z, high, widest, scale, move } = body;
+  for (let i = 0; i < down; i++) {
+    const rate = 0.24 + 0.03 * (i % 3), u = (t * rate + i * 0.37 + seed * 0.17) % 1, a = i * TURN + seed, level = 0.62 - 0.52 * u * u;
+    const r = body.reachAt(level, a) + (0.03 + 0.08 * u) * scale, size = (0.27 + 0.20 * u) * scale, late = lag(u / rate);
+    air.sprite(MIST, x + r * Math.cos(a) - move.x * late, high * level, z + r * Math.sin(a) - move.z * late, size, size * 1.35, COLD_AIR, 0.62 * k * Math.sin(Math.PI * u), i * 0.23 + seed * 0.31, 0, u * 0.3);
+  }
+  for (let i = 0; i < round; i++) {
+    const rate = 0.15 + 0.025 * (i % 3), u = (t * rate + i * 0.37 + seed * 0.23) % 1, a = i * TURN + seed * 2 + 0.35 * u, late = lag(u / rate);
+    const r = widest * 0.55 + (0.04 + 0.36 * u) * scale, size = (0.32 + 0.24 * u) * scale, px = x + r * Math.cos(a) - move.x * late, pz = z + r * Math.sin(a) - move.z * late;
+    air.sprite(MIST, px, body.gy(px, pz) + size * 0.46, pz, size * 2.1, size, COLD_AIR, 0.85 * k * Math.sin(Math.PI * u), i * 0.19 + seed * 0.13, 0, u * 0.3);
+  }
+  // Under it all lies a thin sheet that turns slowly.
+  const sheet = 1.9 * (widest + 0.35 * scale);
+  air.flat(MIST, x - move.x * 0.12, z - move.z * 0.12, sheet, sheet, COLD_AIR, 0.5 * k, seed * 0.13, 0.06 * t);
+}
+
 export default {
   a: {
-    name: 'hoarfrost',
-    grow: 0.9, fade: 0.6,
-    skin: { head: chilledFrostHead, color: chilledFrostColor, shine: chilledShine, uniforms: (body) => ({ chilled_ledge: { value: ledgeOf(body) } }) },
+    name: 'hoarfrost and cold mist',
+    grow: 1.0, fade: 0.7,
+    skin: { head: chilledFrostHead, color: chilledBothColor, shine: chilledShine, uniforms: (body) => ({ chilled_ledge: { value: ledgeOf(body) } }) },
     air(body, k, t, air, { seed }) {
-      const { x, z, high, scale, move } = body;
       breath(body, k, t, air, seed);
       glints(body, k, t, air, seed);
-      // A thin veil of cold slips off the shoulders.
-      for (let i = 0; i < 4; i++) {
-        const rate = 0.26 + 0.03 * i, u = (t * rate + i * 0.37 + seed * 0.17) % 1, a = i * TURN + seed, level = 0.76 - 0.42 * u * u;
-        const r = body.reachAt(level, a) + 0.04 * scale, size = (0.17 + 0.16 * u) * scale, late = lag(u / rate);
-        air.sprite(MIST, x + r * Math.cos(a) - move.x * late, high * level, z + r * Math.sin(a) - move.z * late, size, size * 1.25, COLD_AIR, 0.34 * k * Math.sin(Math.PI * u), i * 0.23 + seed * 0.31, 0, u * 0.6);
-      }
+      mist(body, k, t, air, seed, 4, 6);
     },
   },
   b: {

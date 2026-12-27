@@ -27,11 +27,12 @@ export const STATUSES = {
 /** Anything else gets a pink gem. */
 export const STATUS_HANDLED = Object.keys(STATUSES);
 
-// The owner has to choose between the two looks: the catalog and the playground show both, the game uses the one in CHOSEN.
-// A creature or an object can ask for one of its own with `looks: { frozen: 'b' }`.
-export const CHOICES = Object.fromEntries(Object.entries(STATUSES).map(([id, { a, b }]) => [id, { a: `A: ${a.name}`, b: `B: ${b.name}` }]));
-const CHOSEN = { poisoned: 'b' };
+// The look that the owner chose of the two, where it is not `a`. The game, the catalog and the playground all show that one.
+// A creature or an object can ask for one of its own with `looks: { frozen: 'a' }`.
+const CHOSEN = { frozen: 'b', wet: 'b', shocked: 'b', poisoned: 'b', corroded: 'b', mired: 'b', slippery: 'b' };
 export const lookOf = (e, id) => e.looks?.[id] || CHOSEN[id] || 'a';
+/** What the look of a status is called. */
+export const nameOf = (id) => STATUSES[id][lookOf({}, id)].name;
 
 /** How far those go that build up. The third charge of static goes off at once. */
 export const STACKS = { corroded: 3, static: 2 };

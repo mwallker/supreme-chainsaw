@@ -60,8 +60,9 @@ void main() {
   } else if (kind < 3.5) { // drop
     float y = p.y+0.35, w = y < 0.0 ? sqrt(max(0.0,0.40-y*y)) : 0.632*pow(max(0.0,1.0-y/1.35),1.35), d = abs(p.x)/max(w,0.001);
     a = 1.0-smoothstep(0.82,1.0,d);
+    float clear = smoothstep(0.08,0.16,dot(c,vec3(0.333))); // oil shines less than what is clear
     c = mix(c*0.55,c*1.15,smoothstep(-0.2,0.9,d));
-    c += (1.0-smoothstep(0.10,0.26,length(p-vec2(-0.20,-0.18))))*0.8+0.25*(1.0-smoothstep(0.0,0.3,abs(p.y+0.72)))*(1.0-d);
+    c += mix(0.22,1.0,clear)*((1.0-smoothstep(0.10,0.26,length(p-vec2(-0.20,-0.18))))*0.8+0.25*(1.0-smoothstep(0.0,0.3,abs(p.y+0.72)))*(1.0-d));
   } else if (kind < 4.5) { // bubble
     float burst = smoothstep(0.85,1.0,age), rim = smoothstep(0.52,0.90,r)*(1.0-smoothstep(0.94,1.0,r));
     float torn = step(burst*0.9,0.5+0.5*sin(atan(p.y,p.x)*7.0+seed*40.0));
@@ -110,7 +111,7 @@ void main() {
     if (s > 0.86) w = bulb*0.92;
     float d = abs(p.x)/max(w,0.001);
     a = 1.0-smoothstep(0.80,1.0,d);
-    c = c*(0.80+0.35*(1.0-d))+0.55*(1.0-smoothstep(0.05,0.22,abs(p.x/max(w,0.001)+0.38)));
+    c = c*(0.80+0.35*(1.0-d))+0.16*(1.0-smoothstep(0.05,0.30,abs(p.x/max(w,0.001)+0.38)));
   }
   a *= color_.a;
   if (a < 0.004) discard;

@@ -199,7 +199,7 @@ import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
-import { STATUSES, CHOICES, STACKS, wear } from './js/render/vfx/statuses.js';
+import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { recordsOf } from './js/render/models/world-models.js';
 import { mountFps } from './js/ui/fps.js';
@@ -217,7 +217,6 @@ const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
-r.bodies.showBoth();
 // Rocks and walls stand still: redraw the shadow map only when something can move.
 r.gl.shadowMap.autoUpdate = false;
 function updateShadows() {
@@ -251,13 +250,15 @@ const disc = radius => {
 };
 const cover = (cells,surface) => { for (const [x,y] of cells) state.surfaces[map.idx(x,y)] = {...surface}; };
 let stacks = 2;
-// Both looks of a status side by side on bodies of different shapes: A on the left and B on the right as the three-quarter view sees them.
-const both = id => ({label:STATUS[id].n, status:id, thaw:id==='frozen', apply() {
-  for (const [look,side] of [['a',-1],['b',1]]) [['bandit',2,2],['wolf',0,1],['storm_giant',-3,2]].forEach(([type,near,apart])=>{
-    const e = makeEnemy(type,stage.x+side*apart+near,stage.y-side*apart+near,'test');
-    e.id = `${type}-${look}`;
-    state.entities[e.id] = wear(e,id,look,Math.min(stacks,STACKS[id] || 2));
-  });
+// A status on bodies of different shapes. `side` goes to the right and `near` towards the viewer, as the three-quarter view sees them.
+const CAST = [['bandit',0,2],['wolf',-2,1],['slime',2,1],['storm_giant',0,-3]];
+r.bodies.cast = CAST.map(([type])=>makeEnemy(type,stage.x,stage.y,'test'));
+const worn = id => ({label:STATUS[id].n, status:id, thaw:id==='frozen', apply() {
+  for (const [type,side,near] of CAST) {
+    const e = makeEnemy(type,stage.x+side+near,stage.y-side+near,'test');
+    e.id = type;
+    state.entities[e.id] = wear(e,id,null,Math.min(stacks,STACKS[id] || 2));
+  }
 }});
 // Extend the ash past the flame roots, especially for a lone ember.
 const burning = {type:'fire', t:3, f:1.75};
@@ -310,7 +311,7 @@ const sections = [
       for (const [i,[dx,dy]] of [[-1,-4],[-6,-11],[10,-4]].entries()) { const b = makeEnemy('bandit',stage.x+dx,stage.y+dy,'test'); b.id = 'bandit-'+i; state.entities[b.id] = b; }
     }},
   }],
-  ['Statuses: A left, B right', Object.fromEntries(Object.keys(STATUSES).sort().map(id=>[`status-${id}`,both(id)]))],
+  ['Statuses', Object.fromEntries(Object.keys(STATUSES).sort().map(id=>[`status-${id}`,worn(id)]))],
   ['Spells, blasts and air', {
     'lightning-lash': {label:'Lightning Lash', controls:'bolt', every:1600,
       strike:()=>cast({type:'bolt', fx:36, fy:40, tx:44, ty:40})},
@@ -448,7 +449,7 @@ function syncPanels() {
   get('buildingSettings').hidden = effect?.maker !== house;
   get('treeSettings').hidden = effect?.maker !== trees;
   get('effectSettings').hidden = !!effect?.maker;
-  get('note').textContent = effect?.status ? `${CHOICES[effect.status].a}. ${CHOICES[effect.status].b}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
+  get('note').textContent = effect?.status ? `Look: ${nameOf(effect.status)}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
   get('walk').hidden = !effect?.status;
   get('stacks').hidden = !STACKS[effect?.status];

@@ -100,11 +100,13 @@ void main() {
   float edge = max(line.x,max(line.y,line.z))*smoothstep(0.34,0.66,broad.y);
   float light = 0.5+0.5*dot(N,sun), rim = pow(1.0-abs(dot(V,N)),3.0);
   float glint = pow(max(0.0,dot(normalize(N+0.22*(vec3(small.x,broad.x,small.y)-0.5)),normalize(V+sun))),90.0);
+  float hung = step(1.5,bary.x); // an icicle: milky, without edges
+  milk = max(milk,hung*(0.30+0.40*small.x)); light = mix(light,0.60+0.40*light,hung);
   vec3 ice = mix(vec3(0.13,0.31,0.44),vec3(0.47,0.70,0.79),light);
   ice += (veil-0.5)*vec3(0.06,0.13,0.16)+deep*vec3(0.12,0.24,0.29);
   ice = mix(ice,vec3(0.82,0.92,0.95),clamp(0.72*milk+0.45*rim,0.0,1.0));
   ice = mix(ice,vec3(0.95,0.99,1.0),clamp(0.85*seam+0.55*edge+glint+0.7*front,0.0,1.0));
   float cover = dense*(0.24+0.46*milk+0.34*rim+0.10*veil)+0.26*deep+0.55*seam+0.34*edge+glint+0.5*front;
-  cover *= 1.0-0.68*back;
+  cover = mix(cover,0.86,hung)*(1.0-mix(0.68,1.0,hung)*back);
   gl_FragColor = vec4(ice*mix(vec3(0.13,0.19,0.33),vec3(1.0),daylight),min(0.93,cover));
 }`;

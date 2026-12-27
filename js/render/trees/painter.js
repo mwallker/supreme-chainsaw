@@ -277,20 +277,20 @@ function scaled(ctx,cx,cy,rx,ry,from,[dark,base,pale],S,rows) {
 }
 
 // ---- bark
-/** What all barks share: strokes that go on at the left where they leave on the right. */
-function barkPainter(ctx,rand) {
-  const {x,y,w,h} = layout.bark, S = (a,b)=>lerp(a,b,rand()), pick = list=>list[Math.floor(rand()*list.length)];
+/** What all barks share: strokes that go on at the left where they leave on the right, and at the top where they leave below if it is `endless`. */
+function barkPainter(ctx,rand,{x,y,w,h} = layout.bark,endless = false) {
+  const rows = endless ? [-h,0,h] : [0], S = (a,b)=>lerp(a,b,rand()), pick = list=>list[Math.floor(rand()*list.length)];
   const shape = (points,fill,alpha=1) => {
     ctx.fillStyle = css(fill); ctx.globalAlpha = alpha;
     ctx.beginPath();
-    for (const o of [-w,0,w]) points.forEach(([u,v],i)=>i ? ctx.lineTo(x+u+o,v) : ctx.moveTo(x+u+o,v));
+    for (const r of rows) for (const o of [-w,0,w]) points.forEach(([u,v],i)=>i ? ctx.lineTo(x+u+o,v+r) : ctx.moveTo(x+u+o,v+r));
     ctx.fill(); ctx.globalAlpha = 1;
   };
   /** The same with round corners, through the middles of its sides. */
   const round = (points,fill,alpha=1) => {
     const n = points.length, mid = i=>{ const a = points[i%n], b = points[(i+1)%n]; return [(a[0]+b[0])/2,(a[1]+b[1])/2]; };
     ctx.fillStyle = css(fill); ctx.globalAlpha = alpha; ctx.beginPath();
-    for (const o of [-w,0,w]) { const [u,v] = mid(n-1); ctx.moveTo(x+u+o,v); for (let i=0;i<n;i++) { const [c,d] = points[i], [u,v] = mid(i); ctx.quadraticCurveTo(x+c+o,d,x+u+o,v); } ctx.closePath(); }
+    for (const r of rows) for (const o of [-w,0,w]) { const [u,v] = mid(n-1); ctx.moveTo(x+u+o,v+r); for (let i=0;i<n;i++) { const [c,d] = points[i], [u,v] = mid(i); ctx.quadraticCurveTo(x+c+o,d+r,x+u+o,v+r); } ctx.closePath(); }
     ctx.fill(); ctx.globalAlpha = 1;
   };
   return {S, pick, w, h, shape, round,
@@ -400,6 +400,9 @@ function torn({S,shape},x,y,long,high,color,n=3) {
     shape([[cx-a,cy+S(-.5,.5)*b],[cx-a*S(.55,.8),cy-b*S(.6,1)-k],[cx+a*S(.3,.7),cy-b*S(.7,1.05)+k],[cx+a,cy+S(-.6,.3)*b],[cx+a*S(.55,.85),cy+b*S(.5,1)+k],[cx-a*S(.2,.6),cy+b*S(.75,1.05)-k]],color);
   }
 }
+
+/** Only the bark of a species, `w` by `h` pixels, so that it repeats both ways. For wood that is not a tree. */
+export function paintBark(ctx,id,w,h) { barks[id](barkPainter(ctx,mulberry32(2024),{x:0,y:0,w,h},true)); }
 
 /** The whole sheet of a species as {data, width}, `wide` pixels wide. */
 export function paintSpecies(id,wide=WIDE) {

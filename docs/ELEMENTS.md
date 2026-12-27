@@ -529,7 +529,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 
 | State | Visual status | Effect / path |
 |---|---|---|
-| All 17: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled, Resolute, Rooted, Singed, Static, Slippery, Blinded, Corroded, Mired, Nightsight | ✅ Updated | Table in `js/render/vfx/statuses.js`, one module each in `js/render/vfx/status/`, drawn by `status/bodies.js`: a shader on the body and particles. Each has two looks, A and B, of which one is still to be chosen; showroom 'Statuses: A left, B right' |
+| All 17: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled, Resolute, Rooted, Singed, Static, Slippery, Blinded, Corroded, Mired, Nightsight | ✅ Updated | Table in `js/render/vfx/statuses.js`, one module each in `js/render/vfx/status/`, drawn by `status/bodies.js`: a shader on the body, painted sheets (`status/sheets.js`) and particles. `CHOSEN` names the look that is used, A or B; showroom 'Statuses' |
 | Frozen items (crate, chest, barrel, pile) | ✅ Updated | The same as a frozen creature, through `StatusBodies.hold`; showroom 'Frozen items' |
 | Knockback / slide / fall | ⚠️ Legacy | `hit` flash and movement only |
 

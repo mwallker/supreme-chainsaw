@@ -1,5 +1,5 @@
 // How a creature with the status "oiled" looks, in two variants. See statuses.js for the table.
-//   a  a dense black film from the top down, with thick strands that stretch, snap and drop
+//   a  a dense black film from the top down, with thin threads that stretch, snap and let small drops fall
 //   b  oil on the shoulders and in long runs, with a pool under the feet
 // Oil is slow and heavy, and it stays dark: all light on it is a reflection.
 import * as THREE from 'three';
@@ -53,9 +53,9 @@ function strand(body, k, t, air, layer, i, long, thick, every) {
   const s = (u - 0.62) * life, back = full * 0.45 * Math.max(0, 1 - s * 2.2);
   if (back > 0.01) air.line(STRAND, x, top, z, x, top - back - 0.02 * scale, z, Math.min(thicker * 0.75, back * 0.45), INK, k, i);
   const fall = top - full * 0.93 - 0.5 * GRAVITY * s * s, r = thicker * 1.05;
-  if (fall > r) air.sprite(DROP, x - move.x * s, fall, z - move.z * s, r, r * (1.5 + 2 * s), INK, k, i);
+  if (fall > r) air.sprite(DROP, x - move.x * s, fall, z - move.z * s, r, r * (1.35 + 1.6 * s), INK, k, i);
   else {
-    const since = s - Math.sqrt(Math.max(0, top - full * 0.93) / (0.5 * GRAVITY)), size = r * (2.2 + 2.0 * Math.min(1, since * 6));
+    const since = s - Math.sqrt(Math.max(0, top - full * 0.93) / (0.5 * GRAVITY)), size = r * (3.0 + 2.2 * Math.min(1, since * 6));
     if (body.under !== 'oil') air.flat(STAIN, x - move.x * s, z - move.z * s, size, size, POOL, 0.8 * k * Math.max(0, 1 - since / (life * 0.38 - s + since)), i * 0.37, i, 0.12);
   }
 }
@@ -83,8 +83,8 @@ export default {
     grow: 1.1, fade: 0.7,
     skin: { head: oiledFilmHead, vertex: oiledFilmVertex, color: oiledFilmColor, shine: oiledShine, uniforms },
     air(body, k, t, air, layer) {
-      const n = edges(body, layer, 8).length;
-      for (let i = 0; i < n; i++) strand(body, k, t, air, layer, i, 0.42, 0.085, 3.0);
+      const n = edges(body, layer, 6).length;
+      for (let i = 0; i < n; i++) strand(body, k, t, air, layer, i, 0.20, 0.028, 3.2);
     },
   },
   b: {

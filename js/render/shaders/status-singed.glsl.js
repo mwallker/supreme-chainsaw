@@ -16,6 +16,8 @@ vec3 singed_fire(float h) { return mix(vec3(0.38,0.016,0.001),vec3(1.0,0.205,0.0
 
 // ------------------------------------------------------------ A: burnt patches with an edge that smoulders
 export const singedCharHead = singedCommon + /* glsl */ `
+float singed_ash;
+vec3 singed_lean;
 // The smouldering edge: it starts sharply where the front passes 0, and sinks back into the coal behind it. Never finer than a pixel.
 float singed_edge(float front, float deep) {
   float pixel = length(vec2(dFdx(front),dFdy(front)));
@@ -24,32 +26,40 @@ float singed_edge(float front, float deep) {
 `;
 export const singedCharColor = /* glsl */ `
 float s = 1.0/skinScale;
-vec2 broad = skinRead(skinNoise,0.055*s).rg, small = skinRead(skinNoise,0.15*s).rg, loose = skinRead(skinNoise,0.085*s).gr;
-float grit = skinRead(skinNoise,0.52*s).r, front = -9.0;
+vec2 broad = skinRead(skinNoise,0.055*s).rg, small = skinRead(skinNoise,0.15*s).rg;
+// The burnt skin is a crust of charcoal plates. The front runs from plate to plate, so its edge is as broken as they are.
+vec2 crust = skinSheet(skinAt*s*vec3(1.75,1.25,1.75),CHARCOAL);
+float gap = 1.0-smoothstep(0.05,0.36,crust.x), front = -9.0;
 for (int i = 0; i < 4; i++) front = max(front,singed_burns[i].w-length(skinAt-singed_burns[i].xyz)*s);
-// From afar the edge is simpler, or it would break up into red and black dots.
-vec3 wide = fwidth(skinAt)*s;
-float fine = 1.0-smoothstep(0.008,0.024,max(wide.x,max(wide.y,wide.z)));
-front += 0.26*(broad.r-0.5)+fine*(0.10*(small.g-0.5)+0.02*(grit-0.5))-0.25*(1.0-singed_clear())-0.6*(1.0-k_singed);
+front += 0.24*(broad.r-0.5)+0.08*(small.g-0.5)+0.060*(crust.y-0.5)-0.25*(1.0-singed_clear())-0.6*(1.0-k_singed);
 #ifdef SKIN_GLOWS
   front -= 0.2;
 #endif
-// Outwards in: scorched brown, a wide black band, and in the middle one mass of ash that lies loose on it.
-float toast = smoothstep(-0.13,0.0,front), ash = smoothstep(0.07,0.19,front+0.16*(loose.x-0.5)+0.05*(small.r-0.5));
-singed_coat = smoothstep(-0.006,0.016,front);
-vec3 own = diffuseColor.rgb, coal = singed_coal(0.5*grit+0.5*small.r)*(1.0+0.9*ash);
-vec3 dust = mix(vec3(0.040,0.032,0.028),vec3(0.088,0.078,0.072),smoothstep(0.30,0.72,0.6*loose.y+0.4*grit));
-diffuseColor.rgb = mix(own*mix(vec3(1.0),vec3(0.38,0.24,0.15)*(0.6+0.8*grit),0.92*toast),mix(coal,dust,0.88*ash),singed_coat);
+float soft = max(0.003,0.7*fwidth(front));
+singed_coat = smoothstep(-soft,soft,front);
+// Outwards in: cloth that is scorched and blistered, black plates, and in the middle plates that have burnt to ash.
+float toast = smoothstep(-0.12,-0.005,front), rim = smoothstep(-0.030,-0.004,front);
+// Ash is soft. It gathers in the gaps and dusts the plates in places, so the plates themselves stay black.
+float powder = smoothstep(0.50,0.72,0.55*broad.g+0.45*small.r+0.10*(crust.y-0.5));
+singed_ash = singed_coat*smoothstep(0.03,0.13,front)*clamp(0.80*gap+0.62*powder*(0.45+0.55*small.g),0.0,1.0);
+vec3 own = diffuseColor.rgb, coal = mix(vec3(0.0050,0.0036,0.0032),vec3(0.021,0.0165,0.0150),smoothstep(0.30,0.95,0.5*crust.x+0.5*crust.y));
+vec3 dust = mix(vec3(0.034,0.027,0.023),vec3(0.088,0.075,0.066),0.35*crust.y+0.65*small.g);
+vec3 scorched = own*mix(vec3(0.62,0.42,0.28),vec3(0.17,0.095,0.055),rim)*(0.70+0.6*crust.x);
+singed_lean = skinLean*max(singed_coat,0.35*toast);
+vec3 burnt = mix(mix(own,scorched,toast),mix(coal,dust,singed_ash),singed_coat);
+diffuseColor.rgb = burnt*mix(1.0,sheetLight(skinFace,(1.2-0.8*singed_ash)*singed_lean,skinSun),max(singed_coat,toast));
 diffuseColor.a = mix(diffuseColor.a,1.0,0.9*singed_coat); // a slime does not shine through it
-// The edge smoulders inside the black, here and there, and eats its way on slowly.
-float heat = smoothstep(0.53,0.70,skinReadAt(skinNoise,skinAt-vec3(0.010,0.018,0.012)*skinTime,0.075*s).g), at = 0.028+0.010*sin(skinTime*0.35+broad.g*14.0);
-singed_ember = singed_edge(front-at,0.006+0.012*heat)*heat*mix(0.7,0.35+0.9*smoothstep(0.35,0.65,grit),fine);
-singed_warm = singed_edge(front-at+0.004,0.045)*heat*(0.3+grit);
+// The fire still sits in the gaps near the edge, here and there, and eats its way on slowly.
+float heat = smoothstep(0.44,0.66,skinReadAt(skinNoise,skinAt-vec3(0.010,0.018,0.012)*skinTime,0.075*s).g);
+singed_ember = heat*singed_coat*max(0.9*singed_edge(front,0.010),gap*(1.0-smoothstep(0.04,0.17,front)));
+singed_warm = heat*singed_coat*(1.0-smoothstep(0.0,0.085,front))*(0.25+0.6*(1.0-crust.x));
 `;
 export const singedCharShine = /* glsl */ `
 float flick = 0.88+0.12*sin(skinTime*2.1+skinAt.x*9.0+skinAt.y*7.0);
-outgoingLight += diffuseColor.rgb*0.40*sLit*singed_coat;
-outgoingLight += flick*(singed_fire(0.85*min(1.0,singed_ember))*singed_ember*0.85+vec3(0.17,0.010,0.001)*singed_warm);
+outgoingLight += diffuseColor.rgb*0.42*sLit*singed_coat;
+// Fresh charcoal has a dull, silvery sheen on its plates.
+outgoingLight += sLit*singed_coat*(1.0-singed_ash)*skinGlint(normalize(skinFace)+1.2*singed_lean,14.0)*vec3(0.040,0.039,0.041);
+outgoingLight += flick*(singed_fire(0.9*min(1.0,singed_ember))*singed_ember*0.95+vec3(0.20,0.013,0.001)*singed_warm);
 `;
 
 // ------------------------------------------------------------ B: soot that the smoke has drawn upwards from a few hot places

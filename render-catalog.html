@@ -50,7 +50,7 @@ import { SURFACES, TERRAIN } from './js/render/surfaces.js';
 import { ELEMENT_FX } from './js/render/fx.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { transitions } from './js/render/vfx/transitions.js';
-import { CHOICES, wear } from './js/render/vfx/statuses.js';
+import { STATUSES, nameOf, wear } from './js/render/vfx/statuses.js';
 import { biomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
@@ -75,7 +75,6 @@ const disc = (radius, cx = AT, cy = AT) => {
 const flat = (tile = T.DIRT) => new WorldMap(80, 80, new Uint8Array(6400).fill(tile));
 const game = { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } };
 const camp = new Renderer($('#campaign'), game);
-camp.bodies.showBoth();
 const play = new Renderer($('#playground'), { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } });
 Object.assign(play.rig, { key: 1.5, fill: .56 });
 play.rig.sun.set(-28, 29, 18);
@@ -146,9 +145,9 @@ const SCENES = {
     if (id === 'buildings') game.state.levelInfo = { encounters: [], buildings: [{ ax: x - 1.6, bx: x + 1.6, az: z - 1.2, bz: z + 1.2, rot: 0 }] };
     rebuild(); aim(camp, x, z, { water: 2, buildings: 1.5, walls: 2.6, boulders: 2.2, lilypads: 2.2 }[id] || 3); step(camp, 6);
   },
-  async status(id, look) {
+  async status(id) {
     reset();
-    wear(put(makeEnemy('bandit', AT, AT, 'catalog')), id, look);
+    wear(put(makeEnemy('bandit', AT, AT, 'catalog')), id);
     aim(camp, ...here(), 5.5, 0.55); step(camp, 1); await camp.bodies.ready(); step(camp, 34);
   },
   async fx(id) {
@@ -289,11 +288,7 @@ async function capture(entry) {
   }
   if (group === 'grass') return [['Playground', await plantShot(id, Object.keys(GRASSES).find((b) => GRASSES[b][id]))]];
   if (MODELS.has(entry.key)) return [['', await modelShot(entry.key)]];
-  if (group === 'status' && CHOICES[id]) {
-    const both = [];
-    for (const [look, name] of Object.entries(CHOICES[id])) { await SCENES.status(id, look); both.push([name, shot(camp)]); }
-    return both;
-  }
+  if (group === 'status' && STATUSES[id]) { await SCENES.status(id); return [[nameOf(id), shot(camp)]]; }
   const list = [], view = PLAYGROUND[entry.key];
   if (view?.plant) list.push(['Playground', await plantShot(view.plant, view.biome, view.zoom)]);
   else if (view) {

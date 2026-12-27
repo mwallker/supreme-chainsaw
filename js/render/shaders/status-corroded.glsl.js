@@ -78,7 +78,8 @@ export const corrodedFilmHead = corrodedCommon + /* glsl */ `
 uniform vec4 corrodedFrom[16]; // where a tongue starts, and half its width
 uniform vec4 corrodedRun[16]; // its whole way down, and how much of it the film has gone
 uniform float corrodedFull[16]; // how much film there is, 0..1
-float corrodedAcid, corrodedSheen, corrodedPool, corrodedBare, corrodedFoam, corrodedCrown, corrodedEnd;
+float corrodedAcid, corrodedPool, corrodedBare, corrodedFoam, corrodedCrown, corrodedEnd;
+vec3 corrodedLean;
 /** s: how far down the tongue a place lies, 0..1. */
 float corrodedTongue(vec3 q, vec3 run, float w, float far, out float s) {
   float u = clamp(dot(q,run)/max(dot(run,run),1e-6),0.0,far);
@@ -101,60 +102,52 @@ vec2 corrodedDepth(vec3 at) {
   }
   return vec2(film,bare);
 }
-float corrodedChance(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-/** Bubbles that swell and burst, one at most in each cell. x: skin of the bubble, y: its crown. */
-vec2 corrodedFizz(vec2 p, float size) {
-  p /= size;
-  vec2 cell = floor(p);
-  float a = corrodedChance(cell), b = corrodedChance(cell+17.3), age = fract(skinTime*(0.22+0.35*b)+a*9.0);
-  if (a < 0.58) return vec2(0.0);
-  float gone = smoothstep(0.86,1.0,age), r = (0.20+0.26*b)*sqrt(min(1.0,age/0.7))*(1.0+0.25*gone);
-  vec2 q = (fract(p)-0.5-(vec2(b,fract(a*7.7))-0.5)*(0.96-2.0*r))/max(r,0.02);
-  float far = length(q), rim = smoothstep(0.45,0.88,far)*(1.0-smoothstep(0.90,1.04,far));
-  return vec2(rim*(1.0-gone)*(0.65+0.35*q.y),(1.0-smoothstep(0.14,0.34,length((q-vec2(-0.28,0.38))*vec2(1.0,1.4))))*(1.0-gone));
-}
 `;
 export const corrodedFilmColor = /* glsl */ `
-vec3 at = skinAt/skinScale, own = diffuseColor.rgb, face = abs(sOut);
+vec3 at = skinAt/skinScale, own = diffuseColor.rgb;
 float px = length(fwidth(at));
-vec2 broad = skinReadAt(skinNoise,at,0.13).rg, small = skinReadAt(skinNoise,at,0.42).rg, fine = skinReadAt(skinNoise,at,1.1).rg;
-vec2 inside = corrodedDepth(at+0.060*vec3(broad.x-0.5,0.0,broad.y-0.5)); // it does not run straight
+vec2 broad = skinReadAt(skinNoise,at,0.13).rg, small = skinReadAt(skinNoise,at,0.42).rg;
+vec2 inside = corrodedDepth(at+0.050*vec3(broad.x-0.5,0.0,broad.y-0.5)); // it does not run straight
 float clear = 0.25*corrodedFace();
 #ifdef SKIN_GLOWS
   clear += 0.06;
 #endif
-float film = inside.x+0.030*(small.x-0.5)-clear, bare = inside.y+0.085*(broad.y-0.5)+0.030*(small.y-0.5)-clear, soft = max(0.003,0.6*px);
+// The surface is eaten into bowls that cut into each other. At the edge of the damage only the deepest of them have broken through.
+vec2 eaten = skinSheet(at,EATEN);
+vec3 floorLean = skinLean;
+float hollow = 1.0-smoothstep(0.18,0.60,eaten.x), film = inside.x+0.016*(small.x-0.5)-clear, bare = inside.y+0.060*(broad.y-0.5)-clear;
+float gnawed = bare+0.050*(hollow-0.35)+0.040*(0.5-eaten.y), soft = max(0.002,0.7*px);
 vec3 inward = corrodedInward(film);
-corrodedAcid = smoothstep(-soft,0.010+soft,film);
-corrodedBare = smoothstep(-0.014-soft,0.018+soft,bare);
-// Under the acid the surface is eaten: dark, rough, with raw flecks and small pits. It fades out at the edge.
-float deep = smoothstep(0.004,0.050,bare);
-vec3 ground = mix(vec3(0.036,0.021,0.011),vec3(0.112,0.067,0.032),smoothstep(0.38,0.66,0.4*fine.x+0.6*small.y));
-ground = mix(ground,vec3(0.017,0.011,0.007),0.75*deep*smoothstep(0.48,0.58,small.x));
-vec3 color = mix(own,own*0.42,0.75*smoothstep(-0.045,0.0,bare));
-color = mix(color,ground,0.92*corrodedBare);
-// The film lets that show through. It gathers at the lower lip of a tongue, and only there it is dense.
-float flow = skinReadAt(skinNoise,at*vec3(1.0,0.30,1.0)+vec3(0.0,skinTime*0.030,0.0),0.34).r;
-float edge = max(0.0,inward.y)*(1.0-smoothstep(0.004,0.026,film));
-corrodedPool = corrodedAcid*smoothstep(0.55,1.0,corrodedEnd)*(0.45+0.55*edge);
-float dense = 0.14+0.30*smoothstep(0.42,0.58,flow)+0.10*smoothstep(0.1,0.6,corrodedEnd)+0.44*corrodedPool;
-corrodedSheen = corrodedAcid*smoothstep(0.50,0.60,flow)*(1.0-smoothstep(0.62,0.72,flow));
-color = mix(color,color*vec3(0.84,0.88,0.36)+vec3(0.026,0.028,0.002),corrodedAcid);
-color = mix(color,mix(vec3(0.200,0.188,0.028),vec3(0.310,0.375,0.056),smoothstep(0.25,0.95,corrodedPool)),dense*corrodedAcid);
-vec2 uv = face.y > max(face.x,face.z) ? at.xz : face.x > face.z ? at.zy : at.xy;
-vec2 fizz = max(corrodedFizz(uv,0.030),0.9*corrodedFizz(uv+0.37,0.019));
-float near = (1.0-smoothstep(0.10,0.30,px/0.030))*smoothstep(0.002,0.012,film)*(0.12+0.88*corrodedPool);
-corrodedFoam = fizz.x*near;
-corrodedCrown = fizz.y*near;
-diffuseColor.rgb = mix(color,vec3(0.400,0.430,0.150),0.55*corrodedFoam);
+corrodedAcid = smoothstep(-soft,0.003+soft,film);
+corrodedBare = smoothstep(-soft,0.004+soft,gnawed);
+// Rust in the open, nearly black in the bowls, raw and pale on the lips between them.
+vec3 ground = mix(vec3(0.016,0.009,0.006),vec3(0.165,0.066,0.022),smoothstep(0.15,0.70,0.65*eaten.x+0.35*eaten.y));
+ground = mix(ground,vec3(0.330,0.225,0.130),smoothstep(0.62,0.90,eaten.x)*(0.35+0.65*smoothstep(0.35,0.60,small.y)));
+ground *= sheetLight(skinFace,1.5*floorLean,skinSun);
+vec3 color = mix(own,own*vec3(0.50,0.40,0.28),0.85*smoothstep(-0.040,0.0,gnawed));
+color = mix(color,ground,corrodedBare);
+// The acid is a clear, thick liquid: the floor shows through it, sour green, and it gathers in a heavy lip at its lower end.
+float body = smoothstep(0.0,0.030,film), lip = corrodedAcid*(1.0-smoothstep(0.003,0.016,film))*smoothstep(-0.25,0.75,inward.y);
+float flow = skinReadAt(skinNoise,at*vec3(1.0,0.22,1.0)+vec3(0.0,skinTime*0.030,0.0),0.30).r;
+corrodedPool = corrodedAcid*max(smoothstep(0.55,1.0,corrodedEnd)*(0.4+0.6*body),0.85*lip);
+vec3 liquid = color*vec3(0.62,0.78,0.14)+mix(vec3(0.018,0.026,0.001),vec3(0.150,0.200,0.010),clamp(0.70*corrodedPool+0.16*body+0.50*(flow-0.42),0.0,1.0));
+color = mix(color,liquid,corrodedAcid);
+color *= 1.0-0.45*(1.0-corrodedAcid)*smoothstep(-0.014,0.0,film); // it throws a thin shadow
+// Froth floats where it is thickest, and is carried down with it.
+vec2 froth = skinSheet(at+vec3(0.0,skinTime*0.016,0.0),FROTH);
+float foam = corrodedAcid*smoothstep(0.57,0.68,0.42*corrodedPool+0.55*small.x+0.18*broad.y+0.14*(froth.x-0.5));
+corrodedFoam = foam;
+corrodedCrown = foam*smoothstep(0.80,0.95,froth.y);
+vec3 bubbles = mix(vec3(0.040,0.052,0.003),vec3(0.290,0.340,0.062),smoothstep(0.10,0.62,froth.y))*sheetLight(skinFace,1.4*skinLean,skinSun);
+diffuseColor.rgb = mix(color,bubbles,0.88*foam);
 diffuseColor.a = mix(diffuseColor.a,1.0,0.9*max(corrodedBare,corrodedAcid));
-sBump += corrodedAcid*(-(0.25+0.65*corrodedPool)*(1.0-smoothstep(0.004,0.024,film))*inward+0.35*(vec3(small.x,broad.y,small.y)-0.5))+corrodedBare*(1.0-0.6*corrodedAcid)*0.9*(vec3(fine.x,small.x,fine.y)-0.5);
+// The liquid bulges between its edges, and lies smooth over the rough floor.
+corrodedLean = mix(corrodedBare*1.2*floorLean,-1.15*(1.0-smoothstep(0.002,0.022,film))*inward+0.22*(vec3(small.x,broad.y,small.y)-0.5)+0.25*floorLean,corrodedAcid*(1.0-foam))+foam*1.3*skinLean;
+sBump += corrodedLean;
 `;
 export const corrodedFilmShine = /* glsl */ `
-float side = dot(sN-normalize(skinFace),skinSun);
-outgoingLight *= 1.0+0.8*max(corrodedBare,corrodedAcid)*clamp(side,-0.6,0.9);
-float rim = pow(1.0-max(0.0,dot(sV,sN)),3.0);
-outgoingLight += sLit*(diffuseColor.rgb*(0.14*corrodedBare+0.10*corrodedPool)
-  +corrodedAcid*((0.05+0.06*corrodedPool)*skinGlint(sN,20.0)+(0.25+0.50*corrodedPool)*skinGlint(sN,120.0)+0.05*rim+0.30*corrodedCrown)*vec3(0.95,1.0,0.72)
-  +corrodedSheen*(0.012+0.050*max(0.0,dot(sN,skinSun)))*vec3(0.95,1.0,0.72));
+float rim = pow(1.0-max(0.0,dot(sV,sN)),3.0), wet = corrodedAcid*(1.0-0.7*corrodedFoam), sky = pow(max(0.0,dot(sN,normalize(sV+vec3(0.0,1.1,0.0)))),22.0);
+outgoingLight += sLit*(diffuseColor.rgb*(0.20*corrodedBare+0.22*corrodedAcid)
+  +wet*(0.10*skinGlint(sN,16.0)+1.05*skinGlint(sN,90.0)+0.26*sky+0.10*rim)*vec3(0.95,1.0,0.74)
+  +0.42*corrodedCrown*vec3(0.95,1.0,0.72));
 `;

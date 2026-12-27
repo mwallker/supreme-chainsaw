@@ -1,6 +1,6 @@
 // How a creature with the status "wet" looks, in two variants. See statuses.js for the table.
 //   a  running water: the body is soaked and glossy, trickles run down it, and it drips
-//   b  heavy drops: beads sit on it and slip in jerks, large drops fall from hands, head and hem onto damp ground
+//   b  beads: many small drops sit on it and slip in jerks, and others fall from hands, head and hem onto damp ground
 // The water is clear: dark below, a bright edge above, and no light of its own.
 import * as THREE from 'three';
 import { hash } from '../../../rng.js';
@@ -60,11 +60,11 @@ function drip(air, body, s, hang, size, k, seed, splash) {
 /** Where the heavy drop `i` falls from: a hand, the brim of the head, or the hem. */
 function edge(body, i, turn, seed) {
   const { hands } = body;
-  if (i < 2 && hands.length) {
+  if (i % 4 === 0 && hands.length) {
     const h = hands[Math.floor(hash(i, turn, seed + 11) * hands.length)];
     if (h[1] > 0.12 * body.high) { from.set(h[0], h[1], h[2]); return; }
   }
-  eave(body, i, turn, seed, i === 2 ? 0.7 : 0.2);
+  eave(body, i, turn, seed, i % 4 === 2 ? 0.7 : 0.2);
 }
 
 export default {
@@ -81,7 +81,7 @@ export default {
     },
   },
   b: {
-    name: 'heavy drops',
+    name: 'beads of water',
     grow: 0.8, fade: 0.9,
     skin: { head: wetBeadHead, color: wetBeadColor, shine: wetBeadShine },
     air(body, k, t, air, layer) {
@@ -92,10 +92,10 @@ export default {
         const x = body.x + (i ? 0.26 * scale * Math.cos(i * 2.4 + seed) : 0.04) - move.x * age, z = body.z + (i ? 0.22 * scale * Math.sin(i * 2.4 + seed) : 0.05) - move.z * age;
         air.flat(STAIN, x, z, wide * k, wide * k * 0.86, DAMP, k * 0.40 * (1 - walk + walk * Math.sin(Math.PI * u)), (seed * 0.31 + i * 0.27) % 1, i * 1.7);
       }
-      for (let i = 0; i < 4; i++) {
-        const long = 1.75 + Math.sqrt(body.high / FALL) + 0.30 * i, u = t / long + i * 0.29 + seed * 0.13, turn = Math.floor(u);
+      for (let i = 0; i < 13; i++) {
+        const long = 1.05 + Math.sqrt(body.high / FALL) + 0.11 * (i * 5 % 13), u = t / long + i * 0.29 + seed * 0.13, turn = Math.floor(u);
         edge(body, i, turn, seed);
-        drip(air, body, (u - turn) * long, 0.85, (0.046 + 0.014 * hash(i, turn, 5)) * scale, k, hash(i, turn, 2), 1);
+        drip(air, body, (u - turn) * long, 0.45, (0.017 + 0.009 * hash(i, turn, 5)) * scale, k, hash(i, turn, 2), 0);
       }
     },
   },

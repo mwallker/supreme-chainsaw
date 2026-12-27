@@ -42,7 +42,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 ### Loading, small devices and cleaning up
 
 - **`r.warm()` is only half of it.** The driver of the graphics card compiles each shader again after the browser says that it is ready, and whoever draws with it first waits for that: 0.1 to 0.5 s. Leave about half the time that `warm()` took, and at least 0.3 s, before the first use, and nobody waits. `#want()` in [bodies.js](../js/render/vfx/status/bodies.js) does so.
-- **Prepare what can happen in a fight when the level begins.** All statuses share one shader, in which each piece runs only where its status is (`if (k_wet > 0.0)`). With a shader for each, every combination would be another one to compile.
+- **Prepare what can happen in a fight when the level begins.** All statuses share one shader, in which each piece runs only where its status is (`if (k_wet > 0.0)`). With a shader for each, every combination would be another one to compile. A page that brings creatures in later names them in `r.bodies.cast`: the slime alone, with a material of its own, froze the playground for 0.2 s.
 - Compile before the first frame with `r.warm(object)`. Large worlds grow by a few chunks a frame (`budget` in meadow.js), and slow painting goes to a worker.
 - `r.lowPower` is true on phones. Give it fewer instances, smaller maps and simpler shaders.
 - Whatever makes a geometry, material, texture or render target frees it in `dispose()`. An `InstancedMesh` has a `dispose()` of its own as well.

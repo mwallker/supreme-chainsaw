@@ -42,6 +42,31 @@ diffuseColor.rgb = mix(chilledTone(diffuseColor.rgb,0.32*chilledCold),frost,chil
 sBump += 0.5*chilledRime*(vec3(needle,small.x,small.y)-0.5);
 `;
 
+// ------------------------------------------------------------ both: hoarfrost above, cold from the ground below, and the own colour between them
+export const chilledBothColor = /* glsl */ `
+vec2 broad = skinRead(skinNoise,0.06).rg, small = skinRead(skinNoise,0.24).rg, fine = skinRead(skinNoise,0.62).rg;
+float needle = skinReadAt(skinNoise,skinAt*vec3(1.0,0.28,1.0),0.75).r, branch = smoothstep(0.22,0.76,skinRead(skinCracks,0.85).r);
+// Above it settles on what faces up, hangs over the edge of the shoulders, and takes the top of the head.
+float eye = min(distance(skinAt,skinEyeL),distance(skinAt,skinEyeR))/skinScale, below = (chilled_ledge-skinAt.y)/skinScale;
+float drape = (1.0-smoothstep(0.0,0.24,below))*step(-0.03,below);
+float gather = 0.52*max(0.0,sUp)+0.40*drape+0.46*smoothstep(0.76,0.96,sHigh)+0.80*(broad.x-0.5)+0.35*(small.y-0.5);
+gather -= 0.35*(1.0-smoothstep(0.05,0.12,eye))+1.1*(1.0-k_chilled);
+gather -= 0.22*smoothstep(0.20,0.32,below)*(1.0-smoothstep(0.45,0.80,sUp)); // none strays over the skirts
+float above = chilledFern(gather-0.36,needle,branch);
+// Below it creeps up from the ground and gives way again, slowly.
+float front = (0.23+0.03*sin(skinTime*0.45+4.0*broad.y))*k_chilled+0.34*(broad.x-0.5)*smoothstep(0.0,0.22,sHigh), foot = 1.0-smoothstep(0.0,0.24,sHigh);
+float rise = chilledFern(2.4*(front-sHigh)+0.05+0.30*foot*k_chilled,needle,branch)*smoothstep(0.0,0.25,k_chilled);
+chilledRime = max(above,0.92*rise);
+chilledCold = k_chilled*max(0.34,1.0-smoothstep(0.18,0.80,sHigh+0.35*(broad.y-0.5)));
+#ifdef SKIN_GLOWS
+  chilledRime *= 0.3; chilledCold *= 0.5;
+#endif
+float thick = smoothstep(0.36,0.62,0.35*small.x+0.3*needle+0.35*fine.x);
+vec3 frost = mix(vec3(0.27,0.39,0.48),vec3(0.52,0.66,0.74),max(0.62*thick,branch));
+diffuseColor.rgb = mix(chilledTone(diffuseColor.rgb,0.70*chilledCold),frost,chilledRime*(0.44+0.24*thick+0.16*branch));
+sBump += 0.5*chilledRime*(vec3(needle,small.x,small.y)-0.5);
+`;
+
 // ------------------------------------------------------------ B: cold that climbs from the ground
 export const chilledMistColor = /* glsl */ `
 vec2 broad = skinRead(skinNoise,0.06).rg, small = skinRead(skinNoise,0.24).rg, fine = skinRead(skinNoise,0.62).rg;

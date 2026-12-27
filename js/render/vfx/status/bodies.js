@@ -11,12 +11,36 @@ import { isReady } from '../../status.js';
 import { STATUSES, lookOf } from '../statuses.js';
 import { LIT, GLOWING } from '../../models/merge-parts.js';
 import { buildCreature, creatureKey } from '../../models/creatures.js';
+import { workshop } from '../../buildings/workshop.js';
 import { StatusSprites } from './sprites.js';
+import { SHEETS, SIZE, perform } from './sheets.js';
 import { skinBaseVertex, skinBasePlace, skinBasePlaced, skinBaseFragment, skinBaseColor, skinBaseShine } from '../../shaders/status-skin.glsl.js';
 
 const IDS = Object.keys(STATUSES), KEYS = Object.fromEntries(IDS.map((id) => [id, `status:${id}`]));
 const SIDES = 9, LEVELS = [0, 0.15, 0.42, 0.68, 0.9], STEP = 2 * Math.PI / SIDES;
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
+
+// ------------------------------------------------------------ the painted sheets
+let sheets = null; // the same in every world
+/** Charcoal, mud, bark and the like, one layer for each. A worker paints them when they are first wanted; `ready` tells when they are there. */
+function paintedSheets() {
+  if (sheets) return sheets;
+  const map = new THREE.DataArrayTexture(new Uint8Array(SIZE * SIZE * 4 * SHEETS.length), SIZE, SIZE, SHEETS.length);
+  Object.assign(map, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8 });
+  let ready = null;
+  return sheets = {
+    map,
+    get ready() {
+      if (ready) return ready;
+      const shop = workshop(null, { thread: new URL('./sheet-thread.js', import.meta.url), act: perform, most: 2, what: 'Sheets of the statuses' });
+      return ready = shop.run(SHEETS.map((name) => ({ name }))).ready.then((done) => {
+        shop.dispose();
+        done.forEach((data, i) => map.image.data.set(data, i * data.length));
+        map.needsUpdate = true;
+      });
+    },
+  };
+}
 
 // ------------------------------------------------------------ the shape of a body
 /** The meshes of a body, each with its place in the frame of `g`. */
@@ -140,7 +164,7 @@ class Body {
     for (const { mesh, own } of this.parts) { swellOf(mesh.geometry); if (!own.vertexColors) whiten(mesh.geometry); }
     const { x, y, z } = this.head;
     this.uniforms = {
-      skinNoise: shared.noiseMap, skinCracks: shared.cracks, skinDay: shared.daylight, skinSun: shared.sun, skinTime: shared.seconds,
+      skinNoise: shared.noiseMap, skinCracks: shared.cracks, skinSheets: shared.sheets, skinWay: { value: new THREE.Vector2(1, 0) }, skinDay: shared.daylight, skinSun: shared.sun, skinTime: shared.seconds,
       skinHigh: { value: this.high }, skinScale: { value: this.scale }, skinHead: { value: new THREE.Vector4(x, y, z, this.head.r) },
       skinEyeL: { value: new THREE.Vector3(...this.eyes[0]) }, skinEyeR: { value: new THREE.Vector3(...this.eyes[1]) },
     };
@@ -192,7 +216,7 @@ export class StatusBodies {
   /** `ice` are the uniforms of the ice on the ground: its textures and its daylight are used here. */
   constructor(renderer, ice) {
     this.renderer = renderer;
-    this.shared = { noiseMap: ice.noiseMap, cracks: ice.cracks, daylight: ice.daylight, sun: { value: new THREE.Vector3() }, seconds: { value: 0 } };
+    this.shared = { noiseMap: ice.noiseMap, cracks: ice.cracks, daylight: ice.daylight, sheets: { value: paintedSheets().map }, sun: { value: new THREE.Vector3() }, seconds: { value: 0 } };
     this.sets = [pick((id) => lookOf({}, id))]; // the looks to prepare a shader for
     this.air = new StatusSprites(renderer.scene, this.shared);
     // Hands out the game's own flames and bubbles, in the frame of the body whose turn it is.
@@ -202,21 +226,20 @@ export class StatusBodies {
   }
 
   // ---------------------------------------------------------- shaders
-  /** For pages that show both looks of every status. Say so before the first frame. */
-  showBoth() { this.sets = ['a', 'b'].map((look) => look.repeat(IDS.length)); }
-
   /** Makes everything in the background that a status can need in this level. The game does not wait for it. */
   prepare() { return this.#begun ||= this.#prepare(); }
+  /** Creatures that a page will show later, to be prepared like those of the level. */
+  cast = [];
   /** A level begins, or the world has changed: there may be creatures that have never been seen. */
   renew() { this.#begun = null; }
   async #prepare() {
     const { p, view } = this.renderer, extras = [], shape = this.#body().parts[0].mesh.geometry;
-    await Promise.all([this.#want('air', () => this.air.mesh), ...[LIT, GLOWING].map((own, i) => this.#want(`plain ${i}`, () => new THREE.Mesh(shape, own))), ...[p.flame, p.bubbles].map((pool, i) => this.#want(`pool ${i}`, () => pool.mesh)),
+    await Promise.all([this.#wantSheets(), this.#want('air', () => this.air.mesh), ...[LIT, GLOWING].map((own, i) => this.#want(`plain ${i}`, () => new THREE.Mesh(shape, own))), ...[p.flame, p.bubbles].map((pool, i) => this.#want(`pool ${i}`, () => pool.mesh)),
       ...this.sets.flatMap((looks) => [LIT, GLOWING].map((own) => this.#wantSkin(own, looks)))]);
     for (const looks of this.sets) IDS.forEach((id, i) => { if (STATUSES[id][looks[i]].build) extras.push([id, looks[i]]); });
     // A few at a time, to leave the processor to the game.
     while (extras.length) await Promise.all(extras.splice(0, 4).map(([id, look]) => this.#want(`${id}.${look}`, () => this.#sampleMesh(id, look))));
-    for (const e of Object.values(view.state.entities)) {
+    for (const e of [...Object.values(view.state.entities), ...this.cast]) {
       if (e.kind === 'object' || this.#met.has(creatureKey(e))) continue;
       const r = buildCreature(e);
       await this.renderer.warm(r.g);
@@ -233,6 +256,12 @@ export class StatusBodies {
     for (const { own } of parts) for (const looks of this.sets) await this.#wantSkin(own, looks);
   }
 
+  /** The painted sheets, on the graphics card. */
+  #wantSheets() {
+    if (this.#made.get('sheets') === true) return null;
+    if (!this.#made.has('sheets')) this.#made.set('sheets', paintedSheets().ready.then(() => { this.renderer.gl.initTexture(paintedSheets().map); this.#made.set('sheets', true); }));
+    return this.#made.get('sheets');
+  }
   #wantSkin(own, looks) {
     return this.#want(`${kindOf(own)}|${looks}`, () => new THREE.Mesh(this.#body().parts[0].mesh.geometry, joined(own, looks, this.#blank(looks))));
   }
@@ -330,7 +359,7 @@ export class StatusBodies {
   /** Gives the body what its statuses need, at once if the shaders are there. */
   #dress(body) {
     const token = ++body.token, looks = this.#looksFor(body);
-    const waits = [this.#want('air', () => this.air.mesh), ...body.parts.map(({ own }) => this.#wantSkin(own, looks))];
+    const waits = [this.#wantSheets(), this.#want('air', () => this.air.mesh), ...body.parts.map(({ own }) => this.#wantSkin(own, looks))];
     for (const { mesh, placed, id, look } of body.list) if (mesh && !placed) waits.push(this.#want(`${id}.${look}`, () => this.#sampleMesh(id, look)));
     const place = () => {
       if (token !== body.token || body.gone) return;
@@ -387,6 +416,7 @@ export class StatusBodies {
         body.px = g.position.x; body.pz = g.position.z;
       }
       body.day = day;
+      body.uniforms.skinWay.value.set(Math.cos(g.rotation.y), Math.sin(g.rotation.y));
       const e = 0.3 * body.scale;
       body.slope.x = Math.max(-0.8, Math.min(0.8, (body.gy(e, 0) - body.gy(-e, 0)) / (2 * e)));
       body.slope.z = Math.max(-0.8, Math.min(0.8, (body.gy(0, e) - body.gy(0, -e)) / (2 * e)));

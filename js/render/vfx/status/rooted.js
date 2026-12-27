@@ -1,5 +1,5 @@
 // A creature that cannot move, because something that grows holds it by its feet. Two looks:
-//   a  thick woody roots break out of the ground, wind round the legs and tighten now and then
+//   a  thick woody roots break out of the ground, wind round the legs and tighten now and then; leafy vines climb over them and up the body
 //   b  a low tangle of thorny canes closes round the feet, with hooks that point inwards
 // Both are one mesh that is grown for the body once: the shader lets it come out of the ground, tighten and stir.
 import * as THREE from 'three';
@@ -14,7 +14,8 @@ const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const lerp = (a, b, u) => a + (b - a) * u, clamp = (u) => Math.max(0, Math.min(1, u)), smooth = (a, b, u) => { const v = clamp((u - a) / (b - a)); return v * v * (3 - 2 * v); };
 const paint = (hex) => new THREE.Color(hex), raw = (r, g, b) => new THREE.Color().setRGB(r, g, b);
 // The wood and the leaves of the mesh.
-const PALE = paint('#b0977a'), WOOD = paint('#7d6449'), DARK = paint('#33261a'), SHOOT = paint('#7f8448'), EARTH = paint('#4b3521');
+const PALE = paint('#b0977a'), VINE = paint('#66733a'), VINE_OLD = paint('#6b4d33'), EARTH = paint('#4b3521');
+const SOILED = raw(0.42, 0.33, 0.25), PLAIN = raw(1, 1, 1); // the colours of roots only tint their bark
 const CANE = paint('#7f4f42'), CANE_GREEN = paint('#6a6d3a'), CANE_DARK = paint('#33211d'), THORN = paint('#cbab7c');
 const LEAVES = [paint('#7f9140'), paint('#61792f'), paint('#98994a'), paint('#8f5a32')], TINT = new THREE.Color();
 // The particles.
@@ -83,28 +84,31 @@ class Growth {
 
   /**
    * A tapered root along a curve. `thick(u)` is its radius, `tone(u, up, ridge, inward)` its colour and `live(u, p)` as above.
-   * It is not round: strands twist along it. Gives back a function for places on its surface.
+   * It is not round: strands twist along it. `wrap` is the share of the bark that lies round it, with its seam below. Gives back a function for places on its surface.
    */
-  tube(line, steps, sides, thick, tone, live, twist) {
-    const points = line.getSpacedPoints(steps), long = line.getLength(), way = points.map((p, i) => points[Math.min(steps, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize());
+  tube(line, steps, sides, thick, tone, live, twist, wrap = 1) {
+    const points = line.getSpacedPoints(steps), long = line.getLength(), shift = this.position.length * 0.137 % 1, way = points.map((p, i) => points[Math.min(steps, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize());
     const across = [], rows = [];
     let n = Math.abs(way[0].y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0);
     for (let i = 0; i <= steps; i++) { n = n.clone().addScaledVector(way[i], -n.dot(way[i])).normalize(); across.push([n, way[i].clone().cross(n)]); }
     const ridge = (a, u) => 0.17 * Math.cos(2 * a + twist * u) + 0.10 * Math.cos(3 * a - twist * 1.7 * u);
     const place = (i, a) => points[i].clone().addScaledVector(across[i][0], Math.cos(a) * thick(i / steps) * (1 + ridge(a, i / steps))).addScaledVector(across[i][1], Math.sin(a) * thick(i / steps) * (1 + ridge(a, i / steps)));
-    const grid = points.map((_, i) => Array.from({ length: sides }, (_, k) => place(i, k * TAU / sides)));
+    const grid = points.map((_, i) => Array.from({ length: sides }, (_, k) => place(i, k * TAU / sides + Math.PI)));
+    let run = shift;
     for (let i = 0; i <= steps; i++) {
       const u = i / steps, l = live(u, points[i]);
-      rows.push(grid[i].map((p, k) => {
+      run += long / steps * wrap / (2 * TAU * Math.max(thick(u), 0.6 * thick(0.3))); // plates keep their proportions where the wood gets thinner
+      rows.push([...grid[i], grid[i][0]].map((p, at) => {
+        const k = at % sides;
         const out = p.clone().sub(points[i]).normalize(), slope = grid[Math.min(steps, i + 1)][k].clone().sub(grid[Math.max(0, i - 1)][k]).cross(grid[i][(k + 1) % sides].clone().sub(grid[i][(k + sides - 1) % sides])).normalize();
         if (slope.dot(out) < 0) slope.negate();
         slope.lerp(out, 0.35).normalize();
         const inward = (l[2] * out.x + l[3] * out.z) / (Math.hypot(l[2], l[3]) + 1e-6);
-        return this.corner(p, slope, tone(u, slope.y, ridge(k * TAU / sides, u), inward), points[i], l, [Math.abs(k / sides - 0.5) * TAU * thick(u), u * long, 0]);
+        return this.corner(p, slope, tone(u, slope.y, ridge(k * TAU / sides + Math.PI, u), inward), points[i], l, [at / sides * wrap + shift, run, 0]);
       }));
     }
     for (let i = 0; i < steps; i++) for (let k = 0; k < sides; k++) {
-      const j = (k + 1) % sides, [a, b, c, d] = [rows[i][k], rows[i + 1][k], rows[i][j], rows[i + 1][j]];
+      const j = k + 1, [a, b, c, d] = [rows[i][k], rows[i + 1][k], rows[i][j], rows[i + 1][j]];
       this.face(a, c, b); this.face(c, d, b);
     }
     return (u, a) => {
@@ -124,13 +128,19 @@ class Growth {
     for (let k = 0; k < 3; k++) { const j = (k + 1) % 3; this.face(ring[0][k], ring[0][j], ring[1][k]); this.face(ring[0][j], ring[1][j], ring[1][k]); this.face(ring[1][k], ring[1][j], end); }
   }
 
-  /** A leaf that is folded along its rib and hangs a little at its tip. */
+  /** A leaf that is folded along its rib, arched, and hangs at its tip. It is widest near its stalk. */
   leaf(at, way, up, long, tint, live) {
     const side = way.clone().cross(up).normalize(), p = (along, out, high) => at.clone().addScaledVector(way, along * long).addScaledVector(side, out * long).addScaledVector(up, high * long);
+    const arch = (a) => 0.16 * Math.sin(Math.PI * Math.min(1, a * 1.1)) - 0.20 * a * a, slope = (a) => way.clone().addScaledVector(up, 0.45 * Math.cos(Math.PI * a) - 0.4 * a).normalize(), rib = [], AT = [0, 0.13, 0.36, 0.62, 0.84, 1.06], HALF = [0, 0.23, 0.33, 0.25, 0.12, 0];
+    for (const a of AT) rib.push(this.corner(p(a, 0, arch(a)), slope(a).cross(side).negate(), tint, at, live, [0, a, 1]));
     for (const s of [-1, 1]) {
-      const n = up.clone().addScaledVector(side, -0.45 * s).normalize();
-      const [foot, near, far, tip, rib] = [[0, 0, 0, 0], [0.30, 0.27 * s, 0.12, 1], [0.66, 0.21 * s, 0.08, 1], [1, 0, -0.16, 0.2], [0.5, 0, 0.02, 0]].map(([a, o, h, edge]) => this.corner(p(a, o, h), n, tint, at, live, [edge, a, 1]));
-      this.face(foot, near, rib); this.face(rib, near, far); this.face(rib, far, tip);
+      let last = rib[0];
+      for (let i = 1; i < 5; i++) {
+        const n = slope(AT[i]).cross(side).negate().addScaledVector(side, -0.55 * s).normalize(), rim = this.corner(p(AT[i] - 0.05, HALF[i] * s, arch(AT[i]) + 0.35 * HALF[i]), n, tint, at, live, [1, AT[i] - 0.05, 1]);
+        this.face(last, rim, rib[i - 1]); this.face(rib[i - 1], rim, rib[i]);
+        last = rim;
+      }
+      this.face(last, rib[5], rib[4]);
     }
   }
 
@@ -149,7 +159,7 @@ class Growth {
     geometry.setIndex(this.index);
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { shared } = body;
     const uniforms = {
-      rootedGrow: layer.k, rootedPull: pullOf(layer), rootedSeconds: shared.seconds, rootedNoise: shared.noiseMap, rootedDay: shared.daylight,
+      rootedGrow: layer.k, rootedPull: pullOf(layer), rootedSeconds: shared.seconds, rootedNoise: shared.noiseMap, rootedSheets: shared.sheets, rootedSun: shared.sun, rootedDay: shared.daylight, rootedWay: body.uniforms.skinWay,
       rootedOpen: { value: open }, rootedMoss: { value: moss }, rootedSize: { value: body.scale },
     };
     material.onBeforeCompile = (shader) => {
@@ -177,7 +187,7 @@ function rootsOf(body, layer) {
   const wind = (entry, dir, turns, end, thick, far, hump, lag, middle, around) => {
     const r0 = around(entry, 0.05 * S), points = [], at = (a, r, y) => points.push(V(middle.x + r * Math.cos(a), y, middle.z + r * Math.sin(a)));
     const ground = (a, r) => body.gy(middle.x + r * Math.cos(a), middle.z + r * Math.sin(a));
-    for (const [on, out, up] of [[0, 1.15, -0.10 * S], [0.05, 0.90, 0.45 * hump], [0.17, 0.58, hump], [0.36, 0.20, 0.85 * hump]]) at(entry + dir * on, r0 + far * out, ground(entry + dir * on, r0 + far * out) + up);
+    for (const [on, out, up] of [[-0.03, 1.50, -0.075 * S], [0.01, 1.18, -0.004 * S], [0.10, 0.80, 0.62 * hump], [0.22, 0.46, 0.95 * hump], [0.37, 0.18, 0.85 * hump]]) at(entry + dir * on, r0 + far * out, ground(entry + dir * on, r0 + far * out) + up);
     const n = Math.max(4, Math.ceil(turns * 9)), a0 = entry + dir * 0.5, turnTo = (v) => a0 + dir * turns * TAU * (1 - (1 - v) ** 1.5);
     for (let j = 1; j <= n; j++) {
       const v = j / n, a = turnTo(v), y = lerp(0.62 * hump, end, v ** 1.55) + 0.016 * S * (hash(j, roots.length, seed) - 0.5);
@@ -203,6 +213,31 @@ function rootsOf(body, layer) {
 /** A root stays strong for long, and is thin only at its tip. */
 const taper = (u) => (1.10 - 0.55 * u ** 1.4) * (1 - 0.80 * smooth(0.55, 1, u));
 
+/** Thin green vines that come up between the roots, wind round the body to its waist or higher, and carry leaves on both sides. */
+function vines(growth, body, layer) {
+  const { scale: S, legs, high } = body, { seed } = layer, girth = girthOf(body, layer), many = legs.length > 2;
+  const top = many ? Math.max(...legs.map((l) => l.tall)) * 1.9 : Math.min(0.80 * high, 0.86 * S) * (legs.length ? 0.92 : 0.86);
+  for (let i = 0; i < 4; i++) {
+    const h = (j) => hash(i, j, seed + 31), dir = i % 2 ? -1 : 1, a0 = 0.7 + i * TAU / 4 + 0.7 * h(1), turns = (many ? 0.45 : 0.62) + 0.35 * h(2), end = top * (0.70 + 0.30 * h(3)), thick = (0.0105 + 0.004 * h(4)) * S, lag = 0.10 + 0.10 * h(5), points = [], n = 13;
+    for (let j = 0; j <= n; j++) {
+      const v = j / n, a = a0 + dir * turns * TAU * v ** 0.85 + 0.10 * Math.sin(v * 9 + i * 2), y = v < 0.16 ? lerp(-0.05 * S, 0.05 * S, v / 0.16) : lerp(0.05 * S, end, ((v - 0.16) / 0.84) ** 1.15);
+      const r = Math.max(girth(a, y), girth(a, y + 0.03 * S)) + thick * 0.8 + 0.30 * S * Math.max(0, 1 - v / 0.22) + 0.006 * S * h(10 + j), x = r * Math.cos(a), z = r * Math.sin(a);
+      points.push(V(x, y + body.gy(x, z) * (1 - v), z));
+    }
+    const line = new THREE.CatmullRomCurve3(points, false, 'centripetal'), old = (u) => 1 - smooth(0.05, 0.55, u);
+    const live = (u) => [lag + (0.98 - lag) * u, i * 2.3 + seed, 0, 0];
+    const on = growth.tube(line, 40, 5, (u) => thick * (1.15 - 0.75 * u ** 1.5), (u, up) => TINT.copy(VINE).lerp(VINE_OLD, 0.8 * old(u)).multiplyScalar(3.2 + 1.4 * up), live, 3, 0.3);
+    const leaves = 11;
+    for (let j = 0; j < leaves; j++) {
+      const u = 0.20 + 0.79 * (j + 0.4 * h(40 + j)) / leaves, spot = on(u, 0), from = V(spot.p.x, 0, spot.p.z).normalize(), across = from.clone().cross(spot.way).normalize().multiplyScalar(j % 2 ? 1 : -1);
+      // They lie against the body like tiles, and lift off it a little.
+      const way = across.multiplyScalar(0.85).addScaledVector(spot.way, 0.55).addScaledVector(from, 0.30 + 0.25 * h(60 + j)).add(V(0, -0.20, 0)).normalize(), up = from.clone().multiplyScalar(0.8).add(V(0, 0.6, 0));
+      up.addScaledVector(way, -up.dot(way)).normalize();
+      growth.leaf(spot.spine.clone().addScaledVector(from, thick * 0.7), way, up, (0.062 + 0.038 * h(80 + j)) * S * (1 - 0.35 * u), LEAVES[Math.floor(h(100 + j) * 2.99)], spot.live);
+    }
+  }
+}
+
 function rootMesh(body, layer) {
   const growth = new Growth(), { scale: S } = body, { seed } = layer;
   const roots = rootsOf(body, layer);
@@ -210,22 +245,25 @@ function rootMesh(body, layer) {
     const main = thick > 0.034 * S, knots = hash(i, 5, seed) * 6;
     const radius = (u) => taper(u) * thick * (1 + 0.13 * Math.sin(u * 21 + knots) * Math.sin(u * 8 + knots * 2)) * (1 + 0.35 * (1 - smooth(0, 0.14, u)));
     const tone = (u, up, ridge, inward) => {
-      TINT.copy(WOOD).lerp(PALE, clamp(0.62 * up + 1.9 * ridge + 0.12)).lerp(DARK, clamp(0.62 * smooth(0.1, -0.9, up) - 1.6 * ridge + 0.5 * inward * (climbs ? 1 : 0)));
-      return TINT.lerp(SHOOT, 0.40 * smooth(0.90, 1, u)).lerp(EARTH, 0.8 * (1 - smooth(0.02, 0.13, u)));
+      TINT.setScalar(clamp(0.86 + 0.16 * up + 0.55 * ridge) * (1 - 0.55 * smooth(0.0, -0.9, up)) * (1 - 0.35 * clamp(inward) * (climbs ? 1 : 0)));
+      return TINT.lerp(SOILED, 0.85 * (1 - smooth(0.05, 0.20, u)));
     };
     const live = (u, p) => {
       const x = middle.x - p.x, z = middle.z - p.z, d = Math.hypot(x, z) + 1e-6, hold = 0.020 * S * smooth(0.16, 0.42, u) * (main ? 1 : 0.4);
       return [lag + (0.98 - lag) * u, i * 1.9 + seed, x / d * hold, z / d * hold];
     };
-    const on = growth.tube(line, main ? 28 : 20, main ? 6 : 5, radius, tone, live, 9 + 5 * hash(i, 2, seed));
+    const on = growth.tube(line, main ? 38 : 22, main ? 9 : 6, radius, tone, live, 7 + 5 * hash(i, 2, seed), main ? 1 : 0.7);
     for (let j = 0; j < (main ? 6 : 2); j++) {
       const u = 0.16 + 0.70 * (j + hash(i, j, seed)) / (main ? 6 : 2), spot = on(u, hash(j, i, seed + 1) * TAU);
       if (spot.out.x * spot.live[2] + spot.out.z * spot.live[3] > 0.004 * S) continue; // not into the leg
-      growth.thorn(spot, (0.040 + 0.026 * hash(i, j, seed + 2)) * S, 0.013 * S, 0.8, WOOD, THORN);
+      growth.thorn(spot, (0.040 + 0.026 * hash(i, j, seed + 2)) * S, 0.013 * S, 0.8, PLAIN, PLAIN);
     }
-    if (main) for (let j = 0; j < 2; j++) {
-      const spot = on(0.62 + 0.30 * j, 1.2 + j), way = spot.out.clone().add(spot.way).add(V(0, 0.25, 0)).normalize();
-      growth.leaf(spot.p, way, V(0, 1, 0).addScaledVector(way, -way.y).normalize(), (0.075 + 0.03 * hash(i, j, seed + 3)) * S, LEAVES[(i + j) % 3], spot.live);
+    // Rootlets come off its sides, feel over the ground and go back into it.
+    for (let j = 0; main && j < 5; j++) {
+      const from = on(0.07 + 0.075 * j + 0.03 * hash(i, j, seed + 7), (j % 2 ? 1.75 : -1.75) + 0.5 * hash(j, i, seed + 7)), p = from.p, out = V(from.out.x, 0, from.out.z).normalize(), side = V(-out.z, 0, out.x), long = (0.13 + 0.12 * hash(i, j, seed + 8)) * S, bend = (hash(j, i, seed + 9) - 0.5) * 0.9;
+      const at = (d, up) => { const q = p.clone().addScaledVector(out, d * long).addScaledVector(side, bend * d * d * long); if (d) q.y = body.gy(q.x, q.z) + up * S; return q; };
+      const root = new THREE.CatmullRomCurve3([p.clone().addScaledVector(from.out, -0.012 * S), at(0.30, Math.max(0.018, (p.y / S) * 0.45)), at(0.62, 0.012), at(0.85, 0.006), at(1, -0.02)], false, 'centripetal'), thin = (0.0085 + 0.005 * hash(i, j, seed + 10)) * S;
+      growth.tube(root, 9, 5, (u) => thin * (1.25 - 0.95 * u), (u, up) => TINT.setScalar(0.80 + 0.2 * up).lerp(SOILED, 0.7 * smooth(0.6, 1, u)), (u) => [from.live[0] + 0.12 + 0.2 * u, from.live[1], 0, 0], 4, 0.35);
     }
     // The ground is broken where it came out.
     if (main) for (let j = 0; j < 5; j++) {
@@ -233,6 +271,7 @@ function rootMesh(body, layer) {
       growth.clod(x, body.gy(x, z) + 0.008 * S, z, (0.022 + 0.024 * hash(i, j, seed + 6)) * S, i * 7 + j, [0.02 * j, 0, 0, 0]);
     }
   }
+  vines(growth, body, layer);
   return growth.mesh(body, layer, { moss: 0.85, open: 0 });
 }
 

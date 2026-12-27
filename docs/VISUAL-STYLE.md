@@ -207,6 +207,11 @@ These rules come from work that the owner rejected, and from a few attempts that
 | Leaves as flat cards with pictures | Flat planes up close | Build the outer leaves as shapes over a dark painted layer. |
 | Dark seams on buildings | Too heavy | Draw seams in a darker tone of the material, not in black. |
 | Green grass in the dunes and the barrow | Too green for sand and snow | Take colors from the ground of the biome. There, plants are straw, ochre and bleached grey-brown. |
+| Roots with a bark of fine parallel fibres, mirrored along each root | "Texture quality is still bad": striped cloth, with moss smeared along it | Use the painted bark of the trees (`paintBark`), wrapped round the root with its seam below. Let moss sit in clumps on top. |
+| Charcoal, rust, mud and bark drawn by shader noise on creatures | Low texture quality | Read a painted sheet of `vfx/status/sheets.js`. |
+| Many icicles on a frozen creature, also on its hat and weapon | Strange | Hang a few from the hem and the arms, with a broad root. Keep heads and raised weapons free. |
+| Large drops of oil and of water on creatures | "Too big and strange" | Make drops small. Water has many of them, oil a few thin threads. |
+| A glaze or streaks painted on a slippery creature | Not accepted in either look | Show it in the marks on the ground, the sliding pose and a little spray. |
 | Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
 
 ### Contrast

@@ -49,7 +49,7 @@ function block({ x, z, high, reach, widest }, seed) {
 }
 
 /** Crystals that hold the feet, and icicles below whatever sticks out. */
-function shards({ x, z, high, reach, widest, eaves }, seed) {
+function shards({ x, z, high, reach, widest, eaves, hands, head }, seed) {
   const vertices = [], corners = [], scale = 0.4 + high * 0.6;
   // A low, uneven sheet of ice holds them together.
   const foot = (r, y, n) => Array.from({ length: SIDES }, (_, k) => {
@@ -62,22 +62,26 @@ function shards({ x, z, high, reach, widest, eaves }, seed) {
     vertices.push(...rim[k], ...mound[k], ...rim[j], ...rim[j], ...mound[k], ...mound[j], ...mound[k], x, 0.08 * scale, z, ...mound[j]);
     corners.push(1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1);
   }
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; i < 7; i++) {
     const a = i * 2.4 + 0.5 * hash(i, 0, seed), k = Math.round(a / (2 * Math.PI) * SIDES) % SIDES, inner = i % 3 === 2, size = hash(i, 1, seed);
-    const r = Math.max(reach[0][k], widest * 0.3) * (inner ? 0.75 : 1.05) + (inner ? 0 : 0.05 * hash(i, 2, seed));
+    const edge = Math.min(...[k + SIDES - 1, k, k + 1].map((n) => Math.hypot(rim[n % SIDES][0] - x, rim[n % SIDES][2] - z))); // they stand on the ice, not beside it
+    const r = edge * (inner ? 0.60 : 0.78 + 0.08 * hash(i, 2, seed));
     prism(vertices, corners, x + r * Math.cos(a), z + r * Math.sin(a), (0.030 + 0.034 * size) * scale, (inner ? 0.24 + 0.14 * size : 0.10 + 0.17 * size) * scale, (inner ? 0.03 : 0.10) * scale, 5, a);
   }
-  const hung = [];
+  // Icicles: a broad root inside the crust, then long and thin, and a little crooked.
+  const hung = [], ROUND = 5, tip_ = hands[hands.length - 1], armed = Math.abs(tip_[1] - hands[0][1]) > 0.08 * high; // none hang from a weapon or a head
   for (const i of eaves.keys()) {
     const [ex, ey, ez] = eaves[Math.floor(hash(i, 5, seed) * eaves.length)];
-    if (hung.length >= 16) break;
-    if (ey < high * 0.24 || hung.some((h) => Math.hypot(h[0] - ex, h[1] - ey, h[2] - ez) < 0.075 * scale)) continue;
+    if (hung.length >= 8) break;
+    if (ey < high * 0.24 || (ey > head.y - 1.2 * head.r && Math.hypot(head.x - ex, head.z - ez) < 1.8 * head.r) || (armed && Math.hypot(tip_[0] - ex, tip_[1] - ey, tip_[2] - ez) < 0.34 * scale) || hung.some((h) => Math.hypot(h[0] - ex, h[1] - ey, h[2] - ez) < 0.12 * scale)) continue;
     hung.push([ex, ey, ez]);
-    const n = hung.length, w = (0.011 + 0.010 * hash(n, 3, seed)) * scale, long = (0.05 + 0.12 * hash(n, 4, seed) ** 1.5) * scale;
-    for (let s = 0; s < 4; s++) {
-      const [p, q] = [s, s + 1].map((e) => [ex + w * Math.cos(e * Math.PI / 2), ey + 0.012, ez + w * Math.sin(e * Math.PI / 2)]);
-      vertices.push(...p, ...q, ex, ey - Math.min(long, ey - 0.03), ez);
-      corners.push(1, 0, 0, 0, 0, 1, 0, 1, 0);
+    const n = hung.length, w = (0.013 + 0.007 * hash(n, 3, seed)) * scale, long = Math.min((0.07 + 0.10 * hash(n, 4, seed) ** 1.4) * scale, ey - 0.03), out = Math.hypot(ex - x, ez - z) || 1, ix = (x - ex) / out, iz = (z - ez) / out, bend = 0.10 * long * (hash(n, 6, seed) - 0.5);
+    const ring = [[0.014 * scale, 1.15], [-0.10 * long, 1.0], [-0.38 * long, 0.66], [-0.72 * long, 0.36]].map(([dy, wide], l) => Array.from({ length: ROUND }, (_, s) => { const a = (s + 0.3 * n) / ROUND * 2 * Math.PI, r = w * wide * (0.9 + 0.2 * hash(s, n, seed)); return [ex + ix * w * 0.8 + bend * l * l * 0.2 + r * Math.cos(a), ey + dy, ez + iz * w * 0.8 + r * Math.sin(a)]; }));
+    const tip = [ex + ix * w * 0.8 + bend * 2.2, ey - long, ez + iz * w * 0.8];
+    for (let s = 0; s < ROUND; s++) {
+      const q = (s + 1) % ROUND;
+      for (let l = 0; l < 3; l++) { vertices.push(...ring[l][s], ...ring[l][q], ...ring[l + 1][s], ...ring[l][q], ...ring[l + 1][q], ...ring[l + 1][s]); for (let c = 0; c < 18; c++) corners.push(2); }
+      vertices.push(...ring[3][s], ...ring[3][q], ...tip); for (let c = 0; c < 9; c++) corners.push(2);
     }
   }
   return iceGeometry(vertices, corners);
@@ -97,7 +101,7 @@ function cold({ x, z, high, widest }, k, t, air, seed, puffs, reach) {
   const size = 0.5 + 0.5 * high;
   for (let i = 0; i < puffs; i++) {
     const u = (t * (0.13 + 0.03 * (i % 3)) + i * 0.37 + seed * 0.17) % 1, a = i * 2.4 + seed, r = widest * (0.7 + 0.8 * u), h = (0.34 + 0.34 * u) * size;
-    air.sprite(MIST, x + r * Math.cos(a), h * (0.34 - 0.08 * u), z + r * Math.sin(a), h * 1.9, h, AIR, 0.42 * k * Math.sin(Math.PI * u), (i * 0.137 + seed * 0.31) % 1);
+    air.sprite(MIST, x + r * Math.cos(a), h * 0.46, z + r * Math.sin(a), h * 1.9, h, AIR, 0.42 * k * Math.sin(Math.PI * u), (i * 0.137 + seed * 0.31) % 1);
   }
   for (let i = 0; i < 5; i++) {
     const u = t * (0.31 + 0.05 * i) + i * 0.43 + seed * 0.29, turn = Math.floor(u), flare = Math.max(0, Math.sin(Math.PI * (u - turn))) ** 10;

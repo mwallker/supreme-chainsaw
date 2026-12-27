@@ -134,14 +134,14 @@ void wetBeads(vec2 at, float soft, float weight, vec3 side, vec3 up, float cell,
 // Larger drops that hold on, slip a little way, and hold on again. The path they leave dries behind them.
 void wetSlip(float across, float high, float soft, float weight, vec3 side, float salt) {
   if (weight < 0.02) return;
-  const float WIDE = 0.125;
+  const float WIDE = 0.066;
   float lane = floor(across/WIDE), r = wetHash(vec2(lane,salt)), q = wetHash(vec2(lane,salt+5.0));
   float x = across-(lane+0.5)*WIDE+WIDE*(0.36*(r-0.5)+0.07*sin(high*19.0+r*30.0));
-  float gap = 0.34+0.22*q, far = gap*(0.30+0.18*r), u = skinTime*(0.30+0.28*q)+r*9.0, part = fract(u), slip = smoothstep(0.0,0.26,part);
-  float v = (high+(floor(u)+slip)*far)/gap+q*7.0, turn = floor(v), h = (v-turn)*gap-0.050;
+  float gap = 0.24+0.18*q, far = gap*(0.30+0.18*r), u = skinTime*(0.30+0.28*q)+r*9.0, part = fract(u), slip = smoothstep(0.0,0.26,part);
+  float v = (high+(floor(u)+slip)*far)/gap+q*7.0, turn = floor(v), h = (v-turn)*gap-0.026;
   float s = wetHash(vec2(lane+turn*17.0,salt+9.0));
   if (s < 0.28) return;
-  float size = mix(0.0115,0.0225,(s-0.28)/0.72), path = size*0.42, long_ = far*slip+0.001;
+  float size = mix(0.0052,0.0100,(s-0.28)/0.72), path = size*0.42, long_ = far*slip+0.001;
   float trail = (1.0-smoothstep(path-0.6*soft,path+0.6*soft,abs(x)))*step(0.0,h)*(1.0-smoothstep(0.55,1.0,h/long_))*slip*(1.0-smoothstep(0.30,0.95,part))*weight*min(1.0,1.6*path/soft);
   wetEdge = max(wetEdge,0.55*trail);
   if (0.45*trail > wetHere) { wetHere = 0.45*trail; wetEnd = 0.2; wetLean = side*clamp(x/path,-1.0,1.0); }
@@ -162,12 +162,15 @@ export const wetBeadColor = /* glsl */ `
   wetLean = vec3(0.0);
   vec3 at = skinAt/skinScale, way = abs(sOut);
   vec3 soft = max(vec3(fwidth(at.x),fwidth(at.y),fwidth(at.z)),vec3(0.0002));
-  float flat_ = length(sOut.xz), steep = come*(1.0-smoothstep(0.55,0.80,way.y))*(1.0-0.45*face), some = 0.62*smoothstep(0.38,0.56,broad.x);
+  float flat_ = length(sOut.xz), steep = come*(1.0-smoothstep(0.55,0.80,way.y))*(1.0-0.45*face), some = 0.35+0.50*smoothstep(0.36,0.56,broad.x);
   float front = steep*smoothstep(0.50,0.68,way.z/max(0.01,flat_)), flank = steep*smoothstep(0.50,0.68,way.x/max(0.01,flat_)), top = come*smoothstep(0.62,0.85,sUp);
   float sf = max(soft.x,soft.y), ss = max(soft.z,soft.y), st = max(soft.x,soft.z);
-  wetBeads(at.xy,sf,front,vec3(1.0,0.0,0.0),vec3(0.0,1.0,0.0),0.050,some,sOut.z > 0.0 ? 1.0 : 2.0);
-  wetBeads(at.zy,ss,flank,vec3(0.0,0.0,1.0),vec3(0.0,1.0,0.0),0.050,some,sOut.x > 0.0 ? 3.0 : 4.0);
-  wetBeads(at.xz,st,top,vec3(1.0,0.0,0.0),vec3(0.0,0.0,1.0),0.062,some+0.15,5.0);
+  wetBeads(at.xy,sf,front,vec3(1.0,0.0,0.0),vec3(0.0,1.0,0.0),0.027,some,sOut.z > 0.0 ? 1.0 : 2.0);
+  wetBeads(at.xy+0.31,sf,front,vec3(1.0,0.0,0.0),vec3(0.0,1.0,0.0),0.018,some,11.0);
+  wetBeads(at.zy,ss,flank,vec3(0.0,0.0,1.0),vec3(0.0,1.0,0.0),0.027,some,sOut.x > 0.0 ? 3.0 : 4.0);
+  wetBeads(at.zy+0.31,ss,flank,vec3(0.0,0.0,1.0),vec3(0.0,1.0,0.0),0.018,some,12.0);
+  wetBeads(at.xz,st,top,vec3(1.0,0.0,0.0),vec3(0.0,0.0,1.0),0.030,some+0.12,5.0);
+  wetBeads(at.xz+0.31,st,top,vec3(1.0,0.0,0.0),vec3(0.0,0.0,1.0),0.019,some+0.10,13.0);
   wetSlip(at.x,at.y,soft.x,front,vec3(1.0,0.0,0.0),sOut.z > 0.0 ? 6.0 : 7.0);
   wetSlip(at.z,at.y,soft.z,flank,vec3(0.0,0.0,1.0),sOut.x > 0.0 ? 8.0 : 9.0);
   vec3 own = diffuseColor.rgb;
@@ -179,7 +182,7 @@ export const wetBeadColor = /* glsl */ `
 export const wetBeadShine = /* glsl */ `
 {
   outgoingLight += wetShade(diffuseColor.rgb,outgoingLight)*sLit*wetFilm;
-  outgoingLight += sLit*wetSheen(sN,sV,0.50*wetFilm*(1.0-0.5*wetFace()),0.012);
+  outgoingLight += sLit*wetSheen(sN,sV,0.85*wetFilm*(1.0-0.5*wetFace()),0.012);
   if (wetHere > 0.01) {
     // A drop is a lens: dark above, and the light gathers at the bottom.
     vec3 n = normalize(sN+1.10*wetTurn(wetLean,normalize(skinOut),normalize(skinFace))+vec3(0.0,0.25,0.0));

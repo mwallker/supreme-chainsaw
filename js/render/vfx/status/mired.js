@@ -121,11 +121,11 @@ function reachOf(triangles, { x, z }, limit) {
 }
 
 const shared = (layer) => (layer.data.live ||= { hold: { value: 1 }, pull: { value: 0 }, slope: { value: new THREE.Vector2() }, drag: { value: new THREE.Vector2() } });
-const RINGS = 12, SIDES = 44;
+const RINGS = 16, SIDES = 52;
 
 function heapMesh(body, layer) {
-  const { scale: S, legs } = body, { seed } = layer, h = (i, j) => hash(i, j, seed), reach = reachOf(trianglesOf(body), body, limitOf(body)), position = [], blob = [], index = [];
-  const corner = (x, y, z, b) => { position.push(x, y, z); blob.push(...b); return position.length / 3 - 1; };
+  const { scale: S, legs } = body, { seed } = layer, h = (i, j) => hash(i, j, seed), reach = reachOf(trianglesOf(body), body, limitOf(body)), position = [], blob = [], toes = [], index = [];
+  const corner = (x, y, z, b, toe = 0) => { position.push(x, y, z); blob.push(...b); toes.push(toe); return position.length / 3 - 1; };
   // The outline: how far the body reaches there, seen from above, and a few unequal lobes.
   const foot = Array.from({ length: SIDES }, (_, i) => {
     const a = i / SIDES * TAU;
@@ -136,19 +136,19 @@ function heapMesh(body, layer) {
   const soft = foot.map((r, i) => (2 * r + foot[(i + 1) % SIDES] + foot[(i + SIDES - 1) % SIDES] + foot[(i + 2) % SIDES] + foot[(i + SIDES - 2) % SIDES]) / 6);
   const lobe = (a) => { let far = 0; for (let j = 0; j < 5; j++) { const turn = Math.cos(a - (j + 0.7 * h(j, 1)) * TAU / 5); far = Math.max(far, (0.45 + 0.55 * h(j, 2)) * Math.max(0, turn) ** 5); } return far; };
   const lump = (x, z) => Math.sin(x * 19 / S + seed) * Math.sin(z * 17 / S + seed * 2) * 0.6 + Math.sin(x * 37 / S - z * 23 / S + seed) * 0.4;
+  const edgeAt = (a, i) => soft[i] + S * (0.19 + 0.21 * lobe(a));
   const height = (a, r, i) => {
-    const edge = soft[i] + S * (0.10 + 0.20 * lobe(a)), inner = soft[i] + 0.02 * S, x = r * Math.cos(a), z = r * Math.sin(a);
-    const fall = r < inner ? 1 : Math.sqrt(Math.max(0, 1 - ((r - inner) / (edge - inner)) ** 2)); // a round, heavy rim
-    return S * fall * (0.125 + 0.028 * lump(x, z) + 0.05 * lobe(a) - 0.02 * smooth(inner, 0, r));
+    const edge = edgeAt(a, i), inner = soft[i] + 0.01 * S, x = r * Math.cos(a), z = r * Math.sin(a), u = Math.max(0, Math.min(1, (r - inner) / (edge - inner)));
+    const fall = 0.30 * (1 - u) + 0.70 * (1 - smooth(0.05, 0.80, u)); // it has slumped, and runs out thin
+    return S * (fall * (0.118 + 0.05 * lobe(a) - 0.02 * smooth(inner, 0, r)) + 0.034 * lump(x, z) * Math.sqrt(fall));
   };
-  const edgeAt = (a, i) => soft[i] + S * (0.10 + 0.20 * lobe(a));
   const none = [0, 0, 0, -1], clod = [0, 0, 0, -1.3];
   const middle = corner(body.x, height(0, 0, 0), body.z, none);
   const rows = Array.from({ length: SIDES }, (_, i) => {
     const a = i / SIDES * TAU, edge = edgeAt(a, i);
     return Array.from({ length: RINGS }, (_, j) => {
-      const u = (j + 1) / RINGS, r = edge * (1 - (1 - u) ** 1.5), last = j === RINGS - 1;
-      return corner(body.x + r * Math.cos(a) * (last ? 1.02 : 1), last ? -0.03 * S : height(a, r, i), body.z + r * Math.sin(a) * (last ? 1.02 : 1), none);
+      const u = (j + 1) / RINGS, r = edge * (1 - (1 - u) ** 1.25), last = j === RINGS - 1;
+      return corner(body.x + r * Math.cos(a), last ? -0.012 * S : height(a, r, i), body.z + r * Math.sin(a), none, smooth(soft[i] + 0.35 * (edge - soft[i]), edge, r));
     });
   });
   for (let i = 0; i < SIDES; i++) {
@@ -175,8 +175,8 @@ function heapMesh(body, layer) {
     for (let j = 0; j < STEPS; j++) for (let m = 0; m < ROUND; m++) { const q = (m + 1) % ROUND; index.push(ring[j][m], ring[j + 1][m], ring[j][q], ring[j][q], ring[j + 1][m], ring[j + 1][q]); }
   }
   // Clods that were kneaded into it, mostly along its rim.
-  for (let n = 0; n < 13; n++) {
-    const a = (n + 0.9 * h(n, 31)) * TAU / 13, i = Math.round(a / TAU * SIDES) % SIDES, r = lerp(soft[i], edgeAt(a, i), 0.30 + 0.72 * h(n, 32)), size = (0.030 + 0.042 * h(n, 33) ** 2) * S, ring = [];
+  for (let n = 0; n < 18; n++) {
+    const a = (n + 0.9 * h(n, 31)) * TAU / 18, i = Math.round(a / TAU * SIDES) % SIDES, r = lerp(soft[i], edgeAt(a, i), 0.20 + 0.78 * h(n, 32)), size = (0.020 + 0.034 * h(n, 33) ** 2) * S, ring = [];
     const x = body.x + r * Math.cos(a), z = body.z + r * Math.sin(a), y = height(a, r, i) - 0.25 * size;
     for (let j = 0; j < 3; j++) ring.push(Array.from({ length: 7 }, (_, m) => { const e = j * 0.5, c = m / 7 * TAU + n, w = size * Math.cos(e) * (0.8 + 0.45 * h(n * 7 + m, 34)); return corner(x + 1.25 * w * Math.cos(c), y + size * Math.sin(e) * (0.8 + 0.3 * h(n * 7 + m, 35)), z + w * Math.sin(c), clod); }));
     const tip = corner(x, y + size * 0.95, z, clod);
@@ -194,12 +194,13 @@ function heapMesh(body, layer) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('miredBlob', new THREE.Float32BufferAttribute(blob, 4));
+  geometry.setAttribute('miredToe', new THREE.Float32BufferAttribute(toes, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), live = shared(layer);
   const uniforms = {
     miredGrow: layer.k, miredHold: live.hold, miredPull: live.pull, miredSlope: live.slope, miredDrag: live.drag, miredFoot: { value: Math.max(...soft) + 0.2 * S }, miredSize: { value: S },
-    miredSeconds: body.shared.seconds, miredNoise: body.shared.noiseMap, miredDay: body.shared.daylight, miredSun: body.shared.sun,
+    miredSeconds: body.shared.seconds, miredNoise: body.shared.noiseMap, miredSheets: body.shared.sheets, miredWay: body.uniforms.skinWay, miredDay: body.shared.daylight, miredSun: body.shared.sun,
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
