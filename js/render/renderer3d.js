@@ -1272,6 +1272,7 @@ export class Renderer {
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
     let ringAt = null;
+    const metre = this.size.height * this.camera.projectionMatrix.elements[5] / 2; // pixels of a metre at a distance of one
     for (const e of recordsOf(this, S)) {
       if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
       const p = this.rpos.get(e.id) || posOf(e);
@@ -1306,11 +1307,12 @@ export class Renderer {
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       const still = r.g.userData.statusBody?.still;
       if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
-      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
       pose(r, t * 1000, !lying && !still);
       this.bodies.hold(r, e, lying ? null : e.st);
       r.animate?.(e, t);
+      r.detail?.(metre * r.inner.scale.x / this.camera.position.distanceTo(r.g.position));
       if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
       if (!lying && e.st) this.missingMotes(r, e.st, t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];

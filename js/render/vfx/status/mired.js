@@ -17,7 +17,7 @@ const PRINT = new THREE.Color().setRGB(0.215, 0.150, 0.080);
 const lerp = (a, b, u) => a + (b - a) * u, smooth = (a, b, u) => { const v = Math.max(0, Math.min(1, (u - a) / (b - a))); return v * v * (3 - 2 * v); };
 
 // ------------------------------------------------------------ the shape of the body
-const isPerson = ({ legs, inner }) => legs.length === 2 || !!inner?.userData.robe;
+const isPerson = ({ legs }) => legs.length === 2;
 /** How far from the middle a person's own body reaches at most: what is farther out is held in a hand. */
 const limitOf = (body) => (isPerson(body) ? 0.31 * body.scale : Infinity);
 

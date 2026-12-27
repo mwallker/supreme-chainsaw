@@ -59,7 +59,7 @@ for (const key of Object.keys(CREATURES)) {
       const first = rig(parts).children.find(o => o.isSkinnedMesh);
       const second = rig(model.inner).children.find(o => o.isSkinnedMesh);
       assert.notEqual(first.skeleton, second.skeleton);
-      assert.notEqual(first.geometry, second.geometry);
+      assert.equal(first.geometry, second.geometry, 'the shape is there once for all people');
       assert.notEqual(first.skeleton.bones[0], second.skeleton.bones[0]);
     }
     models.push([`${key} ${more.eq?.offhand.id || ''}`, rig(parts) || parts, rig(model.inner) || model.inner]);
@@ -82,7 +82,7 @@ for (const [name, parts, model] of models) {
   if (parts.scale.equals(model.scale)) assert.ok(a.min.distanceTo(b.min) + a.max.distanceTo(b.max) < 1e-5, `${name}: the size, which a shell of ice goes by`);
   // Another number of lights compiles every material of the world again. A model asks for a place in the renderer's pool with `glow` instead.
   model.traverse((o) => assert.ok(!o.isLight, `${name} has a light of its own`));
-  model.traverse((o) => assert.ok(!o.isMesh || !o.material.vertexColors || !o.geometry.userData.shared, `${name}: its shape goes with it`));
+  model.traverse((o) => assert.ok(!o.isMesh || o.isSkinnedMesh || !o.material.vertexColors || !o.geometry.userData.shared, `${name}: its shape goes with it`));
 }
 
 // Both sides, clear and patterned materials keep their own mesh, a single part is not touched, and the shapes that parts share stay whole.
@@ -98,8 +98,8 @@ for (const [name, parts, model] of models) {
   assert.equal(group.children.filter((o) => o.material === both).length, 1);
 }
 // A model that was sent back is pink all over, in one call.
-NOT_READY.add('creature:skeleton');
-const pink = buildCreature({ kind: 'enemy', type: 'skeleton' }).inner;
+NOT_READY.add('creature:wolf');
+const pink = buildCreature({ kind: 'enemy', type: 'wolf' }).inner;
 NOT_READY.clear();
 assert.equal(pink.children.length, 1); assert.equal(pink.children[0].material.color.getHexString(), 'ff00c8');
 assert.equal(buildCreature({ kind: 'enemy', type: 'nobody' }).inner.children.length, 1);

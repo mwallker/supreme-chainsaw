@@ -1,5 +1,5 @@
-// How a whole body moves when it acts or is hurt: for the models of the campaign, which have no limbs to move.
-// (The training dummy has: see vfx/dummy-motion.js.) Each number pair is how far the body draws back during the
+// How a whole body moves when it acts or is hurt: for every creature of the campaign. The limbs of
+// people only walk and stand by themselves (vfx/training-dummy.js), and play whole clips on the playground (vfx/dummy-motion.js). Each number pair is how far the body draws back during the
 // wind-up, and how far it goes at the moment of release, from where it settles again.
 //
 //   lean  radians, forwards    push  metres, forwards    turn  radians    lift  metres    spin  whole turns

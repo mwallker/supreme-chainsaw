@@ -354,6 +354,40 @@ function bakeGear(gear) {
   mesh(gear,geometry,painted);
 }
 
+// Far away, corners of a joint that lie close together become one. The levels are
+// lists of triangles over the same corners, so they share every attribute.
+const CELLS=[.03,.07], FROM=[170,70], SLACK=.85; // metres; pixels to a metre from which a level is used, and it is left a little later
+function coarser(geo,cell,joints,plain) {
+  const {position,skinIndex,uv}=geo.attributes, best=new Map(), keys=[], at=new T.Vector3(), centre=new T.Vector3();
+  for (let i=0;i<position.count;i++) {
+    const key=[skinIndex.getX(i),plain ? uv.getX(i) : 0,...[position.getX(i),position.getY(i),position.getZ(i)].map(v=>Math.round(v/cell))].join();
+    // The corner furthest out stays, or thin inlays would sink into what is below them.
+    const far=at.fromBufferAttribute(position,i).distanceTo(centre.setFromMatrixPosition(joints[skinIndex.getX(i)].matrixWorld));
+    if (!(best.get(key)?.far>=far)) best.set(key,{i,far});
+    keys.push(key);
+  }
+  const to=keys.map(key=>best.get(key).i);
+  const index=[], had=new Set();
+  for (let i=0;i<geo.index.count;i+=3) {
+    const [a,b,c]=[0,1,2].map(k=>to[geo.index.getX(i+k)]);
+    if (a===b||b===c||c===a) continue;
+    const low=Math.min(a,b,c), key=(low===a ? [a,b,c] : low===b ? [b,c,a] : [c,a,b]).join();
+    if (had.has(key)) continue;
+    had.add(key);
+    index.push(a,b,c);
+  }
+  const out=new T.BufferGeometry();
+  out.attributes=geo.attributes; // the very same, with what a status adds to them
+  out.setIndex(index);
+  return out;
+}
+/** `plain` is for one colour of the palette to a part, which must not run into the next. */
+function levelsOf(geo,joints,plain) {
+  const all=[geo,...CELLS.map(cell=>coarser(geo,cell,joints,plain))];
+  for (const level of all) { level.userData.shared=true; level.userData.coarse=all.at(-1); }
+  return all;
+}
+
 const skins=new Map();
 export function bindDummy(root,lowPower) {
   // At bind time equipment is detached and the figure is in its rest pose.
@@ -367,16 +401,25 @@ export function bindDummy(root,lowPower) {
     groups.get(material).push(part);
   });
   if (!skins.has(lowPower)) skins.set(lowPower,Array.from(groups,([material,parts])=>
-    [material,skinGeometry(parts,joints,lowPower)]));
+    [material,levelsOf(skinGeometry(parts,joints,lowPower),joints,material===painted)]));
   for (const parts of groups.values()) for (const part of parts) part.removeFromParent();
-  const skeleton=new T.Skeleton(joints);
-  for (const [material,geometry] of skins.get(lowPower)) {
-    // A status adds attributes to its own geometry. Share only the template.
-    const part=new T.SkinnedMesh(geometry.clone(),material);
+  const skeleton=new T.Skeleton(joints), meshes=[];
+  for (const [material,levels] of skins.get(lowPower)) {
+    const part=new T.SkinnedMesh(levels[0],material);
     part.bind(skeleton,new T.Matrix4());
     part.castShadow=part.receiveShadow=true;
     part.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),2);
     root.add(part);
+    meshes.push([part,levels]);
   }
-  return skeleton;
+  let now=0;
+  /** Draws the body in the detail that suits its size, in pixels to a metre. */
+  const detail=pixels=>{
+    let level=FROM.findIndex((from,i)=>pixels>=from*(i>=now ? SLACK : 1));
+    if (level<0) level=FROM.length;
+    if (level===now) return;
+    now=level;
+    for (const [part,levels] of meshes) part.geometry=levels[now];
+  };
+  return {skeleton,detail};
 }
