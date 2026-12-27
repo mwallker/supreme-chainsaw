@@ -27,6 +27,7 @@ export function flameGeometry(lowPower) {
 }
 
 // Tileable noise shared by all flames. Linear filtering interpolates neighboring samples.
+// Alpha holds red moved by (37,17), the step between two slices of the 3D noise made of it: one fetch of `.ra` reads both slices.
 function noiseTexture() {
   const size = 128;
   const data = new Uint8Array(size * size * 4);
@@ -35,6 +36,7 @@ function noiseTexture() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     data[i] = seed >>> 24;
   }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) data[(y*size + x)*4 + 3] = data[((y + 17)%size*size + (x + 37)%size)*4];
   const texture = new THREE.DataTexture(data, size, size);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;

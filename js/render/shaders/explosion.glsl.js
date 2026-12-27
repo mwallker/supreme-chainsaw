@@ -91,7 +91,8 @@ float noise3(vec3 p) {
   f = f*f*(3.-2.*f);
   vec2 shift = vec2(37.,17.);
   vec2 uv = floor(p.xy)+f.xy+shift*floor(p.z)+.5;
-  return mix(texture2D(noiseMap,uv/128.).r,texture2D(noiseMap,(uv+shift)/128.).r,f.z)-.5;
+  vec2 slices = texture2D(noiseMap,uv/128.).ra; // both slices in one fetch, see noiseTexture() in vfx/fire.js
+  return mix(slices.x,slices.y,f.z)-.5;
 }
 // Taper each fold along its own axis. Pull the roots apart as the flash dies.
 float fold(vec3 p, vec3 axis, float width, float split) {
@@ -114,6 +115,10 @@ void main() {
     float cooling = smoothstep(.16,.52,age);
     float swell = min(.64+.4*size,1.+.15*(size-.9));
     float loft = .5*smoothstep(.1,.5,age);
+    float flash = .3+.14*expansion;
+    // The farthest that any tongue can have come, and the smallest gap in the middle: see the loop.
+    float shotMost = 1.-exp(-46.*age);
+    float gapLeast = 1.2*smoothstep(.09,.52,age);
     // The burst stays rooted at the impact point.
     vec3 center = vec3(0.,.1,0.);
     vec3 axis = normalize(direction-(entry-center)*worldScale);
@@ -210,47 +215,57 @@ void main() {
       vec3 dir = local/max(len,.001);
       float density = 0.;
       vec3 rgb = vec3(0.);
-      if (age < .56 && len < 1.7) {
+      if (age < .54 && len < 1.7) {
         // Hot gas rises, the farther from the ground the faster.
         vec3 gas = local;
         gas.y -= loft*smoothstep(.1,.9,len);
         len = length(gas);
         dir = gas/max(len,.001);
-        // The turbulence streams outward through the flames all the time,
-        // and folds them over harder as the push behind them fades.
-        vec3 w = gas*5.2-dir*(1.6*expansion+7.*age)+seed;
-        float roll = noise3(w);
-        float curl = noise3(w*2.3+roll*1.5);
-        vec3 bent = normalize(dir+len*vec3(roll,curl*.7,-roll-.6*curl)*(.2+.9*age));
-        float lobe = noise3(bent*2.3+seed);
-        float tongue = noise3(bent*6.2+seed.zxy+.5*lobe);
-        float sharp = smoothstep(-.2,.45,.5*lobe+.8*tongue);
-        // A flash fills the middle at once. Each tongue then breaks out of it
-        // in its own time and at its own speed, and never falls back.
-        float pace = clamp(.5+1.5*noise3(bent*3.7+seed.yzx),0.,1.);
-        float shot = 1.-exp(-mix(13.,46.,pace)*max(0.,age-.055*(1.-pace)));
-        float flash = .3+.14*expansion;
-        float reach = swell*(flash+(.1+.08*lobe+.56*sharp*sharp+.1*smoothstep(-.1,.7,dir.y))*shot+.12*age);
-        float streak = noise3(bent*13.+seed-bent.yzx*(len*3.-4.*age));
-        float d = reach-len+(.1+.27*len)*streak+.13*roll+.11*curl+(.14+.2*len)*crease;
-        // The fuel runs out in the middle first. The gap chases the tips
-        // outward, so the flames tear off and fly on until it overtakes them.
-        float gap = 1.5*smoothstep(.09,.52,age)*mix(1.25,.8,pace);
-        d = min(d,len-gap+.14+.5*roll+.42*curl);
-        float fire = smoothstep(-.01,.04,d)*(1.-smoothstep(.4,.54,age));
-        float depth = clamp(1.-len/max(reach,.001),0.,1.);
-        float heat = .1+1.3*depth+.34*roll+.34*curl+.34*streak+.8*crease;
-        // Torn-off flames keep a bright heart and darken toward their rims.
-        heat = mix(heat,-.12+2.6*d+.5*curl+.5*streak+.7*crease,cooling);
-        // The outer flames are opaque, so show the glare of the core through them.
-        heat += (.8*glare-.06)*(1.-cooling);
-        heat += .5*(1.-smoothstep(.0,.07,age));
-        vec3 flame = mix(edge*vec3(.62,.5,.4),edge,smoothstep(-.12,.14,heat));
-        flame = mix(flame,body,smoothstep(.18,.42,heat));
-        flame = mix(flame,hot,smoothstep(.56,.84,heat));
-        flame += vec3(.8,.56,.2)*smoothstep(.9,1.4,heat);
-        rgb = flame*1.25;
-        density = 1.5*fire;
+        // Most samples lie outside of the flames. Every noise is within .5 of zero, which limits how far the edge can be from
+        // here. The rest of the noise is only read where that leaves room for fire.
+        float ragged = .1+.27*len;
+        float rim = (.14+.2*len)*crease-len;
+        if (swell*(flash+.8*shotMost+.12*age)+rim+.5*ragged+.12 > -.01 && len-gapLeast+.6 > -.01) {
+          // The turbulence streams outward through the flames all the time,
+          // and folds them over harder as the push behind them fades.
+          vec3 w = gas*5.2-dir*(1.6*expansion+7.*age)+seed;
+          float roll = noise3(w);
+          float curl = noise3(w*2.3+roll*1.5);
+          vec3 bent = normalize(dir+len*vec3(roll,curl*.7,-roll-.6*curl)*(.2+.9*age));
+          float lobe = noise3(bent*2.3+seed);
+          float tongue = noise3(bent*6.2+seed.zxy+.5*lobe);
+          float sharp = smoothstep(-.2,.45,.5*lobe+.8*tongue);
+          float throwOut = .1+.08*lobe+.56*sharp*sharp+.1*smoothstep(-.1,.7,dir.y);
+          float fold = rim+.13*roll+.11*curl;
+          float hollow = len+.14+.5*roll+.42*curl;
+          if (swell*(flash+throwOut*shotMost+.12*age)+fold+.5*ragged > -.01 && hollow-gapLeast > -.01) {
+            // A flash fills the middle at once. Each tongue then breaks out of it
+            // in its own time and at its own speed, and never falls back.
+            float pace = clamp(.5+1.5*noise3(bent*3.7+seed.yzx),0.,1.);
+            float shot = 1.-exp(-mix(13.,46.,pace)*max(0.,age-.055*(1.-pace)));
+            float reach = swell*(flash+throwOut*shot+.12*age);
+            float streak = noise3(bent*13.+seed-bent.yzx*(len*3.-4.*age));
+            float d = reach+fold+ragged*streak;
+            // The fuel runs out in the middle first. The gap chases the tips
+            // outward, so the flames tear off and fly on until it overtakes them.
+            float gap = 1.5*smoothstep(.09,.52,age)*mix(1.25,.8,pace);
+            d = min(d,hollow-gap);
+            float fire = smoothstep(-.01,.04,d)*(1.-smoothstep(.4,.54,age));
+            float depth = clamp(1.-len/max(reach,.001),0.,1.);
+            float heat = .1+1.3*depth+.34*roll+.34*curl+.34*streak+.8*crease;
+            // Torn-off flames keep a bright heart and darken toward their rims.
+            heat = mix(heat,-.12+2.6*d+.5*curl+.5*streak+.7*crease,cooling);
+            // The outer flames are opaque, so show the glare of the core through them.
+            heat += (.8*glare-.06)*(1.-cooling);
+            heat += .5*(1.-smoothstep(.0,.07,age));
+            vec3 flame = mix(edge*vec3(.62,.5,.4),edge,smoothstep(-.12,.14,heat));
+            flame = mix(flame,body,smoothstep(.18,.42,heat));
+            flame = mix(flame,hot,smoothstep(.56,.84,heat));
+            flame += vec3(.8,.56,.2)*smoothstep(.9,1.4,heat);
+            rgb = flame*1.25;
+            density = 1.5*fire;
+          }
+        }
       }
       if (smoke > 0. && density < .5) {
         vec3 s = q-plume;

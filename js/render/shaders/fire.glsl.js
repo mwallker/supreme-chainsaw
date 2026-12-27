@@ -66,8 +66,8 @@ float flow(vec3 p) {
   f = f*f*(3.0-2.0*f);
   vec2 shift = vec2(37.0,17.0);
   vec2 uv = cell.xy + f.xy + shift*cell.z + 0.5;
-  return mix(texture2D(noiseMap, uv/128.0).r,
-             texture2D(noiseMap, (uv+shift)/128.0).r, f.z)-0.5;
+  vec2 slices = texture2D(noiseMap, uv/128.0).ra;
+  return mix(slices.x, slices.y, f.z)-0.5;
 }
 void main() {
   if (heat.y >= 0.0) {
@@ -88,6 +88,13 @@ void main() {
   float samples = mix(float(STEPS)/3.0,float(STEPS),proximity)*effort;
   float stepSize = path / samples;
   #ifdef PAINTED_FIRE
+  // The flames stand in a cylinder inside the box. Rays that miss it end here, the others visit only the samples in it.
+  float across = max(dot(ray.xz,ray.xz),.000001), toward = dot(localPos.xz,ray.xz);
+  float chord = toward*toward - across*(dot(localPos.xz,localPos.xz)-.2116);
+  if (chord <= 0.) discard;
+  chord = sqrt(chord);
+  int first = int(clamp(floor((-toward-chord)/across/max(stepSize,.00001)-1.),0.,float(STEPS)));
+  float leave = (chord-toward)/across;
   // Adjacent volumes sample the same rising field in world space.
   // Keep height local so growth, slopes and intensity still move the roots.
   mat2 basis = mat2(footprint.zw,vec2(-footprint.w,footprint.z));
@@ -109,9 +116,11 @@ void main() {
   float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   float offset = .37+.26*jitter;
   float fuel = 0., halo = 0., smoke = 0.;
-  for (int i=0; i<STEPS; i++) {
+  // At most STEPS turns whatever the first one is: a stray value must never keep the card busy.
+  for (int turn=0; turn<STEPS; turn++) {
+    int i = first+turn;
     float fraction = min(1.,samples-float(i));
-    if (fraction<=0.) break;
+    if (fraction<=0. || float(i)*stepSize>leave) break;
     vec3 q = localPos + ray*((float(i)+offset*fraction)*stepSize);
     float radius = length(q.xz);
     if (radius>.46) continue;

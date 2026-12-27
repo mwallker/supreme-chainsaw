@@ -13,11 +13,13 @@ import { LIT, GLOWING } from '../../models/merge-parts.js';
 import { buildCreature, creatureKey } from '../../models/creatures.js';
 import { workshop } from '../../buildings/workshop.js';
 import { StatusSprites } from './sprites.js';
+import { showLevel } from './detail.js';
 import { SHEETS, SIZE, perform } from './sheets.js';
 import { skinBaseVertex, skinBasePlace, skinBasePlaced, skinBaseFragment, skinBaseColor, skinBaseShine } from '../../shaders/status-skin.glsl.js';
 
 const IDS = Object.keys(STATUSES), KEYS = Object.fromEntries(IDS.map((id) => [id, `status:${id}`]));
 const SIDES = 9, LEVELS = [0, 0.15, 0.42, 0.68, 0.9], STEP = 2 * Math.PI / SIDES;
+const MIDDLES = Array.from({ length: SIDES }, (_, k) => (k + 0.5) * STEP), SIDE_X = MIDDLES.map(Math.cos), SIDE_Z = MIDDLES.map(Math.sin), SIDE_IN = Math.cos(STEP / 2);
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
 
 // ------------------------------------------------------------ the painted sheets
@@ -105,7 +107,7 @@ function outline(points) {
   // A point lies behind one side of the outline. Both corners of that side have to be far enough out for the side to pass outside it.
   for (let i = 0; i < points.length; i += 3) {
     const px = points[i] - x, pz = points[i + 2] - z, k = Math.floor((Math.atan2(pz, px) + 2 * Math.PI) / STEP) % SIDES, j = (k + 1) % SIDES;
-    const far = (px * Math.cos((k + 0.5) * STEP) + pz * Math.sin((k + 0.5) * STEP)) / Math.cos(STEP / 2);
+    const far = (px * SIDE_X[k] + pz * SIDE_Z[k]) / SIDE_IN;
     for (let l = 0; l < LEVELS.length; l++) if (Math.abs(points[i + 1] / high - LEVELS[l]) < 0.17) { reach[l][k] = Math.max(reach[l][k], far); reach[l][j] = Math.max(reach[l][j], far); }
   }
   return { x, z, high, reach, widest: Math.max(...reach.flat()) };
@@ -188,6 +190,7 @@ class Body {
 // The looks that a shader is joined from are written as one letter for each status, in the order of IDS; '-' leaves a status out.
 const pick = (choose) => IDS.map((id, i) => choose(id, i)).join('');
 const kindOf = (m) => [m.type, m.flatShading, m.side, m.transparent, !!m.map, m.customProgramCacheKey()].join(' ');
+const BUDGET = 4; // milliseconds of a frame for dressing bodies. A shower wets everybody at once, and roots take a while to make.
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** The material of a mesh with the statuses in `looks`. What is in `uniforms` can be replaced at any time. */
@@ -212,7 +215,7 @@ function joined(material, looks, uniforms) {
 
 // ------------------------------------------------------------ all bodies of a renderer
 export class StatusBodies {
-  #all = new Set(); #kept = new Map(); #pending = new Set(); #made = new Map(); #blanks = new Map(); #met = new Set(); #sample = null; #begun = null;
+  #late = new Map(); #spent = 0; #all = new Set(); #kept = new Map(); #pending = new Set(); #made = new Map(); #blanks = new Map(); #met = new Set(); #sample = null; #begun = null;
   /** `ice` are the uniforms of the ice on the ground: its textures and its daylight are used here. */
   constructor(renderer, ice) {
     this.renderer = renderer;
@@ -305,14 +308,20 @@ export class StatusBodies {
   /** Says what a creature or an object has right now: `st` is status → turns, or null for nothing. `r` is its record: { g, inner, … }. */
   hold(r, e, st) {
     let body = r.g.userData.statusBody;
+    if (this.#late.size) this.#late.delete(r);
     if (!st && !body) return;
-    let changed = false;
+    let changed = false, start = 0;
     for (const id of IDS) {
       const n = st ? st[id] : 0, on = (n > 0 || n === true) && isReady(KEYS[id]);
       if (!on && !body) continue;
       const layer = body?.list.find((l) => l.id === id);
       if (!on) { if (layer) layer.on = false; continue; }
       const look = lookOf(e, id);
+      if (layer?.look !== look) {
+        // Enough done for this frame: the rest comes in the next ones.
+        if (this.#spent > BUDGET) { this.#late.set(r, { e, st }); continue; }
+        start ||= performance.now();
+      }
       if (!body) { body = r.g.userData.statusBody = new Body(r, e, this.shared, this.renderer); this.#all.add(body); }
       if (layer && layer.look === look) { layer.on = true; layer.n.value = STATUSES[id].level?.(e) || 1; continue; }
       if (layer) this.#remove(body, layer);
@@ -321,6 +330,14 @@ export class StatusBodies {
     }
     if (body) { body.e = e; body.still = body.list.some((l) => l.on && l.def.still); }
     if (changed) this.#dress(body);
+    if (start) this.#spent += performance.now() - start;
+  }
+  /** Goes on with the bodies that had to wait, for as long as `budget` allows. */
+  #catchUp(budget) {
+    for (const [r, { e, st }] of this.#late) {
+      if (this.#spent > budget) break;
+      if (r.g.parent) this.hold(r, e, st); else this.#late.delete(r); // it may have gone from the world
+    }
   }
 
   #layer(body, id, look, e) {
@@ -399,14 +416,20 @@ export class StatusBodies {
   }
 
   /** Once all statuses are on their bodies. For pictures: the game does not wait. */
-  async ready() { while (this.#pending.size) await Promise.all(this.#pending); }
+  async ready() {
+    while (this.#late.size) { this.#spent = 0; this.#catchUp(BUDGET); }
+    while (this.#pending.size) await Promise.all(this.#pending);
+  }
 
   /** Once a frame, when all bodies stand where they belong. */
   step(t, dt, day, sun) {
     const { air, shared } = this;
     shared.sun.value.copy(sun).normalize();
     shared.seconds.value = t;
+    this.#catchUp(BUDGET);
+    this.#spent = 0;
     air.begin();
+    const { camera, size } = this.renderer, metre = size.height * camera.projectionMatrix.elements[5] / 2; // pixels of a metre at a distance of one
     for (const body of this.#all) {
       const { g, inner, list, move } = body;
       if (dt > 0) {
@@ -426,6 +449,7 @@ export class StatusBodies {
         const layer = list[i], { def, k } = layer;
         if (layer.placed) k.value = Math.max(0, Math.min(1, k.value + (layer.on ? dt / (def.grow || 0.6) : -dt / (def.fade || 0.5))));
         if (!layer.on && k.value === 0) { this.#remove(body, layer); continue; }
+        if (layer.mesh) showLevel(layer.mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
         def.update?.(body, k.value, t, dt, layer);
         if (inner) def.pose?.(body, k.value, t, inner, layer);
         if (k.value > 0) def.air?.(body, k.value, t, air, layer);

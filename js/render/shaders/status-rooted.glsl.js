@@ -102,18 +102,19 @@ attribute vec3 rootedSpine, rootedGrain;
 attribute vec4 rootedLive;
 uniform float rootedGrow, rootedPull, rootedOpen, rootedSeconds;
 varying vec3 rooted_grain, rooted_at, rooted_world, rooted_face;
-varying float rooted_up;
+varying float rooted_up, rooted_side; // rooted_side is -1 on the back of a leaf
 `;
 export const rootedWoodVertex = /* glsl */ `
 {
-  float grown = smoothstep(0.0,0.24,rootedGrow*1.24-rootedLive.x), blade = step(0.5,rootedGrain.z);
+  float back = step(1.5,rootedGrain.z), grown = smoothstep(0.0,0.24,rootedGrow*1.24-rootedLive.x), blade = step(0.5,rootedGrain.z-2.0*back);
   // A tightening root swells like a muscle, one part after the other.
   float swell = 1.0+(1.0-blade)*rootedPull*0.13*(0.5+0.5*sin(rootedLive.x*19.0-rootedSeconds*5.0+rootedLive.y));
   transformed = mix(rootedSpine,position,grown*swell);
   transformed += blade*normal*0.09*distance(position,rootedSpine)*sin(rootedSeconds*1.9+rootedLive.y*3.0);
   transformed.xz += rootedLive.zw*(rootedPull-rootedOpen*(1.0-rootedGrow));
+  rooted_grain = rootedGrain-vec3(0.0,0.0,2.0*back);
+  rooted_side = 1.0-2.0*back;
 }
-rooted_grain = rootedGrain;
 rooted_at = position;
 rooted_up = normal.y;
 rooted_world = (modelMatrix*vec4(transformed,1.0)).xyz;
@@ -126,7 +127,7 @@ uniform float rootedDay, rootedMoss, rootedSize;
 uniform vec2 rootedWay;
 uniform vec3 rootedSun;
 varying vec3 rooted_grain, rooted_at, rooted_world, rooted_face;
-varying float rooted_up;
+varying float rooted_up, rooted_side; // rooted_side is -1 on the back of a leaf
 float rooted_thin;
 `;
 export const rootedWoodColor = /* glsl */ `
@@ -136,7 +137,7 @@ export const rootedWoodColor = /* glsl */ `
   vec3 spot = vec3(rooted_grain.xy,BARK), at = rooted_at/rootedSize;
   vec4 bark = texture(rootedSheets,spot);
   vec2 broad = texture2D(rootedNoise,(at.xz+at.y*vec2(0.7,-0.6))*0.09).rg;
-  vec3 n = normalize(rooted_face)*(gl_FrontFacing ? 1.0 : -1.0), dx = dFdx(rooted_world), dy = dFdy(rooted_world), a = cross(dy,n), b = cross(n,dx);
+  vec3 n = normalize(rooted_face)*sign(rooted_side), dx = dFdx(rooted_world), dy = dFdy(rooted_world), a = cross(dy,n), b = cross(n,dx);
   vec2 ux = dFdx(rooted_grain.xy), uy = dFdy(rooted_grain.xy);
   float area = dot(dx,a), rise = texture(rootedSheets,spot+vec3(0.005,0.0,0.0)).a-bark.a, climb = texture(rootedSheets,spot+vec3(0.0,0.005,0.0)).a-bark.a;
   vec3 lean = -0.011*rootedSize*(rise*(a*ux.x+b*uy.x)+climb*(a*ux.y+b*uy.y))/(0.005*(abs(area) < 1e-9 ? 1e-9 : area));
@@ -158,6 +159,10 @@ export const rootedWoodColor = /* glsl */ `
   rooted_thin = leafy*max(0.0,-dot(n,rootedSun)); // the sun shines through it
   diffuseColor.rgb = mix(wood,leaf,leafy);
 }
+`;
+/** After normal_fragment_begin: only front faces are drawn, and those on the back of a leaf face the other way. */
+export const rootedWoodNormal = /* glsl */ `
+normal *= sign(rooted_side);
 `;
 export const rootedWoodShine = /* glsl */ `
 outgoingLight += diffuseColor.rgb*(vec3(0.15,0.17,0.20)+0.55*rooted_thin*vec3(1.0,1.15,0.35))*rootedDay; // the shaded side stays readable
