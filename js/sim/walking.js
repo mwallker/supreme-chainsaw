@@ -8,9 +8,9 @@
 import { TILES } from '../data/tiles.js';
 import { objName } from '../data/objects.js';
 import { FIXTURES, blocks } from '../data/blocking.js';
-import { CELL, hx, hz, neighbors, worldToHex } from './hex.js';
+import { CELL, HEX_R, hx, hz, neighbors, worldToHex } from './hex.js';
 import { placeAt } from '../util.js';
-import { findPath, footprint, reachField, walkable } from './map.js';
+import { CLIMB, ELEV, findPath, footprint, reachField, walkable } from './map.js';
 
 /** The cells that the bodies of all living creatures but `me` take up. */
 export function bodiesOf(map, index, me) {
@@ -61,6 +61,19 @@ export function walkGround(map, index, me) {
     });
   }
   return { map, kind, cliffs };
+}
+
+/**
+ * Does the ground rise by more than a step within one cell? For the map a cliff is a line between two level cells, but the wall that is
+ * drawn there leans and has round corners, so it takes up cells of its own. `top(x, z)` is the height of the drawn ground in metres.
+ */
+export function tooSteep(top, x, z) {
+  let low = top(x, z), high = low;
+  for (let k = 0; k < 6; k++) {
+    const h = top(x + HEX_R * Math.sin(k * Math.PI / 3), z + HEX_R * Math.cos(k * Math.PI / 3));
+    low = Math.min(low, h); high = Math.max(high, h);
+  }
+  return high - low > CLIMB * ELEV;
 }
 
 /**
