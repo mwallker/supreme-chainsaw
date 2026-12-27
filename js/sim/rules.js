@@ -1,7 +1,6 @@
 // Core interaction rules: statuses, surfaces & elements, damage, death.
 // All functions take the host Game `G` and mutate authoritative state.
 import { T, TILES } from '../data/tiles.js';
-import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
 import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js';
@@ -1408,8 +1407,8 @@ function breachWalls(G, x, y, r) {
   const info = G.state.levelInfo, walls = info?.walls;
   if (!walls?.length) return 0;
   const cx = hx(x, y), cz = hz(x, y), inBuilding = (px, pz) => (info.buildings || []).some((b) => px >= b.ax - 0.4 && px <= b.bx + 0.4 && pz >= b.az - 0.4 && pz <= b.bz + 0.4);
-  const gone = walls.filter(([ax, az, bx, bz]) => {
-    if (inBuilding((ax + bx) / 2, (az + bz) / 2)) return false;
+  const gone = walls.filter(([ax, az, bx, bz, , , ofHouse]) => {
+    if (ofHouse || inBuilding((ax + bx) / 2, (az + bz) / 2)) return false;
     const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((cx - ax) * (bx - ax) + (cz - az) * (bz - az)) / l2)) : 0;
     return Math.hypot(cx - (ax + (bx - ax) * t), cz - (az + (bz - az) * t)) <= r;
   });

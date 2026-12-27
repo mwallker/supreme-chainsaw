@@ -2,12 +2,13 @@
 // and designed encounter sites placed along the road (deterministic per level seed).
 import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
-import { OBJECTS } from '../data/objects.js';
 import { LEVELS } from '../data/levels.js';
+import { SCENERY } from '../data/scenery.js';
 import { makeEnemy } from './entities.js';
-import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, worldToHex1, CELL, ROW } from './hex.js';
+import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
 import { CLIMB, CLIMB_AID } from './map.js';
+import { cellsRound, doorway, houseAt, houseRect, houseWalls, indoors, storeCells, underHouse } from './houses.js';
 
 /** World-space distance between two tile centres of the coarse layout. */
 const wd = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by));
@@ -16,7 +17,6 @@ const discC = (cx, cy, r) => hexRange(cx, cy, Math.ceil(r * 1.16) + 1).filter(([
 const LAND_LEVELS = 6; // elevation levels between the shore and the foothills
 const SCATTER = new Set(['tree', 'bush', 'rock', 'ore', 'sulfur_rock', 'burnt_tree']);
 const isWaterT = (t) => t === T.DEEP || t === T.SHALLOW || t === T.LAVA;
-const cls = (t) => (isWaterT(t) ? 0 : t === T.MOUNTAIN ? 2 : 1); // water, land, mountain
 
 /**
  * A level is planned on a coarse 1 m hex grid (where the road runs, where sites, camps and scatter go:
@@ -50,6 +50,8 @@ export function generateLevel(levelIdx) {
       if (d <= r) f(x, y, fidx(x, y), d);
     }
   };
+  const spots = { start: c.path[0], exit: [c.info.exit.x, c.info.exit.y] };
+  for (const en of c.info.encounters) spots[en.id] = [en.x, en.y];
   const roadF = new Uint8Array(N), resF = new Uint8Array(N), smoothF = new Uint8Array(N);
   const rnd = (x, y, k) => hash01(x * 1.37 + k * 17.3 + def.seed * 0.013, y * 2.11 + k * 5.9);
   // the road: a smoothed line through the planned path, a little under 2 m wide
@@ -95,14 +97,37 @@ export function generateLevel(levelIdx) {
       });
     } else if (op.k === 'reserve') each(wx, wz, op.r + 0.5, (x, y, i) => { resF[i] = smoothF[i] = 1; });
   }
+  // Houses: a floor of wood, and a trodden way from the door. `wild` is the ground without them.
+  const wild = Uint8Array.from(tiles), houses = [];
+  for (const { near, x, z, stores, ...options } of SCENERY[def.id]?.houses || []) {
+    const from = anchor(spots, near), house = from && { ...houseAt(from[0] + x, from[1] + z, options), stores };
+    const why = !from ? `there is no "${near}"` : noRoom(house, { inbF, fidx, tiles, roadF, entities: c.entities, shapes: c.shapes, houses });
+    if (why) console.warn(`data/scenery.js: the house of ${def.id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`); else houses.push(house);
+  }
+  for (const house of houses) {
+    const { at, front } = doorway(house, 2.6), [dx, dz] = [front[0] - at[0], front[1] - at[1]], long = Math.hypot(dx, dz);
+    for (const [x, y, wx, wz] of cellsRound(house)) {
+      if (!inbF(x, y)) continue;
+      const i = fidx(x, y), t = ((wx - at[0]) * dx + (wz - at[1]) * dz) / long, side = Math.abs((wx - at[0]) * dz - (wz - at[1]) * dx) / long;
+      if (underHouse(house, wx, wz, 0.8)) smoothF[i] = 1;
+      if (indoors(house, wx, wz)) tiles[i] = T.FLOOR;
+      else if (t > 0 && t < long && side < 0.6 && tiles[i] === T.GRASS) tiles[i] = T.DIRT;
+    }
+  }
   // ---- what stands in the world moves onto the fine grid; scatter that would now stand in water or rock is left out
   const toFine = (x, y) => worldToHex(hx(x, y), hz(x, y));
+  const cut = []; // what a house has taken the place of
   c.entities = c.entities.filter((e) => {
     const ct = c.tiles[e.x + e.y * c.W];
     [e.x, e.y] = toFine(e.x, e.y);
     if (e.hx != null) { e.hx = e.x; e.hy = e.y; }
     const i = fidx(e.x, e.y), t = TILES[tiles[i]];
-    if (SCATTER.has(e.type)) return t.pass && !t.water;
+    if (SCATTER.has(e.type)) {
+      if (!TILES[wild[i]].pass || TILES[wild[i]].water) return false;
+      if (!houses.some((h) => underHouse(h, fx(e.x, e.y), fz(e.x, e.y), 0.5))) return true;
+      cut.push(e);
+      return false;
+    }
     if (!t.pass && TILES[ct].pass) tiles[i] = ct; // a designed piece keeps the ground it was placed on
     return true;
   });
@@ -114,9 +139,10 @@ export function generateLevel(levelIdx) {
   if (info.oil) info.oil = info.oil.map(([x, y, r]) => [...toFine(x, y), r]);
   if (info.safe) info.safe = info.safe.map(([x, y, r]) => [...toFine(x, y), r]);
   const spawn = conv({ ...c.spawn });
-  fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each });
-  info.walls = buildWalls(W, H, tiles, c.shapes, roadF, c.entities);
-  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed });
+  fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses });
+  info.walls = buildWalls(W, H, tiles, [...houses.map((house) => ({ type: 'house', house })), ...c.shapes], roadF, c.entities);
+  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed, wild, cut, built: (x, y) => houses.some((h) => underHouse(h, fx(x, y), fz(x, y), 0.8)) });
+  stock({ tiles, W, houses, entities: c.entities, id: def.id }); // after the ledges, whose places depend on what stands there already
   // loose boulders (H4) sit on the highest ground near their site and fall onto it when they are knocked loose
   const taken = new Set(c.entities.map((e) => e.x + e.y * W));
   for (const enc of def.encounters) {
@@ -128,10 +154,56 @@ export function generateLevel(levelIdx) {
       .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || dist(p[0], p[1], en.x, en.y) - dist(q[0], q[1], en.x, en.y))[0];
     if (hi) c.entities.push({ kind: 'object', type: 'loose_rock', x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
   }
-  info.buildings = c.shapes.filter((sh) => sh.type === 'rect');
+  plantSingles({ W, H, tiles, entities: c.entities, id: def.id, spots });
+  info.buildings = [...houses.map(({ stores, ...house }) => houseRect(house)), ...c.shapes.filter((sh) => sh.type === 'rect')];
   const st = c.entities.find((e) => e.type === 'village_stairs');
   if (st) info.stairs = { x: st.x, y: st.y };
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
+}
+
+/** The world position that data/scenery.js measures from, or null if there is none of this name. `spots` has their coarse cells. */
+const anchor = (spots, near) => (near ? spots[near] && [hx(...spots[near]), hz(...spots[near])] : [0, 0]);
+
+/** Why a house cannot stand where data/scenery.js wants it, or nothing if it can. */
+function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
+  for (const [x, y, wx, wz] of cellsRound(house)) {
+    if (!underHouse(house, wx, wz, 0.3)) continue;
+    if (!inbF(x, y)) return 'it reaches off the map';
+    const i = fidx(x, y), t = TILES[tiles[i]];
+    if (!t.pass || t.water) return `there is ${t.n.toLowerCase()} below it`;
+    if (roadF[i]) return 'it stands on the road';
+    if (houses.some((h) => underHouse(h, wx, wz, 0.3)) || shapes.some((s) => s.type === 'rect' && wx > s.ax - 0.3 && wx < s.bx + 0.3 && wz > s.az - 0.3 && wz < s.bz + 0.3)) return 'another house stands there';
+  }
+  const e = entities.find((e) => !SCATTER.has(e.type) && underHouse(house, hx(e.x, e.y), hz(e.x, e.y), 0.3));
+  return e && `there is a ${e.type} in the way`;
+}
+
+/** Puts what the houses of data/scenery.js hold along their walls, away from the door. */
+function stock({ tiles, W, houses, entities, id }) {
+  for (const house of houses) {
+    const free = storeCells(house).filter(([x, y]) => TILES[tiles[x + y * W]].pass);
+    for (const { type, items, ...rest } of house.stores || []) {
+      const i = free.findIndex(([x, y]) => !entities.some((e) => dist(e.x, e.y, x, y) < 0.7));
+      if (i < 0) { console.warn(`data/scenery.js: a ${type} of ${id} is left out: its house is full`); continue; }
+      const [[x, y]] = free.splice(i, 1);
+      entities.push({ kind: 'object', type, x, y, ...(type === 'crate' && { hp: 8 }), ...rest, items: items.map(([item, q]) => ({ id: item, q })) });
+    }
+  }
+}
+
+/** The single trees of data/scenery.js. */
+function plantSingles({ W, H, tiles, entities, id, spots }) {
+  for (const { near, x, z, ...look } of SCENERY[id]?.trees || []) {
+    const from = anchor(spots, near);
+    const skip = (why) => console.warn(`data/scenery.js: the ${look.species || 'tree'} of ${id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`);
+    if (!from) { skip(`there is no "${near}"`); continue; }
+    const [cx, cy] = worldToHex(from[0] + x, from[1] + z), t = cx >= 0 && cy >= 0 && cx < W && cy < H && TILES[tiles[cx + cy * W]];
+    const there = entities.filter((e) => e.x === cx && e.y === cy), other = there.find((e) => !SCATTER.has(e.type));
+    if (!t || !t.pass || t.water) { skip(`nothing can stand on ${t ? t.n.toLowerCase() : 'what is off the map'}`); continue; }
+    if (other) { skip(`there is a ${other.type} already`); continue; }
+    for (const e of there) entities.splice(entities.indexOf(e), 1);
+    entities.push({ kind: 'object', type: 'tree', x: cx, y: cy, look });
+  }
 }
 
 /**
@@ -141,7 +213,7 @@ export function generateLevel(levelIdx) {
  * and camps no two cells less than a metre apart differ by more than one level (a real-distance rule,
  * so a ramp around a raised spot is round, not a hexagonal cone).
  */
-function fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each }) {
+function fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses }) {
   const N = W * H;
   for (let i = 0; i < N; i++) elev[i] = c.levelOf(tiles[i], hsF[i]);
   for (let i = 0; i < N; i++) if (roadF[i] && hsF[i] < c.th.shallow) elev[i] = 0; // causeways across water stay low
@@ -155,9 +227,14 @@ function fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each }) {
     else if (op.k === 'site' && ['ruin', 'crypt', 'camp'].includes(op.clear)) flat(op, op.r + 0.3, false);
     else if (op.k === 'site' && ['bog', 'marsh', 'icepool', 'oasis'].includes(op.clear)) each(hx(op.x, op.y), hz(op.x, op.y), 3, (x, y, i) => { elev[i] = 0; });
   }
+  const plots = houses.map((house) => cellsRound(house).filter(([x, y, wx, wz]) => x >= 0 && y >= 0 && x < W && y < H && underHouse(house, wx, wz, 0.8) && tiles[x + y * W] !== T.MOUNTAIN).map(([x, y]) => x + y * W));
   const pass = (i) => TILES[tiles[i]].pass;
   for (let iter = 0, changed = true; changed && iter < 60; iter++) {
     changed = false;
+    for (const plot of plots) { // a house stands level, on the lowest ground below it
+      const low = plot.reduce((least, i) => Math.min(least, elev[i]), Infinity);
+      for (const i of plot) if (elev[i] !== low) { elev[i] = low; changed = true; }
+    }
     for (let i = 0; i < N; i++) {
       if (!smoothF[i] || !pass(i)) continue;
       for (const [nx, ny] of discTiles(i % W, (i / W) | 0, 1)) {
@@ -204,14 +281,15 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
   const cellAt = (x, z) => worldToHex(x, z);
   const nearRoad = (x, z) => { const [cx, cy] = cellAt(x, z); return discTiles(cx, cy, 1.5).some(([ax, ay]) => ax >= 0 && ay >= 0 && ax < W && ay < H && roadF[ax + ay * W]); };
   for (const sh of shapes) {
-    if (sh.type === 'rect') {
+    if (sh.type === 'house') segs.push(...houseWalls(sh.house));
+    else if (sh.type === 'rect') {
       const cx = (sh.ax + sh.bx) / 2, cz = (sh.az + sh.bz) / 2, hw = (sh.bx - sh.ax) / 2, hd = (sh.bz - sh.az) / 2;
       const c = Math.cos(sh.rot), s = Math.sin(sh.rot);
       const P = (u, v) => [cx + u * c - v * s, cz + u * s + v * c];
       // the door goes in the side nearest the door point, centred on it, 1.4 m wide
       const du = (sh.door[0] - cx) * c + (sh.door[1] - cz) * s, dv = -(sh.door[0] - cx) * s + (sh.door[1] - cz) * c;
       const sides = [[[-hw, -hd], [hw, -hd]], [[hw, -hd], [hw, hd]], [[hw, hd], [-hw, hd]], [[-hw, hd], [-hw, -hd]]];
-      const dist = (sd) => { const [[u0, v0], [u1, v1]] = sd; return u0 === u1 ? Math.abs(du - u0) : Math.abs(dv - v0); };
+      const dist = (sd) => { const [[u0, v0], [u1]] = sd; return u0 === u1 ? Math.abs(du - u0) : Math.abs(dv - v0); };
       const doorSide = sides.reduce((a, b) => (dist(b) < dist(a) ? b : a));
       for (const sd of sides) {
         const [[u0, v0], [u1, v1]] = sd;
@@ -251,40 +329,47 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
 }
 const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed }) {
+function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild, cut, built }) {
   const rng = mulberry32(seed + 31), R = () => rng();
   const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const idx = (x, y) => x + y * W;
   const used = new Set();
-  for (const e of entities) for (const [x, y] of discTiles(e.x, e.y, e.kind === 'object' ? 0.5 : 1)) used.add(idx(x, y));
+  for (const e of [...entities, ...cut]) for (const [x, y] of discTiles(e.x, e.y, e.kind === 'object' ? 0.5 : 1)) used.add(idx(x, y));
   const nearRoad = (x, y, r) => discTiles(x, y, r).some(([ax, ay]) => inb(ax, ay) && roadF[idx(ax, ay)]);
-  const open = (x, y) => inb(x, y) && TILES[tiles[idx(x, y)]].pass && !TILES[tiles[idx(x, y)]].water;
+  const open = (x, y, ground = tiles) => inb(x, y) && TILES[ground[idx(x, y)]].pass && !TILES[ground[idx(x, y)]].water;
   const aids = [];
   const aidNear = (x, y, r) => aids.some((a) => dist(a.x, a.y, x, y) <= r);
   /**
    * A raised patch of radius `rad` metres (`over`: a level its top must rise above): a round top with a slightly irregular edge (a few slow
    * waves around it), its rim the ring of cells just outside, one of which gets the way up.
    */
-  const outcrop = (cx, cy, rad, rise, type, towardX, towardY, over = 0) => {
+  const outcrop = (cx, cy, rad, rise, type, towardX, towardY, over = 0, yields = false) => {
     const ph = R() * Math.PI * 2, amp = 0.08 + R() * 0.12, ox = fx(cx, cy), oz = fz(cx, cy);
     const edge = (x, y) => rad * (1 + amp * Math.sin(3 * Math.atan2(fz(x, y) - oz, fx(x, y) - ox) + ph));
     const near = discTiles(cx, cy, rad * (1 + amp) + CELL + 0.05);
     const disc = near.filter(([x, y]) => dist(x, y, cx, cy) <= edge(x, y));
     const inDisc = new Set(disc.map(([x, y]) => idx(x, y)));
-    if (!disc.every(([x, y]) => open(x, y) && !used.has(idx(x, y)) && !roadF[idx(x, y)])) return false;
+    const housed = near.some(([x, y]) => built(x, y));
+    if (housed && !yields || !disc.every(([x, y]) => open(x, y, housed ? wild : tiles) && !used.has(idx(x, y)) && !roadF[idx(x, y)])) return false;
     if (nearRoad(cx, cy, rad + 1)) return false;
     const rim = near.filter(([x, y]) => !inDisc.has(idx(x, y)) && neighbors(x, y).some(([a, b]) => inDisc.has(idx(a, b))));
     let base = over; // an outcrop over a site rises above the site, whatever ground it stands on
     for (const [x, y] of [...disc, ...rim]) if (inb(x, y)) base = Math.max(base, elev[idx(x, y)]);
     const top = Math.min(20, base + rise);
     // the way up: the free rim cell nearest the given point, climbing onto the disc next to it
-    const cand = rim.filter(([x, y]) => open(x, y) && !used.has(idx(x, y)) && top - elev[idx(x, y)] <= CLIMB_AID)
+    const cand = rim.filter(([x, y]) => open(x, y, housed ? wild : tiles) && !used.has(idx(x, y)) && top - elev[idx(x, y)] <= CLIMB_AID)
       .sort((a, b) => Math.hypot(fx(...a) - fx(towardX, towardY), fz(...a) - fz(towardX, towardY)) - Math.hypot(fx(...b) - fx(towardX, towardY), fz(...b) - fz(towardX, towardY)));
     if (!cand.length) return false;
-    for (const [x, y] of disc) { elev[idx(x, y)] = top; if (dist(x, y, cx, cy) > edge(x, y) - CELL && R() < 0.5) tiles[idx(x, y)] = T.ROCKY; used.add(idx(x, y)); }
+    for (const [x, y] of disc) {
+      const rocky = dist(x, y, cx, cy) > edge(x, y) - CELL && R() < 0.5;
+      used.add(idx(x, y));
+      if (housed) continue; // it gives way to the house, once it has taken its random numbers
+      elev[idx(x, y)] = top;
+      if (rocky) tiles[idx(x, y)] = T.ROCKY;
+    }
     const [ax, ay] = cand[0];
     const e = { kind: 'object', type, x: ax, y: ay };
-    entities.push(e); aids.push(e);
+    if (!housed) { entities.push(e); aids.push(e); }
     for (const [x, y] of discTiles(ax, ay, CELL)) used.add(idx(x, y));
     return true;
   };
@@ -302,12 +387,14 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed }) {
   for (let n = 0, t = 0; n < 14 && t < 600; t++) {
     const [x, y] = [3 + Math.floor(R() * (W - 6)), 3 + Math.floor(R() * (H - 6))];
     if (!nearRoad(x, y, 12) || discTiles(x, y, 3).some(([ax, ay]) => inb(ax, ay) && resF[idx(ax, ay)])) continue;
-    if (outcrop(x, y, 1.1 + Math.floor(R() * 3) * 0.5, 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y)) n++;
+    if (outcrop(x, y, 1.1 + Math.floor(R() * 3) * 0.5, 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y, 0, true)) n++;
   }
   // ledges up some of the natural cliffs
   for (let y = 2; y < H - 2; y++)
     for (let x = 2; x < W - 2; x++) {
-      if (!open(x, y) || used.has(idx(x, y)) || R() > 0.08 || aidNear(x, y, 6)) continue;
+      const taken = built(x, y);
+      // A house takes as many random numbers as the bare ground would, so that moving it leaves the ledges of the rest of the level alone.
+      if (!(taken ? open(x, y, wild) : open(x, y)) || used.has(idx(x, y)) || R() > 0.08 || taken || aidNear(x, y, 6)) continue;
       const e0 = elev[idx(x, y)];
       if (!neighbors(x, y).some(([nx, ny]) => open(nx, ny) && elev[idx(nx, ny)] - e0 > CLIMB && elev[idx(nx, ny)] - e0 <= CLIMB_AID)) continue;
       const e = { kind: 'object', type: 'ledge', x, y };
@@ -421,7 +508,7 @@ function generateCoarse(levelIdx) {
       tiles[i] = siteTile(enc.clear, d, R, () => marshNoise(xx, yy));
     }
     // keep the road open through walls
-    for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const [ox, oy] of [[0, 0], [0, 1], [0, -1]]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
+    for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const oy of [0, 1, -1]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
     reserve(cx, cy, r + 1);
     if (enc.clear === 'crypt' || enc.clear === 'ruin') shapes.push({ type: 'ring', x: hx(cx, cy), z: hz(cx, cy), r: r - 0.35, broken: enc.clear === 'ruin', rot: R() * Math.PI });
     const entry = path[Math.max(0, pi - r - 4)];
@@ -458,6 +545,7 @@ function generateCoarse(levelIdx) {
   reserve(ex, ey, 2);
 
   // ---------- scatter resources
+  const woods = SCENERY[def.id]?.woods || {}, many = (ground) => woods[ground]?.density || 0;
   const nearWater = (xx, yy) => { for (const [ax, ay] of discC(xx, yy, 2)) { const t = tiles[idx(ax, ay)]; if (t === T.SHALLOW || t === T.DEEP) return true; } return false; };
   for (let yy = 3; yy < H - 3; yy++) for (let xx = 3; xx < W - 3; xx++) {
     const i = idx(xx, yy);
@@ -467,23 +555,23 @@ function generateCoarse(levelIdx) {
     if (roadNear) continue;
     const t = tiles[i], r = R();
     if (t === T.FOREST) {
-      if (r < 0.3) obj('tree', xx, yy);
-      else if (r < 0.34) obj('bush', xx, yy, { herb: R() < 0.45 ? 'stormcap' : R() < 0.7 ? 'nightshade' : 'healroot' });
+      if (r < many('forest')) obj('tree', xx, yy);
+      else if (r < many('forest') + 0.04) obj('bush', xx, yy, { herb: R() < 0.45 ? 'stormcap' : R() < 0.7 ? 'nightshade' : 'healroot' });
     } else if (t === T.GRASS) {
       if (nearWater(xx, yy) && r < 0.05) obj('bush', xx, yy, { herb: 'frostleaf' });
-      else if (r < 0.05) obj('tree', xx, yy);
-      else if (r < 0.075) obj('bush', xx, yy, { herb: R() < 0.7 ? 'healroot' : 'nightshade' });
-      else if (r < 0.083) obj('rock', xx, yy, { uses: 3 });
+      else if (r < many('meadow')) obj('tree', xx, yy);
+      else if (r < many('meadow') + 0.025) obj('bush', xx, yy, { herb: R() < 0.7 ? 'healroot' : 'nightshade' });
+      else if (r < many('meadow') + 0.033) obj('rock', xx, yy, { uses: 3 });
     } else if (t === T.ROCKY) {
       if (r < 0.09) obj('rock', xx, yy, { uses: 3 });
       else if (r < 0.125) obj('ore', xx, yy, { uses: 3 });
       else if (r < 0.145) obj('sulfur_rock', xx, yy, { uses: 3 });
       else if (r < 0.16) obj('bush', xx, yy, { herb: 'emberroot' });
     } else if (t === T.ASH) {
-      if (r < 0.035) obj('burnt_tree', xx, yy);
-      else if (r < 0.06) obj('rock', xx, yy, { uses: 3 });
-      else if (r < 0.08) obj('sulfur_rock', xx, yy, { uses: 3 });
-      else if (r < 0.095) obj('bush', xx, yy, { herb: 'emberroot' });
+      if (r < many('ash')) obj('burnt_tree', xx, yy);
+      else if (r < many('ash') + 0.025) obj('rock', xx, yy, { uses: 3 });
+      else if (r < many('ash') + 0.045) obj('sulfur_rock', xx, yy, { uses: 3 });
+      else if (r < many('ash') + 0.06) obj('bush', xx, yy, { herb: 'emberroot' });
     } else if (t === T.SAND) {
       if (r < 0.03) obj('rock', xx, yy, { uses: 3, flinty: true });
       else if (r < 0.07) obj('bush', xx, yy, { herb: nearWater(xx, yy) ? 'frostleaf' : 'emberroot' });
@@ -546,17 +634,13 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes, o
     if ((Math.abs(x - cx) <= 1 || Math.abs(y - cy) <= 1) && wd(x, y, cx, cy) < 10)
       tiles[idx(x, y)] = T.DIRT;
   }
-  let turn = 0;
   const house = (x0, y0, w, h, door, splitLevel = false) => {
     // walls are free geometry (see buildWalls); here the house only gets its floor
-    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: splitLevel ? 0 : [0.1, -0.07, 0.05][turn++ % 3], splitLevel });
+    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: 0, splitLevel });
     for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) tiles[idx(x, y)] = T.FLOOR;
     ops.push({ k: 'floor', x0: x0 - 1, z0: hz(x0, y0 - 1) - 0.45, x1: x0 + w + 1, z1: hz(x0, y0 + h) + 0.45 });
   };
-  house(cx - 10, cy - 9, 6, 5, [cx - 7, cy - 5]);
   house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6], true);
-  house(cx - 10, cy + 5, 6, 5, [cx - 7, cy + 5]);
-  house(cx - 3, cy + 7, 5, 4, [cx - 1, cy + 7]);
   obj('village_stairs', cx + 6, cy - 8);
   obj('campfire', cx, cy - 1, { lit: true });
   obj('well', cx - 4, cy + 2);
@@ -568,10 +652,7 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes, o
   obj('chest', cx - 2, cy - 3, { name: 'Village Supply Chest', items: [
     { id: 'iron_axe', q: 1 }, { id: 'pickaxe', q: 1 }, { id: 'hammer', q: 1 }, { id: 'dagger', q: 1 },
     { id: 'mortar', q: 1 }, { id: 'empty_flask', q: 4 }, { id: 'cloth', q: 3 }, { id: 'stick', q: 4 }, { id: 'torch', q: 3 }, { id: 'nightsight', q: 1 }] });
-  obj('chest', cx - 8, cy - 7, { items: [{ id: 'healing_potion', q: 2 }, { id: 'string', q: 3 }, { id: 'feather', q: 4 }, { id: 'gold', q: 10 }] });
   obj('chest', cx + 8, cy - 9, { items: [{ id: 'flask_oil', q: 2 }, { id: 'flint', q: 3 }, { id: 'leather', q: 2 }] });
-  obj('crate', cx - 8, cy + 7, { hp: 8, items: [{ id: 'wood', q: 3 }, { id: 'raw_meat', q: 2 }] });
-  obj('crate', cx - 7, cy + 7, { hp: 8, items: [{ id: 'stone', q: 3 }, { id: 'healroot', q: 2 }] });
   entities.push({ kind: 'npc', type: 'merchant', name: 'Merrin the Trader', x: cx + 2, y: cy - 2 });
   occupied.add(idx(cx + 2, cy - 2));
 }

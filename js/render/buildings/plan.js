@@ -9,6 +9,7 @@ import { mulberry32 } from '../../rng.js';
 export const WALL = .3;       // wall thickness
 export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the half-metre cell grid
 export const DOOR_TOP = 1.46;
+export const PATH = 2.1;       // how far the flags lead away from the door
 export const EAVE = 1.8;      // height of a wall panel
 /** Small, middling and large windows. `up` is the height of the sill above the floor of the framed storey. */
 export const WINDOWS = [{w:.42, y0:.78, y1:1.24, up:.58}, {w:.56, y0:.66, y1:1.28, up:.5}, {w:.74, y0:.58, y1:1.3, up:.46}];
@@ -237,7 +238,7 @@ export function covers({main,wing,annex,door},x,z,pad=0) {
   const inside = (x0,x1,z0,z1) => x>x0-pad && x<x1+pad && z>z0-pad && z<z1+pad;
   return inside(main.x0,main.x1,main.z0,main.z1)
     || (!!wing && inside(wing.x0,wing.x1,main.z1,wing.z1))
-    || inside(door[0]-.55,door[0]+.55,door[1],door[1]+2.1)
+    || inside(door[0]-.55,door[0]+.55,door[1],door[1]+PATH)
     || (!!annex && inside(annex.side>0 ? main.x1 : main.x0-annex.out,annex.side>0 ? main.x1+annex.out : main.x0,annex.z0,annex.z1));
 }
 

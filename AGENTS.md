@@ -27,6 +27,11 @@ dispatches through (`models/creatures.js`, `models/objects.js`, `fx.js`,
 `surfaces.js`, `vfx/statuses.js`, `vfx/meadow.js`). `js/render/catalog.js`
 lists what those tables cover.
 
+Pages put 3D models into the world with the functions of
+`js/render/models/world-models.js` (`createHouse`, `createTree`, `createObject`,
+`createCreature`), never by calling a builder themselves. A new kind of generated
+model gets its function and an entry in `MODELS` there, and so a catalog card.
+
 Anything without a proper handler must be drawn with the pink material from
 `js/render/missing.js`, never with a stand-in that looks finished. A handler the
 user rejects in `render-catalog.html` goes into `NOT_READY` in
@@ -34,3 +39,30 @@ user rejects in `render-catalog.html` goes into `NOT_READY` in
 
 Run `npm test` after renderer changes: `tests/catalog.test.js` fails when
 something the simulation emits is missing from the catalog.
+
+## Match the look of the game
+
+Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,
+contrast and light" lists looks that were rejected, and the checks to make before
+showing new work. When the user rejects another look, add it to that table.
+
+## Keep it fast
+
+Read `docs/PERFORMANCE.md` before adding or changing anything that is drawn. In
+short:
+
+- Draw repeated things in one call for each shape and level of detail, with
+  `sharedMesh` or `stoneField`. Bake models made of parts with `mergeParts`.
+- Draw only what is in view, and choose its detail by its size in pixels.
+- Bake the light and shadows of what never moves. Add no lights to the scene;
+  fires and lamps share the renderer's pool.
+- While nothing changes, do no work. Create no objects in code that runs every
+  frame, and animate in the shader.
+- Give patched materials a full `customProgramCacheKey`, warm shaders with
+  `r.warm()`, and make `r.lowPower` cheaper.
+- Free everything in `dispose()`. Name meshes `Group/thing` with `named()`, so
+  that nothing is listed under "Other" in the performance panel (F3).
+
+Measure draw calls and triangles before and after, in the showroom and, for what
+appears there, in a campaign level. Report both. Compare pictures too: a faster
+scene that looks worse is not done.

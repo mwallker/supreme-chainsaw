@@ -55,7 +55,6 @@ define('lantern',1,(e,rand)=>{
 });
 
 // ---- furniture, standing with its back to -z
-const wood = {ends:'edge'};
 define('hearth',1,(e,rand)=>{ // 1.16 wide, .46 deep, up to the eaves
   const s = e.solid, w = .58, d = .23;
   for (const q of [-1,1]) s.box(Math.min(q*w,q*(w-.26)),Math.max(q*w,q*(w-.26)),0,.8,-d,d,['blocks0','blocks1','blocks2','blocks3',null,null]);

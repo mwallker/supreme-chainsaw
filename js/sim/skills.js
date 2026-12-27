@@ -1,12 +1,10 @@
 // Skills: data + cast logic. target: 'self' | 'enemy' | 'ally' | 'tile'
 import { ri, roll, chance, circleTiles, dist } from '../util.js';
-import { dealDamage, applyElement, strike, applyArea, addStatus, heal, elementHit, windArea, windCells, cleanse } from './rules.js';
+import { dealDamage, applyElement, strike, applyArea, addStatus, heal, windArea, windCells, cleanse } from './rules.js';
 import { walkable } from './map.js';
 import { hx, hz, worldToHex, CELL } from './hex.js';
-import { armorOf } from './entities.js';
 import { OBJECTS } from '../data/objects.js';
 import { weaponOf, statMult } from './entities.js';
-import { ITEMS } from '../data/items.js';
 import { ELEMENT_COLOR as EC } from './elements.js';
 
 const spell = (e, a, b) => Math.round(ri(a, b) * statMult(e, 'intellect'));

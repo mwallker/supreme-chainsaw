@@ -17,10 +17,3 @@ export function paintFor(hex,light = 1) {
 /** The light on each tone of a ramp, from shade to highlight, with the sun of the showroom. Leaves in the shade get less than those on top. */
 const LIGHT = [1,1.12,1.25,1.4];
 export const paintRamp = ramp => ramp.map((hex,i)=>paintFor(hex,LIGHT[i]));
-/** Looks a colour up in a ramp of four, `t` from 0 to 1. */
-export const RAMP_GLSL = `
-vec3 stop(vec3 list[4],float t) {
-  t = clamp(t,0.,1.)*3.;
-  return t<1. ? mix(list[0],list[1],t) : t<2. ? mix(list[1],list[2],t-1.) : mix(list[2],list[3],t-2.);
-}
-`;

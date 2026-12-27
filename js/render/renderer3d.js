@@ -6,13 +6,15 @@
 import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
 import { MeshView } from './mesh-view.js';
-import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
-import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
+import { trackGpuMemory } from './gpu-cost.js';
+import { named } from './draw-list.js';
+import { STATUS_HANDLED } from './vfx/statuses.js';
+import { StatusBodies } from './vfx/status/bodies.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
 import { electricWaterMaterial } from './vfx/electric-water.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial } from './vfx/fire.js';
-import { iceChips, frozenShell, chillMotes, frostCast, fractureMap } from './vfx/frost.js';
+import { iceChips, frostCast, fractureMap } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
@@ -20,16 +22,23 @@ import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
 import { easeSteps, groundMesh, roundWalls } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
+import { shapeFalls } from './vfx/waterfalls.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
+import { recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { isTree, syncWoods, treeSize } from './models/woods.js';
+import { openHouses, syncHouses } from './models/houses.js';
 import { FX, ELEMENT_FX } from './fx.js';
+import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
+import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
+import { particleFragment, particleVertex } from './shaders/particles.glsl.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
 import { isReady } from './status.js';
 import { T, TILES } from '../data/tiles.js';
-import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
+import { OBJECTS } from '../data/objects.js';
 import { STATUS } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
@@ -49,6 +58,9 @@ const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
+const FIRELIGHT = new THREE.Color('#ff9a40');
+const FREEZES = new Set(['crate', 'chest', 'barrel', 'pile']), ICED = { frozen: 1 };
+const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 /** Sends only the first n items of a buffer to the card, not all that it has room for. With none there is nothing to send. */
@@ -59,9 +71,15 @@ function uploadFirst(attribute, n) {
   attribute.needsUpdate = true;
 }
 
+/** Where an instance stands, from the arguments of Pool.add(). The matrix is shared: use it at once. */
+function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
+  E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
+  return M4.compose(V, Q, S3);
+}
+
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
-  constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false } = {}) {
+  constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false, draw = true } = {}) {
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -69,6 +87,7 @@ class Pool {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = receive;
+    this.mesh.visible = draw; // the mouse finds it all the same
     this.cap = cap; this.n = 0; this.ids = [];
     this.tinted = false; // has any instance since begin() a colour of its own?
     this.pick = pick;
@@ -77,9 +96,7 @@ class Pool {
   begin() { this.n = 0; this.tinted = false; }
   add(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
     if (this.n >= this.cap) return;
-    E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
-    M4.compose(V, Q, S3);
-    this.mesh.setMatrixAt(this.n, M4);
+    this.mesh.setMatrixAt(this.n, poolMatrix(x, y, z, sx, sy, sz, ry, color, id, rx, rz));
     if (color) { this.mesh.setColorAt(this.n, C.set(color)); this.tinted = true; }
     this.ids[this.n] = id;
     this.n++;
@@ -115,15 +132,9 @@ const PATCH_W = PATCH.map(([px, pz]) => [[0, 0], ...neighbors(0, 0)].map(([nx, n
   return Math.exp(-(d * d) / BLOB_K);
 }));
 /**
- * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
- * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
- * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
- */
-const BLOB_GLSL = `
-float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`;
-/**
- * Cuts a liquid layer to the soft outline of its field texture (see DecalLayer.setBlob). Two kinds of material:
+ * Cuts a liquid layer to the soft outline of its field texture (a blurred sum of the cells, in world space, see DecalLayer.setBlob),
+ * roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex cells, so it is a smooth,
+ * irregular curve with no trace of the lattice. Two kinds of material:
  *  - the surfaces' own ShaderMaterials (ice, oil, poison, charged water) already roughen their edge from a `mask` varying
  *    (the vertex alpha); the field replaces that mask with one that falls from the vertex alpha to nothing across the outline,
  *    so each surface keeps drawing its own rim (frost lip, oil film edge, poison foam) along the new organic contour;
@@ -139,19 +150,8 @@ function blobShader(mat, U) {
       .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform sampler2D uField;
-uniform vec4 uBox;
-varying vec2 vWP;${BLOB_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec2 uv = (vWP - uBox.xy) / uBox.zw;
-  float cover = texture2D(uField, uv).r * 2.0;
-  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
-  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
-  diffuseColor.a *= edge;
-  if (diffuseColor.a < 0.01) discard;
-}`);
+      .replace('#include <common>', blobHead)
+      .replace('#include <color_fragment>', blobCut(BLOB_T));
   };
   mat.customProgramCacheKey = () => prevKey + '|blob';
 }
@@ -159,13 +159,7 @@ function blobMask(mat, U) {
   Object.assign(mat.uniforms, U);
   const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('blob mask: shader has no "' + from + '"'); return src.replace(from, to); };
   mat.vertexShader = swap(swap(mat.vertexShader, 'varying float mask;', 'varying float maskRaw;\nvarying vec2 vWP;'), 'mask = color.a;', 'maskRaw = color.a;\n        vWP = position.xz;');
-  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', `varying float maskRaw;
-      varying vec2 vWP;
-      uniform sampler2D uField;
-      uniform vec4 uBox;`), 'void main() {', `void main() {
-        float cover = texture2D(uField, (vWP - uBox.xy) / uBox.zw).r * 2.0;
-        if (cover < ${(BLOB_T - 0.35).toFixed(2)}) discard;
-        float mask = maskRaw * smoothstep(${(BLOB_T - 0.3).toFixed(2)}, ${(BLOB_T + 0.4).toFixed(2)}, cover);`);
+  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', blobMaskHead), 'void main() {', blobMaskMain(BLOB_T));
   mat.needsUpdate = true;
 }
 class DecalLayer {
@@ -187,7 +181,7 @@ class DecalLayer {
     let v = 0, t = 0;
     const B = new THREE.Color();
     this.start = new Map();
-    for (const [x, y, c, a = 1] of items) {
+    for (const [x, y, , a = 1] of items) {
       if (!map.inb(x, y)) continue;
       this.start.set(map.idx(x, y), v);
       const own = member.get(map.idx(x, y));
@@ -470,25 +464,11 @@ class DiscLayer {
  * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
  * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
  */
-const FIELD_VS = `attribute float val; varying float vV; void main(){ vV=val; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
-// the edge is classified per pixel from the interpolated distance-to-edge, so it is a smooth curve however coarse the lattice is
-const FIELD_FS = `uniform vec3 uFill; uniform float uA; uniform float uBand; varying float vV;
-void main(){
-  float w = 0.025, v = vV;
-  float inM = smoothstep(-w, w, v);
-  float fillM = smoothstep(uBand - w, uBand + w, v);
-  float stripM = inM * (1.0 - fillM);
-  float outM = (1.0 - inM) * smoothstep(-0.16 - 0.05, -0.16 + 0.05, v);
-  float a = fillM * uA + stripM * 0.95 + outM * 0.5;
-  if (a < 0.003) discard;
-  vec3 c = (uFill * fillM * uA + vec3(1.0) * stripM * 0.95 + vec3(0.02, 0.03, 0.05) * outM * 0.5) / a;
-  gl_FragColor = vec4(c, a);
-}`;
 
 class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: FIELD_VS, fragmentShader: FIELD_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.14 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
@@ -543,11 +523,6 @@ class FieldLayer {
   clear() { this.mesh.visible = false; }
 }
 
-const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3 pcolor; varying vec3 vC; varying float vA;
-void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
-const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
-
-
 export class Renderer {
   constructor(canvas, view, { reduced = false } = {}) {
     this.cv = canvas;
@@ -563,6 +538,7 @@ export class Renderer {
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    trackGpuMemory(this.gl.getContext()); // before anything is uploaded
     this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;
@@ -589,7 +565,7 @@ export class Renderer {
     // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
     this.rig = { sun: new THREE.Vector3(-28, 29, 18), key: 1.5, fill: 0.56 };
     this.lights = [];
-    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff9a40', 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
+    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
     this.raycaster = new THREE.Raycaster();
@@ -645,9 +621,10 @@ export class Renderer {
     // the same painted stone as the boulders of the biomes
     this.rockLook = stoneMaterial(718, { value: 0 });
     this.p = {
-      trunk: P(trunkG, lam('#ffffff'), 3000, { pick: true }),
-      round: P(roundG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
-      pine: P(pineG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
+      // what the mouse finds of a tree. Its looks are in models/woods.js
+      trunk: P(trunkG, basic('#ffffff'), 3000, { pick: true, draw: false }),
+      round: P(roundG, basic('#ffffff'), 2500, { pick: true, draw: false }),
+      pine: P(pineG, basic('#ffffff'), 2500, { pick: true, draw: false }),
       stump: P(new THREE.CylinderGeometry(0.15, 0.17, 0.18, 7).translate(0, 0.09, 0), lam('#7a5230'), 2000),
       rock: P(stoneGeometry(718, 3), this.rockLook, 1500, { pick: true }),
       bush: P(new THREE.IcosahedronGeometry(0.3, 0), lam('#ffffff', { flatShading: true }), 1500),
@@ -655,7 +632,6 @@ export class Renderer {
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
       iceChips: P(...iceChips(), 1400, { shadow:false }),
       snow: P(new THREE.OctahedronGeometry(1), basic('#ffffff'), 1200, { shadow:false }),
-      oilDrops: P(oilDropGeometry(), oilDropMaterial(), 600, { shadow:false }),
       bubbles: P(new THREE.SphereGeometry(1,12,8), bubbleMaterial(), 1200, { shadow:false }),
       ripples: P(new THREE.RingGeometry(0.91,1,24).rotateX(-Math.PI/2), rippleMaterial(), 500, { shadow:false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
@@ -667,6 +643,10 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
       missing: P(missingPropGeometry(), MISSING, 1000, { pick: true }), // still objects that are not ready
     };
+    // for the list of draw calls: the pools by what is in them
+    const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Gems of what is missing',
+      bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', path: 'Markers/Path', missing: 'Objects/Not ready' };
+    for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named('Objects', id);
     this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
       .map(([key, name]) => ({ key, mesh: this.p[name].mesh, material: this.p[name].mesh.material }));
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
@@ -688,7 +668,9 @@ export class Renderer {
       // every surface is drawn as a soft blob (field texture + each surface's own shader; fire's scorch included)
       this.surf[type] = new DecalLayer(this.scene, this, look.material(shared), look.lift ?? 0.03, true);
       this.surf[type].mesh.receiveShadow = true;
+      this.surf[type].mesh.name = named('Surfaces', type);
     }
+    this.bodies = new StatusBodies(this, this.surf.ice.mesh.material.uniforms); // creatures and objects with a status
     // anything lying on the ground that has no look, or is not ready
     this.missingL = new DecalLayer(this.scene, this, missingMaterial({ vertexColors: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0.055, true);
     // scorched earth and mud: the ground itself, drawn as soft dark patches under every surface
@@ -701,6 +683,13 @@ export class Renderer {
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
     this.areaL = new FieldLayer(this.scene, this, 0.045);
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
+    this.missingL.mesh.name = 'Surfaces/Not ready';
+    this.groundL.mesh.name = 'Ground/Scorched earth and mud';
+    this.chargedWater.mesh.name = 'Surfaces/Charged water';
+    this.elec.mesh.name = 'Surfaces/Charge';
+    for (const [layer, thing] of [[this.rangeL, 'Range'], [this.aoeL, 'Blast area']]) for (const m of [layer.mesh, layer.rim, layer.rimDark]) m.name = 'Markers/' + thing;
+    this.areaL.mesh.name = 'Markers/Area';
+    this.lightL.mesh.name = 'Markers/Light and shade';
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock, this.p.missing];
     // hover outline (follows the ground) + active turn ring
     // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
@@ -736,6 +725,7 @@ export class Renderer {
     for (const m of hover.children) m.frustumCulled = false;
     this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
     hover.visible = false;
+    hover.name = 'Markers/Pointer';
     this.scene.add(hover);
     // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
     const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
@@ -755,8 +745,10 @@ export class Renderer {
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
     this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
     this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
+    this.routeRibbon.name = this.routeEnd.name = 'Markers/Route';
     this.scene.add(this.routeRibbon, this.routeEnd);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
+    this.ring.name = 'Markers/Active turn';
     this.scene.add(this.ring);
   }
   initParticles() {
@@ -767,9 +759,10 @@ export class Renderer {
     g.setAttribute('pcolor', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
-    this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: PARTICLE_VS, fragmentShader: PARTICLE_FS, transparent: true, depthWrite: false }));
+    this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: particleVertex, fragmentShader: particleFragment, transparent: true, depthWrite: false }));
     this.pts.frustumCulled = false;
     this.ptsCap = N;
+    this.pts.name = 'Effects/Particles';
     this.scene.add(this.pts);
   }
   initDom() {
@@ -791,13 +784,14 @@ export class Renderer {
     this.land?.dispose();
     this.land = null;
     for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
-    for (const r of this.creatures.values()) this.scene.remove(r.g);
-    for (const r of this.dyn.values()) this.scene.remove(r.g);
+    for (const r of this.creatures.values()) this.drop(r.g);
+    for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
-    this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.staticSig = this.surfSig = null; this.lastScan = -Infinity; this.lastOv = undefined; this.fireTiles = [];
     this.resetSurfaceHistory();
     this.poisonVents = [];
+    this.bodies.renew();
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
@@ -805,6 +799,7 @@ export class Renderer {
     const scenery = this.scenery || levelScenery(this.view.state);
     this.buildTerrain(scenery);
     this.land = dressBiome(this, scenery);
+    this.housesStand = syncHouses(this);
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
   }
@@ -901,6 +896,7 @@ export class Renderer {
     }
     // the peaks of mountains stay jagged, and walls keep their place where one climbs
     roundWalls(this.lat, (k) => (rugged[k] > 0.1 || aids.some((e) => Math.hypot(e.x - (k % NX) * S, e.z - Math.floor(k / NX) * S) < 1.3) ? 0 : 1));
+    if (scenery.falls) this.lat.falls = shapeFalls(this.lat, scenery.falls);
     const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
     const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
@@ -912,6 +908,7 @@ export class Renderer {
     for (let k = 0; k < normal.length; k += 3) if (normal[k + 1]) geo.attributes.normal.array.set(normal.subarray(k, k + 3), k);
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
+    mesh.name = 'Ground/Ground';
     this.scene.add(mesh);
     this.terrain = mesh;
     // standing height at every hex centre, from the mesh itself
@@ -923,8 +920,9 @@ export class Renderer {
     // walls: free geometry from the level (straight segments at any angle), not from the cells
     wall.begin(); seg.begin();
     const testHall = this.view.state.levelInfo?.buildings?.find((b) => b.splitLevel);
-    this.hallGroundWalls = new THREE.Group(); this.scene.add(this.hallGroundWalls);
-    for (const [ax, az, bx, bz, h, th] of this.view.state.levelInfo?.walls || []) {
+    this.hallGroundWalls = new THREE.Group(); this.hallGroundWalls.name = 'Buildings/Hall'; this.scene.add(this.hallGroundWalls);
+    for (const [ax, az, bx, bz, h, th, ofHouse] of this.view.state.levelInfo?.walls || []) {
+      if (ofHouse) continue; // models/houses.js draws the whole house
       const len = Math.hypot(bx - ax, bz - az);
       let lo = Infinity, hi = -Infinity;
       for (let k = 0; k <= 4; k++) { const g = this.gy(ax + ((bx - ax) * k) / 4, az + ((bz - az) * k) / 4); lo = Math.min(lo, g); hi = Math.max(hi, g); }
@@ -941,7 +939,9 @@ export class Renderer {
     wall.end(); seg.end();
     // Separate meshes let each client reveal only the building they occupy.
     for (const b of this.view.state.levelInfo?.buildings || []) {
+      if (b.house) continue;
       const group = new THREE.Group(), width = b.bx - b.ax, depth = b.bz - b.az;
+      group.name = 'Buildings/Roofs';
       const pitch = 0.42, slope = depth / 2 / Math.cos(pitch);
       for (const side of [-1, 1]) {
         const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.18, slope + 0.25), new THREE.MeshLambertMaterial({ color: b.splitLevel ? '#685954' : '#725044' }));
@@ -959,8 +959,10 @@ export class Renderer {
       if (b.splitLevel) {
         ground = new THREE.Mesh(new THREE.BoxGeometry(width, .08, depth), new THREE.MeshLambertMaterial({ color: '#9e7447' }));
         ground.position.set(x, base + .04, z); ground.rotation.y = -b.rot; ground.receiveShadow = true;
+        ground.name = 'Buildings/Hall';
         this.scene.add(ground);
         upper = new THREE.Group();
+        upper.name = 'Buildings/Hall';
         const mat = new THREE.MeshLambertMaterial({ color: '#b88b54' });
         const wallMat = new THREE.MeshLambertMaterial({ color: '#b3a28b' });
         // The slab has an opening exactly over the flight (the stairs are plain ground that climbs up to it).
@@ -996,6 +998,7 @@ export class Renderer {
     );
     water.position.set(middle.x, WATER_Y, middle.y);
     water.receiveShadow = true;
+    water.name = 'Water/Water';
     this.scene.add(water);
     this.water = water;
     this.terrainBuilt = true;
@@ -1005,6 +1008,8 @@ export class Renderer {
     const m = this.view.map;
     return m.inb(x, y) ? this.hts[m.idx(x, y)] : 0;
   }
+  /** Height of the ground under an object: that of its cell, or of the exact spot where it stands. */
+  footing(e) { return e.wx === undefined ? this.th(e.x, e.y) : this.gy(e.wx, e.wz); }
   /** Ground height at world position (wx, wz): exactly the terrain mesh's surface. */
   gy(wx, wz) {
     const L = this.lat;
@@ -1033,33 +1038,35 @@ export class Renderer {
   surfTop(x, y) { return Math.max(this.th(x, y), WATER_Y); }
   surfY(x, y) { return this.surfTop(x, y) + 0.025; }
 
+  /** Takes an object or a creature away and frees the shapes that only it had. Its materials may be in use elsewhere. */
+  drop(group) {
+    this.scene.remove(group);
+    if (group.userData.statusBody) this.bodies.leave(group.userData.statusBody);
+    group.traverse(({ geometry }) => { if (geometry && !geometry.userData.shared) geometry.dispose(); });
+  }
+
   // ------------------------------------------------------------ world objects
   scanObjects(S) {
     const map = this.view.map;
     const sig = [];
-    for (const e of Object.values(S.entities)) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
+    const records = recordsOf(this, S);
+    for (const e of records) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
     if (s !== this.staticSig) { this.staticSig = s; this.rebuildStatic(S); }
     // dynamic (few, individually modelled)
     const seen = new Set();
-    for (const e of Object.values(S.entities)) {
+    for (const e of records) {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
-      const box = e.type === 'crate' || e.type === 'chest';
-      const frozen = (box || e.type === 'barrel' || e.type === 'pile') &&
-        (e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
+      const frozen = FREEZES.has(e.type) && isReady('status:frozen') && !!(e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
       if (r && r.key === key) {
-        if (frozen && !r.shell) {
-          r.shell = frozenShell(r.g,box);
-          r.g.add(r.shell);
-        }
-        if (r.shell) r.shell.visible = !!frozen;
+        this.bodies.hold(r, e, frozen ? ICED : null);
         continue;
       }
-      if (r) this.scene.remove(r.g);
+      if (r) this.drop(r.g);
       let climb = null;
       if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
         // face the highest neighbouring cell and reach up to it
@@ -1069,34 +1076,51 @@ export class Renderer {
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
       const g = buildObject(e, open, climb);
-      const shell = frozen ? frozenShell(g,box) : null;
-      g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
-      // props sit on their cell's centre; rotation and size are free
-      if (climb) g.rotation.y = climb.yaw;
-      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      const { x, z } = posOf(e);
+      g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
+      // props of the simulation sit on their cell's centre; rotation and size are free
+      if (climb) g.rotation.y = e.yaw ?? climb.yaw;
+      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      if (shell) g.add(shell);
+      g.name = named('Objects', OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
-      this.dyn.set(e.id, { g, key, e, shell });
+      this.dyn.set(e.id, { g, key, e });
+      this.bodies.hold(this.dyn.get(e.id), e, frozen ? ICED : null);
     }
-    for (const [id, r] of this.dyn) if (!seen.has(id)) { this.scene.remove(r.g); this.dyn.delete(id); }
+    for (const [id, r] of this.dyn) if (!seen.has(id)) { this.drop(r.g); this.dyn.delete(id); }
   }
   exitOpen(S) {
     const boss = S.levelInfo?.encounters.find((x) => x.boss);
     return !boss || !Object.values(S.entities).some((e) => e.kind === 'enemy' && e.grp === boss.id && !e.dead);
   }
   rebuildStatic(S) {
-    const p = this.p, map = this.view.map, look = (this.scenery || levelScenery(S)).biome?.look;
-    const pools = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing'];
-    for (const k of pools) p[k].begin();
-    for (const e of Object.values(S.entities)) {
-      if (e.kind !== 'object' || !STATIC.has(e.type)) continue;
-      const x = hx(e.x, e.y), z = hz(e.x, e.y), y = this.th(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
-      if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
-      else STATIC_PROPS[e.type](e, { p, map, look, x, y, z, h, h2, s: 0.85 + h * 0.45 });
+    const p = this.p;
+    for (const k of STILL_POOLS) p[k].begin();
+    const look = (this.scenery || levelScenery(S)).biome?.look;
+    for (const e of recordsOf(this, S)) if (e.kind === 'object' && STATIC.has(e.type)) this.addStill(e, p, look);
+    for (const k of STILL_POOLS) p[k].end();
+    this.growWoods();
+  }
+  /** Draws the trees as their records say. Returns a promise for the moment when all of them stand. */
+  growWoods() { return syncWoods(this, recordsOf(this, this.view.state)); }
+  /** Adds the instances of one still object to the pools `p`. */
+  addStill(e, p, look) {
+    const { x, z } = posOf(e), y = this.footing(e), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
+    if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
+    else STATIC_PROPS[e.type](e, { p, look, x, y, z, h, h2, s: 0.85 + h * 0.45, tree: isTree(e.type) && treeSize(this, e) });
+  }
+  /** The box round one still object, which has no mesh of its own to measure. */
+  stillBounds(e) {
+    const box = new THREE.Box3(), part = new THREE.Box3(), pools = {};
+    for (const k of STILL_POOLS) {
+      const { geometry } = this.p[k].mesh;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      pools[k] = { add: (...at) => box.union(part.copy(geometry.boundingBox).applyMatrix4(poolMatrix(...at))) };
     }
-    for (const k of pools) p[k].end();
+    this.addStill(e, pools);
+    return box;
   }
   /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
   surfItem(x, y, s) {
@@ -1234,7 +1258,7 @@ export class Renderer {
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
     let ringAt = null;
-    for (const e of Object.values(S.entities)) {
+    for (const e of recordsOf(this, S)) {
       if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
       const p = this.rpos.get(e.id) || posOf(e);
       if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
@@ -1242,15 +1266,18 @@ export class Renderer {
       const key = [e.type, e.cls, e.color, e.eq?.offhand?.id].join('|');
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
-        if (r) this.scene.remove(r.g);
+        if (r) this.drop(r.g);
         r = buildCreature(e);
         r.key = key;
         r.g.userData.eid = e.id;
+        r.g.name = named('Creatures', (e.kind === 'enemy' ? ENEMIES[e.type]?.n : e.name) || e.type);
         r.y = this.gy(p.x, p.z);
-        r.face = hash(e.x, e.y, 3) * 6;
+        r.face = yawOf(e, 3, 6);
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
+        this.bodies.meet(e, r);
       }
+      r.e = e; // the simulation may have replaced the record
       const gx = p.x, gz = p.z;
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
@@ -1262,22 +1289,17 @@ export class Renderer {
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
-      r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
-      if (r.squash) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
-      if (!lying && e.st?.frozen && !r.ice && isReady('status:frozen')) {
-        r.ice = frozenShell(r.inner);
-        r.g.add(r.ice);
-      }
-      if (r.ice) r.ice.visible = !lying && !!e.st?.frozen;
-      if (!lying && e.st?.chilled && !e.st.frozen && isReady('status:chilled')) chillMotes(this.p.snow,r,t);
-      if (!lying && e.st) {
-        statusMotes(this.p.snow,r,e.st,t,(name) => isReady(`status:${name}`));
-        this.missingMotes(r, e.st, t);
-      }
+      const still = r.g.userData.statusBody?.still;
+      if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
+      this.bodies.hold(r, e, lying ? null : e.st);
+      if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
+      if (!lying && e.st) this.missingMotes(r, e.st, t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
     this.p.snow.end();
-    for (const [id, r] of this.creatures) if (!seen.has(id)) { this.scene.remove(r.g); this.creatures.delete(id); }
+    for (const [id, r] of this.creatures) if (!seen.has(id)) { this.drop(r.g); this.creatures.delete(id); }
     this.ring.visible = !!ringAt;
     if (ringAt) { this.ring.position.set(ringAt[0], ringAt[1] + 0.04, ringAt[2]); const s = 1 + Math.sin(t * 6) * 0.08; this.ring.scale.set(s, 1, s); }
   }
@@ -1293,38 +1315,24 @@ export class Renderer {
   }
 
   updateLiquids(S, t, dl) {
-    const { bubbles, ripples, oilDrops } = this.p;
+    const { bubbles, ripples } = this.p;
     for (const layer of [this.surf.poison,this.surf.oil]) {
       const uniforms = layer.mesh.material.uniforms;
       uniforms.time.value = t;
       uniforms.daylight.value = dl;
     }
-    oilDrops.begin();
     bubbles.begin();
     ripples.begin();
-    for (const [id, r] of this.creatures) {
-      const e = S.entities[id];
-      if (!e?.st || e.dead || e.downed) continue;
-      if (e.st.oiled && isReady('status:oiled')) oilDrips(oilDrops,r,t);
-      if (!e.st.poisoned || !isReady('status:poisoned')) continue;
-      const {x,y,z} = r.g.position;
-      for (let i=0; i<7; i++) {
-        const phase = (t*(0.62+0.04*i)+i*0.39)%1;
-        const angle = i*2.4+phase*1.6;
-        const size = (0.034+0.014*(i%3))*Math.sin(Math.PI*phase);
-        if (size > 0.002) bubbles.add(x+0.33*Math.cos(angle),y+0.12+phase*1.15,z+0.33*Math.sin(angle),size,size,size);
-      }
-    }
+    this.bodies.liquids(t);
     for (const [x,y,z,seed,limit] of this.poisonVents) {
       if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
     }
-    oilDrops.end();
     bubbles.end();
     ripples.end();
   }
 
   // ------------------------------------------------------------ dynamic flames & lights
-  updateFlames(S, t) {
+  updateFlames(S, t, houseFires) {
     const fl = this.p.flame;
     fl.begin();
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
@@ -1352,14 +1360,16 @@ export class Renderer {
     }
     // Surface flames occupy the first instances, before props and creatures.
     uniforms.groundCount.value = fl.n;
-    for (const e of Object.values(S.entities)) {
+    for (const e of recordsOf(this, S)) {
+      const model = e.kind === 'object' ? this.dyn.get(e.id) : this.creatures.get(e.id), shine = model && (model.glow || model.g.userData.glow);
+      if (shine && model.g.visible && near(e.x, e.y)) { const at = model.g.position; lightCands.push([at.x, at.y + shine.y, at.z, shine.strength, e.id, shine]); }
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
-          const y = this.th(e.x, e.y), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
-          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
-          lightCands.push([wx, y + 1.2, wz, 1.4]);
+          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === 'burning_tree' ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
+          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + (e.type === 'burning_tree' ? 0.1 + i * 0.25 : 0.5 + hash(e.x, e.y, i + 2) * 0.7) * k, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
+          lightCands.push([wx, y + 1.2 * k, wz, 1.4]);
         } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
-          const y = this.th(e.x, e.y) + (e.type === 'forge' ? 0.32 : 0.08), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
+          const y = this.footing(e) + (e.type === 'forge' ? 0.32 : 0.08), { x: wx, z: wz } = posOf(e);
           flame(wx, y, wz, e.type === 'forge' ? 0.5 : 0.95, 0);
           lightCands.push([wx, y + 0.6, wz, 1.3]);
         }
@@ -1369,15 +1379,10 @@ export class Renderer {
         flame(V.x, V.y, V.z, 0.43, 1);
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
-      if (e.kind !== 'object' && e.st?.burning && !e.dead && isReady('status:burning')) {
-        const p = this.rpos.get(e.id) || posOf(e);
-        const y = this.gy(p.x, p.z);
-        for (let i = 0; i < 3; i++) flame(p.x + 0.19 * Math.cos(i * 2.1), y + 0.22 + i * 0.075, p.z + 0.19 * Math.sin(i * 2.1), 0.44, i);
-        lightCands.push([p.x, y + 0.8, p.z, 0.8]);
-      }
     }
-    // fires and lamps that belong to buildings: { x, y, z, light, flame }, with either strength left out
-    for (const h of this.hearths || []) {
+    this.bodies.flames(t, heightScale, lightCands);
+    // fires and lamps that belong to houses: { x, y, z, light, flame }, with either strength left out
+    for (const h of houseFires) {
       if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
       if (h.flame) flame(h.x, h.y, h.z, h.flame, 0);
       if (h.light) lightCands.push([h.x, h.y + (h.flame ? 0.4 : 0), h.z, h.light]);
@@ -1394,7 +1399,13 @@ export class Renderer {
     this.lights.forEach((l, i) => {
       const c = this.lightSrc?.[i];
       if (!c) { l.intensity = 0; return; }
-      const carrier = c[4] && this.creatures.get(c[4]);
+      const shine = c[5], carrier = c[4] && (this.creatures.get(c[4]) || this.dyn.get(c[4]));
+      l.color.copy(shine ? shine.color : FIRELIGHT); l.distance = shine ? shine.reach : 8;
+      if (shine) {
+        if (carrier) l.position.set(carrier.g.position.x + shine.x, carrier.g.position.y + shine.y, carrier.g.position.z + shine.z);
+        l.intensity = carrier ? shine.strength : 0;
+        return;
+      }
       if (carrier) l.position.copy(V.set(-0.3, 1.25, 0.12).applyEuler(carrier.g.rotation).add(carrier.g.position));
       else l.position.set(c[0], c[1], c[2]);
       l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
@@ -1645,7 +1656,7 @@ export class Renderer {
   }
   addFx(f, now = performance.now()) { // the showroom drives its own clock
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
-    const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
+    const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic FX of that type.
     if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });
@@ -1675,7 +1686,7 @@ export class Renderer {
       const cause = kind === 'beam' || kind === 'boom' ? { type: kind } : { type: 'react', reaction: kind };
       for (const variant of element === 'explosion' ? ['fire', 'poison'] : [undefined]) stage.addFx({ ...cast, ...cause, element, variant });
     }
-    const made = stage.fx.filter((f) => f.obj), group = new THREE.Group().add(...made.map((f) => f.obj), frozenShell(new THREE.Group()));
+    const made = stage.fx.filter((f) => f.obj), group = new THREE.Group().add(...made.map((f) => f.obj));
     this.gl.initTexture(fractureMap());
     try { await Promise.all([this.warm(), this.warm(group)]); } finally { for (const f of made) this.releaseFx(f); } // keepProgram() holds on to one of each kind
   }
@@ -1857,7 +1868,7 @@ export class Renderer {
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const gt = this.surfAt(this.cam.x, this.cam.y) * 0.8 + 0.3;
+    const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + 0.3;
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
@@ -1895,7 +1906,7 @@ export class Renderer {
     // combat mood
     const inCombat = !!S.combat;
     this.cv.parentElement.classList.toggle('in-combat', inCombat);
-    const dl = daylight(S.time ?? 540);
+    const dl = air?.deep ? 1 : daylight(S.time ?? 540); // underground it is always as dark as its palette says
     const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
     if (air) sky.set(air.sky).multiplyScalar(0.3 + 0.7 * dl);
     this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
@@ -1929,7 +1940,9 @@ export class Renderer {
     }
     this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
-    this.updateFlames(S, t);
+    this.bodies.step(t, dt, this.surf.ice.mesh.material.uniforms.daylight.value, this.rig.sun);
+    openHouses(this, me && (this.rpos.get(me.id) || posOf(me)), this.rpos, dt);
+    this.updateFlames(S, t, updateModels(this, t, dl));
     this.updateLiquids(S, t, dl);
     this.surf.ice.mesh.material.uniforms.daylight.value = dl;
     this.updateOverlay();

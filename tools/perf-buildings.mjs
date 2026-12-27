@@ -36,6 +36,7 @@ const RUNS = Math.max(1, +option('runs', 2) || 2), PARTS = option('only', 'load,
 const STAGES = {
   'js/render/buildings/plan.js': { cottagePlan: 'plan' },
   'js/render/buildings/cottage.js': { buildCottage: 'geometry' },
+  'js/render/models/world-models.js': { updateModels: 'house in frame' }, // per frame, what the house itself does on the processor
   'js/render/buildings/joints.js': { bakeJoints: 'shade' },
   'js/render/buildings/textures.js': { buildingMaterials: 'materials' },
   'js/render/buildings/painter.js': { paintPiece: 'sheet', hang: 'sheet together', normals: 'normal maps', paintIvy: 'ivy' },
@@ -57,6 +58,7 @@ const SIZE = { width: 1920, height: 1080 }, SMALL = { width: 960, height: 600 };
 function probe() {
   const real = requestAnimationFrame.bind(window), now = () => performance.now(), round = (v) => Math.round(v * 1000) / 1000;
   const P = window.__perf = { blocks: [], errors: [] };
+  try { localStorage.setItem('emberwake.fps.v1', 'off'); } catch { /* no storage on this page */ } // the panel times the card too, and only one can at a time
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
   // ---- stages: own time, without that of nested stages
@@ -151,9 +153,6 @@ function probe() {
     const g = context(), info = g.getExtension('WEBGL_debug_renderer_info');
     clock = Math.max(clock, now());
     step(); sync(); // brings a late repaint to the card
-    // Per frame, what the house itself does on the processor.
-    const update = window.house.update;
-    window.house.update = function (...a) { return P.stage('house in frame', update, this, a); };
     return { first: round(first), shaded: round(shaded), blocks: P.blocks.slice(), ...take(), card: info ? g.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown', timer: !!g.getExtension('EXT_disjoint_timer_query_webgl2'), lowPower: window.r.lowPower, isolated: crossOriginIsolated };
   };
 

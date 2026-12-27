@@ -1,13 +1,17 @@
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
+import { cavern } from './caverns.js';
+import { dripShape, sparShape } from './cave-stone.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
-import { dressRiver } from './river.js';
+import { dressRiver, waterLook } from './river.js';
+import { dressFalls } from './waterfalls.js';
 import { plantShadows } from './plant-shadows.js';
 import { rockShadows } from './rock-shadows.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
-import { bending, breeze, gusts } from './wind.js';
+import { named } from '../draw-list.js';
+import { breeze } from './wind.js';
 import { GRASS_LEAF, colonies, grassesOf, growGrass } from './grasses.js';
 import { grassColours } from './palettes.js';
 import * as THREE from 'three';
@@ -18,7 +22,9 @@ import { missingMaterial } from '../missing.js';
 import { groundPaint } from '../ground.js';
 import { CELL, hx, hz, worldToHex } from '../../sim/hex.js';
 import { discTiles } from '../../util.js';
-import { RAMP_GLSL, paintRamp } from './paint.js';
+import { paintRamp } from './paint.js';
+import { meadowGroundHead, meadowGroundColours, stonePlace, stoneColours, plantVertexHead, plantTintVertex, plantFragmentHead, plantColours, plantThinning, contactVertex, contactFragment } from '../shaders/meadow.glsl.js';
+import { bending, gusts } from '../shaders/wind.glsl.js';
 
 // Wrap overlapping, chisel-ended strokes. The channels store independent
 // values for broad daubs, small facets and tufts, with mipmaps for distant turf.
@@ -163,60 +169,17 @@ function groundMaterial(lat, biome, controls, sun, coarse) {
     Object.assign(shader.uniforms,{soilTone:pair(soil),turfTone:pair(turf),bladeTone:pair(tips),landTone:pair(land),isTurf:{value:!!turf}});
     shader.vertexShader = 'varying vec2 spot;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nspot = position.xz;');
-    shader.fragmentShader = `
-      varying vec2 spot;
-      uniform float brushStrength, grassStrength, colorRange;
-      uniform vec3 soilTone[2], turfTone[2], bladeTone[2], landTone[2];
-      uniform bool isTurf;
-      uniform sampler2D strokes, grassDetail;
-    `+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec3 earth = groundTone.rgb;
-      vec3 field = vec3(spot,groundCover.g);
-      vec2 made = vec2(groundTone.a,groundCover.r);
-      vec3 dab = texture2D(strokes,field.xy/4.7).rgb-.5;
-      vec3 fleck = texture2D(strokes,field.yx/2.1).rgb-.5;
-      dab *= brushStrength; fleck *= brushStrength;
-      float paint = dot(dab,vec3(.62,.42,.18)) + dot(fleck,vec3(.26,.17,.1));
-      float light = smoothstep(-.1,1.1,field.z+paint*.44);
-      float grass = smoothstep(-.06,.105,earth.g-earth.r+paint*.17);
-      float sand = smoothstep(.3,.58,earth.r);
-      float shore = smoothstep(.03,.18,earth.b-earth.r);
-      vec3 dirt = mix(soilTone[0],soilTone[1],light);
-      vec3 turf = mix(turfTone[0],turfTone[1],light);
-      turf += .25*turfTone[1]*dab.b;
-      vec3 soil = mix(dirt,turf,grass)*(1.+paint*.52);
-      soil += vec3(.076,.060,.038)*smoothstep(.38,.47,fleck.y)*smoothstep(.05,.4,dab.g);
-      if (!isTurf) {
-        float ridge = sin(field.y*7.+sin(field.x*1.7)+paint*.65);
-        float relief = mix(.18,.82,light)+.09*ridge+.19*paint;
-        soil = mix(landTone[0],landTone[1],clamp(relief,0.,1.))*(1.+paint*.39);
-        soil *= mix(1.,.62,shore);
-      } else {
-        // Keep the original daubs visible and fade the blades along worn paths.
-        float detail = (texture2D(grassDetail,field.xy/4.15).r*255.-128.)/127.;
-        float coverage = grassStrength*brushStrength*smoothstep(.25,.88,grass);
-        vec3 tips = mix(bladeTone[0],bladeTone[1],light);
-        soil *= 1.+coverage*(tips*max(detail,0.)+vec3(.55,.36,.19)*min(detail,0.));
-        soil = mix(mix(soil,earth,sand),vec3(.048,.038,.03)*(1.+paint),shore);
-      }
-      diffuseColor.rgb = soil*(1.+vec3(.55,.14,-.38)*colorRange*(dab.x+field.z-.5));
-      // Rock, floor and wall keep their own colour under the same brush; a road stays readable on snow and marsh.
-      diffuseColor.rgb = mix(diffuseColor.rgb,earth*(1.+paint*.9)*mix(.78,1.2,light),made.x);
-      if (!isTurf) diffuseColor.rgb *= mix(vec3(1.),vec3(.68,.57,.46),made.y);
-      // A tile that is not ready arrives pink: keep it pink.
-      if (earth.r>.7 && earth.g<.02 && earth.b>.35) diffuseColor.rgb = earth;
-    `);
+    shader.fragmentShader = meadowGroundHead+shader.fragmentShader.replace('#include <color_fragment>',meadowGroundColours);
     cliffs(shader);
   };
   return mat;
 }
 
 const strips = [0,2,1,0,2,0,3,2,0,2,1,0];
-// The corners of a blade of grass, as rows of [how far up it, how wide]. Further away two triangles are left, which still bend, and at last a
-// single one for a young blade, which stands upright anyway. Old ones keep the bend: without it a tuft would collapse. Wider corners make up
-// for the area that is lost.
-const bladeRows = (lod,age) => lod===0 ? [[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]] : lod===2 && age<.5 ? [[0,2.2],[1,0]] : [[0,0],[.5,lod===1 ? 1.6 : 2.2],[1,0]];
+// The corners of a blade of grass, as rows of [how far up it, how wide]. At the usual size three triangles are left, which bend once. From afar it
+// is two, and a single one for a young blade, which stands upright anyway. Old ones keep the bend: without it a tuft would collapse. Wider corners
+// make up for the area that is lost.
+const bladeRows = (lod,age) => [[[0,.53],[.3,.96],[.58,1],[.81,.61],[1,0]],[[0,.6],[.55,1.15],[1,0]],age<.5 ? [[0,2.2],[1,0]] : [[0,0],[.5,2.2],[1,0]]][lod];
 export function plant(kind, meadow, lod=0) {
   const pos = [], colors = [], indices = [], bladeCoords = [];
   const random = mulberry32(153);
@@ -242,10 +205,17 @@ export function plant(kind, meadow, lod=0) {
       indices.push(i,i+1,i+2);
       return;
     }
+    if (lod && strip!==null) {
+      // Turf keeps the outline of its leaves and loses only the fold.
+      const at = (t,w,c) => { bladeCoords.push(w ? w<0 ? left : right : center,t); const d = offset+reach*(t<1 ? t/2 : 1); point(x*d-z*w,y+height*t,z*d+x*w,c); };
+      for (const [t,w,c] of [[0,.55,base],[.64,1,mid]]) for (const side of [-1,1]) at(t,width*w*side,c);
+      at(1,0,tip);
+      for (const k of [0,1,3,0,3,2,2,3,4]) indices.push(i+k);
+      return;
+    }
     if (lod) {
       // Flat diamonds keep the petal tips and leaf spread without the fold.
-      const bottom = strip!==null ? 0 : i===0 ? .015 : .515;
-      const span = strip!==null ? 1 : .47;
+      const bottom = i===0 ? .015 : .515, span = .47;
       bladeCoords.push(center,bottom,left,bottom+.64*span,right,bottom+.64*span,center,bottom+span);
       point(x*offset,y,z*offset,base);
       for (const w of [-width,width])
@@ -291,7 +261,7 @@ export function plant(kind, meadow, lod=0) {
       // Favour sage and olive, with a few wheat and ochre leaves.
       const strip = strips[i];
       // Keep the same bends and seed sequence when a blade changes level.
-      if ((lod===1 && i%4===3) || (lod===2 && i%2)) continue;
+      if (lod===2 && i%2) continue;
       let below = [];
       for (const [t,span] of bladeRows(lod,age)) {
         const d = .047*age+reach*t*(.24+.76*t);
@@ -311,8 +281,8 @@ export function plant(kind, meadow, lod=0) {
       }
     }
   } else {
-    // The first leaves point to all sides, however many of them are left.
-    const wide = kind==='herb', count = (wide ? [7,5,4] : [9,6,5])[lod];
+    // The first leaves point to all sides, however many of them are left. At the usual size that is all of them, or the ground would look bare.
+    const wide = kind==='herb', count = (wide ? [7,7,5] : [9,9,7])[lod];
     for (let i=0;i<count;i++) {
       const h = random();
       const offset = random()*.056, reach = .06+(1-h)*.11+random()*.04;
@@ -366,69 +336,9 @@ export function stoneMaterial(seed, variation, bounce = null) {
     shader.uniforms.stoneVariation = variation;
     const varyings = 'varying vec3 rockPos, rockNormal, rockOrigin;\n';
     shader.vertexShader = varyings+shader.vertexShader.replace(
-      '#include <begin_vertex>', `
-      #include <begin_vertex>
-      rockPos = position;
-      rockNormal = normal;
-      rockOrigin = instanceMatrix[3].xyz;
-      rockOrigin.y += position.y*instanceMatrix[1].y;`);
+      '#include <begin_vertex>', stonePlace);
     shader.fragmentShader = varyings+'uniform vec3 bounceLight; uniform float stoneVariation; uniform sampler2D strokes;\n'+shader.fragmentShader.replace(
-      '#include <color_fragment>',`
-      #include <color_fragment>
-      vec3 q = rockPos;
-      // Project onto the dominant faces in local space so marks turn
-      // around the shoulder without stretching into streaks on steep sides.
-      vec3 w = rockNormal*rockNormal;
-      w *= w;
-      w /= max(.001,w.x+w.y+w.z);
-      vec2 uv = rockOrigin.xz;
-      vec3 a = w.x*texture2D(strokes,q.zy*vec2(.17,.37)+uv).rgb
-             + w.y*texture2D(strokes,q.xz*vec2(.21,.245)+uv).rgb
-             + w.z*texture2D(strokes,q.xy*vec2(.17,.37)+uv).rgb-.5;
-      vec3 b = texture2D(strokes,q.xz+q.y*vec2(-.83,1.42)+uv).rgb-.5;
-      float shoulder = rockNormal.y;
-      // Let the plane carry the colour. Brush strokes vary mainly in value.
-      float dab = a.r+.44*a.g+.24*b.r;
-      float up = smoothstep(.3,.76,shoulder+mix(.24,.31,stoneVariation)*dab);
-      float dry = smoothstep(-.095,.055,rockOrigin.y+.06*dab);
-      vec3 stone = mix(vec3(.58,.64,.76),vec3(1.13,1.12,1.09),up);
-      float shade = 1.-smoothstep(-.42,-.14,dab);
-      stone *= 1.-.18*shade;
-      // Both palettes share the same stroke field and fracture geometry.
-      vec3 painted = mix(vec3(.54,.62,.92),vec3(1.33,1.08,.86),up);
-      float clay = smoothstep(.08,.31,a.g+.24*b.r);
-      painted *= mix(vec3(.94,.97,1.06),vec3(1.22,1.,.84),clay);
-      painted = mix(painted,vec3(.39,.46,.69)*(1.+.46*up),shade*.71);
-      float ochre = smoothstep(.16,.42,b.r+.48*a.b)*4.*shade*(1.-shade);
-      painted = mix(painted,vec3(1.46,1.08,.56),ochre*up*.82);
-      float moss = a.r+.48*b.r+.3*b.g;
-      float slope = smoothstep(.0,.45,shoulder);
-      stone = mix(stone,vec3(.62,.67,.39),smoothstep(.36,.53,moss)*slope*.62);
-      painted = mix(painted,vec3(.58,.65,.19),smoothstep(.32,.49,moss)*slope*.87);
-      // Shortened normals mark turns in the surface. Catch only worn edges.
-      float edge = smoothstep(.035,.22,1.-dot(rockNormal,rockNormal));
-      float fleck = smoothstep(.23,.44,a.b+.35*b.g+.28*a.g);
-      float scuff = edge*smoothstep(-.18,.22,dab)+fleck*(.45+.55*edge);
-      scuff *= smoothstep(.04,.64,shoulder);
-      stone += vec3(.59,.56,.49)*scuff;
-      painted += vec3(.87,.64,.34)*scuff;
-      float foot = smoothstep(.0,.32,q.y+.045*dab);
-      stone *= 1.+.35*dab+.14*b.b+.1*b.g;
-      painted *= 1.+.46*dab+.16*b.b+.12*b.g;
-      stone = mix(stone,painted,stoneVariation)*(.59+.41*foot);
-      // Broken seam with a narrow light-facing lip. Fade below pixel scale.
-      vec2 fault = texture2D(strokes,uv).rg;
-      float kink = abs(q.z-fault.x+.5);
-      float split = q.x+(fault.y-.5)*.54+.29*q.z-.24*q.y
-                  + (.22+.38*fault.x)*kink-.31*abs(kink-.24)+.056*b.g+.029*a.g;
-      float px = max(.004,fwidth(split));
-      float taper = smoothstep(.0,.54,q.z+.72-fault.x+.29*a.g)*(1.-smoothstep(.018,.09,px));
-      float seam = 1.-smoothstep(.0,.019+px,abs(split));
-      float lip = 1.-smoothstep(.0,.017+px,abs(split-.024));
-      stone *= 1.+taper*(.36*lip-.74*seam);
-      totalEmissiveRadiance += bounceLight*(1.-smoothstep(-.1,.09,rockOrigin.y))*(1.-up*.78)*(.74+.45*dab);
-      diffuseColor.rgb *= stone*mix(vec3(.28,.31,.4),vec3(1.),dry);
-    `);
+      '#include <color_fragment>',stoneColours);
   };
   return mat;
 }
@@ -447,53 +357,30 @@ function plantMaterial(base, controls, pivot, ramp, ears, shine) {
     const dye = colours => ({value:paintRamp(colours).map(c=>new THREE.Vector3(...c))});
     if (ramp) shader.uniforms.dye = dye(ramp);
     if (ears) Object.assign(shader.uniforms,{earDye:dye(ears),shine:{value:new THREE.Color(shine || 0)}});
-    shader.vertexShader = `varying vec4 plantTint;\n${ears ? 'attribute float ear; varying float onEar;\n' : ''}`+gusts+THINNING+shader.vertexShader.replace(
-      '#include <color_vertex>', `
-      float rank = floor(instanceColor.r*.5);
-      vec3 tint = vec3(instanceColor.r-2.*rank,instanceColor.gb);
-      ${THREE.ShaderChunk.color_vertex.replaceAll('instanceColor','tint')}
-      float seed = fract(dot(instanceMatrix[3].xz,vec2(.754877,.56984)));
-      plantTint = vec4(tint,seed*2.-1.);${ears ? 'onEar = ear;' : ''}`)
+    shader.vertexShader = plantVertexHead(ears)+gusts+plantThinning(RANKS,FADE)+shader.vertexShader.replace(
+      '#include <color_vertex>', plantTintVertex(THREE.ShaderChunk.color_vertex.replaceAll('instanceColor','tint'),ears))
       .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed *= grownAt(rank,distance(cameraPosition,instanceMatrix[3].xyz));\n'+bending());
-    shader.fragmentShader = `varying vec4 plantTint; uniform vec3 plantTone, plantPivot;
-      ${ramp ? RAMP_GLSL+dyeing(ears) : 'vec3 dyed(vec3 c) { return c; }'}
-    `+shader.fragmentShader.replace('#include <color_fragment>', `
-      #include <color_fragment>
-      vec3 paint = mix(dyed(plantPivot*diffuse*plantTint.rgb),dyed(diffuseColor.rgb),plantTone.z);
-      paint *= 1.+plantTone.x*plantTint.w*vec3(.44,.08,-.36);
-      float grey = dot(paint,vec3(.2126,.7152,.0722));
-      diffuseColor.rgb = mix(vec3(grey),paint,plantTone.y);${ears ? '\ntotalEmissiveRadiance += step(.5,onEar)*shine*(.3+paint);' : ''}`);
+    shader.fragmentShader = plantFragmentHead(ramp,ears)+shader.fragmentShader.replace('#include <color_fragment>', plantColours(ears));
   };
   mat.customProgramCacheKey = ()=>ears ? 'plant-dyed-ears' : ramp ? 'plant-dyed' : 'plant';
   return mat;
 }
-// Some of the paint shows through, so that blades of one tuft still differ.
-const dyeing = ears => `
-  uniform vec3 dye[4];
-  ${ears ? 'uniform vec3 earDye[4], shine; varying float onEar;' : ''}
-  vec3 dyed(vec3 c) {
-    float light = dot(c,vec3(.2126,.7152,.0722));
-    float at = 1.3*sqrt(light)-.06;
-    vec3 tone = pow(${ears ? 'onEar>.5 ? stop(earDye,at) : ' : ''}stop(dye,at),vec3(2.2));
-    return mix(c*dot(tone,vec3(.2126,.7152,.0722))/max(light,.004),tone,.8);
-  }
-`;
 
 // The shuffled source stays intact for density changes and baked shadows.
 // The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
 const CHUNK = 8, KEEP = 40;
-const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn'];
+const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn','spar','stalagmite'];
 const PLANTS = ['grass','herb','flower','lupine','pad'];
-const GROWTHS = ['crystal','thorn'], SOLID = new Set(['stone','boulder',...GROWTHS]); // what the void grows is as hard as stone, see void.js
+const GROWTHS = ['crystal','thorn'], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set(['stone','boulder',...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
-const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08};
-// Grass and herbs from this size on, such as reeds, choose their level apart from the turf around them.
+const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08, spar:.10, stalagmite:.07};
+// Grass and herbs from this size on, such as reeds, never get sparser.
 const TALL = 1.2;
 // How wide a leaf is on the screen, in pixels, down to where a plant keeps its shape and down to where it keeps most of its leaves.
 const SHAPED = 8, DENSE = 3, SLACK = 1.06; // it loses detail only a little later, so that it does not flicker between two levels
 
-/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them and simpler still. All have the texture. `was` is the level until now. */
+/** The level of detail for leaves `pixels` wide: 0 in full, 1 simpler leaves, 2 half of them and simpler still. All have the texture. `was` is the level until now, or anything else if there was none. */
 export function plantLevel(pixels, was = -1) {
   if (pixels*(was===0 ? SLACK : 1)>=SHAPED) return 0;
   return pixels*(was===0 || was===1 ? SLACK : 1)>=DENSE ? 1 : 2;
@@ -515,25 +402,36 @@ export const turfGrown = (i, total, distance, law, share = 1) =>
 /** How many of `total` plants have to be drawn if none is nearer than `distance`: the first ones of the list. */
 export const turfCount = (total, distance, law, share = 1) =>
   Math.min(Math.round(total*share),Math.ceil(total*(1+FADE)*share*turfDensity(distance,law)));
-/** Rounds a count up to steps, and keeps `was` while that is near enough: the shader hides the few that are too many, and buffers can stay as they are while the camera moves. */
-export function turfStep(count, whole, was = -1) {
-  if (!count) return 0;
-  const step = Math.ceil(whole/16), next = Math.min(whole,Math.ceil(count/Math.max(1,step))*step);
-  return was>=next && was<=Math.min(whole,next+step) ? was : next;
+/** How far from its root a plant of this shape can reach, whatever wind bends it: that turns it about the root. */
+export function swayOf({attributes:{position}}) {
+  let far = 0;
+  for (let i=0;i<position.count;i++) far = Math.max(far,Math.hypot(position.getX(i),position.getZ(i))+Math.abs(position.getY(i)));
+  return far;
 }
-const THINNING = `
-#define RANKS ${RANKS}.
-uniform float turfFull, turfNone, turfShare;
-float densityAt(float away) { float left = clamp((turfNone-away)/(turfNone-turfFull),0.,1.); return left*left*left; } // turfDensity()
-float grownAt(float rank, float away) { return rank<.5 ? 1. : clamp((1.+${FADE}-rank/RANKS/max(1e-5,turfShare*densityAt(away)))/${FADE},0.,1.); } // turfGrown()
-// What is left of the shadow of a plant with this place in the map of shadows.
-float shadeLeft(float place, float away) { return place<.05 ? 1. : grownAt(max(1.,(place-.1)/.9*RANKS),away); }
-`;
+/** Whether a ball can be seen. `planes` are the six of a frustum, as 24 numbers. */
+export function inSight(planes, x, y, z, radius) {
+  for (let k=0;k<24;k+=4) if (planes[k]*x+planes[k+1]*y+planes[k+2]*z+planes[k+3]<-radius) return false;
+  return true;
+}
+/**
+ * Calls `each(i, away)` for those plants of a patch that can be seen from `eye`: not for those beside the picture, those under fire or ice, whose
+ * matrix is empty, and with `thin` not for those that the distance has shrunk to nothing. `reach` says how far each goes from its root, and `ball` holds all.
+ */
+export function eachSeen({total, matrix, reach, ball, away:nearest}, {planes, eye, law, share, thin}, each) {
+  const count = thin ? turfCount(total,nearest,law,share) : Math.round(total*share), {x:bx,y:by,z:bz} = ball.center, inside = inSight(planes,bx,by,bz,-ball.radius);
+  for (let i=0;i<count;i++) {
+    const at = i*16, x = matrix[at+12], y = matrix[at+13], z = matrix[at+14];
+    if (!matrix[at+5] || !(inside || inSight(planes,x,y,z,reach[i]))) continue;
+    const away = Math.sqrt((x-eye.x)**2+(y-eye.y)**2+(z-eye.z)**2);
+    if (!thin || turfGrown(i,total,away-.01,law,share)) each(i,away); // the shader counts less exactly
+  }
+}
 
 // Which catalog entry each instanced batch belongs to.
 const BATCH_KEYS = {
   grass:'scenery:tufts', herb:'scenery:tufts', flower:'scenery:flowers', lupine:'scenery:flowers',
   pad:'scenery:lilypads', stone:'scenery:boulders', boulder:'scenery:boulders', crystal:'scenery:crystals', thorn:'scenery:thorns',
+  spar:'scenery:spars', stalagmite:'scenery:stalagmites',
 };
 const ready = kind => isReady(BATCH_KEYS[kind] || `grass:${kind}`);
 // How much of a tile grows something. A tile that is not listed stays bare.
@@ -554,7 +452,7 @@ const between = ([a,b],t) => a+(b-a)*t;
  * of the campaign and of the playground. `stage` ({x, z, bank}) is the playground's clearing with its rocks.
  * `built(x,z)` marks ground under a building, where nothing grows.
  */
-export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null}) {
+export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null, cave:plan = null}) {
   const map = r.view.map, {look} = biome, meadowy = !!look.ground.turf;
   const city = biome.id==='city', dry = biome.id==='dunes' || biome.id==='ashlands';
   const controls = {seed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}, stoneVariation:{value:0}};
@@ -563,8 +461,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.scene.add(root);
   r.terrain.material.dispose();
   const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
-  r.terrain.material = blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
+  const cave = look.cave ? cavern(r,biome,seed,{stage,plan,built,strokes:brushMap(seed)}) : null;
+  if (cave) root.add(cave.root);
+  r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
+  const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
+  const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z) || !!cave?.solid(x,z);
 
   const sprouts = [];
   if (city) {
@@ -588,7 +490,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const near = (x,y) => discTiles(x,y,1).filter(([i,j])=>map.inb(i,j));
   for (const e of Object.values(r.view.state.entities || {}))
     if (e.kind==='object' && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
-  for (const b of r.view.state.levelInfo?.buildings || [])
+  for (const b of r.view.state.levelInfo?.buildings || []) if (!b.house) // a house has `built`
     for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
       const x = hx(i,j), z = hz(i,j);
       if (x>=b.ax-.2 && x<=b.bx+.2 && z>=b.az-.2 && z<=b.bz+.2) cleared.add(map.idx(i,j));
@@ -647,7 +549,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : kinds.has(kind) ? .5*(1+width/size) : 1;
     const yaw = random()*6.28;
     // after the last draw, so the rest of the meadow stays as it was
-    if (built?.(x,z) || (kind==='grass' && crowded(x,z))) return;
+    if (taken(x,z) || (kind==='grass' && crowded(x,z))) return;
     if (onWall(x,z)) {
       const spot = beside(x,z,yaw*7%1);
       if (!spot) return;
@@ -660,7 +562,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       new THREE.Color(TINTS[Math.abs(Math.floor(x*31+z*17))%TINTS.length]),-1));
 
   for (const {kind,x,z,size,yaw,tone} of blight?.growths || [])
-    if (!cleared.has(map.idx(...worldToHex(x,z)))) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.01,z,size,size*(.85+.3*(tone-.75)),size,yaw,new THREE.Color().setScalar(tone),-1));
+    if (!cleared.has(map.idx(...worldToHex(x,z))) && !fall?.covers(x,z)) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.01,z,size,size*(.85+.3*(tone-.75)),size,yaw,new THREE.Color().setScalar(tone),-1));
+
+  for (const {kind,x,z,size,tall,yaw,color} of cave?.growths || [])
+    if (!cleared.has(map.idx(...worldToHex(x,z)))) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.02,z,size,size*tall,size,yaw,color,-1));
 
   // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
   const stones = [], rafts = [];
@@ -669,39 +574,43 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const wet = (i,j) => map.inb(i,j) && [T.SHALLOW,T.DEEP,T.LAVA].includes(map.tile(i,j));
     const add = item => chunk(item.x,item.z).extra.push(item);
     const level = r.water.position.y;
-    function rubble(x,z,w,tile) {
-      const y = r.gy(x,z)-.05*w, h = w*(.45+.32*random()), d = w*.82;
-      return instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(0x89756a).multiplyScalar(.48+.65*random()),tile);
+    function rubble(x,z,w,tile,{tone = 0x89756a, dark = .48, sunk = .05} = {}) {
+      const y = r.gy(x,z)-sunk*w, h = w*(.45+.32*random()), d = w*.82;
+      return instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(tone).multiplyScalar(dark+.65*random()),tile);
     }
     function stone(...where) {
       const item = rubble(...where);
       stones.push(item);
       add(item);
     }
+    /** Stones and reeds at a place on the bank. `nx`, `nz` point to the water, which stands at `high`. `most` is the size of the largest stone. */
+    function shore(mx,mz,nx,nz,k,{high = level, most = stage ? .6 : .3, often = .45, steep = false, bare = false} = {}) {
+      const colony = vnoise(mx*1.6,mz*1.6,91);
+      const along = () => (random()-.5)*.3;
+      if (random()<often && !steep) {
+        // Kept small in the campaign, where a big rock reads as an obstacle.
+        const w = .052+most*colony*random()**1.5, a = along();
+        stone(mx-nz*a,mz+nx*a,w,k);
+        for (let p=0;p<2;p++) stone(mx+random()*.32-.16,mz+random()*.32-.16,w*(.14+.4*random()),k);
+        // The pool's sunlit outcrop belongs to the playground's own bank only.
+      }
+      if (bare || random()>biome.cover*.9) return;
+      const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
+      if (y < high-.025 || steep || (fall && onWall(px,pz))) return;
+      const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
+      const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
+        new THREE.Color(random()<.5?0x929251:0xceaf65),k);
+      if (!crowded(px,pz,ashore)) add(reed);
+    }
     for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
       if (wet(i,j)) continue;
       const k = map.idx(i,j), x = hx(i,j), z = hz(i,j);
       for (const [u,v] of near(i,j)) {
         if (!wet(u,v) || cleared.has(k)) continue;
-        const dx = hx(u,v)-x, dz = hz(u,v)-z, length = Math.hypot(dx,dz);
-        const nx = dx/length, nz = dz/length, mx = x+dx/2, mz = z+dz/2;
+        const dx = hx(u,v)-x, dz = hz(u,v)-z, length = Math.hypot(dx,dz), mx = x+dx/2, mz = z+dz/2;
         if (verge(mx,mz)<.5) continue;
-        const colony = vnoise(mx*1.6,mz*1.6,91);
-        const along = () => (random()-.5)*.3;
-        if (random()<.45) {
-          // Kept small in the campaign, where a big rock reads as an obstacle.
-          const w = .052+(stage ? .6 : .3)*colony*random()**1.5, a = along();
-          stone(mx-nz*a,mz+nx*a,w,k);
-          for (let p=0;p<2;p++) stone(mx+random()*.32-.16,mz+random()*.32-.16,w*(.14+.4*random()),k);
-          // The pool's sunlit outcrop belongs to the playground's own bank only.
-        }
-        if (map.tile(u,v)===T.LAVA || random()>biome.cover*.9) continue;
-        const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
-        if (y < level-.025) continue;
-        const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
-        const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
-          new THREE.Color(random()<.5?0x929251:0xceaf65),k);
-        if (!crowded(px,pz,ashore)) add(reed);
+        // steep: where a pool lies at the foot of a cliff
+        shore(mx,mz,dx/length,dz/length,k,{steep:fall && (map.el(i,j)>map.el(u,v) || onWall(mx,mz)), bare:map.tile(u,v)===T.LAVA});
       }
       // Small rafts in the lee of the bank.
       if (!['greenwood','marsh'].includes(biome.id) || random()>.05) continue;
@@ -711,13 +620,14 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (let p=0;p<8;p++) {
         const a = p*2.4, radius = .148*Math.sqrt(p);
         const px = ox+radius*Math.cos(a), pz = oz+radius*Math.sin(a), w = .078+.064*random();
-        if (r.gy(px,pz)>level-.084 || verge(px,pz)<.5) continue;
+        if (r.gy(px,pz)>level-.084 || verge(px,pz)<.5 || fall?.covers(px,pz)) continue;
         const item = instance('pad',px,level+.005+p*.0006,pz,w,1,w*.86,random()*6.28,
           new THREE.Color(random()<.5?0xfff4cd:0xc9d5af),-1);
         rafts.push(item);
         add(item);
       }
     }
+    for (const {x,z,nx,nz,y} of fall?.stream?.banks || []) shore(x,z,nx,nz,map.idx(...worldToHex(x,z)),{high:y, most:.48, often:.85, bare:biome.id==='ashlands'});
     // Cattails and their like, on both sides of the edge of the water.
     const wading = mulberry32(seed+23);
     if (own.some(kind=>kind.bank)) for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
@@ -727,7 +637,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (!wet(u,v) || map.tile(u,v)===T.LAVA) continue;
         const t = .25+.6*wading(), px = hx(i,j)+(hx(u,v)-hx(i,j))*t+(wading()-.5)*.4, pz = hz(i,j)+(hz(u,v)-hz(i,j))*t+(wading()-.5)*.4, here = ashore(px,pz), chance = wading();
         const y = r.gy(px,pz);
-        if (!here || chance>here.strong*here.kind.dense*(r.lowPower ? .35 : .6) || y<level-.16 || verge(px,pz)<.5 || onWall(px,pz) || built?.(px,pz)) continue;
+        if (!here || chance>here.strong*here.kind.dense*(r.lowPower ? .35 : .6) || y<level-.16 || verge(px,pz)<.5 || onWall(px,pz) || taken(px,pz)) continue;
         const size = between(here.kind.size,wading())*(stage ? 1 : .85);
         add(instance(here.kind.id,px,y-.01,pz,size,size*(.88+.24*wading()),size,wading()*6.28,
           new THREE.Color(TINTS[Math.floor(wading()*TINTS.length)]).multiplyScalar(.5+.5*sunlight(px,pz)),k));
@@ -744,9 +654,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const w = .07+.2*random()**2;
       for (const size of [w,w*(.25+.3*random()),w*(.2+.2*random())]) {
         const px = spot.x+(size<w ? random()*.5-.25 : 0), pz = spot.z+(size<w ? random()*.5-.25 : 0);
-        if (!onWall(px,pz) || size===w) add({...rubble(px,pz,size,k), y:Math.min(r.gy(px,pz),spot.y)-.05*size});
+        if (onWall(px,pz) && size!==w) continue;
+        const item = {...rubble(px,pz,size,k), y:Math.min(r.gy(px,pz),spot.y)-.05*size};
+        if (!fall?.covers(px,pz)) add(item);
       }
     }
+    for (const {x,z,w,tone} of fall?.rocks || []) stone(x,z,w,map.idx(...worldToHex(x,z)),{tone,dark:.6,sunk:.22});
   }
 
   // ---- the growth of one chunk, the same every time it is grown
@@ -825,7 +738,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     return material;
   };
   const grass = textured('grass-blades.webp',8), petals = textured('petals-pads.webp',4);
-  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands' ? [.46,.057,.006] : blight ? [.13,.022,.2] : null);
+  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands' ? [.40,.075,.014] : blight ? [.13,.022,.2] : null);
   petals.color.set(look.petals);
   stone.color.set(look.rock);
   const pink = missingMaterial({side:THREE.DoubleSide});
@@ -847,6 +760,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear,look.shine && new THREE.Color(look.glow).multiplyScalar(look.shine));
   }
   if (blight) materials.crystal = materials.thorn = growthMaterial(r,look.glow);
+  if (cave) Object.assign(materials,cave.materials);
   const motes = blight ? voidMotes(r,look.glow,isReady('scenery:motes')) : null;
   if (motes) root.add(motes.points);
   const geometries = new Map();
@@ -856,6 +770,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
       : kind==='stone' ? stoneGeometry(seed,-variant,{open:true})
       : GROWTHS.includes(kind) ? voidGrowth(kind,variant)
+      : DRIPS[kind] ? DRIPS[kind](variant)
       : kinds.has(kind) ? growGrass(kinds.get(kind),variant)
       : plant(kind,meadowy,variant));
     return geo;
@@ -869,12 +784,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     matrix.set(full);
     for (let i=0;i<tiles.length;i++) if (covered.has(tiles[i]))
       for (const e of [0,1,2,4,5,6,8,9,10]) matrix[i*16+e] = 0;
-    patch.mesh?.touch();
   }
   // Everything there is of a patch, whatever the camera sees.
   const whole = ({kind,total}) => isPlant(kind) ? Math.round(total*fraction) : total;
   const packed = new THREE.Color();
-  /** What grows of one kind in one chunk. All chunks share the meshes that draw it: one for each kind and level of detail. */
+  /** What grows of one kind in one chunk. All chunks share the meshes that draw it: one for each kind and level of detail. `reach` is how far each plant goes from its root. */
   function patchOf(kind,items,turf = false) {
     const total = items.length, matrix = new Float32Array(total*16), color = new Float32Array(total*3);
     items.forEach((it,i)=>{
@@ -889,13 +803,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     });
     const shape = geometry(kind,0), most = pick=>items.reduce((n,it)=>Math.max(n,pick(it)),0);
     if (!shape.boundingSphere) shape.computeBoundingSphere();
-    const {center,radius} = shape.boundingSphere, reach = it=>(center.length()+radius)*Math.max(it.w,it.h,it.d);
+    const {center,radius} = shape.boundingSphere, reach = it=>(center.length()+radius)*Math.max(it.w,it.h,it.d), sway = 1.1*swayOf(shape); // simpler leaves are a little wider
     const box = new THREE.Box3().setFromPoints(items), ball = new THREE.Sphere();
     box.getCenter(ball.center);
     ball.radius = most(it=>ball.center.distanceTo(it)+reach(it));
     const patch = {kind,turf,total,matrix,color,full:matrix.slice(),tiles:items.map(it=>it.tile), missing:!ready(kind),
       box, ball, bounds:box.clone().expandByScalar(most(reach)),
-      leaf:(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*most(it=>it.w), level:-1, count:-1, away:0, seen:0, mesh:null};
+      leaf:Float32Array.from(items,it=>(LEAF[kind] ?? (kinds.has(kind) ? GRASS_LEAF : 1))*it.w), reach:Float32Array.from(items,it=>sway*Math.max(it.w,it.h,it.d)), level:new Uint8Array(total).fill(9), sent:0, away:0};
     if (covered.size) hide(patch);
     return patch;
   }
@@ -903,16 +817,20 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function meshOf({kind,missing},level) {
     const key = `${kind}/${level}`;
     if (!meshes.has(key)) meshes.set(key,sharedMesh(kind==='pad' ? pads : root,geometry(kind,level),
-      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing}}));
+      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing},name:kind==='stone' ? 'Stones/Pebbles' : named(isPlant(kind) ? 'Plants' : 'Stones',kinds.get(kind)?.name || kind)}));
     return meshes.get(key);
   }
-  function show(patch,level,count) {
-    const mesh = meshOf(patch,level);
-    if (patch.mesh!==mesh) {
-      patch.mesh?.leave(patch);
-      mesh.join(patch);
-    } else if (patch.count!==count) mesh.touch();
-    Object.assign(patch,{mesh,level,count});
+  const planes = new Float64Array(24);
+  /** Gives the plants of a patch that can be seen to the meshes that draw them: each has its own level of detail, by its size on the screen. `scale` is how many pixels a metre has at a distance of one metre. */
+  function send(patch,eye,scale) {
+    const {kind,missing,leaf,level} = patch, levels = [];
+    patch.sent = 0;
+    eachSeen(patch,{planes,eye,law,share:isPlant(kind) ? fraction : 1,thin:patch.turf && !missing},(i,away)=>{
+      const pixels = scale*leaf[i]/away, now = missing ? 0 : kind==='stone' ? +(pixels<(level[i]===1 ? 5.4 : 5)) : plantLevel(pixels,level[i]);
+      level[i] = now;
+      (levels[now] ||= meshOf(patch,now)).add(patch,i);
+      patch.sent++;
+    });
   }
   const bouldersMissing = !isReady('scenery:boulders'), field = stoneField(root,bouldersMissing ? pink : stone,!bouldersMissing);
   /** A stone for the field: one of the small shape 0, which has no chips, or of a large shape. */
@@ -963,12 +881,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     outcropRocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%6));
     const shade = new THREE.ShaderMaterial({
       transparent:true, depthWrite:false,
-      vertexShader:`varying vec2 uv0;
-        void main(){ uv0=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }`,
-      fragmentShader:`varying vec2 uv0;
-        void main(){gl_FragColor=vec4(0.09,0.067,0.07,0.42*(1.0-smoothstep(0.0,1.0,length(uv0))));}`
+      vertexShader:contactVertex,
+      fragmentShader:contactFragment
     });
     const contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,contact.length);
+    contacts.name = 'Stones/Shade at their foot';
     contact.forEach(({x,y,z,w,h,d,yaw},i)=>{
       obj.position.set(x,y,z);
       obj.rotation.y = yaw;
@@ -982,17 +899,19 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // ---- water
   if (city) r.water.visible = false;
   const river = city ? {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}, focus:{value:new THREE.Vector2()}}
-    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null});
+    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null, fall});
 
   const shadows = plantShadows(r,r.rig.sun,RANKS);
   // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) half of it stays, or
   // the meadow would get much lighter as the camera moves away. On sand and snow each spot without its tuft would be seen.
   const lush = !dry && biome.cover>=.3;
-  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:THINNING, strength:`(1.-cliff)*max(shadeLeft(place,length(vViewPosition)),${lush ? 'grass*mix(.5,1.,sqrt(densityAt(length(vViewPosition))))' : '0.'})`});
+  shadows.shade(r.terrain.material,{uniforms:sparse, glsl:plantThinning(RANKS,FADE), strength:`(1.-cliff)*max(shadeLeft(place,length(vViewPosition)),${lush ? 'grass*mix(.5,1.,sqrt(densityAt(length(vViewPosition))))' : '0.'})`});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
+  if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
+  if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
@@ -1007,6 +926,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     ...controls, ...river, pads, outcrop,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
+    /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
+    footAt:cave?.footAt,
+    /** Whether all of it stands: the timber of a mine is painted first. */
+    ready:cave?.ready,
     plantTones: city ? {grass:plantTones.grass} : plantTones,
     vegetation: {
       set value(next) {
@@ -1022,11 +945,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         Object.assign(law,next);
         pending = true;
       },
-      /** What came of it in the last frame: how many tufts of those in view the graphics card gets (a few more than have a size there), and what is left at the lower edge, in the middle and at the upper edge of the screen. */
+      /** What came of it in the last frame: how many tufts the graphics card gets of `all` in the chunks that are in view, and what is left at the lower edge, in the middle and at the upper edge of the screen. */
       report(camera) {
         const height = camera.position.y-r.camH, down = -Math.asin(camera.getWorldDirection(point).y), half = camera.fov*Math.PI/360;
         const turf = shown.filter(p=>p.turf), sum = pick=>turf.reduce((n,p)=>n+pick(p),0);
-        return {drawn:sum(p=>p.count), all:sum(whole), places:[down+half,down,down-half].map(angle=>{
+        return {drawn:sum(p=>p.sent), all:sum(whole), places:[down+half,down,down-half].map(angle=>{
           const away = angle>.01 ? height/Math.sin(Math.min(Math.PI/2,angle)) : Infinity;
           return {away,share:turfDensity(away,law)};
         })};
@@ -1036,6 +959,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
       motes?.update(camera);
+      cave?.update(camera);
+      fall?.update({frozen:river.frozen.value, camera});
       projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const moved = pending || !projection.equals(last) || height!==r.gl.domElement.height;
       const fresh = [], newRocks = [], now = [];
@@ -1065,21 +990,16 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
           c.seen = frame;
           // By the plants themselves, not by the chunk: its box is far taller than they are.
           for (const patch of c.patches) {
-            const {kind,box,level:was} = patch;
             // Each lets something through at the corners of the picture that the other one finds.
             if (!frustum.intersectsBox(patch.bounds) || !frustum.intersectsSphere(patch.ball)) continue;
-            const pixels = scale*patch.leaf/(patch.away = box.distanceToPoint(camera.position));
-            show(patch,patch.missing ? 0 : kind==='stone' ? +(pixels<(was===1 ? 5.4 : 5)) : plantLevel(pixels,was),
-              patch.turf && !patch.missing ? turfStep(turfCount(patch.total,patch.away,law,fraction),whole(patch),patch.count) : whole(patch));
-            patch.seen = frame;
+            patch.away = patch.box.distanceToPoint(camera.position);
             now.push(patch);
           }
         }
-        for (const patch of shown) if (patch.seen!==frame) {
-          patch.mesh.leave(patch);
-          patch.mesh = null;
-        }
-        shown = now;
+        shown = now.sort((a,b)=>a.away-b.away); // what is near hides what is behind it
+        frustum.planes.forEach(({normal,constant},k)=>planes.set([normal.x,normal.y,normal.z,constant],k*4));
+        for (const mesh of meshes.values()) mesh.clear();
+        for (const patch of shown) send(patch,camera.position,scale);
         for (const mesh of meshes.values()) mesh.fill();
         first = false;
         const key = visible.map(([c])=>c.rocks?.length ? c.i+','+c.j : '').sort().join(' ')+coveredKey;
@@ -1128,6 +1048,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       shades.dispose();
       field.dispose();
       motes?.dispose();
+      cave?.dispose();
+      fall?.dispose();
       root.removeFromParent();
       const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{

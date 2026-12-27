@@ -2,7 +2,6 @@
 // An effect without a handler here is drawn as a pink marker (see missing.js).
 import * as THREE from 'three';
 import { basic } from './materials.js';
-import { frostCast } from './vfx/frost.js';
 import { explosion } from './vfx/explosion.js';
 import { lightning } from './vfx/lightning.js';
 import { waterSpray } from './vfx/water.js';

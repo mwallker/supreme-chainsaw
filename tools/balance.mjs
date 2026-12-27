@@ -71,7 +71,7 @@ export function runCampaign({ comp, seed, playerBrain = 'smart', enemyBrain = 's
         G.startCombat(Object.values(G.state.entities).filter((e) => e.grp === enc.id && !e.dead).map((e) => e.id));
         const downed = new Set();
         const onDown = () => { for (const p of party) if (p.downed) downed.add(p.id); };
-        const unsub = G.events.on('log', onDown);
+        G.events.on('log', onDown);
         const rounds0 = G.runCombat(40);
         G.events.off('log', onDown);
         G.drain();

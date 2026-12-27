@@ -4,8 +4,8 @@
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { SKILLS } from './skills.js';
-import { circleTiles, areaRadius } from '../util.js';
-import { neighbors, floodNear } from './hex.js';
+import { circleTiles } from '../util.js';
+import { floodNear } from './hex.js';
 import { surfaceAt, groundAt } from './rules.js';
 import { isCreature } from './map.js';
 import { resistOf } from './entities.js';

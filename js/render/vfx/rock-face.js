@@ -122,7 +122,7 @@ export function rockFace({size = 1024, seed = 5, block = [.95,.62]} = {}) {
 }
 
 /** A box that slides over the tile. Two passes come close to a Gaussian. */
-function blur(from,N,r,passes = 2) {
+export function blur(from,N,r,passes = 2) {
   let a = Float32Array.from(from), b = new Float32Array(N*N);
   const mask = N-1, w = 1/(2*r+1);
   for (let pass=0;pass<passes;pass++) {
