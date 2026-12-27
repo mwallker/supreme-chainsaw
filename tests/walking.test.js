@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
 import { WorldMap, buildIndex, stampWalls } from '../js/sim/map.js';
-import { boulderCells, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
 import { doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
 import { hx, hz, worldToHex } from '../js/sim/hex.js';
 import { biomes, layoutBiome, stage } from '../js/render/vfx/biome-profiles.js';
@@ -90,13 +90,24 @@ test('the stage stays dry and the rivers of the playground have deep and shallow
   }
 });
 
-test('boulders are in the way, pebbles are not', () => {
-  const map = plain(), at = (x, y, w, d = w, yaw = 0) => ({ x: hx(x, y), z: hz(x, y), w, d, yaw });
-  assert.deepEqual(boulderCells(map, [at(10, 10, 0.2)]), []);
-  assert.deepEqual(boulderCells(map, [at(10, 10, 0.4)]), [[10, 10]]);
-  const long = boulderCells(map, [at(20, 20, 1.6, 0.4)]), turned = boulderCells(map, [at(20, 20, 1.6, 0.4, Math.PI / 2)]);
+test('boulders and large crystals are in the way, pebbles are not', () => {
+  const map = plain(), at = (x, y, w, d = w, yaw = 0) => ({ x: hx(x, y), z: hz(x, y), w, d, yaw }), cells = (...solids) => obstacles(map, solids).map(({ x, y }) => [x, y]);
+  assert.deepEqual(cells(at(10, 10, 0.2)), []);
+  assert.deepEqual(cells(at(10, 10, 0.4)), [[10, 10]]);
+  const long = cells(at(20, 20, 1.6, 0.4)), turned = cells(at(20, 20, 1.6, 0.4, Math.PI / 2));
   assert.ok(long.length >= 5 && long.every(([, y]) => y === 20), 'as wide as it is');
   assert.ok(turned.length >= 5 && turned.every(([x]) => Math.abs(x - 20) <= 1), 'and turned as it lies');
-  const index = world(map, Object.fromEntries(long.map(([x, y], i) => [i, { id: String(i), kind: 'object', type: 'rock', x, y }])));
+  const list = obstacles(map, [at(20, 20, 0.5), { ...at(30, 20, 0.5), name: 'Crystal' }]);
+  const index = world(map, Object.fromEntries(list.map((o, i) => [i, { id: String(i), kind: 'object', ...o }])));
   assert.equal(whyBlocked(map, index, 20, 20), 'Boulder');
+  assert.equal(whyBlocked(map, index, 30, 20), 'Crystal');
+});
+
+test('only lava and the rift are pits', () => {
+  for (const biome of biomes) {
+    const map = new WorldMap(80, 80, new Uint8Array(6400));
+    layoutBiome(map, biome, 718, 'hill');
+    assert.equal(map.pit, { ashlands: 'Lava', void: 'Rift' }[biome.id] || null);
+    if (map.pit) assert.ok(map.tiles.includes(T.SHALLOW) && !map.tiles.includes(T.DEEP), 'all of it is the pit');
+  }
 });

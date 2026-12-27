@@ -75,10 +75,11 @@ export function hillLevel(x,z,seed) {
 /**
  * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
  * The caverns are the same on each of them. `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
- * Water is deep far from its banks, see water-depth.js. Lava and the rift of the void are no water and have no depth yet.
+ * Water is deep far from its banks, see water-depth.js. Where lava or the rift of the void flows instead, `map.pit` says so: nobody walks there.
  */
 export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null) {
   map.depth = null;
+  map.pit = {ashlands:'Lava', void:'Rift'}[biome.id] || null;
   if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
   else layoutLand(map,biome,seed,ground,turf,falls);
   if (biome.river) fathom(map);

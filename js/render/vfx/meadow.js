@@ -371,6 +371,8 @@ function plantMaterial(base, controls, pivot, ramp, ears, shine) {
 const CHUNK = 8, KEEP = 40;
 const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn','spar','stalagmite'];
 const PLANTS = ['grass','herb','flower','lupine','pad'];
+/** How far a growth of size 1 goes to each side at its foot, and what it is called. */
+const FOOT = {crystal:[.46,'Crystal'], thorn:[.39,'Thorns'], spar:[.44,'Crystal'], stalagmite:[.4,'Stalagmite']};
 const GROWTHS = ['crystal','thorn'], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set(['stone','boulder',...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
@@ -863,7 +865,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   // ---- the playground's sunlit outcrop beside its bank
   let outcropRocks = [];
-  const boulders = [...stones];
+  const solids = [...stones];
   if (stage && !city) {
     const random = mulberry32(seed);
     const items = [], contact = [];
@@ -879,7 +881,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});
       }
     }
-    boulders.push(...items);
+    solids.push(...items);
     outcropRocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2)); // the two large shapes of the land, to share its draw calls
     const shade = new THREE.ShaderMaterial({
       transparent:true, depthWrite:false,
@@ -897,6 +899,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     });
     outcrop.add(contacts);
   }
+
+  for (const {kind,x,z,size,yaw} of [...blight?.growths || [],...cave?.growths || []])
+    if (!cleared.has(map.idx(...worldToHex(x,z))) && !fall?.covers(x,z)) solids.push({x,z,w:size*FOOT[kind][0],d:size*FOOT[kind][0],yaw,name:FOOT[kind][1]});
 
   // ---- water
   if (city) r.water.visible = false;
@@ -926,8 +931,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   return {
     ...controls, ...river, pads, outcrop,
-    /** The stones along the water and of the outcrop, as { x, z, w, d, yaw } with half of their width and depth. Which are in the way is up to sim/walking.js. */
-    boulders,
+    /** The stones, crystals and the like that stand on the land, as { x, z, w, d, yaw, name } with half of their width and depth. Which are in the way is up to sim/walking.js. */
+    solids,
+    /** Whether the stream of a fall runs on the hill at a point. It is no part of the map. */
+    streamAt(x,z) { const at = fall?.stream?.at(x,z); return !!at && at.y>r.gy(x,z); },
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
