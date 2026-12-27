@@ -477,14 +477,14 @@ class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
     this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
+      uniforms: { uFill: { value: new THREE.Color().setStyle('#afe7ff', THREE.LinearSRGBColorSpace) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null, color = '#d8f4ff', fill = 0.36, band = 0.047 }) {
+  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -527,10 +527,6 @@ class FieldLayer {
       if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) continue;
       idx.push(a, d, b, b, d, e);
     }
-    const c = C.set(color);
-    this.mat.uniforms.uFill.value.set(c.r, c.g, c.b);
-    this.mat.uniforms.uA.value = fill;
-    this.mat.uniforms.uBand.value = band;
     const g = this.mesh.geometry;
     g.dispose(); // the buffers of the last area
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -540,6 +536,10 @@ class FieldLayer {
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
   }
+  /** Colour and opacity (0..1) of the shading inside the edge. The area itself stays as it is. The shader puts the colour out as it is, so it is not converted. */
+  tint(color, opacity) { this.mat.uniforms.uFill.value.setStyle(color, THREE.LinearSRGBColorSpace); this.mat.uniforms.uA.value = opacity; }
+  /** What tint() was last given: { color, opacity }. */
+  get look() { return { color: '#' + this.mat.uniforms.uFill.value.getHexString(THREE.LinearSRGBColorSpace), opacity: this.mat.uniforms.uA.value }; }
   clear() { this.mesh.visible = false; }
 }
 

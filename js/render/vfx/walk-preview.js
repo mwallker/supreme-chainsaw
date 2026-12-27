@@ -21,10 +21,26 @@ const LOOK = 250; // ms between two looks at what lies on the stage
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
 export function mountWalking(r, panel, stage, scene, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
+  const tint = get('walkTint'), opacity = get('walkOpacity'), LOOK_KEY = 'emberwake.showroom.v1.reach';
   const query = new URLSearchParams(location.search), asked = (query.get('walk') || '').split(',');
   ground.checked = asked.includes('ground');
   reach.checked = asked.includes('reach');
   if (+query.get('steps')) speed.value = +query.get('steps') / STEPS;
+  // The colours of the area start as the game has them, or as they were left here.
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(LOOK_KEY)); } catch { /* nothing kept, or no storage */ }
+  const usual = r.areaL.look;
+  tint.value = /^#[0-9a-f]{6}$/.test(kept?.color) ? kept.color : usual.color;
+  opacity.value = Math.round((kept?.opacity >= 0 && kept.opacity <= 1 ? kept.opacity : usual.opacity) * 100);
+  const paint = () => {
+    r.areaL.tint(tint.value, opacity.valueAsNumber / 100);
+    get('walkOpacityValue').value = opacity.value + '%';
+  };
+  paint();
+  for (const input of [tint, opacity]) {
+    input.oninput = paint;
+    input.onchange = () => { try { localStorage.setItem(LOOK_KEY, JSON.stringify(r.areaL.look)); } catch { /* no storage */ } };
+  }
   for (const [kind, text] of LEGEND) {
     const line = document.createElement('span');
     line.style.setProperty('--swatch', COLORS[kind]);
@@ -118,7 +134,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
   for (const input of [ground, reach, speed]) input.oninput = () => {
     get('walkSpeedValue').value = speed.value + ' m';
     get('walkTools').hidden = !on();
-    speed.closest('label').hidden = get('walkHelp').hidden = !reach.checked;
+    for (const el of [speed.closest('label'), get('walkLook'), get('walkHelp')]) el.hidden = !reach.checked;
     get('walkLegend').hidden = !ground.checked;
     seen = ''; looked = -Infinity;
     changed();

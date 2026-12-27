@@ -68,8 +68,9 @@
   summary {cursor:pointer}
   #walkSettings label:not([hidden]) {display:block;margin-top:10px}
   #walkSettings label.wide:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px}
-  #walkSpeed {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
-  #walkSpeedValue {font-variant-numeric:tabular-nums;color:#c5d8de}
+  #walkTint {width:48px;height:24px;padding:0;background:none;border:0;cursor:pointer}
+  #walkSpeed, #walkOpacity {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #walkSpeedValue, #walkOpacityValue {font-variant-numeric:tabular-nums;color:#c5d8de}
   #walkLegend:not([hidden]) {display:grid;gap:4px;margin-top:10px;font-size:12px}
   #walkLegend span::before {content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--swatch);margin-right:7px}
   #walkLegend::after {content:'White line: the step is too high';color:#fff6df}
@@ -178,6 +179,10 @@
   <label title="How far a figure gets with its movement, as in a fight"><input id="walkReach" type="checkbox"> Reach of a figure</label>
   <div id="walkTools" hidden>
     <label class="wide">Movement<output id="walkSpeedValue" for="walkSpeed"></output><input id="walkSpeed" type="range" min="1" max="14" value="9"></label>
+    <div id="walkLook">
+      <label class="wide" title="The colour inside the edge of the reach">Reach colour<input id="walkTint" type="color"></label>
+      <label class="wide" title="0% leaves only the edge">Reach opacity<output id="walkOpacityValue" for="walkOpacity"></output><input id="walkOpacity" type="range" min="0" max="100"></label>
+    </div>
     <div id="walkLegend"></div>
     <p id="walkReport" role="status"></p>
     <small id="walkHelp">Click the ground to walk there. Shift and click puts the figure down anywhere.</small>
