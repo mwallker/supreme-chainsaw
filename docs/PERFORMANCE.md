@@ -70,7 +70,7 @@ The graph shows the last 240 frames; point at one to read it. Click the line to 
 
 **Overdraw**, the last line, colours the picture by the number of layers that are drawn at each pixel, and says how many there are on average. The colours always mean the same, so pictures from before and after a change can be compared. With it, `Picture` says how many pixels there are to fill.
 
-- It shows layers and not time: one layer of water costs far more than one of smoke. It leaves out the shadow map, the smoothing, and what the smoothed edges of triangles cost on top.
+- It shows layers and not time: one layer of water costs far more than one of smoke. It leaves out the shadow map, the painted look, the smoothing, and what the smoothed edges of triangles cost on top.
 - The clear parts of a leaf or a spark count, since the shader runs for them too. Leaves of the same mesh that hide each other all count, which is the most it can be.
 - See-through things that cover much of the picture are what to look for, and solid things that are drawn before what hides them.
 - The scene is drawn a second time for it. While it is on, the times of the panel are too long; draw calls and triangles stay right.

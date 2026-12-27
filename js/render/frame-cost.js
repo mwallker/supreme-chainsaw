@@ -3,14 +3,14 @@
 // while it is hidden, all of that does nothing.
 
 /** What the processor is busy with. `stage()` takes these. */
-export const STAGE = { REST: 0, SIMULATION: 1, LAND: 2, CREATURES: 3, SURFACES: 4, EFFECTS: 5, SHADOWS: 6, SCENE: 7, SMOOTHING: 8, INTERFACE: 9, MINIMAP: 10, PANEL: 11, VIEW: 12 };
-export const STAGE_NAMES = ['Everything else', 'Simulation', 'Land', 'Creatures', 'Surfaces and fire', 'Effects', 'Drawing shadows', 'Drawing the scene', 'Smoothing', 'Interface', 'Minimap', 'This panel', 'Triangles or overdraw'];
+export const STAGE = { REST: 0, SIMULATION: 1, LAND: 2, CREATURES: 3, SURFACES: 4, EFFECTS: 5, SHADOWS: 6, SCENE: 7, SMOOTHING: 8, INTERFACE: 9, MINIMAP: 10, PANEL: 11, VIEW: 12, PAINT: 13 };
+export const STAGE_NAMES = ['Everything else', 'Simulation', 'Land', 'Creatures', 'Surfaces and fire', 'Effects', 'Drawing shadows', 'Drawing the scene', 'Smoothing', 'Interface', 'Minimap', 'This panel', 'Triangles or overdraw', 'Painted look'];
 /**
- * The parts of a frame that the card is timed for, and which stage belongs to which. The scene and its smoothing are one: the card is
- * still busy with the scene when the smoothing begins, and the same picture gave 0.9 + 2.0 ms at one time and 3.6 + 0.1 ms at another.
+ * The parts of a frame that the card is timed for, and which stage belongs to which. The scene, the painted look and the smoothing
+ * are one: the card is still busy with the scene when the smoothing begins, and the same picture gave 0.9 + 2.0 ms at one time and 3.6 + 0.1 ms at another.
  */
-export const PART_NAMES = ['Shadows', 'Scene and smoothing', 'Everything else', 'Triangles or overdraw'];
-const PART = STAGE_NAMES.map((_, stage) => stage === STAGE.SHADOWS ? 0 : stage === STAGE.SCENE || stage === STAGE.SMOOTHING ? 1 : stage === STAGE.VIEW ? 3 : 2);
+export const PART_NAMES = ['Shadows', 'Scene, paint and smoothing', 'Everything else', 'Triangles or overdraw'];
+const PART = STAGE_NAMES.map((_, stage) => stage === STAGE.SHADOWS ? 0 : stage === STAGE.SCENE || stage === STAGE.PAINT || stage === STAGE.SMOOTHING ? 1 : stage === STAGE.VIEW ? 3 : 2);
 export const partOf = (stage) => PART[stage];
 
 export const FRAMES = 240; // how many the graph shows

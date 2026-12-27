@@ -10,6 +10,7 @@
     "test": "npm run lint && node --test --test-concurrency=1 \"tests/*.test.js\"",
     "test:gl": "node tools/gl-check.mjs",
     "perf": "node tools/perf-buildings.mjs",
+    "perf:paint": "node tools/perf-buildings.mjs --only paint",
     "stress": "node tools/stress.mjs",
     "lint": "oxlint"
   },

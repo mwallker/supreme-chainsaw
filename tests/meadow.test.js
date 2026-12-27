@@ -6,9 +6,12 @@ import { register } from 'node:module';
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
-const { eachSeen, plant, plantLevel, SPARSE, swayOf, turfDensity, turfGrown, turfCount } = await import('../js/render/vfx/meadow.js');
+const { eachSeen, KINDS, plant, plantLevel, SPARSE, swayOf, turfDensity, turfGrown, turfCount } = await import('../js/render/vfx/meadow.js');
 
 const { blow, breeze } = await import('../js/render/vfx/wind.js');
+const { FIXTURES } = await import('../js/data/blocking.js');
+
+for (const kind of KINDS) assert.ok(FIXTURES[kind], `data/blocking.js does not say whether a ${kind} is in the way`);
 
 assert.deepEqual([Infinity, 20, 4, .5].map((pixels) => plantLevel(pixels)), [0, 0, 1, 2]);
 assert.deepEqual([20, 7.8, 4, .5].map((pixels) => plantLevel(pixels, 9)), [0, 1, 1, 2], 'a plant that has not been seen yet has no level to keep to');

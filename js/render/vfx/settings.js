@@ -21,6 +21,19 @@ export const roomControls = {
   ...controls,
 };
 
+// The painted look of the whole picture (paint-filter.js). The campaign uses these initial values.
+export const paintControls = {
+  amount: ['Strength', 100, 0, 100],
+  detail: ['Fine detail', 85, 0, 100],
+  stroke: ['Brush size', 100, 20, 350],
+  flow: ['Stroke length', 80, 0, 200],
+  outline: ['Ink outlines', 70, 0, 150],
+  relief: ['Paint thickness', 60, 0, 200],
+  steps: ['Light steps', 35, 0, 100],
+  richness: ['Color richness', 50, 0, 150],
+  contrast: ['Contrast', 100, 50, 200],
+};
+
 export function loadEffects(key = campaignKey, fields = controls) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch {}

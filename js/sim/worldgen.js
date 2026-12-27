@@ -7,7 +7,7 @@ import { SCENERY } from '../data/scenery.js';
 import { makeEnemy } from './entities.js';
 import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
-import { CLIMB, CLIMB_AID } from './map.js';
+import { CLIMB, CLIMB_AID, stampWalls } from './map.js';
 import { cellsRound, doorway, houseAt, houseRect, houseWalls, indoors, storeCells, underHouse } from './houses.js';
 
 /** World-space distance between two tile centres of the coarse layout. */
@@ -123,12 +123,12 @@ export function generateLevel(levelIdx) {
     if (e.hx != null) { e.hx = e.x; e.hy = e.y; }
     const i = fidx(e.x, e.y), t = TILES[tiles[i]];
     if (SCATTER.has(e.type)) {
-      if (!TILES[wild[i]].pass || TILES[wild[i]].water) return false;
+      if (TILES[wild[i]].block || TILES[wild[i]].water) return false;
       if (!houses.some((h) => underHouse(h, fx(e.x, e.y), fz(e.x, e.y), 0.5))) return true;
       cut.push(e);
       return false;
     }
-    if (!t.pass && TILES[ct].pass) tiles[i] = ct; // a designed piece keeps the ground it was placed on
+    if (t.block && !TILES[ct].block) tiles[i] = ct; // a designed piece keeps the ground it was placed on
     return true;
   });
   const conv = (o) => { [o.x, o.y] = toFine(o.x, o.y); return o; };
@@ -150,7 +150,7 @@ export function generateLevel(levelIdx) {
     const en = info.encounters.find((x) => x.id === enc.id);
     if (!en) continue;
     const base = elev[en.x + en.y * W];
-    const hi = discTiles(en.x, en.y, 8).filter(([a, b]) => a > 2 && b > 2 && a < W - 3 && b < H - 3 && TILES[tiles[a + b * W]].pass && !taken.has(a + b * W) && elev[a + b * W] >= base + 2)
+    const hi = discTiles(en.x, en.y, 8).filter(([a, b]) => a > 2 && b > 2 && a < W - 3 && b < H - 3 && !TILES[tiles[a + b * W]].block && !taken.has(a + b * W) && elev[a + b * W] >= base + 2)
       .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || dist(p[0], p[1], en.x, en.y) - dist(q[0], q[1], en.x, en.y))[0];
     if (hi) c.entities.push({ kind: 'object', type: 'loose_rock', x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
   }
@@ -170,7 +170,7 @@ function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
     if (!underHouse(house, wx, wz, 0.3)) continue;
     if (!inbF(x, y)) return 'it reaches off the map';
     const i = fidx(x, y), t = TILES[tiles[i]];
-    if (!t.pass || t.water) return `there is ${t.n.toLowerCase()} below it`;
+    if (t.block || t.water) return `there is ${t.n.toLowerCase()} below it`;
     if (roadF[i]) return 'it stands on the road';
     if (houses.some((h) => underHouse(h, wx, wz, 0.3)) || shapes.some((s) => s.type === 'rect' && wx > s.ax - 0.3 && wx < s.bx + 0.3 && wz > s.az - 0.3 && wz < s.bz + 0.3)) return 'another house stands there';
   }
@@ -181,7 +181,7 @@ function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
 /** Puts what the houses of data/scenery.js hold along their walls, away from the door. */
 function stock({ tiles, W, houses, entities, id }) {
   for (const house of houses) {
-    const free = storeCells(house).filter(([x, y]) => TILES[tiles[x + y * W]].pass);
+    const free = storeCells(house).filter(([x, y]) => !TILES[tiles[x + y * W]].block);
     for (const { type, items, ...rest } of house.stores || []) {
       const i = free.findIndex(([x, y]) => !entities.some((e) => dist(e.x, e.y, x, y) < 0.7));
       if (i < 0) { console.warn(`data/scenery.js: a ${type} of ${id} is left out: its house is full`); continue; }
@@ -199,7 +199,7 @@ function plantSingles({ W, H, tiles, entities, id, spots }) {
     if (!from) { skip(`there is no "${near}"`); continue; }
     const [cx, cy] = worldToHex(from[0] + x, from[1] + z), t = cx >= 0 && cy >= 0 && cx < W && cy < H && TILES[tiles[cx + cy * W]];
     const there = entities.filter((e) => e.x === cx && e.y === cy), other = there.find((e) => !SCATTER.has(e.type));
-    if (!t || !t.pass || t.water) { skip(`nothing can stand on ${t ? t.n.toLowerCase() : 'what is off the map'}`); continue; }
+    if (!t || t.block || t.water) { skip(`nothing can stand on ${t ? t.n.toLowerCase() : 'what is off the map'}`); continue; }
     if (other) { skip(`there is a ${other.type} already`); continue; }
     for (const e of there) entities.splice(entities.indexOf(e), 1);
     entities.push({ kind: 'object', type: 'tree', x: cx, y: cy, look });
@@ -228,7 +228,7 @@ function fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses
     else if (op.k === 'site' && ['bog', 'marsh', 'icepool', 'oasis'].includes(op.clear)) each(hx(op.x, op.y), hz(op.x, op.y), 3, (x, y, i) => { elev[i] = 0; });
   }
   const plots = houses.map((house) => cellsRound(house).filter(([x, y, wx, wz]) => x >= 0 && y >= 0 && x < W && y < H && underHouse(house, wx, wz, 0.8) && tiles[x + y * W] !== T.MOUNTAIN).map(([x, y]) => x + y * W));
-  const pass = (i) => TILES[tiles[i]].pass;
+  const pass = (i) => !TILES[tiles[i]].block;
   for (let iter = 0, changed = true; changed && iter < 60; iter++) {
     changed = false;
     for (const plot of plots) { // a house stands level, on the lowest ground below it
@@ -315,16 +315,7 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
   }
   // rasterise: cells under a wall become wall; walls never swallow anything standing there
   const taken = new Set(entities.map((e) => e.x + e.y * W));
-  for (const [ax, az, bx, bz, , th] of segs) {
-    const r = th / 2 + 0.2, len2 = (bx - ax) ** 2 + (bz - az) ** 2;
-    const [c0x, c0y] = cellAt(Math.min(ax, bx) - 1, Math.min(az, bz) - 1), [c1x, c1y] = cellAt(Math.max(ax, bx) + 1, Math.max(az, bz) + 1);
-    for (let y = Math.max(0, c0y); y <= Math.min(H - 1, c1y); y++)
-      for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
-        const px = fx(x, y), pz = fz(x, y);
-        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
-        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && TILES[tiles[x + y * W]].pass) tiles[x + y * W] = T.WALL;
-      }
-  }
+  stampWalls({ W, H, tiles }, segs, taken);
   return segs.map((sg) => sg.map((v) => Math.round(v * 100) / 100));
 }
 const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -336,7 +327,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   const used = new Set();
   for (const e of [...entities, ...cut]) for (const [x, y] of discTiles(e.x, e.y, e.kind === 'object' ? 0.5 : 1)) used.add(idx(x, y));
   const nearRoad = (x, y, r) => discTiles(x, y, r).some(([ax, ay]) => inb(ax, ay) && roadF[idx(ax, ay)]);
-  const open = (x, y, ground = tiles) => inb(x, y) && TILES[ground[idx(x, y)]].pass && !TILES[ground[idx(x, y)]].water;
+  const open = (x, y, ground = tiles) => inb(x, y) && !TILES[ground[idx(x, y)]].block && !TILES[ground[idx(x, y)]].water;
   const aids = [];
   const aidNear = (x, y, r) => aids.some((a) => dist(a.x, a.y, x, y) <= r);
   /**
@@ -455,7 +446,7 @@ function generateCoarse(levelIdx) {
   const reserved = new Set(); // no scatter here
   const obj = (type, ox, oy, extra = {}) => { const e = { kind: 'object', type, x: ox, y: oy, ...extra }; entities.push(e); occupied.add(idx(ox, oy)); return e; };
   const reserve = (cx, cy, r) => { for (const [xx, yy] of discC(cx, cy, r + 0.5)) reserved.add(idx(xx, yy)); ops.push({ k: 'reserve', x: cx, y: cy, r }); };
-  const free = (fx, fy) => fx > 2 && fy > 2 && fx < W - 3 && fy < H - 3 && TILES[tiles[idx(fx, fy)]].pass && !occupied.has(idx(fx, fy));
+  const free = (fx, fy) => fx > 2 && fy > 2 && fx < W - 3 && fy < H - 3 && !TILES[tiles[idx(fx, fy)]].block && !occupied.has(idx(fx, fy));
   const spot = (cx, cy, r) => { const d = discC(cx, cy, r); return d[Math.floor(R() * d.length)]; }; // a random cell within r metres
   const near = (cx, cy, r, avoidRoad = true) => {
     for (let t = 0; t < 60; t++) {
@@ -603,7 +594,7 @@ function buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges }) {
   for (const i of sink) el[i] = 0;
   for (const [i, ref] of flat) el[i] = el[ref];
   // relax: inside the smooth area no neighbouring pair may differ by more than one level
-  const pass = (i) => TILES[tiles[i]].pass;
+  const pass = (i) => !TILES[tiles[i]].block;
   for (let iter = 0, changed = true; changed && iter < 40; iter++) {
     changed = false;
     for (const i of smooth) {
