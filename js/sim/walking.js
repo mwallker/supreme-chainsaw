@@ -7,7 +7,8 @@
 //   whyBlocked   what stands in the way on a cell
 import { TILES } from '../data/tiles.js';
 import { OBJECTS, objName } from '../data/objects.js';
-import { neighbors } from './hex.js';
+import { CELL, hx, hz, neighbors, worldToHex } from './hex.js';
+import { placeAt } from '../util.js';
 import { findPath, footprint, reachField, walkable } from './map.js';
 
 /** The cells that the bodies of all living creatures but `me` take up. */
@@ -59,6 +60,23 @@ export function walkGround(map, index, me) {
     });
   }
   return { map, kind, cliffs };
+}
+
+/** Stones less wide than this, in metres from the middle, are stepped over. The scenery of the campaign has no larger ones: there a boulder is an object. */
+const BOULDER = 0.36;
+/** The cells that the boulders among some stones stand on. A stone is { x, z, w, d, yaw } in metres, with half of its width and depth. */
+export function boulderCells(map, stones) {
+  const cells = new Set();
+  for (const { x, z, w, d, yaw } of stones) {
+    if (w < BOULDER) continue;
+    const { back } = placeAt(x, z, yaw), reach = Math.ceil(w / CELL) + 1, [cx, cy] = worldToHex(x, z);
+    if (map.inb(cx, cy)) cells.add(map.idx(cx, cy));
+    for (let j = cy - reach - 1; j <= cy + reach + 1; j++) for (let i = cx - reach; i <= cx + reach; i++) {
+      const [u, v] = back(hx(i, j), hz(i, j));
+      if (map.inb(i, j) && (u / w) ** 2 + (v / d) ** 2 < 1) cells.add(map.idx(i, j));
+    }
+  }
+  return [...cells].map((k) => [k % map.W, Math.floor(k / map.W)]);
 }
 
 /** What keeps creatures from standing on a cell, in words. An empty string if nothing does. */

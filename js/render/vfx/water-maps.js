@@ -2,6 +2,7 @@
 // where it runs. The tiles are baked when water is first shown, and kept.
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
+import { depthAt } from './water-depth.js';
 
 const TAU = Math.PI*2, clamp = THREE.MathUtils.clamp, smoothstep = THREE.MathUtils.smoothstep;
 const tiles = new Map();
@@ -211,7 +212,7 @@ export const DEEPEST = 1.28, FASTEST = .8;
 export function channelMap(spanX, spanZ, wetAt, solids, landing, streamAt = () => null) {
   const {W,H,far,speedX,speedZ,foam} = survey(spanX,spanZ,wetAt,solids,landing,streamAt), data = new Uint8Array(W*H*4);
   for (let k=0;k<W*H;k++) {
-    data[k*4] = Math.round(255*clamp(.95*(1-Math.exp(-far[k]/1.05))/DEEPEST,0,1));
+    data[k*4] = Math.round(255*clamp(depthAt(far[k])/DEEPEST,0,1));
     data[k*4+1] = clamp(Math.round(128+127*speedX[k]/FASTEST),0,255);
     data[k*4+2] = clamp(Math.round(128+127*speedZ[k]/FASTEST),0,255);
     data[k*4+3] = Math.round(255*clamp(foam[k],0,1));

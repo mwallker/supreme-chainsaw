@@ -863,6 +863,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   // ---- the playground's sunlit outcrop beside its bank
   let outcropRocks = [];
+  const boulders = [...stones];
   if (stage && !city) {
     const random = mulberry32(seed);
     const items = [], contact = [];
@@ -878,6 +879,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});
       }
     }
+    boulders.push(...items);
     outcropRocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2)); // the two large shapes of the land, to share its draw calls
     const shade = new THREE.ShaderMaterial({
       transparent:true, depthWrite:false,
@@ -924,6 +926,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   return {
     ...controls, ...river, pads, outcrop,
+    /** The stones along the water and of the outcrop, as { x, z, w, d, yaw } with half of their width and depth. Which are in the way is up to sim/walking.js. */
+    boulders,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */

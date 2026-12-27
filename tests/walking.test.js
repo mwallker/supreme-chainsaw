@@ -3,9 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
 import { WorldMap, buildIndex, stampWalls } from '../js/sim/map.js';
-import { walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { boulderCells, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
 import { doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
 import { hx, hz, worldToHex } from '../js/sim/hex.js';
+import { biomes, layoutBiome, stage } from '../js/render/vfx/biome-profiles.js';
+import { WADE, depthAt, fathom } from '../js/render/vfx/water-depth.js';
 
 const plain = (W = 40, H = 40) => new WorldMap(W, H, new Uint8Array(W * H).fill(T.GRASS));
 const world = (map, entities = {}, levelInfo = null) => buildIndex({ entities, surfaces: {}, levelInfo }, map);
@@ -61,4 +63,40 @@ test('the only way into a house leads through its door', () => {
   map.invalidateNav();
   world(map, {}, { walls, buildings: [{ house }] });
   assert.equal(open(), 0, 'not with the door walled up');
+});
+
+test('a river can be waded where it is shallow enough', () => {
+  const lake = (half) => { const map = plain(); for (let y = 0; y < 40; y++) for (let x = 20 - half; x <= 20 + half; x++) map.tiles[map.idx(x, y)] = T.SHALLOW; fathom(map); return map; };
+  const brook = lake(1), river = lake(5);
+  assert.equal(walkGround(brook, world(brook), me).kind[brook.idx(35, 20)], OPEN, 'a brook is no obstacle');
+  const { kind } = walkGround(river, world(river), me);
+  assert.equal(kind[river.idx(15, 20)], OPEN, 'one can go in at the bank');
+  assert.equal(kind[river.idx(20, 20)], BLOCKED, 'but not through the middle');
+  assert.equal(kind[river.idx(35, 20)], APART);
+  river.depth.forEach((deep, k) => assert.equal(river.tiles[k] === T.DEEP, deep > WADE));
+  assert.ok(depthAt(0.5) < WADE && depthAt(2) > WADE);
+  const ice = Object.fromEntries([...river.tiles.keys()].filter((k) => river.tiles[k] === T.DEEP).map((k) => [k, { type: 'ice' }]));
+  const index = buildIndex({ entities: {}, surfaces: ice }, river);
+  assert.equal(walkGround(river, index, me).kind[river.idx(35, 20)], OPEN, 'ice carries');
+});
+
+test('the stage stays dry and the rivers of the playground have deep and shallow water', () => {
+  for (const biome of biomes) {
+    const map = new WorldMap(80, 80, new Uint8Array(6400));
+    layoutBiome(map, biome, 718, 'hill');
+    const count = (t) => map.tiles.filter((x) => x === t).length;
+    assert.equal(count(T.DEEP) > 0, !!biome.river, biome.id);
+    assert.equal(map.tile(stage.x, stage.y) === T.DEEP, false);
+  }
+});
+
+test('boulders are in the way, pebbles are not', () => {
+  const map = plain(), at = (x, y, w, d = w, yaw = 0) => ({ x: hx(x, y), z: hz(x, y), w, d, yaw });
+  assert.deepEqual(boulderCells(map, [at(10, 10, 0.2)]), []);
+  assert.deepEqual(boulderCells(map, [at(10, 10, 0.4)]), [[10, 10]]);
+  const long = boulderCells(map, [at(20, 20, 1.6, 0.4)]), turned = boulderCells(map, [at(20, 20, 1.6, 0.4, Math.PI / 2)]);
+  assert.ok(long.length >= 5 && long.every(([, y]) => y === 20), 'as wide as it is');
+  assert.ok(turned.length >= 5 && turned.every(([x]) => Math.abs(x - 20) <= 1), 'and turned as it lies');
+  const index = world(map, Object.fromEntries(long.map(([x, y], i) => [i, { id: String(i), kind: 'object', type: 'rock', x, y }])));
+  assert.equal(whyBlocked(map, index, 20, 20), 'Boulder');
 });

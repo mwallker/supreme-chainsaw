@@ -421,6 +421,7 @@ let biome, land, landKey, falls = null, cave = null, effect = null;
 const walking = mountWalking(r,get('walkSettings'),stage,()=>({
   land:landKey, house:effect?.maker === house ? house.record : null, floor:effect?.maker === house ? house.floor : null,
   objects:effect?.maker === trees ? [{type:'tree', x:stage.x, y:stage.y}] : effect?.maker === house ? house.chests : [],
+  stones:land?.boulders || [], frozen:!!land?.frozen?.value,
   busy:!get('editTools').hidden, // a click draws a road
 }),()=>{ if (biome) remember(); });
 const biomeButtons = new Map(), effectButtons = new Map();

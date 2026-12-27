@@ -5,6 +5,7 @@ import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz } from '../../sim/hex.js';
 import { palettes } from './palettes.js';
 import { layoutCave } from './cave-plan.js';
+import { fathom } from './water-depth.js';
 
 // Every effect plays on the same spot in every biome. Keep it flat, dry and clear.
 export const stage = {x:40, y:40, radius:4.3};
@@ -74,9 +75,15 @@ export function hillLevel(x,z,seed) {
 /**
  * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
  * The caverns are the same on each of them. `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
+ * Water is deep far from its banks, see water-depth.js. Lava and the rift of the void are no water and have no depth yet.
  */
 export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null) {
-  if (biome.look?.cave) return layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
+  map.depth = null;
+  if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
+  else layoutLand(map,biome,seed,ground,turf,falls);
+  if (biome.river) fathom(map);
+}
+function layoutLand(map, biome, seed, ground, turf, falls) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
   for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
     const k = map.idx(x,y);
