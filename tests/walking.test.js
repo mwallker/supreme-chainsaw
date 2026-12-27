@@ -44,13 +44,15 @@ test('objects and bodies are in the way, one\'s own body is not', () => {
   const index = world(map, { w: wolf, m: self, b: { id: 'b', kind: 'object', type: 'crate', x: 10, y: 24 } });
   const { kind } = walkGround(map, index, self), area = walkArea(map, index, self, 12);
   assert.equal(kind[map.idx(15, 20)], BODY);
-  assert.equal(kind[map.idx(14, 20)], BODY, 'a body is wider than its cell');
+  assert.equal(kind[map.idx(14, 20)], OPEN, 'a body takes up one cell');
   assert.equal(kind[map.idx(10, 24)], BLOCKED);
   assert.equal(whyBlocked(map, index, 10, 24), 'Crate');
   assert.equal(area.g[map.idx(10, 20)], 0);
   assert.equal(area.g[map.idx(15, 20)], Infinity);
   assert.ok(area.g[map.idx(10, 30)] <= 12 && area.g[map.idx(10, 30)] > 8);
   assert.equal(area.map, map);
+  for (let i = 0; i < kind.length; i++) if (kind[i] === BODY) assert.equal(area.g[i], Infinity, 'nobody walks through a body');
+  assert.ok(kind.some((k, i) => k === BODY && area.shown[i] < Infinity), 'the area is drawn under the bodies');
   assert.equal(walkArea(map, index, self, 0), null, 'no movement, no area');
 });
 

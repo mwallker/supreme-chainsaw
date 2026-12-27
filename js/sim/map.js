@@ -215,19 +215,15 @@ export function buildIndex(state, map) {
   return { at, blockers, sight, creatures, climb };
 }
 
-/** Cells a creature's body takes up: its own and the ring around it (bodies are ~1 m wide). */
+/** Cells a creature's body takes up: only the one it stands on. */
 export function footprint(map, x, y, out = new Set()) {
   out.add(map.idx(x, y));
-  for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) out.add(map.idx(nx, ny));
   return out;
 }
 /** Is (x, y) inside the body of a living creature other than `except`? */
 export function crowded(map, index, x, y, except) {
-  for (const [nx, ny] of [[x, y], ...neighbors(x, y)]) {
-    const c = index.creatures.get(map.idx(nx, ny));
-    if (c && c !== except) return true;
-  }
-  return false;
+  const c = index.creatures.get(map.idx(x, y));
+  return !!c && c !== except;
 }
 
 /** Can a creature stand on (x, y)? Reads the baked navigation grid. */
@@ -523,7 +519,7 @@ export function blockedGap(map, wx, wz) {
   const ring = [[cx, cy]];
   for (const [x, y] of neighbors(cx, cy)) { ring.push([x, y]); for (const [x2, y2] of neighbors(x, y)) ring.push([x2, y2]); }
   // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface, measured above, is straight
-  for (const [x, y] of ring) if (!map.inb(x, y) || (!walk[x + y * W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.2));
+  for (const [x, y] of ring) if (!map.inb(x, y) || (!walk[x + y * W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.4 * CELL));
   return -Math.log(sum) / K;
 }
 /**

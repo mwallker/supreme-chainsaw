@@ -961,7 +961,7 @@ function openRun(len = 12) {
   }
   throw new Error('no open run found');
 }
-const bodyCells = (G, e) => new Set([G.map.idx(e.x, e.y), ...neighbors(e.x, e.y).filter(([x, y]) => G.map.inb(x, y)).map(([x, y]) => G.map.idx(x, y))]);
+const bodyCells = (G, e) => new Set([G.map.idx(e.x, e.y)]);
 
 test('free walks treat creatures as obstacles: the route goes round them', () => {
   const { G, me, tx, ty } = openRun();

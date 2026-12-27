@@ -22,11 +22,20 @@ export function bodiesOf(map, index, me) {
 const MARGIN = 0.96; // shown a little short of the exact edge: real routes are straightened a touch less cleverly than the search
 /**
  * The area that `me` ({x, y}) can walk to with `steps` steps (half metres) of movement, bending round walls, cliffs and bodies. Null if
- * there are none. `g` has the length of the way to each cell in steps, or Infinity. The renderer draws it as `overlay.area`.
+ * there are none. `g` has the length of the way to each cell in steps, or Infinity. The renderer draws it as `overlay.area`,
+ * but by `shown`, which goes on under the bodies of others: they stand on the area and cut no holes in it.
  */
 export function walkArea(map, index, me, steps) {
   if (!(steps > 0.5)) return null;
-  return { map, x: me.x, y: me.y, g: reachField(map, index, me.x, me.y, steps, bodiesOf(map, index, me)), budget: steps * MARGIN };
+  const bodies = bodiesOf(map, index, me), g = reachField(map, index, me.x, me.y, steps, bodies), shown = g.slice();
+  for (let round = 0; round < 2; round++) { // the outer cells of a body, then its middle
+    const from = shown.slice();
+    for (const i of bodies) {
+      if (shown[i] < Infinity || !map.nav.walk[i]) continue;
+      for (const [x, y] of neighbors(i % map.W, (i / map.W) | 0)) if (map.inb(x, y)) shown[i] = Math.min(shown[i], from[map.idx(x, y)] + 1);
+    }
+  }
+  return { map, x: me.x, y: me.y, g, shown, budget: steps * MARGIN };
 }
 
 /** The way of `me` to a cell: a path of map.js, an empty one if there is no way, or null if nobody can stand there. */

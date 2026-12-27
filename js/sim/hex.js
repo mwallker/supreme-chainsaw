@@ -2,7 +2,7 @@
 // line of sight and "what stands where"; the world itself is ordinary continuous 3D. Cells are
 // stored as a W×H array addressed by (x, y) = (column, row) in "odd-r" offset layout: pointy-top
 // hexes, odd rows shifted half a cell to the right. Neighbouring cell centres are CELL world units
-// apart, so one world unit ("metre") is two steps.
+// apart, so one world unit ("metre") is STEPS steps.
 //
 //   world x = (x + 0.5 + (y & 1) / 2) · CELL        world z = (y · √3/2 + 0.5) · CELL
 

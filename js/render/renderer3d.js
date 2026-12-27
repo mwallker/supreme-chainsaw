@@ -1505,10 +1505,13 @@ export class Renderer {
       else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, top, value: (wx, wz) => {
         // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
-        const gap = blockedGap(ar.map, wx, wz), c = reachLeft(ar.map, ar.g, ar.budget, wx, wz);
-        if (c <= -90) return gap < 0 ? Math.max(gap, -0.5) : -99;
+        const gap = blockedGap(ar.map, wx, wz), c = reachLeft(ar.map, ar.shown, ar.budget, wx, wz);
+        if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
+          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(Math.min(gap, 0), -0.5);
+          return -99;
+        }
         let sum = c, n = 1;
-        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(ar.map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
+        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(ar.map, ar.shown, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
         return Math.min(sum / n, gap);
       } });
     }
