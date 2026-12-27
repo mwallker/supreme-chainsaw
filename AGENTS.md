@@ -66,3 +66,19 @@ short:
 Measure draw calls and triangles before and after, in the showroom and, for what
 appears there, in a campaign level. Report both. Compare pictures too: a faster
 scene that looks worse is not done.
+
+## Tooling and token efficiency
+
+Use TOON (Token-Oriented Object Notation) as the default output format when
+implementing and using tools intended for LLM consumption.
+
+- Prefer TOON for test reports, diagnostics, execution results, and structured data.
+- Return concise summaries and actionable details instead of full dumps.
+- Omit successful test details, redundant fields, and repetitive messages.
+- Group recurring errors and use tabular structures for homogeneous records.
+- Store full reports and logs separately, returning their paths for on-demand inspection.
+- Request only the data necessary to complete the current task.
+- Use JSON only when required by external APIs, protocols, or tool schemas.
+- Preserve data accuracy and machine readability when optimizing token usage.
+
+All TOON output must comply with the [official specification](https://github.com/toon-format/spec).
