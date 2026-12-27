@@ -1,10 +1,13 @@
+import { createCreature } from '../models/world-models.js';
+import { hx, hz } from '../../sim/hex.js';
+import { wear } from './statuses.js';
 import { STATUS } from '../../sim/rules.js';
 import { SKILLS } from '../../sim/skills.js';
-import { actions, skills, releaseFx } from './dummy-motion.js';
+import { actions, skills, releaseAt, releaseFx } from './dummy-motion.js';
 
 // A visual mixer only. Don't apply combat rules here, so even mutually
 // exclusive effects can be inspected together without changing a campaign.
-export function dummyPreview(panel, stage, effects, refresh) {
+export function dummyPreview(panel, renderer, stage, effects, refresh) {
   const action = panel.querySelector('#dummyAction');
   const timeline = panel.querySelector('#dummyTime');
   const seconds = panel.querySelector('#dummySeconds');
@@ -14,7 +17,7 @@ export function dummyPreview(panel, stage, effects, refresh) {
   const note = panel.querySelector('#dummyNote');
   const query = new URLSearchParams(location.search);
   const selected = new Set((query.get('status') || '').split(',').filter(k=>Object.hasOwn(STATUS,k)));
-  let actor;
+  let model, actor;
   for (const [label,entries] of [['Actions',actions],['Skills',skills]]) {
     const group = document.createElement('optgroup');
     group.label = label;
@@ -49,13 +52,18 @@ export function dummyPreview(panel, stage, effects, refresh) {
   clear.onclick = () => { selected.clear(); refresh(); };
 
   return {
-    setup(state) {
+    remove() { model?.remove(); model = null; },
+    rewind() { actor.age = 0; },
+    setup() {
       const ground = effects[surface.value];
       ground?.apply();
-      const st = Object.fromEntries([...selected].map(k=>[k,2]));
-      actor = { id:'dummy', type:'dummy', kind:'npc', name:'Training dummy',
-        x:stage.x, y:stage.y, action:action.value, st, age:0 };
-      state.entities.dummy = actor;
+      model?.remove();
+      model = createCreature(renderer,'creature:dummy',{
+        x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), yaw:0, previewStatuses:true, action:action.value, age:0,
+      });
+      actor = model.record;
+      for (const id of selected) wear(actor,id);
+      const {st} = actor;
       for (const b of buttons.children) b.setAttribute('aria-pressed',String(selected.has(b.value)));
       clear.disabled = !selected.size;
       note.textContent = st.frozen || st.stunned ? (st.frozen ? 'Frozen' : 'Stunned')+' interrupts the action.'
@@ -63,14 +71,15 @@ export function dummyPreview(panel, stage, effects, refresh) {
       return st.burning ? 'fire' : ground?.controls || (actor.action === 'lightning' ? 'bolt' : null);
     },
     update(age,cast) {
-      const phase = age%2;
+      const once = actor.action === 'downed' || actor.action === 'revive';
+      const phase = once ? Math.min(age,1.999) : age%2;
       timeline.value = Math.floor(phase*1000);
       const label = phase.toFixed(2)+' s';
       if (seconds.value !== label) seconds.value = label;
       const prev = actor.age;
       actor.age = age;
-      if (actor.st.frozen || actor.st.stunned) return;
-      const release = Math.floor(age/2)*2 + .75;
+      if (actor.st.frozen || actor.st.stunned || (once && age>=2)) return;
+      const release = Math.floor(age/2)*2 + releaseAt(actor.action);
       if (prev < release && age >= release && age-release < .7) {
         const fx = releaseFx(actor.action,actor);
         if (fx) cast(fx,release);

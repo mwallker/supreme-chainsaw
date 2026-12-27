@@ -8,7 +8,7 @@
 
 The images here are playground studies of the meadow and fire. They illustrate specific qualities called out in each caption. The descriptions of other materials and effects are **art direction for future work**.
 
-[The shared look](#the-shared-look) · [Meadow](#meadow) · [Fire](#fire) · [Liquids and ice](#liquids-and-ice) · [Scenery](#scenery) · [Spells and atmosphere](#spells-and-atmosphere) · [Biomes](#biomes) · [Visual review](#visual-review)
+[The shared look](#the-shared-look) · [Meadow](#meadow) · [Fire](#fire) · [Liquids and ice](#liquids-and-ice) · [Scenery](#scenery) · [Spells and atmosphere](#spells-and-atmosphere) · [Biomes](#biomes) · [Textures, contrast and light](#textures-contrast-and-light) · [Visual review](#visual-review)
 
 ## The shared look
 
@@ -55,7 +55,8 @@ A painted edge can be very sharp. **The shape should remain intentional at every
 
 ### Color and light
 
-- **Sunlit turf** has the color of drying grass, with muted olive underneath and small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Sunlit turf** is a muted olive green with small honey-colored tips. The brightest blades belong to the same light as the path.
+- **Trees and grass share one palette.** In every biome the crowns have the greens, straws or grays of the ground below them. A crown that is brighter and greener than its meadow looks pasted in.
 - **Shaded grass** shifts toward moss, gray-green and earthy brown. A little reflected warmth remains near soil. Black gaps between every blade make the field look wiry.
 - **Exposed earth** is dusty ochre, clay and warm umber. The center of a worn track is visually quieter than the verge. Its strongest little shadows sit under stones, clods and overhanging leaves.
 - **Flowers** give relief from the yellow-green field. Cream and warm white catch the sun. Taller lilac and violet blooms carry color into the shade. Yellow flowers sit close to the straw colors around them.
@@ -119,11 +120,11 @@ At gameplay distance the green body and a few sour yellow accents identify the h
 
 | Material | In a still frame | In motion |
 |---|---|---|
-| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. Reflections change with the view while stones beneath the surface stay put. |
+| **Clear water** | The bed shows through in the shallows. Cool reflections lie across it in broad, gently broken bands. A wet bank has a darker contact line. | Light slides and ripples travel. They are few and calm, and cross from two sides: when all of them stretch and run one way, the water looks combed. Reflections change with the view while stones beneath the surface stay put. |
 | **Oil** | A dense, almost black brown-violet body. A few thin blue, purple or amber bands bend over the dark film. Most of the slick stays dark. | The sheen turns slowly with the surface and the viewer. Congealed oil looks dull and waxy, with much less movement. |
 | **Ice** | A broad blue-gray plane with milkier edges, a few sharp glints and tapering fractures. Deep blue seams appear to lie beneath the paler surface. | A reflection can travel across a fixed fracture. The frozen sheet feels solid even while the light changes. |
 | **Mud** | Opaque brown earth with a heavy, soft lip. A few lighter wet ridges cross broad matte areas. | A disturbance subsides slowly. Smooth wet spots briefly catch the light before the surface settles. |
-| **Lava** | Heavy dark crust with intense orange in the openings. The hottest yellow occupies the narrowest exposed seams. | The crust drifts and separates slowly. Heat pulses through an opening before the crust closes over it. |
+| **Lava** | A glowing orange body with pale yellow streams, redder patches between them and a few islands of cooled skin. Almost nothing is black: dark plates with glowing cracks were rejected. | The streams follow the current, meet and part around stones. The islands drift with them. |
 
 **A useful comparison:** take the color away mentally. Water still has moving reflections, oil has thin folded bands, poison has swelling bubbles, and ice has anchored fractures. If hue is the only visible difference, the materials need more distinct optical character.
 
@@ -183,6 +184,70 @@ The same world can change mood without losing its painting style. The broad colo
 | **Frozen Barrow** | Cold blue-gray stone and pale snow under a dark sky. | Snow softly rounds the upper edges. Ice catches sharper, colder glints. Deep doorways and blue seams give the whites weight. |
 | **Ashlands** | Matte charcoal, warm dust and occasional intense heat. | Spent ash stays quiet. Active seams catch the underside of nearby rocks with orange light. Distance dissolves into warm haze. |
 | **Dune Wastes** | Bleached gold ridges and cooler sheltered slopes. | Long wind-swept marks, narrow crest shadows and very few sharp highlights. Water at an oasis has a distinctly smoother, cooler sheen. |
+| **The Voidscar** | Dead grey soil under a dark violet sky, eaten by something that is still alive. | Thin branching veins beat slowly and are the brightest marks on the ground. Crust and thorns stay nearly black. Dim violet leans towards red, or it turns blue on the screen. |
+| **The Crystal Caverns** | Grey rock and trodden earth in the dark, with one warm shaft of day. | Lanterns pick out dark, worn timber. Crystals are solid stone, deep in color, that glow from within and light what is close to them. Large dripstone is of the same rock as the walls. Cut rock shows its inside, then fades into the dark. |
+
+## Textures, contrast and light
+
+These rules come from work that the owner rejected, and from a few attempts that were dropped before they were shown. Read them before making a new material, object or biome.
+
+### Rejected, and what replaced it
+
+| What was made | What was wrong | Do this instead |
+|---|---|---|
+| Crystals, timber and dripstone of the caverns, painted with shader noise on plain shapes | "Very bad texture quality", and no match for the rest of the game | Use the painted sheets the game already has: the building kit for wood and iron, the cliff rock for stone. If none fits, bake a sheet of the same kind. |
+| One small sheet stretched over large dripstone | Blurred and dull | Keep the pieces of the texture at their real size. A larger stone shows more pieces, not larger ones. |
+| Dripstone with a sheet of its own, with ribs and hanging drops | Strange, and unlike the rock beside it | Things made of one material share its texture. Dripstone has the rock of the walls. |
+| Drops carved into upright dripstone | Black spots, where small faces looked down and got no light | Keep the normals of upright shapes from looking down. Look for spots at 1:1 and from several sides. |
+| Many tiny stalagmites | Small and dull, and no help to the scene | Make a few large ones that have a silhouette at zoom 1, with small ones at their feet. |
+| Timber as bright as in daylight, beside pale crystals and dripstone | "Wood is too bright", and crystals and spikes are "too pale" | Set the tones side by side in the light of the place. There, timber is darker than the rock, and crystals are deep in color. |
+| A cliff face that looked fine in a picture of the whole hill | Torn and of low quality up close | Judge a texture in a 1:1 crop with a finished boulder in the same frame. |
+| Blue brush strokes on opaque water | "Very fake" | Show the bed through the water and let depth take the light. See [Liquids and ice](#liquids-and-ice). |
+| Waterfalls made of flat ribbons | "A bit flat from the side" | Give the shape real depth, and turn the camera before calling it done. |
+| Leaves as flat cards with pictures | Flat planes up close | Build the outer leaves as shapes over a dark painted layer. |
+| Dark seams on buildings | Too heavy | Draw seams in a darker tone of the material, not in black. |
+| Green grass in the dunes and the barrow | Too green for sand and snow | Take colors from the ground of the biome. There, plants are straw, ochre and bleached grey-brown. |
+| Roots with a bark of fine parallel fibres, mirrored along each root | "Texture quality is still bad": striped cloth, with moss smeared along it | Use the painted bark of the trees (`paintBark`), wrapped round the root with its seam below. Let moss sit in clumps on top. |
+| Charcoal, rust, mud and bark drawn by shader noise on creatures | Low texture quality | Read a painted sheet of `vfx/status/sheets.js`. |
+| Many icicles on a frozen creature, also on its hat and weapon | Strange | Hang a few from the hem and the arms, with a broad root. Keep heads and raised weapons free. |
+| Large drops of oil and of water on creatures | "Too big and strange" | Make drops small. Water has many of them, oil a few thin threads. |
+| A glaze or streaks painted on a slippery creature | Not accepted in either look | Show it in the marks on the ground, the sliding pose and a little spray. |
+| Rigid mitten hands on the training dummy | The fingers and grip looked unnatural | Articulate each finger, oppose the thumb and check the grip on the handle and the release of the bowstring from several angles. |
+| Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
+
+### Contrast
+
+**Everything in a scene has about the same contrast within itself.** Here contrast means how far the light and dark marks on one object lie apart, not how bright the object is. An object with flatter paint than its neighbors looks blurred, and one with harsher paint looks pasted in.
+
+- The large, finished surfaces set the measure. In the caverns these are the walls. Match crystals, timber, dripstone and the floor to them, not the walls to the new object.
+- **The floor counts too.** It fills most of the picture, and the owner asked twice for work on it. It needs dark patches of different sizes, not one even tone with fine cracks.
+- Match brightness and contrast separately. Making a pale object darker does not give it contrast.
+- The shaded side stays readable. It is darker and cooler, but not a black hole.
+- Check again after changing the light. Less ambient light raises the contrast of some materials and flattens others.
+
+To measure it, take the brightness of each pixel as a base-2 logarithm, subtract the mean of the same material within 24 pixels, and take the standard deviation of the rest. On 26 December 2026 the caverns had these values at 1400 × 900, over four views:
+
+| Walls | Floor | Boulders | Mine timber | Dripstone | Crystals |
+|---|---|---|---|---|---|
+| 0.57 | 0.54 | 0.50 | 0.69 | 0.71 | 0.78 |
+
+Crystals may lie highest, because they shine. If something is outside 0.5 to 0.8, look at it again. The numbers find an outlier; the picture decides.
+
+### Light in dark places
+
+- A dark place is dark. Take away the light that comes from everywhere first, then let visible sources light the scene: a shaft of day, crystals, lanterns, fire.
+- **What shines must light what is near it.** A crystal that glows but leaves the floor beside it gray looks painted on.
+- Its color fades within a few steps. The first caverns were flooded with turquoise and pink, and rock, earth and wood lost their own colors.
+- What glows still has facets, a dark side and a texture. A flat bright shape is a hole in the picture.
+
+### Before showing new work
+
+1. Put the object in the Greenwood by day, beside a cottage and a boulder. A material that does not belong there will not belong in its biome.
+2. Put it in its biome beside its neighbors, and compare contrast and brightness.
+3. Look at zoom 1, at zoom 2.2, and at a 1:1 crop. A picture scaled down hides blur, spots and tears.
+4. Turn the camera, and look from low down.
+5. Force both levels of detail at the distance where they switch. Shape, tone and texture must stay the same.
+6. When a technique is rejected as fake or strange, replace the technique instead of tuning its numbers. That is how the water, the lava and the dripstone got better.
 
 ## Visual review
 
@@ -190,6 +255,7 @@ Judge the result at **Gameplay, zoom 1** first. Use **Three-quarter, zoom 2.2** 
 
 - [ ] **First glance.** Can I tell what is happening and what material I am looking at before individual details come into focus?
 - [ ] **Light.** Do nearby objects agree about the light direction and color? Does a luminous effect affect its surroundings while leaving recognizable local colors?
+- [ ] **Contrast.** Is any object flatter, harsher, paler or brighter than its neighbors without a reason? Does the floor hold up beside the walls?
 - [ ] **Edges.** Can I point to a clear reason for each sharp mark, soft transition or missing edge? Do smooth materials stay continuous?
 - [ ] **Fidelity.** At close range, do I see leaves, folds, chips and reflections? Square flecks, stair-stepped contours, repeated facets and crawling speckle all need another pass.
 - [ ] **Motion.** At normal speed, does each material move with its own weight? When the camera turns, do highlights change while solid details stay attached?

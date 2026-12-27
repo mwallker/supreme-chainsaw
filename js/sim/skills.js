@@ -1,12 +1,10 @@
 // Skills: data + cast logic. target: 'self' | 'enemy' | 'ally' | 'tile'
 import { ri, roll, chance, circleTiles, dist } from '../util.js';
-import { dealDamage, applyElement, strike, applyArea, addStatus, heal, elementHit, windArea, windCells, cleanse } from './rules.js';
+import { dealDamage, applyElement, strike, applyArea, addStatus, heal, windArea, windCells, cleanse } from './rules.js';
 import { walkable } from './map.js';
 import { hx, hz, worldToHex, CELL } from './hex.js';
-import { armorOf } from './entities.js';
 import { OBJECTS } from '../data/objects.js';
 import { weaponOf, statMult } from './entities.js';
-import { ITEMS } from '../data/items.js';
 import { ELEMENT_COLOR as EC } from './elements.js';
 
 const spell = (e, a, b) => Math.round(ri(a, b) * statMult(e, 'intellect'));
@@ -60,7 +58,7 @@ export const SKILLS = {
   dash: { n: 'Dash', i: '»', c: '#8fd0ff', ap: 1, cd: 3, range: 0, target: 'self', d: '+6 m of movement this turn.',
     cast(G, e) { e.mp += 12; G.float(e, '+6 m move', '#8fd0ff'); } },
   mend: { n: 'Mend', i: '❤', c: '#ff8fb1', ap: 2, cd: 2, range: 5, target: 'ally', effectType: 'holy', d: 'Heal an ally (or yourself) for 8-12 (+Intellect). Revives downed allies.',
-    cast(G, e, { target }) { G.fx({ type: 'proj', fx: e.x, fy: e.y, tx: target.x, ty: target.y, c: '#ff8fb1' }); heal(G, target, spell(e, 8, 12)); } },
+    cast(G, e, { target }) { G.fx({ type: 'proj', fx: e.x, fy: e.y, tx: target.x, ty: target.y, c: '#ff8fb1' }); heal(G, target, spell(e, 8, 12), false, e); } },
   acid_splash: { attack: true, n: 'Acid Splash', i: '☣', c: EC.poison, ap: 2, cd: 2, range: 6, los: true, target: 'tile', damageType: 'poison', d: 'Poison damage and a puddle of poison. Poison + fire = explosion. Eats away armour (Corroded).',
     cast(G, e, { x, y, miss }) {
       G.fx({ type: 'proj', fx: e.x, fy: e.y, tx: x, ty: y, c: EC.poison });
@@ -184,7 +182,7 @@ export function skillError(state, map, index, e, sk, { x, y, target }, losFn) {
   if (r) return r;
   if (s.target === 'self') return null;
   if (s.target === 'enemy') { // a foe is whoever is on the other side: players target monsters, monsters target players
-    const foe = e.kind === 'player' ? target && target.kind !== 'player' && target.kind !== 'object' : target && target.kind === 'player';
+    const foe = e.kind === 'player' ? target?.kind === 'enemy' : target && target.kind === 'player';
     if (!foe || target.dead || target.downed) return 'Target an enemy';
   }
   if (s.target === 'ally' && (!target || target.kind !== 'player' || target.dead)) return 'Target an ally';

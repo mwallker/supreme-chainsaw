@@ -1,172 +1,220 @@
-import * as THREE from 'three';
-import { poseAt } from './dummy-motion.js';
+import * as T from 'three';
+import { poseAt, releaseAt } from './dummy-motion.js';
+import { bindDummy, dummyParts } from './dummy-model.js';
 
-// Reuse the same geometry and finishes across scene switches.
-const box = new THREE.BoxGeometry();
-const ball = new THREE.SphereGeometry(1, 12, 8);
-const drum = new THREE.CylinderGeometry(1,1,1,16);
-const chest = new THREE.CylinderGeometry(1,.73,1,10);
-const bladeTip = new THREE.CylinderGeometry(.02,1,.1,4);
-const bow = new THREE.TorusGeometry(.36,.017,6,24,2.4);
-const paint = color => new THREE.MeshStandardMaterial({ color, flatShading:true });
-const oak = paint('#cd8845'), maple = paint('#f4ba71'), leather = paint('#754027');
-const iron = paint('#393137'), brass = paint('#ffbb50'), teal = paint('#168481');
-const red = paint('#d73a24'), ivory = paint('#fff0c1');
-const eye = new THREE.MeshBasicMaterial({ color:'#88ffed' });
-const glow = new THREE.MeshBasicMaterial({ color:'#ff647c' });
+const X=new T.Vector3(1,0,0), Y=new T.Vector3(0,1,0), Z=new T.Vector3(0,0,1);
+const neutral=new T.Quaternion();
+const reach=new T.Vector3(), bend=new T.Vector3(), axis=new T.Vector3();
+const across=new T.Vector3(), up=new T.Vector3(), front=new T.Vector3();
+const basis=new T.Matrix4(), bladeAngles=new T.Euler();
+const target=new T.Vector3(), pole=new T.Vector3(), direction=new T.Vector3();
+const nock=new T.Vector3(), rest=new T.Vector3(.025,.079,-.15), tip=new T.Vector3();
 
-function joint(parent,x=0,y=0,z=0) {
-  const part = new THREE.Group();
-  parent.add(part);
-  part.position.set(x,y,z);
-  return part;
-}
-function part(parent, geometry, material, x,y,z, w,h,d) {
-  const m = new THREE.Mesh(geometry,material);
-  m.position.set(x,y,z);
-  m.scale.set(w,h,d);
-  m.castShadow = m.receiveShadow = true;
-  parent.add(m);
-  return m;
-}
-function pin(parent,x,y,z,r,material=brass) {
-  return part(parent,ball,material,x,y,z,r,r,r);
-}
-function band(parent,y,r,h,material) {
-  return part(parent,drum,material,0,y,0,r,h,r);
-}
-function target(parent,z,radius) {
-  for (const [i,material] of [leather,ivory,red,ivory,red].entries()) {
-    const r = radius*(1-i*.195);
-    part(parent,drum,material,0,0,z+i*.006,r,.012,r).rotation.x = Math.PI/2;
+// The rig lives in model space. Solve both links against the same target,
+// keeping the elbow/knee on the side selected by the pole. Even at full
+// extension the pieces keep their length and the joint doesn't flip.
+function solve(upper,lower,end,target,pole,length,knee=false) {
+  reach.subVectors(target,upper.position);
+  const half=Math.min(length-.0001,reach.length()*.5);
+  reach.normalize();
+  bend.copy(pole).addScaledVector(reach,-reach.dot(pole)).normalize();
+  lower.position.copy(upper.position).addScaledVector(reach,half)
+    .addScaledVector(bend,Math.sqrt(length*length-half*half));
+  end.position.copy(upper.position).addScaledVector(reach,2*half);
+  // The bend plane is shared by the links, including when a hand crosses
+  // the chest. Projecting a fixed right vector here can flip a raised arm.
+  axis.crossVectors(reach,bend).normalize();
+  if (knee) axis.negate();
+  for (const link of [upper,lower]) {
+    up.subVectors(link.position,link===upper ? lower.position : end.position).normalize();
+    front.crossVectors(axis,up);
+    front.normalize();
+    across.crossVectors(up,front);
+    link.quaternion.setFromRotationMatrix(basis.makeBasis(across,up,front));
   }
 }
-function equipment() {
-  const sword = new THREE.Group(), shield = new THREE.Group();
-  const longbow = new THREE.Group(), flask = new THREE.Group();
-  band(sword,0,.026,.25,leather);
-  pin(sword,0,-.12,0,.038);
-  part(sword,box,brass,0,.105,0,.25,.04,.05);
-  part(sword,box,ivory,0,.35,0,.082,.46,.035);
-  part(sword,box,brass,0,.33,.018,.014,.39,.005);
-  part(sword,bladeTip,ivory,0,.625,0,.055,1,.026);
-  part(shield,drum,teal,0,0,.07,.22,.065,.22).rotation.x = Math.PI/2;
-  target(shield,.106,.205);
-  part(longbow,bow,leather,0,0,-.34,1,1,1).rotation.set(0,-Math.PI/2,-1.2,'YXZ');
-  const strings = [-1,1].map(side => {
-    const end = new THREE.Vector3(0,side*.336,-.21);
-    const line = part(longbow,box,ivory,0,0,0,.005,.005,1);
-    return nock => {
-      line.position.lerpVectors(nock,end,.5);
-      line.scale.z = nock.distanceTo(end);
-      line.quaternion.setFromUnitVectors(forward,direction.subVectors(end,nock).normalize());
-    };
-  });
-  const forward = new THREE.Vector3(0,0,1), direction = new THREE.Vector3();
-  const nock = new THREE.Vector3(), rest = new THREE.Vector3(0,0,-.21);
-  longbow.draw = (hand,amount) => {
-    longbow.worldToLocal(hand.getWorldPosition(nock)).lerp(rest,1-amount);
-    for (const stretch of strings) stretch(nock);
+
+function poseLimb(n,s,p) {
+  const foot=p.feet[s<0 ? 0 : 1], hand=p.arms[s<0 ? 0 : 1];
+  const hip=n['leg'+s], ankle=n['boot'+s], shoulder=n['arm'+s], wrist=n['hand'+s];
+  hip.position.set(.085*s,0,0).applyQuaternion(n.hips.quaternion).add(n.hips.position);
+  target.set(foot.x,.065+foot.y+p.air,foot.z);
+  pole.set(s*.23,.08,1);
+  solve(hip,n['shin'+s],ankle,target,pole,.238,true);
+  ankle.rotation.set(foot.pitch,foot.yaw,0,'YXZ');
+
+  poseArm(shoulder,n['fore'+s],wrist,n.body,s,p);
+  fingers(n,s,hand);
+}
+
+function fingers(n,s,h) {
+  for (let i=0;i<4;i++) {
+    const key=s+'_'+i;
+    const curl=T.MathUtils.lerp(h.curl,i<3 ? .94 : .62,h.hook);
+    const rest=(1-curl)*(.02+.067*i);
+    n['base'+key].position.y=[.036,.011,-.013,-.035][i]+h.hook*(i===0 ? .009 : -.004);
+    n['base'+key].rotation.set((i-1.42)*.126*h.splay*(1-curl),-.81*curl-rest,0);
+    n['mid'+key].rotation.y=-.98*curl-rest;
+    n['tip'+key].rotation.y=-.92*curl-.43*rest;
+  }
+  const tuck=h.curl+.4*h.hook;
+  n['thumb'+s].rotation.set(-.34+.23*tuck,-.48-.62*tuck,0);
+  n['thumbEnd'+s].rotation.set(.42+.35*tuck,.23+.63*tuck,0);
+}
+
+const forward=new T.Vector3(), handle=new T.Vector3(), offset=new T.Vector3();
+function poseArm(shoulder,elbow,wrist,body,s,p) {
+  const h=p.arms[s<0 ? 0 : 1], q=body.quaternion;
+  shoulder.position.set(.184*s,.307+h.shrug,h.reach).applyQuaternion(q).add(body.position);
+  target.set(s*h.x,h.y,h.z).applyQuaternion(q).add(shoulder.position);
+  pole.set(s*h.out,-.72,-1).applyQuaternion(q);
+  if (h.hook) pole.lerp(offset.set(1,-.32,-1),h.hook);
+  solve(shoulder,elbow,wrist,target,pole,.209);
+  forward.subVectors(wrist.position,elbow.position).normalize();
+  // The IK target is inside the fist. Move back along the forearm to
+  // its ball joint, rotate the palm there, then recover the grip centre.
+  wrist.position.addScaledVector(forward,-.06);
+  const item=s>0 ? p.gear==='sword'||p.sip : p.gear==='bow'||p.gear==='shield';
+  if (item) {
+    handle.set(0,1,0);
+    if (p.gear==='sword') {
+      handle.applyEuler(bladeAngles.set(Math.PI/2-p.edge,p.slash,p.bank,'YXZ'));
+      // When the blade points along the forearm, guide the pommel clear
+      // of the cuff instead of flipping the wrist through the handle.
+      const alignment=handle.dot(forward);
+      handle.addScaledVector(offset.set(0,1-1.2*p.follow,-.38+2.1*p.follow),T.MathUtils.smoothstep(alignment,.5,.95)*.8);
+      const along=handle.dot(forward);
+      handle.addScaledVector(forward,-along);
+      handle.addScaledVector(forward,Math.min(along,.69*handle.length())).normalize();
+    } else if (p.gear==='flask') {
+      handle.applyAxisAngle(X,p.tip);
+    }
+    across.crossVectors(handle,forward).normalize();
+    front.crossVectors(across,handle);
+    wrist.quaternion.setFromRotationMatrix(basis.makeBasis(across,handle,front));
+  } else {
+    wrist.quaternion.copy(elbow.quaternion);
+    wrist.rotateX(Math.PI/2);
+    wrist.rotateZ(s*h.roll);
+    wrist.rotateY(s*h.flex);
+    if (h.hook) wrist.quaternion.slerp(neutral,h.hook);
+  }
+  wrist.position.add(offset.set(-s*.018,0,.064).applyQuaternion(wrist.quaternion));
+}
+
+// Arrow between the index and middle fingers, above the bow knuckles.
+const nockOffset=new T.Vector3(0,.026,.008);
+function drawBow(n,amount) {
+  nock.copy(n.hand1.position).add(nockOffset).sub(n.bow.position).lerp(rest,1-amount);
+  for (const s of [-1,1]) {
+    const line=n['string'+s];
+    tip.set(0,s*.344,-.15);
+    line.position.lerpVectors(nock,tip,.5);
+    line.scale.z=nock.distanceTo(tip);
+    line.quaternion.setFromUnitVectors(Z,tip.sub(nock).normalize());
+  }
+  return nock.add(n.bow.position);
+}
+
+// Use the very same wrist solve for release points and earlier blade
+// positions, even on a backward seek. Never change the displayed rig.
+const body=new T.Object3D(), upper=new T.Object3D(), lower=new T.Object3D(), grip=new T.Object3D();
+function sampleGrip(p) {
+  body.position.set(p.sway,.514+p.lift+p.air,p.shift);
+  body.rotation.set(p.bend,p.twist,p.tilt,'YXZ');
+  poseArm(upper,lower,grip,body,1,p);
+  return grip;
+}
+function sweep(trail,e,t) {
+  const pos=trail.geometry.attributes.position;
+  for (let i=0;i<pos.count/2;i++) {
+    const pose=poseAt(e.action,e.st,t-i*.01);
+    const {position:wrist,quaternion}=sampleGrip(pose);
+    const dir=direction.copy(Y).applyQuaternion(quaternion);
+    wrist.addScaledVector(dir,.23).toArray(pos.array,i*6);
+    wrist.addScaledVector(dir,.403).toArray(pos.array,i*6+3);
+  }
+  pos.needsUpdate=true;
+  const u=t-releaseAt(e.action);
+  trail.material.opacity=T.MathUtils.smoothstep(u,-.17,-.03)*(1-T.MathUtils.smoothstep(u,.09,.26));
+}
+
+function equipment(n,inner,e,p) {
+  const t=e.age%2, at=releaseAt(e.action), u=t-at;
+  const tossing=e.action==='throw'&&!e.st.stunned&&!e.st.frozen&&u>=0&&u<.68;
+  const bow=p.gear==='bow';
+  // Detach unused props so their bounds don't enlarge the frozen shell.
+  for (const gear of [n.sword,n.flask,n.bow,n.shield,n.trail,n.arrow]) {
+    const active=gear.name===p.gear || (gear===n.flask&&tossing)
+      || (gear===n.trail&&p.gear==='sword'&&u>-.17&&u<.26)
+      || (gear===n.arrow&&bow&&t>.495&&u<.37);
+    if (!active) gear.removeFromParent();
+    else if (!gear.parent) inner.add(gear);
+  }
+  if (n.sword.parent) {
+    n.sword.position.copy(n.hand1.position);
+    n.sword.quaternion.copy(n.hand1.quaternion);
+    if (n.trail.parent) sweep(n.trail,e,t);
+  }
+  if (n.shield.parent) {
+    n.shield.position.copy(n['hand-1'].position);
+    n.shield.rotation.set(-.1,p.twist*.4,0);
+  }
+  if (n.flask.parent) {
+    n.flask.quaternion.copy(n.hand1.quaternion);
+    n.flask.position.copy(n.hand1.position);
+    if (tossing) {
+      const k=u/.68;
+      const start=sampleGrip(poseAt(e.action,e.st,at));
+      n.flask.position.copy(start.position).lerp(offset.set(0,.09,2.7),k);
+      n.flask.position.y+=3.8*k*(1-k);
+      n.flask.quaternion.copy(start.quaternion);
+      n.flask.rotateX(k*7);
+    }
+  }
+  if (bow) {
+    n.bow.position.copy(n['hand-1'].position);
+    const nock=drawBow(n,p.draw);
+    if (!n.arrow.parent) return;
+    n.flare.visible=e.action==='flare_shot';
+    n.arrow.position.copy(nock);
+    const rest=offset.set(.025,.079,0).add(n.bow.position);
+    n.arrow.quaternion.setFromUnitVectors(Y,rest.sub(nock).normalize());
+    if (u>=0) {
+      const start=sampleGrip(poseAt(e.action,e.st,at)).position.add(nockOffset);
+      const end=offset.set(start.x,start.y-.03,3.4);
+      n.arrow.position.copy(start).lerp(end,u/.37);
+      n.arrow.quaternion.setFromUnitVectors(Y,end.sub(start).normalize());
+    }
+  }
+}
+
+export function buildDummy(entity, r, lowPower) {
+  const {root:inner,nodes:n}=dummyParts();
+  r.h=1.18;
+  r.head=[0,1.02,.012,.14];
+  r.eyes=[[-.06,1.01,.133],[.06,1.01,.133]];
+  const idle={action:'idle',age:0,st:{}};
+  r.animate = (actor, time) => {
+    const e = actor.age == null ? idle : actor;
+    if (e===idle) { idle.age=time; idle.st=actor.st; }
+    const p=poseAt(e.action,e.st,e.age);
+    inner.rotation.set(-p.fall*Math.PI/2,p.turn,0,'YXZ');
+    inner.position.set(0,p.fall*.17,p.depth);
+    n.hips.position.set(p.sway,.514+p.lift+p.air,p.shift);
+    n.hips.rotation.set(.24*p.bend,p.pelvis,p.roll,'YXZ');
+    n.body.position.copy(n.hips.position);
+    n.body.rotation.set(p.bend,p.twist,p.tilt,'YXZ');
+    n.head.rotation.set(p.nod,p.look,p.cant,'YXZ');
+    for (const s of [-1,1]) {
+      n['eye'+s].scale.y=1-.93*p.blink;
+      n['tail'+s].rotation.set(.25+p.flutter+s*.048,.1*s,s*.28+p.drift);
+      poseLimb(n,s,p);
+    }
+    equipment(n,inner,e,p);
   };
-  band(longbow,0,.025,.13,brass);
-  pin(flask,0,.04,0,.075,glow);
-  band(flask,.12,.034,.07,brass);
-  return { sword,shield,bow:longbow,flask };
-}
-
-function limb(torso,hips,side) {
-  const shoulder = joint(torso,.224*side,.296);
-  const elbow = joint(shoulder,0,-.195);
-  const hand = joint(elbow,0,-.19);
-  pin(shoulder,0,0,0,.079,iron);
-  pin(shoulder,.072*side,0,0,.025);
-  band(shoulder,-.104,.058,.13,maple);
-  pin(elbow,0,0,0,.057,iron);
-  band(elbow,-.09,.066,.136,oak);
-  band(elbow,-.145,.069,.04,teal);
-  band(elbow,-.164,.07,.012,brass);
-  pin(hand,0,0,0,.065,leather);
-  pin(hand,-side*.044,0,.039,.034,oak);
-
-  const hip = joint(hips,.109*side);
-  const knee = joint(hip,0,-.202);
-  const ankle = joint(knee,0,-.202);
-  pin(hip,0,0,0,.079,iron);
-  band(hip,-.105,.075,.137,oak);
-  pin(knee,0,0,0,.073,iron);
-  pin(knee,0,0,.05,.039);
-  band(knee,-.11,.073,.131,maple);
-  band(knee,-.149,.078,.032,leather);
-  part(ankle,box,leather,0,-.007,.03,.157,.106,.214);
-  part(ankle,box,iron,0,-.057,.03,.16,.026,.219);
-  part(ankle,box,oak,0,0,.1,.157,.08,.08);
-
-  return { hand, pose(p,arm) {
-    shoulder.rotation.set(-arm.raise,-side*arm.cross,side*arm.spread,'YXZ');
-    elbow.rotation.x = -arm.elbow;
-    // Two equal links reach the planted ankle while the pelvis bobs.
-    // The toes stay parallel to the ground during the swing.
-    const z = side*p.stride;
-    const drop = .389 + Math.min(0,p.lift) - Math.max(0,side*p.step);
-    const bend = Math.acos(Math.min(1,Math.hypot(z,drop)/.404));
-    hip.rotation.x = -Math.atan2(z,drop)-bend;
-    knee.rotation.x = 2*bend;
-    ankle.rotation.x = -hip.rotation.x-knee.rotation.x;
-  }};
-}
-
-export function buildDummy() {
-  const g = new THREE.Group(), inner = joint(g), hips = joint(inner);
-  const torso = joint(hips), head = joint(torso,0,.435);
-  const arms = [-1,1].map(side => limb(torso,hips,side));
-  const gear = equipment();
-  band(hips,.025,.167,.105,leather);
-  band(hips,.078,.165,.029,brass);
-  part(torso,chest,oak,0,.215,0,.198,.28,.145);
-  target(joint(torso,0,.211),.137,.134);
-  band(torso,.376,.17,.074,teal);
-  band(torso,.41,.162,.024,brass);
-  for (const side of [-1,1]) {
-    part(torso,box,teal,.052*side,.259,-.166,.09,.28,.024).rotation.z = .24*side;
-    pin(head,.151*side,.1,0,.038);
-  }
-  band(torso,.43,.089,.092,iron);
-  band(head,.103,.155,.188,maple);
-  band(head,.195,.16,.034,leather);
-  band(head,.216,.147,.019,brass);
-  band(head,.115,.159,.079,iron);
-  const eyes = [-1,1].map(side => part(head,ball,eye,.067*side,.115,.145,.02,.031,.013));
-  for (const side of [-1,1]) {
-    pin(head,.11*side,.048,.109,.012,leather);
-  }
-  const eyePos = new THREE.Vector3();
-  return { g, inner, h:1.13,
-    eyePosition(side) { return eyes[side < 0 ? 0 : 1].getWorldPosition(eyePos); },
-    animate(e) {
-      const p = poseAt(e.action,e.st,e.age);
-      g.rotation.y = 0;
-      inner.rotation.set(-p.fall*Math.PI/2,0,0);
-      inner.position.set(0,p.fall*.185,p.depth);
-      hips.position.y = .459 + p.lift;
-      torso.rotation.set(p.bend,p.twist,p.tilt,'ZXY');
-      head.rotation.set(p.nod,p.look,0);
-      arms.forEach((arm,i) => arm.pose(p,p.arms[i]));
-      // Detach unused props so they never enlarge the frozen shell's bounds.
-      for (const [name,prop] of Object.entries(gear)) {
-        if (p.gear !== name) { prop.removeFromParent(); continue; }
-        const i = name === 'shield' || name === 'bow' ? 0 : 1;
-        if (!prop.parent) arms[i].hand.add(prop);
-        const arm = p.arms[i];
-        if (name === 'sword') prop.rotation.x = 1.32+.76*arm.raise;
-        else if (name === 'flask' && e.action === 'throw') prop.rotation.x = .55*arm.raise;
-        else {
-          // Keep the bow vertical, the shield facing out and the flask tipped
-          // towards the mouth, independent of the elbow and shoulder angles.
-          arms[i].hand.getWorldQuaternion(prop.quaternion).invert();
-          if (name === 'flask') prop.rotateX(-.68*arm.raise);
-          if (name === 'bow') prop.draw(arms[1].hand,p.draw);
-        }
-      }
-    },
-  };
+  r.animate(idle,0);
+  const skeleton=bindDummy(inner,lowPower);
+  r.g.userData.disposeRig=()=>skeleton.dispose();
+  r.inner.add(inner);
 }

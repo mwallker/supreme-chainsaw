@@ -33,15 +33,31 @@ Open the [Training dummy](vfx-showroom.html?biome=empty&effect=dummy) at the top
 
 The dummy previews movement in place and shows cast and impact cues. Frozen and Stunned interrupt actions, and Rooted keeps the feet planted. Status combinations are for visual testing, so you can compare even effects that cancel each other in combat. No damage, turn costs or elemental reactions are simulated.
 
-The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey room), one of the five campaign landscapes or Old Town. The panels on the left pick the **effect**, in three sections: **Surface effects**, **Item and creature effects**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
+The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey floor), one of the five campaign landscapes, the Voidscar, the Crystal Caverns or Old Town. The panels on the left pick the **effect**, in six sections: **Buildings**, **Trees**, **Surface effects**, **Item and creature effects**, **Statuses**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
 
-**Biome settings** holds the seed, time of day, weather, flat or sloping ground, the river (flowing, still or frozen), vegetation and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
+**Biome settings** holds the seed, time of day, weather, strength and direction of the wind, the shape of the ground, the river (flowing, still or frozen), vegetation, how the grass gets sparser with distance, and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The ground is an open plot without the rock that rings a campaign map. Beside the stage stands a hill that rises gently on one side and breaks off on the others; choose **Hill** in the first list of the bottom bar to see both sides, **Cliff** for the rock, **Shore** for the water, **Stage** for the effects. **Ground** in the settings swaps the hill for a low slope or for level ground; the dunes keep their ridges. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
+
+Choose **Buildings → Cottage** to generate a house from a seed. **Building settings** holds the seed, roof (shingles or thatch), size, wear and ivy. **Another cottage** picks a new seed, and **Look inside** opens the door, roof and nearest walls. **Show the building elements** lays out the parts that every house is made of. The address keeps the house, so a link shows the same one. The campaign still uses its simple houses. See [Buildings](docs/BUILDINGS.md) for how the generator works.
+
+Choose **Trees → Tree** to grow a tree from a seed: alder, birch, elm or pine. **Tree generator** holds the seed, species, shape, season, size, foliage and age, and **Show** puts all shapes, all seasons or a whole grove on the ground. The campaign still uses its simple trees. See [Trees](docs/TREES.md) for how the generator works.
 
 With a fire effect selected, open **Effect settings** to choose Hearthfire (default), Pale gold, Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Hearthfire to restore the warm orange palette if the browser has a different one saved.
 
 In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface effects**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Effect settings, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
 
-The showroom uses the game renderer without a campaign. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
+The showroom uses the game renderer without a campaign. Move the camera with `WASD`; Replay or another choice under Place brings it back. Use Orbit or drag with the middle mouse button to turn the camera, and the mouse wheel or the slider to zoom. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view. The game goes from .3 to 4 and the showroom from .2, with all of its land in view, to 12. Check **Triangles** beside it to see the edges of every triangle over the darkened picture. The performance panel in the corner is described below; F3 hides and shows it.
+
+### Performance panel
+
+The panel in the bottom left corner of the game, the showroom and the stress test shows frame times and what they are made of. F3 hides and shows it. While it is hidden, nothing is timed.
+
+- **Draw calls** are those of the picture and, apart from them, those into the shadow map. Click the line to list where they come from. A group in the list opens to show what is in it.
+- **CPU** is the time the page's own thread works for a frame, including the steps of the simulation between frames, and its share of the frame time. Workers, the weather overlay and the browser itself are not in it.
+- **GPU** is the time the graphics card works for a frame, and its share of the frame time. A card with little to do lowers its clock, which raises both numbers.
+- **JavaScript memory** is the heap in use. Only Chrome, Edge and other Chromium browsers report it.
+- **GPU memory** adds up the textures, meshes, render targets and the canvas of this page. It is an estimate, since the driver decides how it stores them.
+
+A web page cannot read the load of the whole computer; the Task Manager shows that.
 
 ## Starting and continuing
 
@@ -80,6 +96,41 @@ The host's browser runs the authoritative simulation; there is no dedicated serv
 | **V. The Dune Wastes** | day; sandstorms, lightning makes glass | Scorpion Nest · The Oasis · The Storm Camp · **The Glass Colossus** |
 
 Each level is generated from a fixed seed: a road runs from the start camp (Level I starts in the village with the merchant and all crafting stations) past four designed encounter sites to a Waygate. There is a rest campfire midway. Fights scale with party size: every extra player adds enemies, and a tuned multiplier sets enemy health and damage. When the boss falls, the whole party gathers at the Waygate to travel on, keeping levels and gear. An objectives panel and minimap markers track progress.
+
+### Quests
+
+Talk to **Mara** near the Greenwood village campfire to start **The Missing Courier**. Open the **Quest Journal** with **J** or the scroll button to review current objectives and clues. Teal diamonds mark the people and places the party knows to look for.
+
+The party shares quest progress in solo and co-op campaigns. Choices can open or close routes. The player who picks an option pays its cost or receives its reward. Quest outcomes and pending reports are saved with the campaign. If area attacks or hazards kill Iven, return to Mara to report his death. The rescue stays failed after the report.
+
+Author quests in `js/data/quests.js`. An offer enters the first node, and each node can define an objective, a hint, map markers, and outgoing edges. The host checks edges with the same trigger in order. A guarded success edge can fall through to a recovery edge. Give a dialogue choice an `on` ID, a target role, and a label. Use `text` for notes and `say` for NPC replies. A `clue` ID records what the party learned. Mark an NPC `vulnerable: true` and give them HP and a status map to let hazards hurt them and emit `site_died`. Set `handoff: true` on a failed node to keep its report objective available. Use `requires` for quest prerequisites and stable IDs for quests and nodes, since saves refer to them.
+
+| Trigger | Target and event data |
+|---|---|
+| `region_entered` | Region ID. Regions have fine-grid coordinates and a radius in metres. Visits are recorded for the party. |
+| `item_collected`, `item_crafted`, `item_equipped` | Item ID. Collection and crafting include the quantity added or made. |
+| `skill_cast` | Skill ID. Fires even if the cast misses. |
+| `enemy_defeated`, `encounter_alerted`, `encounter_cleared` | Enemy type for a kill and group ID for encounter events. |
+| `rested`, `phase_changed`, `site_died` | Campfire type, new time phase, or quest site role. |
+| `container_opened`, `lock_unlocked` | Container type with `entityId` and `site`. Unlocking also includes `method` (`key` or `force`). |
+| `item_purchased`, `item_transferred` | Item ID with quantity. A purchase includes `cost` and `merchantId`. A transfer includes `recipientId` and counts what the recipient received. |
+| `consumable_used`, `ally_revived` | Item ID for direct use and player class for an ally revived by healing. Both include `recipientId`. |
+| `object_destroyed` | Object type with `entityId`, `site`, `x`, `y`, and `damageType`. |
+| `surface_reacted` | `oil_ignited`, `poison_ignited`, `water_frozen`, `water_charged`, or `steam_charged`. Quantity counts affected cells. The payload includes `x`, `y`, `element`, and the previous `surface`. |
+| `terrain_climbed` | `scaffold` or `ledge`, with landing coordinates and the elevation change `rise`. |
+| `player_level_up`, `party_wiped` | Player class with the new `level`, or campaign level ID with the last combat `round`. |
+
+An edge’s `when` array requires every condition. Nest `all`, `any`, or `not` to combine checks.
+
+- `flag`, `clue`, `visited`, `alerted`, `cleared`, `siteDead`, `siteOpen`, and `questStatus: [questId, status]` check quest knowledge and progress.
+- `phase`, `inCombat`, `partySize`, and `partyDowned` check the time, combat state, and counts of online players.
+- `class`, `actorLevel`, `attribute: [name, minimum]`, `hpFraction`, `statusEffect`, and `skillReady` check the acting character.
+- `item: [itemId, minimum]`, `equipped: [slot, itemId]`, `weaponCoated`, `freeInventorySlots`, and `recipeKnown` check items, equipment, and party recipes.
+- `nearSite: [role, metres]` and `siteContents: [role, itemId, minimum]` check a quest site.
+- `questElapsed: 30` checks minutes since acceptance. For older saves, the timer starts at the first load with quest timers available.
+- `eventField: ['method', 'key']` checks an event field with strict equality. `minQuantity` checks the quantity supplied by the trigger.
+
+Add custom, side-effect-free checks to a quest definition’s `conditions` object. The callback receives the configured value and `{ state, quest, progress, actor, event }`. A new gameplay trigger can be emitted from the host with `game.questEvent('beacon_lit', 'north_tower', { actor, data: { color: 'blue' } })` and matched by an edge with that name and target.
 
 ## Bots & balancing
 
@@ -254,6 +305,8 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
+  data/scenery.js  which houses stand and which trees grow in each level of the campaign, and where: edit it to change them
+  sim/houses.js  the walls, doorways and furniture of those houses, from the plans that are drawn
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
@@ -262,10 +315,36 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
+  ui/fps.js  the performance panel; F3 hides and shows it
+  render/gpu-cost.js  times the graphics card and counts the memory it holds, for the performance panel
+  render/draw-list.js  counts draw calls by what is drawn, from the `name` ("Group/thing") of a mesh or its nearest named parent
+  ui/draw-table.js  shows them as a list in the performance panel
+  ui/camera-keys.js  moves the camera of the showroom with WASD
+  render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
+  render/models/houses.js  the houses of the campaign: they open for the player who is inside
+  render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
+  render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
+  render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
+  render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
+  render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
+  render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import
+  render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
+  render/simplify.js  fewer triangles for the same shape, used for stones that are far away
+  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
+  render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js (panels, drag & drop, context menus, targeting)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
+tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
+tests/gpu-cost.test.js   the performance panel: memory is counted right, the card is timed without waiting
+tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
+tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
+tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
+tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
+tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
+tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
+tools/stress.mjs    stress test (`npm run stress`): grass, a wood and 0 to 20 houses while the camera circles. To watch it, open /stress-test.html on the dev server
 ```
 
 The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are pure and shared by host and clients, so the UI can preview results (combine outcome, available interactions, range/LOS) without a round trip, while the host stays authoritative.
@@ -273,16 +352,16 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 ## Rendering notes
 
 - The renderer maps cell `(x, y)` to world `(hx, height, hz)` with `hx = (x + 0.5 + (y odd ? 0.5 : 0))·0.5`, `hz = (y·√3/2 + 0.5)·0.5`.
-- **No grid shapes on screen.** Terrain is one mesh on a regular lattice that has nothing to do with the cells. Each lattice point blends the heights and colours of the cells within a metre. Where heights jump by a cliff, a tight kernel keeps the face steep, and steep ground is coloured as bare rock. Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are continuous masonry. The hover marker is a circle on the ground, or a ring around a creature's feet: there is no cell outline. Pointing near a creature's feet selects it.
+- **No grid shapes on screen.** Terrain is one mesh on a regular lattice that has nothing to do with the cells. Each lattice point blends the heights and colours of the cells within a metre. Steps of one level are eased into slopes and the edges of cliffs are rounded, so neither the levels nor the hexes show. The mesh has a corner at every point only where the ground bends. Level ground and even slopes are covered by large triangles, so the colours lie in textures and not on the corners (`js/render/ground.js`). Where heights jump by a cliff, a tight kernel keeps the face steep, and steep ground is bare rock of the biome's own stone, with a relief of its own (`js/render/vfx/cliffs.js`). Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are continuous masonry. The hover marker is a circle on the ground, or a ring around a creature's feet: there is no cell outline. Pointing near a creature's feet selects it.
 - Clicking raycasts against creatures, props and tree/rock instances first, then marches the ray over the height field.
 - **Smooth movement.** The host moves creatures continuously along straight legs and reports where they stand (`wx`, `wz`) together with the corners they turned at since the last report (`tr`). Clients receive those reports in uneven 10 Hz bursts. The renderer queues the reported points per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so corners are rounded a little. A long walk at an awkward angle now deviates 0 m from the straight line (the cell-by-cell version wandered about a metre off it).
 - **Overlays are circles, not cells.** Ranges and blast areas are soft polar meshes that hug the terrain (`DiscLayer`), with a thin rim at exactly the radius; the range disc is tinted by light and left unlit where the caster has no line of sight. On your turn in combat the whole area you can walk to with your movement points is shaded, with a bright edge (`reachField` in `js/sim/map.js`): it bends round walls, cliffs, trees and other creatures exactly as real routes do, and climbs cost their pause. The path preview under the pointer is a dotted line along the real route, green while affordable and red beyond.
-- Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 6 point lights assigned to the nearest fires.
+- Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 8 point lights assigned to the nearest fires. How to keep it fast, and how to measure it, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Anti-aliasing** runs in two steps on every device: MSAA on the canvas for triangle edges, then an SMAA pass over the finished frame for edges drawn inside shaders (`js/render/post-aa.js`; the pass itself is vendored from Three.js r160).
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 
 ## Known limitations (it's a prototype)
 
 - The whole party is pulled into a fight, even members far away.
-- No fog of war, quests, dialogue or enemy respawns; the host is trusted (no anti-cheat).
+- The world is fully visible. Defeated enemies stay defeated, and the host runs the simulation.
 - Internet play depends on the public PeerJS broker being up; some strict NATs need a TURN server, which isn't included.

@@ -14,6 +14,7 @@ export class PostAA {
     this.frame = { texture: null };
     this.pass = new SMAAPass(1, 1);
     this.pass.renderToScreen = true;
+    this.pass.fsQuad._mesh.name = 'Picture/Smoothing';
     // Edges and weights lie in 0..1, so 8 bits are enough and cost half the bandwidth.
     for (const target of [this.pass.edgesRT, this.pass.weightsRT]) target.texture.type = THREE.UnsignedByteType;
   }

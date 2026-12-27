@@ -7,12 +7,13 @@ import { TILES } from './data/tiles.js';
 import { ENEMIES } from './data/enemies.js';
 import { SKILLS } from './sim/skills.js';
 import { Game } from './sim/game.js';
+import { questMarkers } from './sim/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { skillIcon } from './ui/skill-art.js';
-import { mountFps } from './ui/fps.js';
+import { countWork, mountFps } from './ui/fps.js';
 import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -207,11 +208,12 @@ $('#conn-cancel').onclick = () => location.reload();
 /** Fixed-rate session ticks on a worker timer (keeps running in background tabs). Lobby pings ride on it too. */
 function startTicker(session) {
   if (session.ticker) return;
+  const step = () => countWork(() => session.step());
   try {
     const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' })));
-    w.onmessage = () => session.step();
+    w.onmessage = step;
     session.ticker = w;
-  } catch { session.ticker = setInterval(() => session.step(), 100); }
+  } catch { session.ticker = setInterval(step, 100); }
 }
 const charLine = (c) => c ? `<b>${esc(c.name)}</b> <span class="subtle">${c.level ? 'Lv ' + c.level + ' ' : ''}${CLASSES[c.cls].n}${c.hero ? ' · ' + esc(HEROES[c.hero].title) : ''}</span>` : '';
 const portrait = (c) => `<div class="por" style="background:${c ? c.color : '#554'}">${c ? CLASSES[c.cls].glyph : '?'}</div>`;
@@ -491,7 +493,21 @@ function enterGame(view) {
     }
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'enemy' && !e.dead && ps.some((p) => dist(p.x, p.y, e.x, e.y) < 14)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
-      else if (e.kind === 'npc') { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+      else if (e.kind === 'npc' && !e.questId) { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
+    }
+    for (const e of questMarkers(S)) {
+      const x = e.x * sc, y = e.y * scy;
+      mctx.fillStyle = '#87e4c5';
+      mctx.strokeStyle = '#183c38';
+      mctx.lineWidth = 1;
+      mctx.beginPath();
+      mctx.moveTo(x, y - 5);
+      mctx.lineTo(x + 4, y);
+      mctx.lineTo(x, y + 5);
+      mctx.lineTo(x - 4, y);
+      mctx.closePath();
+      mctx.fill();
+      mctx.stroke();
     }
     for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
     const R = 13 / renderer.cam.zoom;
@@ -499,16 +515,17 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
-  const fpsTick = mountFps({ extra: () => { const i = renderer.gl.info.render; return `Draw calls: ${i.calls}\nTriangles: ${i.triangles.toLocaleString('en-US')}`; } });
+  const panel = mountFps(renderer.gl);
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
-    fpsTick(now);
+    panel.begin(now);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     ui.panCamera(dt);
     renderer.frame(dt, now);
     ui.frame();
     if (now - lastMini > 250) { lastMini = now; drawMini(); }
+    panel.end();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

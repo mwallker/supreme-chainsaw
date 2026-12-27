@@ -1,0 +1,93 @@
+// Biome definitions and the ground layout of the showroom stage. No DOM, so tests can import it.
+import { LEVELS } from '../../data/levels.js';
+import { vnoise } from '../../rng.js';
+import { T } from '../../data/tiles.js';
+import { CELL, ROW, hx, hz } from '../../sim/hex.js';
+import { palettes } from './palettes.js';
+import { layoutCave } from './cave-plan.js';
+
+// Every effect plays on the same spot in every biome. Keep it flat, dry and clear.
+export const stage = {x:40, y:40, radius:4.3};
+
+// `bank` is the row the camera visits when no effect is selected. `river` is how the
+// biome's own water starts out, and is missing where there is none to change.
+// `look` holds all its colours, see palettes.js.
+
+const profiles = {
+  greenwood: { bank:51, river:'flowing', cover:1 },
+  marsh: { bank:52, river:'still', cover:1.2 },
+  barrow: { bank:51, river:'frozen', cover:.12 },
+  ashlands: { bank:52, cover:.045 },
+  dunes: { bank:54, river:'flowing', cover:.12 },
+};
+export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
+  ...profiles[l.id], id:l.id, look:palettes[l.id], name:l.name.replace(/^[IV]+\. (The )?/,'')
+}));
+
+// Land that the void has corrupted. It has no campaign level yet.
+biomes.push({id:'void', name:'The Voidscar', bank:52, cover:.14, look:palettes.void});
+
+// Halls and tunnels under solid rock, see cave-plan.js and caverns.js. It has no campaign level yet.
+biomes.push({id:'caverns', name:'Crystal Caverns', bank:52, river:'flowing', cover:0, look:palettes.caverns});
+
+// Standalone architectural study, outside the campaign.
+biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, look:palettes.city});
+
+// Plain grey floor for judging an effect without scenery. See empty.js.
+biomes.unshift({id:'empty', name:'Empty', bank:stage.y});
+
+export function biomeWater({id,bank},x,y,seed) {
+  if (id==='city' || id==='empty') return false;
+  if (Math.hypot(x,(y-stage.y)*ROW*CELL)<stage.radius) return false;
+  const edge = (vnoise(x*.65,2,seed)-.5)*3;
+  if (id==='dunes') return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
+  if (id==='marsh') return y>48 && y<63 && (Math.abs(y-56)<2 || vnoise(x*.55,y*.21,seed)>.48);
+  const width = id==='ashlands' ? 5 : id==='caverns' ? 7.5 : id==='void' ? 6+3.5*vnoise(x*.5,9,seed) : 10; // the rift is as ragged on the other side
+  const near = bank+edge+1.6*Math.sin(x*(id==='ashlands' ? 1.6 : .88));
+  return y>near && y<near+width;
+}
+
+/** Whether a point lies on the patch of loose sand beside the stage: a slanted oval with uneven lobes. In metres from the stage. */
+function sandPatch(x,z,seed) {
+  const dx = x-11, dz = z+4.6, along = (dx*.8-dz*.6)/7, across = (dx*.6+dz*.8)/4.4, a = Math.atan2(across,along);
+  const lobes = .13*Math.sin(2*a+seed)+.12*Math.sin(3*a+seed*1.7)+.06*Math.sin(5*a+seed*2.3);
+  return Math.hypot(x,z)>stage.radius && Math.hypot(along,across) < 1+lobes+.16*(vnoise(x*.8,z*.8+30,seed)-.5);
+}
+
+/**
+ * A hill beside the stage that rises gently from the west and breaks off to the south, the east and the north. The camera of the stage
+ * looks at the corner between the southern face, which lies in the sun, and the eastern one in the shade. In metres; `high` in levels of
+ * the map, as high as the rocks of a campaign level. The camera visits two spots: `side` shows how the cliff grows out of the gentle slope,
+ * and `foot` lies below the corner. The town and the empty plot stay flat, and the caverns have rock of their own.
+ */
+export const hill = {from:.6, to:17.6, back:2.2, front:11.6, round:2.4, top:15, high:7, side:{x:10.3, z:10.6, yaw:-.6, zoom:.9}, foot:{x:14.4, z:12.6, zoom:1.15}, stands:({id,look})=>id!=='empty' && id!=='city' && !look.cave};
+/** How many levels the hill rises at a point. */
+export function hillLevel(x,z,seed) {
+  const {from,to,back,front,round,top,high} = hill, half = (front-back)/2;
+  // How far the point lies outside of the rock, whose edge is wavy and has a few bays.
+  const dx = x-to+round, dz = Math.abs(z-back-half)-half+round;
+  const bays = 1.5*(vnoise(x*.42+z*.3,z*.42-x*.3+40,seed)-.5)+.5*(vnoise(x*1.3,z*1.3+9,seed)-.5);
+  if (Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz))-round+bays>0) return 0;
+  return Math.round(high*Math.min(1,Math.max(0,(x-from+1.3*(vnoise(x*.3,z*.35,seed+3)-.5))/(top-from))));
+}
+
+/**
+ * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
+ * The caverns are the same on each of them. `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
+ */
+export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null) {
+  if (biome.look?.cave) return layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
+  const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
+  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+    const k = map.idx(x,y);
+    // Worn wheel tracks meet a side path in the clearing.
+    const dx = hx(x,y)-hx(stage.x,stage.y), dz = hz(x,y)-hz(stage.x,stage.y);
+    const road = Math.abs(dx+.48*Math.sin(dz*.85));
+    const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
+    const worn = !turf && (Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57));
+    map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
+      : y >= 49 ? T.GRASS : sandPatch(dx,dz,seed) ? T.SAND : worn ? T.DIRT : T.GRASS;
+    map.elev[k] = ground==='slope' ? +(x > stage.x && y < 48) : ground==='hill' && !flat ? hillLevel(hx(x,y),hz(x,y),seed) : 0;
+    if (!map.elev[k] && falls?.wet(hx(x,y),hz(x,y))) map.tiles[k] = T.SHALLOW;
+  }
+}

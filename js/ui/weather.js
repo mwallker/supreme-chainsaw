@@ -28,8 +28,8 @@ export function initWeather(view, renderer) {
   game.insertBefore(cv, document.getElementById('view').nextSibling);
   const ctx = cv.getContext('2d');
   const drops = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8, p: Math.random() * 6.28 }));
-  let dead = false, last = performance.now(), shown = '', fade = 0, kindNow = 'clear';
-  const resize = () => { cv.width = innerWidth; cv.height = innerHeight; };
+  let dead = false, last = performance.now(), shown = '', fade = 0, kindNow = 'clear', still = '';
+  const resize = () => { cv.width = innerWidth; cv.height = innerHeight; still = ''; };
   resize(); addEventListener('resize', resize);
 
   const frame = (now) => {
@@ -50,8 +50,12 @@ export function initWeather(view, renderer) {
   };
   function draw(kind, lean, wstr, dt, now) {
     const W = cv.width, H = cv.height;
+    // Clear sky, fog and heat do not move. Painting them again would make the browser lay the whole canvas over the 3D view anew every frame.
+    const blank = kind === 'clear' || fade < 0.02, picture = blank ? 'blank' : kind === 'fog' || kind === 'heat' ? kind + fade.toFixed(3) : '';
+    if (picture && picture === still) return;
+    still = picture;
     ctx.clearRect(0, 0, W, H);
-    if (fade < 0.02) return;
+    if (blank) return;
     if (kind === 'fog') {
       const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.15, W / 2, H / 2, Math.max(W, H) * 0.7);
       g.addColorStop(0, `rgba(205,215,222,${0.12 * fade})`); g.addColorStop(1, `rgba(205,215,222,${0.5 * fade})`);
@@ -91,12 +95,15 @@ export function initWeather(view, renderer) {
     }
     if (kind === 'snow') {
       ctx.fillStyle = `rgba(255,255,255,${0.8 * fade})`;
+      ctx.beginPath(); // one path for all flakes
       for (const d of drops) {
         d.y += dt * 0.07 * d.s; d.x += dt * (lean * 0.1 + Math.sin(now / 900 + d.p) * 0.015);
         if (d.y > 1) { d.y -= 1; d.x = Math.random(); }
         if (d.x > 1) d.x -= 1; else if (d.x < 0) d.x += 1;
-        ctx.beginPath(); ctx.arc(d.x * W, d.y * H, 1.2 + d.s * 1.3, 0, 6.3); ctx.fill();
+        const x = d.x * W, y = d.y * H, r = 1.2 + d.s * 1.3;
+        ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.3);
       }
+      ctx.fill();
     }
   }
   requestAnimationFrame(frame);
