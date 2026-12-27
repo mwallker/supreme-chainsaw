@@ -44,7 +44,7 @@
 <script type="module">
 import { Renderer } from './js/render/renderer3d.js';
 import { CATALOG, REACTIONS } from './js/render/catalog.js';
-import { MODELS, clearModels, createModel } from './js/render/models/world-models.js';
+import { MODELS, clearModels, createCreature, createModel } from './js/render/models/world-models.js';
 import { NOT_READY } from './js/render/status.js';
 import { SURFACES, TERRAIN } from './js/render/surfaces.js';
 import { ELEMENT_FX } from './js/render/fx.js';
@@ -147,7 +147,8 @@ const SCENES = {
   },
   async status(id) {
     reset();
-    wear(put(makeEnemy('bandit', AT, AT, 'catalog')), id);
+    const [x, z] = here();
+    wear(createCreature(camp, 'creature:dummy', { x, z, yaw: Math.PI / 12 }).record, id);
     aim(camp, ...here(), 5.5, 0.55); step(camp, 1); await camp.bodies.ready(); step(camp, 34);
   },
   async fx(id) {
