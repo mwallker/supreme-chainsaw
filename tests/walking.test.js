@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
 import { WorldMap, blockedOutline, buildIndex, stampWalls } from '../js/sim/map.js';
-import { alignToGrid, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
-import { doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
+import { alignToGrid, houseShift, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { cellsRound, doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
 import { hx, hz, neighbors, worldToHex } from '../js/sim/hex.js';
 import { mulberry32 } from '../js/rng.js';
 import { BEINGS, FIXTURES, blocks } from '../js/data/blocking.js';
@@ -70,6 +70,23 @@ test('the only way into a house leads through its door', () => {
   map.invalidateNav();
   world(map, {}, { walls, buildings: [{ house }] });
   assert.equal(open(), 0, 'not with the door walled up');
+});
+
+test('the edge of the reach agrees with the cells round a house and in it', () => {
+  let before = 0, after = 0;
+  for (const seed of [718, 7, 12, 3, 4, 5, 21]) for (const moved of [false, true]) {
+    const [dx, dz] = moved ? houseShift(houseAt(0, 0, { seed })) : [0, 0], house = houseAt(hx(25, 25) + dx, hz(25, 25) + dz, { seed }), walls = houseWalls(house), map = plain(50, 50);
+    assert.ok(Math.abs(dx) <= 0.31 && Math.abs(dz) <= 0.51);
+    stampWalls(map, walls);
+    const index = world(map, {}, { walls, buildings: [{ house }] }), { kind } = walkGround(map, index, { x: 3, y: 3 }), { gap } = blockedOutline(map, house.x, house.z, 9);
+    for (const [x, y, wx, wz] of cellsRound(house, 6)) {
+      const free = map.nav.walk[map.idx(x, y)];
+      assert.equal(gap(wx, wz) > 0, !!free, `cell ${x},${y} of house ${seed}`);
+      if (!free || !indoors(house, wx, wz, 0.15)) continue;
+      if (moved) { after++; assert.equal(kind[map.idx(x, y)], OPEN, 'one gets everywhere in the room'); } else before++;
+    }
+  }
+  assert.ok(after >= before, 'the place on the grid costs no room');
 });
 
 test('a river can be waded where it is shallow enough', () => {

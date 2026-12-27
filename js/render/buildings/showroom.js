@@ -2,6 +2,7 @@ import { hx, hz, worldToHex } from '../../sim/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createHouseParts, houseFootprint, prepareHouses } from '../models/world-models.js';
 import { houseAt } from '../../sim/houses.js';
+import { houseShift } from '../../sim/walking.js';
 import { choices, cottagePlan, options } from './plan.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
@@ -15,7 +16,7 @@ const menus = {
 const picked = plan => ({storeys:plan.storeys, roof:plan.roof, chimney:plan.chimney.outside ? 'outside' : 'inside', wing:!plan.wing ? 'none' : plan.wingEave===plan.eave && plan.storeys===2 ? 'tall' : 'low',
   leanTo:plan.annex ? 'yes' : 'none', canopy:plan.canopy ? 'yes' : 'none', skin:plan.skin, gables:plan.boarded ? 'boards' : 'plain'});
 const defaults = () => ({seed:718, ...Object.fromEntries([...Object.entries(choices).map(([id,all])=>[id,all[0]]),...Object.entries(options).map(([id,o])=>[id,o.initial])])});
-const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
+const middle = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 
 /** The building on the stage and its controls. `rebuild` is called when its outline changes. */
 export function mountBuilding(r,panel,rebuild) {
@@ -31,6 +32,7 @@ export function mountBuilding(r,panel,rebuild) {
     const [id,value] = word.includes('.') ? word.split('.') : ['storeys',word];
     if (Object.hasOwn(choices,id) && choices[id].includes(value)) choice[id] = value;
   }
+  const origin = {...middle}; // each house stands where its walls suit the grid best, up to half a metre from the middle of the stage
   let plan, footprint, house, visitor, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
@@ -95,6 +97,8 @@ export function mountBuilding(r,panel,rebuild) {
   }
   function decide() {
     plan = cottagePlan(choice);
+    const [dx,dz] = houseShift(houseAt(0,0,{...choice}));
+    origin.x = middle.x+dx; origin.z = middle.z+dz;
     footprint = houseFootprint({...origin,plan});
     sync();
   }

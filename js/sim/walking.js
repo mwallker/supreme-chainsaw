@@ -5,12 +5,13 @@
 //   walkArea     how far a creature gets with so many steps
 //   walkRoute    which way it takes to a cell
 //   whyBlocked   what stands in the way on a cell
-import { TILES } from '../data/tiles.js';
+import { T, TILES } from '../data/tiles.js';
 import { objName } from '../data/objects.js';
 import { FIXTURES, blocks } from '../data/blocking.js';
 import { CELL, HEX_R, hx, hz, neighbors, worldToHex } from './hex.js';
 import { placeAt } from '../util.js';
-import { CLIMB, ELEV, findPath, footprint, reachField, walkable } from './map.js';
+import { CLIMB, ELEV, WorldMap, buildIndex, findPath, footprint, reachField, stampWalls, walkable, wallClearance } from './map.js';
+import { cellsRound, doorway, housePlan, houseWalls, indoors } from './houses.js';
 
 /** The cells that the bodies of all living creatures but `me` take up. */
 export function bodiesOf(map, index, me) {
@@ -119,6 +120,34 @@ export function alignToGrid(things, used = new Set()) {
     o.yaw = Math.round(o.yaw / (Math.PI / 3)) * (Math.PI / 3);
   }
   return things;
+}
+
+const shifts = new Map(), AT = 20, STEP = 0.1; // m
+/**
+ * Where a house that looks along the grid stands best on it, as metres [x, z] from the middle of a cell. Its panels are a metre long and a cell is 0.6 m wide, so
+ * its walls cannot all follow the rows. Of all places the best one has the fewest cells that a wall closes though their middle lies clear of it, then
+ * the most room indoors, then the shortest way from the middle of the cell. Every free cell of the room can be reached from the door.
+ */
+export function houseShift({ yaw, options }) {
+  const { walls: segments, furniture, props, chimney } = housePlan({ options }), key = JSON.stringify([yaw, segments, furniture, props, chimney]); // not its age or ivy
+  if (shifts.has(key)) return shifts.get(key);
+  let best = [0, 0], least = Infinity;
+  for (let i = -3; i < 3; i++) for (let j = -5; j <= 5; j++) {
+    const house = { x: hx(AT, AT) + i * STEP, z: hz(AT, AT) + j * STEP, yaw, options }, walls = houseWalls(house), map = new WorldMap(2 * AT, 2 * AT, new Uint8Array(4 * AT * AT).fill(T.GRASS));
+    stampWalls(map, walls);
+    const index = buildIndex({ entities: {}, surfaces: {}, levelInfo: { walls, buildings: [{ house }] } }, map), [x, y] = worldToHex(...doorway(house).front);
+    const { kind } = walkGround(map, index, { x, y });
+    let stray = 0, room = 0, apart = 0;
+    for (const [cx, cy, wx, wz] of cellsRound(house, 6)) {
+      const k = map.idx(cx, cy);
+      if (map.tiles[k] === T.WALL) stray += wallClearance(map, wx, wz) > 0.12;
+      else if (map.nav.walk[k] && indoors(house, wx, wz, 0.15)) { room++; apart += kind[k] !== OPEN; }
+    }
+    const cost = apart * 1e4 + stray * 100 - room + Math.hypot(i, j) * 0.01;
+    if (cost < least) { least = cost; best = [i * STEP, j * STEP]; }
+  }
+  shifts.set(key, best);
+  return best;
 }
 
 /** What keeps creatures from standing on a cell, in words. An empty string if nothing does. */
