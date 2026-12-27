@@ -8,6 +8,7 @@ import { missingProp, pinkOut } from '../missing.js';
 import { isReady } from '../status.js';
 import { mergeParts } from './merge-parts.js';
 import { paintFor } from '../vfx/paint.js';
+import { addGoods } from '../goods/goods.js';
 
 const C = new THREE.Color();
 const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; };
@@ -53,7 +54,9 @@ function boulder(e, { p, x, y, z, h, h2, s }) {
   p.rock.add(x, y + 0.18, z, ROCK * s, ROCK * 0.75 * s, ROCK * s, h * 6, c, e.id, h2, 0);
 }
 
-/** type -> build(group, entity, { open, climb }). */
+function goods(g, e, { open, r }) { addGoods(g, e, open, r); }
+
+/** type -> build(group, entity, { open, climb, r }), with the renderer as `r`. */
 export const PROPS = {
   village_stairs(g, e) {
     for (let i = 0; i < 10; i++) g.add(mesh(new THREE.BoxGeometry(.24, .24 * (i + 1), 1), wood, -1.08 + i * .24, .12 * (i + 1), 0));
@@ -176,24 +179,11 @@ export const PROPS = {
     for (const [x, z] of [[-0.4, -0.22], [0.4, -0.22], [-0.4, 0.22], [0.4, 0.22]]) g.add(mesh(new THREE.BoxGeometry(0.07, 0.55, 0.07), dark, x, 0.27, z));
     ['#e8435a', '#6fcf3f', '#4aa3df'].forEach((c, i) => g.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.8, emissive: c, emissiveIntensity: 0.3 }), -0.25 + i * 0.25, 0.68, 0)));
   },
-  barrel(g, e) {
-    g.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.72, 14), wood, 0, 0.36, 0));
-    const band = { oil: '#1d150b', water: '#3a85c9', poison: '#5bc43a', powder: '#d23c3c', empty: '#555' }[e.liquid] || '#555';
-    g.add(mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.12, 14), lam(band), 0, 0.36, 0));
-    g.add(mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.03, 14), dark, 0, 0.12, 0), mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.03, 14), dark, 0, 0.6, 0));
-    if (e.liquid === 'powder') g.add(mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 4), lam('#ddd'), 0.1, 0.8, 0));
-    
-  },
-  crate(g, e) {
-    g.add(mesh(new THREE.BoxGeometry(0.7, 0.65, 0.7), lam('#a0703d'), 0, 0.33, 0));
-    g.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.71, 0.66, 0.71)), new THREE.LineBasicMaterial({ color: '#5a3a1a' })).translateY(0.33));
-  },
-  chest(g, e) {
-    g.add(mesh(new THREE.BoxGeometry(0.75, 0.4, 0.48), lam('#7a4a22'), 0, 0.2, 0));
-    g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.75, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), lam('#93602f'), 0, 0.4, 0));
-    g.add(mesh(new THREE.BoxGeometry(0.1, 0.14, 0.04), lam(e.locked ? '#c0392b' : '#e8c547'), 0, 0.38, 0.25));
-  },
-  quest_cache(g, e) { PROPS.chest(g, e); },
+  // Barrels, crates and chests come from the generator in ../goods.
+  barrel: goods,
+  crate: goods,
+  chest: goods,
+  quest_cache: goods,
   quest_ledger(g) {
     g.add(mesh(new THREE.BoxGeometry(0.55, 0.08, 0.46), wood, 0, 0.63, 0),
       mesh(new THREE.BoxGeometry(0.1, 0.62, 0.1), dark, 0, 0.31, 0),
@@ -229,11 +219,11 @@ export const PROPS = {
   },
 };
 
-export function buildObject(e, open, climb) {
+export function buildObject(e, open, climb, r) {
   const g = new THREE.Group(), build = PROPS[e.type];
   if (!build) missingProp(g);
   else {
-    build(g, e, { open, climb });
+    build(g, e, { open, climb, r });
     if (!isReady(`object:${e.type}`)) pinkOut(g);
   }
   mergeParts(g);

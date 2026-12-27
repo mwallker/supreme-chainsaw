@@ -87,9 +87,10 @@
   #editTools button:disabled {opacity:.5}
   .maker h3 {margin:14px 0 0;padding-top:10px;border-top:1px solid #514f46;font-size:13px;color:#edd19e}
   .maker label:not([hidden]) {margin:8px 0}
+  .maker label[hidden] {display:none}
   .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
   .maker select:disabled {opacity:.5;cursor:default}
-  #landSeed, #houseSeed, #treeSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #landSeed, #houseSeed, #treeSeed, #goodsSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #windArrow {display:inline-block}
   #grassReport {display:block;white-space:pre-line;color:#c5d8de;font-variant-numeric:tabular-nums}
   #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
@@ -212,6 +213,7 @@
 </div><div id="note" hidden>This effect has no adjustable settings.</div><div id="effects"></div></details>
 <details id="buildingSettings" class="panel" hidden><summary>House generator</summary><div id="house" class="maker"></div></details>
 <details id="treeSettings" class="panel" hidden><summary>Tree generator</summary><div id="tree" class="maker"></div></details>
+<details id="goodsSettings" class="panel" hidden><summary>Barrel, crate and chest generator</summary><div id="goods" class="maker"></div></details>
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
@@ -278,6 +280,7 @@ import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
+import { mountGoods } from './js/render/goods/showroom.js';
 import { planGrove } from './js/render/vfx/groves.js';
 import { onStreet } from './js/render/vfx/city.js';
 import { mountWalking } from './js/render/vfx/walk-preview.js';
@@ -346,7 +349,8 @@ const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
 const lands = mountBiomes(r,get('landscape'),()=>setBiome(biome));
 const house = mountBuilding(r,get('house'),()=>setBiome(biome));
 const trees = mountTrees(r,get('tree'));
-trees.changed = remember;
+const goods = mountGoods(r,get('goods'));
+trees.changed = goods.changed = remember;
 
 // ---- effects
 // An effect only puts surfaces, creatures or objects on the stage. It never touches the ground,
@@ -398,6 +402,9 @@ const sections = [
   }],
   ['Trees', {
     tree: {label:'Tree', maker:trees, zoom:.8},
+  }],
+  ['Objects', {
+    goods: {label:'Barrel, crate, chest', maker:goods, zoom:4},
   }],
   ['Surface effects', {
     'scattered-fire': {label:'Scattered fire', controls:'fire', apply:()=>cover([
@@ -557,7 +564,7 @@ let saved;
 try { saved = JSON.parse(localStorage.getItem(paletteKey)); } catch {}
 applyPalette(Array.isArray(saved) && saved.length === 4 && saved.every(v => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v))
   ? saved : presets['Hearthfire']);
-get('biomeSettings').open = get('effectSettings').open = get('buildingSettings').open = get('treeSettings').open = innerWidth >= 960;
+get('biomeSettings').open = get('effectSettings').open = get('buildingSettings').open = get('treeSettings').open = get('goodsSettings').open = innerWidth >= 960;
 let paused = false, orbit = false, elapsed = 1000;
 let lastStrike = -Infinity;
 get('ripple').onclick = () => { land.rippleStart.value = elapsed/1000; };
@@ -584,6 +591,7 @@ function syncPanels() {
   get('note').hidden = !!shown.length || !!effect?.transition;
   get('buildingSettings').hidden = effect?.maker !== house;
   get('treeSettings').hidden = effect?.maker !== trees;
+  get('goodsSettings').hidden = effect?.maker !== goods;
   get('effectSettings').hidden = !!effect?.maker;
   get('note').textContent = effect?.status ? `Look: ${nameOf(effect.status)}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
@@ -598,7 +606,7 @@ function remember() {
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   dummy.remember(url.searchParams,effect === effects.dummy);
-  for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
+  for (const [name,maker] of [['house',house],['tree',trees],['goods',goods]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
   if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   url.searchParams.set('view',get('place').value);
   walking.remember(url.searchParams);
@@ -666,7 +674,7 @@ function setEffect(next) {
   r.gl.shadowMap.needsUpdate = true;
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),2.25);
   effect?.apply?.();
-  for (const maker of [house,trees]) maker.show(effect?.maker === maker);
+  for (const maker of [house,trees,goods]) maker.show(effect?.maker === maker);
   visit();
   press(effectButtons,effect);
   syncPanels();

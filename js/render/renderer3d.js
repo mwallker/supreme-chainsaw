@@ -29,6 +29,7 @@ import { shapeFalls } from './vfx/waterfalls.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
+import { isGoods } from './goods/goods.js';
 import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { openHouses, syncHouses } from './models/houses.js';
@@ -1123,12 +1124,12 @@ export class Renderer {
         for (const [nx, ny] of neighbors(e.x, e.y)) if (map.inb(nx, ny) && (!best || this.th(nx, ny) > best[2])) best = [nx, ny, this.th(nx, ny)];
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
-      const g = buildObject(e, open, climb);
+      const g = buildObject(e, open, climb, this);
       const { x, z } = posOf(e);
       g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
       // props of the simulation sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = e.yaw ?? climb.yaw;
-      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); if (!isGoods(e.type)) g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

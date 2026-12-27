@@ -1,0 +1,51 @@
+# Barrels, crates and chests
+
+They are put together in the browser from a seed, out of boards, hoops, straps and nails. There are no model or image files. Every board shows its own piece of the painted beams of the [houses](BUILDINGS.md#wood), with the grain as large as it is there, and the iron is that of the hoops on their painted barrel. They add nothing to the texture sheet and use the same material.
+
+| File in `js/render/goods/` | Role |
+|---|---|
+| `plan.js` | Turns a seed and choices into plain data: every board, hoop, strap and nail. No rendering, so it runs in Node. `ROOM` has the limits of size. |
+| `model.js` | Builds a plan with `Shape` and `Assembly` of the houses, in three levels of detail. |
+| `goods.js` | Draws the objects `barrel`, `crate`, `chest` and `quest_cache` of the game, and chooses their level of detail. |
+| `showroom.js` | The controls in the showroom. |
+
+## In the showroom
+
+Choose **Objects → Barrel, crate, chest**. **Another one** picks a new seed. A menu left on *Auto* follows the seed and shows what the seed has picked.
+
+| Kind | Choices | State |
+|---|---|---|
+| Barrel | stout, tall, keg or tub; lid or open; hoops of iron, rope or split willow | what is in it |
+| Crate | framed, with gaps between the slats, or with iron straps; no, slanting or crossed braces; boards level or upright; lid or open | |
+| Chest | flat or domed lid; corners of iron or timber; small or long | shut, locked, open |
+
+**Wear** makes boards crooked, opens gaps, brings rust, and breaks a stave or takes out a board. The address keeps the thing: `?effect=goods&goods=chest-718-35-lid.domed-state.locked`. Kind first, then seed and wear in percent, then any choices, the state and the scene (`scene.seeds`, `scene.states`, `scene.yard`).
+
+## Put one into the world
+
+```js
+import { createGoods } from './js/render/models/world-models.js';
+const chest = createGoods(r, 'chest', { x: 20, z: 30, yaw: .4, seed: 718, lid: 'domed', locked: true });
+await chest.ready; // the wood is painted
+chest.remove();
+```
+
+An object of the game takes its seed from its `id`, so it stays the same wherever it is pushed. Its data can also give `seed`, `wear` and any choice.
+
+## Rules to keep
+
+- **State does not make another thing.** Liquid adds a belt of paint, and shows in a barrel that is open. A locked chest has a red plate and a padlock. The one exception: powder is always under a lid, with a fuse, so a tub becomes a keg.
+- **Numbers are drawn whether or not they are used**, so that one choice does not change the rest.
+- **They fit their cell.** Nothing reaches further than .36 m from the middle, about as far as a corner of the cell (.35 m). Only an open lid leans further, up to .5 m at the back.
+- **One mesh for each thing.** All levels of detail lie one behind the other in its index, and `setDrawRange` picks one by the pixels that a metre takes on the screen: in full from 70, plain from 26, and below that a few faces. This runs only when the camera moves.
+- A barrel has two hidden lids inside that look down. Without them light leaks through its shadow, in a bright line along the foot.
+
+| Triangles, median of 150 seeds | Full | Plain | Far |
+|---|---|---|---|
+| Barrel | 536 | 244 | 66 |
+| Crate | 678 | 232 | 10 |
+| Chest | 534 | 216 | 26 |
+
+## Not used by the houses
+
+The barrels, crates and chests that belong to a house or to the mine are still those of `buildings/props.js`, with painted staves and boards. A crate there has 10 triangles and a barrel about 110. The plain level would add some 100 to 200 for each piece, and the largest houses are already close to the limits of `npm run test:gl`. `carve(element, plan, level)` in `model.js` fills an element of the kit, so it can be done once there is room.

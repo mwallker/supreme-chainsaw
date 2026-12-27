@@ -1,0 +1,86 @@
+// Generated barrels, crates and chests: a seed always gives the same thing, seeds differ, and all of them fit a cell.
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(
+  `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
+const THREE = await import('three');
+const { ROOM, choices, goodsPlan, kinds, seedOf } = await import('../js/render/goods/plan.js');
+const { LEVELS, goodsMesh } = await import('../js/render/goods/model.js');
+const { levelAt, planOf } = await import('../js/render/goods/goods.js');
+
+const material = new THREE.MeshBasicMaterial(), seeds = Array.from({ length: 120 }, (_, i) => i * 7919 + 3);
+const shapeOf = (plan) => { const { mesh, levels } = goodsMesh(plan, material); return { ...mesh.geometry.attributes, index: mesh.geometry.index.array, levels, mesh }; };
+/** The most triangles of each kind for each level of detail. */
+const LIMITS = { barrel: [760, 380, 80], crate: [1000, 340, 12], chest: [900, 380, 40] };
+
+for (const kind of kinds) {
+  // ---- the same seed is the same thing, and other seeds are others
+  assert.deepEqual(goodsPlan({ kind, seed: 42 }), goodsPlan({ kind, seed: 42 }), `${kind}: a seed always gives the same plan`);
+  assert.equal(new Set(seeds.map((seed) => JSON.stringify({ ...goodsPlan({ kind, seed }), seed: 0 }))).size, seeds.length, `${kind}: no two seeds give the same plan`);
+  for (const [id, values] of Object.entries(choices[kind])) {
+    const seen = new Set(seeds.map((seed) => goodsPlan({ kind, seed }).look[id]));
+    for (const value of values) {
+      assert.ok(seen.has(value), `${kind}: some seed gives ${id} ${value}`);
+      // A tub is always open.
+      if (!(kind === 'barrel' && id === 'top')) assert.equal(goodsPlan({ kind, seed: 5, [id]: value }).look[id], value, `${kind}: ${id} can be chosen`);
+    }
+    assert.ok(values.includes(goodsPlan({ kind, seed: 5, [id]: 'nonsense' }).look[id]), `${kind}: an unknown ${id} follows the seed`);
+  }
+  const sizes = seeds.map((seed) => goodsPlan({ kind, seed }).high);
+  assert.ok(Math.max(...sizes) / Math.min(...sizes) > 1.2, `${kind}: heights differ`);
+
+  // ---- every one fits its cell, and all its numbers are sound
+  for (const [i, seed] of seeds.entries()) {
+    const wear = [undefined, 0, 1][i % 3], state = kind === 'barrel' ? { liquid: ['empty', 'water', 'oil', 'poison', 'powder'][i % 5] } : kind === 'chest' ? { locked: i % 2 === 0, open: i % 4 === 1 } : {};
+    const plan = goodsPlan({ kind, seed, wear, ...state }), { position, normal, uv, index, levels, mesh } = shapeOf(plan), name = `${kind} ${seed}`;
+    for (const a of Object.values(mesh.geometry.attributes)) assert.ok(a.array.every(Number.isFinite), `${name}: finite numbers`);
+    for (let k = 0; k < uv.count; k++) assert.ok(uv.getX(k) >= 0 && uv.getX(k) <= 1 && uv.getY(k) >= 0 && uv.getY(k) <= 1, `${name}: stays on the painting`);
+    let reach = 0, top = 0, low = 0, still = 0;
+    for (let k = 0; k < position.count; k++) {
+      const y = position.getY(k), d = Math.hypot(position.getX(k), position.getZ(k));
+      top = Math.max(top, y); low = Math.min(low, y);
+      if (plan.open && position.getZ(k) < -.15) still = Math.max(still, d); else reach = Math.max(reach, d);
+    }
+    assert.ok(reach <= ROOM.reach && plan.reach <= ROOM.reach, `${name}: reaches ${reach.toFixed(3)} m`);
+    assert.ok(still <= ROOM.open, `${name}: its open lid reaches ${still.toFixed(3)} m`);
+    assert.ok(top <= plan.top + 1e-6 && top <= ROOM.high, `${name}: is ${top.toFixed(3)} m high, and its plan says ${plan.top.toFixed(3)}`);
+    assert.ok(low > -.03, `${name}: goes ${low.toFixed(3)} m below the ground`);
+    assert.ok(normal.array.some((v) => v), name);
+
+    // ---- its levels of detail lie one behind the other, each with fewer triangles
+    assert.equal(levels.length, LEVELS);
+    let from = 0;
+    levels.forEach(([first, count], level) => {
+      assert.equal(first, from, `${name}: level ${level} begins where the last one ends`); from += count;
+      assert.ok(count > 0 && count / 3 <= LIMITS[kind][level], `${name}: ${count / 3} triangles at level ${level}`);
+      assert.ok(!level || count < levels[level - 1][1], `${name}: level ${level} is simpler`);
+      const box = new THREE.Box3(), p = new THREE.Vector3();
+      for (let k = first; k < first + count; k++) box.expandByPoint(p.fromBufferAttribute(position, index[k]));
+      if (level) for (const axis of ['x', 'y', 'z']) assert.ok(Math.abs(box.max[axis] - levels.box.max[axis]) < .09, `${name}: level ${level} is as large along ${axis}`); else levels.box = box;
+    });
+    assert.equal(from, index.length, name);
+    assert.deepEqual({ ...mesh.geometry.drawRange }, { start: 0, count: levels[0][1] }, `${name}: begins in full`);
+  }
+}
+
+// ---- what happens to a thing does not turn it into another one
+const same = (a, b, parts, name) => { for (const id of parts) assert.deepEqual(a[id], b[id], `${name}: the same ${id}`); };
+for (const seed of seeds) {
+  same(goodsPlan({ kind: 'chest', seed }), goodsPlan({ kind: 'chest', seed, open: true, locked: true }), ['look', 'long', 'deep', 'high', 'handles', 'rust'], `chest ${seed}`);
+  same(goodsPlan({ kind: 'barrel', seed }), goodsPlan({ kind: 'barrel', seed, liquid: 'water' }), ['look', 'staves', 'hoops', 'lid', 'high', 'belly'], `barrel ${seed}`);
+  assert.equal(goodsPlan({ kind: 'barrel', seed, liquid: 'powder' }).look.top, 'lid', 'powder is kept under a lid');
+}
+
+// ---- an object keeps its look wherever it is pushed, and can say how it is made
+assert.deepEqual(planOf({ type: 'barrel', id: 'b1', x: 1, y: 2 }), planOf({ type: 'barrel', id: 'b1', x: 7, y: 3 }));
+assert.notEqual(seedOf({ id: 'b1' }), seedOf({ id: 'b2' }));
+assert.equal(seedOf({ id: 'b1', seed: 9 }), 9);
+assert.equal(planOf({ type: 'quest_cache', id: 'q' }).kind, 'chest');
+assert.equal(planOf({ type: 'crate', id: 'c', shape: 'slatted' }).look.shape, 'slatted');
+
+// ---- the level of detail follows the size on the screen, and does not flicker
+assert.deepEqual([200, 50, 10].map((pixels) => levelAt(pixels)), [0, 1, 2]);
+assert.equal(levelAt(66, 0), 0, 'a level is left later than it is taken up'); assert.equal(levelAt(66, 1), 1); assert.equal(levelAt(66), 1);
+console.log('goods ok');

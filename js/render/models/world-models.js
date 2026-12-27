@@ -5,6 +5,7 @@
 //   createTree(r, { x, z, yaw, scale, seed, species, … })    options of trees/plan.js, or a finished `plan`
 //   createTrees(r, [{ … }, { … }])                           a whole wood as one model
 //   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
+//   createGoods(r, 'chest', { x, z, yaw, seed, lid, … })     a barrel, crate or chest that is made to order: choices of goods/plan.js, `wear` and its state
 //   createCreature(r, 'creature:wolf', { x, z, yaw, … })     a key of CREATURES in creatures.js
 //   createModel(r, 'house:timber', { x, z, … })              any of them by its key in MODELS
 //
@@ -30,6 +31,7 @@ import { kinds, treePlan } from '../trees/plan.js';
 import { species } from '../trees/species.js';
 import { treeMaterials } from '../trees/textures.js';
 import { plantTrees } from '../trees/tree.js';
+import { detailGoods, isGoods, prepareGoods } from '../goods/goods.js';
 import { CREATURES } from './creatures.js';
 import { PROPS, STATIC_PROPS } from './objects.js';
 
@@ -267,7 +269,7 @@ function createRecord(r, key, { x, z, ...fields }, base) {
   redraw();
   return {
     key, record,
-    ready: Promise.resolve().then(() => r.growWoods?.() ?? true), // trees have to grow, and the next frame has the rest
+    ready: Promise.resolve().then(() => isGoods(record.type) && r.scene ? prepareGoods(r).then(() => true) : r.growWoods?.() ?? true), // trees have to grow and wood has to be painted, and the next frame has the rest
     bounds() {
       if (STATIC_PROPS[record.type] && record.kind === 'object') return r.stillBounds(record);
       const group = (r.dyn.get(id) || r.creatures.get(id))?.g; // empty before the first frame
@@ -279,6 +281,12 @@ function createRecord(r, key, { x, z, ...fields }, base) {
 }
 /** `yaw` turns what is built one by one; still objects such as rocks and bushes are turned by their cell. */
 export const createObject = (r, type, options) => createRecord(r, `object:${type}`, options, { kind: 'object', type });
+
+/**
+ * A barrel, a crate or a chest that is `made` to order: with a `seed`, how worn it is and any of the choices of goods/plan.js. It is an object of the game like any
+ * other, which has its seed from its id if none is given.
+ */
+export const createGoods = (r, kind, made) => createObject(r, kind, made);
 
 /** Stands still where it is put. Players take the gear of their class. */
 export function createCreature(r, key, options) {
@@ -317,6 +325,7 @@ export function clearModels(r) {
 /** The renderer calls this for every frame, once its camera stands. Returns the lamps and fires of the houses as { x, y, z, light, flame }. */
 export function updateModels(r, seconds, day) {
   const own = storeOf(r), fires = [];
+  detailGoods(r);
   if (own.woods.size) {
     const { sun } = r, at = sun.target.position, back = sun.position.clone().sub(at).normalize(), right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
     const lit = { at, right, up: back.cross(right), reach: sun.shadow.camera.right };
