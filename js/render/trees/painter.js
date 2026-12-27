@@ -173,7 +173,7 @@ function paintBoughs(ctx) {
 }
 /** Many leaves without a gap, for what lies behind the sprays. It repeats sideways, and its lower edge is ragged. */
 function paintMass(ctx,{leaf:shape,evergreen}) {
-  const {x,y,w,h} = layout.mass, rand = mulberry32(77), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand());
+  const {x,y,w,h} = layout.mass, rand = mulberry32(77), S = (a,b)=>lerp(a,b,rand());
   ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
   ctx.fillStyle = tone(.3,.5); ctx.fillRect(x,y,w,h*.7);
   if (evergreen) for (let i=0;i<260;i++) {

@@ -1,0 +1,94 @@
+# Keeping the picture fast
+
+Read this before you add or change anything that is drawn: a biome, scenery, a model, an effect or a material. The short rules are in [AGENTS.md](../AGENTS.md); here are the reasons, how to measure, and numbers to compare with. Houses and trees have their own notes: [building generator](BUILDINGS-PERFORMANCE.md), [trees](TREES.md#speed).
+
+## Rules
+
+### Draw calls
+
+Every mesh in view is a call. If it casts a shadow, the campaign draws it a second time in every frame, into the shadow map.
+
+- **Many of the same thing** (stones, plants, crystals): one call for each shape and level of detail, over the whole land and not for each chunk or cell. Use `sharedMesh` ([shared-mesh.js](../js/render/shared-mesh.js)), or `stoneField` ([stones.js](../js/render/vfx/stones.js)) for stones. What grows on the land goes through [meadow.js](../js/render/vfx/meadow.js), which then joins it, leaves out what is not in view and picks its detail: a kind needs shapes in `geometry()`, a material in `materials` and its places in the `extra` of a chunk. The Voidscar and the caverns hand over a list of `growths` for that.
+- **A model of many parts:** build it from parts, then call `mergeParts` ([merge-parts.js](../js/render/models/merge-parts.js)). Everything in `models/creatures.js` and `models/objects.js` goes through it already. Plain Lambert and Basic materials that differ only in colour become one mesh; every other solid material adds one, and every see-through part stays a call. `tests/merge-parts.test.js` allows three solid meshes.
+- **A fixed structure**, such as the mine of the caverns: write its boxes into one geometry with colours at the corners.
+- **Vary colour, size and age by instance colour, vertex colour or uniform**, not by a new material.
+
+### Triangles
+
+- Draw only what is in view. A mesh that spans the land is always in view, so leave out single instances, as `eachSeen` (meadow.js) and `stoneField` do.
+- Choose the detail by the size on the screen in pixels, not by distance or by the kind of thing, and let it switch back a little later than it switched, or it flickers (`plantLevel`, `stoneLevel`). `simplify` ([simplify.js](../js/render/simplify.js)) makes the coarser shapes.
+- Leave out faces that nobody can see, such as the underside of a stone. Let flat ground have large triangles.
+- Look at it with **Triangles** checked in the showroom. A dense patch in the distance is a mistake even where it costs no time on a fast card.
+
+### Light and shadow
+
+- **What never moves is worked out once.** Shadows of plants and rocks lie in a map of the ground (`plantShadows`, `rockShadows`, drawn through `drawOnce`), and so does the light of the crystals (`caveGlow` in [caverns.js](../js/render/vfx/caverns.js)). The ground then reads one texture, however many sources there are.
+- **Add no lights to the scene.** Every lit pixel pays for every light, and another number of lights compiles all materials again. Fires and lamps take turns in the pool of the renderer (`lights` in [renderer3d.js](../js/render/renderer3d.js)).
+- Set `castShadow` only on what moves or changes, and on a simple shape where there is one.
+
+### Every frame
+
+- Do nothing while nothing changes. The land compares the camera matrix with the last one and leaves all buffers as they are while it stands still.
+- Make no objects, arrays or closures in code that runs every frame. Keep one `Vector3` outside and use it again.
+- Send only what changed to the card: `addUpdateRange` with the number of instances in use.
+- Move things in the shader, by a time uniform (`r.waterTime`, wind), not by writing matrices.
+
+### Shaders and pixels
+
+- A shader that covers the screen (ground, water, fog) counts for more than any number of small meshes. Each texture read and each noise function in it is paid for by every pixel. Bake noise into a tile, as `murkMap` does.
+- See-through layers near the camera cost their whole area, one after the other. Keep them few and small.
+- A material with `onBeforeCompile` needs a `customProgramCacheKey` that names everything which changes the code, and nothing else. A missing part draws with the wrong shader; a seed or colour in the key compiles a new one for each. Values belong in uniforms.
+
+### Loading, small devices and cleaning up
+
+- Compile before the first frame with `r.warm(object)`. Large worlds grow by a few chunks a frame (`budget` in meadow.js), and slow painting goes to a worker.
+- `r.lowPower` is true on phones. Give it fewer instances, smaller maps and simpler shaders.
+- Whatever makes a geometry, material, texture or render target frees it in `dispose()`. An `InstancedMesh` has a `dispose()` of its own as well.
+- Give each mesh, or a parent of it, a name `Group/thing` with `named()` ([draw-list.js](../js/render/draw-list.js)). What has none appears under **Other** in the performance panel.
+
+## Measure before and after
+
+1. **Count first.** Run `npm run dev` and open `http://localhost:8080/vfx-showroom.html?biome=ID&view=PLACE`. Click **Draw calls** in the panel to see which group they come from. A script can read `document.querySelector('#performance').textContent` two seconds after loading; [stress.mjs](../tools/stress.mjs) shows how to start Chrome on the real card. Note calls and triangles at the same place, zoom and window size, before the change and after it.
+2. **Then the campaign,** for whatever appears there; the Voidscar, Old Town and the caverns do not. The showroom draws the shadow map only on demand, so it says 0 for shadows, while in the campaign every caster costs a call in each frame. Open `http://localhost:8080/`, choose New campaign, Solo, a hero and start: the same panel is there, and `window.__game.renderer` is the renderer. That is the first level. For another one, a test page can give a `Renderer` the `map`, `state` and `index` of `new Game({level: 2, headless: true})` ([game.js](../js/sim/game.js)); [gl-leak.html](../tools/gl-leak.html) shows how such a page is set up.
+3. **Then time,** if the counts or the shaders changed much. `npm run stress` measures grass, trees and houses under full load, `npm run perf -- --only draw` the houses. Neither shows the other biomes.
+4. **Compare pictures** from before and after at full size, in every biome that the change touches. Faster and visibly worse is not done.
+5. Run `npm test`, then `npm run test:gl`, not both at once: the simulation test has a time limit. `test:gl` finds what effects and models leave behind, but it does not change biomes. For a new biome, switch to it and back to **Empty** six times. `renderer.info.memory` (geometries and textures) must be the same after each round, and the GPU memory in the panel must not keep climbing; 1 MB more or less is normal.
+
+Say in the commit or the report what the counts were before and after.
+
+### What misleads
+
+- **A `biome` that does not exist shows the Greenwood** without a word. The ids are in [biome-profiles.js](../js/render/vfx/biome-profiles.js): the Voidscar is `void`, Old Town is `city`.
+- **The GPU time of the panel is not the cost of the scene.** A card with little to do lowers its clock: the panel says 3.7 ms where the same frame takes 1.5 ms under full load. Compare times only under the same load, in turns, several times.
+- **Hiding a thing does not tell what it costs,** since what was behind it is drawn instead. Compare whole scenes.
+- **The showroom always has an effect in it.** From under the ceiling of the caverns the fire takes about 0.9 of 2.2 ms.
+- **The owner's card is fast** (RTX 5070). A frame that looks free there can be slow elsewhere, so counts matter even if the time does not move. No weak card has been measured.
+
+## Numbers to compare with
+
+Measured on 26 December 2026 in the showroom at 2560 by 1440, with the scattered fire that it starts with. These are references, not limits: a new biome should be of this order, or have a reason.
+
+| Biome (`view`) | Draw calls | Triangles |
+|---|---|---|
+| Greenwood (`shore`) | 47 | 141,000 |
+| Marsh (`shore`) | 42 | 196,000 |
+| Barrow (`shore`) | 39 | 93,000 |
+| Ashlands (`shore`) | 37 | 117,000 |
+| Dunes (`shore`) | 38 | 78,000 |
+| Voidscar (`shore`) | 48 | 107,000 |
+| Old Town (`stage`) | 19 | 29,000 |
+| Crystal Caverns (`hall`) | 37 | 92,000 |
+| Crystal Caverns (`inside`) | 32 | 106,000 |
+
+A frame takes 0.3 to 0.6 ms of the processor in all of them. Under full load the card needs 1.5 ms for the Greenwood and for the hall of the caverns, 1.4 ms for the Voidscar, and 2.2 ms for `inside`, or about 1.3 ms with the fire hidden (measured before the stalactites had levels of detail). Changing to the Greenwood or the caverns again stops the page for 0.16 to 0.2 s.
+
+The busiest view of each campaign level, at the same date: 39 to 118 calls for the picture and 38 to 66 for shadows.
+
+## Known exceptions
+
+Do not copy these.
+
+- **The ceiling of the caverns** is one mesh for the whole map, about 8,000 triangles on the playground whenever the camera is under it. A larger campaign level needs it in pieces. The stalactites are picked by view and size.
+- **The mine of the caverns** casts a live shadow though it never moves.
+- **Shadow shapes of trees** are sent to the picture too, as calls without triangles.
+- **Rocks that are game objects** in the campaign cast live shadows, with 320 triangles each.

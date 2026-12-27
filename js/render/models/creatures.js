@@ -4,6 +4,7 @@ import { ENEMIES } from '../../data/enemies.js';
 import { lam, basic } from '../materials.js';
 import { missingCreature, pinkOut } from '../missing.js';
 import { isReady } from '../status.js';
+import { mergeParts } from './merge-parts.js';
 
 const G = {
   torso: new THREE.CylinderGeometry(0.19, 0.24, 0.52, 10),
@@ -21,6 +22,7 @@ const G = {
   flask: new THREE.SphereGeometry(0.06, 8, 6),
   pack: new THREE.BoxGeometry(0.3, 0.32, 0.16),
 };
+for (const shape of Object.values(G)) shape.userData.shared = true; // stays when one of its creatures goes
 const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; };
 
 function humanoid(inner, { body, head = '#e3b48b', legs, robe = false }) {
@@ -188,5 +190,6 @@ export function buildCreature(e) {
     build(e, r);
     if (!isReady(key)) pinkOut(g);
   }
+  mergeParts(inner);
   return r;
 }

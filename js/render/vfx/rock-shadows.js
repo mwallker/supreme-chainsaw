@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { rockTopsVertex, rockTopsFragment, rockRayVertex, rockShadeHead } from '../shaders/rock-shadows.glsl.js';
+import { SUNBEAM } from '../shaders/sunbeam.glsl.js';
 
 // Shadows of the rocks that belong to the land. They never move and neither does the sun, so they are drawn once into a map of the
 // ground instead of again in every frame. The map does not hold the shadow itself but how high the rock is that keeps the sun out of a
@@ -7,19 +9,9 @@ const DEEP = 2; // metres added to heights, so that 0 in the map means that ther
 
 // A point is found where the sunbeam through it meets the level of zero.
 const tops = {
-  vertexShader: `
-    uniform vec2 extent, lean;
-    varying float high;
-    void main() {
-      vec3 p = (modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
-      high = p.y+${DEEP.toFixed(1)};
-      gl_Position = vec4((p.xz+lean*p.y)/extent*2.-1.,0.,1.);
-    }`,
-  fragmentShader: `
-    varying float high;
-    void main() { gl_FragColor = vec4(high); }`,
+  vertexShader: rockTopsVertex(DEEP),
+  fragmentShader: rockTopsFragment,
 };
-const SUNBEAM = 'getDirectionalLightInfo( directionalLight, directLight );';
 
 /** `sun` points from the ground towards the light. */
 export function rockShadows(r, sun) {
@@ -58,31 +50,8 @@ export function rockShadows(r, sun) {
       material.onBeforeCompile = (shader,gl)=>{
         base.call(material,shader,gl);
         Object.assign(shader.uniforms,{rockTops:{value:target.texture}, rockExtent:{value:extent}, rockLean:{value:lean}});
-        shader.vertexShader = 'uniform vec2 rockLean; varying vec3 rockRay;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-          #include <project_vertex>
-          {
-            vec4 p = vec4(transformed,1.);
-            #ifdef USE_INSTANCING
-              p = instanceMatrix*p;
-            #endif
-            p = modelMatrix*p;
-            ${solid ? 'p.xyz += normalize(mat3(instanceMatrix)*objectNormal)*(.012+.09*length(instanceMatrix[0].xyz));' : ''}
-            rockRay = vec3(p.xz+rockLean*p.y,p.y);
-          }`);
-        shader.fragmentShader = `
-          uniform highp sampler2D rockTops; uniform vec2 rockExtent; varying vec3 rockRay;
-          float rockTop(ivec2 at) { return smoothstep(.0,.03,texelFetch(rockTops,at,0).r-rockRay.z-${(DEEP+.012).toFixed(3)}); }
-          /** 1 where a rock keeps the sun out, with an edge two texels wide. */
-          float inRockShade() {
-            // Most of the land has no rock near it. There a coarse level of the map is 0, and one look is enough.
-            if (textureLod(rockTops,rockRay.xy/rockExtent,4.).r==0.) return 0.;
-            vec2 at = rockRay.xy/rockExtent*vec2(textureSize(rockTops,0))-.5, f = fract(at);
-            ivec2 i = ivec2(floor(at));
-            vec3 a = vec3(1.-f.x,1.,f.x), b = vec3(1.-f.y,1.,f.y), sum;
-            for (int k=0;k<3;k++) sum[k] = dot(a,vec3(rockTop(i+ivec2(0,k)),rockTop(i+ivec2(1,k)),rockTop(i+ivec2(2,k))));
-            return dot(b,sum)/4.;
-          }
-        `+shader.fragmentShader.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin)
+        shader.vertexShader = 'uniform vec2 rockLean; varying vec3 rockRay;\n'+shader.vertexShader.replace('#include <project_vertex>',rockRayVertex(solid));
+        shader.fragmentShader = rockShadeHead(DEEP)+shader.fragmentShader.replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin)
           .replace(SUNBEAM,`${SUNBEAM}\ndirectLight.color *= 1.-inRockShade();`);
       };
     },

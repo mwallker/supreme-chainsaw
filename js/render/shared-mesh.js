@@ -1,47 +1,47 @@
 import * as THREE from 'three';
 
 /**
- * Draws patches from all over the land in one call, as long as they share a shape and a material. A patch is {matrix, color, count, away}:
- * the first `count` of its instances are drawn, and `away` is how far it is from the camera. The buffers are written again only after a
- * patch has joined, left or changed.
+ * Draws instances from all over the land in one call, as long as they share a shape and a material. To choose them anew, call `clear`, `add` each
+ * one as instance `i` of a source {matrix, color}, and then `fill`. The first ones hide what is behind them, so near ones should come first.
+ * Without that nothing is written: while the camera stands still the buffers stay as they are.
  */
-export function sharedMesh(parent, geometry, material, {tinted = true, userData = {}} = {}) {
-  const patches = new Set();
-  let mesh = null, stale = false;
-  function make(room) {
-    mesh?.removeFromParent();
-    mesh?.dispose();
+export function sharedMesh(parent, geometry, material, {tinted = true, userData = {}, name = ''} = {}) {
+  let mesh = null, count = 0, room = 0, matrices = null, colors = null;
+  function grow() {
+    const old = mesh;
+    room = Math.max(32,room*2);
     mesh = new THREE.InstancedMesh(geometry,material,room);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (tinted) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room*3),3).setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false; // only what is in view joins
+    mesh.frustumCulled = false; // only what is in view is added
     mesh.receiveShadow = true;
     mesh.userData = userData;
+    mesh.name = name; // for the list of draw calls
+    if (old) {
+      mesh.instanceMatrix.array.set(matrices);
+      if (tinted) mesh.instanceColor.array.set(colors);
+      old.removeFromParent();
+      old.dispose();
+    }
+    matrices = mesh.instanceMatrix.array;
+    colors = mesh.instanceColor?.array;
     parent.add(mesh);
   }
   return {
-    join(patch) { patches.add(patch); stale = true; },
-    leave(patch) { patches.delete(patch); stale = true; },
-    /** A patch has another count or other contents. */
-    touch() { stale = true; },
+    clear() { count = 0; },
+    add({matrix,color},i) {
+      if (count===room) grow();
+      for (let k=0,from=i*16,to=count*16;k<16;k++) matrices[to+k] = matrix[from+k];
+      if (tinted) for (let k=0;k<3;k++) colors[count*3+k] = color[i*3+k];
+      count++;
+    },
     fill() {
-      if (!stale) return;
-      stale = false;
-      // What is near comes first and hides what is behind it.
-      const list = [...patches].sort((a,b)=>a.away-b.away), total = list.reduce((n,p)=>n+p.count,0);
-      if (total>(mesh?.instanceMatrix.count ?? 0)) make(Math.ceil(total*1.5));
       if (!mesh) return;
-      mesh.count = total;
-      mesh.visible = total>0;
-      let at = 0;
-      for (const {matrix,color,count} of list) {
-        mesh.instanceMatrix.array.set(matrix.subarray(0,count*16),at*16);
-        if (tinted) mesh.instanceColor.array.set(color.subarray(0,count*3),at*3);
-        at += count;
-      }
-      for (const a of [mesh.instanceMatrix,mesh.instanceColor]) if (a && total) {
+      mesh.count = count;
+      mesh.visible = count>0;
+      for (const a of [mesh.instanceMatrix,mesh.instanceColor]) if (a && count) {
         a.clearUpdateRanges();
-        a.addUpdateRange(0,total*a.itemSize);
+        a.addUpdateRange(0,count*a.itemSize);
         a.needsUpdate = true;
       }
     },
@@ -54,6 +54,7 @@ export function drawOnce(patches, shapeOf, count, draw) {
   for (const p of patches) { const geo = shapeOf(p); if (!shapes.has(geo)) shapes.set(geo,[]); shapes.get(geo).push(p); }
   const plain = new THREE.MeshBasicMaterial(), meshes = [...shapes].map(([geo,list])=>{
     const m = new THREE.InstancedMesh(geo,plain,list.reduce((n,p)=>n+count(p),0));
+    m.name = 'Baked once/Shadows on the ground';
     m.frustumCulled = false;
     if (list.every(p=>p.color)) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count*3),3);
     let at = 0;

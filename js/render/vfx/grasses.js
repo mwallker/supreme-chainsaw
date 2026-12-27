@@ -110,8 +110,9 @@ export const GRASSES = {
 for (const list of Object.values(GRASSES)) for (const [id,kind] of Object.entries(list)) kind.id = id;
 /** The kinds that belong to a biome. */
 export const grassesOf = biome => Object.values(GRASSES[biome] || {});
-// How wide a leaf counts when the level of detail is chosen. The ears need the same detail as the turf beside them, however thin the leaves are.
-export const GRASS_LEAF = .04;
+// How wide a leaf counts when the level of detail is chosen. That is far more than it is: these kinds are few, and with fewer blades and scales their
+// ears fall to pieces and the tufts look bare, long before that shows in the turf beside them.
+export const GRASS_LEAF = .08;
 
 const strips = [0,2,1,0,2,0,3,2,0,2,1,0];
 const between = ([a,b],t) => a+(b-a)*t;

@@ -8,13 +8,9 @@
 //        ui      screen overlay, not a 3D renderer
 //        missing no handler: drawn pink
 import { TILES } from '../data/tiles.js';
-import { ENEMIES } from '../data/enemies.js';
-import { CLASSES } from '../data/classes.js';
-import { OBJECTS } from '../data/objects.js';
 import { LEVELS } from '../data/levels.js';
 import { STATUS, GROUND } from '../sim/rules.js';
-import { CREATURES } from './models/creatures.js';
-import { PROPS, STATIC_PROPS } from './models/objects.js';
+import { MODELS } from './models/world-models.js';
 import { TERRAIN, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { FX, ELEMENT_FX } from './fx.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
@@ -69,8 +65,16 @@ add('Scenery', 'scenery:lilypads', 'Lily pads', true, 'own');
 add('Scenery', 'scenery:crystals', 'Void crystals', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:thorns', 'Void thorns', true, 'own', 'The Voidscar only.');
 add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.');
+for (const [key, name] of [['spars', 'Cave crystals'], ['stalagmites', 'Stalagmites'], ['stalactites', 'Stalactites'], ['vault', 'Ceiling of a cave'], ['mine', 'Mine: timber, rails, cart and lanterns'], ['daylight', 'Shaft of daylight']])
+  add('Scenery', `scenery:${key}`, name, true, 'own', 'The Crystal Caverns only.');
+const NO_LEVEL = 'Playground only: no level has a fall yet.';
+add('Scenery', 'scenery:waterfall', 'Waterfall', true, 'own', NO_LEVEL);
+add('Scenery', 'scenery:icefall', 'Icefall', true, 'own', `Any waterfall whose river is frozen. ${NO_LEVEL}`);
+add('Scenery', 'scenery:lavafall', 'Lavafall', true, 'own', NO_LEVEL);
+add('Scenery', 'scenery:sandfall', 'Sandfall', true, 'own', NO_LEVEL);
+add('Scenery', 'scenery:voidfall', 'Voidfall', true, 'own', NO_LEVEL);
 add('Scenery', 'scenery:walls', 'Walls', true, 'basic', 'Plain stone blocks. Campaign only.');
-add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes. Campaign only.');
+add('Scenery', 'scenery:buildings', 'Buildings and roofs', true, 'basic', 'Plain boxes: the hall of the village, and the houses of old saves.');
 add('Scenery', 'scenery:foundation', 'Stone wall foundations', true, 'own', 'Old Town study only.');
 
 // ---- grasses that belong to one biome each
@@ -80,12 +84,8 @@ for (const b of biomes) for (const { id, name } of grassesOf(b.id)) add('Grasses
 add('Roads', 'road:stone', 'Stone paving', true, 'own', 'Old Town study only.');
 add('Roads', 'road:dirt', 'Dirt street', true, 'own', 'Old Town study only.');
 
-// ---- objects, creatures, players
-for (const id of Object.keys(OBJECTS)) add('Objects', `object:${id}`, OBJECTS[id].n, !!(PROPS[id] || STATIC_PROPS[id]));
-for (const id of Object.keys(ENEMIES)) add('Creatures', `creature:${id}`, ENEMIES[id].n, !!CREATURES[`creature:${id}`]);
-add('Creatures', 'npc:villager', 'Villager (NPC)', !!CREATURES['npc:villager']);
-add('Creatures', 'npc:townsfolk', 'Quest contact (NPC)', !!CREATURES['npc:townsfolk']);
-for (const id of Object.keys(CLASSES)) add('Players', `player:${id}`, CLASSES[id].n, !!CREATURES[`player:${id}`]);
+// ---- houses, trees, objects, creatures and players: whatever models/world-models.js can make
+for (const [key, m] of MODELS) add(m.group, key, m.name, m.handled, 'own', m.note);
 
 // ---- statuses
 for (const id of Object.keys(STATUS)) add('Statuses', `status:${id}`, STATUS[id].n, STATUS_HANDLED.includes(id));

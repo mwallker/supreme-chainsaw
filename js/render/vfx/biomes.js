@@ -48,7 +48,8 @@ export function mountBiomes(r, panel, rebuild) {
     if (!active) return;
     state.time = sky.time = time.valueAsNumber;
     const str = force.valueAsNumber/100, bearing = from.valueAsNumber, turn = bearing*Math.PI/180; // north is -z, east is +x
-    sky.wx = {kind:weather.value,wind:{str,dx:-Math.sin(turn),dz:Math.cos(turn),from:SIDES[Math.round(bearing/45)%8],name:str>1?'Gale':'Breeze'}};
+    const under = !!active.look?.air?.deep; // no weather and no wind below the ground
+    sky.wx = {kind:under ? 'clear' : weather.value,wind:{str:under ? 0 : str,dx:-Math.sin(turn),dz:Math.cos(turn),from:SIDES[Math.round(bearing/45)%8],name:str>1?'Gale':'Breeze'}};
     get('windStrengthValue').value = force.value+'%';
     get('windFromValue').textContent = `${bearing}° ${sky.wx.wind.from}`;
     get('landClock').value = clockText(state.time);
@@ -132,9 +133,12 @@ export function mountBiomes(r, panel, rebuild) {
       applyTones();
       // Show only what this biome has.
       river.parentElement.hidden = !profile.river;
+      const under = !!profile.look?.air?.deep;
+      for (const input of [time,weather,force,from,get('landGround')]) input.closest('label').hidden = under;
       seed.parentElement.hidden = profile.id==='empty';
-      get('grassThinning').hidden = !landscape.thinning;
+      get('grassThinning').hidden = !landscape.thinning || under;
       for (const key of ['vegetation','variation','brush']) get(key).parentElement.hidden = !landscape[key];
+      if (under) get('vegetation').parentElement.hidden = get('plantColors').hidden = true;
       // The painted blades only exist on turf. Bare soils use the brush texture.
       get('grassStrength').parentElement.hidden = profile.id!=='greenwood';
       update();

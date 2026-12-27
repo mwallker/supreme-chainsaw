@@ -41,7 +41,7 @@ It was kept, but not every byte is the same:
 
 - **Files that a worker loads must not import `three`,** because import maps do not work in workers.
 - **The shade arrives after the house.** `buildCottage()` returns a house with a promise `ready`. The inside is baked ahead, right after the shell.
-- **Workers must start before the page gets busy:** they need it to load their modules. `prepare()` in `showroom.js` waits for that, about 50 ms.
+- **Workers must start before the page gets busy:** they need it to load their modules. `prepareHouses()` in `models/world-models.js` has a promise `begun` for that, about 50 ms.
 - **Stored textures** are used only while `textures.js`, every file it imports except `three`, and the shingle image are unchanged. A change to any of them paints everything again. They are saved two seconds after painting, and not at all if the image was missing.
 - **A house can be replaced at any moment,** also while its shade, the textures or the shaders are still pending. `warm()` therefore does not use `compileAsync()` of three, which never ends if a material is disposed of meanwhile and left the showroom dead.
 - **Shaders** compile while the page goes on (`warm()` in `renderer3d.js`), and the materials of a house are kept for the next one, so a new house links no program.
