@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { SKILLS } from '../js/sim/skills.js';
 import { STATUS } from '../js/sim/rules.js';
+import { ITEMS } from '../js/data/items.js';
+import { MOTIONS } from '../js/render/motions.js';
+import { heldBy, OFFHANDS, WEAPONS } from '../js/render/vfx/dummy-gear.js';
 import { actions, skills, poseAt, releaseAt } from '../js/render/vfx/dummy-motion.js';
 
 for (const id of Object.keys(skills)) assert.ok(SKILLS[id],id);
@@ -65,4 +68,13 @@ for (const t of [1.99,2,2.4,5]) {
 }
 assert.equal(poseAt('throw',{},.6).gear,'flask');
 assert.equal(poseAt('throw',{},.75).gear,'');
+// Whatever can be put in the hands has a look, and every motion of an ability that names a clip finds it.
+for (const [id,item] of Object.entries(ITEMS)) {
+  if (item.slot==='weapon') assert.ok(WEAPONS[id],`no look for the weapon ${id}`);
+  if (item.slot==='offhand') assert.ok(OFFHANDS[id],`no look for ${id}`);
+}
+for (const [name,{clip}] of Object.entries(MOTIONS)) assert.ok(!clip || actions[clip] || skills[clip],`no clip "${clip}" for ${name}`);
+assert.deepEqual(heldBy({kind:'player',eq:{weapon:{id:'dagger'},offhand:{id:'lit_torch'}}}),{right:'dagger',left:'litTorch'});
+assert.equal(heldBy({kind:'player',eq:{weapon:{id:'nothing known'}}}).right,'missing');
+assert.deepEqual(heldBy({kind:'npc',type:'merchant'}),{});
 console.log('Training dummy checks passed');

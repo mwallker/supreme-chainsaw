@@ -1278,7 +1278,7 @@ export class Renderer {
       const p = this.rpos.get(e.id) || posOf(e);
       if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
       seen.add(e.id);
-      const key = [e.type, e.cls, e.color, e.eq?.offhand?.id].join('|');
+      const key = [e.type, e.cls, e.color, e.eq?.weapon?.id, e.eq?.offhand?.id].join('|');
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
         if (r) this.drop(r.g);
@@ -1394,8 +1394,9 @@ export class Renderer {
         }
       } else if (e.eq?.offhand?.id === 'lit_torch' && !e.dead && this.creatures.has(e.id)) {
         const r = this.creatures.get(e.id);
-        V.set(-0.3, 0.98, 0.12).applyEuler(r.g.rotation).add(r.g.position);
-        flame(V.x, V.y, V.z, 0.43, 1);
+        r.torch.updateWorldMatrix(true, false);
+        V.set(0, 0.3, 0).applyMatrix4(r.torch.matrixWorld);
+        flame(V.x, V.y, V.z, 0.32, 1);
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
     }
