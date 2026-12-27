@@ -97,7 +97,9 @@ const LOOKS = {
   nightsight(pool, a, t, {x,y,z}) {
     const f = a.g.rotation.y, pulse = 0.04 + 0.01 * Math.sin(t * 4);
     for (const side of [-1, 1]) {
-      pool.add(x+Math.sin(f)*0.2+Math.cos(f)*0.07*side, y+a.h*0.88, z+Math.cos(f)*0.2-Math.sin(f)*0.07*side, pulse, pulse, pulse, 0, '#c9a8ff', side);
+      const eye = a.eyePosition?.(side);
+      pool.add(eye?.x ?? x+Math.sin(f)*0.2+Math.cos(f)*0.07*side, eye?.y ?? y+a.h*0.88,
+        eye?.z ?? z+Math.cos(f)*0.2-Math.sin(f)*0.07*side, pulse, pulse, pulse, 0, '#c9a8ff', side);
     }
     for (let i = 0; i < 4; i++) {
       const k = cycle(t, i, 0.5), [dx,dz] = ring(a, i, k, 0.3, 1.5), s = 0.026 * fade(k);

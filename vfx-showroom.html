@@ -21,6 +21,29 @@
   #effectList h2 {margin:0 0 8px;font-size:14px}
   #effectList section div {display:grid;grid-template-columns:1fr 1fr;gap:4px}
   #effectList button {text-align:left;padding:5px 7px;font-size:12.5px;border-color:transparent}
+  #dummyPanel {padding:10px;flex:none}
+  #effectList #dummyToggle {width:100%;font-size:14px;font-weight:bold;padding:8px}
+  #dummyToggle::before {content:'◎';margin-right:7px;color:#ffb961}
+  #dummyTools label {display:block;margin:10px 0 5px;font-size:12px;color:#c5d8de}
+  #dummyTools select {width:100%;min-width:0}
+  #dummyTime {display:block;width:100%;margin:4px 0 0;accent-color:#66cfde}
+  #dummySeconds {float:right;font-variant-numeric:tabular-nums}
+  #dummyTools .line {display:flex;align-items:center;justify-content:space-between;gap:4px}
+  #dummyTools .line button {font-size:16px;text-align:center}
+  #dummyTools .line #dummyClear {font-size:12px;margin:6px 0}
+  #dummyClear:disabled {opacity:.5}
+  #dummyStatuses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  #dummyStatuses button::before {content:'';display:inline-block;background:var(--swatch);width:7px;height:7px;border-radius:50%;margin-right:6px}
+  #dummyNote {color:#bfc7cc;font-size:12px;margin:9px 0 0}
+  #ui.compact #effectList,#ui.compact #settings {display:none}
+  @media(max-width:700px) {
+    #dummyStatuses {grid-template-columns:1fr}
+    #dummyTime {display:block;width:100%;margin:4px 0 0;accent-color:#66cfde}
+  #dummySeconds {float:right;font-variant-numeric:tabular-nums}
+  #dummyTools .line {flex-wrap:wrap}
+    #dummyTools .line select {order:-1}
+    #dummyTools .line button {flex:1}
+  }
   #ui button:hover {border-color:#a08a68}
   #ui button[aria-pressed=true] {background:#5a4423;border-color:#d97b32}
   #settings {grid-area:settings;overflow:auto;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:auto}
@@ -92,13 +115,33 @@
 </script>
 <div id="ui">
 <div id="biomes" class="panel" role="group" aria-label="Biome"></div>
-<aside id="effectList"></aside>
+<aside id="effectList">
+  <div id="dummyPanel" class="panel">
+    <button id="dummyToggle" aria-controls="dummyTools">Training dummy</button>
+    <div id="dummyTools" hidden>
+      <label for="dummyAction">Action or skill</label>
+      <div class="line">
+        <button id="dummyPrev" aria-label="Previous action">‹</button>
+        <select id="dummyAction"></select>
+        <button id="dummyNext" aria-label="Next action">›</button>
+      </div>
+      <label for="dummyTime">Animation <output id="dummySeconds" for="dummyTime"></output></label>
+      <input id="dummyTime" type="range" min="0" max="1999" value="0">
+      <label for="dummySurface">Surface</label>
+      <select id="dummySurface"><option value="">Bare ground</option></select>
+      <div class="line"><strong>Status effects</strong><button id="dummyClear">Clear</button></div>
+      <div id="dummyStatuses" role="group" aria-label="Status effects"></div>
+      <p id="dummyNote" role="status"></p>
+    </div>
+  </div>
+</aside>
 <nav class="panel">
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
     <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
   </select>
+  <button id="panels">Hide panels</button>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
   <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
@@ -176,6 +219,8 @@ import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { biomes, biomeWater, mountBiomes, stage } from './js/render/vfx/biomes.js';
 import { dressMeadow } from './js/render/vfx/meadow.js';
 import { dressEmpty } from './js/render/vfx/empty.js';
+import { buildDummy } from './js/render/vfx/training-dummy.js';
+import { dummyPreview } from './js/render/vfx/dummy-preview.js';
 import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { mountFps } from './js/ui/fps.js';
@@ -192,7 +237,7 @@ const get = id => document.getElementById(id);
 const map = new WorldMap(80, 80, new Uint8Array(6400));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
-const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+const r = new Renderer(document.querySelector('canvas'), { map, state, buildCreature:e=>e.type === 'dummy' ? buildDummy() : null }, { reduced });
 // Late sun for the playground: longer shadows and less sky fill than the game.
 // Plant shadows are baked for this bearing, so set it before the first landscape.
 r.rig.sun.set(-28,29,18);
@@ -303,6 +348,12 @@ const sections = [
   }],
 ];
 const effects = Object.assign({},...sections.map(([,list])=>list));
+const dummy = dummyPreview(get('dummyTools'),stage,effects,()=>{
+  const frame = elapsed;
+  setEffect(effects.dummy);
+  if (paused) elapsed = frame;
+});
+effects.dummy = { apply() { this.controls = dummy.setup(state); } };
 // A cell holds one surface, so the pond under the spreading ice is drawn here, after the ice replaces it.
 const rebuildSurfaces = r.rebuildSurfaces;
 r.rebuildSurfaces = function(S) {
@@ -329,6 +380,11 @@ for (const [title,list] of sections) {
   for (const item of Object.values(list)) effectButtons.set(item,pickButton(items,item.label,()=>setEffect(effect === item ? null : item)));
   get('effectList').append(box);
 }
+effectButtons.set(effects.dummy,get('dummyToggle'));
+get('dummyToggle').onclick = () => setEffect(effect === effects.dummy ? null : effects.dummy);
+get('panels').onclick = e => {
+  e.target.textContent = get('ui').classList.toggle('compact') ? 'Show panels' : 'Hide panels';
+};
 const baseRange = r.lights[0].distance;
 function applyIntensity() {
   // Compose from the saved sliders on every frame, including paused previews.
@@ -403,6 +459,7 @@ const FIELDS = {
   blast: ['flash','blastDensity','blastSize','blastSparks','blastSmoke','blastDebris','blastDust'],
 };
 function syncPanels() {
+  get('dummyTools').hidden = effect !== effects.dummy;
   const shown = FIELDS[effect?.controls] || [];
   get('palette').style.display = effect?.controls === 'fire' ? '' : 'none';
   for (const label of get('effects').querySelectorAll('label'))
@@ -418,9 +475,28 @@ function remember() {
   const url = new URL(location.href);
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
+  dummy.remember(url.searchParams,effect === effects.dummy);
   history.replaceState(null,'',url);
 }
+let savedCamera;
 function setEffect(next) {
+  if (next === effects.dummy && !savedCamera) {
+    savedCamera = {zoom:zoom.value, angle:get('angle').value, yaw:r.cam.yaw};
+    r.cam.yaw = Math.PI/6;
+    r.cam.focusHeight = .63;
+    r.camH = null;
+    zoom.value = 4.6;
+    get('angle').value = '.45';
+    get('effectList').scrollTop = 0;
+  } else if (next !== effects.dummy && savedCamera) {
+    zoom.value = savedCamera.zoom;
+    get('angle').value = savedCamera.angle;
+    r.cam.yaw = savedCamera.yaw;
+    delete r.cam.focusHeight;
+    r.camH = null;
+    savedCamera = null;
+  }
+  r.cam.pitch = +get('angle').value;
   effect = next;
   state.entities = {};
   state.surfaces = {};
@@ -469,6 +545,14 @@ r.cam.pitch = +get('angle').value;
 get('angle').onchange = e => r.cam.pitch = +e.target.value;
 get('rotate').onclick = e => e.target.textContent = (orbit = !orbit) ? 'Stop orbit' : 'Orbit';
 get('pause').onclick = e => e.target.textContent = (paused = !paused) ? 'Play' : 'Pause';
+get('dummyTime').oninput = e => {
+  paused = true;
+  get('pause').textContent = 'Play';
+  r.clearFx();
+  state.entities.dummy.age = 0;
+  elapsed = 1000 + e.target.valueAsNumber;
+  r.lightT = 0;
+};
 get('timeline').oninput = e => {
   paused = true;
   get('pause').textContent = 'Play';
@@ -489,7 +573,7 @@ get('ignite').onclick = () => {
 };
 get('reset').onclick = () => {
   setEffect(effect);
-  r.cam.yaw = Math.PI/4;
+  r.cam.yaw = effect === effects.dummy ? Math.PI/6 : Math.PI/4;
 };
 const clock = get('landTime');
 const isNight = () => clock.valueAsNumber < 360 || clock.valueAsNumber >= 1200;
@@ -512,6 +596,7 @@ function draw(now) {
   elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = +zoom.value;
+  if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,(fx,at)=>r.addFx(fx,1000+at*1000));
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();
     lastStrike = elapsed;

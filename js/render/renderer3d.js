@@ -1286,7 +1286,7 @@ export class Renderer {
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
         if (r) this.scene.remove(r.g);
-        r = buildCreature(e);
+        r = this.view.buildCreature?.(e) ?? buildCreature(e);
         r.key = key;
         r.g.userData.eid = e.id;
         r.y = this.gy(p.x, p.z);
@@ -1307,6 +1307,7 @@ export class Renderer {
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
+      r.animate?.(e, t);
       if (!lying && e.st?.frozen && !r.ice) {
         r.ice = frozenShell(r.inner);
         r.g.add(r.ice);
@@ -1634,6 +1635,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ effects
   clearFx() {
+    this.parts.length = 0;
     this.chargedWater.mesh.material.uniforms.strike.value = -10;
     for (const f of this.fx) this.releaseFx(f);
     this.fx.length = 0;
@@ -1688,10 +1690,10 @@ export class Renderer {
         const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, f.type === 'throw' ? 0.2 : 0.7);
         const dur = f.ms || 120 + a.distanceTo(b) * 40;
         const m = new THREE.Mesh(f.type === 'throw' ? new THREE.BoxGeometry(0.16, 0.2, 0.16) : new THREE.SphereGeometry(f.big ? 0.16 : 0.08, 8, 6), basic(f.c || '#fff'));
-        add(m, dur, (k) => {
+        add(m, dur, (k, dt) => {
           m.position.lerpVectors(a, b, k);
-          if (f.type === 'throw') { m.position.y += Math.sin(k * Math.PI) * 1.6; m.rotation.x += 0.3; m.rotation.z += 0.2; }
-          else if (Math.random() < 0.6) this.particle(m.position.clone(), f.c || '#fff', 0.1, 0.25, 0, f.big ? 14 : 7, 0);
+          if (f.type === 'throw') { m.position.y += Math.sin(k * Math.PI) * 1.6; m.rotation.set(5*k,0,3*k); }
+          else if (dt && Math.random() < 0.6) this.particle(m.position.clone(), f.c || '#fff', 0.1, 0.25, 0, f.big ? 14 : 7, 0);
         });
         return;
       }
@@ -1939,7 +1941,7 @@ export class Renderer {
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const gt = this.surfAt(this.cam.x, this.cam.y) * 0.8 + 0.3;
+    const gt = this.surfAt(this.cam.x, this.cam.y) * 0.8 + (this.cam.focusHeight ?? 0.3);
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
