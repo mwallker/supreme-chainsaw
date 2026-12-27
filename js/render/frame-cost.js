@@ -96,6 +96,8 @@ export class FrameCost {
   #put(r, { stage, text, from, to }) { if (text) note(r, -1, text, to - from); else r.stages[stage] += to - from; }
   /** Nobody looks, or nothing was drawn for a while: the frame that is under way says nothing. */
   stop() { this.#open = null; this.#inside = false; this.#between.length = 0; }
+  /** Begin the graph anew. The slow frames stay. */
+  forget() { this.count = 0; }
 
   /** The time, for did() and between(). Costs nothing while nobody measures. */
   mark() { return this.#open ? performance.now() : 0; }
@@ -180,17 +182,22 @@ export function timeShadows({ shadowMap }, cost = frameCost) {
   };
 }
 
-/** Finds out how often the screen shows a new picture: the page is not told, but no frame is shorter. */
+const SLOWEST_SCREEN = 1000 / 48;
+/**
+ * Finds out how often the screen shows a new picture: the page is not told, but no frame is shorter. So this is the fastest pace seen, and
+ * it never goes back up by itself: frames that are evenly slow look just like a slow screen, and would be excused by it.
+ */
 export class Refresh {
+  #seen = false;
   ms = 1000 / 60;
-  /** From the lengths of the last frames, and the longer of the times that the processor and the card usually need for one. */
-  learn(lengths, busy) {
+  learn(lengths) {
     if (lengths.length < 30) return;
-    const short = part(lengths, 0.25), long = part(lengths, 0.9);
-    if (short < this.ms) this.ms = short;
-    // Even steps with little to do in them: this screen is slower, or the browser saves power.
-    else if (short > this.ms * 1.1 && long < short * 1.1 && busy < this.ms * 0.6) this.ms = short;
+    const short = part(lengths, 0.25);
+    this.ms = Math.min(short, this.#seen ? this.ms : SLOWEST_SCREEN);
+    this.#seen = true;
   }
+  /** The window may be on another screen now. */
+  reset() { this.#seen = false; this.ms = 1000 / 60; }
 }
 
 /**
@@ -231,5 +238,5 @@ export function causesOf(r) {
   if (r.sent >= MB) more.push(`${Math.round(r.sent / MB)} MB sent to the GPU`);
   // The driver compiles while the page waits, so no clock of ours sees that time.
   const all = known < 0.5 * r.ms ? [...more, ...list] : [...list, ...more];
-  return all.length ? all.slice(0, 3) : ['Not in this page: the browser, the driver or another program'];
+  return all.length ? all.slice(0, 3) : ['Cause not seen: garbage collection, the driver or a short script'];
 }

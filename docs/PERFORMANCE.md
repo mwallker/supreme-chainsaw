@@ -56,7 +56,7 @@ The panel (F3) says what keeps frames from being shorter, under **Limited by**:
 
 | Limited by | Meaning |
 |---|---|
-| `screen, 60 Hz` | Nothing. Frames are as short as this screen allows. |
+| `screen, 60 Hz` | Nothing. Frames are as short as this screen allows. The number is the fastest pace seen: less than your screen has means that something is slow all the time. |
 | `CPU (creatures)` | The script, and the stage that takes most of it. |
 | `GPU` | The card: pixels, shaders and triangles. With the list open it also says which part. |
 | `work outside of the frame` | Neither. The page or the browser does something between the frames. |
@@ -68,7 +68,7 @@ The graph shows the last 240 frames; point at one to read it. Click the line to 
 - Work that is done now and then and may take more than a few milliseconds: `const from = frameCost.mark()` before it and `frameCost.did('What was done', from)` after it. Then a slow frame says its name.
 - Both cost nothing without the panel. Never start a GPU timer of your own inside a frame.
 
-What it cannot tell: garbage collection, which browsers do not report, and which mesh the data for the card belongs to. `Not in this page` means that no clock of ours saw the time go, often in the driver. While the page computes, the card waits and its clock runs on, so the panel blames the card only when it took clearly longer than the script.
+What it cannot tell: garbage collection, which browsers do not report, and which mesh the data for the card belongs to. `Cause not seen` means that no clock of ours saw the time go. It may be that, the driver, or a script too short for the browser to report (a frame under 50 ms). While the page computes, the card waits and its clock runs on, so the panel blames the card only when it took clearly longer than the script.
 
 ## Measure before and after
 

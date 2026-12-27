@@ -47,7 +47,7 @@ cost.work = { sent: 0, compiled: 0 };
 frame(); frame(() => { cost.work.sent += 9 * 2 ** 20; }); frame(() => {}, 50); frame();
 assert.deepEqual(causesOf(cost.hitches[0]), ['9 MB sent to the GPU']);
 frame(); frame(() => {}, 50);
-assert.match(causesOf(cost.hitches[0])[0], /^Not in this page/, 'it does not guess');
+assert.match(causesOf(cost.hitches[0])[0], /^Cause not seen/, 'it does not guess');
 
 // ---- what the browser reports afterwards
 frame(() => spend(1));
@@ -117,9 +117,13 @@ assert.equal(limit(16.7, 3, null), 'screen');
 assert.equal(limit(2, .4, 1.9, 2), 'gpu', 'without waiting for the screen');
 
 const refresh = new Refresh(), many = (ms) => Array.from({ length: 60 }, (_, i) => ms + i % 2 * .1);
-refresh.learn(many(8.3).slice(0, 10), 1); assert.equal(refresh.ms, hz60, 'too few to tell');
-refresh.learn(many(8.3), 1); assert.equal(refresh.ms, 8.3);
-refresh.learn(many(16.6), 9); assert.equal(refresh.ms, 8.3, 'busy: that is no slower screen');
-refresh.learn(many(16.6), 1); assert.equal(refresh.ms, 16.6, 'moved to another screen');
+refresh.learn(many(8.3).slice(0, 10)); assert.equal(refresh.ms, hz60, 'too few to tell');
+refresh.learn(many(8.3)); assert.equal(refresh.ms, 8.3);
+refresh.learn(many(16.6)); assert.equal(refresh.ms, 8.3, 'evenly slow is no slower screen');
+refresh.reset(); refresh.learn(many(16.6)); assert.equal(refresh.ms, 16.6, 'moved to another screen');
+refresh.reset(); refresh.learn(many(20)); assert.equal(limit(20, 2, 3, refresh.ms), 'screen', 'one with 50 Hz');
+refresh.reset(); refresh.learn(many(33.3));
+assert.equal(limit(33.3, 3, 5, refresh.ms), 'other', 'evenly slow from the beginning');
+assert.equal(limit(33.3, 3, null, refresh.ms), 'unknown');
 
 console.log('Frame cost checks passed');

@@ -110,7 +110,7 @@ export function mountFps(renderer, { parent = document.body } = {}) {
   timeShadows(renderer);
   frameCost.work = work;
   frameCost.onStage = (stage) => timer.part(partOf(stage));
-  let start = 0, frames = 0, measuring = false, detailed = false;
+  let start = 0, frames = 0, measuring = false, detailed = false, display = '';
   const LIMITS = {
     cpu: (stages) => `CPU (${STAGE_NAMES[stages.indexOf(Math.max(...stages))].toLowerCase()})`,
     gpu: (_, parts) => parts ? `GPU (${PART_NAMES[parts.indexOf(Math.max(...parts))].toLowerCase()})` : 'GPU',
@@ -123,7 +123,7 @@ export function mountFps(renderer, { parent = document.body } = {}) {
     const heap = performance.memory?.usedJSHeapSize, held = gpuMemory(gl);
     const shown = frameCost.last(), latest = shown.slice(-frames), timed = shown.slice(-frames - 10).filter((r) => r.gpu >= 0);
     const usual = { frame: typical(latest, (r) => r.ms), cpu: typical(latest, (r) => r.cpu), gpu: timed.length ? typical(timed, (r) => r.gpu) : null };
-    refresh.learn(shown.map((r) => r.ms), Math.max(usual.cpu, usual.gpu ?? 0));
+    refresh.learn(shown.map((r) => r.ms));
     const stages = STAGE_NAMES.map((_, i) => mean(latest, (r) => r.stages[i])), pace = typical(shown, (r) => r.ms);
     frameCost.typical = pace;
     limit.textContent = `Limited by: ${LIMITS[limitOf({ ...usual, refresh: refresh.ms })](stages, parts)} ${arrow(explained)}`;
@@ -145,7 +145,9 @@ export function mountFps(renderer, { parent = document.body } = {}) {
   };
   return {
     begin(now) {
-      if (!visible) { frameCost.stop(); return; }
+      if (!visible) { frameCost.stop(); display = ''; return; }
+      const on = `${globalThis.screen?.width}x${globalThis.screen?.height}`;
+      if (on !== display) { display = on; refresh.reset(); frameCost.stop(); frameCost.forget(); } // perhaps one with another pace
       if (frameCost.open) frames++; else { start = now; frames = 0; }
       frameCost.begin(now);
       measuring = true;
