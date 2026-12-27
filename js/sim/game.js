@@ -125,6 +125,7 @@ export class Game {
       this.dirtyIndex = true;
     }
     this._pk = -1; // players() cache
+    this.outFx.length = 0; // guests get them after the new map, where they have no place
     this.events.emit('level', i);
     this.fx({ type: 'banner', text: def.name });
     this.log(`— ${def.name} — ${def.blurb}`, 'sys');
@@ -392,6 +393,7 @@ export class Game {
     const e = this.ent(p.eid);
     if (e) {
       e.online = false; delete e.pid;
+      delete this.rtOf(e.id).orders; // whoever plays this character next did not give them
       this.log(`${e.name} left the game.`);
       if (this.state.combat?.active === e.id) this.endTurn(e.id);
     }

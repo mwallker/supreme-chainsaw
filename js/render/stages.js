@@ -19,13 +19,15 @@ export const STAGES = {
       if (body.e.yaw == null && dx * dx + dz * dz > 0.01) body.face = Math.atan2(dx, dz);
       move(body, windup.anim, now, f.windup);
     }
-    if (release.length || flight) r.later(now + f.windup, (at) => {
+    if (release.length || flight) r.later(now + f.windup, (at, landed) => {
       for (const stage of release) play(r, stage, f, { x: f.fx, y: f.fy }, at);
-      if (flight) play(r, flight.effect, f, { ms: f.flight }, at);
-    });
+      if (flight && !landed) play(r, flight.effect, f, { ms: f.flight }, at);
+    }, f.by);
   },
   impact(r, f, now) {
     const { impact = [], receive } = CASTS[f.id], body = receive && r.creatures.get(f.to);
+    // Over the network the beginning can come late. Then a bolt still strikes before it hurts, and nothing flies after it has landed.
+    if (f.by != null) r.hurry(f.by, now);
     for (const stage of impact) play(r, stage, f, { x: f.tx, y: f.ty }, now);
     if (body) move(body, receive, now, 200);
   },

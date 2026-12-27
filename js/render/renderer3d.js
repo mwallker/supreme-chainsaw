@@ -1662,8 +1662,15 @@ export class Renderer {
     this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
     add(cast.mesh,ray ? 480 : 710,cast.update);
   }
-  /** Runs something once the frames reach the time `at`, in ms; it gets that time. */
-  later(at, run) { this.due.push({ at, run }); }
+  /** Runs something once the frames reach the time `at`, in ms; it gets that time. `by` is whose ability it belongs to. */
+  later(at, run, by) { this.due.push({ at, run, by }); }
+  /** Runs what still waits for the ability of `by`, now that it has landed: run(now, true). */
+  hurry(by, now) {
+    const late = this.due.filter((d) => d.by === by);
+    if (!late.length) return;
+    this.due = this.due.filter((d) => d.by !== by);
+    for (const { run } of late) run(now, true);
+  }
   runDue(now) {
     for (let i = 0; i < this.due.length;) {
       if (this.due[i].at > now) { i++; continue; }
@@ -1849,6 +1856,7 @@ export class Renderer {
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
+    if (v.map !== this.builtMap) this.clearFx(); // nothing goes on from one level to the next
     if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
     const S = v.state, t = now / 1000;
     this.moveCreatures(S, dt);

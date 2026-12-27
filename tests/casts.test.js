@@ -83,6 +83,46 @@ for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
   if (id === 'firebolt') assert.equal(surfaceAt(G.state, G.map, G.map.idx(foe.x, foe.y))?.type, 'fire', 'the oil burns');
   if (id === 'slam') assert.notEqual(foe.x, me.x + 2, 'thrown back');
 });
+// The same for every ability there is: from its beginning until it lands, the world stays as it was.
+{
+  const WEAPON = { strike: null, shot: 'short_bow', spark: 'oak_staff', aimed_shot: 'short_bow', flare_shot: 'short_bow' }, THROWN = { throw: 'fire_bomb', toss: 'stone' };
+  const waits = [];
+  for (const id of Object.keys(CASTS)) lucky(() => {
+    let now = 0;
+    const G = new Game({ seed: 9, clock: () => now }), s = SKILLS[id];
+    const me = G.ent(G.addPlayer('a', { name: 'Tess', cls: 'elementalist', color: '#4fa3ff', attrs: { might: 4, finesse: 4, intellect: 6, vigor: 4 } }).eid);
+    for (const other of Object.values(G.state.entities)) if (other !== me) G.removeEnt(other.id);
+    for (let y = me.y - 8; y <= me.y + 8; y++) for (let x = me.x - 8; x <= me.x + 14; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 0; }
+    G.map.invalidateNav?.();
+    G.state.surfaces = {};
+    const close = s ? s.range <= 1 : id === 'strike', foe = G.addEnt(makeEnemy('bandit', me.x + (close ? 2 : 6), me.y, 'all'));
+    foe.hp = foe.maxHp = 60;
+    me.eq.weapon = WEAPON[id] ? { id: WEAPON[id], q: 1 } : null;
+    me.eq.offhand = id === 'shield_bash' ? { id: 'wooden_shield', q: 1 } : null;
+    me.inv = [{ id: 'arrows', q: 9 }, ...(THROWN[id] ? [{ id: THROWN[id], q: 1 }] : [])];
+    me.skills = s ? [{ id, cd: 0 }] : [];
+    G.startCombat([foe.id], me.id);
+    me.ap = 6; me.hp = 5; foe.st = { oiled: 3 }; // something to heal and to wash off
+    G.drain();
+    const world = () => JSON.stringify([G.state.surfaces, G.state.ground, Object.values(G.state.entities).map((e) => (e === me ? [e.hp, e.mp, e.st, e.x, e.y] : e))]);
+    const helps = s?.target === 'ally', before = world();
+    G.handleAction('a', THROWN[id] ? { type: 'throw', ref: 1, x: foe.x, y: foe.y } : !s ? { type: 'attack', target: foe.id }
+      : { type: 'skill', id, x: foe.x, y: foe.y, target: helps ? me.id : s.target === 'self' ? undefined : foe.id });
+    const cast = G.outFx.find((f) => f.type === 'cast');
+    assert.equal(cast?.id, id, `${id} begins`);
+    const lands = cast.windup + cast.flight, until = (t) => { while (now < t) { now = Math.min(t, now + 5); G.tick(now); } };
+    if (lands) {
+      until(lands - 1);
+      assert.ok(world() === before, `${id}: something happened before it landed`);
+      assert.ok(!G.outFx.some((f) => f.type !== 'cast'), `${id}: something was seen before it landed`);
+      waits.push(id);
+    }
+    until(lands + 1);
+    assert.equal(G.outFx.filter((f) => f.type === 'impact' && f.id === id).length, 1, `${id} lands once`);
+    assert.ok(world() !== before, `${id} did nothing`);
+  });
+  assert.equal(waits.length, Object.keys(CASTS).length - 1, 'only Dash is immediate');
+}
 // A kill waits too, and so does the end of a turn that was asked for meanwhile.
 lucky(() => {
   const { G, foe, go, act } = duel('firebolt');
@@ -123,7 +163,7 @@ lucky(() => {
 
 // ---- the renderer plays the stages in their order, on its own clock
 {
-  const seen = [], due = [], r = { creatures: new Map(), rpos: new Map(), spot: (x, y) => [x, y], later: (at, run) => due.push({ at, run }),
+  const seen = [], due = [], r = { creatures: new Map(), rpos: new Map(), spot: (x, y) => [x, y], later: (at, run) => due.push({ at, run }), hurry() {},
     addFx(f, now) { if (STAGES[f.type]) STAGES[f.type](r, f, now); else seen.push([f.type, now]); } };
   rehearse(r, 'tremor', { fx: 1, fy: 1, tx: 1, ty: 1 }, 0, 1000);
   assert.deepEqual(seen, []);
