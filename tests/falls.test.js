@@ -6,7 +6,7 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
-const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
+const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage, SIDE } = await import('../js/render/vfx/biome-profiles.js');
 const { FALLS, clearArc, fallsPlan, needed } = await import('../js/render/vfx/falls-plan.js');
 const { dressFalls, fallLevel, shapeFalls } = await import('../js/render/vfx/waterfalls.js');
 const THREE = await import(three);
@@ -45,7 +45,7 @@ for (const biome of biomes) for (const seed of SEEDS) {
   });
 
   // The pool lies at the foot of the rock, and the brook takes it to the river. The stage stays dry, and heights are as they were.
-  const map = new WorldMap(80, 80, new Uint8Array(6400)), plain = new WorldMap(80, 80, new Uint8Array(6400));
+  const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE)), plain = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE));
   layoutBiome(map, biome, seed, 'hill', false, plan);
   layoutBiome(plain, biome, seed, 'hill');
   assert.deepEqual(map.elev, plain.elev);
@@ -53,19 +53,19 @@ for (const biome of biomes) for (const seed of SEEDS) {
   for (const k of changed) {
     assert.ok(!map.elev[k], `${name}: water on the hill`);
     assert.ok(map.tiles[k] === T.SHALLOW || (map.tiles[k] === T.DEEP && plain.tiles[k] === T.SHALLOW), `${name}: the brook is too deep to wade`); // only its mouth may be deep, in the river
-    assert.ok(Math.hypot(hx(k % 80, Math.floor(k / 80)) - hx(stage.x, stage.y), hz(k % 80, Math.floor(k / 80)) - hz(stage.x, stage.y)) > stage.radius + CELL, `${name}: water on the stage`);
+    assert.ok(Math.hypot(hx(k % SIDE, Math.floor(k / SIDE)) - hx(stage.x, stage.y), hz(k % SIDE, Math.floor(k / SIDE)) - hz(stage.x, stage.y)) > stage.radius + CELL, `${name}: water on the stage`);
   }
   if (plan.heap) { assert.equal(changed.length, 0, `${name}: sand makes no pool`); continue; }
   const start = map.idx(...worldToHex(plan.foot.x, plan.foot.z)), seen = new Set([start]), todo = [start];
   assert.equal(map.tiles[start], T.SHALLOW, `${name}: it does not land in its pool`);
   let river = false;
   while (todo.length && !river) {
-    const k = todo.pop(), x = k % 80, y = Math.floor(k / 80);
+    const k = todo.pop(), x = k % SIDE, y = Math.floor(k / SIDE);
     river = biomeWater(biome, hx(x, y) - hx(stage.x, stage.y), y, seed);
     for (const [a, b] of neighbors(x, y)) { const n = map.idx(a, b); if (map.inb(a, b) && [T.SHALLOW, T.DEEP].includes(map.tiles[n]) && !seen.has(n)) { seen.add(n); todo.push(n); } }
   }
   assert.ok(river, `${name}: the brook does not reach the river`);
-  assert.ok(plan.mouth < (80 * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
+  assert.ok(plan.mouth < (SIDE * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
 }
 // The map of the river: deeper away from the banks, with a current from the fall to where the water leaves the land. A lake has none.
 const { channelMap, courseMap, DEEPEST, FASTEST } = await import('../js/render/vfx/water-maps.js');

@@ -50,9 +50,9 @@ import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { windAt } from '../sim/weather.js';
-import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
+import { hexRange, hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
-import { ELEV, losPoint, reachLeft, blockedGap, wallClearance, crowded, BODY_R } from '../sim/map.js';
+import { ELEV, losPoint, reachLeft, blockedOutline, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -477,24 +477,34 @@ class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
     this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.14 } } });
+      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
+  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null, color = '#d8f4ff', fill = 0.36, band = 0.047 }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const wx = x0 + i * S, wz = z0 + j * S, k = j * n + i, raw = value(wx, wz);
-      blocked[k] = raw <= -90 ? 1 : 0;
+      blocked[k] = raw <= -90 || solid?.(wx, wz) ? 1 : 0;
       // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
       const v = Math.max(-0.5, Math.min(1, raw));
       pos.set([wx, top(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
+    }
+    // how fast the value changes over a metre: it is slower between two obstacles and in bends, where the strip would come out thicker
+    const slope = new Float32Array(n * n).fill(1), known = (k) => val[k] > -0.5 && val[k] < 1;
+    const along = (k, step, low, high) => {
+      const a = low && known(k - step) ? k - step : k, b = high && known(k + step) ? k + step : k;
+      return a === b ? 0 : (val[b] - val[a]) / ((b - a) / step * S);
+    };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      if (known(k)) slope[k] = Math.max(0.15, Math.min(1.2, Math.hypot(along(k, 1, i > 0, i < n - 1), along(k, n, j > 0, j < n - 1))));
     }
     // vertices on walls and cliffs take the height of the walkable ground beside them, so the surface doesn't climb the face
     const ys = new Float32Array(n * n);
@@ -525,6 +535,7 @@ class FieldLayer {
     g.dispose(); // the buffers of the last area
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('val', new THREE.BufferAttribute(val, 1));
+    g.setAttribute('slope', new THREE.BufferAttribute(slope, 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
@@ -886,7 +897,7 @@ export class Renderer {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
         let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
-        // blend the cells within a metre so the half-metre grid never shows in the ground; where the
+        // blend the cells within a metre so the grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
         for (const [tx, ty] of discTiles(cx, cy, 1 + HEX_R)) {
@@ -1502,15 +1513,38 @@ export class Renderer {
     if (ar !== this.lastArea) { // the movement area only changes with the creature, its points and the others around it
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
-      else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, top, value: (wx, wz) => {
+      else {
+        const x = hx(ar.x, ar.y), z = hz(ar.x, ar.y), radius = ar.budget * CELL + 0.6, edge = blockedOutline(ar.map, x, z, radius * Math.SQRT2);
+        const left = (wx, wz) => reachLeft(ar.map, ar.shown, ar.budget, wx, wz, edge.inside);
+        // the far side of a narrow obstacle is no edge of the area: what lies there belongs to ground out of reach
+        const beyond = (wx, wz) => {
+          const [cx, cy] = worldToHex(wx, wz);
+          if (!edge.inside(cx, cy)) return false;
+          let far = Infinity, reached = false;
+          for (const [a, b] of hexRange(cx, cy, 2)) {
+            if (!ar.map.inb(a, b) || !ar.map.nav.walk[a + b * ar.map.W]) continue;
+            const d = Math.hypot(wx - hx(a, b), wz - hz(a, b));
+            if (d < far) { far = d; reached = ar.shown[a + b * ar.map.W] < Infinity; }
+          }
+          return !reached;
+        };
+        // the evened edge takes in corners of blocked cells: they lie as low as the ground beside them, not up the rock
+        const solid = (wx, wz) => { const [cx, cy] = worldToHex(wx, wz); return edge.inside(cx, cy) && ar.map.inb(cx, cy) && ar.map.tilePass(cx, cy); };
+        this.areaL.set({ x, z, radius, top, solid, value: (wx, wz) => {
         // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
-        const gap = blockedGap(ar.map, wx, wz), c = reachLeft(ar.map, ar.g, ar.budget, wx, wz);
-        if (c <= -90) return gap < 0 ? Math.max(gap, -0.5) : -99;
+        if (beyond(wx, wz)) return -99;
+        const gap = edge.gap(wx, wz), c = left(wx, wz);
+        if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
+          if (gap >= 0) return -99;
+          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
+          return -99;
+        }
         let sum = c, n = 1;
-        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(ar.map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
+        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = left(wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
         return Math.min(sum / n, gap);
-      } });
+        } });
+      }
     }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });
     else this.aoeL.clear();
@@ -1881,7 +1915,7 @@ export class Renderer {
    */
   moveCreatures(S, dt) {
     const combat = !!S.combat;
-    const pace = (combat ? 1000 / 85 : 1000 / 68) * CELL; // metres per second, matching the host's walking speed
+    const pace = 1000 / (combat ? 170 : 136); // metres per second, matching the host's walking speed
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') continue;
       const [tx, tz] = entPos(e);

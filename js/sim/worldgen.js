@@ -21,14 +21,14 @@ const isWaterT = (t) => t === T.DEEP || t === T.SHALLOW || t === T.LAVA;
 /**
  * A level is planned on a coarse 1 m hex grid (where the road runs, where sites, camps and scatter go:
  * the numbers the encounters were designed with). The ground itself is then painted straight onto the
- * simulation's fine half-metre cell grid from world positions: terrain noise per cell, and the road,
+ * simulation's fine cell grid from world positions: terrain noise per cell, and the road,
  * clearings and village drawn by real distances, so every border is a smooth curve and a round area
  * is a circle, never a hexagon of big cells. Rock outcrops with scaffolds and ledges are added last.
  */
 export function generateLevel(levelIdx) {
   const c = generateCoarse(levelIdx);
   const def = LEVELS[levelIdx];
-  const W = 2 * c.W + 1, H = 2 * c.H, N = W * H;
+  const W = Math.round(c.W / CELL) + 1, H = Math.round(c.H / CELL), N = W * H;
   const tiles = new Uint8Array(N), elev = new Uint8Array(N), hsF = new Float32Array(N);
   const fidx = (x, y) => x + y * W, inbF = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   // ---- terrain, from the same noise sampled at every fine cell

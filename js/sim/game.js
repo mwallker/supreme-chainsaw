@@ -410,9 +410,9 @@ export class Game {
   // Creatures walk in real space: along the straight legs of a path, at a steady speed, in any
   // direction. The cell they stand on is simply whichever one contains them.
   // Walking costs no AP: every turn starts with `moveRange(e)` steps of movement (see speedOf) in `e.mp`.
-  /** Spend n steps (half metres, fractions allowed) of the movement left this turn. */
+  /** Spend n steps (cells, fractions allowed) of the movement left this turn. */
   payMove(e, n) { e.mp = Math.max(0, e.mp - n); }
-  /** Steps (half metres) e can still walk this turn. */
+  /** Steps (cells) e can still walk this turn. */
   moveBudget(e) { return e.mp; }
   /** `replan()` (free walks only) finds a fresh route to the same goal from wherever `e` stands, when the way gets blocked. */
   startPath(e, path, queued, replan = null) {
@@ -434,7 +434,7 @@ export class Game {
    */
   advance(e, r, dtMs) {
     const combat = this.inCombat(e);
-    const stepMs = this.ms(combat ? 85 : 68); // time to cover one half-metre step
+    const stepMs = this.ms((combat ? 170 : 136) * CELL); // time to cover one step
     const trail = e.kind === 'enemy' && ENEMIES[e.type].trail;
     const corners = this.headless ? null : [];
     let t = dtMs, ok = true;
@@ -1141,7 +1141,7 @@ export class Game {
     const distance = dist(t.x, t.y, x, y);
     if (!distance) return;
     if (throwing && distance > objectThrowRange(e)) return this.tell(pid, `Throw is out of range (${objectThrowRange(e)} m from the object).`);
-    if (!throwing && dist(e.x, e.y, x, y) > reach) return this.tell(pid, `Destination is out of reach (${reach} m).`);
+    if (dragging && dist(e.x, e.y, x, y) > reach) return this.tell(pid, `Destination is out of reach (${reach} m).`);
     if (throwing && !los(this.map, this.index, t.x, t.y, x, y)) return this.tell(pid, 'The throw is blocked.');
     if (!walkable(this.map, this.index, x, y) || crowded(this.map, this.index, x, y, null) ||
         Math.abs(this.map.el(x, y) - this.map.el(t.x, t.y)) > 1)

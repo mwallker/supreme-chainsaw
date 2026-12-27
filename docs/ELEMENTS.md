@@ -14,7 +14,7 @@ Numbers below are the current values in code; if you change code, update this fi
 - **Surfaces** (stored per cell in `state.surfaces[k] = { type, t, e? }`): water, blood, oil, poison, fire, ice, steam, smoke. `t` is the remaining rounds, `e` is the electrified flag (water, blood, steam only).
 - **Principle:** liquids create surfaces, energies transform them. Everything chains through flood-fill over connected cells of the same surface.
 - **Shallows** count as permanent water (`BASE_WATER`, `t = -1`). Deep water is impassable.
-- **Cells** are half a metre; ranges and blast areas are true circles (`circleTiles`, `withinRange`).
+- **Cells** are 0.6 m wide; ranges and blast areas are true circles (`circleTiles`, `withinRange`).
 - Host is authoritative. Rules functions are pure/shared so the UI and bots can preview outcomes.
 
 ### 1.2 Surface lifetimes (rounds)
@@ -737,9 +737,9 @@ See 1.7c. The preview is a first-order reading of the rules, not a dry run. The 
 1. **Per-tile terrain state. Decided: a separate sparse `state.ground` layer** (see 1.6a), replicated as deltas and saved with the state; surfaces stay for things lying on the ground.
 
    Original question:  Surfaces are a sparse map keyed by cell with a `t` countdown. Grass fire, mud, scorched ground and snow are longer-lived states of the terrain itself. Do we extend `state.surfaces`, or add a separate sparse `state.terrainMods` layer that persists and is saved with the level?
-2. **Spreading cost.** *Decided: spread on the half-metre grid with a per-round probability and a cap of 400 burning cells; no coarser grid needed so far.*
+2. **Spreading cost.** *Decided: spread on the cell grid with a per-round probability and a cap of 400 burning cells; no coarser grid needed so far.*
 
-   Original question:  Grass fire could involve thousands of cells at half-metre resolution. Do we spread on the coarser one-metre grid, cap the number of burning cells per round, or flood-fill like oil?
+   Original question:  Grass fire could involve thousands of cells at the resolution of the cells. Do we spread on the coarser one-metre grid, cap the number of burning cells per round, or flood-fill like oil?
 3. **Real-time vs. turn-based.** *Decided: weather acts in `tickSurfaces`, once per combat round and once per real-time round (10 game-minutes), only near the party. Combat rounds are a minute each, so a fight is under one sky.*
 
    Original question: Surfaces tick once per round (combat rounds are one minute). How should wind and weather tick outside combat?

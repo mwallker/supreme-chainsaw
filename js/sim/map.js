@@ -1,7 +1,7 @@
 // Grid map, spatial index, pathfinding and line of sight. Shared by host and clients.
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
-import { neighbors, nbOffsets, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
+import { neighbors, nbOffsets, hexRange, hexDist, hx, hz, worldToHex, CELL, ROW, STEPS } from './hex.js';
 import { blocks } from '../data/blocking.js';
 import { stairBlocks } from './stairs.js';
 import { houseBlocks } from './houses.js';
@@ -155,16 +155,22 @@ function bakeWalls(map, walls) {
   const tight = (map.tight = new Uint8Array(map.W * map.H));
   for (let y = 0; y < map.H; y++) for (let x = 0; x < map.W; x++) if (grid.has(bucket(hx(x, y), hz(x, y))) && wallClearance(map, hx(x, y), hz(x, y)) < BODY_R + 0.05) tight[x + y * map.W] = 1;
 }
+/**
+ * Does a wall [ax, az, bx, bz, height, thickness] close a cell with its middle at this point? That takes a band wide enough that no step leads through it.
+ * It reaches less far beyond the end of the wall, or a doorway of 1.2 m would close up.
+ */
+export function wallCloses([ax, az, bx, bz, , th], px, pz) {
+  const t = ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), on = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + (bx - ax) * on), pz - (az + (bz - az) * on)) <= th / 2 + (t === on ? 0.2 : 0.15);
+}
 /** Marks every cell whose middle lies under a wall as wall, which blocks movement and sight. Leaves out the cells in `taken`. */
 export function stampWalls({ W, H, tiles }, walls, taken = new Set()) {
-  for (const [ax, az, bx, bz, , th] of walls) {
-    const r = th / 2 + 0.2, len2 = (bx - ax) ** 2 + (bz - az) ** 2;
+  for (const wall of walls) {
+    const [ax, az, bx, bz] = wall;
     const [c0x, c0y] = worldToHex(Math.min(ax, bx) - 1, Math.min(az, bz) - 1), [c1x, c1y] = worldToHex(Math.max(ax, bx) + 1, Math.max(az, bz) + 1);
     for (let y = Math.max(0, c0y); y <= Math.min(H - 1, c1y); y++)
       for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
-        const px = hx(x, y), pz = hz(x, y);
-        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
-        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && !TILES[tiles[x + y * W]].block) tiles[x + y * W] = T.WALL;
+        if (wallCloses(wall, hx(x, y), hz(x, y)) && !taken.has(x + y * W) && !TILES[tiles[x + y * W]].block) tiles[x + y * W] = T.WALL;
       }
   }
 }
@@ -215,19 +221,15 @@ export function buildIndex(state, map) {
   return { at, blockers, sight, creatures, climb };
 }
 
-/** Cells a creature's body takes up: its own and the ring around it (bodies are ~1 m wide). */
+/** Cells a creature's body takes up: only the one it stands on. */
 export function footprint(map, x, y, out = new Set()) {
   out.add(map.idx(x, y));
-  for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny)) out.add(map.idx(nx, ny));
   return out;
 }
 /** Is (x, y) inside the body of a living creature other than `except`? */
 export function crowded(map, index, x, y, except) {
-  for (const [nx, ny] of [[x, y], ...neighbors(x, y)]) {
-    const c = index.creatures.get(map.idx(nx, ny));
-    if (c && c !== except) return true;
-  }
-  return false;
+  const c = index.creatures.get(map.idx(x, y));
+  return !!c && c !== except;
 }
 
 /** Can a creature stand on (x, y)? Reads the baked navigation grid. */
@@ -235,7 +237,7 @@ export function walkable(map, index, x, y) {
   return map.inb(x, y) && !!map.nav?.walk[map.idx(x, y)];
 }
 
-const LOS_STEP = 0.2; // metres between samples along a sight line (a cell is 0.5 m wide)
+const LOS_STEP = 0.2; // metres between samples along a sight line (a cell is 0.6 m wide)
 /**
  * 3D line of sight along the real straight line between two points: from the eyes of a viewer to
  * the body of a target. Terrain (hills, cliffs), walls, mountains and obstacles block it when they
@@ -296,9 +298,9 @@ class Heap {
 // creatures walk straight lines and round corners instead of zig-zagging along hex edges.
 // A climb is a short step up or down a cliff followed by the same waypoint repeated CLIMB_STEPS
 // times: the creature pauses there (that is what the climb costs).
-// Paths carry `start` (the cell they begin on) and `steps`, their real length in half-metre steps.
+// Paths carry `start` (the cell they begin on) and `steps`, their real length in steps of one cell.
 
-const BODY_MARGIN = 0.34; // clearance (m) a straight leg keeps from blocked cells: a hex cell is 0.5 m but a crate is drawn 0.7 m wide, and a body has width
+const BODY_MARGIN = 0.34; // clearance (m) a straight leg keeps from blocked cells: a hex cell is 0.6 m but a crate is drawn 0.7 m wide, and a body has width
 const LEG_STEP = 0.15; // sampling interval (m) when testing a straight leg
 export const pathMetres = (path) => (path ? path.steps * CELL : 0);
 
@@ -323,7 +325,7 @@ function legClear(map, nav, sx, sy, tx, ty, block) {
       px = x; py = y;
     }
     // room to either side of the line, and a body's width from real walls, except right at its ends where the creature is already standing
-    if (t > 0.3 && t < S - 0.3 && wallClearance(map, wx, wz) < BODY_R) return false;
+    if (t > 0.29 && t < S - 0.29 && wallClearance(map, wx, wz) < BODY_R) return false;
     if (t > 0.3 && t < S - 0.3) for (const side of [-BODY_MARGIN, BODY_MARGIN]) {
       const [lx, ly] = worldToHex(wx - uz * side, wz + ux * side);
       if (!map.inb(lx, ly) || !nav.walk[lx + ly * W]) return false;
@@ -374,7 +376,7 @@ export function makePath(start, way) {
   return way;
 }
 /**
- * The first `maxSteps` steps (half metres) of a path: the last leg is cut where the budget runs out,
+ * The first `maxSteps` steps (cells) of a path: the last leg is cut where the budget runs out,
  * so a creature stops exactly as far as it can afford, not on the cell centre before. A climb is
  * never cut: it is done with its pause or not at all.
  */
@@ -472,7 +474,7 @@ function rawWay(cells, climbed) {
 
 // ---------------------------------------------------------------- reachable area
 /**
- * Everything a creature can walk to within `budget` steps (half metres) of movement: for every cell the
+ * Everything a creature can walk to within `budget` steps (cells) of movement: for every cell the
  * length of the shortest any-angle route there, or Infinity. It is a Dijkstra search in which a cell may
  * also be reached by a straight leg from its parent's parent (the same legs `findPath` straightens
  * routes into: no walls, cliffs, climbs or blocked cells, a body's width of room), so the area bends
@@ -510,32 +512,58 @@ export function reachField(map, index, sx, sy, budget, block) {
   }
   return g;
 }
-/**
- * Signed distance (m) from a world point to the nearest ground that can't be stood on (walls, cliffs, water,
- * tables, barrels and other solid objects): positive on open ground, negative inside. Walls are measured
- * to their surface and cells as discs, so the outline of a hole is a rounded, smooth curve.
- */
 const WALL_CELL = 0.35; // m: an unwalkable cell this close to a wall surface is the wall's own footprint
-export function blockedGap(map, wx, wz) {
-  const [cx, cy] = worldToHex(wx, wz), W = map.W, walk = map.nav.walk, K = 16;
-  // a soft minimum, so neighbouring cells blend into one rounded outline instead of a row of bumps
-  let sum = Math.exp(-K * Math.min(1, wallClearance(map, wx, wz) - 0.12)) + Math.exp(-K);
-  const ring = [[cx, cy]];
-  for (const [x, y] of neighbors(cx, cy)) { ring.push([x, y]); for (const [x2, y2] of neighbors(x, y)) ring.push([x2, y2]); }
-  // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface, measured above, is straight
-  for (const [x, y] of ring) if (!map.inb(x, y) || (!walk[x + y * W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.2));
-  return -Math.log(sum) / K;
+const EVEN = 0.5; // m: how far the edge of blocked ground is evened out, so that it runs along the obstacle and not round its cells
+/** Distance (m) from a point to the stretch between two others. */
+const toStretch = (px, pz, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+};
+/**
+ * The outline of all ground within `radius` metres of (wx, wz) that can't be stood on: water, lava, cliffs, boulders, barrels, walls.
+ * `gap(x, z)` is the signed distance (m) to it: positive on open ground, negative inside. Walls are measured to their surface. A wide
+ * obstacle gets an evened edge, a narrow one a band through the middles of its cells, and a single cell a disc, whatever it is made of.
+ * `inside(x, y)` says whether a cell belongs to an obstacle other than a wall: the evened edge may leave a corner of such a cell open.
+ */
+export function blockedOutline(map, wx, wz, radius) {
+  const [mx, my] = worldToHex(wx, wz), n = Math.ceil(radius / CELL / ROW) + 5, x0 = mx - n, y0 = my - n, w = 2 * n + 1, K = 16;
+  const kind = new Uint8Array(w * w); // 0 open, 1 narrow, 2 wide
+  const at = (x, y) => (x < x0 || y < y0 || x >= x0 + w || y >= y0 + w ? 0 : kind[x - x0 + (y - y0) * w]);
+  // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface is straight
+  for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++)
+    if (!map.inb(x, y) || (!map.nav.walk[x + y * map.W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) kind[x - x0 + (y - y0) * w] = 1;
+  for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++)
+    if (at(x, y) && neighbors(x, y).filter(([a, b]) => at(a, b)).length > 2) kind[x - x0 + (y - y0) * w] = 2;
+  const gap = (px, pz) => {
+    const [cx, cy] = worldToHex(px, pz);
+    // a soft minimum, so neighbouring obstacles blend into one rounded outline
+    let sum = Math.exp(-K * Math.min(1, wallClearance(map, px, pz) - 0.12)) + Math.exp(-K), blocked = 0, all = 0, wide = false, narrow = Infinity;
+    for (const [x, y] of hexRange(cx, cy, 3)) {
+      const k = at(x, y), ax = hx(x, y), az = hz(x, y), f = Math.exp(-((px - ax) ** 2 + (pz - az) ** 2) / (2 * EVEN * EVEN));
+      all += f;
+      if (!k) continue;
+      blocked += f;
+      if (k === 2) { wide = true; continue; }
+      narrow = Math.min(narrow, Math.hypot(px - ax, pz - az));
+      for (const [a, b] of neighbors(x, y)) if (at(a, b)) narrow = Math.min(narrow, toStretch(px, pz, ax, az, hx(a, b), hz(a, b)));
+    }
+    if (narrow < 2) sum += Math.exp(-K * (narrow - 0.4 * CELL));
+    // the line where 0.42 of what lies around is blocked: a little under half, or a channel two cells wide would close up
+    if (wide) sum += Math.exp(-K * (0.42 - blocked / all) * EVEN * Math.sqrt(2 * Math.PI));
+    return -Math.log(sum) / K;
+  };
+  return { gap, inside: (x, y) => at(x, y) > 0 };
 }
 /**
  * Movement (metres) that would be left on reaching the world point (wx, wz): negative beyond the edge of
  * what `budget` steps allow, and -99 where it can't be walked at all (walls, cliffs, nothing reachable
- * nearby). Smooth across cells (each reachable cell nearby counts, plus the walk from it), so the edge
+ * nearby, except in the cells that `open(x, y)` lets through). Smooth across cells (each reachable cell nearby counts, plus the walk from it), so the edge
  * of the area is a clean curve and not a staircase of cells.
  */
-export function reachLeft(map, g, budget, wx, wz) {
+export function reachLeft(map, g, budget, wx, wz, open = null) {
   const [cx, cy] = worldToHex(wx, wz);
   const wc = wallClearance(map, wx, wz);
-  if (!map.inb(cx, cy) || wc < 0.12 || (!map.nav.walk[cx + cy * map.W] && wallClearance(map, hx(cx, cy), hz(cx, cy)) > WALL_CELL)) return -99;
+  if (!map.inb(cx, cy) || wc < 0.12 || (!map.nav.walk[cx + cy * map.W] && !open?.(cx, cy) && wallClearance(map, hx(cx, cy), hz(cx, cy)) > WALL_CELL)) return -99;
   let best = Infinity;
   for (const [x, y] of [[cx, cy], ...neighbors(cx, cy)]) {
     if (!map.inb(x, y)) continue;

@@ -3,6 +3,7 @@ import { QUESTS } from '../data/quests.js';
 import { addItem, countItem, makeEnemy, MAX_SLOTS, takeItem } from './entities.js';
 import { phaseOf } from './light.js';
 import { dist } from '../util.js';
+import { worldToHex } from './hex.js';
 
 const ACTION_PREFIX = 'quest:';
 const statusOf = (def, progress) => def.nodes[progress.node].status || 'active';
@@ -14,7 +15,8 @@ export function installQuestSites(game, { restoring = false } = {}) {
   for (const def of QUESTS) {
     if (def.level !== game.state.level) continue;
     for (const site of def.sites || []) {
-      const { site: role, restoreAt, installOnRestore, ...props } = site;
+      const { site: role, restoreAt, installOnRestore, wx, wz, ...props } = site;
+      [props.x, props.y] = worldToHex(wx, wz);
       if (restoring) {
         if (!restoreAt && !installOnRestore) continue;
         const entities = Object.values(game.state.entities).filter((entity) => entity.questId === def.id);
@@ -184,7 +186,8 @@ export function visitQuestRegions(game, actor, fromX, fromY) {
   for (const def of QUESTS) {
     const progress = game.state.quests?.[def.id];
     if (def.level !== game.state.level || !progress || !pending(def, progress)) continue;
-    for (const { id, x, y, radius } of def.regions || []) {
+    for (const { id, wx, wz, radius } of def.regions || []) {
+      const [x, y] = worldToHex(wx, wz);
       if (dist(actor.x, actor.y, x, y) > radius || dist(fromX, fromY, x, y) <= radius) continue;
       const visited = progress.visited ||= [];
       if (!visited.includes(id)) visited.push(id);

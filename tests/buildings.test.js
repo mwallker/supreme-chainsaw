@@ -1,4 +1,5 @@
 // Building plans: repeatable from their options, and open enough to walk into on the half-metre cell grid.
+import { wallCloses } from '../js/sim/map.js';
 import assert from 'node:assert/strict';
 import { cottagePlan, covers, roofHeight, options, DOOR, WALL } from '../js/render/buildings/plan.js';
 import { CELL, hx, hz, neighbors, worldToHex } from '../js/sim/hex.js';
@@ -9,10 +10,6 @@ assert.deepEqual([cottagePlan({size:9}).size,cottagePlan({size:NaN}).size,cottag
 assert.equal(cottagePlan({seed:3,roof:'thatch'}).roof,'thatch');
 assert.equal(cottagePlan({seed:3,roof:'shingle'}).roof,'shingle');
 
-const wallDistance = (x,z,[ax,az,bx,bz]) => {
-  const dx = bx-ax, dz = bz-az, t = Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
-  return Math.hypot(x-ax-dx*t,z-az-dz*t);
-};
 const seen = {thatch:0, shingle:0, wing:0, plain:0, annex:0, outside:0, inside:0};
 for (let seed=0;seed<400;seed++) {
   const size = seed%5/4, plan = cottagePlan({seed,size}), at = `seed ${seed}, size ${size}`;
@@ -41,7 +38,7 @@ for (let seed=0;seed<400;seed++) {
   const ox = 20+seed%7*CELL/7, oz = 20+seed%11*CELL/11;
   const solid = (walls,cx,cy) => {
     const x = hx(cx,cy)-ox, z = hz(cx,cy)-oz;
-    if (walls.some(w=>wallDistance(x,z,w)<w[5]/2+.2)) return true;
+    if (walls.some(w=>wallCloses(w,x,z))) return true;
     return plan.furniture.some(f=>{
       if (f.kind==='rug') return false;
       const c = Math.abs(Math.cos(f.rot)), s = Math.abs(Math.sin(f.rot));

@@ -2,11 +2,11 @@
 // line of sight and "what stands where"; the world itself is ordinary continuous 3D. Cells are
 // stored as a W×H array addressed by (x, y) = (column, row) in "odd-r" offset layout: pointy-top
 // hexes, odd rows shifted half a cell to the right. Neighbouring cell centres are CELL world units
-// apart, so one world unit ("metre") is two steps.
+// apart, so one world unit ("metre") is STEPS steps.
 //
 //   world x = (x + 0.5 + (y & 1) / 2) · CELL        world z = (y · √3/2 + 0.5) · CELL
 
-export const CELL = 0.5; // world units between neighbouring cells
+export const CELL = 0.6; // world units between neighbouring cells
 export const STEPS = 1 / CELL; // cells per world unit
 export const ROW = Math.sqrt(3) / 2; // vertical distance between rows, in cells
 export const HEX_R = CELL / Math.sqrt(3); // centre → corner, world units

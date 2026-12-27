@@ -50,7 +50,7 @@ function duel(id, setup = () => {}) {
   for (let y = me.y - 6; y <= me.y + 6; y++) for (let x = me.x - 6; x <= me.x + 14; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 0; }
   G.map.invalidateNav?.();
   G.state.surfaces = {};
-  const foe = G.addEnt(makeEnemy('bandit', me.x + (near ? 2 : 5), me.y, 'duel'));
+  const foe = G.addEnt(makeEnemy('bandit', me.x + (near ? 1 : 5), me.y, 'duel'));
   foe.hp = foe.maxHp = 60;
   if (!near) me.skills = [{ id, cd: 0 }]; else if (id === 'slam') me.skills = [{ id, cd: 0 }];
   setup(G, foe);
@@ -81,7 +81,7 @@ for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
   const hit = G.outFx.find((f) => f.type === 'hit');
   assert.deepEqual([hit.to, hit.id], [foe.id, id === 'attack' ? 'strike' : id], `${id}: the blow names its ability`);
   if (id === 'firebolt') assert.equal(surfaceAt(G.state, G.map, G.map.idx(foe.x, foe.y))?.type, 'fire', 'the oil burns');
-  if (id === 'slam') assert.notEqual(foe.x, me.x + 2, 'thrown back');
+  if (id === 'slam') assert.notEqual(foe.x, me.x + 1, 'thrown back');
 });
 // The same for every ability there is: from its beginning until it lands, the world stays as it was.
 {
@@ -95,7 +95,7 @@ for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
     for (let y = me.y - 8; y <= me.y + 8; y++) for (let x = me.x - 8; x <= me.x + 14; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 0; }
     G.map.invalidateNav?.();
     G.state.surfaces = {};
-    const close = s ? s.range <= 1 : id === 'strike', foe = G.addEnt(makeEnemy('bandit', me.x + (close ? 2 : 6), me.y, 'all'));
+    const close = s ? s.range <= 1 : id === 'strike', foe = G.addEnt(makeEnemy('bandit', me.x + (close ? 1 : 6), me.y, 'all'));
     foe.hp = foe.maxHp = 60;
     me.eq.weapon = WEAPON[id] ? { id: WEAPON[id], q: 1 } : null;
     me.eq.offhand = id === 'shield_bash' ? { id: 'wooden_shield', q: 1 } : null;

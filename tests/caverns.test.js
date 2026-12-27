@@ -6,36 +6,36 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
-const { biomes, layoutBiome, stage } = await import('../js/render/vfx/biome-profiles.js');
+const { biomes, layoutBiome, stage, SIDE } = await import('../js/render/vfx/biome-profiles.js');
 const { ROCK, SOLID, cavePlan } = await import('../js/render/vfx/cave-plan.js');
 const { dripLevel, dripShape, sparShape } = await import('../js/render/vfx/cave-stone.js');
 const { WorldMap } = await import('../js/sim/map.js');
 const { TILES } = await import('../js/data/tiles.js');
-const { hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
+const { CELL, hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
 
 const biome = biomes.find((b) => b.id === 'caverns');
 for (let seed = 0; seed < 60; seed++) {
-  const map = new WorldMap(80, 80, new Uint8Array(6400)), plan = cavePlan(seed), at = (x, y) => map.elev[map.idx(x, y)], floor = (x, y) => at(x, y) < SOLID;
+  const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE)), plan = cavePlan(seed), at = (x, y) => map.elev[map.idx(x, y)], floor = (x, y) => at(x, y) < SOLID;
   layoutBiome(map, biome, seed, 'hill');
   const seen = new Set([map.idx(stage.x, stage.y)]), next = [[stage.x, stage.y]];
   while (next.length) for (const [x, y] of neighbors(...next.pop())) if (map.inb(x, y) && floor(x, y) && !seen.has(map.idx(x, y))) { seen.add(map.idx(x, y)); next.push([x, y]); }
   let open = 0;
-  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
     const wet = TILES[map.tile(x, y)].water;
     if (floor(x, y)) open++; else assert.equal(at(x, y), ROCK, `${seed}: rock of another height`);
     if (Math.hypot(hx(x, y) - hx(stage.x, stage.y), hz(x, y) - hz(stage.x, stage.y)) < stage.radius) assert.ok(at(x, y) === 0 && !wet, `${seed}: the stage is not flat and dry`);
     if (wet) assert.equal(at(x, y), 0, `${seed}: the river lies on a step`);
-    if ((x < 2 || y < 2 || x > 77 || y > 77) && floor(x, y)) assert.ok(wet, `${seed}: the rock is open at the edge of the map`);
+    if ((x < 1 || y < 1 || x > SIDE - 2 || y > SIDE - 2) && floor(x, y)) assert.ok(wet, `${seed}: the rock is open at the edge of the map`);
     // No ledge that a gentle slope cannot take up, see easeSteps in ground.js.
     if (floor(x, y)) for (const [a, b] of neighbors(x, y)) if (map.inb(a, b) && floor(a, b)) assert.ok(Math.abs(at(a, b) - at(x, y)) < 2, `${seed}: a step in the floor at ${x}, ${y}`);
   }
   assert.equal(open, seen.size, `${seed}: a hall that nobody can reach`);
-  assert.ok(open > 2200 && open < 4200, `${seed}: ${open} cells of floor`);
+  assert.ok(open * CELL ** 2 > 550 && open * CELL ** 2 < 1050, `${seed}: ${open} cells of floor`);
   for (const p of [...Object.values(plan.views), plan.mine[2]]) assert.ok(seen.has(map.idx(...worldToHex(p.x, p.z))), `${seed}: ${JSON.stringify(p)} lies in the rock`);
 }
 
 // The other grounds of the panel change nothing down there.
-const maps = ['flat', 'slope', 'hill'].map((ground) => { const map = new WorldMap(80, 80, new Uint8Array(6400)); layoutBiome(map, biome, 718, ground); return [...map.elev]; });
+const maps = ['flat', 'slope', 'hill'].map((ground) => { const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE)); layoutBiome(map, biome, 718, ground); return [...map.elev]; });
 assert.deepEqual(maps[0], maps[1]); assert.deepEqual(maps[0], maps[2]);
 
 // Fewer triangles further away, all normals usable, and crystals about 1 m high.
