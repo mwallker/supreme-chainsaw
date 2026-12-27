@@ -4,6 +4,7 @@ import { ENEMIES } from '../../data/enemies.js';
 import { lam, basic } from '../materials.js';
 import { missingCreature, pinkOut } from '../missing.js';
 import { isReady } from '../status.js';
+import { buildDummy } from '../vfx/training-dummy.js';
 import { mergeParts } from './merge-parts.js';
 
 const G = {
@@ -57,6 +58,7 @@ function player(e, { inner }) {
  * head [x, y, z, radius], eyes, hands (the last one is the tip of a weapon, if it holds one), legs [[x, z], …] and leg [radius, height]. It starts as a person.
  */
 export const CREATURES = {
+  'creature:dummy': buildDummy,
   'player:sellsword': player,
   'player:ranger': player,
   'player:alchemist': player,
@@ -190,14 +192,15 @@ export const CREATURES = {
 
 export const creatureKey = (e) => e.kind === 'player' ? `player:${e.cls}` : e.kind === 'npc' ? (e.type === 'merchant' ? 'npc:villager' : 'npc:townsfolk') : `creature:${e.type}`;
 
-export function buildCreature(e) {
+export function buildCreature(e, lowPower = false) {
   const g = new THREE.Group(), inner = new THREE.Group();
   g.add(inner);
   const r = { g, inner, h: 1.1, float: false, squash: false, head: [0, 0.98, 0, 0.17], eyes: [[-0.06, 1, 0.165], [0.06, 1, 0.165]], hands: [[-0.3, 0.42, 0], [0.3, 0.42, 0]], legs: [[-0.09, 0], [0.09, 0]], leg: [0.07, 0.32] };
   const key = creatureKey(e), build = CREATURES[key];
   if (!build) missingCreature(r);
   else {
-    build(e, r);
+    build(e, r, lowPower);
+    if (r.disposeRig) g.userData.disposeRig = r.disposeRig;
     if (!isReady(key)) pinkOut(g);
   }
   const { tip } = inner.userData;

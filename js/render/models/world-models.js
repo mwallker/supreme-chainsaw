@@ -45,6 +45,7 @@ for (const id of kinds) MODELS.set(`tree:${id}`, { group: 'Trees', name: species
 const FILLED = { lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] };
 for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: 'Objects', name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: ['scaffold', 'burning_scaffold', 'ledge'].includes(id) });
 for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: 'Creatures', name: n, sample: {} });
+MODELS.set('creature:dummy', { group: 'Creatures', name: 'Training dummy', sample: {} });
 MODELS.set('npc:villager', { group: 'Creatures', name: 'Villager (NPC)', sample: {} });
 MODELS.set('npc:townsfolk', { group: 'Creatures', name: 'Quest contact (NPC)', sample: {} });
 for (const [id, { n }] of Object.entries(CLASSES)) MODELS.set(`player:${id}`, { group: 'Players', name: n, sample: { color: '#3a7fae' } });

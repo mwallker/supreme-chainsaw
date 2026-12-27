@@ -1042,6 +1042,7 @@ export class Renderer {
   drop(group) {
     this.scene.remove(group);
     if (group.userData.statusBody) this.bodies.leave(group.userData.statusBody);
+    group.userData.disposeRig?.();
     group.traverse(({ geometry }) => { if (geometry && !geometry.userData.shared) geometry.dispose(); });
   }
 
@@ -1267,7 +1268,7 @@ export class Renderer {
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
         if (r) this.drop(r.g);
-        r = buildCreature(e);
+        r = buildCreature(e, this.lowPower);
         r.key = key;
         r.g.userData.eid = e.id;
         r.g.name = named('Creatures', (e.kind === 'enemy' ? ENEMIES[e.type]?.n : e.name) || e.type);
@@ -1282,7 +1283,7 @@ export class Renderer {
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
-      if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
+      if (e.yaw == null && mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
       let da = r.face - r.g.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       r.g.rotation.y += da * Math.min(1, dt * 10);
@@ -1294,6 +1295,7 @@ export class Renderer {
       else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
       this.bodies.hold(r, e, lying ? null : e.st);
+      r.animate?.(e, t);
       if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
       if (!lying && e.st) this.missingMotes(r, e.st, t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
@@ -1621,6 +1623,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ effects
   clearFx() {
+    this.parts.length = 0;
     this.chargedWater.mesh.material.uniforms.strike.value = -10;
     for (const f of this.fx) this.releaseFx(f);
     this.fx.length = 0;
@@ -1868,7 +1871,7 @@ export class Renderer {
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + 0.3;
+    const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + (this.cam.focusHeight ?? 0.3);
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
