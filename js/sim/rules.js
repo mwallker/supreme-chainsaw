@@ -1,9 +1,9 @@
 // Core interaction rules: statuses, surfaces & elements, damage, death.
 // All functions take the host Game `G` and mutate authoritative state.
 import { T, TILES } from '../data/tiles.js';
-import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
+import { blocks } from '../data/blocking.js';
 import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js';
 import { neighbors, hx, hz, CELL, worldToHex, floodNear } from './hex.js';
 import { CLASSES } from '../data/classes.js';
@@ -283,7 +283,7 @@ export function applyElement(G, x, y, el, o = {}) {
     } else if (el === 'fire' && ls?.type === 'crust') { ls.t = Math.min(ls.t, 1); }
     return;
   }
-  if (!TILES[tile].pass) { // deep water: frost bridges it, fire and blasts take the bridge away again (M2)
+  if (TILES[tile].block) { // deep water: frost bridges it, fire and blasts take the bridge away again (M2)
     if (tile === T.DEEP) {
       const dk = map.idx(x, y), ds = state.surfaces[dk];
       if (el === 'frost' && !ds) { state.surfaces[dk] = { type: 'ice', t: DUR.ice + 3 }; G.dirtyIndex = true; react(G, 'frost', 'freeze', x, y); if (!G._bridgeLog || G._bridgeLog < G.state.round) { G._bridgeLog = G.state.round + 2; combo(G, 'Ice Bridge', 'the deep water freezes over; it will bear weight for a few rounds.', 'frost'); } }
@@ -845,13 +845,19 @@ function releaseWater(G, x, y, vol, text) {
   G.log(text, 'frost');
   spill(G, x, y, 'water', { r: 1, vol });
 }
+/** Raises one piece of a stone wall out of the ground. */
+export function raiseStone(G, x, y, src) {
+  applyElement(G, x, y, 'earth', { src });
+  G.addEnt({ kind: 'object', type: 'stone_wall', x, y, hp: OBJECTS.stone_wall.hp, life: 6 });
+  G.fx({ type: 'debris', x, y });
+}
 function rockfall(G, ob) {
   const tx = ob.tx ?? ob.x, ty = ob.ty ?? ob.y;
   G.fx({ type: 'debris', x: ob.x, y: ob.y }); G.fx({ type: 'boom', x: tx, y: ty, r: 1, c: '#a89878' }); G.fx({ type: 'shake', p: 6 });
   G.log('The loosened boulders crash down!', 'bad');
   for (const [a, b] of circleTiles(tx, ty, 1.5)) for (const c of G.creaturesAt(a, b)) { dealDamage(G, c, ri(8, 12), 'physical', null, {}); if (!c.dead && chance(0.4)) addStatus(G, c, 'stunned', 1); }
   applyArea(G, tx, ty, 1.5, 'earth');
-  const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some((o) => OBJECTS[o.type]?.block) && !G.creaturesAt(a, b).length);
+  const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some(blocks) && !G.creaturesAt(a, b).length);
   if (spot) G.addEnt({ kind: 'object', type: 'rock', x: spot[0], y: spot[1] }); // the rubble stays behind
 }
 
@@ -1251,7 +1257,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   G.onDamage?.(src, t, dmg, type);
   if (t.kind === 'enemy' && t.type === 'barrow_king' && t.hp > 0) bossPhase(G, t);
   G.float(t, (o.crit ? 'Crit ' : '') + dmg, ELEMENT_COLOR[type] || '#fff');
-  if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y });
+  if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y, to: t.id, fx: src.x, fy: src.y, id: G.ability });
   if (t.kind === 'enemy' && (src?.kind === 'player' || G.players().some((p) => dist(p.x, p.y, t.x, t.y) <= 12))) G.aggro(t);
   if (!o.noStatus && type !== 'physical') elementHit(G, t, type);
   if (type === 'physical' && dmg >= 4 && chance(0.35) && !ENEMIES[t.type]?.res?.poison) {
@@ -1408,8 +1414,8 @@ function breachWalls(G, x, y, r) {
   const info = G.state.levelInfo, walls = info?.walls;
   if (!walls?.length) return 0;
   const cx = hx(x, y), cz = hz(x, y), inBuilding = (px, pz) => (info.buildings || []).some((b) => px >= b.ax - 0.4 && px <= b.bx + 0.4 && pz >= b.az - 0.4 && pz <= b.bz + 0.4);
-  const gone = walls.filter(([ax, az, bx, bz]) => {
-    if (inBuilding((ax + bx) / 2, (az + bz) / 2)) return false;
+  const gone = walls.filter(([ax, az, bx, bz, , , ofHouse]) => {
+    if (ofHouse || inBuilding((ax + bx) / 2, (az + bz) / 2)) return false;
     const l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((cx - ax) * (bx - ax) + (cz - az) * (bz - az)) / l2)) : 0;
     return Math.hypot(cx - (ax + (bx - ax) * t), cz - (az + (bz - az) * t)) <= r;
   });

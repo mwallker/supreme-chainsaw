@@ -27,6 +27,11 @@ dispatches through (`models/creatures.js`, `models/objects.js`, `fx.js`,
 `surfaces.js`, `vfx/statuses.js`, `vfx/meadow.js`). `js/render/catalog.js`
 lists what those tables cover.
 
+Pages put 3D models into the world with the functions of
+`js/render/models/world-models.js` (`createHouse`, `createTree`, `createObject`,
+`createCreature`), never by calling a builder themselves. A new kind of generated
+model gets its function and an entry in `MODELS` there, and so a catalog card.
+
 Anything without a proper handler must be drawn with the pink material from
 `js/render/missing.js`, never with a stand-in that looks finished. A handler the
 user rejects in `render-catalog.html` goes into `NOT_READY` in
@@ -34,3 +39,71 @@ user rejects in `render-catalog.html` goes into `NOT_READY` in
 
 Run `npm test` after renderer changes: `tests/catalog.test.js` fails when
 something the simulation emits is missing from the catalog.
+
+## Keep the layers of an ability apart
+
+- **Rules**, `js/sim/skills.js` and `rules.js`: cost, hit, damage, statuses. A skill
+  never launches an effect or a motion.
+- **Stages**, `js/data/casts.js`: wind-up, release, flight and impact of each ability,
+  with their times and the names of what they use. The rules apply at the impact.
+- **Effects**, `js/render/effects.js`, and **motions**, `js/render/motions.js`: named,
+  shared, and unaware of skills. The playground plays every effect on its own, and
+  every ability with all its stages.
+
+`tests/casts.test.js` checks that every name exists and that nothing changes before an
+ability lands.
+
+## Walking knows nothing of combat
+
+`js/sim/walking.js` says which cells can be walked on, how far a creature gets and
+which way it takes. Turns, movement points and players stay with whoever asks: the
+campaign's HUD and the "Walking grid" panel of the playground. Both hand the answers
+to the renderer as `overlay`.
+
+Every kind of thing on a map says with `block` in its row of data whether it is in the
+way: ground in `js/data/tiles.js`, objects in `js/data/objects.js`, all else in
+`js/data/blocking.js`. Give a new kind its row, and ask `blocks()`; never test for a
+kind by its name.
+
+## Match the look of the game
+
+Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,
+contrast and light" lists looks that were rejected, and the checks to make before
+showing new work. When the user rejects another look, add it to that table.
+
+## Keep it fast
+
+Read `docs/PERFORMANCE.md` before adding or changing anything that is drawn. In
+short:
+
+- Draw repeated things in one call for each shape and level of detail, with
+  `sharedMesh` or `stoneField`. Bake models made of parts with `mergeParts`.
+- Draw only what is in view, and choose its detail by its size in pixels.
+- Bake the light and shadows of what never moves. Add no lights to the scene;
+  fires and lamps share the renderer's pool.
+- While nothing changes, do no work. Create no objects in code that runs every
+  frame, and animate in the shader.
+- Give patched materials a full `customProgramCacheKey`, warm shaders with
+  `r.warm()`, and make `r.lowPower` cheaper.
+- Free everything in `dispose()`. Name meshes `Group/thing` with `named()`, so
+  that nothing is listed under "Other" in the performance panel (F3).
+
+Measure draw calls and triangles before and after, in the showroom and, for what
+appears there, in a campaign level. Report both. Compare pictures too: a faster
+scene that looks worse is not done.
+
+## Tooling and token efficiency
+
+Use TOON (Token-Oriented Object Notation) as the default output format when
+implementing and using tools intended for LLM consumption.
+
+- Prefer TOON for test reports, diagnostics, execution results, and structured data.
+- Return concise summaries and actionable details instead of full dumps.
+- Omit successful test details, redundant fields, and repetitive messages.
+- Group recurring errors and use tabular structures for homogeneous records.
+- Store full reports and logs separately, returning their paths for on-demand inspection.
+- Request only the data necessary to complete the current task.
+- Use JSON only when required by external APIs, protocols, or tool schemas.
+- Preserve data accuracy and machine readability when optimizing token usage.
+
+All TOON output must comply with the [official specification](https://github.com/toon-format/spec).

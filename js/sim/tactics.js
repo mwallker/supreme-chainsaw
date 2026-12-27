@@ -5,7 +5,7 @@
 //   knockOutcome(G, t, ...)   where a shove ends (lava, deep water, a ledge, a wall, or just open ground), without moving anyone
 //   isFuelCell, alongWind     small helpers for fire and wind reasoning
 import { T } from '../data/tiles.js';
-import { surfaceAt, groundAt, canKindle } from './rules.js';
+import { surfaceAt, canKindle } from './rules.js';
 import { isBridge, crowded, walkable } from './map.js';
 import { entPos, hx, hz, worldToHex, neighbors, floodNear } from './hex.js';
 import { circleTiles } from '../util.js';

@@ -4,8 +4,8 @@
 import { T, TILES } from '../data/tiles.js';
 import { ITEMS } from '../data/items.js';
 import { SKILLS } from './skills.js';
-import { circleTiles, areaRadius } from '../util.js';
-import { neighbors, floodNear } from './hex.js';
+import { circleTiles } from '../util.js';
+import { floodNear } from './hex.js';
 import { surfaceAt, groundAt } from './rules.js';
 import { isCreature } from './map.js';
 import { resistOf } from './entities.js';
@@ -50,7 +50,7 @@ export function previewElement(state, map, index, x, y, el, r = 0, caster = null
   for (const [tx, ty] of cells) {
     if (!map.inb(tx, ty)) continue;
     const k = map.idx(tx, ty), tile = map.tile(tx, ty), s = surfaceAt(state, map, k), g = groundAt(state, k);
-    if (!TILES[tile].pass) {
+    if (TILES[tile].block) {
       if (tile === T.DEEP && el === 'frost' && !s) add('Ice bridge forms');
       else if (tile === T.DEEP && el === 'fire' && s?.type === 'ice') add('Ice bridge melts');
       else if (tile === T.LAVA && (el === 'frost' || el === 'water') && !s) add(el === 'water' ? 'Lava crusts over (and steams)' : 'Lava crusts over');

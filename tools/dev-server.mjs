@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.argv[2] || process.env.PORT || 8080);
-const WATCH = ['index.html', 'vfx-showroom.html', 'css', 'js', 'img', 'vendor'];
+const WATCH = ['index.html', 'vfx-showroom.html', 'stress-test.html', 'css', 'js', 'img', 'vendor'];
 const DEBOUNCE_MS = 60;
 
 const MIME = {

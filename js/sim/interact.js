@@ -2,6 +2,7 @@
 // match() is pure (used by client UI to build context menus); run() is host-only.
 import { ITEMS } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
+import { blocks } from '../data/blocking.js';
 import { T } from '../data/tiles.js';
 import { ri, chance, dist } from '../util.js';
 import { weatherAt } from './weather.js';
@@ -117,7 +118,7 @@ export const APPLY_RULES = [
     run(G, c) { const n = Math.min(c.s.q, 3); c.s.q -= n; c.e.inv = c.e.inv.filter((s) => s.q > 0); give(G, c.e, 'iron_ingot', n); return `${c.e.name} smelts ${n} iron ingot${n > 1 ? 's' : ''}.`; } },
   { id: 'plant_rod', label: 'Plant', match: (c) => c.s.id === 'lightning_rod' && !c.t && c.tile !== T.DEEP && c.tile !== T.SHALLOW && c.tile !== T.WALL && c.tile !== T.MOUNTAIN,
     run(G, c) {
-      if (G.creaturesAt(c.x, c.y).length || G.objectsAt(c.x, c.y).some((o) => OBJECTS[o.type]?.block)) return 'There is no room to plant it here.';
+      if (G.creaturesAt(c.x, c.y).length || G.objectsAt(c.x, c.y).some(blocks)) return 'There is no room to plant it here.';
       consumeOne(G, c.e, c.s);
       G.addEnt({ kind: 'object', type: 'lightning_rod', x: c.x, y: c.y });
       G.fx({ type: 'chips', x: c.x, y: c.y, c: '#cfd5da' });

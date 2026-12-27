@@ -8,6 +8,7 @@
 import { Renderer } from '../js/render/renderer3d.js';
 import { WorldMap } from '../js/sim/map.js';
 import { makeEnemy } from '../js/sim/entities.js';
+import { STATUSES, wear } from '../js/render/vfx/statuses.js';
 import { hx, hz } from '../js/sim/hex.js';
 import { T } from '../js/data/tiles.js';
 import { cottagePlan } from '../js/render/buildings/plan.js';
@@ -16,7 +17,8 @@ import { buildCottage } from '../js/render/buildings/cottage.js';
 import { buildingMaterials } from '../js/render/buildings/textures.js';
 import { paintSheet } from '../js/render/buildings/painter.js';
 import { layout, SHEET } from '../js/render/buildings/atlas.js';
-import { chimneySmoke } from '../js/render/buildings/smoke.js';
+import { houseAt, houseRect, houseWalls } from '../js/sim/houses.js';
+import { clearModels, createHouse, createHouseParts, createModel, createTree, prepareHouses } from '../js/render/models/world-models.js';
 window.report = null;
 try {
   const map = new WorldMap(80, 80, new Uint8Array(6400));
@@ -42,10 +44,38 @@ try {
     ['rain', async () => { cells('water', {}, 36, 40, 7); await settle(2800); }],
     ['fire patch', async () => { cells('fire'); cells('fire', {}, 36, 41); await frames(8); }],
     ['creature states', async () => {
-      for (const [i, st] of ['burning', 'poisoned', 'oiled', 'chilled', 'frozen'].entries()) {
-        const e = makeEnemy('bandit', 36 + i * 2, 40, 'leak'); e.id = 'c' + i; e.st[st] = 2; state.entities[e.id] = e;
+      // Each status by itself, then all on one body, and then they fade.
+      const ids = Object.keys(STATUSES);
+      for (const [i, id] of ids.entries()) { const e = makeEnemy(i % 5 ? 'bandit' : 'wolf', 33 + i % 9 * 2, 38 + 4 * Math.floor(i / 9), 'leak'); e.id = 'c' + i; state.entities[e.id] = wear(e, id); }
+      await frames(1); await r.bodies.ready(); await frames(8);
+      if ([...r.creatures.values()].some(({ g }) => !g.userData.statusBody?.list.every((l) => l.k.value > 0))) throw new Error('a status does not show');
+      const shaders = r.gl.info.programs.length;
+      for (const id of ids) wear(state.entities.c1, id);
+      await frames(4);
+      if (r.gl.info.programs.length > shaders) throw new Error(`${r.gl.info.programs.length - shaders} shaders were compiled for a combination of statuses`);
+      for (const e of Object.values(state.entities)) { e.st = {}; e.sta = 0; }
+      await frames(60);
+      if ([...r.creatures.values()].some(({ g }) => g.userData.statusBody)) throw new Error('a status does not fade');
+    }],
+    ['training dummy', async () => {
+      const model = createModel(r,'creature:dummy',{x:r.cam.x,z:r.cam.y,age:.73,previewStatuses:true}), e = model.record;
+      for (const [action,st] of [['attack',{burning:2}],['shoot',{nightsight:2}],['drink',{chilled:2}],['shield_bash',{}],['idle',{frozen:1}]]) {
+        Object.assign(e,{action,st});
+        await frames(1);
+        await r.bodies.ready();
+        r.frame(0, clock);
+        const actor = r.creatures.get(e.id);
+        for (const id of Object.keys(st))
+          if (!actor.g.userData.statusBody?.list.some(l=>l.id===id && l.k.value===1)) throw new Error('invisible status while paused: '+id);
+        actor.inner.traverse(part => {
+          if (!part.matrixWorld.elements.every(Number.isFinite)) throw new Error('invalid joint transform for '+action);
+        });
+        if (action==='attack' && !actor.inner.getObjectByName('trail')) throw new Error('missing blade trail');
+        if (action==='shoot' && !actor.inner.getObjectByName('arrow')) throw new Error('missing nocked arrow');
+        if (!actor.inner.getObjectByName('base1_0') || !actor.inner.getObjectByName('thumbEnd-1')) throw new Error('missing finger joints');
+        if (st.frozen && !actor.g.userData.statusBody?.still) throw new Error('missing frozen pose');
       }
-      await frames(8);
+      model.remove();
     }],
     ['casts and blasts', async () => {
       fx({ type: 'beam', element: 'frost', c: '#bfefff', fx: 36, fy: 40, tx: 44, ty: 40 });
@@ -58,16 +88,16 @@ try {
     }],
   ];
   scenes.push(['cottage', async () => {
-    const shared = buildingMaterials(true), smoke = chimneySmoke();
-    await shared.ready;
-    const home = buildCottage(cottagePlan({ seed: 7 }), shared.materials);
-    home.group.position.set(r.cam.x, r.gy(r.cam.x, r.cam.y) + 0.1, r.cam.y);
-    await home.ready; home.group.add(smoke.mesh); r.scene.add(home.group);
-    r.hearths = [{ x: r.cam.x, y: 1, z: r.cam.y, light: 0.5, flame: 0.4 }];
-    await frames(3); home.recede(true); await frames(2); home.view(true, 1, 1); await frames(3); home.view(false); home.recede(false); await frames(2);
-    r.hearths = []; smoke.dispose(); home.dispose();
+    await prepareHouses(r).ready;
+    const home = createHouse(r, { x: r.cam.x, z: r.cam.y, yaw: 0.4, seed: 7 });
+    await home.ready;
+    await frames(3); home.distant = true; await frames(2); Object.assign(home, { inside: true, door: 1 }); await frames(3); Object.assign(home, { inside: false, door: 0 }); home.distant = false; await frames(2);
+    home.remove();
+    const parts = createHouseParts(r, { x: r.cam.x, z: r.cam.y });
+    await parts.ready; await frames(2); parts.remove();
     // The largest houses stay light too, and the elements view frees what it makes. Counting needs no map of the joints.
-    const { jointed, ...plain } = shared.materials;
+    const shared = buildingMaterials(true), { jointed, ...plain } = shared.materials;
+    await shared.ready;
     for (let seed = 0; seed < 30; seed++) {
       const plan = cottagePlan({ seed, size: 1, wear: 1, ivy: 1 }), big = buildCottage(plan, plain), two = plan.storeys === 2;
       big.dispose();
@@ -76,6 +106,42 @@ try {
     }
     const kit = layOutElements(shared.materials);
     r.scene.add(kit.group); await frames(2); kit.dispose(); shared.dispose();
+  }]);
+  // One of each kind through the module that the pages use, a tree that goes before the others, and one that goes before it stands.
+  scenes.push(['models', async () => {
+    const at = (i) => ({ x: r.cam.x - 3 + i * 1.5, z: r.cam.y });
+    const trees = [0, 1, 2].map((i) => createTree(r, { ...at(i), seed: 7, species: 'elm' })), early = createTree(r, at(3));
+    early.remove();
+    const others = [createModel(r, 'object:campfire', { ...at(0), lit: true }), createModel(r, 'object:rock', at(1)), createModel(r, 'creature:wolf', { ...at(2), yaw: 1 }), createModel(r, 'nonsense', at(4)),
+      createModel(r, 'creature:bandit', { ...at(3), st: { oiled: 2, poisoned: 2 } }), createModel(r, 'object:exit', { ...at(5), yaw: 1 })];
+    const stood = await Promise.all([...trees, early, ...others].map((m) => m.ready));
+    if (stood.join() !== 'true,true,true,false,true,true,true,true,true,true') throw new Error('stood: ' + stood);
+    await frames(1); await r.bodies.ready(); await frames(12); trees[1].remove(); await frames(2);
+    if (!r.bodies.air.mesh.visible || !(r.bodies.air.mesh.geometry.instanceCount > 0)) throw new Error('nothing drips from a poisoned, oiled creature');
+    if (Math.abs(r.dyn.get(others.at(-1).record.id).g.rotation.y - 1) > 1e-6) throw new Error('the gate did not turn');
+    if (others.some((m) => m.bounds().isEmpty())) throw new Error('a model has no size');
+    clearModels(r); await frames(2);
+  }]);
+  // The trees of the campaign: each state of one, a tree that comes later, and another wood after it.
+  scenes.push(['woods', async () => {
+    const put = (id, x, extra) => { state.entities[id] = { id, kind: 'object', type: 'tree', x, y: 40, ...extra }; };
+    for (let i = 0; i < 5; i++) put('t' + i, 37 + i);
+    await frames(1); await r.growWoods();
+    for (const type of ['burning_tree', 'burnt_tree', 'stump', 'tree']) { state.entities.t1.type = type; await frames(2); }
+    put('t9', 43, { look: { species: 'elm', scale: 0.5 } });
+    await frames(1); if (!await r.growWoods()) throw new Error('the second wood does not stand');
+    await frames(3);
+  }]);
+  // The houses of the campaign: one looks inside, a wall elsewhere falls, and the level has none any more.
+  scenes.push(['village', async () => {
+    const house = houseAt(r.cam.x, r.cam.y, { seed: 7, leanTo: 'none' }), info = state.levelInfo;
+    state.levelInfo = { encounters: [], ...info, buildings: [houseRect(house)], walls: houseWalls(house), wallRev: (info?.wallRev || 0) + 1 };
+    await frames(1); if (!(await r.housesStand).every(Boolean)) throw new Error('a house does not stand');
+    const count = r.scene.children.length;
+    await frames(3); state.levelInfo.wallRev++; await frames(2);
+    if (r.scene.children.length !== count) throw new Error('the house did not stay when a wall fell');
+    state.levelInfo = { encounters: [], ...info, wallRev: state.levelInfo.wallRev + 1 };
+    await frames(3); if (r.scene.children.length >= count) throw new Error('the house is still there');
   }]);
   // Pieces that continue in the next panel must join: compare the step across the edge with the steps inside.
   {
@@ -89,16 +155,35 @@ try {
   }
   const snap = () => ({ geometries: r.gl.info.memory.geometries, textures: r.gl.info.memory.textures, programs: r.gl.info.programs.length, children: r.scene.children.length, fx: r.fx.length });
   const cycles = [], failures = [...seams];
+  r.gl.debug.onShaderError = (gl, program, vertex, fragment) => failures.push('shader: ' + [vertex, fragment].map((s) => gl.getShaderInfoLog(s)).join(' ').trim());
   const total = +new URLSearchParams(location.search).get('cycles') || 6;
   for (let c = 0; c < total; c++) {
     for (const [name, run] of scenes) {
       window.progress = `cycle ${c + 1}/${total}: ${name} @ ${Math.round(performance.now())}ms, frames ${r.gl.info.render.frame}`;
-      try { await run(); } catch (e) { failures.push(`${name}: ${e && e.stack || e}`); }
+      try {
+        await run();
+        // The mesh view compiles a second shader for everything in view. Once finds those that break, and again finds those that stay.
+        if (c === 0 || c === 2) { r.meshView.on = true; await frames(2); r.meshView.on = false; }
+      } catch (e) { failures.push(`${name}: ${e && e.stack || e}`); }
       wipe(); await frames(4);
     }
     if (new URLSearchParams(location.search).has('leak')) r.scene.add(new r.scene.constructor()); // self-test: a deliberate leak the check must catch
     await frames(12); // let every fx run out
     cycles.push(snap());
+  }
+  // However much land is in view, all of it shares one call for each kind of plant and level of detail. This is the land of the campaign.
+  {
+    window.progress = 'the land from afar';
+    for (let i = 0; i < 6400; i++) map.tiles[i] = i % 80 < 30 ? T.SHALLOW : T.GRASS;
+    r.resetWorld();
+    for (const zoom of [0.6, 1.5]) {
+      r.cam.zoom = zoom; await frames(3);
+      for (let i = 0; i < 6; i++) { r.cam.x += 0.7; await frames(1); }
+      const kinds = [];
+      r.scene.traverseVisible((o) => { if (o.isInstancedMesh && o.userData.kind && o.userData.kind !== 'boulder') kinds.push(`${o.userData.kind} ${o.userData.level}`); });
+      if (!kinds.some((k) => k.startsWith('grass'))) failures.push(`no grass is drawn at zoom ${zoom}`);
+      if (new Set(kinds).size < kinds.length) failures.push(`the same plants are drawn by several calls at zoom ${zoom}: ${kinds.sort().join(', ')}`);
+    }
   }
   window.report = { cycles, failures, scenes: scenes.map((s) => s[0]) };
 } catch (e) { window.report = { error: String(e && e.stack || e) }; }

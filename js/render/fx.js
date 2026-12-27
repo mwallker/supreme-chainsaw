@@ -2,7 +2,6 @@
 // An effect without a handler here is drawn as a pink marker (see missing.js).
 import * as THREE from 'three';
 import { basic } from './materials.js';
-import { frostCast } from './vfx/frost.js';
 import { explosion } from './vfx/explosion.js';
 import { lightning } from './vfx/lightning.js';
 import { waterSpray } from './vfx/water.js';
@@ -106,10 +105,10 @@ export const FX = {
     const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, f.type === 'throw' ? 0.2 : 0.7);
     const dur = f.ms || 120 + a.distanceTo(b) * 40;
     const m = new THREE.Mesh(f.type === 'throw' ? new THREE.BoxGeometry(0.16, 0.2, 0.16) : new THREE.SphereGeometry(f.big ? 0.16 : 0.08, 8, 6), basic(f.c || '#fff'));
-    add(m, dur, (k) => {
+    add(m, dur, (k, dt) => {
       m.position.lerpVectors(a, b, k);
-      if (f.type === 'throw') { m.position.y += Math.sin(k * Math.PI) * 1.6; m.rotation.x += 0.3; m.rotation.z += 0.2; }
-      else if (Math.random() < 0.6) this.particle(m.position.clone(), f.c || '#fff', 0.1, 0.25, 0, f.big ? 14 : 7, 0);
+      if (f.type === 'throw') { m.position.y += Math.sin(k * Math.PI) * 1.6; m.rotation.set(5 * k, 0, 3 * k); }
+      else if (dt && Math.random() < 0.6) this.particle(m.position.clone(), f.c || '#fff', 0.1, 0.25, 0, f.big ? 14 : 7, 0);
     });
   },
   throw(f, c) { FX.proj.call(this, f, c); },

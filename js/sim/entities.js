@@ -72,6 +72,11 @@ export function resistOf(e, type) {
   return 0;
 }
 const FISTS = { dmg: [1, 3], type: 'physical', range: 1, stat: 'might', ap: 2, n: 'Fists' };
+/** The stack the next shot of this creature's bow takes: coated arrows first. */
+export function ammoOf(e) {
+  const { ammo } = weaponOf(e);
+  return (ammo && (e.inv?.find((s) => s.id === ammo && s.d) || e.inv?.find((s) => s.id === ammo))) || null;
+}
 export function weaponOf(e) {
   if (e.kind === 'enemy') {
     const a = ENEMIES[e.type].attack;

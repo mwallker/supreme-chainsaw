@@ -7,6 +7,7 @@ One page per level: what the land is, what the rules do there, and what still ne
 | What | File |
 |---|---|
 | Level definitions: seed, size, opening time, weather list, terrain thresholds, `palette`, encounters, supplies | `js/data/levels.js` |
+| Colours of ground, grass and trees, one palette for each biome | `js/render/vfx/palettes.js` |
 | Tile types and base colours | `js/data/tiles.js` (`TILES`) |
 | Renderer colour overrides for wall, mountain, floor, ash, lava | `TILE_COL` in `js/render/renderer3d.js` |
 | Level generation, site types (`grass`, `bog`, `marsh`, `camp`, `ruin`, `crypt`, `icepool`, `ash`, `dune`, `oasis`), placement of set pieces | `js/sim/worldgen.js` |
@@ -14,7 +15,34 @@ One page per level: what the land is, what the rules do there, and what still ne
 | World objects (geyser, fissure, sluice, lantern, hive, ...) | `js/data/objects.js` |
 | Weather overlay (rain, snow, fog, haze) | `js/ui/weather.js` |
 
-A level's `palette` re-skins the generated land after generation: Ashlands turns deep water to lava and shallows, sand, grass and forest to ash; Dunes turns grass and forest to sand.
+A level's `palette` has nothing to do with these colours. It re-skins the generated land after generation: Ashlands turns deep water to lava and shallows, sand, grass and forest to ash; Dunes turns grass and forest to sand.
+
+## Grasses
+
+Besides the common turf, each biome has four kinds of grass that grow nowhere else. Shapes: `js/render/vfx/grasses.js`. Colours: `grasses` in `js/render/vfx/palettes.js`. `render-catalog.html` shows each one up close, under **Grasses**, and can reject it.
+
+| Biome | Kinds |
+|---|---|
+| Greenwood Road | Timothy, quaking grass, sheep's fescue, cocksfoot |
+| Smugglers' Marsh | Cattail (at the water only), common reed, tussock sedge, soft rush |
+| Frozen Barrow | Cottongrass, snow tussock, mat grass, frosted hair grass |
+| Ashlands | Charred stubble, rust wire grass, smoke grass, blood grass |
+| Dunes | Marram grass, feather grass, spinifex, lyme grass |
+| The Voidscar (playground) | Graspers, nightbarb, gloombell, wraith grass |
+| Old Town (playground) | Wall barley, ryegrass, crabgrass, meadow grass |
+
+## Falls
+
+What pours over the cliff of each biome in the playground. Where: `js/render/vfx/falls-plan.js`. Look: `js/render/vfx/waterfalls.js` and `js/render/shaders/waterfalls.glsl.js`. `render-catalog.html` shows each kind under **Scenery** and can reject it. No level has a fall yet.
+
+| Biome | Falls | Lands in |
+|---|---|---|
+| Greenwood Road | Clear water | A pool, and a brook to the river |
+| Smugglers' Marsh | Murky water with dull foam | A pool, and a brook to the marsh |
+| Frozen Barrow | An icefall; it flows when the river does | A frozen pool and brook |
+| Ashlands | Glowing lava in thick ropes | A lava pool that feeds the lava river |
+| Dunes | Sand, as there is almost no water | A heap of sand |
+| The Voidscar (playground) | Void matter | The rift |
 
 ## Overview
 
@@ -70,7 +98,7 @@ Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the win
 - **Encounters:** Ash Husks, The Imp Warren, The Cinder Court (ruin), boss The Magma Warden (fire-immune, leaves flames, frost hurts it).
 - **Visual:**
   - [ ] Ashfall: no overlay or particles for weather `ash` (Missing).
-  - [ ] Lava surface: flat colour today, no glow, flow or heat shimmer.
+  - [x] Lava surface: glows and flows, and lights the rocks beside it. No heat shimmer.
   - [ ] Lava crust (Legacy decal) and the steam flash.
   - [ ] Fissure model, rumble and vent.
   - [ ] Ash ground colour and scorch on ash.
@@ -89,12 +117,34 @@ Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the win
   - [ ] Heat haze (2D overlay) and rapid puddle drying.
   - [ ] Lightning rod model and the strike on it.
 
+## The Voidscar (playground only)
+
+Dead grey land that a violet corruption eats into. It has no campaign level yet: no enemies, weather list or rules of its own. To make one, add a level with the id `void` to `js/data/levels.js` and move its profile in `js/render/vfx/biome-profiles.js` to those of the campaign. The rift lies where the map has water, and for the rules it is still water.
+
+- **Where it is drawn:** `js/render/vfx/void.js`, which `meadow.js` and `river.js` call for a palette whose ground has a `crust`. `corruption()` decides where the land is corrupted, and the crust, its veins and what grows there all follow it.
+- **What is in it:** a crust with branching veins that beat, a rift in place of the river, crystals and thorns, motes that rise from the ground, and veins that climb the cliffs. The ears of its grasses glow.
+- **Light:** `air` in its palette dims and tints the sun, the sky and the distance. Any biome can have one.
+- **Stage:** corruption is weaker in the middle and no crystals or thorns stand there, so that effects stay readable.
+
+## The Crystal Caverns (playground only)
+
+What was rejected here and why is in the [style guide](VISUAL-STYLE.md#textures-contrast-and-light).
+
+Halls and tunnels cut out of solid rock. There is no campaign level yet, so no enemies, weather list or rules of its own (falling ceilings, darkness).
+
+- **Where it is drawn:** `js/render/vfx/caverns.js`, which `meadow.js` calls for a palette with a `cave`. The layout of the playground is `js/render/vfx/cave-plan.js`. The painter goes only by heights: ground from `SOLID` levels up is rock, the rest is floor under a ceiling.
+- **Places** in the bottom bar: Hall, Crystal grotto, Dripstone gallery, Old mine, and Under the ceiling, the one view from which the ceiling shows.
+- **Materials:** those of the rest of the game. The mine is built of the timber, iron, barrels and lanterns of the houses (`js/render/vfx/mine.js`). Dripstone and ceiling are carved by the painter of the cliffs, and the faces of crystals by one of the same kind (`cave-stone.js`, `gem-face.js`). The rock on dripstone keeps the shape of its pieces on stones of any size. The user rejected a small sheet stretched over it (blurred) and a sheet of its own with ribs and hanging drops (strange). The user rejected the first version, with procedural noise on plain shapes and rooms flooded with turquoise and pink.
+- **Tone:** the walls set it. `EVEN` in `caverns.js` draws the paint of crystals, dripstone and timber towards one brightness and lights their dark sides, so that their contrast is close to that of the walls; the slabs of the floor are painted to match. Crystals glow and colour the floor and the rock near them, but do not flood whole halls. The cave is dark on purpose: hardly any light comes from everywhere (`fill` and `gloom` of the palette), only from the shaft of daylight, crystals and lanterns. The timber is darker than in the houses, and the stones of the crystals are deep in colour, not pale.
+- **Light:** daylight falls through one hole onto the stage, so that effects stay readable. Lanterns warm the mine. The little light that lies over the rest is neutral, so that rock, earth and wood keep their own colours. Crystals tint only what is close to them. Time of day, weather and wind do not reach it (`deep` in the `air` of its palette).
+- **What a level would still need:** a layout in `worldgen.js`, picking of cells behind walls that are cut away (the mouse still meets the whole wall), and rules.
+
 ## Cross-biome checklist
 
 Taken from the §1.12 audit. Updated items are not repeated here.
 
 **Atmosphere**
-- [ ] Per-biome sky, fog and light. The renderer has no per-level hook that I found (checked by grep, not a full read), only time of day and weather.
+- [ ] Per-biome sky, fog and light. The hook is `air` in `js/render/vfx/palettes.js`. Only the Voidscar and the Crystal Caverns use it so far; the campaign levels still follow only the time of day and the weather.
 - [ ] Rain, snow, fog and heat haze: move from the 2D canvas overlay to 3D; the fog volume exists only in the showroom ('Fog · Ground mist').
 - [ ] Wind: no streaks, flames do not lean (Missing).
 - [ ] Thunderstorm warning flash.

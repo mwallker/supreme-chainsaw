@@ -37,6 +37,7 @@ const RUNS = Math.max(1, +option('runs', 2) || 2), PARTS = option('only', 'load,
 const STAGES = {
   'js/render/buildings/plan.js': { cottagePlan: 'plan' },
   'js/render/buildings/cottage.js': { buildCottage: 'geometry' },
+  'js/render/models/world-models.js': { updateModels: 'house in frame' }, // per frame, what the house itself does on the processor
   'js/render/buildings/joints.js': { bakeJoints: 'shade' },
   'js/render/buildings/textures.js': { buildingMaterials: 'materials' },
   'js/render/buildings/painter.js': { paintPiece: 'sheet', hang: 'sheet together', normals: 'normal maps', paintIvy: 'ivy' },
@@ -60,6 +61,7 @@ const SIZE = { width: 1920, height: 1080 }, SMALL = { width: 960, height: 600 };
 function probe() {
   const real = requestAnimationFrame.bind(window), now = () => performance.now(), round = (v) => Math.round(v * 1000) / 1000;
   const P = window.__perf = { blocks: [], errors: [] };
+  try { localStorage.setItem('emberwake.fps.v1', 'off'); } catch { /* no storage on this page */ } // the panel times the card too, and only one can at a time
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
   // ---- stages: own time, without that of nested stages
@@ -154,9 +156,6 @@ function probe() {
     const g = context(), info = g.getExtension('WEBGL_debug_renderer_info');
     clock = Math.max(clock, now());
     step(); sync(); // brings a late repaint to the card
-    // Per frame, what the house itself does on the processor.
-    const update = window.house.update;
-    window.house.update = function (...a) { return P.stage('house in frame', update, this, a); };
     return { first: round(first), shaded: round(shaded), blocks: P.blocks.slice(), ...take(), card: info ? g.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown', timer: !!g.getExtension('EXT_disjoint_timer_query_webgl2'), lowPower: window.r.lowPower, isolated: crossOriginIsolated };
   };
 
@@ -252,7 +251,7 @@ function probe() {
     const { r, house } = window, { model } = house, zoom = document.querySelector('nav input'), { cam } = r, THREE = await import('three');
     wrapPasses();
     home ||= { x: cam.x, y: cam.y, yaw: cam.yaw, pitch: cam.pitch };
-    zoom.max = 9; zoom.value = view.zoom; cam.pitch = view.pitch; cam.yaw = home.yaw + (view.yaw || 0);
+    zoom.value = Math.log2(view.zoom); cam.pitch = view.pitch; cam.yaw = home.yaw + (view.yaw || 0);
     const back = view.at[1] / Math.tan(cam.pitch); // the camera aims at the ground, so step back until the line of sight meets the point
     cam.x = home.x + view.at[0] - Math.sin(cam.yaw) * back; cam.y = home.y + view.at[2] - Math.cos(cam.yaw) * back;
     const meshes = [], flat = new THREE.MeshBasicMaterial({ color: 0xcfc8bd });
@@ -479,7 +478,7 @@ function hotSpots({ profile }) {
 
 async function measure() {
   const started = Date.now(), server = await serve(), git = (c) => { try { return execSync('git ' + c, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
-  const h = HOUSES[0], address = `http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&effect=cottage&house=${h.seed}-${h.roof}-50-45-60-${h.storeys}${option('query') ? '&' + option('query') : ''}`;
+  const h = HOUSES[0], address = `http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&ground=flat&effect=cottage&house=${h.seed}-${h.roof}-50-45-60-${h.storeys}${option('query') ? '&' + option('query') : ''}`;
   let headed = flag('headed'), software = flag('software');
   const say = (text) => { if (flag('verbose')) process.stderr.write(`${((Date.now() - started) / 1000).toFixed(1)} s  ${text}\n`); };
   const result = { env: { date: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: git('rev-parse --short HEAD') + (git('status --porcelain -- js vendor img vfx-showroom.html') ? '+changes' : ''), cpu: os.cpus()[0].model.trim(), query: option('query') || '' } };

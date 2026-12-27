@@ -31,9 +31,13 @@ Use the gear button in the game or **Effect settings** in the [showroom](vfx-sho
 
 **Painted look** in the showroom tunes the painting filter: strength, fine detail, brush size, stroke length, ink outlines, paint thickness, light steps, color richness and contrast (100% leaves it as it is). Untick **Show** to compare with the plain picture. The panel also shows how long the filter takes on the graphics card, where the browser can measure it (Chrome and Edge). The sliders are saved in this browser for the showroom only; the campaign uses the defaults.
 
-The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey room), one of the five campaign landscapes or Old Town. The panels on the left pick the **effect**, in five sections: **Buildings**, **Trees**, **Surface effects**, **Item and creature effects**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
+Open the [Training dummy](vfx-showroom.html?biome=empty&effect=dummy) at the top of the showroom's left panel. Choose an action or skill, toggle one or more statuses, and optionally put a surface under the dummy. Drag **Animation** to pause at a specific frame. Change a status to compare that frame, or press **Play** to resume. **Clear** removes the statuses. The address keeps the action, statuses, surface and biome.
 
-**Biome settings** holds the seed, time of day, weather, flat or sloping ground, the river (flowing, still or frozen), vegetation and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
+The dummy previews movement in place and shows cast and impact cues. Frozen and Stunned interrupt actions, and Rooted keeps the feet planted. Status combinations are for visual testing, so you can compare even effects that cancel each other in combat. No damage, turn costs or elemental reactions are simulated.
+
+The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey floor), one of the five campaign landscapes, the Voidscar, the Crystal Caverns or Old Town. The panels on the left pick the **effect**, in six sections: **Buildings**, **Trees**, **Surface effects**, **Item and creature effects**, **Statuses**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
+
+**Biome settings** holds the seed, time of day, weather, strength and direction of the wind, the shape of the ground, the river (flowing, still or frozen), vegetation, how the grass gets sparser with distance, and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The ground is an open plot without the rock that rings a campaign map. Beside the stage stands a hill that rises gently on one side and breaks off on the others; choose **Hill** in the first list of the bottom bar to see both sides, **Cliff** for the rock, **Shore** for the water, **Stage** for the effects. **Ground** in the settings swaps the hill for a low slope or for level ground; the dunes keep their ridges. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
 
 Choose **Buildings → Cottage** to generate a house from a seed. **Building settings** holds the seed, roof (shingles or thatch), size, wear and ivy. **Another cottage** picks a new seed, and **Look inside** opens the door, roof and nearest walls. **Show the building elements** lays out the parts that every house is made of. The address keeps the house, so a link shows the same one. The campaign still uses its simple houses. See [Buildings](docs/BUILDINGS.md) for how the generator works.
 
@@ -43,7 +47,19 @@ With a fire effect selected, open **Effect settings** to choose Hearthfire (defa
 
 In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface effects**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Effect settings, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
 
-The showroom uses the game renderer without a campaign. Use Orbit or drag with the middle mouse button. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view, 2.2 is the closest gameplay view and higher values are for inspection.
+The showroom uses the game renderer without a campaign. Move the camera with `WASD`; Replay or another choice under Place brings it back. Use Orbit or drag with the middle mouse button to turn the camera, and the mouse wheel or the slider to zoom. Pause freezes the effects while you move the camera. Press Replay while paused to inspect the start of a strike. Zoom 1 is the default game view. The game goes from .3 to 4 and the showroom from .2, with all of its land in view, to 12. Check **Triangles** beside it to see the edges of every triangle over the darkened picture. The performance panel in the corner is described below; F3 hides and shows it.
+
+### Performance panel
+
+The panel in the bottom left corner of the game, the showroom and the stress test shows frame times and what they are made of. F3 hides and shows it. While it is hidden, nothing is timed.
+
+- **Draw calls** are those of the picture and, apart from them, those into the shadow map. Click the line to list where they come from. A group in the list opens to show what is in it.
+- **CPU** is the time the page's own thread works for a frame, including the steps of the simulation between frames, and its share of the frame time. Workers, the weather overlay and the browser itself are not in it.
+- **GPU** is the time the graphics card works for a frame, and its share of the frame time. A card with little to do lowers its clock, which raises both numbers.
+- **JavaScript memory** is the heap in use. Only Chrome, Edge and other Chromium browsers report it.
+- **GPU memory** adds up the textures, meshes, render targets and the canvas of this page. It is an estimate, since the driver decides how it stores them.
+
+A web page cannot read the load of the whole computer; the Task Manager shows that.
 
 ## Starting and continuing
 
@@ -291,6 +307,8 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
+  data/scenery.js  which houses stand and which trees grow in each level of the campaign, and where: edit it to change them
+  sim/houses.js  the walls, doorways and furniture of those houses, from the plans that are drawn
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
@@ -299,15 +317,36 @@ js/
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
+  ui/fps.js  the performance panel; F3 hides and shows it
+  render/gpu-cost.js  times the graphics card and counts the memory it holds, for the performance panel
+  render/draw-list.js  counts draw calls by what is drawn, from the `name` ("Group/thing") of a mesh or its nearest named parent
+  ui/draw-table.js  shows them as a list in the performance panel
+  ui/camera-keys.js  moves the camera of the showroom with WASD
+  render/models/world-models.js  puts a house, a tree, an object or a creature at a place in the world; used by the campaign, the playground, the stress test and the render catalog
+  render/models/houses.js  the houses of the campaign: they open for the player who is inside
+  render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
+  render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
+  render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
+  render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
+  render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
+  render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import
+  render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
+  render/simplify.js  fewer triangles for the same shape, used for stones that are far away
   render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js (panels, drag & drop, context menus, targeting)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
+tests/gpu-cost.test.js   the performance panel: memory is counted right, the card is timed without waiting
+tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
+tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
+tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
+tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
+tools/stress.mjs    stress test (`npm run stress`): grass, a wood and 0 to 20 houses while the camera circles. To watch it, open /stress-test.html on the dev server
 ```
 
 The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are pure and shared by host and clients, so the UI can preview results (combine outcome, available interactions, range/LOS) without a round trip, while the host stays authoritative.
@@ -315,11 +354,11 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 ## Rendering notes
 
 - The renderer maps cell `(x, y)` to world `(hx, height, hz)` with `hx = (x + 0.5 + (y odd ? 0.5 : 0))·0.5`, `hz = (y·√3/2 + 0.5)·0.5`.
-- **No grid shapes on screen.** Terrain is one mesh on a regular lattice that has nothing to do with the cells. Each lattice point blends the heights and colours of the cells within a metre. Where heights jump by a cliff, a tight kernel keeps the face steep, and steep ground is coloured as bare rock. Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are continuous masonry. The hover marker is a circle on the ground, or a ring around a creature's feet: there is no cell outline. Pointing near a creature's feet selects it.
+- **No grid shapes on screen.** Terrain is one mesh on a regular lattice that has nothing to do with the cells. Each lattice point blends the heights and colours of the cells within a metre. Steps of one level are eased into slopes and the edges of cliffs are rounded, so neither the levels nor the hexes show. The mesh has a corner at every point only where the ground bends. Level ground and even slopes are covered by large triangles, so the colours lie in textures and not on the corners (`js/render/ground.js`). Where heights jump by a cliff, a tight kernel keeps the face steep, and steep ground is bare rock of the biome's own stone, with a relief of its own (`js/render/vfx/cliffs.js`). Surfaces (oil, water, fire…), range and light overlays are soft decals that hug the ground and fade out at their edges. Walls are continuous masonry. The hover marker is a circle on the ground, or a ring around a creature's feet: there is no cell outline. Pointing near a creature's feet selects it.
 - Clicking raycasts against creatures, props and tree/rock instances first, then marches the ray over the height field.
 - **Smooth movement.** The host moves creatures continuously along straight legs and reports where they stand (`wx`, `wz`) together with the corners they turned at since the last report (`tr`). Clients receive those reports in uneven 10 Hz bursts. The renderer queues the reported points per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so corners are rounded a little. A long walk at an awkward angle now deviates 0 m from the straight line (the cell-by-cell version wandered about a metre off it).
 - **Overlays are circles, not cells.** Ranges and blast areas are soft polar meshes that hug the terrain (`DiscLayer`), with a thin rim at exactly the radius; the range disc is tinted by light and left unlit where the caster has no line of sight. On your turn in combat the whole area you can walk to with your movement points is shaded, with a bright edge (`reachField` in `js/sim/map.js`): it bends round walls, cliffs, trees and other creatures exactly as real routes do, and climbs cost their pause. The path preview under the pointer is a dotted line along the real route, green while affordable and red beyond.
-- Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 6 point lights assigned to the nearest fires.
+- Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 8 point lights assigned to the nearest fires. How to keep it fast, and how to measure it, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Painted look** (`js/render/paint-filter.js`) repaints every finished frame of the campaign and the showroom: brush dabs that follow the shapes (an anisotropic Kuwahara filter), ink outlines, light steps and richer color. The defaults are `paintControls` in `js/render/vfx/settings.js`.
 - **Anti-aliasing** runs in two steps on every device: MSAA on the canvas for triangle edges, then an SMAA pass over the finished frame for edges drawn inside shaders (`js/render/post-aa.js`; the pass itself is vendored from Three.js r160).
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).

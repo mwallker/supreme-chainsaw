@@ -47,7 +47,7 @@ export function aiStep(G, e) {
     const t = foes.find((f) => dist(e.x, e.y, f.x, f.y) <= w.range && (w.range <= 1 || sees(f)));
     if (t) {
       e.ap -= w.ap;
-      G.weaponStrike(e, t, 1);
+      G.weaponAttack(e, t);
       return 750;
     }
   }

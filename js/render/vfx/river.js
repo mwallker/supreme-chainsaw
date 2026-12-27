@@ -1,22 +1,49 @@
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { lavaSurface } from './drylands.js';
+import { voidSurface } from './void.js';
 import * as THREE from 'three';
 import { fractureMap } from './frost.js';
-import { waves } from './water.js';
+import { DEEPEST, FASTEST, channelMap, courseMap, gravelTile, waveTile } from './water-maps.js';
+import { riverHead, riverSurface } from '../shaders/river.glsl.js';
 
-// The painted water of the campaign and the playground. The height of the wet stones is recorded with the bed so
-// the reflected bank and the thin waterline follow the same silhouettes.
-export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
-  const level = r.water.position.y;
+/**
+ * The water of each biome: how much of red, green and blue it takes away in a metre, the colour of what floats in it, and its bed, which is gravel
+ * and mud. `stones` is how much of the bed is gravel, and `lap` how much it foams along its banks.
+ */
+const WATERS = {
+  greenwood:{absorb:[2.3,1.12,1.45], murk:'#1d3838', gravel:'#c9b594', mud:'#5d4c36', stones:1, foam:'#dfe6e2', lap:1},
+  marsh:{absorb:[3.6,2.7,5.2], murk:'#2d331d', gravel:'#8f8a68', mud:'#4a4430', stones:.45, foam:'#a9a684', lap:.42},
+  barrow:{absorb:[2.3,.8,.62], murk:'#1c3f50', gravel:'#a9b3ba', mud:'#565c60', stones:1, foam:'#e6eef0', lap:1},
+  caverns:{absorb:[2.4,.62,.55], murk:'#0c2f3a', gravel:'#8e97a0', mud:'#4a4a4e', stones:.8, foam:'#c9dadf', lap:.6},
+  dunes:{absorb:[2.7,.72,.50], murk:'#125059', gravel:'#e0bd86', mud:'#b18b58', stones:.22, foam:'#e8e6d6', lap:.7},
+};
+/** What the shader of clear water needs, see openWater in river.glsl.js. */
+export function waterLook(r, biome) {
+  const {absorb,murk,gravel,mud,stones,foam,lap} = WATERS[biome.id] || WATERS.greenwood, color = c => ({value:new THREE.Color(c)}), sunny = biome.look.cave ? .06 : 1; // no sun glitters on a river under the rock
+  return {
+    waveTile:{value:waveTile(r.lowPower)}, gravelTile:{value:gravelTile(r.lowPower)},
+    waterAbsorb:{value:new THREE.Vector3(...absorb)}, waterMurk:color(murk), bedStone:color(gravel), bedMud:color(mud), bedStones:{value:stones}, foamLap:{value:lap}, foamTone:color(foam),
+    skyTone:{value:r.scene.background}, sunTone:{value:r.sun.color}, sunPower:{get value() { return r.sun.intensity*sunny; }},
+  };
+}
+
+// The water of the campaign and the playground. The height of the wet stones is recorded with the bed so that the
+// mirrored bank and the foam along the waterline follow the same silhouettes.
+// `fall` is what dressFalls returns: its stream on the hill is a part of the river, and where it lands it stirs up the pool.
+export function dressRiver(r, biome, seed, {stones, rafts, anchor, fall}) {
+  const level = r.water.position.y, stream = fall?.stream, landing = fall?.landing, surface = (x,z) => stream?.at(x,z)?.y ?? level;
   const {NX,NZ,S} = r.lat;
   const spanX = (NX-1)*S, spanZ = (NZ-1)*S;
   // One bed map for the whole world, as fine as a texture allows.
   const width = Math.min(r.lowPower ? 1024 : 2048, Math.ceil(spanX*24)), height = Math.round(width*spanZ/spanX);
   const step = spanX/width, stepZ = spanZ/height;
   const heights = new Uint8Array(width*height);
-  const encode = y => Math.round(255*THREE.MathUtils.clamp(.5+2*(y-level),0,1));
-  for (let j=0;j<height;j++) for (let i=0;i<width;i++) heights[j*width+i] = encode(r.gy(i*step,j*stepZ));
+  const encode = (y,water = level) => Math.round(255*THREE.MathUtils.clamp(.5+2*(y-water),0,1));
+  for (let j=0;j<height;j++) for (let i=0;i<width;i++) {
+    const x = i*step, z = j*stepZ, water = surface(x,z);
+    heights[j*width+i] = encode(water===level ? r.gy(x,z) : Math.max(r.gy(x,z),water-.15),water); // a stream can be waded
+  }
   // Stamp what breaks the surface into the bed, so the waterline and the reflected bank follow it.
   function stamp(x,z,w,d,value) {
     const u = x/step, v = z/stepZ;
@@ -26,7 +53,7 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
         if (f>0) heights[j*width+i] = Math.max(heights[j*width+i],value(Math.sqrt(f)));
       }
   }
-  for (const s of stones) stamp(s.x,s.z,s.w,s.d,f=>encode(s.y+s.h*f));
+  for (const s of stones) { const water = surface(s.x,s.z); stamp(s.x,s.z,s.w,s.d,f=>encode(s.y+s.h*f,water)); }
   // Keep the clean bed for ice, before adding shadows from floating leaves.
   const bareBed = heights.slice();
   for (const p of rafts) stamp(p.x,p.z,p.w*1.2,p.w*1.2,()=>encode(level-.058));
@@ -39,24 +66,43 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
   const still = {value:false}, frozen = {value:false}, rippleStart = {value:-10};
   const focus = {value:new THREE.Vector2()}, anchored = {value:anchor || focus.value};
   const river = {still,frozen,rippleStart,focus};
+  function pour() {
+    if (!stream) return;
+    const mesh = new THREE.Mesh(stream.geometry,r.water.material);
+    mesh.receiveShadow = true;
+    fall.group.add(mesh);
+  }
   // The river, or the lava that runs in its bed, may not be ready.
   if (!isReady('scenery:water') || !isReady(biome.id==='ashlands' ? 'tile:LAVA' : 'tile:SHALLOW')) {
     r.water.material = missingMaterial();
+    pour();
     return river;
   }
   const bank = depthMap(heights), iceBank = depthMap(bareBed);
   const mat = r.water.material;
+  pour();
   mat.addEventListener('dispose',()=>{ bank.dispose(); iceBank.dispose(); });
   mat.customProgramCacheKey = ()=>'meadow-river';
   mat.roughness = .86;
   mat.metalness = 0;
   const region = new THREE.Vector4(-step/2,-stepZ/2,spanX,spanZ);
+  const course = [spanX,spanZ,(x,z)=>r.gy(x,z)<surface(x,z)-.03,stones.filter(s=>s.w>.16 && s.y+s.h>surface(s.x,s.z)).map(s=>({x:s.x,z:s.z,w:s.w})),landing,stream?.at];
   if (biome.id==='ashlands') {
-    lavaSurface(mat,r.waterTime,iceBank,region);
+    const flow = courseMap(...course);
+    mat.addEventListener('dispose',()=>flow.dispose());
+    lavaSurface(r,mat,iceBank,region,flow,landing);
     return river;
   }
+  if (biome.look.ground.crust) {
+    voidSurface(r,mat,iceBank,region,biome.look.glow);
+    return river;
+  }
+  const channel = channelMap(...course), look = waterLook(r,biome);
+  mat.addEventListener('dispose',()=>channel.dispose());
+  mat.roughness = 1;
+  mat.defines = {...mat.defines, DEEPEST:DEEPEST.toFixed(3), FASTEST:FASTEST.toFixed(3)};
   mat.onBeforeCompile = shader => {
-    shader.uniforms.waterTint = {value:new THREE.Color(({marsh:0xdeb887,dunes:0xaaffed})[biome.id] ?? 0xffffff)};
+    Object.assign(shader.uniforms,look,{channel:{value:channel}, fallAt:{value:landing ? new THREE.Vector4(landing.x,landing.z,landing.half,1) : new THREE.Vector4()}});
     shader.uniforms.frozen = frozen;
     shader.uniforms.fractures = {value:fractureMap()};
     shader.uniforms.still = still;
@@ -66,95 +112,7 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor}) {
     shader.uniforms.region = {value:region};
     shader.uniforms.focus = focus;
     shader.uniforms.anchor = anchored;
-    shader.fragmentShader = `
-      uniform sampler2D bank;
-      uniform vec4 region;
-      uniform vec2 focus, anchor;
-      uniform sampler2D fractures;
-      uniform bool frozen;
-      uniform vec3 waterTint;
-      uniform bool still;
-      uniform float rippleStart;
-      uniform float riverTime;
-      ${waves}
-      float depthAt(vec2 p) {
-        vec2 uv = (p-region.xy)/region.zw;
-        vec2 edge = abs(uv-.5);
-        return mix(.5-texture2D(bank,uv).r,.28,smoothstep(.495,.5,max(edge.x,edge.y)));
-      }
-    ` + shader.fragmentShader.replace('#include <normal_fragment_begin>', `
-      #include <normal_fragment_begin>
-      vec3 eye = normalize(vViewPosition) * mat3(viewMatrix);
-      vec2 p = cameraPosition.xz - (vViewPosition * mat3(viewMatrix)).xz;
-      vec2 axis = normalize(vec2(viewMatrix[0].z,viewMatrix[2].z));
-      vec2 local = p-anchor;
-      // The sun's glitter path follows the view.
-      float sunOffset = dot(p-focus,vec2(axis.y,-axis.x))-1.08;
-      // Anchor the wind to the river while the camera orbits.
-      vec2 q = vec2(local.x-local.y,local.x+local.y)*.7071;
-      // Keep the pool's painted surface fixed. Only the local disturbance
-      // uses the playback clock, and its envelope goes exactly to zero.
-      float flow = still ? 0. : riverTime;
-      vec3 w = waterWaves(p,flow*.55);
-      float chop = current(q*vec2(7.,38.) + vec2(w.y,w.z*.7-flow*1.3));
-      float fine = current(q*vec2(17.,85.) + vec2(w.z,chop*.64-flow*1.9));
-      float stroke = .45*w.z+.65*chop+.36*fine;
-      float ring = 0.;
-      if (still) {
-        float age = riverTime-rippleStart;
-        float offset = length(local)-age*1.35;
-        float envelope = smoothstep(0.,.16,age)*(1.-smoothstep(.3,1.8,age));
-        ring = sin(offset*31.)*exp(-offset*offset*11.)*envelope;
-        stroke = stroke*.22 + ring;
-      }
-      float depth = depthAt(p);
-      float shoal = 1.-smoothstep(.0,.28,depth);
-      // Look back up the bank along the reflected ray. Narrow strokes break
-      // the long dark projections of the reeds as the surface moves.
-      vec2 ray = axis*clamp(length(eye.xz)/eye.y,.15,2.4);
-      float reach = .47+.21*stroke+.14*current(q*vec2(22.,2.));
-      float shade = 1.-smoothstep(-.05,.26,depthAt(p-ray*reach));
-      shade = max(shade*.76,1.-smoothstep(-.04,.24,depthAt(p-ray*reach*.45)));
-      float sky = smoothstep(-.65,.72,w.x+.36*w.y+.23*stroke);
-      vec3 body = mix(vec3(.029,.074,.105),vec3(.072,.166,.25),sky);
-      body *= 1.+.13*stroke+.05*fine;
-      body *= mix(1.,.55,smoothstep(.34,.47,depth)); // deep water, which cannot be waded
-      body = mix(body,vec3(.018,.034,.033)*(1.+stroke*.36),max(shade,.87*shoal));
-      float crest = chop+.48*fine+.27*w.z;
-      if (still) crest = crest*.64 + ring*.76;
-      float sun = 1.-smoothstep(.03,.52,abs(sunOffset+.22*stroke+.12*w.y));
-      float shine = sun*(.06+1.35*smoothstep(.48,1.14,crest))*(1.-shade);
-      body += vec3(.96,.54,.27)*shine*(1.-eye.y*.86);
-      body += vec3(.29,.32,.32)*smoothstep(1.13,1.52,crest);
-      float rim = 1.-smoothstep(.002,.016+fwidth(depth),abs(depth-.024-.012*stroke));
-      body += vec3(.36,.35,.27)*rim*smoothstep(-.23,.56,stroke);
-      float opacity = still ? .79-.37*shoal+.12*(1.-eye.y) : .97-.24*shoal;
-      diffuseColor = vec4(body*waterTint, opacity+.23*rim);
-      if (frozen) {
-        // The pale lip stays locked to the surface. The darker split below
-        // it shifts slightly with the eye, like a fault seen through glass.
-        vec2 uv = local*.112+.5;
-        float seam = texture2D(fractures,uv).r;
-        float fault = texture2D(fractures,uv-eye.xz*.0036,1.1).r;
-        vec2 grain = vec2(dot(local,vec2(.8,.6)),dot(local,vec2(-.6,.8)));
-        float haze = current(grain*vec2(.62,1.42)+.13*w.y)+.24*current(grain*5.);
-        float frost = smoothstep(.16,.92,shoal+.23*haze+.13*chop);
-        vec3 ice = mix(vec3(.065,.14,.208),vec3(.195,.311,.38),
-                       smoothstep(-1.,1.,haze+.21*w.z));
-        ice = mix(ice,vec3(.52,.63,.65),.84*frost);
-        float contact = 1.-smoothstep(.0,.075,depth);
-        ice *= (1.-.46*contact)*(1.-.34*shade)*(1.+.054*fine+.06*chop);
-        ice = mix(ice,vec3(.025,.092,.159),.83*fault);
-        ice += vec3(.39,.4,.38)*seam*(.72+.35*w.y);
-        // Long, soft sky reflections pass over the fixed fractures.
-        float band = dot(local,vec2(.52,-.85))+.12*w.y+.04*w.z;
-        float light = 1.-smoothstep(.0,.68,abs(band+.82*sin(riverTime*.36)+eye.x));
-        float facet = smoothstep(.36,.44,light+.16*haze+.05*chop);
-        ice += vec3(.115,.14,.16)*(.59*light+.41*facet)*(.45+.55*sky);
-        ice += vec3(.53,.49,.38)*light*seam*smoothstep(.22,.69,w.z);
-        diffuseColor = vec4(ice,.96);
-      }
-    `);
+    shader.fragmentShader = riverHead + shader.fragmentShader.replace('#include <normal_fragment_begin>', riverSurface);
   };
   return river;
 }

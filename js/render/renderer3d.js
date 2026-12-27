@@ -6,27 +6,43 @@
 import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
 import { PaintFilter } from './paint-filter.js';
-import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
-import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
+import { MeshView } from './mesh-view.js';
+import { trackGpuMemory } from './gpu-cost.js';
+import { named } from './draw-list.js';
+import { STATUS_HANDLED } from './vfx/statuses.js';
+import { StatusBodies } from './vfx/status/bodies.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
 import { electricWaterMaterial } from './vfx/electric-water.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial } from './vfx/fire.js';
-import { iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
+import { iceChips, frostCast, fractureMap } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
-import { stoneGeometry, stoneMaterial } from './vfx/meadow.js';
+import { stoneMaterial } from './vfx/meadow.js';
+import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
+import { easeSteps, groundMesh, roundWalls } from './ground.js';
+import { rockTone, wallRelief } from './vfx/cliffs.js';
+import { shapeFalls } from './vfx/waterfalls.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
+import { recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { isTree, syncWoods, treeSize } from './models/woods.js';
+import { openHouses, syncHouses } from './models/houses.js';
 import { FX, ELEMENT_FX } from './fx.js';
+import { STAGES, recoil } from './stages.js';
+import { pose, endMotion } from './motions.js';
+import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
+import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
+import { particleFragment, particleVertex } from './shaders/particles.glsl.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
 import { isReady } from './status.js';
+import { WalkGrid } from './walk-grid.js';
 import { T, TILES } from '../data/tiles.js';
-import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
+import { OBJECTS } from '../data/objects.js';
 import { STATUS } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
@@ -46,11 +62,28 @@ const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
+const FIRELIGHT = new THREE.Color('#ff9a40');
+const FREEZES = new Set(['crate', 'chest', 'barrel', 'pile']), ICED = { frozen: 1 };
+const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
+
+/** Sends only the first n items of a buffer to the card, not all that it has room for. With none there is nothing to send. */
+function uploadFirst(attribute, n) {
+  if (!n) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, n * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
+/** Where an instance stands, from the arguments of Pool.add(). The matrix is shared: use it at once. */
+function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
+  E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
+  return M4.compose(V, Q, S3);
+}
 
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
-  constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false } = {}) {
+  constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false, draw = true } = {}) {
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
@@ -58,24 +91,24 @@ class Pool {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = receive;
+    this.mesh.visible = draw; // the mouse finds it all the same
     this.cap = cap; this.n = 0; this.ids = [];
+    this.tinted = false; // has any instance since begin() a colour of its own?
     this.pick = pick;
     scene.add(this.mesh);
   }
-  begin() { this.n = 0; }
+  begin() { this.n = 0; this.tinted = false; }
   add(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
     if (this.n >= this.cap) return;
-    E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
-    M4.compose(V, Q, S3);
-    this.mesh.setMatrixAt(this.n, M4);
-    if (color) this.mesh.setColorAt(this.n, C.set(color));
+    this.mesh.setMatrixAt(this.n, poolMatrix(x, y, z, sx, sy, sz, ry, color, id, rx, rz));
+    if (color) { this.mesh.setColorAt(this.n, C.set(color)); this.tinted = true; }
     this.ids[this.n] = id;
     this.n++;
   }
   end() {
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    uploadFirst(this.mesh.instanceMatrix, this.n);
+    if (this.tinted) uploadFirst(this.mesh.instanceColor, this.n);
     this.mesh.boundingSphere = null; this.mesh.boundingBox = null;
   }
 }
@@ -95,16 +128,17 @@ const BLOB_T = 0.5; // the outline is where the summed field crosses this
 const BLOB_TEX = 3; // field texels per cell
 const BLOB_MAX = 1024; // texture side cap
 const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
+// The points of a cell's patch, from its middle: the middle, the inner ring, the corners. And how much each of them takes from the
+// cell itself and its six neighbours: that depends on the distances alone, which are the same for every cell.
+const PATCH = [[0, 0], ...CORNER.map(([x, z]) => [x * INNER, z * INNER]), ...CORNER];
+const PATCH_W = PATCH.map(([px, pz]) => [[0, 0], ...neighbors(0, 0)].map(([nx, ny], i) => {
+  const d = Math.hypot(px - (i ? hx(nx, ny) - hx(0, 0) : 0), pz - (i ? hz(nx, ny) - hz(0, 0) : 0)) / CELL;
+  return Math.exp(-(d * d) / BLOB_K);
+}));
 /**
- * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
- * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
- * cells, so the outline is a smooth, irregular curve with no trace of the lattice.
- */
-const BLOB_GLSL = `
-float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }`;
-/**
- * Cuts a liquid layer to the soft outline of its field texture (see DecalLayer.setBlob). Two kinds of material:
+ * Cuts a liquid layer to the soft outline of its field texture (a blurred sum of the cells, in world space, see DecalLayer.setBlob),
+ * roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex cells, so it is a smooth,
+ * irregular curve with no trace of the lattice. Two kinds of material:
  *  - the surfaces' own ShaderMaterials (ice, oil, poison, charged water) already roughen their edge from a `mask` varying
  *    (the vertex alpha); the field replaces that mask with one that falls from the vertex alpha to nothing across the outline,
  *    so each surface keeps drawing its own rim (frost lip, oil film edge, poison foam) along the new organic contour;
@@ -120,19 +154,8 @@ function blobShader(mat, U) {
       .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform sampler2D uField;
-uniform vec4 uBox;
-varying vec2 vWP;${BLOB_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
-  vec2 uv = (vWP - uBox.xy) / uBox.zw;
-  float cover = texture2D(uField, uv).r * 2.0;
-  float rough = bn(vWP * 2.5) * 0.75 + bn(vWP * 7.0) * 0.25 - 0.5;
-  float edge = smoothstep(${BLOB_T.toFixed(2)} - 0.05, ${BLOB_T.toFixed(2)} + 0.05, cover + rough * 0.35);
-  diffuseColor.a *= edge;
-  if (diffuseColor.a < 0.01) discard;
-}`);
+      .replace('#include <common>', blobHead)
+      .replace('#include <color_fragment>', blobCut(BLOB_T));
   };
   mat.customProgramCacheKey = () => prevKey + '|blob';
 }
@@ -140,13 +163,7 @@ function blobMask(mat, U) {
   Object.assign(mat.uniforms, U);
   const swap = (src, from, to) => { if (!src.includes(from)) throw new Error('blob mask: shader has no "' + from + '"'); return src.replace(from, to); };
   mat.vertexShader = swap(swap(mat.vertexShader, 'varying float mask;', 'varying float maskRaw;\nvarying vec2 vWP;'), 'mask = color.a;', 'maskRaw = color.a;\n        vWP = position.xz;');
-  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', `varying float maskRaw;
-      varying vec2 vWP;
-      uniform sampler2D uField;
-      uniform vec4 uBox;`), 'void main() {', `void main() {
-        float cover = texture2D(uField, (vWP - uBox.xy) / uBox.zw).r * 2.0;
-        if (cover < ${(BLOB_T - 0.35).toFixed(2)}) discard;
-        float mask = maskRaw * smoothstep(${(BLOB_T - 0.3).toFixed(2)}, ${(BLOB_T + 0.4).toFixed(2)}, cover);`);
+  mat.fragmentShader = swap(swap(mat.fragmentShader, 'varying float mask;', blobMaskHead), 'void main() {', blobMaskMain(BLOB_T));
   mat.needsUpdate = true;
 }
 class DecalLayer {
@@ -168,7 +185,7 @@ class DecalLayer {
     let v = 0, t = 0;
     const B = new THREE.Color();
     this.start = new Map();
-    for (const [x, y, c, a = 1] of items) {
+    for (const [x, y, , a = 1] of items) {
       if (!map.inb(x, y)) continue;
       this.start.set(map.idx(x, y), v);
       const own = member.get(map.idx(x, y));
@@ -240,6 +257,10 @@ class DecalLayer {
    */
   setBlob(items) {
     const r = this.r, map = r.view.map, W = map.W;
+    // The same cells on the same ground, and none of them half faded: what is there stays.
+    const sig = `${r.groundRev}|${r.myFloor()}|${JSON.stringify(items)}`;
+    if (sig === this.sig && !this.faded()) return;
+    this.sig = sig;
     const col = new Map(), opa = new Map(), fill = new Map();
     for (const [x, y, c, a = 1, f = 1] of items) if (map.inb(x, y)) { const k = map.idx(x, y); col.set(k, new THREE.Color(c)); opa.set(k, a); fill.set(k, f); }
     const cells = new Map(); // tile -> [x, y]: members and the ring around them
@@ -252,26 +273,27 @@ class DecalLayer {
     this.buildField(col);
     const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
     let v = 0, t = 0;
-    const lift = this.lift, B = new THREE.Color();
-    const occ = (k) => (col.has(k) ? 1 : 0);
-    const fallback = new THREE.Color();
+    const lift = this.lift, around = new Array(7), strength = new Float64Array(7); // the cell and its neighbours: colour and opacity of the members
     for (const [k, [x, y]] of cells) {
-      const base = v, cx = hx(x, y), cz = hz(x, y);
+      const base = v, cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y);
       // an empty ring cell whose corners see no member takes the colour of the members next to it (never transparent: the outline decides where the puddle ends)
-      let fa = 0, fn = 0; fallback.setRGB(0, 0, 0);
-      for (const kk of col.has(k) ? [k] : neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny)).map(([nx, ny]) => map.idx(nx, ny)).filter((q) => col.has(q))) { fallback.add(col.get(kk)); fa += opa.get(kk); fn++; }
-      if (fn) { fallback.multiplyScalar(1 / fn); fa /= fn; }
+      let fr = 0, fg = 0, fb = 0, fa = 0, fn = 0;
+      for (let i = 0; i < 7; i++) {
+        const q = i === 0 ? k : map.inb(nb[i - 1][0], nb[i - 1][1]) ? map.idx(nb[i - 1][0], nb[i - 1][1]) : -1, c = around[i] = col.get(q);
+        if (!c) continue;
+        strength[i] = opa.get(q);
+        if (i && around[0]) continue; // a member stands for itself
+        fr += c.r; fg += c.g; fb += c.b; fa += strength[i]; fn++;
+      }
+      if (fn) { fr /= fn; fg /= fn; fb /= fn; fa /= fn; }
       for (let j = 0; j < 13; j++) {
-        const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
-        const px = cx + ox, pz = cz + oz;
-        pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3);
+        const px = cx + PATCH[j][0], pz = cz + PATCH[j][1], weights = PATCH_W[j];
+        pos[v * 3] = px; pos[v * 3 + 1] = r.surfAt(px, pz) + lift; pos[v * 3 + 2] = pz;
         // colour and strength: the blend of the member cells around this point
-        this.blobField(x, y, px, pz, occ);
-        const acc = this._acc;
-        B.setRGB(0, 0, 0); let a = 0, ws = 0;
-        for (let i = 0; i < acc.ci.length; i++) { const c = col.get(acc.ci[i]), w = acc.w[i]; B.r += c.r * w; B.g += c.g * w; B.b += c.b * w; a += opa.get(acc.ci[i]) * w; ws += w; }
-        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.copy(fallback); a = fa; }
-        rgba.set([B.r, B.g, B.b, a], v * 4);
+        let R = 0, G = 0, B = 0, A = 0, ws = 0;
+        for (let i = 0; i < 7; i++) { const c = around[i], w = weights[i]; if (c) { R += c.r * w; G += c.g * w; B += c.b * w; A += strength[i] * w; ws += w; } }
+        if (ws > 0) { R /= ws; G /= ws; B /= ws; A /= ws; } else { R = fr; G = fg; B = fb; A = fa; }
+        rgba[v * 4] = R; rgba[v * 4 + 1] = G; rgba[v * 4 + 2] = B; rgba[v * 4 + 3] = A;
         v++;
       }
       for (let j = 0; j < 6; j++) {
@@ -288,19 +310,6 @@ class DecalLayer {
     g.computeBoundingSphere();
     this.mesh.visible = v > 0;
   }
-  /** The cells around (x, y) that are members (weight by distance from (px, pz)), left in this._acc. */
-  blobField(x, y, px, pz, occ) {
-    const map = this.r.view.map;
-    const out = this._acc || (this._acc = { ci: [], w: [] });
-    out.ci.length = 0; out.w.length = 0;
-    for (const [cx, cy] of [[x, y], ...neighbors(x, y)]) {
-      if (!map.inb(cx, cy)) continue;
-      const k = map.idx(cx, cy);
-      if (!occ(k)) continue;
-      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL;
-      out.ci.push(k); out.w.push(Math.exp(-(d * d) / BLOB_K));
-    }
-  }
   /** (Re)creates the field texture over the cells and stamps every member into it. */
   buildField(col) {
     const map = this.r.view.map, W = map.W;
@@ -314,7 +323,8 @@ class DecalLayer {
     const tw = Math.ceil((x1 - x0) / ts), th = Math.ceil((z1 - z0) / ts);
     this.fx = { x0, z0, ts, tw, th, f: new Float32Array(tw * th), u8: new Uint8Array(tw * th) };
     for (const k of col.keys()) this.stamp(k, this.fill.get(k));
-    this.fx.u8.set(Uint8Array.from(this.fx.f, (f) => Math.min(255, Math.round((f / 2) * 255))));
+    const { f, u8 } = this.fx;
+    for (let q = 0; q < f.length; q++) u8[q] = Math.min(255, Math.round((f[q] / 2) * 255));
     this.tex?.dispose();
     this.tex = new THREE.DataTexture(this.fx.u8, tw, th, THREE.RedFormat, THREE.UnsignedByteType);
     this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
@@ -329,17 +339,26 @@ class DecalLayer {
     const fx = this.fx, W = this.r.view.map.W, x = k % W, y = (k / W) | 0, cx = hx(x, y), cz = hz(x, y);
     const R = BLOB_REACH * CELL, i0 = Math.max(0, Math.floor((cx - R - fx.x0) / fx.ts)), i1 = Math.min(fx.tw - 1, Math.ceil((cx + R - fx.x0) / fx.ts));
     const j0 = Math.max(0, Math.floor((cz - R - fx.z0) / fx.ts)), j1 = Math.min(fx.th - 1, Math.ceil((cz + R - fx.z0) / fx.ts));
-    const R2 = BLOB_REACH * BLOB_REACH;
+    const R2 = BLOB_REACH * BLOB_REACH, { f, u8, tw } = fx, n = i1 - i0 + 1;
+    // exp(-(x² + z²)) = exp(-x²)·exp(-z²): one row and one column of factors serve all texels of the bump
+    const xx = new Float64Array(n), wide = new Float64Array(n), narrow = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const dx = (fx.x0 + (i0 + i + 0.5) * fx.ts - cx) / CELL;
+      xx[i] = dx * dx; wide[i] = Math.exp(-xx[i] / BLOB_KW); narrow[i] = Math.exp(-xx[i] / BLOB_KN);
+    }
     for (let j = j0; j <= j1; j++) {
-      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL;
-      for (let i = i0; i <= i1; i++) {
-        const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
+      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL, zz = dz * dz;
+      const w = amount * BLOB_AW * Math.exp(-zz / BLOB_KW), s = amount * BLOB_AN * Math.exp(-zz / BLOB_KN);
+      for (let i = 0; i < n; i++) {
+        const d2 = xx[i] + zz;
         if (d2 > R2) continue;
-        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + (d2 < 1.5 ? BLOB_AN * Math.exp(-d2 / BLOB_KN) : 0)));
-        if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
+        const q = j * tw + i0 + i, sum = (f[q] += w * wide[i] + (d2 < 1.5 ? s * narrow[i] : 0));
+        if (bytes) u8[q] = Math.max(0, Math.min(255, Math.round((sum / 2) * 255)));
       }
     }
   }
+  /** Is a cell drawn at less than its full strength? */
+  faded() { for (const F of this.F?.values() || []) if (F < 1) return true; return false; }
   /** Fades cells in or out (tile -> 0..1): only the field around them changes, so a new cell swells the blob. */
   fadeBlob(factors) {
     const fx = this.fx;
@@ -449,25 +468,11 @@ class DiscLayer {
  * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
  * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
  */
-const FIELD_VS = `attribute float val; varying float vV; void main(){ vV=val; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
-// the edge is classified per pixel from the interpolated distance-to-edge, so it is a smooth curve however coarse the lattice is
-const FIELD_FS = `uniform vec3 uFill; uniform float uA; uniform float uBand; varying float vV;
-void main(){
-  float w = 0.025, v = vV;
-  float inM = smoothstep(-w, w, v);
-  float fillM = smoothstep(uBand - w, uBand + w, v);
-  float stripM = inM * (1.0 - fillM);
-  float outM = (1.0 - inM) * smoothstep(-0.16 - 0.05, -0.16 + 0.05, v);
-  float a = fillM * uA + stripM * 0.95 + outM * 0.5;
-  if (a < 0.003) discard;
-  vec3 c = (uFill * fillM * uA + vec3(1.0) * stripM * 0.95 + vec3(0.02, 0.03, 0.05) * outM * 0.5) / a;
-  gl_FragColor = vec4(c, a);
-}`;
 
 class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: FIELD_VS, fragmentShader: FIELD_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.14 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
@@ -475,15 +480,15 @@ class FieldLayer {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
-    const r = this.r, S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
+  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
+    const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const wx = x0 + i * S, wz = z0 + j * S, k = j * n + i, raw = value(wx, wz);
       blocked[k] = raw <= -90 ? 1 : 0;
       // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
       const v = Math.max(-0.5, Math.min(1, raw));
-      pos.set([wx, r.surfAt(wx, wz) + this.lift, wz], k * 3);
+      pos.set([wx, top(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
     }
@@ -513,6 +518,7 @@ class FieldLayer {
     this.mat.uniforms.uA.value = fill;
     this.mat.uniforms.uBand.value = band;
     const g = this.mesh.geometry;
+    g.dispose(); // the buffers of the last area
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('val', new THREE.BufferAttribute(val, 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
@@ -521,11 +527,6 @@ class FieldLayer {
   }
   clear() { this.mesh.visible = false; }
 }
-
-const PARTICLE_VS = `attribute float size; attribute float alpha; attribute vec3 pcolor; varying vec3 vC; varying float vA;
-void main(){ vC=pcolor; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*(320.0/-mv.z); gl_Position=projectionMatrix*mv; }`;
-const PARTICLE_FS = `varying vec3 vC; varying float vA; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vC, vA*(1.0-d*1.6)); }`;
-
 
 export class Renderer {
   constructor(canvas, view, { reduced = false } = {}) {
@@ -537,10 +538,12 @@ export class Renderer {
     this.hover = null;
     this.overlay = null;
     this.shake = 0;
+    this.shadowReach = null; // metres to each side of the middle, 26 if null: the showroom takes fewer close up
     this.wind = null; // the showroom sets its own; otherwise that of the world blows
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    trackGpuMemory(this.gl.getContext()); // before anything is uploaded
     this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;
@@ -549,6 +552,7 @@ export class Renderer {
     this.gl.toneMappingExposure = 1.05;
     this.paint = new PaintFilter(this.gl, this.lowPower);
     this.postAA = new PostAA(this.gl);
+    this.meshView = new MeshView(this.gl); // off until someone sets `on`
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -567,14 +571,15 @@ export class Renderer {
     // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
     this.rig = { sun: new THREE.Vector3(-28, 29, 18), key: 1.5, fill: 0.56 };
     this.lights = [];
-    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff9a40', 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
+    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
     this.raycaster = new THREE.Raycaster();
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
-    this.keptFx = new Map(); // shader kind → one effect material that keeps its program linked
+    this.due = []; // what waits for its moment: { at, run }
+    this.keptFx = new Map(); // shader program → the effect material that keeps it linked
     this.lastScan = 0;
     this.terrainBuilt = false;
     this.initPools();
@@ -590,6 +595,7 @@ export class Renderer {
   resize() {
     const width = this.cv.parentElement.clientWidth || innerWidth, height = this.cv.parentElement.clientHeight || innerHeight;
     this.gl.setSize(width, height, true);
+    this.size = { width, height }; // asking the page for it after moving a label makes the browser lay out everything again
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -620,11 +626,12 @@ export class Renderer {
     const pineG = new THREE.ConeGeometry(0.48, 1.2, 7).translate(0, 0.6, 0);
     const P = (g, m, cap, o) => new Pool(S, g, m, cap, o);
     // the same painted stone as the boulders of the biomes
-    this.rockLook = stoneMaterial(718, { value: 0 }, false);
+    this.rockLook = stoneMaterial(718, { value: 0 });
     this.p = {
-      trunk: P(trunkG, lam('#ffffff'), 3000, { pick: true }),
-      round: P(roundG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
-      pine: P(pineG, lam('#ffffff', { flatShading: true }), 2500, { pick: true }),
+      // what the mouse finds of a tree. Its looks are in models/woods.js
+      trunk: P(trunkG, basic('#ffffff'), 3000, { pick: true, draw: false }),
+      round: P(roundG, basic('#ffffff'), 2500, { pick: true, draw: false }),
+      pine: P(pineG, basic('#ffffff'), 2500, { pick: true, draw: false }),
       stump: P(new THREE.CylinderGeometry(0.15, 0.17, 0.18, 7).translate(0, 0.09, 0), lam('#7a5230'), 2000),
       rock: P(stoneGeometry(718, 3), this.rockLook, 1500, { pick: true }),
       bush: P(new THREE.IcosahedronGeometry(0.3, 0), lam('#ffffff', { flatShading: true }), 1500),
@@ -632,7 +639,6 @@ export class Renderer {
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
       iceChips: P(...iceChips(), 1400, { shadow:false }),
       snow: P(new THREE.OctahedronGeometry(1), basic('#ffffff'), 1200, { shadow:false }),
-      oilDrops: P(oilDropGeometry(), oilDropMaterial(), 600, { shadow:false }),
       bubbles: P(new THREE.SphereGeometry(1,12,8), bubbleMaterial(), 1200, { shadow:false }),
       ripples: P(new THREE.RingGeometry(0.91,1,24).rotateX(-Math.PI/2), rippleMaterial(), 500, { shadow:false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
@@ -644,6 +650,10 @@ export class Renderer {
       path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
       missing: P(missingPropGeometry(), MISSING, 1000, { pick: true }), // still objects that are not ready
     };
+    // for the list of draw calls: the pools by what is in them
+    const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Gems of what is missing',
+      bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', path: 'Markers/Path', missing: 'Objects/Not ready' };
+    for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named('Objects', id);
     this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
       .map(([key, name]) => ({ key, mesh: this.p[name].mesh, material: this.p[name].mesh.material }));
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
@@ -655,6 +665,7 @@ export class Renderer {
     this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
     this.trans = new Map(); // tile → { kind, from, t0, delay, dur }: live freeze / rain / ignition transitions (see vfx/surface-transitions.js)
     this.fireGrow = new Map(); // tile → 0..1: how far a flame has grown while its oil burns
+    this.groundRev = 0; // counts up when the ground under the surfaces may have changed
     this.prevSurf = null; // tile → { type, s } at the last rebuild; null until the first one (a loaded level does not animate)
     this.reactLog = []; // recent rules-layer reactions, used as origins of a freeze front
     this.liveTransitions = true; // the showroom switches this off while one of its own transition demos is selected
@@ -664,7 +675,9 @@ export class Renderer {
       // every surface is drawn as a soft blob (field texture + each surface's own shader; fire's scorch included)
       this.surf[type] = new DecalLayer(this.scene, this, look.material(shared), look.lift ?? 0.03, true);
       this.surf[type].mesh.receiveShadow = true;
+      this.surf[type].mesh.name = named('Surfaces', type);
     }
+    this.bodies = new StatusBodies(this, this.surf.ice.mesh.material.uniforms); // creatures and objects with a status
     // anything lying on the ground that has no look, or is not ready
     this.missingL = new DecalLayer(this.scene, this, missingMaterial({ vertexColors: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0.055, true);
     // scorched earth and mud: the ground itself, drawn as soft dark patches under every surface
@@ -676,7 +689,15 @@ export class Renderer {
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
     this.areaL = new FieldLayer(this.scene, this, 0.045);
+    this.walkGrid = new WalkGrid(this.scene);
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
+    this.missingL.mesh.name = 'Surfaces/Not ready';
+    this.groundL.mesh.name = 'Ground/Scorched earth and mud';
+    this.chargedWater.mesh.name = 'Surfaces/Charged water';
+    this.elec.mesh.name = 'Surfaces/Charge';
+    for (const [layer, thing] of [[this.rangeL, 'Range'], [this.aoeL, 'Blast area']]) for (const m of [layer.mesh, layer.rim, layer.rimDark]) m.name = 'Markers/' + thing;
+    this.areaL.mesh.name = 'Markers/Area';
+    this.lightL.mesh.name = 'Markers/Light and shade';
     this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock, this.p.missing];
     // hover outline (follows the ground) + active turn ring
     // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
@@ -712,6 +733,7 @@ export class Renderer {
     for (const m of hover.children) m.frustumCulled = false;
     this.hoverBeam.children.forEach((m) => { m.frustumCulled = false; });
     hover.visible = false;
+    hover.name = 'Markers/Pointer';
     this.scene.add(hover);
     // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
     const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
@@ -731,8 +753,10 @@ export class Renderer {
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
     this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
     this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
+    this.routeRibbon.name = this.routeEnd.name = 'Markers/Route';
     this.scene.add(this.routeRibbon, this.routeEnd);
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28).rotateX(Math.PI / 2), basic('#ffd864'));
+    this.ring.name = 'Markers/Active turn';
     this.scene.add(this.ring);
   }
   initParticles() {
@@ -743,9 +767,10 @@ export class Renderer {
     g.setAttribute('pcolor', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
-    this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: PARTICLE_VS, fragmentShader: PARTICLE_FS, transparent: true, depthWrite: false }));
+    this.pts = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: particleVertex, fragmentShader: particleFragment, transparent: true, depthWrite: false }));
     this.pts.frustumCulled = false;
     this.ptsCap = N;
+    this.pts.name = 'Effects/Particles';
     this.scene.add(this.pts);
   }
   initDom() {
@@ -767,13 +792,14 @@ export class Renderer {
     this.land?.dispose();
     this.land = null;
     for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
-    for (const r of this.creatures.values()) this.scene.remove(r.g);
-    for (const r of this.dyn.values()) this.scene.remove(r.g);
+    for (const r of this.creatures.values()) this.drop(r.g);
+    for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
     this.creatures.clear(); this.dyn.clear(); this.plates.clear(); this.rpos.clear();
-    this.staticSig = this.surfSig = null; this.lastOv = undefined; this.fireTiles = [];
+    this.staticSig = this.surfSig = null; this.lastScan = -Infinity; this.lastOv = undefined; this.fireTiles = [];
     this.resetSurfaceHistory();
     this.poisonVents = [];
+    this.bodies.renew();
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
@@ -781,6 +807,7 @@ export class Renderer {
     const scenery = this.scenery || levelScenery(this.view.state);
     this.buildTerrain(scenery);
     this.land = dressBiome(this, scenery);
+    this.housesStand = syncHouses(this);
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
   }
@@ -793,11 +820,13 @@ export class Renderer {
    * The terrain is a fine regular lattice, unrelated to the hexes. Each lattice point blends the
    * heights and colours of the hexes around it with a smooth kernel that is exactly the tile's own
    * value at its centre and an even mix at shared edges and corners. Hills, slopes and cliffs follow
-   * the simulation's elevation while the grid itself never shows.
+   * the simulation's elevation while the grid itself never shows. The mesh has a corner at every
+   * lattice point where the ground has a shape and few where it is level (see ground.js).
    */
   buildTerrain(scenery) {
     const map = this.view.map, W = map.W, H = map.H, N = W * H;
     const top = new Float32Array(N), cols = new Float32Array(N * 3), mtn = new Uint8Array(N);
+    const look = scenery.biome?.look, stoneTone = look && rockTone(look), tint = new THREE.Color(); // bare rock is the same stone as the cliffs
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const i = map.idx(x, y), t = map.tile(x, y), h0 = hash(x, y, 9);
@@ -805,23 +834,36 @@ export class Renderer {
         mtn[i] = t === T.MOUNTAIN ? 1 : 0;
         const ready = TERRAIN[t] && isReady(tileKey(t));
         C.set(ready ? TERRAIN[t].color : PINK).multiplyScalar(t === T.MOUNTAIN || t === T.ROCKY || t === T.WALL ? 0.85 + h0 * 0.25 : 0.94 + h0 * 0.1);
+        if (stoneTone && ready && (t === T.MOUNTAIN || t === T.ROCKY)) C.lerp(tint.copy(stoneTone).multiplyScalar(0.85 + h0 * 0.25), t === T.MOUNTAIN ? 1 : 0.6);
         if (ready && t === T.MOUNTAIN && map.el(x, y) >= 11) C.lerp(new THREE.Color('#e9edf0'), 0.4);
         if (ready && (t === T.GRASS || t === T.FOREST)) C.offsetHSL(-0.01 * Math.min(4, map.el(x, y)), 0, 0.012 * map.el(x, y)); // drier, lighter uplands
         cols.set([C.r, C.g, C.b], i * 3);
       }
+    const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
+    // Water, mountains, what is built and the places where one climbs keep the height of their level, and so does the ground right beside them.
+    const held = new Uint8Array(N), inside = (this.view.state.levelInfo?.buildings || []);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = map.tile(x, y), px = hx(x, y), pz = hz(x, y);
+      if (t === T.MOUNTAIN) held[map.idx(x, y)] = 1;
+      else if (TILES[t].water || t === T.LAVA || t === T.FLOOR || t === T.WALL) { held[map.idx(x, y)] = 1; for (const [a, b] of neighbors(x, y)) if (map.inb(a, b)) held[map.idx(a, b)] = 1; }
+      else if (aids.some((e) => Math.hypot(e.x - px, e.z - pz) < 1.3) || inside.some((b) => px > b.ax - 0.6 && px < b.bx + 0.6 && pz > b.az - 0.6 && pz < b.bz + 0.6)) held[map.idx(x, y)] = 1;
+    }
+    easeSteps(map, held).forEach((up, i) => { top[i] += up * ELEV; });
     // ---- lattice
     const S = this.lowPower ? LATTICE * 1.35 : LATTICE;
     const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
     const NX = Math.ceil(WX / S) + 1, NZ = Math.ceil(WZ / S) + 1;
     const LH = (this.lat = { S, NX, NZ, h: new Float32Array(NX * NZ) }).h;
-    const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3), grass = new Float32Array(NX * NZ);
-    // what the painter must not paint over (rock, floor, wall), where the road runs and where sand lies loose
-    const stony = new Float32Array(NX * NZ), road = new Float32Array(NX * NZ), sand = new Float32Array(NX * NZ);
+    // the tiles' colours, what the painter must not paint over (rock, floor, wall) and where the road runs
+    const { red, green, blue, stone: stony, road } = (this.lat.paint = Object.fromEntries(['red', 'green', 'blue', 'stone', 'road'].map((k) => [k, new Float32Array(NX * NZ)])));
+    const sand = new Float32Array(NX * NZ), rugged = new Float32Array(NX * NZ); // where sand lies loose, and how far a point lies inside of a mountain
+    // a campaign map is ringed by rock; the playground is an open plot, whose edge cells go on as they are
+    const { clamp } = THREE.MathUtils, open = !!scenery.stage;
     for (let j = 0; j < NZ; j++)
       for (let i = 0; i < NX; i++) {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
-        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, turf = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
+        let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
         // blend the cells within a metre so the half-metre grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
@@ -829,10 +871,9 @@ export class Renderer {
           const d2 = ((px - hx(tx, ty)) ** 2 + (pz - hz(tx, ty)) ** 2);
           if (d2 >= 1) continue;
           const w = (1 - d2) * (1 - d2);
-          const k = map.inb(tx, ty) ? map.idx(tx, ty) : -1;
+          const k = map.inb(tx, ty) ? map.idx(tx, ty) : open ? map.idx(clamp(tx, 0, W - 1), clamp(ty, 0, H - 1)) : -1;
           const th = k >= 0 ? top[k] : 2.2, isM = k < 0 || mtn[k];
           ws += w; h += w * th; m += isM ? w : 0;
-          if (k >= 0 && (map.tiles[k] === T.GRASS || map.tiles[k] === T.FOREST)) turf += w;
           const tile = k >= 0 ? map.tiles[k] : T.MOUNTAIN;
           if (tile === T.ROCKY || tile === T.MOUNTAIN || tile === T.WALL || tile === T.FLOOR) stone += w;
           else if (tile === T.DIRT) way += w;
@@ -851,10 +892,8 @@ export class Renderer {
         const n = (hash(i, j, 7) - 0.5) * 0.04;
         const vi = j * NX + i;
         LH[vi] = h;
-        grass[vi] = turf / ws;
-        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws;
-        pos.set([px, h, pz], vi * 3);
-        col.set([r / ws + n, g / ws + n, b / ws + n], vi * 3);
+        stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws; rugged[vi] = m;
+        red[vi] = r / ws + n; green[vi] = g / ws + n; blue[vi] = b / ws + n;
       }
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
     if (scenery.biome?.id === 'dunes') {
@@ -862,38 +901,22 @@ export class Renderer {
       shapeDunes(this.lat, scenery.seed, WATER_Y, stage
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
-      for (let vi = 0; vi < NX * NZ; vi++) pos[vi * 3 + 1] = LH[vi];
     }
-    // steep ground shows bare rock: cliffs and outcrop sides read as rock faces
-    const rock = new THREE.Color('#77706a');
-    for (let j = 1; j < NZ - 1; j++)
-      for (let i = 1; i < NX - 1; i++) {
-        const vi = j * NX + i;
-        const gx = (LH[vi + 1] - LH[vi - 1]) / (2 * S), gz = (LH[vi + NX] - LH[vi - NX]) / (2 * S);
-        const st = Math.min(1, Math.max(0, (Math.hypot(gx, gz) - 0.75) / 0.6));
-        if (!st || LH[vi] < 0) continue;
-        const k = st * st * (3 - 2 * st) * (0.85 + hash(i, j, 11) * 0.15);
-        grass[vi] *= 1 - k;
-        stony[vi] += (1 - stony[vi]) * k;
-        col[vi * 3] += (rock.r - col[vi * 3]) * k; col[vi * 3 + 1] += (rock.g - col[vi * 3 + 1]) * k; col[vi * 3 + 2] += (rock.b - col[vi * 3 + 2]) * k;
-      }
-    const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
-    let q = 0;
-    for (let j = 0; j < NZ - 1; j++)
-      for (let i = 0; i < NX - 1; i++) {
-        const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
-        idx.set([a, c, b, b, c, d], q); q += 6;
-      }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('grassCover', new THREE.BufferAttribute(grass, 1));
-    geo.setAttribute('stoneCover', new THREE.BufferAttribute(stony, 1));
-    geo.setAttribute('roadCover', new THREE.BufferAttribute(road, 1));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    // the peaks of mountains stay jagged, and walls keep their place where one climbs
+    roundWalls(this.lat, (k) => (rugged[k] > 0.1 || aids.some((e) => Math.hypot(e.x - (k % NX) * S, e.z - Math.floor(k / NX) * S) < 1.3) ? 0 : 1));
+    if (scenery.falls) this.lat.falls = shapeFalls(this.lat, scenery.falls);
+    const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
+    const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    const facing = new Float32Array(position.length); // for the paint of cliffs
+    for (let k = 0; k < spots.length / 2; k++) facing.set(walls.facing(spots[k * 2], spots[k * 2 + 1]), k * 3);
+    geo.setAttribute('groundWall', new THREE.BufferAttribute(facing, 3));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    for (let k = 0; k < normal.length; k += 3) if (normal[k + 1]) geo.attributes.normal.array.set(normal.subarray(k, k + 3), k);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
+    mesh.name = 'Ground/Ground';
     this.scene.add(mesh);
     this.terrain = mesh;
     // standing height at every hex centre, from the mesh itself
@@ -905,8 +928,9 @@ export class Renderer {
     // walls: free geometry from the level (straight segments at any angle), not from the cells
     wall.begin(); seg.begin();
     const testHall = this.view.state.levelInfo?.buildings?.find((b) => b.splitLevel);
-    this.hallGroundWalls = new THREE.Group(); this.scene.add(this.hallGroundWalls);
-    for (const [ax, az, bx, bz, h, th] of this.view.state.levelInfo?.walls || []) {
+    this.hallGroundWalls = new THREE.Group(); this.hallGroundWalls.name = 'Buildings/Hall'; this.scene.add(this.hallGroundWalls);
+    for (const [ax, az, bx, bz, h, th, ofHouse] of this.view.state.levelInfo?.walls || []) {
+      if (ofHouse) continue; // models/houses.js draws the whole house
       const len = Math.hypot(bx - ax, bz - az);
       let lo = Infinity, hi = -Infinity;
       for (let k = 0; k <= 4; k++) { const g = this.gy(ax + ((bx - ax) * k) / 4, az + ((bz - az) * k) / 4); lo = Math.min(lo, g); hi = Math.max(hi, g); }
@@ -923,7 +947,9 @@ export class Renderer {
     wall.end(); seg.end();
     // Separate meshes let each client reveal only the building they occupy.
     for (const b of this.view.state.levelInfo?.buildings || []) {
+      if (b.house) continue;
       const group = new THREE.Group(), width = b.bx - b.ax, depth = b.bz - b.az;
+      group.name = 'Buildings/Roofs';
       const pitch = 0.42, slope = depth / 2 / Math.cos(pitch);
       for (const side of [-1, 1]) {
         const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, 0.18, slope + 0.25), new THREE.MeshLambertMaterial({ color: b.splitLevel ? '#685954' : '#725044' }));
@@ -941,8 +967,10 @@ export class Renderer {
       if (b.splitLevel) {
         ground = new THREE.Mesh(new THREE.BoxGeometry(width, .08, depth), new THREE.MeshLambertMaterial({ color: '#9e7447' }));
         ground.position.set(x, base + .04, z); ground.rotation.y = -b.rot; ground.receiveShadow = true;
+        ground.name = 'Buildings/Hall';
         this.scene.add(ground);
         upper = new THREE.Group();
+        upper.name = 'Buildings/Hall';
         const mat = new THREE.MeshLambertMaterial({ color: '#b88b54' });
         const wallMat = new THREE.MeshLambertMaterial({ color: '#b3a28b' });
         // The slab has an opening exactly over the flight (the stairs are plain ground that climbs up to it).
@@ -963,13 +991,22 @@ export class Renderer {
       if (!isReady('scenery:buildings')) for (const part of [group, upper, ground]) if (part) pinkOut(part);
       this.roofs.push({ mesh: group, b, upper, stair, ground, base });
     }
-    // the biome painter gives the water its look
+    // the biome painter gives the water its look; an open plot has it only where the ground lies below, or it would show past the edges
+    const sea = new THREE.Box2(new THREE.Vector2(-20, -20), new THREE.Vector2(WX + 20, WZ + 20));
+    if (open) {
+      const at = new THREE.Vector2(), wet = new THREE.Box2();
+      LH.forEach((h, vi) => { if (h < WATER_Y) wet.expandByPoint(at.set(vi % NX, Math.floor(vi / NX)).multiplyScalar(S)); });
+      sea.min.set(0, 0); sea.max.set((NX - 1) * S, (NZ - 1) * S);
+      if (!wet.isEmpty()) sea.intersect(wet.expandByScalar(S));
+    }
+    const { x: seaX, y: seaZ } = sea.getSize(new THREE.Vector2()), middle = sea.getCenter(new THREE.Vector2());
     const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(WX + 40, WZ + 40).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(seaX, seaZ).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.86 })
     );
-    water.position.set(WX / 2, WATER_Y, WZ / 2);
+    water.position.set(middle.x, WATER_Y, middle.y);
     water.receiveShadow = true;
+    water.name = 'Water/Water';
     this.scene.add(water);
     this.water = water;
     this.terrainBuilt = true;
@@ -979,6 +1016,8 @@ export class Renderer {
     const m = this.view.map;
     return m.inb(x, y) ? this.hts[m.idx(x, y)] : 0;
   }
+  /** Height of the ground under an object: that of its cell, or of the exact spot where it stands. */
+  footing(e) { return e.wx === undefined ? this.th(e.x, e.y) : this.gy(e.wx, e.wz); }
   /** Ground height at world position (wx, wz): exactly the terrain mesh's surface. */
   gy(wx, wz) {
     const L = this.lat;
@@ -1007,33 +1046,36 @@ export class Renderer {
   surfTop(x, y) { return Math.max(this.th(x, y), WATER_Y); }
   surfY(x, y) { return this.surfTop(x, y) + 0.025; }
 
+  /** Takes an object or a creature away and frees the shapes that only it had. Its materials may be in use elsewhere. */
+  drop(group) {
+    this.scene.remove(group);
+    if (group.userData.statusBody) this.bodies.leave(group.userData.statusBody);
+    group.userData.disposeRig?.();
+    group.traverse(({ geometry }) => { if (geometry && !geometry.userData.shared) geometry.dispose(); });
+  }
+
   // ------------------------------------------------------------ world objects
   scanObjects(S) {
     const map = this.view.map;
     const sig = [];
-    for (const e of Object.values(S.entities)) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
+    const records = recordsOf(this, S);
+    for (const e of records) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
     if (s !== this.staticSig) { this.staticSig = s; this.rebuildStatic(S); }
     // dynamic (few, individually modelled)
     const seen = new Set();
-    for (const e of Object.values(S.entities)) {
+    for (const e of records) {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
-      const box = e.type === 'crate' || e.type === 'chest';
-      const frozen = (box || e.type === 'barrel' || e.type === 'pile') &&
-        (e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
+      const frozen = FREEZES.has(e.type) && isReady('status:frozen') && !!(e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
       if (r && r.key === key) {
-        if (frozen && !r.shell) {
-          r.shell = frozenShell(r.g,box);
-          r.g.add(r.shell);
-        }
-        if (r.shell) r.shell.visible = !!frozen;
+        this.bodies.hold(r, e, frozen ? ICED : null);
         continue;
       }
-      if (r) this.scene.remove(r.g);
+      if (r) this.drop(r.g);
       let climb = null;
       if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
         // face the highest neighbouring cell and reach up to it
@@ -1043,41 +1085,58 @@ export class Renderer {
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
       const g = buildObject(e, open, climb);
-      const shell = frozen ? frozenShell(g,box) : null;
-      g.position.set(hx(e.x, e.y), e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.th(e.x, e.y), hz(e.x, e.y));
-      // props sit on their cell's centre; rotation and size are free
-      if (climb) g.rotation.y = climb.yaw;
-      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = hash(e.x, e.y, 5) * Math.PI * 2; g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      const { x, z } = posOf(e);
+      g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
+      // props of the simulation sit on their cell's centre; rotation and size are free
+      if (climb) g.rotation.y = e.yaw ?? climb.yaw;
+      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      if (shell) g.add(shell);
+      g.name = named('Objects', OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
-      this.dyn.set(e.id, { g, key, e, shell });
+      this.dyn.set(e.id, { g, key, e });
+      this.bodies.hold(this.dyn.get(e.id), e, frozen ? ICED : null);
     }
-    for (const [id, r] of this.dyn) if (!seen.has(id)) { this.scene.remove(r.g); this.dyn.delete(id); }
+    for (const [id, r] of this.dyn) if (!seen.has(id)) { this.drop(r.g); this.dyn.delete(id); }
   }
   exitOpen(S) {
     const boss = S.levelInfo?.encounters.find((x) => x.boss);
     return !boss || !Object.values(S.entities).some((e) => e.kind === 'enemy' && e.grp === boss.id && !e.dead);
   }
   rebuildStatic(S) {
-    const p = this.p, map = this.view.map;
-    const pools = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing'];
-    for (const k of pools) p[k].begin();
-    for (const e of Object.values(S.entities)) {
-      if (e.kind !== 'object' || !STATIC.has(e.type)) continue;
-      const x = hx(e.x, e.y), z = hz(e.x, e.y), y = this.th(e.x, e.y), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
-      if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
-      else STATIC_PROPS[e.type](e, { p, map, x, y, z, h, h2, s: 0.85 + h * 0.45 });
+    const p = this.p;
+    for (const k of STILL_POOLS) p[k].begin();
+    const look = (this.scenery || levelScenery(S)).biome?.look;
+    for (const e of recordsOf(this, S)) if (e.kind === 'object' && STATIC.has(e.type)) this.addStill(e, p, look);
+    for (const k of STILL_POOLS) p[k].end();
+    this.growWoods();
+  }
+  /** Draws the trees as their records say. Returns a promise for the moment when all of them stand. */
+  growWoods() { return syncWoods(this, recordsOf(this, this.view.state)); }
+  /** Adds the instances of one still object to the pools `p`. */
+  addStill(e, p, look) {
+    const { x, z } = posOf(e), y = this.footing(e), h = hash(e.x, e.y, 77), h2 = hash(e.x, e.y, 78);
+    if (!isReady(`object:${e.type}`)) p.missing.add(x, y, z, 1, 1, 1, 0, null, e.id);
+    else STATIC_PROPS[e.type](e, { p, look, x, y, z, h, h2, s: 0.85 + h * 0.45, tree: isTree(e.type) && treeSize(this, e) });
+  }
+  /** The box round one still object, which has no mesh of its own to measure. */
+  stillBounds(e) {
+    const box = new THREE.Box3(), part = new THREE.Box3(), pools = {};
+    for (const k of STILL_POOLS) {
+      const { geometry } = this.p[k].mesh;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      pools[k] = { add: (...at) => box.union(part.copy(geometry.boundingBox).applyMatrix4(poolMatrix(...at))) };
     }
-    for (const k of pools) p[k].end();
+    this.addStill(e, pools);
+    return box;
   }
   /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
   surfItem(x, y, s) {
     return [x, y, C.set(s.type === 'fire' ? '#e2440c' : s.type === 'oil' && s.c ? '#ffffff' : SURFACES[s.type].color).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURFACES.poison.opacity * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURFACES[s.type].opacity, (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
   }
   /** Forget what the surfaces looked like (new level, new showroom scene): the next rebuild shows them as they are. */
-  resetSurfaceHistory() { this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
+  resetSurfaceHistory() { this.groundRev++; this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
   /**
    * Compares the surfaces with the last rebuild and starts a live transition for every cell that froze, caught fire
    * or got rained on, so the change runs as a front instead of a swap. Returns nothing; fills this.trans.
@@ -1195,7 +1254,9 @@ export class Renderer {
       if (u >= 1) finished.push(k);
     }
     for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
-    if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; this.lastScan = -Infinity; } // rebuild now, dropping the ghosts
+    // The next scan rebuilds the surfaces without the ghosts, which are fully faded by now. The cells of a shower or a freeze finish one by
+    // one, so rebuilding for each of them at once would do it on almost every frame.
+    if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; }
     if (per.water || per.blood) this.chargedWater.fade(new Map([...(per.water || []), ...(per.blood || [])])); // the charge swells with the liquid it lies on
   }
 
@@ -1206,7 +1267,7 @@ export class Renderer {
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
     let ringAt = null;
-    for (const e of Object.values(S.entities)) {
+    for (const e of recordsOf(this, S)) {
       if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
       const p = this.rpos.get(e.id) || posOf(e);
       if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
@@ -1214,42 +1275,43 @@ export class Renderer {
       const key = [e.type, e.cls, e.color, e.eq?.offhand?.id].join('|');
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
-        if (r) this.scene.remove(r.g);
-        r = buildCreature(e);
+        if (r) this.drop(r.g);
+        r = buildCreature(e, this.lowPower);
         r.key = key;
         r.g.userData.eid = e.id;
+        r.g.name = named('Creatures', (e.kind === 'enemy' ? ENEMIES[e.type]?.n : e.name) || e.type);
         r.y = this.gy(p.x, p.z);
-        r.face = hash(e.x, e.y, 3) * 6;
+        r.face = yawOf(e, 3, 6);
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
+        this.bodies.meet(e, r);
       }
+      r.e = e; // the simulation may have replaced the record
       const gx = p.x, gz = p.z;
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
-      if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
+      if (e.yaw != null) r.face = e.yaw;
+      else if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
       let da = r.face - r.g.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       r.g.rotation.y += da * Math.min(1, dt * 10);
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
-      r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
-      if (r.squash) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
-      if (!lying && e.st?.frozen && !r.ice && isReady('status:frozen')) {
-        r.ice = frozenShell(r.inner);
-        r.g.add(r.ice);
-      }
-      if (r.ice) r.ice.visible = !lying && !!e.st?.frozen;
-      if (!lying && e.st?.chilled && !e.st.frozen && isReady('status:chilled')) chillMotes(this.p.snow,r,t);
-      if (!lying && e.st) {
-        statusMotes(this.p.snow,r,e.st,t,(name) => isReady(`status:${name}`));
-        this.missingMotes(r, e.st, t);
-      }
+      const still = r.g.userData.statusBody?.still;
+      if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
+      pose(r, t * 1000, !lying && !still);
+      this.bodies.hold(r, e, lying ? null : e.st);
+      r.animate?.(e, t);
+      if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
+      if (!lying && e.st) this.missingMotes(r, e.st, t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
     this.p.snow.end();
-    for (const [id, r] of this.creatures) if (!seen.has(id)) { this.scene.remove(r.g); this.creatures.delete(id); }
+    for (const [id, r] of this.creatures) if (!seen.has(id)) { this.drop(r.g); this.creatures.delete(id); }
     this.ring.visible = !!ringAt;
     if (ringAt) { this.ring.position.set(ringAt[0], ringAt[1] + 0.04, ringAt[2]); const s = 1 + Math.sin(t * 6) * 0.08; this.ring.scale.set(s, 1, s); }
   }
@@ -1265,38 +1327,24 @@ export class Renderer {
   }
 
   updateLiquids(S, t, dl) {
-    const { bubbles, ripples, oilDrops } = this.p;
+    const { bubbles, ripples } = this.p;
     for (const layer of [this.surf.poison,this.surf.oil]) {
       const uniforms = layer.mesh.material.uniforms;
       uniforms.time.value = t;
       uniforms.daylight.value = dl;
     }
-    oilDrops.begin();
     bubbles.begin();
     ripples.begin();
-    for (const [id, r] of this.creatures) {
-      const e = S.entities[id];
-      if (!e?.st || e.dead || e.downed) continue;
-      if (e.st.oiled && isReady('status:oiled')) oilDrips(oilDrops,r,t);
-      if (!e.st.poisoned || !isReady('status:poisoned')) continue;
-      const {x,y,z} = r.g.position;
-      for (let i=0; i<7; i++) {
-        const phase = (t*(0.62+0.04*i)+i*0.39)%1;
-        const angle = i*2.4+phase*1.6;
-        const size = (0.034+0.014*(i%3))*Math.sin(Math.PI*phase);
-        if (size > 0.002) bubbles.add(x+0.33*Math.cos(angle),y+0.12+phase*1.15,z+0.33*Math.sin(angle),size,size,size);
-      }
-    }
+    this.bodies.liquids(t);
     for (const [x,y,z,seed,limit] of this.poisonVents) {
       if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
     }
-    oilDrops.end();
     bubbles.end();
     ripples.end();
   }
 
   // ------------------------------------------------------------ dynamic flames & lights
-  updateFlames(S, t) {
+  updateFlames(S, t, houseFires) {
     const fl = this.p.flame;
     fl.begin();
     const near = (x, y) => Math.abs(hx(x, y) - this.cam.x) < 32 && Math.abs(hz(x, y) - this.cam.y) < 32;
@@ -1324,14 +1372,16 @@ export class Renderer {
     }
     // Surface flames occupy the first instances, before props and creatures.
     uniforms.groundCount.value = fl.n;
-    for (const e of Object.values(S.entities)) {
+    for (const e of recordsOf(this, S)) {
+      const model = e.kind === 'object' ? this.dyn.get(e.id) : this.creatures.get(e.id), shine = model && (model.glow || model.g.userData.glow);
+      if (shine && model.g.visible && near(e.x, e.y)) { const at = model.g.position; lightCands.push([at.x, at.y + shine.y, at.z, shine.strength, e.id, shine]); }
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
-          const y = this.th(e.x, e.y), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
-          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + 0.5 + hash(e.x, e.y, i + 2) * 0.7, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
-          lightCands.push([wx, y + 1.2, wz, 1.4]);
+          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === 'burning_tree' ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
+          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + (e.type === 'burning_tree' ? 0.1 + i * 0.25 : 0.5 + hash(e.x, e.y, i + 2) * 0.7) * k, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
+          lightCands.push([wx, y + 1.2 * k, wz, 1.4]);
         } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
-          const y = this.th(e.x, e.y) + (e.type === 'forge' ? 0.32 : 0.08), wx = hx(e.x, e.y), wz = hz(e.x, e.y);
+          const y = this.footing(e) + (e.type === 'forge' ? 0.32 : 0.08), { x: wx, z: wz } = posOf(e);
           flame(wx, y, wz, e.type === 'forge' ? 0.5 : 0.95, 0);
           lightCands.push([wx, y + 0.6, wz, 1.3]);
         }
@@ -1341,15 +1391,10 @@ export class Renderer {
         flame(V.x, V.y, V.z, 0.43, 1);
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
-      if (e.kind !== 'object' && e.st?.burning && !e.dead && isReady('status:burning')) {
-        const p = this.rpos.get(e.id) || posOf(e);
-        const y = this.gy(p.x, p.z);
-        for (let i = 0; i < 3; i++) flame(p.x + 0.19 * Math.cos(i * 2.1), y + 0.22 + i * 0.075, p.z + 0.19 * Math.sin(i * 2.1), 0.44, i);
-        lightCands.push([p.x, y + 0.8, p.z, 0.8]);
-      }
     }
-    // fires and lamps that belong to buildings: { x, y, z, light, flame }, with either strength left out
-    for (const h of this.hearths || []) {
+    this.bodies.flames(t, heightScale, lightCands);
+    // fires and lamps that belong to houses: { x, y, z, light, flame }, with either strength left out
+    for (const h of houseFires) {
       if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
       if (h.flame) flame(h.x, h.y, h.z, h.flame, 0);
       if (h.light) lightCands.push([h.x, h.y + (h.flame ? 0.4 : 0), h.z, h.light]);
@@ -1366,7 +1411,13 @@ export class Renderer {
     this.lights.forEach((l, i) => {
       const c = this.lightSrc?.[i];
       if (!c) { l.intensity = 0; return; }
-      const carrier = c[4] && this.creatures.get(c[4]);
+      const shine = c[5], carrier = c[4] && (this.creatures.get(c[4]) || this.dyn.get(c[4]));
+      l.color.copy(shine ? shine.color : FIRELIGHT); l.distance = shine ? shine.reach : 8;
+      if (shine) {
+        if (carrier) l.position.set(carrier.g.position.x + shine.x, carrier.g.position.y + shine.y, carrier.g.position.z + shine.z);
+        l.intensity = carrier ? shine.strength : 0;
+        return;
+      }
       if (carrier) l.position.copy(V.set(-0.3, 1.25, 0.12).applyEuler(carrier.g.rotation).add(carrier.g.position));
       else l.position.set(c[0], c[1], c[2]);
       l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
@@ -1383,7 +1434,9 @@ export class Renderer {
    * overlay: { range: { x, y, r, los, light }, aoe: { x, y, r }, valid, path, from, reach }
    *   range  a circle of r metres around cell (x, y); shaded by light, dimmed where there is no line of sight
    *   aoe    the circle (radius r metres) an effect would cover
-   *   area   where the creature on cell (x, y) can walk: { x, y, g (cost per cell), budget (steps) }
+   *   area   where the creature on cell (x, y) can walk: walkArea() of sim/walking.js, on the map that it names
+   *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
+   *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
    *   path   waypoints from `from` (world x, z), drawn as a dotted line; green up to `pathBudget` steps, red beyond
    */
   updateOverlay() {
@@ -1391,6 +1444,12 @@ export class Renderer {
     if (ov === this.lastOv) return;
     this.lastOv = ov;
     const map = this.view.map;
+    const top = (wx, wz) => Math.max(this.surfAt(wx, wz), ov.floor?.(wx, wz) ?? -Infinity);
+    const ground = ov?.ground || null;
+    if (ground !== this.lastGround) {
+      this.lastGround = ground;
+      if (ground) this.walkGrid.set(ground, top); else this.walkGrid.clear();
+    }
     const rg = ov?.range || null;
     if (rg !== this.lastRange) { // the range circle only changes with the caster, not with the pointer
       this.lastRange = rg;
@@ -1414,13 +1473,13 @@ export class Renderer {
     if (ar !== this.lastArea) { // the movement area only changes with the creature, its points and the others around it
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
-      else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, value: (wx, wz) => {
+      else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, top, value: (wx, wz) => {
         // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
-        const gap = blockedGap(map, wx, wz), c = reachLeft(map, ar.g, ar.budget, wx, wz);
+        const gap = blockedGap(ar.map, wx, wz), c = reachLeft(ar.map, ar.g, ar.budget, wx, wz);
         if (c <= -90) return gap < 0 ? Math.max(gap, -0.5) : -99;
         let sum = c, n = 1;
-        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
+        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(ar.map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
         return Math.min(sum / n, gap);
       } });
     }
@@ -1430,7 +1489,7 @@ export class Renderer {
     path.begin();
     if (ov?.path && ov.from) {
       const pts = [ov.from, ...ov.path.map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])])];
-      const dot = (px, pz, big, ok) => path.add(px, this.surfAt(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
+      const dot = (px, pz, big, ok) => path.add(px, top(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
       let along = 0, next = 0.2;
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
@@ -1582,9 +1641,11 @@ export class Renderer {
 
   // ------------------------------------------------------------ effects
   clearFx() {
+    this.parts.length = 0;
     this.chargedWater.mesh.material.uniforms.strike.value = -10;
     for (const f of this.fx) this.releaseFx(f);
-    this.fx.length = 0;
+    this.fx.length = this.due.length = 0;
+    for (const r of this.creatures.values()) endMotion(r);
     this.flash.intensity = 0;
     this.flashOwner = null;
   }
@@ -1599,11 +1660,14 @@ export class Renderer {
   }
   /** three.js drops a shader program with its last material and links it again on the next cast,
    *  which can stall a frame. Keep one drawn material of each kind alive. */
-  keepProgram({ material: m, isInstancedMesh }) {
-    if (!this.gl.properties.get(m).currentProgram) return false; // never drawn: holds no program
-    const key = [m.type, isInstancedMesh, m.side, m.flatShading, !!m.map, JSON.stringify(m.defines), m.vertexShader, m.fragmentShader].join('|');
-    if (!this.keptFx.has(key)) this.keptFx.set(key, m);
-    return this.keptFx.get(key) === m;
+  keepProgram({ material }) {
+    const programs = this.gl.properties.get(material).programs; // by their settings; undefined for a material that was never drawn
+    let keep = false;
+    for (const program of programs?.values() || []) {
+      if (!this.keptFx.has(program)) this.keptFx.set(program, material);
+      keep ||= this.keptFx.get(program) === material;
+    }
+    return keep;
   }
   frostFx(f, W, add, ray) { // frost beam / nova: the shader cast from vfx/frost.js
     const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
@@ -1612,9 +1676,29 @@ export class Renderer {
     this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
     add(cast.mesh,ray ? 480 : 710,cast.update);
   }
+  /** Runs something once the frames reach the time `at`, in ms; it gets that time. `by` is whose ability it belongs to. */
+  later(at, run, by) { this.due.push({ at, run, by }); }
+  /** Runs what still waits for the ability of `by`, now that it has landed: run(now, true). */
+  hurry(by, now) {
+    const late = this.due.filter((d) => d.by === by);
+    if (!late.length) return;
+    this.due = this.due.filter((d) => d.by !== by);
+    for (const { run } of late) run(now, true);
+  }
+  runDue(now) {
+    for (let i = 0; i < this.due.length;) {
+      if (this.due[i].at > now) { i++; continue; }
+      const [{ at, run }] = this.due.splice(i, 1);
+      run(at);
+    }
+  }
+  /** The middle of a cell in the world, as [x, z]. */
+  spot(x, y) { return [hx(x, y), hz(x, y)]; }
   addFx(f, now = performance.now()) { // the showroom drives its own clock
+    if (STAGES[f.type]) return STAGES[f.type](this, f, now);
+    if (f.type === 'hit' && f.to != null) recoil(this, f, now);
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
-    const add = (obj, dur, upd) => { if (obj) this.scene.add(obj); this.fx.push({ obj, t0: now, dur, upd }); };
+    const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic FX of that type.
     if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });
@@ -1625,6 +1709,28 @@ export class Renderer {
     if (f.type === 'react') return this.addFx({ ...f, type: f.as || 'puff', element: undefined }, now);
     if (!FX[f.type]) return this.missingFx(f, W, add);
     FX[f.type].call(this, f, { W, add, now });
+  }
+  /**
+   * Links the shaders of every effect in the background, once, so that the first blast, bolt or freeze of a session does not stop the
+   * picture for it. Each handler runs on a stand-in for the renderer that keeps what it makes and has no light, particles or text.
+   * Returns a promise.
+   */
+  async warmEffects() {
+    const tile = [1, 1], none = () => {}, { map, state } = this.view, uniforms = { center: { value: new THREE.Vector2() }, strike: { value: 0 } };
+    const stage = Object.assign(Object.create(this), {
+      fx: [], reactLog: [], scene: { add: none }, chargedWater: { mesh: { material: { uniforms } } },
+      particle: none, flashAt: none, addFloat: none, showBanner: none, flashOwner: null, lastScan: 0, shake: 0,
+      view: { ...this.view, state: { ...state, surfaces: { [map.idx(...tile)]: { type: 'water' } } } }, // a bolt into water has a spray of its own
+    });
+    const cast = { x: 1, y: 1, fx: 3, fy: 3, tx: 1, ty: 1, r: 1, p: 0, c: '#ffffff', tiles: [tile, [2, 1]] };
+    for (const type of Object.keys(FX)) stage.addFx({ ...cast, type });
+    for (const [element, kinds] of Object.entries(ELEMENT_FX)) for (const kind of Object.keys(kinds)) {
+      const cause = kind === 'beam' || kind === 'boom' ? { type: kind } : { type: 'react', reaction: kind };
+      for (const variant of element === 'explosion' ? ['fire', 'poison'] : [undefined]) stage.addFx({ ...cast, ...cause, element, variant });
+    }
+    const made = stage.fx.filter((f) => f.obj), group = new THREE.Group().add(...made.map((f) => f.obj));
+    this.gl.initTexture(fractureMap());
+    try { await Promise.all([this.warm(), this.warm(group)]); } finally { for (const f of made) this.releaseFx(f); } // keepProgram() holds on to one of each kind
   }
   /** A pink gem where an effect without a handler was asked for. */
   missingFx(f, W, add) {
@@ -1650,8 +1756,10 @@ export class Renderer {
       P.setXYZ(n, q.p.x, q.p.y, q.p.z); Cc.setXYZ(n, q.c.r, q.c.g, q.c.b); Sz.setX(n, q.size * 0.01); A.setX(n, 1 - q.t / q.life);
       n++;
     }
+    // Drawing no particles would still be a draw call. The first one builds the shader, so that no blast has to wait for it.
+    this.pts.visible = n > 0 || !this.gl.properties.get(this.pts.material).currentProgram;
     g.setDrawRange(0, n);
-    P.needsUpdate = Cc.needsUpdate = Sz.needsUpdate = A.needsUpdate = true;
+    for (const a of [P, Cc, Sz, A]) uploadFirst(a, n);
   }
   addFloat(f) {
     const d = document.createElement('div');
@@ -1671,7 +1779,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ DOM nameplates
   updatePlates(S) {
-    const seen = new Set();
+    const seen = new Set(), { width, height } = this.size;
     const myId = this.view.myEid;
     for (const [id, r] of this.creatures) {
       const e = S.entities[id];
@@ -1692,7 +1800,7 @@ export class Renderer {
           (e.maxHp == null ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
           `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s]?.c || PINK}"></em>`).join('')}</span>`;
       }
-      pl.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -100%)`;
+      pl.d.style.transform = `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -100%)`;
     }
     for (const [id, pl] of this.plates) if (!seen.has(id)) { pl.d.remove(); this.plates.delete(id); }
     const now = performance.now();
@@ -1700,7 +1808,7 @@ export class Renderer {
       const age = (now - f.t0) / 1000;
       if (age > 1.4) { f.d.remove(); return false; }
       V.set(f.x + f.jitter, this.surfAt(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
-      f.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -50%)`;
+      f.d.style.transform = `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -50%)`;
       f.d.style.opacity = Math.min(1, 2 * (1.4 - age));
       return true;
     });
@@ -1762,6 +1870,7 @@ export class Renderer {
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
+    if (v.map !== this.builtMap) this.clearFx(); // nothing goes on from one level to the next
     if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
     const S = v.state, t = now / 1000;
     this.moveCreatures(S, dt);
@@ -1802,7 +1911,7 @@ export class Renderer {
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
-    const gt = this.surfAt(this.cam.x, this.cam.y) * 0.8 + 0.3;
+    const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + (this.cam.focusHeight ?? 0.3);
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
@@ -1830,20 +1939,29 @@ export class Renderer {
         g.visible = e.type === 'village_stairs' || !(upstairs && inHall && (e.floor || 0) === 0);
       }
     }
-    this.scene.fog.near = dist + 6; this.scene.fog.far = dist + 42;
-    this.sun.position.set(this.cam.x, 0, this.cam.y).add(this.rig.sun);
+    const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
+    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see vfx/palettes.js
+    this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
+    const reach = (this.shadowReach ?? 26) * off, box = this.sun.shadow.camera;
+    if (box.right !== reach) { Object.assign(box, { left: -reach, right: reach, top: reach, bottom: -reach, far: 100 * off }); box.updateProjectionMatrix(); this.gl.shadowMap.needsUpdate = true; }
     // combat mood
     const inCombat = !!S.combat;
     this.cv.parentElement.classList.toggle('in-combat', inCombat);
-    const dl = daylight(S.time ?? 540);
+    const dl = air?.deep ? 1 : daylight(S.time ?? 540); // underground it is always as dark as its palette says
     const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
-    this.scene.background.lerp(sky, Math.min(1, dt * 2));
+    if (air) sky.set(air.sky).multiplyScalar(0.3 + 0.7 * dl);
+    this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
+    this.mood = air;
     this.scene.fog.color.copy(this.scene.background);
     this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
     this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
     this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
     this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
+    if (air) {
+      for (const [lamp, [color, left]] of [[this.sun, air.sun], [this.hemi, air.fill]]) { lamp.color.lerp(C.set(color), 0.8); lamp.intensity *= left; }
+    }
     this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
       this.lightOvT = now;
@@ -1865,7 +1983,9 @@ export class Renderer {
     }
     this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
-    this.updateFlames(S, t);
+    this.bodies.step(t, dt, this.surf.ice.mesh.material.uniforms.daylight.value, this.rig.sun);
+    openHouses(this, me && (this.rpos.get(me.id) || posOf(me)), this.rpos, dt);
+    this.updateFlames(S, t, updateModels(this, t, dl));
     this.updateLiquids(S, t, dl);
     this.surf.ice.mesh.material.uniforms.daylight.value = dl;
     this.updateOverlay();
@@ -1893,6 +2013,7 @@ export class Renderer {
     blow(dt, this.wind ?? windAt(S));
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
+    if (this.due.length) this.runDue(now);
     this.fx = this.fx.filter((f) => {
       const k = Math.min(1, (now - f.t0) / f.dur);
       f.upd?.(k, dt);
@@ -1902,7 +2023,9 @@ export class Renderer {
     this.updateParticles(dt);
     this.gl.render(this.scene, this.camera);
     this.paint.render();
+    this.meshView.render(this.scene, this.camera);
     this.postAA.render();
+    this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
     this.updatePlates(S);
   }
 }

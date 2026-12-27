@@ -59,7 +59,7 @@ const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swift
 try {
   const page = await browser.newPage({viewport:{width:1100,height:700}});
   page.on('pageerror',e=>console.log('page error:',e.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&effect=cottage&house=${house}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/vfx-showroom.html?biome=meadow&ground=flat&effect=cottage&house=${house}`);
   const frames = n=>page.evaluate(n=>new Promise(done=>{ const next = ()=>n-- ? requestAnimationFrame(next) : done(); next(); }),n);
   await page.waitForFunction(()=>window.house?.triangles,null,{timeout:60000,polling:250});
   await page.waitForLoadState('networkidle');
@@ -76,7 +76,7 @@ try {
   for (const name of views.split(',')) {
     await page.evaluate(([view,home])=>{
       const zoom = document.querySelector('nav input'), cam = r.cam;
-      zoom.max = 9; zoom.value = view.zoom; cam.pitch = view.pitch ?? home.pitch; cam.yaw = home.yaw+(view.yaw ?? 0);
+      zoom.value = Math.log2(view.zoom); cam.pitch = view.pitch ?? home.pitch; cam.yaw = home.yaw+(view.yaw ?? 0);
       // The camera aims at the ground, so step back until the line of sight meets the point.
       const back = view.at[1]/Math.tan(cam.pitch);
       cam.x = home.x+view.at[0]-Math.sin(cam.yaw)*back; cam.y = home.y+view.at[2]-Math.cos(cam.yaw)*back;

@@ -1,14 +1,12 @@
 import { hx, hz, worldToHex } from '../../sim/hex.js';
-import { makeEnemy } from '../../sim/entities.js';
 import { mulberry32 } from '../../rng.js';
 import { stage } from '../vfx/biomes.js';
+import { createCreature, createTrees, prepareTrees } from '../models/world-models.js';
 import { kinds, options, treePlan } from './plan.js';
 import { species } from './species.js';
-import { treeMaterials } from './textures.js';
-import { plantTrees } from './tree.js';
 
-const titles = {size:'Size', leaves:'Foliage', age:'Age'};
-const scenes = {one:'One tree', shapes:'All shapes', seasons:'All seasons', grove:'Grove'};
+const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
+const scenes = {one:'One tree', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
 const defaults = () => ({seed:718, species:'auto', shape:'auto', season:'auto', scene:'one', ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))});
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 const all = id => [...new Set(kinds.flatMap(k=>Object.keys(species[k][id])))];
@@ -22,7 +20,7 @@ export function mountTrees(r,panel) {
   Object.keys(titles).forEach((id,i)=>{ if (numbers[i+1]<=100) choice[id] = numbers[i+1]/100; });
   for (const word of saved) for (const [id,list] of [['species',kinds],['shape',shapes],['season',seasons],['scene',Object.keys(scenes)]]) if (list.includes(word)) choice[id] = word;
 
-  let plan, model, coming, shared, shown = false, figure = false, distant = false, still = false;
+  let plan, wood, coming, woodsman, shown = false, figure = false, distant = false, still = false;
 
   // ---- controls
   const make = (tag,props) => Object.assign(document.createElement(tag),props);
@@ -50,7 +48,7 @@ export function mountTrees(r,panel) {
   select('scene','Show',Object.entries(scenes));
   const tick = (title,onchange)=>{ const input = make('input',{type:'checkbox'}); input.onchange = ()=>onchange(input.checked); return row(title,input); };
   tick('Show a bandit for scale',on=>{ figure = on; stand(); });
-  tick('Show the distant model',on=>{ distant = on; model?.recede(on); });
+  tick('Show the distant model',on=>{ distant = on; for (const w of [wood,coming]) if (w) w.distant = on; });
   tick('No wind',on=>{ still = on; });
   const reset = make('button',{textContent:'Reset tree'});
   panel.append(reset);
@@ -73,6 +71,7 @@ export function mountTrees(r,panel) {
     for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
   }
   function decide() {
+    choice.biome = r.scenery?.biome?.id; // the palette of the ground, see vfx/palettes.js
     plan = treePlan(choice);
     if (choice.shape!=='auto' && !species[plan.species].shapes[choice.shape]) { choice.shape = 'auto'; plan = treePlan(choice); } // the new species does not grow like that
     sync();
@@ -80,63 +79,45 @@ export function mountTrees(r,panel) {
   function apply() { decide(); if (shown) build(); api.changed?.(); }
 
   // ---- trees
-  /** Stand a tree at x, z. What grows and lies at its foot follows the ground. */
-  const place = (plan,x,z,yaw=0,scale=1,tint) => {
-    const y = r.gy(x,z);
-    const rise = (dx,dz)=>Math.max(-.3,Math.min(.3,r.gy(x+dx,z+dz)-y));
-    if (scale===1) {
-      for (const h of [...plan.herbs,...plan.tufts,...plan.stones]) h.at[1] = rise(h.at[0],h.at[2]);
-      for (const s of plan.spurs) s.ground = s.points.map(p=>rise(p[0],p[2]));
-    }
-    return {plan, at:[x,y,z], yaw, scale, tint};
-  };
   /** Rows across the usual view, one behind the other: the river runs in front. */
   const lined = (list,gap,wide) => list.map((own,i)=>{
     const rows = Math.ceil(list.length/wide), k = Math.floor(i/wide), many = Math.min(wide,list.length-k*wide), a = (i%wide-(many-1)/2)*gap, b = (k-rows+.25)*gap*.95, c = Math.SQRT1_2;
-    return place(own,origin.x+(a+b)*c,origin.z+(b-a)*c);
+    return {plan:own, x:origin.x+(a+b)*c, z:origin.z+(b-a)*c};
   });
   function trees() {
     const own = species[plan.species];
     if (choice.scene==='shapes') return lined(Object.keys(own.shapes).map((shape,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape, season:plan.season})),6,own.evergreen ? 3 : 4);
     if (choice.scene==='seasons') return lined(Object.keys(own.seasons).map(season=>treePlan({...choice, species:plan.species, shape:plan.shape, season})),5.6,4);
+    if (choice.scene==='fire') return lined([0,.25,.5,.75,1].map(burnt=>treePlan({...choice, species:plan.species, shape:plan.shape, season:plan.season, burnt})),5.6,5);
     if (choice.scene==='grove') {
       // A wood of a few plans, each of which stands in it many times. It leaves the water and the paths free.
       const rand = mulberry32(choice.seed), some = choice.species==='auto' ? kinds : [plan.species], plans = some.flatMap(k=>Array.from({length:some.length>1 ? 2 : 5},(_,i)=>treePlan({...choice, seed:choice.seed+i*17, species:k, season:plan.season}))), list = [];
       for (let tries=0;tries<900 && list.length<70;tries++) {
         const x = 3+rand()*34, z = 2.5+rand()*28, y = r.gy(x,z), size = .72+.5*rand(), kin = Math.floor(rand()*plans.length), warm = .92+.16*rand();
-        if (y<-.02 || r.view.map.tile(...worldToHex(x,z))===undefined || list.some(t=>Math.hypot(t.at[0]-x,t.at[2]-z)<2.5) || Math.hypot(x-origin.x,z-origin.z)<2.6) continue;
-        list.push(place(plans[kin],x,z,rand()*Math.PI*2,size,[warm,.95+.1*rand(),2-warm-.06]));
+        if (y<-.02 || r.view.map.tile(...worldToHex(x,z))===undefined || list.some(t=>Math.hypot(t.x-x,t.z-z)<2.5) || Math.hypot(x-origin.x,z-origin.z)<2.6) continue;
+        list.push({plan:plans[kin], x, z, yaw:rand()*Math.PI*2, scale:size, tint:[warm,.95+.1*rand(),2-warm-.06]});
       }
       return list;
     }
-    return [place(plan,origin.x,origin.z)];
+    return [{plan,...origin}];
   }
-  function clear() { coming?.dispose(); if (model!==coming) model?.dispose(); model = coming = null; }
+  function clear() { for (const w of [wood,coming]) w?.remove(); wood = coming = null; }
   /** Grow the trees that are chosen. The ones on the stage stay until the new ones can take their place. */
   function build() {
     prepare();
-    if (coming && coming!==model) coming.dispose();
-    const next = coming = plantTrees(trees(),shared);
-    next.recede(distant);
-    next.ready.then(async done=>{
-      if (!done || coming!==next) return;
-      await r.warm(next.group);
-      if (coming!==next) return;
-      model?.dispose();
-      model = next;
-      r.scene.add(next.group);
-      r.gl.shadowMap.needsUpdate = true;
+    if (coming!==wood) coming?.remove();
+    const next = coming = createTrees(r,trees());
+    next.distant = distant;
+    next.ready.then(stands=>{
+      if (!stands || coming!==next) return;
+      wood?.remove();
+      wood = next;
     });
   }
-  const prepare = () => (shared ||= treeMaterials(r.lowPower,r.lowPower ? 2 : 8,query.get('work'))).shop.begun;
+  const prepare = () => prepareTrees(r,query.get('work')).begun;
   function stand() {
-    const {entities} = r.view.state;
-    delete entities.woodsman;
-    if (shown && figure) {
-      const [cx,cy] = worldToHex(origin.x+1.5,origin.z+.5);
-      entities.woodsman = Object.assign(makeEnemy('bandit',cx,cy,'test'),{id:'woodsman'});
-    }
-    r.lastScan = -Infinity;
+    woodsman?.remove();
+    woodsman = shown && figure ? createCreature(r,'creature:bandit',{x:origin.x+1.5, z:origin.z+.5}) : null;
   }
   decide();
   const api = {
@@ -147,15 +128,14 @@ export function mountTrees(r,panel) {
     built:()=>false,
     show(on) {
       shown = on;
-      if (on) build(); else clear();
+      if (on) { decide(); build(); } else clear(); // the biome may have changed
       stand();
       r.gl.shadowMap.needsUpdate = true;
     },
     /** Whether the wind is switched off. The switch is in this panel, so it counts only while the panel is there. */
     get still() { return shown && still; },
-    update() { model?.look(r.camera); },
-    get triangles() { return model?.triangles; },
-    get model() { return model; },
+    get triangles() { return wood?.model.triangles; },
+    get model() { return wood?.model; },
   };
   return api;
 }

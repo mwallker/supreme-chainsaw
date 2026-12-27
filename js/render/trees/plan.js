@@ -1,39 +1,30 @@
 import { mulberry32 } from '../../rng.js';
+import { palettes } from '../vfx/palettes.js';
+import { atHeight, along, clamp, lerp } from './lines.js';
 import { species } from './species.js';
+import { wither } from './wither.js';
 
 // Turns a seed and options into a tree as plain data: trunks, limbs, and the pads of leaves or whorls of boughs that they
 // carry. No rendering, so it runs in Node and in workers. Lengths are metres, y is up and the foot stands at the origin.
 //
 // The crown comes first, as in the sheets: its pads are laid out in layers, and then every pad gets a limb that reaches it.
 
-/** Sliders from 0 to 1. */
-export const options = {size:{initial:.5}, leaves:{initial:.6}, age:{initial:.35}};
+/** Sliders from 0 to 1. `burnt` is how far the tree has burnt down: the same tree, up to a charred skeleton. */
+export const options = {size:{initial:.5}, leaves:{initial:.6}, age:{initial:.35}, burnt:{initial:0}};
 export const kinds = Object.keys(species);
 export const SIDES = 16; // corners round the foot of a trunk
-const TAU = Math.PI*2, clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v)), lerp = (a,b,t) => a+(b-a)*t;
+const TAU = Math.PI*2;
 const slider = (v,{initial}) => Number.isFinite(v) ? clamp(v) : initial;
 
-/** A point on a line of [x, y, z, radius], `t` from 0 to 1 by the number of its points. */
-export function along(points,t) {
-  const s = clamp(t)*(points.length-1), i = Math.min(points.length-2,Math.floor(s)), f = s-i;
-  return points[i].map((v,k)=>lerp(v,points[i+1][k],f));
-}
-/** The point of a trunk at a height, and its place `t` on the line. */
-function atHeight(points,y) {
-  let i = 1;
-  while (i<points.length-1 && points[i][1]<y) i++;
-  const a = points[i-1], b = points[i], f = clamp((y-a[1])/(b[1]-a[1] || 1));
-  return {p:a.map((v,k)=>lerp(v,b[k],f)), t:(i-1+f)/(points.length-1)};
-}
-
-/** `species`, `shape` and `season` may be 'auto', and then follow the seed. */
-export function treePlan({seed=718, species:kind='auto', shape='auto', season='spring', size, leaves, age}={}) {
+/** `species`, `shape` and `season` may be 'auto', and then follow the seed. In a biome with a palette the season is that of the biome. */
+export function treePlan({seed=718, species:kind='auto', shape='auto', season='auto', size, leaves, age, burnt, biome}={}) {
+  const look = palettes[biome];
   const rand = mulberry32(Math.imul(seed,2654435761)), first = [rand(),rand(),rand()]; // drawn before anything uses them, so that one choice does not change another
   if (!species[kind]) kind = kinds[Math.floor(first[0]*kinds.length)];
   const own = species[kind], shapes = Object.keys(own.shapes);
   if (!own.shapes[shape]) shape = shapes[Math.floor(first[1]*shapes.length)];
-  if (!own.seasons[season]) season = Object.keys(own.seasons)[Math.floor(first[2]*4)];
-  size = slider(size,options.size); leaves = slider(leaves,options.leaves); age = slider(age,options.age);
+  if (!own.seasons[season]) season = look ? look.season : Object.keys(own.seasons)[Math.floor(first[2]*4)];
+  size = slider(size,options.size); leaves = slider(leaves,options.leaves); age = slider(age,options.age); burnt = slider(burnt,options.burnt);
   const form = own.shapes[shape], S = (a,b) => lerp(a,b,rand()), scale = lerp(.78,1.22,size)*S(.95,1.05);
   const high = form.high*scale, wide = scale*(.94+.12*rand()), face = S(-.5,.5)+(form.lean>1 ? 0 : rand()*TAU); // a tree that leans does so across the usual view
   const thick = form.thick*own.slim*scale*lerp(.86,1.3,age), roots = own.roots*(form.roots || 1)*lerp(.75,1.25,age);
@@ -58,7 +49,7 @@ export function treePlan({seed=718, species:kind='auto', shape='auto', season='s
   }
 
   // ---- crown
-  const pads = [], whorls = [], limbs = [], fruit = [], carried = [];
+  const pads = [], whorls = [], sprigs = [], limbs = [], fruit = [], carried = [];
   const layers = form.plates || form.layers || [], full = lerp(.86,1.12,leaves);
   for (const [h,n,out,r] of layers) {
     const start = rand()*TAU, many = n>3 && leaves<.25 ? n-1 : n;
@@ -110,7 +101,7 @@ export function treePlan({seed=718, species:kind='auto', shape='auto', season='s
     });
   }
   for (const c of carried) {
-    const own = c.done ? c.limb : limb(c.trunk,c.pad,c.d);
+    const own = c.limb ||= limb(c.trunk,c.pad,c.d);
     if (!c.done) limbs.push(own);
     twigs(own,c);
   }
@@ -141,12 +132,15 @@ export function treePlan({seed=718, species:kind='auto', shape='auto', season='s
     return {points:line, phase};
   }
   /** Twigs part from the outer half of a limb. Each ends inside the leaves: in a clump at the side, or in the pad itself. */
-  function twigs(limb,{pad:{at,r,h,out,phase},small}) {
+  function twigs(limb,carrier) {
+    const {pad:{at,r,h,out,phase},small} = carrier;
+    carrier.twigs = [];
     if (own.evergreen) return;
     const ends = [...small.map(s=>[s.at[0],s.at[1]-s.h*.1,s.at[2]]),...[rand()<.5 ? -1 : 1].map(s=>{ const a = out+s*S(.7,1.5), d = r*S(.42,.6); return [at[0]+Math.cos(a)*d,at[1]+h*S(.05,.3),at[2]+Math.sin(a)*d]; })];
     ends.forEach((to,i)=>{
       const from = along(limb.points,S(.5,.66)+i*.07), long = Math.hypot(...to.map((v,k)=>v-from[k])), wide = Math.min(from[3]*.75,.018+.03*long);
       limbs.push({points:[[from[0],from[1],from[2],wide],[lerp(from[0],to[0],.42)+S(-.05,.05)*long,lerp(from[1],to[1],.34)-.02*long,lerp(from[2],to[2],.42)+S(-.05,.05)*long,wide*.72],[...to,.012]], phase, twig:true});
+      carrier.twigs.push(limbs.at(-1));
     });
   }
 
@@ -192,7 +186,10 @@ export function treePlan({seed=718, species:kind='auto', shape='auto', season='s
     const size = (S(.1,.15)*Math.sqrt(scale)+thick*.28)*(i ? S(.5,.72) : 1), a = heap+(i ? (i%2 ? 1 : -1)*S(.35,.6) : 0), d = span+thick*(1.9+.8*roots)+size*S(.7,1.1)+(i ? S(0,.12) : 0);
     stones.push({at:[Math.cos(a)*d,0,Math.sin(a)*d], turn:rand()*TAU, size, seed:Math.floor(rand()*1e6)});
   }
+  // The size of the whole tree, before leaves fall, so that it takes the same room in every biome.
   const reach = Math.max(...pads.map(p=>Math.hypot(p.at[0],p.at[2])+p.r),...whorls.map(w=>Math.hypot(w.at[0]+w.wind[0],w.at[2]+w.wind[1])+w.r));
   const tallest = Math.max(...pads.map(p=>p.at[1]+p.h),...whorls.map(w=>w.at[1]));
-  return {seed, species:kind, shape, season, size, leaves, age, scale, high:tallest, reach, thick, face, trunks, boughs, limbs, pads:own.evergreen ? [] : pads, whorls, fruit, herbs, spurs, tufts, stones};
+  const crown = look ? look.crown[own.evergreen ? 1 : 0] : 1;
+  wither({seed,evergreen:own.evergreen,scale,tallest,trunks,limbs,pads,whorls,sprigs,carried,fruit,herbs,tufts},{crown,burnt});
+  return {seed, species:kind, shape, season, biome:look ? biome : null, moss:(look ? look.moss : 1)*(1-burnt), leaf:look ? look.leaf : 1, burnt, char:Math.max(burnt,look ? look.char : 0), size, leaves, age, scale, high:tallest, reach, thick, face, trunks, boughs, limbs, pads:own.evergreen ? [] : pads, whorls, sprigs, fruit, herbs, spurs, tufts, stones};
 }
