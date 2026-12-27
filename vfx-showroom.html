@@ -110,6 +110,8 @@
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
   <button id="thaw" hidden>Thaw</button>
   <button id="ignite" hidden>Ignite</button>
+  <button id="stacks" hidden title="How far the status has built up">2 stacks</button>
+  <button id="walk" hidden title="Let the creatures walk in a small circle">Walk</button>
   <button id="light">Night</button>
   <label title="Or turn the mouse wheel over the scene">Zoom <input type="range" step="any"></label>
   <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
@@ -197,15 +199,15 @@ import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
-import { STATUS_LOOKS } from './js/render/vfx/statuses.js';
+import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { recordsOf } from './js/render/models/world-models.js';
 import { mountFps } from './js/ui/fps.js';
 import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
-import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
-import { applyElement } from './js/sim/rules.js';
+import { CELL, hx, hz, hexDist, worldToHex } from './js/sim/hex.js';
+import { applyElement, STATUS } from './js/sim/rules.js';
 
 // Showroom areas are discs in world space: a hex-distance disc is a hexagon, which is the lattice showing through.
 const spacing = Math.hypot(hx(41,40)-hx(40,40), hz(41,40)-hz(40,40));
@@ -247,12 +249,17 @@ const disc = radius => {
   return cells;
 };
 const cover = (cells,surface) => { for (const [x,y] of cells) state.surfaces[map.idx(x,y)] = {...surface}; };
-const bandit = (id,status,x=stage.x,y=stage.y) => {
-  const b = makeEnemy('bandit',x,y,'test');
-  b.id = id;
-  b.st[status] = 2;
-  state.entities[id] = b;
-};
+let stacks = 2;
+// A status on bodies of different shapes. `side` goes to the right and `near` towards the viewer, as the three-quarter view sees them.
+const CAST = [['bandit',0,2],['wolf',-2,1],['slime',2,1],['storm_giant',0,-3]];
+r.bodies.cast = CAST.map(([type])=>makeEnemy(type,stage.x,stage.y,'test'));
+const worn = id => ({label:STATUS[id].n, status:id, thaw:id==='frozen', apply() {
+  for (const [type,side,near] of CAST) {
+    const e = makeEnemy(type,stage.x+side+near,stage.y-side+near,'test');
+    e.id = type;
+    state.entities[e.id] = wear(e,id,null,Math.min(stacks,STACKS[id] || 2));
+  }
+}});
 // Extend the ash past the flame roots, especially for a lone ember.
 const burning = {type:'fire', t:3, f:1.75};
 const cast = f => r.addFx(f,elapsed);
@@ -303,14 +310,8 @@ const sections = [
       });
       for (const [i,[dx,dy]] of [[-1,-4],[-6,-11],[10,-4]].entries()) { const b = makeEnemy('bandit',stage.x+dx,stage.y+dy,'test'); b.id = 'bandit-'+i; state.entities[b.id] = b; }
     }},
-    'burning-bandit': {label:'Burning bandit', controls:'fire', apply:()=>bandit('target','burning')},
-    'chilled-bandit': {label:'Chilled bandit', apply:()=>bandit('target','chilled')},
-    'frozen-bandit': {label:'Frozen bandit', thaw:true, apply:()=>bandit('target','frozen')},
-    'poisoned-bandit': {label:'Poisoned bandit', apply:()=>bandit('target','poisoned')},
-    'oiled-bandit': {label:'Oiled bandit', apply:()=>bandit('target','oiled')},
-    'creature-statuses': {label:'Creature statuses', apply:()=>STATUS_LOOKS.forEach((name,i)=>
-      bandit('status-'+name,name,34+(i%6)*2,i<6 ? 38 : 42))}, // one bandit per status, two rows
   }],
+  ['Statuses', Object.fromEntries(Object.keys(STATUSES).sort().map(id=>[`status-${id}`,worn(id)]))],
   ['Spells, blasts and air', {
     'lightning-lash': {label:'Lightning Lash', controls:'bolt', every:1600,
       strike:()=>cast({type:'bolt', fx:36, fy:40, tx:44, ty:40})},
@@ -448,8 +449,11 @@ function syncPanels() {
   get('buildingSettings').hidden = effect?.maker !== house;
   get('treeSettings').hidden = effect?.maker !== trees;
   get('effectSettings').hidden = !!effect?.maker;
-  get('note').textContent = effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
+  get('note').textContent = effect?.status ? `Look: ${nameOf(effect.status)}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
+  get('walk').hidden = !effect?.status;
+  get('stacks').hidden = !STACKS[effect?.status];
+  if (STACKS[effect?.status]) sayStacks();
   get('ignite').hidden = !effect?.ignite;
 }
 // Keep the choices in the address, so a reload or a shared link shows the same thing.
@@ -563,10 +567,25 @@ get('timeline').oninput = e => {
 };
 get('thaw').onclick = () => {
   for (const tile of Object.values(state.surfaces)) if (tile.type === 'ice') tile.type = 'water';
-  if (state.entities.target) delete state.entities.target.st.frozen;
+  for (const e of Object.values(state.entities)) if (e.st) delete e.st.frozen;
   get('thaw').hidden = true;
   r.lastScan = -Infinity;
 };
+function sayStacks() { stacks = Math.min(stacks,STACKS[effect.status]); get('stacks').textContent = stacks === 1 ? '1 stack' : `${stacks} stacks`; }
+get('stacks').onclick = () => {
+  stacks = stacks%STACKS[effect.status]+1; sayStacks();
+  for (const e of Object.values(state.entities)) if (e.st?.[effect.status]) wear(e,effect.status,null,stacks);
+};
+let walking = false;
+get('walk').onclick = () => { walking = !walking; get('walk').textContent = walking ? 'Stand' : 'Walk'; };
+function walk() {
+  for (const e of Object.values(state.entities)) if (e.kind !== 'object') {
+    if (!walking) { delete e.wx; continue; }
+    const a = elapsed/420, [x,z] = e.home ||= [hx(e.x,e.y),hz(e.x,e.y)];
+    e.wx = x+0.42*Math.cos(a); e.wz = z+0.42*Math.sin(a);
+    [e.x,e.y] = worldToHex(e.wx,e.wz);
+  }
+}
 get('ignite').onclick = () => {
   // Exercise the real oil flood on the empty showroom map.
   applyElement({ map, state, creaturesAt:()=>[], objectsAt:()=>[], log() {}, fx() {} },stage.x,stage.y,'fire');
@@ -619,6 +638,7 @@ function draw(now) {
   house.update(dt);
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
   lands.follow();
+  if (effect?.status) walk();
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();
@@ -628,6 +648,8 @@ function draw(now) {
   requestAnimationFrame(draw);
 }
 // Then draw at once, even in embedded views that defer animation callbacks.
-r.warm().then(()=>draw(last = performance.now())).catch(e=>reportFailure(e.message));
+const warmed = r.warm();
+if (effect?.status) r.bodies.prepare(); // begin now: the page opens meanwhile, and the status shows a little later
+warmed.then(()=>draw(last = performance.now())).catch(e=>reportFailure(e.message));
 </script>
 </html>

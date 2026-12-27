@@ -51,16 +51,11 @@ void main() {
 }`;
 
 export const crystalVertex = /* glsl */ `
-varying vec2 offsetUV;
-varying vec3 local;
 varying vec3 bary;
 varying vec3 face;
 varying float height;
 attribute vec3 corner;
 void main() {
-  // Vary the cut by fitted dimensions, stable while the actor moves.
-  offsetUV = vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz))*1.67;
-  local = position;
   bary = corner;
   vec4 p = vec4(position,1.0);
   vec3 n = normal;
@@ -75,10 +70,7 @@ void main() {
 }`;
 
 export const crystalFragment = /* glsl */ `
-uniform sampler2D cracks;
 uniform float alpha;
-varying vec2 offsetUV;
-varying vec3 local;
 varying vec3 bary;
 varying vec3 face;
 varying float height;
@@ -91,20 +83,7 @@ void main() {
   vec3 line = 1.0-smoothstep(vec3(0.0),max(fwidth(bary),vec3(0.0001)),bary);
   float glint = max(line.x,max(line.y,line.z))*(0.105+0.25*abs(light));
   ice = mix(ice,vec3(0.83,0.98,1.0),glint);
-  #ifdef ICE_SHELL
-    vec2 uv = vec2(local.x+0.64*local.z,local.y*2.5-local.z*0.45);
-    float seam = texture2D(cracks,uv*0.14+offsetUV).r;
-    float cap = smoothstep(0.70,0.96,height+0.095*local.x);
-    float rim = max(edge,0.78*max(frost,cap));
-    float streak = abs(fract(dot(uv,vec2(0.87,1.31))+0.55*face.x)-0.5);
-    float shine = (1.0-smoothstep(0.015,0.06,streak))*max(0.0,light);
-    glint *= 0.42;
-    ice = mix(vec3(0.03,0.34,0.75),vec3(0.30,0.90,1.0),0.5+0.5*light);
-    ice = mix(ice,vec3(0.84,0.99,1.0),clamp(glint+0.58*rim+shine+seam,0.0,1.0));
-    gl_FragColor = vec4(ice,min(0.94,alpha*(0.34+0.57*rim+glint+0.62*seam+shine)));
-  #else
-    gl_FragColor = vec4(ice,alpha*min(1.0,0.43+0.35*edge+0.22*max(frost,abs(light))+glint));
-  #endif
+  gl_FragColor = vec4(ice,alpha*min(1.0,0.43+0.35*edge+0.22*max(frost,abs(light))+glint));
 }`;
 
 export const frostPulseVertex = /* glsl */ `

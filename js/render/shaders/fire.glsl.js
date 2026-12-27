@@ -4,7 +4,7 @@ export const flameVertex = /* glsl */ `
 uniform float seconds;
 attribute vec3 shape;
 uniform int groundCount;
-flat varying float ground;
+flat varying float ground, effort;
 varying vec3 localPos;
 varying vec3 viewRay;
 varying vec2 heat;
@@ -14,6 +14,8 @@ flat varying vec4 footprint;
 void main() {
   float seed = atan(instanceMatrix[2].x, instanceMatrix[2].z);
   ground = gl_InstanceID < groundCount ? 1.0 : 0.0;
+  // Small flames, as on a burning creature, stand close together and hide how coarse each of them is.
+  effort = ground > .5 ? .56 : mix(.4,1.,smoothstep(.5,.9,length(instanceMatrix[0].xyz)));
   #ifdef PAINTED_FIRE
   footprint = vec4(instanceMatrix[3].xz,instanceMatrix[0].xz);
   #endif
@@ -48,7 +50,7 @@ export const flameFragment = /* glsl */ `
 uniform sampler2D noiseMap;
 uniform float opacityScale, brightness, transparency;
 uniform vec3 rim, bodyColor, core, spark, coolSpark;
-flat varying float ground;
+flat varying float ground, effort;
 uniform float seconds;
 varying vec3 localPos;
 varying vec3 viewRay;
@@ -83,8 +85,7 @@ void main() {
   // Spend extra samples on nearby flames. Use the same budget across
   // each instance so the detail level stays continuous across box faces.
   float proximity = 1.0-smoothstep(6.0,24.0,length(localPos-viewRay));
-  float samples = mix(float(STEPS)/3.0,float(STEPS),proximity);
-  if (ground > .5) samples *= .56;
+  float samples = mix(float(STEPS)/3.0,float(STEPS),proximity)*effort;
   float stepSize = path / samples;
   #ifdef PAINTED_FIRE
   // Adjacent volumes sample the same rising field in world space.

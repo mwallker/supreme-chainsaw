@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 // The colours of the parts become colours of the vertices. One material for all that is lit and one for all that glows by itself.
-const LIT = new THREE.MeshLambertMaterial({ vertexColors: true }), GLOWING = new THREE.MeshBasicMaterial({ vertexColors: true });
+export const LIT = new THREE.MeshLambertMaterial({ vertexColors: true }), GLOWING = new THREE.MeshBasicMaterial({ vertexColors: true });
 // A part goes into one of these if its material is a plain one: it differs from them in its colour, and in flat shading, which is baked.
 const FREE = new Set(['uuid', 'name', 'version', 'color', 'flatShading', 'vertexColors', 'userData', '_listeners']);
 const plain = (material) => {

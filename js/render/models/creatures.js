@@ -27,7 +27,7 @@ const mesh = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const 
 
 function humanoid(inner, { body, head = '#e3b48b', legs, robe = false }) {
   const legM = lam(legs || new THREE.Color(body).multiplyScalar(0.55).getStyle());
-  if (robe) inner.add(mesh(G.robe, lam(body), 0, 0.42, 0));
+  if (robe) { inner.add(mesh(G.robe, lam(body), 0, 0.42, 0)); inner.userData.robe = true; }
   else {
     inner.add(mesh(G.leg, legM, -0.09, 0.16, 0), mesh(G.leg, legM, 0.09, 0.16, 0));
     inner.add(mesh(G.torso, lam(body), 0, 0.58, 0));
@@ -35,9 +35,11 @@ function humanoid(inner, { body, head = '#e3b48b', legs, robe = false }) {
   inner.add(mesh(G.arm, lam(body), -0.27, 0.6, 0, 0, 0, 0.15), mesh(G.arm, lam(body), 0.27, 0.6, 0, 0, 0, -0.15));
   inner.add(mesh(G.head, lam(head), 0, 0.98, 0));
 }
-const sword = (inner, c = '#d8dde2') => inner.add(mesh(G.blade, lam(c), 0.33, 0.62, 0.14, 0.9, 0, 0));
-const staff = (inner, orb) => { inner.add(mesh(G.staff, lam('#7a5530'), 0.33, 0.62, 0.05)); inner.add(mesh(G.orb, basic(orb), 0.33, 1.24, 0.05)); };
-const bow = (inner) => inner.add(mesh(G.bow, lam('#8a5a30'), -0.32, 0.65, 0.1, 0, Math.PI / 2, Math.PI / 2));
+/** Light that a creature gives off, from a height in metres. It takes a lamp of the renderer's pool: a light of its own would compile every shader of the world again. */
+const glow = (color, strength, reach, y) => ({ color: new THREE.Color(color), strength, reach, x: 0, y, z: 0 });
+const sword = (inner, c = '#d8dde2') => { inner.add(mesh(G.blade, lam(c), 0.33, 0.62, 0.14, 0.9, 0, 0)); inner.userData.tip = [0.33, 0.81, 0.38]; };
+const staff = (inner, orb) => { inner.add(mesh(G.staff, lam('#7a5530'), 0.33, 0.62, 0.05)); inner.add(mesh(G.orb, basic(orb), 0.33, 1.24, 0.05)); inner.userData.tip = [0.33, 1.24, 0.05]; };
+const bow = (inner) => { inner.add(mesh(G.bow, lam('#8a5a30'), -0.32, 0.65, 0.1, 0, Math.PI / 2, Math.PI / 2)); inner.userData.tip = [-0.32, 0.65, 0.4]; };
 
 function player(e, { inner }) {
   humanoid(inner, { body: e.color, robe: e.cls === 'elementalist' });
@@ -50,7 +52,10 @@ function player(e, { inner }) {
   if (e.cls === 'elementalist') { staff(inner, '#c3a6ff'); inner.add(mesh(G.hood, lam('#2c2a48'), 0, 1.15, 0, 0, 0, 0)); }
 }
 
-/** key -> builder(entity, record). The record is { g, inner, h, float, squash }. */
+/**
+ * key -> builder(entity, record). The record is { g, inner, h, float, squash } and, for the statuses, where things are on the model:
+ * head [x, y, z, radius], eyes, hands (the last one is the tip of a weapon, if it holds one), legs [[x, z], …] and leg [radius, height]. It starts as a person.
+ */
 export const CREATURES = {
   'player:sellsword': player,
   'player:ranger': player,
@@ -71,6 +76,7 @@ export const CREATURES = {
     for (const [x, z] of [[-0.1, 0.25], [0.1, 0.25], [-0.1, -0.25], [0.1, -0.25]]) inner.add(mesh(new THREE.BoxGeometry(0.08, 0.32, 0.08), dk, x, 0.16, z));
     inner.add(mesh(new THREE.BoxGeometry(0.07, 0.07, 0.35), m, 0, 0.55, -0.48, 0.6, 0, 0));
     r.h = 0.8;
+    Object.assign(r, { head: [0, 0.58, 0.42, 0.16], eyes: [[-0.07, 0.63, 0.58], [0.07, 0.63, 0.58]], hands: [[-0.1, 0.05, 0.3], [0.1, 0.05, 0.3], [0, 0.53, 0.7]], legs: [[-0.1, 0.25], [0.1, 0.25], [-0.1, -0.25], [0.1, -0.25]], leg: [0.055, 0.32] });
   },
   'creature:slime'(e, r) {
     const { inner } = r;
@@ -78,20 +84,22 @@ export const CREATURES = {
     inner.add(mesh(new THREE.SphereGeometry(0.13, 8, 6), lam('#2e6b23'), 0, 0.3, 0));
     inner.add(mesh(new THREE.SphereGeometry(0.05, 6, 4), basic('#111'), -0.1, 0.42, 0.33), mesh(new THREE.SphereGeometry(0.05, 6, 4), basic('#111'), 0.1, 0.42, 0.33));
     r.squash = true; r.h = 0.7;
+    Object.assign(r, { head: [0, 0.4, 0.08, 0.3], eyes: [[-0.1, 0.42, 0.37], [0.1, 0.42, 0.37]], hands: [[-0.38, 0.3, 0.1], [0.38, 0.3, 0.1]], legs: [] });
   },
   'creature:frost_wisp'(e, r) {
     const { inner } = r;
     inner.add(mesh(new THREE.SphereGeometry(0.2, 12, 10), basic('#e6f8ff'), 0, 0.5, 0));
     inner.add(mesh(new THREE.SphereGeometry(0.36, 12, 10), new THREE.MeshBasicMaterial({ color: '#8fdcff', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0.5, 0));
-    const l = new THREE.PointLight('#8fdcff', 2, 4, 1.5); l.position.y = 0.5; inner.add(l);
+    r.glow = glow('#8fdcff', 2, 4, 0.5);
     r.float = true; r.h = 0.9;
+    Object.assign(r, { head: [0, 0.5, 0, 0.2], eyes: [[-0.07, 0.53, 0.19], [0.07, 0.53, 0.19]], hands: [[-0.2, 0.5, 0], [0.2, 0.5, 0]], legs: [] });
   },
   'creature:fire_imp'(e, r) {
     const { inner } = r;
     humanoid(inner, { body: '#c9401f', head: '#e2552b' });
     inner.add(mesh(G.horn, lam('#2a1a10'), -0.08, 1.15, 0), mesh(G.horn, lam('#2a1a10'), 0.08, 1.15, 0));
     inner.scale.setScalar(0.72);
-    { const l = new THREE.PointLight('#ff7a2e', 1.5, 3, 1.5); l.position.y = 0.8; inner.add(l); }
+    r.glow = glow('#ff7a2e', 1.5, 3, 0.58);
     r.h = 0.85;
   },
   'creature:storm_giant'(e, r) {
@@ -100,7 +108,7 @@ export const CREATURES = {
     inner.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), basic('#fff6a0'), -0.06, 1.0, 0.14), mesh(new THREE.SphereGeometry(0.04, 6, 4), basic('#fff6a0'), 0.06, 1.0, 0.14));
     inner.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), lam('#c9b93a'), 0.4, 0.8, 0.1), mesh(new THREE.OctahedronGeometry(0.14), basic('#fff38a'), 0.4, 1.45, 0.1));
     inner.scale.setScalar(1.8);
-    { const l = new THREE.PointLight('#bcd0ff', 1.6, 5, 1.5); l.position.y = 1; inner.add(l); }
+    r.glow = glow('#bcd0ff', 1.6, 5, 1.8);
     r.h = 2;
   },
   'creature:hydra'(e, r) {
@@ -114,6 +122,7 @@ export const CREATURES = {
     }
     inner.scale.setScalar(1.3);
     r.h = 1.6;
+    Object.assign(r, { head: [0, 1.2, 0.6, 0.13], eyes: [[-0.05, 1.24, 0.72], [0.05, 1.24, 0.72]], hands: [[-0.37, 1.2, 0.6], [0.37, 1.2, 0.6]], legs: [] });
   },
   'creature:ash_husk'(e, { inner }) {
     humanoid(inner, { body: '#56504b', head: '#6a635d', legs: '#3f3a36' });
@@ -127,7 +136,7 @@ export const CREATURES = {
     inner.add(mesh(new THREE.BoxGeometry(0.34, 0.3, 0.2), basic('#ff6a1c'), 0, 0.78, 0.12));
     inner.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), lam('#3a2a20'), 0.38, 0.7, 0.1), mesh(new THREE.BoxGeometry(0.06, 0.4, 0.34), basic('#ff8a2e'), 0.38, 1.15, 0.22));
     inner.scale.setScalar(1.45);
-    { const l = new THREE.PointLight('#ff6a1c', 2, 5, 1.5); l.position.y = 0.9; inner.add(l); }
+    r.glow = glow('#ff6a1c', 2, 5, 1.3);
     r.h = 1.6;
   },
   'creature:sand_scorpion'(e, r) {
@@ -139,6 +148,7 @@ export const CREATURES = {
     for (let i = 0; i < 4; i++) inner.add(mesh(new THREE.SphereGeometry(0.09 - i * 0.01, 6, 4), sh, 0, 0.3 + i * 0.12, -0.3 - i * 0.08));
     inner.add(mesh(new THREE.ConeGeometry(0.05, 0.14, 5), basic('#7a2a1a'), 0, 0.76, -0.55, 2.6, 0, 0));
     r.h = 0.6;
+    Object.assign(r, { head: [0, 0.24, 0.36, 0.14], eyes: [[-0.05, 0.3, 0.48], [0.05, 0.3, 0.48]], hands: [[-0.3, 0.2, 0.7], [0.3, 0.2, 0.7], [0, 0.76, -0.55]], legs: [] });
   },
   'creature:glass_colossus'(e, r) {
     const { inner } = r;
@@ -183,13 +193,16 @@ export const creatureKey = (e) => e.kind === 'player' ? `player:${e.cls}` : e.ki
 export function buildCreature(e) {
   const g = new THREE.Group(), inner = new THREE.Group();
   g.add(inner);
-  const r = { g, inner, h: 1.1, float: false, squash: false };
+  const r = { g, inner, h: 1.1, float: false, squash: false, head: [0, 0.98, 0, 0.17], eyes: [[-0.06, 1, 0.165], [0.06, 1, 0.165]], hands: [[-0.3, 0.42, 0], [0.3, 0.42, 0]], legs: [[-0.09, 0], [0.09, 0]], leg: [0.07, 0.32] };
   const key = creatureKey(e), build = CREATURES[key];
   if (!build) missingCreature(r);
   else {
     build(e, r);
     if (!isReady(key)) pinkOut(g);
   }
+  const { tip } = inner.userData;
+  if (tip) r.hands = [r.hands[tip[0] < 0 ? 1 : 0], tip];
+  if (inner.userData.robe) r.legs = [];
   mergeParts(inner);
   return r;
 }

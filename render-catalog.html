@@ -50,6 +50,7 @@ import { SURFACES, TERRAIN } from './js/render/surfaces.js';
 import { ELEMENT_FX } from './js/render/fx.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { transitions } from './js/render/vfx/transitions.js';
+import { STATUSES, nameOf, wear } from './js/render/vfx/statuses.js';
 import { biomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
@@ -144,10 +145,10 @@ const SCENES = {
     if (id === 'buildings') game.state.levelInfo = { encounters: [], buildings: [{ ax: x - 1.6, bx: x + 1.6, az: z - 1.2, bz: z + 1.2, rot: 0 }] };
     rebuild(); aim(camp, x, z, { water: 2, buildings: 1.5, walls: 2.6, boulders: 2.2, lilypads: 2.2 }[id] || 3); step(camp, 6);
   },
-  status(id) {
+  async status(id) {
     reset();
-    put(makeEnemy('bandit', AT, AT, 'catalog')).st[id] = 2;
-    aim(camp, ...here(), 5.5, 0.55); step(camp, 18);
+    wear(put(makeEnemy('bandit', AT, AT, 'catalog')), id);
+    aim(camp, ...here(), 5.5, 0.55); step(camp, 1); await camp.bodies.ready(); step(camp, 34);
   },
   async fx(id) {
     reset();
@@ -287,6 +288,7 @@ async function capture(entry) {
   }
   if (group === 'grass') return [['Playground', await plantShot(id, Object.keys(GRASSES).find((b) => GRASSES[b][id]))]];
   if (MODELS.has(entry.key)) return [['', await modelShot(entry.key)]];
+  if (group === 'status' && STATUSES[id]) { await SCENES.status(id); return [[nameOf(id), shot(camp)]]; }
   const list = [], view = PLAYGROUND[entry.key];
   if (view?.plant) list.push(['Playground', await plantShot(view.plant, view.biome, view.zoom)]);
   else if (view) {

@@ -23,7 +23,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 ### Light and shadow
 
 - **What never moves is worked out once.** Shadows of plants and rocks lie in a map of the ground (`plantShadows`, `rockShadows`, drawn through `drawOnce`), and so does the light of the crystals (`caveGlow` in [caverns.js](../js/render/vfx/caverns.js)). The ground then reads one texture, however many sources there are.
-- **Add no lights to the scene.** Every lit pixel pays for every light, and another number of lights compiles all materials again. Fires and lamps take turns in the pool of the renderer (`lights` in [renderer3d.js](../js/render/renderer3d.js)).
+- **Add no lights to the scene.** Every lit pixel pays for every light, and another number of lights compiles all materials again. Fires and lamps take turns in the pool of the renderer (`lights` in [renderer3d.js](../js/render/renderer3d.js)). A model that shines says so with `glow` (creatures) or `userData.glow` (objects). When the storm giant still had a lamp of its own, its arrival stopped the game for more than two seconds.
 - Set `castShadow` only on what moves or changes, and on a simple shape where there is one.
 
 ### Every frame
@@ -41,6 +41,8 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 
 ### Loading, small devices and cleaning up
 
+- **`r.warm()` is only half of it.** The driver of the graphics card compiles each shader again after the browser says that it is ready, and whoever draws with it first waits for that: 0.1 to 0.5 s. Leave about half the time that `warm()` took, and at least 0.3 s, before the first use, and nobody waits. `#want()` in [bodies.js](../js/render/vfx/status/bodies.js) does so.
+- **Prepare what can happen in a fight when the level begins.** All statuses share one shader, in which each piece runs only where its status is (`if (k_wet > 0.0)`). With a shader for each, every combination would be another one to compile. A page that brings creatures in later names them in `r.bodies.cast`: the slime alone, with a material of its own, froze the playground for 0.2 s.
 - Compile before the first frame with `r.warm(object)`. Large worlds grow by a few chunks a frame (`budget` in meadow.js), and slow painting goes to a worker.
 - `r.lowPower` is true on phones. Give it fewer instances, smaller maps and simpler shaders.
 - Whatever makes a geometry, material, texture or render target frees it in `dispose()`. An `InstancedMesh` has a `dispose()` of its own as well.
@@ -53,6 +55,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 3. **Then time,** if the counts or the shaders changed much. `npm run stress` measures grass, trees and houses under full load, `npm run perf -- --only draw` the houses. Neither shows the other biomes.
 4. **Compare pictures** from before and after at full size, in every biome that the change touches. Faster and visibly worse is not done.
 5. Run `npm test`, then `npm run test:gl`, not both at once: the simulation test has a time limit. `test:gl` finds what effects and models leave behind, but it does not change biomes. For a new biome, switch to it and back to **Empty** six times. `renderer.info.memory` (geometries and textures) must be the same after each round, and the GPU memory in the panel must not keep climbing; 1 MB more or less is normal.
+6. **Look for freezes with new shaders.** The driver keeps what it has compiled on the disk, also after the browser is closed, so the second run is always fast. Put a random constant into the shader before each run, and look at the longest frame, not at the average.
 
 Say in the commit or the report what the counts were before and after.
 

@@ -56,105 +56,55 @@ export function iceMaterial(noiseMap) {
   });
 }
 
-// Cut a translucent prism with an uneven crown. Shorter crystals grow
-// outwards at the foot of the shell, all in the same draw.
-function crystalGeometry(shell, box = false) {
-  const vertices = [], corners = [];
-  function prism(x,z,radius,h,lean,sides,phase) {
-    const body = shell && radius === 1;
-    const ring = (r,y) => Array.from({length:sides},(_,i) => {
-      const a = i*2*Math.PI/sides+phase;
-      if (body && box) {
-        // Chamfer the corners without cutting through a rectangular lid.
-        const reach = 0.96/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
-        return [reach*Math.cos(a),y*(1+0.03*Math.sin(i)),reach*Math.sin(a)];
-      }
-      const rise = y*(1+(body ? 0.125 : 0.085)*Math.sin(7.3*i+phase));
-      if (body) r *= 1+0.085*Math.cos(4.6*i+2*y);
-      return [x+radius*r*Math.cos(a)+lean*rise*Math.cos(phase),h*rise,
-              z+radius*r*Math.sin(a)+lean*rise*Math.sin(phase)];
-    });
-    const base = ring(0.89,0), waist = ring(1,0.29), top = ring(body ? 0.96 : 0.76,body ? 0.77 : 0.61);
-    const tip = [x+lean*Math.cos(phase)+radius*(body ? -0.39 : 0.21),h,z+lean*Math.sin(phase)+(body ? 0.23 : 0)];
-    for (let i=0;i<sides;i++) {
-      const j = (i+1)%sides;
-      for (const [a,b] of [[base,waist],[waist,top]]) {
-        vertices.push(...a[i],...b[i],...a[j],...a[j],...b[i],...b[j]);
-        // Suppress the internal diagonal where two triangles form one face.
-        corners.push(1,0,0, 1,1,0, 1,0,1, 1,0,1, 0,1,1, 0,0,1);
-      }
-      vertices.push(...top[i],...tip,...top[j]);
-      corners.push(1,0,0, 0,1,0, 0,0,1);
+/** Adds a crystal with an uneven crown to `vertices`, and to `corners` what gives its facets a fine, antialiased edge. `lean` is how far its tip hangs over towards `phase`. */
+export function prism(vertices, corners, x, z, radius, h, lean, sides, phase) {
+  const ring = (r,y) => Array.from({length:sides},(_,i) => {
+    const a = i*2*Math.PI/sides+phase, rise = y*(1+0.085*Math.sin(7.3*i+phase));
+    return [x+radius*r*Math.cos(a)+lean*rise*Math.cos(phase),h*rise,
+            z+radius*r*Math.sin(a)+lean*rise*Math.sin(phase)];
+  });
+  const base = ring(0.89,0), waist = ring(1,0.29), top = ring(0.76,0.61);
+  const tip = [x+lean*Math.cos(phase)+radius*0.21,h,z+lean*Math.sin(phase)];
+  for (let i=0;i<sides;i++) {
+    const j = (i+1)%sides;
+    for (const [a,b] of [[base,waist],[waist,top]]) {
+      vertices.push(...a[i],...b[i],...a[j],...a[j],...b[i],...b[j]);
+      // Suppress the internal diagonal where two triangles form one face.
+      corners.push(1,0,0, 1,1,0, 1,0,1, 1,0,1, 0,1,1, 0,0,1);
     }
+    vertices.push(...top[i],...tip,...top[j]);
+    corners.push(1,0,0, 0,1,0, 0,0,1);
   }
-  prism(0,0,1,1,0,box ? 12 : shell ? 8 : 5,box ? 0 : 0.19);
-  if (shell) for (let i=0;i<7;i++) {
-    const a = i*2.4;
-    prism(0.84*Math.cos(a),0.84*Math.sin(a),0.19+0.06*Math.sin(i*7),0.31+0.20*Math.cos(i*5),0.38,5,a);
-  }
+}
+
+function crystalGeometry() {
+  const vertices = [], corners = [];
+  prism(vertices,corners,0,0,1,1,0,5,0.19);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  // Barycentric coordinates give the facets a fine, antialiased edge.
   geo.setAttribute('corner',new THREE.Float32BufferAttribute(corners,3));
   geo.computeVertexNormals();
   return geo;
 }
 
-function crystalMaterial(alpha, shell = false) {
+function crystalMaterial(alpha) {
   return new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, toneMapped:false,
-    defines:shell ? { ICE_SHELL:1 } : {},
-    uniforms:{ alpha:{value:alpha}, cracks:{value:shell ? fractureMap() : null} },
+    uniforms:{ alpha:{value:alpha} },
     vertexShader:crystalVertex,
     fragmentShader:crystalFragment
   });
 }
 
 export function iceChips() {
-  return [crystalGeometry(false),crystalMaterial(0.94)];
-}
-
-const shellGeo = crystalGeometry(true);
-const boxGeo = crystalGeometry(true,true);
-shellGeo.userData.shared = boxGeo.userData.shared = true; // stays when a frozen thing goes
-let shellMat;
-export function frozenShell(target, box = false) {
-  // Exclude the parent's world transform when a moving actor freezes.
-  const local = target.clone();
-  local.position.set(0,0,0);
-  local.rotation.set(0,0,0);
-  local.scale.setScalar(1);
-  const bounds = new THREE.Box3().setFromObject(local);
-  if (target.parent && !target.parent.isScene) {
-    bounds.min.multiply(target.scale);
-    bounds.max.multiply(target.scale);
-  }
-  const size = bounds.getSize(new THREE.Vector3());
-  const shell = new THREE.Mesh(box ? boxGeo : shellGeo,shellMat ??= crystalMaterial(0.96,true));
-  const width = box ? 0.59 : 0.75;
-  shell.scale.set(size.x*width+0.04,size.y*(box ? 1.38 : 1.26),size.z*width+0.04);
-  shell.position.set((bounds.min.x+bounds.max.x)/2,0,(bounds.min.z+bounds.max.z)/2);
-  shell.renderOrder = 3;
-  shell.raycast = () => {};
-  return shell;
-}
-
-export function chillMotes(pool, actor, t) {
-  const {x,y,z} = actor.g.position;
-  for (let i=0;i<14;i++) {
-    const k = (t*(0.43+0.07*(i%4))+i*0.39)%1;
-    const a = i*2.4+1.3*k;
-    const r = 0.28+0.13*Math.sin(i*7);
-    const s = 0.032*Math.sin(Math.PI*k);
-    pool.add(x+r*Math.cos(a),y+actor.h*(1.15-k),z+r*Math.sin(a),s,s*2,s,a,i%2 ? '#c8ffff' : '#66cdff',k*3);
-  }
+  return [crystalGeometry(),crystalMaterial(0.94)];
 }
 
 // A directed volley for the ray, an expanding crown for the nova.
 // Each event owns its mesh and material, released by the FX clock.
 export function frostCast(origin, target, radius) {
   const count = target ? 32 : 46;
-  const mesh = new THREE.InstancedMesh(crystalGeometry(false),crystalMaterial(1),count);
+  const mesh = new THREE.InstancedMesh(crystalGeometry(),crystalMaterial(1),count);
   mesh.position.copy(origin);
   mesh.renderOrder = 4;
   mesh.frustumCulled = false;

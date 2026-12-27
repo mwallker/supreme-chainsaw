@@ -8,13 +8,13 @@ import { PostAA } from './post-aa.js';
 import { MeshView } from './mesh-view.js';
 import { trackGpuMemory } from './gpu-cost.js';
 import { named } from './draw-list.js';
-import { statusMotes, STATUS_HANDLED } from './vfx/statuses.js';
-import { oilDropGeometry, oilDropMaterial, oilDrips } from './vfx/oil.js';
+import { STATUS_HANDLED } from './vfx/statuses.js';
+import { StatusBodies } from './vfx/status/bodies.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
 import { electricWaterMaterial } from './vfx/electric-water.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial } from './vfx/fire.js';
-import { iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
+import { iceChips, frostCast } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
@@ -58,6 +58,8 @@ const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
+const FIRELIGHT = new THREE.Color('#ff9a40');
+const FREEZES = new Set(['crate', 'chest', 'barrel', 'pile']), ICED = { frozen: 1 };
 const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
@@ -545,7 +547,7 @@ export class Renderer {
     // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
     this.rig = { sun: new THREE.Vector3(-28, 29, 18), key: 1.5, fill: 0.56 };
     this.lights = [];
-    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff9a40', 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
+    for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
     this.raycaster = new THREE.Raycaster();
@@ -611,7 +613,6 @@ export class Renderer {
       flame: P(flameGeometry(this.lowPower), flameMaterial(this.lowPower), 2500, { shadow: false }),
       iceChips: P(...iceChips(), 1400, { shadow:false }),
       snow: P(new THREE.OctahedronGeometry(1), basic('#ffffff'), 1200, { shadow:false }),
-      oilDrops: P(oilDropGeometry(), oilDropMaterial(), 600, { shadow:false }),
       bubbles: P(new THREE.SphereGeometry(1,12,8), bubbleMaterial(), 1200, { shadow:false }),
       ripples: P(new THREE.RingGeometry(0.91,1,24).rotateX(-Math.PI/2), rippleMaterial(), 500, { shadow:false }),
       steam: P(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshLambertMaterial({ color: '#f2f6f8', transparent: true, opacity: 0.45, depthWrite: false }), 800, { shadow: false }),
@@ -624,7 +625,7 @@ export class Renderer {
       missing: P(missingPropGeometry(), MISSING, 1000, { pick: true }), // still objects that are not ready
     };
     // for the list of draw calls: the pools by what is in them
-    const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Status motes', oilDrops: 'Surfaces/Oil drops',
+    const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Gems of what is missing',
       bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', path: 'Markers/Path', missing: 'Objects/Not ready' };
     for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named('Objects', id);
     this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
@@ -649,6 +650,7 @@ export class Renderer {
       this.surf[type].mesh.receiveShadow = true;
       this.surf[type].mesh.name = named('Surfaces', type);
     }
+    this.bodies = new StatusBodies(this, this.surf.ice.mesh.material.uniforms); // creatures and objects with a status
     // anything lying on the ground that has no look, or is not ready
     this.missingL = new DecalLayer(this.scene, this, missingMaterial({ vertexColors: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0.055, true);
     // scorched earth and mud: the ground itself, drawn as soft dark patches under every surface
@@ -769,6 +771,7 @@ export class Renderer {
     this.staticSig = this.surfSig = null; this.lastScan = -Infinity; this.lastOv = undefined; this.fireTiles = [];
     this.resetSurfaceHistory();
     this.poisonVents = [];
+    this.bodies.renew();
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
@@ -1018,6 +1021,7 @@ export class Renderer {
   /** Takes an object or a creature away and frees the shapes that only it had. Its materials may be in use elsewhere. */
   drop(group) {
     this.scene.remove(group);
+    if (group.userData.statusBody) this.bodies.leave(group.userData.statusBody);
     group.traverse(({ geometry }) => { if (geometry && !geometry.userData.shared) geometry.dispose(); });
   }
 
@@ -1035,17 +1039,11 @@ export class Renderer {
       if (e.kind !== 'object' || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
-      const box = e.type === 'crate' || e.type === 'chest';
-      const frozen = (box || e.type === 'barrel' || e.type === 'pile') &&
-        (e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
+      const frozen = FREEZES.has(e.type) && isReady('status:frozen') && !!(e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
       if (r && r.key === key) {
-        if (frozen && !r.shell) {
-          r.shell = frozenShell(r.g,box);
-          r.g.add(r.shell);
-        }
-        if (r.shell) r.shell.visible = !!frozen;
+        this.bodies.hold(r, e, frozen ? ICED : null);
         continue;
       }
       if (r) this.drop(r.g);
@@ -1058,7 +1056,6 @@ export class Renderer {
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
       const g = buildObject(e, open, climb);
-      const shell = frozen ? frozenShell(g,box) : null;
       const { x, z } = posOf(e);
       g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
       // props of the simulation sit on their cell's centre; rotation and size are free
@@ -1067,10 +1064,10 @@ export class Renderer {
       else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      if (shell) g.add(shell);
       g.name = named('Objects', OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
-      this.dyn.set(e.id, { g, key, e, shell });
+      this.dyn.set(e.id, { g, key, e });
+      this.bodies.hold(this.dyn.get(e.id), e, frozen ? ICED : null);
     }
     for (const [id, r] of this.dyn) if (!seen.has(id)) { this.drop(r.g); this.dyn.delete(id); }
   }
@@ -1256,6 +1253,7 @@ export class Renderer {
         r.face = yawOf(e, 3, 6);
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
+        this.bodies.meet(e, r);
       }
       r.e = e; // the simulation may have replaced the record
       const gx = p.x, gz = p.z;
@@ -1269,18 +1267,13 @@ export class Renderer {
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
-      r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
-      if (r.squash) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
-      if (!lying && e.st?.frozen && !r.ice && isReady('status:frozen')) {
-        r.ice = frozenShell(r.inner);
-        r.g.add(r.ice);
-      }
-      if (r.ice) r.ice.visible = !lying && !!e.st?.frozen;
-      if (!lying && e.st?.chilled && !e.st.frozen && isReady('status:chilled')) chillMotes(this.p.snow,r,t);
-      if (!lying && e.st) {
-        statusMotes(this.p.snow,r,e.st,t,(name) => isReady(`status:${name}`));
-        this.missingMotes(r, e.st, t);
-      }
+      const still = r.g.userData.statusBody?.still;
+      if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
+      this.bodies.hold(r, e, lying ? null : e.st);
+      if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
+      if (!lying && e.st) this.missingMotes(r, e.st, t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
     }
     this.p.snow.end();
@@ -1300,32 +1293,18 @@ export class Renderer {
   }
 
   updateLiquids(S, t, dl) {
-    const { bubbles, ripples, oilDrops } = this.p;
+    const { bubbles, ripples } = this.p;
     for (const layer of [this.surf.poison,this.surf.oil]) {
       const uniforms = layer.mesh.material.uniforms;
       uniforms.time.value = t;
       uniforms.daylight.value = dl;
     }
-    oilDrops.begin();
     bubbles.begin();
     ripples.begin();
-    for (const r of this.creatures.values()) {
-      const e = r.e;
-      if (!e?.st || e.dead || e.downed) continue;
-      if (e.st.oiled && isReady('status:oiled')) oilDrips(oilDrops,r,t);
-      if (!e.st.poisoned || !isReady('status:poisoned')) continue;
-      const {x,y,z} = r.g.position;
-      for (let i=0; i<7; i++) {
-        const phase = (t*(0.62+0.04*i)+i*0.39)%1;
-        const angle = i*2.4+phase*1.6;
-        const size = (0.034+0.014*(i%3))*Math.sin(Math.PI*phase);
-        if (size > 0.002) bubbles.add(x+0.33*Math.cos(angle),y+0.12+phase*1.15,z+0.33*Math.sin(angle),size,size,size);
-      }
-    }
+    this.bodies.liquids(t);
     for (const [x,y,z,seed,limit] of this.poisonVents) {
       if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
     }
-    oilDrops.end();
     bubbles.end();
     ripples.end();
   }
@@ -1360,6 +1339,8 @@ export class Renderer {
     // Surface flames occupy the first instances, before props and creatures.
     uniforms.groundCount.value = fl.n;
     for (const e of recordsOf(this, S)) {
+      const model = e.kind === 'object' ? this.dyn.get(e.id) : this.creatures.get(e.id), shine = model && (model.glow || model.g.userData.glow);
+      if (shine && model.g.visible && near(e.x, e.y)) { const at = model.g.position; lightCands.push([at.x, at.y + shine.y, at.z, shine.strength, e.id, shine]); }
       if (e.kind === 'object') {
         if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
           const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === 'burning_tree' ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
@@ -1376,13 +1357,8 @@ export class Renderer {
         flame(V.x, V.y, V.z, 0.43, 1);
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
-      if (e.kind !== 'object' && e.st?.burning && !e.dead && isReady('status:burning')) {
-        const p = this.rpos.get(e.id) || posOf(e);
-        const y = this.gy(p.x, p.z);
-        for (let i = 0; i < 3; i++) flame(p.x + 0.19 * Math.cos(i * 2.1), y + 0.22 + i * 0.075, p.z + 0.19 * Math.sin(i * 2.1), 0.44, i);
-        lightCands.push([p.x, y + 0.8, p.z, 0.8]);
-      }
     }
+    this.bodies.flames(t, heightScale, lightCands);
     // fires and lamps that belong to houses: { x, y, z, light, flame }, with either strength left out
     for (const h of houseFires) {
       if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
@@ -1401,7 +1377,13 @@ export class Renderer {
     this.lights.forEach((l, i) => {
       const c = this.lightSrc?.[i];
       if (!c) { l.intensity = 0; return; }
-      const carrier = c[4] && this.creatures.get(c[4]);
+      const shine = c[5], carrier = c[4] && (this.creatures.get(c[4]) || this.dyn.get(c[4]));
+      l.color.copy(shine ? shine.color : FIRELIGHT); l.distance = shine ? shine.reach : 8;
+      if (shine) {
+        if (carrier) l.position.set(carrier.g.position.x + shine.x, carrier.g.position.y + shine.y, carrier.g.position.z + shine.z);
+        l.intensity = carrier ? shine.strength : 0;
+        return;
+      }
       if (carrier) l.position.copy(V.set(-0.3, 1.25, 0.12).applyEuler(carrier.g.rotation).add(carrier.g.position));
       else l.position.set(c[0], c[1], c[2]);
       l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
@@ -1911,6 +1893,7 @@ export class Renderer {
     }
     this.fadeSpills(S, now);
     this.updateCreatures(S, t, dt);
+    this.bodies.step(t, dt, this.surf.ice.mesh.material.uniforms.daylight.value, this.rig.sun);
     openHouses(this, me && (this.rpos.get(me.id) || posOf(me)), this.rpos, dt);
     this.updateFlames(S, t, updateModels(this, t, dl));
     this.updateLiquids(S, t, dl);
