@@ -447,7 +447,9 @@ export class StatusBodies {
       air.at(body);
       for (let i = list.length - 1; i >= 0; i--) {
         const layer = list[i], { def, k } = layer;
-        if (layer.placed) k.value = Math.max(0, Math.min(1, k.value + (layer.on ? dt / (def.grow || 0.6) : -dt / (def.fade || 0.5))));
+        // The mixer can add a status while paused at any frame of an action.
+        if (layer.placed && body.e.previewStatuses) k.value = Number(layer.on);
+        else if (layer.placed) k.value = Math.max(0, Math.min(1, k.value + (layer.on ? dt / (def.grow || 0.6) : -dt / (def.fade || 0.5))));
         if (!layer.on && k.value === 0) { this.#remove(body, layer); continue; }
         if (layer.mesh) showLevel(layer.mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
         def.update?.(body, k.value, t, dt, layer);

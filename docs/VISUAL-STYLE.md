@@ -212,6 +212,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 | Many icicles on a frozen creature, also on its hat and weapon | Strange | Hang a few from the hem and the arms, with a broad root. Keep heads and raised weapons free. |
 | Large drops of oil and of water on creatures | "Too big and strange" | Make drops small. Water has many of them, oil a few thin threads. |
 | A glaze or streaks painted on a slippery creature | Not accepted in either look | Show it in the marks on the ground, the sliding pose and a little spray. |
+| Rigid mitten hands on the training dummy | The fingers and grip looked unnatural | Articulate each finger, oppose the thumb and check the grip on the handle and the release of the bowstring from several angles. |
 | Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
 
 ### Contrast

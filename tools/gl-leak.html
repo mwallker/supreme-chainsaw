@@ -57,6 +57,26 @@ try {
       await frames(60);
       if ([...r.creatures.values()].some(({ g }) => g.userData.statusBody)) throw new Error('a status does not fade');
     }],
+    ['training dummy', async () => {
+      const model = createModel(r,'creature:dummy',{x:r.cam.x,z:r.cam.y,age:.73,previewStatuses:true}), e = model.record;
+      for (const [action,st] of [['attack',{burning:2}],['shoot',{nightsight:2}],['drink',{chilled:2}],['shield_bash',{}],['idle',{frozen:1}]]) {
+        Object.assign(e,{action,st});
+        await frames(1);
+        await r.bodies.ready();
+        r.frame(0, clock);
+        const actor = r.creatures.get(e.id);
+        for (const id of Object.keys(st))
+          if (!actor.g.userData.statusBody?.list.some(l=>l.id===id && l.k.value===1)) throw new Error('invisible status while paused: '+id);
+        actor.inner.traverse(part => {
+          if (!part.matrixWorld.elements.every(Number.isFinite)) throw new Error('invalid joint transform for '+action);
+        });
+        if (action==='attack' && !actor.inner.getObjectByName('trail')) throw new Error('missing blade trail');
+        if (action==='shoot' && !actor.inner.getObjectByName('arrow')) throw new Error('missing nocked arrow');
+        if (!actor.inner.getObjectByName('base1_0') || !actor.inner.getObjectByName('thumbEnd-1')) throw new Error('missing finger joints');
+        if (st.frozen && !actor.g.userData.statusBody?.still) throw new Error('missing frozen pose');
+      }
+      model.remove();
+    }],
     ['casts and blasts', async () => {
       fx({ type: 'beam', element: 'frost', c: '#bfefff', fx: 36, fy: 40, tx: 44, ty: 40 });
       fx({ type: 'boom', element: 'frost', c: '#bfefff', x: 40, y: 40, r: 2 });
