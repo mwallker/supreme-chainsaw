@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { biomes } from '../js/render/vfx/biome-profiles.js';
 import { crownColours, palettes } from '../js/render/vfx/palettes.js';
 import { paintRamp } from '../js/render/vfx/paint.js';
+import { closest, detailOf, shareOf } from '../js/render/trees/detail.js';
 import { growTree } from '../js/render/trees/grow.js';
 import { kinds, treePlan } from '../js/render/trees/plan.js';
 import { species } from '../js/render/trees/species.js';
@@ -96,4 +97,29 @@ for (const shape of Object.keys(species.pine.shapes)) for (const seed of [718, 3
   }
 }
 found.forEach((list, i) => { const mean = list.reduce((n, v) => n + v, 0) / list.length; assert.ok(mean > .4, `boughs of a pine move at level ${levels[i + 1]}: likeness ${mean.toFixed(2)}`); });
+// ---- a tree stays the same tree while the camera turns, and never loses detail as it comes closer
+const eyeAt = ({ x, z, yaw, zoom, pitch }) => { const far = 17 / zoom; return { x: x + Math.sin(yaw) * Math.cos(pitch) * far, y: Math.sin(pitch) * far, z: z + Math.cos(yaw) * Math.cos(pitch) * far }; };
+const between = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+let shown = 0;
+for (const pitch of [.45, .92, 1.35]) for (let tx = -24; tx <= 24; tx += 3) for (let tz = -24; tz <= 24; tz += 3) {
+  const at = { x: tx, y: 2, z: tz }, share = (away) => shareOf(4.8, away, 1 / Math.tan(20 * Math.PI / 180));
+  /** Moves the camera and tells at each step the level and the distance. */
+  const film = (shots) => { let was = -1, before = 0; return shots.map((cam) => { const eye = eyeAt(cam), away = between(eye, at); was = detailOf(share(closest(eye, at, cam)), was, away < before - 1e-4); before = away; return { was, away }; }); };
+  for (const zoom of [.4, .6, 1, 2.2]) {
+    const turn = film(Array.from({ length: 73 }, (_, i) => ({ x: 0, z: 0, yaw: i * Math.PI / 36, zoom, pitch })));
+    assert.equal(new Set(turn.map((s) => s.was)).size, 1, `a tree at ${tx}, ${tz} changes while the camera turns at zoom ${zoom}`);
+    for (const { was, away } of turn) assert.ok(was <= detailOf(share(away), -1, false), 'and has at least the detail of its distance');
+  }
+  const zoomIn = film(Array.from({ length: 60 }, (_, i) => ({ x: 0, z: 0, yaw: .8, zoom: .3 * 1.05 ** i, pitch }))), walk = film(Array.from({ length: 80 }, (_, i) => ({ x: 0, z: 40 - i, yaw: .8, zoom: .5, pitch })));
+  for (const list of [zoomIn, walk]) for (let i = 1; i < list.length; i++) if (list[i].away < list[i - 1].away) { shown++; assert.ok(list[i].was <= list[i - 1].was, `a tree at ${tx}, ${tz} loses detail as the camera comes closer`); }
+}
+assert.ok(shown > 1000);
+assert.equal(shareOf(2, 1, 1), 1, 'a thing that fills the picture');
+assert.ok(detailOf(shareOf(6, 20, 2.75), -1) < detailOf(shareOf(3, 20, 2.75), -1), 'a small tree needs less detail than a large one at the same distance');
+
+// ---- the leaves that are left on a withered tree are the same ones near and far
+for (const [kind, shape] of [['elm', 'aged'], ['birch', 'multi'], ['alder', 'tall']]) for (const id of ['ashlands', 'dunes', 'void']) for (const seed of [718, 31]) {
+  const p = treePlan({ seed, species: kind, shape, biome: id }), leaves = (level) => { const m = growTree(p, level), list = []; for (let i = 0; i < m.tone.length / 4; i++) if (m.tone[i * 4 + 3] >= 150 && m.position[i * 3 + 1] > 1) list.push([0, 1, 2].map((n) => m.position[i * 3 + n].toFixed(3)).join()); return list.sort(); };
+  if (p.pads.some((d) => d.scrap)) { assert.ok(leaves(0).length > 0); for (const level of [1, 2]) assert.deepEqual(leaves(level), leaves(0), `${seed}-${kind}-${shape} in ${id} has other leaves at level ${level}`); }
+}
 console.log(`Tree and palette checks passed (${each.length} biomes)`);

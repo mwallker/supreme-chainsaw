@@ -2,12 +2,11 @@ import * as THREE from 'three';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../draw-list.js';
+import { closest, detailOf, shareOf, FADE } from './detail.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
 
-/** Up to which distance from the camera a tree of common size is drawn near and at middle detail, in metres. */
-const NEAR = 24, MIDDLE = 44, SLACK = 1.06; // a tree changes back only a little later, so that it does not flicker between two levels
 const LEVELS = [0,1,2,'shadow'];
 
 function geometryOf({position,normal,uv,tone,sway,index},shadow) {
@@ -29,6 +28,7 @@ export function plantTrees(places,shared) {
   const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), off = new THREE.Vector3(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
   const hidden = new Set(); // places that are empty now
   let shade = 0; // the reach of the shadows at the last look
+  let fading = false; // some trees change their level now
   let gone = false, distant = false, stale = true;
   const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:'grow',plan,levels:LEVELS})));
 
@@ -55,13 +55,14 @@ export function plantTrees(places,shared) {
         } else {
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length*3),3).setUsage(THREE.DynamicDrawUsage);
+          mesh.geometry.setAttribute('dissolve',new THREE.InstancedBufferAttribute(new Float32Array(list.length).fill(1),1).setUsage(THREE.DynamicDrawUsage));
           mesh.receiveShadow = true;
           mesh.count = 0;
         }
         group.add(mesh);
         return mesh;
       });
-      stands.push({plan, matrices, tints, meshes, list, last:new Int8Array(list.length).fill(-1), round:Math.hypot(high/2,reach)*1.05, counts:grown[k].map(d=>d.triangles)});
+      stands.push({plan, matrices, tints, meshes, list, last:new Int8Array(list.length).fill(-1), before:new Float64Array(list.length), from:new Int8Array(list.length).fill(-1), since:new Float64Array(list.length), round:Math.hypot(high/2,reach)*1.05, counts:grown[k].map(d=>d.triangles)});
     });
   }
   const ready = Promise.all([job.ready,...[...new Set(places.map(p=>p.plan.species))].map(id=>shared.ready(id))]).then(([grown])=>{ if (gone || !grown) return false; plant(grown); return true; });
@@ -80,16 +81,20 @@ export function plantTrees(places,shared) {
       return stale = true;
     },
     /**
-     * Choose what to draw. Costs nothing while the camera stands still. `sun` is what the shadows cover: a square around `at` that reaches as
+     * Choose what to draw. Costs nothing while the camera stands still and no tree changes its level: then both are drawn for a moment, and the
+     * new one takes over pixel by pixel. `sun` is what the shadows cover: a square around `at` that reaches as
      * far as `reach` to both sides along `right` and `up`. Without it every tree casts one.
+     * `focus` is the point {x, z} that the camera turns round. A tree then has the detail that it needs where it comes closest in a whole turn, so
+     * that none changes while the camera turns.
      */
-    look(camera,sun) {
+    look(camera,sun,focus) {
       now.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      if (!stale && seen.equals(now) && shade===sun?.reach) return;
+      if (!stale && !fading && seen.equals(now) && shade===sun?.reach) return;
       seen.copy(now); stale = false; shade = sun?.reach;
       frustum.setFromProjectionMatrix(now);
-      const {x,y,z} = camera.position;
-      for (const {plan,matrices,tints,meshes,list,last,round} of stands) {
+      const eye = camera.position, lens = camera.projectionMatrix.elements[5], time = performance.now();
+      fading = false;
+      for (const {plan,matrices,tints,meshes,list,last,before,from,since,round} of stands) {
         for (const mesh of meshes) mesh.count = 0;
         for (let i=0;i<list.length;i++) {
           if (hidden.has(list[i])) continue;
@@ -97,18 +102,27 @@ export function plantTrees(places,shared) {
           ball.center.set(matrices[o+12],matrices[o+13]+plan.high*scale/2,matrices[o+14]); ball.radius = round*scale;
           if (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius)
             meshes[3].instanceMatrix.array.set(matrices.subarray(o,o+16),meshes[3].count++*16);
-          if (!frustum.intersectsSphere(ball)) continue;
-          // A larger tree keeps its detail longer. `distance` is that at which one of common size would look the same.
-          const distance = Math.hypot(ball.center.x-x,ball.center.y-y,ball.center.z-z)/scale, was = last[i];
-          const level = distant ? 2 : distance<NEAR*(was===0 ? SLACK : 1) ? 0 : distance<MIDDLE*(was>=0 && was<2 ? SLACK : 1) ? 1 : 2, mesh = meshes[level], j = mesh.count++;
-          last[i] = level;
-          mesh.instanceMatrix.array.set(matrices.subarray(o,o+16),j*16);
-          mesh.instanceColor.array.set(tints.subarray(i*3,i*3+3),j*3);
+          const away = ball.center.distanceTo(eye), level = distant ? 2 : detailOf(shareOf(plan.high*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4);
+          const was = last[i];
+          last[i] = level; before[i] = away; // of a tree out of view too, or it would change when a turn of the camera brings it in
+          if (!frustum.intersectsSphere(ball)) { from[i] = -1; continue; }
+          if (was>=0 && was!==level) { from[i] = was; since[i] = time; }
+          const done = from[i]<0 ? 1 : (time-since[i])/FADE;
+          /** `part` is how much of its pixels a level has, and below 0 it has those that the other one leaves. */
+          const add = (mesh,part)=>{
+            const j = mesh.count++;
+            mesh.instanceMatrix.array.set(matrices.subarray(o,o+16),j*16);
+            mesh.instanceColor.array.set(tints.subarray(i*3,i*3+3),j*3);
+            mesh.geometry.attributes.dissolve.array[j] = part;
+          };
+          if (done>=1) { from[i] = -1; add(meshes[level],1); continue; }
+          fading = true;
+          add(meshes[level],Math.max(.001,done)); add(meshes[from[i]],-Math.max(.001,done));
         }
         for (const mesh of meshes) {
           mesh.visible = mesh.count>0;
           if (!mesh.visible) continue;
-          for (const a of [mesh.instanceMatrix,mesh.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0,mesh.count*a.itemSize); a.needsUpdate = true; }
+          for (const a of [mesh.instanceMatrix,mesh.instanceColor,mesh.geometry.attributes.dissolve]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0,mesh.count*a.itemSize); a.needsUpdate = true; }
         }
       }
     },

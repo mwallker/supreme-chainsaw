@@ -320,7 +320,8 @@ export function updateModels(r, seconds, day) {
   if (own.woods.size) {
     const { sun } = r, at = sun.target.position, back = sun.position.clone().sub(at).normalize(), right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
     const lit = { at, right, up: back.cross(right), reach: sun.shadow.camera.right };
-    for (const wood of own.woods) if (wood.stands) wood.model.look(r.camera, lit);
+    const focus = { x: r.cam.x, z: r.cam.y };
+    for (const wood of own.woods) if (wood.stands) wood.model.look(r.camera, lit, focus);
   }
   if (own.houses.size) {
     const { glow, day: sky } = own.building.materials;

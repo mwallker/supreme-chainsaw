@@ -52,7 +52,10 @@ const SHADOW = {sides:6, stem:5, limb:3, needles:.2, blade:3.4, cols:1, rows:1, 
 
 /** `level` is 0, 1, 2 or 'shadow'. */
 export function growTree(plan,level=0) {
-  const how = level==='shadow' ? SHADOW : DETAIL[level], mesh = new Mesh(), own = species[plan.species], rand = mulberry32(plan.seed*31+7), S = (a,b)=>lerp(a,b,rand());
+  const how = level==='shadow' ? SHADOW : DETAIL[level], mesh = new Mesh(), own = species[plan.species], S = (a,b)=>lerp(a,b,rand());
+  let rand = mulberry32(plan.seed*31+7);
+  /** Lays something out with numbers of its own, so that it is the same at every level of detail, whatever was drawn before it. */
+  const apart = (k,layOut)=>{ const before = rand; rand = mulberry32(Math.imul(plan.seed,2246822519)+k*7919+3); layOut(); rand = before; };
   const {high,scale:big} = plan, whole = y=>clamp(y/high)**1.6; // how far a point goes with the whole tree
   const masses = [...plan.pads.filter(p=>!p.scrap).map(p=>({at:p.at, r:p.r, h:p.h})),...plan.whorls.filter(w=>!w.tip && !w.scrap).map(w=>({at:[w.at[0],w.at[1]-w.r*w.droop*.35,w.at[2]], r:w.r*.92, h:.2}))];
   /** How open a point is to the sky: 1 on top of the crown, less below other pads. */
@@ -244,33 +247,37 @@ export function growTree(plan,level=0) {
       }
     };
     const near = level!==2 && level!=='shadow';
+    if (scrap && level!=='shadow') {
+      // The few leaves of a withered pad hang on thin twigs of their own, which start where the limb ends. One can count them, so they are the same
+      // at every distance: leaves that came and went with the level of detail looked like another tree.
+      const size = LONG*lerp(.7,1,plan.leaf), n = Math.max(3,Math.round(r*r*16*plan.leaf));
+      apart(plan.pads.indexOf(pad),()=>{
+        const first = rand()*TAU;
+        for (let i=0;i<n;i++) {
+          const a = first+i*2.4+S(-.3,.3), way = unit([Math.cos(a),S(-.15,.5),Math.sin(a)]), far = Math.min(r*.9,size*S(2.2,3.4)), end = add(at,way,far*.95); end[1] -= .15*far;
+          tube([[...at,.012],[...end,.005]],3,{local:()=>.3,phase,tint:wood(1),dim:.93,parts:true});
+          sprig(add(at,way,far*.25),way,unit(add(UP,way,-way[1])),far*.75,5,size,{lit:[.4,.8],sky:open(at,self),turn:rand(),phase});
+        }
+      });
+      continue;
+    }
     if (level===0) {
       // Near by every leaf is a blade of its own, on twigs that grow out of the pad. Below them lies the core, and a layer in the shade between.
-      const size = LONG*(scrap ? lerp(.7,1,plan.leaf) : 1), many = 7, area = Math.PI*r*r*1.25/size**2/many, layers = scrap ? [[Math.max(2,Math.round(r*r*16*plan.leaf)),0,.7,[.4,.8],0]]
-        : [[area*.34,.35,.98,[.02,.2],-.3],[area*.5,.3,1.02,[.2,.5],-.08],[area*.95,0,1,[.5,1],.06]];
+      const size = LONG, many = 7, area = Math.PI*r*r*1.25/size**2/many, layers = [[area*.34,.35,.98,[.02,.2],-.3],[area*.5,.3,1.02,[.2,.5],-.08],[area*.95,0,1,[.5,1],.06]];
       for (const [many0,from,to,lit,lift] of layers) {
         const n = Math.max(3,Math.round(many0)), first = rand()*TAU;
         for (let i=0;i<n;i++) {
           const a = first+i*2.4+S(-.3,.3), s = Math.sqrt(lerp(from*from,to*to,(i+rand())/n)), {p,n:out} = dome(s,a,lift*r+S(-.05,.04)*r), {p:next} = dome(s+.12,a+S(-.12,.12),lift*r);
-          if (scrap) {
-            // The few leaves of a withered pad hang on a thin twig of their own, which starts where the limb ends.
-            const way = unit([Math.cos(a),S(-.15,.5),Math.sin(a)]), far = Math.min(r*.9,size*S(2.2,3.4)), end = add(at,way,far*.95); end[1] -= .15*far;
-            tube([[...at,.012],[...end,.005]],3,{local:()=>.3,phase,tint:wood(1),dim:.93,parts:true});
-            sprig(add(at,way,far*.25),way,unit(add(UP,way,-way[1])),far*.75,5,size,{lit,sky:open(at,self),turn:rand(),phase});
-            continue;
-          }
           const d = unit(add(add(unit(sub(next,p)),out,S(.05,.5)*(1-.5*s)),[S(-1,1),0,S(-1,1)],.35)), long = size*S(1.5,2.3), root = add(p,d,-.45*long), dark = lift>0 ? -.2*s*s : 0;
           sprig(root,d,out,long,many,size,{lit:[lit[0]+dark,lit[1]+dark],sky:open(p,self),turn:rand(),phase});
         }
       }
       // What shows between them is a dark layer of painted sprays, and through that the sky.
-      if (!scrap) { ring(pad.small ? 3 : 7,-.1,.88,{light:[0,.16],lift:[-.3,-.22],cols:1}); if (!pad.small) ring(4,-.3,.5,{light:[0,.18],lift:[-.24,-.1],cols:1}); }
+      ring(pad.small ? 3 : 7,-.1,.88,{light:[0,.16],lift:[-.3,-.22],cols:1}); if (!pad.small) ring(4,-.3,.5,{light:[0,.18],lift:[-.24,-.1],cols:1});
       continue;
     }
-    if (scrap) { // withered leaves that still hang on
-      const {leaf} = plan, tuft = (n,from)=>ring(n,from,from+1.1*leaf,{light:[.3,.8],lift:[-.14,.02],free:.2,wide:.9*leaf,loose:true,cols:1});
-      tuft(pad.small ? 2 : 3,0); // from the middle, where its limb or twig ends
-      if (near) tuft(pad.small ? 2 : 3,pad.small ? .08 : .25);
+    if (scrap) { // the shadow of withered leaves
+      ring(pad.small ? 2 : 3,0,1.1*plan.leaf,{light:[.3,.8],lift:[-.14,.02],free:.2,wide:.9*plan.leaf,loose:true,cols:1});
       continue;
     }
     if (pad.small) { ring(5,.15,1.3,{light:[.2,.52],lift:[-.12,.02],cols:1}); if (near) ring(3,-.1,.86,{light:[.45,.76],lift:[.02,.2],cols:1}); }
@@ -357,17 +364,19 @@ export function growTree(plan,level=0) {
   }
   // Dry needles on bare branches: each is a thin blade of its own, all around the twig, leaning forward and hanging a little. Painted boughs on
   // cards look like torn leaves here, because nothing hides where they cross.
-  for (const {lines,phase} of plan.sprigs) for (const line of lines) {
-    const long = Math.hypot(...sub(line.at(-1),line[0])), n = Math.max(3,Math.round((8+long*46)*how.needles)), size = Math.min(.26,.12+long*.22)*Math.sqrt(big)*lerp(.75,1.1,plan.leaf), first = rand()*TAU;
+  // Further away every second or third is left, a little wider, and those stay in their places.
+  const every = Math.round(1/how.needles);
+  plan.sprigs.forEach(({lines,phase},s)=>lines.forEach((line,l)=>apart(1000+s*50+l,()=>{
+    const long = Math.hypot(...sub(line.at(-1),line[0])), n = Math.max(3,Math.round(8+long*46)), size = Math.min(.26,.12+long*.22)*Math.sqrt(big)*lerp(.75,1.1,plan.leaf), first = rand()*TAU;
     for (let i=0;i<n;i++) {
       const t = lerp(.3,1,((i+S(.1,.9))/n)**.8), root = along(line,t).slice(0,3), way = unit(sub(along(line,Math.min(1,t+.1)),along(line,Math.min(.9,t)-.1)));
       const flat = unit([-way[2],0,way[0]+1e-6]), up = unit(cross(way,flat)), a = first+i*2.4, out = add(scale(flat,Math.cos(a)),up,Math.sin(a));
       const dir = unit(add(add(scale(way,lerp(.75,1.5,t)),out,.8),UP,-.3)), length = size*S(.75,1.2)*lerp(1,.8,t), wide = length*.06*how.blade;
       const across = unit(cross(dir,add(out,UP,.6))), n0 = unit(cross(across,dir)), n1 = unit(add(n0[1]<0 ? scale(n0,-1) : n0,UP,.6)), light = clamp(.66+.16*out[1]+S(-.16,.16)), turn = rand(), leafy = spot('mass',S(.1,.9),S(.15,.5));
       const corner = (d,side,l)=>{ const q = add(add(root,dir,length*d),across,side*wide); return mesh.vertex(q,n1,leafy,[clamp(light+l),open(q),turn,scorched],[whole(q[1]),.3,phase,.2+.4*d]); };
-      mesh.index.push(corner(0,-1,-.12),corner(0,1,-.12),corner(1,0,.2));
+      if (i%every===0) mesh.index.push(corner(0,-1,-.12),corner(0,1,-.12),corner(1,0,.2));
     }
-  }
+  })));
 
   // ---- fruit, and what is at the foot
   if (how.fruit) for (const {at,turn,size,kind,phase} of plan.fruit) for (const a of [turn,turn+Math.PI/2]) {
