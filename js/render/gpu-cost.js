@@ -1,4 +1,4 @@
-// What drawing costs on the graphics card: the time it takes, and the memory it fills.
+// What drawing costs on the graphics card: the time it takes, the memory it fills, and what is sent to it.
 // A page cannot ask the browser how much memory the card has given it, so every allocation is counted as it is made.
 
 /** Bytes per pixel. Three channels are stored as four. */
@@ -82,25 +82,76 @@ export function gpuMemory(gl) {
   return tally.bytes + gl.drawingBufferWidth * gl.drawingBufferHeight * (8 * Math.max(1, samples) + (samples ? 4 : 0));
 }
 
+/** How many samples the canvas takes of a pixel to smooth the edges of triangles, 0 if it does not. Null if nobody counts. */
+export const canvasSamples = (gl) => tallies.get(gl)?.samples ?? null;
+
+const works = new WeakMap();
+/**
+ * Count what is sent to the card from now on, and the shaders: { sent, compiled, used }, bytes and two numbers that only grow. `used`
+ * goes up when a shader is used for the first time, which is when the driver may make everybody wait. Repeat calls give the same object.
+ */
+export function trackGpuWork(gl) {
+  if (works.has(gl)) return works.get(gl);
+  const work = { sent: 0, compiled: 0, used: 0 }, met = new WeakSet();
+  works.set(gl, work);
+  const sizeOf = (data) => data.byteLength ?? 4 * (data.naturalWidth || data.videoWidth || data.displayWidth || data.width || 0) * (data.naturalHeight || data.videoHeight || data.displayHeight || data.height || 0);
+  // Some of these run many times in a frame, so nothing is made here.
+  const watch = (name, count) => {
+    const own = gl[name];
+    if (own) gl[name] = function () { count(arguments); return own.apply(gl, arguments); };
+  };
+  const buffer = (data, from, length) => { // both count elements
+    if (!data || typeof data === 'number') return; // only room for something
+    const step = data.BYTES_PER_ELEMENT || 1;
+    work.sent += length ? length * step : data.byteLength - (from || 0) * step;
+  };
+  const picture = (a) => { // the last argument, or the one before it if that says where to begin
+    const last = a[a.length - 1], data = typeof last === 'number' ? a[a.length - 2] : last;
+    if (data && typeof data === 'object') work.sent += sizeOf(data);
+  };
+  watch('bufferData', (a) => buffer(a[1], a[3], a[4]));
+  watch('bufferSubData', (a) => buffer(a[2], a[3], a[4]));
+  for (const name of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D']) watch(name, picture);
+  watch('linkProgram', () => { work.compiled++; });
+  watch('useProgram', (a) => { if (a[0] && !met.has(a[0])) { met.add(a[0]); work.used++; } });
+  return work;
+}
+
 const IN_FLIGHT = 8;
 /**
  * Times the card between begin() and end(), without ever waiting for it: the answers come some frames later.
- * Only one such query can run at a time, so nothing in between may start its own.
+ * Only one such query can run at a time, so nothing in between may start its own. For the same reason the parts of a frame are
+ * timed one after the other: part() ends one and starts the next.
  */
 export class GpuTimer {
-  #open = null; #waiting = []; #free = []; #sum = 0; #count = 0;
-  constructor(gl) {
+  #open = null; #waiting = []; #free = []; #frames = []; #sum = 0; #count = 0; #part = -1; #parts; #split = 0;
+  constructor(gl, parts = 0) {
     this.gl = gl;
     this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.#parts = new Float64Array(parts);
   }
   get supported() { return !!this.ext; }
-  begin() {
+  /** Start a frame. The time is written to `into.gpu` once it is known. With a `part` the frame is timed in parts, beginning with that one. */
+  begin(into = null, part = -1) {
     if (!this.ext) return;
     this.end(); // the last frame may have thrown
     this.#collect();
-    if (this.#waiting.length >= IN_FLIGHT) return; // the card is far behind: leave this frame out
-    this.#open = this.#free.pop() || this.gl.createQuery();
-    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, this.#open);
+    if (this.#waiting.length >= IN_FLIGHT) return; // the card is far behind: leave this frame out, with all its parts
+    this.#open = this.#frames.pop() || { queries: [], parts: [], into: null };
+    this.#open.into = into;
+    this.#start(part);
+  }
+  /** From here on the time belongs to another part. */
+  part(part) {
+    if (!this.#open || this.#part < 0 || part === this.#part) return;
+    this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+    this.#start(part);
+  }
+  #start(part) {
+    const q = this.#free.pop() || this.gl.createQuery();
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
+    this.#part = part;
+    this.#open.queries.push(q); this.#open.parts.push(part);
   }
   end() {
     if (!this.#open) return;
@@ -112,14 +163,25 @@ export class GpuTimer {
     const { gl, ext } = this;
     // Something disturbed the clock of the card, such as a change of its speed: what is under way means nothing.
     if (this.#waiting.length && gl.getParameter(ext.GPU_DISJOINT_EXT)) {
-      for (const q of this.#waiting) gl.deleteQuery(q);
+      for (const { queries } of this.#waiting) for (const q of queries) gl.deleteQuery(q);
       this.#waiting = [];
     }
-    while (this.#waiting.length && gl.getQueryParameter(this.#waiting[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = this.#waiting.shift();
-      this.#sum += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+    while (this.#waiting.length && gl.getQueryParameter(this.#waiting[0].queries.at(-1), gl.QUERY_RESULT_AVAILABLE)) {
+      const frame = this.#waiting.shift(), { queries, parts, into } = frame;
+      let ms = 0;
+      for (let i = 0; i < queries.length; i++) {
+        const own = gl.getQueryParameter(queries[i], gl.QUERY_RESULT) / 1e6;
+        ms += own;
+        if (parts[i] >= 0) this.#parts[parts[i]] += own;
+        this.#free.push(queries[i]);
+      }
+      if (parts[0] >= 0) this.#split++;
+      this.#sum += ms;
       this.#count++;
-      this.#free.push(q);
+      if (into) into.gpu = ms;
+      queries.length = parts.length = 0;
+      frame.into = null;
+      this.#frames.push(frame);
     }
   }
   /** Average milliseconds per frame since the last call, or null if no answer has come. */
@@ -127,5 +189,11 @@ export class GpuTimer {
     const mean = this.#count ? this.#sum / this.#count : null;
     this.#sum = this.#count = 0;
     return mean;
+  }
+  /** The same for each part, or null if no frame was timed in parts. */
+  takeParts() {
+    const means = this.#split ? Array.from(this.#parts, (ms) => ms / this.#split) : null;
+    this.#parts.fill(0); this.#split = 0;
+    return means;
   }
 }

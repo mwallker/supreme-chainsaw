@@ -8,6 +8,8 @@ import { PostAA } from './post-aa.js';
 import { PaintFilter } from './paint-filter.js';
 import { MeshView } from './mesh-view.js';
 import { trackGpuMemory } from './gpu-cost.js';
+import { STAGE, frameCost } from './frame-cost.js';
+import { OverdrawView } from './overdraw.js';
 import { named } from './draw-list.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { StatusBodies } from './vfx/status/bodies.js';
@@ -553,6 +555,7 @@ export class Renderer {
     this.paint = new PaintFilter(this.gl, this.lowPower);
     this.postAA = new PostAA(this.gl);
     this.meshView = new MeshView(this.gl); // off until someone sets `on`
+    this.overdraw = new OverdrawView(this.gl); // so is this one, which covers the picture
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -783,6 +786,7 @@ export class Renderer {
   }
   /** New level (new map): drop everything map-specific and rebuild. */
   resetWorld() {
+    const from = frameCost.mark();
     this.water?.material.dispose();
     for (const roof of this.roofs || []) {
       for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
@@ -810,6 +814,7 @@ export class Renderer {
     this.housesStand = syncHouses(this);
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
+    frameCost.did('World built', from);
   }
   /** Height of a tile's flat top (world units). */
   tileTop(map, x, y) {
@@ -1873,7 +1878,9 @@ export class Renderer {
     if (v.map !== this.builtMap) this.clearFx(); // nothing goes on from one level to the next
     if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
     const S = v.state, t = now / 1000;
+    frameCost.stage(STAGE.CREATURES);
     this.moveCreatures(S, dt);
+    frameCost.stage(STAGE.REST);
     // Hide the roof only for the local player inside its rotated footprint.
     const me = S.entities[v.myEid];
     if (me) {
@@ -1920,7 +1927,9 @@ export class Renderer {
     this.camera.position.set(this.cam.x + Math.sin(this.cam.yaw) * cp * dist + sx, ty + Math.sin(this.cam.pitch) * dist + sy, this.cam.y + Math.cos(this.cam.yaw) * cp * dist);
     this.camera.lookAt(this.cam.x + sx, ty, this.cam.y);
     this.camera.updateMatrixWorld();
+    frameCost.stage(STAGE.LAND);
     this.land?.update?.(this.camera); // grow what has come into view
+    frameCost.stage(STAGE.REST);
     // Cut away walls facing the camera only while the selected character is inside.
     // Re-evaluate each frame so rotating the camera reveals the correct sides.
     const hall = this.roofs?.find((r) => r.b.splitLevel);
@@ -1975,19 +1984,32 @@ export class Renderer {
       this.lightL.set(items);
     } else if (!this.showLight) this.lightL.clear();
 
+    frameCost.stage(STAGE.SURFACES);
     if (now - this.lastScan > 250) {
       this.lastScan = now;
+      let from = frameCost.mark();
       this.scanObjects(S);
+      frameCost.did('Objects updated', from);
+      from = frameCost.mark();
       const ss = JSON.stringify(S.surfaces) + JSON.stringify(S.ground || 0);
-      if (ss !== this.surfSig) { this.surfSig = ss; this.rebuildSurfaces(S); }
+      frameCost.did('Surfaces compared', from);
+      if (ss !== this.surfSig) {
+        this.surfSig = ss;
+        from = frameCost.mark();
+        this.rebuildSurfaces(S);
+        frameCost.did('Surfaces rebuilt', from);
+      }
     }
     this.fadeSpills(S, now);
+    frameCost.stage(STAGE.CREATURES);
     this.updateCreatures(S, t, dt);
     this.bodies.step(t, dt, this.surf.ice.mesh.material.uniforms.daylight.value, this.rig.sun);
+    frameCost.stage(STAGE.SURFACES);
     openHouses(this, me && (this.rpos.get(me.id) || posOf(me)), this.rpos, dt);
     this.updateFlames(S, t, updateModels(this, t, dl));
     this.updateLiquids(S, t, dl);
     this.surf.ice.mesh.material.uniforms.daylight.value = dl;
+    frameCost.stage(STAGE.INTERFACE);
     this.updateOverlay();
     this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
@@ -2007,6 +2029,7 @@ export class Renderer {
       this.hoverBeam.scale.set(r ? 1.6 : 1, r ? 1.3 : 1, r ? 1.6 : 1);
       for (const q of this.hoverBeam.children) q.material.opacity = 0.34 + breathe * 0.06;
     } else this.hoverMesh.visible = false;
+    frameCost.stage(STAGE.EFFECTS);
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
     this.waterTime.value = t;
@@ -2021,11 +2044,20 @@ export class Renderer {
       return true;
     });
     this.updateParticles(dt);
+    frameCost.stage(STAGE.SCENE);
     this.gl.render(this.scene, this.camera);
+    frameCost.stage(STAGE.PAINT);
     this.paint.render();
-    this.meshView.render(this.scene, this.camera);
+    frameCost.stage(STAGE.VIEW);
+    if (!this.overdraw.on) this.meshView.render(this.scene, this.camera);
+    frameCost.stage(STAGE.SMOOTHING);
     this.postAA.render();
+    frameCost.stage(STAGE.VIEW);
+    this.overdraw.render(this.scene, this.camera);
+    frameCost.stage(STAGE.REST);
     this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
+    frameCost.stage(STAGE.INTERFACE);
     this.updatePlates(S);
+    frameCost.stage(STAGE.REST);
   }
 }

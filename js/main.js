@@ -14,6 +14,7 @@ import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
+import { STAGE, frameCost } from './render/frame-cost.js';
 import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -515,7 +516,7 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
-  const panel = mountFps(renderer.gl);
+  const panel = mountFps(renderer.gl, { overdraw: renderer.overdraw });
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
     panel.begin(now);
@@ -523,7 +524,9 @@ function enterGame(view) {
     last = now;
     ui.panCamera(dt);
     renderer.frame(dt, now);
+    frameCost.stage(STAGE.INTERFACE);
     ui.frame();
+    frameCost.stage(STAGE.MINIMAP);
     if (now - lastMini > 250) { lastMini = now; drawMini(); }
     panel.end();
     requestAnimationFrame(loop);
