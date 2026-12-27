@@ -5,9 +5,10 @@
 import * as THREE from 'three';
 import { hash } from '../../../rng.js';
 import { MIST, CHIP, STAIN } from './sprites.js';
+import { withLevels } from './detail.js';
 import {
   rootedHeadA, rootedColorA, rootedShineA, rootedHeadB, rootedColorB, rootedShineB,
-  rootedWoodVertexHead, rootedWoodVertex, rootedWoodHead, rootedWoodColor, rootedWoodShine,
+  rootedWoodVertexHead, rootedWoodVertex, rootedWoodHead, rootedWoodColor, rootedWoodNormal, rootedWoodShine,
 } from '../../shaders/status-rooted.glsl.js';
 
 const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -38,8 +39,9 @@ function slicesOf({ parts }, top) {
   for (const { mesh: { geometry }, frame } of parts) {
     const { position } = geometry.attributes, index = geometry.index, n = index ? index.count : position.count;
     for (let i = 0; i + 2 < n; i += 3) {
-      corners.forEach((c, j) => c.fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(frame));
-      for (let l = 0; l < SLICES; l++) {
+      for (let j = 0; j < 3; j++) corners[j].fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(frame);
+      const low = Math.min(corners[0].y, corners[1].y, corners[2].y), high = Math.max(corners[0].y, corners[1].y, corners[2].y);
+      for (let l = Math.max(0, Math.floor(low / top * SLICES - 0.5)); l < SLICES && (l + 0.5) / SLICES * top <= high; l++) {
         const y = (l + 0.5) / SLICES * top, cut = [];
         for (let j = 0; j < 3; j++) {
           const a = corners[j], b = corners[(j + 1) % 3];
@@ -72,48 +74,86 @@ function girthOf(body, layer) {
 }
 
 // ------------------------------------------------------------ the mesh
-/** Collects tubes, thorns, leaves and clods for one geometry. `live` is [when it has grown to here, its rhythm, how it tightens in x and z]. */
+/** A smooth curve through points. It measures its length in `fine` steps; three.js would take 200, which is most of the work for a rootlet. */
+const curve = (points, fine) => Object.assign(new THREE.CatmullRomCurve3(points, false, 'centripetal'), { arcLengthDivisions: fine });
+
+/** The rings or sides of a tube that a coarser shape keeps: about every `step`-th of `n`, and the last one. */
+const kept = (n, step) => { const m = Math.max(3, Math.ceil(n / step)); return Array.from({ length: m + 1 }, (_, i) => Math.round(i * n / m)); };
+const BACK = 2; // added to the third number of `grain` for a face that is lit as if it were seen from behind
+
+const PARTS = { position: 3, normal: 3, color: 3, spine: 3, live: 4, grain: 3 };
+let room = 4096; // corners
+const desk = {}; // what every Growth writes on before mesh() copies it: fresh memory for each creature would cost as much as the work itself
+for (const [name, n] of Object.entries(PARTS)) desk[name] = new Float32Array(room * n);
+
+/**
+ * Collects tubes, thorns, leaves and clods for one geometry. `live` is [when it has grown to here, its rhythm, how it tightens in x and z].
+ * `levels` are the triangles for each level of detail, the finest first. All of them use the same corners.
+ */
 class Growth {
-  position = []; normal = []; color = []; spine = []; live = []; grain = []; index = [];
-  corner(p, n, c, spine, live, grain) {
-    this.position.push(p.x, p.y, p.z); this.normal.push(n.x, n.y, n.z); this.color.push(c.r, c.g, c.b);
-    this.spine.push(spine.x, spine.y, spine.z); this.live.push(...live); this.grain.push(...grain);
-    return this.position.length / 3 - 1;
+  count = 0; levels = [[], [], []];
+  corner(p, n, c, spine, live, grain) { return this.point(p.x, p.y, p.z, n.x, n.y, n.z, c, spine, live, grain[0], grain[1], grain[2]); }
+  point(x, y, z, nx, ny, nz, c, spine, live, across, along, kind) {
+    if (this.count === room) {
+      room *= 2;
+      for (const [name, n] of Object.entries(PARTS)) { const had = desk[name]; (desk[name] = new Float32Array(room * n)).set(had); }
+    }
+    const { position: p, normal: n, color: k, spine: s, live: l, grain: g } = desk, i = this.count * 3, j = this.count * 4;
+    p[i] = x; p[i + 1] = y; p[i + 2] = z; n[i] = nx; n[i + 1] = ny; n[i + 2] = nz; k[i] = c.r; k[i + 1] = c.g; k[i + 2] = c.b;
+    s[i] = spine.x; s[i + 1] = spine.y; s[i + 2] = spine.z; g[i] = across; g[i + 1] = along; g[i + 2] = kind;
+    l[j] = live[0]; l[j + 1] = live[1]; l[j + 2] = live[2]; l[j + 3] = live[3];
+    return this.count++;
   }
-  face(a, b, c) { this.index.push(a, b, c); }
+  /** A triangle on the levels of detail `from` to `to`. */
+  face(a, b, c, from = 0, to = 2) { for (let l = from; l <= to; l++) this.levels[l].push(a, b, c); }
 
   /**
    * A tapered root along a curve. `thick(u)` is its radius, `tone(u, up, ridge, inward)` its colour and `live(u, p)` as above.
    * It is not round: strands twist along it. `wrap` is the share of the bark that lies round it, with its seam below. Gives back a function for places on its surface.
    */
   tube(line, steps, sides, thick, tone, live, twist, wrap = 1) {
-    const points = line.getSpacedPoints(steps), long = line.getLength(), shift = this.position.length * 0.137 % 1, way = points.map((p, i) => points[Math.min(steps, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize());
-    const across = [], rows = [];
+    const points = line.getSpacedPoints(steps), long = line.getLength(), shift = this.count * 3 * 0.137 % 1, way = points.map((p, i) => points[Math.min(steps, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize());
+    const across = [], first = this.count, wide = sides + 1;
     let n = Math.abs(way[0].y) > 0.9 ? V(1, 0, 0) : V(0, 1, 0);
     for (let i = 0; i <= steps; i++) { n = n.clone().addScaledVector(way[i], -n.dot(way[i])).normalize(); across.push([n, way[i].clone().cross(n)]); }
     const ridge = (a, u) => 0.17 * Math.cos(2 * a + twist * u) + 0.10 * Math.cos(3 * a - twist * 1.7 * u);
-    const place = (i, a) => points[i].clone().addScaledVector(across[i][0], Math.cos(a) * thick(i / steps) * (1 + ridge(a, i / steps))).addScaledVector(across[i][1], Math.sin(a) * thick(i / steps) * (1 + ridge(a, i / steps)));
-    const grid = points.map((_, i) => Array.from({ length: sides }, (_, k) => place(i, k * TAU / sides + Math.PI)));
+    // Thousands of corners: they are worked out in plain numbers, without an object for each.
+    const grid = new Float64Array((steps + 1) * sides * 3), ridges = new Float64Array((steps + 1) * sides);
+    for (let i = 0, q = 0; i <= steps; i++) {
+      const u = i / steps, r = thick(u), c = points[i], [e, f] = across[i];
+      for (let k = 0; k < sides; k++, q++) {
+        const a = k * TAU / sides + Math.PI, high = ridges[q] = ridge(a, u), x = Math.cos(a) * r * (1 + high), y = Math.sin(a) * r * (1 + high);
+        grid[q * 3] = c.x + e.x * x + f.x * y; grid[q * 3 + 1] = c.y + e.y * x + f.y * y; grid[q * 3 + 2] = c.z + e.z * x + f.z * y;
+      }
+    }
+    const thin = 0.6 * thick(0.3), g = grid;
     let run = shift;
     for (let i = 0; i <= steps; i++) {
-      const u = i / steps, l = live(u, points[i]);
-      run += long / steps * wrap / (2 * TAU * Math.max(thick(u), 0.6 * thick(0.3))); // plates keep their proportions where the wood gets thinner
-      rows.push([...grid[i], grid[i][0]].map((p, at) => {
-        const k = at % sides;
-        const out = p.clone().sub(points[i]).normalize(), slope = grid[Math.min(steps, i + 1)][k].clone().sub(grid[Math.max(0, i - 1)][k]).cross(grid[i][(k + 1) % sides].clone().sub(grid[i][(k + sides - 1) % sides])).normalize();
-        if (slope.dot(out) < 0) slope.negate();
-        slope.lerp(out, 0.35).normalize();
-        const inward = (l[2] * out.x + l[3] * out.z) / (Math.hypot(l[2], l[3]) + 1e-6);
-        return this.corner(p, slope, tone(u, slope.y, ridge(k * TAU / sides + Math.PI, u), inward), points[i], l, [at / sides * wrap + shift, run, 0]);
-      }));
+      const u = i / steps, c = points[i], l = live(u, c), hold = Math.hypot(l[2], l[3]) + 1e-6, next = Math.min(steps, i + 1) * sides, last = Math.max(0, i - 1) * sides;
+      run += long / steps * wrap / (2 * TAU * Math.max(thick(u), thin)); // plates keep their proportions where the wood gets thinner
+      for (let at = 0; at <= sides; at++) {
+        const k = at % sides, p = (i * sides + k) * 3, a = (next + k) * 3, b = (last + k) * 3, d = (i * sides + (k + 1) % sides) * 3, e = (i * sides + (k + sides - 1) % sides) * 3;
+        let ox = g[p] - c.x, oy = g[p + 1] - c.y, oz = g[p + 2] - c.z, size = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1;
+        ox /= size; oy /= size; oz /= size;
+        const ax = g[a] - g[b], ay = g[a + 1] - g[b + 1], az = g[a + 2] - g[b + 2], bx = g[d] - g[e], by = g[d + 1] - g[e + 1], bz = g[d + 2] - g[e + 2];
+        let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+        size = (Math.sqrt(x * x + y * y + z * z) || 1) * (x * ox + y * oy + z * oz < 0 ? -1 : 1);
+        x = lerp(x / size, ox, 0.35); y = lerp(y / size, oy, 0.35); z = lerp(z / size, oz, 0.35);
+        size = Math.sqrt(x * x + y * y + z * z) || 1;
+        this.point(g[p], g[p + 1], g[p + 2], x / size, y / size, z / size, tone(u, y / size, ridges[i * sides + k], (l[2] * ox + l[3] * oz) / hold), c, l, at / sides * wrap + shift, run, 0);
+      }
     }
-    for (let i = 0; i < steps; i++) for (let k = 0; k < sides; k++) {
-      const j = k + 1, [a, b, c, d] = [rows[i][k], rows[i + 1][k], rows[i][j], rows[i + 1][j]];
-      this.face(a, c, b); this.face(c, d, b);
+    for (const [level, along, round] of [[0, 1, 1], [1, 2, 1], [2, 3, 2]]) {
+      const rows = kept(steps, along), rim = kept(sides, round), list = this.levels[level];
+      for (let i = 1; i < rows.length; i++) for (let k = 1; k < rim.length; k++) {
+        const a = first + rows[i - 1] * wide + rim[k - 1], b = first + rows[i] * wide + rim[k - 1], c = first + rows[i - 1] * wide + rim[k], d = first + rows[i] * wide + rim[k];
+        list.push(a, c, b, c, d, b);
+      }
     }
     return (u, a) => {
-      const i = Math.min(steps, Math.round(u * steps)), p = place(i, a), out = p.clone().sub(points[i]).normalize();
-      return { p, out, way: way[i], spine: points[i], live: live(i / steps, points[i]) };
+      const i = Math.min(steps, Math.round(u * steps)), v = i / steps, r = thick(v) * (1 + ridge(a, v));
+      const p = points[i].clone().addScaledVector(across[i][0], Math.cos(a) * r).addScaledVector(across[i][1], Math.sin(a) * r), out = p.clone().sub(points[i]).normalize();
+      return { p, out, way: way[i], spine: points[i], live: live(v, points[i]) };
     };
   }
 
@@ -122,25 +162,37 @@ class Growth {
     const side = way.clone().cross(out), ring = [];
     for (const [h, w, along] of [[-0.12, 1, 0], [0.55, 0.52, 0.16 * lean]]) ring.push([0, 1, 2].map((k) => {
       const a = k * TAU / 3, n = way.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
-      return this.corner(p.clone().addScaledVector(out, h * long).addScaledVector(way, along * long).addScaledVector(n, w * wide), n, TINT.copy(foot).lerp(tip, h > 0 ? 0.6 : 0), spine, live, [0.01 * k, h * long, 0]);
+      return this.corner(p.clone().addScaledVector(out, h * long).addScaledVector(way, along * long).addScaledVector(n, w * wide), n, TINT.copy(foot).lerp(tip, h > 0 ? 0.6 : 0), spine, live, [0.01 * k, h * long, BACK]);
     }));
-    const end = this.corner(p.clone().addScaledVector(out, 0.92 * long).addScaledVector(way, 0.62 * lean * long), out, tip, spine, live, [0, long, 0]);
-    for (let k = 0; k < 3; k++) { const j = (k + 1) % 3; this.face(ring[0][k], ring[0][j], ring[1][k]); this.face(ring[0][j], ring[1][j], ring[1][k]); this.face(ring[1][k], ring[1][j], end); }
+    const end = this.corner(p.clone().addScaledVector(out, 0.92 * long).addScaledVector(way, 0.62 * lean * long), out, tip, spine, live, [0, long, BACK]);
+    for (let k = 0; k < 3; k++) {
+      const j = (k + 1) % 3;
+      this.face(ring[0][j], ring[0][k], ring[1][k], 0, 1); this.face(ring[1][j], ring[0][j], ring[1][k], 0, 1); this.face(ring[1][j], ring[1][k], end, 0, 1);
+      this.face(ring[0][j], ring[0][k], end, 2);
+    }
   }
 
   /** A leaf that is folded along its rib, arched, and hangs at its tip. It is widest near its stalk. */
   leaf(at, way, up, long, tint, live) {
     const side = way.clone().cross(up).normalize(), p = (along, out, high) => at.clone().addScaledVector(way, along * long).addScaledVector(side, out * long).addScaledVector(up, high * long);
     const arch = (a) => 0.16 * Math.sin(Math.PI * Math.min(1, a * 1.1)) - 0.20 * a * a, slope = (a) => way.clone().addScaledVector(up, 0.45 * Math.cos(Math.PI * a) - 0.4 * a).normalize(), rib = [], AT = [0, 0.13, 0.36, 0.62, 0.84, 1.06], HALF = [0, 0.23, 0.33, 0.25, 0.12, 0];
-    for (const a of AT) rib.push(this.corner(p(a, 0, arch(a)), slope(a).cross(side).negate(), tint, at, live, [0, a, 1]));
-    for (const s of [-1, 1]) {
-      let last = rib[0];
-      for (let i = 1; i < 5; i++) {
-        const n = slope(AT[i]).cross(side).negate().addScaledVector(side, -0.55 * s).normalize(), rim = this.corner(p(AT[i] - 0.05, HALF[i] * s, arch(AT[i]) + 0.35 * HALF[i]), n, tint, at, live, [1, AT[i] - 0.05, 1]);
-        this.face(last, rim, rib[i - 1]); this.face(rib[i - 1], rim, rib[i]);
-        last = rim;
+    // It has a back of its own, so that nothing else has to be drawn from both sides.
+    for (const back of [0, BACK]) {
+      const face = (a, b, c, from, to) => back ? this.face(a, c, b, from, to) : this.face(a, b, c, from, to);
+      rib.length = 0;
+      for (const a of AT) rib.push(this.corner(p(a, 0, arch(a)), slope(a).cross(side).negate(), tint, at, live, [0, a, 1 + back]));
+      for (const s of [-1, 1]) {
+        let last = rib[0], widest;
+        for (let i = 1; i < 5; i++) {
+          const n = slope(AT[i]).cross(side).negate().addScaledVector(side, -0.55 * s).normalize(), rim = this.corner(p(AT[i] - 0.05, HALF[i] * s, arch(AT[i]) + 0.35 * HALF[i]), n, tint, at, live, [1, AT[i] - 0.05, 1 + back]);
+          if (i > 1) face(last, rim, rib[i - 1], 0, 1);
+          face(rib[i - 1], rim, rib[i], 0, 1);
+          if (i === 2) widest = rim;
+          last = rim;
+        }
+        face(last, rib[5], rib[4], 0, 1);
+        face(rib[0], widest, rib[5], 2);
       }
-      this.face(last, rib[5], rib[4]);
     }
   }
 
@@ -154,10 +206,11 @@ class Growth {
   }
 
   mesh(body, layer, { moss, open }) {
-    const geometry = new THREE.BufferGeometry(), put = (name, list, n) => geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
-    put('position', this.position, 3); put('normal', this.normal, 3); put('color', this.color, 3); put('rootedSpine', this.spine, 3); put('rootedLive', this.live, 4); put('rootedGrain', this.grain, 3);
-    geometry.setIndex(this.index);
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { shared } = body;
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, to] of [['position', 'position'], ['normal', 'normal'], ['color', 'color'], ['spine', 'rootedSpine'], ['live', 'rootedLive'], ['grain', 'rootedGrain']]) {
+      geometry.setAttribute(to, new THREE.BufferAttribute(desk[name].slice(0, this.count * PARTS[name]), PARTS[name]));
+    }
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true }), { shared } = body;
     const uniforms = {
       rootedGrow: layer.k, rootedPull: pullOf(layer), rootedSeconds: shared.seconds, rootedNoise: shared.noiseMap, rootedSheets: shared.sheets, rootedSun: shared.sun, rootedDay: shared.daylight, rootedWay: body.uniforms.skinWay,
       rootedOpen: { value: open }, rootedMoss: { value: moss }, rootedSize: { value: body.scale },
@@ -166,10 +219,10 @@ class Growth {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + rootedWoodVertexHead).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + rootedWoodVertex);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + rootedWoodHead)
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + rootedWoodColor).replace('#include <opaque_fragment>', rootedWoodShine + '\n#include <opaque_fragment>');
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + rootedWoodColor).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + rootedWoodNormal).replace('#include <opaque_fragment>', rootedWoodShine + '\n#include <opaque_fragment>');
     };
     material.customProgramCacheKey = () => `status rooted wood ${layer.look}`;
-    const mesh = new THREE.Mesh(geometry, material);
+    const mesh = withLevels(new THREE.Mesh(geometry, material), this.levels);
     mesh.receiveShadow = true;
     return mesh;
   }
@@ -195,7 +248,7 @@ function rootsOf(body, layer) {
     }
     const a = turnTo(1) + dir * 0.32;
     at(a, around(a, end) + 0.010 * S, end + 0.012 * S); // the tip lies on the body like a finger
-    const line = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+    const line = curve(points, 100);
     roots.push({ line, thick, lag, middle, climbs: true, foot: [points[1].x, points[1].z] });
   };
   // Round both legs together, or round the hem. They come from all sides and wind against each other.
@@ -224,7 +277,7 @@ function vines(growth, body, layer) {
       const r = Math.max(girth(a, y), girth(a, y + 0.03 * S)) + thick * 0.8 + 0.30 * S * Math.max(0, 1 - v / 0.22) + 0.006 * S * h(10 + j), x = r * Math.cos(a), z = r * Math.sin(a);
       points.push(V(x, y + body.gy(x, z) * (1 - v), z));
     }
-    const line = new THREE.CatmullRomCurve3(points, false, 'centripetal'), old = (u) => 1 - smooth(0.05, 0.55, u);
+    const line = curve(points, 100), old = (u) => 1 - smooth(0.05, 0.55, u);
     const live = (u) => [lag + (0.98 - lag) * u, i * 2.3 + seed, 0, 0];
     const on = growth.tube(line, 40, 5, (u) => thick * (1.15 - 0.75 * u ** 1.5), (u, up) => TINT.copy(VINE).lerp(VINE_OLD, 0.8 * old(u)).multiplyScalar(3.2 + 1.4 * up), live, 3, 0.3);
     const leaves = 11;
@@ -262,7 +315,7 @@ function rootMesh(body, layer) {
     for (let j = 0; main && j < 5; j++) {
       const from = on(0.07 + 0.075 * j + 0.03 * hash(i, j, seed + 7), (j % 2 ? 1.75 : -1.75) + 0.5 * hash(j, i, seed + 7)), p = from.p, out = V(from.out.x, 0, from.out.z).normalize(), side = V(-out.z, 0, out.x), long = (0.13 + 0.12 * hash(i, j, seed + 8)) * S, bend = (hash(j, i, seed + 9) - 0.5) * 0.9;
       const at = (d, up) => { const q = p.clone().addScaledVector(out, d * long).addScaledVector(side, bend * d * d * long); if (d) q.y = body.gy(q.x, q.z) + up * S; return q; };
-      const root = new THREE.CatmullRomCurve3([p.clone().addScaledVector(from.out, -0.012 * S), at(0.30, Math.max(0.018, (p.y / S) * 0.45)), at(0.62, 0.012), at(0.85, 0.006), at(1, -0.02)], false, 'centripetal'), thin = (0.0085 + 0.005 * hash(i, j, seed + 10)) * S;
+      const root = curve([p.clone().addScaledVector(from.out, -0.012 * S), at(0.30, Math.max(0.018, (p.y / S) * 0.45)), at(0.62, 0.012), at(0.85, 0.006), at(1, -0.02)], 40), thin = (0.0085 + 0.005 * hash(i, j, seed + 10)) * S;
       growth.tube(root, 9, 5, (u) => thin * (1.25 - 0.95 * u), (u, up) => TINT.setScalar(0.80 + 0.2 * up).lerp(SOILED, 0.7 * smooth(0.6, 1, u)), (u) => [from.live[0] + 0.12 + 0.2 * u, from.live[1], 0, 0], 4, 0.35);
     }
     // The ground is broken where it came out.
@@ -299,7 +352,7 @@ function caneMesh(body, layer) {
       const a = a0 + sweep * v, at = Math.max(girth(a, hooks ? Math.max(y, hem) : y), girth(a, y + 0.04 * S)) + r + thick + (j && j < 5 ? 0.055 * S * (h(20 + j) - 0.4) : 0), x = at * Math.cos(a), z = at * Math.sin(a);
       return V(x, body.gy(x, z) * (1 - v) + y + (j && j < 5 ? 0.06 * S * (h(90 + j) - 0.5) : 0), z);
     });
-    const line = new THREE.CatmullRomCurve3(points, false, 'centripetal'), green = h(6) < 0.4, own = green ? CANE_GREEN : CANE, lag = 0.22 * h(7);
+    const line = curve(points, 80), green = h(6) < 0.4, own = green ? CANE_GREEN : CANE, lag = 0.22 * h(7);
     const radius = (u) => thick * (hooks ? 1.15 - 1.0 * u ** 1.5 : 1.12 - 0.25 * u);
     const tone = (u, up, ridge, inward) => TINT.copy(own).lerp(PALE, clamp(0.36 * up + 1.2 * ridge)).lerp(CANE_DARK, clamp(0.60 * smooth(0.1, -0.9, up) - 1.3 * ridge + 0.3 * inward)).lerp(EARTH, 0.7 * (1 - smooth(0.02, 0.12, u)));
     const live = (u, p) => { const free = 0.055 * smooth(0.03, 0.3, u) * (hooks ? 1 : smooth(1, 0.75, u)); return [lag + (0.98 - lag) * u, i * 1.7 + seed, -p.x * free, -p.z * free]; };

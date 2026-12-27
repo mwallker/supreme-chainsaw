@@ -17,6 +17,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 
 - Draw only what is in view. A mesh that spans the land is always in view, so leave out single instances, as `eachSeen` (meadow.js) and `stoneField` do.
 - Choose the detail by the size on the screen in pixels, not by distance or by the kind of thing, and let it switch back a little later than it switched, or it flickers (`plantLevel`, `stoneLevel`). `simplify` ([simplify.js](../js/render/simplify.js)) makes the coarser shapes.
+- **What grows round a body with a status** (roots, thorns, the heap of mud) keeps its levels in one index over the same corners: hand the lists of triangles to `withLevels` ([detail.js](../js/render/vfx/status/detail.js)), and bodies.js picks one by size. Wind all triangles outwards and give a leaf a back of its own, so that the insides of tubes are never drawn: with `DoubleSide` they cost a third of the time of the roots.
 - Leave out faces that nobody can see, such as the underside of a stone. Let flat ground have large triangles.
 - Look at it with **Triangles** checked in the showroom. A dense patch in the distance is a mistake even where it costs no time on a fast card.
 
@@ -31,6 +32,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 - Do nothing while nothing changes. The land compares the camera matrix with the last one and leaves all buffers as they are while it stands still.
 - Make no objects, arrays or closures in code that runs every frame. Keep one `Vector3` outside and use it again.
 - Send only what changed to the card: `addUpdateRange` with the number of instances in use.
+- **Spread out what comes for many at once.** A shower wets everybody in the same frame. `hold()` in [bodies.js](../js/render/vfx/status/bodies.js) dresses bodies for about 4 ms a frame (`BUDGET`) and goes on in the next one; roots on 19 creatures used to stop the picture for 0.19 s.
 - Move things in the shader, by a time uniform (`r.waterTime`, wind), not by writing matrices.
 
 ### Shaders and pixels

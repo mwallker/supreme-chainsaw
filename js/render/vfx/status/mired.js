@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { hash } from '../../../rng.js';
 import { CHIP, STAIN } from './sprites.js';
+import { withLevels } from './detail.js';
 import {
   miredHead, miredColor, miredVertex, miredShine,
   miredHeapVertexHead, miredHeapVertex, miredHeapHead, miredHeapColor, miredHeapShine,
@@ -111,20 +112,21 @@ function trianglesOf({ parts }) {
 }
 /** How far the body reaches from its middle towards an angle, at a height. What it holds in its hands does not count. */
 function reachOf(triangles, { x, z }, limit) {
-  const ray = new THREE.Ray(), hit = new THREE.Vector3();
+  const ray = new THREE.Ray(), hit = new THREE.Vector3(), levels = new Map(); // height → the triangles that get there
   return (a, y) => {
     let far = 0;
+    if (!levels.has(y)) levels.set(y, triangles.filter((t) => Math.min(t[0].y, t[1].y, t[2].y) <= y && Math.max(t[0].y, t[1].y, t[2].y) >= y));
     ray.origin.set(x, y, z); ray.direction.set(Math.cos(a), 0, Math.sin(a));
-    for (const [p, q, r] of triangles) if (ray.intersectTriangle(p, q, r, false, hit)) { const d = Math.hypot(hit.x - x, hit.z - z); if (d < limit) far = Math.max(far, d); }
+    for (const [p, q, r] of levels.get(y)) if (ray.intersectTriangle(p, q, r, false, hit)) { const d = Math.hypot(hit.x - x, hit.z - z); if (d < limit) far = Math.max(far, d); }
     return far;
   };
 }
 
 const shared = (layer) => (layer.data.live ||= { hold: { value: 1 }, pull: { value: 0 }, slope: { value: new THREE.Vector2() }, drag: { value: new THREE.Vector2() } });
-const RINGS = 16, SIDES = 52;
+const RINGS = 16, SIDES = 52, COARSE = [2, 4]; // on the coarser levels of detail, only every second or fourth of them is drawn
 
 function heapMesh(body, layer) {
-  const { scale: S, legs } = body, { seed } = layer, h = (i, j) => hash(i, j, seed), reach = reachOf(trianglesOf(body), body, limitOf(body)), position = [], blob = [], toes = [], index = [];
+  const { scale: S, legs } = body, { seed } = layer, h = (i, j) => hash(i, j, seed), reach = reachOf(trianglesOf(body), body, limitOf(body)), position = [], blob = [], toes = [], index = [], coarse = COARSE.map(() => []);
   const corner = (x, y, z, b, toe = 0) => { position.push(x, y, z); blob.push(...b); toes.push(toe); return position.length / 3 - 1; };
   // The outline: how far the body reaches there, seen from above, and a few unequal lobes.
   const foot = Array.from({ length: SIDES }, (_, i) => {
@@ -134,7 +136,14 @@ function heapMesh(body, layer) {
     return r;
   });
   const soft = foot.map((r, i) => (2 * r + foot[(i + 1) % SIDES] + foot[(i + SIDES - 1) % SIDES] + foot[(i + 2) % SIDES] + foot[(i + SIDES - 2) % SIDES]) / 6);
-  const lobe = (a) => { let far = 0; for (let j = 0; j < 5; j++) { const turn = Math.cos(a - (j + 0.7 * h(j, 1)) * TAU / 5); far = Math.max(far, (0.45 + 0.55 * h(j, 2)) * Math.max(0, turn) ** 5); } return far; };
+  const lobes = new Map();
+  const lobe = (a) => {
+    let far = lobes.get(a);
+    if (far !== undefined) return far;
+    far = 0; for (let j = 0; j < 5; j++) { const turn = Math.cos(a - (j + 0.7 * h(j, 1)) * TAU / 5); far = Math.max(far, (0.45 + 0.55 * h(j, 2)) * Math.max(0, turn) ** 5); }
+    lobes.set(a, far);
+    return far;
+  };
   const lump = (x, z) => Math.sin(x * 19 / S + seed) * Math.sin(z * 17 / S + seed * 2) * 0.6 + Math.sin(x * 37 / S - z * 23 / S + seed) * 0.4;
   const edgeAt = (a, i) => soft[i] + S * (0.19 + 0.21 * lobe(a));
   const height = (a, r, i) => {
@@ -156,6 +165,29 @@ function heapMesh(body, layer) {
     index.push(middle, q[0], p[0]);
     for (let j = 0; j + 1 < RINGS; j++) index.push(p[j], q[j], p[j + 1], q[j], q[j + 1], p[j + 1]);
   }
+  for (const [n, list] of coarse.entries()) {
+    const step = COARSE[n], rings = [];
+    for (let j = 0; j < RINGS - 1; j += step) rings.push(j);
+    rings.push(RINGS - 1);
+    for (let i = 0; i < SIDES; i += step) {
+      const p = rows[i], q = rows[(i + step) % SIDES];
+      list.push(middle, q[0], p[0]);
+      for (let j = 1; j < rings.length; j++) { const [a, b] = [rings[j - 1], rings[j]]; list.push(p[a], q[a], p[b], q[a], q[b], p[b]); }
+    }
+  }
+  /** The side of a strand or of a dome, for each level of detail: rows of corners, closed all round. */
+  const wall = (ring) => {
+    const n = ring[0].length;
+    for (const [level, list] of [index, ...coarse].entries()) {
+      const rows = level ? ring.filter((_, j) => j % 2 === 0 || j === ring.length - 1) : ring, sides = level > 1 ? Array.from({ length: Math.ceil(n / 2) }, (_, m) => m * 2) : Array.from({ length: n }, (_, m) => m);
+      for (let j = 0; j + 1 < rows.length; j++) for (const [k, m] of sides.entries()) { const q = sides[(k + 1) % sides.length]; list.push(rows[j][m], rows[j + 1][m], rows[j][q], rows[j][q], rows[j + 1][m], rows[j + 1][q]); }
+    }
+  };
+  const dome = (ring, tip) => {
+    wall(ring);
+    const top = ring.at(-1), n = top.length;
+    for (const [level, list] of [index, ...coarse].entries()) for (let m = 0; m < n; m += level > 1 ? 2 : 1) list.push(top[m], tip, top[level > 1 ? (m + 2 >= n ? 0 : m + 2) : (m + 1) % n]);
+  };
   // Strands from the heap to the hem or the flanks: wide at both ends, thin between.
   const at = new THREE.Vector3(), side = new THREE.Vector3(), way = new THREE.Vector3(), out = new THREE.Vector3(), STEPS = 9, ROUND = 6, top = topOf(body) * S;
   for (let n = 0; n < 5; n++) {
@@ -172,7 +204,7 @@ function heapMesh(body, layer) {
         return corner(at.x + side.x * c + out.x * s, at.y + side.y * c + out.y * s, at.z + side.z * c + out.z * s, [at.x, at.y, at.z, -2]);
       }));
     }
-    for (let j = 0; j < STEPS; j++) for (let m = 0; m < ROUND; m++) { const q = (m + 1) % ROUND; index.push(ring[j][m], ring[j + 1][m], ring[j][q], ring[j][q], ring[j + 1][m], ring[j + 1][q]); }
+    wall(ring);
   }
   // Clods that were kneaded into it, mostly along its rim.
   for (let n = 0; n < 18; n++) {
@@ -180,7 +212,7 @@ function heapMesh(body, layer) {
     const x = body.x + r * Math.cos(a), z = body.z + r * Math.sin(a), y = height(a, r, i) - 0.25 * size;
     for (let j = 0; j < 3; j++) ring.push(Array.from({ length: 7 }, (_, m) => { const e = j * 0.5, c = m / 7 * TAU + n, w = size * Math.cos(e) * (0.8 + 0.45 * h(n * 7 + m, 34)); return corner(x + 1.25 * w * Math.cos(c), y + size * Math.sin(e) * (0.8 + 0.3 * h(n * 7 + m, 35)), z + w * Math.sin(c), clod); }));
     const tip = corner(x, y + size * 0.95, z, clod);
-    for (let m = 0; m < 7; m++) { const q = (m + 1) % 7; for (let j = 0; j < 2; j++) index.push(ring[j][m], ring[j + 1][m], ring[j][q], ring[j][q], ring[j + 1][m], ring[j + 1][q]); index.push(ring[2][m], tip, ring[2][q]); }
+    dome(ring, tip);
   }
   // Bubbles on the rim of the heap.
   for (let n = 0; n < 6; n++) {
@@ -188,7 +220,7 @@ function heapMesh(body, layer) {
     const b = [body.x + r * Math.cos(a), height(a, r, i) - 0.004 * S, body.z + r * Math.sin(a), n * 0.37 + h(n, 24) * 0.2], ring = [];
     for (let j = 0; j < 3; j++) ring.push(Array.from({ length: 8 }, (_, m) => { const e = j * Math.PI / 6, c = m / 8 * TAU; return corner(b[0] + size * Math.cos(e) * Math.cos(c), b[1] + size * Math.sin(e), b[2] + size * Math.cos(e) * Math.sin(c), b); }));
     const tip = corner(b[0], b[1] + size, b[2], b);
-    for (let m = 0; m < 8; m++) { const q = (m + 1) % 8; for (let j = 0; j < 2; j++) index.push(ring[j][m], ring[j + 1][m], ring[j][q], ring[j][q], ring[j + 1][m], ring[j + 1][q]); index.push(ring[2][m], tip, ring[2][q]); }
+    dome(ring, tip);
   }
   layer.data.wide = 2 * (soft.reduce((sum, r) => sum + r, 0) / SIDES + 0.24 * S);
   const geometry = new THREE.BufferGeometry();
@@ -209,7 +241,7 @@ function heapMesh(body, layer) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + miredHeapColor).replace('#include <opaque_fragment>', miredHeapShine + '\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => 'status mired heap';
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = withLevels(new THREE.Mesh(geometry, material), [index, ...coarse]);
   mesh.receiveShadow = true;
   return mesh;
 }
