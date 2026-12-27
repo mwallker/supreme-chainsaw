@@ -213,6 +213,10 @@ These rules come from work that the owner rejected, and from a few attempts that
 | Large drops of oil and of water on creatures | "Too big and strange" | Make drops small. Water has many of them, oil a few thin threads. |
 | A glaze or streaks painted on a slippery creature | Not accepted in either look | Show it in the marks on the ground, the sliding pose and a little spray. |
 | Rigid mitten hands on the training dummy | The fingers and grip looked unnatural | Articulate each finger, oppose the thumb and check the grip on the handle and the release of the bowstring from several angles. |
+| Sword strokes of the training dummy that led with the flat of the blade | The sword "hits sideways" | Line the edge up with the knuckles, and let the blade trail the forearm in the plane of the stroke. Check from above and from the side that the edge leads. |
+| A second arm that hangs or drifts while the first one acts | "Useless", or an unclear movement | Give both hands a job: a shield, the same handle, the spell between the palms, a fist on the hip. |
+| A two-handed stroke with the arm bent across the chest | The arm went through the body | Keep the hands forward of the chest and the elbows out, and look from the front and from above. |
+| A fallen dummy that rose straight up like a board | "Dumb": nothing pushed it off the ground | Show what carries the weight: a palm planted behind, a boot and a knee, then a hand on the knee. Check that the palm and the boots stay in place while they bear it. |
 | Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
 
 ### Contrast
