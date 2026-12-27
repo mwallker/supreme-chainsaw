@@ -3,7 +3,12 @@ import { hx, hz } from '../../sim/hex.js';
 import { wear } from './statuses.js';
 import { STATUS } from '../../sim/rules.js';
 import { SKILLS } from '../../sim/skills.js';
-import { actions, skills, releaseAt, releaseFx } from './dummy-motion.js';
+import { actions, skills, releaseAt } from './dummy-motion.js';
+import { effect } from '../effects.js';
+import { rehearse } from '../stages.js';
+
+// Actions that are no ability, and the effect that goes with each.
+const EXTRAS = { hit:'hit', knockback:'hit', craft:'sparkle', drink:'splash', revive:'splash' };
 
 // A visual mixer only. Don't apply combat rules here, so even mutually
 // exclusive effects can be inspected together without changing a campaign.
@@ -70,7 +75,8 @@ export function dummyPreview(panel, renderer, stage, effects, refresh) {
         : st.rooted ? 'Rooted keeps the feet planted.' : 'Combine statuses to compare their effects.';
       return st.burning ? 'fire' : ground?.controls || (actor.action === 'lightning' ? 'bolt' : null);
     },
-    update(age,cast) {
+    /** `start` is the time on the renderer's clock at which the animation began, in ms. */
+    update(age,start) {
       const once = actor.action === 'downed' || actor.action === 'revive';
       const phase = once ? Math.min(age,1.999) : age%2;
       timeline.value = Math.floor(phase*1000);
@@ -81,8 +87,13 @@ export function dummyPreview(panel, renderer, stage, effects, refresh) {
       if (actor.st.frozen || actor.st.stunned || (once && age>=2)) return;
       const release = Math.floor(age/2)*2 + releaseAt(actor.action);
       if (prev < release && age >= release && age-release < .7) {
-        const fx = releaseFx(actor.action,actor);
-        if (fx) cast(fx,release);
+        const {x,y,action:id} = actor, now = start+release*1000, extra = EXTRAS[id];
+        if (extra) renderer.addFx(effect(extra,extra === 'splash' ? {x,y,c:'#77ffb4',r:.65} : {x,y}),now);
+        // The dummy winds up by itself, and its sword draws the trail and its bow the arrow.
+        else if (skills[id] && !['cleave','shoot'].includes(skills[id])) {
+          const bash = id === 'shield_bash', still = SKILLS[id].target === 'self', far = bash ? 1 : still ? 0 : 6;
+          rehearse(renderer,id,{fx:x,fy:y,tx:x,ty:y+far,r:SKILLS[id].aoe},far,now,{windup:0,hurt:bash});
+        }
       }
     },
     remember(params,active) {

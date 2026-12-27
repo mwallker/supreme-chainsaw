@@ -12,7 +12,8 @@ import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, 
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
-import { makePlayer, weaponOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
+import { castTiming } from '../data/casts.js';
+import { makePlayer, weaponOf, ammoOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
 import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, strike, damageObject, plungeCreature } from './rules.js';
 import { ELEMENT_COLOR } from './elements.js';
 import { SKILLS, skillError } from './skills.js';
@@ -752,17 +753,51 @@ export class Game {
     this.log(`${e.name}'s ${what} misses ${t.name} (${h.chance}% to hit${h.light < 2 ? ', target in ' + (h.light ? 'dim light' : 'darkness') : ''}).`, 'sys');
     return false;
   }
+  /**
+   * Carries out an ability of data/casts.js: tells the renderer that it begins, and applies its rules with `land()` once the
+   * wind-up and the flight are over. Until then the creature does nothing else, and a player's next orders wait for it.
+   * `at`: { x, y, target, r (metres), c (colour) }, by default the creature's own cell.
+   */
+  perform(e, id, { x = e.x, y = e.y, target, r, c }, land) {
+    const { windup, flight } = castTiming(id, dist(e.x, e.y, x, y)), wait = this.ms(windup + flight);
+    const f = { id, by: e.id, to: target?.id, fx: e.x, fy: e.y, tx: x, ty: y, r, c };
+    this.fx({ type: 'cast', ...f, windup: this.ms(windup), flight: this.ms(flight) });
+    const impact = () => {
+      if (e.kind === 'player') this.actor = e;
+      this.fx({ type: 'impact', ...f });
+      land();
+    };
+    if (this.headless || !wait) return impact();
+    const rt = this.rtOf(e.id);
+    rt.path = []; rt.queued = null;
+    rt.casting = true;
+    this.later(windup + flight, () => {
+      rt.casting = false;
+      rt.aiNext = Math.max(rt.aiNext, this.now() + this.ms(350)); // let the blow be seen before the next one
+      const orders = rt.orders?.splice(0);
+      if (orders?.length) this.later(0, () => { for (const a of orders) this.handleAction(e.pid, a); });
+      if (this.ent(e.id) === e) impact();
+    });
+  }
+  /** The colour of what this creature's weapon shoots. */
+  shotColor(e) { return ELEMENT_COLOR[ammoOf(e)?.d?.coat] || weaponOf(e).proj; }
+  /** A basic attack, from the wind-up to the blow. */
+  weaponAttack(e, t) {
+    const w = weaponOf(e);
+    this.perform(e, w.ammo ? 'shot' : w.ranged ? 'spark' : 'strike', { x: t.x, y: t.y, target: t, c: this.shotColor(e) }, () => {
+      if (!t.dead && this.ent(t.id)) this.weaponStrike(e, t, 1);
+    });
+  }
+  /** The rules of one blow or shot with the weapon in hand, at the moment it lands. */
   weaponStrike(e, t, mult) {
     const w = weaponOf(e);
     let ammo = null;
     if (w.ammo) {
-      ammo = e.inv.find((s) => s.id === w.ammo && s.d) || e.inv.find((s) => s.id === w.ammo);
+      ammo = ammoOf(e);
       if (!ammo) { this.float(e, 'No arrows!', '#f66'); return 'Out of arrows'; }
       ammo.q--;
       if (ammo.q <= 0) e.inv.splice(e.inv.indexOf(ammo), 1);
     }
-    if (w.ranged) this.fx({ type: 'proj', fx: e.x, fy: e.y, tx: t.x, ty: t.y, c: (ammo?.d?.coat && ELEMENT_COLOR[ammo.d.coat]) || w.proj || '#ddd' });
-    else this.fx({ type: 'swing', x: e.x, y: e.y, tx: t.x, ty: t.y });
     if (!this.rollHit(e, t, w.ranged ? 'ranged' : 'melee', mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
     const crit = chance(critChance(e) + (w.crit || 0) / 100);
     const dmg = Math.round((roll(w.dmg) + (w.stack?.d?.temp || 0)) * statMult(e, w.stat) * mult);
@@ -788,21 +823,34 @@ export class Game {
     if (!this.approach(pid, e, { ...a, type: 'attack', target: t.id }, t.x, t.y, w.range, w.ap, w.range > 1)) return;
     if (w.ammo && !e.inv.some((s) => s.id === w.ammo)) return this.tell(pid, 'Out of arrows! Craft some (stick + feather + flint).');
     if (!this.spendAp(pid, e, w.ap)) return;
-    this.weaponStrike(e, t, 1);
+    this.weaponAttack(e, t);
   }
+  /** Uses a skill, from the wind-up to the moment it lands. */
   castSkill(e, sk, args) {
-    const s = SKILLS[sk.id];
+    const s = SKILLS[sk.id], { target } = args, self = s.target === 'self';
     if (e.kind === 'enemy') e.ap -= s.ap;
+    sk.cd = s.cd;
+    this.log(`${e.name} uses ${s.n}.`, 'skill');
+    const at = self ? {} : { x: target?.x ?? args.x, y: target?.y ?? args.y, target };
+    if (s.target === 'tile' && args.x != null) { at.x = args.x; at.y = args.y; }
+    this.perform(e, s.id, { ...at, r: s.aoe, c: s.damageType === 'weapon' ? this.shotColor(e) : undefined }, () => {
+      const res = this.resolveSkill(e, s, args);
+      if (e.kind === 'player') this.questEvent('skill_cast', s.id, { actor: e });
+      if (typeof res === 'string') this.tell(e.pid, res);
+    });
+  }
+  /** The rules of a skill at the moment it lands: whether it hits, and what it does. Returns why nothing happened, if so. */
+  resolveSkill(e, s, args) {
+    if (args.target && (args.target.dead || !this.ent(args.target.id))) { // gone while the skill was on its way
+      if (s.target !== 'tile') return null;
+      args = { ...args, target: null };
+    }
     let miss = false;
     if (s.attack) {
       const tgt = args.target && isCreature(args.target) ? args.target : this.creaturesAt(args.x, args.y)[0];
       if (tgt && this.hostile(e, tgt)) miss = !this.rollHit(e, tgt, 'spell', s.n);
     }
-    const res = s.cast(this, e, { ...args, miss });
-    sk.cd = s.cd;
-    this.log(`${e.name} uses ${s.n}.`, 'skill');
-    if (e.kind === 'player') this.questEvent('skill_cast', sk.id, { actor: e });
-    return res;
+    return s.cast(this, e, { ...args, miss });
   }
   cmdSkill(pid, e, a) {
     const sk = e.skills.find((s) => s.id === a.id);
@@ -823,8 +871,7 @@ export class Game {
       }
     }
     if (!this.spendAp(pid, e, s.ap)) return;
-    const res = this.castSkill(e, sk, { x: a.x, y: a.y, target });
-    if (typeof res === 'string') this.tell(pid, res);
+    this.castSkill(e, sk, { x: a.x, y: a.y, target });
   }
   cmdThrow(pid, e, a) {
     const s = stackAt(e, a.ref);
@@ -848,12 +895,9 @@ export class Game {
   }
   resolveThrow(e, item, x, y) {
     const def = ITEMS[item.id];
-    const d = dist(e.x, e.y, x, y);
-    this.fx({ type: 'throw', fx: e.x, fy: e.y, tx: x, ty: y, c: def.c, i: def.i, ms: 220 + d * 45 });
     const t = def.throw;
-    this.later(220 + d * 45, () => {
+    this.perform(e, t ? 'throw' : 'toss', { x, y, r: t?.r, c: def.c }, () => {
       if (t) {
-        this.fx({ type: 'splash', x, y, r: t.r || 0, c: def.c });
         if (t.explosion) explosion(this, x, y, t.r, t.dmg, t.type, e);
         else if (t.dmg) {
           for (const [ax, ay] of circleTiles(x, y, t.r || 0)) {
@@ -918,6 +962,11 @@ export class Game {
       if (this.state.combat.active !== e.id) return this.tell(pid, "It's not your turn.");
       if (r.path.length && a.type !== 'endTurn') return this.tell(pid, 'Wait until you finish moving.');
       if ((e.st.frozen || e.st.stunned) && a.type !== 'endTurn') return;
+    }
+    if (r.casting) { // an order given meanwhile is carried out right after
+      r.orders ||= [];
+      if (r.orders.length < 4) r.orders.push(a);
+      return;
     }
     if (e.floor && ['attack', 'skill', 'throw', 'apply'].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
     if (a.target && this.ent(a.target)?.floor && !e.floor) return this.tell(pid, 'Target is on another floor.');
@@ -1206,7 +1255,7 @@ export class Game {
       const botPlayer = a && a.kind === 'player' && this.botPlayers.has(a.id) && !a.downed && !a.st.frozen && !a.st.stunned;
       if (a && ((a.kind === 'enemy' && !a.dead) || botPlayer)) {
         const r = this.rtOf(a.id);
-        if (!r.path.length && !r.waitEnd && now >= r.aiNext) {
+        if (!r.path.length && !r.waitEnd && !r.casting && now >= r.aiNext) {
           let delay = null;
           try { delay = a.kind === 'enemy' && this.enemyBrain !== 'smart' ? aiStep(this, a) : botStep(this, a); } catch (err) { console.error(err); }
           if (delay == null) { r.waitEnd = true; this.later(250, () => this.endTurn(a.id)); }

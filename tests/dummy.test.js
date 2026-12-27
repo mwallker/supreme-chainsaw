@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { SKILLS } from '../js/sim/skills.js';
 import { STATUS } from '../js/sim/rules.js';
-import { actions, skills, poseAt, releaseAt, releaseFx } from '../js/render/vfx/dummy-motion.js';
+import { actions, skills, poseAt, releaseAt } from '../js/render/vfx/dummy-motion.js';
 
 assert.deepEqual(Object.keys(skills).sort(), Object.keys(SKILLS).sort());
 const frames = [0,.28,.48,.75,.93,1.22,1.65];
@@ -26,11 +26,6 @@ for (const id of ['walk','dash','jump','knockback','drag'])
     assert.equal(p.depth,0);
     assert.ok(p.lift <= 0);
   }
-const stage = {x:40,y:40};
-assert.equal(releaseFx('frost_ray',stage).element,'frost');
-assert.equal(releaseFx('lightning',stage).type,'bolt');
-// The weapon draws its own trail. No second ring at the actor's origin.
-assert.equal(releaseFx('attack',stage),undefined);
 assert.ok(releaseAt('aimed_shot') > releaseAt('shoot'));
 for (const id of ['walk','dash']) {
   const p = poseAt(id,{},0);

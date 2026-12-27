@@ -1,6 +1,5 @@
 // The showroom samples a pose from its playback clock. No simulation turns,
 // timers or accumulated rotations, even when changing clips while paused.
-import { SKILLS } from '../../sim/skills.js';
 
 export const actions = {
   idle: 'Idle', walk: 'Walk', jump: 'Jump', attack: 'Melee attack', shoot: 'Shoot',
@@ -476,28 +475,4 @@ export function poseAt(action,st,time) {
   }
   gesture(p,action,st,t);
   return p;
-}
-
-// Visual cue at the point of contact. The preview never executes a skill.
-export function releaseFx(action, {x,y}) {
-  const skill = SKILLS[action];
-  const c = skill?.c || '#ffdfa0';
-  const aimed = { fx:x, fy:y, tx:x, ty:y+6, c };
-  switch (action) {
-    case 'shield_bash': return { type:'hit',x,y:y+1 };
-    case 'hit': case 'knockback': return { type:'hit', x,y };
-    case 'thornvine':
-    case 'spit': case 'acid_splash': case 'firebolt':
-      return { type:'proj', ...aimed, big:action === 'firebolt', ms:420 };
-    case 'lightning': return { type:'bolt', ...aimed };
-    case 'frost_ray': return { type:'beam', element:'frost', ...aimed };
-    case 'gust': return { type:'beam', ...aimed };
-    case 'frost_nova': case 'whirlwind': case 'tremor': case 'rockfall':
-      return { type:'boom', element:skill.effectType || skill.damageType, x,y,c,r:1 };
-    case 'stone_wall': return { type:'debris', x,y:y+2 };
-    case 'craft': return { type:'craft', x,y,c };
-    case 'drink': case 'rally': case 'mend': case 'revive': case 'regrow':
-    case 'rain': case 'cleansing_rain':
-      return { type:'splash', x,y,c:skill?.c || '#77ffb4',r:.65 };
-  }
 }

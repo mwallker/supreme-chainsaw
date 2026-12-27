@@ -40,6 +40,19 @@ user rejects in `render-catalog.html` goes into `NOT_READY` in
 Run `npm test` after renderer changes: `tests/catalog.test.js` fails when
 something the simulation emits is missing from the catalog.
 
+## Keep the layers of an ability apart
+
+- **Rules**, `js/sim/skills.js` and `rules.js`: cost, hit, damage, statuses. A skill
+  never launches an effect or a motion.
+- **Stages**, `js/data/casts.js`: wind-up, release, flight and impact of each ability,
+  with their times and the names of what they use. The rules apply at the impact.
+- **Effects**, `js/render/effects.js`, and **motions**, `js/render/motions.js`: named,
+  shared, and unaware of skills. The playground plays every effect on its own, and
+  every ability with all its stages.
+
+`tests/casts.test.js` checks that every name exists and that nothing changes before an
+ability lands.
+
 ## Match the look of the game
 
 Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,

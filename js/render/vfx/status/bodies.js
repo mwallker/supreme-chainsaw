@@ -14,6 +14,7 @@ import { buildCreature, creatureKey } from '../../models/creatures.js';
 import { workshop } from '../../buildings/workshop.js';
 import { StatusSprites } from './sprites.js';
 import { showLevel } from './detail.js';
+import { addMotion } from '../../motions.js';
 import { SHEETS, SIZE, perform } from './sheets.js';
 import { skinBaseVertex, skinBasePlace, skinBasePlaced, skinBaseFragment, skinBaseColor, skinBaseShine } from '../../shaders/status-skin.glsl.js';
 
@@ -137,6 +138,7 @@ let serial = 0;
 /** What the statuses know about a body, in metres in its own frame: feet at 0, front to +z. `r` is its record in the renderer. */
 class Body {
   constructor(r, e, shared, renderer) {
+    this.r = r;
     const { g, inner } = r, rest = inner && [inner.position.clone(), inner.rotation.clone(), inner.scale.clone()];
     if (inner) { // measure it as it stands, not in the middle of a step or a fall
       inner.position.set(0, r.float ? 0.35 : 0, 0); inner.rotation.set(0, 0, 0);
@@ -456,7 +458,7 @@ export class StatusBodies {
         if (inner) def.pose?.(body, k.value, t, inner, layer);
         if (k.value > 0) def.air?.(body, k.value, t, air, layer);
       }
-      if (inner) { inner.updateMatrix(); body.held.matrix.copy(inner.matrix).multiply(body.rest); body.held.matrixWorldNeedsUpdate = true; }
+      if (inner) { addMotion(body.r); inner.updateMatrix(); body.held.matrix.copy(inner.matrix).multiply(body.rest); body.held.matrixWorldNeedsUpdate = true; }
       if (!list.length) this.leave(body);
     }
     air.end();

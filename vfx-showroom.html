@@ -233,6 +233,10 @@
 </div>
 <script type="module">
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
+import { EFFECTS, effect as fxNamed, travels } from './js/render/effects.js';
+import { rehearse } from './js/render/stages.js';
+import { CASTS } from './js/data/casts.js';
+import { SKILLS } from './js/sim/skills.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { dummyPreview } from './js/render/vfx/dummy-preview.js';
@@ -308,6 +312,25 @@ const cast = f => r.addFx(f,elapsed);
 const change = id => ({label:transitions[id].label, transition:transitions[id],
   controls:id==='ignition' ? 'fire' : null,
   apply:()=>{ if (!transitions[id].volume) cover(disc(4),{type:transitions[id].to, t:5}); }});
+// Every effect of the library by itself: no skill, no caster, no rules.
+const FX_CONTROLS = {lightning:'bolt', explosion:'fireBlast', 'poison-explosion':'blast'};
+const loose = name => ({label:EFFECTS[name].n, controls:FX_CONTROLS[name] || null, every:EFFECTS[name].type === 'bolt' ? 1600 : 1500, strike() {
+  const {x,y} = stage;
+  cast(fxNamed(name,travels(name) ? {fx:x-4, fy:y, tx:x+4, ty:y} : {x, y}));
+}});
+// An ability from beginning to end: wind-up, release, flight, impact and the recoil of whoever it hurts.
+const staged = id => {
+  const s = SKILLS[id], close = s ? s.range <= 1 : id === 'strike';
+  const spell = id === 'spark' || s && !['weapon','physical'].includes(s.damageType), hurt = s ? !!s.damageType : id !== 'toss';
+  const far = close ? 2 : 7, from = stage.x-Math.floor(far/2), y = stage.y;
+  return {label:s?.n || CASTS[id].n, every:2200,
+    apply() { for (const [key,type,x] of [['caster',spell ? 'storm_cultist' : /shot/.test(id) ? 'bandit_archer' : 'bandit',from],['target','bandit',from+far]]) state.entities[key] = Object.assign(makeEnemy(type,x,y,'test'),{id:key}); },
+    strike() {
+      const self = s?.target === 'self', tx = self ? from : from+far;
+      // A moment later, for the two have to stand there first.
+      r.later(elapsed+300,now=>rehearse(r,id,{by:'caster', to:self ? undefined : 'target', fx:from, fy:y, tx, ty:y, r:s?.aoe},Math.abs(tx-from)*spacing,now,{hurt:hurt && !self}));
+    }};
+};
 const sections = [
   ['Buildings', {
     cottage: {label:'Cottage', maker:house, zoom:1.1}, // `maker` puts something on the stage and has a panel of its own
@@ -354,19 +377,11 @@ const sections = [
     }},
   }],
   ['Statuses', Object.fromEntries(Object.keys(STATUSES).sort().map(id=>[`status-${id}`,worn(id)]))],
-  ['Spells, blasts and air', {
-    'lightning-lash': {label:'Lightning Lash', controls:'bolt', every:1600,
-      strike:()=>cast({type:'bolt', fx:36, fy:40, tx:44, ty:40})},
-    'frost-ray': {label:'Frost Ray', every:1500,
-      strike:()=>cast({type:'beam', element:'frost', c:'#bfefff', fx:36, fy:40, tx:44, ty:40})},
-    'frost-nova': {label:'Frost Nova', every:1500,
-      strike:()=>cast({type:'boom', element:'frost', c:'#bfefff', x:40, y:40, r:1})},
-    explosion: {label:'Explosion', controls:'fireBlast', every:1500,
-      strike:()=>cast({type:'boom', element:'explosion', variant:'fire', x:40, y:40, r:2})},
-    'poison-explosion': {label:'Poison explosion', controls:'blast', every:1500,
-      strike:()=>cast({type:'boom', element:'explosion', variant:'poison', x:40, y:40, r:2})},
+  ['Air', {
     smoke: change('smoke'), fog: change('fog'),
   }],
+  ['Effects', Object.fromEntries(Object.keys(EFFECTS).map(name=>[`fx-${name}`,loose(name)]))],
+  ['Abilities, all stages', Object.fromEntries(Object.keys(CASTS).map(id=>[`cast-${id}`,staged(id)]))],
 ];
 const effects = Object.assign({},...sections.map(([,list])=>list));
 const dummy = dummyPreview(get('dummyTools'),r,stage,effects,()=>{
@@ -696,7 +711,7 @@ function draw(now) {
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = zoom.value;
   if (moveCamera(dt)) r.gl.shadowMap.needsUpdate = true; // the shadows are drawn around the camera
-  if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,(fx,at)=>r.addFx(fx,1000+at*1000));
+  if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,1000);
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();
     lastStrike = elapsed;

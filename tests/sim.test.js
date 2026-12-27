@@ -384,6 +384,7 @@ test('coated weapon applies its element on hit', () => {
   w.hp = w.maxHp = 200;
   const rnd = Math.random; Math.random = () => 0.5; // hit, no crit, no blood splash
   G.handleAction('a', { type: 'attack', target: w.id });
+  run(G, 500);
   Math.random = rnd;
   assert.ok(w.st.burning, 'wolf burning');
   assert.equal(me.eq.weapon.d.ch, 3);
@@ -502,6 +503,7 @@ test('a missed firebolt still ignites the oil it lands in', () => {
   const rnd = Math.random; Math.random = () => 0.995; // force the miss
   const hp = b.hp;
   G.handleAction('a', { type: 'skill', id: 'firebolt', x: b.x, y: b.y, target: b.id });
+  run(G, 800);
   Math.random = rnd;
   assert.equal(surfaceAt(G.state, G.map, G.map.idx(b.x, b.y)).type, 'fire', 'oil ignited');
   assert.ok(b.st.burning, 'but the fire still catches the bandit');
@@ -2296,7 +2298,7 @@ test('ground replicates to clients as deltas', () => {
 });
 
 // ---------------- Phase C: new elements, statuses and gear ----------------
-const cast = (G, e, id, x, y, target) => G.castSkill(e, { id, cd: 0 }, { x, y, target });
+const cast = (G, e, id, x, y, target) => G.resolveSkill(e, SKILLS[id], { x, y, target }); // the rules alone, at once
 let heroN = 0;
 function mage(G, cx, cy, cls = 'elementalist', pid) {
   pid ||= G.state.players && Object.keys(G.state.players).length ? 'p' + ++heroN : 'a'; // the first one is player 'a'
@@ -3453,8 +3455,7 @@ test('NPC: an Ash Husk slams a player into lava when it can, and the brain prefe
   assert.equal(best.id, 'slam');
   // and it does it: the player ends out of the lava, burnt
   const { G, cx } = burn, me = G.players()[0], hp = me.hp;
-  withRandom(() => { Bots.botStep(G, husks[1]); }, 0.02);
-  run(G, 300);
+  withRandom(() => { Bots.botStep(G, husks[1]); run(G, 500); }, 0.02);
   assert.notEqual(G.map.tiles[G.map.idx(me.x, me.y)], T.LAVA);
   assert.ok(me.hp <= hp - 12 && me.st.burning, `burnt by the plunge (${hp} -> ${me.hp})`);
   assert.ok(cx);
@@ -3685,7 +3686,7 @@ test('NPC: a bandit archer shoots down a lantern hanging over the party', () => 
   assert.ok(mate && mate2);
   const hp = me.hp;
   G.state.entities[mate.id].dead = true; G.state.entities[mate2.id].dead = true;
-  withRandom(() => Bots.botStep(G, archer), 0.02);
+  withRandom(() => { Bots.botStep(G, archer); run(G, 900); }, 0.02);
   run(G, 400);
   assert.ok(lantern.gone || G.state.entities[lantern.id]?.gone || !G.state.entities[lantern.id], 'the lantern came down');
   assert.ok(me.hp < hp || me.st.burning || Object.values(G.state.surfaces).some((s) => s.type === 'fire'), 'its oil caught');
@@ -3757,11 +3758,6 @@ test('rules layer emits element-keyed react fx; one palette module', () => {
   assert.ok(fx.some((f) => f.type === 'react' && f.element === 'earth' && f.reaction === 'smother'), 'earth smothers fire');
   assert.ok(!fx.some((f) => f.type === 'puff'), 'no bare puffs from applyElement');
   assert.equal(ELEMENT_COLOR.fire, '#ff7a2e');
-  const cast = [];
-  G.events.on('fx', (f) => cast.push(f));
-  const e = mage(G, cx - 3, cy, 'elementalist');
-  G.castSkill(e, { id: 'frost_ray', cd: 0 }, { x: cx, y: cy, target: null });
-  assert.equal(cast.find((f) => f.type === 'beam')?.element, 'frost', 'cast fx element comes from the skill, not hand-tagged');
 });
 
 for (const [name, fn] of tests) {

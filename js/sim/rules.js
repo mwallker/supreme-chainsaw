@@ -844,6 +844,12 @@ function releaseWater(G, x, y, vol, text) {
   G.log(text, 'frost');
   spill(G, x, y, 'water', { r: 1, vol });
 }
+/** Raises one piece of a stone wall out of the ground. */
+export function raiseStone(G, x, y, src) {
+  applyElement(G, x, y, 'earth', { src });
+  G.addEnt({ kind: 'object', type: 'stone_wall', x, y, hp: OBJECTS.stone_wall.hp, life: 6 });
+  G.fx({ type: 'debris', x, y });
+}
 function rockfall(G, ob) {
   const tx = ob.tx ?? ob.x, ty = ob.ty ?? ob.y;
   G.fx({ type: 'debris', x: ob.x, y: ob.y }); G.fx({ type: 'boom', x: tx, y: ty, r: 1, c: '#a89878' }); G.fx({ type: 'shake', p: 6 });
@@ -1250,7 +1256,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   G.onDamage?.(src, t, dmg, type);
   if (t.kind === 'enemy' && t.type === 'barrow_king' && t.hp > 0) bossPhase(G, t);
   G.float(t, (o.crit ? 'Crit ' : '') + dmg, ELEMENT_COLOR[type] || '#fff');
-  if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y });
+  if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y, to: t.id, fx: src.x, fy: src.y });
   if (t.kind === 'enemy' && (src?.kind === 'player' || G.players().some((p) => dist(p.x, p.y, t.x, t.y) <= 12))) G.aggro(t);
   if (!o.noStatus && type !== 'physical') elementHit(G, t, type);
   if (type === 'physical' && dmg >= 4 && chance(0.35) && !ENEMIES[t.type]?.res?.poison) {
