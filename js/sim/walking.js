@@ -63,18 +63,19 @@ export function walkGround(map, index, me) {
   return { map, kind, cliffs };
 }
 
-/**
- * Does the ground rise by more than a step within one cell? For the map a cliff is a line between two level cells, but the wall that is
- * drawn there leans and has round corners, so it takes up cells of its own. `top(x, z)` is the height of the drawn ground in metres.
- */
-export function tooSteep(top, x, z) {
-  let low = top(x, z), high = low;
-  for (let k = 0; k < 6; k++) {
-    const h = top(x + HEX_R * Math.sin(k * Math.PI / 3), z + HEX_R * Math.cos(k * Math.PI / 3));
-    low = Math.min(low, h); high = Math.max(high, h);
-  }
-  return high - low > CLIMB * ELEV;
+/** The middle and the six corners of a cell, as [x, z] in metres. `size` below 1 keeps the corners off its border. */
+export function outline(x, y, size = 1) {
+  const mx = hx(x, y), mz = hz(x, y), list = [[mx, mz]];
+  for (let k = 0; k < 6; k++) list.push([mx + size * HEX_R * Math.sin(k * Math.PI / 3), mz + size * HEX_R * Math.cos(k * Math.PI / 3)]);
+  return list;
 }
+const HOLLOW = 0.1; // m
+/**
+ * Is a cell beside a cliff on its wall, or does it stick out over the edge? The first if the ground rises by more than a step within it. For the map a cliff is a line between two level cells, but the
+ * rock that is drawn there leans and is carved, so it takes up cells of its own. `heights` are those of the drawn ground
+ * on the outline, and `before` those of the ground that the rock was carved out of.
+ */
+export const tooSteep = (heights, before = heights) => Math.max(...heights) - Math.min(...heights) > CLIMB * ELEV || heights.some((h, k) => before[k] - h > HOLLOW);
 
 /**
  * The cells that those of the `solids` which are in the way stand on, as { kind, type, x, y } for the index. Each of them is

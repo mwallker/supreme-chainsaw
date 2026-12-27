@@ -14,7 +14,7 @@ const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way th
 const PACE = 7; // metres per second
 const LOOK = 250; // ms between two looks at what lies on the stage
 
-/** `scene()` tells what is on the stage: { land, house, floor, objects, solids, streamAt, frozen }. `land` changes with the ground, `floor` is the height of
+/** `scene()` tells what is on the stage: { land, house, floor, objects, solids(), streamAt(x, z), frozen }. `land` changes with the ground, `floor` is the height of
  * that of the house, and `objects` stand there without being entities.
  * Which of the `solids` of the scenery are in the way says data/blocking.js, and a `frozen` river carries, as ice on deep water does in the game.
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
@@ -32,7 +32,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
   }
   const { view } = r, { state } = view, hero = Object.keys(HEROES)[0];
   const me = Object.assign(makePlayer({ ...HEROES[hero], hero, attrs: { might: 3, finesse: 3, intellect: 3, vigor: 3 } }, stage.x, stage.y), { id: 'walker' });
-  let map, index, land, seen = '', looked = -Infinity, pointer = null, cell = null, area = null, marks = null, way = null, aimed = '', eye = '', floor = null, shown = false;
+  let map, index, land, seen = '', looked = -Infinity, pointer = null, cell = null, area = null, marks = null, way = null, aimed = '', eye = '', floor = null, shown = false, bare = null;
   const on = () => ground.checked || reach.checked;
 
   /** Who and what is there besides the figure, by id. The training dummy is a model of the page, and in no simulation. */
@@ -44,10 +44,12 @@ export function mountWalking(r, panel, stage, scene, changed) {
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
     if (own.pit?.block) map.tiles.forEach((t, k) => { if (t === T.SHALLOW || streamAt(hx(k % map.W, Math.floor(k / map.W)), hz(k % map.W, Math.floor(k / map.W)))) map.tiles[k] = T.LAVA; });
     if (walls) stampWalls(map, walls);
+    const things = solids();
+    bare = new Set(things.filter((o) => o.type === 'cliff').map((o) => map.idx(...worldToHex(o.x, o.z))));
     const entities = Object.fromEntries(others().map((e) => [e.id, e]));
     const surfaces = { ...state.surfaces };
     if (frozen) map.tiles.forEach((t, k) => { if (t === T.DEEP) surfaces[k] = { type: 'ice' }; });
-    [...objects, ...obstacles(map, solids)].forEach((o, i) => { entities['walk-' + i] = { id: 'walk-' + i, kind: 'object', ...o }; });
+    [...objects, ...obstacles(map, things)].forEach((o, i) => { entities['walk-' + i] = { id: 'walk-' + i, kind: 'object', ...o }; });
     index = buildIndex({ entities, surfaces, levelInfo: { walls, buildings: house ? [{ house }] : [] } }, map);
   }
   const free = (x, y) => walkable(map, index, x, y) && !crowded(map, index, x, y);
@@ -66,7 +68,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     return JSON.stringify([now.land, now.house, now.floor, now.objects, now.frozen, bodies, bridges]);
   }
   function answer() {
-    marks = ground.checked ? walkGround(map, index, me) : null;
+    marks = ground.checked ? { ...walkGround(map, index, me), bare } : null;
     area = reach.checked ? walkArea(map, index, me, speed.valueAsNumber * STEPS) : null;
     aimed = '';
   }

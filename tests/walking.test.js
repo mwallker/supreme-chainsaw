@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
 import { WorldMap, buildIndex, stampWalls } from '../js/sim/map.js';
-import { obstacles, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
 import { doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
 import { hx, hz, worldToHex } from '../js/sim/hex.js';
 import { BEINGS, FIXTURES, blocks } from '../js/data/blocking.js';
@@ -143,11 +143,12 @@ test('the mark alone decides, and the size where there is a limit', () => {
 });
 
 test('nobody stands on the wall of a cliff', () => {
-  const slope = (rise, wide) => (x) => Math.max(0, Math.min(rise, (x - 10) / wide * rise)); // from x = 10 on, so many metres up
-  const wall = slope(3, 0.4), hill = slope(3, 6);
-  assert.ok(tooSteep(wall, 10.2, 5), 'on the wall');
-  assert.ok(!tooSteep(wall, 9.6, 5) && !tooSteep(wall, 10.8, 5), 'but at its foot and on its edge');
-  for (let x = 9; x < 17; x += 0.1) assert.ok(!tooSteep(hill, x, 5), 'a hill can be walked up');
+  const slope = (rise, wide) => (x) => Math.max(0, Math.min(rise, (x - hx(20, 20)) / wide * rise)); // up from the middle of cell 20, 20 on
+  const steep = (top, x) => tooSteep(outline(x, 20).map((p) => top(...p))), wall = slope(3, 0.4), hill = slope(3, 6);
+  assert.ok(steep(wall, 20) && steep(wall, 21), 'on the wall and over its edge');
+  assert.ok(!steep(wall, 19) && !steep(wall, 22), 'but at its foot and on top');
+  assert.ok(tooSteep([3, 3, 3, 3, 3, 2.8, 3], [3, 3, 3, 3, 3, 3, 3]), 'nor where the rock below is hollowed out');
+  for (let x = 18; x < 36; x++) assert.ok(!steep(hill, x), 'a hill can be walked up');
   const map = plain();
   for (let y = 0; y < 40; y++) for (let x = 21; x < 40; x++) map.elev[map.idx(x, y)] = 6;
   const list = obstacles(map, Array.from({ length: 40 }, (_, y) => ({ type: 'cliff', x: hx(20, y), z: hz(20, y), w: 0.1, d: 0.1, yaw: 0 })));
