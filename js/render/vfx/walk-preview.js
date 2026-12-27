@@ -21,7 +21,7 @@ const LOOK = 250; // ms between two looks at what lies on the stage
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
 export function mountWalking(r, panel, stage, scene, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
-  const tint = get('walkTint'), opacity = get('walkOpacity'), LOOK_KEY = 'emberwake.showroom.v1.reach';
+  const tint = get('walkTint'), opacity = get('walkOpacity'), edge = get('walkEdge'), LOOK_KEY = 'emberwake.showroom.v1.reach';
   const query = new URLSearchParams(location.search), asked = (query.get('walk') || '').split(',');
   ground.checked = asked.includes('ground');
   reach.checked = asked.includes('reach');
@@ -30,14 +30,24 @@ export function mountWalking(r, panel, stage, scene, changed) {
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem(LOOK_KEY)); } catch { /* nothing kept, or no storage */ }
   const usual = r.areaL.look;
-  tint.value = /^#[0-9a-f]{6}$/.test(kept?.color) ? kept.color : usual.color;
-  opacity.value = Math.round((kept?.opacity >= 0 && kept.opacity <= 1 ? kept.opacity : usual.opacity) * 100);
+  const colour = (own, other) => /^#[0-9a-f]{6}$/.test(own) ? own : other;
+  const choose = (look) => {
+    tint.value = colour(look?.color, usual.color);
+    edge.value = colour(look?.edge, usual.edge);
+    opacity.value = Math.round((look?.opacity >= 0 && look.opacity <= 1 ? look.opacity : usual.opacity) * 100);
+  };
   const paint = () => {
-    r.areaL.tint(tint.value, opacity.valueAsNumber / 100);
+    r.areaL.tint({ color: tint.value, opacity: opacity.valueAsNumber / 100, edge: edge.value });
     get('walkOpacityValue').value = opacity.value + '%';
   };
+  choose(kept);
   paint();
-  for (const input of [tint, opacity]) {
+  get('walkLookReset').onclick = () => {
+    choose(usual);
+    paint();
+    try { localStorage.removeItem(LOOK_KEY); } catch { /* no storage */ }
+  };
+  for (const input of [tint, opacity, edge]) {
     input.oninput = paint;
     input.onchange = () => { try { localStorage.setItem(LOOK_KEY, JSON.stringify(r.areaL.look)); } catch { /* no storage */ } };
   }

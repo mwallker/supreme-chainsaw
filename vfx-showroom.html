@@ -68,7 +68,8 @@
   summary {cursor:pointer}
   #walkSettings label:not([hidden]) {display:block;margin-top:10px}
   #walkSettings label.wide:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px}
-  #walkTint {width:48px;height:24px;padding:0;background:none;border:0;cursor:pointer}
+  #walkLookReset {margin-top:10px}
+  #walkTint, #walkEdge {width:48px;height:24px;padding:0;background:none;border:0;cursor:pointer}
   #walkSpeed, #walkOpacity {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #walkSpeedValue, #walkOpacityValue {font-variant-numeric:tabular-nums;color:#c5d8de}
   #walkLegend:not([hidden]) {display:grid;gap:4px;margin-top:10px;font-size:12px}
@@ -182,6 +183,8 @@
     <div id="walkLook">
       <label class="wide" title="The colour inside the edge of the reach">Reach colour<input id="walkTint" type="color"></label>
       <label class="wide" title="0% leaves only the edge">Reach opacity<output id="walkOpacityValue" for="walkOpacity"></output><input id="walkOpacity" type="range" min="0" max="100"></label>
+      <label class="wide" title="The colour of the line round the reach">Edge colour<input id="walkEdge" type="color"></label>
+      <button id="walkLookReset" title="The usual colours and opacity">Reset colours</button>
     </div>
     <div id="walkLegend"></div>
     <p id="walkReport" role="status"></p>

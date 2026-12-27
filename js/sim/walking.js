@@ -86,6 +86,7 @@ const HOLLOW = 0.1; // m
  */
 export const tooSteep = (heights, before = heights) => Math.max(...heights) - Math.min(...heights) > CLIMB * ELEV || heights.some((h, k) => before[k] - h > HOLLOW);
 
+const NEARLY = 0.1; // m: a thing that ends this close to the middle of a cell covers it: what stands on the middle of one would else miss all six around it
 /**
  * The cells that those of the `solids` which are in the way stand on, as { kind, type, x, y } for the index. Each of them is
  * { type, x, z, w, d, yaw }: a kind of FIXTURES, with half of its width and depth in metres.
@@ -94,13 +95,30 @@ export function obstacles(map, solids) {
   const cells = new Map();
   for (const { type, x, z, w, d, yaw } of solids) {
     if (!blocks({ kind: 'fixture', type, half: w })) continue;
-    const { back } = placeAt(x, z, yaw), reach = Math.ceil(w / CELL) + 1, [cx, cy] = worldToHex(x, z);
+    const { back } = placeAt(x, z, yaw), reach = Math.ceil((w + NEARLY) / CELL) + 1, [cx, cy] = worldToHex(x, z);
     for (let j = cy - reach - 1; j <= cy + reach + 1; j++) for (let i = cx - reach; i <= cx + reach; i++) {
       const [u, v] = back(hx(i, j), hz(i, j));
-      if (map.inb(i, j) && ((i === cx && j === cy) || (u / w) ** 2 + (v / d) ** 2 < 1)) cells.set(map.idx(i, j), { kind: 'fixture', type, x: i, y: j });
+      if (map.inb(i, j) && ((i === cx && j === cy) || (u / (w + NEARLY)) ** 2 + (v / (d + NEARLY)) ** 2 < 1)) cells.set(map.idx(i, j), { kind: 'fixture', type, x: i, y: j });
     }
   }
   return [...cells.values()];
+}
+
+/**
+ * Lines up what is in the way with the grid: its middle goes to that of a cell, and its long side along a row of cells, so that it covers whole
+ * cells and leaves no gaps beside it. Changes the `things`, { type or kind, x, z, w, yaw }, and leaves alone what is stepped over. Where one
+ * stands already, the next stays as it is. `used` are the cells that are taken.
+ */
+export function alignToGrid(things, used = new Set()) {
+  for (const o of things) {
+    if (!blocks({ kind: 'fixture', type: o.type || o.kind, half: o.w })) continue;
+    const [x, y] = worldToHex(o.x, o.z), key = `${x},${y}`;
+    if (used.has(key)) continue;
+    used.add(key);
+    o.x = hx(x, y); o.z = hz(x, y);
+    o.yaw = Math.round(o.yaw / (Math.PI / 3)) * (Math.PI / 3);
+  }
+  return things;
 }
 
 /** What keeps creatures from standing on a cell, in words. An empty string if nothing does. */

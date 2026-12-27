@@ -477,7 +477,7 @@ class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
     this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uFill: { value: new THREE.Color().setStyle('#afe7ff', THREE.LinearSRGBColorSpace) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
+      uniforms: { uFill: { value: new THREE.Color().setStyle('#afe7ff', THREE.LinearSRGBColorSpace) }, uEdge: { value: new THREE.Color(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -536,10 +536,16 @@ class FieldLayer {
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
   }
-  /** Colour and opacity (0..1) of the shading inside the edge. The area itself stays as it is. The shader puts the colour out as it is, so it is not converted. */
-  tint(color, opacity) { this.mat.uniforms.uFill.value.setStyle(color, THREE.LinearSRGBColorSpace); this.mat.uniforms.uA.value = opacity; }
-  /** What tint() was last given: { color, opacity }. */
-  get look() { return { color: '#' + this.mat.uniforms.uFill.value.getHexString(THREE.LinearSRGBColorSpace), opacity: this.mat.uniforms.uA.value }; }
+  /** Colour and opacity (0..1) of the shading, and the colour of its edge. The area itself stays as it is. The shader puts colours out as they are, so they are not converted. */
+  tint({ color, opacity, edge }) {
+    const { uFill, uEdge, uA } = this.mat.uniforms;
+    uFill.value.setStyle(color, THREE.LinearSRGBColorSpace); uEdge.value.setStyle(edge, THREE.LinearSRGBColorSpace); uA.value = opacity;
+  }
+  /** What tint() was last given. */
+  get look() {
+    const { uFill, uEdge, uA } = this.mat.uniforms, hex = (u) => '#' + u.value.getHexString(THREE.LinearSRGBColorSpace);
+    return { color: hex(uFill), opacity: uA.value, edge: hex(uEdge) };
+  }
   clear() { this.mesh.visible = false; }
 }
 

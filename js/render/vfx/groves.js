@@ -72,7 +72,8 @@ export function planGrove({biome, seed, map, height, taken = ()=>false, solids =
     }
     return !solids.some(s=>Math.hypot(s.x-x,s.z-z)<Math.max(s.w,s.d)+.4);
   }
-  function plant(x,z) {
+  function plant(px,pz) {
+    const [i,j] = worldToHex(px,pz), x = hx(i,j), z = hz(i,j); // the trunk takes up one cell of the walking grid
     const plan = turns[list.length%turns.length], scale = least+(most-least)*rand(), warm = .94+.12*rand(), yaw = rand()*TAU;
     if (!fits(x,z,plan,scale)) return false;
     return !!list.push({plan, x, z, yaw, scale, tint:[warm,.96+.08*rand(),2-warm-.05]});
