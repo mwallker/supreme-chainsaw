@@ -8,9 +8,9 @@
 import { TILES } from '../data/tiles.js';
 import { objName } from '../data/objects.js';
 import { FIXTURES, blocks } from '../data/blocking.js';
-import { CELL, hx, hz, neighbors, worldToHex } from './hex.js';
+import { CELL, HEX_R, hx, hz, neighbors, worldToHex } from './hex.js';
 import { placeAt } from '../util.js';
-import { findPath, footprint, reachField, walkable } from './map.js';
+import { CLIMB, ELEV, findPath, footprint, reachField, walkable } from './map.js';
 
 /** The cells that the bodies of all living creatures but `me` take up. */
 export function bodiesOf(map, index, me) {
@@ -62,6 +62,20 @@ export function walkGround(map, index, me) {
   }
   return { map, kind, cliffs };
 }
+
+/** The middle and the six corners of a cell, as [x, z] in metres. `size` below 1 keeps the corners off its border. */
+export function outline(x, y, size = 1) {
+  const mx = hx(x, y), mz = hz(x, y), list = [[mx, mz]];
+  for (let k = 0; k < 6; k++) list.push([mx + size * HEX_R * Math.sin(k * Math.PI / 3), mz + size * HEX_R * Math.cos(k * Math.PI / 3)]);
+  return list;
+}
+const HOLLOW = 0.1; // m
+/**
+ * Is a cell beside a cliff on its wall, or does it stick out over the edge? The first if the ground rises by more than a step within it. For the map a cliff is a line between two level cells, but the
+ * rock that is drawn there leans and is carved, so it takes up cells of its own. `heights` are those of the drawn ground
+ * on the outline, and `before` those of the ground that the rock was carved out of.
+ */
+export const tooSteep = (heights, before = heights) => Math.max(...heights) - Math.min(...heights) > CLIMB * ELEV || heights.some((h, k) => before[k] - h > HOLLOW);
 
 /**
  * The cells that those of the `solids` which are in the way stand on, as { kind, type, x, y } for the index. Each of them is

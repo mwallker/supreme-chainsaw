@@ -1453,7 +1453,7 @@ export class Renderer {
     const ground = ov?.ground || null;
     if (ground !== this.lastGround) {
       this.lastGround = ground;
-      if (ground) this.walkGrid.set(ground, top); else this.walkGrid.clear();
+      if (ground) this.walkGrid.set(ground, top, { geometry: this.terrain.geometry, height: (wx, wz) => this.gy(wx, wz) }); else this.walkGrid.clear();
     }
     const rg = ov?.range || null;
     if (rg !== this.lastRange) { // the range circle only changes with the caster, not with the pointer

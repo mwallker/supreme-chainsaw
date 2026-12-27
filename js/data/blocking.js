@@ -13,6 +13,7 @@ export const FIXTURES = {
   spar: { n: 'Crystal', block: true, from: 0.36 },
   thorn: { n: 'Thorns', block: true, from: 0.36 },
   stalagmite: { n: 'Stalagmite', block: true, from: 0.36 },
+  cliff: { n: 'Cliff', block: true }, // the wall itself, on cells that are tooSteep(), see sim/walking.js
   stone: { n: 'Pebbles', block: false },
   grass: { n: 'Grass', block: false },
   herb: { n: 'Herbs', block: false },

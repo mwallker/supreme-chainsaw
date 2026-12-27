@@ -294,3 +294,23 @@ export function groundPaint(mat, lat, light = new Float32Array(lat.NX*lat.NZ)) {
       '#include <color_fragment>','vec4 groundTone = texture2D(groundToneMap,groundSpot), groundCover = texture2D(groundCoverMap,groundSpot);\n#include <color_fragment>');
   };
 }
+
+/**
+ * How high a ground mesh is drawn at some points: the highest place of its triangles above each [x, z], or -Infinity beside it. The lattice does
+ * not know this at a cliff, whose rock is carved into the hill (wallRelief). All points at once, as the triangles are gone through one by one.
+ */
+export function drawnHeights(geometry, points) {
+  const at = geometry.attributes.position.array, index = geometry.index.array, high = new Float32Array(points.length).fill(-Infinity), cells = new Map(), key = (i,j) => i*4096+j;
+  points.forEach(([x,z],n) => { const k = key(Math.floor(x),Math.floor(z)); if (cells.has(k)) cells.get(k).push(n); else cells.set(k,[n]); });
+  for (let t=0;t<index.length;t+=3) {
+    const a = index[t]*3, b = index[t+1]*3, c = index[t+2]*3, ax = at[a], az = at[a+2], bx = at[b], bz = at[b+2], cx = at[c], cz = at[c+2];
+    const area = (bx-ax)*(cz-az)-(cx-ax)*(bz-az);
+    if (Math.abs(area)<1e-9) continue; // upright: seen from above it is a line
+    const i1 = Math.floor(Math.max(ax,bx,cx)), j0 = Math.floor(Math.min(az,bz,cz)), j1 = Math.floor(Math.max(az,bz,cz));
+    for (let i=Math.floor(Math.min(ax,bx,cx));i<=i1;i++) for (let j=j0;j<=j1;j++) for (const n of cells.get(key(i,j)) || []) {
+      const [x,z] = points[n], v = ((x-ax)*(cz-az)-(cx-ax)*(z-az))/area, w = ((bx-ax)*(z-az)-(x-ax)*(bz-az))/area;
+      if (v>=-1e-4 && w>=-1e-4 && v+w<=1.0001) high[n] = Math.max(high[n],at[a+1]+(at[b+1]-at[a+1])*v+(at[c+1]-at[a+1])*w);
+    }
+  }
+  return high;
+}

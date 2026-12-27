@@ -20,8 +20,10 @@ import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { groundPaint } from '../ground.js';
-import { CELL, hx, hz, worldToHex } from '../../sim/hex.js';
+import { drawnHeights, groundPaint } from '../ground.js';
+import { CELL, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
+import { CLIMB } from '../../sim/map.js';
+import { outline, tooSteep } from '../../sim/walking.js';
 import { discTiles } from '../../util.js';
 import { paintRamp } from './paint.js';
 import { meadowGroundHead, meadowGroundColours, stonePlace, stoneColours, plantVertexHead, plantTintVertex, plantFragmentHead, plantColours, plantThinning, contactVertex, contactFragment } from '../shaders/meadow.glsl.js';
@@ -904,6 +906,16 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const solids = boulders.map(({x,z,w,d,yaw})=>({type:'boulder',x,z,w,d,yaw}));
   for (const {kind,x,z,size,yaw} of [...blight?.growths || [],...cave?.growths || []])
     if (!cleared.has(map.idx(...worldToHex(x,z))) && !fall?.covers(x,z)) solids.push({type:kind,x,z,w:size*FOOT[kind],d:size*FOOT[kind],yaw});
+  // The walls of the cliffs, looked for when somebody asks. A steep bank or dune without a step that is too high beside it can be walked on.
+  let walls = null;
+  function cliffs() {
+    const edge = new Uint8Array(map.W*map.H), cells = [], top = (x,z) => Math.max(r.gy(x,z),r.water.position.y);
+    for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) edge[map.idx(i,j)] = +neighbors(i,j).some(([a,b])=>map.inb(a,b) && Math.abs(map.el(a,b)-map.el(i,j))>CLIMB);
+    for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) if (near(i,j).some(([a,b])=>edge[map.idx(a,b)])) cells.push([i,j]);
+    const points = cells.flatMap(([i,j])=>outline(i,j)), high = drawnHeights(r.terrain.geometry,points), before = high.map((_,n)=>top(...points[n]));
+    high.forEach((h,n)=>{ high[n] = h===-Infinity ? before[n] : Math.max(h,r.water.position.y); });
+    return cells.filter((_,n)=>tooSteep(high.subarray(n*7,n*7+7),before.subarray(n*7,n*7+7))).map(([i,j])=>({type:'cliff',x:hx(i,j),z:hz(i,j),w:.1,d:.1,yaw:0}));
+  }
 
   // ---- water
   if (city) r.water.visible = false;
@@ -933,8 +945,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
 
   return {
     ...controls, ...river, pads, outcrop,
-    /** The stones, crystals and the like that stand on the land, as { type, x, z, w, d, yaw } with half of their width and depth. Which are in the way says data/blocking.js. */
-    solids,
+    /** The stones, crystals and the like that stand on the land, and the cells on the walls of its cliffs, as { type, x, z, w, d, yaw } with half of their width and depth. Which are in the way says data/blocking.js. */
+    solids:() => [...solids,...walls ||= cliffs()],
     /** Whether the stream of a fall runs on the hill at a point. It is no part of the map. */
     streamAt(x,z) { const at = fall?.stream?.at(x,z); return !!at && at.y>r.gy(x,z); },
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */

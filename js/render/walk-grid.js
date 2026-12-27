@@ -1,15 +1,14 @@
 // The hexagons of the walking grid, laid over the ground: what the algorithm takes each cell for (`overlay.ground`, see walkGround in
 // sim/walking.js). Green has a way to it, blue can be stood on but not reached, red is blocked, orange is under another creature, and a
-// white line marks a step between two cells that is too high. One mesh for the whole map, made anew only when the answer changes.
+// white line marks a step between two cells that is too high. Nothing is drawn on the wall of a cliff (`bare`). One mesh for the whole map, made anew only when the answer changes.
 import * as THREE from 'three';
 import { CELL, HEX_R, hx, hz } from '../sim/hex.js';
-import { APART, BLOCKED, BODY, OPEN } from '../sim/walking.js';
+import { APART, BLOCKED, BODY, OPEN, outline } from '../sim/walking.js';
+import { drawnHeights } from './ground.js';
 
 export const COLORS = { [OPEN]: '#4fae5c', [APART]: '#5b8fd6', [BLOCKED]: '#cf4a3c', [BODY]: '#e79a35' };
 const LINE = '#fff6df', LIFT = 0.05;
-const RIM = Array.from({ length: 6 }, (_, k) => [Math.sin(k * Math.PI / 3), Math.cos(k * Math.PI / 3)]);
-const INSET = 0.9 * HEX_R; // the gaps between the hexagons show the grid
-const STEEP = 0.24; // m: how far a corner may lie above or below the middle, so that cells at a cliff don't hang down its face
+const INSET = 0.9; // the gaps between the hexagons show the grid
 
 export class WalkGrid {
   constructor(scene) {
@@ -21,17 +20,26 @@ export class WalkGrid {
     this.mesh.name = 'Markers/Walking grid';
     scene.add(this.mesh);
   }
-  /** `top` tells the height of the ground at a point. */
-  set({ map, kind, cliffs }, top) {
+  /** `top` tells the height of what one walks on at a point, and `soil` is the { geometry, height } of the ground below, which the cells follow as it is drawn. */
+  set({ map, kind, cliffs, bare }, top, soil) {
     const N = kind.length, C = new THREE.Color();
-    const pos = new Float32Array((N * 6 + cliffs.length * 4) * 3), col = new Float32Array((N * 6 + cliffs.length * 4) * 4), idx = new Uint32Array(N * 12 + cliffs.length * 6);
+    const pos = new Float32Array((N * 7 + cliffs.length * 4) * 3), col = new Float32Array((N * 7 + cliffs.length * 4) * 4), idx = new Uint32Array(N * 18 + cliffs.length * 6);
     let v = 0, t = 0;
     const put = (x, y, z, a) => { pos.set([x, y + LIFT, z], v * 3); col.set([C.r, C.g, C.b, a], v * 4); v++; };
+    if (this.drawn?.geometry !== soil.geometry) {
+      const points = Array.from(kind, (_, i) => outline(i % map.W, (i / map.W) | 0, INSET)).flat();
+      this.drawn = { geometry: soil.geometry, points, heights: drawnHeights(soil.geometry, points) };
+    }
+    const { points, heights } = this.drawn;
     for (let i = 0; i < N; i++) {
-      const x = hx(i % map.W, (i / map.W) | 0), z = hz(i % map.W, (i / map.W) | 0), mid = top(x, z), base = v;
+      if (bare?.has(i)) continue;
+      const base = v;
       C.set(COLORS[kind[i]]);
-      for (const [dx, dz] of RIM) put(x + dx * INSET, Math.max(mid - STEEP, Math.min(mid + STEEP, top(x + dx * INSET, z + dz * INSET))), z + dz * INSET, 0.5);
-      for (let k = 1; k < 5; k++, t += 3) idx.set([base, base + k, base + k + 1], t);
+      for (let n = i * 7; n < i * 7 + 7; n++) {
+        const [x, z] = points[n], y = top(x, z), ground = soil.height(x, z);
+        put(x, y > ground || heights[n] === -Infinity ? y : heights[n], z, 0.5); // water and floors lie above it
+      }
+      for (let k = 0; k < 6; k++, t += 3) idx.set([base, base + 1 + k, base + 1 + (k + 1) % 6], t);
     }
     C.set(LINE);
     for (const [x, y, nx, ny] of cliffs) { // along the edge that the two hexagons share, on the upper one
@@ -43,9 +51,9 @@ export class WalkGrid {
     }
     this.mesh.geometry.dispose();
     const g = this.mesh.geometry = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, v * 3), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, v * 4), 4));
+    g.setIndex(new THREE.BufferAttribute(idx.slice(0, t), 1));
     this.mesh.visible = true;
   }
   clear() {
