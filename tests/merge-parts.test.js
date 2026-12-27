@@ -38,7 +38,11 @@ function same(name, a, b) {
     assert.ok(a[way].every((v, i) => Math.abs(v - b[way][i]) < 1e-5), `${name}: corners, normals and colours`);
   }
 }
-const kinds = (group) => group.children.reduce((n, o) => (n[o.type] = (n[o.type] || 0) + 1, n), {});
+const kinds = (group) => group.children.reduce((n, o) => {
+  const kind = o.isMesh ? 'Mesh' : o.type;
+  n[kind] = (n[kind] || 0) + 1;
+  return n;
+}, {});
 
 // The builders by themselves give the parts, and buildCreature() and buildObject() the finished model.
 const models = [], off = (id) => ({ eq: { offhand: { id } } });
@@ -47,7 +51,18 @@ for (const key of Object.keys(CREATURES)) {
   for (const more of kind === 'player' ? [{}, ...['wooden_shield', 'iron_shield', 'torch', 'lit_torch'].map(off)] : [{}]) {
     const e = { ...base, ...more }, parts = new THREE.Group();
     CREATURES[key](e, { inner: parts });
-    models.push([`${key} ${more.eq?.offhand.id || ''}`, parts, buildCreature(e).inner]);
+    const model = buildCreature(e);
+    // Articulated models keep the skinned meshes one level below the status pose.
+    // Count those meshes and compare their bind poses with the same limits.
+    const rig = (group) => group.children.find(child => child.children.some(o => o.isSkinnedMesh));
+    if (rig(parts)) {
+      const first = rig(parts).children.find(o => o.isSkinnedMesh);
+      const second = rig(model.inner).children.find(o => o.isSkinnedMesh);
+      assert.notEqual(first.skeleton, second.skeleton);
+      assert.notEqual(first.geometry, second.geometry);
+      assert.notEqual(first.skeleton.bones[0], second.skeleton.bones[0]);
+    }
+    models.push([`${key} ${more.eq?.offhand.id || ''}`, rig(parts) || parts, rig(model.inner) || model.inner]);
   }
 }
 for (const type of Object.keys(PROPS)) for (const more of [{}, { lit: true }, { locked: true }, { liquid: 'powder' }, { tk: 'frost' }, { items: [{ id: 'healing_potion' }] }]) for (const open of [false, true]) {

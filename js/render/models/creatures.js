@@ -200,6 +200,7 @@ export function buildCreature(e, lowPower = false) {
   if (!build) missingCreature(r);
   else {
     build(e, r, lowPower);
+    if (r.disposeRig) g.userData.disposeRig = r.disposeRig;
     if (!isReady(key)) pinkOut(g);
   }
   const { tip } = inner.userData;

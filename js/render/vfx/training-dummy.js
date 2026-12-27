@@ -189,7 +189,7 @@ function equipment(n,inner,e,p) {
   }
 }
 
-export function buildDummy(entity, r, lowPower) {
+export function buildDummy(entity, r, lowPower=false) {
   const {root:inner,nodes:n}=dummyParts();
   r.h=1.18;
   r.head=[0,1.02,.012,.14];
@@ -215,6 +215,6 @@ export function buildDummy(entity, r, lowPower) {
   };
   r.animate(idle,0);
   const skeleton=bindDummy(inner,lowPower);
-  r.g.userData.disposeRig=()=>skeleton.dispose();
+  r.disposeRig=()=>skeleton.dispose();
   r.inner.add(inner);
 }

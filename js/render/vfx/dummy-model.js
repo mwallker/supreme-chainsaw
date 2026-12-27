@@ -297,6 +297,15 @@ export function dummyParts() {
 // Bake the posed body once. A carved part is rigid, so each vertex has a
 // single joint with weight one. Its bind position also gives the status
 // shaders a stable place to paint, even as the fingers open and close.
+// All painted and metal surfaces use one finish palette. Keep the original
+// roughness and metalness in the green and blue channels sampled by Three.
+const finishes=[iron,leather,dark,brass,gold,teal,sea,deep,bone,red];
+const palette=new T.DataTexture(new Uint8Array(finishes.flatMap(m=>
+  [0,Math.round(255*m.roughness),Math.round(255*m.metalness),255])),finishes.length,1);
+palette.needsUpdate=true;
+const painted=finish(0xffffff,1,1), timber=finish(0xffffff);
+painted.roughnessMap=painted.metalnessMap=palette;
+
 function skinGeometry(parts, joints, lowPower) {
   const pos=[], normal=[], uv=[], color=[], index=[], bone=[], weight=[];
   for (const part of parts) {
@@ -306,10 +315,13 @@ function skinGeometry(parts, joints, lowPower) {
     const a=shape.attributes;
     pos.push(...a.position.array);
     normal.push(...a.normal.array);
-    uv.push(...a.uv.array);
+    const slot=finishes.indexOf(part.material);
+    const tint=part.material.color;
     for (let i=0;i<a.position.count;i++) {
-      if (a.color) color.push(a.color.getX(i),a.color.getY(i),a.color.getZ(i));
-      else color.push(1,1,1);
+      if (slot>=0) uv.push((slot+.5)/finishes.length,.5);
+      else uv.push(a.uv.getX(i),a.uv.getY(i));
+      if (part.material===eye) color.push(1,1,1);
+      else color.push(tint.r*(a.color?.getX(i) ?? 1),tint.g*(a.color?.getY(i) ?? 1),tint.b*(a.color?.getZ(i) ?? 1));
       bone.push(joint,0,0,0);
       weight.push(1,0,0,0);
     }
@@ -327,7 +339,6 @@ function skinGeometry(parts, joints, lowPower) {
   geo.setAttribute('color',new T.Float32BufferAttribute(color,3));
   geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(bone,4));
   geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weight,4));
-  geo.userData.shared=true;
   return geo;
 }
 
@@ -335,18 +346,21 @@ const skins=new Map();
 export function bindDummy(root,lowPower) {
   // At bind time equipment is detached and the figure is in its rest pose.
   root.updateMatrixWorld(true);
+  timber.map=wood.map;
   const joints=[], groups=new Map();
   root.traverse(part=>{
     if (!part.isMesh) { joints.push(part); return; }
-    if (!groups.has(part.material)) groups.set(part.material,[]);
-    groups.get(part.material).push(part);
+    const material=part.material===eye ? eye : part.material.map ? timber : painted;
+    if (!groups.has(material)) groups.set(material,[]);
+    groups.get(material).push(part);
   });
   if (!skins.has(lowPower)) skins.set(lowPower,Array.from(groups,([material,parts])=>
     [material,skinGeometry(parts,joints,lowPower)]));
   for (const parts of groups.values()) for (const part of parts) part.removeFromParent();
   const skeleton=new T.Skeleton(joints);
   for (const [material,geometry] of skins.get(lowPower)) {
-    const part=new T.SkinnedMesh(geometry,material);
+    // A status adds attributes to its own geometry. Share only the template.
+    const part=new T.SkinnedMesh(geometry.clone(),material);
     part.bind(skeleton,new T.Matrix4());
     part.castShadow=part.receiveShadow=true;
     part.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),2);
