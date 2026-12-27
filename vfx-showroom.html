@@ -169,7 +169,7 @@
 </nav>
 <div id="settings">
 <details id="paintSettings" class="panel"><summary>Painted look</summary>
-  <label><input id="paintOn" type="checkbox" checked> Show (untick to compare)</label>
+  <label><input id="paintOn" type="checkbox"> Show</label>
   <div id="paint"></div>
   <small id="paintCost" style="display:block;margin-top:8px;color:#bfc7cc"></small>
 </details>
@@ -308,6 +308,7 @@ mountEffects(get('effects'),settings,roomKey,roomControls);
 const paintKey = roomKey+'.paint';
 r.paint.look = loadEffects(paintKey,paintControls);
 mountEffects(get('paint'),r.paint.look,paintKey,paintControls);
+r.paint.enabled = get('paintOn').checked = false; // off to begin with; said outright, for a browser may restore the tick of an earlier visit
 get('paintOn').onchange = e => { r.paint.enabled = e.target.checked; };
 { // How long the filter takes on the graphics card, averaged over the last frames.
   const gl = r.gl.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
