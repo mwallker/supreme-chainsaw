@@ -12,7 +12,7 @@ import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
 import { electricWaterMaterial } from './vfx/electric-water.js';
 import { loadEffects } from './vfx/settings.js';
 import { flameGeometry, flameMaterial } from './vfx/fire.js';
-import { iceChips, frozenShell, chillMotes, frostCast } from './vfx/frost.js';
+import { iceChips, frozenShell, chillMotes, frostCast, fractureMap } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
@@ -51,6 +51,14 @@ const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
+/** Sends only the first n items of a buffer to the card, not all that it has room for. With none there is nothing to send. */
+function uploadFirst(attribute, n) {
+  if (!n) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, n * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
   constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false } = {}) {
@@ -62,23 +70,24 @@ class Pool {
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = receive;
     this.cap = cap; this.n = 0; this.ids = [];
+    this.tinted = false; // has any instance since begin() a colour of its own?
     this.pick = pick;
     scene.add(this.mesh);
   }
-  begin() { this.n = 0; }
+  begin() { this.n = 0; this.tinted = false; }
   add(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = null, rx = 0, rz = 0) {
     if (this.n >= this.cap) return;
     E.set(rx, ry, rz); Q.setFromEuler(E); V.set(x, y, z); S3.set(sx, sy, sz);
     M4.compose(V, Q, S3);
     this.mesh.setMatrixAt(this.n, M4);
-    if (color) this.mesh.setColorAt(this.n, C.set(color));
+    if (color) { this.mesh.setColorAt(this.n, C.set(color)); this.tinted = true; }
     this.ids[this.n] = id;
     this.n++;
   }
   end() {
     this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    uploadFirst(this.mesh.instanceMatrix, this.n);
+    if (this.tinted) uploadFirst(this.mesh.instanceColor, this.n);
     this.mesh.boundingSphere = null; this.mesh.boundingBox = null;
   }
 }
@@ -98,6 +107,13 @@ const BLOB_T = 0.5; // the outline is where the summed field crosses this
 const BLOB_TEX = 3; // field texels per cell
 const BLOB_MAX = 1024; // texture side cap
 const BLOB_REACH = 3.2; // cells: how far a cell's blur reaches
+// The points of a cell's patch, from its middle: the middle, the inner ring, the corners. And how much each of them takes from the
+// cell itself and its six neighbours: that depends on the distances alone, which are the same for every cell.
+const PATCH = [[0, 0], ...CORNER.map(([x, z]) => [x * INNER, z * INNER]), ...CORNER];
+const PATCH_W = PATCH.map(([px, pz]) => [[0, 0], ...neighbors(0, 0)].map(([nx, ny], i) => {
+  const d = Math.hypot(px - (i ? hx(nx, ny) - hx(0, 0) : 0), pz - (i ? hz(nx, ny) - hz(0, 0) : 0)) / CELL;
+  return Math.exp(-(d * d) / BLOB_K);
+}));
 /**
  * Makes a decal material cut its surface along the contour of a field texture (a blurred sum of the cells, in world
  * space), roughened by noise fixed to the ground. The contour is found per pixel, on a grid much finer than the hex
@@ -243,6 +259,10 @@ class DecalLayer {
    */
   setBlob(items) {
     const r = this.r, map = r.view.map, W = map.W;
+    // The same cells on the same ground, and none of them half faded: what is there stays.
+    const sig = `${r.groundRev}|${r.myFloor()}|${JSON.stringify(items)}`;
+    if (sig === this.sig && !this.faded()) return;
+    this.sig = sig;
     const col = new Map(), opa = new Map(), fill = new Map();
     for (const [x, y, c, a = 1, f = 1] of items) if (map.inb(x, y)) { const k = map.idx(x, y); col.set(k, new THREE.Color(c)); opa.set(k, a); fill.set(k, f); }
     const cells = new Map(); // tile -> [x, y]: members and the ring around them
@@ -255,26 +275,27 @@ class DecalLayer {
     this.buildField(col);
     const n = cells.size, pos = new Float32Array(n * 13 * 3), rgba = new Float32Array(n * 13 * 4), idx = new Uint32Array(n * 18 * 3);
     let v = 0, t = 0;
-    const lift = this.lift, B = new THREE.Color();
-    const occ = (k) => (col.has(k) ? 1 : 0);
-    const fallback = new THREE.Color();
+    const lift = this.lift, around = new Array(7), strength = new Float64Array(7); // the cell and its neighbours: colour and opacity of the members
     for (const [k, [x, y]] of cells) {
-      const base = v, cx = hx(x, y), cz = hz(x, y);
+      const base = v, cx = hx(x, y), cz = hz(x, y), nb = neighbors(x, y);
       // an empty ring cell whose corners see no member takes the colour of the members next to it (never transparent: the outline decides where the puddle ends)
-      let fa = 0, fn = 0; fallback.setRGB(0, 0, 0);
-      for (const kk of col.has(k) ? [k] : neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny)).map(([nx, ny]) => map.idx(nx, ny)).filter((q) => col.has(q))) { fallback.add(col.get(kk)); fa += opa.get(kk); fn++; }
-      if (fn) { fallback.multiplyScalar(1 / fn); fa /= fn; }
+      let fr = 0, fg = 0, fb = 0, fa = 0, fn = 0;
+      for (let i = 0; i < 7; i++) {
+        const q = i === 0 ? k : map.inb(nb[i - 1][0], nb[i - 1][1]) ? map.idx(nb[i - 1][0], nb[i - 1][1]) : -1, c = around[i] = col.get(q);
+        if (!c) continue;
+        strength[i] = opa.get(q);
+        if (i && around[0]) continue; // a member stands for itself
+        fr += c.r; fg += c.g; fb += c.b; fa += strength[i]; fn++;
+      }
+      if (fn) { fr /= fn; fg /= fn; fb /= fn; fa /= fn; }
       for (let j = 0; j < 13; j++) {
-        const [ox, oz] = j === 0 ? [0, 0] : j < 7 ? [CORNER[j - 1][0] * INNER, CORNER[j - 1][1] * INNER] : CORNER[j - 7];
-        const px = cx + ox, pz = cz + oz;
-        pos.set([px, r.surfAt(px, pz) + lift, pz], v * 3);
+        const px = cx + PATCH[j][0], pz = cz + PATCH[j][1], weights = PATCH_W[j];
+        pos[v * 3] = px; pos[v * 3 + 1] = r.surfAt(px, pz) + lift; pos[v * 3 + 2] = pz;
         // colour and strength: the blend of the member cells around this point
-        this.blobField(x, y, px, pz, occ);
-        const acc = this._acc;
-        B.setRGB(0, 0, 0); let a = 0, ws = 0;
-        for (let i = 0; i < acc.ci.length; i++) { const c = col.get(acc.ci[i]), w = acc.w[i]; B.r += c.r * w; B.g += c.g * w; B.b += c.b * w; a += opa.get(acc.ci[i]) * w; ws += w; }
-        if (ws > 0) { B.multiplyScalar(1 / ws); a /= ws; } else { B.copy(fallback); a = fa; }
-        rgba.set([B.r, B.g, B.b, a], v * 4);
+        let R = 0, G = 0, B = 0, A = 0, ws = 0;
+        for (let i = 0; i < 7; i++) { const c = around[i], w = weights[i]; if (c) { R += c.r * w; G += c.g * w; B += c.b * w; A += strength[i] * w; ws += w; } }
+        if (ws > 0) { R /= ws; G /= ws; B /= ws; A /= ws; } else { R = fr; G = fg; B = fb; A = fa; }
+        rgba[v * 4] = R; rgba[v * 4 + 1] = G; rgba[v * 4 + 2] = B; rgba[v * 4 + 3] = A;
         v++;
       }
       for (let j = 0; j < 6; j++) {
@@ -291,19 +312,6 @@ class DecalLayer {
     g.computeBoundingSphere();
     this.mesh.visible = v > 0;
   }
-  /** The cells around (x, y) that are members (weight by distance from (px, pz)), left in this._acc. */
-  blobField(x, y, px, pz, occ) {
-    const map = this.r.view.map;
-    const out = this._acc || (this._acc = { ci: [], w: [] });
-    out.ci.length = 0; out.w.length = 0;
-    for (const [cx, cy] of [[x, y], ...neighbors(x, y)]) {
-      if (!map.inb(cx, cy)) continue;
-      const k = map.idx(cx, cy);
-      if (!occ(k)) continue;
-      const d = Math.hypot(px - hx(cx, cy), pz - hz(cx, cy)) / CELL;
-      out.ci.push(k); out.w.push(Math.exp(-(d * d) / BLOB_K));
-    }
-  }
   /** (Re)creates the field texture over the cells and stamps every member into it. */
   buildField(col) {
     const map = this.r.view.map, W = map.W;
@@ -317,7 +325,8 @@ class DecalLayer {
     const tw = Math.ceil((x1 - x0) / ts), th = Math.ceil((z1 - z0) / ts);
     this.fx = { x0, z0, ts, tw, th, f: new Float32Array(tw * th), u8: new Uint8Array(tw * th) };
     for (const k of col.keys()) this.stamp(k, this.fill.get(k));
-    this.fx.u8.set(Uint8Array.from(this.fx.f, (f) => Math.min(255, Math.round((f / 2) * 255))));
+    const { f, u8 } = this.fx;
+    for (let q = 0; q < f.length; q++) u8[q] = Math.min(255, Math.round((f[q] / 2) * 255));
     this.tex?.dispose();
     this.tex = new THREE.DataTexture(this.fx.u8, tw, th, THREE.RedFormat, THREE.UnsignedByteType);
     this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
@@ -332,17 +341,26 @@ class DecalLayer {
     const fx = this.fx, W = this.r.view.map.W, x = k % W, y = (k / W) | 0, cx = hx(x, y), cz = hz(x, y);
     const R = BLOB_REACH * CELL, i0 = Math.max(0, Math.floor((cx - R - fx.x0) / fx.ts)), i1 = Math.min(fx.tw - 1, Math.ceil((cx + R - fx.x0) / fx.ts));
     const j0 = Math.max(0, Math.floor((cz - R - fx.z0) / fx.ts)), j1 = Math.min(fx.th - 1, Math.ceil((cz + R - fx.z0) / fx.ts));
-    const R2 = BLOB_REACH * BLOB_REACH;
+    const R2 = BLOB_REACH * BLOB_REACH, { f, u8, tw } = fx, n = i1 - i0 + 1;
+    // exp(-(x² + z²)) = exp(-x²)·exp(-z²): one row and one column of factors serve all texels of the bump
+    const xx = new Float64Array(n), wide = new Float64Array(n), narrow = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const dx = (fx.x0 + (i0 + i + 0.5) * fx.ts - cx) / CELL;
+      xx[i] = dx * dx; wide[i] = Math.exp(-xx[i] / BLOB_KW); narrow[i] = Math.exp(-xx[i] / BLOB_KN);
+    }
     for (let j = j0; j <= j1; j++) {
-      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL;
-      for (let i = i0; i <= i1; i++) {
-        const dx = (fx.x0 + (i + 0.5) * fx.ts - cx) / CELL, d2 = dx * dx + dz * dz;
+      const dz = (fx.z0 + (j + 0.5) * fx.ts - cz) / CELL, zz = dz * dz;
+      const w = amount * BLOB_AW * Math.exp(-zz / BLOB_KW), s = amount * BLOB_AN * Math.exp(-zz / BLOB_KN);
+      for (let i = 0; i < n; i++) {
+        const d2 = xx[i] + zz;
         if (d2 > R2) continue;
-        const q = j * fx.tw + i, f = (fx.f[q] += amount * (BLOB_AW * Math.exp(-d2 / BLOB_KW) + (d2 < 1.5 ? BLOB_AN * Math.exp(-d2 / BLOB_KN) : 0)));
-        if (bytes) fx.u8[q] = Math.max(0, Math.min(255, Math.round((f / 2) * 255)));
+        const q = j * tw + i0 + i, sum = (f[q] += w * wide[i] + (d2 < 1.5 ? s * narrow[i] : 0));
+        if (bytes) u8[q] = Math.max(0, Math.min(255, Math.round((sum / 2) * 255)));
       }
     }
   }
+  /** Is a cell drawn at less than its full strength? */
+  faded() { for (const F of this.F?.values() || []) if (F < 1) return true; return false; }
   /** Fades cells in or out (tile -> 0..1): only the field around them changes, so a new cell swells the blob. */
   fadeBlob(factors) {
     const fx = this.fx;
@@ -578,7 +596,7 @@ export class Renderer {
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
-    this.keptFx = new Map(); // shader kind → one effect material that keeps its program linked
+    this.keptFx = new Map(); // shader program → the effect material that keeps it linked
     this.lastScan = 0;
     this.terrainBuilt = false;
     this.initPools();
@@ -594,6 +612,7 @@ export class Renderer {
   resize() {
     const width = this.cv.parentElement.clientWidth || innerWidth, height = this.cv.parentElement.clientHeight || innerHeight;
     this.gl.setSize(width, height, true);
+    this.size = { width, height }; // asking the page for it after moving a label makes the browser lay out everything again
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -659,6 +678,7 @@ export class Renderer {
     this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
     this.trans = new Map(); // tile → { kind, from, t0, delay, dur }: live freeze / rain / ignition transitions (see vfx/surface-transitions.js)
     this.fireGrow = new Map(); // tile → 0..1: how far a flame has grown while its oil burns
+    this.groundRev = 0; // counts up when the ground under the surfaces may have changed
     this.prevSurf = null; // tile → { type, s } at the last rebuild; null until the first one (a loaded level does not animate)
     this.reactLog = []; // recent rules-layer reactions, used as origins of a freeze front
     this.liveTransitions = true; // the showroom switches this off while one of its own transition demos is selected
@@ -1083,7 +1103,7 @@ export class Renderer {
     return [x, y, C.set(s.type === 'fire' ? '#e2440c' : s.type === 'oil' && s.c ? '#ffffff' : SURFACES[s.type].color).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURFACES.poison.opacity * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURFACES[s.type].opacity, (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
   }
   /** Forget what the surfaces looked like (new level, new showroom scene): the next rebuild shows them as they are. */
-  resetSurfaceHistory() { this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
+  resetSurfaceHistory() { this.groundRev++; this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
   /**
    * Compares the surfaces with the last rebuild and starts a live transition for every cell that froze, caught fire
    * or got rained on, so the change runs as a front instead of a swap. Returns nothing; fills this.trans.
@@ -1201,7 +1221,9 @@ export class Renderer {
       if (u >= 1) finished.push(k);
     }
     for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
-    if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; this.lastScan = -Infinity; } // rebuild now, dropping the ghosts
+    // The next scan rebuilds the surfaces without the ghosts, which are fully faded by now. The cells of a shower or a freeze finish one by
+    // one, so rebuilding for each of them at once would do it on almost every frame.
+    if (finished.length) { for (const k of finished) this.trans.delete(k); this.surfSig = null; }
     if (per.water || per.blood) this.chargedWater.fade(new Map([...(per.water || []), ...(per.blood || [])])); // the charge swells with the liquid it lies on
   }
 
@@ -1605,11 +1627,14 @@ export class Renderer {
   }
   /** three.js drops a shader program with its last material and links it again on the next cast,
    *  which can stall a frame. Keep one drawn material of each kind alive. */
-  keepProgram({ material: m, isInstancedMesh }) {
-    if (!this.gl.properties.get(m).currentProgram) return false; // never drawn: holds no program
-    const key = [m.type, isInstancedMesh, m.side, m.flatShading, !!m.map, JSON.stringify(m.defines), m.vertexShader, m.fragmentShader].join('|');
-    if (!this.keptFx.has(key)) this.keptFx.set(key, m);
-    return this.keptFx.get(key) === m;
+  keepProgram({ material }) {
+    const programs = this.gl.properties.get(material).programs; // by their settings; undefined for a material that was never drawn
+    let keep = false;
+    for (const program of programs?.values() || []) {
+      if (!this.keptFx.has(program)) this.keptFx.set(program, material);
+      keep ||= this.keptFx.get(program) === material;
+    }
+    return keep;
   }
   frostFx(f, W, add, ray) { // frost beam / nova: the shader cast from vfx/frost.js
     const origin = ray ? W(f.fx,f.fy,0.8) : W(f.x,f.y,0.045);
@@ -1631,6 +1656,28 @@ export class Renderer {
     if (f.type === 'react') return this.addFx({ ...f, type: f.as || 'puff', element: undefined }, now);
     if (!FX[f.type]) return this.missingFx(f, W, add);
     FX[f.type].call(this, f, { W, add, now });
+  }
+  /**
+   * Links the shaders of every effect in the background, once, so that the first blast, bolt or freeze of a session does not stop the
+   * picture for it. Each handler runs on a stand-in for the renderer that keeps what it makes and has no light, particles or text.
+   * Returns a promise.
+   */
+  async warmEffects() {
+    const tile = [1, 1], none = () => {}, { map, state } = this.view, uniforms = { center: { value: new THREE.Vector2() }, strike: { value: 0 } };
+    const stage = Object.assign(Object.create(this), {
+      fx: [], reactLog: [], scene: { add: none }, chargedWater: { mesh: { material: { uniforms } } },
+      particle: none, flashAt: none, addFloat: none, showBanner: none, flashOwner: null, lastScan: 0, shake: 0,
+      view: { ...this.view, state: { ...state, surfaces: { [map.idx(...tile)]: { type: 'water' } } } }, // a bolt into water has a spray of its own
+    });
+    const cast = { x: 1, y: 1, fx: 3, fy: 3, tx: 1, ty: 1, r: 1, p: 0, c: '#ffffff', tiles: [tile, [2, 1]] };
+    for (const type of Object.keys(FX)) stage.addFx({ ...cast, type });
+    for (const [element, kinds] of Object.entries(ELEMENT_FX)) for (const kind of Object.keys(kinds)) {
+      const cause = kind === 'beam' || kind === 'boom' ? { type: kind } : { type: 'react', reaction: kind };
+      for (const variant of element === 'explosion' ? ['fire', 'poison'] : [undefined]) stage.addFx({ ...cast, ...cause, element, variant });
+    }
+    const made = stage.fx.filter((f) => f.obj), group = new THREE.Group().add(...made.map((f) => f.obj), frozenShell(new THREE.Group()));
+    this.gl.initTexture(fractureMap());
+    try { await Promise.all([this.warm(), this.warm(group)]); } finally { for (const f of made) this.releaseFx(f); } // keepProgram() holds on to one of each kind
   }
   /** A pink gem where an effect without a handler was asked for. */
   missingFx(f, W, add) {
@@ -1659,7 +1706,7 @@ export class Renderer {
     // Drawing no particles would still be a draw call. The first one builds the shader, so that no blast has to wait for it.
     this.pts.visible = n > 0 || !this.gl.properties.get(this.pts.material).currentProgram;
     g.setDrawRange(0, n);
-    P.needsUpdate = Cc.needsUpdate = Sz.needsUpdate = A.needsUpdate = true;
+    for (const a of [P, Cc, Sz, A]) uploadFirst(a, n);
   }
   addFloat(f) {
     const d = document.createElement('div');
@@ -1679,7 +1726,7 @@ export class Renderer {
 
   // ------------------------------------------------------------ DOM nameplates
   updatePlates(S) {
-    const seen = new Set();
+    const seen = new Set(), { width, height } = this.size;
     const myId = this.view.myEid;
     for (const [id, r] of this.creatures) {
       const e = S.entities[id];
@@ -1700,7 +1747,7 @@ export class Renderer {
           (e.maxHp == null ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
           `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s]?.c || PINK}"></em>`).join('')}</span>`;
       }
-      pl.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -100%)`;
+      pl.d.style.transform = `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -100%)`;
     }
     for (const [id, pl] of this.plates) if (!seen.has(id)) { pl.d.remove(); this.plates.delete(id); }
     const now = performance.now();
@@ -1708,7 +1755,7 @@ export class Renderer {
       const age = (now - f.t0) / 1000;
       if (age > 1.4) { f.d.remove(); return false; }
       V.set(f.x + f.jitter, this.surfAt(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
-      f.d.style.transform = `translate(${((V.x + 1) / 2) * this.cv.clientWidth}px, ${((1 - V.y) / 2) * this.cv.clientHeight}px) translate(-50%, -50%)`;
+      f.d.style.transform = `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -50%)`;
       f.d.style.opacity = Math.min(1, 2 * (1.4 - age));
       return true;
     });
@@ -1920,6 +1967,7 @@ export class Renderer {
     this.gl.render(this.scene, this.camera);
     this.meshView.render(this.scene, this.camera);
     this.postAA.render();
+    this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
     this.updatePlates(S);
   }
 }
