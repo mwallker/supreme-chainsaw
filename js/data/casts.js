@@ -4,7 +4,9 @@
 //   windup   what the body of the caster does (render/motions.js) and for how long, in ms
 //   release  effects (render/effects.js) at the moment of release, from the caster towards the target
 //   flight   an effect that travels, for `ms` and `perMetre` more for each metre. The path belongs to the effect
-//   impact   effects where it lands. The rules are applied at this moment, and whoever is hurt flinches by itself
+//   impact   effects where it lands. The rules are applied at this moment
+//   hurt     the motion of everyone it hurts, 'hit' if none is named. A miss moves nobody
+//   receive  the motion of its target when it lands, for abilities that help
 //
 // An effect is a name, or { effect, ...changes }. Any number of abilities can share one, and none has to.
 // Skills use their own id. The simulation reads the times, so what is seen and what happens cannot drift apart.
@@ -21,13 +23,13 @@ export const CASTS = {
 
   // ---- skills
   cleave: { windup: { anim: 'cleave', ms: 300 }, release: ['slash'] },
-  slam: { windup: { anim: 'slam', ms: 380 } },
-  shield_bash: { windup: { anim: 'bash', ms: 260 } },
-  aimed_shot: { windup: { anim: 'shoot', ms: 520 }, flight: flying('arrow') },
+  slam: { windup: { anim: 'slam', ms: 380 }, hurt: 'stagger' },
+  shield_bash: { windup: { anim: 'bash', ms: 260 }, hurt: 'stagger' },
+  aimed_shot: { windup: { anim: 'shoot', ms: 520 }, flight: flying('arrow'), hurt: 'stagger' },
   flare_shot: { windup: shoot, flight: flying('fire-arrow') },
   rally: { windup: { anim: 'heal', ms: 260 } },
   dash: { windup: { anim: 'dash', ms: 0 } },
-  mend: { windup: { anim: 'heal', ms: 300 }, flight: flying('healing-mote') },
+  mend: { windup: { anim: 'heal', ms: 300 }, flight: flying('healing-mote'), receive: 'heal' },
   firebolt: { windup: cast, flight: flying('fire-bolt') },
   acid_splash: { windup: cast, flight: flying('poison-glob') },
   spit: { windup: { anim: 'spit', ms: 280 }, flight: flying('poison-glob') },
@@ -39,7 +41,7 @@ export const CASTS = {
   frost_nova: { windup: { anim: 'burst', ms: 340 }, impact: ['frost-nova'] },
   whirlwind: { windup: { anim: 'spin', ms: 340 }, impact: ['wind-ring'] },
   tremor: { windup: { anim: 'slam', ms: 380 }, impact: [{ effect: 'earth-burst', c: '#b79d6b' }, { effect: 'quake', p: 8 }] },
-  rockfall: { windup: { anim: 'raise', ms: 380 }, impact: ['earth-burst', 'quake'] },
+  rockfall: { windup: { anim: 'raise', ms: 380 }, impact: ['earth-burst', 'quake'], hurt: 'stagger' },
   regrow: { windup: { anim: 'raise', ms: 380 }, impact: ['life-ring'] },
   rain: { windup: { anim: 'raise', ms: 380 }, impact: ['rain'] },
   cleansing_rain: { windup: { anim: 'raise', ms: 380 }, impact: ['rain'] },

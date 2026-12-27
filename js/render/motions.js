@@ -17,7 +17,8 @@ export const MOTIONS = {
   heal: { lean: [0.12, -0.08], lift: [0, 0.05] },
   spin: { lift: [0, 0.12], spin: 1 },
   dash: { lean: [0, 0.3], push: [0, 0.1] },
-  hit: { lean: [0, 0.3], push: [0, 0.14] }, // away from the blow
+  hit: { lean: [0, 0.3], push: [0, 0.14] }, // away from the blow, as the next
+  stagger: { lean: [0, 0.55], push: [0, 0.26], turn: [0, 0.35] },
 };
 const SETTLE = 380, STRIKE = 0.3; // ms after the release, and the part of the wind-up in which the body lets go
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };

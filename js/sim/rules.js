@@ -1256,7 +1256,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   G.onDamage?.(src, t, dmg, type);
   if (t.kind === 'enemy' && t.type === 'barrow_king' && t.hp > 0) bossPhase(G, t);
   G.float(t, (o.crit ? 'Crit ' : '') + dmg, ELEMENT_COLOR[type] || '#fff');
-  if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y, to: t.id, fx: src.x, fy: src.y });
+  if (src && src !== t && !o.dot) G.fx({ type: 'hit', x: t.x, y: t.y, to: t.id, fx: src.x, fy: src.y, id: G.ability });
   if (t.kind === 'enemy' && (src?.kind === 'player' || G.players().some((p) => dist(p.x, p.y, t.x, t.y) <= 12))) G.aggro(t);
   if (!o.noStatus && type !== 'physical') elementHit(G, t, type);
   if (type === 'physical' && dmg >= 4 && chance(0.35) && !ENEMIES[t.type]?.res?.poison) {

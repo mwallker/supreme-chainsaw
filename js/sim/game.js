@@ -765,7 +765,8 @@ export class Game {
     const impact = () => {
       if (e.kind === 'player') this.actor = e;
       this.fx({ type: 'impact', ...f });
-      land();
+      this.ability = id; // whoever is hurt by it reacts in its way
+      try { land(); } finally { this.ability = undefined; }
     };
     if (this.headless || !wait) return impact();
     const rt = this.rtOf(e.id);
@@ -964,6 +965,7 @@ export class Game {
       if ((e.st.frozen || e.st.stunned) && a.type !== 'endTurn') return;
     }
     if (r.casting) { // an order given meanwhile is carried out right after
+      if (a.ref != null || a.refs) return this.tell(pid, 'Wait until your attack lands.'); // (it may use up an item, and the places in the bags shift)
       r.orders ||= [];
       if (r.orders.length < 4) r.orders.push(a);
       return;

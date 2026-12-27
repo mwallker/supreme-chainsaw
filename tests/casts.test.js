@@ -22,13 +22,14 @@ const { T } = await import('../js/data/tiles.js');
 // ---- every name leads somewhere
 assert.ok(!/\bfx\(|castFx/.test(readFileSync(new URL('../js/sim/skills.js', import.meta.url), 'utf8')), 'a skill launches an effect itself; name it in data/casts.js');
 for (const id of Object.keys(SKILLS)) assert.ok(CASTS[id], `${id} has no stages in data/casts.js`);
-for (const [id, { n, windup, release = [], flight, impact = [] }] of Object.entries(CASTS)) {
+for (const [id, { n, windup, release = [], flight, impact = [], hurt = 'hit', receive = 'heal' }] of Object.entries(CASTS)) {
   assert.ok(SKILLS[id] || n, `${id} is no skill and has no name`);
   assert.ok(MOTIONS[windup.anim] && windup.ms >= 0, `${id}: no motion "${windup.anim}"`);
   for (const stage of [...release, ...impact, ...(flight ? [flight.effect] : [])]) {
     const name = stage.effect || stage;
     assert.ok(EFFECTS[name], `${id}: no effect "${name}"`);
   }
+  assert.ok(MOTIONS[hurt] && MOTIONS[receive], `${id}: no motion for its target`);
   if (flight) assert.ok(travels(flight.effect), `${id}: "${flight.effect}" stays where it is`);
 }
 for (const [name, { n, type, element, reaction }] of Object.entries(EFFECTS)) {
@@ -77,7 +78,8 @@ for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
   assert.ok(foe.hp < 60, `${id}: then it hurts`);
   const types = G.outFx.map((f) => f.type);
   assert.ok(types.indexOf('impact') < types.indexOf('hit'), `${id}: the blow follows the impact`);
-  assert.equal(G.outFx.find((f) => f.type === 'hit').to, foe.id);
+  const hit = G.outFx.find((f) => f.type === 'hit');
+  assert.deepEqual([hit.to, hit.id], [foe.id, id === 'attack' ? 'strike' : id], `${id}: the blow names its ability`);
   if (id === 'firebolt') assert.equal(surfaceAt(G.state, G.map, G.map.idx(foe.x, foe.y))?.type, 'fire', 'the oil burns');
   if (id === 'slam') assert.notEqual(foe.x, me.x + 2, 'thrown back');
 });
@@ -98,6 +100,18 @@ lucky(() => {
   assert.equal(G.state.combat.active, me.id, 'the turn is not over while the bolt flies');
   go(900);
   assert.notEqual(G.state.combat.active, me.id, 'the order was kept');
+});
+// The places in the bags may shift when an attack lands, so orders that name one are not kept.
+lucky(() => {
+  const { G, me, go, act } = duel('firebolt');
+  me.inv = [{ id: 'cloth', q: 1 }, { id: 'healing_potion', q: 2 }];
+  me.hp = 5;
+  act();
+  G.drain();
+  G.handleAction('a', { type: 'use', ref: 1 });
+  assert.match(G.outPriv[0].msg, /Wait/);
+  go(900);
+  assert.equal(me.inv[1].q, 2, 'the potion was not drunk later');
 });
 { // without a clock everything lands at once
   const G = new Game({ headless: true, seed: 3 });
@@ -121,10 +135,21 @@ lucky(() => {
   const { windup, flight } = castTiming('firebolt', 4);
   assert.deepEqual(seen, [['proj', 1000 + windup], ['hit', 1000 + windup + flight]]);
 }
+// ---- an ability names how its target moves
+{
+  const body = () => ({ act: null }), r = { creatures: new Map([['foe', body()], ['friend', body()]]), rpos: new Map(), spot: (x, y) => [x, y], addFx() {} };
+  const { recoil } = await import('../js/render/stages.js'), at = { x: 3, y: 1, fx: 1, fy: 1, to: 'foe' };
+  recoil(r, { ...at, id: 'slam' }, 0);
+  assert.deepEqual([r.creatures.get('foe').act.m, r.creatures.get('foe').act.dx], [MOTIONS.stagger, 1]);
+  recoil(r, at, 1000);
+  assert.equal(r.creatures.get('foe').act.m, MOTIONS.hit);
+  STAGES.impact(r, { id: 'mend', to: 'friend', tx: 1, ty: 1 }, 0);
+  assert.equal(r.creatures.get('friend').act.m, MOTIONS.heal);
+}
 // ---- a body comes back to rest, however the motion ends
 for (const name of Object.keys(MOTIONS)) for (const free of [true, false]) {
   const v = () => ({ x: 0, y: 0, z: 0 }), r = { inner: { rotation: v(), position: v() }, g: { rotation: { y: 1 } }, act: null };
-  move(r, name, 0, 300, name === 'hit' ? 1 : 0);
+  move(r, name, 0, 300, name === 'hit' || name === 'stagger' ? 1 : 0);
   pose(r, -8, true);
   assert.ok(r.act, 'a frame timed just before the event keeps the motion');
   let moved = 0;
