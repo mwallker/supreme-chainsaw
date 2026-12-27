@@ -1,4 +1,4 @@
-import { hx, hz } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
@@ -14,7 +14,7 @@ const menus = {
 /** What the game knows of a thing, and shows on it. */
 const states = {barrel:{empty:'Nothing',water:'Water',oil:'Oil',poison:'Poison',powder:'Powder'}, crate:null, chest:{shut:'Shut',locked:'Locked',open:'Open'}};
 const scenes = {one:'One', seeds:'Twelve seeds', states:'All states', yard:'All kinds'};
-const GAP = .95, origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
+const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 const defaults = () => ({kind:'barrel', seed:718, scene:'one', state:'auto', wear:options.wear.initial, ...Object.fromEntries(kinds.flatMap(k=>Object.keys(choices[k]).map(id=>[id+'.'+k,'auto'])))});
 const has = (o,k) => !!o && Object.hasOwn(o,k);
 
@@ -80,10 +80,11 @@ export function mountGoods(r,panel) {
   function apply() { sync(); if (shown) build(); api.changed?.(); }
 
   // ---- things
-  /** Rows across the usual view, with the camera in front of them. */
+  /** Rows across the usual view, each thing on the middle of a cell. Two cells along a row of the grid that runs away to the right, or one step square to it, leave a cell's room between things. */
   const lined = (list,wide) => list.map((made,i)=>{
-    const rows = Math.ceil(list.length/wide), k = Math.floor(i/wide), many = Math.min(wide,list.length-k*wide), a = (i%wide-(many-1)/2)*GAP, b = (k-(rows-1)/2)*GAP*1.15, c = Math.SQRT1_2;
-    return [made,{x:origin.x+(a+b)*c, z:origin.z+(b-a)*c}];
+    const rows = Math.ceil(list.length/wide), k = Math.floor(i/wide), many = Math.min(wide,list.length-k*wide), a = i%wide-Math.floor(many/2), b = k-Math.floor(rows/2);
+    const [x,y] = worldToHex(origin.x+(a+b*.75*2)*CELL,origin.z+(b-a*2)*ROW*CELL);
+    return [made,{x:hx(x,y), z:hz(x,y)}];
   });
   function list() {
     const {kind:k,seed:s} = choice, more = i=>s+i*17;
