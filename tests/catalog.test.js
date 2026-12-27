@@ -59,7 +59,7 @@ assert.deepEqual(CATALOG.filter((e) => e.how === 'missing').map((e) => e.key).so
 const sim = fs.readdirSync(new URL('../js/sim/', import.meta.url))
   .map((f) => fs.readFileSync(new URL(`../js/sim/${f}`, import.meta.url), 'utf8')).join('\n');
 const emitted = (re) => [...new Set([...sim.matchAll(re)].map((m) => m.slice(1).join('.')))];
-for (const type of emitted(/fx\(\{ type: '([a-z_]+)'/g)) assert.ok(type === 'react' || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
+for (const type of emitted(/fx\(\{ type: '([a-z_]+)'/g)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
 for (const id of emitted(/react\(G, '([a-z]+)', '([a-z]+)'/g)) assert.ok(REACTIONS[id], `reaction "${id}" is not in REACTIONS`);
 for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: '([a-z_]+)'/g)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
 

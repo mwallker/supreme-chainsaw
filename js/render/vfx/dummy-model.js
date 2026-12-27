@@ -240,8 +240,8 @@ function limbs(root,s) {
 }
 function props(root) {
   const sword=joint(root,'sword'), shield=joint(root,'shield');
-  rim(sword,leather,0,.021,.236);
-  oval(sword,brass,0,-.123,0,.031);
+  rim(sword,leather,-.027,.021,.29); // room for two hands
+  oval(sword,brass,0,-.177,0,.031);
   plate(sword,brass,[[-.117,.076],[-.073,.117],[0,.128],[.073,.117],[.117,.076],[.015,.091],[-.015,.091]],-.013,.025,.004);
   plate(sword,steel,[[-.032,.116],[-.043,.18],[-.029,.56],[0,.645],[.029,.56],[.043,.18],[.032,.116]],-.008,.016,.005);
   diamond(sword,brass,.117,.017,.038,.051);
@@ -265,7 +265,6 @@ function props(root) {
   rim(arrow,light,.303,.008,.606);
   shell(arrow,steel,[[.569,.027],[.65,0]],5);
   rim(arrow,teal,.052,.016,.072);
-  oval(arrow,glow,0,.6,0,.034).name='flare';
 
   const ribbon=new T.PlaneGeometry(1,1,1,12);
   const colors=[];
@@ -287,6 +286,7 @@ export function dummyParts() {
     trunk(joint(template,'hips'),joint(template,'body'));
     for (const s of [-1,1]) limbs(template,s);
     props(template);
+    for (const name of ['sword','shield']) bakeGear(template.getObjectByName(name));
     template.traverse(part=>{ if (part.geometry) part.geometry.userData.shared=true; });
   }
   const root=template.clone(), nodes={};
@@ -299,7 +299,7 @@ export function dummyParts() {
 // shaders a stable place to paint, even as the fingers open and close.
 // All painted and metal surfaces use one finish palette. Keep the original
 // roughness and metalness in the green and blue channels sampled by Three.
-const finishes=[iron,leather,dark,brass,gold,teal,sea,deep,bone,red];
+const finishes=[iron,leather,dark,brass,gold,teal,sea,deep,bone,red,steel];
 const palette=new T.DataTexture(new Uint8Array(finishes.flatMap(m=>
   [0,Math.round(255*m.roughness),Math.round(255*m.metalness),255])),finishes.length,1);
 palette.needsUpdate=true;
@@ -340,6 +340,18 @@ function skinGeometry(parts, joints, lowPower) {
   geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(bone,4));
   geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weight,4));
   return geo;
+}
+
+// A sword or a shield never bends, so its parts become one mesh.
+function bakeGear(gear) {
+  gear.updateMatrixWorld(true);
+  const parts=[];
+  gear.traverse(part=>{ if (part.isMesh) parts.push(part); });
+  const geometry=skinGeometry(parts,[],false);
+  geometry.deleteAttribute('skinIndex');
+  geometry.deleteAttribute('skinWeight');
+  gear.clear();
+  mesh(gear,geometry,painted);
 }
 
 const skins=new Map();

@@ -233,6 +233,10 @@
 </div>
 <script type="module">
 import { loadEffects, mountEffects, roomControls } from './js/render/vfx/settings.js';
+import { EFFECTS, effect as fxNamed, travels } from './js/render/effects.js';
+import { rehearse } from './js/render/stages.js';
+import { CASTS } from './js/data/casts.js';
+import { SKILLS } from './js/sim/skills.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { dummyPreview } from './js/render/vfx/dummy-preview.js';
@@ -243,7 +247,7 @@ import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
-import { recordsOf } from './js/render/models/world-models.js';
+import { createCreature, recordsOf } from './js/render/models/world-models.js';
 import { mountFps } from './js/ui/fps.js';
 import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
@@ -292,22 +296,39 @@ const disc = radius => {
 };
 const cover = (cells,surface) => { for (const [x,y] of cells) state.surfaces[map.idx(x,y)] = {...surface}; };
 let stacks = 2;
-// A status on bodies of different shapes. `side` goes to the right and `near` towards the viewer, as the three-quarter view sees them.
-const CAST = [['bandit',0,2],['wolf',-2,1],['slime',2,1],['storm_giant',0,-3]];
-r.bodies.cast = CAST.map(([type])=>makeEnemy(type,stage.x,stage.y,'test'));
-const worn = id => ({label:STATUS[id].n, status:id, thaw:id==='frozen', apply() {
-  for (const [type,side,near] of CAST) {
-    const e = makeEnemy(type,stage.x+side+near,stage.y-side+near,'test');
-    e.id = type;
-    state.entities[e.id] = wear(e,id,null,Math.min(stacks,STACKS[id] || 2));
-  }
+// A status by itself, on the training dummy. Its panel combines them, with actions and surfaces.
+let wearer = null;
+r.bodies.cast = [{kind:'enemy', type:'dummy'}];
+const worn = id => ({label:STATUS[id].n, status:id, zoom:4.6, thaw:id==='frozen', apply() {
+  wearer = createCreature(r,'creature:dummy',{x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), yaw:0, action:'idle', age:0});
+  wear(wearer.record,id,null,Math.min(stacks,STACKS[id] || 2));
 }});
+const showsDummy = e => e === effects.dummy || !!e?.status;
 // Extend the ash past the flame roots, especially for a lone ember.
 const burning = {type:'fire', t:3, f:1.75};
 const cast = f => r.addFx(f,elapsed);
 const change = id => ({label:transitions[id].label, transition:transitions[id],
   controls:id==='ignition' ? 'fire' : null,
   apply:()=>{ if (!transitions[id].volume) cover(disc(4),{type:transitions[id].to, t:5}); }});
+// Every effect of the library by itself: no skill, no caster, no rules.
+const FX_CONTROLS = {lightning:'bolt', explosion:'fireBlast', 'poison-explosion':'blast'};
+const loose = name => ({label:EFFECTS[name].n, controls:FX_CONTROLS[name] || null, every:EFFECTS[name].type === 'bolt' ? 1600 : 1500, strike() {
+  const {x,y} = stage;
+  cast(fxNamed(name,travels(name) ? {fx:x-4, fy:y, tx:x+4, ty:y} : {x, y}));
+}});
+// An ability from beginning to end: wind-up, release, flight, impact and the recoil of whoever it hurts.
+const staged = id => {
+  const s = SKILLS[id], close = s ? s.range <= 1 : id === 'strike';
+  const spell = id === 'spark' || s && !['weapon','physical'].includes(s.damageType), hurt = s ? !!s.damageType : id !== 'toss';
+  const far = close ? 2 : 7, from = stage.x-Math.floor(far/2), y = stage.y;
+  return {label:s?.n || CASTS[id].n, every:2200,
+    apply() { for (const [key,type,x] of [['caster',spell ? 'storm_cultist' : /shot/.test(id) ? 'bandit_archer' : 'bandit',from],['target','bandit',from+far]]) state.entities[key] = Object.assign(makeEnemy(type,x,y,'test'),{id:key}); },
+    strike() {
+      const self = s?.target === 'self', tx = self ? from : from+far;
+      // A moment later, for the two have to stand there first.
+      r.later(elapsed+300,now=>rehearse(r,id,{by:'caster', to:self ? undefined : 'target', fx:from, fy:y, tx, ty:y, r:s?.aoe},Math.abs(tx-from)*spacing,now,{hurt:hurt && !self}));
+    }};
+};
 const sections = [
   ['Buildings', {
     cottage: {label:'Cottage', maker:house, zoom:1.1}, // `maker` puts something on the stage and has a panel of its own
@@ -354,19 +375,11 @@ const sections = [
     }},
   }],
   ['Statuses', Object.fromEntries(Object.keys(STATUSES).sort().map(id=>[`status-${id}`,worn(id)]))],
-  ['Spells, blasts and air', {
-    'lightning-lash': {label:'Lightning Lash', controls:'bolt', every:1600,
-      strike:()=>cast({type:'bolt', fx:36, fy:40, tx:44, ty:40})},
-    'frost-ray': {label:'Frost Ray', every:1500,
-      strike:()=>cast({type:'beam', element:'frost', c:'#bfefff', fx:36, fy:40, tx:44, ty:40})},
-    'frost-nova': {label:'Frost Nova', every:1500,
-      strike:()=>cast({type:'boom', element:'frost', c:'#bfefff', x:40, y:40, r:1})},
-    explosion: {label:'Explosion', controls:'fireBlast', every:1500,
-      strike:()=>cast({type:'boom', element:'explosion', variant:'fire', x:40, y:40, r:2})},
-    'poison-explosion': {label:'Poison explosion', controls:'blast', every:1500,
-      strike:()=>cast({type:'boom', element:'explosion', variant:'poison', x:40, y:40, r:2})},
+  ['Air', {
     smoke: change('smoke'), fog: change('fog'),
   }],
+  ['Effects', Object.fromEntries(Object.keys(EFFECTS).map(name=>[`fx-${name}`,loose(name)]))],
+  ['Abilities, all stages', Object.fromEntries(Object.keys(CASTS).map(id=>[`cast-${id}`,staged(id)]))],
 ];
 const effects = Object.assign({},...sections.map(([,list])=>list));
 const dummy = dummyPreview(get('dummyTools'),r,stage,effects,()=>{
@@ -505,7 +518,7 @@ function syncPanels() {
   get('effectSettings').hidden = !!effect?.maker;
   get('note').textContent = effect?.status ? `Look: ${nameOf(effect.status)}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
-  get('walk').hidden = !effect?.status;
+  get('walk').hidden = !wearer || held(wearer.record);
   get('stacks').hidden = !STACKS[effect?.status];
   if (STACKS[effect?.status]) sayStacks();
   get('ignite').hidden = !effect?.ignite;
@@ -525,7 +538,7 @@ function remember() {
 // A building clears the plants beneath it, so the ground changes along with it.
 function choose(next) {
   const regrow = next?.maker !== effect?.maker;
-  const changeDummy = next === effects.dummy || effect === effects.dummy;
+  const changeDummy = showsDummy(next) !== showsDummy(effect); // from one status to the next the camera stays
   if (next === effects.dummy) get('effectList').scrollTop = 0;
   effect = next;
   // Effects play on the stage. Without one, visit the water and the rocks of the biome.
@@ -539,7 +552,7 @@ function choose(next) {
 // Places for the camera to visit; WASD moves it on from there. Offer only those that this biome has.
 let aim = null; // the place the camera was last sent to: a changed setting must not undo what WASD did. Null sends it there again
 const places = {
-  stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom, ...(effect === effects.dummy ? {yaw:Math.PI/6, pitch:'.45', focusHeight:.63} : {})}),
+  stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom, ...(showsDummy(effect) ? {yaw:Math.PI/6, pitch:'.45', focusHeight:.63} : {})}),
   shore: () => biome.bank !== stage.y && {x:hx(stage.x,stage.y), z:hz(stage.x,biome.bank)},
   hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
   cliff: () => places.hill() && hill.foot,
@@ -574,6 +587,8 @@ function settle() {
 get('place').onchange = () => { aim = null; visit(); settle(); remember(); };
 function setEffect(next) {
   if (next !== effects.dummy) dummy.remove();
+  wearer?.remove();
+  wearer = null;
   effect = next;
   state.entities = {};
   state.surfaces = {};
@@ -637,24 +652,31 @@ get('timeline').oninput = e => {
 };
 get('thaw').onclick = () => {
   for (const tile of Object.values(state.surfaces)) if (tile.type === 'ice') tile.type = 'water';
-  for (const e of Object.values(state.entities)) if (e.st) delete e.st.frozen;
+  if (wearer) delete wearer.record.st.frozen;
   get('thaw').hidden = true;
+  get('walk').hidden = !wearer;
   r.lastScan = -Infinity;
 };
 function sayStacks() { stacks = Math.min(stacks,STACKS[effect.status]); get('stacks').textContent = stacks === 1 ? '1 stack' : `${stacks} stacks`; }
 get('stacks').onclick = () => {
   stacks = stacks%STACKS[effect.status]+1; sayStacks();
-  for (const e of Object.values(state.entities)) if (e.st?.[effect.status]) wear(e,effect.status,null,stacks);
+  wear(wearer.record,effect.status,null,stacks);
 };
+const PATH = .6; // the radius of the circle it walks, in metres
 let walking = false;
 get('walk').onclick = () => { walking = !walking; get('walk').textContent = walking ? 'Stand' : 'Walk'; };
+const held = ({st}) => !!(st.frozen || st.stunned || st.rooted); // none of these can take a step
 function walk() {
-  for (const e of Object.values(state.entities)) if (e.kind !== 'object') {
-    if (!walking) { delete e.wx; continue; }
-    const a = elapsed/420, [x,z] = e.home ||= [hx(e.x,e.y),hz(e.x,e.y)];
-    e.wx = x+0.42*Math.cos(a); e.wz = z+0.42*Math.sin(a);
-    [e.x,e.y] = worldToHex(e.wx,e.wz);
-  }
+  const e = wearer.record, x = hx(stage.x,stage.y), z = hz(stage.x,stage.y), strides = walking && !held(e);
+  e.age = (elapsed-1000)/1000;
+  e.action = strides ? 'walk' : 'idle';
+  if (strides) {
+    // As fast as the boots go, or they would skid: two thirds of a metre a second, and half of that through oil and mud.
+    const a = e.age*.667/PATH*(e.st.oiled || e.st.mired ? .5 : 1);
+    e.wx = x+PATH*Math.cos(a); e.wz = z+PATH*Math.sin(a);
+    e.yaw = -a; // where it goes
+  } else { e.wx = x; e.wz = z; e.yaw = 0; }
+  [e.x,e.y] = worldToHex(e.wx,e.wz);
 }
 get('ignite').onclick = () => {
   // Exercise the real oil flood on the empty showroom map.
@@ -696,7 +718,7 @@ function draw(now) {
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = zoom.value;
   if (moveCamera(dt)) r.gl.shadowMap.needsUpdate = true; // the shadows are drawn around the camera
-  if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,(fx,at)=>r.addFx(fx,1000+at*1000));
+  if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,1000);
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();
     lastStrike = elapsed;

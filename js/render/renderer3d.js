@@ -30,6 +30,8 @@ import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { openHouses, syncHouses } from './models/houses.js';
 import { FX, ELEMENT_FX } from './fx.js';
+import { STAGES, recoil } from './stages.js';
+import { pose, endMotion } from './motions.js';
 import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
 import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
 import { particleFragment, particleVertex } from './shaders/particles.glsl.js';
@@ -572,6 +574,7 @@ export class Renderer {
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
+    this.due = []; // what waits for its moment: { at, run }
     this.keptFx = new Map(); // shader program → the effect material that keeps it linked
     this.lastScan = 0;
     this.terrainBuilt = false;
@@ -1283,7 +1286,8 @@ export class Renderer {
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
-      if (e.yaw == null && mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
+      if (e.yaw != null) r.face = e.yaw;
+      else if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
       let da = r.face - r.g.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       r.g.rotation.y += da * Math.min(1, dt * 10);
@@ -1294,6 +1298,7 @@ export class Renderer {
       if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
       else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
+      pose(r, t * 1000, !lying && !still);
       this.bodies.hold(r, e, lying ? null : e.st);
       r.animate?.(e, t);
       if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
@@ -1626,7 +1631,8 @@ export class Renderer {
     this.parts.length = 0;
     this.chargedWater.mesh.material.uniforms.strike.value = -10;
     for (const f of this.fx) this.releaseFx(f);
-    this.fx.length = 0;
+    this.fx.length = this.due.length = 0;
+    for (const r of this.creatures.values()) endMotion(r);
     this.flash.intensity = 0;
     this.flashOwner = null;
   }
@@ -1657,7 +1663,27 @@ export class Renderer {
     this.flashAt(target || origin,'#93eaff',4*this.effects.flash);
     add(cast.mesh,ray ? 480 : 710,cast.update);
   }
+  /** Runs something once the frames reach the time `at`, in ms; it gets that time. `by` is whose ability it belongs to. */
+  later(at, run, by) { this.due.push({ at, run, by }); }
+  /** Runs what still waits for the ability of `by`, now that it has landed: run(now, true). */
+  hurry(by, now) {
+    const late = this.due.filter((d) => d.by === by);
+    if (!late.length) return;
+    this.due = this.due.filter((d) => d.by !== by);
+    for (const { run } of late) run(now, true);
+  }
+  runDue(now) {
+    for (let i = 0; i < this.due.length;) {
+      if (this.due[i].at > now) { i++; continue; }
+      const [{ at, run }] = this.due.splice(i, 1);
+      run(at);
+    }
+  }
+  /** The middle of a cell in the world, as [x, z]. */
+  spot(x, y) { return [hx(x, y), hz(x, y)]; }
   addFx(f, now = performance.now()) { // the showroom drives its own clock
+    if (STAGES[f.type]) return STAGES[f.type](this, f, now);
+    if (f.type === 'hit' && f.to != null) recoil(this, f, now);
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
     const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
@@ -1831,6 +1857,7 @@ export class Renderer {
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
+    if (v.map !== this.builtMap) this.clearFx(); // nothing goes on from one level to the next
     if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
     const S = v.state, t = now / 1000;
     this.moveCreatures(S, dt);
@@ -1973,6 +2000,7 @@ export class Renderer {
     blow(dt, this.wind ?? windAt(S));
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
+    if (this.due.length) this.runDue(now);
     this.fx = this.fx.filter((f) => {
       const k = Math.min(1, (now - f.t0) / f.dur);
       f.upd?.(k, dt);

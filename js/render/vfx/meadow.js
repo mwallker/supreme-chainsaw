@@ -878,7 +878,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});
       }
     }
-    outcropRocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%6));
+    outcropRocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2)); // the two large shapes of the land, to share its draw calls
     const shade = new THREE.ShaderMaterial({
       transparent:true, depthWrite:false,
       vertexShader:contactVertex,

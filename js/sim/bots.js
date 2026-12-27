@@ -556,7 +556,7 @@ function exec(G, e, c) {
   // enemies act directly (they have no client)
   const w = weaponOf(e);
   switch (c.kind) {
-    case 'attack': e.ap -= w.ap; G.weaponStrike(e, c.target, 1); return;
+    case 'attack': e.ap -= w.ap; G.weaponAttack(e, c.target); return;
     case 'approach': case 'move': G.payMove(e, c.path.steps); G.startPath(e, c.path, null); return;
     case 'skill': { const sk = e.skills.find((s) => s.id === c.id); G.castSkill(e, sk, { x: c.x, y: c.y, target: c.target }); return; }
   }
