@@ -5,6 +5,7 @@ import { T } from '../data/tiles.js';
 import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
+import { blocks, rowOf } from '../data/blocking.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
@@ -1112,7 +1113,7 @@ export class Game {
       const tile = this.map.tile(cx, cy);
       const blockers = index.at.get(this.map.idx(cx, cy)) || [];
       if (tile === T.WALL || tile === T.MOUNTAIN || this.map.el(cx, cy) > startHeight + 1 ||
-          blockers.some(t => t.kind === 'npc' || (t.kind === 'object' && OBJECTS[t.type]?.block && !OBJECTS[t.type]?.movable)))
+          blockers.some(t => blocks(t) && !rowOf(t).movable))
         return this.tell(pid, 'That obstacle is too high to jump.');
     }
     if (this.inCombat(e)) {

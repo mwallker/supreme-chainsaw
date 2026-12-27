@@ -2,6 +2,7 @@
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
 import { neighbors, nbOffsets, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
+import { blocks } from '../data/blocking.js';
 import { stairBlocks } from './stairs.js';
 import { houseBlocks } from './houses.js';
 
@@ -28,7 +29,7 @@ export class WorldMap {
   inb(x, y) { return x >= 0 && y >= 0 && x < this.W && y < this.H; }
   tile(x, y) { return this.inb(x, y) ? this.tiles[x + y * this.W] : T.MOUNTAIN; }
   el(x, y) { return this.inb(x, y) ? this.elev[x + y * this.W] : 0; }
-  tilePass(x, y) { return this.inb(x, y) && TILES[this.tiles[x + y * this.W]].pass; }
+  tilePass(x, y) { return this.inb(x, y) && !TILES[this.tiles[x + y * this.W]].block; }
   tileSight(x, y) { return !this.inb(x, y) || !!TILES[this.tiles[x + y * this.W]].sight; }
   /** Height (in levels) of whatever stands on a tile for sight purposes. */
   sightTop(x, y) {
@@ -77,8 +78,7 @@ export class NavGrid {
     this.bakes = 0;
   }
   static flagsOf(e) {
-    if (e.kind === 'object') return (OBJECTS[e.type]?.block ? 1 : 0) | (CLIMBERS.has(e.type) ? 2 : 0);
-    return e.kind === 'npc' ? 1 : 0;
+    return (blocks(e) ? 1 : 0) | (e.kind === 'object' && CLIMBERS.has(e.type) ? 2 : 0);
   }
   /** Full bake from the map and the static objects. */
   bake(entities) {
@@ -90,7 +90,7 @@ export class NavGrid {
     for (let i = 0; i < N; i++) this.bakeMoves(i);
     this.bakes++;
   }
-  bakeWalk(i) { this.walk[i] = (TILES[this.map.tiles[i]].pass || this.bridge?.has(i)) && !(this.obj[i] & 1) ? 1 : 0; }
+  bakeWalk(i) { this.walk[i] = (!TILES[this.map.tiles[i]].block || this.bridge?.has(i)) && !(this.obj[i] & 1) ? 1 : 0; }
   /** Deep-water cells with ice on them can be walked across (M2). */
   syncBridge(want) {
     const old = this.bridge || new Set();
@@ -164,7 +164,7 @@ export function stampWalls({ W, H, tiles }, walls, taken = new Set()) {
       for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
         const px = hx(x, y), pz = hz(x, y);
         const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
-        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && TILES[tiles[x + y * W]].pass) tiles[x + y * W] = T.WALL;
+        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && !TILES[tiles[x + y * W]].block) tiles[x + y * W] = T.WALL;
       }
   }
 }
@@ -205,13 +205,12 @@ export function buildIndex(state, map) {
     let a = at.get(k);
     if (!a) at.set(k, (a = []));
     a.push(e);
+    if (blocks(e)) blockers.add(k);
     if (e.kind === 'object') {
       const d = OBJECTS[e.type];
-      if (d?.block) blockers.add(k);
       if (d?.sight) sight.set(k, Math.max(sight.get(k) || 0, OBJ_SIGHT_H[e.type] ?? 4));
       if (CLIMBERS.has(e.type)) climb.add(k);
-    } else if (e.kind === 'npc') blockers.add(k);
-    else if (isCreature(e) && !e.dead && !e.downed) creatures.set(k, e);
+    } else if (e.kind !== 'npc' && isCreature(e) && !e.dead && !e.downed) creatures.set(k, e);
   }
   return { at, blockers, sight, creatures, climb };
 }

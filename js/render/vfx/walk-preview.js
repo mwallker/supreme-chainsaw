@@ -16,7 +16,7 @@ const LOOK = 250; // ms between two looks at what lies on the stage
 
 /** `scene()` tells what is on the stage: { land, house, floor, objects, solids, streamAt, frozen }. `land` changes with the ground, `floor` is the height of
  * that of the house, and `objects` stand there without being entities.
- * The larger ones among the `solids` of the scenery are in the way, and a `frozen` river carries, as ice on deep water does in the game.
+ * Which of the `solids` of the scenery are in the way says data/blocking.js, and a `frozen` river carries, as ice on deep water does in the game.
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
 export function mountWalking(r, panel, stage, scene, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
@@ -42,7 +42,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     floor = house && high !== null ? (x, z) => indoors(house, x, z) ? high : null : null;
     const own = view.map, walls = house ? houseWalls(house) : null;
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
-    if (own.pit) map.tiles.forEach((t, k) => { if (t === T.SHALLOW || streamAt(hx(k % map.W, Math.floor(k / map.W)), hz(k % map.W, Math.floor(k / map.W)))) map.tiles[k] = T.LAVA; });
+    if (own.pit?.block) map.tiles.forEach((t, k) => { if (t === T.SHALLOW || streamAt(hx(k % map.W, Math.floor(k / map.W)), hz(k % map.W, Math.floor(k / map.W)))) map.tiles[k] = T.LAVA; });
     if (walls) stampWalls(map, walls);
     const entities = Object.fromEntries(others().map((e) => [e.id, e]));
     const surfaces = { ...state.surfaces };
@@ -76,7 +76,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     const steps = speed.valueAsNumber * STEPS;
     let path = null, text = 'Point at the ground.';
     if (cell && map.inb(...cell)) {
-      const [x, y] = cell, i = map.idx(x, y), pit = map.tiles[i] === T.LAVA && view.map.pit, why = pit || whyBlocked(map, index, x, y);
+      const [x, y] = cell, i = map.idx(x, y), pit = map.tiles[i] === T.LAVA && view.map.pit?.n, why = pit || whyBlocked(map, index, x, y);
       text = `Cell ${x}, ${y}: ${(pit || TILES[map.tiles[i]].n).toLowerCase()}, level ${map.elev[i]}${view.map.depth?.[i] ? `, ${view.map.depth[i].toFixed(1)} m of water` : ''}\n`;
       if (why) text += `Blocked by: ${why.toLowerCase()}`;
       else if (crowded(map, index, x, y)) text += 'Blocked by the body of a creature';

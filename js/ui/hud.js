@@ -3,6 +3,7 @@ import { mountEffects } from '../render/vfx/settings.js';
 // through the `view` object: { state, map, index, myEid, isHost, send(action), net }.
 import { ITEMS, COAT, itemName, SHOP, sellPrice, RARITY, rarityOf, itemKind } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
+import { blocks } from '../data/blocking.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES, ATTRS } from '../data/classes.js';
 import { HEROES } from '../data/heroes.js';
@@ -976,7 +977,7 @@ export class UI {
       if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ ic: '⚔', label: `Attack ${esc(objName(t))}`, fn: () => this.send({ type: 'attack', target: t.id }) });
     }
     let n = 0;
-    const tileFree = !at.some((e) => e.kind === 'npc' || (e.kind === 'object' && OBJECTS[e.type]?.block));
+    const tileFree = !at.some(blocks);
     for (const t of [...at.filter((e) => e.kind !== 'npc'), ...(tileFree ? [null] : [])]) {
       for (const { ref, s } of this.usableStacks()) {
         for (const rule of applyRulesFor(this.S, v.map, me, s, t, x, y)) {

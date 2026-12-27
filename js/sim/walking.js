@@ -6,7 +6,8 @@
 //   walkRoute    which way it takes to a cell
 //   whyBlocked   what stands in the way on a cell
 import { TILES } from '../data/tiles.js';
-import { OBJECTS, objName } from '../data/objects.js';
+import { objName } from '../data/objects.js';
+import { FIXTURES, blocks } from '../data/blocking.js';
 import { CELL, hx, hz, neighbors, worldToHex } from './hex.js';
 import { placeAt } from '../util.js';
 import { findPath, footprint, reachField, walkable } from './map.js';
@@ -62,20 +63,18 @@ export function walkGround(map, index, me) {
   return { map, kind, cliffs };
 }
 
-/** What is less wide than this, in metres from the middle, is stepped over. The scenery of the campaign has no larger stones: there a boulder is an object. */
-const OBSTACLE = 0.36;
 /**
- * The cells that the larger ones among the stones, crystals and the like of the scenery stand on, as objects { type, name, x, y } for the
- * index. Each of `solids` is { x, z, w, d, yaw, name } in metres, with half of its width and depth.
+ * The cells that those of the `solids` which are in the way stand on, as { kind, type, x, y } for the index. Each of them is
+ * { type, x, z, w, d, yaw }: a kind of FIXTURES, with half of its width and depth in metres.
  */
 export function obstacles(map, solids) {
   const cells = new Map();
-  for (const { x, z, w, d, yaw, name = 'Boulder' } of solids) {
-    if (w < OBSTACLE) continue;
+  for (const { type, x, z, w, d, yaw } of solids) {
+    if (!blocks({ kind: 'fixture', type, half: w })) continue;
     const { back } = placeAt(x, z, yaw), reach = Math.ceil(w / CELL) + 1, [cx, cy] = worldToHex(x, z);
     for (let j = cy - reach - 1; j <= cy + reach + 1; j++) for (let i = cx - reach; i <= cx + reach; i++) {
       const [u, v] = back(hx(i, j), hz(i, j));
-      if (map.inb(i, j) && ((i === cx && j === cy) || (u / w) ** 2 + (v / d) ** 2 < 1)) cells.set(map.idx(i, j), { type: 'rock', name, x: i, y: j });
+      if (map.inb(i, j) && ((i === cx && j === cy) || (u / w) ** 2 + (v / d) ** 2 < 1)) cells.set(map.idx(i, j), { kind: 'fixture', type, x: i, y: j });
     }
   }
   return [...cells.values()];
@@ -86,6 +85,7 @@ export function whyBlocked(map, index, x, y) {
   if (!map.inb(x, y)) return 'Edge of the map';
   const i = map.idx(x, y);
   if (map.nav.walk[i]) return '';
-  const tile = TILES[map.tiles[i]], thing = (index.at.get(i) || []).find((e) => e.kind === 'npc' || OBJECTS[e.type]?.block);
-  return !tile.pass ? tile.n : thing ? (thing.kind === 'npc' ? thing.name : objName(thing)) : 'Furniture';
+  const tile = TILES[map.tiles[i]], thing = (index.at.get(i) || []).find(blocks);
+  if (tile.block) return tile.n;
+  return !thing ? 'Furniture' : thing.kind === 'object' ? objName(thing) : FIXTURES[thing.type]?.n || thing.name;
 }

@@ -11,14 +11,15 @@ import { fathom } from './water-depth.js';
 export const stage = {x:40, y:40, radius:4.3};
 
 // `bank` is the row the camera visits when no effect is selected. `river` is how the
-// biome's own water starts out, and is missing where there is none to change.
+// biome's own water starts out, and is missing where there is none to change. `pit` is what
+// flows there instead, with the same mark as in data/blocking.js.
 // `look` holds all its colours, see palettes.js.
 
 const profiles = {
   greenwood: { bank:51, river:'flowing', cover:1 },
   marsh: { bank:52, river:'still', cover:1.2 },
   barrow: { bank:51, river:'frozen', cover:.12 },
-  ashlands: { bank:52, cover:.045 },
+  ashlands: { bank:52, cover:.045, pit:{n:'Lava', block:true} },
   dunes: { bank:54, river:'flowing', cover:.12 },
 };
 export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
@@ -26,7 +27,7 @@ export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
 }));
 
 // Land that the void has corrupted. It has no campaign level yet.
-biomes.push({id:'void', name:'The Voidscar', bank:52, cover:.14, look:palettes.void});
+biomes.push({id:'void', name:'The Voidscar', bank:52, cover:.14, pit:{n:'Rift', block:true}, look:palettes.void});
 
 // Halls and tunnels under solid rock, see cave-plan.js and caverns.js. It has no campaign level yet.
 biomes.push({id:'caverns', name:'Crystal Caverns', bank:52, river:'flowing', cover:0, look:palettes.caverns});
@@ -75,11 +76,11 @@ export function hillLevel(x,z,seed) {
 /**
  * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
  * The caverns are the same on each of them. `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
- * Water is deep far from its banks, see water-depth.js. Where lava or the rift of the void flows instead, `map.pit` says so: nobody walks there.
+ * Water is deep far from its banks, see water-depth.js. Where something else flows in its bed, `map.pit` says what.
  */
 export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null) {
   map.depth = null;
-  map.pit = {ashlands:'Lava', void:'Rift'}[biome.id] || null;
+  map.pit = biome.pit || null;
   if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
   else layoutLand(map,biome,seed,ground,turf,falls);
   if (biome.river) fathom(map);

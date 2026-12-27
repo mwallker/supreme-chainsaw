@@ -60,6 +60,11 @@ which way it takes. Turns, movement points and players stay with whoever asks: t
 campaign's HUD and the "Walking grid" panel of the playground. Both hand the answers
 to the renderer as `overlay`.
 
+Every kind of thing on a map says with `block` in its row of data whether it is in the
+way: ground in `js/data/tiles.js`, objects in `js/data/objects.js`, all else in
+`js/data/blocking.js`. Give a new kind its row, and ask `blocks()`; never test for a
+kind by its name.
+
 ## Match the look of the game
 
 Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,
