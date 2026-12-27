@@ -1,21 +1,21 @@
-// How a whole body moves when it acts or is hurt: for the models of the campaign, which have no limbs to move.
-// (The training dummy has: see vfx/dummy-motion.js.) Each number pair is how far the body draws back during the
+// How a whole body moves when it acts or is hurt: for every creature without limbs to move. People have
+// them: they play the `clip` of vfx/dummy-motion.js instead, in the same time, and only a motion without one moves them as a whole. Each number pair is how far the body draws back during the
 // wind-up, and how far it goes at the moment of release, from where it settles again.
 //
 //   lean  radians, forwards    push  metres, forwards    turn  radians    lift  metres    spin  whole turns
 export const MOTIONS = {
-  attack: { lean: [-0.16, 0.3], push: [-0.08, 0.2], turn: [0.45, -0.4] },
-  cleave: { lean: [-0.06, 0.14], turn: [0.6, 0], spin: 1 },
-  slam: { lean: [-0.28, 0.42], push: [-0.1, 0.16], lift: [0.12, 0] },
-  bash: { lean: [-0.1, 0.24], push: [-0.12, 0.3] },
-  shoot: { lean: [-0.08, -0.05], push: [-0.03, -0.06], turn: [0.25, 0.2] },
-  throw: { lean: [-0.24, 0.32], push: [-0.06, 0.1], turn: [0.35, -0.25] },
-  cast: { lean: [-0.15, 0.2], push: [-0.06, 0.1], lift: [0.04, 0] },
+  attack: { clip: 'attack', lean: [-0.16, 0.3], push: [-0.08, 0.2], turn: [0.45, -0.4] },
+  cleave: { clip: 'cleave', lean: [-0.06, 0.14], turn: [0.6, 0], spin: 1 },
+  slam: { clip: 'slam', lean: [-0.28, 0.42], push: [-0.1, 0.16], lift: [0.12, 0] },
+  bash: { clip: 'shield_bash', lean: [-0.1, 0.24], push: [-0.12, 0.3] },
+  shoot: { clip: 'shoot', lean: [-0.08, -0.05], push: [-0.03, -0.06], turn: [0.25, 0.2] },
+  throw: { clip: 'throw', lean: [-0.24, 0.32], push: [-0.06, 0.1], turn: [0.35, -0.25] },
+  cast: { clip: 'firebolt', lean: [-0.15, 0.2], push: [-0.06, 0.1], lift: [0.04, 0] },
   spit: { lean: [-0.24, 0.34], push: [-0.04, 0.08] },
-  burst: { lean: [0.2, -0.14], lift: [0, 0.1] },
-  raise: { lean: [0.12, -0.2], lift: [0, 0.08] },
-  heal: { lean: [0.12, -0.08], lift: [0, 0.05] },
-  spin: { lift: [0, 0.12], spin: 1 },
+  burst: { clip: 'frost_nova', lean: [0.2, -0.14], lift: [0, 0.1] },
+  raise: { clip: 'rain', lean: [0.12, -0.2], lift: [0, 0.08] },
+  heal: { clip: 'mend', lean: [0.12, -0.08], lift: [0, 0.05] },
+  spin: { clip: 'whirlwind', lift: [0, 0.12], spin: 1 },
   dash: { lean: [0, 0.3], push: [0, 0.1] },
   hit: { lean: [0, 0.3], push: [0, 0.14] }, // away from the blow, as the next
   stagger: { lean: [0, 0.55], push: [0, 0.26], turn: [0, 0.35] },
@@ -44,6 +44,7 @@ export function pose(r, now, free) {
   if (!act) return;
   const after = Math.max(now, act.at) - act.at - act.windup; // (the time of a frame can lie just before the event it shows)
   if (!free || after >= SETTLE) return endMotion(r);
+  if (r.limbs && act.m.clip) return;
   const k = 1 + after / act.windup; // 0..1 during the wind-up
   const back = after < 0 ? ease(k / (1 - STRIKE)) * (1 - ease((k - 1 + STRIKE) / STRIKE)) : 0;
   const out = after < 0 ? ease((k - 1 + STRIKE) / STRIKE) : 1 - ease(after / SETTLE);

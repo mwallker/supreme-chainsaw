@@ -1,6 +1,6 @@
 // The playground's switches for the walking grid. The answers come from sim/walking.js, which the campaign asks as well, and the renderer
 // draws them as it does there. No fight and no turns are needed: there is a figure, and it always has all of its movement.
-import { WorldMap, buildIndex, crowded, isBridge, stampWalls, truncatePath, walkable } from '../../sim/map.js';
+import { WorldMap, buildIndex, crowded, footprint, isBridge, stampWalls, truncatePath, walkable } from '../../sim/map.js';
 import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../../sim/walking.js';
 import { makePlayer } from '../../sim/entities.js';
 import { doorway, houseWalls, indoors } from '../../sim/houses.js';
@@ -14,9 +14,10 @@ const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way th
 const PACE = 7; // metres per second
 const LOOK = 250; // ms between two looks at what lies on the stage
 
-/** `scene()` tells what is on the stage: { land, house, floor, objects, solids(), streamAt(x, z), frozen }. `land` changes with the ground, `floor` is the height of
+/** `scene()` tells what is on the stage: { land, house, floor, objects, solids(), streamAt(x, z), inRock(x, z), frozen }. `land` changes with the ground, `floor` is the height of
  * that of the house, and `objects` stand there without being entities.
  * Which of the `solids` of the scenery are in the way says data/blocking.js, and a `frozen` river carries, as ice on deep water does in the game.
+ * Nothing is drawn on the solid rock of a cave (`inRock`): it is cut off for the camera, and the grid would hang in the air.
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
 export function mountWalking(r, panel, stage, scene, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
@@ -38,7 +39,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
   /** Who and what is there besides the figure, by id. The training dummy is a model of the page, and in no simulation. */
   const others = () => recordsOf(r, state).filter((e) => e !== me);
   /** The map as the rules see it: that of the playground, with the walls of the house on it. */
-  function learn({ house, floor: high, objects, solids, streamAt, frozen }) {
+  function learn({ house, floor: high, objects, solids, streamAt, inRock, frozen }) {
     floor = house && high !== null ? (x, z) => indoors(house, x, z) ? high : null : null;
     const own = view.map, walls = house ? houseWalls(house) : null;
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
@@ -46,6 +47,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     if (walls) stampWalls(map, walls);
     const things = solids();
     bare = new Set(things.filter((o) => o.type === 'cliff').map((o) => map.idx(...worldToHex(o.x, o.z))));
+    if (inRock) map.tiles.forEach((_, k) => { const x = k % map.W, y = Math.floor(k / map.W); if (inRock(hx(x, y), hz(x, y))) bare.add(k); });
     const entities = Object.fromEntries(others().map((e) => [e.id, e]));
     const surfaces = { ...state.surfaces };
     if (frozen) map.tiles.forEach((t, k) => { if (t === T.DEEP) surfaces[k] = { type: 'ice' }; });
@@ -72,14 +74,17 @@ export function mountWalking(r, panel, stage, scene, changed) {
     area = reach.checked ? walkArea(map, index, me, speed.valueAsNumber * STEPS) : null;
     aimed = '';
   }
+  /** The creature whose body covers a cell. */
+  const bodyAt = (i) => { for (const c of index.creatures.values()) if (c !== me && footprint(map, c.x, c.y).has(i)) return c; return null; };
   const metres = (n) => n.toFixed(1).replace(/\.0$/, '') + ' m';
   /** The way to the cell under the pointer, and what the algorithm knows about it. */
   function aim() {
     const steps = speed.valueAsNumber * STEPS;
-    let path = null, text = 'Point at the ground.';
+    let path = null, who = null, text = 'Point at the ground.';
     if (cell && map.inb(...cell)) {
       const [x, y] = cell, i = map.idx(x, y), pit = map.tiles[i] === T.LAVA && view.map.pit?.n, why = pit || whyBlocked(map, index, x, y);
       text = `Cell ${x}, ${y}: ${(pit || TILES[map.tiles[i]].n).toLowerCase()}, level ${map.elev[i]}${view.map.depth?.[i] ? `, ${view.map.depth[i].toFixed(1)} m of water` : ''}\n`;
+      who = x === me.x && y === me.y ? me : bodyAt(i);
       if (why) text += `Blocked by: ${why.toLowerCase()}`;
       else if (crowded(map, index, x, y)) text += 'Blocked by the body of a creature';
       else if (!reach.checked) text += !marks || marks.kind[i] === OPEN ? 'Can be walked on' : 'Can be stood on, but no way leads there';
@@ -90,7 +95,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
       }
     }
     report.textContent = text;
-    r.overlay = { ground: marks, area, floor, path: path || undefined, pathBudget: steps, from: entPos(me) };
+    r.overlay = { ground: marks, area, floor, path: path || undefined, who, pathBudget: steps, from: entPos(me) };
   }
   function off() {
     if (state.entities.walker) { delete state.entities.walker; r.gl.shadowMap.needsUpdate = true; }

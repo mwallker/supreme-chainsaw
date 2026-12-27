@@ -67,7 +67,8 @@ function partsOf(g) {
 function sample(parts) {
   const points = [], eaves = [], faces = [], spots = [];
   let area = 0;
-  for (const { mesh: { geometry }, frame } of parts) {
+  for (const { mesh: { geometry: drawn }, frame } of parts) {
+    const geometry = drawn.userData.coarse || drawn; // the outline of a detailed body needs only its simplest level
     const { position, normal } = geometry.attributes, index = geometry.index, n = index ? index.count : position.count;
     const corner = (i, to) => to.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(frame);
     for (let i = 0; i < n; i += 3) {
@@ -80,7 +81,9 @@ function sample(parts) {
       area += N.length();
       faces.push({ upTo: area, a: A.toArray(), b: B.toArray(), c: C.toArray(), n: N.clone().normalize() });
     }
+    const used = geometry === drawn ? null : new Set(index.array);
     if (normal) for (let i = 0; i < position.count; i++) {
+      if (used && !used.has(i)) continue;
       if (N.fromBufferAttribute(normal, i).transformDirection(frame).y > -0.45) continue;
       eaves.push(A.fromBufferAttribute(position, i).applyMatrix4(frame).toArray());
     }
@@ -258,7 +261,7 @@ export class StatusBodies {
     this.#met.add(key);
     const parts = partsOf(g);
     await pause(500); // its own shaders go first
-    for (const { own } of parts) for (const looks of this.sets) await this.#wantSkin(own, looks);
+    for (const { own, mesh } of parts) for (const looks of this.sets) await this.#wantSkin(own, looks, mesh.skeleton);
   }
 
   /** The painted sheets, on the graphics card. */
@@ -267,8 +270,14 @@ export class StatusBodies {
     if (!this.#made.has('sheets')) this.#made.set('sheets', paintedSheets().ready.then(() => { this.renderer.gl.initTexture(paintedSheets().map); this.#made.set('sheets', true); }));
     return this.#made.get('sheets');
   }
-  #wantSkin(own, looks) {
-    return this.#want(`${kindOf(own)}|${looks}`, () => new THREE.Mesh(this.#body().parts[0].mesh.geometry, joined(own, looks, this.#blank(looks))));
+  #wantSkin(own, looks, skeleton) {
+    return this.#want(`${skeleton ? 'jointed ' : ''}${kindOf(own)}|${looks}`, () => { // a body with joints has shaders of its own
+      const shape = this.#body().parts[0].mesh.geometry, material = joined(own, looks, this.#blank(looks));
+      if (!skeleton) return new THREE.Mesh(shape, material);
+      const mesh = new THREE.SkinnedMesh(shape, material);
+      mesh.bind(skeleton, new THREE.Matrix4());
+      return mesh;
+    });
   }
   /** Compiles the shaders of what `make` returns. Gives a promise until they can be used, and null from then on. */
   #want(name, make) {
@@ -378,7 +387,7 @@ export class StatusBodies {
   /** Gives the body what its statuses need, at once if the shaders are there. */
   #dress(body) {
     const token = ++body.token, looks = this.#looksFor(body);
-    const waits = [this.#wantSheets(), this.#want('air', () => this.air.mesh), ...body.parts.map(({ own }) => this.#wantSkin(own, looks))];
+    const waits = [this.#wantSheets(), this.#want('air', () => this.air.mesh), ...body.parts.map(({ own, mesh }) => this.#wantSkin(own, looks, mesh.skeleton))];
     for (const { mesh, placed, id, look } of body.list) if (mesh && !placed) waits.push(this.#want(`${id}.${look}`, () => this.#sampleMesh(id, look)));
     const place = () => {
       if (token !== body.token || body.gone) return;

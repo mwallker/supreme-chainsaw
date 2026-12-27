@@ -574,6 +574,16 @@ function react(p,st,t,idle) {
   }
 }
 
+/** Hands that hold something come up before the body, so that it is carried and not dragged. */
+export function carry(p,left,right) {
+  const [l,r]=p.arms;
+  if (/torch/i.test(left)) hand(l,.95,.27,-.12,.26,1.4); // the flame stays clear of the face
+  else if (left) hand(l,.85,.06,-.19,.24);
+  if (right) hand(r,.85,.05,-.2,.26);
+  p.cock=1.65;
+  p.plane=.5;
+}
+
 // Curl runs from an extended hand to a wrapped grip. Small differences
 // across the fingers keep resting hands relaxed and lead a release with
 // the index finger. Roll rotates the forearm, flex bends at the wrist.

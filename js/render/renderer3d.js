@@ -83,6 +83,8 @@ function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = 
   return M4.compose(V, Q, S3);
 }
 
+const RING_SIDES = 48, RING = HEX_R * 1.3; // m: a little wider than a cell
+
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
   constructor(scene, geo, mat, cap, { shadow = true, receive = false, pick = false, draw = true } = {}) {
@@ -650,12 +652,11 @@ export class Renderer {
       // walls: one block per wall segment, plus a round post at each joint
       wall: P(new THREE.CylinderGeometry(0.21, 0.21, 1, 12).translate(0, 0.5, 0), lam('#ffffff'), 600, { receive: true }),
       wallSeg: P(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), lam('#ffffff'), 300, { receive: true }),
-      path: P(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), basic('#ffffff'), 300, { shadow: false }),
       missing: P(missingPropGeometry(), MISSING, 1000, { pick: true }), // still objects that are not ready
     };
     // for the list of draw calls: the pools by what is in them
     const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Gems of what is missing',
-      bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', path: 'Markers/Path', missing: 'Objects/Not ready' };
+      bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', missing: 'Objects/Not ready' };
     for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named('Objects', id);
     this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
       .map(([key, name]) => ({ key, mesh: this.p[name].mesh, material: this.p[name].mesh.material }));
@@ -752,6 +753,22 @@ export class Renderer {
     rg.setIndex(idx);
     rg.setDrawRange(0, 0);
     this.ribbonCap = RIBBON_CAP;
+    // the way that is being chosen: a plain line on the ground, from the figure to the light of the pointer
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RIBBON_CAP * 2 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    pg.setIndex(rg.index);
+    this.pathLine = new THREE.Mesh(pg, basic('#ffffff', { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    this.pathLine.frustumCulled = false; this.pathLine.renderOrder = 4; this.pathLine.visible = false;
+    // and a ring on the ground round the feet of the creature one points at
+    const eg = new THREE.BufferGeometry(), around = [];
+    eg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RING_SIDES + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    for (let i = 0; i < RING_SIDES; i++) around.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    eg.setIndex(around);
+    this.pathRing = new THREE.Mesh(eg, basic('#ffd98a', { transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    this.pathRing.frustumCulled = false; this.pathRing.renderOrder = 4; this.pathRing.visible = false;
+    this.pathLine.name = 'Markers/Path'; this.pathRing.name = 'Markers/Pointed at';
+    this.scene.add(this.pathLine, this.pathRing);
     this.routeRibbon = new THREE.Mesh(rg, basic('#ffd98a', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
     this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
@@ -1272,12 +1289,13 @@ export class Renderer {
     const tx = this.cam.x, ty = this.cam.y;
     const active = S.combat?.active;
     let ringAt = null;
+    const metre = this.size.height * this.camera.projectionMatrix.elements[5] / 2; // pixels of a metre at a distance of one
     for (const e of recordsOf(this, S)) {
       if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
       const p = this.rpos.get(e.id) || posOf(e);
       if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
       seen.add(e.id);
-      const key = [e.type, e.cls, e.color, e.eq?.offhand?.id].join('|');
+      const key = [e.type, e.cls, e.color, e.eq?.weapon?.id, e.eq?.offhand?.id].join('|');
       let r = this.creatures.get(e.id);
       if (!r || r.key !== key) {
         if (r) this.drop(r.g);
@@ -1306,11 +1324,12 @@ export class Renderer {
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       const still = r.g.userData.statusBody?.still;
       if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
-      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
       pose(r, t * 1000, !lying && !still);
       this.bodies.hold(r, e, lying ? null : e.st);
       r.animate?.(e, t);
+      r.detail?.(metre * r.inner.scale.x / this.camera.position.distanceTo(r.g.position));
       if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
       if (!lying && e.st) this.missingMotes(r, e.st, t);
       if (e.id === active && !e.dead) ringAt = [gx, r.y, gz];
@@ -1392,8 +1411,9 @@ export class Renderer {
         }
       } else if (e.eq?.offhand?.id === 'lit_torch' && !e.dead && this.creatures.has(e.id)) {
         const r = this.creatures.get(e.id);
-        V.set(-0.3, 0.98, 0.12).applyEuler(r.g.rotation).add(r.g.position);
-        flame(V.x, V.y, V.z, 0.43, 1);
+        r.torch.updateWorldMatrix(true, false);
+        V.set(0, 0.3, 0).applyMatrix4(r.torch.matrixWorld);
+        flame(V.x, V.y, V.z, 0.32, 1);
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
     }
@@ -1442,11 +1462,15 @@ export class Renderer {
    *   area   where the creature on cell (x, y) can walk: walkArea() of sim/walking.js, on the map that it names
    *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
    *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
-   *   path   waypoints from `from` (world x, z), drawn as a dotted line; green up to `pathBudget` steps, red beyond
+   *   path   waypoints from `from` (world x, z), drawn as a line that ends at the light of the pointer; green up to `pathBudget` steps, red beyond
+   *   who    the creature one points at: a ring lies round its feet
    */
   updateOverlay() {
     const ov = this.overlay;
+    if (ov !== this.lastOv || this.pickPt !== this.lastPick) this.drawPath(ov);
+    this.lastPick = this.pickPt;
     if (ov === this.lastOv) return;
+    this.drawRing(ov);
     this.lastOv = ov;
     const map = this.view.map;
     const top = (wx, wz) => Math.max(this.surfAt(wx, wz), ov.floor?.(wx, wz) ?? -Infinity);
@@ -1490,21 +1514,49 @@ export class Renderer {
     }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });
     else this.aoeL.clear();
-    const { path } = this.p;
-    path.begin();
-    if (ov?.path && ov.from) {
-      const pts = [ov.from, ...ov.path.map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])])];
-      const dot = (px, pz, big, ok) => path.add(px, top(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
-      let along = 0, next = 0.2;
-      for (let i = 1; i < pts.length; i++) {
-        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);
-        for (; next <= along + len; next += 0.34) { const f = (next - along) / len; dot(ax + (bx - ax) * f, az + (bz - az) * f, 1, next <= ov.pathBudget * CELL + 1e-6); }
-        along += len;
-      }
-      const [ex, ez] = pts[pts.length - 1];
-      dot(ex, ez, 1.9, along <= ov.pathBudget * CELL + 1e-6);
+  }
+  /** Lays the ring round the feet of `overlay.who`. */
+  drawRing(ov) {
+    const ring = this.pathRing, who = ov?.who;
+    ring.visible = !!who;
+    if (!who) return;
+    const [x, z] = entPos(who), { position } = ring.geometry.attributes;
+    for (let i = 0; i <= RING_SIDES; i++) for (const side of [0, 1]) {
+      const a = i / RING_SIDES * 2 * Math.PI, d = RING + (side - 0.5) * 0.06, px = x + d * Math.cos(a), pz = z + d * Math.sin(a);
+      position.setXYZ(i * 2 + side, px, Math.max(this.surfAt(px, pz), ov.floor?.(px, pz) ?? -Infinity) + 0.05, pz);
     }
-    path.end();
+    position.needsUpdate = true;
+  }
+  /** Lays the line of `overlay.path` on the ground. Only when the way or the pointer has changed. */
+  drawPath(ov) {
+    const line = this.pathLine;
+    line.visible = !!(ov?.path?.length && ov.from);
+    if (!line.visible) return;
+    const pts = [ov.from, ...ov.path.map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])])], last = ov.path[ov.path.length - 1];
+    if (this.pickPt) { // the way goes to the middle of the cell, and the line to where in the cell one points
+      const [x, y] = worldToHex(...this.pickPt);
+      if (x === last[0] && y === last[1]) pts[pts.length - 1] = this.pickPt;
+    }
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const HALF = 0.045, n = Math.min(this.ribbonCap - 1, Math.max(1, Math.ceil(total / 0.1))), S = [];
+    for (let k = 0, i = 1, along = 0; k <= n; k++) {
+      const d = total * k / n;
+      let len = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      while (i < pts.length - 1 && along + len < d) { along += len; i++; len = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); }
+      const f = len ? Math.min(1, (d - along) / len) : 1;
+      S.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f, d]);
+    }
+    const { position, color } = line.geometry.attributes, height = (x, z) => Math.max(this.surfAt(x, z), ov.floor?.(x, z) ?? -Infinity) + 0.05;
+    S.forEach(([x, z, d], k) => {
+      const a = S[Math.max(0, k - 1)], b = S[Math.min(n, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = -(b[1] - a[1]) / l * HALF, v = (b[0] - a[0]) / l * HALF;
+      position.array.set([x + u, height(x + u, z + v), z + v, x - u, height(x - u, z - v), z - v], k * 6);
+      C.set(d <= ov.pathBudget * CELL + 1e-6 ? '#b4ffc0' : '#ff5a5a');
+      const seen = Math.min(1, d / 0.5); // it begins under the feet
+      color.array.set([C.r, C.g, C.b, seen, C.r, C.g, C.b, seen], k * 8);
+    });
+    uploadFirst(position, (n + 1) * 2); uploadFirst(color, (n + 1) * 2);
+    line.geometry.setDrawRange(0, n * 6);
   }
 
   /** Is the world point (a character standing at ground x, z) inside the visible part of the screen? */
@@ -1606,7 +1658,7 @@ export class Renderer {
       } else {
         let o = h.object;
         while (o && o.userData.eid == null) o = o.parent;
-        const e = o && this.view.state.entities[o.userData.eid];
+        const e = o && (this.view.state.entities[o.userData.eid] || recordsOf(this, this.view.state).find((c) => c.id === o.userData.eid));
         if (e && e.type !== 'village_stairs') return [e.x, e.y]; // the stairs are ground: aim at the step, not the prop
       }
     }
@@ -1615,7 +1667,7 @@ export class Renderer {
     const player = this.view.state.entities[this.view.myEid];
     const above = (t) => {
       const x = o.x + d.x * t, z = o.z + d.z * t;
-      return o.y + d.y * t - (this.walkY(player?.floor || 0, x, z) ?? Math.max(this.gy(x, z), WATER_Y));
+      return o.y + d.y * t - (this.walkY(player?.floor || 0, x, z) ?? Math.max(this.land?.seenAt?.(x, z, this.camera) ?? this.gy(x, z), WATER_Y));
     };
     let t0 = 0, t1 = 0;
     for (let t = 0.5; t < 250; t += 0.25) { if (above(t) <= 0) { t1 = t; break; } t0 = t; }
@@ -2020,7 +2072,7 @@ export class Renderer {
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
-      this.hoverMesh.position.set(px, (r ? r.y : this.surfAt(px, pz)) + 0.06, pz);
+      this.hoverMesh.position.set(px, (r ? r.y : Math.min(this.surfAt(px, pz), Math.max(this.land?.seenAt?.(px, pz, this.camera) ?? Infinity, WATER_Y))) + 0.06, pz);
       const breathe = Math.sin(t * 3);
       const gs = rad * 3.6 * (1 + breathe * 0.08); // glow diameter: small on open ground, wider around a creature's feet
       this.hoverGlow.scale.set(gs, 1, gs);

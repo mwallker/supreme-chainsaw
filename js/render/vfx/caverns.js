@@ -24,6 +24,7 @@ import { mineWorks, raise } from './mine.js';
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor
 const LOW = .32; // what is left of a wall that would hide the floor behind it
+const LANE = .42; // how much of what one sees to each side is kept open, see `groundVertex`
 const EVEN = {gem:[.17,.76,.4], drip:[.36,.76,.6], wood:[.05,.52,1.6]}; // see `shade`
 const NEAR = 62; // from so many pixels a metre on the mine is drawn in full
 const FAR = 16; // metres that one looks behind a wall for a floor
@@ -162,17 +163,18 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     return material;
   }
 
+  let ways = null; // of openView
   // ---- the paint of floor and walls
   function ground(controls) {
     const {silt,damp} = biome.look.ground, mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,lat), cliffs = cliffFaces(mat,lat,biome.look,strokes,sun,r.lowPower);
-    openView(r.terrain.geometry,{lat,room,toFloor,roomAt});
+    ways = openView(r.terrain.geometry,{lat,room,toFloor,roomAt});
     mat.customProgramCacheKey = ()=>'cave-ground';
     mat.addEventListener('dispose',()=>strokes.dispose());
     mat.onBeforeCompile = shader => {
       paint(shader);
       Object.assign(shader.uniforms,{strokes:{value:strokes}, murkMap:murk, silt:pair(silt), damp:pair(damp), flow:pair(stone), strength:controls.brush, variation:controls.variation,
         level:{value:level}, caveTop:{value:TOP}, caveSky:{value:new THREE.Color(biome.look.air.sky)}, caveInside:inside, caveFocus:focus});
-      shader.vertexShader = glsl.groundVertexHead+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfield = position;').replace('#include <project_vertex>',glsl.groundVertex(LOW));
+      shader.vertexShader = glsl.groundVertexHead+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfield = position;').replace('#include <project_vertex>',glsl.groundVertex(LOW,LANE));
       shader.fragmentShader = glsl.groundHead(CELLS)+shader.fragmentShader.replace('#include <color_fragment>',glsl.groundColours);
       cliffs(shader);
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',glsl.groundNormal).replace('#include <alphamap_fragment>',glsl.groundRock);
@@ -224,6 +226,17 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     solid:(x,z) => roomAt(x,z)<.05,
     /** The height of the floor that is nearest to a point: the camera does not climb over the rock. */
     footAt:(x,z) => h[toFloor[index(x,z)]] ?? 0,
+    /** The height of the ground as it is drawn, without the rock that `groundVertex` of caverns.glsl.js cuts off: what the mouse points at. */
+    seenAt(x,z,{position:eye,projectionMatrix}) {
+      const y = r.gy(x,z), k = index(x,z), foot = h[toFloor[k]] ?? 0;
+      if (!ways || y<=foot+LOW) return y;
+      const ax = x-eye.x, az = z-eye.z, far = Math.max(.01,Math.hypot(ax,az)), way = (Math.atan2(az,ax)*4/Math.PI+8)%8, one = Math.floor(way);
+      const cap = foot+LOW+Math.max(0,lerp(ways[one][k],ways[(one+1)%8][k],way-one)-.4)*Math.max(0,eye.y-foot)/far*.8;
+      const {x:fx,y:fz} = focus.value, l = Math.hypot(fx-eye.x,fz-eye.z) || 1, ux = (fx-eye.x)/l, uz = (fz-eye.z)/l, ox = x-fx, oz = z-fz;
+      const lane = LANE*Math.hypot(fx-eye.x,foot-eye.y,fz-eye.z)/projectionMatrix.elements[0];
+      const whole = Math.max(inside.value,smoothstep(ox*ux+oz*uz,-.3,1.2),smoothstep(Math.abs(ox*uz-oz*ux),lane,lane+1.2));
+      return Math.min(y,lerp(cap,Math.max(cap,TOP+1),whole));
+    },
     update(camera) {
       const dip = -camera.getWorldDirection(down).y; // sine of how far it looks down
       inside.value = (1-smoothstep(dip,.27,.40))*(1-smoothstep(camera.position.y,TOP-.7,TOP+.1));
@@ -286,7 +299,7 @@ function shimmer(r, halos) {
   return mesh;
 }
 
-/** Tells the mesh of the ground how far it is to the next floor behind each of its points, in eight directions, and how high the nearest floor lies. */
+/** Tells the mesh of the ground how far it is to the next floor behind each of its points, in eight directions, and how high the nearest floor lies. Returns the first for the lattice, a list for each direction. */
 function openView(geo, {lat:{S,NX,NZ,h},room,toFloor,roomAt}) {
   const at = geo.attributes.position, n = at.count, east = new Float32Array(n*4), west = new Float32Array(n*4), foot = new Float32Array(n);
   // Worked out for the lattice, and evened out there, or the edge of what is cut would be as ragged as the rock.
@@ -312,6 +325,7 @@ function openView(geo, {lat:{S,NX,NZ,h},room,toFloor,roomAt}) {
   geo.setAttribute('caveEast',new THREE.BufferAttribute(east,4));
   geo.setAttribute('caveWest',new THREE.BufferAttribute(west,4));
   geo.setAttribute('caveFoot',new THREE.BufferAttribute(foot,1));
+  return ways;
 }
 
 /** The ceiling, seen from below. Where the daylight comes in, there is none. */

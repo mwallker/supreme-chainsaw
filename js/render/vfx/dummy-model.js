@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { MISSING } from '../missing.js';
 
 // Revolved profiles give the turned wood and the hammered rims their own
 // silhouette. Each row is [height, half width, half depth, forward offset].
@@ -11,8 +12,10 @@ const brass = finish('#e59b46',.38,.36), gold = finish('#ffda82',.32,.32);
 const teal = finish('#10787b'), sea = finish('#26a59a'), deep = finish('#094452');
 const wood = finish('#cd7739'), light = finish('#f3b768'), bone = finish('#ffe4ad');
 const red = finish('#c52e19'), steel = finish('#cae5ec',.35,.24);
+const pole = finish('#cd7739'); // wood without its grain, for what is baked with the painted parts
 const eye = new T.MeshBasicMaterial({color:'#86fff0',toneMapped:false});
-const glow = new T.MeshBasicMaterial({color:'#ff5973'});
+const glow = new T.MeshBasicMaterial({color:'#ff5973'}), flame = new T.MeshBasicMaterial({color:'#ffc04a'});
+const arcane = new T.MeshBasicMaterial({color:'#c3a6ff'}), storm = new T.MeshBasicMaterial({color:'#fff38a'});
 
 // Continuous fine growth lines with darker wandering bands. Generated once,
 // with no image downloads or dependence on the simulation random stream.
@@ -130,7 +133,7 @@ function mask(head) {
   // Tied tuft of teal cloth sweeps back from a brass clasp.
   rim(head,brass,.237,.044,.024);
   shell(head,teal,[[.237,.018],[.269,.032,.04,-.014],[.291,.029,.058,-.053],
-    [.305,.014,.042,-.104],[.307,0,0,-.153]],12);
+    [.305,.014,.042,-.104],[.307,0,0,-.153]],12).userData.scarf=.8;
 }
 function trunk(hips,body) {
   shell(hips,deep,[[-.072,.141,.098],[-.052,.154,.107],[.033,.123,.088],[.082,.104,.09]]);
@@ -152,10 +155,11 @@ function trunk(hips,body) {
   for (const [y,w,angle,mat] of [[.348,.147,.13,deep],[.366,.155,-.15,teal],[.389,.143,.08,sea]]) {
     const wrap=oval(body,mat,0,y,0,w,.041,w*.89);
     wrap.rotation.z=angle;
+    wrap.userData.scarf=mat===deep ? .5 : mat===teal ? .75 : 1;
   }
   for (const s of [-1,1]) {
     const tail=joint(body,'tail'+s,s*.046,.378,-.113);
-    plate(tail,s<0 ? teal : sea,[[-.042,0],[.039,0],[.034,-.28],[-.007,-.246],[-.04,-.292]],0);
+    plate(tail,s<0 ? teal : sea,[[-.042,0],[.039,0],[.034,-.28],[-.007,-.246],[-.04,-.292]],0).userData.scarf=s<0 ? .75 : 1;
     plate(tail,brass,[[-.037,-.203],[.034,-.228],[.034,-.238],[-.037,-.213]],.01,.003,.001);
   }
   mask(joint(body,'head',0,.396,.012));
@@ -238,6 +242,49 @@ function limbs(root,s) {
   oval(boot,wood,0,-.018,.092,.064,.028,.05);
   rim(boot,dark,.028,.067,.024);
 }
+// The grip is the origin and +Y the way to the head, as for the sword. An edge or a beak looks along +X.
+const shaft=(gear,y,length,r=.014)=>rim(gear,pole,y,r,length);
+const blade=(gear,mat,outline,depth=.012)=>plate(gear,mat,outline,-depth/2,depth,.003);
+function axeHead(gear,y,k) {
+  blade(gear,steel,[[-.02,y-.04*k],[.03*k,y-.03*k],[.12*k,y-.1*k],[.15*k,y],[.12*k,y+.1*k],[.03*k,y+.03*k],[-.02,y+.04*k]],.018*k);
+  rim(gear,iron,y,.024*k,.09*k);
+}
+function weapons(root) {
+  const make=(name,build)=>build(joint(root,name));
+  make('dagger',g=>{
+    rim(g,leather,0,.017,.11);
+    rim(g,brass,.062,.045,.016,.02);
+    blade(g,steel,[[-.024,.068],[-.02,.2],[0,.28],[.02,.2],[.024,.068]],.01);
+  });
+  make('club',g=>{
+    shell(g,pole,[[-.09,0],[-.09,.017],[.12,.022],[.36,.045],[.43,.04],[.45,0]],12);
+    rim(g,leather,0,.021,.12);
+    rim(g,iron,.33,.049,.03);
+  });
+  make('axe',g=>{ shaft(g,.14,.5); axeHead(g,.34,.85); });
+  make('greataxe',g=>{ shaft(g,.17,.86,.017); axeHead(g,.5,1.5); rim(g,leather,-.05,.021,.3); });
+  make('pickaxe',g=>{
+    shaft(g,.14,.5);
+    blade(g,steel,[[-.2,.3],[-.1,.355],[0,.37],[.1,.355],[.2,.3],[.1,.32],[0,.33],[-.1,.32]],.022);
+    rim(g,iron,.35,.024,.06);
+  });
+  make('hammer',g=>{ shaft(g,.1,.4); rim(g,iron,.29,.066,.07,.042); });
+  make('maul',g=>{ shaft(g,.17,.86,.018); rim(g,iron,.55,.15,.17,.09); rim(g,red,.55,.153,.05,.093); });
+  make('spear',g=>{ shaft(g,.12,1.2,.013); rim(g,leather,.69,.018,.06); blade(g,bone,[[-.03,.74],[0,.89],[.03,.74],[0,.71]],.014); });
+  for (const [name,ball] of [['staff',arcane],['stormStaff',storm]]) make(name,g=>{
+    shaft(g,.02,1.1,.016);
+    rim(g,brass,.56,.03,.03);
+    g.userData.shines=[ball,.62,.05];
+  });
+  for (const name of ['torch','litTorch']) make(name,g=>{
+    shaft(g,.08,.4,.015);
+    rim(g,name==='torch' ? dark : iron,.29,.032,.07);
+    if (name==='litTorch') g.userData.shines=[flame,.33,.042];
+  });
+}
+/** What is baked into one mesh, and the prop for something that nobody has drawn. */
+const BAKED=['sword','shield','stave','dagger','club','axe','greataxe','pickaxe','hammer','maul','spear','staff','stormStaff','torch','litTorch'];
+
 function props(root) {
   const sword=joint(root,'sword'), shield=joint(root,'shield');
   rim(sword,leather,-.027,.021,.29); // room for two hands
@@ -253,14 +300,15 @@ function props(root) {
   const flask=joint(root,'flask');
   oval(flask,glow,0,0,0,.029,.064,.029);
   rim(flask,brass,.073,.021,.027);
-  const bow=joint(root,'bow');
+  const bow=joint(root,'bow'), stave=joint(bow,'stave');
   for (const s of [-1,1]) {
-    const limb=shell(bow,wood,[[0,.018],[.1,.017,.02,.015],[.22,.013,.018,-.023],[.307,.01,.011,-.11],[.344,.007,.008,-.15]],12);
+    const limb=shell(stave,pole,[[0,.018],[.1,.017,.02,.015],[.22,.013,.018,-.023],[.307,.01,.011,-.11],[.344,.007,.008,-.15]],12);
     limb.scale.y=s;
-    oval(bow,gold,0,.344*s,-.15,.011);
+    oval(stave,gold,0,.344*s,-.15,.011);
     mesh(bow,new T.BoxGeometry(.004,.004,1),new T.MeshBasicMaterial({color:'#fff2cb'})).name='string'+s;
   }
-  rim(bow,leather,0,.022,.135);
+  rim(stave,leather,0,.022,.135);
+  weapons(root);
   const arrow=joint(root,'arrow');
   rim(arrow,light,.303,.008,.606);
   shell(arrow,steel,[[.569,.027],[.65,0]],5);
@@ -286,7 +334,8 @@ export function dummyParts() {
     trunk(joint(template,'hips'),joint(template,'body'));
     for (const s of [-1,1]) limbs(template,s);
     props(template);
-    for (const name of ['sword','shield']) bakeGear(template.getObjectByName(name));
+    for (const name of BAKED) bakeGear(template.getObjectByName(name));
+    mesh(joint(template,'missing'),new T.BoxGeometry(.05,.5,.05).translate(0,.2,0),MISSING);
     template.traverse(part=>{ if (part.geometry) part.geometry.userData.shared=true; });
   }
   const root=template.clone(), nodes={};
@@ -299,7 +348,7 @@ export function dummyParts() {
 // shaders a stable place to paint, even as the fingers open and close.
 // All painted and metal surfaces use one finish palette. Keep the original
 // roughness and metalness in the green and blue channels sampled by Three.
-const finishes=[iron,leather,dark,brass,gold,teal,sea,deep,bone,red,steel];
+const finishes=[iron,leather,dark,brass,gold,teal,sea,deep,bone,red,steel,pole];
 const palette=new T.DataTexture(new Uint8Array(finishes.flatMap(m=>
   [0,Math.round(255*m.roughness),Math.round(255*m.metalness),255])),finishes.length,1);
 palette.needsUpdate=true;
@@ -307,7 +356,7 @@ const painted=finish(0xffffff,1,1), timber=finish(0xffffff);
 painted.roughnessMap=painted.metalnessMap=palette;
 
 function skinGeometry(parts, joints, lowPower) {
-  const pos=[], normal=[], uv=[], color=[], index=[], bone=[], weight=[];
+  const pos=[], normal=[], uv=[], color=[], index=[], bone=[], weight=[], scarf=[];
   for (const part of parts) {
     const geometry=lowPower && part.geometry===sphere ? smallSphere : part.geometry;
     const shape=geometry.clone().applyMatrix4(part.matrixWorld);
@@ -325,6 +374,8 @@ function skinGeometry(parts, joints, lowPower) {
       bone.push(joint,0,0,0);
       weight.push(1,0,0,0);
     }
+    // Cloth that can have another colour: where it is, and how dark next to the rest.
+    if (part.userData.scarf) scarf.push({start,shades:Array.from({length:a.position.count},(_,i)=>part.userData.scarf*(a.color?.getX(i) ?? 1))});
     // A mirrored palm or temple has the opposite winding.
     const flip=part.matrixWorld.determinant()<0;
     const vertex=i=>start+(shape.index ? shape.index.getX(i) : i);
@@ -339,6 +390,7 @@ function skinGeometry(parts, joints, lowPower) {
   geo.setAttribute('color',new T.Float32BufferAttribute(color,3));
   geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(bone,4));
   geo.setAttribute('skinWeight',new T.Float32BufferAttribute(weight,4));
+  geo.userData.scarf=scarf;
   return geo;
 }
 
@@ -352,10 +404,65 @@ function bakeGear(gear) {
   geometry.deleteAttribute('skinWeight');
   gear.clear();
   mesh(gear,geometry,painted);
+  if (gear.userData.shines) {
+    const [mat,y,r]=gear.userData.shines;
+    oval(gear,mat,0,y,0,r).castShadow=false;
+  }
+}
+
+// Far away, corners of a joint that lie close together become one. The levels are
+// lists of triangles over the same corners, so they share every attribute.
+const CELLS=[.03,.07], FROM=[170,70], SLACK=.85; // metres; pixels to a metre from which a level is used, and it is left a little later
+function coarser(geo,cell,joints,plain) {
+  const {position,skinIndex,uv}=geo.attributes, best=new Map(), keys=[], at=new T.Vector3(), centre=new T.Vector3();
+  for (let i=0;i<position.count;i++) {
+    const key=[skinIndex.getX(i),plain ? uv.getX(i) : 0,...[position.getX(i),position.getY(i),position.getZ(i)].map(v=>Math.round(v/cell))].join();
+    // The corner furthest out stays, or thin inlays would sink into what is below them.
+    const far=at.fromBufferAttribute(position,i).distanceTo(centre.setFromMatrixPosition(joints[skinIndex.getX(i)].matrixWorld));
+    if (!(best.get(key)?.far>=far)) best.set(key,{i,far});
+    keys.push(key);
+  }
+  const to=keys.map(key=>best.get(key).i);
+  const index=[], had=new Set();
+  for (let i=0;i<geo.index.count;i+=3) {
+    const [a,b,c]=[0,1,2].map(k=>to[geo.index.getX(i+k)]);
+    if (a===b||b===c||c===a) continue;
+    const low=Math.min(a,b,c), key=(low===a ? [a,b,c] : low===b ? [b,c,a] : [c,a,b]).join();
+    if (had.has(key)) continue;
+    had.add(key);
+    index.push(a,b,c);
+  }
+  const out=new T.BufferGeometry();
+  out.attributes=geo.attributes; // the very same, with what a status adds to them
+  out.setIndex(index);
+  return out;
+}
+/** `plain` is for one colour of the palette to a part, which must not run into the next. */
+function levelsOf(geo,joints,plain) {
+  const all=[geo,...CELLS.map(cell=>coarser(geo,cell,joints,plain))];
+  for (const level of all) { level.userData.shared=true; level.userData.coarse=all.at(-1); }
+  return all;
+}
+
+/** The same levels with the scarf in another colour. Everything but the colours is shared. */
+function dyed(levels,dye) {
+  const [{attributes,userData:{scarf}}]=levels, tint=new T.Color(dye), color=attributes.color.clone();
+  if (!scarf.length) return levels;
+  for (const {start,shades} of scarf) shades.forEach((k,i)=>color.setXYZ(start+i,tint.r*k,tint.g*k,tint.b*k));
+  const own={...attributes,color}, all=levels.map(({index,userData})=>{
+    const geo=new T.BufferGeometry();
+    geo.attributes=own;
+    geo.setIndex(index);
+    geo.userData={...userData};
+    return geo;
+  });
+  for (const geo of all) geo.userData.coarse=all.at(-1);
+  return all;
 }
 
 const skins=new Map();
-export function bindDummy(root,lowPower) {
+/** `dye` is the colour of the scarf, if it is not the common one. */
+export function bindDummy(root,lowPower,dye) {
   // At bind time equipment is detached and the figure is in its rest pose.
   root.updateMatrixWorld(true);
   timber.map=wood.map;
@@ -367,16 +474,27 @@ export function bindDummy(root,lowPower) {
     groups.get(material).push(part);
   });
   if (!skins.has(lowPower)) skins.set(lowPower,Array.from(groups,([material,parts])=>
-    [material,skinGeometry(parts,joints,lowPower)]));
+    [material,levelsOf(skinGeometry(parts,joints,lowPower),joints,material===painted)]));
+  const key=`${lowPower} ${dye}`;
+  if (dye&&!skins.has(key)) skins.set(key,skins.get(lowPower).map(([material,levels])=>[material,dyed(levels,dye)]));
   for (const parts of groups.values()) for (const part of parts) part.removeFromParent();
-  const skeleton=new T.Skeleton(joints);
-  for (const [material,geometry] of skins.get(lowPower)) {
-    // A status adds attributes to its own geometry. Share only the template.
-    const part=new T.SkinnedMesh(geometry.clone(),material);
+  const skeleton=new T.Skeleton(joints), meshes=[];
+  for (const [material,levels] of skins.get(dye ? key : lowPower)) {
+    const part=new T.SkinnedMesh(levels[0],material);
     part.bind(skeleton,new T.Matrix4());
     part.castShadow=part.receiveShadow=true;
     part.boundingSphere=new T.Sphere(new T.Vector3(0,.5,0),2);
     root.add(part);
+    meshes.push([part,levels]);
   }
-  return skeleton;
+  let now=0;
+  /** Draws the body in the detail that suits its size, in pixels to a metre. */
+  const detail=pixels=>{
+    let level=FROM.findIndex((from,i)=>pixels>=from*(i>=now ? SLACK : 1));
+    if (level<0) level=FROM.length;
+    if (level===now) return;
+    now=level;
+    for (const [part,levels] of meshes) part.geometry=levels[now];
+  };
+  return {skeleton,detail};
 }

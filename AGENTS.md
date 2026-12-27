@@ -1,5 +1,13 @@
 # Repository instructions
 
+## Work on the playground only
+
+We are not working on the campaign now: it will be redone. Add everything new to the
+playground (`vfx-showroom.html`) only. Do not launch the campaign, and do not check,
+photograph or measure anything in it. This goes before whatever is said about the
+campaign below and in `docs/`. Drawing code still belongs in the shared modules under
+`js/render/`.
+
 ## Commit and push on your own
 
 After each iteration that changes repository files, run the relevant checks and
@@ -88,8 +96,7 @@ short:
 - Free everything in `dispose()`. Name meshes `Group/thing` with `named()`, so
   that nothing is listed under "Other" in the performance panel (F3).
 
-Measure draw calls and triangles before and after, in the showroom and, for what
-appears there, in a campaign level. Report both. Compare pictures too: a faster
+Measure draw calls and triangles before and after in the showroom, and report both. Compare pictures too: a faster
 scene that looks worse is not done.
 
 ## Tooling and token efficiency
