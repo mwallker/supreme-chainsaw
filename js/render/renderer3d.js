@@ -1289,7 +1289,8 @@ export class Renderer {
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
-      if (e.yaw == null && mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
+      if (e.yaw != null) r.face = e.yaw;
+      else if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
       let da = r.face - r.g.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       r.g.rotation.y += da * Math.min(1, dt * 10);

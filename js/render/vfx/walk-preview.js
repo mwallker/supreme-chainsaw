@@ -4,6 +4,7 @@ import { WorldMap, buildIndex, crowded, isBridge, stampWalls, truncatePath, walk
 import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../../sim/walking.js';
 import { makePlayer } from '../../sim/entities.js';
 import { doorway, houseWalls, indoors } from '../../sim/houses.js';
+import { recordsOf } from '../models/world-models.js';
 import { CELL, STEPS, entPos, hexRange, hx, hz, worldToHex } from '../../sim/hex.js';
 import { HEROES } from '../../data/heroes.js';
 import { T, TILES } from '../../data/tiles.js';
@@ -34,6 +35,8 @@ export function mountWalking(r, panel, stage, scene, changed) {
   let map, index, land, seen = '', looked = -Infinity, pointer = null, cell = null, area = null, marks = null, way = null, aimed = '', eye = '', floor = null, shown = false;
   const on = () => ground.checked || reach.checked;
 
+  /** Who and what is there besides the figure, by id. The training dummy is a model of the page, and in no simulation. */
+  const others = () => recordsOf(r, state).filter((e) => e !== me);
   /** The map as the rules see it: that of the playground, with the walls of the house on it. */
   function learn({ house, floor: high, objects, solids, streamAt, frozen }) {
     floor = house && high !== null ? (x, z) => indoors(house, x, z) ? high : null : null;
@@ -41,11 +44,11 @@ export function mountWalking(r, panel, stage, scene, changed) {
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
     if (own.pit) map.tiles.forEach((t, k) => { if (t === T.SHALLOW || streamAt(hx(k % map.W, Math.floor(k / map.W)), hz(k % map.W, Math.floor(k / map.W)))) map.tiles[k] = T.LAVA; });
     if (walls) stampWalls(map, walls);
-    const { walker: _, ...others } = state.entities;
+    const entities = Object.fromEntries(others().map((e) => [e.id, e]));
     const surfaces = { ...state.surfaces };
     if (frozen) map.tiles.forEach((t, k) => { if (t === T.DEEP) surfaces[k] = { type: 'ice' }; });
-    [...objects, ...obstacles(map, solids)].forEach((o, i) => { others['walk-' + i] = { id: 'walk-' + i, kind: 'object', ...o }; });
-    index = buildIndex({ entities: others, surfaces, levelInfo: { walls, buildings: house ? [{ house }] : [] } }, map);
+    [...objects, ...obstacles(map, solids)].forEach((o, i) => { entities['walk-' + i] = { id: 'walk-' + i, kind: 'object', ...o }; });
+    index = buildIndex({ entities, surfaces, levelInfo: { walls, buildings: house ? [{ house }] : [] } }, map);
   }
   const free = (x, y) => walkable(map, index, x, y) && !crowded(map, index, x, y);
   /** Puts the figure on the free cell nearest to x, y. */
@@ -58,7 +61,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
   }
   /** What the answers depend on. */
   function facts(now) {
-    const bodies = Object.values(state.entities).filter((e) => e !== me).map((e) => `${e.type}${e.x},${e.y}${e.dead ? '-' : ''}`), bridges = [];
+    const bodies = others().map((e) => `${e.type}${e.x},${e.y}${e.dead ? '-' : ''}`), bridges = [];
     for (const k in state.surfaces) if (isBridge(state.surfaces[k], view.map.tiles[k])) bridges.push(k);
     return JSON.stringify([now.land, now.house, now.floor, now.objects, now.frozen, bodies, bridges]);
   }
