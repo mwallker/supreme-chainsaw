@@ -953,6 +953,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     air:look.air,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
     footAt:cave?.footAt,
+    /** And how high the rock is drawn there for a camera, which some of it is cut off for. */
+    seenAt:cave?.seenAt,
     /** Whether all of it stands: the timber of a mine is painted first. */
     ready:cave?.ready,
     plantTones: city ? {grass:plantTones.grass} : plantTones,

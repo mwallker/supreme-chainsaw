@@ -64,11 +64,11 @@ reflectedLight.indirectDiffuse *= 1.+caveEven.z*smoothstep(.30,-.40,dot(normal*m
 `;
 
 // ---- floor and walls
-const LANE = .42;
 /**
  * Rock that stands between the camera and a floor behind it is cut off, so that one looks into the halls from above. How high it may stand is where the
  * line of sight to that floor passes over it. `low` is what is left of a wall, in metres. Only a lane from the camera to
  * `caveFocus`, the point that it looks at, is kept open: rock beyond that point and to the sides of the lane stands in full, whatever lies behind it.
+ * `seenAt` of caverns.js says the same for the mouse: change both.
  */
 export const groundVertexHead = /* glsl */ `
   attribute vec4 caveEast, caveWest; // metres to the next floor in eight directions, from the east by the south
@@ -79,7 +79,7 @@ export const groundVertexHead = /* glsl */ `
   varying vec3 field;
   varying float caveCut;
 `;
-export const groundVertex = (low) => /* glsl */ `
+export const groundVertex = (low, share) => /* glsl */ `
 {
   vec2 away = position.xz-cameraPosition.xz;
   float far = max(.01,length(away)), way = mod(atan(away.y,away.x)*${(4/Math.PI).toFixed(6)}+8.,8.);
@@ -91,7 +91,7 @@ export const groundVertex = (low) => /* glsl */ `
   float cap = caveFoot+${low.toFixed(2)}+max(0.,behind-.4)*steep*.8;
   vec2 ahead = normalize(caveFocus-cameraPosition.xz+1e-4), off = position.xz-caveFocus;
   float beyond = dot(off,ahead), aside = abs(off.x*ahead.y-off.y*ahead.x); // metres
-  float lane = ${LANE.toFixed(2)}*distance(cameraPosition,vec3(caveFocus.x,caveFoot,caveFocus.y))/projectionMatrix[0][0]; // a share of what one sees to each side
+  float lane = ${share.toFixed(2)}*distance(cameraPosition,vec3(caveFocus.x,caveFoot,caveFocus.y))/projectionMatrix[0][0]; // a share of what one sees to each side
   cap = mix(cap,max(cap,caveTop+1.),max(caveInside,max(smoothstep(-.3,1.2,beyond),smoothstep(lane,lane+1.2,aside))));
   caveCut = position.y-cap;
   transformed.y = min(position.y,cap);
