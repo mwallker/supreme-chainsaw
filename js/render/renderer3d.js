@@ -5,6 +5,7 @@
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
 import { PostAA } from './post-aa.js';
+import { PaintFilter } from './paint-filter.js';
 import { MeshView } from './mesh-view.js';
 import { trackGpuMemory } from './gpu-cost.js';
 import { named } from './draw-list.js';
@@ -549,6 +550,7 @@ export class Renderer {
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.05;
+    this.paint = new PaintFilter(this.gl, this.lowPower);
     this.postAA = new PostAA(this.gl);
     this.meshView = new MeshView(this.gl); // off until someone sets `on`
     this.scene = new THREE.Scene();
@@ -2020,6 +2022,7 @@ export class Renderer {
     });
     this.updateParticles(dt);
     this.gl.render(this.scene, this.camera);
+    this.paint.render();
     this.meshView.render(this.scene, this.camera);
     this.postAA.render();
     this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait

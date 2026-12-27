@@ -29,6 +29,8 @@ The [illustrated visual style guide](docs/VISUAL-STYLE.md) describes the intende
 
 Use the gear button in the game or **Effect settings** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 
+**Painted look** in the showroom tunes the painting filter: strength, fine detail, brush size, stroke length, ink outlines, paint thickness, light steps, color richness and contrast (100% leaves it as it is). Untick **Show** to compare with the plain picture. The panel also shows how long the filter takes on the graphics card, where the browser can measure it (Chrome and Edge). The sliders are saved in this browser for the showroom only; the campaign uses the defaults.
+
 Open the [Training dummy](vfx-showroom.html?biome=empty&effect=dummy) at the top of the showroom's left panel. Choose an action or skill, toggle one or more statuses, and optionally put a surface under the dummy. Drag **Animation** to pause at a specific frame. Change a status to compare that frame, or press **Play** to resume. **Clear** removes the statuses. The address keeps the action, statuses, surface and biome.
 
 The dummy previews movement in place and shows cast and impact cues. Frozen and Stunned interrupt actions, and Rooted keeps the feet planted. Status combinations are for visual testing, so you can compare even effects that cancel each other in combat. No damage, turn costs or elemental reactions are simulated.
@@ -342,7 +344,7 @@ tests/merge-parts.test.js   every creature and object looks the same after its p
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
 tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
-tools/perf-buildings.mjs  speed of the building generator (`npm run perf`), see docs/BUILDINGS-PERFORMANCE.md
+tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
 tools/stress.mjs    stress test (`npm run stress`): grass, a wood and 0 to 20 houses while the camera circles. To watch it, open /stress-test.html on the dev server
 ```
@@ -357,6 +359,7 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 - **Smooth movement.** The host moves creatures continuously along straight legs and reports where they stand (`wx`, `wz`) together with the corners they turned at since the last report (`tr`). Clients receive those reports in uneven 10 Hz bursts. The renderer queues the reported points per creature and walks them at the host's pace (faster when it falls behind), easing towards that point so corners are rounded a little. A long walk at an awkward angle now deviates 0 m from the straight line (the cell-by-cell version wandered about a metre off it).
 - **Overlays are circles, not cells.** Ranges and blast areas are soft polar meshes that hug the terrain (`DiscLayer`), with a thin rim at exactly the radius; the range disc is tinted by light and left unlit where the caster has no line of sight. On your turn in combat the whole area you can walk to with your movement points is shaded, with a bright edge (`reachField` in `js/sim/map.js`): it bends round walls, cliffs, trees and other creatures exactly as real routes do, and climbs cost their pause. The path preview under the pointer is a dotted line along the real route, green while affordable and red beyond.
 - Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 8 point lights assigned to the nearest fires. How to keep it fast, and how to measure it, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+- **Painted look** (`js/render/paint-filter.js`) repaints every finished frame of the campaign and the showroom: brush dabs that follow the shapes (an anisotropic Kuwahara filter), ink outlines, light steps and richer color. The defaults are `paintControls` in `js/render/vfx/settings.js`.
 - **Anti-aliasing** runs in two steps on every device: MSAA on the canvas for triangle edges, then an SMAA pass over the finished frame for edges drawn inside shaders (`js/render/post-aa.js`; the pass itself is vendored from Three.js r160).
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 
