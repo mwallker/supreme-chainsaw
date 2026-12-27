@@ -50,7 +50,7 @@ import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { windAt } from '../sim/weather.js';
-import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
+import { hexRange, hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, reachLeft, blockedOutline, wallClearance, crowded, BODY_R } from '../sim/map.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
@@ -496,6 +496,16 @@ class FieldLayer {
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
     }
+    // how fast the value changes over a metre: it is slower between two obstacles and in bends, where the strip would come out thicker
+    const slope = new Float32Array(n * n).fill(1), known = (k) => val[k] > -0.5 && val[k] < 1;
+    const along = (k, step, low, high) => {
+      const a = low && known(k - step) ? k - step : k, b = high && known(k + step) ? k + step : k;
+      return a === b ? 0 : (val[b] - val[a]) / ((b - a) / step * S);
+    };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      if (known(k)) slope[k] = Math.max(0.15, Math.min(1.2, Math.hypot(along(k, 1, i > 0, i < n - 1), along(k, n, j > 0, j < n - 1))));
+    }
     // vertices on walls and cliffs take the height of the walkable ground beside them, so the surface doesn't climb the face
     const ys = new Float32Array(n * n);
     for (let k = 0; k < n * n; k++) ys[k] = pos[k * 3 + 1];
@@ -525,6 +535,7 @@ class FieldLayer {
     g.dispose(); // the buffers of the last area
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('val', new THREE.BufferAttribute(val, 1));
+    g.setAttribute('slope', new THREE.BufferAttribute(slope, 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
@@ -1505,15 +1516,28 @@ export class Renderer {
       else {
         const x = hx(ar.x, ar.y), z = hz(ar.x, ar.y), radius = ar.budget * CELL + 0.6, edge = blockedOutline(ar.map, x, z, radius * Math.SQRT2);
         const left = (wx, wz) => reachLeft(ar.map, ar.shown, ar.budget, wx, wz, edge.inside);
+        // the far side of a narrow obstacle is no edge of the area: what lies there belongs to ground out of reach
+        const beyond = (wx, wz) => {
+          const [cx, cy] = worldToHex(wx, wz);
+          if (!edge.inside(cx, cy)) return false;
+          let far = Infinity, reached = false;
+          for (const [a, b] of hexRange(cx, cy, 2)) {
+            if (!ar.map.inb(a, b) || !ar.map.nav.walk[a + b * ar.map.W]) continue;
+            const d = Math.hypot(wx - hx(a, b), wz - hz(a, b));
+            if (d < far) { far = d; reached = ar.shown[a + b * ar.map.W] < Infinity; }
+          }
+          return !reached;
+        };
         // the evened edge takes in corners of blocked cells: they lie as low as the ground beside them, not up the rock
         const solid = (wx, wz) => { const [cx, cy] = worldToHex(wx, wz); return edge.inside(cx, cy) && ar.map.inb(cx, cy) && ar.map.tilePass(cx, cy); };
         this.areaL.set({ x, z, radius, top, solid, value: (wx, wz) => {
         // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
+        if (beyond(wx, wz)) return -99;
         const gap = edge.gap(wx, wz), c = left(wx, wz);
         if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
           if (gap >= 0) return -99;
-          for (let k = 0; k < 8; k++) if (left(wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
+          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
           return -99;
         }
         let sum = c, n = 1;
