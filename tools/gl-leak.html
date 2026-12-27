@@ -162,8 +162,8 @@ try {
       window.progress = `cycle ${c + 1}/${total}: ${name} @ ${Math.round(performance.now())}ms, frames ${r.gl.info.render.frame}`;
       try {
         await run();
-        // The mesh view compiles a second shader for everything in view. Once finds those that break, and again finds those that stay.
-        if (c === 0 || c === 2) { r.meshView.on = true; await frames(2); r.meshView.on = false; }
+        // The views of the triangles and of the overdraw compile another shader for everything in view. Once finds those that break, and again finds those that stay.
+        if (c === 0 || c === 2) for (const view of [r.meshView, r.overdraw]) { view.on = true; await frames(2); view.on = false; }
       } catch (e) { failures.push(`${name}: ${e && e.stack || e}`); }
       wipe(); await frames(4);
     }

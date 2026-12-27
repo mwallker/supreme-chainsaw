@@ -82,6 +82,9 @@ export function gpuMemory(gl) {
   return tally.bytes + gl.drawingBufferWidth * gl.drawingBufferHeight * (8 * Math.max(1, samples) + (samples ? 4 : 0));
 }
 
+/** How many samples the canvas takes of a pixel to smooth the edges of triangles, 0 if it does not. Null if nobody counts. */
+export const canvasSamples = (gl) => tallies.get(gl)?.samples ?? null;
+
 const works = new WeakMap();
 /**
  * Count what is sent to the card from now on, and the shaders: { sent, compiled, used }, bytes and two numbers that only grow. `used`

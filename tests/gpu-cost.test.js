@@ -157,7 +157,9 @@ globalThis.addEventListener = (type, f) => { if (type === 'keydown') keys.push(f
 const { countWork, mountFps } = await import('../js/ui/fps.js');
 const { named } = await import('../js/render/draw-list.js');
 const info = { render: { calls: 0, triangles: 0 } }, renderer = { getContext: () => clock, info, renderBufferDirect: () => { info.render.calls++; info.render.triangles += 288; } };
-const panel = mountFps(renderer), box = body.children[0], [table, toggle, why, limit] = box.children;
+clock.drawingBufferWidth = 1600; clock.drawingBufferHeight = 900;
+const view = { on: false, sample: () => view.on ? { mean: 2.64, most: 14 } : null };
+const panel = mountFps(renderer, { overdraw: view }), box = body.children[0], [table, toggle, why, limit] = box.children;
 const wolf = { name: named('Creatures', 'wolf') }, crate = { name: named('Objects', 'crate') };
 let now = 1000;
 const run = (n) => { for (let i = 0; i < n; i++) { panel.begin(now += 20); for (let k = 0; k < 12; k++) renderer.renderBufferDirect(0, {}, 0, 0, k < 4 ? crate : wolf); renderer.renderBufferDirect(0, null, 0, 0, wolf); panel.end(); } };
@@ -166,9 +168,9 @@ assert.match(box.textContent, /^Frames per second: 50$/m);
 assert.match(box.textContent, /^CPU: 0\.\d ms per frame \(\d+%\)$/m);
 assert.match(box.textContent, /^GPU: 2\.0 ms per frame \(10%\)$/m);
 assert.match(box.textContent, /^JavaScript memory: not available$/m);
-assert.match(box.textContent, /^GPU memory: not counted$/m);
+assert.match(box.textContent, /^GPU memory: not counted/m);
 assert.match(toggle.textContent, /^Draw calls: 12 \+ 1 for shadows ▴$/);
-assert.match(box.textContent, /Triangles: 3,456$/m);
+assert.match(box.textContent, /Triangles: 3,456$/m); assert.match(box.textContent, /^Picture: 1600 × 900, ratio 1$/m);
 assert.match(limit.textContent, /^Limited by: screen, 50 Hz ▴$/, 'even steps with little to do');
 assert.equal(why.hidden, true);
 assert.equal(countWork(() => { const end = performance.now() + 60; while (performance.now() < end); return 'done'; }), 'done');
@@ -190,6 +192,17 @@ assert.equal(box.textContent, text); assert.equal(box.hidden, true);
 keys[0]({ key: 'F3', preventDefault() {} });
 run(60);
 assert.ok(card.begun > begun, 'shown again, it does');
+
+// ---- the overdraw
+const layers = box.children.at(-1), colours = box.children.at(-2);
+assert.equal(layers.textContent, 'Overdraw ▴'); assert.equal(colours.hidden, true);
+layers.onclick(); run(60);
+assert.equal(view.on, true); assert.equal(colours.hidden, false);
+assert.equal(layers.textContent, 'Overdraw: 2.6 layers per pixel, up to 14 ▾');
+keys[0]({ key: 'F3', preventDefault() {} });
+assert.equal(view.on, false, 'the picture is back when the panel goes'); assert.equal(colours.hidden, true);
+keys[0]({ key: 'F3', preventDefault() {} }); run(60);
+assert.equal(layers.textContent, 'Overdraw ▴');
 
 // ---- the list of draw calls
 assert.equal(table.hidden, true, 'closed at first');

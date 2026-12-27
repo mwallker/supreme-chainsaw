@@ -516,7 +516,7 @@ function enterGame(view) {
     mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
     mctx.restore();
   };
-  const panel = mountFps(renderer.gl);
+  const panel = mountFps(renderer.gl, { overdraw: renderer.overdraw });
   let last = performance.now(), lastMini = 0;
   const loop = (now) => {
     panel.begin(now);

@@ -2,10 +2,12 @@
 // Shows frame rate and frame times, what limits them, what the processor and the graphics card
 // spend on a frame, memory, draw calls and triangles. A click on the draw calls lists where they
 // come from, and one on the limit the stages of a frame and what happened in the slow ones.
-// F3 toggles the panel; the choices are saved. While it is hidden, nothing is measured.
-import { GpuTimer, gpuMemory, trackGpuWork } from '../render/gpu-cost.js';
+// The last line colours the picture by the layers that are drawn over each other.
+// F3 toggles the panel; the choices are saved, except for the colours. While it is hidden, nothing is measured.
+import { GpuTimer, canvasSamples, gpuMemory, trackGpuWork } from '../render/gpu-cost.js';
 import { PART_NAMES, Refresh, STAGE, STAGE_NAMES, frameCost, limitOf, part, partOf, timeShadows } from '../render/frame-cost.js';
-import { frameGraph, whyTable } from './frame-table.js';
+import { LAYER_COLOURS } from '../render/overdraw-scale.js';
+import { frameGraph, overdrawKey, whyTable } from './frame-table.js';
 import { DrawList } from '../render/draw-list.js';
 import { drawTable } from './draw-table.js';
 
@@ -14,6 +16,7 @@ const WINDOW_MS = 500;
 const MB = 2 ** 20;
 
 let el = null, visible = true, reports = null;
+let layers = null, layersKey, layersView; // the last line, if the page has a view to show
 let toggle, table, limit, why, graph, text, listed = false, explained = false;
 const open = new Set(); // the groups of the list that show what is in them
 
@@ -48,6 +51,7 @@ function ensureOverlay(parent) {
     visible = !visible;
     el.hidden = !visible;
     save(KEY, visible ? 'on' : 'off');
+    if (!visible && layersView?.on) { layersView.on = false; expand(); } // or nobody would know how to get the picture back
     listen();
   });
   // Nothing is drawn in a tab that is not looked at. That is no slow frame.
@@ -67,15 +71,23 @@ function opener(name, title, press) {
 }
 const arrow = (on) => on ? '▾' : '▴';
 function expand() {
-  el.style.background = `rgba(0,0,0,${listed || explained ? 0.8 : 0.55})`;
+  el.style.background = `rgba(0,0,0,${listed || explained || layersView?.on ? 0.8 : 0.55})`;
   // Side by side they would not fit on the screen.
   table.el.style.height = `min(${explained ? 24 : 45}vh,280px)`;
   why.el.style.height = `min(${listed ? 32 : 50}vh,420px)`;
-  for (const [button, list, on] of [[toggle, table.el, listed], [limit, why.el, explained]]) {
+  for (const [button, list, on] of [[toggle, table.el, listed], [limit, why.el, explained], [layers, layersKey, !!layersView?.on]]) {
+    if (!button) continue;
     list.hidden = !on;
     button.setAttribute('aria-expanded', String(on));
     button.textContent = button.textContent.replace(/[▴▾]$/, '') + arrow(on);
   }
+}
+function offerLayers(view) {
+  layersView = view;
+  if (!view || layers) return;
+  layersKey = overdrawKey(el, LAYER_COLOURS);
+  layers = opener('Overdraw ', 'Colour the picture by the layers that are drawn over each other', () => { layersView.on = !layersView.on; });
+  expand();
 }
 /** Have the browser tell what scripts and the layout of the page took in long frames, as long as the panel is there to show it. */
 function listen() {
@@ -99,12 +111,13 @@ const typical = (records, of) => part(records.map(of), 0.5);
 const megabytes = (bytes) => `${Math.round(bytes / MB).toLocaleString('en-US')} MB`;
 
 /**
- * Mounts the overlay once (repeat calls reuse it) for a THREE.WebGLRenderer.
+ * Mounts the overlay once (repeat calls reuse it) for a THREE.WebGLRenderer, and an OverdrawView of it to switch on and off.
  * Call begin(now) first in every animation frame, with the rAF timestamp, and end() when all is drawn.
  * Between the two nothing else may time the card.
  */
-export function mountFps(renderer, { parent = document.body } = {}) {
+export function mountFps(renderer, { parent = document.body, overdraw = null } = {}) {
   ensureOverlay(parent);
+  offerLayers(overdraw);
   const gl = renderer.getContext(), work = trackGpuWork(gl), refresh = new Refresh();
   const timer = new GpuTimer(gl, PART_NAMES.length), draws = new DrawList(renderer, work, (count, source) => frameCost.firstUse(count, source));
   timeShadows(renderer);
@@ -130,8 +143,14 @@ export function mountFps(renderer, { parent = document.body } = {}) {
     graph(shown, frameCost.hitches, refresh.ms, pace);
     el.style.color = fps >= 50 ? '#cfe' : fps >= 30 ? '#fd8' : '#f99';
     toggle.textContent = `Draw calls: ${calls} + ${shadows} for shadows ${arrow(listed)}`;
+    if (layers) {
+      const seen = layersView.sample();
+      layers.textContent = `Overdraw${seen ? `: ${seen.mean.toFixed(1)} layers per pixel, up to ${seen.most}` : ''} ${arrow(layersView.on)}`;
+    }
+    const samples = canvasSamples(gl);
     text.textContent = [
       `Triangles: ${triangles.toLocaleString('en-US')}`,
+      `Picture: ${gl.drawingBufferWidth} × ${gl.drawingBufferHeight}, ratio ${+(renderer.getPixelRatio?.() ?? 1).toFixed(2)}${samples === null ? '' : `, ${samples || 'no'} samples`}`,
       `Frames per second: ${fps.toFixed(0)}`,
       `Average frame time: ${frame.toFixed(1)} ms`,
       `Slowest frame: ${Math.max(...shown.map((r) => r.ms)).toFixed(1)} ms`,

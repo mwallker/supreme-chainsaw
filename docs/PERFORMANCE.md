@@ -68,6 +68,13 @@ The graph shows the last 240 frames; point at one to read it. Click the line to 
 - Work that is done now and then and may take more than a few milliseconds: `const from = frameCost.mark()` before it and `frameCost.did('What was done', from)` after it. Then a slow frame says its name.
 - Both cost nothing without the panel. Never start a GPU timer of your own inside a frame.
 
+**Overdraw**, the last line, colours the picture by the number of layers that are drawn at each pixel, and says how many there are on average. The colours always mean the same, so pictures from before and after a change can be compared. With it, `Picture` says how many pixels there are to fill.
+
+- It shows layers and not time: one layer of water costs far more than one of smoke. It leaves out the shadow map, the smoothing, and what the smoothed edges of triangles cost on top.
+- The clear parts of a leaf or a spark count, since the shader runs for them too. Leaves of the same mesh that hide each other all count, which is the most it can be.
+- See-through things that cover much of the picture are what to look for, and solid things that are drawn before what hides them.
+- The scene is drawn a second time for it. While it is on, the times of the panel are too long; draw calls and triangles stay right.
+
 What it cannot tell: garbage collection, which browsers do not report, and which mesh the data for the card belongs to. `Cause not seen` means that no clock of ours saw the time go. It may be that, the driver, or a script too short for the browser to report (a frame under 50 ms). While the page computes, the card waits and its clock runs on, so the panel blames the card only when it took clearly longer than the script.
 
 ## Measure before and after

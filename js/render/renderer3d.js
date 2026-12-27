@@ -8,6 +8,7 @@ import { PostAA } from './post-aa.js';
 import { MeshView } from './mesh-view.js';
 import { trackGpuMemory } from './gpu-cost.js';
 import { STAGE, frameCost } from './frame-cost.js';
+import { OverdrawView } from './overdraw.js';
 import { named } from './draw-list.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { StatusBodies } from './vfx/status/bodies.js';
@@ -550,6 +551,7 @@ export class Renderer {
     this.gl.toneMappingExposure = 1.05;
     this.postAA = new PostAA(this.gl);
     this.meshView = new MeshView(this.gl); // off until someone sets `on`
+    this.overdraw = new OverdrawView(this.gl); // so is this one, which covers the picture
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -2031,10 +2033,12 @@ export class Renderer {
     this.updateParticles(dt);
     frameCost.stage(STAGE.SCENE);
     this.gl.render(this.scene, this.camera);
-    frameCost.stage(STAGE.REST);
-    this.meshView.render(this.scene, this.camera);
+    frameCost.stage(STAGE.VIEW);
+    if (!this.overdraw.on) this.meshView.render(this.scene, this.camera);
     frameCost.stage(STAGE.SMOOTHING);
     this.postAA.render();
+    frameCost.stage(STAGE.VIEW);
+    this.overdraw.render(this.scene, this.camera);
     frameCost.stage(STAGE.REST);
     this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
     frameCost.stage(STAGE.INTERFACE);

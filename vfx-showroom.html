@@ -17,7 +17,7 @@
   .panel {background:#181b20ed;border-radius:10px;pointer-events:auto}
   #biomes {grid-area:biomes;justify-self:center;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px}
   #effectList {grid-area:effects;width:264px;overflow:auto;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
-  body:has(#performance:not([hidden])) #effectList {margin-bottom:161px} /* the list ends above the performance panel */
+  body:has(#performance:not([hidden])) #effectList {margin-bottom:191px} /* the list ends above the performance panel */
   #effectList section {padding:10px;flex:none}
   #effectList h2 {margin:0 0 8px;font-size:14px}
   #effectList section div {display:grid;grid-template-columns:1fr 1fr;gap:4px}
@@ -706,7 +706,7 @@ get('place').value = Object.hasOwn(places,query.get('view')) ? query.get('view')
 if (effect?.maker) await effect.maker.prepare(); // the painters work while the ground is made
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 settle();
-const panel = mountFps(r.gl);
+const panel = mountFps(r.gl, {overdraw:r.overdraw});
 const moveCamera = mountCameraKeys(r.cam,{left:hx(0,0), right:hx(map.W-1,0), top:hz(0,0), bottom:hz(0,map.H-1)});
 let last = performance.now();
 function draw(now) {

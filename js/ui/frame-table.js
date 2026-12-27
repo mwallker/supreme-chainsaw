@@ -59,6 +59,17 @@ export function frameGraph(parent) {
   };
 }
 
+/** What the colours of the overdraw view mean, see render/overdraw.js. */
+export function overdrawKey(parent, colours) {
+  const el = make('div', `width:${WIDE}px;margin:4px 0`, parent);
+  make('div', '', el, 'Layers drawn at each pixel');
+  make('div', `height:10px;border:1px solid #cfe6;background:linear-gradient(90deg,${colours.map(([, colour]) => colour).join()})`, el);
+  const scale = make('div', 'display:flex;justify-content:space-between', el);
+  colours.forEach(([n], i) => make('span', '', scale, i === colours.length - 1 ? `${n}+` : String(n)));
+  make('div', 'opacity:.75', el, 'CPU and GPU times include this view');
+  return el;
+}
+
 const ROW = 'display:grid;grid-template-columns:1fr 62px;gap:0 6px;text-align:right';
 /** The list: the stages of the processor, the parts of the card, and the slow frames with what happened in them. */
 export function whyTable(parent) {

@@ -93,7 +93,7 @@ if (query.get('measure')==='1') {
   status.hidden = true;
 } else {
   const lap = Math.max(1,number('lap',30)), every = Math.max(0,number('every',2));
-  const panel = mountFps(r.gl);
+  const panel = mountFps(r.gl, {overdraw:r.overdraw});
   let last = performance.now(), due = last+every*1000, busy = false;
   const loop = now => {
     if (window.stressError) return;
