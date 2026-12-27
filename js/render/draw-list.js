@@ -23,16 +23,18 @@ const count = (to, shadow, calls, triangles) => { if (shadow) to.shadows += call
 /** Counts what a THREE.WebGLRenderer draws between begin() and end(). `calls` and `triangles` are those of the picture, `shadows` the calls into the shadow map. */
 export class DrawList {
   #on = false; #detail = false; #inside = false; #sources = new WeakMap();
-  constructor(renderer) {
+  /** `work` counts the shaders (trackGpuWork), and `firstUse(count, source)` is told what was drawn with new ones. */
+  constructor(renderer, work = null, firstUse = null) {
     this.total = zero();
     this.things = new Map(); // "Group/thing" → { group, thing, calls, shadows, triangles }, empty unless begin() was asked for it
     const own = renderer.renderBufferDirect, { info } = renderer;
     renderer.renderBufferDirect = (camera, scene, geometry, material, object, part) => {
       // Both sides of a pane are drawn by calling this again from within. `info.aside` is set while something draws over the finished picture.
       if (!this.#on || this.#inside || info.aside) return own.call(renderer, camera, scene, geometry, material, object, part);
-      const { calls, triangles } = info.render;
+      const { calls, triangles } = info.render, used = work?.used;
       this.#inside = true;
       try { own.call(renderer, camera, scene, geometry, material, object, part); } finally { this.#inside = false; }
+      if (work && work.used !== used) firstUse(work.used - used, sourceOf(object));
       // The difference and not one: empty meshes come here too, and draw nothing.
       if (info.render.calls !== calls) this.#add(object, scene === null, info.render.calls - calls, info.render.triangles - triangles); // only the shadow map is drawn without a scene
     };

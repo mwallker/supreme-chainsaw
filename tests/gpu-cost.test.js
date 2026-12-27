@@ -1,6 +1,6 @@
 // The performance panel: what is allocated on the card is counted right, and the card is timed without waiting or nesting.
 import assert from 'node:assert/strict';
-import { GpuTimer, gpuMemory, trackGpuMemory } from '../js/render/gpu-cost.js';
+import { GpuTimer, gpuMemory, trackGpuMemory, trackGpuWork } from '../js/render/gpu-cost.js';
 
 /** As much of a page as the panel needs. */
 function fakePage() {
@@ -111,6 +111,39 @@ assert.equal(card.deleted, 1);
 timer.begin(); timer.begin(); timer.end(); timer.end(); // a frame that threw leaves its query open
 assert.equal(card.running, null);
 
+// in parts: one after the other, and together the whole frame
+card.ready = true;
+const split = new GpuTimer(clock, 3), into = {};
+split.begin(into, 0); split.part(1); split.part(1); split.part(2); split.part(1); split.end();
+assert.equal(into.gpu, undefined, 'not known yet');
+split.begin(); split.part(2); split.end(); split.begin();
+assert.equal(into.gpu, 8, 'four stretches of 2 ms');
+assert.equal(split.take(), 5, 'the mean of a frame of 8 ms and one of 2');
+assert.deepEqual(split.takeParts(), [2, 4, 2], 'a frame that was timed as a whole does not count here');
+assert.equal(split.takeParts(), null);
+split.end(); card.ready = false;
+const asked = card.begun;
+for (let i = 0; i < 20; i++) { split.begin(null, 0); split.part(1); split.end(); }
+assert.equal((card.begun - asked) % 2, 0, 'a frame is left out with all its parts');
+card.ready = true;
+
+// ---- what is sent, and new shaders
+const sentTo = [], wire = {};
+for (const name of ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'linkProgram', 'useProgram']) wire[name] = function (...a) { assert.equal(this, wire); sentTo.push(a); };
+const work = trackGpuWork(wire), sends = (bytes, name, ...a) => { const was = work.sent; wire[name](...a); assert.equal(work.sent - was, bytes, name); assert.deepEqual(sentTo.at(-1), a, 'the call goes through as it was'); };
+assert.equal(trackGpuWork(wire), work, 'counted once');
+sends(40, 'bufferData', 0, new Float32Array(10), 0);
+sends(0, 'bufferData', 0, 4096, 0);
+sends(40, 'bufferSubData', 0, 0, new Float32Array(10));
+sends(12, 'bufferSubData', 0, 8, new Float32Array(10), 2, 3);
+sends(256, 'texImage2D', 0, 0, 0, 0, 0, { width: 8, height: 8 });
+sends(0, 'texImage2D', 0, 0, 0, 8, 8, 0, 0, 0, null);
+sends(64, 'texSubImage2D', 0, 0, 0, 0, 4, 4, 0, 0, new Uint8Array(64));
+sends(64, 'texSubImage3D', 0, 0, 0, 0, 0, 4, 4, 1, 0, 0, new Uint8Array(64), 0);
+const program = {};
+wire.linkProgram(program); wire.useProgram(program); wire.useProgram(null); wire.useProgram(program);
+assert.deepEqual([work.compiled, work.used], [1, 1], 'only the first use counts');
+
 const without = new GpuTimer({ getExtension: () => null });
 without.begin(); without.end();
 assert.equal(without.supported, false); assert.equal(without.take(), null);
@@ -124,7 +157,7 @@ globalThis.addEventListener = (type, f) => { if (type === 'keydown') keys.push(f
 const { countWork, mountFps } = await import('../js/ui/fps.js');
 const { named } = await import('../js/render/draw-list.js');
 const info = { render: { calls: 0, triangles: 0 } }, renderer = { getContext: () => clock, info, renderBufferDirect: () => { info.render.calls++; info.render.triangles += 288; } };
-const panel = mountFps(renderer), box = body.children[0], [table, toggle] = box.children;
+const panel = mountFps(renderer), box = body.children[0], [table, toggle, why, limit] = box.children;
 const wolf = { name: named('Creatures', 'wolf') }, crate = { name: named('Objects', 'crate') };
 let now = 1000;
 const run = (n) => { for (let i = 0; i < n; i++) { panel.begin(now += 20); for (let k = 0; k < 12; k++) renderer.renderBufferDirect(0, {}, 0, 0, k < 4 ? crate : wolf); renderer.renderBufferDirect(0, null, 0, 0, wolf); panel.end(); } };
@@ -134,10 +167,21 @@ assert.match(box.textContent, /^CPU: 0\.\d ms per frame \(\d+%\)$/m);
 assert.match(box.textContent, /^GPU: 2\.0 ms per frame \(10%\)$/m);
 assert.match(box.textContent, /^JavaScript memory: not available$/m);
 assert.match(box.textContent, /^GPU memory: not counted$/m);
-assert.match(box.textContent, /Draw calls: 12 \+ 1 for shadows ▴Triangles: 3,456$/m);
+assert.match(toggle.textContent, /^Draw calls: 12 \+ 1 for shadows ▴$/);
+assert.match(box.textContent, /Triangles: 3,456$/m);
+assert.match(limit.textContent, /^Limited by: screen, 50 Hz ▴$/, 'even steps with little to do');
+assert.equal(why.hidden, true);
 assert.equal(countWork(() => { const end = performance.now() + 60; while (performance.now() < end); return 'done'; }), 'done');
 run(26);
 assert.ok(+/^CPU: ([\d.]+)/m.exec(box.textContent)[1] >= 2, 'work between frames counts: ' + box.textContent);
+limit.onclick();
+assert.equal(why.hidden, false); assert.equal(saved.get('emberwake.fps.why.v1'), 'open');
+run(60);
+assert.match(why.textContent, /This panel\d/, 'the stages are listed'); assert.match(why.textContent, /GPUms.*Everything else2\.00/); assert.match(why.textContent, /None so far/);
+now += 200; run(30);
+assert.match(why.textContent, /220 ms, \d s ago/, 'a slow frame is listed');
+assert.match(box.textContent, /^Slowest frame: 220\.0 ms$/m, 'and stays, longer than a refresh of the numbers');
+limit.onclick();
 const begun = card.begun, text = box.textContent;
 keys[0]({ key: 'F3', preventDefault() {} });
 run(60);

@@ -50,6 +50,26 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 - Whatever makes a geometry, material, texture or render target frees it in `dispose()`. An `InstancedMesh` has a `dispose()` of its own as well.
 - Give each mesh, or a parent of it, a name `Group/thing` with `named()` ([draw-list.js](../js/render/draw-list.js)). What has none appears under **Other** in the performance panel.
 
+## Why is it slow?
+
+The panel (F3) says what keeps frames from being shorter, under **Limited by**:
+
+| Limited by | Meaning |
+|---|---|
+| `screen, 60 Hz` | Nothing. Frames are as short as this screen allows. |
+| `CPU (creatures)` | The script, and the stage that takes most of it. |
+| `GPU` | The card: pixels, shaders and triangles. With the list open it also says which part. |
+| `work outside of the frame` | Neither. The page or the browser does something between the frames. |
+| `GPU or other work` | This browser cannot time the card. |
+
+The graph shows the last 240 frames; point at one to read it. Click the line to see the time of each stage, and the last eight slow frames with what happened in them: work such as `World built`, new shaders and what was drawn with them, data sent to the card, scripts and page layouts between the frames.
+
+- A new stage in the renderer: call `frameCost.stage(STAGE.X)` where it begins ([frame-cost.js](../js/render/frame-cost.js)).
+- Work that is done now and then and may take more than a few milliseconds: `const from = frameCost.mark()` before it and `frameCost.did('What was done', from)` after it. Then a slow frame says its name.
+- Both cost nothing without the panel. Never start a GPU timer of your own inside a frame.
+
+What it cannot tell: garbage collection, which browsers do not report, and which mesh the data for the card belongs to. `Not in this page` means that no clock of ours saw the time go, often in the driver. While the page computes, the card waits and its clock runs on, so the panel blames the card only when it took clearly longer than the script.
+
 ## Measure before and after
 
 1. **Count first.** Run `npm run dev` and open `http://localhost:8080/vfx-showroom.html?biome=ID&view=PLACE`. Click **Draw calls** in the panel to see which group they come from. A script can read `document.querySelector('#performance').textContent` two seconds after loading; [stress.mjs](../tools/stress.mjs) shows how to start Chrome on the real card. Note calls and triangles at the same place, zoom and window size, before the change and after it.
