@@ -1,6 +1,6 @@
 // The hexagons of the walking grid, laid over the ground: what the algorithm takes each cell for (`overlay.ground`, see walkGround in
 // sim/walking.js). Green has a way to it, blue can be stood on but not reached, red is blocked, orange is under another creature, and a
-// white line marks a step between two cells that is too high. Nothing is drawn on the wall of a cliff (`bare`). One mesh for the whole map, made anew only when the answer changes.
+// white line marks a step between two cells that is too high. Nothing is drawn on the wall of a cliff or on the rock of a cave (`bare`). One mesh for the whole map, made anew only when the answer changes.
 import * as THREE from 'three';
 import { CELL, HEX_R, hx, hz } from '../sim/hex.js';
 import { APART, BLOCKED, BODY, OPEN, outline } from '../sim/walking.js';
@@ -43,6 +43,7 @@ export class WalkGrid {
     }
     C.set(LINE);
     for (const [x, y, nx, ny] of cliffs) { // along the edge that the two hexagons share, on the upper one
+      if (bare?.has(map.idx(x, y)) || bare?.has(map.idx(nx, ny))) continue;
       const ax = hx(x, y), az = hz(x, y), bx = hx(nx, ny), bz = hz(nx, ny), ux = (bx - ax) / CELL, uz = (bz - az) / CELL;
       const mx = (ax + bx) / 2, mz = (az + bz) / 2, h = Math.max(top(ax, az), top(bx, bz)) + 0.02, base = v;
       for (const [along, across] of [[-1, -1], [1, -1], [1, 1], [-1, 1]])

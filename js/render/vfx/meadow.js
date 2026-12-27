@@ -955,6 +955,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     footAt:cave?.footAt,
     /** And how high the rock is drawn there for a camera, which some of it is cut off for. */
     seenAt:cave?.seenAt,
+    /** And whether a point lies in that rock. */
+    inRock:cave?.solid,
     /** Whether all of it stands: the timber of a mine is painted first. */
     ready:cave?.ready,
     plantTones: city ? {grass:plantTones.grass} : plantTones,

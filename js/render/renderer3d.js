@@ -2019,9 +2019,8 @@ export class Renderer {
       const [x, y] = this.hover;
       const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
       const r = c && this.creatures.get(c.id);
-      // around a creature: follow its feet; on the ground: a small glowing point where you point, or in the middle of the cell while
-      // a way is chosen, for that is where it ends
-      const o = this.overlay, pp = !r && !(o?.path || o?.area || o?.ground) && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
+      // around a creature: follow its feet; on the ground: a small glowing point where you point; a way ends in the middle of the cell all the same
+      const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
       this.hoverMesh.position.set(px, (r ? r.y : Math.min(this.surfAt(px, pz), Math.max(this.land?.seenAt?.(px, pz, this.camera) ?? Infinity, WATER_Y))) + 0.06, pz);

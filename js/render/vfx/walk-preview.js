@@ -14,9 +14,10 @@ const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way th
 const PACE = 7; // metres per second
 const LOOK = 250; // ms between two looks at what lies on the stage
 
-/** `scene()` tells what is on the stage: { land, house, floor, objects, solids(), streamAt(x, z), frozen }. `land` changes with the ground, `floor` is the height of
+/** `scene()` tells what is on the stage: { land, house, floor, objects, solids(), streamAt(x, z), inRock(x, z), frozen }. `land` changes with the ground, `floor` is the height of
  * that of the house, and `objects` stand there without being entities.
  * Which of the `solids` of the scenery are in the way says data/blocking.js, and a `frozen` river carries, as ice on deep water does in the game.
+ * Nothing is drawn on the solid rock of a cave (`inRock`): it is cut off for the camera, and the grid would hang in the air.
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
 export function mountWalking(r, panel, stage, scene, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
@@ -38,7 +39,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
   /** Who and what is there besides the figure, by id. The training dummy is a model of the page, and in no simulation. */
   const others = () => recordsOf(r, state).filter((e) => e !== me);
   /** The map as the rules see it: that of the playground, with the walls of the house on it. */
-  function learn({ house, floor: high, objects, solids, streamAt, frozen }) {
+  function learn({ house, floor: high, objects, solids, streamAt, inRock, frozen }) {
     floor = house && high !== null ? (x, z) => indoors(house, x, z) ? high : null : null;
     const own = view.map, walls = house ? houseWalls(house) : null;
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
@@ -46,6 +47,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     if (walls) stampWalls(map, walls);
     const things = solids();
     bare = new Set(things.filter((o) => o.type === 'cliff').map((o) => map.idx(...worldToHex(o.x, o.z))));
+    if (inRock) map.tiles.forEach((_, k) => { const x = k % map.W, y = Math.floor(k / map.W); if (inRock(hx(x, y), hz(x, y))) bare.add(k); });
     const entities = Object.fromEntries(others().map((e) => [e.id, e]));
     const surfaces = { ...state.surfaces };
     if (frozen) map.tiles.forEach((t, k) => { if (t === T.DEEP) surfaces[k] = { type: 'ice' }; });
