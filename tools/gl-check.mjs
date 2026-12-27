@@ -12,17 +12,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { drawingFlags, installedBrowser, keepToTwoCores } from './light-load.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
-const CANDIDATES = [process.env.CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
-const exe = CANDIDATES.find((p) => fs.existsSync(p));
+const exe = installedBrowser();
 if (!exe) { console.log('SKIP: no Chrome/Chromium/Edge found (set CHROME=/path/to/browser)'); process.exit(0); }
 
 const server = http.createServer((req, res) => {
@@ -35,14 +31,10 @@ const server = http.createServer((req, res) => {
   });
 }).listen(0, '127.0.0.1');
 await new Promise((r) => server.on('listening', r));
-if (process.platform === 'win32' && !process.env.ALL_CORES) { // the browser inherits it
-  try { execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${process.pid}).ProcessorAffinity = 3`], { stdio: 'ignore' }); }
-  catch { console.log('Could not keep to two cores'); }
-}
-const software = process.env.SOFTWARE || process.env.CI ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
+keepToTwoCores();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'emberwake-gl-'));
-const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=0', ...software,
-  '--ignore-gpu-blocklist', '--no-first-run', '--window-size=320,200', '--user-data-dir=' + profile, `http://127.0.0.1:${server.address().port}/tools/gl-leak.html?cycles=${process.env.CYCLES || 6}${process.env.GL_SELFTEST_LEAK ? '&leak' : ''}`], { stdio: 'ignore' });
+const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=0', ...drawingFlags(),
+  '--no-first-run', '--window-size=320,200', '--user-data-dir=' + profile, `http://127.0.0.1:${server.address().port}/tools/gl-leak.html?cycles=${process.env.CYCLES || 6}${process.env.GL_SELFTEST_LEAK ? '&leak' : ''}`], { stdio: 'ignore' });
 
 let ws, code = 1;
 const done = async () => {

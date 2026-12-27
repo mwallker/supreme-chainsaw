@@ -2,8 +2,9 @@
 // node tools/shoot-cottage.mjs OUT_DIR view,view [house] [--inside] [--far] [--plain] [--joints]
 // Every picture shows the view twice, with textures and as a mesh. `--plain` leaves the mesh out, and
 // `--joints` shows the shade between the parts (joints.js) in its place.
+// It draws on the graphics card, in the installed Chrome or Edge, and keeps to two cores: see light-load.mjs.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url'; import { drawingFlags, installedBrowser, keepToTwoCores } from './light-load.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 // zoom, pitch and yaw of the camera, and the point to look at: metres from the middle of the house, height second
@@ -55,7 +56,8 @@ const server = http.createServer((ask,answer)=>{
   });
 }).listen(0,'127.0.0.1');
 await new Promise(done=>server.on('listening',done));
-const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+keepToTwoCores();
+const browser = await chromium.launch({executablePath:installedBrowser(), args:drawingFlags()});
 try {
   const page = await browser.newPage({viewport:{width:1100,height:700}});
   page.on('pageerror',e=>console.log('page error:',e.message));
