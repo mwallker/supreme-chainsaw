@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { hx, hz } from '../../sim/hex.js';
+import { stage } from './biome-profiles.js';
 
-export const roadCenter = new THREE.Vector2(hx(40,40),hz(40,40));
+export const roadCenter = new THREE.Vector2(hx(stage.x,stage.y),hz(stage.x,stage.y));
 export const roadSpan = 16;
 const initialPath = [[-6,1],[-3,1.4],[0,0],[3,-1.4],[6,-1]];
 

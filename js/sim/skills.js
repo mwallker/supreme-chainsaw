@@ -3,7 +3,7 @@
 import { ri, roll, chance, circleTiles, dist } from '../util.js';
 import { dealDamage, applyElement, strike, applyArea, addStatus, heal, windArea, windCells, cleanse, raiseStone } from './rules.js';
 import { walkable } from './map.js';
-import { hx, hz, worldToHex, CELL } from './hex.js';
+import { hx, hz, worldToHex, CELL, STEPS } from './hex.js';
 import { OBJECTS } from '../data/objects.js';
 import { blocks } from '../data/blocking.js';
 import { weaponOf, ammoOf, statMult } from './entities.js';
@@ -53,7 +53,7 @@ export const SKILLS = {
       strike(G, e, x, y, this.damageType, () => Math.round(ri(3, 5) * statMult(e, 'finesse')), { miss, tile: { ignite: true } });
     } },
   dash: { n: 'Dash', i: '»', c: '#8fd0ff', ap: 1, cd: 3, range: 0, target: 'self', d: '+6 m of movement this turn.',
-    cast(G, e) { e.mp += 12; G.float(e, '+6 m move', '#8fd0ff'); } },
+    cast(G, e) { e.mp += 6 * STEPS; G.float(e, '+6 m move', '#8fd0ff'); } },
   mend: { n: 'Mend', i: '❤', c: '#ff8fb1', ap: 2, cd: 2, range: 5, target: 'ally', effectType: 'holy', d: 'Heal an ally (or yourself) for 8-12 (+Intellect). Revives downed allies.',
     cast(G, e, { target }) { heal(G, target, spell(e, 8, 12), false, e); } },
   acid_splash: { attack: true, n: 'Acid Splash', i: '☣', c: EC.poison, ap: 2, cd: 2, range: 6, los: true, target: 'tile', damageType: 'poison', d: 'Poison damage and a puddle of poison. Poison + fire = explosion. Eats away armour (Corroded).',

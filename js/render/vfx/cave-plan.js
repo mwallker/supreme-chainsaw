@@ -2,13 +2,14 @@
 // caverns.js draws them, and goes only by the heights of the map: a level may have any other plan.
 import { hash, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, neighbors } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
 
 /** How many levels the solid rock stands above the lowest floor. What is at least `SOLID` levels high is rock and no floor. */
 export const ROCK = 10, SOLID = 7;
 
-const MIDDLE = {x:hx(40,40), z:hz(40,40)}; // the stage, in metres. All below counts from there: x to the east, z to the south
-const EAST = 79*CELL, SOUTH = 79*ROW*CELL;
+const MIDDLE = (([x,y])=>({x:hx(x,y), z:hz(x,y)}))(worldToHex(20.25,17.57)); // the stage, in metres. All below counts from there: x to the east, z to the south
+const SIDE = Math.round(40/CELL), HOME = worldToHex(MIDDLE.x,MIDDLE.z); // the same as in biome-profiles.js, which imports this
+const EAST = (SIDE-1)*CELL, SOUTH = (SIDE-1)*ROW*CELL;
 
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 /** How far a point lies inside of an oval, in metres, about. */
@@ -60,7 +61,7 @@ export function cavePlan(seed) {
     views:{hall:{x:MIDDLE.x-1.4, z:MIDDLE.z-1.2, zoom:1.15}, grotto:{x:grotto.x+MIDDLE.x-.4, z:grotto.z+MIDDLE.z+.4, zoom:2}, gallery:{x:gallery.x+MIDDLE.x, z:gallery.z+MIDDLE.z+.4, zoom:2}, mine:{x:pit.x+MIDDLE.x+.6, z:pit.z+MIDDLE.z+.6, zoom:2.4}, inside:{x:MIDDLE.x-1.6, z:MIDDLE.z-1.8, zoom:2.3, pitch:.17, yaw:.62}},
     floor(px,pz,wet = false) {
       // Rock closes the map all around. Only the river goes on.
-      if (!wet && (px<1.2 || pz<1.2 || px>EAST-.8 || pz>SOUTH-.8)) return ROCK;
+      if (!wet && (px<1.25 || pz<1.25 || px>EAST-.8 || pz>SOUTH-.8)) return ROCK;
       const x = px-MIDDLE.x, z = pz-MIDDLE.z, {deep,climb,rise} = room(x,z,wet);
       if (deep<=0) return ROCK;
       if (wet || Math.hypot(x,z)<7) return 0;
@@ -69,22 +70,22 @@ export function cavePlan(seed) {
   };
 }
 
-/** Cuts the caverns into an 80x80 stage map. `water(x,y)` says which cells the river takes. What nobody could reach from the stage stays rock. */
+/** Cuts the caverns into the stage map. `water(x,y)` says which cells the river takes. What nobody could reach from the stage stays rock. */
 export function layoutCave(map, seed, water) {
-  const {floor} = cavePlan(seed), levels = new Uint8Array(80*80), reached = new Uint8Array(80*80), next = [[40,40]];
-  for (let y=0;y<80;y++) for (let x=0;x<80;x++) levels[map.idx(x,y)] = floor(hx(x,y),hz(x,y),water(x,y));
-  reached[map.idx(40,40)] = 1;
+  const {floor} = cavePlan(seed), levels = new Uint8Array(SIDE*SIDE), reached = new Uint8Array(SIDE*SIDE), next = [HOME];
+  for (let y=0;y<SIDE;y++) for (let x=0;x<SIDE;x++) levels[map.idx(x,y)] = floor(hx(x,y),hz(x,y),water(x,y));
+  reached[map.idx(...HOME)] = 1;
   for (let at;(at = next.pop());) for (const [x,y] of neighbors(...at)) {
-    if (x<0 || y<0 || x>79 || y>79 || reached[map.idx(x,y)] || levels[map.idx(x,y)]===ROCK) continue;
+    if (x<0 || y<0 || x>=SIDE || y>=SIDE || reached[map.idx(x,y)] || levels[map.idx(x,y)]===ROCK) continue;
     reached[map.idx(x,y)] = 1;
     next.push([x,y]);
   }
   // Halls of different heights meet in slopes: no cell of the floor lies more than a level above the one beside it.
-  for (let level=0;level<SOLID;level++) for (let y=0;y<80;y++) for (let x=0;x<80;x++) {
+  for (let level=0;level<SOLID;level++) for (let y=0;y<SIDE;y++) for (let x=0;x<SIDE;x++) {
     if (!reached[map.idx(x,y)] || levels[map.idx(x,y)]!==level) continue;
     for (const [a,b] of neighbors(x,y)) if (map.inb(a,b) && reached[map.idx(a,b)]) levels[map.idx(a,b)] = Math.min(levels[map.idx(a,b)],level+1);
   }
-  for (let y=0;y<80;y++) for (let x=0;x<80;x++) {
+  for (let y=0;y<SIDE;y++) for (let x=0;x<SIDE;x++) {
     const k = map.idx(x,y);
     map.tiles[k] = water(x,y) ? T.SHALLOW : T.DIRT;
     map.elev[k] = reached[k] ? levels[k] : ROCK;

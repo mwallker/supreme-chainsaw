@@ -3,6 +3,7 @@ import { ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES } from '../data/classes.js';
 import { HEROES } from '../data/heroes.js';
+import { STEPS } from './hex.js';
 
 export const MAX_SLOTS = 32;
 
@@ -49,8 +50,8 @@ export function speedOf(e) {
   if (e.st?.oiled || e.st?.mired) s = Math.max(1, Math.floor(s / 2));
   return s;
 }
-/** Movement per turn in cells (2 cells = 1 m): what `e.mp` is filled with when a turn starts. */
-export const moveRange = (e) => speedOf(e) * 2;
+/** Movement per turn in cells (STEPS of them are 1 m): what `e.mp` is filled with when a turn starts. */
+export const moveRange = (e) => speedOf(e) * STEPS;
 export function armorOf(e) {
   let a = 0;
   if (e.kind === 'enemy') a = ENEMIES[e.type].armor || 0;

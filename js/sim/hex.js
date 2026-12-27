@@ -6,7 +6,7 @@
 //
 //   world x = (x + 0.5 + (y & 1) / 2) · CELL        world z = (y · √3/2 + 0.5) · CELL
 
-export const CELL = 0.5; // world units between neighbouring cells
+export const CELL = 0.6; // world units between neighbouring cells
 export const STEPS = 1 / CELL; // cells per world unit
 export const ROW = Math.sqrt(3) / 2; // vertical distance between rows, in cells
 export const HEX_R = CELL / Math.sqrt(3); // centre → corner, world units

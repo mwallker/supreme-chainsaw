@@ -10,7 +10,7 @@ import { BEINGS, FIXTURES, blocks } from '../js/data/blocking.js';
 import { OBJECTS } from '../js/data/objects.js';
 import { TILES } from '../js/data/tiles.js';
 import { cottagePlan } from '../js/render/buildings/plan.js';
-import { biomes, layoutBiome, stage } from '../js/render/vfx/biome-profiles.js';
+import { biomes, layoutBiome, stage, SIDE } from '../js/render/vfx/biome-profiles.js';
 import { WADE, depthAt, fathom } from '../js/render/vfx/water-depth.js';
 
 const plain = (W = 40, H = 40) => new WorldMap(W, H, new Uint8Array(W * H).fill(T.GRASS));
@@ -88,7 +88,7 @@ test('a river can be waded where it is shallow enough', () => {
 
 test('the stage stays dry and the rivers of the playground have deep and shallow water', () => {
   for (const biome of biomes) {
-    const map = new WorldMap(80, 80, new Uint8Array(6400));
+    const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE));
     layoutBiome(map, biome, 718, 'hill');
     const count = (t) => map.tiles.filter((x) => x === t).length;
     assert.equal(count(T.DEEP) > 0, !!biome.river, biome.id);
@@ -112,7 +112,7 @@ test('boulders and large crystals are in the way, pebbles are not', () => {
 
 test('only lava and the rift are pits', () => {
   for (const biome of biomes) {
-    const map = new WorldMap(80, 80, new Uint8Array(6400));
+    const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE));
     layoutBiome(map, biome, 718, 'hill');
     assert.equal(map.pit?.n, { ashlands: 'Lava', void: 'Rift' }[biome.id]);
     if (map.pit) assert.ok(map.pit.block && map.tiles.includes(T.SHALLOW) && !map.tiles.includes(T.DEEP), 'all of it is the pit');

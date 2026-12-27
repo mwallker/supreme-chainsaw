@@ -76,7 +76,7 @@ function creatureValue(att, c, dmg, sv = 0) {
 }
 
 /**
- * The cells e can walk to within `budget` steps (half metres), nearest first by the length of a real
+ * The cells e can walk to within `budget` steps (cells), nearest first by the length of a real
  * any-angle route there (the same measure as the movement area a player sees): [x, y, steps].
  */
 function reachable(G, e, budget, block) {
@@ -88,7 +88,7 @@ function reachable(G, e, budget, block) {
 // ---------------------------------------------------------------- surface chain prediction
 function flood(G, x, y, pred, limit) {
   const { map, state } = G;
-  return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) }); // cells are half a metre
+  return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) }); // cells are 0.6 m
 }
 const waterish = (s) => s && (s.type === 'water' || s.type === 'blood' || (s.type === 'poison' && s.m));
 const waterishAt = (G, x, y) => { const s = surfaceAt(G.state, G.map, G.map.idx(x, y)); return waterish(s) && !s.e; };

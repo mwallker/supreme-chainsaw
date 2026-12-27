@@ -21,7 +21,7 @@ export function bodiesOf(map, index, me) {
 
 const MARGIN = 0.96; // shown a little short of the exact edge: real routes are straightened a touch less cleverly than the search
 /**
- * The area that `me` ({x, y}) can walk to with `steps` steps (half metres) of movement, bending round walls, cliffs and bodies. Null if
+ * The area that `me` ({x, y}) can walk to with `steps` steps (cells) of movement, bending round walls, cliffs and bodies. Null if
  * there are none. `g` has the length of the way to each cell in steps, or Infinity. The renderer draws it as `overlay.area`,
  * but by `shown`, which goes on under the bodies of others: they stand on the area and cut no holes in it.
  */

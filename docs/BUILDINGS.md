@@ -72,7 +72,7 @@ The address keeps the house: `house=718-thatch-50-45-60-2-wing.none-skin.timber`
 - **Paint in three steps.** Give the piece broad planes of colour, then its light and dark edges, then a few marks. `gather()` turns the result into flat dabs. Shade shifts to violet and light to cream; gaps are dark brown, never black.
 - **Bend the house, not the elements.** `warp` in `cottage.js` leans and settles the finished building by a few centimetres. Collision still uses the straight plan, so keep the lean small. Long flat faces need a point every metre or they will not follow the curve.
 - **Choices are drawn in a fixed order.** `cottagePlan` draws its main random numbers before using any of them, so moving a slider does not turn the house into a different one. Add new choices at the end.
-- **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the half-metre grid. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
+- **Buildings can be entered.** The doorway is 1.2 m wide, which always leaves a free cell on the grid of 0.6 m cells. `plan.walls` uses the level generator's `[ax, az, bx, bz, height, thickness]` segments. The test walks from the door to the hearth for 400 seeds.
 - **Free what you build.** `dispose()` on the building, smoke and materials returns all GPU memory. `npm run test:gl` checks this.
 
 ## Wall styles

@@ -1,7 +1,7 @@
 // Grid map, spatial index, pathfinding and line of sight. Shared by host and clients.
 import { T, TILES } from '../data/tiles.js';
 import { OBJECTS } from '../data/objects.js';
-import { neighbors, nbOffsets, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
+import { neighbors, nbOffsets, hexRange, hexDist, hx, hz, worldToHex, CELL, STEPS } from './hex.js';
 import { blocks } from '../data/blocking.js';
 import { stairBlocks } from './stairs.js';
 import { houseBlocks } from './houses.js';
@@ -155,16 +155,22 @@ function bakeWalls(map, walls) {
   const tight = (map.tight = new Uint8Array(map.W * map.H));
   for (let y = 0; y < map.H; y++) for (let x = 0; x < map.W; x++) if (grid.has(bucket(hx(x, y), hz(x, y))) && wallClearance(map, hx(x, y), hz(x, y)) < BODY_R + 0.05) tight[x + y * map.W] = 1;
 }
+/**
+ * Does a wall [ax, az, bx, bz, height, thickness] close a cell with its middle at this point? That takes a band wide enough that no step leads through it.
+ * It reaches less far beyond the end of the wall, or a doorway of 1.2 m would close up.
+ */
+export function wallCloses([ax, az, bx, bz, , th], px, pz) {
+  const t = ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), on = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + (bx - ax) * on), pz - (az + (bz - az) * on)) <= th / 2 + (t === on ? 0.2 : 0.15);
+}
 /** Marks every cell whose middle lies under a wall as wall, which blocks movement and sight. Leaves out the cells in `taken`. */
 export function stampWalls({ W, H, tiles }, walls, taken = new Set()) {
-  for (const [ax, az, bx, bz, , th] of walls) {
-    const r = th / 2 + 0.2, len2 = (bx - ax) ** 2 + (bz - az) ** 2;
+  for (const wall of walls) {
+    const [ax, az, bx, bz] = wall;
     const [c0x, c0y] = worldToHex(Math.min(ax, bx) - 1, Math.min(az, bz) - 1), [c1x, c1y] = worldToHex(Math.max(ax, bx) + 1, Math.max(az, bz) + 1);
     for (let y = Math.max(0, c0y); y <= Math.min(H - 1, c1y); y++)
       for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
-        const px = hx(x, y), pz = hz(x, y);
-        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
-        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && !TILES[tiles[x + y * W]].block) tiles[x + y * W] = T.WALL;
+        if (wallCloses(wall, hx(x, y), hz(x, y)) && !taken.has(x + y * W) && !TILES[tiles[x + y * W]].block) tiles[x + y * W] = T.WALL;
       }
   }
 }
@@ -231,7 +237,7 @@ export function walkable(map, index, x, y) {
   return map.inb(x, y) && !!map.nav?.walk[map.idx(x, y)];
 }
 
-const LOS_STEP = 0.2; // metres between samples along a sight line (a cell is 0.5 m wide)
+const LOS_STEP = 0.2; // metres between samples along a sight line (a cell is 0.6 m wide)
 /**
  * 3D line of sight along the real straight line between two points: from the eyes of a viewer to
  * the body of a target. Terrain (hills, cliffs), walls, mountains and obstacles block it when they
@@ -292,9 +298,9 @@ class Heap {
 // creatures walk straight lines and round corners instead of zig-zagging along hex edges.
 // A climb is a short step up or down a cliff followed by the same waypoint repeated CLIMB_STEPS
 // times: the creature pauses there (that is what the climb costs).
-// Paths carry `start` (the cell they begin on) and `steps`, their real length in half-metre steps.
+// Paths carry `start` (the cell they begin on) and `steps`, their real length in steps of one cell.
 
-const BODY_MARGIN = 0.34; // clearance (m) a straight leg keeps from blocked cells: a hex cell is 0.5 m but a crate is drawn 0.7 m wide, and a body has width
+const BODY_MARGIN = 0.34; // clearance (m) a straight leg keeps from blocked cells: a hex cell is 0.6 m but a crate is drawn 0.7 m wide, and a body has width
 const LEG_STEP = 0.15; // sampling interval (m) when testing a straight leg
 export const pathMetres = (path) => (path ? path.steps * CELL : 0);
 
@@ -319,7 +325,7 @@ function legClear(map, nav, sx, sy, tx, ty, block) {
       px = x; py = y;
     }
     // room to either side of the line, and a body's width from real walls, except right at its ends where the creature is already standing
-    if (t > 0.3 && t < S - 0.3 && wallClearance(map, wx, wz) < BODY_R) return false;
+    if (t > 0.29 && t < S - 0.29 && wallClearance(map, wx, wz) < BODY_R) return false;
     if (t > 0.3 && t < S - 0.3) for (const side of [-BODY_MARGIN, BODY_MARGIN]) {
       const [lx, ly] = worldToHex(wx - uz * side, wz + ux * side);
       if (!map.inb(lx, ly) || !nav.walk[lx + ly * W]) return false;
@@ -370,7 +376,7 @@ export function makePath(start, way) {
   return way;
 }
 /**
- * The first `maxSteps` steps (half metres) of a path: the last leg is cut where the budget runs out,
+ * The first `maxSteps` steps (cells) of a path: the last leg is cut where the budget runs out,
  * so a creature stops exactly as far as it can afford, not on the cell centre before. A climb is
  * never cut: it is done with its pause or not at all.
  */
@@ -468,7 +474,7 @@ function rawWay(cells, climbed) {
 
 // ---------------------------------------------------------------- reachable area
 /**
- * Everything a creature can walk to within `budget` steps (half metres) of movement: for every cell the
+ * Everything a creature can walk to within `budget` steps (cells) of movement: for every cell the
  * length of the shortest any-angle route there, or Infinity. It is a Dijkstra search in which a cell may
  * also be reached by a straight leg from its parent's parent (the same legs `findPath` straightens
  * routes into: no walls, cliffs, climbs or blocked cells, a body's width of room), so the area bends
@@ -511,6 +517,31 @@ export function reachField(map, index, sx, sy, budget, block) {
  * tables, barrels and other solid objects): positive on open ground, negative inside. Walls are measured
  * to their surface and cells as discs, so the outline of a hole is a rounded, smooth curve.
  */
+const SHORE = 0.5; // m: how far the edge of deep water is evened out, so that it runs along the water and not round its cells
+const waters = new WeakMap(); // by map.nav, which is made anew when the ground changes
+/** For every cell: 0 no deep water or lava, 1 a brook one cell wide, 2 a wide stretch. */
+function deepWater(map) {
+  let out = waters.get(map.nav);
+  if (out) return out;
+  const { W, H, tiles } = map;
+  out = new Uint8Array(W * H);
+  for (let k = 0; k < out.length; k++) { const t = TILES[tiles[k]]; if (t.block && (t.water || t.lava)) out[k] = 1; }
+  for (let k = 0; k < out.length; k++) if (out[k] && neighbors(k % W, (k / W) | 0).filter(([x, y]) => map.inb(x, y) && out[x + y * W]).length > 2) out[k] = 2;
+  waters.set(map.nav, out);
+  return out;
+}
+const broad = (map, x, y) => map.inb(x, y) && deepWater(map)[x + y * map.W] === 2;
+/** Distance (m) to the evened edge of deep water: the line where 0.42 of what lies around is water. A little under half, or a channel two cells wide would close up. */
+function shoreGap(map, cx, cy, wx, wz) {
+  const water = deepWater(map);
+  let wet = 0, all = 0;
+  for (const [x, y] of hexRange(cx, cy, 3)) {
+    const w = Math.exp(-((wx - hx(x, y)) ** 2 + (wz - hz(x, y)) ** 2) / (2 * SHORE * SHORE));
+    all += w;
+    if (map.inb(x, y) && water[x + y * map.W]) wet += w;
+  }
+  return (0.42 - wet / all) * SHORE * Math.sqrt(2 * Math.PI);
+}
 const WALL_CELL = 0.35; // m: an unwalkable cell this close to a wall surface is the wall's own footprint
 export function blockedGap(map, wx, wz) {
   const [cx, cy] = worldToHex(wx, wz), W = map.W, walk = map.nav.walk, K = 16;
@@ -519,7 +550,10 @@ export function blockedGap(map, wx, wz) {
   const ring = [[cx, cy]];
   for (const [x, y] of neighbors(cx, cy)) { ring.push([x, y]); for (const [x2, y2] of neighbors(x, y)) ring.push([x2, y2]); }
   // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface, measured above, is straight
-  for (const [x, y] of ring) if (!map.inb(x, y) || (!walk[x + y * W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.4 * CELL));
+  let shore = false;
+  for (const [x, y] of ring) if (broad(map, x, y)) shore = true;
+  else if (!map.inb(x, y) || (!walk[x + y * W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) sum += Math.exp(-K * (Math.hypot(wx - hx(x, y), wz - hz(x, y)) - 0.4 * CELL));
+  if (shore) sum += Math.exp(-K * shoreGap(map, cx, cy, wx, wz));
   return -Math.log(sum) / K;
 }
 /**
@@ -531,7 +565,7 @@ export function blockedGap(map, wx, wz) {
 export function reachLeft(map, g, budget, wx, wz) {
   const [cx, cy] = worldToHex(wx, wz);
   const wc = wallClearance(map, wx, wz);
-  if (!map.inb(cx, cy) || wc < 0.12 || (!map.nav.walk[cx + cy * map.W] && wallClearance(map, hx(cx, cy), hz(cx, cy)) > WALL_CELL)) return -99;
+  if (!map.inb(cx, cy) || wc < 0.12 || (!map.nav.walk[cx + cy * map.W] && !broad(map, cx, cy) && wallClearance(map, hx(cx, cy), hz(cx, cy)) > WALL_CELL)) return -99; // where the water begins, blockedGap says
   let best = Infinity;
   for (const [x, y] of [[cx, cy], ...neighbors(cx, cy)]) {
     if (!map.inb(x, y)) continue;

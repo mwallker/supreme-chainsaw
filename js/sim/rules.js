@@ -187,7 +187,7 @@ export const poisonTurns = (pw = 1) => Math.max(1, Math.round(2 * pw));
 
 function floodSame(G, x, y, pred, limit) {
   const { map, state } = G;
-  // limits were set for 1 m tiles; cells are half a metre. Nearest first, so a big pool is taken as a circle
+  // limits were set for 1 m tiles; cells are 0.6 m. Nearest first, so a big pool is taken as a circle
   return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) });
 }
 
@@ -346,7 +346,7 @@ export function applyElement(G, x, y, el, o = {}) {
       if (cur === 'poison' && !s.m) {
         if ((s.pw ?? 1) < BURN_MIN) return; // too thin to catch
         const tiles = floodSame(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150);
-        // one blast per square metre of poison (cells are half a metre; blasts overlap anyway)
+        // one blast per square metre of poison (cells are 0.6 m; blasts overlap anyway)
         const blasted = new Set();
         tiles.forEach(([tx, ty]) => {
           const kk = map.idx(tx, ty), pw = state.surfaces[kk]?.pw ?? 1;

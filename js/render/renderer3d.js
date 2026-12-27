@@ -477,14 +477,14 @@ class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
     this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.14 } } });
+      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
+  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), color = '#d8f4ff', fill = 0.36, band = 0.047 }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -886,7 +886,7 @@ export class Renderer {
         const px = i * S, pz = j * S;
         const [cx, cy] = worldToHex(px, pz);
         let ws = 0, h = 0, r = 0, g = 0, b = 0, m = 0, ws0 = 0, h0 = 0, lo = 99, hi = -99, stone = 0, way = 0, loose = 0;
-        // blend the cells within a metre so the half-metre grid never shows in the ground; where the
+        // blend the cells within a metre so the grid never shows in the ground; where the
         // height jumps by a cliff, a tight kernel keeps the rock face steep instead of a soft mound
         // (every cell within a metre of the point: the point may lie anywhere in its own cell)
         for (const [tx, ty] of discTiles(cx, cy, 1 + HEX_R)) {
@@ -1507,7 +1507,8 @@ export class Renderer {
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
         const gap = blockedGap(ar.map, wx, wz), c = reachLeft(ar.map, ar.shown, ar.budget, wx, wz);
         if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
-          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(Math.min(gap, 0), -0.5);
+          if (gap >= 0) return -99;
+          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
           return -99;
         }
         let sum = c, n = 1;
@@ -1884,7 +1885,7 @@ export class Renderer {
    */
   moveCreatures(S, dt) {
     const combat = !!S.combat;
-    const pace = (combat ? 1000 / 85 : 1000 / 68) * CELL; // metres per second, matching the host's walking speed
+    const pace = 1000 / (combat ? 170 : 136); // metres per second, matching the host's walking speed
     for (const e of Object.values(S.entities)) {
       if (e.kind === 'object') continue;
       const [tx, tz] = entPos(e);

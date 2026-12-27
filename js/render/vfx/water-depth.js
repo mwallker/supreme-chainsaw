@@ -6,7 +6,7 @@ import { CELL, hexRange, hx, hz } from '../../sim/hex.js';
 /** Depth in metres so many metres from the nearest bank. */
 export const depthAt = far => .95*(1-Math.exp(-far/1.05));
 /** Up to the hips, in metres. Nobody walks through deeper water. */
-export const WADE = .65;
+export const WADE = .68;
 
 /** Turns the shallows of a map that are deeper than WADE into deep water, and keeps the depth of each cell in `map.depth`. */
 export function fathom(map) {

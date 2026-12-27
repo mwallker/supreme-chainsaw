@@ -2,13 +2,19 @@
 import { LEVELS } from '../../data/levels.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 import { palettes } from './palettes.js';
 import { layoutCave } from './cave-plan.js';
 import { fathom } from './water-depth.js';
 
 // Every effect plays on the same spot in every biome. Keep it flat, dry and clear.
-export const stage = {x:40, y:40, radius:4.3};
+// It lies in the middle of a map of SIDE x SIDE cells, which is 40 m wide whatever the size of a cell.
+export const SIDE = Math.round(40/CELL);
+const [middleX,middleY] = worldToHex(20.25,17.57);
+export const stage = {x:middleX, y:middleY, radius:4.3};
+
+// The land below was laid out in rows of half-metre cells, and still counts in them: the stage is in row 40.
+const zOf = row => (row*ROW+.5)*.5, rowOf = z => (z/.5-.5)/ROW;
 
 // `bank` is the row the camera visits when no effect is selected. `river` is how the
 // biome's own water starts out, and is missing where there is none to change. `pit` is what
@@ -36,11 +42,15 @@ biomes.push({id:'caverns', name:'Crystal Caverns', bank:52, river:'flowing', cov
 biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, look:palettes.city});
 
 // Plain grey floor for judging an effect without scenery. See empty.js.
-biomes.unshift({id:'empty', name:'Empty', bank:stage.y});
+biomes.unshift({id:'empty', name:'Empty', bank:40});
+// Where that is in metres, or null for a land without a bank.
+for (const b of biomes) b.shore = b.bank===40 ? null : zOf(b.bank);
 
-export function biomeWater({id,bank},x,y,seed) {
+/** Whether the biome's own water covers a point: `x` in metres from the stage, `cy` a row of the map. */
+export function biomeWater({id,bank},x,cy,seed) {
+  const y = rowOf(hz(0,cy));
   if (id==='city' || id==='empty') return false;
-  if (Math.hypot(x,(y-stage.y)*ROW*CELL)<stage.radius) return false;
+  if (Math.hypot(x,(cy-stage.y)*ROW*CELL)<stage.radius) return false;
   const edge = (vnoise(x*.65,2,seed)-.5)*3;
   if (id==='dunes') return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
   if (id==='marsh') return y>48 && y<63 && (Math.abs(y-56)<2 || vnoise(x*.55,y*.21,seed)>.48);
@@ -74,7 +84,7 @@ export function hillLevel(x,z,seed) {
 }
 
 /**
- * Writes a biome's tiles and elevation into an 80x80 stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
+ * Writes a biome's tiles and elevation into the stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill'.
  * The caverns are the same on each of them. `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
  * Water is deep far from its banks, see water-depth.js. Where something else flows in its bed, `map.pit` says what.
  */
@@ -87,16 +97,16 @@ export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, fal
 }
 function layoutLand(map, biome, seed, ground, turf, falls) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city';
-  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
-    const k = map.idx(x,y);
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
+    const k = map.idx(x,y), row = rowOf(hz(x,y));
     // Worn wheel tracks meet a side path in the clearing.
     const dx = hx(x,y)-hx(stage.x,stage.y), dz = hz(x,y)-hz(stage.x,stage.y);
     const road = Math.abs(dx+.48*Math.sin(dz*.85));
     const fork = Math.abs(dz+.24*dx+.26*Math.cos(dx*1.8));
     const worn = !turf && (Math.hypot(dx,dz)<1.17 || Math.abs(road-.53)<.39 || (dx<0 && fork<.57));
     map.tiles[k] = bare ? T.DIRT : flat ? T.GRASS : biomeWater(biome,dx,y,seed) ? T.SHALLOW
-      : y >= 49 ? T.GRASS : sandPatch(dx,dz,seed) ? T.SAND : worn ? T.DIRT : T.GRASS;
-    map.elev[k] = ground==='slope' ? +(x > stage.x && y < 48) : ground==='hill' && !flat ? hillLevel(hx(x,y),hz(x,y),seed) : 0;
+      : row >= 49 ? T.GRASS : sandPatch(dx,dz,seed) ? T.SAND : worn ? T.DIRT : T.GRASS;
+    map.elev[k] = ground==='slope' ? +(x > stage.x && row < 48) : ground==='hill' && !flat ? hillLevel(hx(x,y),hz(x,y),seed) : 0;
     if (!map.elev[k] && falls?.wet(hx(x,y),hz(x,y))) map.tiles[k] = T.SHALLOW;
   }
 }
