@@ -7,7 +7,7 @@ import { SCENERY } from '../data/scenery.js';
 import { makeEnemy } from './entities.js';
 import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
-import { CLIMB, CLIMB_AID } from './map.js';
+import { CLIMB, CLIMB_AID, stampWalls } from './map.js';
 import { cellsRound, doorway, houseAt, houseRect, houseWalls, indoors, storeCells, underHouse } from './houses.js';
 
 /** World-space distance between two tile centres of the coarse layout. */
@@ -315,16 +315,7 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
   }
   // rasterise: cells under a wall become wall; walls never swallow anything standing there
   const taken = new Set(entities.map((e) => e.x + e.y * W));
-  for (const [ax, az, bx, bz, , th] of segs) {
-    const r = th / 2 + 0.2, len2 = (bx - ax) ** 2 + (bz - az) ** 2;
-    const [c0x, c0y] = cellAt(Math.min(ax, bx) - 1, Math.min(az, bz) - 1), [c1x, c1y] = cellAt(Math.max(ax, bx) + 1, Math.max(az, bz) + 1);
-    for (let y = Math.max(0, c0y); y <= Math.min(H - 1, c1y); y++)
-      for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
-        const px = fx(x, y), pz = fz(x, y);
-        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
-        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && TILES[tiles[x + y * W]].pass) tiles[x + y * W] = T.WALL;
-      }
-  }
+  stampWalls({ W, H, tiles }, segs, taken);
   return segs.map((sg) => sg.map((v) => Math.round(v * 100) / 100));
 }
 const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };

@@ -38,6 +38,7 @@ import { particleFragment, particleVertex } from './shaders/particles.glsl.js';
 import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
 import { isReady } from './status.js';
+import { WalkGrid } from './walk-grid.js';
 import { T, TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS } from '../data/objects.js';
@@ -478,15 +479,15 @@ class FieldLayer {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
-    const r = this.r, S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
+  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), color = '#d8f4ff', fill = 0.36, band = 0.14 }) {
+    const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const wx = x0 + i * S, wz = z0 + j * S, k = j * n + i, raw = value(wx, wz);
       blocked[k] = raw <= -90 ? 1 : 0;
       // clamped, so the "can't be walked here" marker doesn't drag the interpolated edge about
       const v = Math.max(-0.5, Math.min(1, raw));
-      pos.set([wx, r.surfAt(wx, wz) + this.lift, wz], k * 3);
+      pos.set([wx, top(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
     }
@@ -516,6 +517,7 @@ class FieldLayer {
     this.mat.uniforms.uA.value = fill;
     this.mat.uniforms.uBand.value = band;
     const g = this.mesh.geometry;
+    g.dispose(); // the buffers of the last area
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('val', new THREE.BufferAttribute(val, 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
@@ -685,6 +687,7 @@ export class Renderer {
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
     this.areaL = new FieldLayer(this.scene, this, 0.045);
+    this.walkGrid = new WalkGrid(this.scene);
     this.lightL = new DecalLayer(this.scene, this, decalMat(), 0.055);
     this.missingL.mesh.name = 'Surfaces/Not ready';
     this.groundL.mesh.name = 'Ground/Scorched earth and mud';
@@ -1428,7 +1431,9 @@ export class Renderer {
    * overlay: { range: { x, y, r, los, light }, aoe: { x, y, r }, valid, path, from, reach }
    *   range  a circle of r metres around cell (x, y); shaded by light, dimmed where there is no line of sight
    *   aoe    the circle (radius r metres) an effect would cover
-   *   area   where the creature on cell (x, y) can walk: { x, y, g (cost per cell), budget (steps) }
+   *   area   where the creature on cell (x, y) can walk: walkArea() of sim/walking.js, on the map that it names
+   *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
+   *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
    *   path   waypoints from `from` (world x, z), drawn as a dotted line; green up to `pathBudget` steps, red beyond
    */
   updateOverlay() {
@@ -1436,6 +1441,12 @@ export class Renderer {
     if (ov === this.lastOv) return;
     this.lastOv = ov;
     const map = this.view.map;
+    const top = (wx, wz) => Math.max(this.surfAt(wx, wz), ov.floor?.(wx, wz) ?? -Infinity);
+    const ground = ov?.ground || null;
+    if (ground !== this.lastGround) {
+      this.lastGround = ground;
+      if (ground) this.walkGrid.set(ground, top); else this.walkGrid.clear();
+    }
     const rg = ov?.range || null;
     if (rg !== this.lastRange) { // the range circle only changes with the caster, not with the pointer
       this.lastRange = rg;
@@ -1459,13 +1470,13 @@ export class Renderer {
     if (ar !== this.lastArea) { // the movement area only changes with the creature, its points and the others around it
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
-      else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, value: (wx, wz) => {
+      else this.areaL.set({ x: hx(ar.x, ar.y), z: hz(ar.x, ar.y), radius: ar.budget * CELL + 0.6, top, value: (wx, wz) => {
         // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
-        const gap = blockedGap(map, wx, wz), c = reachLeft(map, ar.g, ar.budget, wx, wz);
+        const gap = blockedGap(ar.map, wx, wz), c = reachLeft(ar.map, ar.g, ar.budget, wx, wz);
         if (c <= -90) return gap < 0 ? Math.max(gap, -0.5) : -99;
         let sum = c, n = 1;
-        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
+        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = reachLeft(ar.map, ar.g, ar.budget, wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
         return Math.min(sum / n, gap);
       } });
     }
@@ -1475,7 +1486,7 @@ export class Renderer {
     path.begin();
     if (ov?.path && ov.from) {
       const pts = [ov.from, ...ov.path.map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])])];
-      const dot = (px, pz, big, ok) => path.add(px, this.surfAt(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
+      const dot = (px, pz, big, ok) => path.add(px, top(px, pz) + 0.05, pz, big, 1, big, 0, ok ? '#78e68c' : '#ff5a5a');
       let along = 0, next = 0.2;
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az);

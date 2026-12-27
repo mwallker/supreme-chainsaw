@@ -1,0 +1,64 @@
+// The questions of sim/walking.js, asked without a game, a fight or a player.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { T } from '../js/data/tiles.js';
+import { WorldMap, buildIndex, stampWalls } from '../js/sim/map.js';
+import { walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
+import { hx, hz, worldToHex } from '../js/sim/hex.js';
+
+const plain = (W = 40, H = 40) => new WorldMap(W, H, new Uint8Array(W * H).fill(T.GRASS));
+const world = (map, entities = {}, levelInfo = null) => buildIndex({ entities, surfaces: {}, levelInfo }, map);
+const me = { x: 10, y: 20 };
+
+test('water splits the map into what has a way to it and what has none', () => {
+  const map = plain();
+  for (let y = 0; y < 40; y++) for (const x of [20, 21]) map.tiles[map.idx(x, y)] = T.DEEP;
+  const index = world(map), { kind, cliffs } = walkGround(map, index, me);
+  assert.equal(kind[map.idx(5, 5)], OPEN);
+  assert.equal(kind[map.idx(20, 9)], BLOCKED);
+  assert.equal(kind[map.idx(30, 9)], APART);
+  assert.equal(cliffs.length, 0);
+  assert.equal(whyBlocked(map, index, 20, 9), 'Deep Water');
+  assert.deepEqual([...(walkRoute(map, index, me, 30, 20))], [], 'no way');
+  assert.equal(walkRoute(map, index, me, 20, 20), null, 'nobody can stand there');
+});
+
+test('a cliff parts cells that can both be stood on', () => {
+  const map = plain();
+  for (let y = 0; y < 40; y++) for (let x = 20; x < 40; x++) map.elev[map.idx(x, y)] = 3;
+  const { kind, cliffs } = walkGround(map, world(map), me);
+  assert.equal(kind[map.idx(30, 20)], APART);
+  assert.ok(cliffs.length > 40);
+  for (const [x, y, nx, ny] of cliffs) assert.equal(Math.abs(map.el(x, y) - map.el(nx, ny)), 3);
+});
+
+test('objects and bodies are in the way, one\'s own body is not', () => {
+  const map = plain(), wolf = { id: 'w', kind: 'enemy', type: 'wolf', x: 15, y: 20 }, self = { id: 'm', kind: 'player', ...me };
+  const index = world(map, { w: wolf, m: self, b: { id: 'b', kind: 'object', type: 'crate', x: 10, y: 24 } });
+  const { kind } = walkGround(map, index, self), area = walkArea(map, index, self, 12);
+  assert.equal(kind[map.idx(15, 20)], BODY);
+  assert.equal(kind[map.idx(14, 20)], BODY, 'a body is wider than its cell');
+  assert.equal(kind[map.idx(10, 24)], BLOCKED);
+  assert.equal(whyBlocked(map, index, 10, 24), 'Crate');
+  assert.equal(area.g[map.idx(10, 20)], 0);
+  assert.equal(area.g[map.idx(15, 20)], Infinity);
+  assert.ok(area.g[map.idx(10, 30)] <= 12 && area.g[map.idx(10, 30)] > 8);
+  assert.equal(area.map, map);
+  assert.equal(walkArea(map, index, self, 0), null, 'no movement, no area');
+});
+
+test('the only way into a house leads through its door', () => {
+  const map = plain(80, 80), house = houseAt(hx(40, 40), hz(40, 40), { seed: 718 }), walls = houseWalls(house);
+  stampWalls(map, walls);
+  const index = world(map, {}, { walls, buildings: [{ house }] }), outside = { x: 5, y: 5 }, { at } = doorway(house);
+  const inner = [];
+  for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) if (indoors(house, hx(x, y), hz(x, y), 0.5)) inner.push([x, y]);
+  const open = () => { const { kind } = walkGround(map, index, outside); return inner.filter(([x, y]) => kind[map.idx(x, y)] === OPEN).length; };
+  assert.ok(open() > inner.length / 2, 'the room can be reached');
+  const [dx, dy] = worldToHex(...at);
+  for (let y = dy - 3; y <= dy + 3; y++) for (let x = dx - 3; x <= dx + 3; x++) if (Math.hypot(hx(x, y) - at[0], hz(x, y) - at[1]) < 1.1) map.tiles[map.idx(x, y)] = T.WALL;
+  map.invalidateNav();
+  world(map, {}, { walls, buildings: [{ house }] });
+  assert.equal(open(), 0, 'not with the door walled up');
+});

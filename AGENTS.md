@@ -53,6 +53,13 @@ something the simulation emits is missing from the catalog.
 `tests/casts.test.js` checks that every name exists and that nothing changes before an
 ability lands.
 
+## Walking knows nothing of combat
+
+`js/sim/walking.js` says which cells can be walked on, how far a creature gets and
+which way it takes. Turns, movement points and players stay with whoever asks: the
+campaign's HUD and the "Walking grid" panel of the playground. Both hand the answers
+to the renderer as `overlay`.
+
 ## Match the look of the game
 
 Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,

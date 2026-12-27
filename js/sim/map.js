@@ -155,6 +155,19 @@ function bakeWalls(map, walls) {
   const tight = (map.tight = new Uint8Array(map.W * map.H));
   for (let y = 0; y < map.H; y++) for (let x = 0; x < map.W; x++) if (grid.has(bucket(hx(x, y), hz(x, y))) && wallClearance(map, hx(x, y), hz(x, y)) < BODY_R + 0.05) tight[x + y * map.W] = 1;
 }
+/** Marks every cell whose middle lies under a wall as wall, which blocks movement and sight. Leaves out the cells in `taken`. */
+export function stampWalls({ W, H, tiles }, walls, taken = new Set()) {
+  for (const [ax, az, bx, bz, , th] of walls) {
+    const r = th / 2 + 0.2, len2 = (bx - ax) ** 2 + (bz - az) ** 2;
+    const [c0x, c0y] = worldToHex(Math.min(ax, bx) - 1, Math.min(az, bz) - 1), [c1x, c1y] = worldToHex(Math.max(ax, bx) + 1, Math.max(az, bz) + 1);
+    for (let y = Math.max(0, c0y); y <= Math.min(H - 1, c1y); y++)
+      for (let x = Math.max(0, c0x - 1); x <= Math.min(W - 1, c1x + 1); x++) {
+        const px = hx(x, y), pz = hz(x, y);
+        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / len2));
+        if (Math.hypot(px - (ax + (bx - ax) * t), pz - (az + (bz - az) * t)) <= r && !taken.has(x + y * W) && TILES[tiles[x + y * W]].pass) tiles[x + y * W] = T.WALL;
+      }
+  }
+}
 /** Distance from a world point to the nearest wall surface (9 when none is close). */
 export function wallClearance(map, wx, wz) {
   const list = map.wallGrid?.get(bucket(wx, wz));

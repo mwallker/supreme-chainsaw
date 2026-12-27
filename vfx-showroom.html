@@ -65,6 +65,15 @@
   #transition input {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #transition small {color:#bfc7cc}
   summary {cursor:pointer}
+  #walkSettings label:not([hidden]) {display:block;margin-top:10px}
+  #walkSettings label.wide:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px}
+  #walkSpeed {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #walkSpeedValue {font-variant-numeric:tabular-nums;color:#c5d8de}
+  #walkLegend:not([hidden]) {display:grid;gap:4px;margin-top:10px;font-size:12px}
+  #walkLegend span::before {content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--swatch);margin-right:7px}
+  #walkLegend::after {content:'White line: the step is too high';color:#fff6df}
+  #walkReport {white-space:pre-line;min-height:2.6em;margin:10px 0;color:#c5d8de;font-size:12.5px}
+  #walkSettings small {color:#bfc7cc}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
   #wxfx {position:fixed;inset:0;pointer-events:none}
   #landscape label:not([hidden]), .maker label {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
@@ -158,6 +167,16 @@
   <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
 </nav>
 <div id="settings">
+<details id="walkSettings" class="panel" open><summary>Walking grid</summary>
+  <label title="What the algorithm takes every cell of the map for"><input id="walkGround" type="checkbox"> Walkable cells</label>
+  <label title="How far a figure gets with its movement, as in a fight"><input id="walkReach" type="checkbox"> Reach of a figure</label>
+  <div id="walkTools" hidden>
+    <label class="wide">Movement<output id="walkSpeedValue" for="walkSpeed"></output><input id="walkSpeed" type="range" min="1" max="14" value="9"></label>
+    <div id="walkLegend"></div>
+    <p id="walkReport" role="status"></p>
+    <small id="walkHelp">Click the ground to walk there. Shift and click puts the figure down anywhere.</small>
+  </div>
+</details>
 <details id="effectSettings" class="panel"><summary>Effect settings</summary>
 <div id="transition" hidden>
   <strong>Surface transition</strong>
@@ -245,6 +264,7 @@ import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
+import { mountWalking } from './js/render/vfx/walk-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { recordsOf } from './js/render/models/world-models.js';
@@ -398,6 +418,11 @@ r.rebuildSurfaces = function(S) {
 };
 
 let biome, land, landKey, falls = null, cave = null, effect = null;
+const walking = mountWalking(r,get('walkSettings'),stage,()=>({
+  land:landKey, house:effect?.maker === house ? house.record : null, floor:effect?.maker === house ? house.floor : null,
+  objects:effect?.maker === trees ? [{type:'tree', x:stage.x, y:stage.y}] : effect?.maker === house ? house.chests : [],
+  busy:!get('editTools').hidden, // a click draws a road
+}),()=>{ if (biome) remember(); });
 const biomeButtons = new Map(), effectButtons = new Map();
 function pickButton(parent,label,onclick) {
   const b = document.createElement('button');
@@ -534,6 +559,7 @@ function remember() {
   for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
   if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   url.searchParams.set('view',get('place').value);
+  walking.remember(url.searchParams);
   if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
@@ -661,11 +687,11 @@ get('stacks').onclick = () => {
   stacks = stacks%STACKS[effect.status]+1; sayStacks();
   for (const e of Object.values(state.entities)) if (e.st?.[effect.status]) wear(e,effect.status,null,stacks);
 };
-let walking = false;
-get('walk').onclick = () => { walking = !walking; get('walk').textContent = walking ? 'Stand' : 'Walk'; };
+let strolling = false;
+get('walk').onclick = () => { strolling = !strolling; get('walk').textContent = strolling ? 'Stand' : 'Walk'; };
 function walk() {
-  for (const e of Object.values(state.entities)) if (e.kind !== 'object') {
-    if (!walking) { delete e.wx; continue; }
+  for (const e of Object.values(state.entities)) if (e.kind !== 'object' && e !== walking.me) {
+    if (!strolling) { delete e.wx; continue; }
     const a = elapsed/420, [x,z] = e.home ||= [hx(e.x,e.y),hz(e.x,e.y)];
     e.wx = x+0.42*Math.cos(a); e.wz = z+0.42*Math.sin(a);
     [e.x,e.y] = worldToHex(e.wx,e.wz);
@@ -697,6 +723,7 @@ get('landGround').value = ['slope','flat'].includes(query.get('ground')) ? query
 effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] || effects['scattered-fire'];
 get('place').value = Object.hasOwn(places,query.get('view')) ? query.get('view') : effect ? 'stage' : 'shore';
 if (effect?.maker) await effect.maker.prepare(); // the painters work while the ground is made
+walking.show();
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 settle();
 const panel = mountFps(r.gl);
@@ -725,6 +752,7 @@ function draw(now) {
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
   lands.follow();
   if (effect?.status) walk();
+  walking.update(dt,now);
   updateShadows();
   r.frame(effectDt, elapsed);
   lands.roads.draw();
