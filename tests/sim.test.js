@@ -3106,7 +3106,7 @@ test('L1/L2: the Ashlands and the Dune Wastes generate, with the right ground an
   assert.ok(ash.entities.filter((e) => e.type === 'fissure').length >= 4, 'fire fissures');
   assert.ok(ash.entities.filter((e) => e.kind === 'enemy' && e.type === 'fire_imp').length >= 6, 'many cinder imps');
   assert.ok(ash.entities.some((e) => e.type === 'well'), 'a well');
-  for (const w of [ash, dunes]) for (const e of w.entities) if (e.kind === 'enemy' || e.type === 'exit') assert.ok(TILES[w.tiles[e.x + e.y * w.W]].pass || e.type === 'exit', `${e.type} stands on solid ground`);
+  for (const w of [ash, dunes]) for (const e of w.entities) if (e.kind === 'enemy' || e.type === 'exit') assert.ok(!TILES[w.tiles[e.x + e.y * w.W]].block || e.type === 'exit', `${e.type} stands on solid ground`);
   const G = new Game({ headless: true, level: 3 });
   assert.ok(weatherAt(G.state) !== undefined && G.state.levelInfo.weather.includes('ash'));
 });

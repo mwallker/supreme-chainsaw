@@ -1,12 +1,13 @@
 // The houses of data/scenery.js as the simulation knows them: walls that stop creatures, a doorway to go through, and furniture to walk
 // round. All of it comes from the plan that the renderer draws, so what one sees and what one bumps into are the same.
 import { cottagePlan, covers, PATH, WALL } from '../render/buildings/plan.js';
+import { blocks } from '../data/blocking.js';
 import { placeAt } from '../util.js';
 import { hx, hz, worldToHex } from './hex.js';
 
 const FACING = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
-/** What one can walk over. */
-const FLAT = new Set(['rug', 'stool']);
+/** Does one have to walk round it? All that belongs to a house is large enough. */
+const solid = (type) => blocks({ kind: 'fixture', type });
 
 /** A house at x, z whose door looks to the side `facing`, turned by `turn` degrees from there. Plain data that is saved and sent to other players. */
 export const houseAt = (x, z, { facing = 'south', turn = 0, ...options }) => ({ x, z, yaw: FACING[facing] + turn * Math.PI / 180, options });
@@ -59,10 +60,10 @@ export function cellsRound({ x, z }, reach = REACH) {
 /** Is there furniture, a chimney or something in the yard within `pad` metres of a point? */
 function furnished(house, x, z, pad = 0) {
   const { furniture, props, chimney } = housePlan(house), [u, v] = placeAt(house.x, house.z, house.yaw).back(x, z);
-  return Math.abs(u - chimney.x) < chimney.w / 2 + pad && Math.abs(v - chimney.z) < chimney.d / 2 + pad || props.some((p) => p.kind !== 'shrub' && Math.hypot(u - p.x, v - p.z) < p.r + pad)
+  return solid('chimney') && Math.abs(u - chimney.x) < chimney.w / 2 + pad && Math.abs(v - chimney.z) < chimney.d / 2 + pad || props.some((p) => solid(p.kind) && Math.hypot(u - p.x, v - p.z) < p.r + pad)
     || furniture.some(({ kind, x: fx, z: fz, w, d, rot }) => {
       const c = Math.cos(rot), s = Math.sin(rot), du = u - fx, dv = v - fz;
-      return !FLAT.has(kind) && Math.abs(du * c - dv * s) < w / 2 + pad && Math.abs(du * s + dv * c) < d / 2 + pad;
+      return solid(kind) && Math.abs(du * c - dv * s) < w / 2 + pad && Math.abs(du * s + dv * c) < d / 2 + pad;
     });
 }
 /** The houses of a level. Its hall, and the buildings of old saves, are none. */

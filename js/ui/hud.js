@@ -3,6 +3,7 @@ import { mountEffects } from '../render/vfx/settings.js';
 // through the `view` object: { state, map, index, myEid, isHost, send(action), net }.
 import { ITEMS, COAT, itemName, SHOP, sellPrice, RARITY, rarityOf, itemKind } from '../data/items.js';
 import { OBJECTS, objName } from '../data/objects.js';
+import { blocks } from '../data/blocking.js';
 import { ENEMIES } from '../data/enemies.js';
 import { CLASSES, ATTRS } from '../data/classes.js';
 import { HEROES } from '../data/heroes.js';
@@ -12,7 +13,8 @@ import { STATUS, surfaceAt, surfaceName } from '../sim/rules.js';
 import { reachOf, qualName, qualMult } from '../data/liquids.js';
 import { SKILLS, skillError, skillRange } from '../sim/skills.js';
 import { weaponOf, speedOf, armorOf, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, critChance, countItem, statMult } from '../sim/entities.js';
-import { findPath, reachField, los, walkable, isCreature, footprint } from '../sim/map.js';
+import { los, walkable, isCreature } from '../sim/map.js';
+import { walkArea, walkRoute } from '../sim/walking.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../sim/interact.js';
 import { isQuestAction, questJournal } from '../sim/quests.js';
@@ -975,7 +977,7 @@ export class UI {
       if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ ic: '⚔', label: `Attack ${esc(objName(t))}`, fn: () => this.send({ type: 'attack', target: t.id }) });
     }
     let n = 0;
-    const tileFree = !at.some((e) => e.kind === 'npc' || (e.kind === 'object' && OBJECTS[e.type]?.block));
+    const tileFree = !at.some(blocks);
     for (const t of [...at.filter((e) => e.kind !== 'npc'), ...(tileFree ? [null] : [])]) {
       for (const { ref, s } of this.usableStacks()) {
         for (const rule of applyRulesFor(this.S, v.map, me, s, t, x, y)) {
@@ -1119,20 +1121,12 @@ export class UI {
       const ak = `${me.x},${me.y},${reach},${others}`;
       if (ak !== this.areaKey) {
         this.areaKey = ak;
-        const keys = new Set();
-        for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
-        // shown a little short of the exact edge: real routes are straightened a touch less cleverly than the search
-        this.areaOv = reach > 0.5 ? { x: me.x, y: me.y, g: reachField(v.map, v.index, me.x, me.y, reach, keys), budget: reach * 0.96 } : null;
+        this.areaOv = walkArea(v.map, v.index, me, reach);
       }
       const key = `${x},${y},${me.x},${me.y},${me.mp},${ak}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        let path = null;
-        if (!me.route && walkable(v.map, v.index, x, y) && !v.index.creatures.has(v.map.idx(x, y))) { // (not while walking: the route being walked is drawn instead)
-          const keys = new Set();
-          for (const c of v.index.creatures.values()) if (c !== me) footprint(v.map, c.x, c.y, keys);
-          path = findPath(v.map, v.index, me.x, me.y, x, y, { blockCreatures: keys, maxNodes: 1500 }) || [];
-        }
+        const path = me.route ? null : walkRoute(v.map, v.index, me, x, y); // (not while walking: the route being walked is drawn instead)
         this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
         if (path) {
           const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';

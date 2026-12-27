@@ -1,6 +1,7 @@
-import { hx, hz } from '../../sim/hex.js';
+import { hx, hz, worldToHex } from '../../sim/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createHouseParts, houseFootprint, prepareHouses } from '../models/world-models.js';
+import { houseAt } from '../../sim/houses.js';
 import { choices, cottagePlan, options } from './plan.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
@@ -126,6 +127,12 @@ export function mountBuilding(r,panel,rebuild) {
     get key() { return JSON.stringify([choice.seed,choice.size,choice.storeys,choice.wing,choice.leanTo,kit]); },
     get address() { return [choice.seed,choice.roof,...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.storeys==='auto' ? [] : [choice.storeys]),
       ...Object.keys(selects).filter(id=>id!=='roof' && id!=='storeys' && choice[id]!==choices[id][0]).map(id=>id+'.'+choice[id])].join('-'); },
+    /** The house as the rules know it, or null while its elements stand there instead. */
+    get record() { return kit ? null : houseAt(origin.x,origin.z,{...choice}); },
+    /** Its chests, which the rules take for objects and not for furniture. */
+    get chests() { return kit ? [] : plan.furniture.filter(f=>f.kind==='chest').map(f=>{ const [x,y] = worldToHex(origin.x+f.x,origin.z+f.z); return {type:'chest',x,y}; }); },
+    /** How high its floor lies, once it stands. */
+    get floor() { return house?.stands && !kit ? house.model.group.position.y : null; },
     built:(x,z)=>kit ? Math.abs(x-origin.x)<7.6 && Math.abs(z-origin.z)<8.4 : footprint(x,z),
     /** Put the building on freshly made ground, or take it away. */
     show(on) {

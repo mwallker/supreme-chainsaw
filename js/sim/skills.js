@@ -5,6 +5,7 @@ import { dealDamage, applyElement, strike, applyArea, addStatus, heal, windArea,
 import { walkable } from './map.js';
 import { hx, hz, worldToHex, CELL } from './hex.js';
 import { OBJECTS } from '../data/objects.js';
+import { blocks } from '../data/blocking.js';
 import { weaponOf, ammoOf, statMult } from './entities.js';
 import { ELEMENT_COLOR as EC } from './elements.js';
 
@@ -103,7 +104,7 @@ export const SKILLS = {
         const [wx, wy] = worldToHex(hx(x, y) + px * CELL * i, hz(x, y) + pz * CELL * i), key = wx + ',' + wy;
         if (placed.has(key) || !G.map.inb(wx, wy)) continue;
         placed.add(key);
-        if (!walkable(G.map, G.index, wx, wy) || G.creaturesAt(wx, wy).length || G.objectsAt(wx, wy).some((o) => OBJECTS[o.type]?.block)) continue;
+        if (!walkable(G.map, G.index, wx, wy) || G.creaturesAt(wx, wy).length || G.objectsAt(wx, wy).some(blocks)) continue;
         raiseStone(G, wx, wy, e);
         made++;
       }

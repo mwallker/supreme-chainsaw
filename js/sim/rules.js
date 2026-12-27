@@ -3,6 +3,7 @@
 import { T, TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, objName } from '../data/objects.js';
+import { blocks } from '../data/blocking.js';
 import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js';
 import { neighbors, hx, hz, CELL, worldToHex, floodNear } from './hex.js';
 import { CLASSES } from '../data/classes.js';
@@ -282,7 +283,7 @@ export function applyElement(G, x, y, el, o = {}) {
     } else if (el === 'fire' && ls?.type === 'crust') { ls.t = Math.min(ls.t, 1); }
     return;
   }
-  if (!TILES[tile].pass) { // deep water: frost bridges it, fire and blasts take the bridge away again (M2)
+  if (TILES[tile].block) { // deep water: frost bridges it, fire and blasts take the bridge away again (M2)
     if (tile === T.DEEP) {
       const dk = map.idx(x, y), ds = state.surfaces[dk];
       if (el === 'frost' && !ds) { state.surfaces[dk] = { type: 'ice', t: DUR.ice + 3 }; G.dirtyIndex = true; react(G, 'frost', 'freeze', x, y); if (!G._bridgeLog || G._bridgeLog < G.state.round) { G._bridgeLog = G.state.round + 2; combo(G, 'Ice Bridge', 'the deep water freezes over; it will bear weight for a few rounds.', 'frost'); } }
@@ -856,7 +857,7 @@ function rockfall(G, ob) {
   G.log('The loosened boulders crash down!', 'bad');
   for (const [a, b] of circleTiles(tx, ty, 1.5)) for (const c of G.creaturesAt(a, b)) { dealDamage(G, c, ri(8, 12), 'physical', null, {}); if (!c.dead && chance(0.4)) addStatus(G, c, 'stunned', 1); }
   applyArea(G, tx, ty, 1.5, 'earth');
-  const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some((o) => OBJECTS[o.type]?.block) && !G.creaturesAt(a, b).length);
+  const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some(blocks) && !G.creaturesAt(a, b).length);
   if (spot) G.addEnt({ kind: 'object', type: 'rock', x: spot[0], y: spot[1] }); // the rubble stays behind
 }
 

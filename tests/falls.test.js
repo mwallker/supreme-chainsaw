@@ -51,7 +51,8 @@ for (const biome of biomes) for (const seed of SEEDS) {
   assert.deepEqual(map.elev, plain.elev);
   const changed = [...map.tiles.keys()].filter((k) => map.tiles[k] !== plain.tiles[k]);
   for (const k of changed) {
-    assert.ok(map.tiles[k] === T.SHALLOW && !map.elev[k], `${name}: water on the hill`);
+    assert.ok(!map.elev[k], `${name}: water on the hill`);
+    assert.ok(map.tiles[k] === T.SHALLOW || (map.tiles[k] === T.DEEP && plain.tiles[k] === T.SHALLOW), `${name}: the brook is too deep to wade`); // only its mouth may be deep, in the river
     assert.ok(Math.hypot(hx(k % 80, Math.floor(k / 80)) - hx(stage.x, stage.y), hz(k % 80, Math.floor(k / 80)) - hz(stage.x, stage.y)) > stage.radius + CELL, `${name}: water on the stage`);
   }
   if (plan.heap) { assert.equal(changed.length, 0, `${name}: sand makes no pool`); continue; }
@@ -61,7 +62,7 @@ for (const biome of biomes) for (const seed of SEEDS) {
   while (todo.length && !river) {
     const k = todo.pop(), x = k % 80, y = Math.floor(k / 80);
     river = biomeWater(biome, hx(x, y) - hx(stage.x, stage.y), y, seed);
-    for (const [a, b] of neighbors(x, y)) { const n = map.idx(a, b); if (map.inb(a, b) && map.tiles[n] === T.SHALLOW && !seen.has(n)) { seen.add(n); todo.push(n); } }
+    for (const [a, b] of neighbors(x, y)) { const n = map.idx(a, b); if (map.inb(a, b) && [T.SHALLOW, T.DEEP].includes(map.tiles[n]) && !seen.has(n)) { seen.add(n); todo.push(n); } }
   }
   assert.ok(river, `${name}: the brook does not reach the river`);
   assert.ok(plan.mouth < (80 * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
