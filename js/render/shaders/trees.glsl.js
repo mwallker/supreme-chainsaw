@@ -4,8 +4,8 @@ import { gusts } from './wind.glsl.js';
 
 export const treeHead = /* glsl */ `
 attribute vec4 tone, sway;
-attribute float dissolve; // see tree.js
-flat varying float vDissolve;
+attribute float dissolve, veil; // see tree.js
+flat varying float vDissolve, vVeil;
 varying vec4 vTone;
 varying vec3 vSpot;
 varying float vChar;
@@ -17,6 +17,7 @@ export const treeSway = /* glsl */ `
 vec3 transformed = position;
 vTone = tone;
 vDissolve = dissolve;
+vVeil = veil;
 vSpot = position;
 vChar = tone.w<.05 ? sway.w : 0.; // wood does not flutter, see grow.js
 {
@@ -36,7 +37,7 @@ vChar = tone.w<.05 ? sway.w : 0.; // wood does not flutter, see grow.js
 `;
 
 export const leafHead = /* glsl */ `
-flat varying float vDissolve;
+flat varying float vDissolve, vVeil;
 varying vec4 vTone;
 varying vec3 vSpot;
 varying float vChar;
@@ -52,6 +53,10 @@ float patches(vec3 p) { return .5+.25*sin(p.x*3.1+sin(p.y*2.3)*1.7)+.25*sin(p.y*
 // distance. The edge is one pixel wide and goes to the samples of the canvas, so it is smooth without blending.
 export const leafCutOut = /* glsl */ `
 vec4 paint = texture2D(map,vMapUv);
+if (vVeil>0.) { // a crown in the way of the camera: its leaves go, and the trunk above the height of a man
+  float gone = vTone.w>.75 ? vVeil : vVeil*smoothstep(1.4,3.4,vSpot.y);
+  if (fract(52.9829189*fract(dot(floor(gl_FragCoord.xy)+31.,vec2(.00583715,.06711056))))<gone) discard;
+}
 if (vDissolve<1.) { // one level of detail turns into another: each pixel belongs to one of the two
   float grain = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
   if (vDissolve>0. ? grain>=vDissolve : grain<-vDissolve) discard;

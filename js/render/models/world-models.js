@@ -207,9 +207,9 @@ function planTree(r, { plan, ...options }, plans) {
 /**
  * A wood. Trees with the same plan, or with the same options, share their meshes: a wood of a few plans is much cheaper to draw than one of
  * as many plans as trees. Each entry is { x, z, yaw, scale, tint } with a `plan` or the options of one. Without a `biome` they have the colours of
- * the land they stand on. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
+ * the land they stand on. With `yields`, crowns in the way of the camera are not drawn. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
  */
-export function createTrees(r, list) {
+export function createTrees(r, list, { yields = false } = {}) {
   prepareTrees(r);
   const own = storeOf(r), plans = new Map(), uses = new Map();
   const places = list.map(({ x, z, yaw = 0, scale = 1, tint, ...options }) => {
@@ -218,7 +218,7 @@ export function createTrees(r, list) {
     return { plan, at: [x, r.gy(x, z), z], yaw, scale, tint };
   });
   for (const { plan, at: [x, y, z], yaw, scale } of places) if (uses.get(plan) === 1) settle(r, plan, y, placeAt(x, z, yaw), scale);
-  const model = plantTrees(places, own.wood);
+  const model = plantTrees(places, own.wood, yields);
   const handle = keep(r, own.woods, {
     key: `tree:${places[0].plan.species}`, model,
     bounds: () => places.reduce((box, { plan, at, scale }) => box.union(treeBox(plan, ...at, scale)), new THREE.Box3()),

@@ -3,6 +3,7 @@ import { GROUP, SHADOW_LEVEL, TASK } from '../enums.js';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../draw-list.js';
+import { veilOf } from './veil.js';
 import { closest, detailOf, finest, shareOf, FADE } from '../detail.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
@@ -21,12 +22,12 @@ function geometryOf({position,normal,uv,tone,sway,index},shadow) {
 /**
  * `places` are trees as {plan, at:[x, y, z], yaw, scale, tint}; those with the same plan object share their meshes. `shared` comes from
  * treeMaterials. Returns the trees at once and grows them in workers: wait for `ready`, a promise for true, or false if they were
- * disposed of before. Then call `look(camera)` before every frame.
+ * disposed of before. With `yields`, a crown between the camera and its focus is not drawn, see veilOf(). Then call `look(camera)` before every frame.
  */
-export function plantTrees(places,shared) {
+export function plantTrees(places,shared,yields=false) {
   const group = new THREE.Group(), kinds = new Map();
   for (const p of places) { if (!kinds.has(p.plan)) kinds.set(p.plan,[]); kinds.get(p.plan).push(p); }
-  const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), off = new THREE.Vector3(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
+  const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), off = new THREE.Vector3(), goal = new THREE.Vector3(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
   const hidden = new Set(); // places that are empty now
   let shade = 0; // the reach of the shadows at the last look
   let fading = false; // some trees change their level now
@@ -57,6 +58,7 @@ export function plantTrees(places,shared) {
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length*3),3).setUsage(THREE.DynamicDrawUsage);
           mesh.geometry.setAttribute('dissolve',new THREE.InstancedBufferAttribute(new Float32Array(list.length).fill(1),1).setUsage(THREE.DynamicDrawUsage));
+          mesh.geometry.setAttribute('veil',new THREE.InstancedBufferAttribute(new Float32Array(list.length),1).setUsage(THREE.DynamicDrawUsage));
           mesh.receiveShadow = true;
           mesh.count = 0;
         }
@@ -95,6 +97,10 @@ export function plantTrees(places,shared) {
       seen.copy(now); stale = false; shade = sun?.reach;
       frustum.setFromProjectionMatrix(now);
       const eye = camera.position, lens = camera.projectionMatrix.elements[5], time = performance.now();
+      // What the camera looks at: the point on its line of sight above `focus`. Crowns in between give way, and only the foot of their trunks stays.
+      camera.getWorldDirection(off);
+      const flat = Math.hypot(off.x,off.z);
+      if (focus) goal.copy(eye).addScaledVector(off,flat>.05 ? Math.hypot(focus.x-eye.x,focus.z-eye.z)/flat : eye.y);
       fading = false;
       for (const {plan,matrices,tints,meshes,list,last,before,from,since,round} of stands) {
         for (const mesh of meshes) mesh.count = 0;
@@ -104,7 +110,9 @@ export function plantTrees(places,shared) {
           ball.center.set(matrices[o+12],matrices[o+13]+plan.high*scale/2,matrices[o+14]); ball.radius = round*scale;
           if (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius)
             meshes[3].instanceMatrix.array.set(matrices.subarray(o,o+16),meshes[3].count++*16);
-          const away = ball.center.distanceTo(eye), level = distant ? 2 : detailOf(shareOf(plan.high*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4);
+          const veil = yields && focus ? veilOf(eye,goal,[matrices[o+12],matrices[o+13],matrices[o+14]],plan.crownFrom*scale,plan.high*scale,plan.reach*scale) : 0;
+          const away = ball.center.distanceTo(eye), own = distant ? 2 : detailOf(shareOf(plan.detail*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4);
+          const level = veil===1 ? Math.max(1,own) : own; // nobody sees its leaves
           const was = last[i];
           last[i] = level; before[i] = away; // of a tree out of view too, or it would change when a turn of the camera brings it in
           if (!frustum.intersectsSphere(ball)) { from[i] = -1; continue; }
@@ -116,6 +124,7 @@ export function plantTrees(places,shared) {
             mesh.instanceMatrix.array.set(matrices.subarray(o,o+16),j*16);
             mesh.instanceColor.array.set(tints.subarray(i*3,i*3+3),j*3);
             mesh.geometry.attributes.dissolve.array[j] = part;
+            mesh.geometry.attributes.veil.array[j] = veil;
           };
           if (done>=1) { from[i] = -1; add(meshes[level],1); continue; }
           fading = true;
@@ -124,7 +133,7 @@ export function plantTrees(places,shared) {
         for (const mesh of meshes) {
           mesh.visible = mesh.count>0;
           if (!mesh.visible) continue;
-          for (const a of [mesh.instanceMatrix,mesh.instanceColor,mesh.geometry.attributes.dissolve]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0,mesh.count*a.itemSize); a.needsUpdate = true; }
+          for (const a of [mesh.instanceMatrix,mesh.instanceColor,mesh.geometry.attributes.dissolve,mesh.geometry.attributes.veil]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0,mesh.count*a.itemSize); a.needsUpdate = true; }
         }
       }
     },

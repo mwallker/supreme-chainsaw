@@ -36,7 +36,8 @@ export function layOut({seed = 718, trees:many = 400, biome = BIOME.GREENWOOD} =
       break;
     }
   }
-  const plans = kinds.flatMap(species=>[0,1,2].map(i=>treePlan({seed:seed+i*17,species,biome}))), trees = [];
+  // Small trees that stand close, so that the numbers can be compared with those measured before trees had their real height.
+  const plans = kinds.flatMap(species=>[0,1,2].map(i=>treePlan({seed:seed+i*17,species,biome,stunted:true}))), trees = [];
   for (let tries=0;tries<many*60 && trees.length<many;tries++) {
     const x = 2+rand()*(SIDE-4), z = 2+rand()*(SIDE-4), own = Math.floor(rand()*plans.length), scale = .75+.5*rand(), warm = .92+.16*rand(), yaw = rand()*Math.PI*2;
     const clear = 2.8; // room for a crown beside a roof

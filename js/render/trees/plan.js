@@ -1,3 +1,4 @@
+import { real } from '../../data/scale.js';
 import { AUTO } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { palettes } from '../vfx/palettes.js';
@@ -6,7 +7,7 @@ import { species } from './species.js';
 import { wither } from './wither.js';
 
 // Turns a seed and options into a tree as plain data: trunks, limbs, and the pads of leaves or whorls of boughs that they
-// carry. No rendering, so it runs in Node and in workers. Lengths are metres, y is up and the foot stands at the origin.
+// carry. No rendering, so it runs in Node and in workers. Lengths are units of the world (see data/scale.js), y is up and the foot stands at the origin.
 //
 // The crown comes first, as in the sheets: its pads are laid out in layers, and then every pad gets a limb that reaches it.
 
@@ -17,8 +18,27 @@ export const SIDES = 16; // corners round the foot of a trunk
 const TAU = Math.PI*2;
 const slider = (v,{initial}) => Number.isFinite(v) ? clamp(v) : initial;
 
-/** `species`, `shape` and `season` may be 'auto', and then follow the seed. In a biome with a palette the season is that of the biome. */
-export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, size, leaves, age, burnt, biome}={}) {
+/**
+ * The layers of a crown for a tree `more` times as high as the one they were drawn for. A tall tree is no small one seen through a glass: it has
+ * more layers, which start lower and reach furthest a little above the lowest.
+ */
+function taller(layers,more) {
+  if (more<=1.15 || layers.length<2) return layers;
+  const low = layers[0][0], top = layers.at(-1)[0], start = low*more**-.2, many = Math.round((layers.length-1)*more**.85)+1;
+  return Array.from({length:many},(_,i)=>{
+    const u = i/(many-1), h = lerp(low,top,u);
+    let k = 1; while (k<layers.length-1 && layers[k][0]<h) k++;
+    const f = clamp((h-layers[k-1][0])/(layers[k][0]-layers[k-1][0])), [,n,out,r] = layers[k-1].map((v,j)=>lerp(v,layers[k][j],f));
+    return [lerp(start,top,u),Math.max(1,Math.round(n)),out*(.82+.36*Math.sin(Math.PI*Math.min(1,.12+u*1.25))),r];
+  });
+}
+
+/**
+ * `species`, `shape` and `season` may be 'auto', and then follow the seed. In a biome with a palette the season is that of the biome.
+ * A tree is as high as trees are in reality, and the seed says where in the range of its species. A `stunted` one is as high as its
+ * shape was drawn, 5 to 11 m at a scale of 1: for low halls, and for the woods of the campaign, which are tuned to it.
+ */
+export function treePlan({seed=718, stunted=false, species:kind=AUTO, shape=AUTO, season=AUTO, size, leaves, age, burnt, biome}={}) {
   const look = palettes[biome];
   const rand = mulberry32(Math.imul(seed,2654435761)), first = [rand(),rand(),rand()]; // drawn before anything uses them, so that one choice does not change another
   if (!species[kind]) kind = kinds[Math.floor(first[0]*kinds.length)];
@@ -26,9 +46,12 @@ export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, 
   if (!own.shapes[shape]) shape = shapes[Math.floor(first[1]*shapes.length)];
   if (!own.seasons[season]) season = look ? look.season : Object.keys(own.seasons)[Math.floor(first[2]*4)];
   size = slider(size,options.size); leaves = slider(leaves,options.leaves); age = slider(age,options.age); burnt = slider(burnt,options.burnt);
-  const form = own.shapes[shape], S = (a,b) => lerp(a,b,rand()), scale = lerp(.78,1.22,size)*S(.95,1.05);
-  const high = form.high*scale, wide = scale*(.94+.12*rand()), face = S(-.5,.5)+(form.lean>1 ? 0 : rand()*TAU); // a tree that leans does so across the usual view
-  const thick = form.thick*own.slim*scale*lerp(.86,1.3,age), roots = own.roots*(form.roots || 1)*lerp(.75,1.25,age);
+  const form = own.shapes[shape], S = (a,b) => lerp(a,b,rand()), grew = rand(), scale = lerp(.78,1.22,size)*(stunted ? lerp(.95,1.05,grew) : lerp(.86,1.12,grew));
+  const high = stunted ? form.high*scale : real(lerp(...own.grown,grew)*form.part*lerp(.75,1.25,size)), more = stunted ? 1 : high/(form.high*scale); // how much higher it is than its shape was drawn
+  // Height comes first, then the crown, and the trunk and the single pads grow least.
+  const spread = scale*more**.4*(own.crown && !stunted ? own.crown : 1), mass = scale*more**.3, tilt = form.lean*scale*(form.lean>1 ? more**.75 : more**.4);
+  const wide = spread*(.94+.12*rand()), face = S(-.5,.5)+(form.lean>1 ? 0 : rand()*TAU); // a tree that leans does so across the usual view
+  const thick = form.thick*own.slim*scale*more**.25*lerp(.86,1.3,age), roots = own.roots*(form.roots || 1)*lerp(.75,1.25,age);
 
   /** Where roots leave a trunk, as [corner, strength]: the foot has SIDES corners, and the gaps between roots are uneven. */
   const feet = () => { const list = [], n = 4+Math.floor(rand()*2), start = Math.floor(rand()*SIDES); for (let i=0;i<n;i++) list.push([(start+Math.round((i+S(-.27,.27))/n*SIDES)+SIDES)%SIDES,S(.6,1.25)]); return list; };
@@ -36,12 +59,12 @@ export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, 
   // ---- trunks
   const trunks = [], count = form.stems ? Math.max(2,form.stems-Math.floor(rand()*2)) : 1, dir = a => [Math.cos(a),Math.sin(a)], [lx,lz] = dir(face);
   for (let s=0;s<count;s++) {
-    const turn = face+s/count*TAU+S(-.3,.3), [ox,oz] = dir(turn), apart = count>1 ? (form.spread*scale)*S(.8,1.15) : 0, top = high*(count>1 && s ? S(.72,.9) : own.evergreen ? 1 : .9);
-    const crook = form.bend*scale*lerp(.75,1.35,age), sway = S(0,TAU), points = [], n = own.evergreen || form.bend>.5 ? 9 : 7, r = thick*(count>1 ? S(.8,1.05) : 1);
+    const turn = face+s/count*TAU+S(-.3,.3), [ox,oz] = dir(turn), apart = count>1 ? (form.spread*spread)*S(.8,1.15) : 0, top = high*(count>1 && s ? S(.72,.9) : own.evergreen ? 1 : .9);
+    const crook = form.bend*spread*lerp(.75,1.35,age), sway = S(0,TAU), points = [], n = own.evergreen || form.bend>.5 ? 9 : 7, r = thick*(count>1 ? S(.8,1.05) : 1);
     for (let i=0;i<=n;i++) {
       const t = i/n, free = Math.sin(Math.min(1,t*1.15)*Math.PI/2);
       // It leaves the ground upright, leans over, and winds a little. Several stems part at the foot and stand up again above.
-      const lean = form.lean*scale*(form.lean>1 ? t**1.25*(1.25-.25*t) : t), wind = crook*free, a = sway+t*(form.bend>.5 ? 5.6 : 4.2);
+      const lean = tilt*(form.lean>1 ? t**1.25*(1.25-.25*t) : t), wind = crook*free, a = sway+t*(form.bend>.5 ? 5.6 : 4.2);
       const out = apart*Math.sin(t*Math.PI/2)**1.15+(count>1 ? r*1.15 : 0), k = i ? 1 : 0;
       points.push([lx*lean+ox*out+(Math.cos(a)-Math.cos(sway))*wind*.55*k,t*top,lz*lean+oz*out+(Math.sin(a)-Math.sin(sway))*wind*.55*k,
         r*lerp(1,own.evergreen ? .05 : .3,t**.85)*(i && i<n ? S(.94,1.07) : 1)]);
@@ -51,15 +74,15 @@ export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, 
 
   // ---- crown
   const pads = [], whorls = [], sprigs = [], limbs = [], fruit = [], carried = [];
-  const layers = form.plates || form.layers || [], full = lerp(.86,1.12,leaves);
+  const layers = taller(form.plates || form.layers || [],more), full = lerp(.86,1.12,leaves);
   for (const [h,n,out,r] of layers) {
     const start = rand()*TAU, many = n>3 && leaves<.25 ? n-1 : n;
     for (let i=0;i<many;i++) {
-      const a = start+(i+S(-.2,.2))/many*TAU, y = high*(h+S(-.035,.035));
+      const a = start+(i+S(-.2,.2))/many*TAU, y = high*(h+S(-.035,.035)/more);
       // With several stems each pad belongs to the one on its side.
       const trunk = trunks.length>1 ? trunks.reduce((p,q)=>{ const f = t=>{ const [x,,z] = atHeight(t.points,y).p; return x*Math.cos(a)+z*Math.sin(a); }; return f(q)>f(p) ? q : p; }) : trunks[0];
-      const top = trunk.points.at(-1)[1], {p:axis} = atHeight(trunk.points,Math.min(y,top)), base = trunks.length>1 ? [lx*form.lean*scale*h,0,lz*form.lean*scale*h] : axis;
-      const d = out*wide*S(.86,1.12), radius = r*scale*S(.9,1.1)*full, at = [base[0]+Math.cos(a)*d,y,base[2]+Math.sin(a)*d];
+      const top = trunk.points.at(-1)[1], {p:axis} = atHeight(trunk.points,Math.min(y,top)), base = trunks.length>1 ? [lx*tilt*h,0,lz*tilt*h] : axis;
+      const d = out*wide*S(.86,1.12), radius = r*mass*S(.9,1.1)*full, at = [base[0]+Math.cos(a)*d,y,base[2]+Math.sin(a)*d];
       const pad = {at, r:radius, h:radius*(own.evergreen ? .32 : S(.36,.46)), turn:rand()*TAU, phase:rand(), lean:own.evergreen ? 0 : .16*Math.min(1,d/1.2), out:a};
       if (own.evergreen) whorls.push({at:[at[0],y+pad.h*.35,at[2]], r:radius*1.18, n:7, turn:pad.turn, droop:S(.42,.52), phase:pad.phase, rise:.14, wind:[0,0], plate:true});
       pads.push(pad);
@@ -108,7 +131,7 @@ export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, 
   }
   // No trunk may end in the open.
   if (!own.evergreen) for (const {points} of trunks) {
-    const [x,y,z] = points.at(-1), r = .56*scale*full;
+    const [x,y,z] = points.at(-1), r = .56*mass*full;
     if (!pads.some(p=>Math.hypot(p.at[0]-x,p.at[2]-z)<p.r*.6 && p.at[1]+p.h*.4>y && p.at[1]<y+.12)) pads.push({at:[x,y+r*.1,z], r, h:r*.58, turn:rand()*TAU, phase:rand(), lean:0, out:0});
   }
   /** A limb leaves its trunk, or a bough that is nearer, below its pad, reaches out and bends up into it. */
@@ -147,11 +170,12 @@ export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, 
 
   // ---- whorls of boughs
   if (form.tiers) {
-    const {points} = trunks[0], tiers = Math.round(form.tiers*lerp(.9,1.1,leaves)), blown = (form.blown || 0)*scale;
+    const {points} = trunks[0], tiers = Math.round(form.tiers*more**.85*lerp(.9,1.1,leaves)), blown = (form.blown || 0)*spread, top = 1-.06/more;
+    const from = form.plates ? form.from : Math.min(.5,form.from+.09*(more-1)); // the lower boughs of a tall pine are gone
     for (let i=0;i<tiers;i++) {
-      const q = i/(tiers-1), y = high*lerp(form.from,.94,q**.86), {p} = atHeight(points,y);
+      const q = i/(tiers-1), y = high*lerp(from,top,q**.86), {p} = atHeight(points,y);
       const r = form.wide*wide*full*lerp(1,.17,q**.86)*(i%2 ? .93 : 1.04)*S(.94,1.06);
-      const gap = high*(.955-form.from)/(tiers-1)*lerp(1.1,.8,q); // each skirt reaches down over the next one
+      const gap = high*(top+.015-from)/(tiers-1)*lerp(1.1,.8,q); // each skirt reaches down over the next one
       whorls.push({at:[p[0],y,p[2]], r, n:Math.max(4,Math.round(lerp(8,4.6,q))), turn:rand()*TAU, droop:Math.max(lerp(.34,.85,q),gap*1.16/r), phase:rand(), rise:lerp(.05,.12,q), wind:[lx*blown*(1-.5*q),lz*blown*(1-.5*q)]});
     }
     // The spire stands on the last whorl and goes on the way the trunk does. `wind` is how far it leans.
@@ -182,15 +206,17 @@ export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, 
     const a = (i+S(-.4,.4))/n*TAU, t = trunks[i%trunks.length], [x,,z,r] = t.points[0], d = r*(1.2+.5*t.roots)+S(-.02,.05)+(i%3 ? 0 : S(.05,.3));
     tufts.push({at:[x+Math.cos(a)*d,0,z+Math.sin(a)*d], turn:rand()*TAU, size:S(.15,.27)*Math.sqrt(scale), piece:Math.floor(rand()*2), phase:rand()});
   }
-  const heap = rand()*TAU, span = count>1 ? form.spread*scale*.5 : 0;
+  const heap = rand()*TAU, span = count>1 ? form.spread*spread*.5 : 0;
   for (let i=0,n=2+Math.floor(rand()*2);i<n;i++) {
     const size = (S(.1,.15)*Math.sqrt(scale)+thick*.28)*(i ? S(.5,.72) : 1), a = heap+(i ? (i%2 ? 1 : -1)*S(.35,.6) : 0), d = span+thick*(1.9+.8*roots)+size*S(.7,1.1)+(i ? S(0,.12) : 0);
     stones.push({at:[Math.cos(a)*d,0,Math.sin(a)*d], turn:rand()*TAU, size, seed:Math.floor(rand()*1e6)});
   }
-  // The size of the whole tree, before leaves fall, so that it takes the same room in every biome.
+  // The size of the whole tree, before leaves fall, so that it takes the same room in every biome. `detail` is the height its shape was drawn for: leaves and
+  // pads are as large as on that tree, so the level of detail goes by it. `crownFrom` is where the leaves begin.
   const reach = Math.max(...pads.map(p=>Math.hypot(p.at[0],p.at[2])+p.r),...whorls.map(w=>Math.hypot(w.at[0]+w.wind[0],w.at[2]+w.wind[1])+w.r));
   const tallest = Math.max(...pads.map(p=>p.at[1]+p.h),...whorls.map(w=>w.at[1]));
+  const low = [...pads.map(p=>p.at[1]-p.h),...whorls.map(w=>w.at[1]-w.r*w.droop)];
   const crown = look ? look.crown[own.evergreen ? 1 : 0] : 1;
   wither({seed,evergreen:own.evergreen,scale,tallest,trunks,limbs,pads,whorls,sprigs,carried,fruit,herbs,tufts},{crown,burnt});
-  return {seed, species:kind, shape, season, biome:look ? biome : null, moss:(look ? look.moss : 1)*(1-burnt), leaf:look ? look.leaf : 1, burnt, char:Math.max(burnt,look ? look.char : 0), size, leaves, age, scale, high:tallest, reach, thick, face, trunks, boughs, limbs, pads:own.evergreen ? [] : pads, whorls, sprigs, fruit, herbs, spurs, tufts, stones};
+  return {seed, species:kind, shape, season, biome:look ? biome : null, moss:(look ? look.moss : 1)*(1-burnt), leaf:look ? look.leaf : 1, burnt, char:Math.max(burnt,look ? look.char : 0), size, leaves, age, scale, detail:form.high*scale, crownFrom:Math.min(...low), high:tallest, reach, thick, face, trunks, boughs, limbs, pads:own.evergreen ? [] : pads, whorls, sprigs, fruit, herbs, spurs, tufts, stones};
 }

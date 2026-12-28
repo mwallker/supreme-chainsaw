@@ -4,6 +4,9 @@ import { biomes } from '../js/render/vfx/biome-profiles.js';
 import { crownColours, palettes } from '../js/render/vfx/palettes.js';
 import { paintRamp } from '../js/render/vfx/paint.js';
 import { closest, detailOf, shareOf } from '../js/render/detail.js';
+import { inMetres } from '../js/data/scale.js';
+import { DOOR_TOP, EAVE } from '../js/render/buildings/plan.js';
+import { veilOf } from '../js/render/trees/veil.js';
 import { growTree } from '../js/render/trees/grow.js';
 import { kinds, treePlan } from '../js/render/trees/plan.js';
 import { species } from '../js/render/trees/species.js';
@@ -93,9 +96,12 @@ for (const shape of Object.keys(species.pine.shapes)) for (const seed of [718, 3
   const p = treePlan({ seed, species: 'pine', shape, biome: 'greenwood' }), tiers = p.whorls.filter((w) => !w.tip);
   for (const w of [tiers[0], tiers[tiers.length >> 1]]) {
     const thin = { ...p, whorls: [{ ...w, wind: [0, 0], scrap: true, share: .4 }], pads: [], herbs: [], tufts: [], fruit: [] }, near = needles(thin, 0, w.at);
+    // Thinning may leave a tier without a single bough: then it has none at any level.
+    if (!near.some((v) => v)) { for (const level of levels.slice(1)) assert.ok(!needles(thin, level, w.at).some((v) => v), `${shape} ${seed} has boughs at level ${level} only`); continue; }
     levels.slice(1).forEach((level, i) => found[i].push(likeness(near, needles(thin, level, w.at))));
   }
 }
+assert.ok(found[0].length >= 20, 'too few tiers are left to compare');
 found.forEach((list, i) => { const mean = list.reduce((n, v) => n + v, 0) / list.length; assert.ok(mean > .4, `boughs of a pine move at level ${levels[i + 1]}: likeness ${mean.toFixed(2)}`); });
 // ---- a tree stays the same tree while the camera turns, and never loses detail as it comes closer
 const eyeAt = ({ x, z, yaw, zoom, pitch }) => { const far = 17 / zoom; return { x: x + Math.sin(yaw) * Math.cos(pitch) * far, y: Math.sin(pitch) * far, z: z + Math.cos(yaw) * Math.cos(pitch) * far }; };
@@ -121,5 +127,25 @@ assert.ok(detailOf(shareOf(6, 20, 2.75), -1) < detailOf(shareOf(3, 20, 2.75), -1
 for (const [kind, shape] of [['elm', 'aged'], ['birch', 'multi'], ['alder', 'tall']]) for (const id of ['ashlands', 'dunes', 'void']) for (const seed of [718, 31]) {
   const p = treePlan({ seed, species: kind, shape, biome: id }), leaves = (level) => { const m = growTree(p, level), list = []; for (let i = 0; i < m.tone.length / 4; i++) if (m.tone[i * 4 + 3] >= 150 && m.position[i * 3 + 1] > 1) list.push([0, 1, 2].map((n) => m.position[i * 3 + n].toFixed(3)).join()); return list.sort(); };
   if (p.pads.some((d) => d.scrap)) { assert.ok(leaves(0).length > 0); for (const level of [1, 2]) assert.deepEqual(leaves(level), leaves(0), `${seed}-${kind}-${shape} in ${id} has other leaves at level ${level}`); }
+}
+// ---- trees are as high as in reality, and seeds differ in height. The scale is that of people and houses, see js/data/scale.js
+assert.ok(Math.abs(inMetres(DOOR_TOP) - 2.2) < .1 && Math.abs(inMetres(EAVE) - 2.7) < .1, 'the scale is not that of the houses');
+for (const kind of kinds) for (const shape of Object.keys(species[kind].shapes)) {
+  const all = Array.from({ length: 60 }, (_, i) => treePlan({ seed: i + 1, species: kind, shape })), high = all.map((p) => inMetres(p.high)), least = Math.min(...high), most = Math.max(...high), [low, top] = species[kind].grown, name = `${kind} ${shape}`;
+  assert.ok(least > low * .3 && most < top * 1.15, `${name} is ${least.toFixed(1)} to ${most.toFixed(1)} m high`);
+  assert.ok(most / least > 1.5, `${name}: seeds hardly differ in height`);
+  if (shape === 'tall') assert.ok(least > low * .9 && most > top * .85, `${name} does not reach its real height`);
+  for (const p of all) assert.ok(p.crownFrom >= 0 && p.crownFrom < p.high && p.reach < p.high * 1.1, `${name} ${p.seed} has a crown out of proportion`);
+  const small = treePlan({ seed: 718, species: kind, shape, stunted: true });
+  assert.ok(small.high < 8, `a stunted ${name} is ${small.high.toFixed(1)} units high`);
+}
+// ---- a crown that hides what the camera looks at gives way, and the others do not
+{
+  const eye = { x: 0, y: 14, z: 10 }, goal = { x: 0, y: 0, z: 0 }, veil = (x, z) => veilOf(eye, goal, [x, 0, z], 4, 12, 3);
+  assert.equal(veil(0, 5), 1, 'a tree in front of the camera');
+  assert.equal(veil(0, -8), 0, 'a tree behind what it looks at');
+  assert.equal(veil(12, 5), 0, 'a tree to the side');
+  let last = 1;
+  for (let x = 0; x <= 12; x += .05) { const v = veil(x, 5); assert.ok(v <= last + 1e-9 && last - v < .2, 'it comes back little by little'); last = v; }
 }
 console.log(`Tree and palette checks passed (${each.length} biomes)`);
