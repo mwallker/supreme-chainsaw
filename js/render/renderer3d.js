@@ -30,6 +30,7 @@ import { shapeDunes } from './vfx/drylands.js';
 import { easeSteps, groundMesh, roundWalls } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
+import { FallCut, cuttable } from './fall-cut.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
@@ -181,7 +182,7 @@ class DecalLayer {
     if (blob) { this.U = { uField: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) } }; blobShader(mat, this.U); }
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 2;
+    this.mesh.renderOrder = -3.5; // on the ground: under waterfalls and effects
     scene.add(this.mesh);
   }
   /** items: [[x, y, colour (THREE.Color or css), alpha]] */
@@ -605,9 +606,7 @@ export class Renderer {
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
-    this.fxBehind = new THREE.Group(); // effects further away than the waterfall, drawn before it
-    this.fxBehind.renderOrder = -1; this.scene.add(this.fxBehind);
-    this.fallMiddle = null; // set by dressFalls()
+    this.fallCut = new FallCut(this.scene); // sorts what is see-through and a waterfall by their distance
     this.due = []; // what waits for its moment: { at, run }
     this.keptFx = new Map(); // shader program → the effect material that keeps it linked
     this.lastScan = 0;
@@ -689,6 +688,11 @@ export class Renderer {
     this.p.iceChips.mesh.renderOrder = 3;
     this.p.bubbles.mesh.renderOrder = 4;
     this.p.ripples.mesh.renderOrder = 3;
+    for (const id of ['iceChips', 'bubbles', 'ripples', 'steam', 'smoke', 'flame']) {
+      const { mesh } = this.p[id];
+      cuttable(mesh.material, id === 'flame' ? '1./gl_FragCoord.w+.45*length(footprint.zw)' : undefined); // a flame counts from its middle, not from the front of its box
+      this.fallCut.add(mesh);
+    }
     this.waterTime = { value: 0 };
     this.surf = {};
     this.born = new Map(); // tile → { t0, delay }: spill cells fading in, one hop after another
@@ -713,7 +717,7 @@ export class Renderer {
     this.groundL = new DecalLayer(this.scene, this, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0.015, true); // soft blob outline like the liquids
     this.groundL.mesh.receiveShadow = true;
     this.chargedWater = new DecalLayer(this.scene, this, electricWaterMaterial(), 0.045, true); // follows the water's soft outline
-    this.chargedWater.mesh.renderOrder = 3;
+    this.chargedWater.mesh.renderOrder = -3.4;
     this.elec = new DecalLayer(this.scene, this, decalMat({ blending: THREE.AdditiveBlending, opacity: 0.6 }), 0.05);
     this.rangeL = new DiscLayer(this.scene, this, decalMat(), 0.06);
     this.aoeL = new DiscLayer(this.scene, this, decalMat(), 0.07);
@@ -817,6 +821,8 @@ export class Renderer {
     this.ptsCap = N;
     this.pts.name = 'Effects/Particles';
     this.scene.add(this.pts);
+    cuttable(this.pts.material);
+    this.fallCut.add(this.pts);
   }
   initDom() {
     const d = document.createElement('div');
@@ -1755,19 +1761,11 @@ export class Renderer {
     this.flash.intensity = 0;
     this.flashOwner = null;
   }
-  /** See-through things do not hide each other by depth: draws an effect before the waterfall when it is further away, and after it when it is nearer. */
-  sortFx({ obj, at }) {
-    if (!obj) return;
-    const fall = this.fallMiddle, e = this.camera.matrixWorldInverse.elements;
-    const behind = !!fall && e[2] * (at.x - fall.x) + e[6] * (at.y - fall.y) + e[10] * (at.z - fall.z) < 0;
-    const parent = behind ? this.fxBehind : this.scene;
-    if (obj.parent !== parent) parent.add(obj);
-    if (obj.isGroup) obj.renderOrder = behind ? -1 : 0; // a group inside a group has an order of its own
-  }
   releaseFx({obj}) {
     if (!obj) return;
     obj.removeFromParent();
     obj.traverse(o => {
+      this.fallCut.remove(o);
       if (o.isInstancedMesh) o.dispose();
       o.geometry?.dispose();
       if (o.material && !this.keepProgram(o)) o.material.dispose?.();
@@ -1813,7 +1811,7 @@ export class Renderer {
     if (STAGES[f.type]) return STAGES[f.type](this, f, now);
     if (f.type === FX.HIT && f.to != null) recoil(this, f, now);
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
-    const add = (obj, dur, upd) => { if (obj) { obj.name = named(GROUP.EFFECTS, [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, at: W(f.tx ?? f.x ?? 0, f.ty ?? f.y ?? 0), t0: now, dur, upd }); };
+    const add = (obj, dur, upd) => { if (obj) { obj.name = named(GROUP.EFFECTS, [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); obj.traverse((o) => { if (o.material && o.renderOrder > -2) { cuttable(o.material); this.fallCut.add(o); } }); } this.fx.push({ obj, t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic FX of that type.
     if (f.type === FX.REACT && f.reaction === REACTION.FREEZE) this.reactLog.push({ reaction: REACTION.FREEZE, x: f.x, y: f.y, t: performance.now() });
@@ -2151,7 +2149,6 @@ export class Renderer {
       const k = Math.min(1, (now - f.t0) / f.dur);
       f.upd?.(k, dt);
       if (k >= 1) { this.releaseFx(f); return false; }
-      this.sortFx(f);
       return true;
     });
     this.updateParticles(dt);

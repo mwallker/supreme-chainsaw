@@ -15,6 +15,7 @@ import { LIT, GLOWING } from '../../models/merge-parts.js';
 import { buildCreature, creatureKey } from '../../models/creatures.js';
 import { workshop } from '../../buildings/workshop.js';
 import { StatusSprites } from './sprites.js';
+import { cuttable } from '../../fall-cut.js';
 import { showLevel } from './detail.js';
 import { addMotion } from '../../motions.js';
 import { SHEETS, SIZE, perform } from './sheets.js';
@@ -229,6 +230,8 @@ export class StatusBodies {
     this.shared = { noiseMap: ice.noiseMap, cracks: ice.cracks, daylight: ice.daylight, sheets: { value: paintedSheets().map }, sun: { value: new THREE.Vector3() }, seconds: { value: 0 } };
     this.sets = [pick((id) => lookOf({}, id))]; // the looks to prepare a shader for
     this.air = new StatusSprites(renderer.scene, this.shared);
+    cuttable(this.air.mesh.material);
+    renderer.fallCut?.add(this.air.mesh);
     // Hands out the game's own flames and bubbles, in the frame of the body whose turn it is.
     const spot = (x, y, z) => { const { position: p, rotation, scale } = this.now.g, c = Math.cos(rotation.y) * scale.x, s = Math.sin(rotation.y) * scale.x; return A.set(p.x + x * c + z * s, p.y + y * scale.x, p.z + z * c - x * s); };
     this.flame = (x, y, z, size, tall = 1, turn = 0) => { spot(x, y, z); renderer.p.flame.add(A.x, A.y, A.z, size, size * tall * this.heightScale, size, turn); };
@@ -361,7 +364,7 @@ export class StatusBodies {
   /** What stands or lies about the body, or hangs on it. Not all statuses have that. */
   #meshOf(body, layer) {
     const mesh = layer.def.build?.(body, layer) || null;
-    mesh?.traverse((o) => { o.raycast = () => {}; });
+    mesh?.traverse((o) => { o.raycast = () => {}; if (o.material?.transparent) cuttable(o.material); });
     if (mesh) mesh.name = `Effects/${layer.id[0].toUpperCase()}${layer.id.slice(1)}`;
     return mesh;
   }
@@ -375,7 +378,7 @@ export class StatusBodies {
     body.list.splice(body.list.indexOf(layer), 1);
     for (const { uniforms } of body.parts) if (uniforms) Object.assign(uniforms, this.#blankOf(layer.id, layer.look));
     layer.mesh?.removeFromParent();
-    layer.mesh?.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) this.#free(o.material); });
+    layer.mesh?.traverse((o) => { this.renderer.fallCut?.remove(o); o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) this.#free(o.material); });
   }
 
   /** The looks to join for a body: what it wears already if that will do, or else what is prepared. */
@@ -402,7 +405,7 @@ export class StatusBodies {
         for (const layer of body.list) Object.assign(part.uniforms, layer.uniforms);
       }
       body.looks = looks;
-      for (const layer of body.list) if (!layer.placed) { layer.placed = true; if (layer.mesh) (layer.mesh.userData.follow ? body.held : body.ground).add(layer.mesh); }
+      for (const layer of body.list) if (!layer.placed) { layer.placed = true; if (!layer.mesh) continue; (layer.mesh.userData.follow ? body.held : body.ground).add(layer.mesh); layer.mesh.traverse((o) => { if (o.material?.transparent) this.renderer.fallCut?.add(o); }); }
     };
     const left = waits.filter(Boolean);
     if (!left.length) return place();

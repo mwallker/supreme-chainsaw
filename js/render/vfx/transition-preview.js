@@ -45,7 +45,7 @@ export function transitionPreview(r, panel, key) {
   reveal(fuel.material,u,{inverse:true});
   fuel.frustumCulled = false;
   fuel.visible = false;
-  fuel.renderOrder = r.surf.fire.mesh.renderOrder-1;
+  fuel.renderOrder = r.surf.fire.mesh.renderOrder-.05;
   fuel.name = 'Surfaces/Oil';
   r.scene.add(fuel);
   const water = r.surf.water.mesh;

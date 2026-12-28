@@ -11,7 +11,7 @@ function scorch(origin, noiseMap, age) {
       vertexShader: blastMarkVertex,
       fragmentShader: blastMarkFragment
     }));
-  mark.renderOrder = -1;
+  mark.renderOrder = -3.6; // on the ground, under surfaces and waterfalls
   return mark;
 }
 

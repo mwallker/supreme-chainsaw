@@ -375,7 +375,6 @@ export function dressFalls(r, falls, {look, water}) {
   const level = r.water.position.y, middle = new THREE.Vector3(land.x,(path.top+path.end)/2,(lip.z+land.z)/2);
   group.name = named(GROUP.WATER,falls.kind+'fall');
   r.scene.add(group);
-  r.fallMiddle = middle;
   const paint = {}; // the colours that a kind takes from the palette
   if (falls.kind===FALL.WATER) Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
   if (falls.kind===FALL.LAVA) paint.waveTile = {value:waveTile(r.lowPower)};
@@ -388,7 +387,7 @@ export function dressFalls(r, falls, {look, water}) {
     mat.onBeforeCompile = shader => { Object.assign(shader.uniforms,shared); edit(shader); };
     return mat;
   }
-  // Over the water (-5) and the shade on the ground (-4), and under every effect: the renderer puts an effect that is further away behind it, see sortFx().
+  // Over the water (-5) and the shade on the ground (-4), and under every effect: what is further away is drawn before it, see fall-cut.js.
   const flowing = new THREE.Group(), ice = falls.kind===FALL.WATER ? new THREE.Group() : null;
   const add = (parent,geo,mat,order) => { const m = new THREE.Mesh(geo,mat); m.renderOrder = order; m.receiveShadow = true; parent.add(m); return m; };
   group.add(flowing);
@@ -422,6 +421,7 @@ export function dressFalls(r, falls, {look, water}) {
     ice.visible = false;
   }
 
+  const around = new THREE.Sphere(middle,path.top-path.end+1.6), view = new THREE.Frustum(), toScreen = new THREE.Matrix4(), point = new THREE.Vector3();
   let shown = 0;
   function detail(level) {
     if (level===shown) return;
@@ -461,13 +461,15 @@ export function dressFalls(r, falls, {look, water}) {
     update({frozen, camera}) {
       const pixels = r.gl.domElement.height/2*camera.projectionMatrix.elements[5]*(path.top-path.end)/Math.max(.1,middle.distanceTo(camera.position));
       detail(Math.max(r.lowPower ? 1 : 0,fallLevel(pixels,shown)));
+      const inView = view.setFromProjectionMatrix(toScreen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsSphere(around);
+      if (r.fallCut) r.fallCut.depth = inView && !(ice && frozen) ? -point.copy(middle).applyMatrix4(camera.matrixWorldInverse).z : null; // ice is solid
       if (!ice || ice.visible===!!frozen) return;
       ice.visible = !!frozen;
       flowing.visible = !frozen;
       r.gl.shadowMap.needsUpdate = true;
     },
     dispose() {
-      if (r.fallMiddle===middle) r.fallMiddle = null;
+      if (r.fallCut) r.fallCut.depth = null;
       group.removeFromParent();
       group.traverse(m=>{ m.geometry?.dispose(); if (m.material!==r.water?.material) m.material?.dispose(); });
     },
