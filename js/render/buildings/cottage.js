@@ -373,7 +373,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
   const bakeInside = () => { if (jointed && !gone) innerJoints ||= darkenJoints([{assembly:room},{assembly:house, mute:true},{...ajarLeaf, mute:true}],jointed,shop); };
   // The shade of the inside comes right after that of the shell, so that nobody waits at the door. The page itself bakes it
   // only when it is needed.
-  if (shop?.away) joints?.ready.then(bakeInside);
+  const inside = shop?.away ? joints?.ready.then(()=>{ bakeInside(); return innerJoints?.ready; }) : null;
   /** Make the meshes of the inside once, when it is first needed. */
   const enter = () => {
     if (inner) return;
@@ -395,6 +395,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     group, lamp,
     /** A promise for the shade between the parts of what shows now: the house is complete then. */
     get ready() { return Promise.all([joints?.ready,inner && innerJoints?.ready]); },
+    /** And for the shade of the inside, which is baked right after that of the shell, before anybody comes in. */
+    get settled() { return Promise.all([this.ready,inside]); },
     /** The open fires as [x, y, z]. */
     hearths:plan.furniture.filter(f=>f.kind===FURNISHING.HEARTH).map(f=>[f.x,.12,f.z]),
     flue:[chimney.x,chimney.top+.3,0],

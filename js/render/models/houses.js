@@ -26,10 +26,13 @@ export function planHouses(r) {
     },
   }));
 }
-/** A promise for the moment when all houses stand, or only those within `reach` metres of `focus`, an [x, z]. */
-export function housesStand(r, focus = null, reach = Infinity) {
+/**
+ * A promise for the moment when all houses stand, or only those within `reach` metres of `focus`, an [x, z]. With `inside`, also for the
+ * shade of their insides, which is baked a moment later.
+ */
+export function housesStand(r, focus = null, reach = Infinity, inside = false) {
   const near = ({ house }) => !focus || Math.hypot(house.x - focus[0], house.z - focus[1]) < reach;
-  return Promise.all([...homesOf(r).values()].filter(near).map((home) => home.handle.ready));
+  return Promise.all([...homesOf(r).values()].filter(near).map(({ handle }) => inside ? handle.ready.then(() => handle.model.settled) : handle.ready));
 }
 /** Builds all houses of the level at once. Returns a promise for the moment when all stand. */
 export function syncHouses(r) {

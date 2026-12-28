@@ -847,17 +847,14 @@ export class Renderer {
     this.floats = [];
   }
   /** New level (new map): drop everything map-specific and rebuild. */
-  /** Builds the world of the view's map at once. On a page with a loading screen, what comes later is waited for behind it. */
+  /** Builds the world of the view's map at once: for a page that sets up its own world, and after a blast has brought a wall down. */
   resetWorld() {
-    this.rebuildWorld();
-    if (this.staged) this.startLoad(false);
-  }
-  /** Builds the world at once and shows no loading screen: after a blast has brought a wall down. */
-  rebuildWorld() {
     const from = frameCost.mark(), steps = this.buildWorld();
     while (!steps.next().done);
     frameCost.did('World built', from);
   }
+  /** After `resetWorld()`, waits behind the loading screen for what comes later: shaders, effects, houses, trees and grass. */
+  settleWorld() { this.startLoad(false); }
   /** Where the loading begins: the local player, or the middle of the view. */
   focusPoint() {
     const me = this.view.state?.entities[this.view.myEid];
@@ -881,7 +878,7 @@ export class Renderer {
       this.drawing = true;
       this.effectsReady ??= this.warmEffects();
       load.wait(this.effectsReady, 'Preparing the light');
-      load.wait(housesStand(this, focus, NEAR_LOAD), 'Raising houses');
+      load.wait(housesStand(this, focus, NEAR_LOAD, true), 'Raising houses');
       load.wait(this.growWoods(), 'Growing trees');
       load.wait(this.bodies.ready(), 'Waking creatures');
       load.until(() => !this.land?.growing, 'Growing grass');
@@ -2055,7 +2052,7 @@ export class Renderer {
       this.clearFx();
       this.loadingMap = v.map;
       if (this.staged) this.startLoad(true); else this.resetWorld();
-    } else if (this.built && (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.rebuildWorld(); // a blast has brought a wall down
+    } else if (this.built && (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // a blast has brought a wall down
     this.loading?.frame();
     if (!this.built) return; // the ground is still being made
     const S = v.state, t = now / 1000;

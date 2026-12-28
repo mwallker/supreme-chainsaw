@@ -10,9 +10,12 @@
 //
 // The load is `done` once every job has run, every promise has settled, every test holds, and `calm` frames in a row have been
 // shorter than `slow` ms: the driver of the graphics card compiles shaders again when they are first drawn, which no promise shows.
-// After `limit` ms it is done whatever is left. `ready` is a promise for that moment.
+// After `limit` ms of frames it waits no longer: the jobs that are left still run, and then it is done. The limit counts the time
+// between frames, at most `GAP` ms each, so that a page in a hidden tab, which gets no frames, does not spend it. `ready` is a
+// promise for the end.
 
 const clock = () => performance.now();
+const GAP = 100; // ms of one frame at most that count towards the limit
 /** What a generator yields to stop for this frame and go on in the next one, as when it waits for the frame to do something. */
 export const NEXT_FRAME = Symbol('next frame');
 
@@ -30,7 +33,7 @@ export class WorldLoader {
    */
   constructor({ focus = null, budget = 12, calm = 10, slow = 50, limit = 30000, now = clock } = {}) {
     Object.assign(this, { focus, budget, calm, slow, limit, now });
-    this.begun = now();
+    this.spent = 0; // ms of frames so far, towards the limit
     this.jobs = [];
     this.running = null; // the job that is under way: { name, steps } or { name, promise }
     this.waits = [];
@@ -69,8 +72,12 @@ export class WorldLoader {
   frame() {
     if (this.done || this.cancelled) return this.done;
     const start = this.now();
-    if (this.last !== null && !this.busy) this.quiet = start - this.last < this.slow ? this.quiet + 1 : 0;
-    const stop = start + this.budget;
+    if (this.last !== null) {
+      const gap = start - this.last;
+      this.spent += Math.min(gap, GAP);
+      if (!this.busy) this.quiet = gap < this.slow ? this.quiet + 1 : 0;
+    }
+    const late = this.spent > this.limit, stop = start + this.budget;
     let stepped = false;
     while (!this.cancelled && (!stepped || this.now() < stop)) {
       if (!this.running) {
@@ -92,7 +99,7 @@ export class WorldLoader {
         if (value === NEXT_FRAME) break;
         continue;
       }
-      if (this.running.over) { this.running = null; this.ran++; continue; }
+      if (this.running.over || late) { this.running = null; this.ran++; continue; } // a promise that takes too long is given up
       break; // a promise that is not yet kept: nothing else may run before it
     }
     const end = this.now();
@@ -101,7 +108,7 @@ export class WorldLoader {
     if (!this.busy && waiting) this.label = waiting.name || this.label;
     if (this.busy || waiting) this.quiet = 0;
     this.last = end;
-    if ((!this.busy && !waiting && this.quiet >= this.calm) || end - this.begun > this.limit) {
+    if (!this.busy && (late || (!waiting && this.quiet >= this.calm))) {
       this.done = true;
       this.finish();
     }

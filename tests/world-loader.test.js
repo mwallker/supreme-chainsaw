@@ -84,12 +84,33 @@ const settle = () => new Promise((done) => setTimeout(done));
   assert.ok(ended, 'ready comes when it is done');
 }
 
-// the time limit ends a load that would never be done, and a cancelled load does nothing more
+// the time limit ends the waiting, never the jobs: those that are left still run first
 {
   const load = new WorldLoader({ limit: 1000, now });
   load.wait(new Promise(() => {}), 'Never');
-  spend(500); assert.equal(load.frame(), false);
-  spend(600); assert.equal(load.frame(), true);
+  for (let i = 0; i < 11; i++) { spend(100); assert.equal(load.frame(), false); }
+  spend(100); assert.equal(load.frame(), true, 'after a second of frames');
+  const ran = [], jobs = new WorldLoader({ limit: 1000, budget: 10, now });
+  jobs.job(() => new Promise(() => {}), 'Shaders').job(() => ran.push('drawn')).job(function* () { ran.push('one'); yield NEXT_FRAME; ran.push('two'); }());
+  for (let i = 0; i < 11; i++) { spend(100); jobs.frame(); }
+  assert.deepEqual(ran, [], 'nothing runs while the promise is waited for');
+  spend(100); assert.equal(jobs.frame(), false, 'a promise that takes too long is given up, and the rest runs');
+  assert.deepEqual(ran, ['drawn', 'one']);
+  spend(100); assert.equal(jobs.frame(), true);
+  assert.deepEqual(ran, ['drawn', 'one', 'two']);
+}
+
+// a hidden tab gets no frames for a long time: that does not use up the limit
+{
+  const load = new WorldLoader({ limit: 1000, now });
+  load.wait(new Promise(() => {}), 'Never');
+  load.frame(); spend(60000); load.frame();
+  assert.equal(load.done, false);
+  assert.ok(load.spent <= 100);
+}
+
+// a cancelled load does nothing more
+{
   const gone = new WorldLoader({ now }), ran = [];
   gone.job(() => ran.push(1));
   gone.cancel();
