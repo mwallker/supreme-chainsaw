@@ -898,6 +898,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     });
     const contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,contact.length);
     contacts.name = 'Stones/Shade at their foot';
+    contacts.renderOrder = -4; // under a waterfall
     contact.forEach(({x,y,z,w,h,d,yaw},i)=>{
       obj.position.set(x,y,z);
       obj.rotation.y = yaw;

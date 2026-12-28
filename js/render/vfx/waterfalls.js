@@ -374,6 +374,7 @@ export function dressFalls(r, falls, {look, water}) {
   const level = r.water.position.y, middle = new THREE.Vector3(land.x,(path.top+path.end)/2,(lip.z+land.z)/2);
   group.name = named('Water',falls.kind+'fall');
   r.scene.add(group);
+  r.fallMiddle = middle;
   const paint = {}; // the colours that a kind takes from the palette
   if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
   if (falls.kind==='lava') paint.waveTile = {value:waveTile(r.lowPower)};
@@ -386,6 +387,7 @@ export function dressFalls(r, falls, {look, water}) {
     mat.onBeforeCompile = shader => { Object.assign(shader.uniforms,shared); edit(shader); };
     return mat;
   }
+  // Over the water (-5) and the shade on the ground (-4), and under every effect: the renderer puts an effect that is further away behind it, see sortFx().
   const flowing = new THREE.Group(), ice = falls.kind==='water' ? new THREE.Group() : null;
   const add = (parent,geo,mat,order) => { const m = new THREE.Mesh(geo,mat); m.renderOrder = order; m.receiveShadow = true; parent.add(m); return m; };
   group.add(flowing);
@@ -396,11 +398,11 @@ export function dressFalls(r, falls, {look, water}) {
   add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide, forceSinglePass:true, ...falls.kind==='lava' && {depthWrite:true, alphaTest:.03}},shader=>{
     shader.vertexShader = sheetVertex(shader.vertexShader,true);
     shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal);
-  }),1.2);
+  }),-2.8);
   if (ready && kind.splash) add(flowing,patch(r,land,kind.splash,falls.heap ? (x,z)=>Math.min(r.gy(x,z),path.end)+.03 : ()=>level+.012),material('splash',{polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1},shader=>{
     shader.vertexShader = splashVertex(shader.vertexShader);
     shader.fragmentShader = splashHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',splashColours(falls.kind));
-  }),1.1);
+  }),-2.9);
   if (ready) {
     const share = r.lowPower ? .5 : 1;
     add(flowing,spray([kind.puffs,kind.drops,kind.flying || 0,kind.shreds || 0].map(n=>Math.round(n*share)),seed,new THREE.Sphere(middle,path.top-path.end+1.6)),material('spray',{},shader=>{
@@ -408,7 +410,7 @@ export function dressFalls(r, falls, {look, water}) {
       shader.vertexShader = sprayVertexHead+shader.vertexShader.replace('#include <begin_vertex>',sprayPlace(falls.kind)).replace('#include <project_vertex>',`vec4 mvPosition = viewMatrix*vec4(transformed,1.);
         mvPosition.xy += corner; gl_Position = projectionMatrix*mvPosition;`);
       shader.fragmentShader = sprayHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sprayColours(falls.kind));
-    }),1.5);
+    }),-2.5);
   }
   if (ice) {
     const mat = icy ? material('ice',{transparent:false, depthWrite:true},shader=>{
@@ -464,6 +466,7 @@ export function dressFalls(r, falls, {look, water}) {
       r.gl.shadowMap.needsUpdate = true;
     },
     dispose() {
+      if (r.fallMiddle===middle) r.fallMiddle = null;
       group.removeFromParent();
       group.traverse(m=>{ m.geometry?.dispose(); if (m.material!==r.water?.material) m.material?.dispose(); });
     },

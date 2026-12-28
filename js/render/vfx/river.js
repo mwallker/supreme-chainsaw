@@ -69,6 +69,7 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor, fall}) {
   function pour() {
     if (!stream) return;
     const mesh = new THREE.Mesh(stream.geometry,r.water.material);
+    mesh.renderOrder = r.water.renderOrder;
     mesh.receiveShadow = true;
     fall.group.add(mesh);
   }

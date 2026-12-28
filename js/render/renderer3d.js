@@ -601,6 +601,9 @@ export class Renderer {
     this.creatures = new Map();
     this.dyn = new Map();
     this.fx = [];
+    this.fxBehind = new THREE.Group(); // effects further away than the waterfall, drawn before it
+    this.fxBehind.renderOrder = -1; this.scene.add(this.fxBehind);
+    this.fallMiddle = null; // set by dressFalls()
     this.due = []; // what waits for its moment: { at, run }
     this.keptFx = new Map(); // shader program → the effect material that keeps it linked
     this.lastScan = 0;
@@ -1048,6 +1051,7 @@ export class Renderer {
     water.receiveShadow = true;
     water.name = 'Water/Water';
     this.scene.add(water);
+    water.renderOrder = -5; // see-through, and under all else that is: shade on the ground, waterfalls, effects
     this.water = water;
     this.terrainBuilt = true;
   }
@@ -1747,9 +1751,18 @@ export class Renderer {
     this.flash.intensity = 0;
     this.flashOwner = null;
   }
+  /** See-through things do not hide each other by depth: draws an effect before the waterfall when it is further away, and after it when it is nearer. */
+  sortFx({ obj, at }) {
+    if (!obj) return;
+    const fall = this.fallMiddle, e = this.camera.matrixWorldInverse.elements;
+    const behind = !!fall && e[2] * (at.x - fall.x) + e[6] * (at.y - fall.y) + e[10] * (at.z - fall.z) < 0;
+    const parent = behind ? this.fxBehind : this.scene;
+    if (obj.parent !== parent) parent.add(obj);
+    if (obj.isGroup) obj.renderOrder = behind ? -1 : 0; // a group inside a group has an order of its own
+  }
   releaseFx({obj}) {
     if (!obj) return;
-    this.scene.remove(obj);
+    obj.removeFromParent();
     obj.traverse(o => {
       if (o.isInstancedMesh) o.dispose();
       o.geometry?.dispose();
@@ -1796,7 +1809,7 @@ export class Renderer {
     if (STAGES[f.type]) return STAGES[f.type](this, f, now);
     if (f.type === 'hit' && f.to != null) recoil(this, f, now);
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
-    const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, t0: now, dur, upd }); };
+    const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, at: W(f.tx ?? f.x ?? 0, f.ty ?? f.y ?? 0), t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic FX of that type.
     if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });
@@ -2134,6 +2147,7 @@ export class Renderer {
       const k = Math.min(1, (now - f.t0) / f.dur);
       f.upd?.(k, dt);
       if (k >= 1) { this.releaseFx(f); return false; }
+      this.sortFx(f);
       return true;
     });
     this.updateParticles(dt);

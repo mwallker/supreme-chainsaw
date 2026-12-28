@@ -84,7 +84,7 @@ function layFeet(r,own) {
     const old = own.feet, size = Math.max(16,shown.length*2), plane = new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2);
     plane.setAttribute('foot',new THREE.InstancedBufferAttribute(new Float32Array(size*3),3));
     own.feet = new THREE.InstancedMesh(plane,old?.material || new THREE.ShaderMaterial({transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2, uniforms:{room:{value:ROOM}}, vertexShader:footVertex, fragmentShader:footFragment}),size);
-    own.feet.name = named('Objects','Shade at their foot'); own.feet.frustumCulled = false; own.feet.renderOrder = 1;
+    own.feet.name = named('Objects','Shade at their foot'); own.feet.frustumCulled = false; own.feet.renderOrder = -4; // under a waterfall
     if (old) { old.removeFromParent(); old.geometry.dispose(); old.dispose(); }
   }
   const {feet} = own, foot = feet.geometry.attributes.foot, M = new THREE.Matrix4();
