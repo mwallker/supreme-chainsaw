@@ -1,7 +1,9 @@
 // Flames, and the scorched ground below them.
+import { stillClock } from './stillness.glsl.js';
 
 export const flameVertex = /* glsl */ `
-uniform float seconds;
+${stillClock}
+flat varying float clock; // every flame has its own time: far away it stands still
 attribute vec3 shape;
 uniform int groundCount;
 flat varying float ground, effort;
@@ -12,6 +14,7 @@ varying vec2 heat;
 flat varying vec4 footprint;
 #endif
 void main() {
+  clock = clockAt(instanceMatrix[3].xz);
   float seed = atan(instanceMatrix[2].x, instanceMatrix[2].z);
   ground = gl_InstanceID < groundCount ? 1.0 : 0.0;
   // Small flames, as on a burning creature, stand close together and hide how coarse each of them is.
@@ -29,8 +32,8 @@ void main() {
     float phase = seed * 3.0 + shape.x * 4.1;
     vec2 axis = vec2(cos(shape.x), sin(shape.x));
     vec2 side = vec2(-axis.y, axis.x);
-    float t = seconds * (7.4 + sin(phase)) + phase;
-    float life = fract(seconds*(0.85 + 0.29*cos(phase)) + phase);
+    float t = clock * (7.4 + sin(phase)) + phase;
+    float life = fract(clock*(0.85 + 0.29*cos(phase)) + phase);
     float size = (0.010 + 0.004*sin(phase)) * sqrt(sin(3.14159*life));
     p = position * vec3(size, size*3.1, size);
     p.xz += axis*(0.08 + 0.18*life) + side*0.045*sin(t) + p.y*axis*0.55*sin(t);
@@ -51,7 +54,7 @@ uniform sampler2D noiseMap;
 uniform float opacityScale, brightness, transparency;
 uniform vec3 rim, bodyColor, core, spark, coolSpark;
 flat varying float ground, effort;
-uniform float seconds;
+flat varying float clock;
 varying vec3 localPos;
 varying vec3 viewRay;
 varying vec2 heat;
@@ -107,7 +110,7 @@ void main() {
   slice -= ray*dot(slice,axis)/dot(ray,axis);
   vec2 uv = vec2(dot(slice,cross(axis,up)),dot(slice,up));
   uv.x -= .16*uv.y;
-  uv = uv*vec2(17.,8.) + heat.x*9. - vec2(0.,seconds*5.);
+  uv = uv*vec2(17.,8.) + heat.x*9. - vec2(0.,clock*5.);
   vec2 bend = texture2D(noiseMap,uv*.47/128.).gb-.5;
   vec2 split = texture2D(noiseMap,(uv+bend*1.35)/128.).gb-.5;
   float fray = texture2D(noiseMap,(uv*2.35+split*2.)/128.).r-.5;
@@ -128,11 +131,11 @@ void main() {
     vec2 pos = footprint.xy+basis*q.xz;
     if (ground<.5) pos = q.xz+heat.x;
     vec2 wind = vec2(.143,-.046)*h;
-    vec3 p = vec3((pos-wind)*8.1,h*2.94-seconds*2.68);
+    vec3 p = vec3((pos-wind)*8.1,h*2.94-clock*2.68);
     vec2 curl = texture2D(noiseMap,(p.xy*.51+p.z*vec2(.28,.65))/128.).gb-.5;
     p.xy += curl*(.63+h*.85);
     float eddy = flow(p.xzy);
-    float fine = flow(p.xzy*2.12+eddy*.91+seconds*.58);
+    float fine = flow(p.xzy*2.12+eddy*.91+clock*.58);
     float ds = (1.-smoothstep(.31,.46,radius))*stepSize*fraction;
     float taper = length(q.xz-wind)*mix(2.45,1.54,ground);
     float plume = mix(.92,.48,ground)-taper-h*.67+eddy*1.42+fine*.65;
@@ -164,7 +167,7 @@ void main() {
   float heatSum = 0.0, weightSum = 0.0;
   float thinning = min(1.0,transparency/0.4);
   float transmittance = 1.0;
-  float t = seconds*(1.0 + 0.12*sin(heat.x*4.0));
+  float t = clock*(1.0 + 0.12*sin(heat.x*4.0));
   for (int i=0; i<STEPS; i++) {
     float fraction = min(1.0,samples-float(i));
     if (fraction<=0.0) break;

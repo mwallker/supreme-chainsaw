@@ -24,6 +24,7 @@ import { ENEMIES } from '../../data/enemies.js';
 import { CLASSES } from '../../data/classes.js';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
+import { isStill } from '../stillness.js';
 import { levelScenery } from '../vfx/land.js';
 import { choices, cottagePlan, covers, PATH } from '../buildings/plan.js';
 import { buildCottage } from '../buildings/cottage.js';
@@ -140,7 +141,7 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
   const at = ([u, y, v], rest) => { const [wx, wz] = out(u, v); return { x: wx, y: floor + y, z: wz, ...rest }; };
   // The renderer keeps its lights 2.5 m apart, so a window beside the lantern would switch it off.
   const windows = model.windows.filter((w) => Math.hypot(w[0] - model.lamp[0], w[2] - model.lamp[2]) > 2.5);
-  let cut = false, turned = 0;
+  let cut = false, turned = 0, behind = 0; // seconds that the smoke has stood still
   group.name = `Houses/${MODELS.get(key)?.name || plan.skin}`;
   group.position.set(x, floor, z);
   group.rotation.y = yaw;
@@ -155,7 +156,7 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
       if (moved) model.swing(turned = door);
       if ((inside || cut) && model.view(inside, ...back(camera.position.x, camera.position.z)) || moved) r.gl.shadowMap.needsUpdate = true;
       cut = inside;
-      smoke.uniforms.seconds.value = seconds;
+      if (isStill(r, x, z)) behind = seconds - smoke.uniforms.seconds.value; else smoke.uniforms.seconds.value = seconds - behind;
       smoke.uniforms.daylight.value = day;
       smoke.mesh.visible = !inside && !pink;
       if (pink) return;
