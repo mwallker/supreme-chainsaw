@@ -1,14 +1,15 @@
-// Turns a seed and options into a barrel, a crate or a chest as plain data: its boards, hoops, straps and lid. No rendering, so it runs in Node.
+// Turns a seed and options into a barrel, a crate, a chest or a strongbox as plain data: its boards, hoops, straps and lid. No rendering, so it runs in Node.
 // Lengths are metres, y is up, the foot stands at the origin and the front looks to +z.
 import { mulberry32 } from '../../rng.js';
 import { woodFor, woods } from '../buildings/stains.js';
 
-export const kinds = ['barrel','crate','chest'];
+export const kinds = ['barrel','crate','chest','strongbox'];
 /** What can be chosen for each kind. 'auto' follows the seed. */
 export const choices = {
   barrel:{shape:['stout','tall','keg','tub'], top:['lid','open'], hoops:['iron','rope','withy']},
   crate:{shape:['framed','slatted','strapped'], brace:['none','slant','cross'], boards:['level','upright'], top:['lid','open']},
-  chest:{lid:['flat','domed'], trim:['iron','timber'], size:['small','long']},
+  chest:{trim:['iron','timber'], size:['small','long']},
+  strongbox:{trim:['iron','timber'], size:['small','long']},
 };
 /** The colour of its wood, for every kind. Unlike the choices, it follows the seed only if it is 'auto': the first is the wood that everything has unless told otherwise. */
 export const wood = [...woods,'auto'];
@@ -26,7 +27,7 @@ const shares = (rand,n,by) => { const list = Array.from({length:n},()=>1+by*(ran
 export const seedOf = e => e.seed ?? [...String(e.id ?? `${e.x},${e.y}`)].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
 
 /**
- * Takes `kind`, `seed`, `wear` and `wood`, any of the `choices`, and what the game knows of the thing: `liquid` of a barrel, `locked` and `open` of a chest. That adds
+ * Takes `kind`, `seed`, `wear` and `wood`, any of the `choices`, and what the game knows of the thing: `liquid` of a barrel, `locked` and `open` of a chest or a strongbox. That adds
  * paint, a lock and the like, and never turns it into another barrel. What was chosen is in `look`.
  */
 export function goodsPlan({kind='barrel',seed=718,wear,...given}={}) {
@@ -42,7 +43,7 @@ export function goodsPlan({kind='barrel',seed=718,wear,...given}={}) {
 }
 /** Some values are rarer than others. */
 const weigh = {'shape.barrel':r=>r<.4 ? 0 : r<.66 ? 1 : r<.86 ? 2 : 3, 'top.barrel':r=>r<.7 ? 0 : 1, 'hoops.barrel':r=>r<.7 ? 0 : r<.85 ? 1 : 2,
-  'shape.crate':r=>r<.5 ? 0 : r<.78 ? 1 : 2, 'brace.crate':r=>r<.45 ? 0 : r<.78 ? 1 : 2, 'top.crate':r=>r<.76 ? 0 : 1, 'lid.chest':r=>r<.4 ? 0 : 1, 'trim.chest':r=>r<.7 ? 0 : 1};
+  'shape.crate':r=>r<.5 ? 0 : r<.78 ? 1 : 2, 'brace.crate':r=>r<.45 ? 0 : r<.78 ? 1 : 2, 'top.crate':r=>r<.76 ? 0 : 1, 'trim.chest':r=>r<.7 ? 0 : 1, 'trim.strongbox':r=>r<.7 ? 0 : 1};
 
 /** The colour of one board: `age` is that of the whole thing. */
 const tint = ({tone,warm},rand,by=.13) => { const k = tone*(1+by*(rand()*2-1)), w = warm+.03*(rand()*2-1); return [k*(1+w),k,k*(1-w)]; };
@@ -128,12 +129,13 @@ function crate({own,wear,given,draws,salt,age}) {
   return {side, high, bars, straps, studs, core:seen ? null : {half:[inner-board-.003,inner-board-.003], low:.02, high}, well:open && !slats ? {half:[inner-board,inner-board], low:.02, high} : null, reach:Math.hypot(half+.004,half+.004), top};
 }
 
-function chest({own,wear,given,draws,salt,age}) {
-  const long = own.size==='long' ? lerp(.54,.57,draws[4]) : lerp(.44,.50,draws[4]), deep = lerp(.34,.385,draws[5]), high = lerp(.21,.26,draws[3]), domed = own.lid==='domed', iron = own.trim==='iron', open = !!given.open, wood = salt(1), {bars,bar} = carpenter(age,wood);
-  const board = .022, foot = .022, half = [long/2,deep/2], straps = [], studs = [], mid = lerp(.09,.13,wood()), rand = salt(2), lean = lerp(1.6,1.72,rand()), worn = rand(), old = rand(), rust = worn<.15+.4*wear ? old*.8 : 0;
+/** A chest has a round lid. A strongbox is made in the same way, with a flat one. */
+function chest({own,wear,given,draws,salt,age},flat=false) {
+  const long = own.size==='long' ? lerp(.54,.57,draws[4]) : lerp(.44,.50,draws[4]), deep = lerp(.34,.385,draws[5]), high = flat ? lerp(.21,.26,draws[3]) : lerp(.185,.235,draws[3]), iron = own.trim==='iron', open = !!given.open, wood = salt(1), {bars,bar} = carpenter(age,wood);
+  const board = .022, foot = .022, half = [long/2,deep/2], straps = [], studs = [], bulge = lerp(.74,.84,wood()), rand = salt(2), lean = lerp(1.57,1.62,rand()), worn = rand(), old = rand(), rust = worn<.15+.4*wear ? old*.8 : 0;
   const top = foot+high, crooked = ()=>(wood()-.5)*.012*wear;
   for (const {side,out,on} of WALLS) {
-    const reach = side ? half[1]-board : half[0], d = (side ? half[0] : half[1])-board/2, n = high>.235 ? 3 : 2;
+    const reach = side ? half[1]-board : half[0], d = (side ? half[0] : half[1])-board/2, n = high>(flat ? .235 : .212) ? 3 : 2;
     let y = foot;
     for (const share of shares(wood,n,.18)) { const w = share*high; bar(on(-reach,y+w/2,d-wood()*.003),on(reach,y+w/2+crooked(),d-wood()*.003),out,w,board,{hide:open && y+w>top-.001 ? [3] : [1,3], ends:!side, role:'board'}); y += w; }
     // Posts of timber or straps of iron hold the corners.
@@ -142,25 +144,26 @@ function chest({own,wear,given,draws,salt,age}) {
   }
   // A skid below each end.
   for (const x of [-1,1]) bar([x*(half[0]-.055),foot/2,-half[1]+.006],[x*(half[0]-.055),foot/2,half[1]-.006],[0,1,0],.06,foot,{sides:[1,3],role:'foot'});
-  // ---- the lid lies in a frame of its own: its hinge is at the back of the box, and it turns there
-  const over = .008, w = half[0]+over, d = half[1]+over, rim = .046, dome = domed ? mid : .03, lid = {hinge:[0,top,-half[1]], turn:open ? lean : 0, rim, dome, w, d}, up = top+.003;
+  // ---- a round lid is nearly half a barrel. It lies in a frame of its own: its hinge is at the back of the box, and it turns there
+  const over = .008, w = half[0]+over, d = half[1]+over, rim = flat ? .046 : .034, dome = flat ? .018 : d*bulge, lid = {hinge:[0,top,-half[1]], turn:open ? lean : 0, rim, dome, w, d}, up = top+.003;
   for (const {side,out,on} of WALLS) { const reach = side ? d-board : w; bar(on(-reach,up+rim/2,(side ? w : d)-board/2),on(reach,up+rim/2,(side ? w : d)-board/2),out,rim,board,{part:'lid', role:'frame', sides:open ? [0,1,2,3] : [1,2,3], ends:!side}); }
-  const roof = domed ? 6 : 3, arc = i=>{ const t = i/roof*Math.PI; return domed ? [up+rim+Math.sin(t)*dome,Math.cos(t)*(d-.002)] : [up+rim+.009,lerp(d,-d,i/roof)]; }, line = [];
-  for (let i=0;i<roof;i++) { const [y0,z0] = arc(i), [y1,z1] = arc(i+1), l = Math.hypot(y1-y0,z1-z0), out = [0,(z0-z1)/l,(y1-y0)/l]; line.push([y0,z0,y1,z1,out]);
-    const c = [(y0+y1)/2-out[1]*.008,(z0+z1)/2-out[2]*.008]; bar([-w+.003,...c],[w-.003,...c],out,l+(domed ? .004 : -.002),.018,{part:'lid', role:'board', sides:open ? [0,1,2,3] : [1,2,3], hide:domed ? [1,3] : [...(i ? [3] : []),...(i<roof-1 ? [1] : [])], ends:true}); }
-  lid.ends = domed ? {arc:Array.from({length:roof+1},(_,i)=>arc(i)), tint:[tint(age,wood),tint(age,wood)], grain:[grain(wood,deep,mid),grain(wood,deep,mid)]} : null;
+  const roof = flat ? 3 : 8, arc = i=>{ const t = i/roof*Math.PI; return flat ? [up+rim+.009,lerp(d-.002,.002-d,i/roof)] : [up+rim+Math.sin(t)*dome,Math.cos(t)*(d-.002)]; }, arcs = Array.from({length:roof+1},(_,i)=>arc(i));
+  for (let i=0;i<roof;i++) { const [y0,z0] = arc(i), [y1,z1] = arc(i+1), l = Math.hypot(y1-y0,z1-z0), out = [0,(z0-z1)/l,(y1-y0)/l];
+    const c = [(y0+y1)/2-out[1]*.008,(z0+z1)/2-out[2]*.008]; bar([-w+(flat ? .009 : .003),...c],[w-(flat ? .009 : .003),...c],out,l+(flat ? -.002 : .004),.018,{part:'lid', role:'board', sides:open ? [0,1,2,3] : [1,2,3], ends:true, ...(flat ? {hide:[...(i ? [3] : []),...(i<roof-1 ? [1] : [])], slack:.03} : {hide:[1,3], slack:.01})}); } // round, and any narrower, one could look between them
+  // Its round ends are of boards as well, from the rim up.
+  lid.ends = flat ? null : {arc:arcs, sides:[-1,1].map(()=>shares(wood,3,.16).map(share=>({share, tint:tint(age,wood), grain:grain(wood,d*2,dome*.45), sink:wood()*.003})))};
   // ---- straps over the lid and down the front, in one line
   const n = own.size==='long' && rand()<.5 ? 3 : 2, band = lerp(.03,.042,rand());
   const spots = n===3 ? [-.62,0,.62] : [-.52,.52], lift = .004, skin = half[1];
   for (const s of spots) {
-    const x = s*half[0], arcs = Array.from({length:roof+1},(_,i)=>arc(i)), over_ = domed ? arcs : [arcs[0],arcs[roof]];
-    straps.push({points:[[x,up,d],...over_.map(([y,z])=>[x,y+(domed ? 0 : 0),z]),[x,up,-d]], round:true, w:band, part:'lid', lift, role:'band'});
+    const x = s*half[0];
+    straps.push({points:[[x,up,d],...arcs.map(([y,z])=>[x,y,z]),[x,up,-d]], round:true, w:band, part:'lid', lift, role:'band'});
     if (iron) straps.push({points:[[x,foot*.6,skin],[x,top-.002,skin]], out:[0,0,1], w:band, part:'body', role:'band'});
     if (iron) for (const y of [foot+.03,top-.035]) studs.push({at:[x,y,skin+lift],out:[0,0,1],part:'body'});
     studs.push({at:[x,up+rim/2,d+lift],out:[0,0,1],part:'lid'});
   }
-  const lock = {at:[0,top-.028,skin+(n===3 && iron ? lift : 0)], w:.072, h:.084, locked:!!given.locked}, handles = rand()<.7 ? (iron && rand()<.6 ? 'iron' : 'rope') : null;
+  const lock = {at:[0,top,skin+(n===3 && iron ? lift : 0)], locked:!!given.locked}, handles = rand()<.7 ? (iron && rand()<.6 ? 'iron' : 'rope') : null;
   const crown = up+rim+Math.max(dome,.02)+.012;
   return {long, deep, high, foot, bars, straps, studs, lid, lock, handles, rust, open, core:open ? null : {half:[half[0]-.03,half[1]-.03], low:foot, high:up+rim*.8}, well:open ? {half:[half[0]-board,half[1]-board], low:foot+.008, high:top} : null, reach:Math.hypot(w,d)+.004, top:open ? top+d*2+dome : crown};
 }
-const makers = {barrel, crate, chest};
+const makers = {barrel, crate, chest, strongbox:its=>chest(its,true)};

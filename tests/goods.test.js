@@ -19,7 +19,7 @@ const { cottagePlan } = await import('../js/render/buildings/plan.js');
 const material = new THREE.MeshBasicMaterial(), seeds = Array.from({ length: 120 }, (_, i) => i * 7919 + 3);
 const shapeOf = (plan) => { const { mesh, levels } = goodsMesh(plan, material); return { ...mesh.geometry.attributes, index: mesh.geometry.index.array, levels, mesh }; };
 /** The most triangles of each kind for each level of detail. */
-const LIMITS = { barrel: [760, 380, 80], crate: [1000, 340, 12], chest: [900, 380, 40] };
+const LIMITS = { barrel: [760, 380, 80], crate: [1000, 340, 12], chest: [930, 400, 40], strongbox: [900, 380, 40] };
 
 for (const kind of kinds) {
   // ---- the same seed is the same thing, and other seeds are others
@@ -39,7 +39,7 @@ for (const kind of kinds) {
 
   // ---- every one fits its cell, and all its numbers are sound
   for (const [i, seed] of seeds.entries()) {
-    const wear = [undefined, 0, 1][i % 3], state = kind === 'barrel' ? { liquid: ['empty', 'water', 'oil', 'poison', 'powder'][i % 5] } : kind === 'chest' ? { locked: i % 2 === 0, open: i % 4 === 1 } : {};
+    const wear = [undefined, 0, 1][i % 3], state = kind === 'barrel' ? { liquid: ['empty', 'water', 'oil', 'poison', 'powder'][i % 5] } : ['chest', 'strongbox'].includes(kind) ? { locked: i % 2 === 0, open: i % 4 === 1 } : {};
     const plan = goodsPlan({ kind, seed, wear, ...state }), { position, normal, uv, index, levels, mesh } = shapeOf(plan), name = `${kind} ${seed}`;
     for (const a of Object.values(mesh.geometry.attributes)) assert.ok(a.array.every(Number.isFinite), `${name}: finite numbers`);
     for (let k = 0; k < uv.count; k++) assert.ok(uv.getX(k) >= 0 && uv.getX(k) <= 1 && uv.getY(k) >= 0 && uv.getY(k) <= 1, `${name}: stays on the painting`);
@@ -74,7 +74,8 @@ for (const kind of kinds) {
 // ---- what happens to a thing does not turn it into another one
 const same = (a, b, parts, name) => { for (const id of parts) assert.deepEqual(a[id], b[id], `${name}: the same ${id}`); };
 for (const seed of seeds) {
-  same(goodsPlan({ kind: 'chest', seed }), goodsPlan({ kind: 'chest', seed, open: true, locked: true }), ['look', 'long', 'deep', 'high', 'handles', 'rust'], `chest ${seed}`);
+  for (const kind of ['chest', 'strongbox']) same(goodsPlan({ kind, seed }), goodsPlan({ kind, seed, open: true, locked: true }), ['look', 'long', 'deep', 'high', 'handles', 'rust'], `${kind} ${seed}`);
+  assert.ok(goodsPlan({ kind: 'chest', seed }).lid.ends && !goodsPlan({ kind: 'strongbox', seed }).lid.ends, 'a chest has a round lid and a strongbox a flat one');
   same(goodsPlan({ kind: 'barrel', seed }), goodsPlan({ kind: 'barrel', seed, liquid: 'water' }), ['look', 'staves', 'hoops', 'lid', 'high', 'belly'], `barrel ${seed}`);
   assert.equal(goodsPlan({ kind: 'barrel', seed, liquid: 'powder' }).look.top, 'lid', 'powder is kept under a lid');
 }

@@ -179,10 +179,11 @@ export const PROPS = {
     for (const [x, z] of [[-0.4, -0.22], [0.4, -0.22], [-0.4, 0.22], [0.4, 0.22]]) g.add(mesh(new THREE.BoxGeometry(0.07, 0.55, 0.07), dark, x, 0.27, z));
     ['#e8435a', '#6fcf3f', '#4aa3df'].forEach((c, i) => g.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.8, emissive: c, emissiveIntensity: 0.3 }), -0.25 + i * 0.25, 0.68, 0)));
   },
-  // Barrels, crates and chests come from the generator in ../goods.
+  // Barrels, crates, chests and strongboxes come from the generator in ../goods.
   barrel: goods,
   crate: goods,
   chest: goods,
+  strongbox: goods,
   quest_cache: goods,
   quest_ledger(g) {
     g.add(mesh(new THREE.BoxGeometry(0.55, 0.08, 0.46), wood, 0, 0.63, 0),

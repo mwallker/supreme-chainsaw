@@ -1,4 +1,4 @@
-// The barrels, crates and chests of the game, drawn from plans of plan.js. Each is one mesh in the material that the houses use.
+// The barrels, crates, chests and strongboxes of the game, drawn from plans of plan.js. Each is one mesh in the material that the houses use.
 import * as THREE from 'three';
 import { MISSING } from '../missing.js';
 import { sharedBuilding } from '../buildings/shared.js';
@@ -9,7 +9,7 @@ import { choices, goodsPlan, seedOf } from './plan.js';
 import { goodsMesh } from './model.js';
 
 /** Which plan the generator makes for each type of object. */
-const KINDS = {barrel:'barrel', crate:'crate', chest:'chest', quest_cache:'chest'};
+const KINDS = {barrel:'barrel', crate:'crate', chest:'chest', strongbox:'strongbox', quest_cache:'chest'};
 export const isGoods = type => Object.hasOwn(KINDS,type);
 /** The plan of an object. It can say how it is made: `seed`, `wear`, `wood` and any of the `choices`. Otherwise all follows from its id, and stays the same wherever it is pushed. */
 export function planOf(e,open) {

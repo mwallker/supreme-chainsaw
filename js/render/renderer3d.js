@@ -66,7 +66,7 @@ const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const FIRELIGHT = new THREE.Color('#ff9a40');
-const FREEZES = new Set(['crate', 'chest', 'barrel', 'pile']), ICED = { frozen: 1 };
+const FREEZES = new Set(['crate', 'chest', 'strongbox', 'barrel', 'pile']), ICED = { frozen: 1 };
 const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 

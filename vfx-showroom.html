@@ -213,7 +213,7 @@
 </div><div id="note" hidden>This effect has no adjustable settings.</div><div id="effects"></div></details>
 <details id="buildingSettings" class="panel" hidden><summary>House generator</summary><div id="house" class="maker"></div></details>
 <details id="treeSettings" class="panel" hidden><summary>Tree generator</summary><div id="tree" class="maker"></div></details>
-<details id="goodsSettings" class="panel" hidden><summary>Barrel, crate and chest generator</summary><div id="goods" class="maker"></div></details>
+<details id="goodsSettings" class="panel" hidden><summary>Barrel, crate, chest and strongbox generator</summary><div id="goods" class="maker"></div></details>
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
@@ -404,7 +404,7 @@ const sections = [
     tree: {label:'Tree', maker:trees, zoom:.8},
   }],
   ['Objects', {
-    goods: {label:'Barrel, crate, chest', maker:goods, zoom:3},
+    goods: {label:'Barrel, crate, chest, strongbox', maker:goods, zoom:3},
   }],
   ['Surface effects', {
     'scattered-fire': {label:'Scattered fire', controls:'fire', apply:()=>cover([

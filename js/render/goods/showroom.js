@@ -5,15 +5,17 @@ import { prepareGoods } from './goods.js';
 import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
 import { stains } from '../buildings/stains.js';
 
-const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest'};
+const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest', strongbox:'Strongbox'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */
 const menus = {
   barrel:{shape:['Shape',{stout:'Stout',tall:'Tall',keg:'Keg',tub:'Tub'}], top:['Top',{lid:'Lid',open:'Open'}], hoops:['Hoops',{iron:'Iron',rope:'Rope',withy:'Split willow'}]},
   crate:{shape:['Build',{framed:'Framed',slatted:'Slats with gaps',strapped:'Iron straps'}], brace:['Braces',{none:'None',slant:'Slanting',cross:'Crossed'}], boards:['Boards',{level:'Level',upright:'Upright'}], top:['Top',{lid:'Lid',open:'Open'}]},
-  chest:{lid:['Lid',{flat:'Flat',domed:'Domed'}], trim:['Corners',{iron:'Iron',timber:'Timber'}], size:['Size',{small:'Small',long:'Long'}]},
+  chest:{trim:['Corners',{iron:'Iron',timber:'Timber'}], size:['Size',{small:'Small',long:'Long'}]},
 };
+menus.strongbox = menus.chest;
 /** What the game knows of a thing, and shows on it. */
-const states = {barrel:{empty:'Nothing',water:'Water',oil:'Oil',poison:'Poison',powder:'Powder'}, crate:null, chest:{shut:'Shut',locked:'Locked',open:'Open'}};
+const lids = {shut:'Shut',locked:'Locked',open:'Open'};
+const states = {barrel:{empty:'Nothing',water:'Water',oil:'Oil',poison:'Poison',powder:'Powder'}, crate:null, chest:lids, strongbox:lids};
 const scenes = {one:'One', seeds:'Twelve seeds', states:'All states', yard:'All kinds', woods:'All woods'};
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 const defaults = () => ({kind:'barrel', seed:718, scene:'one', state:'auto', wood:woods[0], wear:options.wear.initial, ...Object.fromEntries(kinds.flatMap(k=>Object.keys(choices[k]).map(id=>[id+'.'+k,'auto'])))});
@@ -22,7 +24,7 @@ const has = (o,k) => !!o && Object.hasOwn(o,k);
 /** Barrels, crates and chests on the stage and their controls. */
 export function mountGoods(r,panel) {
   const choice = defaults(), query = new URLSearchParams(location.search);
-  // A shared link keeps the thing: its kind, seed and wear in percent, then the other choices such as `lid.domed`.
+  // A shared link keeps the thing: its kind, seed and wear in percent, then the other choices such as `trim.iron`.
   const saved = query.get('goods')?.split('-') || [];
   if (kinds.includes(saved[0])) choice.kind = saved[0];
   if (/^\d{1,10}$/.test(saved[1] || '') && +saved[1]<2**32) choice.seed = +saved[1];
@@ -65,7 +67,7 @@ export function mountGoods(r,panel) {
 
   /** What createGoods() takes for a kind: the choices, and the fields that the game would have for a state. */
   const order = (k = choice.kind,own = choice.seed,as = choice.state) => ({seed:own, wear:choice.wear, wood:choice.wood, ...Object.fromEntries(Object.keys(choices[k]).map(id=>[id,choice[id+'.'+k]])),
-    ...(k==='barrel' ? {liquid:as==='auto' ? 'empty' : as} : k==='chest' ? {locked:as==='locked', open:as==='open'} : {})});
+    ...(k==='barrel' ? {liquid:as==='auto' ? 'empty' : as} : states[k]===lids ? {locked:as==='locked', open:as==='open'} : {})});
   function sync() {
     const {look,wood:stain} = goodsPlan({kind:choice.kind,...order()}), own = states[choice.kind];
     kind.value = choice.kind; seed.value = choice.seed; scene.value = choice.scene; wood.value = choice.wood;
@@ -96,7 +98,7 @@ export function mountGoods(r,panel) {
     if (choice.scene==='seeds') return lined(Array.from({length:12},(_,i)=>[k,order(k,more(i))]),4);
     if (choice.scene==='states') return lined(Object.keys(states[k]).map(as=>[k,order(k,s,as)]),5);
     if (choice.scene==='woods') return lined(kinds.flatMap(own=>Object.keys(stains).map(id=>[own,{...order(own,s,'auto'),wood:id}])),5);
-    if (choice.scene==='yard') return lined(kinds.flatMap((own,j)=>Array.from({length:4},(_,i)=>[own,order(own,more(i),own==='barrel' ? ['empty','water','oil','powder'][i] : i===3-j ? 'open' : 'auto')])),4);
+    if (choice.scene==='yard') return lined(kinds.flatMap((own,j)=>Array.from({length:4},(_,i)=>[own,order(own,more(i),own==='barrel' ? ['empty','water','oil','powder'][i] : states[own]===lids && i===3-j%2 ? (j%2 ? 'locked' : 'open') : 'auto')])),4);
     return lined([[k,order()]],1);
   }
   function clear() { for (const t of things) t.remove(); things = []; }

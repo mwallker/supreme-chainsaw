@@ -5,7 +5,7 @@
 //   createTree(r, { x, z, yaw, scale, seed, species, … })    options of trees/plan.js, or a finished `plan`
 //   createTrees(r, [{ … }, { … }])                           a whole wood as one model
 //   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
-//   createGoods(r, 'chest', { x, z, yaw, seed, lid, … })     a barrel, crate or chest that is made to order: choices of goods/plan.js, `wear` and its state
+//   createGoods(r, 'chest', { x, z, yaw, seed, trim, … })    a barrel, crate, chest or strongbox that is made to order: choices of goods/plan.js, `wear` and its state
 //   createCreature(r, 'creature:wolf', { x, z, yaw, … })     a key of CREATURES in creatures.js
 //   createModel(r, 'house:timber', { x, z, … })              any of them by its key in MODELS
 //
@@ -283,7 +283,7 @@ function createRecord(r, key, { x, z, ...fields }, base) {
 export const createObject = (r, type, options) => createRecord(r, `object:${type}`, options, { kind: 'object', type });
 
 /**
- * A barrel, a crate or a chest that is `made` to order: with a `seed`, how worn it is and any of the choices of goods/plan.js. It is an object of the game like any
+ * A barrel, a crate, a chest or a strongbox that is `made` to order: with a `seed`, how worn it is and any of the choices of goods/plan.js. It is an object of the game like any
  * other, which has its seed from its id if none is given.
  */
 export const createGoods = (r, kind, made) => createObject(r, kind, made);

@@ -16,7 +16,7 @@ const SEAM = scale(linear(oak.seam),.5), DEEP = scale(linear(oak.seam),.28);
 const PAINT = {water:[.30,1.35,4.2], oil:[.16,.18,.26], poison:[.55,2.35,.85], powder:[1.75,.36,.48]};
 /** The liquid in an open barrel, and its lighter rim. */
 const LIQUID = {water:[[.030,.085,.105],[.10,.20,.22]], oil:[[.010,.008,.007],[.035,.026,.022]], poison:[[.045,.115,.018],[.15,.30,.05]], powder:[[.03,.03,.032],[.05,.05,.052]]};
-const BRASS = [4.6,2.9,.85], LACQUER = [4.2,.55,.42];
+const BRASS = [3.5,2.05,.72], STEEL = [2.1,2.05,2.05];
 
 // The iron is that of the hoops on the painted barrel of the houses: `s` metres along it and `t` across, 0 to 1. The light runs along its upper edge.
 const HOOP = {at:.23, high:24/200, long:1.1};
@@ -166,8 +166,8 @@ function inside(s,plan,rand) {
 }
 function carpentry(e,plan,level,parts) {
   const fine = level===0, wear = .004+.009*plan.wear;
-  for (const {a,b,up,w,h,tint,seed,sides,hide,ends,part,role} of plan.bars) if (parts.includes(part))
-    e.solid.bar(a,b,up,w,h,{rand:mulberry32(seed),tint,sides,hide,ends:ends ? 'edge' : null,bow:0,slack:.05+.07*plan.wear,worn:fine && role!=='floor' && role!=='foot' && !(role==='board' && hide.length>1) ? Math.min(wear,h*.4) : 0});
+  for (const {a,b,up,w,h,tint,seed,sides,hide,ends,part,role,slack=.05+.07*plan.wear} of plan.bars) if (parts.includes(part))
+    e.solid.bar(a,b,up,w,h,{rand:mulberry32(seed),tint,sides,hide,ends:ends ? 'edge' : null,bow:0,slack,worn:fine && role!=='floor' && role!=='foot' && !(role==='board' && hide.length>1) ? Math.min(wear,h*.4) : 0});
 }
 const NAIL = [.62,.58,.56];
 function crate(e,plan,level) {
@@ -179,13 +179,29 @@ function crate(e,plan,level) {
   if (level===0) for (const {at:o,out} of plan.studs) stud(s,o,out,.0075,NAIL);
 }
 
+/** One end of a round lid: level boards, cut along its curve, over a dark ground that shows in the gaps. When the lid is open, its inner side as well. */
+function roundEnd(s,{lid,open},boards,m,fine) {
+  const line = lid.ends.arc.map(([y,z])=>[y-.006,z*.985]), y0 = line[0][0]-.004, y1 = Math.max(...line.map(p=>p[0])), x = m*(lid.w-.014), gap = fine ? .0014 : 0;
+  // Where the curve is at the height y: as far to the front as to the back.
+  const widthAt = y => { for (let i=1;line[i][0]>line[i-1][0];i++) if (y<=line[i][0]) return lerp(line[i-1][1],line[i][1],Math.max(0,(y-line[i-1][0])/(line[i][0]-line[i-1][0]))); return 0; };
+  if (fine) s.face(line.map(([y,z])=>[x-m*.004,y,z]),[m,0,0],line.map(()=>PLAIN[0]),SEAM);
+  if (fine && open) s.face(line.map(([y,z])=>[m*(lid.w-.019),y,z]),[-m,0,0],line.map(()=>PLAIN[0]),DEEP);
+  let from = y0;
+  boards.forEach(({share,tint,grain,sink},i)=>{
+    const low = from+(i ? gap : 0), to = from+share*(y1-y0), high = i<boards.length-1 ? to-gap : y1, uv = grainUV(grain), at = x-m*(fine ? sink : 0); from = to;
+    const half = [[low,widthAt(low)],...line.filter(([y,z])=>z>1e-4 && y>low+.002 && y<high-.002),[high,widthAt(high)]].filter(([,z],k)=>!k || z>1e-4), top = i===boards.length-1 ? [[y1,0]] : [];
+    const ring = [...half,...top,...half.map(([y,z])=>[y,-z]).reverse()], reach = Math.min(.016,(high-low)*.3), edges = [[at,low,0],[at,high,0]].map((o,k)=>(k ? !top.length : i>0) && [o,[0,0,1],reach]);
+    board(s,ring.map(([y,z])=>[at,y,z]),[m,0,0],ring.map(([y,z])=>uv(z+lid.d,y-low)),tint,[...edges,false,false]);
+    if (open) s.face(ring.map(([y,z])=>[m*(lid.w-.021),y-(y<low+1e-6 && !i ? .008 : 0),z]),[-m,0,0],ring.map(([y,z])=>uv(z+lid.d,y-low)),scale(tint,.6));
+  });
+}
 function chest(e,plan,level) {
-  const {lid,long,deep,foot,high,lock,handles,rust} = plan, s = e.solid, fine = level===0, iron = ironTint(rust), over = plan.open ? new Element() : e;
+  const {lid,long,deep,foot,high,handles,rust} = plan, s = e.solid, fine = level===0, iron = ironTint(rust), over = plan.open ? new Element() : e;
   if (level===2) {
     const x = long/2, z = deep/2, t = plan.bars[0].tint, top = foot+high, wood = grainUV({beam:3,along:.2,across:.01}), quad = (shape,p,n,long,wide,c)=>shape.face(p,n,[wood(0,0),wood(long,0),wood(long,wide),wood(0,wide)],c);
     for (const [q,w,d] of [[0,x,z],[1,z,x],[2,x,z],[3,z,x]]) { const n = scale(INTO[q],-1), way = [n[2],0,-n[0]], p = (u,y)=>add(add(scale(n,d),way,u),UP,y); quad(s,[p(-w,0),p(w,0),p(w,top),p(-w,top)],n,w*2,.18,t); }
     if (plan.open) s.face([[-x,top-.01,z],[x,top-.01,z],[x,top-.01,-z],[-x,top-.01,-z]],UP,Array(4).fill(PLAIN[0]),DEEP);
-    const up = top+lid.rim, line = lid.ends ? [[top,z],[up,z],[up+lid.dome*.87,z*.5],[up+lid.dome*.87,-z*.5],[up,-z],[top,-z]] : [[top,z],[up+.018,z],[up+.018,-z],[top,-z]];
+    const up = top+lid.rim, line = lid.ends ? [[top,z],[up,z],[up+lid.dome*.71,z*.71],[up+lid.dome,0],[up+lid.dome*.71,-z*.71],[up,-z],[top,-z]] : [[top,z],[up+lid.dome,z],[up+lid.dome,-z],[top,-z]];
     for (let i=1;i<line.length;i++) { const [y0,z0] = line[i-1], [y1,z1] = line[i], n = unit([0,z0-z1,y1-y0]); quad(over.solid,[[-x,y0,z0],[x,y0,z0],[x,y1,z1],[-x,y1,z1]],n,x*2,.1,scale(t,1.05)); }
     for (const m of [-1,1]) over.solid.face(line.map(([y,q])=>[m*x,y,q]),[m,0,0],line.map(([y,q])=>wood(q+z,y-top)),t);
     if (plan.open) over.solid.face([[-x,top,z],[x,top,z],[x,top,-z],[-x,top,-z]],[0,-1,0],Array(4).fill(PLAIN[0]),SEAM);
@@ -194,21 +210,13 @@ function chest(e,plan,level) {
   }
   inside(s,plan,mulberry32(plan.seed+17));
   carpentry(e,plan,level,['body']); carpentry(over,plan,level,['lid']);
-  if (lid.ends) lid.ends.grain.forEach((g,k)=>{ // the ends of a round lid: a half disc of boards, and its inner side
-    const m = k ? 1 : -1, uv = grainUV(g), arc = lid.ends.arc, x = m*(lid.w-.006), y0 = arc[0][0], ring = arc.map(([y,z])=>[x,y-.006,z*.985]), t = lid.ends.tint[k];
-    over.solid.face(ring,[m,0,0],ring.map(([,y,z])=>uv(z+lid.d,y-y0+.01)),t);
-    if (plan.open) over.solid.face(ring.map(([,y,z])=>[m*(lid.w-.024),y,z]),[-m,0,0],ring.map(([,y,z])=>uv(z+lid.d,y-y0+.01)),scale(t,.6));
-  });
+  if (plan.open && !lid.ends) { // the dark between the boards of a flat lid, or one could look through it
+    const y = foot+high+.004+lid.rim, x = lid.w-.02, z = lid.d-.02; for (const m of [-1,1]) over.solid.face([[-x,y,z],[x,y,z],[x,y,-z],[-x,y,-z]],[0,m,0],Array(4).fill(PLAIN[0]),DEEP);
+  }
+  lid.ends?.sides.forEach((boards,k)=>roundEnd(over.solid,plan,boards,k ? 1 : -1,fine));
   for (const strap of plan.straps) band(strap.part==='lid' ? over.solid : s,strap,strap.part==='lid' && plan.look.trim==='timber' ? scale(iron,.95) : iron,fine,Math.abs(strap.points[0][0])*3);
   if (fine) for (const {at:o,out,part} of plan.studs) stud(part==='lid' ? over.solid : s,o,out,.009,scale(iron,1.25));
-  // ---- the lock: a red plate with a padlock while it is locked, or else a brass plate with its hasp hanging loose
-  const [,y,z] = lock.at, colour = lock.locked ? LACQUER : BRASS, w = lock.w/2, h = lock.h/2;
-  band(s,{points:[[0,y-h,z],[0,y+h*.75,z]],out:[0,0,1],w:lock.w,lift:.007},colour,fine);
-  band(over.solid,{points:[[0,plan.foot+high-.004,z+.008],[0,plan.foot+high+lid.rim*.8,z+.008]],out:[0,0,1],w:.034,lift:.005},BRASS,fine);
-  if (lock.locked) {
-    slab(s,[-.022,.022],[y-h*.95,y-h*.05],[z+.012,z+.036],BRASS);
-    if (fine) { const rand = mulberry32(plan.seed+2), look = {rand,region:'white',tint:[.11,.10,.10],ends:null,bow:0,slack:0,sides:[1,2,3]}, bow = [[-.014,y-h*.1],[-.013,y+h*.35],[.013,y+h*.35],[.014,y-h*.1]].map(([u,v])=>[u,v,z+.024]); for (let i=1;i<4;i++) s.bar(bow[i-1],bow[i],[0,0,1],.008,.008,look); }
-  } else if (fine) { stud(s,[0,y-h*.25,z+.007],[0,0,1],.011,[.5,.4,.3]); for (const [u,v] of [[-w*.7,-h*.75],[w*.7,-h*.75],[-w*.7,h*.5],[w*.7,h*.5]]) stud(s,[u,y+v,z+.007],[0,0,1],.006,scale(BRASS,.8)); }
+  fasten(s,over.solid,plan,fine);
   if (handles && fine) for (const m of [-1,1]) {
     const x = m*(long/2+.006), y1 = foot+high*.68, bow = [[-.062,y1],[-.04,y1-.045],[.04,y1-.045],[.062,y1]].map(([q,v],i)=>[x+m*(i%3 ? .018 : .002),v,q]), rand = mulberry32(plan.seed+m);
     for (let i=1;i<4;i++) s.bar(bow[i-1],bow[i],[m,0,0],handles==='rope' ? .02 : .012,handles==='rope' ? .02 : .012,{rand,region:handles==='rope' ? 'rope' : 'white',tint:handles==='rope' ? [1.1,1.02,.9] : [.13,.125,.125],ends:null,bow:0,slack:0,sides:[1,2,3]});
@@ -216,11 +224,35 @@ function chest(e,plan,level) {
   }
   hung(plan,e,over);
 }
-/** A padlock: a small block without back and bottom. */
-const slab = (s,[x0,x1],[y0,y1],[z0,z1],tint) => {
-  const q = (n,p,t=1)=>s.face(p,n,[ironUV(.2,.95),ironUV(.24,.95),ironUV(.24,.1),ironUV(.2,.1)],scale(tint,t),Array(4).fill(n));
-  q([0,0,1],[[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]]); q([1,0,0],[[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],.8); q([-1,0,0],[[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],.8); q(UP,[[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]],1.1);
-};
+/** The outlines of a lock, right halves from the top down, in metres from where the lid meets the box. */
+const SHIELD = [[.036,-.006],[.041,-.014],[.036,-.052],[.020,-.074],[0,-.084]], HASP = [[.017,.030],[.017,-.012],[.021,-.022],[.013,-.036]], BODY = [[.018,-.040],[.028,-.049],[.029,-.074],[.019,-.088]];
+const whole = half => [...half,...half.filter(([u])=>u).reverse().map(([u,v])=>[-u,v])];
+/** A forged plate with the outline `half` on both sides, between z0 and z1. Its edge is bevelled, and lighter above than below; without a `bevel` it is only a face. */
+function forged(s,half,z0,z1,tint,bevel=.004) {
+  const low = whole(half), us = low.map(p=>p[0]), vs = low.map(p=>p[1]), mid = (Math.max(...vs)+Math.min(...vs))/2, tall = (Math.max(...vs)-Math.min(...vs))/2, wide = Math.max(...us);
+  const up = low.map(([u,v])=>[u*(1-bevel/wide),mid+(v-mid)*(1-bevel/tall)]), uv = ([u,v])=>ironUV(.3+u,.5-(v-mid)/tall*.38);
+  s.face(up.map(([u,v])=>[u,v,z1]),[0,0,1],up.map(uv),tint,up.map(()=>[0,0,1]));
+  if (bevel) low.forEach((p,i)=>{ const j = (i+1)%low.length, q = low[j], l = Math.hypot(q[0]-p[0],q[1]-p[1]), side = [-(q[1]-p[1])/l,(q[0]-p[0])/l], n = unit([side[0]*((p[0]+q[0])*side[0]+(p[1]+q[1]-2*mid)*side[1]<0 ? -1 : 1),side[1]*((p[0]+q[0])*side[0]+(p[1]+q[1]-2*mid)*side[1]<0 ? -1 : 1),.7]);
+    s.face([[...p,z0],[...q,z0],[...up[j],z1],[...up[i],z1]],n,[uv(p),uv(q),uv(up[j]),uv(up[i])],scale(tint,.95+.4*n[1]),Array(4).fill(n)); });
+}
+/** A keyhole: a round hole over a slot that widens. */
+function keyhole(s,y,z,k) {
+  const hole = p=>s.face(p.map(([u,v])=>[u*k,y+v*k,z]),[0,0,1],p.map(()=>PLAIN[0]),[.012,.009,.007]);
+  hole(Array.from({length:8},(_,i)=>[Math.cos(i/8*TAU)*.0065,Math.sin(i/8*TAU)*.0065])); hole([[-.0025,-.003],[-.0055,-.019],[.0055,-.019],[.0025,-.003]]);
+}
+/** A chest shuts with a hasp that comes down from its lid over a plate with a keyhole. While it is locked, a padlock hangs on the hasp. */
+function fasten(box,lid,{lock},fine) {
+  const [,y,z] = lock.at, move = half=>half.map(([u,v])=>[u,y+v]), plate = (s,half,z0,z1,tint,bevel)=>forged(s,move(half),z+z0,z+z1,tint,fine ? bevel : 0);
+  plate(box,SHIELD,0,.008,BRASS,.005);
+  plate(lid,HASP,.008,.016,scale(BRASS,1.12),.003);
+  if (fine) { for (const u of [-.029,.029]) stud(box,[u,y-.019,z+.0075],[0,0,1],.006,scale(BRASS,.75)); stud(lid,[0,y+.021,z+.0155],[0,0,1],.006,scale(BRASS,.75)); }
+  if (!lock.locked) { if (fine) keyhole(box,y-.053,z+.0085,1); return; }
+  plate(box,BODY,.014,.036,STEEL,.006);
+  if (!fine) return;
+  keyhole(box,y-.061,z+.0365,.95);
+  const rand = mulberry32(7), bow = Array.from({length:6},(_,i)=>{ const a = i/5*Math.PI; return [Math.cos(a)*.0155,y-.034+Math.sin(a)*.021,z+.025]; }); bow.unshift([.0155,y-.046,z+.025]); bow.push([-.0155,y-.046,z+.025]);
+  for (let i=1;i<bow.length;i++) box.bar(bow[i-1],bow[i],[0,0,1],.008,.008,{rand,region:'white',tint:[.17,.165,.17],ends:null,bow:0,slack:0,sides:[1,2,3]});
+}
 /** An open lid is an element of its own, which is turned about its hinge. */
 function hung({open,lid},e,over) {
   if (!open) return;
@@ -228,7 +260,7 @@ function hung({open,lid},e,over) {
   e.lid = {element:over, o:[0,y-Y[1]*y-Z[1]*z,z-Y[2]*y-Z[2]*z], Y, Z};
 }
 
-const builders = {barrel,crate,chest};
+const builders = {barrel,crate,chest,strongbox:chest};
 /** How many levels of detail there are: in full, plain, and for a few pixels. */
 export const LEVELS = 3;
 /** Adds a plan to an element of the kit, such as one for the yard of a house. An open chest has its lid in `e.lid`. */

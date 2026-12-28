@@ -30,6 +30,7 @@ export const OBJECTS = {
   frozen_falls: { n: 'Frozen Waterfall', block: true, sight: true, hp: 12, destructible: true, d: 'A wall of ice with water backed up behind it. Fire melts it fast; so do blasts. Expect a flood.' },
   loose_rock: { n: 'Loose Boulders', block: false, hp: 6, destructible: true, d: 'Boulders teetering on the edge above. A blow or a blast brings them down on the ground below.' },
   chest: { n: 'Chest', block: true, container: true },
+  strongbox: { n: 'Strongbox', block: true, container: true },
   pile: { n: 'Items', block: false, container: true },
   quest_ledger: { n: 'Ledger', block: true },
   quest_cache: { n: 'Cache', block: true },
