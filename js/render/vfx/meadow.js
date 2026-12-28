@@ -488,6 +488,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z) || !!cave?.solid(x,z);
 
   const sprouts = [];
+  let foundation = null;
   if (city) {
     controls.road = road;
     controls.pavingMap = pavingMap(seed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
@@ -495,7 +496,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     controls.reliefScale = {value:1};
     overlayPaving(r.terrain.material,controls);
     if (road.shape===ROAD_SHAPE.CROSS) {
-      const foundation = cityFoundation(controls,brushMap(seed),sunlight);
+      foundation = cityFoundation(controls,brushMap(seed),sunlight);
       if (!isReady('scenery:foundation')) {
         foundation.material.dispose();
         foundation.material = missingMaterial();
@@ -953,11 +954,24 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   if (r.skyShade && SkyShade.serves(biome)) {
     seesSky(r.terrain.material,r.skyShade,SKY_WAY.GROUND);
     seesSky(stone,r.skyShade);
-    for (const kind of [...PLANTS,...kinds.keys()]) if (materials[kind]) seesSky(materials[kind],r.skyShade,SKY_WAY.PLANT);
+    // Crystals and dripstone hide the sky from their own foot, so they look around them as stones do.
+    for (const [material,kind] of new Map(Object.entries(materials).map(([kind,m])=>[m,kind]))) seesSky(material,r.skyShade,isPlant(kind) ? SKY_WAY.PLANT : SKY_WAY.SOLID);
+    if (foundation && isReady('scenery:foundation')) seesSky(foundation.material,r.skyShade);
   }
   /** The stones that are large enough to shade what is beside them and not covered by fire or ice. */
   const largeStones = () => [...outcropRocks,...[...chunks.values()].flatMap(c=>c.extra.filter(it=>it.kind===PLANT.BOULDER && it.w>=.16)).map((it,i)=>rock(it,1+i%2))].filter(s=>s.shape.large && !covered.has(s.tile));
   let standing = -1; // how many of them there are
+  /** Calls `draw` with a mesh of each kind of crystal, thorn and dripstone that is large enough. They are gone afterwards. */
+  function castGrowths(draw) {
+    for (const kind of Object.keys(FOOT)) {
+      const items = ready(kind) ? [...chunks.values()].flatMap(c=>c.extra.filter(it=>it.kind===kind && it.w>=.4)) : [];
+      if (!items.length) continue;
+      const mesh = new THREE.InstancedMesh(geometry(kind,1),undefined,items.length);
+      items.forEach(({x,y,z,w,h,d,yaw},i)=>{ obj.position.set(x,y,z); obj.rotation.y = yaw; obj.scale.set(w,h,d); obj.updateMatrix(); mesh.setMatrixAt(i,obj.matrix); });
+      draw(mesh);
+      mesh.dispose();
+    }
+  }
 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
@@ -1100,7 +1114,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const stones = bouldersMissing ? [] : largeStones();
       standing = stones.length;
       field.cast(stones,meshes=>{ for (const m of meshes) to.solid(m); });
+      castGrowths(mesh=>to.solid(mesh));
       bridges?.blockers(to);
+      cave?.blockers(to);
+      if (foundation) to.solid(foundation);
     },
     /** A spot near a place where a kind of plant stands close together, among all that has been seen so far, as {x, z}. Null if there is none. */
     thicket(kind,near) {

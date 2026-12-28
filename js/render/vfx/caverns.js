@@ -215,7 +215,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const timber = new THREE.Group(), lampGlow = 1.6;
   root.add(timber);
   const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer===LAYER.GLOW) { mat.color.setScalar(lampGlow); return mat; } return shade(mat,{even:EVEN.wood}); },farMine.all);
-  works?.ready.then(stands=>{ last.elements.fill(0); if (stands) for (const m of timber.children) { m.name = named(GROUP.CAVE,'mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
+  works?.ready.then(stands=>{ last.elements.fill(0); if (stands) r.skyShade?.touch(); if (stands) for (const m of timber.children) { m.name = named(GROUP.CAVE,'mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
   const daylight = hole && shaft(r,{plan,hole,lean,tone:dayTone,murk,pixels,seed});
   if (daylight) { put(daylight.sky,'scenery:daylight',hanging); if (isReady('scenery:daylight')) { for (const m of [daylight.beam,daylight.dust]) { own.push(m); root.add(m); } } else for (const m of [daylight.beam,daylight.dust]) { m.geometry.dispose(); m.material.dispose(); } }
 
@@ -223,6 +223,8 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   let coarse = false;
   return {
     root, growths, materials, ready:works?.ready ?? Promise.resolve(true), ground, shade, spikes, lamps,
+    /** What of the cave keeps the light of its air from what is beside it: the mine. The ceiling is not drawn from above, so it hides nothing. See SkyShade. */
+    blockers(to) { for (const mesh of works?.levels[0] || []) to.solid(mesh); },
     /** Whether a point lies in the rock, where nothing grows. */
     solid:(x,z) => roomAt(x,z)<.05,
     /** The height of the floor that is nearest to a point: the camera does not climb over the rock. */

@@ -11,8 +11,6 @@ import { BIOME, SKY_WAY } from '../enums.js';
 import { frameCost } from '../frame-cost.js';
 import { blockerFragment, blockerVertex, gridFillFragment, gridLayerFragment, gridRayFragment, groundMapFragment, groundRayFragment, skyHead, skyWay, wholeVertex } from '../shaders/sky-shade.glsl.js';
 
-/** The biomes that have been looked at with it. The others stay as they are. */
-const BAKED = new Set([BIOME.GREENWOOD]);
 const CELL = .5;      // units between two points of the grid
 const HEAD_ROOM = 9;  // units of the grid above the highest ground: a house of two storeys
 const LOWEST = .34;   // sine of the lowest direction: what stands low in the sky gives little light and would need a very wide map
@@ -50,8 +48,8 @@ export class SkyShade {
   }
   /** Whether a bake is due or under way. */
   get busy() { return this.#strength>0 && this.#allowed && this.#stale; }
-  /** Whether it is baked for a biome. The land of the others need not look for it. */
-  static serves(biome) { return BAKED.has(biome?.id); }
+  /** Whether it is baked for a biome: for all of them but the grey floor, on which effects are judged by themselves. */
+  static serves(biome) { return !!biome && biome.id!==BIOME.EMPTY; }
   /** Another world has been built. */
   renew(biome) {
     this.#allowed = SkyShade.serves(biome);
