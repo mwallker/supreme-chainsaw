@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GEAR } from '../enums.js';
 import { MISSING } from '../missing.js';
+import { finest } from '../detail.js';
 
 // Revolved profiles give the turned wood and the hammered rims their own
 // silhouette. Each row is [height, half width, half depth, forward offset].
@@ -493,6 +494,7 @@ export function bindDummy(root,lowPower,dye) {
   const detail=pixels=>{
     let level=FROM.findIndex((from,i)=>pixels>=from*(i>=now ? SLACK : 1));
     if (level<0) level=FROM.length;
+    level=Math.max(finest,level);
     if (level===now) return;
     now=level;
     for (const [part,levels] of meshes) part.geometry=levels[now];

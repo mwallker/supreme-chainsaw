@@ -12,6 +12,7 @@ import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
+import { mountSettings } from './ui/settings-menu.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
 import { STAGE, frameCost } from './render/frame-cost.js';
@@ -78,7 +79,9 @@ const saveLabel = (save) => `${save.kind === 'solo' ? 'Solo' : 'Multiplayer'}: $
 const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
 
 // ------------------------------------------------------------------ title: new campaign / continue
+const settings = mountSettings();
 function initTitle() {
+  $('#btn-settings').onclick = () => settings.open();
   const params = new URLSearchParams(location.hash.slice(1));
   const save = loadSave();
   if (save) { $('#btn-continue').classList.remove('hidden'); $('#btn-continue-info').textContent = saveLabel(save); }
@@ -447,6 +450,7 @@ function renderClientLobby(cs, create) {
 function enterGame(view) {
   showScreen('game');
   const renderer = new Renderer($('#view'), view);
+  settings.attach(renderer);
   const ui = new UI(view, renderer);
   initWeather(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');

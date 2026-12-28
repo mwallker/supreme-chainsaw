@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>Emberwake · Elemental effects</title>
+<link rel="stylesheet" href="css/settings-menu.css">
 <style>
   html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
@@ -160,6 +161,7 @@
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
     <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
   </select>
+  <button id="openSettings">Settings</button>
   <button id="panels">Hide panels</button>
   <button id="rotate">Orbit</button><button id="pause">Pause</button><button id="reset">Replay</button>
   <button id="thaw" hidden>Thaw</button>
@@ -287,6 +289,7 @@ import { mountWalking } from './js/render/vfx/walk-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
+import { mountSettings } from './js/ui/settings-menu.js';
 import { mountFps } from './js/ui/fps.js';
 import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
@@ -322,8 +325,11 @@ mountEffects(get('effects'),settings,roomKey,roomControls);
 const paintKey = roomKey+'.paint';
 r.paint.look = loadEffects(paintKey,paintControls);
 mountEffects(get('paint'),r.paint.look,paintKey,paintControls);
-r.paint.enabled = get('paintOn').checked = false; // off to begin with; said outright, for a browser may restore the tick of an earlier visit
-get('paintOn').onchange = e => { r.paint.enabled = e.target.checked; };
+// The painted look is off here until somebody chooses it. The tick in its panel and the settings window are the same switch.
+const options = mountSettings({initial:{cartoon:false}, reduced, changed:({cartoon})=>{ get('paintOn').checked = cartoon; }});
+options.attach(r);
+get('paintOn').onchange = e => options.set('cartoon',e.target.checked);
+get('openSettings').onclick = () => options.open();
 { // How long the filter takes on the graphics card, averaged over the last frames.
   const gl = r.gl.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   const paint = r.paint.render, out = get('paintCost');
@@ -521,8 +527,6 @@ document.querySelector('canvas').addEventListener('wheel',e => {
   const notches = e.deltaY*(e.deltaMode ? 33 : 1)/100;
   zoom.value = zoom.value*1.1**-Math.max(-3,Math.min(3,notches));
 },{passive:false});
-// The right button belongs to the game: the browser's menu stays closed over the scene.
-document.querySelector('canvas').addEventListener('contextmenu',e => e.preventDefault());
 const presets = {
   'Hearthfire': ['#f3340b','#ff8516','#ffed92','#ff8135'],
   'Pale gold': ['#df6219','#ffcf54','#fff8dc','#ffdc99'],

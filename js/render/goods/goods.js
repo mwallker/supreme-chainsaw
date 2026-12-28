@@ -4,7 +4,7 @@ import { GOODS_KIND, GROUP, TASK } from '../enums.js';
 import { MISSING } from '../missing.js';
 import { sharedBuilding } from '../buildings/shared.js';
 import { named } from '../draw-list.js';
-import { closest, detailOf, shareOf, FADE, GOODS } from '../detail.js';
+import { closest, detailOf, finest, shareOf, FADE, GOODS } from '../detail.js';
 import { footFragment, footVertex } from '../shaders/goods.glsl.js';
 import { choices, goodsPlan, seedOf } from './plan.js';
 import { goodsMesh } from './model.js';
@@ -121,7 +121,7 @@ function moved({group:{position:p,rotation},mesh,at}) {
 export function detailGoods(r) {
   const own = stores.get(r); if (!own) return;
   for (const t of own.things) if (moved(t)) own.stale = true;
-  const {position:p,projectionMatrix:{elements}} = r.camera, {seen} = own, now = [p.x,p.y,p.z,elements[5],r.cam.x,r.cam.y,r.lowPower ? 1 : 0];
+  const {position:p,projectionMatrix:{elements}} = r.camera, {seen} = own, now = [p.x,p.y,p.z,elements[5],r.cam.x,r.cam.y,r.lowPower ? 1 : 0,finest];
   if (!own.stale && !own.fading && now.every((v,i)=>v===seen[i])) return;
   if (own.stale) layFeet(r,own);
   seen.set(now); own.stale = own.fading = false;

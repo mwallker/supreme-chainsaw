@@ -571,7 +571,8 @@ export class Renderer {
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     trackGpuMemory(this.gl.getContext()); // before anything is uploaded
-    this.gl.setPixelRatio(reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1));
+    this.ratio = reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1);
+    this.gl.setPixelRatio(this.ratio);
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -621,6 +622,10 @@ export class Renderer {
     this.resizeObserver.observe(this.cv.parentElement);
   }
   get dpr() { return 1; }
+  /** How many pixels are drawn, as a part of what the screen has to each side: 1 for all of them. */
+  setResolution(part) {
+    if (this.gl.getPixelRatio() !== this.ratio * part) this.gl.setPixelRatio(this.ratio * part);
+  }
   resize() {
     const width = this.cv.parentElement.clientWidth || innerWidth, height = this.cv.parentElement.clientHeight || innerHeight;
     this.gl.setSize(width, height, true);

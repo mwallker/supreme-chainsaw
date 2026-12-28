@@ -3,7 +3,7 @@ import { GROUP, SHADOW_LEVEL, TASK } from '../enums.js';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../draw-list.js';
-import { closest, detailOf, shareOf, FADE } from '../detail.js';
+import { closest, detailOf, finest, shareOf, FADE } from '../detail.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
@@ -30,7 +30,7 @@ export function plantTrees(places,shared) {
   const hidden = new Set(); // places that are empty now
   let shade = 0; // the reach of the shadows at the last look
   let fading = false; // some trees change their level now
-  let gone = false, distant = false, stale = true;
+  let gone = false, distant = false, stale = true, limit = finest;
   const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:TASK.GROW,plan,levels:LEVELS})));
 
   function plant(grown) {
@@ -90,6 +90,7 @@ export function plantTrees(places,shared) {
      */
     look(camera,sun,focus) {
       now.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      if (limit!==finest) { limit = finest; stale = true; }
       if (!stale && !fading && seen.equals(now) && shade===sun?.reach) return;
       seen.copy(now); stale = false; shade = sun?.reach;
       frustum.setFromProjectionMatrix(now);
