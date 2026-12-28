@@ -1,4 +1,4 @@
-// The panels: backpack, crafting, character, journal, container, merchant, party and connection, help, and the log. They show the
+// The panels: backpack, crafting, character, journal, container, merchant, party and connection, and the log. They show the
 // state and send actions. What has to be aimed at the world is handed over to input.js.
 import { mountEffects } from '../../render/vfx/settings.js';
 import { ITEMS, COAT, itemName, SHOP, sellPrice, rarityOf } from '../../data/items.js';
@@ -107,11 +107,9 @@ export class Panels extends Part {
     this.makePanel('journal', 'Quest Journal', 'l', 460, '📜');
     this.makePanel('effects', 'Visual effects', 'r', 310);
     mountEffects(this.panels.effects.body, this.on.effects);
-    this.makePanel('help', 'How to play', 'c', 600);
     this.makePanel('net', 'Party & Connection', 'c', 380);
     this.makePanel('container', 'Container', 'l', 340);
     this.makePanel('shop', 'Merchant', 'l', 380);
-    this.renderHelp();
     $$('#menubar button[data-panel]').forEach((b) => (b.onclick = () => this.toggle(b.dataset.panel)));
     $('#menubar [data-act=center]').onclick = () => { this.on.lookAt(); };
     $('#menubar [data-act=log]').onclick = () => this.setLogOpen($('#logbox').classList.contains('hidden'));
@@ -414,7 +412,7 @@ export class Panels extends Part {
     $$('button[data-s]', body).forEach((b) => (b.onclick = () => this.send({ type: 'sell', npc: this.shop, ref: +b.dataset.s })));
   }
 
-  // ================================================================ net & help
+  // ================================================================ net
   renderNet(body) {
     const n = this.v.net || {};
     const players = Object.values(this.S.entities).filter((e) => e.kind === 'player');
@@ -457,61 +455,5 @@ export class Panels extends Part {
       if (r.error) this.toast(r.error);
       this.renderPanel('net');
     }));
-  }
-  renderHelp() {
-    this.panels.help.body.innerHTML = `<div class="help">
-      <h3>Basics</h3>
-      <ul><li><b>Left-click</b> ground to walk; enemies to attack; chests, bushes, the merchant etc. to interact. With an axe/pickaxe in your bags, clicking a tree/rock chops/mines it.</li>
-      <li>The village hall stairs are walkable: click a step to climb or descend. The camera reveals the floor you are standing on once you cross onto it.</li>
-      <li>Right-click a clear landing to <b>jump</b> up to 2 m using your movement. Hold and drag a crate or barrel within reach (1 AP); right-click it to push or throw. Might increases object throw range and reduces its AP cost. Learn Telekinesis in your character sheet for 1 level-up point to increase object reach to 4 m.</li>
-      <li><b>Right-click anything</b> for every option — including <b>using any of your items on it</b>.</li>
-      <li><kbd>I</kbd> inventory · <kbd>C</kbd> crafting · <kbd>P</kbd> character · <kbd>J</kbd> quest journal · <kbd>N</kbd> party · <kbd>H</kbd> help · <kbd>Enter</kbd> chat · <kbd>WASD</kbd> pan · <kbd>Q</kbd>/<kbd>E</kbd> or middle-drag to rotate the camera · <kbd>F</kbd> recenter · wheel to zoom</li></ul>
-      <h3>Touch controls</h3>
-      <ul><li><b>Tap</b> to walk, attack or interact. In combat (and when aiming a skill) the first tap shows the path, AP cost and hit chance — <b>tap the same spot again</b> to confirm.</li>
-      <li><b>Long-press</b> anything for every option, including using your items on it (the touch version of right-click).</li>
-      <li><b>One finger</b> drags the camera, <b>two fingers</b> pinch to zoom and twist to rotate. ◎ recentres, ☀ shows the light map. Tap an item for its actions; tap an empty crafting slot to add an ingredient.</li></ul>
-      <h3>Turn-based combat</h3>
-      <ul><li>Combat starts when enemies spot you (or you attack). Every action costs <b>AP</b>: you get 3 per turn (an attack is 2).</li>
-      <li>Moving is free: each turn you can walk your Speed (6 m + 1 m per Finesse; halved while Oiled) without spending AP. Cliffs need a scaffold or rock ledges to climb, and climbing takes extra movement. Attacks 2 AP, throws 2 AP, items 1 AP. <kbd>1</kbd>–<kbd>5</kbd> pick attack/skills, <kbd>Space</kbd> ends your turn.</li>
-      <li>Downed allies can be revived with a healing potion (use it on them) or Mend. Rest at a lit campfire to recover.</li></ul>
-      <h3>Elements &amp; surfaces</h3>
-      <ul><li><b>Oil + fire</b> → the whole slick ignites. <b>Poison + fire</b> → explosion.</li>
-      <li><b>Water + lightning</b> → electrified pool: everyone in it is shocked. Wet + shocked = <b>stunned</b>.</li>
-      <li><b>Water + frost</b> → ice; anyone standing in the water is <b>frozen</b>. Physical hits shatter frozen targets.</li>
-      <li><b>Fire + water</b> → steam (makes everyone wet). Blood from wounds conducts and freezes too.</li>
-      <li><b>Spills spread.</b> Poison or oil poured into water creeps outwards: a flask a couple of cells, a broken barrel ten times as far and faster. Stronger (higher-quality) poison spreads faster, hits harder and lasts longer, and thins out the further it travels. Poisoned water still conducts, freezes and boils.</li>
-      <li><b>Lightning + oil / poison / powder</b> → it ignites or detonates. <b>Frost + oil</b> → congealed: it will not burn until it thaws. Steam scalds.</li>
-      <li><b>Grass and forest floor burn</b> and leave scorched ground; mud and the village stop it. Burning enemies run for water and spread the fire. Ice is slippery; thin ice over shallows cracks under heavy creatures.</li>
-      <li><b>Wind</b> (Gust, Whirlwind) shoves creatures and drifts smoke and steam, fans fires and blows out torches. <b>Earth</b> (Stone Wall, Rockfall, Tremor) smothers fire, buries oil and poison and turns puddles into mud. <b>Nature</b> (Thornvine, Cleansing Rain, Regrow) roots foes in vines that burn like tinder, washes away poison, and regrows burnt ground. The Elementalist learns them as it levels.</li>
-      <li>Metal armour conducts lightning and heat; leather and wood insulate. Acid corrodes armour until you repair it at a lit forge. Salt melts ice and withers vines; tap trees with a knife for resin.</li>
-      <li><b>Set pieces:</b> powder blasts fell trees, shatter boulders and burst locked chests. Frost on deep water makes a short-lived <b>ice bridge</b> (fire or a blast drops you in). Oil seeps never run dry; steam vents rumble before they erupt; hanging lanterns spill fire when broken. Forge a <b>lightning rod</b> and plant it to draw storm bolts, or a <b>lens</b> to light grass in strong sun. <b>Swamp gas</b> in the bogs is invisible and explodes when lit (keep fire and sparks away, or use it). Set <b>traps</b> before a fight, break hives from a smoky distance for honey, open <b>sluice gates</b> to flood the low ground, and <b>quench</b> new forged gear in water (+1) or oil (+2, but it may crack) beside a lit forge.</li>
-      <li><b>Weather</b> (chip under the minimap): <b>rain</b> douses fire, soaks everyone and fills hollows with puddles; <b>snow</b> freezes puddles and smothers flames; <b>fog</b> and <b>storm clouds</b> dim the day; <b>heat</b> makes grass fire race. In a <b>thunderstorm</b> the sky flickers a round before a bolt falls on the metal-clad, the wet or the tall. <b>Wind</b> carries smoke, steam and flames downwind (and slows them upwind); a gale snuffs torches and spoils ranged shots. Frost lingers at night, fire spreads faster by day, and dawn dew damps the grass.</li>
-      <li>Barrels: oil barrels explode in fire, powder kegs explode violently. Trees burn (and charred trees give charcoal).</li></ul>
-      <h3>Crafting &amp; interactions</h3>
-      <ul><li>Drag one item onto another to combine. Unknown combos are discovered by experimenting — the recipe book shows hints.</li>
-      <li>Weapons and arrows can be <b>coated</b>: drag a paste (ember, frost, storm, venom) or a flask of oil/poison onto them.</li>
-      <li>Herbs + mortar → pastes. Flask + water → fill at wells, lakes or water barrels. Oil from oil barrels.</li>
-      <li>Light the forge (tinderbox / torch), smelt iron ore, forge gear with a hammer. Burn logs on a campfire for charcoal; charcoal + sulfur → gunpowder.</li>
-      <li>Anything can be thrown. Flasks shatter into surfaces; bombs combine liquids and elements.</li></ul>
-      <h3>The campaign</h3>
-      <ul><li>Five levels: <b>The Greenwood Road</b> (day), <b>Smugglers' Marsh</b> (dusk into night, everything wet), <b>The Frozen Barrow</b> (night, the dead see in the dark), <b>The Ashlands</b> (ash blinds, fissures spit fire, lava crusts over with frost or water) and <b>The Dune Wastes</b> (sandstorms; lightning fuses sand into glass).</li>
-      <li>Follow the road east. Each level has four fights (the last is a boss guarding the <b>Waygate</b>) and a campfire midway to rest at. The quest journal tracks them; red circles on the map mark fights still ahead.</li>
-      <li>Fights scale with the number of players. When the boss falls, gather the whole party at the Waygate to travel on — characters keep their levels and gear.</li></ul>
-      <h3>Light, darkness &amp; hitting</h3>
-      <ul><li>Attacks and attack spells roll to hit. Base 90% melee / 85% ranged &amp; spells, ±2% per Finesse point of attacker and target.</li>
-      <li>Every tile is <b>☀ Lit</b>, <b>◐ Dim</b> (−15% to hit anyone there) or <b>● Dark</b> (−35%). Attacking a lit target from darkness gives +10%.</li>
-      <li>Light comes from the time of day (day → dusk → night), campfires, forges, burning ground, trees and creatures, glowing imps and wisps — and a <b>lit torch in your off-hand</b>. Forests and interiors are darker.</li>
-      <li>Water puts out torches and fires. Steam clouds dim the light; <b>smoke bombs</b> make a pool of darkness. Wolves, skeletons, slimes and wisps see in the dark — so can you, with a <b>Nightsight Draught</b>.</li>
-      <li>A missed spell still lands on its tile: a missed firebolt still ignites the oil. While aiming, the tile tip lists what a spell or throw will do to the ground. Elemental kills pay bonus XP. Press <kbd>L</kbd> for the light map; targeting colours your range by light.</li></ul>
-      <h3>Terrain, height &amp; line of sight</h3>
-      <ul><li>The ground rises and falls: hover a spot to see its height. Gentle slopes can be walked; a step of two or more levels is a <b>cliff</b>.</li>
-      <li>Climb cliffs and rock outcrops at a <b>scaffold</b> or <b>rock ledges</b>; a climb costs an extra metre of movement. Scaffolds are wood: set one on fire and nobody climbs it again.</li>
-      <li><b>High ground</b>: ranged attacks and spells get +6% per level you stand above the target (up to +18%), −6% per level below. Melee gets ±5%.</li>
-      <li>Sight lines run over the terrain: hills and ridges block them, trees and walls always do, and from higher ground you can see — and shoot — over boulders.</li>
-      <li>A Shield Bash that shoves someone off a ledge makes them fall: extra damage per level dropped.</li></ul>
-      <h3>Multiplayer</h3>
-      <ul><li>The host's browser simulates the world; up to 3 friends connect directly to it. Share the room code (Party panel, N); friends can join at any time.</li>
-      <li>Combat pulls in the whole party. Use <kbd>Right-click → Ping</kbd> to mark a spot for friends.</li></ul>
-    </div>`;
   }
 }

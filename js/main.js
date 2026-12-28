@@ -261,7 +261,7 @@ function runHostGame(session, meta, eid, loaded) {
   session.on('reassign', (e) => { view.myEid = e; ui.update(true); ui.r.cam && (ui.r.cam.ox = ui.r.cam.oy = 0); });
   net.changed = () => { if (ui.isOpen('net')) ui.renderPanel('net'); };
   game.drain();
-  ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. Press H for help. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
+  ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
   if (meta.kind === 'solo') ui.log('Solo campaign: the world is yours alone.', 'sys');
   else if (net.code) ui.log(`Room ${net.code} is open: friends can join at any time, and a player who drops out gets their character back.`, 'good');
   startTicker(session);
@@ -415,7 +415,7 @@ async function startClient(code) {
       send(a) { cs.send(a); },
     };
     ui = enterGame(view);
-    ui.log('You joined the party. Press H for help.', 'sys');
+    ui.log('You joined the party.', 'sys');
     ui.update(true);
   });
   cs.on('reassign', () => { if (ui) { ui.toast('The host gave you another character.', 'info'); ui.update(true); } });

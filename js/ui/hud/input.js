@@ -422,7 +422,6 @@ export class Input extends Part {
       else if (k === 'c') this.panels.toggle('craft');
       else if (k === 'p') this.panels.toggle('character');
       else if (k === 'j') this.panels.toggle('journal');
-      else if (k === 'h' || k === '?') this.panels.toggle('help');
       else if (k === 'n') this.panels.toggle('net');
       else if (k === 'f') this.lookAt();
       else if (k === 'l') this.toggleLight();

@@ -77,9 +77,10 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
   row('Sound', 'Sound', 'There are no sounds in the game yet', make('input', { type: 'checkbox', disabled: true }));
 
   const reset = make('button', { type: 'button', textContent: 'Restore defaults', onclick() { chosen = {}; save(); update(); } });
-  const close = make('button', { type: 'button', textContent: 'Close', onclick: () => dialog.close() });
+  const close = make('button', { type: 'button', className: 'x', title: 'Close', ariaLabel: 'Close', onclick: () => dialog.close() });
   close.autofocus = true;
-  dialog.append(make('h2', { id: 'settingsTitle', textContent: 'Settings' }), ...sections.values(), make('footer', {}, reset, close));
+  dialog.append(make('header', {}, make('h2', { id: 'settingsTitle', textContent: 'Settings' }), close),
+    make('div', { className: 'body' }, ...sections.values(), make('footer', {}, reset)));
   dialog.addEventListener('keydown', (ev) => ev.stopPropagation()); // the keys of the game rest meanwhile
   dialog.addEventListener('click', (ev) => { if (ev.target === dialog) dialog.close(); }); // beside the window
   document.body.append(dialog);
