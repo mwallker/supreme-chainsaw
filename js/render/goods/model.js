@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../rng.js';
 import { at, LONG, TIMBER } from '../buildings/atlas.js';
 import { oak } from '../buildings/wood.js';
+import { isCask, isWood, stains } from '../buildings/stains.js';
 import { Assembly, Element, UP, add, cross, dot, lerp, scale, sub, unit } from '../buildings/kit.js';
 import { pack } from '../buildings/joints.js';
 import { girth } from './plan.js';
@@ -20,6 +21,9 @@ const BRASS = [4.6,2.9,.85], LACQUER = [4.2,.55,.42];
 // The iron is that of the hoops on the painted barrel of the houses: `s` metres along it and `t` across, 0 to 1. The light runs along its upper edge.
 const HOOP = {at:.23, high:24/200, long:1.1};
 const ironUV = (s,t) => at('barrel',s/HOOP.long,HOOP.at+(t-.5)*HOOP.high*.92);
+const [,IRON_TOP] = ironUV(0,0), [,IRON_LOW] = ironUV(0,1), [IRON_FROM] = ironUV(0,0), [IRON_TO] = ironUV(HOOP.long,0);
+/** All iron shows that hoop, and no corner of the staves does. */
+const wooden = (u,v) => isWood(u,v) || isCask(u,v) && !(u>IRON_FROM-1e-5 && u<IRON_TO+1e-5 && v>IRON_TOP-1e-5 && v<IRON_LOW+1e-5);
 const ironTint = (rust,tone=1) => [lerp(1.0,1.75,rust)*tone,lerp(.95,1.0,rust)*tone,lerp(.86,.55,rust)*tone];
 /** Where a piece of `long` metres can begin without crossing the end of the painting. */
 const startOf = (s,long) => { const from = ((s%HOOP.long)+HOOP.long)%HOOP.long; return Math.min(from,Math.max(0,HOOP.long-long)); };
@@ -55,7 +59,7 @@ const BELT = [.36,.64]; // between them the staves are painted
 const shutter = (s,plan) => { for (const t of [.16,.5]) { const r = girth(plan,t)*.93, p = Array.from({length:8},(_,k)=>[Math.cos(k/8*TAU)*r,plan.high*t,-Math.sin(k/8*TAU)*r]); s.face(p,[0,-1,0],p.map(()=>PLAIN[0]),DEEP); } };
 function barrel(e,plan,level) {
   shutter(e.solid,plan);
-  const {high,staves,thick,mark,hoops,lid,bung,fuse,look} = plan, s = e.solid, paint = mark && PAINT[mark], open = look.top==='open';
+  const {high,staves,thick,mark,hoops,lid,bung,fuse,look} = plan, s = e.solid, stain = stains[plan.wood]?.by, paint = mark && (stain ? PAINT[mark].map((v,i)=>v/stain[i]) : PAINT[mark]), open = look.top==='open';
   const ring = (a,r,y) => [Math.cos(a)*r,y,Math.sin(a)*r], out = a => [Math.cos(a),0,Math.sin(a)];
   if (level===2) {
     const rows = [0,...BELT,1], sides = 8, r = rows.map(t=>girth(plan,t));
@@ -247,7 +251,7 @@ function occlusion({position,kin},level,lists) {
  * [first, count], and the attribute `level` says which one a corner belongs to. `occlusion()` is what to bake for its shade. The shape for a shell of ice is `coarse`, see vfx/status/bodies.js.
  */
 export function goodsMesh(plan,material) {
-  const all = new Assembly({shade}), levels = [], own = [];
+  const all = new Assembly({shade,stain:stains[plan.wood]?.by,wooden}), levels = [], own = [];
   for (let level=0;level<LEVELS;level++) {
     const e = carve(new Element(),plan,level);
     all.place('level'+level,e,[0,0,0]);

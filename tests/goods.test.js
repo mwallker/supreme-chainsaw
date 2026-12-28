@@ -10,7 +10,11 @@ const { ROOM, choices, goodsPlan, kinds, seedOf } = await import('../js/render/g
 const { LEVELS, goodsMesh } = await import('../js/render/goods/model.js');
 const { planOf } = await import('../js/render/goods/goods.js');
 const { closest, detailOf, shareOf, GOODS } = await import('../js/render/detail.js');
+const { at } = await import('../js/render/buildings/atlas.js');
 const { bakeJoints } = await import('../js/render/buildings/joints.js');
+
+const { stains, woods, isWood } = await import('../js/render/buildings/stains.js');
+const { cottagePlan } = await import('../js/render/buildings/plan.js');
 
 const material = new THREE.MeshBasicMaterial(), seeds = Array.from({ length: 120 }, (_, i) => i * 7919 + 3);
 const shapeOf = (plan) => { const { mesh, levels } = goodsMesh(plan, material); return { ...mesh.geometry.attributes, index: mesh.geometry.index.array, levels, mesh }; };
@@ -105,5 +109,22 @@ for (const kind of kinds) for (const seed of [3, 718]) {
   }
   const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length;
   for (const [i, { low, high }] of open.entries()) assert.ok(mean(low) < mean(high) - 25, `${kind} ${seed}, level ${i}: ${mean(low)} at the foot, ${mean(high)} at the top`);
+}
+// ---- the wood is oak unless told otherwise, and another one changes nothing but the colour of what shows wood
+assert.ok(isWood(...at('timber3', .5, .5)) && isWood(...at('planks', .5, .5)) && !isWood(...at('white', .5, .5)) && !isWood(...at('wall', .5, .5)));
+for (const plan of [(given) => cottagePlan({ seed: 7, ...given }), ...kinds.map((kind) => (given) => goodsPlan({ kind, seed: 7, ...given }))]) {
+  assert.equal(plan({}).wood, 'oak'); assert.equal(plan({ wood: 'nonsense' }).wood, 'oak');
+  for (const wood of woods) assert.deepEqual({ ...plan({ wood }), wood: 'oak' }, plan({}), `${wood} changes nothing else`);
+}
+assert.equal(new Set(seeds.map((seed) => goodsPlan({ seed, wood: 'auto' }).wood)).size, woods.length, 'auto gives every wood');
+for (const kind of kinds) for (const wood of woods.slice(1)) {
+  const plain = shapeOf(goodsPlan({ kind, seed: 7 })), dyed = shapeOf(goodsPlan({ kind, seed: 7, wood })), { by } = stains[wood];
+  assert.deepEqual(dyed.position.array, plain.position.array);
+  let changed = 0, kept = 0;
+  for (let i = 0; i < plain.color.array.length; i++) {
+    const a = plain.color.array[i], b = dyed.color.array[i];
+    if (a === b) kept++; else { changed++; assert.ok(Math.abs(b - a * by[i % 3]) < 1e-5, `${kind} in ${wood}`); }
+  }
+  assert.ok(changed && kept, `${kind} in ${wood}: its wood changes and its iron does not`);
 }
 console.log('goods ok');

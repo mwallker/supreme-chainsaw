@@ -8,6 +8,7 @@ import { UP, add, cross, dot, scale, sub, tone, unit } from './kit.js';
 const iron = tone(0x5a5553), Z = [0,0,1], X = [1,0,0];
 
 define('barrel',2,(e,rand)=>{
+  e.unstained = true; // its hoops are painted on the staves, and a stain would colour them too
   const h = .62, r = .25;
   // It bends at the hoops, which hide the crease.
   e.solid.lathe([0,0,0],[[r*.82,0],[r,h*.24],[r,h*.76],[r*.84,h]],{sides:10,region:'barrel',turn:rand()});

@@ -14,9 +14,9 @@ import { Assembly, Element, UP, add, lerp, scale, tone, unit } from './kit.js';
 
 const corners = (s,t) => [[s[0],t[1]],[s[1],t[1]],[s[1],t[0]],[s[0],t[0]]];
 
-export function farModel({seed,warp,shade,straw,skin='stone'}) {
+export function farModel({seed,warp,shade,straw,skin='stone',stain}) {
   const face = {stone:'wall',boards:'planks'}[skin] || 'daub', long = face==='planks' ? 2 : 4; // its painting and how many metres that shows
-  const far = new Assembly({warp,shade}), veil = new Assembly({warp}), rand = mulberry32(seed*53+11), pick = n=>Math.floor(rand()*n);
+  const far = new Assembly({warp,shade,stain}), veil = new Assembly({warp}), rand = mulberry32(seed*53+11), pick = n=>Math.floor(rand()*n);
   /** Shapes in the space of the house itself. */
   const draw = (part,make) => { const e = new Element(); make(e); far.place(part,e,[0,0,0]); };
   const quad = (shape,p,n,region,c,s=[0,1],t=[0,1]) => shape.face(p,n,corners(s,t).map(([u,v])=>at(region,u,v)),c);

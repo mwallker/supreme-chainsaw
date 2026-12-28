@@ -4,17 +4,19 @@ import { createCreature, createHouse, createHouseParts, houseFootprint, prepareH
 import { houseAt } from '../../sim/houses.js';
 import { houseShift } from '../../sim/walking.js';
 import { choices, cottagePlan, options } from './plan.js';
+import { stains } from './stains.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
 /** The menus of the panel under their headings: the title of each choice in plan.js and of its values. */
 const menus = {
   House:{storeys:['Storeys',{1:'One',2:'Two'}], roof:['Roof',{shingle:'Shingles',thatch:'Thatch'}], chimney:['Chimney',{outside:'Outside',inside:'Indoors'}]},
   Extensions:{wing:['Front wing',{none:'None',low:'One storey',tall:'Full height'}], leanTo:['Lean-to',{none:'None',yes:'Yes'}], canopy:['Door canopy',{none:'None',yes:'Yes'}]},
-  Walls:{skin:['Wall style',{stone:'Fieldstone',timber:'Timber frame',plaster:'Plaster',boards:'Boards'}], gables:['Gables',{plain:'As walls',boards:'Boards'}]},
+  Walls:{skin:['Wall style',{stone:'Fieldstone',timber:'Timber frame',plaster:'Plaster',boards:'Boards'}], gables:['Gables',{plain:'As walls',boards:'Boards'}],
+    wood:['Wood',Object.fromEntries(Object.entries(stains).map(([id,{title}])=>[id,title]))]},
 };
 /** What a finished plan has for each choice, to show what the seed has picked. */
 const picked = plan => ({storeys:plan.storeys, roof:plan.roof, chimney:plan.chimney.outside ? 'outside' : 'inside', wing:!plan.wing ? 'none' : plan.wingEave===plan.eave && plan.storeys===2 ? 'tall' : 'low',
-  leanTo:plan.annex ? 'yes' : 'none', canopy:plan.canopy ? 'yes' : 'none', skin:plan.skin, gables:plan.boarded ? 'boards' : 'plain'});
+  leanTo:plan.annex ? 'yes' : 'none', canopy:plan.canopy ? 'yes' : 'none', skin:plan.skin, wood:plan.wood, gables:plan.boarded ? 'boards' : 'plain'});
 const defaults = () => ({seed:718, ...Object.fromEntries([...Object.entries(choices).map(([id,all])=>[id,all[0]]),...Object.entries(options).map(([id,o])=>[id,o.initial])])});
 const middle = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 

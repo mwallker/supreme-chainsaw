@@ -11,9 +11,9 @@ import { goodsMesh } from './model.js';
 /** Which plan the generator makes for each type of object. */
 const KINDS = {barrel:'barrel', crate:'crate', chest:'chest', quest_cache:'chest'};
 export const isGoods = type => Object.hasOwn(KINDS,type);
-/** The plan of an object. It can say how it is made: `seed`, `wear` and any of the `choices`. Otherwise all follows from its id, and stays the same wherever it is pushed. */
+/** The plan of an object. It can say how it is made: `seed`, `wear`, `wood` and any of the `choices`. Otherwise all follows from its id, and stays the same wherever it is pushed. */
 export function planOf(e,open) {
-  const kind = KINDS[e.type], made = {kind, seed:seedOf(e), wear:e.wear, liquid:e.liquid, locked:e.locked, open:!!open};
+  const kind = KINDS[e.type], made = {kind, seed:seedOf(e), wear:e.wear, wood:e.wood, liquid:e.liquid, locked:e.locked, open:!!open};
   for (const id of Object.keys(choices[kind])) made[id] = e[id];
   return goodsPlan(made);
 }

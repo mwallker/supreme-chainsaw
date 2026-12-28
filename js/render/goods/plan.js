@@ -1,6 +1,7 @@
 // Turns a seed and options into a barrel, a crate or a chest as plain data: its boards, hoops, straps and lid. No rendering, so it runs in Node.
 // Lengths are metres, y is up, the foot stands at the origin and the front looks to +z.
 import { mulberry32 } from '../../rng.js';
+import { woodFor, woods } from '../buildings/stains.js';
 
 export const kinds = ['barrel','crate','chest'];
 /** What can be chosen for each kind. 'auto' follows the seed. */
@@ -9,6 +10,8 @@ export const choices = {
   crate:{shape:['framed','slatted','strapped'], brace:['none','slant','cross'], boards:['level','upright'], top:['lid','open']},
   chest:{lid:['flat','domed'], trim:['iron','timber'], size:['small','long']},
 };
+/** The colour of its wood, for every kind. Unlike the choices, it follows the seed only if it is 'auto': the first is the wood that everything has unless told otherwise. */
+export const wood = [...woods,'auto'];
 /** Sliders from 0 to 1. */
 export const options = {wear:{initial:.35}};
 /** Nothing reaches further from the middle of its cell than `reach`, or higher than `high`. An open lid may lean out to `open`. A cell is .6 m wide, .35 m to a corner. */
@@ -23,7 +26,7 @@ const shares = (rand,n,by) => { const list = Array.from({length:n},()=>1+by*(ran
 export const seedOf = e => e.seed ?? [...String(e.id ?? `${e.x},${e.y}`)].reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
 
 /**
- * Takes `kind`, `seed` and `wear`, any of the `choices`, and what the game knows of the thing: `liquid` of a barrel, `locked` and `open` of a chest. That adds
+ * Takes `kind`, `seed`, `wear` and `wood`, any of the `choices`, and what the game knows of the thing: `liquid` of a barrel, `locked` and `open` of a chest. That adds
  * paint, a lock and the like, and never turns it into another barrel. What was chosen is in `look`.
  */
 export function goodsPlan({kind='barrel',seed=718,wear,...given}={}) {
@@ -35,7 +38,7 @@ export function goodsPlan({kind='barrel',seed=718,wear,...given}={}) {
   Object.entries(choices[kind]).forEach(([id,list],i)=>{ own[id] = list.includes(given[id]) ? given[id] : list[Math.floor(weigh[id+'.'+kind]?.(draws[i]) ?? draws[i]*list.length)]; });
   wear = Number.isFinite(wear) ? clamp(wear) : options.wear.initial;
   const age = {tone:lerp(.86,1.08,draws[6]), warm:lerp(-.05,.05,draws[7])};
-  return {kind, seed, wear, look:own, ...makers[kind]({own,wear,given,draws,salt,age})};
+  return {kind, seed, wear, wood:woodFor(given.wood,seed), look:own, ...makers[kind]({own,wear,given,draws,salt,age})};
 }
 /** Some values are rarer than others. */
 const weigh = {'shape.barrel':r=>r<.4 ? 0 : r<.66 ? 1 : r<.86 ? 2 : 3, 'top.barrel':r=>r<.7 ? 0 : 1, 'hoops.barrel':r=>r<.7 ? 0 : r<.85 ? 1 : 2,

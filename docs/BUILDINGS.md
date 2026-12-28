@@ -58,8 +58,9 @@ Press *Cottage* in the showroom to open its panel. Every menu can follow the see
 | Lean-to, door canopy | `leanTo`, `canopy` | `none`, `yes`. Only a house without a front wing has a canopy. |
 | Wall style | `skin` | `stone`, `timber`, `plaster`, `boards`, see [Wall styles](#wall-styles) |
 | Gables | `gables` | `plain` (as the walls), `boards` |
+| Wood | `wood` | `oak`, `walnut`, `russet`, `honey`, `weathered`, see [Colours of wood](#colours-of-wood) |
 
-`choices` in `plan.js` lists the values, with the default first, and `cottagePlan()` takes them as options. Everything follows the seed unless told otherwise, except the wall style: it is stone, so that a seed alone keeps giving the same house. The panel makes its menus from `menus` in `showroom.js`.
+`choices` in `plan.js` lists the values, with the default first, and `cottagePlan()` takes them as options. Everything follows the seed unless told otherwise, except the wall style and the wood: they are stone and oak, so that a seed alone keeps giving the same house. The panel makes its menus from `menus` in `showroom.js`.
 
 The address keeps the house: `house=718-thatch-50-45-60-2-wing.none-skin.timber` has the seed, roof, size, wear, ivy and storeys, then any other choice by its name.
 
@@ -112,6 +113,12 @@ What else to know:
 - **Iron.** Straps and ring of a door are not part of the painted boards. `iron.js` paints them on a small texture of their own with clear parts, 800 pixels to a metre, each with its soft shadow. `fittings()` in `elements.js` lays them on both sides of the door as flat plates, in a layer `iron` with its own material: 12 triangles and one more draw call. The far model has them too. Bolts of crates and hoops of barrels are still on the sheet (`ironwork` in `wood.js`).
 
 The shingles keep their own painter, `woodPiece()` in `painter.js`.
+
+## Colours of wood
+
+`stains.js` lists them. `oak` is the wood as it is painted. The others are the same painting: `Assembly` multiplies the corner colours of all wood by the stain, in the near model, the inside and the far model. So a stain needs no texture, shader or draw call. Roofs, stone, plaster and iron keep their colours, and so do the barrels in the yard, whose hoops are painted on their staves.
+
+To add one, give it a line in `stains`; the menus follow. Keep its red well above its blue, and do not make it much darker than `walnut`: the shader knows wood by its hue and takes very dark boards for the gaps between them (`wornFragment`).
 
 ## Plaster
 

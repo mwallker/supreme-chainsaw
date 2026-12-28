@@ -19,7 +19,9 @@ Choose **Objects → Barrel, crate, chest**. **Another one** picks a new seed. A
 | Crate | framed, with gaps between the slats, or with iron straps; no, slanting or crossed braces; boards level or upright; lid or open | |
 | Chest | flat or domed lid; corners of iron or timber; small or long | shut, locked, open |
 
-**Wear** makes boards crooked, opens gaps, brings rust, and breaks a stave or takes out a board. The address keeps the thing: `?effect=goods&goods=chest-718-35-lid.domed-state.locked`. Kind first, then seed and wear in percent, then any choices, the state and the scene (`scene.seeds`, `scene.states`, `scene.yard`).
+**Wood** is oak, dark walnut, russet, honey pine or weathered grey, the same [colours](BUILDINGS.md#colours-of-wood) as for houses. It is oak unless told otherwise; only `wood: 'auto'` follows the seed. The paint that shows what is in a barrel looks the same on all of them.
+
+**Wear** makes boards crooked, opens gaps, brings rust, and breaks a stave or takes out a board. The address keeps the thing: `?effect=goods&goods=chest-718-35-lid.domed-state.locked`. Kind first, then seed and wear in percent, then any choices, the state and the scene (`scene.seeds`, `scene.states`, `scene.yard`, `scene.woods`).
 
 ## Put one into the world
 
@@ -30,7 +32,7 @@ await chest.ready; // the wood is painted
 chest.remove();
 ```
 
-An object of the game takes its seed from its `id`, so it stays the same wherever it is pushed. Its data can also give `seed`, `wear` and any choice.
+An object of the game takes its seed from its `id`, so it stays the same wherever it is pushed. Its data can also give `seed`, `wear`, `wood` and any choice.
 
 ## Rules to keep
 

@@ -5,6 +5,7 @@
 // Local space in metres: x along the main ridge, +z towards the front, y up from the floor.
 // Walls run on a grid of one metre, the width of a wall panel in elements.js. A doorway takes two panels.
 import { mulberry32 } from '../../rng.js';
+import { woodFor, woods } from './stains.js';
 
 export const WALL = .3;       // wall thickness
 export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the grid of cells, see wallCloses in sim/map.js
@@ -32,6 +33,7 @@ export const choices = {
   storeys:['auto','1','2'], roof:['auto','shingle','thatch'],
   skin:['stone','timber','plaster','boards','auto'], gables:['auto','plain','boards'],
   wing:['auto','none','low','tall'], leanTo:['auto','none','yes'], canopy:['auto','none','yes'], chimney:['auto','outside','inside'],
+  wood:[...woods,'auto'],
 };
 const chosen = (id,value) => choices[id].includes(String(value)) ? String(value) : choices[id][0];
 const clean = (id,value) => {
@@ -45,7 +47,7 @@ const clean = (id,value) => {
  * storey above. So far that is only an outside: `upper` has its walls, and there are no stairs or rooms.
  */
 export function cottagePlan({seed=1, ...rest} = {}) {
-  const {storeys,roof,skin:walling,gables,wing:front,leanTo,canopy,chimney:stack} = Object.fromEntries(Object.keys(choices).map(id=>[id,chosen(id,rest[id])]));
+  const {storeys,roof,skin:walling,gables,wing:front,leanTo,canopy,chimney:stack,wood} = Object.fromEntries(Object.keys(choices).map(id=>[id,chosen(id,rest[id])]));
   const size = clean('size',rest.size), wear = clean('wear',rest.wear), ivy = clean('ivy',rest.ivy);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed>>>0);
@@ -139,7 +141,7 @@ export function cottagePlan({seed=1, ...rest} = {}) {
   }
   return {type:'cottage', seed:seed>>>0, roof:thatch ? 'thatch' : 'shingle', size, wear, ivy,
     main:{x0,x1,z0,z1}, wing, storeys:two ? 2 : 1, upper, jetty, wingEave, wingJetty:tall ? jetty : 0, eave, pitch, ridge:top, outline, sides, door, doorFacing:doorSide.out,
-    chimney, annex, skin, boarded, wingBoarded, canopy:!wing && (canopy==='auto' ? rCanopy<.7 : canopy==='yes'), furniture, fittings, props, walls};
+    chimney, annex, skin, wood:woodFor(wood,seed), boarded, wingBoarded, canopy:!wing && (canopy==='auto' ? rCanopy<.7 : canopy==='yes'), furniture, fittings, props, walls};
 }
 
 const sizeFrom = r => r<.28 ? 0 : r<.62 ? 1 : 2;

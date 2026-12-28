@@ -2,7 +2,8 @@ import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
-import { choices, goodsPlan, kinds, options } from './plan.js';
+import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
+import { stains } from '../buildings/stains.js';
 
 const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */
@@ -13,9 +14,9 @@ const menus = {
 };
 /** What the game knows of a thing, and shows on it. */
 const states = {barrel:{empty:'Nothing',water:'Water',oil:'Oil',poison:'Poison',powder:'Powder'}, crate:null, chest:{shut:'Shut',locked:'Locked',open:'Open'}};
-const scenes = {one:'One', seeds:'Twelve seeds', states:'All states', yard:'All kinds'};
+const scenes = {one:'One', seeds:'Twelve seeds', states:'All states', yard:'All kinds', woods:'All woods'};
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
-const defaults = () => ({kind:'barrel', seed:718, scene:'one', state:'auto', wear:options.wear.initial, ...Object.fromEntries(kinds.flatMap(k=>Object.keys(choices[k]).map(id=>[id+'.'+k,'auto'])))});
+const defaults = () => ({kind:'barrel', seed:718, scene:'one', state:'auto', wood:woods[0], wear:options.wear.initial, ...Object.fromEntries(kinds.flatMap(k=>Object.keys(choices[k]).map(id=>[id+'.'+k,'auto'])))});
 const has = (o,k) => !!o && Object.hasOwn(o,k);
 
 /** Barrels, crates and chests on the stage and their controls. */
@@ -29,6 +30,7 @@ export function mountGoods(r,panel) {
   for (const word of saved.slice(3)) {
     const [id,value] = word.split('.');
     if (id==='scene' && has(scenes,value)) choice.scene = value; else if (id==='state' && has(states[choice.kind],value)) choice.state = value;
+    else if (id==='wood' && woods.includes(value)) choice.wood = value;
     else if (choices[choice.kind][id]?.includes(value)) choice[id+'.'+choice.kind] = value;
   }
   let things = [], visitor = null, shown = false, figure = false;
@@ -48,6 +50,7 @@ export function mountGoods(r,panel) {
   panel.append(another);
   heading('How it is made');
   const selects = kinds.flatMap(k=>Object.entries(menus[k]).map(([id,[title,values]])=>({k,id,values,select:menu(id+'.'+k,title,{auto:'Auto',...values})})));
+  const wood = menu('wood','Wood',{...Object.fromEntries(Object.entries(stains).map(([id,{title}])=>[id,title])),auto:'Auto'});
   const output = make('output',{htmlFor:'goods-wear'}), wear = row('Wear',make('input',{type:'range', id:'goods-wear', min:0, max:100}),output);
   wear.oninput = ()=>{ output.value = wear.value+'%'; };
   wear.onchange = ()=>{ choice.wear = wear.valueAsNumber/100; apply(); };
@@ -61,11 +64,13 @@ export function mountGoods(r,panel) {
   reset.onclick = ()=>{ Object.assign(choice,defaults(),{kind:choice.kind}); apply(); };
 
   /** What createGoods() takes for a kind: the choices, and the fields that the game would have for a state. */
-  const order = (k = choice.kind,own = choice.seed,as = choice.state) => ({seed:own, wear:choice.wear, ...Object.fromEntries(Object.keys(choices[k]).map(id=>[id,choice[id+'.'+k]])),
+  const order = (k = choice.kind,own = choice.seed,as = choice.state) => ({seed:own, wear:choice.wear, wood:choice.wood, ...Object.fromEntries(Object.keys(choices[k]).map(id=>[id,choice[id+'.'+k]])),
     ...(k==='barrel' ? {liquid:as==='auto' ? 'empty' : as} : k==='chest' ? {locked:as==='locked', open:as==='open'} : {})});
   function sync() {
-    const {look} = goodsPlan({kind:choice.kind,...order()}), own = states[choice.kind];
-    kind.value = choice.kind; seed.value = choice.seed; scene.value = choice.scene; wear.value = Math.round(choice.wear*100); wear.oninput();
+    const {look,wood:stain} = goodsPlan({kind:choice.kind,...order()}), own = states[choice.kind];
+    kind.value = choice.kind; seed.value = choice.seed; scene.value = choice.scene; wood.value = choice.wood;
+    wood.options[woods.length-1].text = choice.wood==='auto' ? 'Auto: '+stains[stain].title.toLowerCase() : 'Auto';
+    wear.value = Math.round(choice.wear*100); wear.oninput();
     for (const {k,id,values,select} of selects) {
       select.parentElement.hidden = k!==choice.kind;
       select.value = choice[id+'.'+k];
@@ -90,6 +95,7 @@ export function mountGoods(r,panel) {
     const {kind:k,seed:s} = choice, more = i=>s+i*17;
     if (choice.scene==='seeds') return lined(Array.from({length:12},(_,i)=>[k,order(k,more(i))]),4);
     if (choice.scene==='states') return lined(Object.keys(states[k]).map(as=>[k,order(k,s,as)]),5);
+    if (choice.scene==='woods') return lined(kinds.flatMap(own=>Object.keys(stains).map(id=>[own,{...order(own,s,'auto'),wood:id}])),5);
     if (choice.scene==='yard') return lined(kinds.flatMap((own,j)=>Array.from({length:4},(_,i)=>[own,order(own,more(i),own==='barrel' ? ['empty','water','oil','powder'][i] : i===3-j ? 'open' : 'auto')])),4);
     return lined([[k,order()]],1);
   }
@@ -106,7 +112,7 @@ export function mountGoods(r,panel) {
   const api = {
     prepare:()=>{ prepareGoods(r); },
     get address() { return [choice.kind,choice.seed,Math.round(choice.wear*100),...Object.keys(choices[choice.kind]).filter(id=>choice[id+'.'+choice.kind]!=='auto').map(id=>id+'.'+choice[id+'.'+choice.kind]),
-      ...(choice.state==='auto' ? [] : ['state.'+choice.state]),...(choice.scene==='one' ? [] : ['scene.'+choice.scene])].join('-'); },
+      ...(choice.wood===woods[0] ? [] : ['wood.'+choice.wood]),...(choice.state==='auto' ? [] : ['state.'+choice.state]),...(choice.scene==='one' ? [] : ['scene.'+choice.scene])].join('-'); },
     show(on) { shown = on; if (on) build(); else clear(); stand(); },
   };
   return api;

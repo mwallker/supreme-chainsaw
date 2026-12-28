@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { EAVE, GLASS, WALL } from './plan.js';
+import { stains } from './stains.js';
 import { LOGS, STUB, element, panelOf, windowKind } from './elements.js';
 import { Assembly, UP, add, cross, darkenJoints, dot, lerp, scale, sub, unit } from './kit.js';
 import { BANDS, LENGTH, STRAW } from './straw.js';
@@ -50,10 +51,11 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     return drift(foot*under*over,vnoise(p[0]*.8+p[2]*.7+noise,p[1]*.9,77));
   };
   let slopes = 0;
-  const house = new Assembly({warp,shade}), leaf = new Assembly(), indoors = []; // where the inner halves of the elements belong
+  const stain = stains[plan.wood]?.by;
+  const house = new Assembly({warp,shade,stain}), leaf = new Assembly({stain}), indoors = []; // where the inner halves of the elements belong
   /** Place an element of the shell and remember its inner half. */
   const shell = (part,e,...at) => { house.place(part,e,...at); if (e.inside.triangles) indoors.push([part,e.inside,...at]); };
-  const far = farModel({seed:plan.seed,warp,shade,straw:roof.straw,skin});
+  const far = farModel({seed:plan.seed,warp,shade,straw:roof.straw,skin,stain});
 
   const out3 = s => [s.out[0],0,s.out[1]], dir3 = s => [s.dir[0],0,s.dir[1]];
   const on = (s,u,y=0,d=0) => [s.a[0]+s.dir[0]*u+s.out[0]*d,y,s.a[1]+s.dir[1]*u+s.out[1]*d];
@@ -298,7 +300,7 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
 
   // ---- the inside: the inner faces of the shell, the floor and the furniture
   const interior = () => {
-    const room = new Assembly({warp,shade});
+    const room = new Assembly({warp,shade,stain});
     for (const at of indoors) room.place(...at);
     const boards = (x0,x1,z0,z1) => { for (let x=x0;x<x1;x++) for (let z=z0;z<z1;z++) room.place('base',element('floor'+((x-x0)%2+(z-z0)%2*2)),[x,0,z],[1,0,0],UP,[0,0,1]); };
     boards(main.x0,main.x1,main.z0,main.z1);

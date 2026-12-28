@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { at as spot, BALK, LONG, TIMBER, TIMBERS } from './atlas.js';
 import { join, pack } from './joints.js';
 import { clamp } from './brush.js';
+import { isWood } from './stains.js';
 import { UP, add, cross, dot, lerp, scale, sub, unit } from './vector.js';
 
 export { UP, add, cross, dot, lerp, scale, sub, unit };
@@ -277,7 +278,8 @@ export class Element {
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.
  */
 export class Assembly {
-  constructor({warp,shade}={}) { this.warp = warp; this.shade = shade; this.parts = new Map(); this.rims = []; this.softs = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
+  /** `stain` is what the colour of all wood is multiplied by, see stains.js, and `wooden(u,v)` says which points of the sheet are wood. */
+  constructor({warp,shade,stain,wooden=isWood}={}) { this.wooden = wooden; this.warp = warp; this.shade = shade; this.stain = stain; this.parts = new Map(); this.rims = []; this.softs = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
   /**
    * Stamp `element` with its origin at `o` and its axes along X, Y and Z, whose lengths scale it.
    * `mould(p)` may bend a finished point and return a new one.
@@ -295,7 +297,8 @@ export class Assembly {
         const s = !bright(layer) && this.shade ? this.shade(q,part,element.even) : [1,1,1];
         if (this.warp) q = this.warp(q);
         to.position.push(...q); to.normal.push(...m);
-        to.color.push(...[0,1,2].map(k=>c[i+k]*tint[k]*s[k]));
+        const w = this.stain && layer==='solid' && !element.unstained && this.wooden(from.uv[i/3*2],from.uv[i/3*2+1]) ? this.stain : null;
+        to.color.push(...[0,1,2].map(k=>w ? c[i+k]*tint[k]*s[k]*w[k] : c[i+k]*tint[k]*s[k]));
       }
       for (const v of from.uv) to.uv.push(v);
       if (layer==='solid') {
