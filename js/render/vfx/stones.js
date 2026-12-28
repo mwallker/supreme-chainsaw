@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PLANT } from '../enums.js';
 import { mulberry32, vnoise } from '../../rng.js';
 import { simplify } from '../simplify.js';
 
@@ -133,7 +134,7 @@ export function stoneLevels({seed,large}) {
  * A stone is {x, y, z, w, reach, matrix, color, shape: {seed, large}}; nothing of it is further from its place than `reach`.
  * Other things that stay where they are can use it as well: `levels(shape)` gives their geometries from fine to coarse, and `level(pixels, was)` picks one.
  */
-export function stoneField(parent, material, tinted, {levels:make = stoneLevels, level:pick = stoneLevel, name = 'Stones/Boulders', kind = 'boulder', pink = false} = {}) {
+export function stoneField(parent, material, tinted, {levels:make = stoneLevels, level:pick = stoneLevel, name = 'Stones/Boulders', kind = PLANT.BOULDER, pink = false} = {}) {
   const sets = new Map(), shapes = new Map(), ball = new THREE.Sphere();
   function levels(shape) {
     const key = `${shape.seed}/${shape.large}`;

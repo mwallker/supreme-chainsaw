@@ -1,5 +1,9 @@
 // Level generation: noise terrain themed per level, a road from the start camp to the exit gate,
 // and designed encounter sites placed along the road (deterministic per level seed).
+import { OBJECT } from '../data/objects.js';
+import { ITEM } from '../data/items.js';
+import { BARREL, CLEARING, KIND, NPC, PROP, WOOD } from '../data/enums.js';
+import { FORM } from './enums.js';
 import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
 import { LEVELS } from '../data/levels.js';
@@ -10,12 +14,15 @@ import { discTiles, dist } from '../util.js';
 import { CLIMB, CLIMB_AID, stampWalls } from './map.js';
 import { cellsRound, doorway, houseAt, houseRect, houseWalls, indoors, storeCells, underHouse } from './houses.js';
 
+/** What shapes the ground of a level, one after the other: the `k` of its operations. */
+const OP = Object.freeze({ CAMP: 'camp', VILLAGE: 'village', FLOOR: 'floor', SITE: 'site', RESERVE: 'reserve' });
+
 /** World-space distance between two tile centres of the coarse layout. */
 const wd = (ax, ay, bx, by) => Math.hypot(hx(ax, ay) - hx(bx, by), hz(ax, ay) - hz(bx, by));
 /** The coarse cells whose centre lies within r metres of coarse cell (cx, cy): a true circle. */
 const discC = (cx, cy, r) => hexRange(cx, cy, Math.ceil(r * 1.16) + 1).filter(([x, y]) => wd(x, y, cx, cy) <= r + 1e-6);
 const LAND_LEVELS = 6; // elevation levels between the shore and the foothills
-const SCATTER = new Set(['tree', 'bush', 'rock', 'ore', 'sulfur_rock', 'burnt_tree']);
+const SCATTER = new Set([OBJECT.TREE, OBJECT.BUSH, OBJECT.ROCK, OBJECT.ORE, OBJECT.SULFUR_ROCK, OBJECT.BURNT_TREE]);
 const isWaterT = (t) => t === T.DEEP || t === T.SHALLOW || t === T.LAVA;
 
 /**
@@ -79,23 +86,23 @@ export function generateLevel(levelIdx) {
   }
   for (const op of c.ops) {
     const wx = hx(op.x, op.y), wz = hz(op.x, op.y);
-    if (op.k === 'camp') each(wx, wz, 4.6, (x, y, i) => { if (!roadF[i]) tiles[i] = T.DIRT; });
-    else if (op.k === 'village') {
+    if (op.k === OP.CAMP) each(wx, wz, 4.6, (x, y, i) => { if (!roadF[i]) tiles[i] = T.DIRT; });
+    else if (op.k === OP.VILLAGE) {
       const inside = (x, y) => fx(x, y) > 2.5 && fz(x, y) > 2.2 && !(tiles[fidx(x, y)] === T.MOUNTAIN && (fx(x, y) < 4 || fz(x, y) < 3.6)); // the border mountains keep their ragged rim
       each(wx, wz, 10.5, (x, y, i, d) => { if (inside(x, y)) tiles[i] = d <= 3.5 ? T.DIRT : T.GRASS; });
       // paths radiate from the central square to the homes and the eastern road
       each(wx, wz, 10, (x, y, i) => { if (inside(x, y) && (Math.abs(fx(x, y) - wx) <= 1.3 || Math.abs(fz(x, y) - wz) <= 1.1)) tiles[i] = T.DIRT; });
-    } else if (op.k === 'floor') { // a house floor: a plain rectangle
+    } else if (op.k === OP.FLOOR) { // a house floor: a plain rectangle
       const y0 = Math.max(0, worldToHex(op.x0, op.z0)[1] - 1), y1 = Math.min(H - 1, worldToHex(op.x1, op.z1)[1] + 1);
       for (let y = y0; y <= y1; y++)
         for (let x = 0; x < W; x++) { const px = fx(x, y), pz = fz(x, y); if (px >= op.x0 && px <= op.x1 && pz >= op.z0 && pz <= op.z1) tiles[fidx(x, y)] = T.FLOOR; }
-    } else if (op.k === 'site') {
+    } else if (op.k === OP.SITE) {
       each(wx, wz, op.r + 0.3, (x, y, i, d) => {
         smoothF[i] = 1;
         if (roadF[i]) return;
         tiles[i] = siteTile(op.clear, d, () => rnd(x, y, 1), () => fbm(fx(x, y) / 3, (fz(x, y) - 0.5) / ROW / 3, def.seed + 5, 2));
       });
-    } else if (op.k === 'reserve') each(wx, wz, op.r + 0.5, (x, y, i) => { resF[i] = smoothF[i] = 1; });
+    } else if (op.k === OP.RESERVE) each(wx, wz, op.r + 0.5, (x, y, i) => { resF[i] = smoothF[i] = 1; });
   }
   // Houses: a floor of wood, and a trodden way from the door. `wild` is the ground without them.
   const wild = Uint8Array.from(tiles), houses = [];
@@ -140,23 +147,23 @@ export function generateLevel(levelIdx) {
   if (info.safe) info.safe = info.safe.map(([x, y, r]) => [...toFine(x, y), r]);
   const spawn = conv({ ...c.spawn });
   fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses });
-  info.walls = buildWalls(W, H, tiles, [...houses.map((house) => ({ type: 'house', house })), ...c.shapes], roadF, c.entities);
+  info.walls = buildWalls(W, H, tiles, [...houses.map((house) => ({ type: FORM.HOUSE, house })), ...c.shapes], roadF, c.entities);
   addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed, wild, cut, built: (x, y) => houses.some((h) => underHouse(h, fx(x, y), fz(x, y), 0.8)) });
   stock({ tiles, W, houses, entities: c.entities, id: def.id }); // after the ledges, whose places depend on what stands there already
   // loose boulders (H4) sit on the highest ground near their site and fall onto it when they are knocked loose
   const taken = new Set(c.entities.map((e) => e.x + e.y * W));
   for (const enc of def.encounters) {
-    if (!(enc.props || []).some((p) => p[0] === 'loose')) continue;
+    if (!(enc.props || []).some((p) => p[0] === PROP.LOOSE)) continue;
     const en = info.encounters.find((x) => x.id === enc.id);
     if (!en) continue;
     const base = elev[en.x + en.y * W];
     const hi = discTiles(en.x, en.y, 8).filter(([a, b]) => a > 2 && b > 2 && a < W - 3 && b < H - 3 && !TILES[tiles[a + b * W]].block && !taken.has(a + b * W) && elev[a + b * W] >= base + 2)
       .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || dist(p[0], p[1], en.x, en.y) - dist(q[0], q[1], en.x, en.y))[0];
-    if (hi) c.entities.push({ kind: 'object', type: 'loose_rock', x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
+    if (hi) c.entities.push({ kind: KIND.OBJECT, type: OBJECT.LOOSE_ROCK, x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
   }
   plantSingles({ W, H, tiles, entities: c.entities, id: def.id, spots });
-  info.buildings = [...houses.map(({ stores, ...house }) => houseRect(house)), ...c.shapes.filter((sh) => sh.type === 'rect')];
-  const st = c.entities.find((e) => e.type === 'village_stairs');
+  info.buildings = [...houses.map(({ stores, ...house }) => houseRect(house)), ...c.shapes.filter((sh) => sh.type === FORM.RECT)];
+  const st = c.entities.find((e) => e.type === OBJECT.VILLAGE_STAIRS);
   if (st) info.stairs = { x: st.x, y: st.y };
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
 }
@@ -172,7 +179,7 @@ function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
     const i = fidx(x, y), t = TILES[tiles[i]];
     if (t.block || t.water) return `there is ${t.n.toLowerCase()} below it`;
     if (roadF[i]) return 'it stands on the road';
-    if (houses.some((h) => underHouse(h, wx, wz, 0.3)) || shapes.some((s) => s.type === 'rect' && wx > s.ax - 0.3 && wx < s.bx + 0.3 && wz > s.az - 0.3 && wz < s.bz + 0.3)) return 'another house stands there';
+    if (houses.some((h) => underHouse(h, wx, wz, 0.3)) || shapes.some((s) => s.type === FORM.RECT && wx > s.ax - 0.3 && wx < s.bx + 0.3 && wz > s.az - 0.3 && wz < s.bz + 0.3)) return 'another house stands there';
   }
   const e = entities.find((e) => !SCATTER.has(e.type) && underHouse(house, hx(e.x, e.y), hz(e.x, e.y), 0.3));
   return e && `there is a ${e.type} in the way`;
@@ -186,7 +193,7 @@ function stock({ tiles, W, houses, entities, id }) {
       const i = free.findIndex(([x, y]) => !entities.some((e) => dist(e.x, e.y, x, y) < 0.7));
       if (i < 0) { console.warn(`data/scenery.js: a ${type} of ${id} is left out: its house is full`); continue; }
       const [[x, y]] = free.splice(i, 1);
-      entities.push({ kind: 'object', type, x, y, ...(type === 'crate' && { hp: 8 }), ...rest, items: items.map(([item, q]) => ({ id: item, q })) });
+      entities.push({ kind: KIND.OBJECT, type, x, y, ...(type === OBJECT.CRATE && { hp: 8 }), ...rest, items: items.map(([item, q]) => ({ id: item, q })) });
     }
   }
 }
@@ -202,7 +209,7 @@ function plantSingles({ W, H, tiles, entities, id, spots }) {
     if (!t || t.block || t.water) { skip(`nothing can stand on ${t ? t.n.toLowerCase() : 'what is off the map'}`); continue; }
     if (other) { skip(`there is a ${other.type} already`); continue; }
     for (const e of there) entities.splice(entities.indexOf(e), 1);
-    entities.push({ kind: 'object', type: 'tree', x: cx, y: cy, look });
+    entities.push({ kind: KIND.OBJECT, type: OBJECT.TREE, x: cx, y: cy, look });
   }
 }
 
@@ -222,10 +229,10 @@ function fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses
     each(hx(op.x, op.y), hz(op.x, op.y), r, (x, y, i) => { if (!(skipRoad && roadF[i]) && tiles[i] !== T.MOUNTAIN) elev[i] = ref; }); // mountains round it stay mountains
   };
   for (const op of c.ops) {
-    if (op.k === 'camp') flat(op, 4.6, true);
-    else if (op.k === 'village') flat(op, 10.5, false);
-    else if (op.k === 'site' && ['ruin', 'crypt', 'camp'].includes(op.clear)) flat(op, op.r + 0.3, false);
-    else if (op.k === 'site' && ['bog', 'marsh', 'icepool', 'oasis'].includes(op.clear)) each(hx(op.x, op.y), hz(op.x, op.y), 3, (x, y, i) => { elev[i] = 0; });
+    if (op.k === OP.CAMP) flat(op, 4.6, true);
+    else if (op.k === OP.VILLAGE) flat(op, 10.5, false);
+    else if (op.k === OP.SITE && [CLEARING.RUIN, CLEARING.CRYPT, CLEARING.CAMP].includes(op.clear)) flat(op, op.r + 0.3, false);
+    else if (op.k === OP.SITE && [CLEARING.BOG, CLEARING.MARSH, CLEARING.ICEPOOL, CLEARING.OASIS].includes(op.clear)) each(hx(op.x, op.y), hz(op.x, op.y), 3, (x, y, i) => { elev[i] = 0; });
   }
   const plots = houses.map((house) => cellsRound(house).filter(([x, y, wx, wz]) => x >= 0 && y >= 0 && x < W && y < H && underHouse(house, wx, wz, 0.8) && tiles[x + y * W] !== T.MOUNTAIN).map(([x, y]) => x + y * W));
   const pass = (i) => !TILES[tiles[i]].block;
@@ -251,15 +258,15 @@ function fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses
 /** The ground of an encounter site at d metres from its centre (`rnd`: a 0..1 roll, `marsh`: the marsh noise there). */
 function siteTile(clear, d, rnd, marsh) {
   switch (clear) {
-    case 'grass': return rnd() < 0.15 ? T.DIRT : T.GRASS;
-    case 'bog': return d < 2.6 ? T.SHALLOW : T.GRASS;
-    case 'camp': return d < 3.5 ? T.DIRT : T.GRASS;
-    case 'marsh': return marsh() > 0.52 ? T.SHALLOW : rnd() < 0.5 ? T.SAND : T.GRASS;
-    case 'ruin': case 'crypt': return T.FLOOR;
-    case 'icepool': return d < 2.4 ? T.SHALLOW : T.FLOOR;
-    case 'ash': return d < 3.2 && rnd() < 0.3 ? T.ROCKY : T.ASH;
-    case 'dune': return T.SAND;
-    case 'oasis': return d < 1.9 ? T.SHALLOW : T.SAND;
+    case CLEARING.GRASS: return rnd() < 0.15 ? T.DIRT : T.GRASS;
+    case CLEARING.BOG: return d < 2.6 ? T.SHALLOW : T.GRASS;
+    case CLEARING.CAMP: return d < 3.5 ? T.DIRT : T.GRASS;
+    case CLEARING.MARSH: return marsh() > 0.52 ? T.SHALLOW : rnd() < 0.5 ? T.SAND : T.GRASS;
+    case CLEARING.RUIN: case CLEARING.CRYPT: return T.FLOOR;
+    case CLEARING.ICEPOOL: return d < 2.4 ? T.SHALLOW : T.FLOOR;
+    case CLEARING.ASH: return d < 3.2 && rnd() < 0.3 ? T.ROCKY : T.ASH;
+    case CLEARING.DUNE: return T.SAND;
+    case CLEARING.OASIS: return d < 1.9 ? T.SHALLOW : T.SAND;
   }
   return T.GRASS;
 }
@@ -281,8 +288,8 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
   const cellAt = (x, z) => worldToHex(x, z);
   const nearRoad = (x, z) => { const [cx, cy] = cellAt(x, z); return discTiles(cx, cy, 1.5).some(([ax, ay]) => ax >= 0 && ay >= 0 && ax < W && ay < H && roadF[ax + ay * W]); };
   for (const sh of shapes) {
-    if (sh.type === 'house') segs.push(...houseWalls(sh.house));
-    else if (sh.type === 'rect') {
+    if (sh.type === FORM.HOUSE) segs.push(...houseWalls(sh.house));
+    else if (sh.type === FORM.RECT) {
       const cx = (sh.ax + sh.bx) / 2, cz = (sh.az + sh.bz) / 2, hw = (sh.bx - sh.ax) / 2, hd = (sh.bz - sh.az) / 2;
       const c = Math.cos(sh.rot), s = Math.sin(sh.rot);
       const P = (u, v) => [cx + u * c - v * s, cz + u * s + v * c];
@@ -325,7 +332,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const idx = (x, y) => x + y * W;
   const used = new Set();
-  for (const e of [...entities, ...cut]) for (const [x, y] of discTiles(e.x, e.y, e.kind === 'object' ? 0.5 : 1)) used.add(idx(x, y));
+  for (const e of [...entities, ...cut]) for (const [x, y] of discTiles(e.x, e.y, e.kind === KIND.OBJECT ? 0.5 : 1)) used.add(idx(x, y));
   const nearRoad = (x, y, r) => discTiles(x, y, r).some(([ax, ay]) => inb(ax, ay) && roadF[idx(ax, ay)]);
   const open = (x, y, ground = tiles) => inb(x, y) && !TILES[ground[idx(x, y)]].block && !TILES[ground[idx(x, y)]].water;
   const aids = [];
@@ -359,7 +366,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
       if (rocky) tiles[idx(x, y)] = T.ROCKY;
     }
     const [ax, ay] = cand[0];
-    const e = { kind: 'object', type, x: ax, y: ay };
+    const e = { kind: KIND.OBJECT, type, x: ax, y: ay };
     if (!housed) { entities.push(e); aids.push(e); }
     for (const [x, y] of discTiles(ax, ay, CELL)) used.add(idx(x, y));
     return true;
@@ -367,7 +374,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   // one outcrop overlooking each encounter site, 4–5.5 m from its centre
   for (const en of info.encounters) {
     const def = LEVELS.flatMap((l) => l.encounters).find((d) => d.id === en.id);
-    const type = def && ['camp', 'ruin', 'crypt'].includes(def.clear) ? 'scaffold' : 'ledge';
+    const type = def && /** @type {string[]} */ ([CLEARING.CAMP, CLEARING.RUIN, CLEARING.CRYPT]).includes(def.clear) ? OBJECT.SCAFFOLD : OBJECT.LEDGE;
     for (let t = 0; t < 120; t++) {
       const a = R() * Math.PI * 2, d = 4 + R() * (1.5 + t / 40);
       const [cx, cy] = worldToHex(fx(en.x, en.y) + Math.cos(a) * d, fz(en.x, en.y) + Math.sin(a) * d);
@@ -378,7 +385,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   for (let n = 0, t = 0; n < 14 && t < 600; t++) {
     const [x, y] = [3 + Math.floor(R() * (W - 6)), 3 + Math.floor(R() * (H - 6))];
     if (!nearRoad(x, y, 12) || discTiles(x, y, 3).some(([ax, ay]) => inb(ax, ay) && resF[idx(ax, ay)])) continue;
-    if (outcrop(x, y, 1.1 + Math.floor(R() * 3) * 0.5, 3 + Math.floor(R() * 2), R() < 0.3 ? 'scaffold' : 'ledge', x + (R() < 0.5 ? -8 : 8), y, 0, true)) n++;
+    if (outcrop(x, y, 1.1 + Math.floor(R() * 3) * 0.5, 3 + Math.floor(R() * 2), R() < 0.3 ? OBJECT.SCAFFOLD : OBJECT.LEDGE, x + (R() < 0.5 ? -8 : 8), y, 0, true)) n++;
   }
   // ledges up some of the natural cliffs
   for (let y = 2; y < H - 2; y++)
@@ -388,7 +395,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
       if (!(taken ? open(x, y, wild) : open(x, y)) || used.has(idx(x, y)) || R() > 0.08 || taken || aidNear(x, y, 6)) continue;
       const e0 = elev[idx(x, y)];
       if (!neighbors(x, y).some(([nx, ny]) => open(nx, ny) && elev[idx(nx, ny)] - e0 > CLIMB && elev[idx(nx, ny)] - e0 <= CLIMB_AID)) continue;
-      const e = { kind: 'object', type: 'ledge', x, y };
+      const e = { kind: KIND.OBJECT, type: OBJECT.LEDGE, x, y };
       entities.push(e); aids.push(e); used.add(idx(x, y));
     }
 }
@@ -444,8 +451,8 @@ function generateCoarse(levelIdx) {
   const entities = [];
   const occupied = new Set();
   const reserved = new Set(); // no scatter here
-  const obj = (type, ox, oy, extra = {}) => { const e = { kind: 'object', type, x: ox, y: oy, ...extra }; entities.push(e); occupied.add(idx(ox, oy)); return e; };
-  const reserve = (cx, cy, r) => { for (const [xx, yy] of discC(cx, cy, r + 0.5)) reserved.add(idx(xx, yy)); ops.push({ k: 'reserve', x: cx, y: cy, r }); };
+  const obj = (type, ox, oy, extra = {}) => { const e = { kind: KIND.OBJECT, type, x: ox, y: oy, ...extra }; entities.push(e); occupied.add(idx(ox, oy)); return e; };
+  const reserve = (cx, cy, r) => { for (const [xx, yy] of discC(cx, cy, r + 0.5)) reserved.add(idx(xx, yy)); ops.push({ k: OP.RESERVE, x: cx, y: cy, r }); };
   const free = (fx, fy) => fx > 2 && fy > 2 && fx < W - 3 && fy < H - 3 && !TILES[tiles[idx(fx, fy)]].block && !occupied.has(idx(fx, fy));
   const spot = (cx, cy, r) => { const d = discC(cx, cy, r); return d[Math.floor(R() * d.length)]; }; // a random cell within r metres
   const near = (cx, cy, r, avoidRoad = true) => {
@@ -461,13 +468,13 @@ function generateCoarse(levelIdx) {
   const [sx, sy] = path[0];
   if (def.village) buildVillage(tiles, W, sx, sy, obj, entities, occupied, flat, shapes, ops);
   else {
-    ops.push({ k: 'camp', x: sx, y: sy });
+    ops.push({ k: OP.CAMP, x: sx, y: sy });
     for (const [xx, yy] of discC(sx, sy, 4.6)) if (!road.has(idx(xx, yy))) { tiles[idx(xx, yy)] = T.DIRT; flat.push([idx(xx, yy), idx(sx, sy)]); }
-    obj('campfire', sx, sy - 2, { lit: true });
-    obj('alchemy', sx - 2, sy + 2);
-    obj('workbench', sx + 2, sy + 2);
-    obj('chest', sx - 3, sy - 1, { name: 'Expedition Supplies', items: (def.supplies || []).map(([id, q]) => ({ id, q })) });
-    entities.push({ kind: 'npc', type: 'merchant', name: 'Merrin the Trader', x: sx + 2, y: sy - 2 });
+    obj(OBJECT.CAMPFIRE, sx, sy - 2, { lit: true });
+    obj(OBJECT.ALCHEMY, sx - 2, sy + 2);
+    obj(OBJECT.WORKBENCH, sx + 2, sy + 2);
+    obj(OBJECT.CHEST, sx - 3, sy - 1, { name: 'Expedition Supplies', items: (def.supplies || []).map(([id, q]) => ({ id, q })) });
+    entities.push({ kind: KIND.NPC, type: NPC.MERCHANT, name: 'Merrin the Trader', x: sx + 2, y: sy - 2 });
     occupied.add(idx(sx + 2, sy - 2));
   }
   reserve(sx, sy, def.village ? 12 : 5);
@@ -482,14 +489,14 @@ function generateCoarse(levelIdx) {
     const [cx, cy] = path[pi];
     if (enc.checkpoint) {
       const p = near(cx, cy - 2, 2) || [cx, cy - 2];
-      obj('campfire', p[0], p[1], { lit: true });
+      obj(OBJECT.CAMPFIRE, p[0], p[1], { lit: true });
       reserve(cx, cy, 3);
       info.checkpoints.push({ x: p[0], y: p[1] });
       continue;
     }
     const r = enc.boss ? 6 : 5;
-    const flatSite = ['ruin', 'crypt', 'camp'].includes(enc.clear), wetSite = ['bog', 'marsh', 'icepool', 'oasis'].includes(enc.clear);
-    ops.push({ k: 'site', x: cx, y: cy, r, clear: enc.clear });
+    const flatSite = /** @type {string[]} */ ([CLEARING.RUIN, CLEARING.CRYPT, CLEARING.CAMP]).includes(enc.clear), wetSite = /** @type {string[]} */ ([CLEARING.BOG, CLEARING.MARSH, CLEARING.ICEPOOL, CLEARING.OASIS]).includes(enc.clear);
+    ops.push({ k: OP.SITE, x: cx, y: cy, r, clear: enc.clear });
     for (const [xx, yy] of discC(cx, cy, r + 0.3)) {
       const d = wd(xx, yy, cx, cy), i = idx(xx, yy);
       smooth.add(i);
@@ -501,7 +508,7 @@ function generateCoarse(levelIdx) {
     // keep the road open through walls
     for (const [px, py] of path.slice(Math.max(0, pi - r - 2), pi + r + 3)) for (const oy of [0, 1, -1]) { const i = idx(px, py + oy); if (tiles[i] === T.WALL) tiles[i] = T.FLOOR; }
     reserve(cx, cy, r + 1);
-    if (enc.clear === 'crypt' || enc.clear === 'ruin') shapes.push({ type: 'ring', x: hx(cx, cy), z: hz(cx, cy), r: r - 0.35, broken: enc.clear === 'ruin', rot: R() * Math.PI });
+    if (enc.clear === CLEARING.CRYPT || enc.clear === CLEARING.RUIN) shapes.push({ type: FORM.RING, x: hx(cx, cy), z: hz(cx, cy), r: r - 0.35, broken: enc.clear === CLEARING.RUIN, rot: R() * Math.PI });
     const entry = path[Math.max(0, pi - r - 4)];
     info.encounters.push({ id: enc.id, name: enc.name, x: cx, y: cy, entry: [entry[0], entry[1]], boss: !!enc.boss });
     // enemies (base group; per-player extras are added when the fight begins)
@@ -511,18 +518,18 @@ function generateCoarse(levelIdx) {
     }
     for (const pr of enc.props || []) {
       const [kind, arg] = pr;
-      if (kind === 'barrel') { const p = near(cx, cy, 4); if (p) obj('barrel', p[0], p[1], { liquid: arg, hp: arg === 'powder' ? 4 : 6, uses: 6, ...(arg === 'poison' && { ql: Math.max(1, Math.min(5, 3 + levelIdx + ((cx + cy) % 3) - 1)) }) }); }
-      else if (kind === 'chest' || kind === 'crate') { const p = near(cx, cy, r - 1); if (p) obj(kind, p[0], p[1], { hp: 8, items: arg.map(([id, q]) => ({ id, q })) }); }
-      else if (kind === 'fissure' || kind === 'well' || kind === 'rod') { const p = near(cx, cy, 5); if (p) obj(kind === 'rod' ? 'lightning_rod' : kind, p[0], p[1]); }
-      else if (kind === 'seep' || kind === 'geyser' || kind === 'lantern') { // set pieces (Phase E): tar pits, steam vents, hanging lanterns
+      if (kind === PROP.BARREL) { const p = near(cx, cy, 4); if (p) obj(OBJECT.BARREL, p[0], p[1], { liquid: arg, hp: arg === BARREL.POWDER ? 4 : 6, uses: 6, ...(arg === BARREL.POISON && { ql: Math.max(1, Math.min(5, 3 + levelIdx + ((cx + cy) % 3) - 1)) }) }); }
+      else if (kind === PROP.CHEST || kind === PROP.CRATE) { const p = near(cx, cy, r - 1); if (p) obj(kind, p[0], p[1], { hp: 8, items: arg.map(([id, q]) => ({ id, q })) }); }
+      else if (kind === PROP.FISSURE || kind === PROP.WELL || kind === PROP.ROD) { const p = near(cx, cy, 5); if (p) obj(kind === PROP.ROD ? OBJECT.LIGHTNING_ROD : kind, p[0], p[1]); }
+      else if (kind === PROP.SEEP || kind === PROP.GEYSER || kind === PROP.LANTERN) { // set pieces (Phase E): tar pits, steam vents, hanging lanterns
         const p = near(cx, cy, 5);
-        if (p) obj(kind === 'seep' ? 'oil_seep' : kind, p[0], p[1], kind === 'lantern' ? { hp: 3 } : {});
+        if (p) obj(kind === PROP.SEEP ? OBJECT.OIL_SEEP : kind, p[0], p[1], kind === PROP.LANTERN ? { hp: 3 } : {});
       }
-      else if (kind === 'hive' || kind === 'sluice' || kind === 'falls') {
+      else if (kind === PROP.HIVE || kind === PROP.SLUICE || kind === PROP.FALLS) {
         const p = near(cx, cy, 6);
-        if (p) obj(kind === 'falls' ? 'frozen_falls' : kind, p[0], p[1], kind === 'hive' ? { hp: 4 } : kind === 'falls' ? { hp: 12 } : {});
-      } else if (kind === 'gas') { const p = near(cx, cy, 5, false); if (p) (info.gas ||= []).push([p[0], p[1], arg || 2]); }
-      else if (kind === 'oil') {
+        if (p) obj(kind === PROP.FALLS ? OBJECT.FROZEN_FALLS : kind, p[0], p[1], kind === PROP.HIVE ? { hp: 4 } : kind === PROP.FALLS ? { hp: 12 } : {});
+      } else if (kind === PROP.GAS) { const p = near(cx, cy, 5, false); if (p) (info.gas ||= []).push([p[0], p[1], arg || 2]); }
+      else if (kind === PROP.OIL) {
         const p = near(cx, cy, 2, false);
         if (p) (info.oil ||= []).push([p[0], p[1], arg]);
       }
@@ -531,7 +538,7 @@ function generateCoarse(levelIdx) {
 
   // ---------- exit gate
   const [ex, ey] = path[path.length - 1];
-  obj('exit', ex + 1, ey);
+  obj(OBJECT.EXIT, ex + 1, ey);
   info.exit = { x: ex + 1, y: ey };
   reserve(ex, ey, 2);
 
@@ -546,29 +553,29 @@ function generateCoarse(levelIdx) {
     if (roadNear) continue;
     const t = tiles[i], r = R();
     if (t === T.FOREST) {
-      if (r < many('forest')) obj('tree', xx, yy);
-      else if (r < many('forest') + 0.04) obj('bush', xx, yy, { herb: R() < 0.45 ? 'stormcap' : R() < 0.7 ? 'nightshade' : 'healroot' });
+      if (r < many(WOOD.FOREST)) obj(OBJECT.TREE, xx, yy);
+      else if (r < many(WOOD.FOREST) + 0.04) obj(OBJECT.BUSH, xx, yy, { herb: R() < 0.45 ? ITEM.STORMCAP : R() < 0.7 ? ITEM.NIGHTSHADE : ITEM.HEALROOT });
     } else if (t === T.GRASS) {
-      if (nearWater(xx, yy) && r < 0.05) obj('bush', xx, yy, { herb: 'frostleaf' });
-      else if (r < many('meadow')) obj('tree', xx, yy);
-      else if (r < many('meadow') + 0.025) obj('bush', xx, yy, { herb: R() < 0.7 ? 'healroot' : 'nightshade' });
-      else if (r < many('meadow') + 0.033) obj('rock', xx, yy, { uses: 3 });
+      if (nearWater(xx, yy) && r < 0.05) obj(OBJECT.BUSH, xx, yy, { herb: ITEM.FROSTLEAF });
+      else if (r < many(WOOD.MEADOW)) obj(OBJECT.TREE, xx, yy);
+      else if (r < many(WOOD.MEADOW) + 0.025) obj(OBJECT.BUSH, xx, yy, { herb: R() < 0.7 ? ITEM.HEALROOT : ITEM.NIGHTSHADE });
+      else if (r < many(WOOD.MEADOW) + 0.033) obj(OBJECT.ROCK, xx, yy, { uses: 3 });
     } else if (t === T.ROCKY) {
-      if (r < 0.09) obj('rock', xx, yy, { uses: 3 });
-      else if (r < 0.125) obj('ore', xx, yy, { uses: 3 });
-      else if (r < 0.145) obj('sulfur_rock', xx, yy, { uses: 3 });
-      else if (r < 0.16) obj('bush', xx, yy, { herb: 'emberroot' });
+      if (r < 0.09) obj(OBJECT.ROCK, xx, yy, { uses: 3 });
+      else if (r < 0.125) obj(OBJECT.ORE, xx, yy, { uses: 3 });
+      else if (r < 0.145) obj(OBJECT.SULFUR_ROCK, xx, yy, { uses: 3 });
+      else if (r < 0.16) obj(OBJECT.BUSH, xx, yy, { herb: ITEM.EMBERROOT });
     } else if (t === T.ASH) {
-      if (r < many('ash')) obj('burnt_tree', xx, yy);
-      else if (r < many('ash') + 0.025) obj('rock', xx, yy, { uses: 3 });
-      else if (r < many('ash') + 0.045) obj('sulfur_rock', xx, yy, { uses: 3 });
-      else if (r < many('ash') + 0.06) obj('bush', xx, yy, { herb: 'emberroot' });
+      if (r < many(WOOD.ASH)) obj(OBJECT.BURNT_TREE, xx, yy);
+      else if (r < many(WOOD.ASH) + 0.025) obj(OBJECT.ROCK, xx, yy, { uses: 3 });
+      else if (r < many(WOOD.ASH) + 0.045) obj(OBJECT.SULFUR_ROCK, xx, yy, { uses: 3 });
+      else if (r < many(WOOD.ASH) + 0.06) obj(OBJECT.BUSH, xx, yy, { herb: ITEM.EMBERROOT });
     } else if (t === T.SAND) {
-      if (r < 0.03) obj('rock', xx, yy, { uses: 3, flinty: true });
-      else if (r < 0.07) obj('bush', xx, yy, { herb: nearWater(xx, yy) ? 'frostleaf' : 'emberroot' });
+      if (r < 0.03) obj(OBJECT.ROCK, xx, yy, { uses: 3, flinty: true });
+      else if (r < 0.07) obj(OBJECT.BUSH, xx, yy, { herb: nearWater(xx, yy) ? ITEM.FROSTLEAF : ITEM.EMBERROOT });
     }
   }
-  for (const e of entities) if (e.kind === 'enemy') { e.hx = e.x; e.hy = e.y; }
+  for (const e of entities) if (e.kind === KIND.ENEMY) { e.hx = e.x; e.hy = e.y; }
   for (const i of road) smooth.add(i);
   for (const i of reserved) smooth.add(i);
   const { el: elev, levelOf } = buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges: road });
@@ -614,7 +621,7 @@ function buildElevation(W, H, tiles, hs, th, { smooth, flat, sink, bridges }) {
 
 function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes, ops) {
   const idx = (x, y) => x + y * W;
-  ops.push({ k: 'village', x: cx, y: cy });
+  ops.push({ k: OP.VILLAGE, x: cx, y: cy });
   for (const [x, y] of discC(cx, cy, 10.5)) {
     const d = wd(x, y, cx, cy);
     if (d <= 10.5 && x > 2 && y > 2) { tiles[idx(x, y)] = d <= 3.5 ? T.DIRT : T.GRASS; flat.push([idx(x, y), idx(cx, cy)]); }
@@ -627,23 +634,23 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes, o
   }
   const house = (x0, y0, w, h, door, splitLevel = false) => {
     // walls are free geometry (see buildWalls); here the house only gets its floor
-    shapes.push({ type: 'rect', ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: 0, splitLevel });
+    shapes.push({ type: FORM.RECT, ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: 0, splitLevel });
     for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) tiles[idx(x, y)] = T.FLOOR;
-    ops.push({ k: 'floor', x0: x0 - 1, z0: hz(x0, y0 - 1) - 0.45, x1: x0 + w + 1, z1: hz(x0, y0 + h) + 0.45 });
+    ops.push({ k: OP.FLOOR, x0: x0 - 1, z0: hz(x0, y0 - 1) - 0.45, x1: x0 + w + 1, z1: hz(x0, y0 + h) + 0.45 });
   };
   house(cx + 3, cy - 10, 7, 5, [cx + 6, cy - 6], true);
-  obj('village_stairs', cx + 6, cy - 8);
-  obj('campfire', cx, cy - 1, { lit: true });
-  obj('well', cx - 4, cy + 2);
-  obj('workbench', cx + 4, cy + 4);
-  obj('forge', cx + 6, cy + 4, { lit: false });
-  obj('alchemy', cx - 4, cy - 2);
-  obj('barrel', cx + 7, cy + 6, { liquid: 'oil', hp: 6, uses: 6 });
-  obj('barrel', cx - 5, cy + 3, { liquid: 'water', hp: 6, uses: 6 });
-  obj('chest', cx - 2, cy - 3, { name: 'Village Supply Chest', items: [
-    { id: 'iron_axe', q: 1 }, { id: 'pickaxe', q: 1 }, { id: 'hammer', q: 1 }, { id: 'dagger', q: 1 },
-    { id: 'mortar', q: 1 }, { id: 'empty_flask', q: 4 }, { id: 'cloth', q: 3 }, { id: 'stick', q: 4 }, { id: 'torch', q: 3 }, { id: 'nightsight', q: 1 }] });
-  obj('chest', cx + 8, cy - 9, { items: [{ id: 'flask_oil', q: 2 }, { id: 'flint', q: 3 }, { id: 'leather', q: 2 }] });
-  entities.push({ kind: 'npc', type: 'merchant', name: 'Merrin the Trader', x: cx + 2, y: cy - 2 });
+  obj(OBJECT.VILLAGE_STAIRS, cx + 6, cy - 8);
+  obj(OBJECT.CAMPFIRE, cx, cy - 1, { lit: true });
+  obj(OBJECT.WELL, cx - 4, cy + 2);
+  obj(OBJECT.WORKBENCH, cx + 4, cy + 4);
+  obj(OBJECT.FORGE, cx + 6, cy + 4, { lit: false });
+  obj(OBJECT.ALCHEMY, cx - 4, cy - 2);
+  obj(OBJECT.BARREL, cx + 7, cy + 6, { liquid: BARREL.OIL, hp: 6, uses: 6 });
+  obj(OBJECT.BARREL, cx - 5, cy + 3, { liquid: BARREL.WATER, hp: 6, uses: 6 });
+  obj(OBJECT.CHEST, cx - 2, cy - 3, { name: 'Village Supply Chest', items: [
+    { id: ITEM.IRON_AXE, q: 1 }, { id: ITEM.PICKAXE, q: 1 }, { id: ITEM.HAMMER, q: 1 }, { id: ITEM.DAGGER, q: 1 },
+    { id: ITEM.MORTAR, q: 1 }, { id: ITEM.EMPTY_FLASK, q: 4 }, { id: ITEM.CLOTH, q: 3 }, { id: ITEM.STICK, q: 4 }, { id: ITEM.TORCH, q: 3 }, { id: ITEM.NIGHTSIGHT, q: 1 }] });
+  obj(OBJECT.CHEST, cx + 8, cy - 9, { items: [{ id: ITEM.FLASK_OIL, q: 2 }, { id: ITEM.FLINT, q: 3 }, { id: ITEM.LEATHER, q: 2 }] });
+  entities.push({ kind: KIND.NPC, type: NPC.MERCHANT, name: 'Merrin the Trader', x: cx + 2, y: cy - 2 });
   occupied.add(idx(cx + 2, cy - 2));
 }

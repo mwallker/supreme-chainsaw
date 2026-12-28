@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="js/ui/no-browser-menu.js"></script>
   <title>Emberwake — co-op RPG prototype</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/combat-hud.css" />
+  <link rel="stylesheet" href="css/settings-menu.css" />
 </head>
 <body>
   <!-- Title -->
@@ -16,6 +18,7 @@
       <div class="menu">
         <button id="btn-new" class="big">New campaign</button>
         <button id="btn-continue" class="hidden">Continue campaign<small id="btn-continue-info"></small></button>
+        <button id="btn-settings">Settings</button>
       </div>
       <h3 class="title-sect">Join a friend's campaign</h3>
       <div class="join-row">
@@ -102,11 +105,11 @@
       <button data-panel="character" data-tip="Character (P)">☺</button>
       <button data-panel="journal" aria-label="Quest journal" data-tip="Quest journal (J)">📜</button>
       <button data-panel="net" data-tip="Party &amp; connection (N)">⛓</button>
-      <button data-panel="help" data-tip="How to play (H)">?</button>
       <button data-act="log" aria-label="Open chat and log" aria-controls="logbox" aria-expanded="false" data-tip="Chat &amp; log (Enter)">💬</button>
       <button data-act="center" data-tip="Recentre camera (F)">◎</button>
-      <button data-panel="effects" aria-label="Visual effects" data-tip="Visual effects">⚙</button>
+      <button data-panel="effects" aria-label="Visual effects" data-tip="Visual effects">✨</button>
       <button data-act="light" data-tip="Light map (L)">☀</button>
+      <button data-act="settings" aria-label="Settings" aria-haspopup="dialog" data-tip="Settings">⚙</button>
     </div>
     <div id="bottom">
       <div class="skill-dock">

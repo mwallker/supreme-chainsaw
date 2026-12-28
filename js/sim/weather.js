@@ -3,6 +3,8 @@
 //   weatherAt(state) -> 'clear' | 'rain' | 'storm' | 'snow' | 'fog' | 'heat'
 //   windAt(state)    -> { dx, dz, str (0 calm, 1 breeze, 2 gale), name, from }
 // The first entry of a level's list is the weather it opens with (for its first 90 minutes). Tests (and debugging) can pin either with `state.wx = 'rain'` or `state.wx = { kind: 'rain', wind: {...} }`.
+import { WEATHER } from '../data/enums.js';
+import { PHASE } from './enums.js';
 import { hash } from '../rng.js';
 import { phaseOf } from './light.js';
 
@@ -25,13 +27,13 @@ const minuteOf = (state) => state.time ?? 540;
 export function weatherAt(state) {
   if (state.wx) return state.wx.kind ?? state.wx;
   const list = state.levelInfo?.weather;
-  if (!list?.length) return 'clear';
+  if (!list?.length) return WEATHER.CLEAR;
   const time = minuteOf(state), open = state.levelInfo?.wxOpen;
   if (open && time >= open[1] && time < open[1] + WEATHER_BLOCK / 2) return open[0]; // the level opens under the sky its author chose
   let kind = list[Math.floor(hash(Math.floor(time / WEATHER_BLOCK) * 7919 + 13, (state.seed | 0) * 31 + 5, 7) * list.length)];
   const ph = phaseOf(time);
-  if (kind === 'clear' && ph === 'dawn') kind = 'fog'; // dew and morning mist
-  if ((kind === 'heat' || kind === 'dust') && (ph === 'night' || ph === 'dawn')) kind = 'clear'; // the heat breaks after dark
+  if (kind === WEATHER.CLEAR && ph === PHASE.DAWN) kind = WEATHER.FOG; // dew and morning mist
+  if ((kind === WEATHER.HEAT || kind === WEATHER.DUST) && (ph === PHASE.NIGHT || ph === PHASE.DAWN)) kind = WEATHER.CLEAR; // the heat breaks after dark
   return kind;
 }
 
@@ -42,11 +44,11 @@ export function windAt(state) {
   const kind = weatherAt(state), blk = Math.floor(minuteOf(state) / WIND_BLOCK), seed = state.seed | 0;
   const r = hash(blk * 7919 + 29, seed * 31 + 3, 13);
   let str = r < 0.35 ? 0 : hash(blk * 7919 + 41, seed * 31 + 7, 31) < 0.78 ? 1 : 2;
-  if (kind === 'storm') str = 2;
-  else if (kind === 'rain' || kind === 'ash') str = Math.max(str, 1);
-  else if (kind === 'dust') str = Math.max(str, 2);
-  else if (kind === 'fog') str = 0;
-  else if (kind === 'snow') str = Math.min(str, 1);
+  if (kind === WEATHER.STORM) str = 2;
+  else if (kind === WEATHER.RAIN || kind === WEATHER.ASH) str = Math.max(str, 1);
+  else if (kind === WEATHER.DUST) str = Math.max(str, 2);
+  else if (kind === WEATHER.FOG) str = 0;
+  else if (kind === WEATHER.SNOW) str = Math.min(str, 1);
   const i = Math.floor(hash(blk * 7919 + 53, seed * 31 + 11, 17) * 8), a = (i * Math.PI) / 4;
   return str ? { dx: Math.cos(a), dz: Math.sin(a), str, name: WIND_NAMES[str], from: COMPASS[(i + 4) % 8] } : CALM;
 }
@@ -55,9 +57,9 @@ export function windAt(state) {
 export function dayFactors(state) {
   if (state.wx && !state.wx.day) return { fire: 1, ice: 1, dry: 1 }; // pinned weather is time-neutral unless it asks for `day: true`
   const ph = phaseOf(minuteOf(state));
-  return ph === 'day' ? { fire: 1.25, ice: 1.2, dry: 1.15 }
-    : ph === 'dawn' ? { fire: 0.6, ice: 1, dry: 0.8 }
-    : ph === 'dusk' ? { fire: 1, ice: 1, dry: 1 }
+  return ph === PHASE.DAY ? { fire: 1.25, ice: 1.2, dry: 1.15 }
+    : ph === PHASE.DAWN ? { fire: 0.6, ice: 1, dry: 0.8 }
+    : ph === PHASE.DUSK ? { fire: 1, ice: 1, dry: 1 }
     : { fire: 0.8, ice: 0.7, dry: 0.85 };
 }
 const FIRE_BY_WEATHER = { clear: 1, rain: 0.3, storm: 0.25, snow: 0.5, fog: 0.8, heat: 1.5, ash: 1, dust: 1.2 };
@@ -75,4 +77,4 @@ export function windBias(wind, dx, dz) {
   return Math.max(0.3, 1 + 0.6 * wind.str * ((wind.dx * dx + wind.dz * dz) / len));
 }
 /** Does this weather blot out the sun (so the ambient light is capped at dim)? */
-export const darkensDay = (kind) => kind === 'fog' || kind === 'storm' || kind === 'ash';
+export const darkensDay = (kind) => kind === WEATHER.FOG || kind === WEATHER.STORM || kind === WEATHER.ASH;

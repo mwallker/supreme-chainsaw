@@ -13,10 +13,13 @@
 // returns { key, ready, bounds(), remove() }: `ready` is a promise for true once the model stands, or false if it was removed before.
 // A key that status.js calls not ready, and one that nobody knows, is drawn pink.
 import * as THREE from 'three';
+import { ITEM } from '../../data/items.js';
+import { BARREL, ELEMENT, KIND, LEAN_TO, NPC, SHAPE, WING } from '../../data/enums.js';
+import { AUTO, GABLES, GROUP, LAYER } from '../enums.js';
 import { hash } from '../../rng.js';
 import { placeAt } from '../../util.js';
 import { hx, hz, worldToHex } from '../../sim/hex.js';
-import { OBJECTS } from '../../data/objects.js';
+import { OBJECTS, OBJECT } from '../../data/objects.js';
 import { ENEMIES } from '../../data/enemies.js';
 import { CLASSES } from '../../data/classes.js';
 import { MISSING } from '../missing.js';
@@ -42,15 +45,15 @@ import { PROPS, STATIC_PROPS } from './objects.js';
  */
 export const MODELS = new Map();
 const SKINS = { stone: 'Fieldstone', timber: 'Timber frame', plaster: 'Plaster', boards: 'Boards' };
-for (const skin of choices.skin) if (skin !== 'auto') MODELS.set(`house:${skin}`, { group: 'Houses', name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, sample: { seed: 5, storeys: 1, wing: 'none', leanTo: 'none', gables: 'plain' } });
-for (const id of kinds) MODELS.set(`tree:${id}`, { group: 'Trees', name: species[id].title, handled: true, sample: { seed: 718, shape: 'broad' } });
-const FILLED = { lit: true, liquid: 'oil', herb: 'healroot', tk: 'frost', items: [{ id: 'healing_potion' }] };
-for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: 'Objects', name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: ['scaffold', 'burning_scaffold', 'ledge'].includes(id) });
-for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: 'Creatures', name: n, sample: {} });
-MODELS.set('creature:dummy', { group: 'Creatures', name: 'Training dummy', sample: {} });
-MODELS.set('npc:villager', { group: 'Creatures', name: 'Villager (NPC)', sample: {} });
-MODELS.set('npc:townsfolk', { group: 'Creatures', name: 'Quest contact (NPC)', sample: {} });
-for (const [id, { n }] of Object.entries(CLASSES)) MODELS.set(`player:${id}`, { group: 'Players', name: n, sample: { color: '#3a7fae' } });
+for (const skin of choices.skin) if (skin !== AUTO) MODELS.set(`house:${skin}`, { group: GROUP.HOUSES, name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, sample: { seed: 5, storeys: 1, wing: WING.NONE, leanTo: LEAN_TO.NONE, gables: GABLES.PLAIN } });
+for (const id of kinds) MODELS.set(`tree:${id}`, { group: GROUP.TREES, name: species[id].title, handled: true, sample: { seed: 718, shape: SHAPE.BROAD } });
+const FILLED = { lit: true, liquid: BARREL.OIL, herb: ITEM.HEALROOT, tk: ELEMENT.FROST, items: [{ id: ITEM.HEALING_POTION }] };
+for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: GROUP.OBJECTS, name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: [OBJECT.SCAFFOLD, OBJECT.BURNING_SCAFFOLD, OBJECT.LEDGE].includes(id) });
+for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: GROUP.CREATURES, name: n, sample: {} });
+MODELS.set('creature:dummy', { group: GROUP.CREATURES, name: 'Training dummy', sample: {} });
+MODELS.set('npc:villager', { group: GROUP.CREATURES, name: 'Villager (NPC)', sample: {} });
+MODELS.set('npc:townsfolk', { group: GROUP.CREATURES, name: 'Quest contact (NPC)', sample: {} });
+for (const [id, { n }] of Object.entries(CLASSES)) MODELS.set(`player:${id}`, { group: GROUP.PLAYERS, name: n, sample: { color: '#3a7fae' } });
 for (const [key, m] of MODELS) m.handled ??= !!CREATURES[key];
 
 // ------------------------------------------------------------ what each renderer has
@@ -94,7 +97,7 @@ function keep(r, kept, handle, leave) {
 }
 
 // ------------------------------------------------------------ houses
-const PINK = Object.fromEntries(['solid', 'leaf', 'straw', 'iron', 'glow', 'day'].map((layer) => [layer, MISSING]));
+const PINK = Object.fromEntries([LAYER.SOLID, LAYER.LEAF, LAYER.STRAW, LAYER.IRON, LAYER.GLOW, LAYER.DAY].map((layer) => [layer, MISSING]));
 
 /** The ground that a house will take, as a test (x, z) => boolean. Nothing should grow there, so it is known before the house is built. */
 export function houseFootprint({ x, z, yaw = 0, plan, ...options }) {
@@ -271,7 +274,7 @@ function createRecord(r, key, { x, z, ...fields }, base) {
     key, record,
     ready: Promise.resolve().then(() => isGoods(record.type) && r.scene ? prepareGoods(r).then(() => true) : r.growWoods?.() ?? true), // trees have to grow and wood has to be painted, and the next frame has the rest
     bounds() {
-      if (STATIC_PROPS[record.type] && record.kind === 'object') return r.stillBounds(record);
+      if (STATIC_PROPS[record.type] && record.kind === KIND.OBJECT) return r.stillBounds(record);
       const group = (r.dyn.get(id) || r.creatures.get(id))?.g; // empty before the first frame
       group?.updateMatrixWorld(true);
       return group ? new THREE.Box3().setFromObject(group) : new THREE.Box3();
@@ -280,7 +283,7 @@ function createRecord(r, key, { x, z, ...fields }, base) {
   };
 }
 /** `yaw` turns what is built one by one; still objects such as rocks and bushes are turned by their cell. */
-export const createObject = (r, type, options) => createRecord(r, `object:${type}`, options, { kind: 'object', type });
+export const createObject = (r, type, options) => createRecord(r, `object:${type}`, options, { kind: KIND.OBJECT, type });
 
 /**
  * A barrel, a crate, a chest or a strongbox that is `made` to order: with a `seed`, how worn it is and any of the choices of goods/plan.js. It is an object of the game like any
@@ -291,8 +294,8 @@ export const createGoods = (r, kind, made) => createObject(r, kind, made);
 /** Stands still where it is put. Players take the gear of their class. */
 export function createCreature(r, key, options) {
   const [kind, id] = key.split(':');
-  const base = kind === 'player' ? { kind, type: 'player', cls: id, eq: Object.fromEntries(Object.entries(CLASSES[id]?.eq || {}).map(([slot, item]) => [slot, { id: item, q: 1 }])) }
-    : kind === 'npc' ? { kind, type: id === 'villager' ? 'merchant' : 'quest_contact' } : { kind: 'enemy', type: id };
+  const base = kind === KIND.PLAYER ? { kind, type: KIND.PLAYER, cls: id, eq: Object.fromEntries(Object.entries(CLASSES[id]?.eq || {}).map(([slot, item]) => [slot, { id: item, q: 1 }])) }
+    : kind === KIND.NPC ? { kind, type: id === 'villager' ? NPC.MERCHANT : NPC.QUEST_CONTACT } : { kind: KIND.ENEMY, type: id };
   return createRecord(r, key, options, { ...base, st: {} });
 }
 
@@ -310,8 +313,8 @@ export function createModel(r, key, options) {
   const [kind, id] = key.split(':');
   if (kind === 'house' && MODELS.has(key)) return createHouse(r, { ...options, skin: id });
   if (kind === 'tree' && MODELS.has(key)) return createTree(r, { ...options, species: id });
-  if (['creature', 'npc', 'player'].includes(kind)) return createCreature(r, key, options);
-  return createObject(r, kind === 'object' ? id : key, options);
+  if (['creature', KIND.NPC, KIND.PLAYER].includes(kind)) return createCreature(r, key, options);
+  return createObject(r, kind === KIND.OBJECT ? id : key, options);
 }
 
 /** Take away everything that was made for this renderer. The painted textures stay for the next models. */

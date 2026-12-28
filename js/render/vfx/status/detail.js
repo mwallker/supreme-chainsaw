@@ -1,6 +1,7 @@
 // Levels of detail for what stands about a body: roots, thorns, a heap of mud. Every level is a list of triangles over the same corners, one behind
 // the other in one index, so changing it only moves the part of the index that is drawn.
 import * as THREE from 'three';
+import { finest } from '../../detail.js';
 
 const FROM = [150, 50], SLACK = 0.85; // pixels to a metre of a body of common size from which a level is used; it is left a little later than it is taken up
 
@@ -26,7 +27,7 @@ export function detailLevel(pixels, was = -1) {
 export function showLevel(mesh, pixels) {
   const { levels, level } = mesh.userData;
   if (!levels) return;
-  const now = Math.min(levels.length - 1, detailLevel(pixels, level));
+  const now = Math.min(levels.length - 1, Math.max(finest, detailLevel(pixels, level)));
   if (now === level) return;
   mesh.userData.level = now;
   mesh.geometry.setDrawRange(...levels[now]);

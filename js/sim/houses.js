@@ -1,5 +1,7 @@
 // The houses of data/scenery.js as the simulation knows them: walls that stop creatures, a doorway to go through, and furniture to walk
 // round. All of it comes from the plan that the renderer draws, so what one sees and what one bumps into are the same.
+import { KIND } from '../data/enums.js';
+import { FORM } from './enums.js';
 import { cottagePlan, covers, PATH, WALL } from '../render/buildings/plan.js';
 import { blocks } from '../data/blocking.js';
 import { placeAt } from '../util.js';
@@ -7,7 +9,7 @@ import { hx, hz, worldToHex } from './hex.js';
 
 const FACING = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
 /** Does one have to walk round it? All that belongs to a house is large enough. */
-const solid = (type) => blocks({ kind: 'fixture', type });
+const solid = (type) => blocks({ kind: KIND.FIXTURE, type });
 
 /** A house at x, z whose door looks to the side `facing`, turned by `turn` degrees from there. Plain data that is saved and sent to other players. */
 export const houseAt = (x, z, { facing = 'south', turn = 0, ...options }) => ({ x, z, yaw: FACING[facing] + turn * Math.PI / 180, options });
@@ -31,7 +33,7 @@ export function houseRect(house) {
   const { main, wing } = housePlan(house), z1 = wing?.z1 ?? main.z1, turns = Math.round(house.yaw / (Math.PI / 2));
   const [cx, cz] = placeAt(house.x, house.z, house.yaw).out(0, (main.z0 + z1) / 2), half = [(main.x1 - main.x0) / 2, (z1 - main.z0) / 2];
   const [w, d] = turns % 2 ? half.reverse() : half;
-  return { type: 'rect', ax: cx - w, bx: cx + w, az: cz - d, bz: cz + d, rot: turns * Math.PI / 2 - house.yaw, splitLevel: false, house };
+  return { type: FORM.RECT, ax: cx - w, bx: cx + w, az: cz - d, bz: cz + d, rot: turns * Math.PI / 2 - house.yaw, splitLevel: false, house };
 }
 
 /** Is a point indoors, up to `pad` metres from the middle of the walls? */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ROAD_MATERIAL, ROAD_SHAPE } from '../enums.js';
 import { hx, hz } from '../../sim/hex.js';
 import { stage } from './biome-profiles.js';
 
@@ -9,10 +10,10 @@ const initialPath = [[-6,1],[-3,1.4],[0,0],[3,-1.4],[6,-1]];
 // Local XZ coordinates in metres. The same arc-length parameterization
 // drives the editor, the dirt wheel tracks and the rows of paving.
 export function route({shape,angle,radius,points}) {
-  if (shape==='ring') {
+  if (shape===ROAD_SHAPE.RING) {
     return new THREE.EllipseCurve(0,0,radius,radius);
   }
-  if (shape==='straight') {
+  if (shape===ROAD_SHAPE.STRAIGHT) {
     const v = new THREE.Vector2(12,0).rotateAround(new THREE.Vector2(),angle*Math.PI/180);
     return new THREE.LineCurve(v.clone().negate(),v);
   }
@@ -22,7 +23,7 @@ export function route({shape,angle,radius,points}) {
 export function paintRoute(ctx, road, rand, paint) {
   const {shape,width,material} = road;
   // Straight strips are rotated when sampled so they can tile indefinitely.
-  const curves = shape==='cross' ? [0,90].map(angle=>route({shape:'straight',angle}))
+  const curves = shape===ROAD_SHAPE.CROSS ? [0,90].map(angle=>route({shape:ROAD_SHAPE.STRAIGHT,angle}))
     : [route({...road,angle:0})];
   const lines = new Path2D();
   for (const curve of curves) {
@@ -33,9 +34,9 @@ export function paintRoute(ctx, road, rand, paint) {
       const p = curve.getPointAt(i/count);
       line.lineTo(p.x,p.y);
     }
-    if (shape==='ring') line.closePath();
+    if (shape===ROAD_SHAPE.RING) line.closePath();
     ctx.lineJoin = 'round';
-    if (material==='dirt') {
+    if (material===ROAD_MATERIAL.DIRT) {
       lines.addPath(line);
       if (curve!==curves.at(-1)) continue;
       ctx.lineCap = 'round';
@@ -89,14 +90,14 @@ export function mountRoads(r,get,rebuild) {
   let points = initialPath, draft = null;
   function settings() {
     return {shape:shape.value,material:material.value,points,
-      width:shape.value==='cross' ? 3.2 : +get('roadWidth').value,radius:+get('roadRadius').value,angle:+get('roadAngle').value};
+      width:shape.value===ROAD_SHAPE.CROSS ? 3.2 : +get('roadWidth').value,radius:+get('roadRadius').value,angle:+get('roadAngle').value};
   }
   function sync() {
     const s = settings();
-    get('roadWidth').parentElement.hidden = s.shape==='cross';
-    get('roadRadius').parentElement.hidden = s.shape!=='ring';
-    get('roadAngle').parentElement.hidden = s.shape!=='straight';
-    get('pathTools').hidden = s.shape!=='path';
+    get('roadWidth').parentElement.hidden = s.shape===ROAD_SHAPE.CROSS;
+    get('roadRadius').parentElement.hidden = s.shape!==ROAD_SHAPE.RING;
+    get('roadAngle').parentElement.hidden = s.shape!==ROAD_SHAPE.STRAIGHT;
+    get('pathTools').hidden = s.shape!==ROAD_SHAPE.PATH;
     get('drawRoad').hidden = !!draft;
     get('editTools').hidden = guide.hidden = !draft;
     r.cv.style.cursor = draft ? 'crosshair' : '';
@@ -142,7 +143,7 @@ export function mountRoads(r,get,rebuild) {
       return [(p.x+1)*guide.width/2,(1-p.y)*guide.height/2];
     };
     if (draft.length>1) {
-      const curve = route({shape:'path',points:draft});
+      const curve = route({shape:ROAD_SHAPE.PATH,points:draft});
       ctx.beginPath();
       for (const p of curve.getPoints(20*draft.length)) ctx.lineTo(...screen(p.x,p.y));
       ctx.strokeStyle='#ffde90'; ctx.lineWidth=3; ctx.stroke();
@@ -153,6 +154,6 @@ export function mountRoads(r,get,rebuild) {
     }
   }
   return {settings,draw,cancel,reset(){
-    shape.value='cross'; material.value='stone'; points=initialPath; cancel();
+    shape.value=ROAD_SHAPE.CROSS; material.value=ROAD_MATERIAL.STONE; points=initialPath; cancel();
   }};
 }

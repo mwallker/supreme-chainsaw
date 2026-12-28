@@ -1,3 +1,4 @@
+import { AUTO } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { palettes } from '../vfx/palettes.js';
 import { atHeight, along, clamp, lerp } from './lines.js';
@@ -17,7 +18,7 @@ const TAU = Math.PI*2;
 const slider = (v,{initial}) => Number.isFinite(v) ? clamp(v) : initial;
 
 /** `species`, `shape` and `season` may be 'auto', and then follow the seed. In a biome with a palette the season is that of the biome. */
-export function treePlan({seed=718, species:kind='auto', shape='auto', season='auto', size, leaves, age, burnt, biome}={}) {
+export function treePlan({seed=718, species:kind=AUTO, shape=AUTO, season=AUTO, size, leaves, age, burnt, biome}={}) {
   const look = palettes[biome];
   const rand = mulberry32(Math.imul(seed,2654435761)), first = [rand(),rand(),rand()]; // drawn before anything uses them, so that one choice does not change another
   if (!species[kind]) kind = kinds[Math.floor(first[0]*kinds.length)];

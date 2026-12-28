@@ -1,10 +1,12 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
+import { COATING, DAMAGE, EVENT, KIND, NPC, SLOT, STATUS_ID, TRAIL } from '../data/enums.js';
+import { ACTION, AIM, ATTACK, BRAIN, FX, GROUND_ID, OPTION, SURFACE, TONE, WHEN } from './enums.js';
 import { Emitter, dist, circleTiles, discTiles, cellNear, roll, ri, chance, clamp } from '../util.js';
 import { stepAway, hexDist, hexLine, entPos, hx, hz, worldToHex, CELL } from './hex.js';
 import { T } from '../data/tiles.js';
-import { ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
+import { ITEM, ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
-import { OBJECTS } from '../data/objects.js';
+import { OBJECT, OBJECTS } from '../data/objects.js';
 import { blocks, rowOf } from '../data/blocking.js';
 import { ATTRS, CLASSES } from '../data/classes.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
@@ -13,7 +15,7 @@ import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, 
 import { generateLevel } from './worldgen.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
-import { castTiming } from '../data/casts.js';
+import { SKILL, castTiming } from '../data/casts.js';
 import { makePlayer, weaponOf, ammoOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
 import { burnTrail, isHeavy, dealDamage, addStatus, tickStatuses, tickSurfaces, surfaceEffect, applyElement, applyArea, spill, heal, explosion, elementHit, strike, damageObject, plungeCreature } from './rules.js';
 import { ELEMENT_COLOR } from './elements.js';
@@ -40,7 +42,7 @@ export class Game {
     this.clock = opts.clock || (() => performance.now());
     this.timeScale = opts.timeScale ?? 1; // <1 speeds up animations/delays
     this.headless = !!opts.headless; // bots/balance: instant movement, no timers, turn-driven combat
-    this.enemyBrain = opts.enemyBrain || 'smart';
+    this.enemyBrain = opts.enemyBrain || BRAIN.SMART;
     this.botPlayers = new Set(); // player entity ids driven by the player bot
     this.maxPlayers = opts.maxPlayers || 4; // solo campaigns use 1; multiplayer: 1 + invited players
     if (opts.save) {
@@ -49,7 +51,7 @@ export class Game {
       this.state = s.state;
       this.state.players = {};
       this.state.combat = null;
-      for (const e of Object.values(this.state.entities)) if (e.kind === 'player') { e.online = false; delete e.pid; }
+      for (const e of Object.values(this.state.entities)) if (e.kind === KIND.PLAYER) { e.online = false; delete e.pid; }
       this.migrateStairs();
       const restoring = !!this.state.quests;
       this.state.quests ||= {};
@@ -76,17 +78,17 @@ export class Game {
     if (!fresh.stairs) return;
     info.stairs = { ...fresh.stairs };
     const ents = Object.values(S.entities);
-    const st = ents.find((e) => e.type === 'village_stairs');
-    if (st) { st.x = fresh.stairs.x; st.y = fresh.stairs.y; } else this.addEnt({ kind: 'object', type: 'village_stairs', ...fresh.stairs });
+    const st = ents.find((e) => e.type === OBJECT.VILLAGE_STAIRS);
+    if (st) { st.x = fresh.stairs.x; st.y = fresh.stairs.y; } else this.addEnt({ kind: KIND.OBJECT, type: OBJECT.VILLAGE_STAIRS, ...fresh.stairs });
     const g = stairGeom(info), W = this.map.W;
-    const used = new Set(ents.filter((e) => e.kind !== 'player').map((e) => e.x + e.y * W));
+    const used = new Set(ents.filter((e) => e.kind !== KIND.PLAYER).map((e) => e.x + e.y * W));
     const reserved = (x, y) => y === g.cy && x >= g.cx - 3 && x <= g.cx + 3 || Math.abs(y - g.cy) === 1 && Math.abs(hx(x, y) - g.sx) <= 1.3;
     for (const o of ents) {
-      if (o.kind !== 'object' || o === st || !reserved(o.x, o.y)) continue;
+      if (o.kind !== KIND.OBJECT || o === st || !reserved(o.x, o.y)) continue;
       const to = discTiles(o.x, o.y, 2).find(([x, y]) => this.map.tilePass(x, y) && !reserved(x, y) && !used.has(x + y * W) && upperCost(info, x, y) !== Infinity);
       if (to) { o.x = to[0]; o.y = to[1]; used.add(to[0] + to[1] * W); }
     }
-    for (const e of ents) if (e.kind === 'player') e.floor = 0;
+    for (const e of ents) if (e.kind === KIND.PLAYER) e.floor = 0;
   }
 
   // ---------- levels ----------
@@ -95,8 +97,8 @@ export class Game {
     const def = LEVELS[i];
     const w = generateLevel(i);
     const S = this.state;
-    if (i !== S.level) this.questEvent('leave_level');
-    const players = Object.values(S.entities).filter((e) => e.kind === 'player');
+    if (i !== S.level) this.questEvent(EVENT.LEAVE_LEVEL);
+    const players = Object.values(S.entities).filter((e) => e.kind === KIND.PLAYER);
     this.map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     S.entities = {};
     S.envKills = 0;
@@ -115,8 +117,8 @@ export class Game {
     this.pendingAggro.clear();
     for (const e of w.entities) this.addEnt(e);
     installQuestSites(this);
-    for (const [x, y, r] of w.info.oil || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.tilePass(ox, oy)) S.surfaces[this.map.idx(ox, oy)] = { type: 'oil', t: -1 };
-    for (const [x, y, r] of w.info.gas || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.inb(ox, oy) && this.map.tiles[this.map.idx(ox, oy)] !== 0) S.ground[this.map.idx(ox, oy)] = { type: 'gas' };
+    for (const [x, y, r] of w.info.oil || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.tilePass(ox, oy)) S.surfaces[this.map.idx(ox, oy)] = { type: SURFACE.OIL, t: -1 };
+    for (const [x, y, r] of w.info.gas || []) for (const [ox, oy] of circleTiles(x, y, r)) if (this.map.inb(ox, oy) && this.map.tiles[this.map.idx(ox, oy)] !== 0) S.ground[this.map.idx(ox, oy)] = { type: GROUND_ID.GAS };
     this.dirtyIndex = true;
     for (const p of players) {
       const sp = this.freeTileNear(S.spawn.x, S.spawn.y);
@@ -128,8 +130,8 @@ export class Game {
     this._pk = -1; // players() cache
     this.outFx.length = 0; // guests get them after the new map, where they have no place
     this.events.emit('level', i);
-    this.fx({ type: 'banner', text: def.name });
-    this.log(`— ${def.name} — ${def.blurb}`, 'sys');
+    this.fx({ type: FX.BANNER, text: def.name });
+    this.log(`— ${def.name} — ${def.blurb}`, TONE.SYS);
   }
   partySize() { return Math.max(1, this.players().filter((p) => p.online).length); }
   /** The first time an encounter fights, add per-player extras and apply its balance multipliers. */
@@ -142,22 +144,22 @@ export class Game {
     const n = this.partySize();
     if (def.perPlayer?.length && n > 1) {
       const info = S.levelInfo.encounters.find((e) => e.id === grp) ||
-        Object.values(S.entities).find((e) => e.kind === 'enemy' && e.grp === grp);
+        Object.values(S.entities).find((e) => e.kind === KIND.ENEMY && e.grp === grp);
       if (info) for (let k = 1; k < n; k++) for (const type of def.perPlayer) {
         const [x, y] = this.freeTileNear(...cellNear(info.x, info.y, 2));
         this.addEnt(makeEnemy(type, x, y, grp, { enc: grp }));
       }
     }
     const hpMul = (def.hpMul ?? 1) * (SIZE_HP[n] ?? 1);
-    for (const e of Object.values(S.entities)) if (e.kind === 'enemy' && e.grp === grp && !e.dead) {
+    for (const e of Object.values(S.entities)) if (e.kind === KIND.ENEMY && e.grp === grp && !e.dead) {
       e.maxHp = Math.max(1, Math.round(ENEMIES[e.type].hp * hpMul));
       e.hp = e.maxHp;
       e.dm = (def.dmgMul ?? 1) * Math.sqrt(SIZE_HP[n] ?? 1);
     }
-    this.questEvent('encounter_alerted', grp);
+    this.questEvent(EVENT.ENCOUNTER_ALERTED, grp);
   }
   encounterCleared(grp) {
-    return !Object.values(this.state.entities).some((e) => e.kind === 'enemy' && e.grp === grp && !e.dead);
+    return !Object.values(this.state.entities).some((e) => e.kind === KIND.ENEMY && e.grp === grp && !e.dead);
   }
   questEvent(on, target, context) {
     signalQuestEvent(this, on, target, context);
@@ -166,15 +168,15 @@ export class Game {
     const previous = phaseOf(this.state.time);
     this.state.time = minutes;
     const current = phaseOf(minutes);
-    if (previous !== current) this.questEvent('phase_changed', current, { actor });
+    if (previous !== current) this.questEvent(EVENT.PHASE_CHANGED, current, { actor });
   }
   enemyDefeated(enemy, source) {
-    const actor = source?.kind === 'player' ? source : undefined;
-    this.questEvent('enemy_defeated', enemy.type, { actor });
-    if (enemy.grp && this.encounterCleared(enemy.grp)) this.questEvent('encounter_cleared', enemy.grp, { actor });
+    const actor = source?.kind === KIND.PLAYER ? source : undefined;
+    this.questEvent(EVENT.ENEMY_DEFEATED, enemy.type, { actor });
+    if (enemy.grp && this.encounterCleared(enemy.grp)) this.questEvent(EVENT.ENCOUNTER_CLEARED, enemy.grp, { actor });
   }
   npcDefeated(npc) {
-    if (npc.questId && npc.questSite) this.questEvent('site_died', npc.questSite, { questId: npc.questId });
+    if (npc.questId && npc.questSite) this.questEvent(EVENT.SITE_DIED, npc.questSite, { questId: npc.questId });
   }
   travel(pid, e) {
     const S = this.state, info = S.levelInfo;
@@ -184,7 +186,7 @@ export class Game {
     const away = this.players().filter((p) => p.online && dist(p.x, p.y, info.exit.x, info.exit.y) > 5);
     if (away.length) return this.tell(pid, `Gather the party first (waiting for ${away.map((p) => p.name).join(', ')}).`);
     if (S.level + 1 >= LEVELS.length) {
-      if (!S.victory) { S.victory = true; this.log('✦ The Barrow King is no more. You have completed all three levels of the prototype!', 'good'); this.fx({ type: 'banner', text: 'Victory' }); }
+      if (!S.victory) { S.victory = true; this.log('✦ The Barrow King is no more. You have completed all three levels of the prototype!', TONE.GOOD); this.fx({ type: FX.BANNER, text: 'Victory' }); }
       return;
     }
     this.loadLevel(S.level + 1);
@@ -218,7 +220,7 @@ export class Game {
   place(e, x, y, wx, wz) {
     const ix = this._index;
     if (wx !== undefined) { e.wx = Math.round(wx * 1000) / 1000; e.wz = Math.round(wz * 1000) / 1000; } else if (e.wx !== undefined) { delete e.wx; delete e.wz; }
-    if (ix && !this.dirtyIndex && e.kind !== 'object' && e.kind !== 'npc') {
+    if (ix && !this.dirtyIndex && e.kind !== KIND.OBJECT && e.kind !== KIND.NPC) {
       const ok = this.map.idx(e.x, e.y), nk = this.map.idx(x, y);
       const a = ix.at.get(ok);
       if (a) { const i = a.indexOf(e); if (i >= 0) a.splice(i, 1); if (!a.length) ix.at.delete(ok); }
@@ -228,7 +230,7 @@ export class Game {
       if (ix.creatures.get(ok) === e) {
         ix.creatures.delete(ok);
         // another living creature may share the old tile (out of combat)
-        for (const o of ix.at.get(ok) || []) if (isCreature(o) && !o.dead && !o.downed && o.kind !== 'npc') { ix.creatures.set(ok, o); break; }
+        for (const o of ix.at.get(ok) || []) if (isCreature(o) && !o.dead && !o.downed && o.kind !== KIND.NPC) { ix.creatures.set(ok, o); break; }
       }
       e.x = x; e.y = y;
       if (isCreature(e) && !e.dead && !e.downed) ix.creatures.set(nk, e);
@@ -238,7 +240,7 @@ export class Game {
   }
   log(text, cls = '') { const m = { text, cls }; this.outLog.push(m); this.events.emit('log', m); }
   fx(o) { this.outFx.push(o); this.events.emit('fx', o); }
-  float(e, text, c) { this.fx({ type: 'float', x: e.x, y: e.y, text, c }); }
+  float(e, text, c) { this.fx({ type: FX.FLOAT, x: e.x, y: e.y, text, c }); }
   tell(pid, msg) { if (pid) { this.outPriv.push({ pid, msg }); this.events.emit('priv', { pid, msg }); } }
   later(ms, fn) { this.timers.push({ at: this.headless ? 0 : this.now() + this.ms(ms), fn }); }
   /** Headless: run every queued delayed effect now, in order (effects may queue more). */
@@ -260,12 +262,12 @@ export class Game {
       const c = this.state.combat;
       if (c.round > maxRounds) { this.lastRounds = c.round; this.state.combat = null; return c.round; }
       const a = this.ent(c.active);
-      if (!a || a.dead || a.downed || (a.kind === 'player' && !a.online)) { this.endTurn(c.active); continue; }
-      if (a.kind === 'player' && !this.botPlayers.has(a.id)) return null;
+      if (!a || a.dead || a.downed || (a.kind === KIND.PLAYER && !a.online)) { this.endTurn(c.active); continue; }
+      if (a.kind === KIND.PLAYER && !this.botPlayers.has(a.id)) return null;
       const r = this.rtOf(a.id);
       if (r.waitEnd) { this.endTurn(a.id); continue; }
       let res = null;
-      try { res = a.kind === 'enemy' && this.enemyBrain !== 'smart' ? aiStep(this, a) : botStep(this, a); } catch (err) { console.error(err); }
+      try { res = a.kind === KIND.ENEMY && this.enemyBrain !== BRAIN.SMART ? aiStep(this, a) : botStep(this, a); } catch (err) { console.error(err); }
       if (res == null && this.state.combat?.active === a.id) this.endTurn(a.id);
     }
     this.flushTimers();
@@ -274,7 +276,7 @@ export class Game {
   players() {
     // cached: player entities only appear via addPlayer/loadLevel (both bump nextId or swap the entity table)
     const S = this.state;
-    if (this._pk !== S.nextId || this._pe !== S.entities) { this._pk = S.nextId; this._pe = S.entities; this._players = Object.values(S.entities).filter((e) => e.kind === 'player'); }
+    if (this._pk !== S.nextId || this._pe !== S.entities) { this._pk = S.nextId; this._pe = S.entities; this._players = Object.values(S.entities).filter((e) => e.kind === KIND.PLAYER); }
     return this._players;
   }
   creaturesAt(x, y) {
@@ -283,7 +285,7 @@ export class Game {
   }
   objectsAt(x, y) {
     const a = this.index.at.get(this.map.idx(x, y));
-    return a ? a.filter((e) => e.kind === 'object') : [];
+    return a ? a.filter((e) => e.kind === KIND.OBJECT) : [];
   }
   /** Cells taken up by the bodies of living creatures (each blocks its cell and the ring around it). */
   creatureKeys(except) {
@@ -335,14 +337,14 @@ export class Game {
     if (this.inCombat(e)) return findPath(map, this.index, e.x, e.y, x, y, { ...opts, blockCreatures: this.creatureKeys(e) });
     return findPath(map, this.index, e.x, e.y, x, y, { ...opts, blockCreatures: this.walkBlockers(e) }) || (strict ? null : findPath(map, this.index, e.x, e.y, x, y, opts));
   }
-  hostile(a, b) { return (a.floor || 0) === (b.floor || 0) && isCreature(b) && b.kind !== 'npc' && !b.dead && (a.kind === 'player') !== (b.kind === 'player'); }
+  hostile(a, b) { return (a.floor || 0) === (b.floor || 0) && isCreature(b) && b.kind !== KIND.NPC && !b.dead && (a.kind === KIND.PLAYER) !== (b.kind === KIND.PLAYER); }
   inCombat(e) { return !!(this.state.combat && this.state.combat.order.includes(e.id)); }
-  aggro(e) { if (e.kind === 'enemy' && !e.dead && !this.inCombat(e)) this.pendingAggro.add(e.id); }
+  aggro(e) { if (e.kind === KIND.ENEMY && !e.dead && !this.inCombat(e)) this.pendingAggro.add(e.id); }
 
   dropItems(x, y, items) {
     if (!items?.length) return;
-    let pile = this.objectsAt(x, y).find((o) => o.type === 'pile');
-    if (!pile) pile = this.addEnt({ kind: 'object', type: 'pile', x, y, items: [] });
+    let pile = this.objectsAt(x, y).find((o) => o.type === OBJECT.PILE);
+    if (!pile) pile = this.addEnt({ kind: KIND.OBJECT, type: OBJECT.PILE, x, y, items: [] });
     for (const it of items) {
       const ex = !it.d && ITEMS[it.id].stack > 1 && pile.items.find((s) => s.id === it.id && !s.d);
       if (ex) ex.q += it.q; else pile.items.push({ ...it });
@@ -365,7 +367,7 @@ export class Game {
     let e = null;
     if (opts.eid != null) {
       e = this.ent(opts.eid);
-      if (!e || e.kind !== 'player') return { error: 'That character is not in this world.' };
+      if (!e || e.kind !== KIND.PLAYER) return { error: 'That character is not in this world.' };
       if (e.online) return { error: `${e.name} is already being played.` };
     } else {
       char = sanitizeChar(char);
@@ -380,8 +382,8 @@ export class Game {
     if (!e) {
       const sp = this.freeTileNear(this.state.spawn.x, this.state.spawn.y);
       e = this.addEnt(makePlayer(char, sp[0], sp[1]));
-      this.log(`${e.name} the ${CLASSES[e.cls].n} joins the party.`, 'good');
-    } else this.log(`${e.name} has returned.`, 'good');
+      this.log(`${e.name} the ${CLASSES[e.cls].n} joins the party.`, TONE.GOOD);
+    } else this.log(`${e.name} has returned.`, TONE.GOOD);
     e.online = true; e.pid = pid;
     this.state.players[pid] = { eid: e.id, name: e.name };
     if (this.state.combat && !this.inCombat(e)) { this.state.combat.order.push(e.id); e.ap = 0; }
@@ -435,7 +437,7 @@ export class Game {
   advance(e, r, dtMs) {
     const combat = this.inCombat(e);
     const stepMs = this.ms((combat ? 170 : 136) * CELL); // time to cover one step
-    const trail = e.kind === 'enemy' && ENEMIES[e.type].trail;
+    const trail = e.kind === KIND.ENEMY && ENEMIES[e.type].trail;
     const corners = this.headless ? null : [];
     let t = dtMs, ok = true;
     const stop = () => { r.path = []; r.queued = null; r.hold = 0; ok = false; };
@@ -488,15 +490,15 @@ export class Game {
           const px = e.x, py = e.y;
           this.place(e, nx, ny, wx, wz);
           if (trail && combat) this.leaveTrail(trail, px, py);
-          if (e.kind === 'enemy' && e.st.burning && !e.floor) burnTrail(this, px, py); // a burning creature sets what it runs over alight
+          if (e.kind === KIND.ENEMY && e.st.burning && !e.floor) burnTrail(this, px, py); // a burning creature sets what it runs over alight
           if (!e.floor) {
-            surfaceEffect(this, e, 'enter');
+            surfaceEffect(this, e, WHEN.ENTER);
             visitQuestRegions(this, e, px, py);
-            if (e.kind === 'player') {
+            if (e.kind === KIND.PLAYER) {
               const rise = this.map.el(nx, ny) - this.map.el(px, py);
               if (rise > CLIMB) {
                 const aid = [...this.objectsAt(px, py), ...this.objectsAt(nx, ny)].find((obj) => CLIMBERS.has(obj.type));
-                if (aid) this.questEvent('terrain_climbed', aid.type, { actor: e, data: { x: nx, y: ny, rise } });
+                if (aid) this.questEvent(EVENT.TERRAIN_CLIMBED, aid.type, { actor: e, data: { x: nx, y: ny, rise } });
               }
             }
           }
@@ -511,7 +513,7 @@ export class Game {
     // the corners passed this tick travel with the creature, so every screen can draw the turn smoothly
     if (corners?.length) { e.tr = corners; this.trailed.add(e.id); } else if (e.tr) delete e.tr;
     // the corners still ahead, so the player's screen can draw the route being walked (players only: it is for the camera and HUD)
-    if (!this.headless && e.kind === 'player') {
+    if (!this.headless && e.kind === KIND.PLAYER) {
       if (r.path.length) {
         if (r.rtLen !== r.path.length) {
           r.rtLen = r.path.length;
@@ -537,7 +539,7 @@ export class Game {
    * validated against the floor they are now on.
    */
   stairFloor(e, wx, wz) {
-    if (e.kind !== 'player') return;
+    if (e.kind !== KIND.PLAYER) return;
     const g = stairGeom(this.state.levelInfo);
     if (!g || !onFlight(g, wx, wz)) return;
     const f = flightFloor(g, wx);
@@ -564,26 +566,26 @@ export class Game {
   }
   /** What a creature leaves on the cell it just left: poison from slimes, flames (only where they can burn) from imps, frost from wisps. */
   leaveTrail(trail, x, y) {
-    if (trail === 'fire') { const k = this.map.idx(x, y), s = this.state.surfaces[k]; if (s?.type === 'oil' || (!s && (this.map.tiles[k] === T.GRASS || this.map.tiles[k] === T.FOREST) && !this.state.ground?.[k])) burnTrail(this, x, y); }
+    if (trail === TRAIL.FIRE) { const k = this.map.idx(x, y), s = this.state.surfaces[k]; if (s?.type === SURFACE.OIL || (!s && (this.map.tiles[k] === T.GRASS || this.map.tiles[k] === T.FOREST) && !this.state.ground?.[k])) burnTrail(this, x, y); }
     else applyElement(this, x, y, trail);
   }
   /** Stepping onto ice from firm ground sends you sliding one more metre the way you were going; the heavy come down hard (M1). */
   slip(e, fromX, fromY) {
-    if (e.kind === 'npc' || e.flying || e.floor) return false;
+    if (e.kind === KIND.NPC || e.flying || e.floor) return false;
     if (e.st.slippery && !e.st.frozen && chance(0.06)) { // a slippery creature may lose its footing (S7)
-      this.float(e, 'Slipped!', '#cdefff'); dealDamage(this, e, 1, 'physical', null); e.mp = 0;
+      this.float(e, 'Slipped!', '#cdefff'); dealDamage(this, e, 1, DAMAGE.PHYSICAL, null); e.mp = 0;
       return true;
     }
     const here = this.state.surfaces[this.map.idx(e.x, e.y)], was = this.state.surfaces[this.map.idx(fromX, fromY)];
-    if (here?.type !== 'ice' || was?.type === 'ice' || e.st.frozen) return false;
+    if (here?.type !== SURFACE.ICE || was?.type === SURFACE.ICE || e.st.frozen) return false;
     this.float(e, 'Slip!', '#cdefff');
     this.knockback(e, fromX, fromY, 1, { slide: true });
-    if (!e.dead && !e.downed && isHeavy(e)) { dealDamage(this, e, ri(1, 3), 'physical', null); e.mp = 0; this.float(e, 'Fell!', '#ffd27f'); }
+    if (!e.dead && !e.downed && isHeavy(e)) { dealDamage(this, e, ri(1, 3), DAMAGE.PHYSICAL, null); e.mp = 0; this.float(e, 'Fell!', '#ffd27f'); }
     return true;
   }
   /** Shove t n metres straight away from the centre of cell (fx, fy). Ice is slippery: a shove from ice goes a metre further. */
   knockback(t, fx, fy, n, o = {}) {
-    if (!o.slide && this.state.surfaces[this.map.idx(t.x, t.y)]?.type === 'ice') n += 1;
+    if (!o.slide && this.state.surfaces[this.map.idx(t.x, t.y)]?.type === SURFACE.ICE) n += 1;
     let [px, pz] = entPos(t);
     let dx = px - hx(fx, fy), dz = pz - hz(fx, fy);
     const L = Math.hypot(dx, dz);
@@ -601,18 +603,18 @@ export class Game {
         break;
       }
       if (!walkable(this.map, this.index, nx, ny) || rise > 1 || crowded(this.map, this.index, nx, ny, t)) {
-        dealDamage(this, t, ri(2, 4), 'physical', null);
+        dealDamage(this, t, ri(2, 4), DAMAGE.PHYSICAL, null);
         this.float(t, 'Slammed!', '#ffd27f');
         break;
       }
       this.place(t, nx, ny, px, pz);
       if (rise < -1) { // shoved off a ledge
-        dealDamage(this, t, ri(2, 3) * -rise, 'physical', null);
+        dealDamage(this, t, ri(2, 3) * -rise, DAMAGE.PHYSICAL, null);
         this.float(t, 'Fell!', '#ffd27f');
-        surfaceEffect(this, t, 'enter');
+        surfaceEffect(this, t, WHEN.ENTER);
         break;
       }
-      surfaceEffect(this, t, 'enter');
+      surfaceEffect(this, t, WHEN.ENTER);
       if (t.dead || t.downed) break;
     }
     const r = this.rtOf(t.id); r.path = []; r.queued = null;
@@ -622,7 +624,7 @@ export class Game {
   startCombat(enemyIds, firstId) {
     const S = this.state;
     const set = new Set();
-    const live = (e) => e && e.kind === 'enemy' && !e.dead;
+    const live = (e) => e && e.kind === KIND.ENEMY && !e.dead;
     for (const id of enemyIds) this.activateEncounter(this.ent(id)?.grp);
     for (const id of enemyIds) if (live(this.ent(id))) set.add(id);
     if (!set.size) return;
@@ -635,7 +637,7 @@ export class Game {
     const newcomers = [...set].filter((id) => !S.combat || !S.combat.order.includes(id)).map((id) => this.ent(id));
     for (const e of newcomers) { e.ap = 0; e.mp = 0; const r = this.rtOf(e.id); r.path = []; r.queued = null; }
     if (S.combat) {
-      for (const e of newcomers) { S.combat.order.push(e.id); this.log(`${e.name} joins the fight!`, 'bad'); }
+      for (const e of newcomers) { S.combat.order.push(e.id); this.log(`${e.name} joins the fight!`, TONE.BAD); }
       for (const p of this.players()) if (!this.inCombat(p)) S.combat.order.push(p.id);
       return;
     }
@@ -647,8 +649,8 @@ export class Game {
       const r = this.rtOf(p.id); r.path = []; r.queued = null;
     }
     S.combat = { order: parts.map((p) => p.id), idx: 0, round: 1, active: null };
-    this.log('⚔ Combat begins!', 'bad');
-    this.fx({ type: 'banner', text: 'Combat!' });
+    this.log('⚔ Combat begins!', TONE.BAD);
+    this.fx({ type: FX.BANNER, text: 'Combat!' });
     this.startTurn(0);
   }
 
@@ -658,18 +660,18 @@ export class Game {
     c.idx = idx;
     const e = this.ent(c.order[idx]);
     c.active = e?.id || null;
-    if (!e || e.dead || e.downed || (e.kind === 'player' && !e.online)) {
+    if (!e || e.dead || e.downed || (e.kind === KIND.PLAYER && !e.online)) {
       // skip silently (offline players lose their turn)
-      return this.later(e && e.kind === 'player' && !e.online ? 300 : 0, () => { if (this.state.combat === c && c.active === (e?.id || null)) this.nextTurn(); });
+      return this.later(e && e.kind === KIND.PLAYER && !e.online ? 300 : 0, () => { if (this.state.combat === c && c.active === (e?.id || null)) this.nextTurn(); });
     }
     e.ap = Math.min(maxAp(e), e.ap + apRegen(e) - (e.st.chilled ? 1 : 0));
     for (const sk of e.skills || []) if (sk.cd > 0) sk.cd--;
     // a stun/freeze applied since your last turn costs this turn; afterwards you are briefly Resolute
-    const skip = e.st.frozen ? 'frozen' : e.st.stunned ? 'stunned' : null;
+    const skip = e.st.frozen ? STATUS_ID.FROZEN : e.st.stunned ? STATUS_ID.STUNNED : null;
     tickStatuses(this, e);
     if (skip) { delete e.st.frozen; delete e.st.stunned; e.st.resolute = 2; }
     e.mp = moveRange(e); // after the statuses tick: Oiled halves your speed only while it lasts
-    if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, 'turn');
+    if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, WHEN.TURN);
     const r = this.rtOf(e.id);
     r.aiSteps = 0; r.moved = 0; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
     c.turnStart = Date.now();
@@ -679,7 +681,7 @@ export class Game {
       this.float(e, 'Skip', '#ffe14d');
       return this.later(900, () => this.endTurn(e.id));
     }
-    if (e.kind === 'enemy' || this.botPlayers.has(e.id)) r.aiNext = this.now() + this.ms(550);
+    if (e.kind === KIND.ENEMY || this.botPlayers.has(e.id)) r.aiNext = this.now() + this.ms(550);
   }
   endTurn(id) {
     const c = this.state.combat;
@@ -698,13 +700,13 @@ export class Game {
       c.round++;
       this.setWorldTime(this.state.time + 1);
       for (const e of Object.values(this.state.entities)) {
-        if (e.kind !== 'npc' || !e.vulnerable || e.dead) continue;
+        if (e.kind !== KIND.NPC || !e.vulnerable || e.dead) continue;
         tickStatuses(this, e);
-        if (!e.dead && !e.floor) surfaceEffect(this, e, 'turn');
+        if (!e.dead && !e.floor) surfaceEffect(this, e, WHEN.TURN);
       }
       tickSurfaces(this);
       // prune the dead
-      c.order = c.order.filter((id) => { const e = this.ent(id); return e && !(e.kind === 'enemy' && e.dead); });
+      c.order = c.order.filter((id) => { const e = this.ent(id); return e && !(e.kind === KIND.ENEMY && e.dead); });
       if (this.checkCombatEnd()) return;
     }
     this.startTurn(idx);
@@ -713,18 +715,18 @@ export class Game {
     const c = this.state.combat;
     if (!c) return true;
     const ents = c.order.map((id) => this.ent(id)).filter(Boolean);
-    const foes = ents.filter((e) => e.kind === 'enemy' && !e.dead);
-    const friends = ents.filter((e) => e.kind === 'player' && !e.downed);
+    const foes = ents.filter((e) => e.kind === KIND.ENEMY && !e.dead);
+    const friends = ents.filter((e) => e.kind === KIND.PLAYER && !e.downed);
     if (foes.length && friends.length) return false;
     this.lastRounds = c.round;
     this.state.combat = null;
     if (!foes.length) {
-      this.log('✦ Victory! The fight is over.', 'good');
-      this.fx({ type: 'banner', text: 'Victory' });
+      this.log('✦ Victory! The fight is over.', TONE.GOOD);
+      this.fx({ type: FX.BANNER, text: 'Victory' });
       for (const p of this.players()) if (p.downed) { p.downed = false; p.hp = Math.max(1, Math.floor(p.maxHp * 0.25)); this.log(`${p.name} staggers back up.`); }
     } else {
-      this.log('☠ The party has fallen... You wake up in the village.', 'bad');
-      this.fx({ type: 'banner', text: 'Defeated' });
+      this.log('☠ The party has fallen... You wake up in the village.', TONE.BAD);
+      this.fx({ type: FX.BANNER, text: 'Defeated' });
       for (const p of this.players()) {
         const sp = this.freeTileNear(this.state.spawn.x, this.state.spawn.y);
         this.place(p, sp[0], sp[1]);
@@ -735,7 +737,7 @@ export class Game {
     }
     for (const e of ents) { e.ap = 0; e.mp = 0; }
     this.lastRound = this.now();
-    if (foes.length) this.questEvent('party_wiped', LEVELS[this.state.level].id, { data: { round: c.round } });
+    if (foes.length) this.questEvent(EVENT.PARTY_WIPED, LEVELS[this.state.level].id, { data: { round: c.round } });
     return true;
   }
   spendAp(pid, e, n) {
@@ -748,12 +750,12 @@ export class Game {
   // ---------- attacks & skills ----------
   /** Roll to hit a creature; light, finesse and statuses all count. Returns true on hit. */
   rollHit(e, t, kind, what) {
-    if (!t || !isCreature(t) || t.kind === 'npc') return true;
+    if (!t || !isCreature(t) || t.kind === KIND.NPC) return true;
     const h = hitChance(this.state, this.map, e, t, kind);
     const r = Math.random() * 100;
     if (r < h.chance) return true;
     this.float(t, 'Miss', '#c9c9c9');
-    this.log(`${e.name}'s ${what} misses ${t.name} (${h.chance}% to hit${h.light < 2 ? ', target in ' + (h.light ? 'dim light' : 'darkness') : ''}).`, 'sys');
+    this.log(`${e.name}'s ${what} misses ${t.name} (${h.chance}% to hit${h.light < 2 ? ', target in ' + (h.light ? 'dim light' : 'darkness') : ''}).`, TONE.SYS);
     return false;
   }
   /**
@@ -761,13 +763,13 @@ export class Game {
    * wind-up and the flight are over. Until then the creature does nothing else, and a player's next orders wait for it.
    * `at`: { x, y, target, r (metres), c (colour) }, by default the creature's own cell.
    */
-  perform(e, id, { x = e.x, y = e.y, target, r, c }, land) {
+  perform(e, id, /** @type {{ x?: number, y?: number, target?: any, r?: number, c?: string }} */ { x = e.x, y = e.y, target, r, c }, land) {
     const { windup, flight } = castTiming(id, dist(e.x, e.y, x, y)), wait = this.ms(windup + flight);
     const f = { id, by: e.id, to: target?.id, fx: e.x, fy: e.y, tx: x, ty: y, r, c };
-    this.fx({ type: 'cast', ...f, windup: this.ms(windup), flight: this.ms(flight) });
+    this.fx({ type: FX.CAST, ...f, windup: this.ms(windup), flight: this.ms(flight) });
     const impact = () => {
-      if (e.kind === 'player') this.actor = e;
-      this.fx({ type: 'impact', ...f });
+      if (e.kind === KIND.PLAYER) this.actor = e;
+      this.fx({ type: FX.IMPACT, ...f });
       this.ability = id; // whoever is hurt by it reacts in its way
       try { land(); } finally { this.ability = undefined; }
     };
@@ -802,57 +804,57 @@ export class Game {
       ammo.q--;
       if (ammo.q <= 0) e.inv.splice(e.inv.indexOf(ammo), 1);
     }
-    if (!this.rollHit(e, t, w.ranged ? 'ranged' : 'melee', mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
+    if (!this.rollHit(e, t, w.ranged ? ATTACK.RANGED : ATTACK.MELEE, mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
     const crit = chance(critChance(e) + (w.crit || 0) / 100);
     const dmg = Math.round((roll(w.dmg) + (w.stack?.d?.temp || 0)) * statMult(e, w.stat) * mult);
-    dealDamage(this, t, dmg, w.type || 'physical', e, { crit, noStatus: !w.el });
+    dealDamage(this, t, dmg, w.type || DAMAGE.PHYSICAL, e, { crit, noStatus: !w.el });
     if (w.el) applyElement(this, t.x, t.y, w.el, { src: e });
     const coat = ammo?.d?.coat || w.stack?.d?.coat;
     if (coat && !t.dead) {
-      if (coat === 'oil') { if (isCreature(t)) addStatus(this, t, 'oiled', 2); }
-      else strike(this, e, t.x, t.y, coat, () => ri(2, 4), { targets: [t], riders: false, tile: coat === 'poison' ? false : undefined });
+      if (coat === COATING.OIL) { if (isCreature(t)) addStatus(this, t, STATUS_ID.OILED, 2); }
+      else strike(this, e, t.x, t.y, coat, () => ri(2, 4), { targets: [t], riders: false, tile: coat === COATING.POISON ? false : undefined });
       if (!ammo && w.stack?.d) { w.stack.d.ch--; if (w.stack.d.ch <= 0) delete w.stack.d; }
     }
     return null;
   }
   attack(pid, e, t, a = {}) {
     if (!t || t.dead || t.gone) return this.tell(pid, 'Invalid target.');
-    const destructible = t.kind === 'object' && OBJECTS[t.type]?.destructible;
-    if (!destructible && t.kind !== 'enemy') return this.tell(pid, "You can't attack that.");
-    if (t.kind === 'enemy' && !this.inCombat(e)) {
+    const destructible = t.kind === KIND.OBJECT && OBJECTS[t.type]?.destructible;
+    if (!destructible && t.kind !== KIND.ENEMY) return this.tell(pid, "You can't attack that.");
+    if (t.kind === KIND.ENEMY && !this.inCombat(e)) {
       this.startCombat([t.id], e.id);
       if (!this.inCombat(e) || this.state.combat.active !== e.id) return;
     }
     const w = weaponOf(e);
-    if (!this.approach(pid, e, { ...a, type: 'attack', target: t.id }, t.x, t.y, w.range, w.ap, w.range > 1)) return;
+    if (!this.approach(pid, e, { ...a, type: ACTION.ATTACK, target: t.id }, t.x, t.y, w.range, w.ap, w.range > 1)) return;
     if (w.ammo && !e.inv.some((s) => s.id === w.ammo)) return this.tell(pid, 'Out of arrows! Craft some (stick + feather + flint).');
     if (!this.spendAp(pid, e, w.ap)) return;
     this.weaponAttack(e, t);
   }
   /** Uses a skill, from the wind-up to the moment it lands. */
   castSkill(e, sk, args) {
-    const s = SKILLS[sk.id], { target } = args, self = s.target === 'self';
-    if (e.kind === 'enemy') e.ap -= s.ap;
+    const s = SKILLS[sk.id], { target } = args, self = s.target === AIM.SELF;
+    if (e.kind === KIND.ENEMY) e.ap -= s.ap;
     sk.cd = s.cd;
-    this.log(`${e.name} uses ${s.n}.`, 'skill');
+    this.log(`${e.name} uses ${s.n}.`, TONE.SKILL);
     const at = self ? {} : { x: target?.x ?? args.x, y: target?.y ?? args.y, target };
-    if (s.target === 'tile' && args.x != null) { at.x = args.x; at.y = args.y; }
-    this.perform(e, s.id, { ...at, r: s.aoe, c: s.damageType === 'weapon' ? this.shotColor(e) : undefined }, () => {
+    if (s.target === AIM.TILE && args.x != null) { at.x = args.x; at.y = args.y; }
+    this.perform(e, s.id, { ...at, r: s.aoe, c: s.damageType === DAMAGE.WEAPON ? this.shotColor(e) : undefined }, () => {
       const res = this.resolveSkill(e, s, args);
-      if (e.kind === 'player') this.questEvent('skill_cast', s.id, { actor: e });
+      if (e.kind === KIND.PLAYER) this.questEvent(EVENT.SKILL_CAST, s.id, { actor: e });
       if (typeof res === 'string') this.tell(e.pid, res);
     });
   }
   /** The rules of a skill at the moment it lands: whether it hits, and what it does. Returns why nothing happened, if so. */
   resolveSkill(e, s, args) {
     if (args.target && (args.target.dead || !this.ent(args.target.id))) { // gone while the skill was on its way
-      if (s.target !== 'tile') return null;
+      if (s.target !== AIM.TILE) return null;
       args = { ...args, target: null };
     }
     let miss = false;
     if (s.attack) {
       const tgt = args.target && isCreature(args.target) ? args.target : this.creaturesAt(args.x, args.y)[0];
-      if (tgt && this.hostile(e, tgt)) miss = !this.rollHit(e, tgt, 'spell', s.n);
+      if (tgt && this.hostile(e, tgt)) miss = !this.rollHit(e, tgt, ATTACK.SPELL, s.n);
     }
     return s.cast(this, e, { ...args, miss });
   }
@@ -866,10 +868,10 @@ export class Game {
     if (err) return this.tell(pid, err);
     if (!this.inCombat(e)) {
       let foes = [];
-      if (target?.kind === 'enemy') foes = [target];
-      else if (s.target === 'tile') foes = this.creaturesAt(a.x, a.y).filter((c) => c.kind === 'enemy');
-      else if (s.id === 'cleave') for (const [cx, cy] of circleTiles(e.x, e.y, 1)) foes.push(...this.creaturesAt(cx, cy).filter((c) => c.kind === 'enemy'));
-      if (foes.length && s.id !== 'rain') {
+      if (target?.kind === KIND.ENEMY) foes = [target];
+      else if (s.target === AIM.TILE) foes = this.creaturesAt(a.x, a.y).filter((c) => c.kind === KIND.ENEMY);
+      else if (s.id === SKILL.CLEAVE) for (const [cx, cy] of circleTiles(e.x, e.y, 1)) foes.push(...this.creaturesAt(cx, cy).filter((c) => c.kind === KIND.ENEMY));
+      if (foes.length && s.id !== SKILL.RAIN) {
         this.startCombat(foes.map((f) => f.id), e.id);
         if (this.state.combat?.active !== e.id) return;
       }
@@ -889,7 +891,7 @@ export class Game {
     if (!this.inCombat(e)) {
       const r = ITEMS[s.id].throw?.r || 0;
       const foes = [];
-      for (const [cx, cy] of circleTiles(a.x, a.y, r)) foes.push(...this.creaturesAt(cx, cy).filter((c) => c.kind === 'enemy'));
+      for (const [cx, cy] of circleTiles(a.x, a.y, r)) foes.push(...this.creaturesAt(cx, cy).filter((c) => c.kind === KIND.ENEMY));
       if (foes.length) { this.startCombat(foes.map((f) => f.id), e.id); if (this.state.combat?.active !== e.id) return; }
     }
     if (!this.spendAp(pid, e, throwAp(e))) return;
@@ -916,8 +918,8 @@ export class Game {
         if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal), false, e);
       } else {
         const c = this.creaturesAt(x, y)[0];
-        if (c) dealDamage(this, c, roll(def.throwDmg || [1, 1]), 'physical', e);
-        for (const o of this.objectsAt(x, y)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(def.throwDmg || [1, 1]), 'physical', e);
+        if (c) dealDamage(this, c, roll(def.throwDmg || [1, 1]), DAMAGE.PHYSICAL, e);
+        for (const o of this.objectsAt(x, y)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(def.throwDmg || [1, 1]), DAMAGE.PHYSICAL, e);
         const [px, py] = walkable(this.map, this.index, x, y) ? [x, y] : [e.x, e.y];
         this.dropItems(px, py, [item]);
       }
@@ -931,41 +933,41 @@ export class Game {
     const e = this.ent(pl.eid);
     if (!e) return;
     try { this.act(pid, e, a); }
-    catch (err) { console.error(err); this.tell(pid, 'Error: ' + err.message); }
+    catch (err) { console.error(err); this.tell(pid, 'Error: ' + /** @type {Error} */ (err).message); }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
     this.checkCombatEnd();
   }
   act(pid, e, a) {
     switch (a.type) {
-      case 'chat': {
+      case ACTION.CHAT: {
         const text = String(a.text || '').slice(0, 200).trim();
-        if (text) this.log(`${e.name}: ${text}`, 'chat');
+        if (text) this.log(`${e.name}: ${text}`, TONE.CHAT);
         return;
       }
-      case 'allocate':
+      case ACTION.ALLOCATE:
         if (e.pts > 0 && ATTRS[a.attr]) {
           e.attrs[a.attr]++; e.pts--;
           const m = maxHp(e);
           e.hp += m - e.maxHp; e.maxHp = m;
         }
         return;
-      case 'learnTelekinesis':
+      case ACTION.LEARN_TELEKINESIS:
         if (!e.telekinesis && e.pts > 0) { e.pts--; e.telekinesis = true; this.log(`${e.name} learns Telekinesis.`); }
         return;
-      case 'swap': {
+      case ACTION.SWAP: {
         const i = +a.from, j = +a.to;
         if (e.inv[i] && j >= 0 && j < e.inv.length) [e.inv[i], e.inv[j]] = [e.inv[j], e.inv[i]];
         return;
       }
-      case 'ping': this.fx({ type: 'ping', x: a.x, y: a.y, c: e.color }); return;
+      case ACTION.PING: this.fx({ type: FX.PING, x: a.x, y: a.y, c: e.color }); return;
     }
     if (e.downed) return this.tell(pid, 'You are down! An ally can revive you with a healing potion or Mend.');
     const r = this.rtOf(e.id);
     const combat = this.inCombat(e);
     if (combat) {
       if (this.state.combat.active !== e.id) return this.tell(pid, "It's not your turn.");
-      if (r.path.length && a.type !== 'endTurn') return this.tell(pid, 'Wait until you finish moving.');
-      if ((e.st.frozen || e.st.stunned) && a.type !== 'endTurn') return;
+      if (r.path.length && a.type !== ACTION.END_TURN) return this.tell(pid, 'Wait until you finish moving.');
+      if ((e.st.frozen || e.st.stunned) && a.type !== ACTION.END_TURN) return;
     }
     if (r.casting) { // an order given meanwhile is carried out right after
       if (a.ref != null || a.refs) return this.tell(pid, 'Wait until your attack lands.'); // (it may use up an item, and the places in the bags shift)
@@ -973,26 +975,26 @@ export class Game {
       if (r.orders.length < 4) r.orders.push(a);
       return;
     }
-    if (e.floor && ['attack', 'skill', 'throw', 'apply'].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
+    if (e.floor && [ACTION.ATTACK, ACTION.SKILL, ACTION.THROW, ACTION.APPLY].includes(a.type)) return this.tell(pid, 'Cannot target another floor.');
     if (a.target && this.ent(a.target)?.floor && !e.floor) return this.tell(pid, 'Target is on another floor.');
     this.actor = e; // who gets the credit for any reaction this action sets off
     switch (a.type) {
-      case 'move': return this.cmdMove(pid, e, a);
-      case 'jump': return this.cmdJump(pid, e, a);
-      case 'pushObject': return this.cmdObjectMove(pid, e, a, false);
-      case 'dragObject': return this.cmdObjectMove(pid, e, a, false, true);
-      case 'throwObject': return this.cmdObjectMove(pid, e, a, true);
-      case 'attack': return this.attack(pid, e, this.ent(a.target), a);
-      case 'skill': return this.cmdSkill(pid, e, a);
-      case 'throw': return this.cmdThrow(pid, e, a);
-      case 'use': {
+      case ACTION.MOVE: return this.cmdMove(pid, e, a);
+      case ACTION.JUMP: return this.cmdJump(pid, e, a);
+      case ACTION.PUSH_OBJECT: return this.cmdObjectMove(pid, e, a, false);
+      case ACTION.DRAG_OBJECT: return this.cmdObjectMove(pid, e, a, false, true);
+      case ACTION.THROW_OBJECT: return this.cmdObjectMove(pid, e, a, true);
+      case ACTION.ATTACK: return this.attack(pid, e, this.ent(a.target), a);
+      case ACTION.SKILL: return this.cmdSkill(pid, e, a);
+      case ACTION.THROW: return this.cmdThrow(pid, e, a);
+      case ACTION.USE: {
         const s = stackAt(e, a.ref);
         if (!s || !ITEMS[s.id].use) return this.tell(pid, "That can't be used like that.");
         if (!this.spendAp(pid, e, 1)) return;
         useConsumable(this, e, s);
         return;
       }
-      case 'apply': {
+      case ACTION.APPLY: {
         const s = stackAt(e, a.ref);
         if (!s) return;
         const t = a.target ? this.ent(a.target) : null;
@@ -1006,7 +1008,7 @@ export class Game {
         if (msg) this.log(msg);
         return;
       }
-      case 'interact': {
+      case ACTION.INTERACT: {
         const t = this.ent(a.target);
         if (!t) return;
         if (e.floor) return this.tell(pid, 'That is on another floor.');
@@ -1019,15 +1021,15 @@ export class Game {
           if (!this.approach(pid, e, { ...a, opt }, t.x, t.y, 1, 0, true)) return;
           return performQuestAction(this, pid, e, t, opt);
         }
-        if (opt === 'attack') return this.attack(pid, e, t, a);
-        if (opt === 'smash' && combat) return this.attack(pid, e, t, a);
-        if (!this.approach(pid, e, a, t.x, t.y, 1, opt === 'open' || opt === 'gather' ? 1 : 0)) return;
+        if (opt === OPTION.ATTACK) return this.attack(pid, e, t, a);
+        if (opt === OPTION.SMASH && combat) return this.attack(pid, e, t, a);
+        if (!this.approach(pid, e, a, t.x, t.y, 1, opt === OPTION.OPEN || opt === OPTION.GATHER ? 1 : 0)) return;
         return runDefault(this, pid, e, t, opt);
       }
-      case 'combine': return doCombine(this, pid, e, (a.refs || []).slice(0, 3));
-      case 'craft': return craftRecipe(this, pid, e, a.recipe);
-      case 'equip': return this.cmdEquip(pid, e, a);
-      case 'unequip': {
+      case ACTION.COMBINE: return doCombine(this, pid, e, (a.refs || []).slice(0, 3));
+      case ACTION.CRAFT: return craftRecipe(this, pid, e, a.recipe);
+      case ACTION.EQUIP: return this.cmdEquip(pid, e, a);
+      case ACTION.UNEQUIP: {
         const s = e.eq[a.slot];
         if (!s) return;
         if (!this.spendAp(pid, e, 1)) return;
@@ -1035,27 +1037,27 @@ export class Game {
         if (addItem(e, s.id, 1, s.d)) this.dropItems(e.x, e.y, [s]);
         return;
       }
-      case 'drop': {
+      case ACTION.DROP: {
         const it = takeFromSlot(e, +a.ref, a.all ? 9999 : 1);
         if (it) { this.dropItems(e.x, e.y, [it]); }
         return;
       }
-      case 'take': return this.cmdTake(pid, e, a);
-      case 'give': {
+      case ACTION.TAKE: return this.cmdTake(pid, e, a);
+      case ACTION.GIVE: {
         const t = this.ent(a.to);
-        if (!t || t.kind !== 'player' || t === e) return;
+        if (!t || t.kind !== KIND.PLAYER || t === e) return;
         if (dist(e.x, e.y, t.x, t.y) > 6) return this.tell(pid, 'Too far away to hand that over.');
         const it = takeFromSlot(e, +a.ref, 9999);
         if (!it) return;
         const left = addItem(t, it.id, it.q, it.d);
         if (left) this.dropItems(t.x, t.y, [{ ...it, q: left }]);
         this.log(`${e.name} gives ${it.q > 1 ? it.q + '× ' : ''}${itemName(it)} to ${t.name}.`);
-        if (left < it.q) this.questEvent('item_transferred', it.id, { actor: e, quantity: it.q - left, data: { recipientId: t.id } });
+        if (left < it.q) this.questEvent(EVENT.ITEM_TRANSFERRED, it.id, { actor: e, quantity: it.q - left, data: { recipientId: t.id } });
         return;
       }
-      case 'buy': {
+      case ACTION.BUY: {
         const npc = this.ent(a.npc);
-        if (npc?.type !== 'merchant' || dist(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
+        if (npc?.type !== NPC.MERCHANT || dist(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
         const entry = SHOP.find(([id]) => id === a.id);
         if (!entry) return;
         const q = clamp(Math.trunc(+a.q) || 1, 1, 20), cost = entry[1] * q;
@@ -1063,27 +1065,27 @@ export class Game {
         const left = addItem(e, a.id, q);
         if (left) this.dropItems(e.x, e.y, [{ id: a.id, q: left }]);
         this.log(`${e.name} buys ${q > 1 ? q + '× ' : ''}${ITEMS[a.id].n}.`);
-        this.questEvent('item_purchased', a.id, { actor: e, quantity: q, data: { cost, merchantId: npc.id } });
+        this.questEvent(EVENT.ITEM_PURCHASED, a.id, { actor: e, quantity: q, data: { cost, merchantId: npc.id } });
         return;
       }
-      case 'sell': {
+      case ACTION.SELL: {
         const npc = this.ent(a.npc);
-        if (npc?.type !== 'merchant' || dist(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
+        if (npc?.type !== NPC.MERCHANT || dist(npc.x, npc.y, e.x, e.y) > 2) return this.tell(pid, 'Get closer to the merchant.');
         const s = e.inv[+a.ref];
-        if (!s || s.id === 'gold') return;
+        if (!s || s.id === ITEM.GOLD) return;
         const it = takeFromSlot(e, +a.ref, a.all ? 9999 : 1);
-        addItem(e, 'gold', sellPrice(it.id) * it.q);
+        addItem(e, ITEM.GOLD, sellPrice(it.id) * it.q);
         return;
       }
-      case 'endTurn': if (combat) this.endTurn(e.id); return;
-      case 'stop': r.path = []; r.queued = null; return;
+      case ACTION.END_TURN: if (combat) this.endTurn(e.id); return;
+      case ACTION.STOP: r.path = []; r.queued = null; return;
     }
   }
   payGold(e, n) {
-    const have = e.inv.reduce((a, s) => a + (s.id === 'gold' ? s.q : 0), 0);
+    const have = e.inv.reduce((a, s) => a + (s.id === ITEM.GOLD ? s.q : 0), 0);
     if (have < n) return false;
     let left = n;
-    for (const s of e.inv) if (s.id === 'gold' && left) { const k = Math.min(s.q, left); s.q -= k; left -= k; }
+    for (const s of e.inv) if (s.id === ITEM.GOLD && left) { const k = Math.min(s.q, left); s.q -= k; left -= k; }
     e.inv = e.inv.filter((s) => s.q > 0);
     return true;
   }
@@ -1091,7 +1093,7 @@ export class Game {
     if (!this._upperMap || this._upperSource !== this.map) {
       this._upperSource = this.map;
       this._upperMap = new WorldMap(this.map.W, this.map.H, this.map.tiles, this.map.elev);
-      this._upperMap.level = 1;
+      /** @type {any} */ (this._upperMap).level = 1;
       buildIndex({ entities: {}, levelInfo: this.state.levelInfo }, this._upperMap);
     }
     return this._upperMap;
@@ -1113,7 +1115,7 @@ export class Game {
       const tile = this.map.tile(cx, cy);
       const blockers = index.at.get(this.map.idx(cx, cy)) || [];
       if (tile === T.WALL || tile === T.MOUNTAIN || this.map.el(cx, cy) > startHeight + 1 ||
-          blockers.some(t => blocks(t) && !rowOf(t).movable))
+          blockers.some(t => blocks(t) && !(/** @type {any} */ (rowOf(t)).movable)))
         return this.tell(pid, 'That obstacle is too high to jump.');
     }
     if (this.inCombat(e)) {
@@ -1123,13 +1125,13 @@ export class Game {
     const r = this.rtOf(e.id); r.path = []; r.queued = null;
     this.place(e, x, y);
     this.float(e, 'Jump!', '#ffe09a');
-    surfaceEffect(this, e, 'enter');
+    surfaceEffect(this, e, WHEN.ENTER);
     this.log(`${e.name} jumps across.`);
   }
   cmdObjectMove(pid, e, a, throwing, dragging = false) {
     if (e.floor) return this.tell(pid, 'That is on another floor.');
     const t = this.ent(a.target);
-    if (!t || t.kind !== 'object' || !OBJECTS[t.type]?.movable) return this.tell(pid, 'That object cannot be moved.');
+    if (!t || t.kind !== KIND.OBJECT || !OBJECTS[t.type]?.movable) return this.tell(pid, 'That object cannot be moved.');
     const reach = objectReach(e);
     if (dist(e.x, e.y, t.x, t.y) > reach) return this.tell(pid, `Object is out of reach (${reach} m).`);
     if (!los(this.map, this.index, e.x, e.y, t.x, t.y)) return this.tell(pid, 'The object is out of sight.');
@@ -1157,7 +1159,7 @@ export class Game {
     if (!this.spendAp(pid, e, throwing ? objectThrowAp(e) : 1)) return;
     const ox = t.x, oy = t.y;
     this.place(t, x, y);
-    if (throwing) this.fx({ type: 'throw', fx: ox, fy: oy, tx: x, ty: y, c: '#b98650', ms: 350 });
+    if (throwing) this.fx({ type: FX.THROW, fx: ox, fy: oy, tx: x, ty: y, c: '#b98650', ms: 350 });
     this.log(`${e.name} ${throwing ? 'throws' : dragging ? 'moves' : 'pushes'} the ${t.type}.`);
   }
   cmdMove(pid, e, a) {
@@ -1201,11 +1203,11 @@ export class Game {
     const item = takeFromSlot(e, +a.ref, 1);
     const back = [];
     if (e.eq[def.slot]) back.push(e.eq[def.slot]);
-    if (def.slot === 'weapon' && def.weapon.twoHanded && e.eq.offhand) { back.push(e.eq.offhand); e.eq.offhand = null; }
-    if (def.slot === 'offhand' && e.eq.weapon && ITEMS[e.eq.weapon.id].weapon.twoHanded) { back.push(e.eq.weapon); e.eq.weapon = null; }
+    if (def.slot === SLOT.WEAPON && def.weapon.twoHanded && e.eq.offhand) { back.push(e.eq.offhand); e.eq.offhand = null; }
+    if (def.slot === SLOT.OFFHAND && e.eq.weapon && ITEMS[e.eq.weapon.id].weapon.twoHanded) { back.push(e.eq.weapon); e.eq.weapon = null; }
     e.eq[def.slot] = item;
     for (const b of back) if (addItem(e, b.id, b.q, b.d)) this.dropItems(e.x, e.y, [b]);
-    this.questEvent('item_equipped', item.id, { actor: e });
+    this.questEvent(EVENT.ITEM_EQUIPPED, item.id, { actor: e });
   }
   cmdTake(pid, e, a) {
     const t = this.ent(a.from);
@@ -1223,8 +1225,8 @@ export class Game {
       if (left) this.tell(pid, 'Your bags are full.');
     }
     t.items = t.items.filter((s) => s.q > 0);
-    if (t.type === 'pile' && !t.items.length) this.removeEnt(t.id);
-    for (const [id, quantity] of collected) this.questEvent('item_collected', id, { actor: e, quantity });
+    if (t.type === OBJECT.PILE && !t.items.length) this.removeEnt(t.id);
+    for (const [id, quantity] of collected) this.questEvent(EVENT.ITEM_COLLECTED, id, { actor: e, quantity });
   }
 
   // ---------- main loop ----------
@@ -1253,16 +1255,16 @@ export class Game {
     if (c) {
       const a = this.ent(c.active);
       // whoever's turn it is may die / go down / disconnect mid-turn: move on
-      if (a && (a.dead || a.downed || (a.kind === 'player' && !a.online))) {
+      if (a && (a.dead || a.downed || (a.kind === KIND.PLAYER && !a.online))) {
         const r = this.rtOf(a.id);
         if (!r.waitEnd && !r.path.length) { r.waitEnd = true; this.later(400, () => this.endTurn(a.id)); }
       }
-      const botPlayer = a && a.kind === 'player' && this.botPlayers.has(a.id) && !a.downed && !a.st.frozen && !a.st.stunned;
-      if (a && ((a.kind === 'enemy' && !a.dead) || botPlayer)) {
+      const botPlayer = a && a.kind === KIND.PLAYER && this.botPlayers.has(a.id) && !a.downed && !a.st.frozen && !a.st.stunned;
+      if (a && ((a.kind === KIND.ENEMY && !a.dead) || botPlayer)) {
         const r = this.rtOf(a.id);
         if (!r.path.length && !r.waitEnd && !r.casting && now >= r.aiNext) {
           let delay = null;
-          try { delay = a.kind === 'enemy' && this.enemyBrain !== 'smart' ? aiStep(this, a) : botStep(this, a); } catch (err) { console.error(err); }
+          try { delay = a.kind === KIND.ENEMY && this.enemyBrain !== BRAIN.SMART ? aiStep(this, a) : botStep(this, a); } catch (err) { console.error(err); }
           if (delay == null) { r.waitEnd = true; this.later(250, () => this.endTurn(a.id)); }
           else r.aiNext = now + this.ms(delay);
         }
@@ -1272,7 +1274,7 @@ export class Game {
     {
       const ps = this.players().filter((p) => !p.downed && p.online);
       for (const e of Object.values(this.state.entities)) {
-        if (e.kind !== 'enemy' || e.dead || this.inCombat(e)) continue;
+        if (e.kind !== KIND.ENEMY || e.dead || this.inCombat(e)) continue;
         const range = e.noticeRange ?? (ENEMIES[e.type].aggro || 5);
         for (const p of ps) if (dist(p.x, p.y, e.x, e.y) <= range && los(this.map, this.index, e.x, e.y, p.x, p.y)) { this.pendingAggro.add(e.id); break; }
       }
@@ -1287,7 +1289,7 @@ export class Game {
     if (now - this.lastWander > this.ms(1500)) {
       this.lastWander = now;
       for (const e of Object.values(this.state.entities)) {
-        if (e.kind !== 'enemy' || e.dead || e.stationary || this.inCombat(e) || !chance(0.2)) continue;
+        if (e.kind !== KIND.ENEMY || e.dead || e.stationary || this.inCombat(e) || !chance(0.2)) continue;
         const r = this.rtOf(e.id);
         if (r.path.length) continue;
         const [tx, ty] = cellNear(e.hx, e.hy, 3);
@@ -1303,12 +1305,12 @@ export class Game {
     this.setWorldTime(this.state.time + 10);
     for (const e of Object.values(this.state.entities)) {
       if (!isDamageableCreature(e) || e.dead) continue;
-      if (e.kind === 'player' && e.downed) { e.downed = false; e.hp = 1; this.log(`${e.name} comes to.`); continue; }
+      if (e.kind === KIND.PLAYER && e.downed) { e.downed = false; e.hp = 1; this.log(`${e.name} comes to.`); continue; }
       if (Object.keys(e.st).length) tickStatuses(this, e);
-      if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, 'turn');
+      if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, WHEN.TURN);
       for (const sk of e.skills || []) if (sk.cd > 0) sk.cd--;
-      if (e.kind === 'enemy' && !e.dead && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + 2);
-      if (e.kind === 'player' && !e.downed && e.hp < e.maxHp && !e.st.burning && !e.st.poisoned) e.hp = Math.min(e.maxHp, e.hp + 1);
+      if (e.kind === KIND.ENEMY && !e.dead && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + 2);
+      if (e.kind === KIND.PLAYER && !e.downed && e.hp < e.maxHp && !e.st.burning && !e.st.poisoned) e.hp = Math.min(e.maxHp, e.hp + 1);
     }
     tickSurfaces(this);
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }

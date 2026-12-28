@@ -6,6 +6,8 @@
 // Graphics drivers compile a shader once more, by themselves, after the browser says that it is ready. Whoever draws with it before they are done
 // waits for them, and the picture stands still for up to half a second. That is why #want() gives them time.
 import * as THREE from 'three';
+import { ENEMY } from '../../../data/enemies.js';
+import { KIND } from '../../../data/enums.js';
 import { hash } from '../../../rng.js';
 import { isReady } from '../../status.js';
 import { STATUSES, lookOf } from '../statuses.js';
@@ -13,6 +15,7 @@ import { LIT, GLOWING } from '../../models/merge-parts.js';
 import { buildCreature, creatureKey } from '../../models/creatures.js';
 import { workshop } from '../../buildings/workshop.js';
 import { StatusSprites } from './sprites.js';
+import { cuttable } from '../../fall-cut.js';
 import { showLevel } from './detail.js';
 import { addMotion } from '../../motions.js';
 import { SHEETS, SIZE, perform } from './sheets.js';
@@ -227,6 +230,8 @@ export class StatusBodies {
     this.shared = { noiseMap: ice.noiseMap, cracks: ice.cracks, daylight: ice.daylight, sheets: { value: paintedSheets().map }, sun: { value: new THREE.Vector3() }, seconds: { value: 0 } };
     this.sets = [pick((id) => lookOf({}, id))]; // the looks to prepare a shader for
     this.air = new StatusSprites(renderer.scene, this.shared);
+    cuttable(this.air.mesh.material);
+    renderer.fallCut?.add(this.air.mesh);
     // Hands out the game's own flames and bubbles, in the frame of the body whose turn it is.
     const spot = (x, y, z) => { const { position: p, rotation, scale } = this.now.g, c = Math.cos(rotation.y) * scale.x, s = Math.sin(rotation.y) * scale.x; return A.set(p.x + x * c + z * s, p.y + y * scale.x, p.z + z * c - x * s); };
     this.flame = (x, y, z, size, tall = 1, turn = 0) => { spot(x, y, z); renderer.p.flame.add(A.x, A.y, A.z, size, size * tall * this.heightScale, size, turn); };
@@ -248,7 +253,7 @@ export class StatusBodies {
     // A few at a time, to leave the processor to the game.
     while (extras.length) await Promise.all(extras.splice(0, 4).map(([id, look]) => this.#want(`${id}.${look}`, () => this.#sampleMesh(id, look))));
     for (const e of [...Object.values(view.state.entities), ...this.cast]) {
-      if (e.kind === 'object' || this.#met.has(creatureKey(e))) continue;
+      if (e.kind === KIND.OBJECT || this.#met.has(creatureKey(e))) continue;
       const r = buildCreature(e);
       await this.renderer.warm(r.g);
       await this.meet(e, r);
@@ -295,7 +300,7 @@ export class StatusBodies {
   }
   /** A body that is never seen, to make shaders and empty values with. */
   #body() {
-    const e = { id: 'sample', kind: 'enemy', type: 'bandit', x: 0, y: 0 };
+    const e = { id: 'sample', kind: KIND.ENEMY, type: ENEMY.BANDIT, x: 0, y: 0 };
     return this.#sample ||= new Body(buildCreature(e), e, this.shared, this.renderer);
   }
   #sampleMesh(id, look) { const body = this.#body(); return this.#meshOf(body, this.#layer(body, id, look, body.e)); }
@@ -359,7 +364,7 @@ export class StatusBodies {
   /** What stands or lies about the body, or hangs on it. Not all statuses have that. */
   #meshOf(body, layer) {
     const mesh = layer.def.build?.(body, layer) || null;
-    mesh?.traverse((o) => { o.raycast = () => {}; });
+    mesh?.traverse((o) => { o.raycast = () => {}; if (o.material?.transparent) cuttable(o.material); });
     if (mesh) mesh.name = `Effects/${layer.id[0].toUpperCase()}${layer.id.slice(1)}`;
     return mesh;
   }
@@ -373,7 +378,7 @@ export class StatusBodies {
     body.list.splice(body.list.indexOf(layer), 1);
     for (const { uniforms } of body.parts) if (uniforms) Object.assign(uniforms, this.#blankOf(layer.id, layer.look));
     layer.mesh?.removeFromParent();
-    layer.mesh?.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) this.#free(o.material); });
+    layer.mesh?.traverse((o) => { this.renderer.fallCut?.remove(o); o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) this.#free(o.material); });
   }
 
   /** The looks to join for a body: what it wears already if that will do, or else what is prepared. */
@@ -400,7 +405,7 @@ export class StatusBodies {
         for (const layer of body.list) Object.assign(part.uniforms, layer.uniforms);
       }
       body.looks = looks;
-      for (const layer of body.list) if (!layer.placed) { layer.placed = true; if (layer.mesh) (layer.mesh.userData.follow ? body.held : body.ground).add(layer.mesh); }
+      for (const layer of body.list) if (!layer.placed) { layer.placed = true; if (!layer.mesh) continue; (layer.mesh.userData.follow ? body.held : body.ground).add(layer.mesh); layer.mesh.traverse((o) => { if (o.material?.transparent) this.renderer.fallCut?.add(o); }); }
     };
     const left = waits.filter(Boolean);
     if (!left.length) return place();

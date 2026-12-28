@@ -1,6 +1,7 @@
 // How the flat things are drawn: terrain tiles, surfaces lying on the ground and states of the ground itself.
 // A type that is not listed here is drawn pink (see missing.js).
 import * as THREE from 'three';
+import { GROUND_ID } from '../sim/enums.js';
 import { T, TILES } from '../data/tiles.js';
 import { GROUND } from '../sim/rules.js';
 import { shadeWater } from './vfx/water.js';
@@ -36,4 +37,4 @@ export const SURFACES = {
 
 /** Ground state -> flat patch on the terrain. Swamp gas is deliberately not drawn (`hidden`). */
 export const GROUND_LOOKS = Object.fromEntries(
-  ['crater', 'snow', 'rime', 'scorch', 'mud', 'vines', 'resin', 'gas'].map((id) => [id, { color: GROUND[id].c, opacity: id === 'mud' ? 0.85 : 0.8, hidden: id === 'gas' }]));
+  [GROUND_ID.CRATER, GROUND_ID.SNOW, GROUND_ID.RIME, GROUND_ID.SCORCH, GROUND_ID.MUD, GROUND_ID.VINES, GROUND_ID.RESIN, GROUND_ID.GAS].map((id) => [id, { color: GROUND[id].c, opacity: id === GROUND_ID.MUD ? 0.85 : 0.8, hidden: id === GROUND_ID.GAS }]));

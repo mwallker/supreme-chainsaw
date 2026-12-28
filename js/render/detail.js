@@ -6,6 +6,10 @@ export const TREES = [.38,.19], GOODS = [.06,.022];
 const SLACK = 1.12; // it loses detail only a little later than it gains it, so that it does not flicker between two levels
 export const FADE = 350; // ms in which one level dissolves into the next
 
+/** The finest level that anything is drawn at, 0 for all of them: the player's choice, see js/ui/settings-menu.js. It counts for creatures and statuses too. */
+export let finest = 0;
+export const setFinest = (level) => { finest = level; };
+
 /**
  * How close the camera comes to a point in a whole turn round its `focus` {x, z}: as long as it only turns, that stays the same. It is never more than
  * the distance itself. Without a focus it is the distance.
@@ -19,5 +23,5 @@ export const shareOf = (high,away,lens) => high*lens/(2*Math.max(away,.01));
 /** 0 for near, 1 for middle and 2 for far. `was` is the level until now, or -1, and `nearer` whether the camera has come closer since: then nothing loses detail. `from` is one of the lists above. */
 export function detailOf(share,was,nearer,[near,middle] = TREES) {
   const level = share*(was===0 ? SLACK : 1)>near ? 0 : share*(was>=0 && was<2 ? SLACK : 1)>middle ? 1 : 2;
-  return nearer && was>=0 ? Math.min(level,was) : level;
+  return Math.max(finest,nearer && was>=0 ? Math.min(level,was) : level);
 }

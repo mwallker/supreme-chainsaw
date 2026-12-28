@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TASK } from '../enums.js';
 import { workshop } from '../buildings/workshop.js';
 import { paintFor, paintRamp } from '../vfx/paint.js';
 import { crownColours, palettes } from '../vfx/palettes.js';
@@ -28,7 +29,7 @@ export function treeMaterials(reduced,anisotropy=8,way) {
     if (sheets.has(id)) return sheets.get(id);
     const map = new THREE.DataTexture(new Uint8Array(wide*wide*HIGH/WIDE*4),wide,wide*HIGH/WIDE);
     Object.assign(map,{magFilter:THREE.LinearFilter, minFilter:THREE.LinearMipmapLinearFilter, generateMipmaps:true, anisotropy});
-    const ready = shop.run([{kind:'paint',species:id,wide}]).ready.then(done=>{ if (!done) return; map.image.data = done[0].data; map.needsUpdate = true; });
+    const ready = shop.run([{kind:TASK.PAINT,species:id,wide}]).ready.then(done=>{ if (!done) return; map.image.data = done[0].data; map.needsUpdate = true; });
     // The shadow is drawn from a simpler shape, see tree.js, which draws nothing itself.
     const caster = new THREE.MeshBasicMaterial({map, alphaTest:.4, side:THREE.DoubleSide, colorWrite:false, depthWrite:false});
     const own = {map,ready,caster};

@@ -1,6 +1,7 @@
 // The kinds of grass that belong to one biome each, besides the turf that grows everywhere: what they look like and where they stand.
 // Their colours are in palettes.js under the same names. meadow.js plants them, in the campaign and in the playground alike.
 import * as THREE from 'three';
+import { EAR_SIDES } from '../enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 
 /**
@@ -27,7 +28,7 @@ export const GRASSES = {
       leaves:{n:36, high:[.03,.23], reach:[.03,.2], wide:.0045, arch:.8, spread:.05, even:true}},
     cocksfoot:{name:'Cocksfoot', size:[.8,1.15], dense:1.3, stays:true,
       leaves:{n:8, high:[.12,.3], reach:[.14,.3], wide:.017, arch:1.5, spread:.06},
-      stems:{n:3, high:[.42,.56], reach:[.04,.14], wide:.0055, ear:{n:11, long:.15, len:.055, wide:.0155, open:.6, belly:.5, taper:.45, sides:'one'}}},
+      stems:{n:3, high:[.42,.56], reach:[.04,.14], wide:.0055, ear:{n:11, long:.15, len:.055, wide:.0155, open:.6, belly:.5, taper:.45, sides:EAR_SIDES.ONE}}},
   },
   marsh:{
     cattail:{name:'Cattail', size:[.8,1.15], dense:1.5, stays:true, bank:true,
@@ -35,7 +36,7 @@ export const GRASSES = {
       stems:{n:2, high:[.76,.92], reach:[.02,.09], wide:.007, ear:{round:.024, long:.17, blunt:true}}},
     reed:{name:'Common reed', size:[.72,1.05], dense:1.25, stays:true, wet:true,
       leaves:{n:3, high:[.2,.4], reach:[.08,.2], wide:.012, arch:.6, spread:.07},
-      stems:{n:4, high:[.72,1.02], reach:[.05,.2], wide:.0065, nodes:[3,.26,.012], ear:{n:8, long:.17, len:.1, wide:.012, open:.6, belly:.4, taper:.35, droop:.5, sides:'one'}}},
+      stems:{n:4, high:[.72,1.02], reach:[.05,.2], wide:.0065, nodes:[3,.26,.012], ear:{n:8, long:.17, len:.1, wide:.012, open:.6, belly:.4, taper:.35, droop:.5, sides:EAR_SIDES.ONE}}},
     sedge:{name:'Tussock sedge', size:[.85,1.3], dense:.9, wet:true,
       leaves:{n:18, high:[.03,.26], reach:[.14,.4], wide:.0105, arch:3, spread:.06},
       stems:{n:3, high:[.34,.44], reach:[.08,.2], wide:.004, arch:.2, ear:{round:.0085, long:.065}}},
@@ -51,7 +52,7 @@ export const GRASSES = {
       leaves:{n:26, high:[.02,.15], reach:[.09,.29], wide:.0115, arch:5, spread:.06, laden:true}},
     matgrass:{name:'Mat grass', size:[.8,1.2], dense:1.5,
       leaves:{n:17, high:[.12,.22], reach:[.03,.17], wide:.005, spread:.06},
-      stems:{n:4, high:[.2,.27], reach:[.04,.12], wide:.004, ear:{n:6, long:.09, len:.034, wide:.005, open:.55, belly:.3, sides:'one'}}},
+      stems:{n:4, high:[.2,.27], reach:[.04,.12], wide:.004, ear:{n:6, long:.09, len:.034, wide:.005, open:.55, belly:.3, sides:EAR_SIDES.ONE}}},
     hairgrass:{name:'Frosted hair grass', size:[.8,1.15], dense:1.2, stays:true,
       leaves:{n:9, high:[.08,.2], reach:[.12,.24], wide:.0065, arch:1.8, spread:.05},
       stems:{n:4, high:[.34,.5], reach:[.05,.17], wide:.0045, arch:.2, ear:{n:10, long:.17, len:.08, wide:.011, open:.8, belly:.6, taper:.6, droop:.15}}},
@@ -73,12 +74,12 @@ export const GRASSES = {
       stems:{n:2, high:[.56,.68], reach:[.05,.14], wide:.005, ear:{round:.0125, long:.17}}},
     feathergrass:{name:'Feather grass', size:[.85,1.2], dense:1.3,
       leaves:{n:7, high:[.08,.2], reach:[.05,.14], wide:.0055, arch:.7, spread:.04},
-      stems:{n:6, high:[.24,.38], reach:[.06,.2], wide:.003, arch:.3, ear:{n:3, long:.03, len:.24, wide:.0065, open:.35, belly:.4, droop:.45, sides:'one'}}},
+      stems:{n:6, high:[.24,.38], reach:[.06,.2], wide:.003, arch:.3, ear:{n:3, long:.03, len:.24, wide:.0065, open:.35, belly:.4, droop:.45, sides:EAR_SIDES.ONE}}},
     spinifex:{name:'Spinifex', size:[.75,1.4], dense:.7,
       leaves:{n:44, high:[.02,.26], reach:[.02,.26], wide:.0055, spread:.06, even:true}},
     lymegrass:{name:'Lyme grass', size:[.8,1.15], dense:1.1, stays:true,
       leaves:{n:9, high:[.08,.3], reach:[.16,.34], wide:.0155, arch:1.7, spread:.05},
-      stems:{n:2, high:[.4,.5], reach:[.03,.1], wide:.006, ear:{n:10, long:.15, len:.05, wide:.01, open:.35, belly:.4, taper:.3, sides:'two'}}},
+      stems:{n:2, high:[.4,.5], reach:[.03,.1], wide:.006, ear:{n:10, long:.15, len:.05, wide:.01, open:.35, belly:.4, taper:.3, sides:EAR_SIDES.TWO}}},
   },
   void:{
     grasper:{name:'Graspers', size:[.85,1.35], dense:1.1,
@@ -95,10 +96,10 @@ export const GRASSES = {
   city:{
     wallbarley:{name:'Wall barley', size:[1,1.4], dense:2.2, stays:true,
       leaves:{n:6, high:[.07,.17], reach:[.07,.16], wide:.0095, arch:1, spread:.05},
-      stems:{n:5, high:[.2,.33], reach:[.06,.18], wide:.004, arch:.4, ear:{n:8, long:.07, len:.085, wide:.0055, open:.3, belly:.25, taper:.1, sides:'two'}}},
+      stems:{n:5, high:[.2,.33], reach:[.06,.18], wide:.004, arch:.4, ear:{n:8, long:.07, len:.085, wide:.0055, open:.3, belly:.25, taper:.1, sides:EAR_SIDES.TWO}}},
     ryegrass:{name:'Ryegrass', size:[1,1.35], dense:1.9,
       leaves:{n:8, high:[.1,.24], reach:[.08,.2], wide:.009, arch:1, spread:.05},
-      stems:{n:4, high:[.24,.36], reach:[.04,.17], wide:.004, ear:{n:10, long:.2, len:.036, wide:.008, open:.65, belly:.4, taper:.25, sides:'two'}}},
+      stems:{n:4, high:[.24,.36], reach:[.04,.17], wide:.004, ear:{n:10, long:.2, len:.036, wide:.008, open:.65, belly:.4, taper:.25, sides:EAR_SIDES.TWO}}},
     crabgrass:{name:'Crabgrass', size:[1.05,1.6], dense:1.5,
       leaves:{n:11, high:[.01,.06], reach:[.12,.26], wide:.0155, arch:2.4, spread:.03},
       stems:{n:4, high:[.12,.2], reach:[.1,.2], wide:.004, arch:.6, ear:{n:4, long:.012, len:.1, wide:.0055, open:1.15, belly:.4, droop:-.2}}},
@@ -175,11 +176,11 @@ export function growGrass({leaves,stems},lod = 0) {
     }
   }
   /** An ear of loose scales. */
-  function scales(at,up,angle,{n,long,len,wide,open,belly,taper = 0,droop = 0,sides = 'around'}) {
-    if (lod===2) return outline(at,up.clone().setY(up.y-droop*.5).normalize(),long+len*.7,Math.max(wide*1.6,(sides==='around' ? .42 : .3)*len*Math.sin(open)),belly);
+  function scales(at,up,angle,{n,long,len,wide,open,belly,taper = 0,droop = 0,sides = EAR_SIDES.AROUND}) {
+    if (lod===2) return outline(at,up.clone().setY(up.y-droop*.5).normalize(),long+len*.7,Math.max(wide*1.6,(sides===EAR_SIDES.AROUND ? .42 : .3)*len*Math.sin(open)),belly);
     const step = lod ? 2 : 1, tip = belly>.6 ? 1 : 0; // one triangle each from further away, with the wide end where the scale is wide
     for (let i=0;i<n;i++) {
-      const t = n>1 ? i/(n-1) : 0, turn = sides==='one' ? angle+(i%3-1)*.7 : sides==='two' ? angle+Math.PI*(i%2+.5) : angle+i*2.4;
+      const t = n>1 ? i/(n-1) : 0, turn = sides===EAR_SIDES.ONE ? angle+(i%3-1)*.7 : sides===EAR_SIDES.TWO ? angle+Math.PI*(i%2+.5) : angle+i*2.4;
       const size = len*(1-taper*t)*(.85+.3*random());
       if (i%step && n>4) continue;
       const out = up.clone().multiplyScalar(Math.cos(open)).addScaledVector(flat(turn),Math.sin(open));

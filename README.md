@@ -336,8 +336,11 @@ js/
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
   render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
-  ui/        hud.js (panels, drag & drop, context menus, targeting)
+  ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
+tsconfig.json   type checking of plain JavaScript (`npm run typecheck`, part of `npm test`); nothing is compiled. A file is checked once it starts with `// @ts-check`, so far all of js/data. js/sim is checked by tsconfig.sim.json instead, less strictly: names that do not exist are errors, missing types are not
+js/data/types.d.ts   the shapes of the rows in js/data: a new field goes here, new rows and names need no change
+js/data/enums.js   the names that rows of js/data share (damage types, tools, tree species …); the ids of a table are in an enum beside it, such as ITEM in items.js. js/sim/enums.js has those that only the rules use, js/render/enums.js those of the drawing code. tests/enums.test.js finds misspelt members
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tests/goods.test.js   barrels, crates and chests: a seed gives the same one, seeds differ, all fit their cell

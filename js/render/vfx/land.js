@@ -1,5 +1,6 @@
 // The one way to dress the world's ground, for the campaign and the playground alike. No DOM: the renderer
 // calls this whenever it rebuilds the world.
+import { BIOME } from '../enums.js';
 import { LEVELS } from '../../data/levels.js';
 import { biomes } from './biome-profiles.js';
 import { dressMeadow } from './meadow.js';
@@ -22,5 +23,5 @@ export function dressBiome(r, { biome, seed, road, stage, built, cave }) {
     r.water.material = pink;
     return { updateShadows() {}, dispose() { pink.dispose(); } };
   }
-  return biome.id === 'empty' ? dressEmpty(r) : dressMeadow(r, { biome, seed, road, stage, built, cave });
+  return biome.id === BIOME.EMPTY ? dressEmpty(r) : dressMeadow(r, { biome, seed, road, stage, built, cave });
 }

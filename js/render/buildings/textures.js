@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAYER, TASK, TEXTURE } from '../enums.js';
 import { SHEET, TALL, layout } from './atlas.js';
 import { HIGH, WIDE } from './straw.js';
 import { IRON } from './iron.js';
@@ -89,7 +90,7 @@ export function buildingMaterials(reduced,anisotropy=8,way) {
   /** `kind` is 'solid', 'straw' or 'goods': the solid one for things that dissolve from one level of detail into another. */
   const jointed = kind => {
     if (spare[kind].length) return spare[kind].pop();
-    const goods = kind==='goods', from = materials[goods ? 'solid' : kind], m = from.clone(), shown = {value:bare};
+    const goods = kind==='goods', from = materials[goods ? LAYER.SOLID : kind], m = from.clone(), shown = {value:bare};
     own.push(m);
     m.onBeforeCompile = from.onBeforeCompile; m.customProgramCacheKey = goods ? ()=>from.customProgramCacheKey()+'-goods' : from.customProgramCacheKey;
     if (goods) m.fade = {value:new THREE.Vector3(0,0,1)};
@@ -101,13 +102,13 @@ export function buildingMaterials(reduced,anisotropy=8,way) {
   const show = () => { for (const t of Object.values(textures)) t.needsUpdate = true; };
   /** Take the textures of an earlier visit, or paint them and keep them for the next one. */
   const make = async () => {
-    const [kept] = await shop.run([{kind:'recall',size}]).ready || [];
+    const [kept] = await shop.run([{kind:TASK.RECALL,size}]).ready || [];
     if (kept && Object.entries(textures).every(([id,t])=>kept[id]?.length===t.image.data.length)) {
       for (const [id,t] of Object.entries(textures)) t.image.data = kept[id];
       show();
       return;
     }
-    const shares = await shop.run(shareOut(shop.size).map(list=>({kind:'paint',list,size}))).ready;
+    const shares = await shop.run(shareOut(shop.size).map(list=>({kind:TASK.PAINT,list,size}))).ready;
     if (!shares) return; // disposed of meanwhile
     // The margins of normals can overlap, so they are laid down in the order of the sheet.
     const pieces = new Map(shares.flat().map(p=>[p.id,p]));
@@ -116,11 +117,11 @@ export function buildingMaterials(reduced,anisotropy=8,way) {
       hang(map.image.data,size,color);
       if (on) hang(on.image.data,on.image.width,normal,...on.corner);
     }
-    for (const id of ['ivy','straw','iron','rounding']) textures[id].image.data.set(pieces.get(id).data);
+    for (const id of [TEXTURE.IVY,TEXTURE.STRAW,TEXTURE.IRON,TEXTURE.ROUNDING]) textures[id].image.data.set(pieces.get(id).data);
     show();
     if ([...pieces.values()].some(p=>p.standin)) return; // the image may arrive next time
     // Copying them for a worker takes a moment, and the workers have the shade of the first house to do before.
-    setTimeout(()=>shop.run([{kind:'keep', size, textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,t.image.data]))}]),2000);
+    setTimeout(()=>shop.run([{kind:TASK.KEEP, size, textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,t.image.data]))}]),2000);
   };
   const ready = make();
   return {ready, materials:{...materials, jointed, shop}, dispose() { shop.dispose(); bare.dispose(); for (const t of [...Object.values(textures),...Object.values(materials),...own]) t.dispose(); }};

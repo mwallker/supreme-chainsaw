@@ -6,6 +6,7 @@
 // - `crystal`, crystals of the void that grew towards each other from both banks.
 // crossings-plan.js says where they are.
 import * as THREE from 'three';
+import { CROSSING, REGION } from '../enums.js';
 import { mulberry32, vnoise } from '../../rng.js';
 import { isReady } from '../status.js';
 import { PINK, missingMaterial } from '../missing.js';
@@ -32,7 +33,7 @@ function footing({x,z,sin,cos,half}, gy) {
 export function raiseNecks(lat, crossings) {
   const {S,NX,NZ,h,paint} = lat, ready = isReady('scenery:bridge-neck'), pink = new THREE.Color(PINK), before = h.slice();
   const gy = (x,z) => before[Math.round(z/S)*NX+Math.round(x/S)];
-  for (const neck of (crossings || []).filter(c=>c.kind==='neck')) {
+  for (const neck of (crossings || []).filter(c=>c.kind===CROSSING.NECK)) {
     const {x,z,half} = neck, base = footing(neck,gy), far = half+REST, n = Math.ceil((far+1)/S), i0 = Math.round(x/S), j0 = Math.round(z/S);
     for (let j=Math.max(0,j0-n);j<=Math.min(NZ-1,j0+n);j++) for (let i=Math.max(0,i0-n);i<=Math.min(NX-1,i0+n);i++) {
       const k = j*NX+i, [s,t] = across(neck,i*S,j*S);
@@ -87,7 +88,7 @@ function trunks(e, bridge, rand) {
   const {x,z,sin,cos,half,base} = bridge, at = place(x,0,z,Math.atan2(cos,sin)), count = 5, logs = [];
   /** A trunk with six sides, round in the light. Nobody sees its lowest side. */
   function trunk(a, b, ra, rb) {
-    const along = [0,1,2].map(k=>b[k]-a[k]), long = Math.hypot(...along), flat = Math.hypot(along[0],along[2]), X = [-along[2]/flat,0,along[0]/flat], turn = .3*(rand()-.5), id = 'log'+Math.floor(rand()*2), dark = .75+.6*rand(), tone = CHAR.map(c=>c*dark), from = rand()*.25;
+    const along = [0,1,2].map(k=>b[k]-a[k]), long = Math.hypot(...along), flat = Math.hypot(along[0],along[2]), X = [-along[2]/flat,0,along[0]/flat], turn = .3*(rand()-.5), id = REGION.LOG+Math.floor(rand()*2), dark = .75+.6*rand(), tone = CHAR.map(c=>c*dark), from = rand()*.25;
     const ring = (p,r) => Array.from({length:6},(_,i)=>{ const w = (i+.5)/6*Math.PI*2+turn-Math.PI/2, n = [X[0]*Math.cos(w),Math.sin(w),X[2]*Math.cos(w)]; return {n, w, p:p.map((c,k)=>c+n[k]*r)}; });
     const A = ring(a,ra), B = ring(b,rb);
     for (let i=0;i<5;i++) {
@@ -97,7 +98,7 @@ function trunks(e, bridge, rand) {
     }
     for (const [list,way] of [[A,-1],[B,1]]) {
       const order = way>0 ? list : [...list].reverse(), n = along.map(v=>v*way/long);
-      e.solid.patch(order.map(q=>q.p),n,order.map(q=>spot('logend',.5+.47*Math.cos(q.w),.5+.47*Math.sin(q.w))),tone.map(c=>c*1.7));
+      e.solid.patch(order.map(q=>q.p),n,order.map(q=>spot(REGION.LOGEND,.5+.47*Math.cos(q.w),.5+.47*Math.sin(q.w))),tone.map(c=>c*1.7));
     }
   }
   for (let n=0;n<count;n++) {
@@ -117,7 +118,7 @@ function blocks(e, bridge, rand, level, tint) {
   /** A face with corners [along, up, across] in a ring, that looks towards `way`. It shows one stone, or the part `uv` of a course of them. */
   function face(ring, way, tone, uv = null) {
     // The blocks were never cut well: every corner is a little off, and those that meet stay together.
-    const off = ([s,y,t],k) => .10*(vnoise(s*2.7+k*9.1+x,y*2.7+t*1.9+k*5.3,61+k)-.5), id = uv ? 'foot' : 'stone'+Math.floor(rand()*8);
+    const off = ([s,y,t],k) => .10*(vnoise(s*2.7+k*9.1+x,y*2.7+t*1.9+k*5.3,61+k)-.5), id = uv ? REGION.FOOT : REGION.STONE+Math.floor(rand()*8);
     const p = ring.map(q=>at(q[0]+off(q,0),q[1]+.6*off(q,1),q[2]+off(q,2))), a = new THREE.Vector3(...p[1]).sub(new THREE.Vector3(...p[0])), b = new THREE.Vector3(...p[3]).sub(new THREE.Vector3(...p[0]));
     const n = a.cross(b).normalize(), toward = new THREE.Vector3(...at.way(...way));
     if (n.dot(toward)<0) n.negate();
@@ -166,7 +167,7 @@ function blocks(e, bridge, rand, level, tint) {
   }
   return (s,t) => Math.abs(s)<out && Math.abs(t)<WIDE ? top(s) : null;
 }
-const PAINTED = {wood:trunks, stone:blocks};
+const PAINTED = {[CROSSING.WOOD]:trunks, [CROSSING.STONE]:blocks};
 
 /** Crystals that lie close together, those of each bank reaching over the middle between those of the other: about 180 triangles. */
 function crystals(bridge, rand) {
@@ -209,12 +210,12 @@ function crystals(bridge, rand) {
 export function dressCrossings(r, biome, seed) {
   const plans = r.view.map.crossings, level = r.water.position.y;
   if (!plans?.length) return null;
-  const built = new Assembly({shade:([x,y,z],part)=>{ const v = part==='stone' && r.gy(x,z)<level ? 1-smoothstep(y-level,.02,.32) : 0; return GLOW[biome.id].map(g=>lerp(1,g,v)); }}); // what flows below lights the blocks
+  const built = new Assembly({shade:([x,y,z],part)=>{ const v = part===CROSSING.STONE && r.gy(x,z)<level ? 1-smoothstep(y-level,.02,.32) : 0; return GLOW[biome.id].map(g=>lerp(1,g,v)); }}); // what flows below lights the blocks
   const own = [], shapes = [];
   const list = plans.map((plan,n)=>{
     const rand = mulberry32(seed+n*131), bridge = {...plan, base:footing(plan,(x,z)=>r.gy(x,z))};
     if (plan.kind in PAINTED) { const e = new Element(); bridge.deck = PAINTED[plan.kind](e,bridge,rand,level,STONE[biome.id]); built.place(plan.kind,e,[0,0,0]); }
-    if (plan.kind==='arch' || plan.kind==='crystal') { const {geometry,deck} = plan.kind==='arch' ? arch(bridge,level,rand) : crystals(bridge,rand); bridge.deck = deck; shapes.push([plan.kind,geometry]); }
+    if (plan.kind===CROSSING.ARCH || plan.kind===CROSSING.CRYSTAL) { const {geometry,deck} = plan.kind===CROSSING.ARCH ? arch(bridge,level,rand) : crystals(bridge,rand); bridge.deck = deck; shapes.push([plan.kind,geometry]); }
     return bridge;
   });
   return {
@@ -224,15 +225,15 @@ export function dressCrossings(r, biome, seed) {
       const group = new THREE.Group();
       root.add(group);
       for (const [kind,geometry] of shapes) {
-        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind==='arch' ? ground : growthMaterial(r,biome.look.glow);
-        const mesh = kind==='crystal' ? new THREE.InstancedMesh(geometry,material,1) : new THREE.Mesh(geometry,material); // the material of what grows takes instances
-        if (kind==='crystal') { mesh.setMatrixAt(0,new THREE.Matrix4()); mesh.setColorAt(0,new THREE.Color(1,1,1)); }
+        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind===CROSSING.ARCH ? ground : growthMaterial(r,biome.look.glow);
+        const mesh = kind===CROSSING.CRYSTAL ? new THREE.InstancedMesh(geometry,material,1) : new THREE.Mesh(geometry,material); // the material of what grows takes instances
+        if (kind===CROSSING.CRYSTAL) { mesh.setMatrixAt(0,new THREE.Matrix4()); mesh.setColorAt(0,new THREE.Color(1,1,1)); }
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.name = named('Ground','bridges');
         group.add(mesh);
         own.push(geometry);
         if (material!==ground) own.push(material);
-        if (kind==='crystal') own.push(mesh);
+        if (kind===CROSSING.CRYSTAL) own.push(mesh);
       }
       const works = list.some(b=>b.kind in PAINTED) ? raise(r,built,group,dress) : null;
       works?.ready.then(stands=>{ if (stands) for (const mesh of works.levels[0]) {

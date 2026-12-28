@@ -2,6 +2,7 @@
 // thorns that grow where the corruption is strongest, and motes that rise from it. meadow.js and river.js call this for a biome whose
 // ground has a `crust`, in the campaign and in the playground alike.
 import * as THREE from 'three';
+import { PLANT } from '../enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { groundPaint } from '../ground.js';
 import { PINK } from '../missing.js';
@@ -25,7 +26,7 @@ export function corruption(r, seed, {stage = null, built = null} = {}) {
   const flatAt = (x,z,d) => Math.max(Math.abs(r.gy(x+d,z)-r.gy(x-d,z)),Math.abs(r.gy(x,z+d)-r.gy(x,z-d)))<d*1.1;
   const growths = [], STEP = 2.3, random = mulberry32(seed+403);
   for (let j=0;j<deep/STEP;j++) for (let i=0;i<wide/STEP;i++) {
-    const x = (i+.15+.7*hash(i,j,seed+404))*STEP, z = (j+.15+.7*hash(i,j,seed+405))*STEP, force = spread(x,z), size = random(), many = Math.floor(random()*4), kind = random()<.58 ? 'crystal' : 'thorn';
+    const x = (i+.15+.7*hash(i,j,seed+404))*STEP, z = (j+.15+.7*hash(i,j,seed+405))*STEP, force = spread(x,z), size = random(), many = Math.floor(random()*4), kind = random()<.58 ? PLANT.CRYSTAL : PLANT.THORN;
     for (let n=0;n<=many;n++) {
       const a = random()*6.28, far = n ? .35+.6*random() : 0, px = x+far*Math.cos(a), pz = z+far*Math.sin(a), yaw = random()*6.28, tone = .75+.5*random(), part = n ? .22+.3*random() : 1;
       // Smaller in the campaign, where a large one would read as an obstacle.
@@ -157,7 +158,7 @@ export function voidSurface(r, mat, bed, region, glow) {
 // ---- what grows out of it
 /** How a crystal cluster or a clump of thorns looks from nearby (0) or further away (1, 2). About 1 m high, with its foot at the origin. */
 export function voidGrowth(kind, lod = 0) {
-  const pos = [], grow = [], normal = [], crystal = kind==='crystal', random = mulberry32(crystal ? 77 : 59);
+  const pos = [], grow = [], normal = [], crystal = kind===PLANT.CRYSTAL, random = mulberry32(crystal ? 77 : 59);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3();
   /** A triangle. `smooth` are normals for its corners; without them it is flat. */
   const face = (corners, tone, smooth) => {

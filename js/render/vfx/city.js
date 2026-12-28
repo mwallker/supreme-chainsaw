@@ -1,3 +1,4 @@
+import { ROAD_MATERIAL, ROAD_SHAPE } from '../enums.js';
 import { isReady } from '../status.js';
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
@@ -27,7 +28,7 @@ export function pavingMap(seed, reduced, sprout, road) {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d',{alpha:false,willReadFrequently:true});
   ctx.setTransform(scale,0,0,scale,size/2,size/2);
-  const angle = road.shape==='straight' ? road.angle*Math.PI/180 : 0;
+  const angle = road.shape===ROAD_SHAPE.STRAIGHT ? road.angle*Math.PI/180 : 0;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const rand = mulberry32(seed), weeds = mulberry32(seed+91);
   function paint(corners, value, wear=.035) {
@@ -74,7 +75,7 @@ export function pavingMap(seed, reduced, sprout, road) {
       a=b;
     }
   }
-  if (road.shape==='cross' && road.material==='stone') {
+  if (road.shape===ROAD_SHAPE.CROSS && road.material===ROAD_MATERIAL.STONE) {
     ctx.fillStyle = 'rgb(0,73,255)';
     const radius = half+kerb;
     ctx.fillRect(-radius,-span/2,2*radius,span);
@@ -127,7 +128,7 @@ export function pavingMap(seed, reduced, sprout, road) {
     pixels[i+3] = source[i+2];
   }
   const map = new THREE.DataTexture(pixels,size,size);
-  map.userData = {cos,sin,repeat:road.shape==='straight' || road.shape==='cross'};
+  map.userData = {cos,sin,repeat:road.shape===ROAD_SHAPE.STRAIGHT || road.shape===ROAD_SHAPE.CROSS};
   map.magFilter = THREE.LinearFilter;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.anisotropy = reduced ? 2 : 8;
@@ -144,7 +145,7 @@ export function overlayPaving(material, controls) {
   material.onBeforeCompile = shader=>{
     base(shader);
     shader.uniforms.streetMap = {value:controls.pavingMap};
-    shader.uniforms.roadDirt = {value:controls.road.material==='dirt'};
+    shader.uniforms.roadDirt = {value:controls.road.material===ROAD_MATERIAL.DIRT};
     shader.uniforms.roadMissing = {value:!isReady(`road:${controls.road.material}`)};
     const {cos,sin,repeat} = controls.pavingMap.userData;
     shader.uniforms.roadRepeat = {value:repeat};

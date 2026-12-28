@@ -1,4 +1,8 @@
-export const OBJECTS = {
+// @ts-check
+/** @import { BarrelLiquid, Herb, ObjectId, WorldObject } from './types.js' */
+import { idsOf, STATION } from './enums.js';
+
+const rows = /** @satisfies {Record<string, WorldObject>} */ ({
   village_stairs: { n: 'Stairs', block: false, d: 'Walk up or down to change floors.' },
   tree: { n: 'Tree', block: true, sight: true, d: 'Chop with an axe. Burns if set alight.' },
   burning_tree: { n: 'Burning Tree', block: true, sight: true },
@@ -9,10 +13,10 @@ export const OBJECTS = {
   sulfur_rock: { n: 'Sulfur Deposit', block: true, d: 'Mine with a pickaxe for sulfur.' },
   bush: { n: 'Herb Bush', block: false },
   well: { n: 'Well', block: true, d: 'Fill empty flasks here.' },
-  campfire: { n: 'Campfire', block: true, station: 'campfire', d: 'Rest, cook meat, burn logs into charcoal.' },
-  forge: { n: 'Forge', block: true, station: 'forge', d: 'Light it, then smelt ore and forge gear.' },
-  workbench: { n: 'Workbench', block: true, station: 'workbench', d: 'Woodworking. Counts as a knife and axe.' },
-  alchemy: { n: 'Alchemy Table', block: true, station: 'alchemy', d: 'Counts as a mortar & pestle.' },
+  campfire: { n: 'Campfire', block: true, station: STATION.CAMPFIRE, d: 'Rest, cook meat, burn logs into charcoal.' },
+  forge: { n: 'Forge', block: true, station: STATION.FORGE, d: 'Light it, then smelt ore and forge gear.' },
+  workbench: { n: 'Workbench', block: true, station: STATION.WORKBENCH, d: 'Woodworking. Counts as a knife and axe.' },
+  alchemy: { n: 'Alchemy Table', block: true, station: STATION.ALCHEMY, d: 'Counts as a mortar & pestle.' },
   barrel: { n: 'Barrel', block: true, hp: 6, destructible: true, movable: true },
   crate: { n: 'Crate', block: true, hp: 8, destructible: true, movable: true, d: 'Push, throw, or smash it open.' },
   stone_wall: { n: 'Stone Wall', block: true, sight: true, hp: 14, destructible: true, d: 'Conjured stone. It crumbles after a few rounds.' },
@@ -40,13 +44,19 @@ export const OBJECTS = {
   burning_scaffold: { n: 'Burning Scaffold', block: false, d: 'Too hot to climb. It will collapse.' },
   ledge: { n: 'Rock Ledges', block: false, d: 'Footholds and steps up the rock face: you can climb here.' },
   exit: { n: 'Waygate', block: true, d: 'Leads onward. The whole party must gather here — and the guardian must fall first.' },
-};
+});
+/** @type {Record<keyof typeof rows, WorldObject>} */
+export const OBJECTS = rows;
+export const OBJECT = idsOf(OBJECTS);
+/** @type {Record<BarrelLiquid, string>} */
 export const BARREL_NAMES = { oil: 'Oil Barrel', water: 'Water Barrel', poison: 'Poison Barrel', powder: 'Powder Keg' };
+/** @type {Record<Herb, string>} */
 export const HERB_BUSH = { healroot: 'Healroot Bush', emberroot: 'Emberroot Bush', frostleaf: 'Frostleaf', stormcap: 'Stormcap Cluster', nightshade: 'Nightshade Bush' };
+/** @param {{ type: ObjectId, name?: string, liquid?: BarrelLiquid, herb?: Herb, locked?: boolean, lit?: boolean }} e */
 export function objName(e) {
-  if (e.type === 'barrel') return BARREL_NAMES[e.liquid] || 'Barrel';
-  if (e.type === 'bush') return HERB_BUSH[e.herb] || 'Bush';
-  if (e.type === 'chest' && e.locked) return 'Locked Chest';
-  if (e.type === 'campfire' || e.type === 'forge') return (e.lit ? 'Lit ' : 'Cold ') + OBJECTS[e.type].n;
+  if (e.type === OBJECT.BARREL) return BARREL_NAMES[/** @type {BarrelLiquid} */ (e.liquid)] || 'Barrel';
+  if (e.type === OBJECT.BUSH) return HERB_BUSH[/** @type {Herb} */ (e.herb)] || 'Bush';
+  if (e.type === OBJECT.CHEST && e.locked) return 'Locked Chest';
+  if (e.type === OBJECT.CAMPFIRE || e.type === OBJECT.FORGE) return (e.lit ? 'Lit ' : 'Cold ') + OBJECTS[e.type].n;
   return e.name || OBJECTS[e.type]?.n || e.type;
 }

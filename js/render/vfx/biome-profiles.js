@@ -1,4 +1,5 @@
 // Biome definitions and the ground layout of the showroom stage. No DOM, so tests can import it.
+import { BIOME, RELIEF, RIVER } from '../enums.js';
 import { LEVELS } from '../../data/levels.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
@@ -24,27 +25,27 @@ const zOf = row => HOME.z+(row*ROW+.5)*.5, rowOf = z => ((z-HOME.z)/.5-.5)/ROW, 
 // `look` holds all its colours, see palettes.js, and `relief` the shape of the land around the plot, see relief.js.
 
 const profiles = {
-  greenwood: { bank:51, river:'flowing', cover:1, relief:{roll:3.4, bluffs:5, sheer:.52, rifts:4, holes:7, stacks:3, wet:.45} },
-  marsh: { bank:52, river:'still', cover:1.2, relief:{roll:2.6, bluffs:4.6, sheer:.56, rifts:3, holes:12, stacks:2, wet:.85} },
-  barrow: { bank:51, river:'frozen', cover:.12, relief:{roll:3, bluffs:6, sheer:.62, rifts:8, holes:4, stacks:4, wet:.5} },
+  greenwood: { bank:51, river:RIVER.FLOWING, cover:1, relief:{roll:3.4, bluffs:5, sheer:.52, rifts:4, holes:7, stacks:3, wet:.45} },
+  marsh: { bank:52, river:RIVER.STILL, cover:1.2, relief:{roll:2.6, bluffs:4.6, sheer:.56, rifts:3, holes:12, stacks:2, wet:.85} },
+  barrow: { bank:51, river:RIVER.FROZEN, cover:.12, relief:{roll:3, bluffs:6, sheer:.62, rifts:8, holes:4, stacks:4, wet:.5} },
   ashlands: { bank:52, cover:.045, pit:{n:'Lava', block:true}, relief:{roll:3, bluffs:5, sheer:.56, rifts:8, holes:7, stacks:6, wet:.6, liquid:true} },
-  dunes: { bank:54, river:'flowing', cover:.12, relief:{roll:3.6, bluffs:5.4, sheer:.6, rifts:5, holes:4, stacks:8, wet:.3} },
+  dunes: { bank:54, river:RIVER.FLOWING, cover:.12, relief:{roll:3.6, bluffs:5.4, sheer:.6, rifts:5, holes:4, stacks:8, wet:.3} },
 };
 export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
   ...profiles[l.id], id:l.id, look:palettes[l.id], name:l.name.replace(/^[IV]+\. (The )?/,'')
 }));
 
 // Land that the void has corrupted. It has no campaign level yet.
-biomes.push({id:'void', name:'The Voidscar', bank:52, cover:.14, pit:{n:'Rift', block:true}, relief:{roll:2.6, bluffs:5.6, sheer:.66, rifts:10, holes:6, stacks:9, wet:.6, liquid:true}, look:palettes.void});
+biomes.push({id:BIOME.VOID, name:'The Voidscar', bank:52, cover:.14, pit:{n:'Rift', block:true}, relief:{roll:2.6, bluffs:5.6, sheer:.66, rifts:10, holes:6, stacks:9, wet:.6, liquid:true}, look:palettes.void});
 
 // Halls and tunnels under solid rock, see cave-plan.js and caverns.js. It has no campaign level yet.
-biomes.push({id:'caverns', name:'Crystal Caverns', bank:52, river:'flowing', cover:0, look:palettes.caverns});
+biomes.push({id:BIOME.CAVERNS, name:'Crystal Caverns', bank:52, river:RIVER.FLOWING, cover:0, look:palettes.caverns});
 
 // Standalone architectural study, outside the campaign.
-biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, relief:{roll:3.2, bluffs:4.6, sheer:.5, rifts:3, holes:4, stacks:0, wet:0}, look:palettes.city});
+biomes.push({id:BIOME.CITY, name:'Old Town', bank:40, cover:.55, relief:{roll:3.2, bluffs:4.6, sheer:.5, rifts:3, holes:4, stacks:0, wet:0}, look:palettes.city});
 
 // Plain grey floor for judging an effect without scenery. See empty.js.
-biomes.unshift({id:'empty', name:'Empty', bank:40});
+biomes.unshift({id:BIOME.EMPTY, name:'Empty', bank:40});
 // Where that is in metres, or null for a land without a bank.
 for (const b of biomes) b.shore = b.bank===40 ? null : zOf(b.bank);
 
@@ -54,21 +55,21 @@ const CROSSINGS = [9,-28,29,-13];
 /** Whether the biome's own water covers a point: `x` in metres from the stage, `cy` a row of the map. */
 export function biomeWater({id,bank},x,cy,seed) {
   const y = rowOf(hz(0,cy));
-  if (id==='city' || id==='empty') return false;
+  if (id===BIOME.CITY || id===BIOME.EMPTY) return false;
   if (Math.hypot(x,(cy-stage.y)*ROW*CELL)<stage.radius) return false;
   const edge = (vnoise(x*.65,2,seed)-.5)*3;
-  if (id==='dunes') return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
-  if (id==='marsh') { const at = y-meander(x,seed)*ROWS; return at>48 && at<63 && (Math.abs(at-56)<2 || vnoise(x*.55,at*.21,seed)>.48); }
+  if (id===BIOME.DUNES) return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
+  if (id===BIOME.MARSH) { const at = y-meander(x,seed)*ROWS; return at>48 && at<63 && (Math.abs(at-56)<2 || vnoise(x*.55,at*.21,seed)>.48); }
   const out = meander(x,seed)*ROWS;
-  const width = narrows(x,seed)*(id==='ashlands' ? 5 : id==='caverns' ? 7.5 : id==='void' ? 6+3.5*vnoise(x*.5,9,seed) : 10); // the rift is as ragged on the other side
-  const near = bank+out+edge+1.6*Math.sin(x*(id==='ashlands' ? 1.6 : .88));
+  const width = narrows(x,seed)*(id===BIOME.ASHLANDS ? 5 : id===BIOME.CAVERNS ? 7.5 : id===BIOME.VOID ? 6+3.5*vnoise(x*.5,9,seed) : 10); // the rift is as ragged on the other side
+  const near = bank+out+edge+1.6*Math.sin(x*(id===BIOME.ASHLANDS ? 1.6 : .88));
   return y>near && y<near+width;
 }
 
 /** How many metres a point lies from the river of a biome, about: 0 in its bed, and Infinity in a land without one. `x` in metres from the stage, `z` on the map. */
 function fromRiver({id,bank},x,z,seed) {
-  if (id==='city' || id==='dunes' || id==='empty') return Infinity;
-  const y = rowOf(z)-meander(x,seed)*ROWS, [from,to] = id==='marsh' ? [48,63] : [bank-2,bank+(id==='ashlands' || id==='void' ? 9 : 12)];
+  if (id===BIOME.CITY || id===BIOME.DUNES || id===BIOME.EMPTY) return Infinity;
+  const y = rowOf(z)-meander(x,seed)*ROWS, [from,to] = id===BIOME.MARSH ? [48,63] : [bank-2,bank+(id===BIOME.ASHLANDS || id===BIOME.VOID ? 9 : 12)];
   return Math.max(0,from-y,y-to)/ROWS;
 }
 
@@ -85,7 +86,7 @@ function sandPatch(x,z,seed) {
  * the map, as high as the rocks of a campaign level. The camera visits two spots: `side` shows how the cliff grows out of the gentle slope,
  * and `foot` lies below the corner. The town and the empty plot stay flat, and the caverns have rock of their own.
  */
-export const hill = {from:HOME.x+.6, to:HOME.x+17.6, back:HOME.z+2.2, front:HOME.z+11.6, round:2.4, top:HOME.x+15, high:7, side:{x:HOME.x+10.3, z:HOME.z+10.6, yaw:-.6, zoom:.9}, foot:{x:HOME.x+14.4, z:HOME.z+12.6, zoom:1.15}, stands:({id,look})=>id!=='empty' && id!=='city' && !look.cave};
+export const hill = {from:HOME.x+.6, to:HOME.x+17.6, back:HOME.z+2.2, front:HOME.z+11.6, round:2.4, top:HOME.x+15, high:7, side:{x:HOME.x+10.3, z:HOME.z+10.6, yaw:-.6, zoom:.9}, foot:{x:HOME.x+14.4, z:HOME.z+12.6, zoom:1.15}, stands:({id,look})=>id!==BIOME.EMPTY && id!==BIOME.CITY && !look.cave};
 /** How many levels the hill rises at a point. */
 export function hillLevel(x,z,seed) {
   const {from,to,back,front,round,top,high} = hill, half = (front-back)/2;
@@ -106,12 +107,12 @@ function fromStreet(road,dx,dz) {
 }
 
 /** The land around the plot, or null where all of it is flat: in the empty plot, in the caverns and on a `ground` without hills. See relief.js. */
-export function reliefOf(biome, seed, ground = 'hill', road = null) {
-  if (!biome.relief || ground!=='hill') return null;
+export function reliefOf(biome, seed, ground = RELIEF.HILL, road = null) {
+  if (!biome.relief || ground!==RELIEF.HILL) return null;
   const sx = hx(stage.x,stage.y), sz = hz(stage.x,stage.y);
   return reliefPlan(biome.relief,seed,{
     river:(x,z)=>fromRiver(biome,x-sx,z,seed),
-    path:(x,z)=>biome.id==='city' ? fromStreet(road,x-sx,z-sz) : fromTrack(x-sx,z-sz),
+    path:(x,z)=>biome.id===BIOME.CITY ? fromStreet(road,x-sx,z-sz) : fromTrack(x-sx,z-sz),
   });
 }
 
@@ -122,7 +123,7 @@ export function reliefOf(biome, seed, ground = 'hill', road = null) {
  * `map.crossings` are the bridges over what nobody can wade through, see crossings-plan.js.
  * Water is deep far from its banks, see water-depth.js. Where something else flows in its bed, `map.pit` says what.
  */
-export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null, relief = reliefOf(biome,seed,ground)) {
+export function layoutBiome(map, biome, seed, ground = RELIEF.FLAT, turf = false, falls = null, relief = reliefOf(biome,seed,ground)) {
   map.depth = null;
   map.pit = biome.pit || null;
   map.crossings = null;
@@ -132,7 +133,7 @@ export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, fal
   if (biome.pit) map.crossings = crossingsPlan(map,CROSSINGS.map(dx=>({x:hx(stage.x,stage.y)+dx, z:zOf(biome.bank+3)+meander(dx,seed)})),KINDS[biome.id],seed);
 }
 function layoutLand(map, biome, seed, ground, turf, falls, relief) {
-  const bare = biome.id === 'empty', flat = bare || biome.id === 'city', hilly = ground==='hill' && hill.stands(biome);
+  const bare = biome.id === BIOME.EMPTY, flat = bare || biome.id === BIOME.CITY, hilly = ground===RELIEF.HILL && hill.stands(biome);
   for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
     const k = map.idx(x,y), px = hx(x,y), pz = hz(x,y), row = rowOf(pz);
     // Worn wheel tracks meet a side path in the clearing.
@@ -143,7 +144,7 @@ function layoutLand(map, biome, seed, ground, turf, falls, relief) {
     const wet = !bare && biomeWater(biome,dx,y,seed), floor = !wet && !!relief?.bare(px,pz);
     map.tiles[k] = bare ? T.DIRT : wet || relief?.pool(px,pz) ? T.SHALLOW : floor ? T.DIRT : flat ? T.GRASS
       : row >= 49 ? T.GRASS : sandPatch(dx,dz,seed) ? T.SAND : worn ? T.DIRT : T.GRASS;
-    map.elev[k] = ground==='slope' ? +(x > stage.x && row < 48) : map.tiles[k]===T.SHALLOW ? 0 : (hilly ? hillLevel(px,pz,seed) : 0) || (relief?.level(px,pz) ?? 0);
+    map.elev[k] = ground===RELIEF.SLOPE ? +(x > stage.x && row < 48) : map.tiles[k]===T.SHALLOW ? 0 : (hilly ? hillLevel(px,pz,seed) : 0) || (relief?.level(px,pz) ?? 0);
     if (!map.elev[k] && falls?.wet(px,pz)) map.tiles[k] = T.SHALLOW;
   }
 }

@@ -12,6 +12,7 @@ import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
+import { mountSettings } from './ui/settings-menu.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
 import { STAGE, frameCost } from './render/frame-cost.js';
@@ -78,7 +79,9 @@ const saveLabel = (save) => `${save.kind === 'solo' ? 'Solo' : 'Multiplayer'}: $
 const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
 
 // ------------------------------------------------------------------ title: new campaign / continue
+const settings = mountSettings();
 function initTitle() {
+  for (const button of ['#btn-settings', '#menubar [data-act=settings]']) $(button).onclick = () => settings.open(); // on the title and in the game
   const params = new URLSearchParams(location.hash.slice(1));
   const save = loadSave();
   if (save) { $('#btn-continue').classList.remove('hidden'); $('#btn-continue-info').textContent = saveLabel(save); }
@@ -258,7 +261,7 @@ function runHostGame(session, meta, eid, loaded) {
   session.on('reassign', (e) => { view.myEid = e; ui.update(true); ui.r.cam && (ui.r.cam.ox = ui.r.cam.oy = 0); });
   net.changed = () => { if (ui.isOpen('net')) ui.renderPanel('net'); };
   game.drain();
-  ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. Press H for help. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
+  ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
   if (meta.kind === 'solo') ui.log('Solo campaign: the world is yours alone.', 'sys');
   else if (net.code) ui.log(`Room ${net.code} is open: friends can join at any time, and a player who drops out gets their character back.`, 'good');
   startTicker(session);
@@ -412,7 +415,7 @@ async function startClient(code) {
       send(a) { cs.send(a); },
     };
     ui = enterGame(view);
-    ui.log('You joined the party. Press H for help.', 'sys');
+    ui.log('You joined the party.', 'sys');
     ui.update(true);
   });
   cs.on('reassign', () => { if (ui) { ui.toast('The host gave you another character.', 'info'); ui.update(true); } });
@@ -447,6 +450,7 @@ function renderClientLobby(cs, create) {
 function enterGame(view) {
   showScreen('game');
   const renderer = new Renderer($('#view'), view);
+  settings.attach(renderer);
   const ui = new UI(view, renderer);
   initWeather(view, renderer);
   const mm = $('#minimap'), mctx = mm.getContext('2d');

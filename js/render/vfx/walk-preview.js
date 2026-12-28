@@ -1,5 +1,7 @@
 // The playground's switches for the walking grid. The answers come from sim/walking.js, which the campaign asks as well, and the renderer
 // draws them as it does there. No fight and no turns are needed: there is a figure, and it always has all of its movement.
+import { KIND } from '../../data/enums.js';
+import { SURFACE } from '../../sim/enums.js';
 import { WorldMap, buildIndex, crowded, footprint, isBridge, stampWalls, truncatePath, walkable } from '../../sim/map.js';
 import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../../sim/walking.js';
 import { makePlayer } from '../../sim/entities.js';
@@ -77,8 +79,8 @@ export function mountWalking(r, panel, stage, scene, changed) {
     if (inRock) map.tiles.forEach((_, k) => { const x = k % map.W, y = Math.floor(k / map.W); if (inRock(hx(x, y), hz(x, y))) bare.add(k); });
     const entities = Object.fromEntries(others().map((e) => [e.id, e]));
     const surfaces = { ...state.surfaces };
-    if (frozen) map.tiles.forEach((t, k) => { if (t === T.DEEP) surfaces[k] = { type: 'ice' }; });
-    [...objects, ...obstacles(map, things)].forEach((o, i) => { entities['walk-' + i] = { id: 'walk-' + i, kind: 'object', ...o }; });
+    if (frozen) map.tiles.forEach((t, k) => { if (t === T.DEEP) surfaces[k] = { type: SURFACE.ICE }; });
+    [...objects, ...obstacles(map, things)].forEach((o, i) => { entities['walk-' + i] = { id: 'walk-' + i, kind: KIND.OBJECT, ...o }; });
     index = buildIndex({ entities, surfaces, levelInfo: { walls, buildings: house ? [{ house }] : [] } }, map);
   }
   const free = (x, y) => walkable(map, index, x, y) && !crowded(map, index, x, y);

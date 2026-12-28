@@ -162,4 +162,22 @@ for (const biome of biomes) for (const seed of [718, 5]) {
   assert.ok(meshes(flowing).every(({ geometry: { userData, drawRange } }) => !userData.levels || drawRange.start === userData.levels[1].start), `${biome.id}: reduced graphics draw the finest level`);
   fall.dispose();
 }
+// What is see-through is drawn before the waterfall where it is further from the camera, and after it where it is nearer.
+{
+  const { FallCut, FALL_CUT, cuttable } = await import('../js/render/fall-cut.js');
+  const scene = new THREE.Scene(), cut = new FallCut(scene), material = cuttable(new THREE.ShaderMaterial({ transparent: true, fragmentShader: 'void main() { gl_FragColor = vec4(1.); }' }));
+  const puff = new THREE.Mesh(new THREE.PlaneGeometry(), material);
+  puff.renderOrder = 5;
+  cut.add(puff);
+  const [twin] = cut.far.children, side = (mesh) => { mesh.onBeforeRender(null, null, null, null, material); return FALL_CUT.value.x; };
+  assert.match(material.fragmentShader, /fallCut[^]*discard/);
+  assert.ok(twin.renderOrder > -3.4 && twin.renderOrder < -2.9, 'the far side is not between the ground and the waterfall');
+  assert.ok(!cut.far.visible && side(puff) === 0, 'cut without a waterfall in view');
+  cut.depth = 7;
+  assert.deepEqual([cut.far.visible, side(twin), side(puff), FALL_CUT.value.y], [true, -1, 1, 7]);
+  puff.visible = false;
+  assert.equal(twin.visible, false, 'the far side shows what is hidden');
+  cut.remove(puff);
+  assert.equal(cut.far.children.length, 0);
+}
 console.log(`Checked the falls of ${Object.keys(FALLS).length} biomes with ${SEEDS.length} seeds`);

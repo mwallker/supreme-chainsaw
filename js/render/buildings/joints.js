@@ -1,3 +1,4 @@
+import { HOUSE_PART } from '../enums.js';
 import { add, cross, dot, scale, sub, unit } from './vector.js';
 
 // Ambient occlusion of a finished building. The elements are painted one by one and know nothing of each other, so where
@@ -26,7 +27,7 @@ const BASE = 0, ROOF = 1, UPPER = 2;
 export function pack(shapes) {
   const sum = f=>shapes.reduce((n,s)=>n+f(s),0), corners = sum(s=>s.position.length/3), triangles = sum(s=>s.index.length/3);
   const out = {position:new Float64Array(corners*3), kin:new Uint8Array(corners), index:new Uint32Array(triangles*3), part:new Uint16Array(triangles), shapes:[]};
-  const names = new Map([['base',BASE],['roof',ROOF],['upper',UPPER]]);
+  const names = new Map([[HOUSE_PART.BASE,BASE],[HOUSE_PART.ROOF,ROOF],[HOUSE_PART.UPPER,UPPER]]);
   let first = 0, t = 0;
   for (const {position,index,kin,part,mute} of shapes) {
     out.position.set(position,first*3); out.kin.set(kin,first);

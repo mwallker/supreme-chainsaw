@@ -1,3 +1,4 @@
+import { REGION, TEXTURE } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { SHEET, TALL, PAD, layout, GLAZED, STACK, COURSES } from './atlas.js';
 import { GLASS } from './plan.js';
@@ -492,8 +493,8 @@ const paintings = {
     return p.block(w/2,h/2-8,w-6,h+12,{round:15,wob:3.2,seed:rand()*900|0},woodPiece(rand,w,h,{front:1,cover:.55,crack:.4}));
   },
   // Two views of the solid boards in shingles.js. `paint(n,s,t)` reads the artwork of a shingle.
-  course(p,rand,i,paint,kind='course') {
-    const list = strip(kind,i), m = p.w, flat = kind==='course'; // `m` is sheet units to a metre
+  course(p,rand,i,paint,kind=REGION.COURSE) {
+    const list = strip(kind,i), m = p.w, flat = kind===REGION.COURSE; // `m` is sheet units to a metre
     if (flat) p.relief = new Float32Array(p.pw*p.ph);
     let o = 0;
     p.fill((px,py)=>{
@@ -525,7 +526,7 @@ const paintings = {
     if (flat) p.relief = p.smooth(1,p.relief);
     return p;
   },
-  courseEnd(p,rand,i,paint,kind='course') {
+  courseEnd(p,rand,i,paint,kind=REGION.COURSE) {
     const list = strip(kind,i), m = p.w;
     return p.fill((px,py)=>{
       const x = px/m, h = lerp(END.to,END.from,py/p.h), b = list.find(b=>x<b.b) || list.at(-1);
@@ -536,15 +537,15 @@ const paintings = {
       c = mix(c,shaded(tan,[.18,-.08,.24,.02][facet%4]+(grain-.5)*.4,[236,196,146],[140,100,74]),clamp((reach-down)*m/2+.5));
       const f = b.crack;
       if (side<0 || f && Math.abs(x-f.x)<.0075) { z -= .06; c = woodGap; }
-      if (kind==='course') {
+      if (kind===REGION.COURSE) {
         c = mix(boardTone(b,c,1.15),hollow,.55*step((b.line(x)-FLAT.front)*COURSE,.008,.04)); // a short board ends in the shade
         if (h<.085) z = .1; // the course below
       }
       return [c[0],c[1],c[2],z*m];
     });
   },
-  eave(p,rand,i,paint) { return this.course(p,rand,i,paint,'eave'); },
-  eaveEnd(p,rand,i,paint) { return this.courseEnd(p,rand,i,paint,'eave'); },
+  eave(p,rand,i,paint) { return this.course(p,rand,i,paint,REGION.EAVE); },
+  eaveEnd(p,rand,i,paint) { return this.courseEnd(p,rand,i,paint,REGION.EAVE); },
   // Beams lying down, with the grain along x, for faces up to TIMBER wide; `balk` is for the broad posts. The edges are not
   // painted, because a narrow beam shows only a part of the height: the shader wears them, see `wornFragment`.
   // One painting of `timber` and one of `balk` have a knot. A beam shows only a part of its painting, so few of them show it.
@@ -654,7 +655,7 @@ Canvas.prototype.fillOver = function(color) {
 // Wood is marked by its alpha, for the shader: beams, which have bevels in place of worn edges, and boards, whose gaps it
 // sharpens. The sheet is opaque everywhere.
 const grained = {timber:0, balk:0, floor:128, planks:128, door:128, barrel:128, lid:128, crate:128};
-const joins = new Set(['wall','foot','planks','floor','plaster','daub','barrel']);
+const joins = new Set([REGION.WALL,REGION.FOOT,REGION.PLANKS,REGION.FLOOR,REGION.PLASTER,REGION.DAUB,REGION.BARREL]);
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[5,.2], floor:[5,.2], door:[5,.2], barrel:[5,.2], lid:[5,.2], crate:[9,.6],
   plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
@@ -685,7 +686,7 @@ async function cutArtwork(kind,size) {
 
 const kindOf = id => id.replace(/\d+$/,''), ofShingles = kind => /^(course|eave)/.test(kind);
 /** The kinds of pieces with a relief, by the normal map that holds them. The stone has a map of its own; boards and plaster share one. */
-const carved = {stone:['wall','stack'], boards:['course','plaster','daub']};
+const carved = {stone:[REGION.WALL,REGION.STACK], boards:[REGION.COURSE,REGION.PLASTER,REGION.DAUB]};
 
 /** A finished piece with a margin, so distant views do not mix neighbours: {x, y, w, h, data}, in pixels of the sheet. */
 function framed(id,size,from,stride,pw,ph,wraps,alpha=255) {
@@ -713,7 +714,7 @@ function normals(id,size,{relief:z,height,pw,ph,wraps}) {
 function paintPiece(id,size,shingles) {
   const {w,h} = layout[id], k = size/SHEET, kind = kindOf(id), rand = mulberry32([...id].reduce((n,c)=>n*31+c.charCodeAt(0)|0,17)>>>0), art = new Canvas(w,h,k,joins.has(kind));
   const shingle = (n,s,t)=>{
-    const r = layout['shingle'+n], {x,y,w,data} = shingles[n], i = ((Math.floor((r.y+t*r.h)*k)-y)*w+Math.floor((r.x+s*r.w)*k)-x)*4;
+    const r = layout[REGION.SHINGLE+n], {x,y,w,data} = shingles[n], i = ((Math.floor((r.y+t*r.h)*k)-y)*w+Math.floor((r.x+s*r.w)*k)-x)*4;
     return [data[i],data[i+1],data[i+2]];
   };
   paintings[kind](art,rand,+id.slice(kind.length),shingle);
@@ -742,7 +743,7 @@ export function paintSheet(size=SHEET,only=()=>true) {
   for (const id of Object.keys(layout).sort((a,b)=>ofShingles(kindOf(a))-ofShingles(kindOf(b)))) {
     if (!only(kindOf(id))) continue;
     const piece = paintPiece(id,size,shingles);
-    if (kindOf(id)==='shingle') shingles[+id.slice(7)] = piece.color;
+    if (kindOf(id)===REGION.SHINGLE) shingles[+id.slice(7)] = piece.color;
     hang(data,size,piece.color);
   }
   return data;
@@ -797,7 +798,7 @@ export function shareOut(many) {
 }
 let cut = null; // the finished shingles and the size they are for
 const shingled = size => {
-  if (cut?.size!==size) cut = {size, pieces:cutArtwork('shingle',size).catch(e=>{ console.warn('Building artwork not found: '+artwork.shingle.file,e); return Object.keys(layout).filter(id=>kindOf(id)==='shingle').map(id=>({...paintPiece(id,size), standin:true})); })};
+  if (cut?.size!==size) cut = {size, pieces:cutArtwork(REGION.SHINGLE,size).catch(e=>{ console.warn('Building artwork not found: '+artwork.shingle.file,e); return Object.keys(layout).filter(id=>kindOf(id)===REGION.SHINGLE).map(id=>({...paintPiece(id,size), standin:true})); })};
   return cut.pieces;
 };
 /**
@@ -806,11 +807,11 @@ const shingled = size => {
  */
 export async function paint(id,size) {
   const part = size/SHEET;
-  if (id==='straw') return [{id, data:paintStraw(WIDE*part), width:WIDE*part}];
-  if (id==='iron') return [{id,...paintIron(part)}];
-  if (id==='ivy') return [{id, data:paintIvy(512*part), width:512*part}];
-  if (id==='rounding') return [{id,...roundedEdge(mulberry32(23))}];
-  if (id==='shingles') return (await shingled(size)).map(p=>({...p, color:{...p.color, data:p.color.data.slice()}})); // the strips still need the first ones
+  if (id===TEXTURE.STRAW) return [{id, data:paintStraw(WIDE*part), width:WIDE*part}];
+  if (id===TEXTURE.IRON) return [{id,...paintIron(part)}];
+  if (id===TEXTURE.IVY) return [{id, data:paintIvy(512*part), width:512*part}];
+  if (id===TEXTURE.ROUNDING) return [{id,...roundedEdge(mulberry32(23))}];
+  if (id===TEXTURE.SHINGLES) return (await shingled(size)).map(p=>({...p, color:{...p.color, data:p.color.data.slice()}})); // the strips still need the first ones
   if (!ofShingles(kindOf(id))) return [paintPiece(id,size,null)];
   const shingles = await shingled(size);
   return [{...paintPiece(id,size,shingles.map(p=>p.color)), standin:shingles[0].standin}];

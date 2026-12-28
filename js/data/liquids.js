@@ -1,3 +1,4 @@
+// @ts-check
 // Liquids that spill: how much there is (volume), how potent it is (quality) and where it can flow.
 // Pure data + formulas, shared by the simulation (sim/rules.js), the UI and the tests.
 //
@@ -11,8 +12,9 @@
 // medium that carries the liquid (poison and oil in water), dear on dry ground (it stays put). The
 // further a spill creeps, the weaker (more diluted) it is.
 
+/** By tier, 1 to 5: there is no tier 0. @type {{ n: string, m: number }[]} */
 export const QUALITY = [
-  null,
+  /** @type {any} */ (null),
   { n: 'Weak', m: 0.6 },
   { n: 'Crude', m: 0.8 },
   { n: 'Standard', m: 1 },
@@ -20,11 +22,13 @@ export const QUALITY = [
   { n: 'Virulent', m: 1.7 },
 ];
 export const DEFAULT_QL = 3;
+/** @param {number} [q] */
 export const clampQl = (q) => Math.max(1, Math.min(5, Math.round(q ?? DEFAULT_QL)));
+/** @param {number} [q] */
 export const qualName = (q) => QUALITY[clampQl(q)].n;
-/** Potency multiplier of a quality tier (1 = standard). */
+/** Potency multiplier of a quality tier (1 = standard). @param {number} [q] */
 export const qualMult = (q) => QUALITY[clampQl(q)].m;
-/** The tier whose potency is closest to `pw` (a possibly diluted multiplier). */
+/** The tier whose potency is closest to `pw` (a possibly diluted multiplier). @param {number} pw */
 export function tierOfPotency(pw) {
   let best = DEFAULT_QL, bd = 9;
   for (let q = 1; q <= 5; q++) { const d = Math.abs(QUALITY[q].m - pw); if (d < bd) { bd = d; best = q; } }
@@ -40,9 +44,9 @@ export const barrelVolume = (uses = 6) => (VOL.barrel * Math.max(0, uses)) / 6;
 
 /** Cells a standard flask creeps through open water beyond its splash (2-3 depending on quality). A barrel (x10 volume) goes x10 as far. */
 export const BASE_REACH = 2.5;
-/** Cells a spill can still creep once its splash has landed: proportional to volume, a little more for strong stuff. */
+/** Cells a spill can still creep once its splash has landed: proportional to volume, a little more for strong stuff. @param {number} vol */
 export const reachOf = (vol, ql = DEFAULT_QL) => BASE_REACH * vol * (0.5 + 0.5 * qualMult(ql));
-/** Cells per round it creeps at (fractions carry over between rounds): sqrt of volume, times quality. */
+/** Cells per round it creeps at (fractions carry over between rounds): sqrt of volume, times quality. @param {number} vol */
 export const spreadRate = (vol, ql = DEFAULT_QL) => Math.sqrt(vol) * qualMult(ql);
 /** Bigger spills last longer: +15% per doubling of volume. */
 export const durScale = (vol = 1) => 1 + 0.15 * Math.log2(Math.max(1, vol));
@@ -50,6 +54,7 @@ export const durScale = (vol = 1) => 1 + 0.15 * Math.log2(Math.max(1, vol));
 /**
  * Reach it costs to enter a cell, by what the cell is: `water` (a pool, shallows or a puddle) or `ground`.
  * A liquid not listed for a medium never enters it. A standard flask has 2.5 reach (2 cells), a barrel 25.
+ * @type {Record<string, { water?: number, ground: number }>}
  */
 export const FLOW = {
   poison: { water: 1, ground: 10 }, // dissolves through a pool; on dry ground it hardly moves
@@ -66,7 +71,12 @@ export const FLOW = {
  * is a wall; pools are level, so water cells are unaffected.
  */
 export const SLOPE = { gentle: 0.3, downhill: 0.2, uphill: 3, minCost: 1.5, across: 4 };
-/** Reach it costs to enter a ground cell: `base` cost; `along` = how steeply the step goes down (levels per cell, negative = uphill); `cross` 0..1 = how sideways the step runs on a steep slope. */
+/**
+ * Reach it costs to enter a ground cell: `base` cost; `along` = how steeply the step goes down (levels per cell, negative = uphill); `cross` 0..1 = how sideways the step runs on a steep slope.
+ * @param {number} base
+ * @param {string} medium
+ * @param {number} along
+ */
 export function slopeCost(base, medium, along, cross = 0) {
   if (medium === 'water') return base;
   const t = Math.max(-1, Math.min(1, along / SLOPE.gentle));
@@ -78,6 +88,7 @@ export function slopeCost(base, medium, along, cross = 0) {
 /**
  * Drying: liquid evaporates faster the higher up it lies (drier, windier, further from the water table). Level 0 is
  * water level; the rate rises 8% per level, up to double.
+ * @param {number} level
  */
 export const dryRate = (level) => Math.min(2, 1 + 0.08 * Math.max(0, level));
 

@@ -1,5 +1,6 @@
 // Where bridges span what nobody can wade through: the lava of the Ashlands and the rift of the Voidscar. No DOM and no three, so
 // tests can import it. crossings.js draws them, and walk-preview.js lets creatures walk on their cells.
+import { BIOME, CROSSING } from '../enums.js';
 import { T } from '../../data/tiles.js';
 import { vnoise } from '../../rng.js';
 import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
@@ -9,7 +10,10 @@ export const HALF = 1.35, WALK = .82, REST = 1.3;
 const APART = 3; // m: neither end is nearer to anything else that would close it
 
 /** What leads over in each biome, see crossings.js. The seed says which stands where. */
-export const KINDS = {ashlands:['stone','arch','wood','neck'], void:['crystal','arch','stone','neck']};
+export const KINDS = {
+  [BIOME.ASHLANDS]:[CROSSING.STONE,CROSSING.ARCH,CROSSING.WOOD,CROSSING.NECK],
+  [BIOME.VOID]:[CROSSING.CRYSTAL,CROSSING.ARCH,CROSSING.STONE,CROSSING.NECK]
+};
 
 /** How far a point lies along a bridge and across it, in metres from its middle. */
 export const across = ({x,z,sin,cos},px,pz) => [(px-x)*sin+(pz-z)*cos,(px-x)*cos-(pz-z)*sin];
@@ -57,7 +61,7 @@ export function crossingsPlan(map, near, kinds, seed, long = 3) {
     }
     if (!best) continue;
     // One can walk on all of a neck that stands clear of the river.
-    const kind = kinds[(seed+list.length)%kinds.length], neck = kind==='neck', dry = k => neckAt(best,...across(best,hx(k%map.W,Math.floor(k/map.W)),hz(k%map.W,Math.floor(k/map.W))))>.4;
+    const kind = kinds[(seed+list.length)%kinds.length], neck = kind===CROSSING.NECK, dry = k => neckAt(best,...across(best,hx(k%map.W,Math.floor(k/map.W)),hz(k%map.W,Math.floor(k/map.W))))>.4;
     list.push({...best, kind, cells:cellsOf(map,best,neck ? 2.4 : WALK).filter(k=>map.tiles[k]===T.SHALLOW && (!neck || dry(k)))});
   }
   return list;

@@ -1,5 +1,6 @@
 // The trees that stand in each biome of the playground: which ones, and where. No DOM and no three, so tests can import it.
 // models/world-models.js draws them. The campaign has woods of its own, see data/scenery.js.
+import { SHAPE, SPECIES } from '../../data/enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
@@ -14,21 +15,21 @@ import { HOME } from './relief.js';
  */
 export const groves = {
   greenwood:{many:30, scale:[.62,1], kinds:[
-    {species:'elm', shape:'broad', seeds:2}, {species:'birch', shape:'tall', seeds:2}, {species:'alder', shape:'multi', seeds:1}, {species:'pine', shape:'tall', seeds:2}, {species:'birch', shape:'young', seeds:1}]},
+    {species:SPECIES.ELM, shape:SHAPE.BROAD, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.MULTI, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.YOUNG, seeds:1}]},
   marsh:{many:24, scale:[.6,.95], kinds:[
-    {species:'alder', shape:'leaning', seeds:2}, {species:'alder', shape:'multi', seeds:2}, {species:'birch', shape:'open', seeds:2}, {species:'pine', shape:'open', seeds:1}, {species:'elm', shape:'aged', seeds:1}]},
+    {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.MULTI, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.OPEN, seeds:2}, {species:SPECIES.PINE, shape:SHAPE.OPEN, seeds:1}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}]},
   barrow:{many:24, scale:[.6,1], kinds:[
-    {species:'pine', shape:'tall', seeds:2}, {species:'pine', shape:'broad', seeds:1}, {species:'pine', shape:'young', seeds:1}, {species:'birch', shape:'leaning', seeds:2}, {species:'elm', shape:'aged', seeds:1}]},
+    {species:SPECIES.PINE, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.PINE, shape:SHAPE.BROAD, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}, {species:SPECIES.BIRCH, shape:SHAPE.LEANING, seeds:2}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}]},
   ashlands:{many:16, scale:[.6,.95], kinds:[
-    {species:'elm', shape:'open', seeds:2, burnt:.55}, {species:'alder', shape:'tall', seeds:2, burnt:.8}, {species:'pine', shape:'aged', seeds:1, burnt:.6}, {species:'birch', shape:'multi', seeds:1, burnt:.7}]},
+    {species:SPECIES.ELM, shape:SHAPE.OPEN, seeds:2, burnt:.55}, {species:SPECIES.ALDER, shape:SHAPE.TALL, seeds:2, burnt:.8}, {species:SPECIES.PINE, shape:SHAPE.AGED, seeds:1, burnt:.6}, {species:SPECIES.BIRCH, shape:SHAPE.MULTI, seeds:1, burnt:.7}]},
   dunes:{many:12, scale:[.5,.8], kinds:[
-    {species:'elm', shape:'aged', seeds:2, age:.9}, {species:'pine', shape:'leaning', seeds:2, age:.8}, {species:'birch', shape:'aged', seeds:1, age:.8}, {species:'alder', shape:'young', seeds:1}]},
+    {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:2, age:.9}, {species:SPECIES.PINE, shape:SHAPE.LEANING, seeds:2, age:.8}, {species:SPECIES.BIRCH, shape:SHAPE.AGED, seeds:1, age:.8}, {species:SPECIES.ALDER, shape:SHAPE.YOUNG, seeds:1}]},
   void:{many:15, scale:[.55,.95], kinds:[
-    {species:'elm', shape:'aged', seeds:2, age:1}, {species:'birch', shape:'aged', seeds:2, age:.9}, {species:'pine', shape:'leaning', seeds:1, age:.9}, {species:'alder', shape:'leaning', seeds:1, age:.8}]},
+    {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:2, age:1}, {species:SPECIES.BIRCH, shape:SHAPE.AGED, seeds:2, age:.9}, {species:SPECIES.PINE, shape:SHAPE.LEANING, seeds:1, age:.9}, {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:1, age:.8}]},
   caverns:{many:9, scale:[.3,.48], kinds:[ // small and starved: the halls are low, and little light comes down
-    {species:'birch', shape:'young', seeds:2}, {species:'alder', shape:'leaning', seeds:1}, {species:'elm', shape:'aged', seeds:1}, {species:'pine', shape:'young', seeds:1}]},
+    {species:SPECIES.BIRCH, shape:SHAPE.YOUNG, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:1}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}]},
   city:{many:18, scale:[.6,.9], kinds:[
-    {species:'elm', shape:'tall', seeds:2}, {species:'elm', shape:'broad', seeds:1}, {species:'birch', shape:'tall', seeds:2}, {species:'alder', shape:'young', seeds:1}, {species:'pine', shape:'young', seeds:1}]},
+    {species:SPECIES.ELM, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ELM, shape:SHAPE.BROAD, seeds:1}, {species:SPECIES.BIRCH, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.YOUNG, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}]},
 };
 
 const AROUND = 5;

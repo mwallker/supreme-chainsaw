@@ -2,6 +2,7 @@
 //   a  fire all round: low in front, higher at the sides and the back, over charcoal with glowing seams; where it walks, small flames die down on scorched ground
 //   b  the back and one side burn, and the fire streams behind when the creature walks
 import * as THREE from 'three';
+import { SURFACE } from '../../../sim/enums.js';
 import { hash } from '../../../rng.js';
 import { MIST, EMBER, STAIN, STREAK } from './sprites.js';
 import { burningHead, burningColorA, burningShineA, burningHeadB, burningColorB, burningShineB } from '../../shaders/status-burning.glsl.js';
@@ -109,7 +110,7 @@ export default {
         if (size > 0.03) flame(r.x, r.y, r.z, size, r.tall * breath(t * 1.3, i + 9), i * 2.4 + layer.seed);
       }
       // Every second step leaves a small flame that soon dies down.
-      if (layer.data.marks && body.under !== 'water') for (const m of layer.data.marks) {
+      if (layer.data.marks && body.under !== SURFACE.WATER) for (const m of layer.data.marks) {
         const u = (t - m.at) / GLOW, size = (0.20 + 0.08 * hash(m.id, 2, layer.seed)) * body.scale * k * (1 - u * u);
         if (m.id % 2 || !(u > 0.06 && u < 1) || size < 0.03) continue;
         markAt(body, m);
@@ -132,7 +133,7 @@ export default {
           size, size * 1.25, C.lerpColors(SOOT, HAZE, u), 0.95 * k * Math.sin(Math.PI * Math.sqrt(u)), i * 0.23 + seed, 0, u, 0);
       }
       // The ground it has stepped on is scorched for a moment, with an ember here and there.
-      if (layer.data.marks && body.under !== 'water') for (const m of layer.data.marks) {
+      if (layer.data.marks && body.under !== SURFACE.WATER) for (const m of layer.data.marks) {
         const age = t - m.at, u = age / SCORCHED;
         if (age < 0.25 || !(u < 1)) continue; // not under the fire of the body itself
         markAt(body, m);

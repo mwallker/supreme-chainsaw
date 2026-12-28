@@ -3,6 +3,7 @@
 //   b  oil on the shoulders and in long runs, with a pool under the feet
 // Oil is slow and heavy, and it stays dark: all light on it is a reflection.
 import * as THREE from 'three';
+import { SURFACE } from '../../../sim/enums.js';
 import { hash } from '../../../rng.js';
 import { DROP, STAIN, STRAND } from './sprites.js';
 import { oiledFilmHead, oiledFilmColor, oiledFilmVertex, oiledRunsHead, oiledRunsColor, oiledShine } from '../../shaders/status-oiled.glsl.js';
@@ -56,7 +57,7 @@ function strand(body, k, t, air, layer, i, long, thick, every) {
   if (fall > r) air.sprite(DROP, x - move.x * s, fall, z - move.z * s, r, r * (1.35 + 1.6 * s), INK, k, i);
   else {
     const since = s - Math.sqrt(Math.max(0, top - full * 0.93) / (0.5 * GRAVITY)), size = r * (3.0 + 2.2 * Math.min(1, since * 6));
-    if (body.under !== 'oil') air.flat(STAIN, x - move.x * s, z - move.z * s, size, size, POOL, 0.8 * k * Math.max(0, 1 - since / (life * 0.38 - s + since)), i * 0.37, i, 0.12);
+    if (body.under !== SURFACE.OIL) air.flat(STAIN, x - move.x * s, z - move.z * s, size, size, POOL, 0.8 * k * Math.max(0, 1 - since / (life * 0.38 - s + since)), i * 0.37, i, 0.12);
   }
 }
 
@@ -99,7 +100,7 @@ export default {
     air(body, k, t, air, layer) {
       const { move, widest, scale, x, z } = body, { seed } = layer, n = edges(body, layer, 6).length;
       for (let i = 0; i < n; i++) strand(body, k, t, air, layer, i, 0.30, 0.065, 2.4);
-      if (body.under === 'oil') return;
+      if (body.under === SURFACE.OIL) return;
       const foot = layer.data.foot ||= footOf(body), pool = layer.data.pool ?? 0.35, size = (foot + 0.10 * scale) * (1.7 + 0.9 * pool) * k, wet = k * Math.min(1, pool * 4);
       air.flat(STAIN, x, z, size * 1.15, size, POOL, 0.94 * wet, seed * 0.37 % 1, seed, 0.24);
       air.flat(STAIN, x + 0.40 * size * Math.cos(seed * 2.4), z + 0.40 * size * Math.sin(seed * 2.4), size * 0.66, size * 0.5, POOL, 0.92 * wet, (seed * 0.61 + 0.3) % 1, seed * 1.7, 0.16);
