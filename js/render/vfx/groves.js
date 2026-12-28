@@ -13,21 +13,21 @@ import { SIDE, stage } from './biome-profiles.js';
  * What a kind can be told is in trees/plan.js. "Empty" has no trees: it is there to judge things without any scenery.
  */
 export const groves = {
-  greenwood:{many:10, scale:[.8,1.1], kinds:[
+  greenwood:{many:3, scale:[.8,1.1], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.BROAD, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.MULTI, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.YOUNG, seeds:1}]},
-  marsh:{many:8, scale:[.7,1], kinds:[
+  marsh:{many:3, scale:[.7,1], kinds:[
     {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.MULTI, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.OPEN, seeds:2}, {species:SPECIES.PINE, shape:SHAPE.OPEN, seeds:1}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}]},
-  barrow:{many:8, scale:[.7,1.05], kinds:[
+  barrow:{many:3, scale:[.7,1.05], kinds:[
     {species:SPECIES.PINE, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.PINE, shape:SHAPE.BROAD, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}, {species:SPECIES.BIRCH, shape:SHAPE.LEANING, seeds:2}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}]},
-  ashlands:{many:5, scale:[.75,1.05], kinds:[
+  ashlands:{many:2, scale:[.75,1.05], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.OPEN, seeds:2, burnt:.55}, {species:SPECIES.ALDER, shape:SHAPE.TALL, seeds:2, burnt:.8}, {species:SPECIES.PINE, shape:SHAPE.AGED, seeds:1, burnt:.6}, {species:SPECIES.BIRCH, shape:SHAPE.MULTI, seeds:1, burnt:.7}]},
-  dunes:{many:4, scale:[.45,.7], kinds:[
+  dunes:{many:1, scale:[.45,.7], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:2, age:.9}, {species:SPECIES.PINE, shape:SHAPE.LEANING, seeds:2, age:.8}, {species:SPECIES.BIRCH, shape:SHAPE.AGED, seeds:1, age:.8}, {species:SPECIES.ALDER, shape:SHAPE.YOUNG, seeds:1}]},
-  void:{many:5, scale:[.55,.9], kinds:[
+  void:{many:2, scale:[.55,.9], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:2, age:1}, {species:SPECIES.BIRCH, shape:SHAPE.AGED, seeds:2, age:.9}, {species:SPECIES.PINE, shape:SHAPE.LEANING, seeds:1, age:.9}, {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:1, age:.8}]},
-  caverns:{many:3, scale:[.3,.48], stunted:true, kinds:[ // small and starved: the halls are low, and little light comes down
+  caverns:{many:1, scale:[.3,.48], stunted:true, kinds:[ // small and starved: the halls are low, and little light comes down
     {species:SPECIES.BIRCH, shape:SHAPE.YOUNG, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:1}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}]},
-  city:{many:6, scale:[.65,.95], kinds:[
+  city:{many:2, scale:[.65,.95], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ELM, shape:SHAPE.BROAD, seeds:1}, {species:SPECIES.BIRCH, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.YOUNG, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}]},
 };
 

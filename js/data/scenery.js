@@ -35,10 +35,10 @@ import { OBJECT } from './objects.js';
 export const SCENERY = {
   greenwood: {
     woods: {
-      forest: { density: 0.1, scale: [0.7, 1.05], mix: [
+      forest: { density: 0.033, scale: [0.7, 1.05], mix: [
         { share: 6, species: SPECIES.PINE, shape: SHAPE.TALL }, { share: 2, species: SPECIES.PINE, shape: SHAPE.YOUNG },
         { share: 1, species: SPECIES.BIRCH, shape: SHAPE.TALL }, { share: 1, species: SPECIES.ALDER, shape: SHAPE.TALL }] },
-      meadow: { density: 0.017, scale: [0.75, 1.1], mix: [
+      meadow: { density: 0.006, scale: [0.75, 1.1], mix: [
         { share: 3, species: SPECIES.ELM, shape: SHAPE.BROAD }, { share: 3, species: SPECIES.BIRCH, shape: SHAPE.TALL }, { share: 3, species: SPECIES.ALDER, shape: SHAPE.TALL },
         { share: 1, species: SPECIES.PINE, shape: SHAPE.TALL }] },
     },
@@ -57,23 +57,23 @@ export const SCENERY = {
   },
   marsh: {
     woods: {
-      forest: { density: 0.1, scale: [0.7, 1.05], mix: [
+      forest: { density: 0.033, scale: [0.7, 1.05], mix: [
         { share: 5, species: SPECIES.PINE, shape: SHAPE.TALL }, { share: 3, species: SPECIES.ALDER, shape: SHAPE.TALL }, { share: 2, species: SPECIES.ALDER, shape: SHAPE.YOUNG }] },
-      meadow: { density: 0.017, scale: [0.75, 1.1], mix: [
+      meadow: { density: 0.006, scale: [0.75, 1.1], mix: [
         { share: 5, species: SPECIES.ALDER, shape: SHAPE.LEANING }, { share: 4, species: SPECIES.ALDER, shape: SHAPE.MULTI }, { share: 2, species: SPECIES.BIRCH, shape: SHAPE.TALL }] },
     },
   },
   barrow: {
     woods: {
-      forest: { density: 0.1, scale: [0.7, 1.05], mix: [
+      forest: { density: 0.033, scale: [0.7, 1.05], mix: [
         { share: 7, species: SPECIES.PINE, shape: SHAPE.TALL }, { share: 2, species: SPECIES.PINE, shape: SHAPE.YOUNG }, { share: 1, species: SPECIES.ELM, shape: SHAPE.TALL }] },
-      meadow: { density: 0.017, scale: [0.75, 1.1], mix: [
+      meadow: { density: 0.006, scale: [0.75, 1.1], mix: [
         { share: 4, species: SPECIES.PINE, shape: SHAPE.OPEN }, { share: 3, species: SPECIES.ELM, shape: SHAPE.AGED }, { share: 2, species: SPECIES.BIRCH, shape: SHAPE.LEANING }] },
     },
   },
   ashlands: { // nothing is alive here: these trees have burnt down already
     woods: {
-      ash: { density: 0.012, scale: [0.7, 1], mix: [
+      ash: { density: 0.004, scale: [0.7, 1], mix: [
         { share: 3, species: SPECIES.ELM, shape: SHAPE.OPEN }, { share: 3, species: SPECIES.ALDER, shape: SHAPE.TALL }, { share: 2, species: SPECIES.PINE, shape: SHAPE.TALL }] },
     },
   },

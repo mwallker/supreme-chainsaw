@@ -207,7 +207,7 @@ function planTree(r, { plan, ...options }, plans) {
 /**
  * A wood. Trees with the same plan, or with the same options, share their meshes: a wood of a few plans is much cheaper to draw than one of
  * as many plans as trees. Each entry is { x, z, yaw, scale, tint } with a `plan` or the options of one. Without a `biome` they have the colours of
- * the land they stand on. `how` is { clear, levels, moonlit }, see plantTrees() in trees/tree.js. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
+ * the land they stand on. `how` is { clear, levels }, see plantTrees() in trees/tree.js. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
  */
 export function createTrees(r, list, how) {
   prepareTrees(r);
@@ -331,7 +331,7 @@ export function updateModels(r, seconds, day) {
   detailGoods(r);
   if (own.woods.size) {
     const { sun } = r, at = sun.target.position, back = sun.position.clone().sub(at).normalize(), right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
-    const lit = { at, right, up: back.cross(right), reach: sun.shadow.camera.right, day };
+    const lit = { at, right, up: back.cross(right), reach: sun.shadow.camera.right };
     const focus = { x: r.cam.x, z: r.cam.y };
     for (const wood of own.woods) if (wood.stands) wood.model.look(r.camera, lit, focus);
   }
