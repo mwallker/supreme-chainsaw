@@ -1,7 +1,7 @@
 import { KIND } from '../../data/enums.js';
 import { OBJECT } from '../../data/objects.js';
 import { GROUND_ID, SURFACE } from '../../sim/enums.js';
-import { BIOME, LAYER, PLANT, ROAD_SHAPE } from '../enums.js';
+import { BIOME, LAYER, PLANT, ROAD_SHAPE, SKY_WAY } from '../enums.js';
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
@@ -13,6 +13,7 @@ import { dressRiver, waterLook } from './river.js';
 import { dressFalls } from './waterfalls.js';
 import { plantShadows } from './plant-shadows.js';
 import { rockShadows } from './rock-shadows.js';
+import { SkyShade, seesSky } from './sky-shade.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
 import { frameCost } from '../frame-cost.js';
@@ -949,6 +950,15 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
   if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 
+  if (r.skyShade && SkyShade.serves(biome)) {
+    seesSky(r.terrain.material,r.skyShade,SKY_WAY.GROUND);
+    seesSky(stone,r.skyShade);
+    for (const kind of [...PLANTS,...kinds.keys()]) if (materials[kind]) seesSky(materials[kind],r.skyShade,SKY_WAY.PLANT);
+  }
+  /** The stones that are large enough to shade what is beside them and not covered by fire or ice. */
+  const largeStones = () => [...outcropRocks,...[...chunks.values()].flatMap(c=>c.extra.filter(it=>it.kind===PLANT.BOULDER && it.w>=.16)).map((it,i)=>rock(it,1+i%2))].filter(s=>s.shape.large && !covered.has(s.tile));
+  let standing = -1; // how many of them there are
+
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), last = new THREE.Matrix4();
   const point = new THREE.Vector3();
   let rocks = new Set(), rocksKey = null, shown = [], frame = 0, pending = true, first = true, redraw = false, recast = true, height = 0;
@@ -1082,8 +1092,16 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       covered = next;
       recast = pending = true;
       for (const c of chunks.values()) for (const patch of c.patches || []) hide(patch);
+      if (standing>=0 && largeStones().length!==standing) r.skyShade?.touch();
     },
     updateShadows() {},
+    /** What of the land keeps the sky from what is beside it, apart from the ground. See SkyShade. */
+    blockers(to) {
+      const stones = bouldersMissing ? [] : largeStones();
+      standing = stones.length;
+      field.cast(stones,meshes=>{ for (const m of meshes) to.solid(m); });
+      bridges?.blockers(to);
+    },
     /** A spot near a place where a kind of plant stands close together, among all that has been seen so far, as {x, z}. Null if there is none. */
     thicket(kind,near) {
       let best = null, most = -Infinity;

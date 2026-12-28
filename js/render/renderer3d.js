@@ -27,6 +27,7 @@ import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
+import { SkyShade } from './vfx/sky-shade.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
@@ -35,7 +36,7 @@ import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { isGoods } from './goods/goods.js';
-import { recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { blockersOf, recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { housesStand, openHouses, planHouses } from './models/houses.js';
 import { prepareHouses, prepareTrees } from './models/world-models.js';
@@ -629,6 +630,7 @@ export class Renderer {
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
+    this.skyShade = new SkyShade(this); // baked once `strength` is set; the playground does that
     this.raycaster = new THREE.Raycaster();
     this.creatures = new Map();
     this.dyn = new Map();
@@ -901,6 +903,7 @@ export class Renderer {
       load.wait(this.growWoods(), 'Growing trees');
       load.wait(this.bodies.ready(), 'Waking creatures');
       load.until(() => !this.land?.growing, 'Growing grass');
+      load.until(() => !this.skyShade.busy, 'Preparing the light');
     });
     load.ready.then(() => { if (this.loading === load) this.loading = null; });
   }
@@ -909,6 +912,7 @@ export class Renderer {
    * `startLoad()` over several frames. Houses come one at a time, those near `focus` first.
    */
   *buildWorld(focus = null) {
+    this.skyShade.touch(); // before the old world is freed
     this.water?.material.dispose();
     for (const roof of this.roofs || []) {
       for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
@@ -938,9 +942,16 @@ export class Renderer {
     yield* this.buildTerrain(scenery);
     if (focus) { this.growWoods(); yield 'Dressing the land'; } // the trees grow in workers while the rest is made
     this.land = dressBiome(this, scenery);
+    this.skyShade.renew(scenery.biome);
     yield 'Raising houses';
     for (const house of nearFirst(planHouses(this), focus)) { house.make(); yield 'Raising houses'; }
     this.housesStand = housesStand(this);
+  }
+  /** Hands all that stands still and keeps the sky from other things to `to`, see SkyShade. */
+  eachBlocker(to) {
+    to.solid(this.terrain);
+    this.land?.blockers?.(to);
+    blockersOf(this, to);
   }
   /** Height of a tile's flat top (world units). */
   tileTop(map, x, y) {
@@ -2058,9 +2069,9 @@ export class Renderer {
    * Compile the shaders of everything in `object` before it is drawn, side by side and away from the page. The first frame
    * would compile them one after another and stand still meanwhile. Returns a promise.
    */
-  warm(object = this.scene) {
+  warm(object = this.scene, scene = this.scene) {
     // Like compileAsync() of three, which never ends if a material is disposed of while it waits.
-    const left = this.gl.compile(object, this.camera, this.scene);
+    const left = this.gl.compile(object, this.camera, scene);
     return new Promise(done => {
       const look = () => {
         for (const m of left) if (this.gl.properties.get(m).currentProgram?.isReady() !== false) left.delete(m);
@@ -2247,6 +2258,8 @@ export class Renderer {
     });
     this.updateParticles(dt);
     if (this.drawing) { // a staged build draws nothing before its shaders are compiled, or the first picture compiles them all at once
+      frameCost.stage(STAGE.LAND);
+      this.skyShade.step();
       frameCost.stage(STAGE.SCENE);
       this.gl.render(this.scene, this.camera);
       frameCost.stage(STAGE.PAINT);

@@ -25,6 +25,10 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 ### Light and shadow
 
 - **What never moves is worked out once.** Shadows of plants and rocks lie in a map of the ground (`plantShadows`, `rockShadows`, drawn through `drawOnce`), and so does the light of the crystals (`caveGlow` in [caverns.js](../js/render/vfx/caverns.js)). The ground then reads one texture, however many sources there are.
+- **The shade between things is baked too**, for the Greenwood of the playground so far. [sky-shade.js](../js/render/vfx/sky-shade.js) (`r.skyShade`) works out how much of the sky each place sees and dims only the light of the sky with it. Materials look it up by their place in the world, through `seesSky(material, r.skyShade, way)`.
+  - What stands still and hides the sky hands its shape over in a `blockers(to)`, see `eachBlocker` in the renderer. When it comes or goes, call `r.skyShade.touch()`, before its shape is freed: the whole land is then baked again, a few directions a frame. Never call it for what moves.
+  - A bake draws the land 64 times in 16 frames, or in 4 behind the loading screen, and takes about 15 to 40 ms of the script in all. Its shaders compile in the background first: without that the first bake stood still for 2.6 s.
+  - In use it adds no draw calls and no triangles. On an RTX 5070 at 2560 by 1440 a frame took 1.56 ms instead of 1.49 ms near the cottage, and 1.41 ms instead of 1.35 ms zoomed out. The two textures take about 17 MB.
 - **Add no lights to the scene.** Every lit pixel pays for every light, and another number of lights compiles all materials again. Fires and lamps take turns in the pool of the renderer (`lights` in [renderer3d.js](../js/render/renderer3d.js)). A model that shines says so with `glow` (creatures) or `userData.glow` (objects). When the storm giant still had a lamp of its own, its arrival stopped the game for more than two seconds.
 - Set `castShadow` only on what moves or changes, and on a simple shape where there is one.
 

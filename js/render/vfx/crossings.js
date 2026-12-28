@@ -247,11 +247,11 @@ export function dressCrossings(r, biome, seed) {
         if (kind===CROSSING.CRYSTAL) own.push(mesh);
       }
       const works = list.some(b=>b.kind in PAINTED) ? raise(r,built,group,dress) : null;
-      works?.ready.then(stands=>{ if (stands) for (const mesh of works.levels[0]) {
+      works?.ready.then(stands=>{ if (stands) r.skyShade?.touch(); if (stands) for (const mesh of works.levels[0]) {
         mesh.name = named('Buildings','bridges');
         if (list.some(b=>b.kind in PAINTED && !isReady(`scenery:bridge-${b.kind}`))) { mesh.material = missingMaterial(); mesh.userData.pink = true; }
       } });
-      return {ready:works?.ready, dispose() { works?.dispose(); group.removeFromParent(); for (const one of own) one.dispose(); }};
+      return {ready:works?.ready, blockers(to) { group.traverse(o=>{ if (o.isMesh) to.solid(o); }); }, dispose() { works?.dispose(); group.removeFromParent(); for (const one of own) one.dispose(); }};
     },
     at(x,z) {
       for (const bridge of list) {

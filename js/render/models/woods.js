@@ -60,6 +60,6 @@ export function syncWoods(r, records) {
   const now = own.coming || own.wood;
   let changed = false;
   if (now) trees.forEach((e, i) => STATES.forEach((type, k) => { if (now.model.show(i * STATES.length + k, e.type === type && isReady(`object:${type}`))) changed = true; }));
-  if (changed) r.gl.shadowMap.needsUpdate = true;
+  if (changed) { r.gl.shadowMap.needsUpdate = true; r.skyShade?.touch(); }
   return own.ready;
 }
