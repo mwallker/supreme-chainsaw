@@ -1,7 +1,7 @@
 // The settings of the player: what is kept in the browser may be broken or old, and the finest level holds for whatever is near.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { readSettings, SETTINGS } from '../js/ui/settings-menu.js';
+import { normalAddress, readSettings, SETTINGS } from '../js/ui/settings-menu.js';
 import { detailOf, setFinest } from '../js/render/detail.js';
 
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
@@ -13,6 +13,8 @@ for (const broken of [null, undefined, '', '{', 'null', '7', '[]']) assert.deepE
 assert.deepEqual(readSettings('{"cartoon":false,"resolution":0.75,"detail":2}'), { cartoon: false, resolution: 0.75, detail: 2 });
 assert.deepEqual(readSettings('{"cartoon":"no","resolution":40,"detail":"2","gone":true,"toString":true}'), {}, 'values that are not offered are left out');
 for (const [id, { options, initial }] of Object.entries(SETTINGS)) assert.ok(options ? options.some(([v]) => v === initial) : initial === true, `${id} begins with something it offers`);
+
+assert.equal(normalAddress('http://localhost:8080/vfx-showroom.html?reduced=1&biome=barrow&view=rift#a'), 'http://localhost:8080/vfx-showroom.html?biome=barrow&view=rift#a', 'the way out of reduced graphics keeps the rest');
 
 const mesh = { userData: { levels: [[0, 9], [9, 6], [15, 3]] }, geometry: { setDrawRange(...range) { this.range = range; } } };
 assert.equal(detailLevel(400), 0);

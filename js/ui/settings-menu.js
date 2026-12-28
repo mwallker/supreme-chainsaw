@@ -21,6 +21,13 @@ export function readSettings(text) {
   return Object.fromEntries(Object.entries(saved && typeof saved === 'object' ? saved : {}).filter(([id, value]) => fits(id, value)));
 }
 
+/** The address of the same page with everything in it but reduced graphics. */
+export function normalAddress(address) {
+  const url = new URL(address);
+  url.searchParams.delete('reduced');
+  return url.href;
+}
+
 function apply(r, values, reduced) {
   setFinest(values.detail);
   document.body.classList.toggle('no-weather', !values.weather);
@@ -36,7 +43,7 @@ const make = (tag, props = {}, ...children) => { const el = Object.assign(docume
 
 /**
  * Builds the window. `initial` replaces initial values for this page, as long as nobody has chosen others. `reduced` says that the page runs with
- * reduced graphics. `changed(values)` is called after every change, for controls elsewhere that show the same thing.
+ * reduced graphics: the window then says so and offers the way back. `changed(values)` is called after every change, for controls elsewhere that show the same thing.
  */
 export function mountSettings({ initial = {}, reduced = false, changed = () => {} } = {}) {
   const usual = { ...Object.fromEntries(Object.entries(SETTINGS).map(([id, own]) => [id, own.initial])), ...initial };
@@ -79,8 +86,12 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
   const reset = make('button', { type: 'button', textContent: 'Restore defaults', onclick() { chosen = {}; save(); update(); } });
   const close = make('button', { type: 'button', className: 'x', title: 'Close', ariaLabel: 'Close', onclick: () => dialog.close() });
   close.autofocus = true;
+  // The address keeps reduced graphics through every reload, so without this line nobody would know why shadows are missing.
+  const notice = reduced ? [make('div', { className: 'notice' },
+    make('span', {}, 'Reduced graphics is on', make('small', { textContent: 'No live shadows, fewer trees and a lower resolution' })),
+    make('button', { type: 'button', textContent: 'Use normal graphics', title: 'Loads the page again', onclick: () => location.assign(normalAddress(location.href)) }))] : [];
   dialog.append(make('header', {}, make('h2', { id: 'settingsTitle', textContent: 'Settings' }), close),
-    make('div', { className: 'body' }, ...sections.values(), make('footer', {}, reset)));
+    make('div', { className: 'body' }, ...notice, ...sections.values(), make('footer', {}, reset)));
   dialog.addEventListener('keydown', (ev) => ev.stopPropagation()); // the keys of the game rest meanwhile
   dialog.addEventListener('click', (ev) => { if (ev.target === dialog) dialog.close(); }); // beside the window
   document.body.append(dialog);
