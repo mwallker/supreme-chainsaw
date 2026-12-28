@@ -50,8 +50,7 @@ export const meadowGroundColours = /* glsl */ `
 
 export const stonePlace = /* glsl */ `
 #include <begin_vertex>
-// Large slabs show more brush marks, not larger ones.
-rockPos = position*max(vec3(1.),vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz))/.95);
+rockPos = position;
 rockNormal = normal;
 rockOrigin = instanceMatrix[3].xyz;
 rockOrigin.y += position.y*instanceMatrix[1].y;`;

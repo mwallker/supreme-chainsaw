@@ -7,7 +7,7 @@ import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 export const HALF = 1.35, WALK = .82, REST = 1.3;
 const APART = 3; // m: neither end is nearer to anything else that would close it
 
-/** Slabs of rock, planks, or slabs mended with planks. A biome has one of each, and the seed says which stands where. */
+/** An arch of stone, planks, or a broken arch mended with planks. A biome has one of each, and the seed says which stands where. */
 export const KINDS = ['stone','wood','mended'];
 
 /** How far a point lies along a bridge and across it, in metres from its middle. */

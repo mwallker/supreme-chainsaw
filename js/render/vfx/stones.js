@@ -131,7 +131,6 @@ export function stoneLevels({seed,large}) {
 /**
  * Stones that lie on the land, each as fine as its size on the screen asks for: one draw call for all that share a shape and a detail.
  * A stone is {x, y, z, w, reach, matrix, color, shape: {seed, large}}; nothing of it is further from its place than `reach`.
- * One with `least` is never drawn finer than that level.
  * Other things that stay where they are can use it as well: `levels(shape)` gives their geometries from fine to coarse, and `level(pixels, was)` picks one.
  */
 export function stoneField(parent, material, tinted, {levels:make = stoneLevels, level:pick = stoneLevel, name = 'Stones/Boulders', kind = 'boulder', pink = false} = {}) {
@@ -175,7 +174,7 @@ export function stoneField(parent, material, tinted, {levels:make = stoneLevels,
         ball.center.copy(s);
         ball.radius = s.reach;
         if (!frustum.intersectsSphere(ball)) { if (s.set) leave(s); continue; }
-        const level = Math.max(s.least || 0,pick(scale*s.w/Math.hypot(s.x-x,s.y-y,s.z-z),s.level));
+        const level = pick(scale*s.w/Math.hypot(s.x-x,s.y-y,s.z-z),s.level);
         if (s.set && level===s.level) continue;
         s.level = level;
         const geo = levels(s.shape)[level]; // a coarse shape has the same one at several levels
