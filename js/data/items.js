@@ -5,7 +5,7 @@
 // tools: capabilities the item grants (knife, axe, pickaxe, mortar, hammer, fire)
 // weapon/slot/armor: equipment, use: consumable effect, throw: thrown effect,
 // coat: coating element when combined with a weapon/arrows, liquid: what it holds.
-import { ATTR, COATING, DAMAGE, ELEMENT, idsOf, LIQUID, MATERIAL, SLOT, STATUS, TIER, TOOL } from './enums.js';
+import { ATTR, COATING, DAMAGE, ELEMENT, idsOf, LIQUID, MATERIAL, SLOT, STATUS_ID, TIER, TOOL } from './enums.js';
 import { qualName } from './liquids.js';
 /** @type {(dmg: Range, o?: Partial<Weapon>) => Weapon} */
 const W = (dmg, o = {}) => ({ dmg, type: DAMAGE.physical, range: 1, stat: ATTR.might, ap: 2, ...o });
@@ -30,15 +30,15 @@ const rows = /** @satisfies {Record<string, ItemRow>} */ ({
   leather: { n: 'Leather', i: '▥', c: '#a9744a', stack: 20, v: 4 },
   slime_gel: { n: 'Slime Gel', i: '◉', c: '#7cd65b', stack: 20, v: 3 },
   rusty_key: { n: 'Rusty Key', i: '⚷', c: '#c79a5b', stack: 5, v: 0, d: 'Opens a locked chest somewhere.' },
-  raw_meat: { n: 'Raw Meat', i: '♨', c: '#d8545a', stack: 10, v: 2, use: { heal: [2, 3], risk: STATUS.poisoned }, d: 'Edible... barely. Cook it on a lit campfire.' },
+  raw_meat: { n: 'Raw Meat', i: '♨', c: '#d8545a', stack: 10, v: 2, use: { heal: [2, 3], risk: STATUS_ID.poisoned }, d: 'Edible... barely. Cook it on a lit campfire.' },
   cooked_meat: { n: 'Roast Meat', i: '♨', c: '#c07a3d', stack: 10, v: 5, use: { heal: [8, 11] } },
   cured_meat: { n: 'Cured Meat', i: '♨', c: '#b5694a', stack: 10, v: 4, use: { heal: [6, 8] }, d: 'Salted and safe to eat raw. Keeps.' },
   resin: { n: 'Pine Resin', i: '◍', c: '#d9a441', stack: 20, v: 3, throw: { el: ELEMENT.resin, r: 1 }, d: 'Sticky and very flammable. Tap trees with a knife. Throw it to bog enemies down, then add fire.' },
   lightning_rod: { n: 'Lightning Rod', i: '⍋', c: '#cfd5da', stack: 3, v: 14, d: 'An iron pole. Use it on the ground to plant it; in a thunderstorm it draws lightning away from the party.' },
   lens: { n: 'Glass Lens', i: '◯', c: '#dff4ff', stack: 3, v: 8, d: 'Focuses sunlight. In bright daylight (clear or hot weather) use it on grass or a tree to set it alight without a fire source.' },
-  flask_alcohol: { n: 'Flask of Spirits', i: '⚱', c: '#e6c27a', stack: 10, v: 9, use: { heal: [3, 5], cure: [STATUS.poisoned], returns: 'empty_flask', drink: true }, throw: { el: ELEMENT.fire, r: 2, dmg: [5, 8], type: DAMAGE.fire }, d: 'Strong spirit distilled from pine resin. Drink it to clean a wound, or throw it: it flashes into flame and is gone.' },
+  flask_alcohol: { n: 'Flask of Spirits', i: '⚱', c: '#e6c27a', stack: 10, v: 9, use: { heal: [3, 5], cure: [STATUS_ID.poisoned], returns: 'empty_flask', drink: true }, throw: { el: ELEMENT.fire, r: 2, dmg: [5, 8], type: DAMAGE.fire }, d: 'Strong spirit distilled from pine resin. Drink it to clean a wound, or throw it: it flashes into flame and is gone.' },
   glass_shard: { n: 'Glass Shard', i: '◇', c: '#bfe9e0', stack: 10, v: 3, d: 'Sand fused by lightning. Melt two at a forge for a flask, or polish one into a lens.' },
-  honeycomb: { n: 'Honeycomb', i: '⬢', c: '#e8b830', stack: 10, v: 6, use: { heal: [6, 9], cure: [STATUS.poisoned] }, d: 'Sweet and restoring.' },
+  honeycomb: { n: 'Honeycomb', i: '⬢', c: '#e8b830', stack: 10, v: 6, use: { heal: [6, 9], cure: [STATUS_ID.poisoned] }, d: 'Sweet and restoring.' },
   trap_powder: { n: 'Powder Tripwire', i: '⌇', c: '#8a6a4a', stack: 5, v: 8, d: 'Use it on the ground to set it. Bursts when an enemy steps on the wire.' },
   trap_frost: { n: 'Frost Snare', i: '⌇', c: '#8fdcff', stack: 5, v: 8, d: 'Use it on the ground to set it. Freezes the first enemy to step in.' },
   trap_oil: { n: 'Oil and Spark Trap', i: '⌇', c: '#d9a441', stack: 5, v: 8, d: 'Use it on the ground to set it. Soaks the ground in oil and lights it when an enemy steps in.' },
@@ -56,14 +56,14 @@ const rows = /** @satisfies {Record<string, ItemRow>} */ ({
   venom_paste: { n: 'Venom Paste', i: '◐', c: '#8ee05a', stack: 10, v: 5, coat: COATING.poison, d: 'Combine with a weapon or arrows to poison targets.' },
 
   empty_flask: { n: 'Empty Flask', i: '⚱', c: '#cfe8f0', stack: 10, v: 2, throw: { dmg: [1, 2], type: DAMAGE.physical }, d: 'Use it on water, an oil barrel or a poison puddle to fill it.' },
-  flask_water: { n: 'Flask of Water', i: '⚱', c: '#4aa3df', stack: 10, v: 3, liquid: LIQUID.water, use: { cure: [STATUS.burning], drink: true, returns: 'empty_flask' }, throw: { liquid: LIQUID.water, r: 1 }, d: 'Throw to soak an area. Pour on fires.' },
+  flask_water: { n: 'Flask of Water', i: '⚱', c: '#4aa3df', stack: 10, v: 3, liquid: LIQUID.water, use: { cure: [STATUS_ID.burning], drink: true, returns: 'empty_flask' }, throw: { liquid: LIQUID.water, r: 1 }, d: 'Throw to soak an area. Pour on fires.' },
   flask_oil: { n: 'Flask of Oil', i: '⚱', c: '#7a5526', stack: 10, v: 5, liquid: LIQUID.oil, coat: COATING.oil, throw: { liquid: LIQUID.oil, r: 1 }, d: 'Throw to make a slick. Then add fire.' },
   flask_poison: { n: 'Flask of Poison', i: '⚱', c: '#6fcf3f', stack: 10, v: 6, liquid: LIQUID.poison, coat: COATING.poison, throw: { liquid: LIQUID.poison, r: 1 }, d: 'Toxic puddle. Explodes when ignited.' },
-  healing_potion: { n: 'Healing Potion', i: '⚗', c: '#e8435a', stack: 10, v: 14, use: { heal: [12, 16], cure: [STATUS.poisoned] }, throw: { heal: [8, 12], r: 1 }, d: 'Drink, use on an ally (revives the downed), or throw it.' },
-  antidote: { n: 'Antidote', i: '⚗', c: '#9be36b', stack: 10, v: 8, use: { cure: [STATUS.poisoned, STATUS.oiled], heal: [3, 5] } },
-  nightsight: { n: 'Nightsight Draught', i: '⚗', c: '#b48cff', stack: 10, v: 12, use: { status: [STATUS.nightsight, 20], drink: true }, d: 'See in the dark for 20 rounds: darkness counts as dim light, dim as lit.' },
+  healing_potion: { n: 'Healing Potion', i: '⚗', c: '#e8435a', stack: 10, v: 14, use: { heal: [12, 16], cure: [STATUS_ID.poisoned] }, throw: { heal: [8, 12], r: 1 }, d: 'Drink, use on an ally (revives the downed), or throw it.' },
+  antidote: { n: 'Antidote', i: '⚗', c: '#9be36b', stack: 10, v: 8, use: { cure: [STATUS_ID.poisoned, STATUS_ID.oiled], heal: [3, 5] } },
+  nightsight: { n: 'Nightsight Draught', i: '⚗', c: '#b48cff', stack: 10, v: 12, use: { status: [STATUS_ID.nightsight, 20], drink: true }, d: 'See in the dark for 20 rounds: darkness counts as dim light, dim as lit.' },
   smoke_bomb: { n: 'Smoke Bomb', i: '✹', c: '#8a8a8a', stack: 10, v: 8, throw: { liquid: LIQUID.smoke, r: 1 }, d: 'A choking cloud. Anyone inside is in darkness: hard to hit, hard to see out of. Water clears it.' },
-  bandage: { n: 'Bandage', i: '✚', c: '#f4efe4', stack: 10, v: 4, use: { heal: [6, 8], cure: [STATUS.burning] } },
+  bandage: { n: 'Bandage', i: '✚', c: '#f4efe4', stack: 10, v: 4, use: { heal: [6, 8], cure: [STATUS_ID.burning] } },
 
   fire_bomb: { n: 'Firebomb', i: '✹', c: '#ff5a1f', stack: 10, v: 10, throw: { liquid: LIQUID.oil, el: ELEMENT.fire, r: 1, dmg: [4, 7], type: DAMAGE.fire }, d: 'Oil and a wick. Bursts into flame.' },
   frost_bomb: { n: 'Frost Grenade', i: '✹', c: '#9fe3ff', stack: 10, v: 10, throw: { el: ELEMENT.frost, r: 1, dmg: [4, 7], type: DAMAGE.frost }, d: 'Chills targets and freezes water and blood.' },

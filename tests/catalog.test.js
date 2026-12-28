@@ -12,6 +12,8 @@ const { CATALOG, REACTIONS } = await import('../js/render/catalog.js');
 const { NOT_READY } = await import('../js/render/status.js');
 const { cottagePlan, covers } = await import('../js/render/buildings/plan.js');
 const { TILES } = await import('../js/data/tiles.js');
+const { FX, GROUND_ID, SURFACE } = await import('../js/sim/enums.js');
+const { GROUND, SURF } = await import('../js/sim/rules.js');
 const { MODELS, createCreature, createModel, createObject, createTree, clearModels, houseFootprint, recordsOf } = await import('../js/render/models/world-models.js');
 const { SURFACES, TERRAIN } = await import('../js/render/surfaces.js');
 
@@ -58,10 +60,19 @@ assert.deepEqual(CATALOG.filter((e) => e.how === 'missing').map((e) => e.key).so
 // Everything the rules layer emits is in the catalog.
 const sim = fs.readdirSync(new URL('../js/sim/', import.meta.url))
   .map((f) => fs.readFileSync(new URL(`../js/sim/${f}`, import.meta.url), 'utf8')).join('\n');
-const emitted = (re) => [...new Set([...sim.matchAll(re)].map((m) => m.slice(1).join('.')))];
-for (const type of emitted(/fx\(\{ type: '([a-z_]+)'/g)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
-for (const id of emitted(/react\(G, '([a-z]+)', '([a-z]+)'/g)) assert.ok(REACTIONS[id], `reaction "${id}" is not in REACTIONS`);
-for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: '([a-z_]+)'/g)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
+/** What the code names, by the members of the enums in sim/enums.js. Finding nothing means that the pattern no longer fits the code. */
+const emitted = (re) => {
+  const found = [...new Set([...sim.matchAll(re)].map((m) => m.slice(1).join('.')))];
+  assert.ok(found.length > 5, `${re} finds only ${found.length} names in js/sim`);
+  return found;
+};
+for (const type of emitted(/fx\(\{ type: FX\.([a-z_]+)/g)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
+for (const id of emitted(/react\(G, ELEMENT\.([a-z]+), REACTION\.([a-z]+)/g)) assert.ok(REACTIONS[id], `reaction "${id}" is not in REACTIONS`);
+for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: SURFACE\.([a-z_]+)/g)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
+for (const type of Object.keys(FX)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
+for (const type of Object.keys(SURFACE)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
+assert.deepEqual(Object.keys(GROUND_ID).sort(), Object.keys(GROUND).sort(), 'GROUND_ID has the rows of GROUND');
+assert.deepEqual(Object.keys(SURFACE).filter((type) => type !== 'crust').sort(), Object.keys(SURF).sort(), 'SURFACE has the rows of SURF, and the crust');
 
 console.log(`Render catalog checks passed (${CATALOG.length} entries, ${MISSING.length} without a handler)`);
 

@@ -1,4 +1,9 @@
 // Simple enemy brain: use a skill if possible, else attack, else close distance (avoiding hazards).
+import { SKILL } from '../data/casts.js';
+import { OBJECT } from '../data/objects.js';
+import { ITEM } from '../data/items.js';
+import { KIND } from '../data/enums.js';
+import { AIM, SURFACE } from './enums.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS } from './skills.js';
 import { weaponOf } from './entities.js';
@@ -26,9 +31,9 @@ export function aiStep(G, e) {
   for (const sk of e.skills) {
     const s = SKILLS[sk.id];
     if (sk.cd > 0 || s.ap > e.ap) continue;
-    if (s.target === 'self') {
+    if (s.target === AIM.self) {
       const adj = foes.some((f) => dist(e.x, e.y, f.x, f.y) <= 1);
-      if ((sk.id === 'rally' && e.hp < e.maxHp * 0.5) || (sk.id === 'cleave' && adj)) {
+      if ((sk.id === SKILL.rally && e.hp < e.maxHp * 0.5) || (sk.id === SKILL.cleave && adj)) {
         G.castSkill(e, sk, {});
         return 900;
       }
@@ -36,8 +41,8 @@ export function aiStep(G, e) {
     }
     const t = foes.find((f) => dist(e.x, e.y, f.x, f.y) <= s.range && (!s.los || sees(f)));
     if (!t) continue;
-    if (sk.id === 'rain' && (t.st.wet || !chance(0.5))) continue;
-    if (s.target === 'ally') continue;
+    if (sk.id === SKILL.rain && (t.st.wet || !chance(0.5))) continue;
+    if (s.target === AIM.ally) continue;
     G.castSkill(e, sk, { x: t.x, y: t.y, target: t });
     return 950;
   }
@@ -54,15 +59,15 @@ export function aiStep(G, e) {
   // 3) move into range of the best target
   if (r.moved > 2) return null;
   let want = w.range;
-  if (def.prefersRange) for (const sk of e.skills) if (SKILLS[sk.id].target !== 'self') want = Math.max(want, SKILLS[sk.id].range);
+  if (def.prefersRange) for (const sk of e.skills) if (SKILLS[sk.id].target !== AIM.self) want = Math.max(want, SKILLS[sk.id].range);
   const maxTiles = e.mp; // walking is free: only the movement left this turn limits it
   if (maxTiles <= 0) return null;
   const base = (x, y) => {
     const s = surfaceAt(G.state, map, map.idx(x, y));
     if (!s) return 0;
     if (s.e) return 8;
-    if (s.type === 'fire' && !(def.res?.fire >= 100)) return def.beast ? 30 : 8; // beasts will not run through flames
-    if (s.type === 'poison' && !(def.res?.poison >= 100)) return 5;
+    if (s.type === SURFACE.fire && !(def.res?.fire >= 100)) return def.beast ? 30 : 8; // beasts will not run through flames
+    if (s.type === SURFACE.poison && !(def.res?.poison >= 100)) return 5;
     return 0;
   };
   const scared = def.beast ? fireSources(G, e) : null;
@@ -86,8 +91,8 @@ function fireSources(G, self) {
   const out = [];
   for (const o of Object.values(G.state.entities)) {
     if (o === self || o.dead) continue;
-    if (o.kind === 'object') { if ((o.type === 'campfire' || o.type === 'forge') && o.lit) out.push(o); }
-    else if (o.eq?.offhand?.id === 'lit_torch' && o.kind !== 'enemy') out.push(o);
+    if (o.kind === KIND.object) { if ((o.type === OBJECT.campfire || o.type === OBJECT.forge) && o.lit) out.push(o); }
+    else if (o.eq?.offhand?.id === ITEM.lit_torch && o.kind !== KIND.enemy) out.push(o);
   }
   return out;
 }

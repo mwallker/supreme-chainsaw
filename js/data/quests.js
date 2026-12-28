@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { Condition, Edge, Quest } from './types.js' */
 import { ENEMY } from './enemies.js';
-import { ATTR, KIND, QUEST_NPC, QUEST_STATUS } from './enums.js';
+import { ATTR, EVENT, KIND, NPC, QUEST_STATUS } from './enums.js';
 import { ITEM } from './items.js';
 import { OBJECT } from './objects.js';
 
@@ -16,13 +16,11 @@ const NODE = Object.freeze({
   abandoned: 'abandoned', trail: 'trail', authorized: 'authorized', complete: 'complete', failed_reported: 'failed_reported',
   failed_unreported: 'failed_unreported',
 });
-/** What sets off an edge: events of the game and the ids of actions. */
+/** The ids of actions, which set off an edge as the events of the game do. */
 const ON = Object.freeze({
-  site_died: 'site_died', read_note: 'read_note', read_ledger: 'read_ledger', inspect: 'inspect', encounter_alerted: 'encounter_alerted',
-  enter: 'enter', encounter_cleared: 'encounter_cleared', leave_level: 'leave_level', ask: 'ask', region_entered: 'region_entered', rested: 'rested',
-  request_tip: 'request_tip', item_collected: 'item_collected', copy_order: 'copy_order', take_uniform: 'take_uniform', steal_key: 'steal_key',
-  bribe: 'bribe', transfer: 'transfer', unlock_hatch: 'unlock_hatch', challenge: 'challenge', escort: 'escort', force_cage: 'force_cage',
-  report: 'report', report_loss: 'report_loss',
+  read_note: 'read_note', read_ledger: 'read_ledger', inspect: 'inspect', ask: 'ask', request_tip: 'request_tip', copy_order: 'copy_order',
+  take_uniform: 'take_uniform', steal_key: 'steal_key', bribe: 'bribe', transfer: 'transfer', unlock_hatch: 'unlock_hatch', challenge: 'challenge',
+  escort: 'escort', force_cage: 'force_cage', report: 'report', report_loss: 'report_loss',
 });
 /** What the party has learnt. */
 const CLUE = Object.freeze({
@@ -52,7 +50,7 @@ const untouched = (flag) => ({ flag, is: false });
 /** @type {Partial<Edge>} */
 const loss = { to: NODE.failure_return, text: 'Iven died in the yard cage. Return to Mara to tell her what happened.' };
 /** @type {Edge} */
-const captiveDeath = { on: ON.site_died, target: SITE.captive, ...loss };
+const captiveDeath = { on: EVENT.site_died, target: SITE.captive, ...loss };
 /** @type {(on: string, target: string, label: string, success: Partial<Edge>) => Edge[]} */
 const discovery = (on, target, label, success) => [
   { on, target, label, when: [{ siteDead: SITE.captive }], ...loss },
@@ -73,13 +71,13 @@ const discover = [
 /** @type {(method: string, text: string) => Partial<Edge>} */
 const release = (method, text) => ({ to: NODE.return, set: { method }, open: [SITE.cell, SITE.hatch], despawn: [SITE.captive], text });
 /** @type {Edge} */
-const alarm = { on: ON.encounter_alerted, target: WARDENS, to: NODE.alarm,
+const alarm = { on: EVENT.encounter_alerted, target: WARDENS, to: NODE.alarm,
   text: 'The stockade is on alert. The sentry has sealed the service hatch and suspended all transfers.' };
 /** @type {Edge} */
-const alreadyClear = { on: ON.enter, when: [defeated], to: NODE.breach,
+const alreadyClear = { on: EVENT.enter, when: [defeated], to: NODE.breach,
   text: 'With the wardens defeated, the yard cage is unguarded.' };
 /** @type {Edge} */
-const wardensCleared = { ...alreadyClear, on: ON.encounter_cleared, target: WARDENS };
+const wardensCleared = { ...alreadyClear, on: EVENT.encounter_cleared, target: WARDENS };
 
 // Edges for the same trigger are tested in order.
 /** @type {Quest[]} */
@@ -96,21 +94,21 @@ export const QUESTS = [{
   regions: [{ id: WAGON_TURN, wx: 25.75, wz: 23.63, radius: 1 }],
   // Positions in metres on Greenwood's fixed seed, whatever the size of a cell. The stockade is north of the pond.
   sites: [
-    { site: SITE.mara, kind: KIND.npc, type: QUEST_NPC.quest_contact, name: 'Mara', wx: 15.75, wz: 23.63, color: '#496e7a' },
-    { site: SITE.witness, kind: KIND.npc, type: QUEST_NPC.quest_contact, name: 'Roadside Teamster', wx: 24, wz: 24.93, color: '#8a693b' },
+    { site: SITE.mara, kind: KIND.npc, type: NPC.quest_contact, name: 'Mara', wx: 15.75, wz: 23.63, color: '#496e7a' },
+    { site: SITE.witness, kind: KIND.npc, type: NPC.quest_contact, name: 'Roadside Teamster', wx: 24, wz: 24.93, color: '#8a693b' },
     { site: SITE.wagon_note, kind: KIND.object, type: OBJECT.quest_ledger, name: 'Torn Note', wx: 26, wz: 23.2, installOnRestore: true },
     { site: SITE.ledger, kind: KIND.object, type: OBJECT.quest_ledger, name: 'Transfer Ledger', wx: 27.5, wz: 21.47 },
     { site: SITE.uniform, kind: KIND.object, type: OBJECT.quest_cache, name: 'Guard Kit', wx: 29.75, wz: 21.03 },
     { site: SITE.key, kind: KIND.object, type: OBJECT.quest_cache, name: 'Spare Key Cache', wx: 30.3, wz: 19.01 },
-    { site: SITE.sentry, kind: KIND.npc, type: QUEST_NPC.quest_contact, name: 'Stockade Sentry', wx: 32.25, wz: 21.03, color: '#834039' },
+    { site: SITE.sentry, kind: KIND.npc, type: NPC.quest_contact, name: 'Stockade Sentry', wx: 32.25, wz: 21.03, color: '#834039' },
     { site: SITE.cell, kind: KIND.object, type: OBJECT.quest_cell, name: 'Yard Cage', wx: 34.25, wz: 19.3 },
-    { site: SITE.captive, kind: KIND.npc, type: QUEST_NPC.quest_captive, name: 'Captive', wx: 34.25, wz: 19.3,
+    { site: SITE.captive, kind: KIND.npc, type: NPC.quest_captive, name: 'Captive', wx: 34.25, wz: 19.3,
       color: '#7c6757', vulnerable: true, hp: 18, maxHp: 18, st: {}, restoreAt: SITE.cell },
     { site: SITE.hatch, kind: KIND.object, type: OBJECT.quest_hatch, name: 'Service Hatch', wx: 33.3, wz: 19.01 },
     { site: SITE.wardens, kind: KIND.enemy, type: ENEMY.bandit, name: 'Stockade Warden', wx: 37.75, wz: 18.44, grp: WARDENS, stationary: true, noticeRange: 3 },
     { site: SITE.wardens, kind: KIND.enemy, type: ENEMY.bandit_archer, name: 'Stockade Lookout', wx: 37.75, wz: 20.17, grp: WARDENS, stationary: true, noticeRange: 3 },
   ],
-  edges: [{ on: ON.leave_level, to: NODE.abandoned, text: 'The party left Greenwood before reporting back to Mara.' }],
+  edges: [{ on: EVENT.leave_level, to: NODE.abandoned, text: 'The party left Greenwood before reporting back to Mara.' }],
   nodes: {
     search: {
       objective: 'Find out where Iven was taken. Ask around along the east road.',
@@ -119,9 +117,9 @@ export const QUESTS = [{
       edges: [
         { on: ON.ask, target: SITE.witness, label: 'Ask about Iven', to: NODE.trail, clue: CLUE.teamster_wagon,
           say: 'A wagon turned north just before the pond. Its drivers left a transfer ledger beside the trail.' },
-        { on: ON.region_entered, target: WAGON_TURN, to: NODE.trail, clue: CLUE.wagon_tracks,
+        { on: EVENT.region_entered, target: WAGON_TURN, to: NODE.trail, clue: CLUE.wagon_tracks,
           text: 'Fresh wagon ruts leave the road near the pond. A scrap of paper is caught beside them.' },
-        { on: ON.rested, target: OBJECT.campfire, when: [{ not: { clue: CLUE.camp_rumor } }], clue: CLUE.camp_rumor,
+        { on: EVENT.rested, target: OBJECT.campfire, when: [{ not: { clue: CLUE.camp_rumor } }], clue: CLUE.camp_rumor,
           text: 'At the campfire, you hear a driver mention a wagon heading east. The roadside teamster may have seen it.' },
         ...discover,
       ],
@@ -141,7 +139,7 @@ export const QUESTS = [{
         { on: ON.request_tip, target: SITE.sentry, label: 'Ask about the stockade’s blind side',
           when: [quiet, { any: [{ clue: CLUE.wagon_note }, { attribute: [ATTR.intellect, 7] }] }, { not: { clue: CLUE.sentry_patrol } }],
           clue: CLUE.sentry_patrol, say: 'The wardens watch the yard from the east. Take the uphill trail if you want to avoid them.' },
-        { on: ON.item_collected, target: ITEM.gold, when: [{ item: [ITEM.gold, 8] }, { not: { clue: CLUE.bribe_funds } }],
+        { on: EVENT.item_collected, target: ITEM.gold, when: [{ item: [ITEM.gold, 8] }, { not: { clue: CLUE.bribe_funds } }],
           clue: CLUE.bribe_funds, text: 'You have enough gold to try bribing the sentry.' },
         { on: ON.copy_order, target: SITE.ledger, label: 'Copy the signed transfer order', when: [untouched(FLAG.papers)],
           set: { papers: true }, text: 'You copy a signed transfer order. The sentry will also expect a guard uniform.' },
@@ -205,7 +203,7 @@ export const QUESTS = [{
       edges: [
         { on: ON.report_loss, target: SITE.mara, label: 'Tell Mara that Iven died', to: NODE.failed_reported,
           text: 'You tell Mara that Iven died. She thanks you for bringing her the truth.' },
-        { on: ON.leave_level, to: NODE.failed_unreported, text: 'The party left Greenwood without telling Mara what happened to Iven.' },
+        { on: EVENT.leave_level, to: NODE.failed_unreported, text: 'The party left Greenwood without telling Mara what happened to Iven.' },
       ],
     },
     failed_reported: { status: QUEST_STATUS.failed, objective: 'You told Mara that Iven died.' },

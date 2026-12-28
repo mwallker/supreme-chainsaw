@@ -2,7 +2,12 @@
 // action API, exactly like a human client) and enemies ("smart" enemy AI). It scores every
 // legal action by expected value: hit chance (incl. light), resistances, kills, statuses, and
 // predicted surface chain reactions (oil fires, electrified pools, freezing, barrel blasts).
-import { ITEMS } from '../data/items.js';
+import { SKILL } from '../data/casts.js';
+import { OBJECT } from '../data/objects.js';
+import { CLASS } from '../data/classes.js';
+import { ATTR, BARREL, COATING, DAMAGE, ELEMENT, KIND, SLOT, TRAIL, WEATHER } from '../data/enums.js';
+import { ACTION, AIM, ATTACK, BRAIN, GROUND_ID, SURFACE } from './enums.js';
+import { ITEM, ITEMS } from '../data/items.js';
 import { ENEMIES } from '../data/enemies.js';
 import { SKILLS, skillError } from './skills.js';
 import { weaponOf, statMult, critChance, armorOf, resistOf, throwRange, throwAp, maxAp } from './entities.js';
@@ -12,21 +17,26 @@ import { hitChance, lightMap, freezeLight, thawLight, windShotMod } from './ligh
 import { dist, circleTiles, withinRange } from '../util.js';
 import { neighbors, floodNear } from './hex.js';
 import { BURN_MIN } from '../data/liquids.js';
-import { envSnapshot, knockOutcome, isFuelCell, alongWind } from './tactics.js';
+import { KNOCK, envSnapshot, knockOutcome, isFuelCell, alongWind } from './tactics.js';
+
+/** What a creature can do next, as the plans below weigh it. */
+const PLAN = Object.freeze({
+  attack: 'attack', approach: 'approach', skill: 'skill', throw: 'throw', use: 'use', revive: 'revive', move: 'move',
+});
 
 // Damage estimates for skills: [min, max, type, scaling stat]
 const SKILL_DMG = {
-  firebolt: [5, 8, 'fire', 'intellect'], frost_ray: [4, 7, 'frost', 'intellect'], lightning: [4, 8, 'shock', 'intellect'],
-  acid_splash: [4, 6, 'poison', 'intellect'], flare_shot: [3, 5, 'fire', 'finesse'], spit: [3, 5, 'poison', null],
-  frost_nova: [4, 7, 'frost', 'intellect'], shield_bash: [2, 4, 'physical', 'might'], slam: [4, 7, 'physical', 'might'],
+  firebolt: [5, 8, DAMAGE.fire, ATTR.intellect], frost_ray: [4, 7, DAMAGE.frost, ATTR.intellect], lightning: [4, 8, DAMAGE.shock, ATTR.intellect],
+  acid_splash: [4, 6, DAMAGE.poison, ATTR.intellect], flare_shot: [3, 5, DAMAGE.fire, ATTR.finesse], spit: [3, 5, DAMAGE.poison, null],
+  frost_nova: [4, 7, DAMAGE.frost, ATTR.intellect], shield_bash: [2, 4, DAMAGE.physical, ATTR.might], slam: [4, 7, DAMAGE.physical, ATTR.might],
 };
-const SKILL_EL = { firebolt: 'fire', frost_ray: 'frost', lightning: 'shock', acid_splash: 'poison', flare_shot: 'fire', spit: 'poison', rain: 'water' };
+const SKILL_EL = { firebolt: ELEMENT.fire, frost_ray: ELEMENT.frost, lightning: ELEMENT.shock, acid_splash: ELEMENT.poison, flare_shot: ELEMENT.fire, spit: ELEMENT.poison, rain: ELEMENT.water };
 const FF = 1.4; // friendly fire weighs more than enemy damage
 let SNAP = null; // the environment snapshot of the decision being scored (set by candidates, read by the predictions)
 const take0 = (e, el) => Math.max(0, Math.min(1.6, 1 - resistOf(e, el) / 100));
 
-const side = (e) => (e.kind === 'player' ? 'P' : 'E');
-const alive = (c) => c && isCreature(c) && c.kind !== 'npc' && !c.dead && !c.downed;
+const side = (e) => (e.kind === KIND.player ? 'P' : 'E');
+const alive = (c) => c && isCreature(c) && c.kind !== KIND.npc && !c.dead && !c.downed;
 
 export function combatants(G) {
   const c = G.state.combat;
@@ -50,19 +60,19 @@ function estDamage(att, tgt, avg, type) {
   const res = resistOf(tgt, type);
   if (res >= 100) return 0;
   let m = 1 - res / 100;
-  if (type === 'shock' && tgt.st?.wet) m *= 1.5;
-  if (type === 'physical' && tgt.st?.frozen) m *= 1.5;
-  if (type === 'physical') avg = Math.max(1, avg - armorOf(tgt));
+  if (type === DAMAGE.shock && tgt.st?.wet) m *= 1.5;
+  if (type === DAMAGE.physical && tgt.st?.frozen) m *= 1.5;
+  if (type === DAMAGE.physical) avg = Math.max(1, avg - armorOf(tgt));
   return avg * m * (att.dm || 1);
 }
 function statusValue(tgt, el) {
-  const imm = { fire: 'fire', frost: 'frost', shock: 'shock', poison: 'poison' }[el];
+  const imm = { fire: DAMAGE.fire, frost: DAMAGE.frost, shock: DAMAGE.shock, poison: DAMAGE.poison }[el];
   if (imm && resistOf(tgt, imm) >= 100) return 0;
   switch (el) {
-    case 'fire': return tgt.st?.wet ? 0 : tgt.st?.oiled ? 7 : 4;
-    case 'frost': return tgt.st?.wet || tgt.st?.chilled ? 9 : 2;
-    case 'shock': return tgt.st?.wet || tgt.st?.shocked ? 8 : 2;
-    case 'poison': return 3;
+    case ELEMENT.fire: return tgt.st?.wet ? 0 : tgt.st?.oiled ? 7 : 4;
+    case ELEMENT.frost: return tgt.st?.wet || tgt.st?.chilled ? 9 : 2;
+    case ELEMENT.shock: return tgt.st?.wet || tgt.st?.shocked ? 8 : 2;
+    case ELEMENT.poison: return 3;
     default: return 0;
   }
 }
@@ -71,7 +81,7 @@ function creatureValue(att, c, dmg, sv = 0) {
   if (!alive(c)) return 0;
   const hostile = side(c) !== side(att);
   let v = Math.min(dmg, c.hp) + sv;
-  if (dmg >= c.hp) v += ENEMIES[c.type]?.boss ? 14 : c.kind === 'player' ? 20 : 8;
+  if (dmg >= c.hp) v += ENEMIES[c.type]?.boss ? 14 : c.kind === KIND.player ? 20 : 8;
   return hostile ? v : -v * FF;
 }
 
@@ -90,16 +100,16 @@ function flood(G, x, y, pred, limit) {
   const { map, state } = G;
   return floodNear(x, y, (nx, ny) => pred(surfaceAt(state, map, map.idx(nx, ny))), { limit: limit * 4, inb: (a, b) => map.inb(a, b) }); // cells are 0.6 m
 }
-const waterish = (s) => s && (s.type === 'water' || s.type === 'blood' || (s.type === 'poison' && s.m));
+const waterish = (s) => s && (s.type === SURFACE.water || s.type === SURFACE.blood || (s.type === SURFACE.poison && s.m));
 const waterishAt = (G, x, y) => { const s = surfaceAt(G.state, G.map, G.map.idx(x, y)); return waterish(s) && !s.e; };
 
 /** A swamp-gas pocket going off: everyone in it takes a fireball (friends too). */
 function gasBlast(G, att, x, y, done) {
-  const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === 'gas';
+  const { map, state } = G, isGas = (a, b) => map.inb(a, b) && groundAt(state, map.idx(a, b))?.type === GROUND_ID.gas;
   const cells = floodNear(x, y, isGas, { limit: 160 });
   for (const [cx, cy] of cells) done.add(map.idx(cx, cy));
   let v = 0; const hit = new Set();
-  for (const [cx, cy] of cells) for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 6, 'fire'), statusValue(c, 'fire')); }
+  for (const [cx, cy] of cells) for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 6, DAMAGE.fire), statusValue(c, ELEMENT.fire)); }
   return v;
 }
 /** Fire on dry grass: the flames creep to creatures standing on neighbouring fuel, faster downwind (friends included, so mind your own feet). */
@@ -110,7 +120,7 @@ function fuelSpread(G, att, x, y) {
   for (const [tx, ty] of neighbors(x, y)) {
     if (!isFuelCell(G, tx, ty)) continue;
     const bias = Math.max(0.3, Math.min(1.8, 1 + 0.8 * alongWind(snap.wind, x, y, tx, ty)));
-    for (const c of G.creaturesAt(tx, ty)) v += creatureValue(att, c, 0, 2.2 * snap.clim.fire * bias * take0(c, 'fire'));
+    for (const c of G.creaturesAt(tx, ty)) v += creatureValue(att, c, 0, 2.2 * snap.clim.fire * bias * take0(c, DAMAGE.fire));
   }
   return v;
 }
@@ -121,53 +131,53 @@ function predictElement(G, att, x, y, el, done) {
   if (!map.inb(x, y) || !map.tilePass(x, y)) return 0;
   const k = map.idx(x, y);
   if (done.has(k)) return 0;
-  if ((el === 'fire' || el === 'shock') && groundAt(state, k)?.type === 'gas') return gasBlast(G, att, x, y, done);
+  if ((el === ELEMENT.fire || el === ELEMENT.shock) && groundAt(state, k)?.type === GROUND_ID.gas) return gasBlast(G, att, x, y, done);
   const s = surfaceAt(state, map, k);
   let v = 0;
   const each = (tiles, fn) => { for (const [tx, ty] of tiles) { const kk = map.idx(tx, ty); if (done.has(kk)) continue; done.add(kk); for (const c of G.creaturesAt(tx, ty)) v += fn(c); } };
   const barrels = (tiles) => {
     for (const [tx, ty] of tiles) for (const o of G.objectsAt(tx, ty)) {
-      if (o.type !== 'barrel' || (o.liquid !== 'oil' && o.liquid !== 'powder')) continue;
-      const r = o.liquid === 'powder' ? 2 : 1, dmg = o.liquid === 'powder' ? 13 : 7, type = o.liquid === 'powder' ? 'physical' : 'fire';
-      for (const [bx, by] of circleTiles(o.x, o.y, r)) for (const c of G.creaturesAt(bx, by)) v += creatureValue(att, c, estDamage({}, c, dmg, type), type === 'fire' ? 4 : 0);
+      if (o.type !== OBJECT.barrel || (o.liquid !== BARREL.oil && o.liquid !== BARREL.powder)) continue;
+      const r = o.liquid === BARREL.powder ? 2 : 1, dmg = o.liquid === BARREL.powder ? 13 : 7, type = o.liquid === BARREL.powder ? DAMAGE.physical : DAMAGE.fire;
+      for (const [bx, by] of circleTiles(o.x, o.y, r)) for (const c of G.creaturesAt(bx, by)) v += creatureValue(att, c, estDamage({}, c, dmg, type), type === DAMAGE.fire ? 4 : 0);
     }
   };
   switch (el) {
-    case 'fire':
-      if (s?.type === 'oil' && !s.c) { const t = flood(G, x, y, (q) => q?.type === 'oil', 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire'))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
-      else if (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN) { const t = flood(G, x, y, (q) => q?.type === 'poison' && !q.m && (q.pw ?? 1) >= BURN_MIN, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, 'fire'), 2); } } }
-      else if (waterish(s)) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) && teamHas(G, att, ['lightning', 'frost_ray', 'shock_bomb', 'frost_bomb']) ? 1 : 0; }
-      else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'fire') * 0.7); barrels([[x, y]]); v += fuelSpread(G, att, x, y); }
+    case ELEMENT.fire:
+      if (s?.type === SURFACE.oil && !s.c) { const t = flood(G, x, y, (q) => q?.type === SURFACE.oil, 80); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, DAMAGE.fire), statusValue(c, ELEMENT.fire))); barrels(t.concat(t.flatMap(([a, b]) => circleTiles(a, b, 1)))); }
+      else if (s?.type === SURFACE.poison && !s.m && (s.pw ?? 1) >= BURN_MIN) { const t = flood(G, x, y, (q) => q?.type === SURFACE.poison && !q.m && (q.pw ?? 1) >= BURN_MIN, 150); const hit = new Set(); for (const [tx, ty] of t) { done.add(map.idx(tx, ty)); for (const [bx, by] of circleTiles(tx, ty, 1)) for (const c of G.creaturesAt(bx, by)) if (!hit.has(c.id)) { hit.add(c.id); v += creatureValue(att, c, estDamage({}, c, 5.5, DAMAGE.fire), 2); } } }
+      else if (waterish(s)) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) && teamHas(G, att, [SKILL.lightning, SKILL.frost_ray, ITEM.shock_bomb, ITEM.frost_bomb]) ? 1 : 0; }
+      else { done.add(k); for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, ELEMENT.fire) * 0.7); barrels([[x, y]]); v += fuelSpread(G, att, x, y); }
       break;
-    case 'shock':
+    case ELEMENT.shock:
       // sparks set off live oil, strong poison clouds and powder (as fire would)
-      if ((s?.type === 'oil' && !s.c) || (s?.type === 'poison' && !s.m && (s.pw ?? 1) >= BURN_MIN)) return predictElement(G, att, x, y, 'fire', done);
-      if (G.objectsAt(x, y).some((o) => o.type === 'barrel' && (o.liquid === 'oil' || o.liquid === 'powder'))) { done.add(k); barrels([[x, y]]); break; }
-      if (waterish(s) || s?.type === 'steam') { const t = flood(G, x, y, s.type === 'steam' ? (q) => q?.type === 'steam' : waterish, 60); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, 'shock') * 1.5, 8)); }
+      if ((s?.type === SURFACE.oil && !s.c) || (s?.type === SURFACE.poison && !s.m && (s.pw ?? 1) >= BURN_MIN)) return predictElement(G, att, x, y, ELEMENT.fire, done);
+      if (G.objectsAt(x, y).some((o) => o.type === OBJECT.barrel && (o.liquid === BARREL.oil || o.liquid === BARREL.powder))) { done.add(k); barrels([[x, y]]); break; }
+      if (waterish(s) || s?.type === SURFACE.steam) { const t = flood(G, x, y, s.type === SURFACE.steam ? (q) => q?.type === SURFACE.steam : waterish, 60); each(t, (c) => creatureValue(att, c, estDamage({}, c, 4.5, DAMAGE.shock) * 1.5, 8)); }
       break;
-    case 'frost':
-      if (waterish(s)) { const t = flood(G, x, y, waterish, 40); each(t, (c) => creatureValue(att, c, 0, resistOf(c, 'frost') >= 100 ? 0 : 9)); }
-      else if (s?.type === 'fire') { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) === side(att) ? 3 : 0; }
+    case ELEMENT.frost:
+      if (waterish(s)) { const t = flood(G, x, y, waterish, 40); each(t, (c) => creatureValue(att, c, 0, resistOf(c, DAMAGE.frost) >= 100 ? 0 : 9)); }
+      else if (s?.type === SURFACE.fire) { done.add(k); for (const c of G.creaturesAt(x, y)) v += side(c) === side(att) ? 3 : 0; }
       break;
-    case 'water': {
+    case ELEMENT.water: {
       done.add(k);
-      const setup = teamHas(G, att, ['lightning', 'frost_ray', 'shock_bomb', 'frost_bomb', 'storm_staff']);
+      const setup = teamHas(G, att, [SKILL.lightning, SKILL.frost_ray, ITEM.shock_bomb, ITEM.frost_bomb, ITEM.storm_staff]);
       for (const c of G.creaturesAt(x, y)) {
         if (side(c) === side(att)) v += c.st?.burning ? 4 : setup ? -1.5 : 0;
         else v += setup ? 2.5 : 0.3;
       }
-      if (s?.type === 'fire') for (const c of G.creaturesAt(x, y)) if (side(c) === side(att)) v += 2;
+      if (s?.type === SURFACE.fire) for (const c of G.creaturesAt(x, y)) if (side(c) === side(att)) v += 2;
       break;
     }
-    case 'oil': {
+    case ELEMENT.oil: {
       done.add(k);
-      const fire = teamHas(G, att, ['firebolt', 'flare_shot', 'fire_bomb', 'lit_torch']);
+      const fire = teamHas(G, att, [SKILL.firebolt, SKILL.flare_shot, ITEM.fire_bomb, ITEM.lit_torch]);
       for (const c of G.creaturesAt(x, y)) v += side(c) !== side(att) ? (fire ? 3 : 0.5) : fire ? -2 : 0;
       break;
     }
-    case 'poison':
+    case ELEMENT.poison:
       done.add(k);
-      for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, 'poison'));
+      for (const c of G.creaturesAt(x, y)) v += creatureValue(att, c, 0, statusValue(c, ELEMENT.poison));
       break;
   }
   return v;
@@ -177,30 +187,30 @@ function predictElement(G, att, x, y, el, done) {
 function weaponValue(G, e, t, mult = 1) {
   const w = weaponOf(e);
   if (w.ammo && !e.inv?.some((s) => s.id === w.ammo)) return 0;
-  const h = hitChance(G.state, G.map, e, t, w.ranged ? 'ranged' : 'melee').chance / 100;
+  const h = hitChance(G.state, G.map, e, t, w.ranged ? ATTACK.ranged : ATTACK.melee).chance / 100;
   const avg = ((w.dmg[0] + w.dmg[1]) / 2) * statMult(e, w.stat) * mult * (1 + 0.5 * (critChance(e) + (w.crit || 0) / 100));
-  let v = creatureValue(e, t, estDamage(e, t, avg, w.type || 'physical'), w.el ? statusValue(t, w.el) * 0.5 : 0);
+  let v = creatureValue(e, t, estDamage(e, t, avg, w.type || DAMAGE.physical), w.el ? statusValue(t, w.el) * 0.5 : 0);
   const coat = w.stack?.d?.coat || e.inv?.find((s) => s.id === w.ammo && s.d)?.d?.coat;
-  if (coat && coat !== 'oil') v += creatureValue(e, t, estDamage(e, t, 3, coat), statusValue(t, coat));
+  if (coat && coat !== COATING.oil) v += creatureValue(e, t, estDamage(e, t, 3, coat), statusValue(t, coat));
   // creatures that fire cripples (the hydra stops regrowing, slimes and wisps burn) hunt whoever carries fire first
-  if (resistOf(e, 'fire') < 0 && carriesFire(t)) v *= 1.2;
+  if (resistOf(e, DAMAGE.fire) < 0 && carriesFire(t)) v *= 1.2;
   return v * h;
 }
-const carriesFire = (t) => !!(t.skills?.some((s) => s.id === 'firebolt' || s.id === 'flare_shot') || t.inv?.some((s) => s.id === 'fire_bomb' || s.id === 'ember_paste') || t.eq?.offhand?.id === 'lit_torch');
+const carriesFire = (t) => !!(t.skills?.some((s) => s.id === SKILL.firebolt || s.id === SKILL.flare_shot) || t.inv?.some((s) => s.id === ITEM.fire_bomb || s.id === ITEM.ember_paste) || t.eq?.offhand?.id === ITEM.lit_torch);
 function inReach(G, e, t, range, needLos) {
   return dist(e.x, e.y, t.x, t.y) <= range && (!needLos || los(G.map, G.index, e.x, e.y, t.x, t.y));
 }
 /** What the other side (and, for shock, our own side) is carrying that could hurt a creature standing in the wrong place. Computed once a decision. */
 export function toolsOf(G, e) {
   const foes = combatants(G).filter((a) => alive(a) && side(a) !== side(e));
-  const ranged = foes.some((a) => weaponOf(a).ranged || a.skills?.some((s) => SKILLS[s.id]?.target === 'tile'));
-  const shockIds = ['lightning', 'shock_bomb', 'storm_staff'];
+  const ranged = foes.some((a) => weaponOf(a).ranged || a.skills?.some((s) => SKILLS[s.id]?.target === AIM.tile));
+  const shockIds = [SKILL.lightning, ITEM.shock_bomb, ITEM.storm_staff];
   const allyShock = combatants(G).some((a) => a !== e && alive(a) && side(a) === side(e) && (a.skills?.some((s) => shockIds.includes(s.id)) || a.inv?.some((s) => shockIds.includes(s.id)) || shockIds.includes(a.eq?.weapon?.id)));
   return {
     shock: foesHave(G, e, shockIds),
-    frost: foesHave(G, e, ['frost_ray', 'frost_nova', 'frost_bomb']),
-    fire: foesHave(G, e, ['firebolt', 'flare_shot', 'fire_bomb']),
-    shove: foesHave(G, e, ['shield_bash', 'slam', 'gust', 'whirlwind']),
+    frost: foesHave(G, e, [SKILL.frost_ray, SKILL.frost_nova, ITEM.frost_bomb]),
+    fire: foesHave(G, e, [SKILL.firebolt, SKILL.flare_shot, ITEM.fire_bomb]),
+    shove: foesHave(G, e, [SKILL.shield_bash, SKILL.slam, SKILL.gust, SKILL.whirlwind]),
     ranged, allyShock,
   };
 }
@@ -214,10 +224,10 @@ const take = (e, el) => Math.max(0, Math.min(1.6, 1 - resistOf(e, el) / 100));
  */
 export function hazardCost(G, e, snap = envSnapshot(G), tl = toolsOf(G, e)) {
   const { state, map } = G;
-  const rF = take(e, 'fire'), rS = take(e, 'shock'), rP = take(e, 'poison'), rC = take(e, 'frost');
+  const rF = take(e, DAMAGE.fire), rS = take(e, DAMAGE.shock), rP = take(e, DAMAGE.poison), rC = take(e, DAMAGE.frost);
   const beast = !!ENEMIES[e.type]?.beast; // C1: beasts shy away from flames, campfires and torches
-  const scared = beast ? Object.values(state.entities).filter((o) => o !== e && !o.dead && (o.kind === 'object' ? (o.type === 'campfire' || o.type === 'forge') && o.lit : o.kind !== 'enemy' && o.eq?.offhand?.id === 'lit_torch')) : null;
-  const storm = snap.clim.weather === 'storm', burning = !!e.st?.burning, flier = !!e.flying;
+  const scared = beast ? Object.values(state.entities).filter((o) => o !== e && !o.dead && (o.kind === KIND.object ? (o.type === OBJECT.campfire || o.type === OBJECT.forge) && o.lit : o.kind !== KIND.enemy && o.eq?.offhand?.id === ITEM.lit_torch)) : null;
+  const storm = snap.clim.weather === WEATHER.storm, burning = !!e.st?.burning, flier = !!e.flying;
   const fireSoon = tl.fire || tl.shock || snap.fires > 0; // something could set oil, gas or powder off
   const struck = snap.strikeTargets?.has(e.id);
   return (x, y) => {
@@ -225,34 +235,34 @@ export function hazardCost(G, e, snap = envSnapshot(G), tl = toolsOf(G, e)) {
     const s = surfaceAt(state, map, k);
     const fear = scared && scared.some((o) => dist(o.x, o.y, x, y) <= 2.5) ? 3 : 0;
     if (s?.e && rS > 0) return 8 * rS + fear; // live current
-    if (beast && s?.type === 'fire') return 30 + fear;
+    if (beast && s?.type === SURFACE.fire) return 30 + fear;
     let c = fear, sp = 0; // c: harm that is happening or about to; sp: harm a foe could cause (capped, so it never outweighs a real fight)
     if (s) switch (s.type) {
-      case 'water': case 'blood': case 'poison': {
-        if (s.type === 'poison' && !s.m) { c += 5 * rP; if ((s.pw ?? 1) >= BURN_MIN && fireSoon) sp += 3 * rF; break; } // a strong cloud explodes if anything lights it
-        if (s.type === 'poison') c += 5 * rP;
+      case SURFACE.water: case SURFACE.blood: case SURFACE.poison: {
+        if (s.type === SURFACE.poison && !s.m) { c += 5 * rP; if ((s.pw ?? 1) >= BURN_MIN && fireSoon) sp += 3 * rF; break; } // a strong cloud explodes if anything lights it
+        if (s.type === SURFACE.poison) c += 5 * rP;
         sp += Math.max(tl.shock ? 3 * rS : 0, tl.frost ? 3 * rC : 0, tl.allyShock ? 2.5 * rS : 0, storm ? 1.5 * rS : 0); // a pool carries lightning and freezes
         if (snap.strike.has(k) && !struck) c += 8 * rS;
         break;
       }
-      case 'oil':
+      case SURFACE.oil:
         if (s.c) { c += 1; break; }
         if (snap.fireP.has(k) || snap.lava.adj.has(k)) c += 9 * rF; // flames beside it: the whole slick goes
         else if (fireSoon) sp += 3 * rF; else c += 1;
         if (burning && rF > 0) c += 4;
         break;
-      case 'ice': c += snap.crust.has(k) ? (s.t <= 1 ? 6 : s.t <= 2 ? 2.5 : 0.5) * rC : 1; break;
-      case 'crust': c += s.t <= 1 ? 12 * rF : s.t <= 3 ? 4 * rF : 0.5 * rF; break;
-      case 'steam': c += 2 * rF; break;
-      case 'fire': c += 8 * rF; break;
+      case SURFACE.ice: c += snap.crust.has(k) ? (s.t <= 1 ? 6 : s.t <= 2 ? 2.5 : 0.5) * rC : 1; break;
+      case SURFACE.crust: c += s.t <= 1 ? 12 * rF : s.t <= 3 ? 4 * rF : 0.5 * rF; break;
+      case SURFACE.steam: c += 2 * rF; break;
+      case SURFACE.fire: c += 8 * rF; break;
     }
     // the ground itself
     const g = groundAt(state, k)?.type;
-    if (g === 'gas') { if (snap.gasHot.has(k) || burning) c += 9 * rF; else if (fireSoon) sp += 3 * rF; }
-    else if (g === 'vines') c += flier ? 0 : 4; // thorns root whoever walks in
-    else if (g === 'resin') { if (fireSoon) sp += 2.5 * rF; else c += 1; }
-    else if (g === 'mud') c += burning ? -1 : 0.6;
-    else if (g === 'crater') c += 0.3;
+    if (g === GROUND_ID.gas) { if (snap.gasHot.has(k) || burning) c += 9 * rF; else if (fireSoon) sp += 3 * rF; }
+    else if (g === GROUND_ID.vines) c += flier ? 0 : 4; // thorns root whoever walks in
+    else if (g === GROUND_ID.resin) { if (fireSoon) sp += 2.5 * rF; else c += 1; }
+    else if (g === GROUND_ID.mud) c += burning ? -1 : 0.6;
+    else if (g === GROUND_ID.crater) c += 0.3;
     // looking a round ahead
     const p = snap.fireP.get(k);
     if (p) c += p * 12 * rF; // grass or vines next to a fire will catch
@@ -271,7 +281,7 @@ export function hazardCost(G, e, snap = envSnapshot(G), tl = toolsOf(G, e)) {
 /** Builds scored candidate actions for combatant e. Each: { v, ap, kind, ... } */
 export function candidates(G, e) {
   const out = [];
-  const basic = e.kind === 'player' && G.playerBrain === 'basic'; // no item / surface tactics
+  const basic = e.kind === KIND.player && G.playerBrain === BRAIN.basic; // no item / surface tactics
   const all = combatants(G);
   const foes = all.filter((c) => alive(c) && side(c) !== side(e));
   const friends = all.filter((c) => c && !c.dead && side(c) === side(e));
@@ -285,10 +295,10 @@ export function candidates(G, e) {
   const knockValue = (att, tgt, n) => {
     const o = knockOutcome(G, tgt, att.x, att.y, n);
     switch (o.kind) {
-      case 'lava': { const f = take0(tgt, 'fire'); return creatureValue(att, tgt, 12 * f, f ? 4 : 0) + 2; }
-      case 'deep': return creatureValue(att, tgt, 3 * take0(tgt, 'frost'), 2) + 2;
-      case 'fall': return creatureValue(att, tgt, 2.5 * o.drop, 0);
-      case 'wall': return 3;
+      case KNOCK.lava: { const f = take0(tgt, DAMAGE.fire); return creatureValue(att, tgt, 12 * f, f ? 4 : 0) + 2; }
+      case KNOCK.deep: return creatureValue(att, tgt, 3 * take0(tgt, DAMAGE.frost), 2) + 2;
+      case KNOCK.fall: return creatureValue(att, tgt, 2.5 * o.drop, 0);
+      case KNOCK.wall: return 3;
       default: { if (o.x === tgt.x && o.y === tgt.y) return 0; const r = riskOf(tgt); return 0.7 * Math.max(-6, Math.min(12, r(o.x, o.y) - r(tgt.x, tgt.y))); }
     }
   };
@@ -297,76 +307,76 @@ export function candidates(G, e) {
   for (const t of foes) {
     const v = weaponValue(G, e, t);
     if (v <= 0) continue;
-    if (inReach(G, e, t, w.range, w.range > 1)) out.push({ v, ap: w.ap, kind: 'attack', target: t });
+    if (inReach(G, e, t, w.range, w.range > 1)) out.push({ v, ap: w.ap, kind: PLAN.attack, target: t });
     else if (!w.ranged) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: G.creatureKeys(e), cost, maxNodes: 1500 });
       if (path && path.length && path.steps <= moveTiles + 1e-9) {
         const [ex, ey] = path[path.length - 1] || [e.x, e.y]; // do not walk up to a foe across a burning cell or into a gas pocket that is about to go
-        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps - 0.5 * Math.max(0, Math.min(8, cost(ex, ey) - cost(e.x, e.y))), ap: w.ap, kind: 'approach', target: t, path });
+        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps - 0.5 * Math.max(0, Math.min(8, cost(ex, ey) - cost(e.x, e.y))), ap: w.ap, kind: PLAN.approach, target: t, path });
       }
     }
   }
   // 1b) a lantern hanging over the other side: shoot it down and its burning oil falls on whoever stands below
   if (!basic) for (const o of Object.values(G.state.entities)) {
-    if (o.type !== 'lantern' || o.gone || o.dead || !inReach(G, e, o, w.range, w.range > 1)) continue;
+    if (o.type !== OBJECT.lantern || o.gone || o.dead || !inReach(G, e, o, w.range, w.range > 1)) continue;
     if (w.ammo && !e.inv?.some((s) => s.id === w.ammo)) continue;
     if (((w.dmg[0] + w.dmg[1]) / 2) * statMult(e, w.stat) < (o.hp ?? 3)) continue; // a hit must be enough to bring it down
     let v = 0;
     const seen = new Set();
-    for (const [tx, ty] of circleTiles(o.x, o.y, 1)) for (const c of G.creaturesAt(tx, ty)) if (!seen.has(c.id)) { seen.add(c.id); v += creatureValue(e, c, estDamage({}, c, 4.5, 'fire'), statusValue(c, 'fire')); }
-    if (v > 2) out.push({ v: v * 0.85 - 1, ap: w.ap, kind: 'attack', target: o });
+    for (const [tx, ty] of circleTiles(o.x, o.y, 1)) for (const c of G.creaturesAt(tx, ty)) if (!seen.has(c.id)) { seen.add(c.id); v += creatureValue(e, c, estDamage({}, c, 4.5, DAMAGE.fire), statusValue(c, ELEMENT.fire)); }
+    if (v > 2) out.push({ v: v * 0.85 - 1, ap: w.ap, kind: PLAN.attack, target: o });
   }
   // 2) skills
   for (const sk of e.skills || []) {
     const s = SKILLS[sk.id];
     if (sk.cd > 0 || s.ap > e.ap || s.req?.(e)) continue;
-    if (s.target === 'self') {
+    if (s.target === AIM.self) {
       let v = 0;
-      if (sk.id === 'cleave') for (const t of foes) if (dist(e.x, e.y, t.x, t.y) <= 1) v += weaponValue(G, e, t, 0.8);
-      if (sk.id === 'frost_nova') {
+      if (sk.id === SKILL.cleave) for (const t of foes) if (dist(e.x, e.y, t.x, t.y) <= 1) v += weaponValue(G, e, t, 0.8);
+      if (sk.id === SKILL.frost_nova) {
         const done = new Set();
         for (const [x, y] of circleTiles(e.x, e.y, 1)) {
-          for (const c of G.creaturesAt(x, y)) if (side(c) !== side(e)) v += creatureValue(e, c, estDamage(e, c, 5.5 * statMult(e, 'intellect'), 'frost'), statusValue(c, 'frost')) * hitChance(G.state, G.map, e, c, 'spell').chance / 100;
-          if (x !== e.x || y !== e.y) v += predictElement(G, e, x, y, 'frost', done);
+          for (const c of G.creaturesAt(x, y)) if (side(c) !== side(e)) v += creatureValue(e, c, estDamage(e, c, 5.5 * statMult(e, ATTR.intellect), DAMAGE.frost), statusValue(c, ELEMENT.frost)) * hitChance(G.state, G.map, e, c, ATTACK.spell).chance / 100;
+          if (x !== e.x || y !== e.y) v += predictElement(G, e, x, y, ELEMENT.frost, done);
         }
       }
-      if (sk.id === 'rally' && e.hp < e.maxHp * 0.6) v = Math.min(e.maxHp - e.hp, 6 + (e.attrs?.might || 3)) * 0.9;
-      if (v > 0) out.push({ v, ap: s.ap, kind: 'skill', id: sk.id, x: e.x, y: e.y });
+      if (sk.id === SKILL.rally && e.hp < e.maxHp * 0.6) v = Math.min(e.maxHp - e.hp, 6 + (e.attrs?.might || 3)) * 0.9;
+      if (v > 0) out.push({ v, ap: s.ap, kind: PLAN.skill, id: sk.id, x: e.x, y: e.y });
       continue;
     }
-    if (s.target === 'ally') {
+    if (s.target === AIM.ally) {
       for (const a of friends) {
         if (dist(e.x, e.y, a.x, a.y) > s.range) continue;
-        const v = a.downed ? 30 : a.hp < a.maxHp * 0.5 ? Math.min(a.maxHp - a.hp, 10 * statMult(e, 'intellect')) * 1.1 : 0;
-        if (v > 0) out.push({ v, ap: s.ap, kind: 'skill', id: sk.id, x: a.x, y: a.y, target: a });
+        const v = a.downed ? 30 : a.hp < a.maxHp * 0.5 ? Math.min(a.maxHp - a.hp, 10 * statMult(e, ATTR.intellect)) * 1.1 : 0;
+        if (v > 0) out.push({ v, ap: s.ap, kind: PLAN.skill, id: sk.id, x: a.x, y: a.y, target: a });
       }
       continue;
     }
     // enemy/tile targeted: foe tiles plus interesting surface tiles and barrels
     const tiles = new Map();
     for (const t of foes) tiles.set(G.map.idx(t.x, t.y), [t.x, t.y, t]);
-    if (s.target === 'tile') {
+    if (s.target === AIM.tile) {
       const r = s.range;
       for (const [x, y] of withinRange(e.x, e.y, r)) {
         if (!G.map.inb(x, y)) continue;
         const k = G.map.idx(x, y), sf = G.state.surfaces[k];
-        const barrel = G.objectsAt(x, y).some((o) => o.type === 'barrel' && (o.liquid === 'oil' || o.liquid === 'powder'));
-        if ((sf && ['oil', 'poison', 'water', 'blood'].includes(sf.type)) || barrel || (G.map.tiles[k] === 1 && (x + y) % 6 === 0)) if (!tiles.has(k)) tiles.set(k, [x, y, null]);
+        const barrel = G.objectsAt(x, y).some((o) => o.type === OBJECT.barrel && (o.liquid === BARREL.oil || o.liquid === BARREL.powder));
+        if ((sf && [SURFACE.oil, SURFACE.poison, SURFACE.water, SURFACE.blood].includes(sf.type)) || barrel || (G.map.tiles[k] === 1 && (x + y) % 6 === 0)) if (!tiles.has(k)) tiles.set(k, [x, y, null]);
       }
     }
     for (const [x, y, t0] of tiles.values()) {
       const tgt = t0 || G.creaturesAt(x, y).find((c) => side(c) !== side(e));
-      if (s.target === 'enemy' && !tgt) continue;
+      if (s.target === AIM.enemy && !tgt) continue;
       if (skillError(G.state, G.map, G.index, e, sk, { x, y, target: tgt }, losFn)) continue;
       let v = 0;
-      if (sk.id === 'aimed_shot') v = weaponValue(G, e, tgt, 1.6);
+      if (sk.id === SKILL.aimed_shot) v = weaponValue(G, e, tgt, 1.6);
       else {
         const d = SKILL_DMG[sk.id];
         if (d && tgt && side(tgt) !== side(e)) {
-          const h = s.attack ? hitChance(G.state, G.map, e, tgt, 'spell').chance / 100 : 1;
-          v += creatureValue(e, tgt, estDamage(e, tgt, ((d[0] + d[1]) / 2) * (d[3] ? statMult(e, d[3]) : 1), d[2]), statusValue(tgt, d[2]) * (d[2] === 'physical' ? 0 : 1)) * h;
-          if (sk.id === 'shield_bash') v += (4 + knockValue(e, tgt, 2)) * h;
-          if (sk.id === 'slam') v += (3 + knockValue(e, tgt, 3)) * h; // the terrain is the weapon: lava, deep water, ledges
+          const h = s.attack ? hitChance(G.state, G.map, e, tgt, ATTACK.spell).chance / 100 : 1;
+          v += creatureValue(e, tgt, estDamage(e, tgt, ((d[0] + d[1]) / 2) * (d[3] ? statMult(e, d[3]) : 1), d[2]), statusValue(tgt, d[2]) * (d[2] === DAMAGE.physical ? 0 : 1)) * h;
+          if (sk.id === SKILL.shield_bash) v += (4 + knockValue(e, tgt, 2)) * h;
+          if (sk.id === SKILL.slam) v += (3 + knockValue(e, tgt, 3)) * h; // the terrain is the weapon: lava, deep water, ledges
         }
         const el = !basic && SKILL_EL[sk.id];
         if (el) {
@@ -374,8 +384,8 @@ export function candidates(G, e) {
           for (const [ax, ay] of s.aoe ? circleTiles(x, y, s.aoe) : [[x, y]]) v += predictElement(G, e, ax, ay, el, done); // a bolt lands on one tile, a rain on a disc
         }
       }
-      if (ENEMIES[e.type]?.storm && snap.clim.weather === 'storm' && (sk.id === 'lightning' || sk.id === 'rain')) v *= 1.3; // storm-born creatures are bolder under their own sky
-      if (v > 0) out.push({ v, ap: s.ap, kind: 'skill', id: sk.id, x, y, target: tgt });
+      if (ENEMIES[e.type]?.storm && snap.clim.weather === WEATHER.storm && (sk.id === SKILL.lightning || sk.id === SKILL.rain)) v *= 1.3; // storm-born creatures are bolder under their own sky
+      if (v > 0) out.push({ v, ap: s.ap, kind: PLAN.skill, id: sk.id, x, y, target: tgt });
     }
   }
   // 3) get out of danger: standing in fire, poison, live water or a gas pocket that is about to go, on grass the fire is creeping into, or by a vent about to burst
@@ -393,11 +403,11 @@ export function candidates(G, e) {
     if (safe) {
       const path = findPath(G.map, G.index, e.x, e.y, safe[0], safe[1], { blockCreatures: block, cost, maxNodes: 800 });
       // active hazards (fire, poison, live current, a hot gas pocket) are urgent; merely risky ground (water/oil a foe could ignite or electrify) is not
-      if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: 0, kind: 'move', x: safe[0], y: safe[1], path });
+      if (path?.length) out.push({ v: danger >= 5 ? danger * 1.6 : 1.5, ap: 0, kind: PLAN.move, x: safe[0], y: safe[1], path });
     }
   }
   // 3b) a burning creature panics and runs for the nearest water (C2): a puddle, a pool or the shallows
-  if (e.st?.burning && !e.st.wet && resistOf(e, 'fire') < 100 && moveTiles > 0 && e.kind === 'enemy') {
+  if (e.st?.burning && !e.st.wet && resistOf(e, DAMAGE.fire) < 100 && moveTiles > 0 && e.kind === KIND.enemy) {
     const block = G.creatureKeys(e);
     let wet = null;
     for (const [x, y, d] of reachable(G, e, Math.min(moveTiles, 24), block)) {
@@ -406,7 +416,7 @@ export function candidates(G, e) {
     }
     if (wet) {
       const path = findPath(G.map, G.index, e.x, e.y, wet[0], wet[1], { blockCreatures: block, maxNodes: 800 });
-      if (path?.length) out.push({ v: 12, ap: 0, kind: 'move', x: wet[0], y: wet[1], path });
+      if (path?.length) out.push({ v: 12, ap: 0, kind: PLAN.move, x: wet[0], y: wet[1], path });
     }
   }
   // 4) throwables & consumables (players carry items)
@@ -417,7 +427,7 @@ export function candidates(G, e) {
       const d = ITEMS[st.id];
       if (seen.has(st.id)) return;
       seen.add(st.id);
-      if (d.throw && (d.throw.dmg || d.throw.el || d.throw.liquid) && st.id !== 'flask_water' || (st.id === 'flask_water' && teamHas(G, e, ['lightning', 'frost_ray']))) {
+      if (d.throw && (d.throw.dmg || d.throw.el || d.throw.liquid) && st.id !== ITEM.flask_water || (st.id === ITEM.flask_water && teamHas(G, e, [SKILL.lightning, SKILL.frost_ray]))) {
         if (tap > e.ap) return;
         const t = d.throw;
         const cand = new Map();
@@ -430,16 +440,16 @@ export function candidates(G, e) {
             if (t.liquid) v += predictElement(G, e, ax, ay, t.liquid, new Set());
           }
           if (t.el) for (const [ax, ay] of circleTiles(x, y, t.r || 0)) v += predictElement(G, e, ax, ay, t.el, done);
-          if (st.id === 'healing_potion' || st.id === 'smoke_bomb') v = 0;
+          if (st.id === ITEM.healing_potion || st.id === ITEM.smoke_bomb) v = 0;
           v -= d.v * 0.15; // don't waste expensive bombs on scraps
-          if (v > 0) out.push({ v, ap: tap, kind: 'throw', ref: i, x, y });
+          if (v > 0) out.push({ v, ap: tap, kind: PLAN.throw, ref: i, x, y });
         }
       }
-      if (d.use?.heal && e.ap >= 1 && e.hp < e.maxHp * 0.4) out.push({ v: Math.min(e.maxHp - e.hp, d.use.heal[1]) + (e.hp < e.maxHp * 0.25 ? 8 : 0), ap: 1, kind: 'use', ref: i });
-      if (st.id === 'healing_potion') for (const a of friends) if (a.downed && a !== e) {
+      if (d.use?.heal && e.ap >= 1 && e.hp < e.maxHp * 0.4) out.push({ v: Math.min(e.maxHp - e.hp, d.use.heal[1]) + (e.hp < e.maxHp * 0.25 ? 8 : 0), ap: 1, kind: PLAN.use, ref: i });
+      if (st.id === ITEM.healing_potion) for (const a of friends) if (a.downed && a !== e) {
         const path = dist(e.x, e.y, a.x, a.y) <= 1 ? Object.assign([], { steps: 0 }) : findPath(G.map, G.index, e.x, e.y, a.x, a.y, { range: 1, blockCreatures: G.creatureKeys(e), maxNodes: 1500 });
         if (!path) continue;
-        if (path.steps <= e.mp + 1e-9 && e.ap >= 1) out.push({ v: 28 - 0.02 * path.steps, ap: 1, kind: 'revive', ref: i, target: a });
+        if (path.steps <= e.mp + 1e-9 && e.ap >= 1) out.push({ v: 28 - 0.02 * path.steps, ap: 1, kind: PLAN.revive, ref: i, target: a });
       }
     });
   }
@@ -455,7 +465,7 @@ function positionMove(G, e) {
   const maxTiles = Math.min(24, e.mp);
   if (maxTiles <= 0) return null;
   let reach = w.range;
-  for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === 'tile' || s.target === 'enemy') reach = Math.max(reach, Math.min(s.range, 7)); }
+  for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === AIM.tile || s.target === AIM.enemy) reach = Math.max(reach, Math.min(s.range, 7)); }
   const ranged = reach > 1;
   foes.sort((a, b) => dist(e.x, e.y, a.x, a.y) - dist(e.x, e.y, b.x, b.y));
   const snap = SNAP = envSnapshot(G), tl = toolsOf(G, e);
@@ -472,10 +482,10 @@ function positionMove(G, e) {
   const dv = e.st?.nightsight || ENEMIES[e.type]?.darkvision;
   const mates = all.filter((c) => c !== e && alive(c) && side(c) === side(e));
   const spread = tl.fire || tl.shock || tl.frost; // foes with area attacks: do not huddle
-  const fireImmune = resistOf(e, 'fire') >= 100, frostImmune = resistOf(e, 'frost') >= 100;
-  const fireUser = !fireImmune && (e.skills?.some((s) => s.id === 'firebolt' || s.id === 'flare_shot') || e.inv?.some((s) => s.id === 'fire_bomb') || w.el === 'fire');
-  const fireNative = fireImmune && (ENEMIES[e.type]?.trail === 'fire' || e.skills?.some((s) => s.id === 'firebolt'));
-  const frostNative = frostImmune && ENEMIES[e.type]?.trail === 'frost';
+  const fireImmune = resistOf(e, DAMAGE.fire) >= 100, frostImmune = resistOf(e, DAMAGE.frost) >= 100;
+  const fireUser = !fireImmune && (e.skills?.some((s) => s.id === SKILL.firebolt || s.id === SKILL.flare_shot) || e.inv?.some((s) => s.id === ITEM.fire_bomb) || w.el === COATING.fire);
+  const fireNative = fireImmune && (ENEMIES[e.type]?.trail === TRAIL.fire || e.skills?.some((s) => s.id === SKILL.firebolt));
+  const frostNative = frostImmune && ENEMIES[e.type]?.trail === TRAIL.frost;
   let best = null, bestS = -1e9;
   for (const [x, y, d] of reachable(G, e, maxTiles, block)) {
     let sc = -cost(x, y) * 2 - d * 0.15;
@@ -530,7 +540,7 @@ export function botStep(G, e) {
   let path;
   try { path = positionMove(G, e); } finally { thawLight(G.state); }
   if (path) {
-    if (e.kind === 'player') G.handleAction(e.pid, { type: 'move', x: path[path.length - 1][0], y: path[path.length - 1][1] });
+    if (e.kind === KIND.player) G.handleAction(e.pid, { type: ACTION.move, x: path[path.length - 1][0], y: path[path.length - 1][1] });
     else { G.payMove(e, path.steps); G.startPath(e, path, null); }
     if (JSON.stringify([e.ap, e.mp, e.x, e.y, e.inv?.length, r.path.length]) === before) return null;
     r.moved = (r.moved || 0) + 1;
@@ -541,24 +551,24 @@ export function botStep(G, e) {
 const key = (c) => [c.kind, c.id, c.target?.id, c.x, c.y, c.ref].join(':');
 
 function exec(G, e, c) {
-  if (e.kind === 'player') {
+  if (e.kind === KIND.player) {
     const pid = e.pid;
     switch (c.kind) {
-      case 'attack': case 'approach': return G.handleAction(pid, { type: 'attack', target: c.target.id });
-      case 'skill': return G.handleAction(pid, { type: 'skill', id: c.id, x: c.x, y: c.y, target: c.target?.id });
-      case 'throw': return G.handleAction(pid, { type: 'throw', ref: c.ref, x: c.x, y: c.y });
-      case 'use': return G.handleAction(pid, { type: 'use', ref: c.ref });
-      case 'revive': return G.handleAction(pid, { type: 'apply', ref: c.ref, target: c.target.id, rule: 'heal_ally' });
-      case 'move': return G.handleAction(pid, { type: 'move', x: c.x, y: c.y });
+      case PLAN.attack: case PLAN.approach: return G.handleAction(pid, { type: ACTION.attack, target: c.target.id });
+      case PLAN.skill: return G.handleAction(pid, { type: ACTION.skill, id: c.id, x: c.x, y: c.y, target: c.target?.id });
+      case PLAN.throw: return G.handleAction(pid, { type: ACTION.throw, ref: c.ref, x: c.x, y: c.y });
+      case PLAN.use: return G.handleAction(pid, { type: ACTION.use, ref: c.ref });
+      case PLAN.revive: return G.handleAction(pid, { type: ACTION.apply, ref: c.ref, target: c.target.id, rule: 'heal_ally' });
+      case PLAN.move: return G.handleAction(pid, { type: ACTION.move, x: c.x, y: c.y });
     }
     return;
   }
   // enemies act directly (they have no client)
   const w = weaponOf(e);
   switch (c.kind) {
-    case 'attack': e.ap -= w.ap; G.weaponAttack(e, c.target); return;
-    case 'approach': case 'move': G.payMove(e, c.path.steps); G.startPath(e, c.path, null); return;
-    case 'skill': { const sk = e.skills.find((s) => s.id === c.id); G.castSkill(e, sk, { x: c.x, y: c.y, target: c.target }); return; }
+    case PLAN.attack: e.ap -= w.ap; G.weaponAttack(e, c.target); return;
+    case PLAN.approach: case PLAN.move: G.payMove(e, c.path.steps); G.startPath(e, c.path, null); return;
+    case PLAN.skill: { const sk = e.skills.find((s) => s.id === c.id); G.castSkill(e, sk, { x: c.x, y: c.y, target: c.target }); return; }
   }
 }
 
@@ -566,41 +576,41 @@ function exec(G, e, c) {
 /** Cheap "player habits" outside combat: spend points, craft bombs, carry a torch in the dark, loot. */
 export function botPrep(G, e, { lootNear = true } = {}) {
   const pid = e.pid;
-  const primary = { sellsword: 'might', ranger: 'finesse', alchemist: 'intellect', elementalist: 'intellect' }[e.cls];
+  const primary = { sellsword: ATTR.might, ranger: ATTR.finesse, alchemist: ATTR.intellect, elementalist: ATTR.intellect }[e.cls];
   // gear up like a player would: best weapon of the same style, best armor, a shield if one hand is free
   const wScore = (id) => { const w = ITEMS[id]?.weapon; return w ? ((w.dmg[0] + w.dmg[1]) / 2) * statMult(e, w.stat) * (w.el ? 1.15 : 1) : 0; };
   const curW = e.eq.weapon && ITEMS[e.eq.weapon.id].weapon;
   let bestW = null, bestS = e.eq.weapon ? wScore(e.eq.weapon.id) : 0;
   e.inv.forEach((s, i) => {
     const w = ITEMS[s.id].weapon;
-    if (!w || ITEMS[s.id].slot !== 'weapon' || (!!w.ranged !== !!curW?.ranged) || (w.ammo && !e.inv.some((a) => a.id === w.ammo))) return;
+    if (!w || ITEMS[s.id].slot !== SLOT.weapon || (!!w.ranged !== !!curW?.ranged) || (w.ammo && !e.inv.some((a) => a.id === w.ammo))) return;
     if (wScore(s.id) > bestS * 1.05) { bestS = wScore(s.id); bestW = i; }
   });
-  if (bestW != null) G.handleAction(pid, { type: 'equip', ref: bestW });
-  for (const slot of ['armor', 'offhand']) {
-    if (slot === 'offhand' && (e.eq.weapon && ITEMS[e.eq.weapon.id].weapon?.twoHanded)) continue;
+  if (bestW != null) G.handleAction(pid, { type: ACTION.equip, ref: bestW });
+  for (const slot of [SLOT.armor, SLOT.offhand]) {
+    if (slot === SLOT.offhand && (e.eq.weapon && ITEMS[e.eq.weapon.id].weapon?.twoHanded)) continue;
     const cur = e.eq[slot] ? ITEMS[e.eq[slot].id].armor || 0 : 0;
     const i = e.inv.findIndex((s) => ITEMS[s.id].slot === slot && (ITEMS[s.id].armor || 0) > cur);
-    if (i >= 0 && !(slot === 'offhand' && e.eq.offhand?.id === 'lit_torch')) G.handleAction(pid, { type: 'equip', ref: i });
+    if (i >= 0 && !(slot === SLOT.offhand && e.eq.offhand?.id === ITEM.lit_torch)) G.handleAction(pid, { type: ACTION.equip, ref: i });
   }
-  while (e.pts > 0) G.handleAction(pid, { type: 'allocate', attr: e.pts % 2 ? 'vigor' : primary });
-  for (const rid of ['fire_bomb', 'healing_potion', 'frost_bomb', 'shock_bomb']) {
-    for (let n = 0; n < 3; n++) { const before = e.inv.length + JSON.stringify(e.inv).length; G.handleAction(pid, { type: 'craft', recipe: rid }); if (e.inv.length + JSON.stringify(e.inv).length === before) break; }
+  while (e.pts > 0) G.handleAction(pid, { type: ACTION.allocate, attr: e.pts % 2 ? ATTR.vigor : primary });
+  for (const rid of [ITEM.fire_bomb, ITEM.healing_potion, ITEM.frost_bomb, ITEM.shock_bomb]) {
+    for (let n = 0; n < 3; n++) { const before = e.inv.length + JSON.stringify(e.inv).length; G.handleAction(pid, { type: ACTION.craft, recipe: rid }); if (e.inv.length + JSON.stringify(e.inv).length === before) break; }
   }
   // light: melee fighters carry a torch at night (they must see their target); ranged lurk in the dark
   const melee = !weaponOf(e).ranged;
   const dark = lightMap(G.state, G.map)[G.map.idx(e.x, e.y)] < 2;
-  if (melee && dark && e.cls !== 'sellsword') {
-    let ti = e.inv.findIndex((s) => s.id === 'lit_torch');
-    if (ti < 0) { const t = e.inv.findIndex((s) => s.id === 'torch'); if (t >= 0) G.handleAction(pid, { type: 'craft', recipe: 'lit_torch' }); ti = e.inv.findIndex((s) => s.id === 'lit_torch'); }
-    if (ti >= 0 && e.eq.offhand?.id !== 'lit_torch') G.handleAction(pid, { type: 'equip', ref: ti });
+  if (melee && dark && e.cls !== CLASS.sellsword) {
+    let ti = e.inv.findIndex((s) => s.id === ITEM.lit_torch);
+    if (ti < 0) { const t = e.inv.findIndex((s) => s.id === ITEM.torch); if (t >= 0) G.handleAction(pid, { type: ACTION.craft, recipe: ITEM.lit_torch }); ti = e.inv.findIndex((s) => s.id === ITEM.lit_torch); }
+    if (ti >= 0 && e.eq.offhand?.id !== ITEM.lit_torch) G.handleAction(pid, { type: ACTION.equip, ref: ti });
   }
-  if (dark && !e.st.nightsight) { const n = e.inv.findIndex((s) => s.id === 'nightsight'); if (n >= 0 && (!melee || e.cls === 'sellsword')) G.handleAction(pid, { type: 'use', ref: n }); }
+  if (dark && !e.st.nightsight) { const n = e.inv.findIndex((s) => s.id === ITEM.nightsight); if (n >= 0 && (!melee || e.cls === CLASS.sellsword)) G.handleAction(pid, { type: ACTION.use, ref: n }); }
   if (lootNear) for (const c of Object.values(G.state.entities)) {
     if (!c.items?.length || c.locked || dist(c.x, c.y, e.x, e.y) > 12) continue;
-    if (c.kind === 'object' && c.type !== 'chest' && c.type !== 'pile') continue;
+    if (c.kind === KIND.object && c.type !== OBJECT.chest && c.type !== OBJECT.pile) continue;
     G.place(e, ...G.freeTileNear(c.x, c.y));
-    G.handleAction(pid, { type: 'take', from: c.id, all: true });
+    G.handleAction(pid, { type: ACTION.take, from: c.id, all: true });
   }
 }
 export { maxAp };
