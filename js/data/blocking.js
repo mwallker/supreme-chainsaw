@@ -48,7 +48,7 @@ export const BEINGS = {
 };
 
 /** The row of a thing: { kind: 'object' | 'fixture', type }, or a creature by its kind. @type {(e: Thing) => Fixture | WorldObject | Being | undefined} */
-export const rowOf = (e) => (e.kind === KIND.object ? OBJECTS[e.type] : e.kind === KIND.fixture ? FIXTURES[e.type] : BEINGS[e.kind]);
+export const rowOf = (e) => (e.kind === KIND.OBJECT ? OBJECTS[e.type] : e.kind === KIND.FIXTURE ? FIXTURES[e.type] : BEINGS[e.kind]);
 /**
  * Does it keep creatures from standing where it is? `half` is how far it goes to its side, if it comes in many sizes.
  * Without `half`, or without a limit in the row, the comparison is false and the mark alone decides.

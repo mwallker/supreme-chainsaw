@@ -1,6 +1,6 @@
 {
   // The simulation, checked less strictly than js/data: parameters need no types and nothing is said about null, but a name that does
-  // not exist is an error, such as DAMAGE.frie. A file that is ready for the strict check starts with `// @ts-check`.
+  // not exist is an error, such as DAMAGE.FRIE. A file that is ready for the strict check starts with `// @ts-check`.
   "extends": "./tsconfig.json",
   "compilerOptions": { "checkJs": true, "noImplicitAny": false, "strictNullChecks": false },
   "include": ["js/sim"]

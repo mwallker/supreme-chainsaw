@@ -62,17 +62,17 @@ const sim = fs.readdirSync(new URL('../js/sim/', import.meta.url))
   .map((f) => fs.readFileSync(new URL(`../js/sim/${f}`, import.meta.url), 'utf8')).join('\n');
 /** What the code names, by the members of the enums in sim/enums.js. Finding nothing means that the pattern no longer fits the code. */
 const emitted = (re) => {
-  const found = [...new Set([...sim.matchAll(re)].map((m) => m.slice(1).join('.')))];
+  const found = [...new Set([...sim.matchAll(re)].map((m) => m.slice(1).join('.').toLowerCase()))];
   assert.ok(found.length > 5, `${re} finds only ${found.length} names in js/sim`);
   return found;
 };
-for (const type of emitted(/fx\(\{ type: FX\.([a-z_]+)/g)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
-for (const id of emitted(/react\(G, ELEMENT\.([a-z]+), REACTION\.([a-z]+)/g)) assert.ok(REACTIONS[id], `reaction "${id}" is not in REACTIONS`);
-for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: SURFACE\.([a-z_]+)/g)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
-for (const type of Object.keys(FX)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
-for (const type of Object.keys(SURFACE)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
-assert.deepEqual(Object.keys(GROUND_ID).sort(), Object.keys(GROUND).sort(), 'GROUND_ID has the rows of GROUND');
-assert.deepEqual(Object.keys(SURFACE).filter((type) => type !== 'crust').sort(), Object.keys(SURF).sort(), 'SURFACE has the rows of SURF, and the crust');
+for (const type of emitted(/fx\(\{ type: FX\.([A-Z_]+)/g)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
+for (const id of emitted(/react\(G, ELEMENT\.([A-Z]+), REACTION\.([A-Z]+)/g)) assert.ok(REACTIONS[id], `reaction "${id}" is not in REACTIONS`);
+for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: SURFACE\.([A-Z_]+)/g)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
+for (const type of Object.values(FX)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
+for (const type of Object.values(SURFACE)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
+assert.deepEqual(Object.values(GROUND_ID).sort(), Object.keys(GROUND).sort(), 'GROUND_ID has the rows of GROUND');
+assert.deepEqual(Object.values(SURFACE).filter((type) => type !== 'crust').sort(), Object.keys(SURF).sort(), 'SURFACE has the rows of SURF, and the crust');
 
 console.log(`Render catalog checks passed (${CATALOG.length} entries, ${MISSING.length} without a handler)`);
 

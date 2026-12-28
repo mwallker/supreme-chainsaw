@@ -15,48 +15,48 @@
 import { EFFECT, idsOf, MOTION } from './enums.js';
 
 /** @type {Windup} */
-const cast = { anim: MOTION.cast, ms: 300 };
+const cast = { anim: MOTION.CAST, ms: 300 };
 /** @type {Windup} */
-const shoot = { anim: MOTION.shoot, ms: 320 };
+const shoot = { anim: MOTION.SHOOT, ms: 320 };
 /** @type {(effect: EffectId) => Flight} */
 const flying = (effect) => ({ effect, ms: 120, perMetre: 40 });
 
 const rows = /** @satisfies {Record<string, Cast>} */ ({
   // ---- weapons and things thrown by hand
-  strike: { n: 'Melee attack', windup: { anim: MOTION.attack, ms: 240 }, release: [EFFECT.slash] },
-  shot: { n: 'Bow shot', windup: shoot, flight: flying(EFFECT.arrow) },
-  spark: { n: 'Staff shot', windup: cast, flight: flying(EFFECT.arrow) },
-  throw: { n: 'Throw a flask', windup: { anim: MOTION.throw, ms: 240 }, flight: { effect: EFFECT.thrown, ms: 220, perMetre: 45 }, impact: [EFFECT.splash] },
-  toss: { n: 'Throw an item', windup: { anim: MOTION.throw, ms: 240 }, flight: { effect: EFFECT.thrown, ms: 220, perMetre: 45 } },
+  strike: { n: 'Melee attack', windup: { anim: MOTION.ATTACK, ms: 240 }, release: [EFFECT.SLASH] },
+  shot: { n: 'Bow shot', windup: shoot, flight: flying(EFFECT.ARROW) },
+  spark: { n: 'Staff shot', windup: cast, flight: flying(EFFECT.ARROW) },
+  throw: { n: 'Throw a flask', windup: { anim: MOTION.THROW, ms: 240 }, flight: { effect: EFFECT.THROWN, ms: 220, perMetre: 45 }, impact: [EFFECT.SPLASH] },
+  toss: { n: 'Throw an item', windup: { anim: MOTION.THROW, ms: 240 }, flight: { effect: EFFECT.THROWN, ms: 220, perMetre: 45 } },
 
   // ---- skills
-  cleave: { windup: { anim: MOTION.cleave, ms: 300 }, release: [EFFECT.slash] },
-  slam: { windup: { anim: MOTION.slam, ms: 380 }, hurt: MOTION.stagger },
-  shield_bash: { windup: { anim: MOTION.bash, ms: 260 }, hurt: MOTION.stagger },
-  aimed_shot: { windup: { anim: MOTION.shoot, ms: 520 }, flight: flying(EFFECT.arrow), hurt: MOTION.stagger },
-  flare_shot: { windup: shoot, flight: flying(EFFECT.fire_arrow) },
-  rally: { windup: { anim: MOTION.heal, ms: 260 } },
-  dash: { windup: { anim: MOTION.dash, ms: 0 } },
-  mend: { windup: { anim: MOTION.heal, ms: 300 }, flight: flying(EFFECT.healing_mote), receive: MOTION.heal },
-  firebolt: { windup: cast, flight: flying(EFFECT.fire_bolt) },
-  acid_splash: { windup: cast, flight: flying(EFFECT.poison_glob) },
-  spit: { windup: { anim: MOTION.spit, ms: 280 }, flight: flying(EFFECT.poison_glob) },
-  thornvine: { windup: cast, flight: flying(EFFECT.thorn_seed) },
-  frost_ray: { windup: cast, release: [EFFECT.frost_ray] },
-  lightning: { windup: cast, release: [EFFECT.lightning] },
-  gust: { windup: cast, release: [EFFECT.wind_gust] },
-  stone_wall: { windup: { anim: MOTION.raise, ms: 380 } },
-  frost_nova: { windup: { anim: MOTION.burst, ms: 340 }, impact: [EFFECT.frost_nova] },
-  whirlwind: { windup: { anim: MOTION.spin, ms: 340 }, impact: [EFFECT.wind_ring] },
-  tremor: { windup: { anim: MOTION.slam, ms: 380 }, impact: [{ effect: EFFECT.earth_burst, c: '#b79d6b' }, { effect: EFFECT.quake, p: 8 }] },
-  rockfall: { windup: { anim: MOTION.raise, ms: 380 }, impact: [EFFECT.earth_burst, EFFECT.quake], hurt: MOTION.stagger },
-  regrow: { windup: { anim: MOTION.raise, ms: 380 }, impact: [EFFECT.life_ring] },
-  rain: { windup: { anim: MOTION.raise, ms: 380 }, impact: [EFFECT.rain] },
-  cleansing_rain: { windup: { anim: MOTION.raise, ms: 380 }, impact: [EFFECT.rain] },
+  cleave: { windup: { anim: MOTION.CLEAVE, ms: 300 }, release: [EFFECT.SLASH] },
+  slam: { windup: { anim: MOTION.SLAM, ms: 380 }, hurt: MOTION.STAGGER },
+  shield_bash: { windup: { anim: MOTION.BASH, ms: 260 }, hurt: MOTION.STAGGER },
+  aimed_shot: { windup: { anim: MOTION.SHOOT, ms: 520 }, flight: flying(EFFECT.ARROW), hurt: MOTION.STAGGER },
+  flare_shot: { windup: shoot, flight: flying(EFFECT.FIRE_ARROW) },
+  rally: { windup: { anim: MOTION.HEAL, ms: 260 } },
+  dash: { windup: { anim: MOTION.DASH, ms: 0 } },
+  mend: { windup: { anim: MOTION.HEAL, ms: 300 }, flight: flying(EFFECT.HEALING_MOTE), receive: MOTION.HEAL },
+  firebolt: { windup: cast, flight: flying(EFFECT.FIRE_BOLT) },
+  acid_splash: { windup: cast, flight: flying(EFFECT.POISON_GLOB) },
+  spit: { windup: { anim: MOTION.SPIT, ms: 280 }, flight: flying(EFFECT.POISON_GLOB) },
+  thornvine: { windup: cast, flight: flying(EFFECT.THORN_SEED) },
+  frost_ray: { windup: cast, release: [EFFECT.FROST_RAY] },
+  lightning: { windup: cast, release: [EFFECT.LIGHTNING] },
+  gust: { windup: cast, release: [EFFECT.WIND_GUST] },
+  stone_wall: { windup: { anim: MOTION.RAISE, ms: 380 } },
+  frost_nova: { windup: { anim: MOTION.BURST, ms: 340 }, impact: [EFFECT.FROST_NOVA] },
+  whirlwind: { windup: { anim: MOTION.SPIN, ms: 340 }, impact: [EFFECT.WIND_RING] },
+  tremor: { windup: { anim: MOTION.SLAM, ms: 380 }, impact: [{ effect: EFFECT.EARTH_BURST, c: '#b79d6b' }, { effect: EFFECT.QUAKE, p: 8 }] },
+  rockfall: { windup: { anim: MOTION.RAISE, ms: 380 }, impact: [EFFECT.EARTH_BURST, EFFECT.QUAKE], hurt: MOTION.STAGGER },
+  regrow: { windup: { anim: MOTION.RAISE, ms: 380 }, impact: [EFFECT.LIFE_RING] },
+  rain: { windup: { anim: MOTION.RAISE, ms: 380 }, impact: [EFFECT.RAIN] },
+  cleansing_rain: { windup: { anim: MOTION.RAISE, ms: 380 }, impact: [EFFECT.RAIN] },
 });
 /** @type {Record<keyof typeof rows, Cast>} */
 export const CASTS = rows;
-/** The casts that are skills. @type {{ readonly [K in SkillId]: K }} */
+/** The casts that are skills. @type {{ readonly [K in SkillId as Uppercase<K>]: K }} */
 export const SKILL = idsOf(CASTS);
 
 /**

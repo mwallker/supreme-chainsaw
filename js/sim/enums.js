@@ -1,59 +1,60 @@
-// The names that the rules share among themselves. As in data/enums.js, a member is called like its value. Names that the rows of
+// The names that the rules share among themselves. As in data/enums.js, a member is called like its value, in upper case. Names that the rows of
 // js/data use too are there. This file imports nothing, so that every module of the simulation can use it.
 
 // ---- the world
 /** What lies on the ground: the rows of SURF in rules.js, and the crust on lava. */
 export const SURFACE = Object.freeze({
-  water: 'water', blood: 'blood', oil: 'oil', poison: 'poison', fire: 'fire', ice: 'ice', steam: 'steam', smoke: 'smoke', crust: 'crust',
+  WATER: 'water', BLOOD: 'blood', OIL: 'oil', POISON: 'poison', FIRE: 'fire', ICE: 'ice', STEAM: 'steam', SMOKE: 'smoke', CRUST: 'crust',
 });
 /** What became of the ground itself: the rows of GROUND in rules.js. */
 export const GROUND_ID = Object.freeze({
-  crater: 'crater', snow: 'snow', rime: 'rime', scorch: 'scorch', mud: 'mud', vines: 'vines', resin: 'resin', gas: 'gas',
+  CRATER: 'crater', SNOW: 'snow', RIME: 'rime', SCORCH: 'scorch', MUD: 'mud', VINES: 'vines', RESIN: 'resin', GAS: 'gas',
 });
 /** The time of day, see phaseOf() in light.js. */
-export const PHASE = Object.freeze({ dawn: 'dawn', day: 'day', dusk: 'dusk', night: 'night' });
+export const PHASE = Object.freeze({ DAWN: 'dawn', DAY: 'day', DUSK: 'dusk', NIGHT: 'night' });
 /** What sets off a trap: the end of its item, such as trap_oil. */
-export const TRAP = Object.freeze({ powder: 'powder', frost: 'frost', oil: 'oil' });
+export const TRAP = Object.freeze({ POWDER: 'powder', FROST: 'frost', OIL: 'oil' });
 
 // ---- abilities
 /** Whom a skill is aimed at. */
-export const AIM = Object.freeze({ self: 'self', enemy: 'enemy', ally: 'ally', tile: 'tile' });
+export const AIM = Object.freeze({ SELF: 'self', ENEMY: 'enemy', ALLY: 'ally', TILE: 'tile' });
 /** How an attack reaches its target, for the chance to hit. */
-export const ATTACK = Object.freeze({ melee: 'melee', ranged: 'ranged', spell: 'spell' });
+export const ATTACK = Object.freeze({ MELEE: 'melee', RANGED: 'ranged', SPELL: 'spell' });
 /** When a surface acts on a creature: as it steps there, or as its turn begins. */
-export const WHEN = Object.freeze({ enter: 'enter', turn: 'turn' });
+export const WHEN = Object.freeze({ ENTER: 'enter', TURN: 'turn' });
 /** How well the computer plays a side. */
-export const BRAIN = Object.freeze({ smart: 'smart', basic: 'basic' });
+export const BRAIN = Object.freeze({ SMART: 'smart', BASIC: 'basic' });
 
 // ---- what the players see
 /** The kinds of effects: the handlers of render/fx.js, and cast and impact for the stages of an ability. */
 export const FX = Object.freeze({
-  banner: 'banner', bolt: 'bolt', boom: 'boom', cast: 'cast', chips: 'chips', craft: 'craft', debris: 'debris', flare: 'flare', float: 'float',
-  hit: 'hit', impact: 'impact', levelup: 'levelup', ping: 'ping', puff: 'puff', react: 'react', shake: 'shake', throw: 'throw', zap: 'zap',
+  BANNER: 'banner', BOLT: 'bolt', BOOM: 'boom', CAST: 'cast', CHIPS: 'chips', CRAFT: 'craft', DEBRIS: 'debris', FLARE: 'flare', FLOAT: 'float',
+  HIT: 'hit', IMPACT: 'impact', LEVELUP: 'levelup', PING: 'ping', PUFF: 'puff', REACT: 'react', SHAKE: 'shake', THROW: 'throw', ZAP: 'zap',
 });
 /** What an element does where it lands: with the element the key of REACTIONS in render/catalog.js. */
 export const REACTION = Object.freeze({
-  blow: 'blow', freeze: 'freeze', grow: 'grow', ignite: 'ignite', melt: 'melt', shatter: 'shatter', shock: 'shock', smother: 'smother', steam: 'steam', wash: 'wash',
+  BLOW: 'blow', FREEZE: 'freeze', GROW: 'grow', IGNITE: 'ignite', MELT: 'melt', SHATTER: 'shatter', SHOCK: 'shock', SMOTHER: 'smother',
+  STEAM: 'steam', WASH: 'wash',
 });
 /** The colour of a line in the log: the classes under #log in css/style.css. */
 export const TONE = Object.freeze({
-  good: 'good', bad: 'bad', sys: 'sys', fire: 'fire', frost: 'frost', shock: 'shock', skill: 'skill', craft: 'craft', chat: 'chat',
+  GOOD: 'good', BAD: 'bad', SYS: 'sys', FIRE: 'fire', FROST: 'frost', SHOCK: 'shock', SKILL: 'skill', CRAFT: 'craft', CHAT: 'chat',
 });
 
 // ---- what the players do
 /** What a player can send, see handleAction() in game.js. */
 export const ACTION = Object.freeze({
-  chat: 'chat', allocate: 'allocate', learnTelekinesis: 'learnTelekinesis', swap: 'swap', ping: 'ping', move: 'move', jump: 'jump',
-  pushObject: 'pushObject', dragObject: 'dragObject', throwObject: 'throwObject', attack: 'attack', skill: 'skill', throw: 'throw', use: 'use',
-  apply: 'apply', interact: 'interact', combine: 'combine', craft: 'craft', equip: 'equip', unequip: 'unequip', drop: 'drop', take: 'take',
-  give: 'give', buy: 'buy', sell: 'sell', endTurn: 'endTurn', stop: 'stop',
+  CHAT: 'chat', ALLOCATE: 'allocate', LEARN_TELEKINESIS: 'learnTelekinesis', SWAP: 'swap', PING: 'ping', MOVE: 'move', JUMP: 'jump',
+  PUSH_OBJECT: 'pushObject', DRAG_OBJECT: 'dragObject', THROW_OBJECT: 'throwObject', ATTACK: 'attack', SKILL: 'skill', THROW: 'throw', USE: 'use',
+  APPLY: 'apply', INTERACT: 'interact', COMBINE: 'combine', CRAFT: 'craft', EQUIP: 'equip', UNEQUIP: 'unequip', DROP: 'drop', TAKE: 'take',
+  GIVE: 'give', BUY: 'buy', SELL: 'sell', END_TURN: 'endTurn', STOP: 'stop',
 });
 /** What can be done with a thing or a creature by hand, see defaultOptions() in interact.js. */
 export const OPTION = Object.freeze({
-  attack: 'attack', craft: 'craft', gather: 'gather', gather_glass: 'gather_glass', locked: 'locked', open: 'open', open_gate: 'open_gate',
-  repair: 'repair', rest: 'rest', smash: 'smash', trade: 'trade', travel: 'travel',
+  ATTACK: 'attack', CRAFT: 'craft', GATHER: 'gather', GATHER_GLASS: 'gather_glass', LOCKED: 'locked', OPEN: 'open', OPEN_GATE: 'open_gate',
+  REPAIR: 'repair', REST: 'rest', SMASH: 'smash', TRADE: 'trade', TRAVEL: 'travel',
 });
 
 // ---- building the world
 /** The outlines that walls are built along, see buildWalls() in worldgen.js. */
-export const FORM = Object.freeze({ house: 'house', rect: 'rect', ring: 'ring' });
+export const FORM = Object.freeze({ HOUSE: 'house', RECT: 'rect', RING: 'ring' });

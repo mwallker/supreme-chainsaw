@@ -11,7 +11,7 @@ export const MAX_SLOTS = 32;
 export function makeEnemy(type, x, y, grp, extra = {}) {
   const t = ENEMIES[type];
   return {
-    kind: KIND.enemy, type, name: t.n, x, y, hx: x, hy: y, grp,
+    kind: KIND.ENEMY, type, name: t.n, x, y, hx: x, hy: y, grp,
     hp: t.hp, maxHp: t.hp, ap: 0, mp: 0, st: {},
     attrs: { ...t.attrs }, skills: (t.skills || []).map((id) => ({ id, cd: 0 })),
     ...extra,
@@ -21,7 +21,7 @@ export function makeEnemy(type, x, y, grp, extra = {}) {
 export function makePlayer(char, x, y) {
   const c = CLASSES[char.cls];
   const e = {
-    kind: KIND.player, type: KIND.player, name: char.name, cls: char.cls, color: char.color, x, y,
+    kind: KIND.PLAYER, type: KIND.PLAYER, name: char.name, cls: char.cls, color: char.color, x, y,
     attrs: { ...char.attrs }, level: 1, xp: 0, pts: 0,
     ap: 0, mp: 0, st: {}, inv: [], eq: { weapon: null, offhand: null, armor: null },
     skills: c.skills.map((id) => ({ id, cd: 0 })), passive: c.passive || null,
@@ -36,7 +36,7 @@ export function makePlayer(char, x, y) {
 }
 
 export function maxHp(e) {
-  if (e.kind !== KIND.player) return e.maxHp;
+  if (e.kind !== KIND.PLAYER) return e.maxHp;
   return 18 + e.attrs.vigor * 4 + (e.level - 1) * 6;
 }
 /** The same for everyone so far. @type {(e?: object) => number} */
@@ -49,7 +49,7 @@ export const apRegen = () => 3; // a full refill each turn (Chilled takes one aw
  */
 export function speedOf(e) {
   if (e.st?.rooted) return 0;
-  let s = (e.kind === KIND.enemy && ENEMIES[e.type].speed) || 6 + (e.attrs?.finesse ?? 3);
+  let s = (e.kind === KIND.ENEMY && ENEMIES[e.type].speed) || 6 + (e.attrs?.finesse ?? 3);
   if (e.st?.oiled || e.st?.mired) s = Math.max(1, Math.floor(s / 2));
   return s;
 }
@@ -57,34 +57,34 @@ export function speedOf(e) {
 export const moveRange = (e) => speedOf(e) * STEPS;
 export function armorOf(e) {
   let a = 0;
-  if (e.kind === KIND.enemy) a = ENEMIES[e.type].armor || 0;
+  if (e.kind === KIND.ENEMY) a = ENEMIES[e.type].armor || 0;
   else for (const s of Object.values(e.eq || {})) if (s) a += (ITEMS[s.id].armor || 0) + (ITEMS[s.id].armor ? s.d?.temp || 0 : 0);
   return Math.max(0, a - (e.st?.corroded || 0)); // acid eats armour until it is repaired
 }
 /** What a creature's gear is made of: `metal` conducts and heats, `insulator` (leather, wood) does neither (S10). */
 export function armorMat(e) {
-  if (e.kind === KIND.enemy) return { metal: !!ENEMIES[e.type].metal, insulator: false };
+  if (e.kind === KIND.ENEMY) return { metal: !!ENEMIES[e.type].metal, insulator: false };
   let metal = false, insulator = false;
   for (const s of Object.values(e.eq || {})) {
     const m = s && ITEMS[s.id].armor ? ITEMS[s.id].mat : null;
-    if (m === MATERIAL.metal) metal = true; else if (m === MATERIAL.leather || m === MATERIAL.wood) insulator = true;
+    if (m === MATERIAL.METAL) metal = true; else if (m === MATERIAL.LEATHER || m === MATERIAL.WOOD) insulator = true;
   }
   return { metal, insulator: insulator && !metal };
 }
 export function resistOf(e, type) {
-  if (e.kind === KIND.enemy) return ENEMIES[e.type].res?.[type] || 0;
+  if (e.kind === KIND.ENEMY) return ENEMIES[e.type].res?.[type] || 0;
   return 0;
 }
-const FISTS = { dmg: [1, 3], type: DAMAGE.physical, range: 1, stat: ATTR.might, ap: 2, n: 'Fists' };
+const FISTS = { dmg: [1, 3], type: DAMAGE.PHYSICAL, range: 1, stat: ATTR.MIGHT, ap: 2, n: 'Fists' };
 /** The stack the next shot of this creature's bow takes: coated arrows first. */
 export function ammoOf(e) {
   const { ammo } = weaponOf(e);
   return (ammo && (e.inv?.find((s) => s.id === ammo && s.d) || e.inv?.find((s) => s.id === ammo))) || null;
 }
 export function weaponOf(e) {
-  if (e.kind === KIND.enemy) {
+  if (e.kind === KIND.ENEMY) {
     const a = ENEMIES[e.type].attack;
-    return { type: DAMAGE.physical, range: 1, ap: 2, stat: a.range > 1 ? ATTR.finesse : ATTR.might, ranged: a.range > 1, ...a };
+    return { type: DAMAGE.PHYSICAL, range: 1, ap: 2, stat: a.range > 1 ? ATTR.FINESSE : ATTR.MIGHT, ranged: a.range > 1, ...a };
   }
   const s = e.eq?.weapon;
   if (!s) return FISTS;

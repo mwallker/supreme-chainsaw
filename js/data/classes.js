@@ -13,23 +13,23 @@ export const ATTRS = {
 };
 const rows = /** @satisfies {Record<string, CharacterClass>} */ ({
   sellsword: { n: 'Sellsword', glyph: '⚔', d: 'Frontliner. Sword, shield and a stubborn streak.',
-    attrs: { might: 5, finesse: 3, intellect: 2, vigor: 5 }, skills: [SKILL.cleave, SKILL.shield_bash, SKILL.rally],
-    eq: { weapon: ITEM.rusty_sword, offhand: ITEM.wooden_shield, armor: ITEM.padded_tunic },
-    inv: [[ITEM.healing_potion, 2], [ITEM.tinderbox, 1], [ITEM.flask_water, 1], [ITEM.torch, 1], [ITEM.gold, 15]] },
+    attrs: { might: 5, finesse: 3, intellect: 2, vigor: 5 }, skills: [SKILL.CLEAVE, SKILL.SHIELD_BASH, SKILL.RALLY],
+    eq: { weapon: ITEM.RUSTY_SWORD, offhand: ITEM.WOODEN_SHIELD, armor: ITEM.PADDED_TUNIC },
+    inv: [[ITEM.HEALING_POTION, 2], [ITEM.TINDERBOX, 1], [ITEM.FLASK_WATER, 1], [ITEM.TORCH, 1], [ITEM.GOLD, 15]] },
   ranger: { n: 'Ranger', glyph: '➶', d: 'Archer and scout. Coats arrows with whatever is lying around.',
-    attrs: { might: 3, finesse: 6, intellect: 2, vigor: 4 }, skills: [SKILL.aimed_shot, SKILL.flare_shot, SKILL.dash],
-    eq: { weapon: ITEM.short_bow, armor: ITEM.leather_armor },
-    inv: [[ITEM.arrows, 24], [ITEM.dagger, 1], [ITEM.ember_paste, 1], [ITEM.healing_potion, 1], [ITEM.torch, 1], [ITEM.gold, 15]] },
+    attrs: { might: 3, finesse: 6, intellect: 2, vigor: 4 }, skills: [SKILL.AIMED_SHOT, SKILL.FLARE_SHOT, SKILL.DASH],
+    eq: { weapon: ITEM.SHORT_BOW, armor: ITEM.LEATHER_ARMOR },
+    inv: [[ITEM.ARROWS, 24], [ITEM.DAGGER, 1], [ITEM.EMBER_PASTE, 1], [ITEM.HEALING_POTION, 1], [ITEM.TORCH, 1], [ITEM.GOLD, 15]] },
   alchemist: { n: 'Alchemist', glyph: '⚗', d: 'Brews, bombs and pastes. Throwing costs only 1 AP.',
-    attrs: { might: 3, finesse: 4, intellect: 5, vigor: 3 }, skills: [SKILL.acid_splash, SKILL.mend], passive: 'quick_toss',
-    eq: { weapon: ITEM.dagger, armor: ITEM.padded_tunic },
-    inv: [[ITEM.mortar, 1], [ITEM.empty_flask, 2], [ITEM.flask_water, 2], [ITEM.flask_oil, 2], [ITEM.cloth, 2], [ITEM.healroot, 2], [ITEM.fire_bomb, 2], [ITEM.healing_potion, 1], [ITEM.smoke_bomb, 1], [ITEM.torch, 1], [ITEM.gold, 20]] },
+    attrs: { might: 3, finesse: 4, intellect: 5, vigor: 3 }, skills: [SKILL.ACID_SPLASH, SKILL.MEND], passive: 'quick_toss',
+    eq: { weapon: ITEM.DAGGER, armor: ITEM.PADDED_TUNIC },
+    inv: [[ITEM.MORTAR, 1], [ITEM.EMPTY_FLASK, 2], [ITEM.FLASK_WATER, 2], [ITEM.FLASK_OIL, 2], [ITEM.CLOTH, 2], [ITEM.HEALROOT, 2], [ITEM.FIRE_BOMB, 2], [ITEM.HEALING_POTION, 1], [ITEM.SMOKE_BOMB, 1], [ITEM.TORCH, 1], [ITEM.GOLD, 20]] },
   elementalist: { n: 'Elementalist', glyph: '✧', d: 'Fire, frost and lightning at first, then wind, earth and nature. The environment is the weapon.',
-    attrs: { might: 2, finesse: 3, intellect: 6, vigor: 4 }, skills: [SKILL.firebolt, SKILL.frost_ray, SKILL.lightning, SKILL.rain],
+    attrs: { might: 2, finesse: 3, intellect: 6, vigor: 4 }, skills: [SKILL.FIREBOLT, SKILL.FROST_RAY, SKILL.LIGHTNING, SKILL.RAIN],
     // new elements arrive as the Elementalist grows: wind, earth and nature
-    learn: { 2: [SKILL.gust], 3: [SKILL.stone_wall], 4: [SKILL.thornvine], 5: [SKILL.cleansing_rain], 6: [SKILL.rockfall], 7: [SKILL.whirlwind], 8: [SKILL.tremor], 9: [SKILL.regrow] },
-    eq: { weapon: ITEM.oak_staff, armor: ITEM.padded_tunic },
-    inv: [[ITEM.healing_potion, 1], [ITEM.tinderbox, 1], [ITEM.torch, 1], [ITEM.nightsight, 1], [ITEM.gold, 15]] },
+    learn: { 2: [SKILL.GUST], 3: [SKILL.STONE_WALL], 4: [SKILL.THORNVINE], 5: [SKILL.CLEANSING_RAIN], 6: [SKILL.ROCKFALL], 7: [SKILL.WHIRLWIND], 8: [SKILL.TREMOR], 9: [SKILL.REGROW] },
+    eq: { weapon: ITEM.OAK_STAFF, armor: ITEM.PADDED_TUNIC },
+    inv: [[ITEM.HEALING_POTION, 1], [ITEM.TINDERBOX, 1], [ITEM.TORCH, 1], [ITEM.NIGHTSIGHT, 1], [ITEM.GOLD, 15]] },
 });
 /** @type {Record<keyof typeof rows, CharacterClass>} */
 export const CLASSES = rows;

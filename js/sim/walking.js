@@ -96,11 +96,11 @@ const NEARLY = 0.1; // m: a thing that ends this close to the middle of a cell c
 export function obstacles(map, solids) {
   const cells = new Map();
   for (const { type, x, z, w, d, yaw } of solids) {
-    if (!blocks({ kind: KIND.fixture, type, half: w })) continue;
+    if (!blocks({ kind: KIND.FIXTURE, type, half: w })) continue;
     const { back } = placeAt(x, z, yaw), reach = Math.ceil((w + NEARLY) / CELL) + 1, [cx, cy] = worldToHex(x, z);
     for (let j = cy - reach - 1; j <= cy + reach + 1; j++) for (let i = cx - reach; i <= cx + reach; i++) {
       const [u, v] = back(hx(i, j), hz(i, j));
-      if (map.inb(i, j) && ((i === cx && j === cy) || (u / (w + NEARLY)) ** 2 + (v / (d + NEARLY)) ** 2 < 1)) cells.set(map.idx(i, j), { kind: KIND.fixture, type, x: i, y: j });
+      if (map.inb(i, j) && ((i === cx && j === cy) || (u / (w + NEARLY)) ** 2 + (v / (d + NEARLY)) ** 2 < 1)) cells.set(map.idx(i, j), { kind: KIND.FIXTURE, type, x: i, y: j });
     }
   }
   return [...cells.values()];
@@ -113,7 +113,7 @@ export function obstacles(map, solids) {
  */
 export function alignToGrid(things, used = new Set()) {
   for (const o of things) {
-    if (!blocks({ kind: KIND.fixture, type: o.type || o.kind, half: o.w })) continue;
+    if (!blocks({ kind: KIND.FIXTURE, type: o.type || o.kind, half: o.w })) continue;
     const [x, y] = worldToHex(o.x, o.z), key = `${x},${y}`;
     if (used.has(key)) continue;
     used.add(key);
@@ -158,5 +158,5 @@ export function whyBlocked(map, index, x, y) {
   if (map.nav.walk[i]) return '';
   const tile = TILES[map.tiles[i]], thing = (index.at.get(i) || []).find(blocks);
   if (tile.block) return tile.n;
-  return !thing ? 'Furniture' : thing.kind === KIND.object ? objName(thing) : FIXTURES[thing.type]?.n || thing.name;
+  return !thing ? 'Furniture' : thing.kind === KIND.OBJECT ? objName(thing) : FIXTURES[thing.type]?.n || thing.name;
 }

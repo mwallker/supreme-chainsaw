@@ -41,7 +41,7 @@ export type Stack = [id: ItemId, count: number];
 export type Coating = ValueOf<typeof E.COATING>;
 export type DamageType = Exclude<ValueOf<typeof E.DAMAGE>, 'nature' | 'weapon'>;
 /** What a thrown item or the death of an enemy can bring. */
-export type Element = (typeof E.ELEMENT)['fire' | 'frost' | 'shock' | 'resin' | 'salt'];
+export type Element = (typeof E.ELEMENT)['FIRE' | 'FROST' | 'SHOCK' | 'RESIN' | 'SALT'];
 export type Tool = ValueOf<typeof E.TOOL>;
 export type Station = ValueOf<typeof E.STATION>;
 export type Rarity = ValueOf<typeof E.TIER>;
@@ -135,7 +135,7 @@ export interface Recipe { id: RecipeId; in: Partial<Record<ItemId, number>>; too
 
 type P = typeof E.PROP;
 export type Prop =
-  | [P['barrel'], BarrelLiquid] | [P['chest' | 'crate'], Stack[]] | [P['gas' | 'oil'], number]
+  | [P['BARREL'], BarrelLiquid] | [P['CHEST' | 'CRATE'], Stack[]] | [P['GAS' | 'OIL'], number]
   | [Exclude<ValueOf<P>, 'barrel' | 'chest' | 'crate' | 'gas' | 'oil'>];
 export interface Fight {
   id: string; name: string; at: number; boss?: boolean;
@@ -190,13 +190,13 @@ export interface Edge {
   set?: Record<string, boolean | string>; cost?: Stack; reward?: Stack[]; aggro?: string; open?: string[]; despawn?: string[];
 }
 export interface QuestNode {
-  objective: string; hint?: string; status?: (typeof E.QUEST_STATUS)['failed' | 'completed']; handoff?: boolean;
+  objective: string; hint?: string; status?: (typeof E.QUEST_STATUS)['FAILED' | 'COMPLETED']; handoff?: boolean;
   markers?: (string | { target: string; when: Condition[] })[]; edges?: Edge[];
 }
 export type Site = {
   site: string; name: string; wx: number; wz: number; color?: string; installOnRestore?: boolean; restoreAt?: string;
   vulnerable?: boolean; hp?: number; maxHp?: number; st?: object; grp?: string; stationary?: boolean; noticeRange?: number;
-} & ({ kind: 'npc'; type: (typeof E.NPC)['quest_contact' | 'quest_captive'] } | { kind: 'object'; type: ObjectId } | { kind: 'enemy'; type: EnemyId });
+} & ({ kind: 'npc'; type: (typeof E.NPC)['QUEST_CONTACT' | 'QUEST_CAPTIVE'] } | { kind: 'object'; type: ObjectId } | { kind: 'enemy'; type: EnemyId });
 export interface Quest {
   id: string; level: number; title: string;
   offer: { target: string; label: string; objective: string; hint: string; to: string; text: string };

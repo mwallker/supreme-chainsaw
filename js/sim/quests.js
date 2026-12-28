@@ -8,8 +8,8 @@ import { dist } from '../util.js';
 import { worldToHex } from './hex.js';
 
 const ACTION_PREFIX = 'quest:';
-const statusOf = (def, progress) => def.nodes[progress.node].status || QUEST_STATUS.active;
-const pending = (def, progress) => statusOf(def, progress) === QUEST_STATUS.active || !!def.nodes[progress.node].handoff;
+const statusOf = (def, progress) => def.nodes[progress.node].status || QUEST_STATUS.ACTIVE;
+const pending = (def, progress) => statusOf(def, progress) === QUEST_STATUS.ACTIVE || !!def.nodes[progress.node].handoff;
 const someSite = (state, quest, role, matches) => Object.values(state.entities).some((entity) =>
   entity.questId === quest.id && entity.questSite === role && matches(entity));
 
@@ -31,7 +31,7 @@ export function installQuestSites(game, { restoring = false } = {}) {
         }
       }
       if (props.st) props.st = { ...props.st };
-      const entity = props.kind === KIND.enemy ? makeEnemy(props.type, props.x, props.y, props.grp, props) : props;
+      const entity = props.kind === KIND.ENEMY ? makeEnemy(props.type, props.x, props.y, props.grp, props) : props;
       game.addEnt({ ...entity, questId: def.id, questSite: role });
     }
   }
@@ -63,12 +63,12 @@ const CONDITIONS = new Map(Object.entries({
   phase: (phase, { state }) => phaseOf(state.time) === phase,
   alerted: (group, { state }) => !!state.activated?.[group],
   cleared(groupId, { state }) {
-    const group = Object.values(state.entities).filter((e) => e.kind === KIND.enemy && e.grp === groupId);
+    const group = Object.values(state.entities).filter((e) => e.kind === KIND.ENEMY && e.grp === groupId);
     return group.length > 0 && group.every((e) => e.dead);
   },
   siteDead: (role, { state, quest }) => someSite(state, quest, role, (site) => site.dead),
   siteOpen: (role, { state, quest }) => someSite(state, quest, role, (site) => site.open),
-  partySize: (minimum, { state }) => Object.values(state.entities).filter((e) => e.kind === KIND.player && e.online).length >= minimum,
+  partySize: (minimum, { state }) => Object.values(state.entities).filter((e) => e.kind === KIND.PLAYER && e.online).length >= minimum,
   inCombat: (value, { state }) => !!state.combat === value,
   questStatus: ([id, status], { state }) => questStatus(state, id) === status,
   minQuantity: (minimum, { event }) => event?.quantity != null && event.quantity >= minimum,
@@ -90,7 +90,7 @@ const CONDITIONS = new Map(Object.entries({
   },
   freeInventorySlots: (minimum, { actor }) => actor && MAX_SLOTS - actor.inv.length >= minimum,
   partyDowned: (minimum, { state }) =>
-    Object.values(state.entities).filter((e) => e.kind === KIND.player && e.online && e.downed).length >= minimum,
+    Object.values(state.entities).filter((e) => e.kind === KIND.PLAYER && e.online && e.downed).length >= minimum,
   questElapsed: (minutes, { state, progress }) => state.time - progress.startedAt >= minutes,
   siteContents: ([role, item, minimum], { state, quest }) => someSite(state, quest, role,
     (site) => (site.items || []).reduce((count, stack) => count + (stack.id === item ? stack.q : 0), 0) >= minimum),
@@ -184,7 +184,7 @@ export function signalQuestEvent(game, on, target, /** @type {{ questId?: string
 }
 
 export function visitQuestRegions(game, actor, fromX, fromY) {
-  if (actor.kind !== KIND.player || actor.dead || actor.downed) return;
+  if (actor.kind !== KIND.PLAYER || actor.dead || actor.downed) return;
   for (const def of QUESTS) {
     const progress = game.state.quests?.[def.id];
     if (def.level !== game.state.level || !progress || !pending(def, progress)) continue;
@@ -193,7 +193,7 @@ export function visitQuestRegions(game, actor, fromX, fromY) {
       if (dist(actor.x, actor.y, x, y) > radius || dist(fromX, fromY, x, y) <= radius) continue;
       const visited = progress.visited ||= [];
       if (!visited.includes(id)) visited.push(id);
-      signalQuestEvent(game, EVENT.region_entered, id, { questId: def.id, actor });
+      signalQuestEvent(game, EVENT.REGION_ENTERED, id, { questId: def.id, actor });
     }
   }
 }
@@ -202,7 +202,7 @@ function settle(game, def, progress, actor) {
   const visited = new Set();
   while (pending(def, progress) && !visited.has(progress.node)) {
     visited.add(progress.node);
-    const edge = pickEdge(game.state, def, progress, EVENT.enter, undefined, { actor });
+    const edge = pickEdge(game.state, def, progress, EVENT.ENTER, undefined, { actor });
     if (!edge || (edge.cost && (!actor || !takeItem(actor, ...edge.cost)))) return;
     applyEdge(game, def, progress, edge, actor);
   }
@@ -237,14 +237,14 @@ function applyEdge(game, def, progress, edge, actor, speaker) {
 function record(game, def, progress, text) {
   if (!text) return;
   progress.history.push(text);
-  game.log(`${def.title} — ${text}`, statusOf(def, progress) === QUEST_STATUS.failed ? TONE.bad : TONE.good);
+  game.log(`${def.title} — ${text}`, statusOf(def, progress) === QUEST_STATUS.FAILED ? TONE.BAD : TONE.GOOD);
 }
 
 export function questJournal(state) {
   return QUESTS.flatMap((def) => {
     const progress = state.quests?.[def.id];
     if (!progress) return def.offer && available(state, def)
-      ? [{ id: def.id, title: def.title, status: QUEST_STATUS.available, objective: def.offer.objective, hint: def.offer.hint,
+      ? [{ id: def.id, title: def.title, status: QUEST_STATUS.AVAILABLE, objective: def.offer.objective, hint: def.offer.hint,
         markers: [def.offer.target], history: [] }]
       : [];
     const node = def.nodes[progress.node];

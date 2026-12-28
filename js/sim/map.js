@@ -16,7 +16,7 @@ export const ELEV = 0.45; // world units per level (renderer)
 export const CLIMB = 1;
 export const CLIMB_AID = 6;
 export const CLIMB_STEPS = 2; // a climb costs this many extra steps of movement (and time)
-export const CLIMBERS = new Set([OBJECT.scaffold, OBJECT.ledge]);
+export const CLIMBERS = new Set([OBJECT.SCAFFOLD, OBJECT.LEDGE]);
 export const EYE = 2; // eye height of a viewer, in levels
 export const BODY = 1.5; // height aimed at on a target, in levels
 const TILE_SIGHT_H = { [T.MOUNTAIN]: 3, [T.WALL]: 5 }; // obstacle height above the tile's ground
@@ -80,7 +80,7 @@ export class NavGrid {
     this.bakes = 0;
   }
   static flagsOf(e) {
-    return (blocks(e) ? 1 : 0) | (e.kind === KIND.object && CLIMBERS.has(e.type) ? 2 : 0);
+    return (blocks(e) ? 1 : 0) | (e.kind === KIND.OBJECT && CLIMBERS.has(e.type) ? 2 : 0);
   }
   /** Full bake from the map and the static objects. */
   bake(entities) {
@@ -188,12 +188,12 @@ export function wallClearance(map, wx, wz) {
   return m;
 }
 
-export const isCreature = (e) => e.kind === KIND.player || e.kind === KIND.enemy || e.kind === KIND.npc;
-export const isDamageableCreature = (e) => isCreature(e) && (e.kind !== KIND.npc || !!e.vulnerable);
+export const isCreature = (e) => e.kind === KIND.PLAYER || e.kind === KIND.ENEMY || e.kind === KIND.NPC;
+export const isDamageableCreature = (e) => isCreature(e) && (e.kind !== KIND.NPC || !!e.vulnerable);
 export const isAlive = (e) => isCreature(e) && !e.dead && !e.downed;
 
 /** Ice over deep water and a cooled crust over lava can be walked on for a while (M2, L1). */
-export const isBridge = (s, tile) => (s.type === SURFACE.ice && tile === T.DEEP) || (s.type === SURFACE.crust && tile === T.LAVA);
+export const isBridge = (s, tile) => (s.type === SURFACE.ICE && tile === T.DEEP) || (s.type === SURFACE.CRUST && tile === T.LAVA);
 
 /** Builds lookups: entities per tile, tiles blocked by objects, tiles blocking sight, tiles held by living creatures. */
 export function buildIndex(state, map) {
@@ -214,11 +214,11 @@ export function buildIndex(state, map) {
     if (!a) at.set(k, (a = []));
     a.push(e);
     if (blocks(e)) blockers.add(k);
-    if (e.kind === KIND.object) {
+    if (e.kind === KIND.OBJECT) {
       const d = OBJECTS[e.type];
       if (d?.sight) sight.set(k, Math.max(sight.get(k) || 0, OBJ_SIGHT_H[e.type] ?? 4));
       if (CLIMBERS.has(e.type)) climb.add(k);
-    } else if (e.kind !== KIND.npc && isCreature(e) && !e.dead && !e.downed) creatures.set(k, e);
+    } else if (e.kind !== KIND.NPC && isCreature(e) && !e.dead && !e.downed) creatures.set(k, e);
   }
   return { at, blockers, sight, creatures, climb };
 }
