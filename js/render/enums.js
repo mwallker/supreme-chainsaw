@@ -93,6 +93,8 @@ export const BIOME = Object.freeze({
 /** How the ground of the playground rises, see layoutBiome(). */
 export const RELIEF = Object.freeze({ FLAT: 'flat', SLOPE: 'slope', HILL: 'hill' });
 export const RIVER = Object.freeze({ FLOWING: 'flowing', STILL: 'still', FROZEN: 'frozen' });
+/** What leads over lava and void, see vfx/crossings.js. */
+export const CROSSING = Object.freeze({ NECK: 'neck', ARCH: 'arch', STONE: 'stone', WOOD: 'wood', CRYSTAL: 'crystal' });
 /** What pours over a cliff. */
 export const FALL = Object.freeze({ WATER: 'water', LAVA: 'lava', SAND: 'sand', VOID: 'void' });
 export const ROAD_SHAPE = Object.freeze({ STRAIGHT: 'straight', CROSS: 'cross', RING: 'ring', PATH: 'path' });

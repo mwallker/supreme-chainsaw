@@ -1,11 +1,12 @@
 import { KIND } from '../../data/enums.js';
 import { OBJECT } from '../../data/objects.js';
 import { GROUND_ID, SURFACE } from '../../sim/enums.js';
-import { BIOME, PLANT, ROAD_SHAPE } from '../enums.js';
+import { BIOME, LAYER, PLANT, ROAD_SHAPE } from '../enums.js';
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
 import { cavern } from './caverns.js';
+import { dressCrossings } from './crossings.js';
 import { dripShape, sparShape } from './cave-stone.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver, waterLook } from './river.js';
@@ -26,7 +27,7 @@ import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { drawnHeights, groundPaint } from '../ground.js';
 import { CELL, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
-import { CLIMB } from '../../sim/map.js';
+import { CLIMB, ELEV } from '../../sim/map.js';
 import { alignToGrid, outline, tooSteep } from '../../sim/walking.js';
 import { discTiles } from '../../util.js';
 import { paintRamp } from './paint.js';
@@ -482,6 +483,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
   const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
+  const crossings = dressCrossings(r,biome,seed);
   const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z) || !!cave?.solid(x,z);
 
   const sprouts = [];
@@ -502,7 +504,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
 
   // ---- where nothing may grow
-  const cleared = new Set();
+  const cleared = new Set(crossings?.cells);
   const near = (x,y) => discTiles(x,y,1).filter(([i,j])=>map.inb(i,j));
   for (const e of Object.values(r.view.state.entities || {}))
     if (e.kind===KIND.OBJECT && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
@@ -514,12 +516,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // Keep the middle of the playground's stage clear, tapering into short turf at its edges.
   const verge = (x,z) => stage ? THREE.MathUtils.smoothstep(Math.hypot(x-stage.x,z-stage.z),1.9,3.2) : 1;
 
-  const chunks = new Map();
+  const chunks = new Map(), highest = r.lat.h.reduce((most,y)=>Math.max(most,y),0);
   function chunk(x,z) {
     const i = Math.floor(x/CHUNK), j = Math.floor(z/CHUNK), key = `${i},${j}`;
     let c = chunks.get(key);
     if (!c) chunks.set(key, c = {i, j, tiles:[], extra:[], patches:null, seen:0,
-      box:new THREE.Box3(new THREE.Vector3(i*CHUNK-1,-1,j*CHUNK-1), new THREE.Vector3((i+1)*CHUNK+1,7,(j+1)*CHUNK+1))});
+      box:new THREE.Box3(new THREE.Vector3(i*CHUNK-1,-1,j*CHUNK-1), new THREE.Vector3((i+1)*CHUNK+1,highest+2,(j+1)*CHUNK+1))});
     return c;
   }
   for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) chunk(hx(i,j),hz(i,j)).tiles.push([i,j]);
@@ -675,6 +677,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (!fall?.covers(px,pz)) add(item);
       }
     }
+    for (const {x,z,w} of crossings?.rubble() || []) if (r.gy(x,z)>level) stone(x,z,w,map.idx(...worldToHex(x,z)),{sunk:.2});
     for (const {x,z,w,tone} of fall?.rocks || []) stone(x,z,w,map.idx(...worldToHex(x,z)),{tone,dark:.6,sunk:.22});
   }
 
@@ -690,7 +693,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const density = vnoise(x*1.17,z*1.17,923), clear = verge(x,z);
       let cover = COVER[tile]*biome.cover;
       // Keep the high dunes bare and gather dry scrub on sheltered ground.
-      if (biome.id===BIOME.DUNES) cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
+      if (biome.id===BIOME.DUNES) cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z)-(stage ? map.elev[k]*ELEV : 0),.08,.41))
         *THREE.MathUtils.smoothstep(density,.36,.78)*(tile===T.SAND ? 3 : 1);
       if (biome.id===BIOME.ASHLANDS) cover *= .26;
       const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*clear+random());
@@ -942,6 +945,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
+  const bridges = crossings?.build(root,r.terrain.material,(mat,layer)=>{ if (layer===LAYER.SOLID) shades.shade(mat); return mat; });
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
   if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 
@@ -960,6 +964,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     solids:() => [...solids,...walls ||= cliffs()],
     /** Whether the stream of a fall runs on the hill at a point. It is no part of the map. */
     streamAt(x,z) { const at = fall?.stream?.at(x,z); return !!at && at.y>r.gy(x,z); },
+    /** How high a bridge is at a point, or null where there is none, and whether one is close by. See crossings.js. */
+    deckAt:crossings?.at, nearCrossing:crossings?.near,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
@@ -968,8 +974,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     seenAt:cave?.seenAt,
     /** And whether a point lies in that rock. */
     inRock:cave?.solid,
-    /** Whether all of it stands: the timber of a mine is painted first. */
-    ready:cave?.ready,
+    /** Whether all of it stands: the timber and stone of a mine and of bridges are painted first. */
+    ready:cave?.ready || bridges?.ready,
     plantTones: city ? {grass:plantTones.grass} : plantTones,
     vegetation: {
       set value(next) {
@@ -1096,6 +1102,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       motes?.dispose();
       cave?.dispose();
       fall?.dispose();
+      bridges?.dispose();
       root.removeFromParent();
       const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{

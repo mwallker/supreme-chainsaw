@@ -70,6 +70,11 @@ add(GROUP.SCENERY, 'scenery:motes', 'Void motes', true, HOW.OWN, 'The Voidscar o
 for (const [key, name] of [['spars', 'Cave crystals'], ['stalagmites', 'Stalagmites'], ['stalactites', 'Stalactites'], ['vault', 'Ceiling of a cave'], ['mine', 'Mine: timber, rails, cart and lanterns'], ['daylight', 'Shaft of daylight']])
   add(GROUP.SCENERY, `scenery:${key}`, name, true, HOW.OWN, 'The Crystal Caverns only.');
 const NO_LEVEL = 'Playground only: no level has a fall yet.';
+add(GROUP.SCENERY, 'scenery:bridge-neck', 'Neck of land', true, HOW.OWN, 'A broad back of land over lava and void, which flow on below it. Playground only.');
+add(GROUP.SCENERY, 'scenery:bridge-arch', 'Land arch', true, HOW.OWN, 'Over lava and void, in the rock and the ground of its biome. Playground only.');
+add(GROUP.SCENERY, 'scenery:bridge-stone', 'Bridge of blocks', true, HOW.OWN, 'Over lava and void. Playground only.');
+add(GROUP.SCENERY, 'scenery:bridge-wood', 'Burnt trunks', true, HOW.OWN, 'Over the lava of the Ashlands. Playground only.');
+add(GROUP.SCENERY, 'scenery:bridge-crystal', 'Crystal bridge', true, HOW.OWN, 'Over the rift of the Voidscar. Playground only.');
 add(GROUP.SCENERY, 'scenery:waterfall', 'Waterfall', true, HOW.OWN, NO_LEVEL);
 add(GROUP.SCENERY, 'scenery:icefall', 'Icefall', true, HOW.OWN, `Any waterfall whose river is frozen. ${NO_LEVEL}`);
 add(GROUP.SCENERY, 'scenery:lavafall', 'Lavafall', true, HOW.OWN, NO_LEVEL);

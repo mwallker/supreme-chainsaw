@@ -77,7 +77,7 @@ export const palettes = {
     leaves:['#35291b','#61492a','#8e6f3e','#bb9b5c'], needles:['#33281d','#594430','#80664a','#a88a62'],
     bush:'#777a55',
     turned:['#33251d','#5b4030','#80603f','#a98358'], share:.45, vary:.06, season:SEASON.LATE,
-    cliff:{shade:'#787080', light:'#b5aaa3', vein:'#a18374', block:[.42,1.9], tilt:.5, ledge:['#5c5553',.8]},
+    cliff:{shade:'#787080', light:'#b5aaa3', vein:'#a18374', block:[.42,1.9], tilt:.5, ledge:['#5c5553',.8], fire:[5.5,1.5,.30]},
     rock:'#8e8390', petals:'#986548', bark:['#5a4a40',.6], dusting:['#5c5553',.5], crown:[.13,.1], leaf:.55, char:.42, moss:0,
   },
   dunes:{
@@ -103,7 +103,7 @@ export const palettes = {
     leaves:['#231a30','#43305a','#6b4c8c','#a184c4'], needles:['#201a2c','#3b2f4e','#5d4b78','#8f7bb0'],
     bush:'#57466c',
     turned:['#2c1636','#552a66','#87469c','#bd82cc'], share:.35, vary:.05, season:SEASON.LATE,
-    cliff:{shade:'#5f4a50', light:'#ab8f90', vein:'#80588a', block:[.5,1.7], tilt:.72, ledge:['#241a33',.75]},
+    cliff:{shade:'#5f4a50', light:'#ab8f90', vein:'#80588a', block:[.5,1.7], tilt:.72, ledge:['#241a33',.75], fire:[3.0,1.1,4.6]},
     rock:'#9299cc', petals:'#a98ad0', bark:['#2f2838',.8], dusting:['#2d1f42',.45], crown:[.05,.06], leaf:.5, char:.6, moss:0,
     glow:'#9c38ff', shine:.5,
     air:{sky:'#1c1329', sun:['#d2c6ff',.82], fill:['#8f7cd0',1.25], haze:.8},

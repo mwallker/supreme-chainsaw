@@ -156,7 +156,7 @@
   </div>
 </aside>
 <nav class="panel">
-  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option><option value="hall">Hall</option><option value="grotto">Crystal grotto</option><option value="gallery">Dripstone gallery</option><option value="mine">Old mine</option><option value="inside">Under the ceiling</option></select>
+  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option><option value="bluff">Bluff</option><option value="rift">Rift</option><option value="hole">Sinkhole</option><option value="bridge-neck">Neck of land</option><option value="bridge-arch">Land arch</option><option value="bridge-stone">Bridge of blocks</option><option value="bridge-wood">Burnt trunks</option><option value="bridge-crystal">Crystal bridge</option><option value="hall">Hall</option><option value="grotto">Crystal grotto</option><option value="gallery">Dripstone gallery</option><option value="mine">Old mine</option><option value="chasm">Chasm</option><option value="inside">Under the ceiling</option></select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
@@ -224,7 +224,7 @@
   <label>Weather<select id="landWeather"></select></label>
   <label title="Chosen with the weather, then yours to change. 100% is a breeze, 200% a gale">Wind strength<output id="windStrengthValue" for="windStrength"></output><input id="windStrength" type="range" max="200" step="5" value="100"></label>
   <label title="The side the wind comes from. The arrow shows where it blows on the screen">Wind from<output for="windFrom"><span id="windFromValue"></span> <span id="windArrow">→</span></output><input id="windFrom" type="range" max="345" step="15" value="270"></label>
-  <label>Ground<select id="landGround"><option value="hill" selected>Hill and cliff</option><option value="slope">Slope</option><option value="flat">Flat</option></select></label>
+  <label>Ground<select id="landGround"><option value="hill" selected>Hills, cliffs and rifts</option><option value="slope">Slope</option><option value="flat">Flat</option></select></label>
   <label>River<select id="landRiver"><option value="flowing">Flowing</option><option value="still">Still</option><option value="frozen">Frozen</option></select></label>
   <button id="ripple" hidden>Ripple</button>
   <label>Vegetation<output id="vegetationValue" for="vegetation"></output><input id="vegetation" type="range" value="85"></label>
@@ -278,7 +278,7 @@ import { SKILLS } from './js/sim/skills.js';
 import { transitions } from './js/render/vfx/transitions.js';
 import { transitionPreview } from './js/render/vfx/transition-preview.js';
 import { dummyPreview } from './js/render/vfx/dummy-preview.js';
-import { biomes, mountBiomes, hill, stage, layoutBiome, SIDE } from './js/render/vfx/biomes.js';
+import { biomes, mountBiomes, hill, stage, layoutBiome, reliefOf, SIDE } from './js/render/vfx/biomes.js';
 import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
@@ -474,7 +474,7 @@ r.rebuildSurfaces = function(S) {
   if (effect?.transition?.from === 'water') this.surf.water.set(disc(4).map(([x,y])=>this.surfItem(x,y,{type:'water',t:5})));
 };
 
-let biome, land, landKey, falls = null, cave = null, effect = null, grove = null;
+let biome, land, landKey, falls = null, relief = null, cave = null, effect = null, grove = null;
 const walking = mountWalking(r,get('walkSettings'),stage,()=>({
   land:landKey, house:effect?.maker === house ? house.record : null, floor:effect?.maker === house ? house.floor : null,
   objects:[...effect?.maker === trees ? [{type:'tree', x:stage.x, y:stage.y}] : effect?.maker === house ? house.chests : [], ...grove?.cells || []],
@@ -645,7 +645,9 @@ const places = {
   hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
   cliff: () => places.hill() && hill.foot,
   falls: () => falls?.view,
-  ...Object.fromEntries(['hall','grotto','gallery','mine','inside'].map(name=>[name,()=>cave?.views[name]])),
+  ...Object.fromEntries(['bluff','rift','hole'].map(name=>[name,()=>relief?.views[name]])),
+  ...Object.fromEntries(['neck','arch','stone','wood','crystal'].map(kind=>['bridge-'+kind,()=>{ const at = map.crossings?.find(c=>c.kind===kind); return at && {x:at.x, z:at.z, zoom:1.7}; }])),
+  ...Object.fromEntries(['hall','grotto','gallery','mine','chasm','inside'].map(name=>[name,()=>cave?.views[name]])),
 };
 function visit() {
   const place = get('place');
@@ -698,7 +700,7 @@ function plantGrove() {
   if (effect?.maker === trees) return;
   const built = effect?.maker?.built;
   // A crown may hang over a street, but over nothing else.
-  const taken = (x,z,crown) => !!built?.(x,z) || !!land.inRock?.(x,z) || !!land.streamAt?.(x,z) || !crown && !!land.pavingMap && onStreet(land.pavingMap,x,z);
+  const taken = (x,z,crown) => !!built?.(x,z) || !!land.inRock?.(x,z) || !!land.streamAt?.(x,z) || !!land.nearCrossing?.(x,z) || !crown && !!land.pavingMap && onStreet(land.pavingMap,x,z);
   const views = Object.keys(places).map(name=>places[name]()).filter(Boolean);
   const list = planGrove({biome, seed:lands.seed, map, height:(x,z)=>r.gy(x,z), taken, solids:land.solids?.() || [], views, share:r.lowPower ? .5 : 1});
   if (list.length) grove = {wood:createTrees(r,list), cells:list.map(({x,z})=>{ const [cx,cy] = worldToHex(x,z); return {type:'tree', x:cx, y:cy}; })};
@@ -714,7 +716,8 @@ function setBiome(next) {
     landKey = key;
     falls = fallsPlan(biome,lands.seed,ground);
     cave = biome.look?.cave ? cavePlan(lands.seed) : null;
-    layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf,falls);
+    relief = reliefOf(biome,lands.seed,ground,road);
+    layoutBiome(map,biome,lands.seed,ground,effect?.maker?.turf,falls,relief);
     r.scenery = { biome, seed: lands.seed, road, falls, cave, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: biome.shore ?? hz(stage.x,stage.y) } };
     r.resetWorld();
     land = r.land;

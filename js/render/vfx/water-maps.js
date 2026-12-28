@@ -145,7 +145,7 @@ export const strandTile = coarse => kept(`strands${coarse}`,()=>{
  * stream on a hill. `wet` is without the cells of that stream, which are in `own`.
  */
 function survey(spanX, spanZ, wetAt, solids, landing, streamAt) {
-  const fine = Math.min(6,300/Math.max(spanX,spanZ)), W = Math.ceil(spanX*fine), H = Math.ceil(spanZ*fine), step = spanX/W, stepZ = spanZ/H;
+  const fine = Math.min(6,640/Math.max(spanX,spanZ)), W = Math.ceil(spanX*fine), H = Math.ceil(spanZ*fine), step = spanX/W, stepZ = spanZ/H;
   const wet = new Uint8Array(W*H), far = new Float32Array(W*H);
   for (let j=0;j<H;j++) for (let i=0;i<W;i++) wet[j*W+i] = +wetAt((i+.5)*step,(j+.5)*stepZ);
   for (const {x,z,w} of solids) for (let j=Math.max(0,Math.floor((z-w)/stepZ));j<Math.min(H,(z+w)/stepZ);j++) for (let i=Math.max(0,Math.floor((x-w)/step));i<Math.min(W,(x+w)/step);i++)
@@ -190,13 +190,13 @@ function survey(spanX, spanZ, wetAt, solids, landing, streamAt) {
       foam[k] = .34*smoothstep(v,1.8,4)*smoothstep(far[k],0,.35);
     }
   }
-  if (source.length) { // foam of the fall, thinning out with the way it has gone
+  if (source.length) { // foam of the fall, thinning out with the way it has gone. Nothing of it can be seen beyond 12 m
     const way = new Float32Array(W*H).fill(99);
     let edge = source;
     for (const k of source) way[k] = 0;
     while (edge.length) {
       const next = [];
-      for (const k of edge) { const i = k%W, j = Math.floor(k/W); for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = i+di, b = j+dj, o = b*W+a; if (a>=0 && a<W && b>=0 && b<H && wet[o] && way[o]>way[k]+step+1e-6) { way[o] = way[k]+step; next.push(o); } } }
+      for (const k of edge) { const i = k%W, j = Math.floor(k/W); for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = i+di, b = j+dj, o = b*W+a; if (a>=0 && a<W && b>=0 && b<H && wet[o] && way[k]<12 && way[o]>way[k]+step+1e-3) { way[o] = way[k]+step; next.push(o); } } }
       edge = next;
     }
     for (const k of cells) foam[k] = Math.max(foam[k],.54*Math.exp(-way[k]/2.1));

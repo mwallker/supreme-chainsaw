@@ -218,6 +218,11 @@ These rules come from work that the owner rejected, and from a few attempts that
 | A two-handed stroke with the arm bent across the chest | The arm went through the body | Keep the hands forward of the chest and the elbows out, and look from the front and from above. |
 | A fallen dummy that rose straight up like a board | "Dumb": nothing pushed it off the ground | Show what carries the weight: a palm planted behind, a boot and a knee, then a hand on the knee. Check that the palm and the boots stay in place while they bear it. |
 | Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
+| A smooth arch of 1,900 triangles over lava and void, with the paint of the cliffs | "Too many triangles", and it did not match its biome | Build it of single painted stones that show only the faces one can see, in the tones of the place. |
+| Large boulders laid in a row as a bridge | "Just a few stones", twice | A bridge is built: an arch, side walls, paving and a parapet. |
+| A bridge of blocks with a shape for every stone (400 triangles), and stone mended with planks | "More polygons than it should have"; "wood and stone are different things" | Shape only what makes the outline, and let one painting show several stones. Keep to one material for each bridge, and give each biome crossings of its own, some of them of its own ground. |
+| A neck of land raised in the ground itself, and banks that follow the cells | "The lava does not flow under it"; "it can close a rift"; "edges not so sharp" | Let what crosses a river be a mesh of its own, open below, with round shoulders. Draw banks as long curves, on the cells and in the ground. |
+| The side of a neck of land as a thin, even band of rock, blurred into the ground above it and dark over the lava | "I still do not like how the side looks" | Make the rock thick, in large flat faces that stand out by turns beyond a sharp edge of the ground, and let what glows below light it. |
 
 ### Contrast
 
