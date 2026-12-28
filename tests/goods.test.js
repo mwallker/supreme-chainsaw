@@ -8,7 +8,9 @@ register('data:text/javascript,' + encodeURIComponent(
 const THREE = await import('three');
 const { ROOM, choices, goodsPlan, kinds, seedOf } = await import('../js/render/goods/plan.js');
 const { LEVELS, goodsMesh } = await import('../js/render/goods/model.js');
-const { levelAt, planOf } = await import('../js/render/goods/goods.js');
+const { planOf } = await import('../js/render/goods/goods.js');
+const { closest, detailOf, shareOf, GOODS } = await import('../js/render/detail.js');
+const { bakeJoints } = await import('../js/render/buildings/joints.js');
 
 const material = new THREE.MeshBasicMaterial(), seeds = Array.from({ length: 120 }, (_, i) => i * 7919 + 3);
 const shapeOf = (plan) => { const { mesh, levels } = goodsMesh(plan, material); return { ...mesh.geometry.attributes, index: mesh.geometry.index.array, levels, mesh }; };
@@ -80,7 +82,28 @@ assert.equal(seedOf({ id: 'b1', seed: 9 }), 9);
 assert.equal(planOf({ type: 'quest_cache', id: 'q' }).kind, 'chest');
 assert.equal(planOf({ type: 'crate', id: 'c', shape: 'slatted' }).look.shape, 'slatted');
 
-// ---- the level of detail follows the size on the screen, and does not flicker
-assert.deepEqual([200, 50, 10].map((pixels) => levelAt(pixels)), [0, 1, 2]);
-assert.equal(levelAt(66, 0), 0, 'a level is left later than it is taken up'); assert.equal(levelAt(66, 1), 1); assert.equal(levelAt(66), 1);
+// ---- the level of detail follows the size on the screen, and stays the same while the camera turns
+assert.deepEqual([.1, .04, .01].map((share) => detailOf(share, -1, false, GOODS)), [0, 1, 2]);
+for (const away of [4, 8, 16, 30]) {
+  const levels = new Set(), at = { x: 3, y: .3, z: 1 };
+  let was = -1, last = 0;
+  for (let a = 0; a < 6.3; a += .1) {
+    const eye = { x: Math.cos(a) * away, y: away, z: Math.sin(a) * away }, now = Math.hypot(eye.x - at.x, eye.y - at.y, eye.z - at.z);
+    was = detailOf(shareOf(.6, closest(eye, at, { x: 0, z: 0 }), 2.75), was, now < last, GOODS); last = now; levels.add(was);
+  }
+  assert.equal(levels.size, 1, `no change in a whole turn at ${away} m`);
+}
+
+// ---- ambient occlusion: every level has its own, darker near the ground and in the joints than on an open lid
+for (const kind of kinds) for (const seed of [3, 718]) {
+  const { mesh, occlusion } = goodsMesh(goodsPlan({ kind, seed }), material), { position, level } = mesh.geometry.attributes, { spots, data, width, height } = bakeJoints(occlusion());
+  const open = [0, 1, 2].map(() => ({ low: [], high: [] })), tops = [0, 0, 0];
+  for (let i = 0; i < position.count; i++) tops[level.getX(i)] = Math.max(tops[level.getX(i)], position.getY(i));
+  for (let i = 0; i < position.count; i++) {
+    const v = data[(Math.floor(spots[i * 2 + 1] * height) * width + Math.floor(spots[i * 2] * width)) * 2], y = position.getY(i);
+    if (y < .03) open[level.getX(i)].low.push(v); else if (y > tops[level.getX(i)] - .04) open[level.getX(i)].high.push(v);
+  }
+  const mean = (a) => a.reduce((n, v) => n + v, 0) / a.length;
+  for (const [i, { low, high }] of open.entries()) assert.ok(mean(low) < mean(high) - 25, `${kind} ${seed}, level ${i}: ${mean(low)} at the foot, ${mean(high)} at the top`);
+}
 console.log('goods ok');

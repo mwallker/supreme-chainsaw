@@ -4,6 +4,7 @@ import { mulberry32 } from '../../rng.js';
 import { at, LONG, TIMBER } from '../buildings/atlas.js';
 import { oak } from '../buildings/wood.js';
 import { Assembly, Element, UP, add, cross, dot, lerp, scale, sub, unit } from '../buildings/kit.js';
+import { pack } from '../buildings/joints.js';
 import { girth } from './plan.js';
 
 const TAU = Math.PI*2, PLAIN = [at('white',.5,.5)], linear = c => c.map(v=>(v/255)**2.2);
@@ -231,16 +232,27 @@ export function carve(e,plan,level = 0) { builders[plan.kind](e,plan,level); ret
 
 /** Below their hoops and boards things stand in their own shade. */
 const shade = ([,y]) => { const v = Math.max(0,Math.min(1,(y+.02)/.17)), k = .66+.34*v*v*(3-2*v); return [k,k*(.99+.01*v),k*(.98+.02*v)]; };
+const APART = 4, GROUND = 1.5; // m
+/**
+ * What joints.js needs to bake the ambient occlusion of a thing: where its boards, hoops and lid meet, and where it stands on the ground. The levels of detail
+ * lie in one place, so for this they stand beside each other, each on its own piece of ground.
+ */
+function occlusion({position,kin},level,lists) {
+  const zeros = n=>new Uint8Array(n), flat = lists.flat(), base = n=>Array(n).fill('base');
+  const ground = lists.flatMap((_,i)=>[[-1,-1],[-1,1],[1,1],[1,-1]].flatMap(([x,z])=>[i*APART+x*GROUND,0,z*GROUND])), quads = lists.flatMap((_,i)=>[0,1,2,0,2,3].map(k=>i*4+k));
+  return pack([{position:position.map((v,i)=>i%3 ? v : v+level[i/3]*APART), index:flat, kin, part:base(flat.length/3)}, {position:ground, index:quads, kin:zeros(lists.length*4), part:base(quads.length/3), mute:true}]);
+}
 /**
  * A plan as one mesh in the `material` of the houses. All levels of detail lie one behind the other in its index; `levels` has the part of each as
- * [first, count]. The shape for a shell of ice is `coarse`, see vfx/status/bodies.js.
+ * [first, count], and the attribute `level` says which one a corner belongs to. `occlusion()` is what to bake for its shade. The shape for a shell of ice is `coarse`, see vfx/status/bodies.js.
  */
 export function goodsMesh(plan,material) {
-  const all = new Assembly({shade}), levels = [];
+  const all = new Assembly({shade}), levels = [], own = [];
   for (let level=0;level<LEVELS;level++) {
     const e = carve(new Element(),plan,level);
     all.place('level'+level,e,[0,0,0]);
     if (e.lid) all.place('level'+level,e.lid.element,e.lid.o,[1,0,0],e.lid.Y,e.lid.Z);
+    while (own.length<all.shapes.solid.position.length/3) own.push(level);
   }
   all.finish({solid:material});
   const mesh = all.meshes.solid, {geometry} = mesh;
@@ -249,7 +261,8 @@ export function goodsMesh(plan,material) {
   const coarse = new THREE.BufferGeometry();
   for (const id of ['position','normal']) coarse.setAttribute(id,geometry.attributes[id]);
   coarse.setIndex(all.parts.get('level'+(LEVELS-1)).lists.solid);
+  geometry.setAttribute('level',new THREE.Uint8BufferAttribute(own,1));
   geometry.userData.coarse = coarse;
   geometry.setDrawRange(...levels[0]);
-  return {mesh, levels};
+  return {mesh, levels, occlusion:()=>occlusion({position:all.shapes.solid.position,kin:all.kin},own,[...all.parts.values()].map(p=>p.lists.solid))};
 }

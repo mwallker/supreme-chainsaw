@@ -136,4 +136,4 @@ node tools/shoot-tree.mjs OUT_DIR --sheet alder                      the painted
 
 - The owner has not approved the look yet. `tests/trees.test.js` checks palettes, biomes, fire and that boughs keep their places, but not the look.
 - The triangles above were counted on trees with full crowns. Bare leafy trees have fewer near by, but up to 2,100 in their shadow. Withered pines cost more than green ones further away, because every bare branch is a mesh.
-- `NEAR` and `MIDDLE` in `detail.js`, where the level of detail changes, are set by eye.
+- `TREES` in `js/render/detail.js`, where the level of detail changes, are set by eye.

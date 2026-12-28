@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../draw-list.js';
-import { closest, detailOf, shareOf, FADE } from './detail.js';
+import { closest, detailOf, shareOf, FADE } from '../detail.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.

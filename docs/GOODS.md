@@ -37,7 +37,9 @@ An object of the game takes its seed from its `id`, so it stays the same whereve
 - **State does not make another thing.** Liquid adds a belt of paint, and shows in a barrel that is open. A locked chest has a red plate and a padlock. The one exception: powder is always under a lid, with a fuse, so a tub becomes a keg.
 - **Numbers are drawn whether or not they are used**, so that one choice does not change the rest.
 - **They fit their cell.** Nothing reaches further than .36 m from the middle, about as far as a corner of the cell (.35 m). Only an open lid leans further, up to .5 m at the back.
-- **One mesh for each thing.** All levels of detail lie one behind the other in its index, and `setDrawRange` picks one by the pixels that a metre takes on the screen: in full from 70, plain from 26, and below that a few faces. This runs only when the camera moves.
+- **One mesh for each thing.** All levels of detail lie one behind the other in its index, and `setDrawRange` picks one. It goes by the size on the screen, as with trees (`js/render/detail.js`): in full from 6% of the height of the picture, plain from 2.2%, and below that a few faces. It does not change while the camera only turns, and never drops while it comes closer. One level dissolves into the next; both are drawn in one call then, and the attribute `level` tells them apart.
+- **Ambient occlusion is baked**, by the same code as that of the houses (`buildings/joints.js`): where boards, hoops and lid meet, inside, and near the ground. Every level has its own. The last 48 maps are kept, so a chest that opens and shuts has its shade at once. The shade on the ground round the foot is one draw call for all things.
+- **Each thing has a material of its own** for its map, lent by `jointed('goods')` and given back when its geometry is disposed of. All share one program.
 - A barrel has two hidden lids inside that look down. Without them light leaks through its shadow, in a bright line along the foot.
 
 | Triangles, median of 150 seeds | Full | Plain | Far |

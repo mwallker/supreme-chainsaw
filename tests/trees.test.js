@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { biomes } from '../js/render/vfx/biome-profiles.js';
 import { crownColours, palettes } from '../js/render/vfx/palettes.js';
 import { paintRamp } from '../js/render/vfx/paint.js';
-import { closest, detailOf, shareOf } from '../js/render/trees/detail.js';
+import { closest, detailOf, shareOf } from '../js/render/detail.js';
 import { growTree } from '../js/render/trees/grow.js';
 import { kinds, treePlan } from '../js/render/trees/plan.js';
 import { species } from '../js/render/trees/species.js';
