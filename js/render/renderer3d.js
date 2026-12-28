@@ -1485,9 +1485,9 @@ export class Renderer {
     }
     bubbles.begin();
     ripples.begin();
-    this.bodies.liquids(t);
+    this.bodies.liquids();
     for (const [x,y,z,seed,limit] of this.poisonVents) {
-      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
+      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,isStill(this,x,z) ? 0 : t);
     }
     bubbles.end();
     ripples.end();
@@ -1543,7 +1543,7 @@ export class Renderer {
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
     }
-    this.bodies.flames(t, heightScale, lightCands);
+    this.bodies.flames(heightScale, lightCands);
     // fires and lamps that belong to houses: { x, y, z, light, flame }, with either strength left out
     for (const h of houseFires) {
       if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
@@ -1571,7 +1571,8 @@ export class Renderer {
       }
       if (carrier) l.position.copy(V.set(-0.3, 1.25, 0.12).applyEuler(carrier.g.rotation).add(carrier.g.position));
       else l.position.set(c[0], c[1], c[2]);
-      l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
+      const at = isStill(this, l.position.x, l.position.z) ? 0 : t; // the light of a still flame does not flicker
+      l.intensity = (4 + Math.sin(at * 13 + i) * 0.8 + Math.sin(at * 7.3 + i * 2) * 0.6 + Math.sin(at * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
     });
     const water = this.chargedWater.mesh.material.uniforms;
     water.time.value = t;

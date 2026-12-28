@@ -464,12 +464,19 @@ export class StatusBodies {
         body.px = g.position.x; body.pz = g.position.z;
       }
       body.day = day;
-      if (body.far && list.length && settled(body)) { // it keeps its pose, and only the detail follows the camera
-        for (const { mesh } of list) if (mesh) showLevel(mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
+      if (body.far && list.length && settled(body)) { // it keeps its pose, and what is in the air hangs there
+        const { value: then } = body.shared.seconds;
+        air.at(body);
+        for (let i = list.length - 1; i >= 0; i--) {
+          const layer = list[i], { mesh, def } = layer;
+          def.air?.(body, 1, then, air, layer);
+          if (mesh) showLevel(mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
+        }
         if (inner) { inner.updateMatrix(); body.held.matrix.copy(inner.matrix).multiply(body.rest); body.held.matrixWorldNeedsUpdate = true; }
         continue;
       }
-      body.shared.seconds.value = t;
+      if (!body.far) body.shared.seconds.value = t;
+      const at = body.shared.seconds.value;
       body.uniforms.skinWay.value.set(Math.cos(g.rotation.y), Math.sin(g.rotation.y));
       const e = 0.3 * body.scale;
       body.slope.x = Math.max(-0.8, Math.min(0.8, (body.gy(e, 0) - body.gy(-e, 0)) / (2 * e)));
@@ -483,9 +490,9 @@ export class StatusBodies {
         else if (layer.placed) k.value = Math.max(0, Math.min(1, k.value + (layer.on ? dt / (def.grow || 0.6) : -dt / (def.fade || 0.5))));
         if (!layer.on && k.value === 0) { this.#remove(body, layer); continue; }
         if (layer.mesh) showLevel(layer.mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
-        def.update?.(body, k.value, t, dt, layer);
-        if (inner) def.pose?.(body, k.value, t, inner, layer);
-        if (k.value > 0 && !body.far) def.air?.(body, k.value, t, air, layer);
+        def.update?.(body, k.value, at, dt, layer);
+        if (inner) def.pose?.(body, k.value, at, inner, layer);
+        if (k.value > 0) def.air?.(body, k.value, at, air, layer);
       }
       if (inner) { addMotion(body.r); inner.updateMatrix(); body.held.matrix.copy(inner.matrix).multiply(body.rest); body.held.matrixWorldNeedsUpdate = true; }
       if (!list.length) this.leave(body);
@@ -495,24 +502,24 @@ export class StatusBodies {
   }
 
   /** While the pool of flames is open. `lights` takes [x, y, z, strength]. */
-  flames(t, heightScale, lights) {
+  flames(heightScale, lights) {
     this.heightScale = heightScale;
-    for (const body of this.#all) if (!body.far) for (const layer of body.list) {
+    for (const body of this.#all) for (const layer of body.list) {
       const { def, k: { value: k } } = layer;
       if (!k) continue;
       this.now = body;
-      def.flames?.(body, k, t, this.flame, layer);
-      const light = def.light?.(body, k, t, layer);
+      def.flames?.(body, k, body.shared.seconds.value, this.flame, layer);
+      const light = def.light?.(body, k, body.shared.seconds.value, layer);
       if (light > 0) lights.push([body.g.position.x, body.g.position.y + body.high * 0.6, body.g.position.z, light]);
     }
   }
   /** While the pool of bubbles is open. */
-  liquids(t) {
-    for (const body of this.#all) if (!body.far) for (const layer of body.list) {
+  liquids() {
+    for (const body of this.#all) for (const layer of body.list) {
       const { def, k: { value: k } } = layer;
       if (!k) continue;
       this.now = body;
-      def.bubbles?.(body, k, t, this.bubble, layer);
+      def.bubbles?.(body, k, body.shared.seconds.value, this.bubble, layer);
     }
   }
 }

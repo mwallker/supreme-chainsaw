@@ -1,6 +1,7 @@
 // The particles of all statuses. They are drawn in one call, whatever kinds there are: a status asks for one with sprite(), flat() or line(),
 // in the frame of the body it belongs to, anew in every frame.
 import * as THREE from 'three';
+import { breeze } from '../wind.js';
 import { spriteVertex, spriteFragment } from '../../shaders/status-sprites.glsl.js';
 
 export const MIST = 0, GLINT = 1, DOT = 2, DROP = 3, BUBBLE = 4, EMBER = 5, CHIP = 6, RIPPLE = 7, STAIN = 8, BOLT = 9, STREAK = 10, STRAND = 11;
@@ -19,7 +20,7 @@ export class StatusSprites {
     this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { ...shared }, vertexShader: spriteVertex, fragmentShader: spriteFragment,
+      uniforms: { ...shared, windFocus: breeze.windFocus }, vertexShader: spriteVertex, fragmentShader: spriteFragment,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;

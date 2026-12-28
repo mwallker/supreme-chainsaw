@@ -1,5 +1,5 @@
-// Nothing far away from the point that the camera looks at is animated: trees and plants stand still in the wind, creatures keep their pose, what
-// their statuses throw into the air is left out, and the smoke of chimneys stops. How far that is, is said here and nowhere else.
+// Nothing far away from the point that the camera looks at is animated: trees and plants stand still in the wind, creatures keep their pose,
+// and flames, smoke and particles hang where they are. All of it is still drawn: only its time stops. How far that is, is said here and nowhere else.
 
 /** From the point that the camera looks at, along the ground: 40 real metres, as a unit of the world stands for 1.5 of them. */
 export const STILL_FROM = 40 / 1.5;
