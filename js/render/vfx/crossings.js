@@ -14,11 +14,13 @@ import { at as spot } from '../buildings/atlas.js';
 import { Assembly, Element } from '../buildings/kit.js';
 import { place, raise } from './mine.js';
 import { growthMaterial } from './void.js';
-import { HALF, REST, across, cellsOf } from './crossings-plan.js';
+import { HALF, REST, across, cellsOf, neckAt } from './crossings-plan.js';
 
 const {smoothstep, lerp, clamp} = THREE.MathUtils;
 const CHAR = [.19,.18,.205]; // burnt wood
 const STONE = {ashlands:[.27,.235,.24], void:[.25,.25,.42]}, GLOW = {ashlands:[3.4,1.25,.45], void:[1.9,.9,2.0]}; // blocks, and the light that they get from the river
+
+const RIDGE = .62; // m that a neck of land rises over its banks
 
 /** How high the banks are under a crossing, `s` metres along it. `gy(x,z)` is the height of the ground. */
 function footing({x,z,sin,cos,half}, gy) {
@@ -33,11 +35,10 @@ export function raiseNecks(lat, crossings) {
   for (const neck of (crossings || []).filter(c=>c.kind==='neck')) {
     const {x,z,half} = neck, base = footing(neck,gy), far = half+REST, n = Math.ceil((far+1)/S), i0 = Math.round(x/S), j0 = Math.round(z/S);
     for (let j=Math.max(0,j0-n);j<=Math.min(NZ-1,j0+n);j++) for (let i=Math.max(0,i0-n);i<=Math.min(NX-1,i0+n);i++) {
-      const k = j*NX+i, [s,t] = across(neck,i*S,j*S), u = Math.abs(s)/half;
+      const k = j*NX+i, [s,t] = across(neck,i*S,j*S);
       if (Math.abs(s)>far) continue;
-      // It is narrowest in the middle, and ragged where the river gnaws at it.
-      const wide = .92+.42*Math.min(1.6,u)**2+.4*(vnoise(s*1.1+x,Math.sign(t)*5+z,31)-.5), solid = smoothstep(wide-Math.abs(t),-.42,.05);
-      const top = base(s)+(.24+.16*(vnoise(i*S*1.2,j*S*1.2,32)-.5))*Math.max(0,1-(s/far)**2)-.05*(t/wide)**2;
+      const solid = neckAt(neck,s,t);
+      const top = base(s)+(RIDGE+.12*(vnoise(i*S*.8,j*S*.8,32)-.5))*Math.max(0,1-(s/far)**2);
       if (solid && top>before[k]) h[k] = Math.max(h[k],lerp(before[k],top,solid));
       if (solid && !ready) [paint.red[k],paint.green[k],paint.blue[k]] = pink.toArray();
     }
