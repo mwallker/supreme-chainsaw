@@ -10,6 +10,7 @@ import { closest, detailOf, finest, shareOf, FADE, TREES } from '../detail.js';
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
 
 const LEVELS = [0,1,2,SHADOW_LEVEL];
+const HEAD = 1.1; // units from the ground to the head of whoever the camera looks at: branches hang over that, not over the feet
 const LAST = 9; // see-through trees are drawn after everything else, or what is behind them would be missing
 
 function geometryOf({position,normal,uv,tone,sway,index},shadow) {
@@ -121,6 +122,7 @@ export function plantTrees(places,shared,{clear,levels=TREES,moonlit=0}={}) {
       camera.getWorldDirection(off);
       const flat = Math.hypot(off.x,off.z);
       if (focus) goal.copy(eye).addScaledVector(off,flat>.05 ? Math.hypot(focus.x-eye.x,focus.z-eye.z)/flat : eye.y);
+      goal.y += HEAD;
       fading = false;
       for (const {plan,matrices,tints,meshes,panes,list,last,before,from,since,round} of stands) {
         for (const mesh of meshes) mesh.count = 0;

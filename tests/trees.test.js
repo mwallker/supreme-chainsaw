@@ -152,7 +152,7 @@ for (const [level, { woods = {} }] of Object.entries(SCENERY)) for (const [groun
   assert.equal(veil(0, -8), 0, 'a tree behind what it looks at');
   assert.equal(veil(12, 5), 0, 'a tree to the side');
   assert.equal(veilOf(eye, goal, [6, 0, 3], 4, 12, 3), 0, 'a crown beside the line of sight stays');
-  assert.equal(veilOf(eye, goal, [6, 0, 3], 4, 12, 3, 5), 1, 'but not where a whole fight has to be seen, as in the campaign');
+  assert.equal(veilOf(eye, goal, [6, 0, 3], 4, 12, 3, 5), 1, 'but not where more room is asked for');
   let last = 1;
   for (let x = 0; x <= 12; x += .05) { const v = veil(x, 5); assert.ok(v <= last + 1e-9 && last - v < .2, 'it comes back little by little'); last = v; }
 }

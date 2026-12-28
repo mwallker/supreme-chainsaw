@@ -1,7 +1,7 @@
 // Which crowns stand between the camera and what it looks at. No imports, so tests can read it.
 
 /** How far from the line of sight a crown begins to give way, and where it is as clear as it gets, as a share of its size. */
-const GONE = 1.1, WHOLE = 1.3;
+const GONE = 1, WHOLE = 1.15;
 /** 0 for a crown that the line from `eye` to `goal` stays clear of, 1 for one that it goes through. The crown is an egg from `low` to `high` above the
  * foot, and `room` is how far around the line it has to stay away. */
 export function veilOf(eye,goal,[x,y,z],low,high,reach,room=.6) {

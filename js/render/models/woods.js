@@ -16,7 +16,7 @@ import { createTrees } from './world-models.js';
 /** How far a tree has burnt down in each state that shows one. A stump shows none, but may grow back. */
 const BURNT = { tree: 0, burning_tree: 0.2, burnt_tree: 1 }, STATES = Object.keys(BURNT);
 export const isTree = (type) => type in BURNT || type === OBJECT.STUMP;
-const CLEAR = 3; // units around what the camera looks at where crowns are seen through, or nobody would see a fight in a forest
+const CLEAR = .4; // units around the line of sight where crowns are seen through: the width of whoever stands there, and no trees to the sides
 const MOONLIT = 0.5; // the share of the trees that cast no shadow at night. Under real crowns it would be too dark to fight
 const SEEDS = 2; // different trees for each entry of a mix. Those of one plan share their meshes
 const GROUND = { [T.FOREST]: WOOD.FOREST, [T.GRASS]: WOOD.MEADOW, [T.ASH]: WOOD.ASH };
