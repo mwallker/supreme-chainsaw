@@ -4,7 +4,7 @@ import { HIGH, WIDE } from './straw.js';
 import { IRON } from './iron.js';
 import { hang, reliefArea, reliefOf, shareOut } from './painter.js';
 import { workshop } from './workshop.js';
-import { carvedHead, carvedMap, carvedNormal, jointHead, jointShade, wornFragment, wornNoise, wornVertex } from '../shaders/buildings.glsl.js';
+import { carvedHead, carvedMap, carvedNormal, jointHead, jointShade, levelHead, levelShare, wornFragment, wornNoise, wornVertex } from '../shaders/buildings.glsl.js';
 
 // The materials of buildings: their textures, which painter.js paints, and their shaders.
 
@@ -70,6 +70,11 @@ export function buildingMaterials(reduced,anisotropy=8,way) {
       shader.uniforms.joints = this.shown || {value:bare};
       shader.uniforms.opened = this.opened || {value:0};
     }
+    if (this.fade) { // a thing that turns from one level of detail into another, see js/render/goods/goods.js
+      shader.vertexShader = 'attribute float level;\nflat varying float vLevel;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLevel = level;');
+      shader.fragmentShader = levelHead+shader.fragmentShader.replace('void main() {','void main() {\n'+levelShare);
+      shader.uniforms.fade = this.fade;
+    }
     // Leaves and straw are lit by the normal they are given, whichever side is seen.
     if (m!==materials.solid) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;');
   };
@@ -80,12 +85,14 @@ export function buildingMaterials(reduced,anisotropy=8,way) {
   // Each house has a map of its own joints, so it gets a copy of the material that shares everything else. It stands without
   // shade until its map is baked. When the house goes, `free` keeps the material for the next one: its program would be thrown
   // away with it, and compiled again.
-  const own = [], spare = {solid:[], straw:[]};
+  const own = [], spare = {solid:[], straw:[], goods:[]};
+  /** `kind` is 'solid', 'straw' or 'goods': the solid one for things that dissolve from one level of detail into another. */
   const jointed = kind => {
     if (spare[kind].length) return spare[kind].pop();
-    const from = materials[kind], m = from.clone(), shown = {value:bare};
+    const goods = kind==='goods', from = materials[goods ? 'solid' : kind], m = from.clone(), shown = {value:bare};
     own.push(m);
-    m.onBeforeCompile = from.onBeforeCompile; m.customProgramCacheKey = from.customProgramCacheKey;
+    m.onBeforeCompile = from.onBeforeCompile; m.customProgramCacheKey = goods ? ()=>from.customProgramCacheKey()+'-goods' : from.customProgramCacheKey;
+    if (goods) m.fade = {value:new THREE.Vector3(0,0,1)};
     return Object.assign(m,{shown, opened:{value:0}, joints:null,
       shade(map) { m.joints = map; shown.value = map || bare; },
       free() { m.shade(null); m.opened.value = 0; spare[kind].push(m); }});

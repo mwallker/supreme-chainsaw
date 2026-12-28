@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
-import { WorldMap, buildIndex, stampWalls } from '../js/sim/map.js';
-import { obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
-import { doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
-import { hx, hz, worldToHex } from '../js/sim/hex.js';
+import { WorldMap, blockedOutline, buildIndex, stampWalls } from '../js/sim/map.js';
+import { alignToGrid, houseShift, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { cellsRound, doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
+import { hx, hz, neighbors, worldToHex } from '../js/sim/hex.js';
+import { mulberry32 } from '../js/rng.js';
 import { BEINGS, FIXTURES, blocks } from '../js/data/blocking.js';
 import { OBJECTS } from '../js/data/objects.js';
 import { TILES } from '../js/data/tiles.js';
@@ -71,6 +72,23 @@ test('the only way into a house leads through its door', () => {
   assert.equal(open(), 0, 'not with the door walled up');
 });
 
+test('the edge of the reach agrees with the cells round a house and in it', () => {
+  let before = 0, after = 0;
+  for (const seed of [718, 7, 12, 3, 4, 5, 21]) for (const moved of [false, true]) {
+    const [dx, dz] = moved ? houseShift(houseAt(0, 0, { seed })) : [0, 0], house = houseAt(hx(25, 25) + dx, hz(25, 25) + dz, { seed }), walls = houseWalls(house), map = plain(50, 50);
+    assert.ok(Math.abs(dx) <= 0.31 && Math.abs(dz) <= 0.51);
+    stampWalls(map, walls);
+    const index = world(map, {}, { walls, buildings: [{ house }] }), { kind } = walkGround(map, index, { x: 3, y: 3 }), { gap } = blockedOutline(map, house.x, house.z, 9);
+    for (const [x, y, wx, wz] of cellsRound(house, 6)) {
+      const free = map.nav.walk[map.idx(x, y)];
+      assert.equal(gap(wx, wz) > 0, !!free, `cell ${x},${y} of house ${seed}`);
+      if (!free || !indoors(house, wx, wz, 0.15)) continue;
+      if (moved) { after++; assert.equal(kind[map.idx(x, y)], OPEN, 'one gets everywhere in the room'); } else before++;
+    }
+  }
+  assert.ok(after >= before, 'the place on the grid costs no room');
+});
+
 test('a river can be waded where it is shallow enough', () => {
   const lake = (half) => { const map = plain(); for (let y = 0; y < 40; y++) for (let x = 20 - half; x <= 20 + half; x++) map.tiles[map.idx(x, y)] = T.SHALLOW; fathom(map); return map; };
   const brook = lake(1), river = lake(5);
@@ -108,6 +126,29 @@ test('boulders and large crystals are in the way, pebbles are not', () => {
   assert.equal(whyBlocked(map, index, 20, 20), 'Boulder');
   assert.equal(whyBlocked(map, index, 30, 20), 'Crystal');
   assert.equal(whyBlocked(map, index, 35, 20), '', 'grass is never in the way');
+});
+
+test('the edge of the reach follows the cells: it closes no gap and covers nothing that is in the way', () => {
+  const map = plain(), roll = mulberry32(7), blocked = {};
+  for (let i = 0; i < 420; i++) { const x = 4 + Math.floor(roll() * 32), y = 4 + Math.floor(roll() * 32); if (x !== me.x || y !== me.y) blocked[i] = { id: String(i), kind: 'fixture', type: 'boulder', x, y }; }
+  const { nav } = (world(map, blocked), map), { gap } = blockedOutline(map, hx(20, 20), hz(20, 20), 12);
+  let gaps = 0;
+  for (let y = 5; y < 35; y++) for (let x = 5; x < 35; x++) {
+    const free = !!nav.walk[map.idx(x, y)], px = hx(x, y), pz = hz(x, y);
+    assert.equal(gap(px, pz) > 0, free, `cell ${x}, ${y}`);
+    if (free) neighbors(x, y).forEach(([a, b], d) => { if (nav.moves[map.idx(x, y)] & (1 << d)) { gaps++; assert.ok(gap((px + hx(a, b)) / 2, (pz + hz(a, b)) / 2) > 0, `from ${x}, ${y} to ${a}, ${b}`); } });
+  }
+  assert.ok(gaps > 500);
+});
+
+test('what is in the way stands on the grid, pebbles lie as they fell', () => {
+  const things = [{ type: 'boulder', x: 5.13, z: 7.41, w: 0.5, yaw: 0.9 }, { type: 'boulder', x: 5.2, z: 7.4, w: 0.6, yaw: 0.1 }, { type: 'boulder', x: 3.13, z: 3.41, w: 0.1, yaw: 0.9 }], [big, second, pebble] = alignToGrid(structuredClone(things));
+  const [x, y] = worldToHex(5.13, 7.41);
+  assert.deepEqual([big.x, big.z], [hx(x, y), hz(x, y)]);
+  assert.ok(Math.abs(big.yaw - Math.PI / 3) < 1e-9);
+  assert.deepEqual([second, pebble], things.slice(1), 'no two on one cell');
+  const map = plain();
+  assert.equal(obstacles(map, [{ type: 'boulder', x: hx(20, 20), z: hz(20, 20), w: 0.59, d: 0.59, yaw: 0 }]).length, 7, 'a stone as wide as three cells covers the ring round its middle');
 });
 
 test('only lava and the rift are pits', () => {

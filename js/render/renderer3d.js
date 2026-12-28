@@ -29,6 +29,7 @@ import { shapeFalls } from './vfx/waterfalls.js';
 import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
+import { isGoods } from './goods/goods.js';
 import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { openHouses, syncHouses } from './models/houses.js';
@@ -65,7 +66,7 @@ const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const FIRELIGHT = new THREE.Color('#ff9a40');
-const FREEZES = new Set(['crate', 'chest', 'barrel', 'pile']), ICED = { frozen: 1 };
+const FREEZES = new Set(['crate', 'chest', 'strongbox', 'barrel', 'pile']), ICED = { frozen: 1 };
 const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
@@ -477,14 +478,14 @@ class FieldLayer {
   constructor(scene, r, lift = 0.05) {
     this.r = r; this.lift = lift;
     this.mat = new THREE.ShaderMaterial({ vertexShader: fieldVertex, fragmentShader: fieldFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-      uniforms: { uFill: { value: new THREE.Vector3(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
+      uniforms: { uFill: { value: new THREE.Color().setStyle('#afe7ff', THREE.LinearSRGBColorSpace) }, uEdge: { value: new THREE.Color(1, 1, 1) }, uA: { value: 0.36 }, uBand: { value: 0.047 } } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null, color = '#d8f4ff', fill = 0.36, band = 0.047 }) {
+  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -527,10 +528,6 @@ class FieldLayer {
       if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) continue;
       idx.push(a, d, b, b, d, e);
     }
-    const c = C.set(color);
-    this.mat.uniforms.uFill.value.set(c.r, c.g, c.b);
-    this.mat.uniforms.uA.value = fill;
-    this.mat.uniforms.uBand.value = band;
     const g = this.mesh.geometry;
     g.dispose(); // the buffers of the last area
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -539,6 +536,16 @@ class FieldLayer {
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
+  }
+  /** Colour and opacity (0..1) of the shading, and the colour of its edge. The area itself stays as it is. The shader puts colours out as they are, so they are not converted. */
+  tint({ color, opacity, edge }) {
+    const { uFill, uEdge, uA } = this.mat.uniforms;
+    uFill.value.setStyle(color, THREE.LinearSRGBColorSpace); uEdge.value.setStyle(edge, THREE.LinearSRGBColorSpace); uA.value = opacity;
+  }
+  /** What tint() was last given. */
+  get look() {
+    const { uFill, uEdge, uA } = this.mat.uniforms, hex = (u) => '#' + u.value.getHexString(THREE.LinearSRGBColorSpace);
+    return { color: hex(uFill), opacity: uA.value, edge: hex(uEdge) };
   }
   clear() { this.mesh.visible = false; }
 }
@@ -1117,12 +1124,12 @@ export class Renderer {
         for (const [nx, ny] of neighbors(e.x, e.y)) if (map.inb(nx, ny) && (!best || this.th(nx, ny) > best[2])) best = [nx, ny, this.th(nx, ny)];
         climb = { h: Math.max(0.5, best[2] - base), yaw: Math.atan2(hx(best[0], best[1]) - hx(e.x, e.y), hz(best[0], best[1]) - hz(e.x, e.y)) };
       }
-      const g = buildObject(e, open, climb);
+      const g = buildObject(e, open, climb, this);
       const { x, z } = posOf(e);
       g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
       // props of the simulation sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = e.yaw ?? climb.yaw;
-      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); if (!isGoods(e.type)) g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

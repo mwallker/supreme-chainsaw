@@ -138,6 +138,24 @@ const server = http.createServer((req, res) => {
 });
 
 // ---- watching ----
+// Windows also reports a file when it is only read, because that updates its access time.
+// Without this check, loading the page would reload it, over and over. A file counts as
+// changed only when its write time or size does.
+const stamps = new Map(); // path -> write time and size
+function stampOf(rel) {
+  try {
+    const st = fs.statSync(path.join(ROOT, rel));
+    return st.isFile() ? `${st.mtimeMs}:${st.size}` : null;
+  } catch { return null; }
+}
+function remember(rel) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) return;
+  if (fs.statSync(full).isDirectory()) {
+    for (const name of fs.readdirSync(full)) remember(`${rel}/${name}`);
+  } else stamps.set(rel, stampOf(rel));
+}
+
 const pending = new Map();
 function onChange(rel) {
   rel = rel.split(path.sep).join('/');
@@ -145,7 +163,10 @@ function onChange(rel) {
   pending.set(rel, setTimeout(() => {
     pending.delete(rel);
     // Editors write via temp files / renames: only report files that exist now.
-    if (!fs.existsSync(path.join(ROOT, rel))) return;
+    const stamp = stampOf(rel);
+    if (!stamp) { stamps.delete(rel); return; }
+    if (stamps.get(rel) === stamp) return; // only read, not written
+    stamps.set(rel, stamp);
     if (rel.endsWith('.css')) { log('css   ', rel); send('css', rel); }
     else { log('reload', rel); send('reload', rel); }
   }, DEBOUNCE_MS));
@@ -154,6 +175,7 @@ function onChange(rel) {
 for (const entry of WATCH) {
   const target = path.join(ROOT, entry);
   if (!fs.existsSync(target)) continue;
+  remember(entry);
   const isDir = fs.statSync(target).isDirectory();
   fs.watch(target, { recursive: isDir }, (_evt, name) => {
     if (!name) return;

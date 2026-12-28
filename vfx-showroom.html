@@ -68,8 +68,10 @@
   summary {cursor:pointer}
   #walkSettings label:not([hidden]) {display:block;margin-top:10px}
   #walkSettings label.wide:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px}
-  #walkSpeed {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
-  #walkSpeedValue {font-variant-numeric:tabular-nums;color:#c5d8de}
+  #walkLookReset {margin-top:10px}
+  #walkTint, #walkEdge {width:48px;height:24px;padding:0;background:none;border:0;cursor:pointer}
+  #walkSpeed, #walkOpacity {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
+  #walkSpeedValue, #walkOpacityValue {font-variant-numeric:tabular-nums;color:#c5d8de}
   #walkLegend:not([hidden]) {display:grid;gap:4px;margin-top:10px;font-size:12px}
   #walkLegend span::before {content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--swatch);margin-right:7px}
   #walkLegend::after {content:'White line: the step is too high';color:#fff6df}
@@ -85,9 +87,10 @@
   #editTools button:disabled {opacity:.5}
   .maker h3 {margin:14px 0 0;padding-top:10px;border-top:1px solid #514f46;font-size:13px;color:#edd19e}
   .maker label:not([hidden]) {margin:8px 0}
+  .maker label[hidden] {display:none}
   .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
   .maker select:disabled {opacity:.5;cursor:default}
-  #landSeed, #houseSeed, #treeSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #landSeed, #houseSeed, #treeSeed, #goodsSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #windArrow {display:inline-block}
   #grassReport {display:block;white-space:pre-line;color:#c5d8de;font-variant-numeric:tabular-nums}
   #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
@@ -178,6 +181,12 @@
   <label title="How far a figure gets with its movement, as in a fight"><input id="walkReach" type="checkbox"> Reach of a figure</label>
   <div id="walkTools" hidden>
     <label class="wide">Movement<output id="walkSpeedValue" for="walkSpeed"></output><input id="walkSpeed" type="range" min="1" max="14" value="9"></label>
+    <div id="walkLook">
+      <label class="wide" title="The colour inside the edge of the reach">Reach colour<input id="walkTint" type="color"></label>
+      <label class="wide" title="0% leaves only the edge">Reach opacity<output id="walkOpacityValue" for="walkOpacity"></output><input id="walkOpacity" type="range" min="0" max="100"></label>
+      <label class="wide" title="The colour of the line round the reach">Edge colour<input id="walkEdge" type="color"></label>
+      <button id="walkLookReset" title="The usual colours and opacity">Reset colours</button>
+    </div>
     <div id="walkLegend"></div>
     <p id="walkReport" role="status"></p>
     <small id="walkHelp">Click the ground to walk there. Shift and click puts the figure down anywhere.</small>
@@ -204,6 +213,7 @@
 </div><div id="note" hidden>This effect has no adjustable settings.</div><div id="effects"></div></details>
 <details id="buildingSettings" class="panel" hidden><summary>House generator</summary><div id="house" class="maker"></div></details>
 <details id="treeSettings" class="panel" hidden><summary>Tree generator</summary><div id="tree" class="maker"></div></details>
+<details id="goodsSettings" class="panel" hidden><summary>Barrel, crate, chest and strongbox generator</summary><div id="goods" class="maker"></div></details>
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
@@ -270,10 +280,13 @@ import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
 import { mountTrees } from './js/render/trees/showroom.js';
+import { mountGoods } from './js/render/goods/showroom.js';
+import { planGrove } from './js/render/vfx/groves.js';
+import { onStreet } from './js/render/vfx/city.js';
 import { mountWalking } from './js/render/vfx/walk-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
-import { createCreature, recordsOf } from './js/render/models/world-models.js';
+import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
 import { mountFps } from './js/ui/fps.js';
 import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
@@ -336,7 +349,8 @@ const preview = transitionPreview(r,get('transition'),roomKey+'.transition');
 const lands = mountBiomes(r,get('landscape'),()=>setBiome(biome));
 const house = mountBuilding(r,get('house'),()=>setBiome(biome));
 const trees = mountTrees(r,get('tree'));
-trees.changed = remember;
+const goods = mountGoods(r,get('goods'));
+trees.changed = goods.changed = remember;
 
 // ---- effects
 // An effect only puts surfaces, creatures or objects on the stage. It never touches the ground,
@@ -388,6 +402,9 @@ const sections = [
   }],
   ['Trees', {
     tree: {label:'Tree', maker:trees, zoom:.8},
+  }],
+  ['Objects', {
+    goods: {label:'Barrel, crate, chest, strongbox', maker:goods, zoom:3},
   }],
   ['Surface effects', {
     'scattered-fire': {label:'Scattered fire', controls:'fire', apply:()=>cover([
@@ -448,10 +465,10 @@ r.rebuildSurfaces = function(S) {
   if (effect?.transition?.from === 'water') this.surf.water.set(disc(4).map(([x,y])=>this.surfItem(x,y,{type:'water',t:5})));
 };
 
-let biome, land, landKey, falls = null, cave = null, effect = null;
+let biome, land, landKey, falls = null, cave = null, effect = null, grove = null;
 const walking = mountWalking(r,get('walkSettings'),stage,()=>({
   land:landKey, house:effect?.maker === house ? house.record : null, floor:effect?.maker === house ? house.floor : null,
-  objects:effect?.maker === trees ? [{type:'tree', x:stage.x, y:stage.y}] : effect?.maker === house ? house.chests : [],
+  objects:[...effect?.maker === trees ? [{type:'tree', x:stage.x, y:stage.y}] : effect?.maker === house ? house.chests : [], ...grove?.cells || []],
   solids:land?.solids || (()=>[]), streamAt:land?.streamAt || (()=>false), inRock:land?.inRock, frozen:!!land?.frozen?.value,
   busy:!get('editTools').hidden, // a click draws a road
 }),()=>{ if (biome) remember(); });
@@ -547,7 +564,7 @@ let saved;
 try { saved = JSON.parse(localStorage.getItem(paletteKey)); } catch {}
 applyPalette(Array.isArray(saved) && saved.length === 4 && saved.every(v => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v))
   ? saved : presets['Hearthfire']);
-get('biomeSettings').open = get('effectSettings').open = get('buildingSettings').open = get('treeSettings').open = innerWidth >= 960;
+get('biomeSettings').open = get('effectSettings').open = get('buildingSettings').open = get('treeSettings').open = get('goodsSettings').open = innerWidth >= 960;
 let paused = false, orbit = false, elapsed = 1000;
 let lastStrike = -Infinity;
 get('ripple').onclick = () => { land.rippleStart.value = elapsed/1000; };
@@ -574,6 +591,7 @@ function syncPanels() {
   get('note').hidden = !!shown.length || !!effect?.transition;
   get('buildingSettings').hidden = effect?.maker !== house;
   get('treeSettings').hidden = effect?.maker !== trees;
+  get('goodsSettings').hidden = effect?.maker !== goods;
   get('effectSettings').hidden = !!effect?.maker;
   get('note').textContent = effect?.status ? `Look: ${nameOf(effect.status)}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
@@ -588,7 +606,7 @@ function remember() {
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   dummy.remember(url.searchParams,effect === effects.dummy);
-  for (const [name,maker] of [['house',house],['tree',trees]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
+  for (const [name,maker] of [['house',house],['tree',trees],['goods',goods]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
   if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   url.searchParams.set('view',get('place').value);
   walking.remember(url.searchParams);
@@ -613,7 +631,7 @@ function choose(next) {
 let aim = null; // the place the camera was last sent to: a changed setting must not undo what WASD did. Null sends it there again
 const places = {
   stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom, ...(showsDummy(effect) ? {yaw:Math.PI/6, pitch:'.45', focusHeight:.63} : {})}),
-  shore: () => biome.shore !== null && {x:hx(stage.x,stage.y), z:biome.shore},
+  shore: () => biome.shore !== null && {x:hx(stage.x,stage.y), z:biome.shore, zoom:1}, // far enough to see the trees
   hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
   cliff: () => places.hill() && hill.foot,
   falls: () => falls?.view,
@@ -656,12 +674,24 @@ function setEffect(next) {
   r.gl.shadowMap.needsUpdate = true;
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),2.25);
   effect?.apply?.();
-  for (const maker of [house,trees]) maker.show(effect?.maker === maker);
+  for (const maker of [house,trees,goods]) maker.show(effect?.maker === maker);
   visit();
   press(effectButtons,effect);
   syncPanels();
   replay();
   remember();
+}
+/** The trees of the biome. They grow in a moment, while everything else stands already. The tree generator has the land for itself. */
+function plantGrove() {
+  grove?.wood.remove();
+  grove = null;
+  if (effect?.maker === trees) return;
+  const built = effect?.maker?.built;
+  // A crown may hang over a street, but over nothing else.
+  const taken = (x,z,crown) => !!built?.(x,z) || !!land.inRock?.(x,z) || !!land.streamAt?.(x,z) || !crown && !!land.pavingMap && onStreet(land.pavingMap,x,z);
+  const views = Object.keys(places).map(name=>places[name]()).filter(Boolean);
+  const list = planGrove({biome, seed:lands.seed, map, height:(x,z)=>r.gy(x,z), taken, solids:land.solids?.() || [], views, share:r.lowPower ? .5 : 1});
+  if (list.length) grove = {wood:createTrees(r,list), cells:list.map(({x,z})=>{ const [cx,cy] = worldToHex(x,z); return {type:'tree', x:cx, y:cy}; })};
 }
 function setBiome(next) {
   const enters = next !== biome && next.look?.cave && !effect && (biome || !query.has('view')); // show the cave, not the bank of its river, unless a link names the place
@@ -677,6 +707,7 @@ function setBiome(next) {
     r.scenery = { biome, seed: lands.seed, road, falls, cave, built: effect?.maker?.built, stage: { x: hx(stage.x,stage.y), z: hz(stage.x,stage.y), bank: biome.shore ?? hz(stage.x,stage.y) } };
     r.resetWorld();
     land = r.land;
+    plantGrove();
   }
   press(biomeButtons,biome);
   get('light').hidden = !!cave; // neither day nor night down there

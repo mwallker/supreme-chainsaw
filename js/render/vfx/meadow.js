@@ -23,7 +23,7 @@ import { missingMaterial } from '../missing.js';
 import { drawnHeights, groundPaint } from '../ground.js';
 import { CELL, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
 import { CLIMB } from '../../sim/map.js';
-import { outline, tooSteep } from '../../sim/walking.js';
+import { alignToGrid, outline, tooSteep } from '../../sim/walking.js';
 import { discTiles } from '../../util.js';
 import { paintRamp } from './paint.js';
 import { meadowGroundHead, meadowGroundColours, stonePlace, stoneColours, plantVertexHead, plantTintVertex, plantFragmentHead, plantColours, plantThinning, contactVertex, contactFragment } from '../shaders/meadow.glsl.js';
@@ -468,6 +468,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
   const cave = look.cave ? cavern(r,biome,seed,{stage,plan,built,strokes:brushMap(seed)}) : null;
   if (cave) root.add(cave.root);
+  // What is in the way stands on the walking grid.
+  const used = new Set(), align = (type,o)=>{ alignToGrid([Object.assign(o,{type})],used); return o; };
+  for (const g of [...blight?.growths || [],...cave?.growths || []]) {
+    const {x,z,yaw} = align(g.kind,{x:g.x,z:g.z,w:g.size*FOOT[g.kind],yaw:g.yaw});
+    Object.assign(g,{x,z,yaw});
+  }
   r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
   const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
@@ -580,8 +586,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const add = item => chunk(item.x,item.z).extra.push(item);
     const level = r.water.position.y;
     function rubble(x,z,w,tile,{tone = 0x89756a, dark = .48, sunk = .05} = {}) {
-      const y = r.gy(x,z)-sunk*w, h = w*(.45+.32*random()), d = w*.82;
-      return instance('boulder',x,y,z,w,h,d,random()*6.28,new THREE.Color(tone).multiplyScalar(dark+.65*random()),tile);
+      const h = w*(.45+.32*random()), d = w*.82, at = align('boulder',{x,z,w,yaw:random()*6.28});
+      return instance('boulder',at.x,r.gy(at.x,at.z)-sunk*w,at.z,w,h,d,at.yaw,new THREE.Color(tone).multiplyScalar(dark+.65*random()),tile);
     }
     function stone(...where) {
       const item = rubble(...where);
@@ -876,9 +882,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         [.32,.63,.36],[1.84,.62,.46],[-1.95,-1.3,.68],[-.84,1.54,.29]]) {
       for (let i=0;i<5;i++) {
         const angle = random()*6.28, offset = i ? w*(.76+random()*.63) : 0;
-        const x = stage.x-3.4+dx+offset*Math.cos(angle), z = stage.bank-1.45+dz+offset*Math.sin(angle);
         const size = i ? w*(.09+.25*random()) : w;
-        const y = r.gy(x,z), yaw = random()*6.28;
+        const {x,z,yaw} = align('boulder',{x:stage.x-3.4+dx+offset*Math.cos(angle), z:stage.bank-1.45+dz+offset*Math.sin(angle), w:size, yaw:random()*6.28}), y = r.gy(x,z);
         const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*random());
         items.push({x,y:y-.08*size,z,w:size,h:size*(.58+.64*random()),d:size*(.6+.32*random()),yaw,color:tint});
         contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});

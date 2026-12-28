@@ -73,6 +73,10 @@ way: ground in `js/data/tiles.js`, objects in `js/data/objects.js`, all else in
 `js/data/blocking.js`. Give a new kind its row, and ask `blocks()`; never test for a
 kind by its name.
 
+What is in the way stands on the hexagonal grid: put stones, crystals, trees and walls of
+a biome on the middle of a cell, turned along its rows, with `alignToGrid()`. The edge of
+the reach must agree with the cells; `tests/walking.test.js` checks that.
+
 ## Match the look of the game
 
 Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,

@@ -42,6 +42,7 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 
 [`js/data/scenery.js`](../js/data/scenery.js) says which trees grow in each level: how dense each wood is, how large its trees are and which kinds it mixes, and single trees on chosen spots. **Edit that file to change a wood.** `tests/scenery.test.js` finds names that do not exist and trees that cannot stand where they are put.
 
+- **The biomes of the playground have trees of their own**, listed by biome in [`vfx/groves.js`](../js/render/vfx/groves.js) with their species, shapes, number of seeds and sizes. They follow the seed of the land and keep off the stage, water, paths, streets, rock and the sight of the cameras. *Empty* has none, and neither has a land that shows the tree generator. `tests/groves.test.js` checks them.
 - **The simulation owns the trees.** They block the way and the sight, burn, are felled and grow back as before. `models/woods.js` only draws what their records say. A tree is always the same one, because its look comes from its cell.
 - **Every tree is grown alive, on fire and burnt down at once**, so a change shows another of the three and nothing has to grow in the middle of a fight.
 - **They are small on purpose.** In a dense wood trees stand a metre apart. At a scale of 0.5 and more they hid the fighters; between a third and a half they show as much as the plain cones did.
@@ -67,9 +68,11 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 - **The crown comes first.** A shape lists the layers of its crown. Every layer gets its pads of leaves, and every pad a limb that reaches it. Shapes with a `fork` part into two or three heavy boughs, which carry the limbs.
 - **A pad is a low, flat dome.** Its light comes from the dome and not from the single leaves, so a pad still reads as one mass.
 - **Near by every leaf is a blade of its own**, folded along its rib, on short twigs that grow out of the pad. Every blade has its own tilt and catches the light its own way. The owner did not like cards with pictures of leaves: up close one saw flat planes. Below the blades lies a dark layer of painted sprays, so that the crown looks deep.
-- **Further away the same leaves are painted on cards**, about 26 to a spray and as large as the single ones, so that the change at 24 m is hard to see. Compare the levels at one distance after changing either: hue and lightness of the crown should stay within 3° and 0.02.
+- **Further away the same leaves are painted on cards**, about 26 to a spray and as large as the single ones, so that the change is hard to see. Compare the levels at one distance after changing either: hue and lightness of the crown should stay within 3° and 0.02.
 - **A bough of a pine is a limb with twigs on both sides**, and every twig a strip of painted needles, folded like a roof. Uneven angles and lengths keep it from looking like a comb. A strip shows a twig with side shoots, and needles of about 3.5 cm on them. Needles twice as long, in even rows on the twig itself, looked like narrow leaves to the owner. Living needles do not turn yellow.
 - **A bough keeps its place at every distance.** `grow.js` lays out all boughs of a tier, with random numbers of their own, before it looks at the level of detail. Further away a whole bough is one card, painted with the same twigs that the mesh near by has: `bough.js` holds eight such layouts, from short boughs to long ones. The owner noticed branches jumping while zooming when each level drew its own. The twigs on a card are painted thinner than they are, because small gaps close at a distance, and without gaps a bough looks like a maple leaf.
+- **The level goes by the size on the screen**, the height of the tree as a part of the height of the picture, as in Unity (`detail.js`). It does not change while the camera only turns, and never drops while it comes closer. One level dissolves into the next within a third of a second. The owner noticed trees changing with every turn of the camera.
+- **The last leaves of a withered tree are the same at every level.** When each level scattered its own, it looked like another tree.
 - **Bare branches stay at every distance** too, down to the second fork, and so do the limbs of a pine that show between its tiers, the roots and the stones.
 - **Leaves are about twice as large as in nature**, 13 to 16 cm, so that they can be told apart from the camera of the game. `size` in `species.js` is their length.
 - **Needles on bare twigs are single blades too**, and the last leaves of a withered pad hang on a thin twig that starts at the limb. Nothing may hang in the air.
@@ -133,4 +136,4 @@ node tools/shoot-tree.mjs OUT_DIR --sheet alder                      the painted
 
 - The owner has not approved the look yet. `tests/trees.test.js` checks palettes, biomes, fire and that boughs keep their places, but not the look.
 - The triangles above were counted on trees with full crowns. Bare leafy trees have fewer near by, but up to 2,100 in their shadow. Withered pines cost more than green ones further away, because every bare branch is a mesh.
-- `NEAR` and `MIDDLE` in `tree.js`, where the level of detail changes, are set by eye.
+- `TREES` in `js/render/detail.js`, where the level of detail changes, are set by eye.

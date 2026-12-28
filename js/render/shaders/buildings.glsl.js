@@ -131,6 +131,14 @@ if (carved || boarded || rounded) {
 
 // Where two parts of a house meet, see joints.js. The shade is a warm brown, and the brushwork below breaks up its outline.
 export const jointHead = /* glsl */ `uniform sampler2D joints;\nuniform float opened;\nvarying vec2 vJoint;\n`;
+/** Two levels of detail of one thing: `fade` has the number of the old one, that of the new one, and how much of its pixels the new one has. */
+export const levelHead = /* glsl */ `uniform vec3 fade;\nflat varying float vLevel;\n`;
+export const levelShare = /* glsl */ `
+if (fade.z<1.) {
+  float grain = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+  if (abs(vLevel-(grain<fade.z ? fade.y : fade.x))>.5) discard;
+}
+`;
 export const jointShade = wood => /* glsl */ `
 {
   vec2 both = texture2D(joints,vJoint).rg;

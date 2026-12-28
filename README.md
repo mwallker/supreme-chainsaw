@@ -43,6 +43,8 @@ Choose **Buildings → Cottage** to generate a house from a seed. **Building set
 
 Choose **Trees → Tree** to grow a tree from a seed: alder, birch, elm or pine. **Tree generator** holds the seed, species, shape, season, size, foliage and age, and **Show** puts all shapes, all seasons or a whole grove on the ground. The campaign still uses its simple trees. See [Trees](docs/TREES.md) for how the generator works.
 
+Choose **Objects → Barrel, crate, chest** to make one from a seed. **Barrel, crate and chest generator** holds the kind, seed, the way it is made, wear and state, and **Show** puts twelve seeds, all states or all kinds on the ground. See [Barrels, crates and chests](docs/GOODS.md).
+
 With a fire effect selected, open **Effect settings** to choose Hearthfire (default), Pale gold, Candlelight, Blue flame or Original orange. Adjust Edge, Flame, Core and Light with the color swatches. Embers and ground cracks follow the fire colors. Pick Hearthfire to restore the warm orange palette if the browser has a different one saved.
 
 In the [showroom](vfx-showroom.html), choose **Water → Ice · Freeze**, **Dry ground → Water · Rain** or **Oil → Fire · Ignition** under **Surface effects**. Drag Preview to pause and inspect the spread. Replay returns to the start. In Effect settings, all three presets share duration, noise strength, noise size and edge softness. Move the freezing or ignition point with Origin X and Z, or change the rain spot count and seed. Numeric settings are saved in this browser. You can replace the built-in noise for all three scenes with a tileable image for the current session. Brighter reds delay the spread. Reset transition settings restores the built-in noise and slider defaults.
@@ -338,6 +340,7 @@ js/
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
+tests/goods.test.js   barrels, crates and chests: a seed gives the same one, seeds differ, all fit their cell
 tests/gpu-cost.test.js   the performance panel: memory is counted right, the card is timed without waiting
 tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
 tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls

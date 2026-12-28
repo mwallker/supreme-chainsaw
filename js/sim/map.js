@@ -513,8 +513,11 @@ export function reachField(map, index, sx, sy, budget, block) {
   return g;
 }
 const WALL_CELL = 0.35; // m: an unwalkable cell this close to a wall surface is the wall's own footprint
+const WALL_EDGE = 0.2; // m: how far the edge keeps from a wall: as far as the wall closes cells, see wallCloses
 const EVEN = 0.5; // m: how far the edge of blocked ground is evened out, so that it runs along the obstacle and not round its cells
 /** Distance (m) from a point to the stretch between two others. */
+const HOLD = 0.2; // m: evened out or not, the edge keeps this far from the middle of every cell, on the side that the cell is on, and from the line between two that touch
+
 const toStretch = (px, pz, ax, az, bx, bz) => {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
@@ -529,15 +532,15 @@ export function blockedOutline(map, wx, wz, radius) {
   const [mx, my] = worldToHex(wx, wz), n = Math.ceil(radius / CELL / ROW) + 5, x0 = mx - n, y0 = my - n, w = 2 * n + 1, K = 16;
   const kind = new Uint8Array(w * w); // 0 open, 1 narrow, 2 wide
   const at = (x, y) => (x < x0 || y < y0 || x >= x0 + w || y >= y0 + w ? 0 : kind[x - x0 + (y - y0) * w]);
-  // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface is straight
+  // cells that are only unwalkable because a wall stands on them are left out: the wall's own surface is straight, but furniture beside a wall counts
   for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++)
-    if (!map.inb(x, y) || (!map.nav.walk[x + y * map.W] && wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL)) kind[x - x0 + (y - y0) * w] = 1;
+    if (!map.inb(x, y) || (!map.nav.walk[x + y * map.W] && (map.tiles[x + y * map.W] !== T.WALL || wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL))) kind[x - x0 + (y - y0) * w] = 1;
   for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++)
     if (at(x, y) && neighbors(x, y).filter(([a, b]) => at(a, b)).length > 2) kind[x - x0 + (y - y0) * w] = 2;
   const gap = (px, pz) => {
     const [cx, cy] = worldToHex(px, pz);
     // a soft minimum, so neighbouring obstacles blend into one rounded outline
-    let sum = Math.exp(-K * Math.min(1, wallClearance(map, px, pz) - 0.12)) + Math.exp(-K), blocked = 0, all = 0, wide = false, narrow = Infinity;
+    let sum = Math.exp(-K * Math.min(1, wallClearance(map, px, pz) - WALL_EDGE)) + Math.exp(-K), blocked = 0, all = 0, wide = false, narrow = Infinity;
     for (const [x, y] of hexRange(cx, cy, 3)) {
       const k = at(x, y), ax = hx(x, y), az = hz(x, y), f = Math.exp(-((px - ax) ** 2 + (pz - az) ** 2) / (2 * EVEN * EVEN));
       all += f;
@@ -550,7 +553,17 @@ export function blockedOutline(map, wx, wz, radius) {
     if (narrow < 2) sum += Math.exp(-K * (narrow - 0.4 * CELL));
     // the line where 0.42 of what lies around is blocked: a little under half, or a channel two cells wide would close up
     if (wide) sum += Math.exp(-K * (0.42 - blocked / all) * EVEN * Math.sqrt(2 * Math.PI));
-    return -Math.log(sum) / K;
+    // The cells have the last word: no gap that one can walk through closes, and nothing that is in the way is covered.
+    let open = Infinity, shut = Infinity;
+    for (const [x, y] of [[cx, cy], ...neighbors(cx, cy)]) {
+      const k = at(x, y), free = !k && map.inb(x, y) && map.nav.walk[x + y * map.W];
+      if (!k && !free) continue; // the cell of a wall
+      const ax = hx(x, y), az = hz(x, y), moves = free ? map.nav.moves[x + y * map.W] : 0;
+      let d = Math.hypot(px - ax, pz - az);
+      neighbors(x, y).forEach(([a, b], n) => { if (k ? at(a, b) : moves & (1 << n)) d = Math.min(d, toStretch(px, pz, ax, az, hx(a, b), hz(a, b))); });
+      if (k) shut = Math.min(shut, d); else open = Math.min(open, d);
+    }
+    return Math.min(Math.max(-Math.log(sum) / K, Math.min(HOLD - open, wallClearance(map, px, pz) - 0.12)), shut - HOLD);
   };
   return { gap, inside: (x, y) => at(x, y) > 0 };
 }
