@@ -6,6 +6,8 @@
 // Graphics drivers compile a shader once more, by themselves, after the browser says that it is ready. Whoever draws with it before they are done
 // waits for them, and the picture stands still for up to half a second. That is why #want() gives them time.
 import * as THREE from 'three';
+import { ENEMY } from '../../../data/enemies.js';
+import { KIND } from '../../../data/enums.js';
 import { hash } from '../../../rng.js';
 import { isReady } from '../../status.js';
 import { STATUSES, lookOf } from '../statuses.js';
@@ -248,7 +250,7 @@ export class StatusBodies {
     // A few at a time, to leave the processor to the game.
     while (extras.length) await Promise.all(extras.splice(0, 4).map(([id, look]) => this.#want(`${id}.${look}`, () => this.#sampleMesh(id, look))));
     for (const e of [...Object.values(view.state.entities), ...this.cast]) {
-      if (e.kind === 'object' || this.#met.has(creatureKey(e))) continue;
+      if (e.kind === KIND.OBJECT || this.#met.has(creatureKey(e))) continue;
       const r = buildCreature(e);
       await this.renderer.warm(r.g);
       await this.meet(e, r);
@@ -295,7 +297,7 @@ export class StatusBodies {
   }
   /** A body that is never seen, to make shaders and empty values with. */
   #body() {
-    const e = { id: 'sample', kind: 'enemy', type: 'bandit', x: 0, y: 0 };
+    const e = { id: 'sample', kind: KIND.ENEMY, type: ENEMY.BANDIT, x: 0, y: 0 };
     return this.#sample ||= new Body(buildCreature(e), e, this.shared, this.renderer);
   }
   #sampleMesh(id, look) { const body = this.#body(); return this.#meshOf(body, this.#layer(body, id, look, body.e)); }

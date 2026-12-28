@@ -12,7 +12,7 @@ const { CASTS, castTiming } = await import('../js/data/casts.js');
 const { EFFECTS, effect, travels } = await import('../js/render/effects.js');
 const { MOTIONS, addMotion, move, pose, windingUp } = await import('../js/render/motions.js');
 const { STAGES, rehearse } = await import('../js/render/stages.js');
-const { FX, ELEMENT_FX } = await import('../js/render/fx.js');
+const { FX_HANDLERS, ELEMENT_FX } = await import('../js/render/fx.js');
 const { REACTIONS } = await import('../js/render/catalog.js');
 const { Game } = await import('../js/sim/game.js');
 const { makeEnemy } = await import('../js/sim/entities.js');
@@ -34,7 +34,7 @@ for (const [id, { n, windup, release = [], flight, impact = [], hurt = 'hit', re
 }
 for (const [name, { n, type, element, reaction }] of Object.entries(EFFECTS)) {
   assert.ok(n, `effect ${name} has no name for the playground`);
-  assert.ok(type === 'react' ? ELEMENT_FX[element]?.[reaction] || REACTIONS[`${element}.${reaction}`] : FX[type], `effect ${name} has no handler`);
+  assert.ok(type === 'react' ? ELEMENT_FX[element]?.[reaction] || REACTIONS[`${element}.${reaction}`] : FX_HANDLERS[type], `effect ${name} has no handler`);
 }
 assert.equal(CASTS.spit.flight.effect, CASTS.acid_splash.flight.effect, 'two skills share an effect');
 assert.equal(effect('fire-bolt', { c: undefined }).c, EFFECTS['fire-bolt'].c, 'a colour that is not given changes nothing');

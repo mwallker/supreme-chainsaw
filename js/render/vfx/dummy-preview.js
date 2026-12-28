@@ -1,3 +1,4 @@
+import { CLIP } from '../enums.js';
 import { createCreature } from '../models/world-models.js';
 import { hx, hz } from '../../sim/hex.js';
 import { wear } from './statuses.js';
@@ -73,11 +74,11 @@ export function dummyPreview(panel, renderer, stage, effects, refresh) {
       clear.disabled = !selected.size;
       note.textContent = st.frozen || st.stunned ? (st.frozen ? 'Frozen' : 'Stunned')+' interrupts the action.'
         : st.rooted ? 'Rooted keeps the feet planted.' : 'Combine statuses to compare their effects.';
-      return st.burning ? 'fire' : ground?.controls || (actor.action === 'lightning' ? 'bolt' : null);
+      return st.burning ? 'fire' : ground?.controls || (actor.action === CLIP.LIGHTNING ? 'bolt' : null);
     },
     /** `start` is the time on the renderer's clock at which the animation began, in ms. */
     update(age,start) {
-      const once = actor.action === 'downed' || actor.action === 'revive';
+      const once = actor.action === CLIP.DOWNED || actor.action === CLIP.REVIVE;
       const phase = once ? Math.min(age,1.999) : age%2;
       timeline.value = Math.floor(phase*1000);
       const label = phase.toFixed(2)+' s';
@@ -90,8 +91,8 @@ export function dummyPreview(panel, renderer, stage, effects, refresh) {
         const {x,y,action:id} = actor, now = start+release*1000, extra = EXTRAS[id];
         if (extra) renderer.addFx(effect(extra,extra === 'splash' ? {x,y,c:'#77ffb4',r:.65} : {x,y}),now);
         // The dummy winds up by itself, and its sword draws the trail and its bow the arrow.
-        else if (skills[id] && !['cleave','shoot'].includes(skills[id])) {
-          const bash = id === 'shield_bash', still = SKILLS[id].target === 'self', far = bash ? 1 : still ? 0 : 6;
+        else if (skills[id] && ![CLIP.CLEAVE,CLIP.SHOOT].includes(skills[id])) {
+          const bash = id === CLIP.SHIELD_BASH, still = SKILLS[id].target === 'self', far = bash ? 1 : still ? 0 : 6;
           rehearse(renderer,id,{fx:x,fy:y,tx:x,ty:y+far,r:SKILLS[id].aoe},far,now,{windup:0,hurt:bash});
         }
       }

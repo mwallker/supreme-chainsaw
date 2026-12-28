@@ -1,5 +1,6 @@
 // Every creature model. A creature without a builder here is drawn as a pink placeholder (see missing.js).
 import * as THREE from 'three';
+import { KIND, NPC } from '../../data/enums.js';
 import { lam, basic } from '../materials.js';
 import { missingCreature, pinkOut } from '../missing.js';
 import { isReady } from '../status.js';
@@ -95,7 +96,7 @@ export const CREATURES = {
   },
 };
 
-export const creatureKey = (e) => e.kind === 'player' ? `player:${e.cls}` : e.kind === 'npc' ? (e.type === 'merchant' ? 'npc:villager' : 'npc:townsfolk') : `creature:${e.type}`;
+export const creatureKey = (e) => e.kind === KIND.PLAYER ? `player:${e.cls}` : e.kind === KIND.NPC ? (e.type === NPC.MERCHANT ? 'npc:villager' : 'npc:townsfolk') : `creature:${e.type}`;
 
 export function buildCreature(e, lowPower = false) {
   const g = new THREE.Group(), inner = new THREE.Group();

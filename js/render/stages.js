@@ -1,5 +1,7 @@
 // Plays the stages of an ability (data/casts.js) with the effects of effects.js and the motions of motions.js.
 // The simulation says when an ability begins ('cast') and when it lands ('impact'); this is all it says about looks.
+import { FX } from '../sim/enums.js';
+import { MOTION } from '../data/enums.js';
 import { CASTS, castTiming } from '../data/casts.js';
 import { effect } from './effects.js';
 import { move, windingUp } from './motions.js';
@@ -38,15 +40,15 @@ export function recoil(r, f, now) {
   const body = r.creatures.get(f.to);
   if (!body || windingUp(body, now)) return;
   const [x, z] = r.spot(f.x, f.y), [fx, fz] = f.fx == null ? [x, z] : r.spot(f.fx, f.fy), far = Math.hypot(x - fx, z - fz);
-  move(body, CASTS[f.id]?.hurt || 'hit', now, 0, far ? (x - fx) / far : 0, far ? (z - fz) / far : 0);
+  move(body, CASTS[f.id]?.hurt || MOTION.HIT, now, 0, far ? (x - fx) / far : 0, far ? (z - fz) / far : 0);
 }
 
 /** Plays an ability from beginning to end without a simulation, for the playground. `at` is the event; `hurt` adds the blow. */
 export function rehearse(r, id, at, metres, now, { windup, hurt } = {}) {
   const time = castTiming(id, metres), f = { ...at, id, windup: windup ?? time.windup, flight: time.flight };
-  r.addFx({ ...f, type: 'cast' }, now);
+  r.addFx({ ...f, type: FX.CAST }, now);
   r.later(now + f.windup + f.flight, (then) => {
-    r.addFx({ ...f, type: 'impact' }, then);
-    if (hurt) r.addFx({ type: 'hit', x: f.tx, y: f.ty, fx: f.fx, fy: f.fy, to: f.to, id }, then);
+    r.addFx({ ...f, type: FX.IMPACT }, then);
+    if (hurt) r.addFx({ type: FX.HIT, x: f.tx, y: f.ty, fx: f.fx, fy: f.fy, to: f.to, id }, then);
   });
 }

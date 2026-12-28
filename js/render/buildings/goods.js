@@ -1,5 +1,6 @@
 // The wood of floor, barrels and crates. The owner did not like it as it was, so there are several looks to choose from.
 // The house itself is painted by the same `sawnBoard`, with the options of its own in textures.js.
+import { REGION } from '../enums.js';
 import { clamp, step } from './brush.js';
 import { ironwork, oak, sawnBoard } from './wood.js';
 
@@ -29,7 +30,7 @@ const look = looks[chosen];
 /** The lid of a barrel lies in the shade of its rim. The same painting covers the table, so the shade is not painted. */
 export const lidShade = chosen==='now' ? [.9,.88,.86] : [.7,.64,.64];
 /** What the ends of a bed are made of: a brace belongs to crates only. */
-export const bedEnd = look.frame.brace ? 'lid' : 'crate';
+export const bedEnd = look.frame.brace ? REGION.LID : REGION.CRATE;
 
 /** Shares of a whole that differ by up to `by` of their size. */
 const shares = (rand,n,by) => { const list = Array.from({length:n},()=>1+by*(rand()*2-1)), sum = list.reduce((a,b)=>a+b); return list.map(v=>v/sum); };

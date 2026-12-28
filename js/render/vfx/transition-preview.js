@@ -1,3 +1,5 @@
+import { SURFACE } from '../../sim/enums.js';
+import { SPREAD } from '../enums.js';
 import { smokeVolume } from './smoke.js';
 import * as THREE from 'three';
 import { bakeArrival, origins, ignitionAt } from './transitions.js';
@@ -55,16 +57,16 @@ export function transitionPreview(r, panel, key) {
     noiseAmount:['Noise strength',0.8,0,1,0.01],
     scale:['Noise size',0.16,0.03,0.5,0.01],
     softness:['Edge softness',0.035,0.005,0.15,0.005],
-    x:['Origin X',0,-0.6,0.6,0.01,'point'],
-    z:['Origin Z',0,-0.6,0.6,0.01,'point'],
+    x:['Origin X',0,-0.6,0.6,0.01,SPREAD.POINT],
+    z:['Origin Z',0,-0.6,0.6,0.01,SPREAD.POINT],
     intensity:['Intensity',1,0,2,0.01,'volume'],
     density:['Density',1,0,2,0.01,'volume'],
     transparency:['Transparency',0.08,0,1,0.01,'volume'],
     brightness:['Brightness',1,0.3,1.8,0.01,'volume'],
     height:['Height',1,0.2,1.6,0.01,'volume'],
     speed:['Speed',1,0,2,0.01,'volume'],
-    drops:['Rain spots',24,2,64,1,'spots'],
-    seed:['Rain seed',17,1,100,1,'spots'],
+    drops:['Rain spots',24,2,64,1,SPREAD.SPOTS],
+    seed:['Rain seed',17,1,100,1,SPREAD.SPOTS],
   };
   const values = {};
   let saved, active, dirty = true;
@@ -146,9 +148,9 @@ export function transitionPreview(r, panel, key) {
       r.liveTransitions = !active; // the demos draw their own front; the game's per-cell one would double it
       clouds.select(active,x,z,radius);
       panel.querySelector('strong').textContent = active?.volume ? active.label : 'Surface transition';
-      fuel.visible = active?.from === 'oil';
+      fuel.visible = active?.from === SURFACE.OIL;
       r.flameGrowth = fuel.visible ? flameGrowth : null;
-      water.material = active?.to === 'water' ? rain : puddle;
+      water.material = active?.to === SURFACE.WATER ? rain : puddle;
       panel.hidden = !active;
       u.progress.value = active ? 0 : 1;
       if (!active) return;

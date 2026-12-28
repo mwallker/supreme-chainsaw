@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GROUP, SHADOW_LEVEL, TASK } from '../enums.js';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../draw-list.js';
@@ -7,7 +8,7 @@ import { closest, detailOf, shareOf, FADE } from '../detail.js';
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
 
-const LEVELS = [0,1,2,'shadow'];
+const LEVELS = [0,1,2,SHADOW_LEVEL];
 
 function geometryOf({position,normal,uv,tone,sway,index},shadow) {
   const geo = new THREE.BufferGeometry(), set = (id,data,n,normalized)=>geo.setAttribute(id,new THREE.BufferAttribute(data,n,normalized));
@@ -30,7 +31,7 @@ export function plantTrees(places,shared) {
   let shade = 0; // the reach of the shadows at the last look
   let fading = false; // some trees change their level now
   let gone = false, distant = false, stale = true;
-  const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:'grow',plan,levels:LEVELS})));
+  const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:TASK.GROW,plan,levels:LEVELS})));
 
   function plant(grown) {
     [...kinds].forEach(([plan,list],k)=>{
@@ -42,7 +43,7 @@ export function plantTrees(places,shared) {
       const meshes = grown[k].map((data,l)=>{
         const shadow = l===3, mesh = new THREE.InstancedMesh(geometryOf(data,shadow),shadow ? shared.caster(species) : isReady('tree:'+species) ? shared.of(species,season,biome) : MISSING,list.length);
         mesh.frustumCulled = false; // `look` does that for each tree
-        mesh.name = named('Trees',species);
+        mesh.name = named(GROUP.TREES,species);
         if (shadow) {
           // One simple shape casts the shadow of every level, and draws nothing itself. It is a little smaller than the crown, so that
           // leaves do not lie in the shade of their own pad in patches.

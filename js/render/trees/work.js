@@ -1,9 +1,10 @@
+import { TASK } from '../enums.js';
 import { growTree } from './grow.js';
 import { paintSpecies } from './painter.js';
 
 /** Do one task for trees, for a workshop.js of the buildings. Returns {result, move}: `move` lists buffers that can be handed over. */
 export async function perform(task) {
-  if (task.kind==='paint') {
+  if (task.kind===TASK.PAINT) {
     const result = paintSpecies(task.species,task.wide);
     return {result, move:[result.data.buffer]};
   }

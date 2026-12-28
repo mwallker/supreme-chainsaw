@@ -1,17 +1,19 @@
+import { SPREAD } from '../enums.js';
+import { SURFACE } from '../../sim/enums.js';
 import { mulberry32 } from '../../rng.js';
 
 // Presets select the two states and how the change starts. All tuning is shared.
 export const transitions = {
-  freeze: { label:'Water → Ice · Freeze', from:'water', to:'ice', spread:'point' },
-  rain: { label:'Dry ground → Water · Rain', from:'ground', to:'water', spread:'spots' },
-  ignition: { label:'Oil → Fire · Ignition', from:'oil', to:'fire', spread:'point' },
-  smoke: { label:'Smoke · Rising plume', to:'smoke', spread:'point', volume:true },
-  fog: { label:'Fog · Ground mist', to:'fog', spread:'point', volume:true },
+  freeze: { label:'Water → Ice · Freeze', from:SURFACE.WATER, to:SURFACE.ICE, spread:SPREAD.POINT },
+  rain: { label:'Dry ground → Water · Rain', from:'ground', to:SURFACE.WATER, spread:SPREAD.SPOTS },
+  ignition: { label:'Oil → Fire · Ignition', from:SURFACE.OIL, to:SURFACE.FIRE, spread:SPREAD.POINT },
+  smoke: { label:'Smoke · Rising plume', to:SURFACE.SMOKE, spread:SPREAD.POINT, volume:true },
+  fog: { label:'Fog · Ground mist', to:'fog', spread:SPREAD.POINT, volume:true },
 };
 
 // Coordinates are relative to the centre, in units of the footprint radius.
 export function origins(spread, { x, z, drops, seed }) {
-  if (spread === 'point') return [[x,z,0]];
+  if (spread === SPREAD.POINT) return [[x,z,0]];
   const random = mulberry32(seed);
   return Array.from({length:drops}, (_,i) => {
     const angle = random()*Math.PI*2;

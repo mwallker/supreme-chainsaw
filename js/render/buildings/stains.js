@@ -1,5 +1,6 @@
 // The colours that the wood of houses, barrels, crates and chests can have. All of them are the same painted wood: a stain is what its colour is multiplied by, in
 // linear light, in the corners of the mesh. So a new one costs no painting, no shader and no draw call. No rendering here, so it runs in Node.
+import { AUTO, REGION } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { at, layout } from './atlas.js';
 
@@ -16,10 +17,10 @@ export const stains = {
 };
 export const woods = Object.keys(stains);
 /** The wood for what was asked. Only 'auto' follows the seed, so whatever names no wood stays as it was. */
-export const woodFor = (asked,seed) => asked==='auto' ? woods[Math.floor(mulberry32((seed>>>0)+90001)()*woods.length)] : woods.includes(asked) ? asked : woods[0];
+export const woodFor = (asked,seed) => asked===AUTO ? woods[Math.floor(mulberry32((seed>>>0)+90001)()*woods.length)] : woods.includes(asked) ? asked : woods[0];
 
 const WOODEN = /^(timber|balk)\d+$|^(planks|floor|door|crate|lid|edge)$/, SLACK = 1e-5;
-const rectOf = id => [...at(id,0,0),...at(id,1,1)], rects = Object.keys(layout).filter(id=>WOODEN.test(id)).map(rectOf), cask = [rectOf('barrel')];
+const rectOf = id => [...at(id,0,0),...at(id,1,1)], rects = Object.keys(layout).filter(id=>WOODEN.test(id)).map(rectOf), cask = [rectOf(REGION.BARREL)];
 const within = (list,u,v) => list.some(([u0,v0,u1,v1])=>u>u0-SLACK && u<u1+SLACK && v>v0-SLACK && v<v1+SLACK);
 /** Does a point of the sheet show wood? The painted barrel does not count, because its iron hoops lie on the same faces as its staves. */
 export const isWood = (u,v) => within(rects,u,v);

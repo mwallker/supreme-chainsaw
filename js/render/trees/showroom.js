@@ -1,3 +1,5 @@
+import { idsOf } from '../../data/enums.js';
+import { AUTO } from '../enums.js';
 import { hx, hz, worldToHex } from '../../sim/hex.js';
 import { mulberry32 } from '../../rng.js';
 import { stage } from '../vfx/biomes.js';
@@ -7,7 +9,8 @@ import { species } from './species.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
 const scenes = {one:'One tree', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
-const defaults = () => ({seed:718, species:'auto', shape:'auto', season:'auto', scene:'one', ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))});
+const SCENE = idsOf(scenes);
+const defaults = () => ({seed:718, species:AUTO, shape:AUTO, season:AUTO, scene:SCENE.ONE, ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))});
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 const all = id => [...new Set(kinds.flatMap(k=>Object.keys(species[k][id])))];
 
@@ -34,9 +37,9 @@ export function mountTrees(r,panel) {
     s.onchange = ()=>{ choice[id] = s.value; apply(); };
   };
   heading('Tree');
-  select('species','Species',[['auto','Auto'],...kinds.map(k=>[k,species[k].title])]);
-  select('shape','Shape',[['auto','Auto']]);
-  select('season','Season',[['auto','Auto']]);
+  select('species','Species',[[AUTO,'Auto'],...kinds.map(k=>[k,species[k].title])]);
+  select('shape','Shape',[[AUTO,'Auto']]);
+  select('season','Season',[[AUTO,'Auto']]);
   const sliders = Object.entries(titles).map(([id,title])=>{
     const output = make('output',{htmlFor:'tree-'+id}), input = make('input',{type:'range', id:'tree-'+id, min:0, max:100});
     row(title,input,output);
@@ -58,14 +61,14 @@ export function mountTrees(r,panel) {
   /** Fill a menu with what this species has. Its first entry says what the seed has picked. */
   function fill(id,list) {
     const s = selects[id];
-    s.replaceChildren(new Option(choice[id]==='auto' ? 'Auto: '+list[plan[id]].title.toLowerCase() : 'Auto','auto'),...Object.entries(list).map(([value,{title}])=>new Option(title,value)));
+    s.replaceChildren(new Option(choice[id]===AUTO ? 'Auto: '+list[plan[id]].title.toLowerCase() : 'Auto',AUTO),...Object.entries(list).map(([value,{title}])=>new Option(title,value)));
     s.value = choice[id];
   }
   function sync() {
     const own = species[plan.species];
     seed.value = choice.seed;
     selects.species.value = choice.species;
-    selects.species.options[0].text = choice.species==='auto' ? 'Auto: '+own.title.toLowerCase() : 'Auto';
+    selects.species.options[0].text = choice.species===AUTO ? 'Auto: '+own.title.toLowerCase() : 'Auto';
     fill('shape',own.shapes); fill('season',own.seasons);
     selects.scene.value = choice.scene;
     for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
@@ -73,7 +76,7 @@ export function mountTrees(r,panel) {
   function decide() {
     choice.biome = r.scenery?.biome?.id; // the palette of the ground, see vfx/palettes.js
     plan = treePlan(choice);
-    if (choice.shape!=='auto' && !species[plan.species].shapes[choice.shape]) { choice.shape = 'auto'; plan = treePlan(choice); } // the new species does not grow like that
+    if (choice.shape!==AUTO && !species[plan.species].shapes[choice.shape]) { choice.shape = AUTO; plan = treePlan(choice); } // the new species does not grow like that
     sync();
   }
   function apply() { decide(); if (shown) build(); api.changed?.(); }
@@ -86,12 +89,12 @@ export function mountTrees(r,panel) {
   });
   function trees() {
     const own = species[plan.species];
-    if (choice.scene==='shapes') return lined(Object.keys(own.shapes).map((shape,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape, season:plan.season})),6,own.evergreen ? 3 : 4);
-    if (choice.scene==='seasons') return lined(Object.keys(own.seasons).map(season=>treePlan({...choice, species:plan.species, shape:plan.shape, season})),5.6,4);
-    if (choice.scene==='fire') return lined([0,.25,.5,.75,1].map(burnt=>treePlan({...choice, species:plan.species, shape:plan.shape, season:plan.season, burnt})),5.6,5);
-    if (choice.scene==='grove') {
+    if (choice.scene===SCENE.SHAPES) return lined(Object.keys(own.shapes).map((shape,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape, season:plan.season})),6,own.evergreen ? 3 : 4);
+    if (choice.scene===SCENE.SEASONS) return lined(Object.keys(own.seasons).map(season=>treePlan({...choice, species:plan.species, shape:plan.shape, season})),5.6,4);
+    if (choice.scene===SCENE.FIRE) return lined([0,.25,.5,.75,1].map(burnt=>treePlan({...choice, species:plan.species, shape:plan.shape, season:plan.season, burnt})),5.6,5);
+    if (choice.scene===SCENE.GROVE) {
       // A wood of a few plans, each of which stands in it many times. It leaves the water and the paths free.
-      const rand = mulberry32(choice.seed), some = choice.species==='auto' ? kinds : [plan.species], plans = some.flatMap(k=>Array.from({length:some.length>1 ? 2 : 5},(_,i)=>treePlan({...choice, seed:choice.seed+i*17, species:k, season:plan.season}))), list = [];
+      const rand = mulberry32(choice.seed), some = choice.species===AUTO ? kinds : [plan.species], plans = some.flatMap(k=>Array.from({length:some.length>1 ? 2 : 5},(_,i)=>treePlan({...choice, seed:choice.seed+i*17, species:k, season:plan.season}))), list = [];
       for (let tries=0;tries<900 && list.length<70;tries++) {
         const x = 3+rand()*34, z = 2.5+rand()*28, y = r.gy(x,z), size = .72+.5*rand(), kin = Math.floor(rand()*plans.length), warm = .92+.16*rand();
         if (y<-.02 || r.view.map.tile(...worldToHex(x,z))===undefined || list.some(t=>Math.hypot(t.x-x,t.z-z)<2.5) || Math.hypot(x-origin.x,z-origin.z)<2.6) continue;
@@ -124,7 +127,7 @@ export function mountTrees(r,panel) {
     prepare,
     get key() { return 'tree'; },
     turf:true, // no path is worn where trees stand
-    get address() { return [choice.seed,...['species','shape','season'].filter(id=>choice[id]!=='auto').map(id=>choice[id]),...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.scene==='one' ? [] : [choice.scene])].join('-'); },
+    get address() { return [choice.seed,...['species','shape','season'].filter(id=>choice[id]!==AUTO).map(id=>choice[id]),...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.scene===SCENE.ONE ? [] : [choice.scene])].join('-'); },
     built:()=>false,
     show(on) {
       shown = on;

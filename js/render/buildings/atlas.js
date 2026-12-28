@@ -1,5 +1,6 @@
 // Where each painted piece sits on the shared texture sheet. Pure layout, so geometry can be made before
 // the sheet is painted. Sizes are in units of a sheet 2048 wide; about 400 units are one metre.
+import { REGION } from '../enums.js';
 import { strips } from './shingles.js';
 
 export const SHEET = 2048, TALL = 4096, PAD = 7; // width, height and the margin round a piece
@@ -32,15 +33,15 @@ export const pieces = {
   edge:[256,40], white:[16,16],
 };
 const several = (id,n,size)=>{ for (let i=0;i<n;i++) pieces[id+i] = size; };
-several('blocks',4,[250,165]);   // two courses of a chimney
-several('stone',8,[128,128]);
-several('glass',8,[176,176]); // the glass of a whole window, GLAZED metres: four ways to divide it, lit and then dark
-several('shingle',12,[176,250]);
+several(REGION.BLOCKS,4,[250,165]);   // two courses of a chimney
+several(REGION.STONE,8,[128,128]);
+several(REGION.GLASS,8,[176,176]); // the glass of a whole window, GLAZED metres: four ways to divide it, lit and then dark
+several(REGION.SHINGLE,12,[176,250]);
 // Strips of boards from shingles.js, seen from above and from the front.
 for (const [id,n] of Object.entries(strips)) { several(id,n,[326,190]); several(id+'End',n,[326,66]); }
-several('timber',TIMBERS,[860,76]); // beams up to TIMBER wide
-several('balk',2,[860,120]);          // and posts up to BALK
-several('log',2,[860,150]);         // the bark of a log, unrolled
+several(REGION.TIMBER,TIMBERS,[860,76]); // beams up to TIMBER wide
+several(REGION.BALK,2,[860,120]);          // and posts up to BALK
+several(REGION.LOG,2,[860,150]);         // the bark of a log, unrolled
 
 /** region name -> {x, y, w, h}. Tall pieces go first, in rows. */
 export const layout = {};
@@ -71,7 +72,7 @@ export const layout = {};
 }
 
 /** Texture coordinates on the unrolled chimney: `s` metres round it, `t` metres down from the top of the painting. */
-export const atStack = (s,t) => at('stack',(s+STACK.margin)/(STACK.round+STACK.margin*2),t);
+export const atStack = (s,t) => at(REGION.STACK,(s+STACK.margin)/(STACK.round+STACK.margin*2),t);
 
 /** Width and height in metres of the painted windows. A smaller leaded one shows the middle, so its panes keep their size. */
 export const GLAZED = [.8,.76];

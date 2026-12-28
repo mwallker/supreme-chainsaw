@@ -4,6 +4,10 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { ITEM } from '../data/items.js';
+import { ELEMENT, KIND } from '../data/enums.js';
+import { BIOME, CHANGE, GROUP } from './enums.js';
+import { FX, REACTION, SURFACE } from '../sim/enums.js';
 import { PostAA } from './post-aa.js';
 import { PaintFilter } from './paint-filter.js';
 import { MeshView } from './mesh-view.js';
@@ -33,7 +37,7 @@ import { isGoods } from './goods/goods.js';
 import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { openHouses, syncHouses } from './models/houses.js';
-import { FX, ELEMENT_FX } from './fx.js';
+import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
 import { STAGES, recoil } from './stages.js';
 import { pose, endMotion } from './motions.js';
 import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
@@ -45,7 +49,7 @@ import { isReady } from './status.js';
 import { WalkGrid } from './walk-grid.js';
 import { T, TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
-import { OBJECTS } from '../data/objects.js';
+import { OBJECTS, OBJECT } from '../data/objects.js';
 import { STATUS } from '../sim/rules.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
@@ -66,7 +70,7 @@ const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const FIRELIGHT = new THREE.Color('#ff9a40');
-const FREEZES = new Set(['crate', 'chest', 'strongbox', 'barrel', 'pile']), ICED = { frozen: 1 };
+const FREEZES = new Set([OBJECT.CRATE, OBJECT.CHEST, OBJECT.STRONGBOX, OBJECT.BARREL, OBJECT.PILE]), ICED = { frozen: 1 };
 const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
@@ -128,7 +132,7 @@ const BLOB_K = 0.45; // colour blend width (cell spacings squared)
 // The outline field: a wide blur (rounds off every corner of the cell set, like metaballs) plus a narrow one that keeps
 // a lone cell visible. Widths are in cell spacings squared; the wide bump is normalised so a solid area sums to about 1.
 const BLOB_KW = 2.2, BLOB_AW = 0.866 / (Math.PI * BLOB_KW), BLOB_KN = 0.3, BLOB_AN = 0.3;
-const DRYING = new Set(['water', 'blood', 'oil', 'poison']); // liquids shrink away over their last rounds instead of vanishing cell by cell
+const DRYING = new Set([SURFACE.WATER, SURFACE.BLOOD, SURFACE.OIL, SURFACE.POISON]); // liquids shrink away over their last rounds instead of vanishing cell by cell
 const BLOB_T = 0.5; // the outline is where the summed field crosses this
 const BLOB_TEX = 3; // field texels per cell
 const BLOB_MAX = 1024; // texture side cap
@@ -678,7 +682,7 @@ export class Renderer {
     // for the list of draw calls: the pools by what is in them
     const POOLS = { stump: 'Trees/Stumps', rock: 'Stones/Rocks', bush: 'Plants/Bushes', herb: 'Plants/Herbs to gather', flame: 'Surfaces/Flames', iceChips: 'Surfaces/Ice chips', snow: 'Effects/Gems of what is missing',
       bubbles: 'Surfaces/Poison bubbles', ripples: 'Surfaces/Poison ripples', steam: 'Surfaces/Steam', smoke: 'Surfaces/Smoke', wall: 'Buildings/Wall posts', wallSeg: 'Buildings/Walls', missing: 'Objects/Not ready' };
-    for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named('Objects', id);
+    for (const [id, pool] of Object.entries(this.p)) pool.mesh.name = POOLS[id] || named(GROUP.OBJECTS, id);
     this.sceneryMats = [['scenery:walls', 'wall'], ['scenery:walls', 'wallSeg']]
       .map(([key, name]) => ({ key, mesh: this.p[name].mesh, material: this.p[name].mesh.material }));
     this.p.flame.mesh.renderOrder = 3; // composite over surface decals
@@ -700,7 +704,7 @@ export class Renderer {
       // every surface is drawn as a soft blob (field texture + each surface's own shader; fire's scorch included)
       this.surf[type] = new DecalLayer(this.scene, this, look.material(shared), look.lift ?? 0.03, true);
       this.surf[type].mesh.receiveShadow = true;
-      this.surf[type].mesh.name = named('Surfaces', type);
+      this.surf[type].mesh.name = named(GROUP.SURFACES, type);
     }
     this.bodies = new StatusBodies(this, this.surf.ice.mesh.material.uniforms); // creatures and objects with a status
     // anything lying on the ground that has no look, or is not ready
@@ -882,7 +886,7 @@ export class Renderer {
         if (ready && (t === T.GRASS || t === T.FOREST)) C.offsetHSL(-0.01 * Math.min(4, map.el(x, y)), 0, 0.012 * map.el(x, y)); // drier, lighter uplands
         cols.set([C.r, C.g, C.b], i * 3);
       }
-    const aids = Object.values(this.view.state.entities || {}).filter((e) => ['ledge', 'scaffold', 'burning_scaffold'].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
+    const aids = Object.values(this.view.state.entities || {}).filter((e) => [OBJECT.LEDGE, OBJECT.SCAFFOLD, OBJECT.BURNING_SCAFFOLD].includes(e.type)).map((e) => ({ x: hx(e.x, e.y), z: hz(e.x, e.y) }));
     // Water, mountains, what is built and the places where one climbs keep the height of their level, and so does the ground right beside them.
     const held = new Uint8Array(N), inside = (this.view.state.levelInfo?.buildings || []);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -939,7 +943,7 @@ export class Renderer {
         red[vi] = r / ws + n; green[vi] = g / ws + n; blue[vi] = b / ws + n;
       }
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
-    if (scenery.biome?.id === 'dunes') {
+    if (scenery.biome?.id === BIOME.DUNES) {
       const { stage } = scenery;
       shapeDunes(this.lat, scenery.seed, WATER_Y, stage
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
@@ -1103,16 +1107,16 @@ export class Renderer {
     const map = this.view.map;
     const sig = [];
     const records = recordsOf(this, S);
-    for (const e of records) if (e.kind === 'object' && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
+    for (const e of records) if (e.kind === KIND.OBJECT && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
     if (s !== this.staticSig) { this.staticSig = s; this.rebuildStatic(S); }
     // dynamic (few, individually modelled)
     const seen = new Set();
     for (const e of records) {
-      if (e.kind !== 'object' || STATIC.has(e.type)) continue;
+      if (e.kind !== KIND.OBJECT || STATIC.has(e.type)) continue;
       seen.add(e.id);
-      const open = e.type === 'exit' ? this.exitOpen(S) : e.open;
-      const frozen = FREEZES.has(e.type) && isReady('status:frozen') && !!(e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === 'ice');
+      const open = e.type === OBJECT.EXIT ? this.exitOpen(S) : e.open;
+      const frozen = FREEZES.has(e.type) && isReady('status:frozen') && !!(e.st?.frozen || S.surfaces[map.idx(e.x,e.y)]?.type === SURFACE.ICE);
       const key = [e.type, e.lit, e.liquid, e.locked, e.items?.[0]?.id, open].join('|');
       let r = this.dyn.get(e.id);
       if (r && r.key === key) {
@@ -1121,7 +1125,7 @@ export class Renderer {
       }
       if (r) this.drop(r.g);
       let climb = null;
-      if (e.type === 'scaffold' || e.type === 'burning_scaffold' || e.type === 'ledge') {
+      if (e.type === OBJECT.SCAFFOLD || e.type === OBJECT.BURNING_SCAFFOLD || e.type === OBJECT.LEDGE) {
         // face the highest neighbouring cell and reach up to it
         const map = this.view.map, base = this.th(e.x, e.y);
         let best = null;
@@ -1130,14 +1134,14 @@ export class Renderer {
       }
       const g = buildObject(e, open, climb, this);
       const { x, z } = posOf(e);
-      g.position.set(x, e.type === 'village_stairs' ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
+      g.position.set(x, e.type === OBJECT.VILLAGE_STAIRS ? this.hallBase() ?? this.th(e.x, e.y) : this.footing(e), z);
       // props of the simulation sit on their cell's centre; rotation and size are free
       if (climb) g.rotation.y = e.yaw ?? climb.yaw;
-      else if (e.type !== 'exit' && e.type !== 'village_stairs') { g.rotation.y = yawOf(e, 5, Math.PI * 2); if (!isGoods(e.type)) g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
+      else if (e.type !== OBJECT.EXIT && e.type !== OBJECT.VILLAGE_STAIRS) { g.rotation.y = yawOf(e, 5, Math.PI * 2); if (!isGoods(e.type)) g.scale.setScalar(0.92 + hash(e.x, e.y, 6) * 0.16); }
       else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      g.name = named('Objects', OBJECTS[e.type]?.n || e.type);
+      g.name = named(GROUP.OBJECTS, OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
       this.dyn.set(e.id, { g, key, e });
       this.bodies.hold(this.dyn.get(e.id), e, frozen ? ICED : null);
@@ -1146,13 +1150,13 @@ export class Renderer {
   }
   exitOpen(S) {
     const boss = S.levelInfo?.encounters.find((x) => x.boss);
-    return !boss || !Object.values(S.entities).some((e) => e.kind === 'enemy' && e.grp === boss.id && !e.dead);
+    return !boss || !Object.values(S.entities).some((e) => e.kind === KIND.ENEMY && e.grp === boss.id && !e.dead);
   }
   rebuildStatic(S) {
     const p = this.p;
     for (const k of STILL_POOLS) p[k].begin();
     const look = (this.scenery || levelScenery(S)).biome?.look;
-    for (const e of recordsOf(this, S)) if (e.kind === 'object' && STATIC.has(e.type)) this.addStill(e, p, look);
+    for (const e of recordsOf(this, S)) if (e.kind === KIND.OBJECT && STATIC.has(e.type)) this.addStill(e, p, look);
     for (const k of STILL_POOLS) p[k].end();
     this.growWoods();
   }
@@ -1177,7 +1181,7 @@ export class Renderer {
   }
   /** One decal-layer item [x, y, colour, opacity, fill] for a surface cell. */
   surfItem(x, y, s) {
-    return [x, y, C.set(s.type === 'fire' ? '#e2440c' : s.type === 'oil' && s.c ? '#ffffff' : SURFACES[s.type].color).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === 'fire' ? 1 : s.type === 'poison' ? Math.min(0.8, SURFACES.poison.opacity * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURFACES[s.type].opacity, (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+    return [x, y, C.set(s.type === SURFACE.FIRE ? '#e2440c' : s.type === SURFACE.OIL && s.c ? '#ffffff' : SURFACES[s.type].color).offsetHSL(0, 0, (hash(x, y, 31) - 0.5) * 0.05).getHex(), s.type === SURFACE.FIRE ? 1 : s.type === SURFACE.POISON ? Math.min(0.8, SURFACES.poison.opacity * (s.m ? 0.8 : 1) * (0.55 + 0.45 * (s.pw ?? 1))) : SURFACES[s.type].opacity, (s.f ?? 1) * (DRYING.has(s.type) ? Math.min(1, 0.3 + (0.7 * s.t) / 1.5) : 1)]; // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
   }
   /** Forget what the surfaces looked like (new level, new showroom scene): the next rebuild shows them as they are. */
   resetSurfaceHistory() { this.groundRev++; this.prevSurf = null; this.trans.clear(); this.fireGrow.clear(); this.born.clear(); this.surfSig = null; }
@@ -1192,7 +1196,7 @@ export class Renderer {
     const changes = diffSurfaces(this.prevSurf, S.surfaces).filter((c) => !this.trans.has(c.tile));
     if (!changes.length || changes.length > MAX_ANIMATED) return;
     this.reactLog = this.reactLog.filter((r) => now - r.t < 3000);
-    const origins = this.reactLog.filter((r) => r.reaction === 'freeze').map((r) => [r.x, r.y]);
+    const origins = this.reactLog.filter((r) => r.reaction === REACTION.FREEZE).map((r) => [r.x, r.y]);
     for (const [k, p] of planTransitions(changes, { W: map.W, origins, dist: (x, y, ox, oy) => dist(x, y, ox, oy) / CELL, pos: (x, y) => [hx(x, y), hz(x, y)], hash })) {
       this.trans.set(k, { ...p, to: S.surfaces[k].type, t0: now });
       this.born.delete(k); // the transition owns this cell's fade
@@ -1211,18 +1215,18 @@ export class Renderer {
       const x = k % map.W, y = (k / map.W) | 0, sy = this.surfY(x, y), wx = hx(x, y), wz = hz(x, y);
       if (this.surf[s.type]) seen.set(+k, { type: s.type, s: { ...s } });
       if (!SURFACES[s.type] || !isReady(`surface:${s.type}`)) { missing.push([x, y, PINK, 1, 1]); continue; }
-      if (s.type === 'smoke') {
+      if (s.type === SURFACE.SMOKE) {
         for (let i = 0; i < 2; i++) this.p.smoke.add(wx + (hash(x, y, i) - 0.5) * 0.3, sy + 0.3 + i * 0.4, wz + (hash(x, y, i + 3) - 0.5) * 0.3, 0.75 + i * 0.2, 0.7, 0.75 + i * 0.2, hash(x, y, i + 7) * 6);
-      } else if (s.type === 'steam') {
+      } else if (s.type === SURFACE.STEAM) {
         if ((x + y) % 2 === 0) this.p.steam.add(wx + (hash(x, y, 1) - 0.5) * 0.3, sy + 0.4, wz + (hash(x, y, 3) - 0.5) * 0.3, 1, 0.8, 1);
-      } else if (this.surf[s.type] && !(s.type === 'water' && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push(this.surfItem(x, y, s)); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
-      if (s.e && (s.type === 'water' || s.type === 'blood')) waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the liquid under it, so the charge shares its outline
-      else if (s.e && s.type === 'steam') waterCharge.push([x, y, '#ffffff', 1, STEAM_CHARGE_FILL]); // a charged cloud: the same arcs, a little smaller than a puddle
+      } else if (this.surf[s.type] && !(s.type === SURFACE.WATER && s.e && map.tiles[k] === T.SHALLOW)) (per[s.type] ||= []).push(this.surfItem(x, y, s)); // stronger poison shows darker, diluted poison fades; the last element is how full the cell is (outline)
+      if (s.e && (s.type === SURFACE.WATER || s.type === SURFACE.BLOOD)) waterCharge.push([x, y, '#ffffff', 1, (s.f ?? 1) * Math.min(1, 0.3 + (0.7 * s.t) / 1.5)]); // same fill as the liquid under it, so the charge shares its outline
+      else if (s.e && s.type === SURFACE.STEAM) waterCharge.push([x, y, '#ffffff', 1, STEAM_CHARGE_FILL]); // a charged cloud: the same arcs, a little smaller than a puddle
       else if (s.e) elec.push([x, y, '#8065ff', 1]);
-      if (s.type === 'ice' && !this.trans.has(+k)) { // (a freezing cell gets its splinters when the front has passed)
+      if (s.type === SURFACE.ICE && !this.trans.has(+k)) { // (a freezing cell gets its splinters when the front has passed)
         // Cluster small tilted splinters only along exposed banks.
         for (const [nx,nz] of neighbors(x,y)) {
-          if (map.inb(nx,nz) && S.surfaces[map.idx(nx,nz)]?.type === 'ice') continue;
+          if (map.inb(nx,nz) && S.surfaces[map.idx(nx,nz)]?.type === SURFACE.ICE) continue;
           const seed = hash(nx+x,nz+y,87);
           if (seed < 0.69) continue;
           const dx = hx(nx,nz)-wx, dz = hz(nx,nz)-wz;
@@ -1235,7 +1239,7 @@ export class Renderer {
           }
         }
       }
-      if (s.type === 'poison') {
+      if (s.type === SURFACE.POISON) {
         const count = this.lowPower ? 1 : 1 + Math.floor(1.75*hash(x,y,62));
         for (let i=0; i<count; i++) {
           const angle = hash(x,y,64)*6.28+i*2.4;
@@ -1244,10 +1248,10 @@ export class Renderer {
           this.poisonVents.push([px,Math.max(this.gy(px,pz),WATER_Y)+0.036,pz,hash(x,y,70+i),CELL*0.41-radius]);
         }
       }
-      if (s.type === 'fire') {
+      if (s.type === SURFACE.FIRE) {
         let adjacent = 0;
         for (const [nx, ny] of neighbors(x, y)) {
-          if (map.inb(nx, ny) && S.surfaces[map.idx(nx, ny)]?.type === 'fire') adjacent++;
+          if (map.inb(nx, ny) && S.surfaces[map.idx(nx, ny)]?.type === SURFACE.FIRE) adjacent++;
         }
         const width = adjacent ? .82 + .36 * hash(x, y, 9) : 1.08;
         const height = adjacent ? .62 + .07 * adjacent : 1;
@@ -1294,7 +1298,7 @@ export class Renderer {
       const u = transitionProgress(r, clock);
       (per[r.to] ||= new Map()).set(k, u);
       if (r.from) (per[r.from.type] ||= new Map()).set(k, 1 - u);
-      if (r.kind === 'ignite' && u < 1) this.fireGrow.set(k, u);
+      if (r.kind === CHANGE.IGNITE && u < 1) this.fireGrow.set(k, u);
       if (u >= 1) finished.push(k);
     }
     for (const [type, f] of Object.entries(per)) this.surf[type].fade(f);
@@ -1313,7 +1317,7 @@ export class Renderer {
     let ringAt = null;
     const metre = this.size.height * this.camera.projectionMatrix.elements[5] / 2; // pixels of a metre at a distance of one
     for (const e of recordsOf(this, S)) {
-      if (e.kind !== 'player' && e.kind !== 'enemy' && e.kind !== 'npc') continue;
+      if (e.kind !== KIND.PLAYER && e.kind !== KIND.ENEMY && e.kind !== KIND.NPC) continue;
       const p = this.rpos.get(e.id) || posOf(e);
       if (Math.abs(p.x - tx) > 45 || Math.abs(p.z - ty) > 45) continue;
       seen.add(e.id);
@@ -1324,7 +1328,7 @@ export class Renderer {
         r = buildCreature(e, this.lowPower);
         r.key = key;
         r.g.userData.eid = e.id;
-        r.g.name = named('Creatures', (e.kind === 'enemy' ? ENEMIES[e.type]?.n : e.name) || e.type);
+        r.g.name = named(GROUP.CREATURES, (e.kind === KIND.ENEMY ? ENEMIES[e.type]?.n : e.name) || e.type);
         r.y = this.gy(p.x, p.z);
         r.face = yawOf(e, 3, 6);
         this.scene.add(r.g);
@@ -1419,19 +1423,19 @@ export class Renderer {
     // Surface flames occupy the first instances, before props and creatures.
     uniforms.groundCount.value = fl.n;
     for (const e of recordsOf(this, S)) {
-      const model = e.kind === 'object' ? this.dyn.get(e.id) : this.creatures.get(e.id), shine = model && (model.glow || model.g.userData.glow);
+      const model = e.kind === KIND.OBJECT ? this.dyn.get(e.id) : this.creatures.get(e.id), shine = model && (model.glow || model.g.userData.glow);
       if (shine && model.g.visible && near(e.x, e.y)) { const at = model.g.position; lightCands.push([at.x, at.y + shine.y, at.z, shine.strength, e.id, shine]); }
-      if (e.kind === 'object') {
-        if ((e.type === 'burning_tree' || e.type === 'burning_scaffold') && near(e.x, e.y)) {
-          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === 'burning_tree' ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
-          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + (e.type === 'burning_tree' ? 0.1 + i * 0.25 : 0.5 + hash(e.x, e.y, i + 2) * 0.7) * k, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
+      if (e.kind === KIND.OBJECT) {
+        if ((e.type === OBJECT.BURNING_TREE || e.type === OBJECT.BURNING_SCAFFOLD) && near(e.x, e.y)) {
+          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === OBJECT.BURNING_TREE ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
+          for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + (e.type === OBJECT.BURNING_TREE ? 0.1 + i * 0.25 : 0.5 + hash(e.x, e.y, i + 2) * 0.7) * k, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
           lightCands.push([wx, y + 1.2 * k, wz, 1.4]);
-        } else if ((e.type === 'campfire' || e.type === 'forge') && e.lit && near(e.x, e.y)) {
-          const y = this.footing(e) + (e.type === 'forge' ? 0.32 : 0.08), { x: wx, z: wz } = posOf(e);
-          flame(wx, y, wz, e.type === 'forge' ? 0.5 : 0.95, 0);
+        } else if ((e.type === OBJECT.CAMPFIRE || e.type === OBJECT.FORGE) && e.lit && near(e.x, e.y)) {
+          const y = this.footing(e) + (e.type === OBJECT.FORGE ? 0.32 : 0.08), { x: wx, z: wz } = posOf(e);
+          flame(wx, y, wz, e.type === OBJECT.FORGE ? 0.5 : 0.95, 0);
           lightCands.push([wx, y + 0.6, wz, 1.3]);
         }
-      } else if (e.eq?.offhand?.id === 'lit_torch' && !e.dead && this.creatures.has(e.id)) {
+      } else if (e.eq?.offhand?.id === ITEM.LIT_TORCH && !e.dead && this.creatures.has(e.id)) {
         const r = this.creatures.get(e.id);
         r.torch.updateWorldMatrix(true, false);
         V.set(0, 0.3, 0).applyMatrix4(r.torch.matrixWorld);
@@ -1704,7 +1708,7 @@ export class Renderer {
         let o = h.object;
         while (o && o.userData.eid == null) o = o.parent;
         const e = o && (this.view.state.entities[o.userData.eid] || recordsOf(this, this.view.state).find((c) => c.id === o.userData.eid));
-        if (e && e.type !== 'village_stairs') return [e.x, e.y]; // the stairs are ground: aim at the step, not the prop
+        if (e && e.type !== OBJECT.VILLAGE_STAIRS) return [e.x, e.y]; // the stairs are ground: aim at the step, not the prop
       }
     }
     // march the ray over the height field (ground or water surface, whichever is higher), then refine
@@ -1807,19 +1811,19 @@ export class Renderer {
   spot(x, y) { return [hx(x, y), hz(x, y)]; }
   addFx(f, now = performance.now()) { // the showroom drives its own clock
     if (STAGES[f.type]) return STAGES[f.type](this, f, now);
-    if (f.type === 'hit' && f.to != null) recoil(this, f, now);
+    if (f.type === FX.HIT && f.to != null) recoil(this, f, now);
     const W = (x, y, lift = 0.8) => new THREE.Vector3(hx(x, y), Math.max(this.th(x, y), WATER_Y) + lift, hz(x, y));
-    const add = (obj, dur, upd) => { if (obj) { obj.name = named('Effects', [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, at: W(f.tx ?? f.x ?? 0, f.ty ?? f.y ?? 0), t0: now, dur, upd }); };
+    const add = (obj, dur, upd) => { if (obj) { obj.name = named(GROUP.EFFECTS, [f.element, f.reaction || f.type].filter(Boolean).join(' ')); this.scene.add(obj); } this.fx.push({ obj, at: W(f.tx ?? f.x ?? 0, f.ty ?? f.y ?? 0), t0: now, dur, upd }); };
     // Element-keyed visuals: ELEMENT_FX[element][kind] where kind is the fx type ('beam', 'boom') or, for rules-layer
     // reactions ({type:'react'}), the reaction name. Unknown combinations fall through to the generic FX of that type.
-    if (f.type === 'react' && f.reaction === 'freeze') this.reactLog.push({ reaction: 'freeze', x: f.x, y: f.y, t: performance.now() });
-    const kind = f.type === 'react' ? f.reaction : f.type;
+    if (f.type === FX.REACT && f.reaction === REACTION.FREEZE) this.reactLog.push({ reaction: REACTION.FREEZE, x: f.x, y: f.y, t: performance.now() });
+    const kind = f.type === FX.REACT ? f.reaction : f.type;
     const own = f.element ? ELEMENT_FX[f.element]?.[kind] : null;
-    if (!isReady(own || f.type === 'react' ? `fx:${f.element}.${kind}` : `fx:${f.type}`)) return this.missingFx(f, W, add);
+    if (!isReady(own || f.type === FX.REACT ? `fx:${f.element}.${kind}` : `fx:${f.type}`)) return this.missingFx(f, W, add);
     if (own && own.call(this, f, { W, add, now }) !== false) return;
-    if (f.type === 'react') return this.addFx({ ...f, type: f.as || 'puff', element: undefined }, now);
-    if (!FX[f.type]) return this.missingFx(f, W, add);
-    FX[f.type].call(this, f, { W, add, now });
+    if (f.type === FX.REACT) return this.addFx({ ...f, type: f.as || FX.PUFF, element: undefined }, now);
+    if (!FX_HANDLERS[f.type]) return this.missingFx(f, W, add);
+    FX_HANDLERS[f.type].call(this, f, { W, add, now });
   }
   /**
    * Links the shaders of every effect in the background, once, so that the first blast, bolt or freeze of a session does not stop the
@@ -1831,13 +1835,13 @@ export class Renderer {
     const stage = Object.assign(Object.create(this), {
       fx: [], reactLog: [], scene: { add: none }, chargedWater: { mesh: { material: { uniforms } } },
       particle: none, flashAt: none, addFloat: none, showBanner: none, flashOwner: null, lastScan: 0, shake: 0,
-      view: { ...this.view, state: { ...state, surfaces: { [map.idx(...tile)]: { type: 'water' } } } }, // a bolt into water has a spray of its own
+      view: { ...this.view, state: { ...state, surfaces: { [map.idx(...tile)]: { type: SURFACE.WATER } } } }, // a bolt into water has a spray of its own
     });
     const cast = { x: 1, y: 1, fx: 3, fy: 3, tx: 1, ty: 1, r: 1, p: 0, c: '#ffffff', tiles: [tile, [2, 1]] };
-    for (const type of Object.keys(FX)) stage.addFx({ ...cast, type });
+    for (const type of Object.keys(FX_HANDLERS)) stage.addFx({ ...cast, type });
     for (const [element, kinds] of Object.entries(ELEMENT_FX)) for (const kind of Object.keys(kinds)) {
-      const cause = kind === 'beam' || kind === 'boom' ? { type: kind } : { type: 'react', reaction: kind };
-      for (const variant of element === 'explosion' ? ['fire', 'poison'] : [undefined]) stage.addFx({ ...cast, ...cause, element, variant });
+      const cause = kind === FX.BEAM || kind === FX.BOOM ? { type: kind } : { type: FX.REACT, reaction: kind };
+      for (const variant of element === ELEMENT.EXPLOSION ? [ELEMENT.FIRE, ELEMENT.POISON] : [undefined]) stage.addFx({ ...cast, ...cause, element, variant });
     }
     const made = stage.fx.filter((f) => f.obj), group = new THREE.Group().add(...made.map((f) => f.obj));
     this.gl.initTexture(fractureMap());
@@ -1905,7 +1909,7 @@ export class Renderer {
       const key = [e.hp, e.maxHp, JSON.stringify(e.st || {}), e.downed, e.online, e.name, id === myId].join('|');
       if (key !== pl.key) {
         pl.key = key;
-        const isP = e.kind === 'player', npc = e.kind === 'npc';
+        const isP = e.kind === KIND.PLAYER, npc = e.kind === KIND.NPC;
         pl.d.className = 'plate ' + (isP ? 'pl' : npc ? 'np' : 'en') + (id === myId ? ' me' : '');
         pl.d.innerHTML = (isP || npc || ENEMIES[e.type]?.boss ? `<b>${esc(e.name)}${isP && !e.online ? ' (offline)' : ''}${e.downed ? ' — DOWN' : ''}</b>` : '') +
           (e.maxHp == null ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
@@ -1937,7 +1941,7 @@ export class Renderer {
     const combat = !!S.combat;
     const pace = 1000 / (combat ? 170 : 136); // metres per second, matching the host's walking speed
     for (const e of Object.values(S.entities)) {
-      if (e.kind === 'object') continue;
+      if (e.kind === KIND.OBJECT) continue;
       const [tx, tz] = entPos(e);
       let p = this.rpos.get(e.id);
       if (!p) { this.rpos.set(e.id, (p = { x: tx, z: tz, cx: tx, cz: tz, q: [], lx: tx, lz: tz })); continue; }
@@ -2051,7 +2055,7 @@ export class Renderer {
       for (const { g, e } of this.dyn.values()) {
         const x = hx(e.x, e.y), z = hz(e.x, e.y);
         const inHall = x > b.ax && x < b.bx && z > b.az && z < b.bz;
-        g.visible = e.type === 'village_stairs' || !(upstairs && inHall && (e.floor || 0) === 0);
+        g.visible = e.type === OBJECT.VILLAGE_STAIRS || !(upstairs && inHall && (e.floor || 0) === 0);
       }
     }
     const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
@@ -2120,7 +2124,7 @@ export class Renderer {
     this.updateRoute(me);
     if (this.hover && v.map.inb(...this.hover)) {
       const [x, y] = this.hover;
-      const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== 'object' && !e.dead);
+      const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== KIND.OBJECT && !e.dead);
       const r = c && this.creatures.get(c.id);
       // around a creature: follow its feet; on the ground: a small glowing point where you point
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;

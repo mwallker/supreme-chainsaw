@@ -6,6 +6,7 @@
 // from the crystals. They never move, so where it gets to is worked out once, around the corners of the rock too, and kept in a map of the ground.
 // Daylight falls in through one hole.
 import * as THREE from 'three';
+import { GROUP, LAYER, PLANT } from '../enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { ELEV } from '../../sim/map.js';
 import { groundPaint } from '../ground.js';
@@ -82,7 +83,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
       const a = random()*6.28, far = n ? (.3+.5*random())*(.5+.5*size) : 0, px = x+far*Math.cos(a), pz = z+far*Math.sin(a), own = n ? size*(.18+.28*random()) : size;
       if (n && (!free(px,pz) || roomAt(px,pz)<.12 || !steady(px,pz,.2))) continue;
       const yaw = near ? Math.atan2(wall.z,-wall.x)+(random()-.5)*1.1 : random()*6.28; // they lean away from the wall
-      growths.push({kind:'spar',x:px,z:pz,size:own,tall:.85+.4*random(),yaw,color:color.clone().offsetHSL((random()-.5)*.05,0,(random()-.5)*.06)});
+      growths.push({kind:PLANT.SPAR,x:px,z:pz,size:own,tall:.85+.4*random(),yaw,color:color.clone().offsetHSL((random()-.5)*.05,0,(random()-.5)*.06)});
     }
   }
   const hearths = plan?.hearts || Array.from({length:Math.round(wide*deep/90)},(_,i)=>({x:hash(i,1,seed)*wide,z:hash(i,2,seed)*deep,reach:4,tint:Math.floor(hash(i,3,seed)**1.6*3)}));
@@ -112,7 +113,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
     // What drips from a large one builds another below it.
     if (long>.8 && twin<.75 && free(x,z) && steady(x,z,.25) && space>.3 && apart(x,z,.3)) {
       const own = Math.min(2.3,long*(.65+.5*twin))*(stage ? 1 : .5);
-      growths.push({kind:'stalagmite',x,z,size:own,tall:.8+.5*size,yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
+      growths.push({kind:PLANT.STALAGMITE,x,z,size:own,tall:.8+.5*size,yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
       taken.push({x,z,far:.3*own});
     }
   }
@@ -120,7 +121,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   for (let j=0;j<deep/1.6;j++) for (let i=0;i<wide/1.6;i++) {
     const x = (i+random())*1.6, z = (j+random())*1.6, space = roomAt(x,z), size = random(), odd = random();
     if (odd>.42 || space<.25 || space>1.1 || !free(x,z) || !steady(x,z,.2) || !apart(x,z,.3)) continue;
-    growths.push({kind:'stalagmite',x,z,size:(.5+1.6*size**2.2)*(stage ? 1 : .5),tall:.8+.5*random(),yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
+    growths.push({kind:PLANT.STALAGMITE,x,z,size:(.5+1.6*size**2.2)*(stage ? 1 : .5),tall:.8+.5*random(),yaw:random()*6.28,color:new THREE.Color(.8+.35*random(),random(),0)});
   }
 
   // ---- the light
@@ -197,24 +198,24 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const materials = {spar:shade(gemMaterial({coarse:r.lowPower,time:r.waterTime}),{even:EVEN.gem}), stalagmite:shade(dripMaterial(drip),{even:EVEN.drip})}, own = [];
   const hanging = new THREE.Group(), pose = new THREE.Object3D();
   root.add(hanging);
-  const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
+  const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named(GROUP.CAVE,key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
   put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},roof()),'scenery:vault',hanging);
   put(new THREE.Mesh(bed(lat,room,toFloor),roof()),'scenery:vault',hanging);
   // What hangs from the ceiling: only what is in view, and each as fine as its size on the screen asks for. The many small ones have no others beside them.
   const dripsReady = isReady('scenery:stalactites'), dripStone = dripsReady ? shade(dripMaterial({...drip,hangs:inside}),{even:EVEN.drip}) : missingMaterial();
-  const hangs = stoneField(hanging,dripStone,dripsReady,{levels:({large})=>[0,1,2].map(lod=>dripShape(large ? 3 : 1,lod)), level:dripLevel, name:named('Cave','stalactites'), kind:'stalactite', pink:!dripsReady});
+  const hangs = stoneField(hanging,dripStone,dripsReady,{levels:({large})=>[0,1,2].map(lod=>dripShape(large ? 3 : 1,lod)), level:dripLevel, name:named(GROUP.CAVE,'stalactites'), kind:'stalactite', pink:!dripsReady});
   const drips = new Set(spikes.map(({x,y,z,wide,long},i)=>{
     pose.position.set(x,y,z); pose.rotation.set(Math.PI,i*2.4,0); pose.scale.set(wide/.13,long,wide/.13); pose.updateMatrix();
     return {x,y:y-long/2,z,w:wide,reach:Math.hypot(long*.56,wide*3.2),matrix:pose.matrix.toArray(),color:[.75+.35*hash(i,5,seed),hash(i,6,seed),0],shape:{seed:'drip',large:long>=.85}};
   }));
   // Nothing of them is there until one looks from inside, and the shader has to be ready by then.
-  if (dripsReady) { const first = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([],3)),dripStone,1); first.setColorAt(0,new THREE.Color()); first.count = 0; first.receiveShadow = true; first.name = named('Cave','stalactites'); hanging.add(first); }
+  if (dripsReady) { const first = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([],3)),dripStone,1); first.setColorAt(0,new THREE.Color()); first.count = 0; first.receiveShadow = true; first.name = named(GROUP.CAVE,'stalactites'); hanging.add(first); }
   if (halos.length && !r.lowPower && isReady('scenery:spars')) put(shimmer(r,halos),'scenery:spars');
   // The mine is built of the painted timber of the houses, which may still have to dry.
   const timber = new THREE.Group(), lampGlow = 1.6;
   root.add(timber);
-  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer==='glow') { mat.color.setScalar(lampGlow); return mat; } return shade(mat,{even:EVEN.wood}); },farMine.all);
-  works?.ready.then(stands=>{ last.elements.fill(0); if (stands) for (const m of timber.children) { m.name = named('Cave','mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
+  const works = mine && raise(r,mine.all,timber,(mat,layer)=>{ if (layer===LAYER.GLOW) { mat.color.setScalar(lampGlow); return mat; } return shade(mat,{even:EVEN.wood}); },farMine.all);
+  works?.ready.then(stands=>{ last.elements.fill(0); if (stands) for (const m of timber.children) { m.name = named(GROUP.CAVE,'mine'); if (!isReady('scenery:mine')) { m.material = missingMaterial(); m.userData.pink = true; } } });
   const daylight = hole && shaft(r,{plan,hole,lean,tone:dayTone,murk,pixels,seed});
   if (daylight) { put(daylight.sky,'scenery:daylight',hanging); if (isReady('scenery:daylight')) { for (const m of [daylight.beam,daylight.dust]) { own.push(m); root.add(m); } } else for (const m of [daylight.beam,daylight.dust]) { m.geometry.dispose(); m.material.dispose(); } }
 

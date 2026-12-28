@@ -1,3 +1,5 @@
+import { BARREL, idsOf } from '../../data/enums.js';
+import { AUTO, GOODS_KIND } from '../enums.js';
 import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createGoods } from '../models/world-models.js';
@@ -17,8 +19,10 @@ menus.strongbox = menus.chest;
 const lids = {shut:'Shut',locked:'Locked',open:'Open'};
 const states = {barrel:{empty:'Nothing',water:'Water',oil:'Oil',poison:'Poison',powder:'Powder'}, crate:null, chest:lids, strongbox:lids};
 const scenes = {one:'One', seeds:'Twelve seeds', states:'All states', yard:'All kinds', woods:'All woods'};
+/** What is shown, and how: the keys of `scenes` and of the `states`. */
+const SCENE = idsOf(scenes), STATE = Object.freeze({EMPTY:'empty', LOCKED:'locked', OPEN:'open'});
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
-const defaults = () => ({kind:'barrel', seed:718, scene:'one', state:'auto', wood:woods[0], wear:options.wear.initial, ...Object.fromEntries(kinds.flatMap(k=>Object.keys(choices[k]).map(id=>[id+'.'+k,'auto'])))});
+const defaults = () => ({kind:GOODS_KIND.BARREL, seed:718, scene:SCENE.ONE, state:AUTO, wood:woods[0], wear:options.wear.initial, ...Object.fromEntries(kinds.flatMap(k=>Object.keys(choices[k]).map(id=>[id+'.'+k,AUTO])))});
 const has = (o,k) => !!o && Object.hasOwn(o,k);
 
 /** Barrels, crates and chests on the stage and their controls. */
@@ -47,7 +51,7 @@ export function mountGoods(r,panel) {
     s.onchange = ()=>{ choice[id] = s.value; change(); apply(); };
     return s;
   };
-  const kind = menu('kind','Kind',titles,()=>{ choice.state = 'auto'; });
+  const kind = menu('kind','Kind',titles,()=>{ choice.state = AUTO; });
   const seed = row('Seed',make('input',{type:'number', id:'goodsSeed', min:0, max:2**32-1, required:true})), another = make('button',{textContent:'Another one'});
   panel.append(another);
   heading('How it is made');
@@ -67,22 +71,22 @@ export function mountGoods(r,panel) {
 
   /** What createGoods() takes for a kind: the choices, and the fields that the game would have for a state. */
   const order = (k = choice.kind,own = choice.seed,as = choice.state) => ({seed:own, wear:choice.wear, wood:choice.wood, ...Object.fromEntries(Object.keys(choices[k]).map(id=>[id,choice[id+'.'+k]])),
-    ...(k==='barrel' ? {liquid:as==='auto' ? 'empty' : as} : states[k]===lids ? {locked:as==='locked', open:as==='open'} : {})});
+    ...(k===GOODS_KIND.BARREL ? {liquid:as===AUTO ? STATE.EMPTY : as} : states[k]===lids ? {locked:as===STATE.LOCKED, open:as===STATE.OPEN} : {})});
   function sync() {
     const {look,wood:stain} = goodsPlan({kind:choice.kind,...order()}), own = states[choice.kind];
     kind.value = choice.kind; seed.value = choice.seed; scene.value = choice.scene; wood.value = choice.wood;
-    wood.options[woods.length-1].text = choice.wood==='auto' ? 'Auto: '+stains[stain].title.toLowerCase() : 'Auto';
+    wood.options[woods.length-1].text = choice.wood===AUTO ? 'Auto: '+stains[stain].title.toLowerCase() : 'Auto';
     wear.value = Math.round(choice.wear*100); wear.oninput();
     for (const {k,id,values,select} of selects) {
       select.parentElement.hidden = k!==choice.kind;
       select.value = choice[id+'.'+k];
-      if (k===choice.kind) select.options[0].text = select.value==='auto' ? 'Auto: '+values[look[id]].toLowerCase() : 'Auto'; // what the seed has picked
+      if (k===choice.kind) select.options[0].text = select.value===AUTO ? 'Auto: '+values[look[id]].toLowerCase() : 'Auto'; // what the seed has picked
     }
     state.parentElement.hidden = !own;
     state.replaceChildren(...Object.entries(own || {}).map(([value,name])=>new Option(name,value)));
-    if (own) state.value = choice.state==='auto' ? Object.keys(own)[0] : choice.state;
+    if (own) state.value = choice.state===AUTO ? Object.keys(own)[0] : choice.state;
     scene.options[2].disabled = !own;
-    if (!own && choice.scene==='states') scene.value = choice.scene = 'one';
+    if (!own && choice.scene===SCENE.STATES) scene.value = choice.scene = SCENE.ONE;
   }
   function apply() { sync(); if (shown) build(); api.changed?.(); }
 
@@ -95,26 +99,26 @@ export function mountGoods(r,panel) {
   });
   function list() {
     const {kind:k,seed:s} = choice, more = i=>s+i*17;
-    if (choice.scene==='seeds') return lined(Array.from({length:12},(_,i)=>[k,order(k,more(i))]),4);
-    if (choice.scene==='states') return lined(Object.keys(states[k]).map(as=>[k,order(k,s,as)]),5);
-    if (choice.scene==='woods') return lined(kinds.flatMap(own=>Object.keys(stains).map(id=>[own,{...order(own,s,'auto'),wood:id}])),5);
-    if (choice.scene==='yard') return lined(kinds.flatMap((own,j)=>Array.from({length:4},(_,i)=>[own,order(own,more(i),own==='barrel' ? ['empty','water','oil','powder'][i] : states[own]===lids && i===3-j%2 ? (j%2 ? 'locked' : 'open') : 'auto')])),4);
+    if (choice.scene===SCENE.SEEDS) return lined(Array.from({length:12},(_,i)=>[k,order(k,more(i))]),4);
+    if (choice.scene===SCENE.STATES) return lined(Object.keys(states[k]).map(as=>[k,order(k,s,as)]),5);
+    if (choice.scene===SCENE.WOODS) return lined(kinds.flatMap(own=>Object.keys(stains).map(id=>[own,{...order(own,s,AUTO),wood:id}])),5);
+    if (choice.scene===SCENE.YARD) return lined(kinds.flatMap((own,j)=>Array.from({length:4},(_,i)=>[own,order(own,more(i),own===GOODS_KIND.BARREL ? [STATE.EMPTY,BARREL.WATER,BARREL.OIL,BARREL.POWDER][i] : states[own]===lids && i===3-j%2 ? (j%2 ? STATE.LOCKED : STATE.OPEN) : AUTO)])),4);
     return lined([[k,order()]],1);
   }
   function clear() { for (const t of things) t.remove(); things = []; }
   function build() {
     clear();
-    things = list().map(([[k,made],place],i)=>createGoods(r,k,{...place, yaw:Math.PI/4+.35+(choice.scene==='one' ? 0 : ((i*7)%5-2)*.12), ...made}));
+    things = list().map(([[k,made],place],i)=>createGoods(r,k,{...place, yaw:Math.PI/4+.35+(choice.scene===SCENE.ONE ? 0 : ((i*7)%5-2)*.12), ...made}));
   }
   function stand() {
     visitor?.remove();
-    visitor = shown && figure ? createCreature(r,'creature:bandit',{x:origin.x+(choice.scene==='one' ? .8 : 2.2), z:origin.z-(choice.scene==='one' ? .8 : 2.2)}) : null;
+    visitor = shown && figure ? createCreature(r,'creature:bandit',{x:origin.x+(choice.scene===SCENE.ONE ? .8 : 2.2), z:origin.z-(choice.scene===SCENE.ONE ? .8 : 2.2)}) : null;
   }
   sync();
   const api = {
     prepare:()=>{ prepareGoods(r); },
-    get address() { return [choice.kind,choice.seed,Math.round(choice.wear*100),...Object.keys(choices[choice.kind]).filter(id=>choice[id+'.'+choice.kind]!=='auto').map(id=>id+'.'+choice[id+'.'+choice.kind]),
-      ...(choice.wood===woods[0] ? [] : ['wood.'+choice.wood]),...(choice.state==='auto' ? [] : ['state.'+choice.state]),...(choice.scene==='one' ? [] : ['scene.'+choice.scene])].join('-'); },
+    get address() { return [choice.kind,choice.seed,Math.round(choice.wear*100),...Object.keys(choices[choice.kind]).filter(id=>choice[id+'.'+choice.kind]!==AUTO).map(id=>id+'.'+choice[id+'.'+choice.kind]),
+      ...(choice.wood===woods[0] ? [] : ['wood.'+choice.wood]),...(choice.state===AUTO ? [] : ['state.'+choice.state]),...(choice.scene===SCENE.ONE ? [] : ['scene.'+choice.scene])].join('-'); },
     show(on) { shown = on; if (on) build(); else clear(); stand(); },
   };
   return api;

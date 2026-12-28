@@ -2,6 +2,7 @@
 // as a sheet and lands in a pool or on a heap. falls-plan.js says where. `shapeFalls` makes room for it in the ground before the mesh of the
 // ground is built, and `dressFalls` draws it. meadow.js calls that for any map whose scenery has `falls`.
 import * as THREE from 'three';
+import { FALL, GROUP } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
@@ -372,14 +373,14 @@ export function dressFalls(r, falls, {look, water}) {
   const kind = KINDS[falls.kind], ready = isReady(kind.key), icy = isReady('scenery:icefall'), path = flight(r,falls,kind), {lip} = path, {points,seed} = falls;
   const group = new THREE.Group(), pink = missingMaterial({side:THREE.DoubleSide}), land = {x:lip.x, z:lip.z+kind.start*path.time+path.ledge+kind.bulge*.6};
   const level = r.water.position.y, middle = new THREE.Vector3(land.x,(path.top+path.end)/2,(lip.z+land.z)/2);
-  group.name = named('Water',falls.kind+'fall');
+  group.name = named(GROUP.WATER,falls.kind+'fall');
   r.scene.add(group);
   r.fallMiddle = middle;
   const paint = {}; // the colours that a kind takes from the palette
-  if (falls.kind==='water') Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
-  if (falls.kind==='lava') paint.waveTile = {value:waveTile(r.lowPower)};
-  if (falls.kind==='sand') { const {sand,crest} = look.ground; paint.fallTones = {value:[sand[0],sand[1],crest[0],crest[1]].map(c=>new THREE.Color(c))}; }
-  if (falls.kind==='void') paint.fallTint = {value:new THREE.Color(look.glow)};
+  if (falls.kind===FALL.WATER) Object.assign(paint,water,{strandTile:{value:strandTile(r.lowPower)}});
+  if (falls.kind===FALL.LAVA) paint.waveTile = {value:waveTile(r.lowPower)};
+  if (falls.kind===FALL.SAND) { const {sand,crest} = look.ground; paint.fallTones = {value:[sand[0],sand[1],crest[0],crest[1]].map(c=>new THREE.Color(c))}; }
+  if (falls.kind===FALL.VOID) paint.fallTint = {value:new THREE.Color(look.glow)};
   const shared = {fallTime:r.waterTime, fallLand:{value:new THREE.Vector4(land.x,falls.heap ? path.end : level,land.z,path.halfAt(1))}, fallHigh:{value:path.top-path.end}, fallReach:{value:new THREE.Vector2(land.z-lip.z,path.ledge)}, fallLip:{value:0}, fallFlight:{value:new THREE.Vector4(kind.start,.2,kind.pull,path.time)}, fallLumps:{value:new THREE.Vector2(...kind.body.lumps)}, ...paint};
   function material(name, options, edit) {
     const mat = new THREE.MeshLambertMaterial({transparent:true, depthWrite:false, ...options});
@@ -388,14 +389,14 @@ export function dressFalls(r, falls, {look, water}) {
     return mat;
   }
   // Over the water (-5) and the shade on the ground (-4), and under every effect: the renderer puts an effect that is further away behind it, see sortFx().
-  const flowing = new THREE.Group(), ice = falls.kind==='water' ? new THREE.Group() : null;
+  const flowing = new THREE.Group(), ice = falls.kind===FALL.WATER ? new THREE.Group() : null;
   const add = (parent,geo,mat,order) => { const m = new THREE.Mesh(geo,mat); m.renderOrder = order; m.receiveShadow = true; parent.add(m); return m; };
   group.add(flowing);
   if (ice) group.add(ice);
 
   const sheet = sheets(r,falls,kind,path);
   shared.fallLip.value = sheet.lipAt;
-  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide, forceSinglePass:true, ...falls.kind==='lava' && {depthWrite:true, alphaTest:.03}},shader=>{
+  add(flowing,sheet,!ready ? pink : material('sheet',{side:THREE.DoubleSide, forceSinglePass:true, ...falls.kind===FALL.LAVA && {depthWrite:true, alphaTest:.03}},shader=>{
     shader.vertexShader = sheetVertex(shader.vertexShader,true);
     shader.fragmentShader = sheetHead(falls.kind)+shader.fragmentShader.replace('#include <color_fragment>',sheetColours(falls.kind)).replace('#include <normal_fragment_maps>',sheetNormal);
   }),-2.8);
@@ -445,7 +446,7 @@ export function dressFalls(r, falls, {look, water}) {
 
   const glow = kind.glow && ready ? kind.glow : [0,0,0,0], wet = ready ? kind.wet : 0;
   return {
-    group, rocks, stream:falls.heap ? null : brook(r,falls,kind), landing:(falls.kind==='water' || falls.kind==='lava') && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
+    group, rocks, stream:falls.heap ? null : brook(r,falls,kind), landing:(falls.kind===FALL.WATER || falls.kind===FALL.LAVA) && ready ? {x:land.x, z:land.z, half:path.halfAt(1)*.8} : null,
     covers:(x,z)=>points.some(p=>Math.hypot(p.x-x,p.z-z)<.72) || (Math.abs(x-lip.x)<path.halfAt(1)+.1 && z>lip.z-.3 && z<land.z+.5) || Math.hypot(x-land.x,z-land.z)<1.25,
     shade(mat) {
       const base = mat.onBeforeCompile, key = mat.customProgramCacheKey();

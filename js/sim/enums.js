@@ -26,10 +26,12 @@ export const WHEN = Object.freeze({ ENTER: 'enter', TURN: 'turn' });
 export const BRAIN = Object.freeze({ SMART: 'smart', BASIC: 'basic' });
 
 // ---- what the players see
-/** The kinds of effects: the handlers of render/fx.js, and cast and impact for the stages of an ability. */
+/** The kinds of effects: the handlers of render/fx.js, and cast and impact for the stages of an
+ * ability. The rules use some of them, the library in render/effects.js the others. */
 export const FX = Object.freeze({
-  BANNER: 'banner', BOLT: 'bolt', BOOM: 'boom', CAST: 'cast', CHIPS: 'chips', CRAFT: 'craft', DEBRIS: 'debris', FLARE: 'flare', FLOAT: 'float',
-  HIT: 'hit', IMPACT: 'impact', LEVELUP: 'levelup', PING: 'ping', PUFF: 'puff', REACT: 'react', SHAKE: 'shake', THROW: 'throw', ZAP: 'zap',
+  BANNER: 'banner', BEAM: 'beam', BOLT: 'bolt', BOOM: 'boom', CAST: 'cast', CHIPS: 'chips', CRAFT: 'craft', DEBRIS: 'debris',
+  FLARE: 'flare', FLOAT: 'float', HIT: 'hit', IMPACT: 'impact', LEVELUP: 'levelup', PING: 'ping', PROJ: 'proj', PUFF: 'puff', RAIN: 'rain',
+  REACT: 'react', SHAKE: 'shake', SPLASH: 'splash', SWING: 'swing', THROW: 'throw', ZAP: 'zap',
 });
 /** What an element does where it lands: with the element the key of REACTIONS in render/catalog.js. */
 export const REACTION = Object.freeze({

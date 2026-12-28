@@ -3,6 +3,7 @@
 //   b  beads: many small drops sit on it and slip in jerks, and others fall from hands, head and hem onto damp ground
 // The water is clear: dark below, a bright edge above, and no light of its own.
 import * as THREE from 'three';
+import { SURFACE } from '../../../sim/enums.js';
 import { hash } from '../../../rng.js';
 import { DOT, DROP, RIPPLE, STAIN, STREAK } from './sprites.js';
 import { wetRunHead, wetRunColor, wetRunShine, wetBeadHead, wetBeadColor, wetBeadShine } from '../../shaders/status-wet.glsl.js';
@@ -87,7 +88,7 @@ export default {
     air(body, k, t, air, layer) {
       const { scale, move, pace } = body, { seed } = layer, walk = Math.min(1, pace / 0.6);
       // Damp ground under it. When it walks, the marks stay where they fell and dry.
-      if (body.under !== 'water') for (let i = 0; i < 3; i++) {
+      if (body.under !== SURFACE.WATER) for (let i = 0; i < 3; i++) {
         const u = (t * 0.6 + i / 3) % 1, age = u / 0.6 * walk, wide = (i ? 0.6 : 1) * 2.7 * Math.max(0.21 * scale, body.reachAt(0, i * 2.4));
         const x = body.x + (i ? 0.26 * scale * Math.cos(i * 2.4 + seed) : 0.04) - move.x * age, z = body.z + (i ? 0.22 * scale * Math.sin(i * 2.4 + seed) : 0.05) - move.z * age;
         air.flat(STAIN, x, z, wide * k, wide * k * 0.86, DAMP, k * 0.40 * (1 - walk + walk * Math.sin(Math.PI * u)), (seed * 0.31 + i * 0.27) % 1, i * 1.7);

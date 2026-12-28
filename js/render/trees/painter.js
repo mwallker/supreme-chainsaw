@@ -1,3 +1,4 @@
+import { TREE_REGION } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { clamp, easel, lerp, mix, noise } from '../buildings/brush.js';
 import { HIGH, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, WIDE, layout } from './atlas.js';
@@ -74,7 +75,7 @@ const twig = (ctx,points,wide) => {
  */
 function paintSprays(ctx,{leaf:shape}) {
   for (let k=0;k<SPRAYS+LOOSE;k++) {
-    const {x,y,w,h} = layout['spray'+k], rand = mulberry32(900+k*41), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), box = [x+2,y+2,x+w-2,y+h-2], loose = k>=SPRAYS;
+    const {x,y,w,h} = layout[TREE_REGION.SPRAY+k], rand = mulberry32(900+k*41), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), box = [x+2,y+2,x+w-2,y+h-2], loose = k>=SPRAYS;
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip(); // nothing may reach into the next piece
     const lean = S(-.1,.1), stem = v=>[x+w*(.5+lean*v*v),y+h*v*.78];
     const layers = loose ? [[.5,7,.95]] : [[.25,10,.95],[.41,9,.86],[.56,7,.7]];
@@ -93,7 +94,7 @@ function paintSprays(ctx,{leaf:shape}) {
 /** Single leaves, for trees near by. */
 function paintLeaves(ctx,{leaf:shape}) {
   for (let k=0;k<LEAVES;k++) {
-    const {x,y,w,h} = layout['leaf'+k], rand = mulberry32(1300+k*29);
+    const {x,y,w,h} = layout[TREE_REGION.LEAF+k], rand = mulberry32(1300+k*29);
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
     ctx.strokeStyle = tone(.4,.5,1); ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x+w/2,y); ctx.lineTo(x+w/2,y+h*(LEAF_TOP+.05)); ctx.stroke();
     leafPainter(ctx,shape,rand)(x+w/2,y+h*LEAF_TOP,h*LEAF_LONG,0,.55,{bend:(rand()-.5)*.1,shade:0,id:.5});
@@ -144,7 +145,7 @@ function paintTwig(ctx,long,half,S,id) {
 /** Single twigs for pines near by, and then whole boughs of them for the others: the twigs of bough.js, each a small copy of one of those strips. */
 function paintBoughs(ctx) {
   for (let k=0;k<TWIGS;k++) {
-    const {x,y,w,h} = layout['needles'+k], rand = mulberry32(2300+k*31);
+    const {x,y,w,h} = layout[TREE_REGION.NEEDLES+k], rand = mulberry32(2300+k*31);
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
     ctx.transform(0,1,1,0,x,y+h/2); // from here on it hangs like the others
     paintTwig(ctx,w-14,h/2-3,(a,b)=>lerp(a,b,rand()),rand());
@@ -156,11 +157,11 @@ function paintBoughs(ctx) {
   for (let i=0;i<2;i++) { const half = easel(area[2]/2,area[3]/2); half.drawImage(strips,...area,0,0,area[2]/2,area[3]/2); strips = half.canvas; area = [0,0,area[2]/2,area[3]/2]; }
   const px = area[2]/1024;
   boughs.forEach(({wide,twigs},k)=>{
-    const {x,y,w,h} = layout['bough'+k], unit = h/CARD.long, rand = mulberry32(1700+k*53), metres = STRIP.wide/wide;
+    const {x,y,w,h} = layout[TREE_REGION.BOUGH+k], unit = h/CARD.long, rand = mulberry32(1700+k*53), metres = STRIP.wide/wide;
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip(); ctx.translate(x+w/2,y);
     /** A strip from `d` on the rib, dark at its root like those near by, where the light falls on the tips. */
     const strip = (d,turn,long,dark)=>{
-      const part = Math.min(1,long*metres/STRIP.long), piece = layout['needles'+Math.floor(rand()*TWIGS)], broad = wide*unit*.6, far = long*unit, one = easel(Math.ceil(far),Math.ceil(broad));
+      const part = Math.min(1,long*metres/STRIP.long), piece = layout[TREE_REGION.NEEDLES+Math.floor(rand()*TWIGS)], broad = wide*unit*.6, far = long*unit, one = easel(Math.ceil(far),Math.ceil(broad));
       one.drawImage(strips,(piece.x+piece.w*(1-part))*px,(piece.y-512)*px,piece.w*part*px,piece.h*px,0,0,far,broad);
       one.globalCompositeOperation = 'source-atop';
       const g = one.createLinearGradient(0,0,far,0); g.addColorStop(0,`rgba(0,128,255,${dark})`); g.addColorStop(.7,'rgba(0,128,255,0)'); g.addColorStop(.7,'rgba(255,128,255,0)'); g.addColorStop(1,'rgba(255,128,255,.16)'); one.fillStyle = g; one.fillRect(0,0,far,broad);
@@ -192,7 +193,7 @@ function paintMass(ctx,{leaf:shape,evergreen}) {
 function paintHerbs(ctx) {
   const shape = {lobes:[[.3,.02,.27,.4,.27,.4]], end:[.2,.78]};
   for (let k=0;k<2;k++) {
-    const {x,y,w,h} = layout['herb'+k], rand = mulberry32(3100+k*7), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), box = [x+2,y+2,x+w-2,y+h];
+    const {x,y,w,h} = layout[TREE_REGION.HERB+k], rand = mulberry32(3100+k*7), leaf = leafPainter(ctx,shape,rand), S = (a,b)=>lerp(a,b,rand()), box = [x+2,y+2,x+w-2,y+h];
     ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
     for (const [lean,long,t] of [[-.35,.7,.3],[.42,.72,.34],[-1.05,.6,.4],[1.1,.58,.42],[.05,.64,.52],[-.68,.46,.56],[.74,.46,.6],[0,.3,.66]]) {
       const a = lean+S(-.1,.1), far = long*S(.9,1.08)*h, at = q=>[x+w/2+Math.sin(a*(.55+.45*q))*far*q,y+h-Math.cos(a*(.55+.45*q))*far*q];
@@ -206,7 +207,7 @@ function paintHerbs(ctx) {
 /** Tufts of the grass of the meadow, dark and dense at their foot. */
 function paintTufts(ctx) {
   for (let k=0;k<2;k++) {
-    const {x,y,w,h} = layout['tuft'+k], rand = mulberry32(5200+k*19), S = (a,b)=>lerp(a,b,rand());
+    const {x,y,w,h} = layout[TREE_REGION.TUFT+k], rand = mulberry32(5200+k*19), S = (a,b)=>lerp(a,b,rand());
     for (let i=0,n=26;i<n;i++) {
       const front = i/(n-1), a = S(-1,1), long = h*S(.5,.96)*(1-.35*a*a)*lerp(1,.62,front), fx = x+w*(.5+a*.24+S(-.03,.03)), fy = y+h, half = w*S(.028,.05), id = rand();
       const tx = Math.min(x+w-2,Math.max(x+2,fx+a*w*S(.14,.36)+w*S(-.05,.08))), ty = fy-long, mx = fx+(tx-fx)*.28, my = fy-long*.6, light = lerp(.3,.55,front)+S(-.08,.12);
@@ -411,7 +412,7 @@ export function paintSpecies(id,wide=WIDE) {
   if (own.evergreen) paintBoughs(ctx); else { paintSprays(ctx,own); paintLeaves(ctx,own); }
   paintMass(ctx,own);
   paintHerbs(ctx); paintTufts(ctx); paintStone(ctx);
-  for (let i=0;i<4;i++) { const {x,y,w,h} = layout['fruit'+i], rand = mulberry32(4400+i*13); fruits[own.fruit[i>>1]](ctx,x,y,w,h,(a,b)=>lerp(a,b,rand())); }
+  for (let i=0;i<4;i++) { const {x,y,w,h} = layout[TREE_REGION.FRUIT+i], rand = mulberry32(4400+i*13); fruits[own.fruit[i>>1]](ctx,x,y,w,h,(a,b)=>lerp(a,b,rand())); }
   ctx.save(); ctx.beginPath(); ctx.rect(1024,0,512,HIGH); ctx.clip();
   barks[id](barkPainter(ctx,mulberry32(2024)));
   ctx.restore();
