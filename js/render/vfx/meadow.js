@@ -2,6 +2,7 @@ import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
 import { cavern } from './caverns.js';
+import { dressCrossings } from './crossings.js';
 import { dripShape, sparShape } from './cave-stone.js';
 import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver, waterLook } from './river.js';
@@ -477,6 +478,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
   const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
+  const crossings = dressCrossings(r,biome,seed,brushMap(seed));
+  if (crossings) root.add(crossings.group);
   const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z) || !!cave?.solid(x,z);
 
   const sprouts = [];
@@ -497,7 +500,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
 
   // ---- where nothing may grow
-  const cleared = new Set();
+  const cleared = new Set(crossings?.cells);
   const near = (x,y) => discTiles(x,y,1).filter(([i,j])=>map.inb(i,j));
   for (const e of Object.values(r.view.state.entities || {}))
     if (e.kind==='object' && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
@@ -670,6 +673,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (!fall?.covers(px,pz)) add(item);
       }
     }
+    for (const {x,z,w} of crossings?.rubble() || []) if (r.gy(x,z)>level) stone(x,z,w,map.idx(...worldToHex(x,z)),{sunk:.2});
     for (const {x,z,w,tone} of fall?.rocks || []) stone(x,z,w,map.idx(...worldToHex(x,z)),{tone,dark:.6,sunk:.22});
   }
 
@@ -936,6 +940,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
+  if (crossings) shades.shade(crossings.material,true);
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
   if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 
@@ -945,7 +950,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // Shadows stay when the camera comes closer, so they are always those of all plants in full, whatever
   // was left of a chunk when it was first seen.
   const bake = (patches,clear) => drawOnce(patches,p=>geometry(p.kind,0),whole,list=>shadows.draw(list,clear));
-  const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
+  const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw([...meshes,...clear && crossings?.meshes || []],clear)); };
   const casters = c => c.patches.filter(p=>!p.missing && p.kind!=='pad');
 
   return {
@@ -954,6 +959,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     solids:() => [...solids,...walls ||= cliffs()],
     /** Whether the stream of a fall runs on the hill at a point. It is no part of the map. */
     streamAt(x,z) { const at = fall?.stream?.at(x,z); return !!at && at.y>r.gy(x,z); },
+    /** How high a natural bridge is at a point, or null where there is none, and whether one is close by. See crossings.js. */
+    deckAt:crossings?.at, nearCrossing:crossings?.near,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
@@ -1087,7 +1094,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       cave?.dispose();
       fall?.dispose();
       root.removeFromParent();
-      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
+      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...crossings ? [crossings.material] : [],...Object.values(materials)]);
       root.traverse(mesh=>{
         if (!mesh.isMesh) return;
         if (mesh.isInstancedMesh) mesh.dispose();

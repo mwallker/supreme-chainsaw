@@ -52,9 +52,10 @@ Each biome but Empty is 201 by 201 cells, about 120 by 104 m. In the middle lies
 - **How much of it:** `relief` in each profile of `js/render/vfx/biome-profiles.js`.
 - **Heights** start at 0 and there is one level of water, so nothing can be dug below the river. The land rises away from the plot, and what is deep is cut down into it.
 - **Bluffs** are either a rock face or a slope, never half of each: in between, rock and turf take turns and the edge looks torn.
-- **Ways:** the river has a ford on each side of the plot, and streets and wheel tracks run through cuttings. The lava of the Ashlands and the rift of the Voidscar have no ford, so about half of their land cannot be walked to from the stage.
+- **Ways:** the river has a ford on each side of the plot, and streets and wheel tracks run through cuttings. The lava of the Ashlands and the rift of the Voidscar cannot be waded through, so three natural bridges of rock lead over each: one on the plot and one on each side of it.
+- **Bridges:** `js/render/vfx/crossings-plan.js` looks for places with level, dry banks about 3 m apart and puts them into `map.crossings`; `crossings.js` builds the arches, in the rock of the biome's cliffs. Their cells can be walked on, and `deckAt(x, z)` of the land is how high they are. On the hill of the playground, 82 to 97 % of the dry land can be reached from the stage (47 to 56 % without the bridges, for most seeds); the rest is on top of bluffs and stacks or down in holes.
 - **The Crystal Caverns** have outer halls and tunnels instead (`farHalls()` in `js/render/vfx/cave-plan.js`), with chasms, pits and terraces cut into their floors.
-- **Places** in the bottom bar: Bluff, Rift, Sinkhole and Chasm, where a biome has them.
+- **Places** in the bottom bar: Crossing, Bluff, Rift, Sinkhole and Chasm, where a biome has them.
 
 ## Overview
 

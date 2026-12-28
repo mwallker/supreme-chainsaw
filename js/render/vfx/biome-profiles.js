@@ -7,6 +7,7 @@ import { HOME, SIDE, meander, narrows, reliefPlan } from './relief.js';
 import { palettes } from './palettes.js';
 import { layoutCave } from './cave-plan.js';
 import { fathom } from './water-depth.js';
+import { crossingsPlan } from './crossings-plan.js';
 
 // Every effect plays on the same spot in every biome. Keep it flat, dry and clear.
 // It lies in the middle of a plot 40 m wide, and that in the middle of a map of SIDE x SIDE cells, see relief.js.
@@ -46,6 +47,9 @@ biomes.push({id:'city', name:'Old Town', bank:40, cover:.55, relief:{roll:3.2, b
 biomes.unshift({id:'empty', name:'Empty', bank:40});
 // Where that is in metres, or null for a land without a bank.
 for (const b of biomes) b.shore = b.bank===40 ? null : zOf(b.bank);
+
+/** Where to look for bridges, in metres to the east of the stage: one on the plot and one on each side of it. */
+const CROSSINGS = [9,-28,29];
 
 /** Whether the biome's own water covers a point: `x` in metres from the stage, `cy` a row of the map. */
 export function biomeWater({id,bank},x,cy,seed) {
@@ -115,14 +119,17 @@ export function reliefOf(biome, seed, ground = 'hill', road = null) {
  * Writes a biome's tiles and elevation into the stage map. `ground` is 'flat', 'slope' for a low bank across the stage, or 'hill' for the hill beside
  * the stage and the uplands around the plot. The caverns are the same on each of them. `turf` leaves out the worn paths, and `falls` is the plan of a waterfall, see falls-plan.js.
  * `relief` is that of the land around the plot, if it is worked out already.
+ * `map.crossings` are the bridges over what nobody can wade through, see crossings-plan.js.
  * Water is deep far from its banks, see water-depth.js. Where something else flows in its bed, `map.pit` says what.
  */
 export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, falls = null, relief = reliefOf(biome,seed,ground)) {
   map.depth = null;
   map.pit = biome.pit || null;
+  map.crossings = null;
   if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
   else layoutLand(map,biome,seed,ground,turf,falls,relief);
   if (biome.river) fathom(map);
+  if (biome.pit) map.crossings = crossingsPlan(map,CROSSINGS.map(dx=>({x:hx(stage.x,stage.y)+dx, z:zOf(biome.bank+3)+meander(dx,seed)})));
 }
 function layoutLand(map, biome, seed, ground, turf, falls, relief) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city', hilly = ground==='hill' && hill.stands(biome);

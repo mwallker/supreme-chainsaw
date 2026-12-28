@@ -1075,8 +1075,10 @@ export class Renderer {
   /** Height of whatever is walked on at a world point, for the floor on view: upper floor, flight, water or ground. */
   surfAt(wx, wz) { return this.walkY(this.myFloor(), wx, wz) ?? Math.max(this.gy(wx, wz), WATER_Y); }
   hallBase() { return this.roofs?.find((r) => r.b.splitLevel)?.base; }
-  /** Height of the walking surface in the two-storey hall at a world point (the flight, or the upper floor), else null. */
+  /** Height of what is walked on above the ground at a world point: a bridge of rock, or the flight and the upper floor of the two-storey hall. Else null. */
   walkY(floor, wx, wz) {
+    const deck = this.land?.deckAt?.(wx, wz);
+    if (deck != null) return deck;
     const hall = this.roofs?.find((r) => r.b.splitLevel);
     if (!hall) return null;
     const g = stairGeom(this.view.state.levelInfo);
