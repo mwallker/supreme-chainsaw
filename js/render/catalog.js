@@ -68,9 +68,11 @@ add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.')
 for (const [key, name] of [['spars', 'Cave crystals'], ['stalagmites', 'Stalagmites'], ['stalactites', 'Stalactites'], ['vault', 'Ceiling of a cave'], ['mine', 'Mine: timber, rails, cart and lanterns'], ['daylight', 'Shaft of daylight']])
   add('Scenery', `scenery:${key}`, name, true, 'own', 'The Crystal Caverns only.');
 const NO_LEVEL = 'Playground only: no level has a fall yet.';
-add('Scenery', 'scenery:bridge-stone', 'Stone bridge', true, 'own', 'Over lava and void. Playground only.');
-add('Scenery', 'scenery:bridge-wood', 'Plank bridge', true, 'own', 'Over lava and void. Playground only.');
-add('Scenery', 'scenery:bridge-mended', 'Broken stone bridge, mended with planks', true, 'own', 'Over lava and void. Playground only.');
+add('Scenery', 'scenery:bridge-neck', 'Neck of land', true, 'own', 'A part of the ground that leads over lava and void. Playground only.');
+add('Scenery', 'scenery:bridge-arch', 'Land arch', true, 'own', 'Over lava and void, in the rock and the ground of its biome. Playground only.');
+add('Scenery', 'scenery:bridge-stone', 'Bridge of blocks', true, 'own', 'Over lava and void. Playground only.');
+add('Scenery', 'scenery:bridge-wood', 'Burnt trunks', true, 'own', 'Over the lava of the Ashlands. Playground only.');
+add('Scenery', 'scenery:bridge-crystal', 'Crystal bridge', true, 'own', 'Over the rift of the Voidscar. Playground only.');
 add('Scenery', 'scenery:waterfall', 'Waterfall', true, 'own', NO_LEVEL);
 add('Scenery', 'scenery:icefall', 'Icefall', true, 'own', `Any waterfall whose river is frozen. ${NO_LEVEL}`);
 add('Scenery', 'scenery:lavafall', 'Lavafall', true, 'own', NO_LEVEL);

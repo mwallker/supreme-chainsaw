@@ -939,7 +939,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
-  const bridges = crossings?.build(root,(mat,layer)=>{ if (layer==='solid') shades.shade(mat); return mat; });
+  const bridges = crossings?.build(root,r.terrain.material,(mat,layer)=>{ if (layer==='solid') shades.shade(mat); return mat; });
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
   if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 

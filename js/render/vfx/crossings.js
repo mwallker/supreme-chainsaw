@@ -1,166 +1,248 @@
-// Bridges over lava and void, in three kinds: an arch of rough blocks with a paved deck and a wall on both sides, planks on two beams, and an arch whose
-// crown fell in, mended with planks. Stone and timber are those of the houses, as in mine.js, in the tones of the biome and lit from below by what
-// flows there. crossings-plan.js says where they are.
+// The ways over lava and void. Every biome has its own, made of what the place itself is made of:
+// - `neck`, land that never fell in. It is a part of the ground, and costs no mesh of its own;
+// - `arch`, what the river left of the land when it dug below it: rock with the ground still lying on it, in the material of the ground;
+// - `stone`, a bridge of blocks with a low wall on both sides, of the stone of the houses. Most of its joints are painted;
+// - `wood`, burnt trunks laid side by side, of the timber of the houses;
+// - `crystal`, crystals of the void that grew towards each other from both banks.
+// crossings-plan.js says where they are.
 import * as THREE from 'three';
 import { mulberry32, vnoise } from '../../rng.js';
 import { isReady } from '../status.js';
-import { missingMaterial } from '../missing.js';
+import { PINK, missingMaterial } from '../missing.js';
 import { named } from '../draw-list.js';
 import { at as spot } from '../buildings/atlas.js';
-import { Assembly, Element, UP } from '../buildings/kit.js';
+import { Assembly, Element } from '../buildings/kit.js';
 import { place, raise } from './mine.js';
+import { growthMaterial } from './void.js';
 import { HALF, REST, across, cellsOf } from './crossings-plan.js';
 
 const {smoothstep, lerp, clamp} = THREE.MathUtils;
-// The tones of timber and stone in each biome, and the light that they get from the river.
-const TONES = {
-  ashlands:{timber:[.235,.222,.255], stone:[.25,.215,.22], glow:[3.4,1.25,.45]},
-  void:{timber:[.24,.33,.60], stone:[.23,.23,.40], glow:[1.9,.9,2.0]},
-};
-const WIDE = 1.16, WALL = .21; // m from the middle to the outside of an arch, and how thick the walls on it are
-const LIP = .05; // m that the side walls rise above the deck, so that nothing shines through between them
-const RING = 9; // wedge stones in the arch
+const CHAR = [.19,.18,.205]; // burnt wood
+const STONE = {ashlands:[.27,.235,.24], void:[.25,.25,.42]}, GLOW = {ashlands:[3.4,1.25,.45], void:[1.9,.9,2.0]}; // blocks, and the light that they get from the river
 
-/**
- * The arch of a bridge, about 400 triangles: each stone shows only the faces that can be seen. With `broken` the stones of its crown are gone.
- * Returns how high its deck is at `s` along and `t` across, or null beside it.
- */
-function arch(e, {x,z,sin,cos,half,base}, level, rand, tint, broken) {
-  const at = place(x,0,z,Math.atan2(cos,sin)), out = half+.80, foot = Math.max(base(0),level), top = s => lerp(base(s),foot,.5)+.03+.60*(1-(s/out)**2);
-  /** One face of a stone, its corners [along, up, across] in a ring, which looks towards `way`. */
-  function face(ring, way, tone, rough = 1, id = 'stone'+Math.floor(rand()*8)) {
-    // The blocks were never cut well: every corner is a little off, and those that meet stay together.
-    const off = ([s,y,t],k) => .13*rough*(vnoise(s*2.7+k*9.1+x,y*2.7+t*1.9+k*5.3,61+k)-.5);
-    const p = ring.map(q=>at(q[0]+off(q,0),q[1]+.6*off(q,1),q[2]+off(q,2))), [u,v] = [1,3].map(k=>p[k].map((c,m)=>c-p[0][m])), toward = at.way(...way);
-    let n = [u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
-    const long = Math.hypot(...n), uv = [[.03,.97],[.97,.97],[.97,.03],[.03,.03]].map(q=>spot(id,...q));
-    if (long<1e-6) return;
-    const back = n[0]*toward[0]+n[1]*toward[1]+n[2]*toward[2]<0;
-    n = n.map(c=>(back ? -c : c)/long);
-    e.solid.face(back ? p.reverse() : p,n,back ? uv.reverse() : uv,tint.map(c=>c*tone));
-  }
-  const shade = () => .66+.62*rand();
-  // The arch: half an ellipse, whose feet stand in the banks.
-  const R = half+.04, spring = level-.22, H = top(0)-.27-spring, on = (i,wider) => { const a = Math.PI*(1-i/RING); return [Math.cos(a)*(R+wider),spring+Math.sin(a)*(H+wider*.85)]; };
-  const gone = i => broken && Math.abs(i-(RING-1)/2)<1.5, edge = [on(3,0)[0],on(RING-3,0)[0]];
-  const holds = s => !broken || s<=edge[0] || s>=edge[1];
-  for (let i=0;i<RING;i++) {
-    if (gone(i)) continue;
-    const [a,b] = [on(i,0),on(i+1,0)], [c,d] = [on(i,.24),on(i+1,.24)];
-    face([[...a,-WIDE-.05],[...b,-WIDE-.05],[...b,WIDE+.05],[...a,WIDE+.05]],[0,-1,0],.8);
-    for (const w of [-1,1]) {
-      const far = w*(WIDE+.05), tone = 1.12*shade();
-      face([[...a,far],[...b,far],[...d,far],[...c,far]],[0,0,w],tone); // the wedge stones stand out from the wall
-      face([[...c,far],[...d,far],[...d,w*WIDE],[...c,w*WIDE]],[0,1,0],tone*1.1);
-      // The wall above, down to the wedge stones: one course, or two where it is high.
-      const high = [c,d].map(([s,y])=>[s,y,Math.max(y+.001,top(s)+LIP)]), courses = Math.max(high[0][2]-high[0][1],high[1][2]-high[1][1])>.42 ? 2 : 1;
-      for (let n=0;n<courses;n++) { const h = (k,m) => lerp(high[k][1],high[k][2],m/courses); face([[high[0][0],h(0,n),w*WIDE],[high[1][0],h(1,n),w*WIDE],[high[1][0],h(1,n+1),w*WIDE],[high[0][0],h(0,n+1),w*WIDE]],[0,0,w],.86*shade()); }
-    }
-  }
-  for (const end of [-1,1]) {
-    const inner = end*(R+.24), outer = end*out;
-    for (const w of [-1,1]) face([[inner,level-.45,w*WIDE],[outer,level-.45,w*WIDE],[outer,top(outer)+LIP,w*WIDE],[inner,top(inner)+LIP,w*WIDE]],[0,0,w],.86*shade());
-  }
-  if (broken) for (const [i,way] of [[3,1],[RING-3,-1]]) { // the stones that the hole laid bare
-    const [a,c] = [on(i,0),on(i,.24)], s = way>0 ? edge[0] : edge[1];
-    for (const [t0,t1] of [[-WIDE,-.42],[-.42,.35],[.35,WIDE]]) { const back = .07*rand(); face([[a[0]-way*back,a[1],t0],[a[0]-way*back*.5,a[1],t1],[s,top(s),t1],[s-way*.02,top(s),t0]],[way,0,0],.62*shade()); }
-    for (const w of [-1,1]) face([[...a,w*WIDE],[...c,w*WIDE],[...c,w*(WIDE+.05)],[...a,w*(WIDE+.05)]],[way,0,0],.7);
-    for (const w of [-1,1]) face([[...c,w*WIDE],[...a,w*WIDE],[s,top(s)+LIP,w*WIDE],[c[0],top(c[0])+LIP,w*WIDE]],[0,0,w],.86*shade()); // and the wall beside it
-  }
-  // The deck: rows of two or three flags.
-  const rows = 11, inside = WIDE+.02; // under the walls as well, as a block of them is missing
-  for (let j=0;j<rows;j++) {
-    let s0 = lerp(-out,out,j/rows), s1 = lerp(-out,out,(j+1)/rows);
-    if (broken) { if (s0>=edge[0] && s1<=edge[1]) continue; if (s0<edge[0] && s1>edge[0]) s1 = edge[0]; else if (s1>edge[1] && s0<edge[1]) s0 = edge[1]; }
-    const cuts = j%2 ? [-inside,.10*(rand()-.5),inside] : [-inside,-.36+.12*rand(),.30+.12*rand(),inside];
-    for (let k=1;k<cuts.length;k++) face([[s0,top(s0),cuts[k-1]],[s1,top(s1),cuts[k-1]],[s1,top(s1),cuts[k]],[s0,top(s0),cuts[k]]],[0,1,0],shade(),0); // these fit, or one could look through the joints
-  }
-  // A low wall on both sides, with a taller stone at each end. One of its blocks is missing.
-  const blocks = 8;
-  for (const w of [-1,1]) {
-    const lost = 2+Math.floor(rand()*(blocks-4));
-    for (let j=0;j<blocks;j++) {
-      const last = !j || j===blocks-1, s0 = lerp(-out-.04,out+.04,j/blocks)+.012, s1 = lerp(-out-.04,out+.04,(j+1)/blocks)-.012;
-      if (j===lost || !holds(s0) || !holds(s1)) continue;
-      const tall = last ? .46+.10*rand() : .20+.16*rand(), thick = last ? .05 : .015*rand(), tone = shade(), a = w*(WIDE-WALL-thick), b = w*(WIDE+.02+thick), low = last ? -.35 : -.02;
-      const p = (s,t,up) => [s,top(clamp(s,-out,out))+(up ? tall : low),t];
-      face([p(s0,b,0),p(s1,b,0),p(s1,b,1),p(s0,b,1)],[0,0,w],tone);
-      face([p(s0,a,0),p(s1,a,0),p(s1,a,1),p(s0,a,1)],[0,0,-w],tone*.94);
-      face([p(s0,a,1),p(s1,a,1),p(s1,b,1),p(s0,b,1)],[0,1,0],tone*1.14);
-      for (const [s,way] of [[s0,-1],[s1,1]]) face([p(s,a,0),p(s,b,0),p(s,b,1),p(s,a,1)],[way,0,0],tone*.9);
-    }
-  }
-  return Object.assign((s,t) => Math.abs(s)<out && Math.abs(t)<WIDE ? top(s) : null,{edge,top});
+/** How high the banks are under a crossing, `s` metres along it. `gy(x,z)` is the height of the ground. */
+function footing({x,z,sin,cos,half}, gy) {
+  const far = half+REST, [a,b] = [-far,far].map(s=>gy(x+s*sin,z+s*cos));
+  return s => lerp(a,b,clamp((s/far+1)/2,0,1));
 }
 
-/** Planks that lie on something: a bar with 10 triangles, as nobody sees it from below. */
-const plank = (e,a,b,up,w,h,look) => e.solid.bar(a,b,up,w,h,{...look,ends:'edge',bow:0,hide:[0]});
-const wooden = (rand,tint) => () => ({rand,tint:tint.map(v=>v*(.82+.36*rand()))});
-
-/** An arch without its crown, and long planks over the hole, on two battens. No two are of the same length. */
-function mended(e, bridge, level, rand, {stone,timber}) {
-  const {x,z,sin,cos} = bridge, at = place(x,0,z,Math.atan2(cos,sin)), look = wooden(rand,timber), deck = arch(e,bridge,level,rand,stone,true), [from,to] = deck.edge;
-  const y0 = deck.top(from-.12)+.05, y1 = deck.top(to+.12)+.05, y = s => lerp(y0,y1,(s-from)/(to-from));
-  for (const s of [lerp(from,to,.27),lerp(from,to,.73)]) e.solid.bar(at(s,y(s)-.07,-.84),at(s+.08*(rand()-.5),y(s)-.07,.86),UP,.13,.09,{...look(),bow:0});
-  for (let n=0;n<6;n++) {
-    const t = (n-2.5)*.30+.03*(rand()-.5), lean = .08*(rand()-.5), a = from-.22-.26*rand(), b = to+.22+.26*rand();
-    plank(e,at(a,y(a)-.012*rand(),t-lean),at(b,y(b)-.012*rand(),t+lean),UP,.265+.025*rand(),.05,look());
+/** Leaves a neck of land standing in a lattice of heights for each `neck`, before its mesh is made. */
+export function raiseNecks(lat, crossings) {
+  const {S,NX,NZ,h,paint} = lat, ready = isReady('scenery:bridge-neck'), pink = new THREE.Color(PINK), before = h.slice();
+  const gy = (x,z) => before[Math.round(z/S)*NX+Math.round(x/S)];
+  for (const neck of (crossings || []).filter(c=>c.kind==='neck')) {
+    const {x,z,half} = neck, base = footing(neck,gy), far = half+REST, n = Math.ceil((far+1)/S), i0 = Math.round(x/S), j0 = Math.round(z/S);
+    for (let j=Math.max(0,j0-n);j<=Math.min(NZ-1,j0+n);j++) for (let i=Math.max(0,i0-n);i<=Math.min(NX-1,i0+n);i++) {
+      const k = j*NX+i, [s,t] = across(neck,i*S,j*S), u = Math.abs(s)/half;
+      if (Math.abs(s)>far) continue;
+      // It is narrowest in the middle, and ragged where the river gnaws at it.
+      const wide = .92+.42*Math.min(1.6,u)**2+.4*(vnoise(s*1.1+x,Math.sign(t)*5+z,31)-.5), solid = smoothstep(wide-Math.abs(t),-.42,.05);
+      const top = base(s)+(.24+.16*(vnoise(i*S*1.2,j*S*1.2,32)-.5))*Math.max(0,1-(s/far)**2)-.05*(t/wide)**2;
+      if (solid && top>before[k]) h[k] = Math.max(h[k],lerp(before[k],top,solid));
+      if (solid && !ready) [paint.red[k],paint.green[k],paint.blue[k]] = pink.toArray();
+    }
   }
-  return (s,t) => { const under = deck(s,t); return under!==null && Math.abs(t)<.92 && s>from-.3 && s<to+.3 ? Math.max(y(s)+.02,s<=from || s>=to ? under : -9) : under; };
 }
 
-/** Planks on two beams, with a rail on both sides. */
-function planks(e, {x,z,sin,cos,half,base}, level, rand, tint) {
-  const at = place(x,0,z,Math.atan2(cos,sin)), look = wooden(rand,tint);
-  const out = half+.62, top = s => Math.max(base(s),level+.05)+.07+.26*(1-(s/out)**2), wide = 1.06;
-  for (const t of [-.72,.72]) for (const way of [-1,1]) e.solid.bar(at(way*(out+.12),top(way*out)-.17,t),at(0,top(0)-.15,t),UP,.17,.22,{...look(),bow:0});
-  const count = Math.round(2*out/.31), gone = 2+Math.floor(rand()*(count-4)); // one plank has broken off
+/** Triangles between rows of points, all facing about the way `out`. Points of one sheet share their light. */
+function sheet(to, rows, out, wall = null) {
+  const first = to.position.length/3, n = rows[0].length, [a,b,c] = [rows[0][0],rows[0][1],rows[1][0]].map(p=>new THREE.Vector3(...p));
+  const flip = b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...out))<0;
+  for (const p of rows.flat()) { to.position.push(...p); to.wall.push(...wall || out); }
+  for (let j=0;j<rows.length-1;j++) for (let i=0;i<n-1;i++) {
+    const p = first+j*n+i, q = p+1, r = p+n, s = r+1;
+    to.index.push(...flip ? [p,r,q,q,r,s] : [p,q,r,q,s,r]);
+  }
+}
+
+/** An arch of rock with about 110 triangles. `deck(s,t)` is how high one stands on it. */
+function arch(bridge, level, rand) {
+  const {x,z,sin,cos,half,base} = bridge, far = half+REST*.85, R = half+.12, to = {position:[],wall:[],index:[]};
+  const top = s => base(s)-.05+.62*Math.max(0,1-(s/far)**2)**1.15, under = s => Math.abs(s)<R ? level-.35+(top(0)-.40-level+.35)*Math.sqrt(1-(s/R)**2) : level-.7;
+  const at = (s,y,t) => [x+s*sin+t*cos,y,z+s*cos-t*sin], stops = [-1,-.76,-.52,-.27,.02,.28,.5,.77,1].map((u,i)=>far*(u+(i%8 ? .07*(rand()-.5) : 0)));
+  const rows = stops.map(s=>{
+    const end = (s/far)**2, y = top(s), low = Math.min(y-.12,under(s));
+    const sides = [-1,1].map(way=>{ const wide = 1.02+.30*end+.26*(rand()-.4), belly = .02+.26*rand(); return {way, wide, belly, dip:.03+.09*rand()+.10*end, in:.10+.16*rand()}; });
+    return {s, sides, top:[at(s,y-sides[0].dip,-sides[0].wide),at(s,y+.03*rand(),.3*(rand()-.5)),at(s,y-sides[1].dip,sides[1].wide)],
+      side:sides.map(({way,wide,belly,dip,in:inner})=>[at(s,y-dip,way*wide),at(s,lerp(low,y-dip,.52+.16*rand()),way*(wide+belly)),at(s,low,way*(wide-inner))])};
+  });
+  sheet(to,rows.map(r=>r.top),[0,1,0]);
+  [-1,1].forEach((way,k)=>sheet(to,rows.map(r=>r.side[k]),[way*cos,0,-way*sin]));
+  sheet(to,rows.map(r=>[r.side[0][2],r.side[1][2]]),[0,-1,0],[0,-1,0]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(to.position,3));
+  geometry.setAttribute('groundWall',new THREE.Float32BufferAttribute(to.wall,3));
+  geometry.setIndex(to.index);
+  geometry.computeVertexNormals();
+  return {geometry, deck:(s,t) => {
+    if (Math.abs(s)>=far) return null;
+    const i = Math.max(1,stops.findIndex(v=>v>=s)), u = (s-stops[i-1])/(stops[i]-stops[i-1]), side = +(t>0), wide = lerp(rows[i-1].sides[side].wide,rows[i].sides[side].wide,u);
+    return Math.abs(t)<wide ? lerp(top(stops[i-1]),top(stops[i]),u)-.06*Math.abs(t)/wide : null;
+  }};
+}
+
+/** Burnt trunks side by side on two that lie across them: about 100 triangles. */
+function trunks(e, bridge, rand) {
+  const {x,z,sin,cos,half,base} = bridge, at = place(x,0,z,Math.atan2(cos,sin)), count = 5, logs = [];
+  /** A trunk with six sides, round in the light. Nobody sees its lowest side. */
+  function trunk(a, b, ra, rb) {
+    const along = [0,1,2].map(k=>b[k]-a[k]), long = Math.hypot(...along), flat = Math.hypot(along[0],along[2]), X = [-along[2]/flat,0,along[0]/flat], turn = .3*(rand()-.5), id = 'log'+Math.floor(rand()*2), dark = .75+.6*rand(), tone = CHAR.map(c=>c*dark), from = rand()*.25;
+    const ring = (p,r) => Array.from({length:6},(_,i)=>{ const w = (i+.5)/6*Math.PI*2+turn-Math.PI/2, n = [X[0]*Math.cos(w),Math.sin(w),X[2]*Math.cos(w)]; return {n, w, p:p.map((c,k)=>c+n[k]*r)}; });
+    const A = ring(a,ra), B = ring(b,rb);
+    for (let i=0;i<5;i++) {
+      const c = [A[i],A[i+1],B[i+1],B[i]], [v0,v1] = [i/5,(i+1)/5].map(v=>.04+.92*v);
+      const n = [0,1,2].map(k=>(A[i].n[k]+A[i+1].n[k])/2);
+      e.solid.face(c.map(q=>q.p),n,[spot(id,from,v0),spot(id,from,v1),spot(id,from+.7,v1),spot(id,from+.7,v0)],tone,c.map(q=>q.n));
+    }
+    for (const [list,way] of [[A,-1],[B,1]]) {
+      const order = way>0 ? list : [...list].reverse(), n = along.map(v=>v*way/long);
+      e.solid.patch(order.map(q=>q.p),n,order.map(q=>spot('logend',.5+.47*Math.cos(q.w),.5+.47*Math.sin(q.w))),tone.map(c=>c*1.7));
+    }
+  }
   for (let n=0;n<count;n++) {
-    const s = -out+(n+.5)*2*out/count, turn = .07*(rand()-.5), y = top(s), half = wide+.13*(rand()-.3), up = at.way(-(top(s+.1)-top(s-.1))/.2,1,0);
-    plank(e,at(s-turn,y-.025,-half),at(s+turn,y-.025,n===gone ? -.15-.25*rand() : half),up,2*out/count-.035*rand()-.012,.05,look());
+    const t = (n-(count-1)/2)*.43, r = .215+.035*(rand()-.3), a = -half-.45-.55*rand(), b = half+.45+.55*rand(), slant = .10*(rand()-.5), up = .12+.05*rand();
+    logs.push({t,r,up});
+    const thick = rand()<.5;
+    trunk(at(a,base(a)+up,t-slant),at(b,base(b)+up,t+slant),r*(thick ? 1.1 : .92),r*(thick ? .92 : 1.1));
   }
-  // A rail on both sides, crooked with age.
-  const posts = [-half-.38,0,half+.38];
-  for (const way of [-1,1]) {
-    const heads = posts.map(s=>at(s+.12*(rand()-.5),top(s)+.74+.08*rand(),way*(wide-.02+.10*rand())));
-    posts.forEach((s,i)=>{ const h = heads[i]; e.solid.bar(at(s,s ? base(s)-.15 : top(s)-.24,way*(wide-.10)),[h[0],h[1]+.09,h[2]],at.way(1,0,0),.115,.115,{...look(),bow:0,hide:['a']}); });
-    for (let i=0;i<2;i++) e.solid.bar(heads[i],heads[i+1],UP,.075,.095,{...look(),bow:0});
+  for (const s of [-half-.28,half+.28]) trunk(at(s,base(s)-.06,-1.22-.1*rand()),at(s+.12*(rand()-.5),base(s)-.06,1.22+.1*rand()),.15,.13);
+  return (s,t) => Math.abs(s)<half+.7 && Math.abs(t)<1.05 ? base(s)+Math.max(...logs.map(l=>Math.abs(t-l.t)<l.r+.02 ? l.up+Math.sqrt(Math.max(0,l.r**2-(t-l.t)**2)) : 0)) : null;
+}
+
+/** A bridge of rough blocks: about 170 triangles. Only what makes its outline is a shape, and one painting shows several stones. */
+function blocks(e, bridge, rand, level, tint) {
+  const {x,z,sin,cos,half,base} = bridge, at = place(x,0,z,Math.atan2(cos,sin)), WIDE = 1.14, out = half+.80, R = half+.04, top = s => base(s)+.02+.56*Math.max(0,1-(s/out)**2);
+  const shade = () => .74+.5*rand(), spring = level-.22, H = top(0)-.27-spring, RING = 7;
+  /** A face with corners [along, up, across] in a ring, that looks towards `way`. It shows one stone, or the part `uv` of a course of them. */
+  function face(ring, way, tone, uv = null) {
+    // The blocks were never cut well: every corner is a little off, and those that meet stay together.
+    const off = ([s,y,t],k) => .10*(vnoise(s*2.7+k*9.1+x,y*2.7+t*1.9+k*5.3,61+k)-.5), id = uv ? 'foot' : 'stone'+Math.floor(rand()*8);
+    const p = ring.map(q=>at(q[0]+off(q,0),q[1]+.6*off(q,1),q[2]+off(q,2))), a = new THREE.Vector3(...p[1]).sub(new THREE.Vector3(...p[0])), b = new THREE.Vector3(...p[3]).sub(new THREE.Vector3(...p[0]));
+    const n = a.cross(b).normalize(), toward = new THREE.Vector3(...at.way(...way));
+    if (n.dot(toward)<0) n.negate();
+    e.solid.face(p,n.toArray(),(uv || [[.03,.97],[.97,.97],[.97,.03],[.03,.03]]).map(q=>spot(id,...q)),tint.map(c=>c*tone));
   }
-  return (s,t) => Math.abs(s)<out && Math.abs(t)<wide ? top(s) : null;
+  // The arch: half an ellipse, whose feet stand in the banks, with a ring of wedge stones and the wall over them.
+  const on = (i,wider) => { const a = Math.PI*(1-i/RING); return [Math.cos(a)*(R+wider),spring+Math.sin(a)*(H+wider*.8)]; };
+  const course = (s,y) => [clamp((s+out)/(2*out+.1),.01,.99),clamp(1-(y-spring)/1.1,.03,.97)];
+  for (let i=0;i<RING;i++) {
+    const [a,b,c,d] = [on(i,0),on(i+1,0),on(i,.25),on(i+1,.25)];
+    face([[...a,-WIDE],[...b,-WIDE],[...b,WIDE],[...a,WIDE]],[0,-1,0],.7);
+    for (const w of [-1,1]) {
+      const far = w*WIDE, high = [d,c].map(([s,y])=>[s,Math.max(y+.02,top(s)+.04)]);
+      face([[...a,far],[...b,far],[...d,far],[...c,far]],[0,0,w],1.1*shade());
+      const wall = [c,d,...high];
+      face(wall.map(q=>[...q,far]),[0,0,w],.95,wall.map(q=>course(...q)));
+    }
+  }
+  for (const end of [-1,1]) for (const w of [-1,1]) {
+    const s = end*(R+.25), wall = [[s,level-.4],[end*out,level-.4],[end*out,top(end*out)+.04],[s,top(s)+.04]];
+    face(wall.map(q=>[...q,w*WIDE]),[0,0,w],.95,wall.map(q=>course(...q)));
+  }
+  // The deck: two courses of paving on each piece.
+  const rows = 6;
+  for (let j=0;j<rows;j++) {
+    const [s0,s1] = [j,j+1].map(k=>lerp(-out,out,k/rows)), u = .26*rand();
+    face([[s0,top(s0),-WIDE],[s1,top(s1),-WIDE],[s1,top(s1),WIDE],[s0,top(s0),WIDE]],[0,1,0],1.15,[[u,.97],[u,.03],[u+.72,.03],[u+.72,.97]]);
+  }
+  // A low wall on both sides, whose stones differ in height, between two taller ones.
+  const stones = 5, long = out-.30;
+  for (const w of [-1,1]) {
+    const a = w*(WIDE-.22), b = w*(WIDE+.03), tall = Array.from({length:stones+1},()=>.17+.17*rand());
+    for (let j=0;j<stones;j++) {
+      const [s0,s1] = [j,j+1].map(k=>lerp(-long,long,k/stones)), [h0,h1] = [top(s0)+tall[j],top(s1)+tall[j+1]], tone = shade();
+      face([[s0,top(s0)-.02,b],[s1,top(s1)-.02,b],[s1,h1,b],[s0,h0,b]],[0,0,w],tone);
+      face([[s0,top(s0)-.02,a],[s1,top(s1)-.02,a],[s1,h1,a],[s0,h0,a]],[0,0,-w],tone*.94);
+      face([[s0,h0,a],[s1,h1,a],[s1,h1,b],[s0,h0,b]],[0,1,0],tone*1.14);
+    }
+    for (const end of [-1,1]) {
+      const s0 = end*(long-.04), s1 = end*(out+.08), low = top(s0)-.35, high = top(s0)+.40+.10*rand(), [c,d] = [w*(WIDE-.27),w*(WIDE+.08)], tone = shade();
+      face([[s0,low,d],[s1,low,d],[s1,high,d],[s0,high,d]],[0,0,w],tone);
+      face([[s0,low,c],[s1,low,c],[s1,high,c],[s0,high,c]],[0,0,-w],tone*.94);
+      for (const [s,way] of [[s0,-end],[s1,end]]) face([[s,low,c],[s,low,d],[s,high,d],[s,high,c]],[way,0,0],tone*.9);
+      face([[s0,high,c],[s1,high,c],[s1,high,d],[s0,high,d]],[0,1,0],tone*1.14);
+    }
+  }
+  return (s,t) => Math.abs(s)<out && Math.abs(t)<WIDE ? top(s) : null;
+}
+const PAINTED = {wood:trunks, stone:blocks};
+
+/** Crystals that lie close together, those of each bank reaching over the middle between those of the other: about 180 triangles. */
+function crystals(bridge, rand) {
+  const {x,z,sin,cos,half,base} = bridge, position = [], normal = [], grow = [], a = new THREE.Vector3(), b = new THREE.Vector3(), count = 7, far = half+.75;
+  const at = (s,y,t) => new THREE.Vector3(x+s*sin+t*cos,y,z+s*cos-t*sin), top = s => base(s)+.12+.24*(1-Math.min(1,Math.abs(s)/far)**2);
+  function face(corners, tone) {
+    a.subVectors(corners[1].p,corners[0].p).cross(b.subVectors(corners[2].p,corners[0].p)).normalize();
+    for (const {p,t} of corners) { position.push(...p); normal.push(...a); grow.push(t,tone,1); }
+  }
+  /** One with six sides, from `low` to its point. Its lowest side is left out where `lies` says that nobody sees it. `from` is how far up its light begins. */
+  function crystal(ring, tip, tone, from, lies) {
+    const low = ring(0), high = ring(1);
+    for (let k=0;k<6;k++) {
+      const m = (k+1)%6, c = [{p:low[k],t:from},{p:high[k],t:.8},{p:high[m],t:.8},{p:low[m],t:from}], inside = a.copy(low[k]).add(low[m]).multiplyScalar(.5).sub(low.reduce((o,p)=>o.add(p),new THREE.Vector3()).multiplyScalar(1/6)).clone();
+      const turned = b.subVectors(high[k],low[k]).cross(new THREE.Vector3().subVectors(high[m],low[k])).dot(inside)<0, put = (...q) => face(turned ? q.reverse() : q,tone);
+      if (!lies || k!==4) { put(c[0],c[1],c[2]); put(c[0],c[2],c[3]); }
+      put(c[1],{p:tip,t:1},c[2]);
+    }
+  }
+  for (let n=0;n<count;n++) {
+    const way = n%2 ? 1 : -1, t0 = (n-(count-1)/2)*.29, r = .20+.07*rand(), start = way*(half+.30+.55*rand()), end = -way*(half*(.25+.7*rand())), drop = .09*rand(), swing = .20*(rand()-.5), thin = .8+.15*rand();
+    const ring = q => { const s = q ? end+way*(.3+.25*rand()) : start; return Array.from({length:6},(_,k)=>{ const w = k/6*Math.PI*2, wide = q ? r : r*thin; return at(s,top(s)-drop-r*.866+Math.sin(w)*wide,t0+swing*q+Math.cos(w)*wide); }); }; // a flat side is on top
+    crystal(ring,at(end,top(end)-drop-r*.4,t0+swing),rand(),.34,true);
+  }
+  // One stands at each corner.
+  for (const end of [-1,1]) for (const side of [-1,1]) {
+    const s0 = end*(half+.25+.3*rand()), t0 = side*(1.16+.08*rand()), r = .09+.05*rand(), high = .55+.45*rand(), lean = [.10*(rand()-.5)*high-end*.08,.28*side*high];
+    const ring = q => Array.from({length:6},(_,k)=>{ const w = k/6*Math.PI*2; return at(s0+lean[0]*q*.75+Math.cos(w)*r*(q ? 1 : .8),base(s0)-.12+(high+.12)*q*.75,t0+lean[1]*q*.75+Math.sin(w)*r*(q ? 1 : .8)); });
+    crystal(ring,at(s0+lean[0],base(s0)+high,t0+lean[1]),rand(),0,false);
+  }
+  const geometry = new THREE.BufferGeometry();
+  for (const [name,list] of [['position',position],['normal',normal],['grow',grow]]) geometry.setAttribute(name,new THREE.Float32BufferAttribute(list,3));
+  return {geometry, deck:(s,t) => Math.abs(s)<half+.5 && Math.abs(t)<1.08 ? top(s)-.02 : null};
 }
 
 /**
- * The bridges of `map.crossings`, or null if there are none. `at(x,z)` is the height of what one walks on there, or null beside them. Nothing grows
- * on the `cells`.
+ * The crossings of `map.crossings`, or null if there are none. `at(x,z)` is the height of what one walks on there, or null where that is the ground.
+ * Nothing grows on the `cells`.
  */
 export function dressCrossings(r, biome, seed) {
   const plans = r.view.map.crossings, level = r.water.position.y;
   if (!plans?.length) return null;
-  const {timber,stone,glow} = TONES[biome.id];
-  // What flows below lights what is close above it.
-  const all = new Assembly({shade:([x,y,z])=>{ const v = r.gy(x,z)<level ? 1-smoothstep(y-level,.05,.50) : 0; return glow.map(g=>lerp(1,g,v)); }});
+  const built = new Assembly({shade:([x,y,z],part)=>{ const v = part==='stone' && r.gy(x,z)<level ? 1-smoothstep(y-level,.02,.32) : 0; return GLOW[biome.id].map(g=>lerp(1,g,v)); }}); // what flows below lights the blocks
+  const own = [], shapes = [];
   const list = plans.map((plan,n)=>{
-    const far = plan.half+REST, foot = [-far,far].map(s=>r.gy(plan.x+s*plan.sin,plan.z+s*plan.cos)), rand = mulberry32(seed+n*131), e = new Element();
-    const bridge = {...plan, base:s=>lerp(foot[0],foot[1],clamp((s/far+1)/2,0,1))};
-    const deck = plan.kind==='wood' ? planks(e,bridge,level,rand,timber) : plan.kind==='stone' ? arch(e,bridge,level,rand,stone,false) : mended(e,bridge,level,rand,{stone,timber});
-    all.place('bridge',e,[0,0,0]);
-    return {...bridge, deck, triangles:e.triangles};
+    const rand = mulberry32(seed+n*131), bridge = {...plan, base:footing(plan,(x,z)=>r.gy(x,z))};
+    if (plan.kind in PAINTED) { const e = new Element(); bridge.deck = PAINTED[plan.kind](e,bridge,rand,level,STONE[biome.id]); built.place(plan.kind,e,[0,0,0]); }
+    if (plan.kind==='arch' || plan.kind==='crystal') { const {geometry,deck} = plan.kind==='arch' ? arch(bridge,level,rand) : crystals(bridge,rand); bridge.deck = deck; shapes.push([plan.kind,geometry]); }
+    return bridge;
   });
   return {
     cells:list.flatMap(bridge=>cellsOf(r.view.map,bridge,HALF+.35)),
-    /** Puts them up under `root`, once their paint has dried. `dress` may change its material. */
-    build(root, dress) {
-      const group = new THREE.Group(), works = raise(r,all,group,dress);
+    /** Puts them up under `root`, those of wood and blocks once their paint has dried. `ground` is the material of the land, and `dress` may change that of wood and blocks. */
+    build(root, ground, dress) {
+      const group = new THREE.Group();
       root.add(group);
-      works.ready.then(stands=>{ if (stands) for (const mesh of works.levels[0]) {
+      for (const [kind,geometry] of shapes) {
+        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind==='arch' ? ground : growthMaterial(r,biome.look.glow);
+        const mesh = kind==='crystal' ? new THREE.InstancedMesh(geometry,material,1) : new THREE.Mesh(geometry,material); // the material of what grows takes instances
+        if (kind==='crystal') { mesh.setMatrixAt(0,new THREE.Matrix4()); mesh.setColorAt(0,new THREE.Color(1,1,1)); }
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.name = named('Ground','bridges');
+        group.add(mesh);
+        own.push(geometry);
+        if (material!==ground) own.push(material);
+        if (kind==='crystal') own.push(mesh);
+      }
+      const works = list.some(b=>b.kind in PAINTED) ? raise(r,built,group,dress) : null;
+      works?.ready.then(stands=>{ if (stands) for (const mesh of works.levels[0]) {
         mesh.name = named('Buildings','bridges');
-        if (list.some(({kind})=>!isReady(`scenery:bridge-${kind}`))) { mesh.material = missingMaterial(); mesh.userData.pink = true; }
+        if (list.some(b=>b.kind in PAINTED && !isReady(`scenery:bridge-${b.kind}`))) { mesh.material = missingMaterial(); mesh.userData.pink = true; }
       } });
-      return works;
+      return {ready:works?.ready, dispose() { works?.dispose(); group.removeFromParent(); for (const one of own) one.dispose(); }};
     },
     at(x,z) {
       for (const bridge of list) {
-        const y = bridge.deck(...across(bridge,x,z));
+        const y = bridge.deck?.(...across(bridge,x,z)) ?? null;
         if (y!==null) return y>r.gy(x,z) ? y : null;
       }
       return null;
@@ -174,7 +256,7 @@ export function dressCrossings(r, biome, seed) {
       }
       return stones;
     },
-    /** Whether a point is on a bridge or so close that a tree would stand in the way. */
+    /** Whether a point is on a crossing or so close that a tree would stand in the way. */
     near:(x,z) => list.some(bridge=>{ const [s,t] = across(bridge,x,z); return Math.abs(s)<bridge.half+REST+1.2 && Math.abs(t)<HALF+.6; }),
   };
 }

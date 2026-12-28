@@ -7,8 +7,8 @@ import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 export const HALF = 1.35, WALK = .82, REST = 1.3;
 const APART = 3; // m: neither end is nearer to anything else that would close it
 
-/** An arch of stone, planks, or a broken arch mended with planks. A biome has one of each, and the seed says which stands where. */
-export const KINDS = ['stone','wood','mended'];
+/** What leads over in each biome, see crossings.js. The seed says which stands where. */
+export const KINDS = {ashlands:['stone','arch','wood','neck'], void:['crystal','arch','stone','neck']};
 
 /** How far a point lies along a bridge and across it, in metres from its middle. */
 export const across = ({x,z,sin,cos},px,pz) => [(px-x)*sin+(pz-z)*cos,(px-x)*cos-(pz-z)*sin];
@@ -18,7 +18,7 @@ export const across = ({x,z,sin,cos},px,pz) => [(px-x)*sin+(pz-z)*cos,(px-x)*cos
  * half of the length between the banks, and the numbers of the wet cells that it carries one over. Among the places around a point it takes one
  * where the banks are level and dry and `long` metres apart, or close to that.
  */
-export function crossingsPlan(map, near, seed, long = 3) {
+export function crossingsPlan(map, near, kinds, seed, long = 3) {
   const wet = (x,z) => { const [i,j] = worldToHex(x,z); return map.inb(i,j) && map.tiles[map.idx(i,j)]===T.SHALLOW; };
   const level = (x,z) => { const [i,j] = worldToHex(x,z); return map.inb(i,j) ? map.elev[map.idx(i,j)] : 99; };
   const list = [];
@@ -44,7 +44,7 @@ export function crossingsPlan(map, near, seed, long = 3) {
         if (cost<least) { least = cost; best = {x:x+(a-b)/2*sin, z:z+(a-b)/2*cos, sin, cos, half:(a+b)/2}; }
       }
     }
-    if (best) list.push({...best, kind:KINDS[(seed+list.length)%KINDS.length], cells:cellsOf(map,best).filter(k=>map.tiles[k]===T.SHALLOW)});
+    if (best) list.push({...best, kind:kinds[(seed+list.length)%kinds.length], cells:cellsOf(map,best).filter(k=>map.tiles[k]===T.SHALLOW)});
   }
   return list;
 }

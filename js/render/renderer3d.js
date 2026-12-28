@@ -23,6 +23,7 @@ import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
+import { raiseNecks } from './vfx/crossings.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
@@ -946,6 +947,7 @@ export class Renderer {
     // the peaks of mountains stay jagged, and walls keep their place where one climbs
     roundWalls(this.lat, (k) => (rugged[k] > 0.1 || aids.some((e) => Math.hypot(e.x - (k % NX) * S, e.z - Math.floor(k / NX) * S) < 1.3) ? 0 : 1));
     if (scenery.falls) this.lat.falls = shapeFalls(this.lat, scenery.falls);
+    raiseNecks(this.lat, map.crossings);
     const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
     const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
