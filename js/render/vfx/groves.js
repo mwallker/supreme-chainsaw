@@ -2,12 +2,13 @@
 // models/world-models.js draws them. The campaign has woods of its own, see data/scenery.js.
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { hx, hz, worldToHex } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 import { treePlan } from '../trees/plan.js';
 import { SIDE, stage } from './biome-profiles.js';
+import { HOME } from './relief.js';
 
 /**
- * `many` trees of these `kinds`, each grown from so many `seeds`: every seed is a tree of its own, and costs up to four draw calls. The
+ * `many` trees of these `kinds` on the plot in the middle, and `AROUND` times as many on the land around it, which is eight times as large. Each is grown from one of so many `seeds`: every seed is a tree of its own, and costs up to four draw calls. The
  * trees of one seed are turned and sized differently, within `scale`. Colours and lost leaves come from the palette of the biome.
  * What a kind can be told is in trees/plan.js. "Empty" has no trees: it is there to judge things without any scenery.
  */
@@ -30,6 +31,7 @@ export const groves = {
     {species:'elm', shape:'tall', seeds:2}, {species:'elm', shape:'broad', seeds:1}, {species:'birch', shape:'tall', seeds:2}, {species:'alder', shape:'young', seeds:1}, {species:'pine', shape:'young', seeds:1}]},
 };
 
+const AROUND = 5;
 const MIDDLE = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 const TAU = Math.PI*2, WET = new Set([T.SHALLOW,T.DEEP,T.LAVA]), ring = (n,far) => Array.from({length:n},(_,i)=>[Math.cos(i/n*TAU)*far,Math.sin(i/n*TAU)*far]);
 const FOOT = ring(6,.5), ROUND = ring(8,1), ROOM = 6; // metres in front of a view that a tree would hide
@@ -48,7 +50,7 @@ export function planGrove({biome, seed, map, height, taken = ()=>false, solids =
   const plans = grove.kinds.flatMap(({seeds,...kind},k)=>Array.from({length:seeds},(_,i)=>treePlan({...kind, biome:biome.id, seed:1+Math.floor(hash(k,i,seed)*1e6)})));
   // Different species follow each other, so that even a few trees are a mixture.
   const turns = plans.map((plan,i)=>({plan,at:hash(i,3,seed)})).sort((a,b)=>a.at-b.at).map(p=>p.plan);
-  const eyes = views.map(({x,z,yaw = Math.PI/4})=>({x,z,sin:Math.sin(yaw),cos:Math.cos(yaw)})), many = Math.round(grove.many*share);
+  const eyes = views.map(({x,z,yaw = Math.PI/4})=>({x,z,sin:Math.sin(yaw),cos:Math.cos(yaw)})), many = Math.round(grove.many*share), all = many*(1+AROUND);
   const wet = (x,z) => { const [i,j] = worldToHex(x,z); return !map.inb(i,j) || WET.has(map.tile(i,j)); };
 
   function fits(x,z,plan,scale) {
@@ -79,14 +81,14 @@ export function planGrove({biome, seed, map, height, taken = ()=>false, solids =
     return !!list.push({plan, x, z, yaw, scale, tint:[warm,.96+.08*rand(),2-warm-.05]});
   }
   // First a pair in the sight of every camera, behind what it looks at or beside it.
-  for (const {x,z,sin,cos} of eyes) for (let tries=0,stands=0;tries<160 && stands<2 && list.length<many;tries++) {
+  for (const {x,z,sin,cos} of eyes) for (let tries=0,stands=0;tries<160 && stands<2 && list.length<all;tries++) {
     const back = -1.5-4.5*rand(), side = (rand()-.5)*10;
     if (plant(x+sin*back+cos*side,z+cos*back-sin*side)) stands++;
   }
   // Then the others, in loose groups with open land between them.
-  for (let tries=0;tries<2500 && list.length<many;tries++) {
-    const x = rand()*40, z = rand()*36;
-    if (vnoise(x*.17,z*.17,seed+31)+.35*rand()>.56) plant(x,z);
-  }
+  const wood = (x,z) => { if (vnoise(x*.17,z*.17,seed+31)+.35*rand()>.56) plant(HOME.x+x,HOME.z+z); };
+  for (let tries=0;tries<2500 && list.length<many;tries++) wood(rand()*40,rand()*36);
+  const wide = (map.W+1)*CELL, deep = (map.H*ROW+1)*CELL;
+  for (let tries=0;tries<14000 && list.length<all;tries++) wood(rand()*wide-HOME.x,rand()*deep-HOME.z);
   return list;
 }

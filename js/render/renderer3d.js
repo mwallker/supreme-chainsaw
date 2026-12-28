@@ -23,7 +23,7 @@ import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
-import { easeSteps, groundMesh, roundWalls } from './ground.js';
+import { easeSteps, groundMesh, groundPieces, roundWalls } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
 import { lam, basic } from './materials.js';
@@ -830,7 +830,8 @@ export class Renderer {
     if (this.hallGroundWalls) { this.scene.remove(this.hallGroundWalls); this.hallGroundWalls.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); this.hallGroundWalls = null; }
     this.land?.dispose();
     this.land = null;
-    for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
+    for (const m of [this.ground, this.water]) if (m) { this.scene.remove(m); m.traverse((part) => part.geometry?.dispose()); }
+    this.terrain?.geometry.dispose();
     for (const r of this.creatures.values()) this.drop(r.g);
     for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
@@ -957,8 +958,9 @@ export class Renderer {
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
     mesh.name = 'Ground/Ground';
-    this.scene.add(mesh);
     this.terrain = mesh;
+    this.ground = open ? groundPieces(mesh) : mesh; // what stands in the scene
+    this.scene.add(this.ground);
     // standing height at every hex centre, from the mesh itself
     this.hts = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.hts[map.idx(x, y)] = this.gy(hx(x, y), hz(x, y));

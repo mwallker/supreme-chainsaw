@@ -26,11 +26,12 @@ for (let seed = 0; seed < 60; seed++) {
     if (Math.hypot(hx(x, y) - hx(stage.x, stage.y), hz(x, y) - hz(stage.x, stage.y)) < stage.radius) assert.ok(at(x, y) === 0 && !wet, `${seed}: the stage is not flat and dry`);
     if (wet) assert.equal(at(x, y), 0, `${seed}: the river lies on a step`);
     if ((x < 1 || y < 1 || x > SIDE - 2 || y > SIDE - 2) && floor(x, y)) assert.ok(wet, `${seed}: the rock is open at the edge of the map`);
-    // No ledge that a gentle slope cannot take up, see easeSteps in ground.js.
-    if (floor(x, y)) for (const [a, b] of neighbors(x, y)) if (map.inb(a, b) && floor(a, b)) assert.ok(Math.abs(at(a, b) - at(x, y)) < 2, `${seed}: a step in the floor at ${x}, ${y}`);
+    // No ledge that a gentle slope cannot take up, see easeSteps in ground.js, but where a chasm, a pit or a terrace is cut into an outer hall.
+    const cut = (i, j) => !!plan.cut(hx(i, j), hz(i, j));
+    if (floor(x, y)) for (const [a, b] of neighbors(x, y)) if (map.inb(a, b) && floor(a, b) && !cut(x, y) && !cut(a, b)) assert.ok(Math.abs(at(a, b) - at(x, y)) < 2, `${seed}: a step in the floor at ${x}, ${y}`);
   }
   assert.equal(open, seen.size, `${seed}: a hall that nobody can reach`);
-  assert.ok(open * CELL ** 2 > 550 && open * CELL ** 2 < 1050, `${seed}: ${open} cells of floor`);
+  assert.ok(open * CELL ** 2 > 9 * 550 && open * CELL ** 2 < 9 * 1050, `${seed}: ${open} cells of floor`);
   for (const p of [...Object.values(plan.views), plan.mine[2]]) assert.ok(seen.has(map.idx(...worldToHex(p.x, p.z))), `${seed}: ${JSON.stringify(p)} lies in the rock`);
 }
 

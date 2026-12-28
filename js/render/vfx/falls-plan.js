@@ -2,6 +2,7 @@
 import { vnoise } from '../../rng.js';
 import { CELL, ROW, hx } from '../../sim/hex.js';
 import { biomeWater, hill, hillLevel, stage } from './biome-profiles.js';
+import { HOME } from './relief.js';
 
 /** What pours over the cliff of each biome. A land with next to no water has sand instead. Biomes without a hill have no fall. */
 export const FALLS = {
@@ -9,7 +10,7 @@ export const FALLS = {
   ashlands:{kind:'lava', name:'Lavafall'}, dunes:{kind:'sand', name:'Sandfall'}, void:{kind:'void', name:'Voidfall'},
 };
 
-const SPRING = {x:15.2, z:5.2}; // on the level top of the hill, so that the stream runs down from there
+const SPRING = {x:HOME.x+15.2, z:HOME.z+5.2}; // on the level top of the hill, so that the stream runs down from there
 const POOL = {x:1.65, z:1.35}, BROOK = .85; // half of its width, in metres
 const rowAt = z => (z/CELL-.5)/ROW;
 
@@ -32,7 +33,7 @@ export function fallsPlan(biome, seed, ground = 'hill') {
   if (!own || ground!=='hill' || !hill.stands(biome)) return null;
   // Where the edge runs straight, or one side of the fall would hang far in front of the rock. The higher the better.
   let x = 0, best = Infinity;
-  for (let at=11.8;at<=14.2;at+=.1) {
+  for (let at=HOME.x+11.8;at<=HOME.x+14.2;at+=.1) {
     const bend = [.5,1,1.4].reduce((sum,d)=>sum+Math.abs(edgeAt(at+d,seed)-edgeAt(at-d,seed))+Math.abs(edgeAt(at+d,seed)+edgeAt(at-d,seed)-2*edgeAt(at,seed)),0)-.12*at;
     if (bend<best) { best = bend; x = at; }
   }
@@ -42,12 +43,12 @@ export function fallsPlan(biome, seed, ground = 'hill') {
   if (sand) return {...plan, wet:()=>false};
 
   // The brook winds to the river, away from the stage and its boulders.
-  const middle = {x:x-.1, z:z+1.25}, bends = at => { const far = at-middle.z; return middle.x-1.9*(1-Math.exp(-far*.22))+.62*Math.sin(far*.95+.4)*Math.min(1,far/2)+.7*(vnoise(at*.5,7,seed+61)-.5)*Math.min(1,far/2); };
+  const middle = {x:x-.1, z:z+1.25}, bends = at => { const far = at-middle.z; return middle.x-1.9*(1-Math.exp(-far*.22))+.62*Math.sin(far*.95+.4)*Math.min(1,far/2)+.7*(vnoise((at-HOME.z)*.5,7,seed+61)-.5)*Math.min(1,far/2); };
   let end = middle.z+1;
   while (end<hill.front+22 && !biomeWater(biome,bends(end)-hx(stage.x,stage.y),rowAt(end),seed)) end += .1;
   const mouth = end+.8;
   return {...plan, wet(px,pz) {
-    const ragged = .3*(vnoise(px*1.1+30,pz*1.1,seed+62)-.5);
+    const ragged = .3*(vnoise((px-HOME.x)*1.1+30,(pz-HOME.z)*1.1,seed+62)-.5);
     if (((px-middle.x)/POOL.x)**2+((pz-middle.z)/POOL.z)**2<1+1.6*ragged) return true;
     return pz>middle.z && pz<mouth && Math.abs(px-bends(pz))<BROOK+ragged;
   }, brook:bends, mouth};

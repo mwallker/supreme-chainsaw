@@ -256,6 +256,32 @@ function carveWalls({S,NX,NZ,h},{step,carve},steep,position,index,own,spots) {
   }
 }
 
+/**
+ * Cuts the ground of a large map, or the ceiling over it, into square pieces, so that only those in view are drawn. They share the points and the material of `mesh`, whatever that
+ * gets later, and `mesh` itself stays out of the scene: it is there for whoever wants all of the ground.
+ */
+export function groundPieces(mesh, size = 24) {
+  const {index,attributes} = mesh.geometry, at = attributes.position.array, from = index.array, cells = new Map(), group = new THREE.Group();
+  for (let t=0;t<from.length;t+=3) {
+    const a = from[t]*3, b = from[t+1]*3, c = from[t+2]*3, key = Math.floor((at[a]+at[b]+at[c])/3/size)+','+Math.floor((at[a+2]+at[b+2]+at[c+2])/3/size);
+    if (!cells.has(key)) cells.set(key,[]);
+    cells.get(key).push(from[t],from[t+1],from[t+2]);
+  }
+  for (const list of cells.values()) {
+    const geometry = new THREE.BufferGeometry(), box = new THREE.Box3(), point = new THREE.Vector3();
+    geometry.attributes = attributes; // the same object, as painters add to it
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(list),1));
+    for (const k of list) box.expandByPoint(point.fromArray(at,k*3));
+    geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const piece = new THREE.Mesh(geometry,mesh.material);
+    let own = null; // such as the edges of its triangles, for a moment
+    Object.defineProperty(piece,'material',{get:()=>own || mesh.material, set:next=>{ own = next===mesh.material ? null : next; }});
+    piece.castShadow = mesh.castShadow; piece.receiveShadow = mesh.receiveShadow; piece.name = mesh.name;
+    group.add(piece);
+  }
+  return group;
+}
+
 /** A texture over the whole ground, with one value of each list (two or four of them) for a lattice point. */
 function groundMap({NX,NZ}, ...lists) {
   const n = lists.length, data = new Uint16Array(NX*NZ*n);

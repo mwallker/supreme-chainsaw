@@ -7,6 +7,7 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
 const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage, SIDE } = await import('../js/render/vfx/biome-profiles.js');
+const { HOME, PLOT } = await import('../js/render/vfx/relief.js');
 const { FALLS, clearArc, fallsPlan, needed } = await import('../js/render/vfx/falls-plan.js');
 const { dressFalls, fallLevel, shapeFalls } = await import('../js/render/vfx/waterfalls.js');
 const THREE = await import(three);
@@ -17,7 +18,7 @@ const { T } = await import('../js/data/tiles.js');
 
 const SEEDS = [718, 1, 42, 99, 7, 1234];
 const lattice = (seed) => {
-  const S = 0.34, NX = 90, NZ = 60, h = new Float32Array(NX * NZ);
+  const S = 0.34, NX = 208, NZ = 160, h = new Float32Array(NX * NZ);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) h[j * NX + i] = hillLevel(i * S, j * S, seed) * 0.45;
   return { S, NX, NZ, h };
 };
@@ -65,7 +66,7 @@ for (const biome of biomes) for (const seed of SEEDS) {
     for (const [a, b] of neighbors(x, y)) { const n = map.idx(a, b); if (map.inb(a, b) && [T.SHALLOW, T.DEEP].includes(map.tiles[n]) && !seen.has(n)) { seen.add(n); todo.push(n); } }
   }
   assert.ok(river, `${name}: the brook does not reach the river`);
-  assert.ok(plan.mouth < (SIDE * ROW + 0.5) * CELL, `${name}: the brook leaves the map`);
+  assert.ok(plan.mouth < HOME.z + (PLOT * ROW + 0.5) * CELL, `${name}: the brook leaves the plot`);
 }
 // The map of the river: deeper away from the banks, with a current from the fall to where the water leaves the land. A lake has none.
 const { channelMap, courseMap, DEEPEST, FASTEST } = await import('../js/render/vfx/water-maps.js');

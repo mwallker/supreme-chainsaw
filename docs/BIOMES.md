@@ -44,6 +44,18 @@ What pours over the cliff of each biome in the playground. Where: `js/render/vfx
 | Dunes | Sand, as there is almost no water | A heap of sand |
 | The Voidscar (playground) | Void matter | The rift |
 
+## The land of the playground
+
+Each biome but Empty is 201 by 201 cells, about 120 by 104 m. In the middle lies the **plot**, 40 by 35 m: stage, bank, hill and fall. Everything around it comes from `js/render/vfx/relief.js`, which has no DOM and no three. Empty has the size but stays flat, and so do the Ground options "Flat" and "Slope".
+
+- **What there is:** gentle hills, uplands with bluffs, rifts (long cuts, most with a way in at the lower end), sinkholes and stacks (rocks that stand alone). Some rifts and holes reach the water of the biome: pools, ice, lava or void.
+- **How much of it:** `relief` in each profile of `js/render/vfx/biome-profiles.js`.
+- **Heights** start at 0 and there is one level of water, so nothing can be dug below the river. The land rises away from the plot, and what is deep is cut down into it.
+- **Bluffs** are either a rock face or a slope, never half of each: in between, rock and turf take turns and the edge looks torn.
+- **Ways:** the river has a ford on each side of the plot, and streets and wheel tracks run through cuttings. The lava of the Ashlands and the rift of the Voidscar have no ford, so about half of their land cannot be walked to from the stage.
+- **The Crystal Caverns** have outer halls and tunnels instead (`farHalls()` in `js/render/vfx/cave-plan.js`), with chasms, pits and terraces cut into their floors.
+- **Places** in the bottom bar: Bluff, Rift, Sinkhole and Chasm, where a biome has them.
+
 ## Overview
 
 | Level | Opens | Weather (first = opening sky) | Land |

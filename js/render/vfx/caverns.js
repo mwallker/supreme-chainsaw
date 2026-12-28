@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { ELEV } from '../../sim/map.js';
-import { groundPaint } from '../ground.js';
+import { groundPaint, groundPieces } from '../ground.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { named } from '../draw-list.js';
@@ -89,7 +89,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   for (const heart of hearths) for (let n=0,stand=0;n<260 && stand<4+heart.reach*1.5;n++) {
     const a = random()*6.28, far = heart.reach*Math.sqrt(random()), x = heart.x+far*Math.cos(a), z = heart.z+far*Math.sin(a), space = roomAt(x,z), size = random(), odd = random(), great = stand<(heart.great || 0);
     const own = great ? 2.1+.8*size : (stage ? .42+1.75*size**2.2*(1-.5*far/heart.reach) : .25+.5*size);
-    if (space<.2+.1*own || space>(great ? 1.5 : heart.tint===1 ? 2.6 : 1.25) || !free(x,z) || !steady(x,z,.25) || !apart(x,z,.25+.42*own)) continue;
+    if (space<.2+.1*own || !heart.deep && space>(great ? 1.5 : heart.tint===1 ? 2.6 : 1.25) || !free(x,z) || !steady(x,z,.25) || !apart(x,z,.25+.42*own)) continue;
     crystals(x,z,own,odd<.86 ? heart.tint : odd<.94 ? 0 : 1);
     stand++;
   }
@@ -101,11 +101,12 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   }
 
   // ---- the ceiling, highest over the middle of a hall
-  const roofAt = (x,z) => { const space = roomAt(x,z); return space<=0 ? TOP-.12 : TOP-.12+2.4*(1-Math.exp(-space/2.3))+(.75*(vnoise(x*.8,z*.8,seed+821)-.5)+.3*(vnoise(x*2.3,z*2.3,seed+822)-.5))*Math.min(1,space); };
+  const from = plan?.origin || {x:0,z:0}, vary = (x,z,often,n) => vnoise((x-from.x)*often,(z-from.z)*often,seed+n);
+  const roofAt = (x,z) => { const space = roomAt(x,z); return space<=0 ? TOP-.12 : TOP-.12+2.4*(1-Math.exp(-space/2.3))+(.75*(vary(x,z,.8,821)-.5)+.3*(vary(x,z,2.3,822)-.5))*Math.min(1,space); };
   const hole = plan ? {x:plan.beam.x+lean.x*6.4, z:plan.beam.z+lean.y*6.4, wide:plan.beam.wide} : null;
   const spikes = []; // stalactites: {x, y, z, wide, long}
   for (let j=0;j<deep/.75;j++) for (let i=0;i<wide/.75;i++) {
-    const x = (i+random())*.75, z = (j+random())*.75, space = roomAt(x,z), many = vnoise(x*.5,z*.5,seed+823), odd = random(), size = random(), twin = random();
+    const x = (i+random())*.75, z = (j+random())*.75, space = roomAt(x,z), many = vary(x,z,.5,823), odd = random(), size = random(), twin = random();
     if (space<.15 || odd>.06+.52*smoothstep(many,.42,.8) || (hole && Math.hypot(x-hole.x,z-hole.z)<hole.wide+.4)) continue;
     const long = .5+2.5*size**2, thick = .09+.17*Math.sqrt(long);
     spikes.push({x,y:roofAt(x,z)+.12,z,wide:thick,long});
@@ -198,8 +199,7 @@ export function cavern(r, biome, seed, {stage = null, plan = null, built = null,
   const hanging = new THREE.Group(), pose = new THREE.Object3D();
   root.add(hanging);
   const put = (mesh,key,parent = root) => { if (!isReady(key)) { mesh.material.dispose(); mesh.material = missingMaterial(); mesh.userData.pink = true; } mesh.name = named('Cave',key.split(':')[1]); own.push(mesh); parent.add(mesh); return mesh; };
-  put(vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},roof()),'scenery:vault',hanging);
-  put(new THREE.Mesh(bed(lat,room,toFloor),roof()),'scenery:vault',hanging);
+  for (const whole of [vault({roomAt,roofAt,wide,deep,step:S*1.6,hole},roof()),new THREE.Mesh(bed(lat,room,toFloor),roof())]) for (const piece of [...groundPieces(whole).children]) put(piece,'scenery:vault',hanging);
   // What hangs from the ceiling: only what is in view, and each as fine as its size on the screen asks for. The many small ones have no others beside them.
   const dripsReady = isReady('scenery:stalactites'), dripStone = dripsReady ? shade(dripMaterial({...drip,hangs:inside}),{even:EVEN.drip}) : missingMaterial();
   const hangs = stoneField(hanging,dripStone,dripsReady,{levels:({large})=>[0,1,2].map(lod=>dripShape(large ? 3 : 1,lod)), level:dripLevel, name:named('Cave','stalactites'), kind:'stalactite', pink:!dripsReady});

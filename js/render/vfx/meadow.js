@@ -22,7 +22,7 @@ import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { drawnHeights, groundPaint } from '../ground.js';
 import { CELL, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
-import { CLIMB } from '../../sim/map.js';
+import { CLIMB, ELEV } from '../../sim/map.js';
 import { alignToGrid, outline, tooSteep } from '../../sim/walking.js';
 import { discTiles } from '../../util.js';
 import { paintRamp } from './paint.js';
@@ -509,12 +509,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // Keep the middle of the playground's stage clear, tapering into short turf at its edges.
   const verge = (x,z) => stage ? THREE.MathUtils.smoothstep(Math.hypot(x-stage.x,z-stage.z),1.9,3.2) : 1;
 
-  const chunks = new Map();
+  const chunks = new Map(), highest = r.lat.h.reduce((most,y)=>Math.max(most,y),0);
   function chunk(x,z) {
     const i = Math.floor(x/CHUNK), j = Math.floor(z/CHUNK), key = `${i},${j}`;
     let c = chunks.get(key);
     if (!c) chunks.set(key, c = {i, j, tiles:[], extra:[], patches:null, seen:0,
-      box:new THREE.Box3(new THREE.Vector3(i*CHUNK-1,-1,j*CHUNK-1), new THREE.Vector3((i+1)*CHUNK+1,7,(j+1)*CHUNK+1))});
+      box:new THREE.Box3(new THREE.Vector3(i*CHUNK-1,-1,j*CHUNK-1), new THREE.Vector3((i+1)*CHUNK+1,highest+2,(j+1)*CHUNK+1))});
     return c;
   }
   for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) chunk(hx(i,j),hz(i,j)).tiles.push([i,j]);
@@ -685,7 +685,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const density = vnoise(x*1.17,z*1.17,923), clear = verge(x,z);
       let cover = COVER[tile]*biome.cover;
       // Keep the high dunes bare and gather dry scrub on sheltered ground.
-      if (biome.id==='dunes') cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
+      if (biome.id==='dunes') cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z)-(stage ? map.elev[k]*ELEV : 0),.08,.41))
         *THREE.MathUtils.smoothstep(density,.36,.78)*(tile===T.SAND ? 3 : 1);
       if (biome.id==='ashlands') cover *= .26;
       const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*clear+random());
