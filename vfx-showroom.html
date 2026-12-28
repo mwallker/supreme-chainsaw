@@ -410,7 +410,7 @@ const sections = [
     cottage: {label:'Cottage', maker:house, zoom:1.1}, // `maker` puts something on the stage and has a panel of its own
   }],
   ['Trees', {
-    tree: {label:'Tree', maker:trees, zoom:.8},
+    tree: {label:'Tree', maker:trees, get zoom() { return trees.zoom; }, get focusHeight() { return trees.focusHeight; }},
   }],
   ['Objects', {
     goods: {label:'Barrel, crate, chest, strongbox', maker:goods, zoom:3},
@@ -626,7 +626,7 @@ function remember() {
 // A building clears the plants beneath it, so the ground changes along with it.
 function choose(next) {
   const regrow = next?.maker !== effect?.maker;
-  const changeDummy = showsDummy(next) !== showsDummy(effect); // from one status to the next the camera stays
+  const changeDummy = showsDummy(next) !== showsDummy(effect) || (next?.maker === trees) !== (effect?.maker === trees); // from one status to the next the camera stays
   if (next === effects.dummy) get('effectList').scrollTop = 0;
   effect = next;
   // Effects play on the stage. Without one, visit the water and the rocks of the biome.
@@ -640,7 +640,7 @@ function choose(next) {
 // Places for the camera to visit; WASD moves it on from there. Offer only those that this biome has.
 let aim = null; // the place the camera was last sent to: a changed setting must not undo what WASD did. Null sends it there again
 const places = {
-  stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom, ...(showsDummy(effect) ? {yaw:Math.PI/6, pitch:'.45', focusHeight:.63} : {})}),
+  stage: () => ({x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), zoom:effect?.zoom, focusHeight:effect?.focusHeight, ...(showsDummy(effect) ? {yaw:Math.PI/6, pitch:'.45', focusHeight:.63} : {})}),
   shore: () => biome.shore !== null && {x:hx(stage.x,stage.y), z:biome.shore, zoom:1}, // far enough to see the trees
   hill: () => hill.stands(biome) && get('landGround').value === 'hill' && hill.side,
   cliff: () => places.hill() && hill.foot,
@@ -703,7 +703,14 @@ function plantGrove() {
   const taken = (x,z,crown) => !!built?.(x,z) || !!land.inRock?.(x,z) || !!land.streamAt?.(x,z) || !!land.nearCrossing?.(x,z) || !crown && !!land.pavingMap && onStreet(land.pavingMap,x,z);
   const views = Object.keys(places).map(name=>places[name]()).filter(Boolean);
   const list = planGrove({biome, seed:lands.seed, map, height:(x,z)=>r.gy(x,z), taken, solids:land.solids?.() || [], views, share:r.lowPower ? .5 : 1});
-  if (list.length) grove = {wood:createTrees(r,list), cells:list.map(({x,z})=>{ const [cx,cy] = worldToHex(x,z); return {type:'tree', x:cx, y:cy}; })};
+  // A thick trunk takes up every cell whose middle it covers.
+  const trunk = ({x,z,plan,scale}) => {
+    const [cx,cy] = worldToHex(x,z), cells = [];
+    for (let j=cy-2; j<=cy+2; j++) for (let i=cx-2; i<=cx+2; i++)
+      if (i === cx && j === cy || map.inb(i,j) && Math.hypot(hx(i,j)-x,hz(i,j)-z) < plan.thick*scale+.1) cells.push({type:'tree', x:i, y:j});
+    return cells;
+  };
+  if (list.length) grove = {wood:createTrees(r,list,{clear:.4}), cells:list.flatMap(trunk)};
   if (grove) r.loading?.wait(grove.wood.ready,'Growing trees'); // the loading screen stays until they stand
 }
 function setBiome(next) {

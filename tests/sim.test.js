@@ -1401,6 +1401,7 @@ test('courier quest: late co-op guests receive clues, visited regions and rescue
   guest.pick(heroChar('wren'));
   try {
     guest.send(questAction(game, 'mara', 'accept'));
+    guest.send({ type: 'move', x: 42, y: 45 }); // the turn of the wagon: the way to the note may pass it by
     guest.send({ type: 'move', x: 51, y: 54 });
     guest.send(questAction(game, 'wagon_note', 'read_note'));
     const guestPlayer = game.ent(guest.myEid);

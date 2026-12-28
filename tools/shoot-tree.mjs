@@ -11,11 +11,11 @@
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 
-// zoom, pitch and yaw of the camera, and the height to look at in metres; `up` counts from the foot to the top of the tree
+// zoom, pitch and yaw of the camera, and the height to look at in metres; `up` counts from the foot to the top of the tree. With `fit` the camera steps back as far as the tree is high
 const VIEWS = {
-  whole:{zoom:1.55,pitch:.42,up:.47}, game:{zoom:1,pitch:.92,up:.2}, near:{zoom:2.2,pitch:.64,up:.55}, side:{zoom:1.5,pitch:.12,up:.5},
+  whole:{fit:true,zoom:1.55,pitch:.42,up:.47}, game:{zoom:1,pitch:.92,up:.2}, near:{zoom:2.2,pitch:.64,up:.55}, side:{fit:true,zoom:1.5,pitch:.12,up:.5},
   crown:{zoom:2.6,pitch:.5,up:.72}, leaves:{zoom:5,pitch:.5,up:.62}, trunk:{zoom:3,pitch:.3,up:.17}, foot:{zoom:4,pitch:.5,up:.05}, under:{zoom:2.2,pitch:.05,up:.42},
-  top:{zoom:1.3,pitch:1.4,up:.5}, back:{zoom:1.55,pitch:.42,yaw:Math.PI,up:.47}, wide:{zoom:.62,pitch:.5,up:.4}, grove:{zoom:.5,pitch:.62,up:.2}, row:{zoom:.52,pitch:.3,up:.45},
+  top:{fit:true,zoom:1.3,pitch:1.4,up:.5}, back:{fit:true,zoom:1.55,pitch:.42,yaw:Math.PI,up:.47}, wide:{fit:true,zoom:.62,pitch:.5,up:.4}, grove:{zoom:.5,pitch:.62,up:.2}, row:{fit:true,zoom:.52,pitch:.3,up:.45},
 };
 const args = process.argv.slice(2), options = {}, rest = [];
 for (let i=0;i<args.length;i++) if (['--biome','--time','--sheet','--size','--query'].includes(args[i])) options[args[i].slice(2)] = args[++i]; else if (args[i].startsWith('--')) options[args[i].slice(2)] = true; else rest.push(args[i]);
@@ -166,6 +166,7 @@ try {
     for (const name of views.split(',')) {
       await page.run(`([view,home])=>{
         const zoom = {slider:document.querySelector('nav input'), set value(v) { this.slider.value = Math.log2(v); }}, cam = r.cam, high = trees.model.high*view.up;
+        if (view.fit) view.zoom *= Math.min(1,6/trees.model.high);
         zoom.slider.min = -4; zoom.value = view.zoom; cam.pitch = view.pitch; cam.yaw = home.yaw+(view.yaw || 0);
         // The camera aims at the ground, so step back until the line of sight meets the point. That brings it nearer, so zoom out.
         const back = high/Math.tan(cam.pitch), far = 17/view.zoom;

@@ -1,5 +1,6 @@
 import { idsOf } from '../../data/enums.js';
 import { AUTO } from '../enums.js';
+import { inMetres } from '../../data/scale.js';
 import { hx, hz, worldToHex } from '../../sim/hex.js';
 import { mulberry32 } from '../../rng.js';
 import { stage } from '../vfx/biomes.js';
@@ -8,7 +9,7 @@ import { kinds, options, treePlan } from './plan.js';
 import { species } from './species.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
-const scenes = {one:'One tree', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
+const scenes = {one:'One tree', heights:'Eight seeds', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
 const SCENE = idsOf(scenes);
 const defaults = () => ({seed:718, species:AUTO, shape:AUTO, season:AUTO, scene:SCENE.ONE, ...Object.fromEntries(Object.entries(options).map(([id,o])=>[id,o.initial]))});
 const origin = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
@@ -47,6 +48,8 @@ export function mountTrees(r,panel) {
     input.onchange = ()=>{ choice[id] = input.valueAsNumber/100; apply(); };
     return {id,input};
   });
+  const tall = make('output',{id:'treeHeight'}); // in real metres
+  panel.append(tall);
   heading('View');
   select('scene','Show',Object.entries(scenes));
   const tick = (title,onchange)=>{ const input = make('input',{type:'checkbox'}); input.onchange = ()=>onchange(input.checked); return row(title,input); };
@@ -67,6 +70,7 @@ export function mountTrees(r,panel) {
   function sync() {
     const own = species[plan.species];
     seed.value = choice.seed;
+    tall.value = `${inMetres(plan.high).toFixed(0)} m high, crown ${inMetres(plan.reach*2).toFixed(0)} m wide. A person is 1.8 m.`;
     selects.species.value = choice.species;
     selects.species.options[0].text = choice.species===AUTO ? 'Auto: '+own.title.toLowerCase() : 'Auto';
     fill('shape',own.shapes); fill('season',own.seasons);
@@ -83,21 +87,22 @@ export function mountTrees(r,panel) {
 
   // ---- trees
   /** Rows across the usual view, one behind the other: the river runs in front. */
-  const lined = (list,gap,wide) => list.map((own,i)=>{
-    const rows = Math.ceil(list.length/wide), k = Math.floor(i/wide), many = Math.min(wide,list.length-k*wide), a = (i%wide-(many-1)/2)*gap, b = (k-rows+.25)*gap*.95, c = Math.SQRT1_2;
+  const lined = (list,wide) => list.map((own,i)=>{
+    const gap = 1.5*Math.max(...list.map(p=>p.reach)), rows = Math.ceil(list.length/wide), k = Math.floor(i/wide), many = Math.min(wide,list.length-k*wide), a = (i%wide-(many-1)/2)*gap, b = (k-rows+.25)*gap*.95, c = Math.SQRT1_2;
     return {plan:own, x:origin.x+(a+b)*c, z:origin.z+(b-a)*c};
   });
   function trees() {
     const own = species[plan.species];
-    if (choice.scene===SCENE.SHAPES) return lined(Object.keys(own.shapes).map((shape,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape, season:plan.season})),6,own.evergreen ? 3 : 4);
-    if (choice.scene===SCENE.SEASONS) return lined(Object.keys(own.seasons).map(season=>treePlan({...choice, species:plan.species, shape:plan.shape, season})),5.6,4);
-    if (choice.scene===SCENE.FIRE) return lined([0,.25,.5,.75,1].map(burnt=>treePlan({...choice, species:plan.species, shape:plan.shape, season:plan.season, burnt})),5.6,5);
+    if (choice.scene===SCENE.HEIGHTS) return lined(Array.from({length:8},(_,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape:plan.shape, season:plan.season})),4);
+    if (choice.scene===SCENE.SHAPES) return lined(Object.keys(own.shapes).map((shape,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape, season:plan.season})),own.evergreen ? 3 : 4);
+    if (choice.scene===SCENE.SEASONS) return lined(Object.keys(own.seasons).map(season=>treePlan({...choice, species:plan.species, shape:plan.shape, season})),4);
+    if (choice.scene===SCENE.FIRE) return lined([0,.25,.5,.75,1].map(burnt=>treePlan({...choice, species:plan.species, shape:plan.shape, season:plan.season, burnt})),5);
     if (choice.scene===SCENE.GROVE) {
       // A wood of a few plans, each of which stands in it many times. It leaves the water and the paths free.
       const rand = mulberry32(choice.seed), some = choice.species===AUTO ? kinds : [plan.species], plans = some.flatMap(k=>Array.from({length:some.length>1 ? 2 : 5},(_,i)=>treePlan({...choice, seed:choice.seed+i*17, species:k, season:plan.season}))), list = [];
       for (let tries=0;tries<900 && list.length<70;tries++) {
-        const x = 3+rand()*34, z = 2.5+rand()*28, y = r.gy(x,z), size = .72+.5*rand(), kin = Math.floor(rand()*plans.length), warm = .92+.16*rand();
-        if (y<-.02 || r.view.map.tile(...worldToHex(x,z))===undefined || list.some(t=>Math.hypot(t.x-x,t.z-z)<2.5) || Math.hypot(x-origin.x,z-origin.z)<2.6) continue;
+        const x = 3+rand()*34, z = 2.5+rand()*28, y = r.gy(x,z), size = .8+.3*rand(), kin = Math.floor(rand()*plans.length), warm = .92+.16*rand();
+        if (y<-.02 || r.view.map.tile(...worldToHex(x,z))===undefined || list.some(t=>Math.hypot(t.x-x,t.z-z)<.5*(t.plan.reach+plans[kin].reach)) || Math.hypot(x-origin.x,z-origin.z)<2.6) continue;
         list.push({plan:plans[kin], x, z, yaw:rand()*Math.PI*2, scale:size, tint:[warm,.95+.1*rand(),2-warm-.06]});
       }
       return list;
@@ -126,6 +131,9 @@ export function mountTrees(r,panel) {
   const api = {
     prepare,
     get key() { return 'tree'; },
+    /** How the camera sees all of it: the zoom, and the height to look at. */
+    get zoom() { return (choice.scene===SCENE.ONE ? 10 : 6)/plan.high; },
+    get focusHeight() { return plan.high*.45; },
     turf:true, // no path is worn where trees stand
     get address() { return [choice.seed,...['species','shape','season'].filter(id=>choice[id]!==AUTO).map(id=>choice[id]),...sliders.map(({id})=>Math.round(choice[id]*100)),...(choice.scene===SCENE.ONE ? [] : [choice.scene])].join('-'); },
     built:()=>false,

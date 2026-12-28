@@ -4,8 +4,9 @@ import { gusts } from './wind.glsl.js';
 
 export const treeHead = /* glsl */ `
 attribute vec4 tone, sway;
-attribute float dissolve; // see tree.js
-flat varying float vDissolve;
+attribute float dissolve, veil; // see tree.js
+invariant gl_Position; // see-through trees are drawn twice, and both must meet at the same depth
+flat varying float vDissolve, vVeil;
 varying vec4 vTone;
 varying vec3 vSpot;
 varying float vChar;
@@ -17,6 +18,7 @@ export const treeSway = /* glsl */ `
 vec3 transformed = position;
 vTone = tone;
 vDissolve = dissolve;
+vVeil = veil;
 vSpot = position;
 vChar = tone.w<.05 ? sway.w : 0.; // wood does not flutter, see grow.js
 {
@@ -36,13 +38,13 @@ vChar = tone.w<.05 ? sway.w : 0.; // wood does not flutter, see grow.js
 `;
 
 export const leafHead = /* glsl */ `
-flat varying float vDissolve;
+flat varying float vDissolve, vVeil;
 varying vec4 vTone;
 varying vec3 vSpot;
 varying float vChar;
 uniform vec3 ramp[4], turned[4], ground[4], rock;
 uniform vec4 barkCover, dusting;
-uniform float share;
+uniform float share, glass; // for glass see treeMaterials()
 ${rampStop}
 // Uneven, so that neither char nor snow lies on a tree like a coat of paint.
 float patches(vec3 p) { return .5+.25*sin(p.x*3.1+sin(p.y*2.3)*1.7)+.25*sin(p.y*4.3+p.z*3.7+sin(p.x*5.1)); }
@@ -52,6 +54,10 @@ float patches(vec3 p) { return .5+.25*sin(p.x*3.1+sin(p.y*2.3)*1.7)+.25*sin(p.y*
 // distance. The edge is one pixel wide and goes to the samples of the canvas, so it is smooth without blending.
 export const leafCutOut = /* glsl */ `
 vec4 paint = texture2D(map,vMapUv);
+// How much of a tree in the way of the camera gives way: its crown, and its trunk above the height of a man.
+float clears = vVeil*(vTone.w>.75 ? 1. : smoothstep(1.4,3.4,vSpot.y));
+// What stays of it is drawn like any other tree, so that it can be seen through the crowns before it.
+if (glass==0. && vVeil>0. && (vTone.w>.75 || clears>.95)) discard;
 if (vDissolve<1.) { // one level of detail turns into another: each pixel belongs to one of the two
   float grain = fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
   if (vDissolve>0. ? grain>=vDissolve : grain<-vDissolve) discard;
@@ -62,9 +68,12 @@ if (vDissolve<1.) { // one level of detail turns into another: each pixel belong
   // A card seen from its edge would be a thin line, so it fades out before.
   if (vTone.w>.75) cover *= smoothstep(.05,.22,abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),normalize(vViewPosition))));
   diffuseColor.a = clamp((cover-.5)/max(fwidth(cover),.001)+.5,0.,1.);
+  if (glass==0.) diffuseColor.a *= 1.-clears;
   // Nobody sees wood from inside, and the far side of a trunk would shine through the seams of the near one as fine dots.
   if (diffuseColor.a<.05 || vTone.w<.05 && !gl_FrontFacing) discard;
 }
+if (glass<0.) { gl_FragColor = vec4(0.,0.,0.,diffuseColor.a); return; } // only its depth counts
+if (glass>0.) diffuseColor.a = 1.-clears*(1.-glass);
 `;
 
 // A leaf looks its colour up by how light it is: its paint, its place on the pad, the sky it sees and the side the sun is on. So

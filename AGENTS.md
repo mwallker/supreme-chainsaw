@@ -77,6 +77,11 @@ What is in the way stands on the hexagonal grid: put stones, crystals, trees and
 a biome on the middle of a cell, turned along its rows, with `alignToGrid()`. The edge of
 the reach must agree with the cells; `tests/walking.test.js` checks that.
 
+## Build things in their real size
+
+One unit of the world is 1.5 m of the real one. Look up how large a new thing is in reality and
+write it down with `real()` from `js/data/scale.js`, which lists the sizes of people, doors and trees.
+
 ## Match the look of the game
 
 Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,

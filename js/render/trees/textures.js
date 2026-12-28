@@ -12,6 +12,8 @@ import { treeHead, treeSway, leafHead, leafCutOut, leafColours } from '../shader
 // The materials of trees. Every species has one painted sheet for its leaves, bark, herbs and fruit, so a tree is one mesh and
 // one draw call. Each season and biome is a copy of the material with other colours; all of them share one shader program.
 
+const GLASS = .4; // how much of a tree is left where it stands in the way of the camera
+
 const vectors = list => ({value:list.map(c=>new THREE.Vector3(...c))}), colours = ramp => vectors(paintRamp(ramp));
 /** A palette's [colour, amount] as one uniform. */
 const cover = ([hex,much],paint = paintFor) => ({value:new THREE.Vector4(...paint(hex),much)});
@@ -40,15 +42,16 @@ export function treeMaterials(reduced,anisotropy=8,way) {
     ready:id=>sheet(id).ready,
     caster:id=>sheet(id).caster,
     /** `biome` names a palette. Without one a tree has the colours of its sheet. */
-    of(id,season,biome) {
-      const key = [id,season,biome].join('-');
+    of(id,season,biome,glass = 0) {
+      const key = [id,season,biome,glass].join('-');
       if (materials.has(key)) return materials.get(key);
       const own = species[id], look = palettes[biome], {ramp,turned,share} = crownColours(own,season,look,own.evergreen ? own : species.alder);
       // The alpha of a leaf only chooses samples. What is on the canvas stays opaque.
       const m = new THREE.MeshLambertMaterial({map:sheet(id).map, side:THREE.DoubleSide, alphaToCoverage:true, blending:THREE.CustomBlending,
         blendSrc:THREE.OneFactor, blendDst:THREE.ZeroFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor});
+      if (glass) Object.assign(m,{transparent:true, forceSinglePass:true},glass<0 ? {colorWrite:false} : {alphaToCoverage:false, depthWrite:false, depthFunc:THREE.EqualDepth, blendSrc:THREE.SrcAlphaFactor, blendDst:THREE.OneMinusSrcAlphaFactor});
       m.onBeforeCompile = shader=>{
-        Object.assign(shader.uniforms,breeze,{ramp:colours(ramp),turned:colours(turned),ground:colours(look?.foot || GROUND),share:{value:share},
+        Object.assign(shader.uniforms,breeze,{ramp:colours(ramp),turned:colours(turned),ground:colours(look?.foot || GROUND),share:{value:share},glass:{value:glass},
           barkCover:cover(look?.bark || ['#ffffff',0]),dusting:cover(look?.dusting || ['#ffffff',0],plain),rock:{value:new THREE.Color(look?.rock || '#ffffff')}});
         shader.vertexShader = treeHead+shader.vertexShader.replace('#include <begin_vertex>',treeSway);
         shader.fragmentShader = shader.fragmentShader.replace('void main() {',leafHead+'void main() {').replace('#include <map_fragment>',leafCutOut)
@@ -63,6 +66,11 @@ export function treeMaterials(reduced,anisotropy=8,way) {
       materials.set(key,m);
       return m;
     },
+    /**
+     * The same for trees that are seen through, as two materials for the same mesh: the first notes which leaf is nearest, the second paints
+     * only that one. So a crown is as clear as a pane however many leaves lie behind each other, and a wood no less than one tree.
+     */
+    glassOf(...look) { return [this.of(...look,-1),this.of(...look,GLASS)]; },
     dispose() { shop.dispose(); for (const {map,caster} of sheets.values()) { map.dispose(); caster.dispose(); } for (const m of materials.values()) m.dispose(); },
   };
 }

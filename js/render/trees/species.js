@@ -58,32 +58,36 @@ export const GROUND = ['#2b2c15','#575324','#8a7832','#bd9c44'];
 
 /**
  * The shapes of the sheets. Leafy trees are given by the layers of their crown: [height, pads, distance from the trunk, size of
- * the pads]; heights are shares of `high`, and the others are metres. `lean` is how far the top stands from the foot, `bend` how
+ * the pads]; heights are shares of `high`, and the others are units. `high` is the height at which these numbers were drawn, and plan.js adds
+ * layers and tiers to a taller tree. How high it really gets is `part` of the height of its species. `lean` is how far the top stands from the foot, `bend` how
  * crooked the trunk is, `thick` its radius, and `stems` how many there are. A pine is given by `tiers` of boughs from `from` up,
  * as `wide` as that, or by `plates`: layers in the same form, for a crown with gaps.
  */
 const leafy = {
-  tall:{title:'Tall and narrow', high:6.8, thick:.17, bend:.32, lean:.25, layers:[[.49,2,.72,.52],[.6,2,.78,.6],[.72,3,.68,.62],[.85,2,.42,.62],[.96,1,0,.6]]},
-  broad:{title:'Broad and rounded', high:6, thick:.33, bend:.46, lean:.3, fork:.27, layers:[[.6,5,1.85,.74],[.74,4,1.35,.84],[.87,3,.8,.82],[.98,1,0,.76]]},
-  leaning:{title:'Leaning', high:5.2, thick:.25, bend:.3, lean:2, fork:.36, layers:[[.56,2,1.2,.62],[.69,3,1.25,.78],[.83,4,1.05,.84],[.97,1,0,.82]]},
-  multi:{title:'Many stems', high:6, thick:.2, bend:.24, lean:.1, stems:4, spread:1.05, layers:[[.56,4,1.6,.66],[.69,4,1.3,.76],[.83,3,.88,.78],[.96,2,.4,.72]]},
-  open:{title:'Open and irregular', high:6.2, thick:.25, bend:.5, lean:.6, fork:.36, layers:[[.44,2,1.5,.58],[.6,3,1.5,.7],[.77,3,1.05,.76],[.95,2,.42,.74]]},
-  aged:{title:'Twisted and aged', high:5.3, thick:.37, bend:.9, lean:.35, roots:1.4, fork:.36, layers:[[.56,2,1.6,.56],[.7,4,1.4,.76],[.86,3,.85,.8],[.98,1,0,.76]]},
-  young:{title:'Compact and young', high:3.7, thick:.15, bend:.16, lean:.08, layers:[[.37,4,.85,.62],[.55,4,.85,.74],[.77,3,.5,.7],[.95,1,0,.64]]},
+  tall:{title:'Tall and narrow', part:1, high:6.8, thick:.17, bend:.32, lean:.25, layers:[[.49,2,.72,.52],[.6,2,.78,.6],[.72,3,.68,.62],[.85,2,.42,.62],[.96,1,0,.6]]},
+  broad:{title:'Broad and rounded', part:.86, high:6, thick:.33, bend:.46, lean:.3, fork:.27, layers:[[.6,5,1.85,.74],[.74,4,1.35,.84],[.87,3,.8,.82],[.98,1,0,.76]]},
+  leaning:{title:'Leaning', part:.78, high:5.2, thick:.25, bend:.3, lean:2, fork:.36, layers:[[.56,2,1.2,.62],[.69,3,1.25,.78],[.83,4,1.05,.84],[.97,1,0,.82]]},
+  multi:{title:'Many stems', part:.8, high:6, thick:.2, bend:.24, lean:.1, stems:4, spread:1.05, layers:[[.56,4,1.6,.66],[.69,4,1.3,.76],[.83,3,.88,.78],[.96,2,.4,.72]]},
+  open:{title:'Open and irregular', part:.9, high:6.2, thick:.25, bend:.5, lean:.6, fork:.36, layers:[[.44,2,1.5,.58],[.6,3,1.5,.7],[.77,3,1.05,.76],[.95,2,.42,.74]]},
+  aged:{title:'Twisted and aged', part:.8, high:5.3, thick:.37, bend:.9, lean:.35, roots:1.4, fork:.36, layers:[[.56,2,1.6,.56],[.7,4,1.4,.76],[.86,3,.85,.8],[.98,1,0,.76]]},
+  young:{title:'Compact and young', part:.38, high:3.7, thick:.15, bend:.16, lean:.08, layers:[[.37,4,.85,.62],[.55,4,.85,.74],[.77,3,.5,.7],[.95,1,0,.64]]},
 };
 const evergreen = {
-  tall:{title:'Tall and slender', high:7.2, thick:.17, bend:.06, lean:.05, from:.28, tiers:8, wide:1.6},
-  broad:{title:'Broad and heavy', high:6.5, thick:.28, bend:.05, lean:.05, from:.36, tiers:6, wide:2.3, roots:1.2},
-  leaning:{title:'Leaning in the wind', high:5.8, thick:.24, bend:.34, lean:1.7, from:.37, tiers:6, wide:1.9, blown:.45, roots:1.2},
-  open:{title:'Open and sparse', high:7, thick:.17, bend:.12, lean:.15, from:.8, tiers:4, wide:.92, plates:[[.4,2,1.1,.74],[.54,3,1,.8],[.68,3,.78,.78]]},
-  aged:{title:'Rugged and aged', high:5.8, thick:.36, bend:.8, lean:.3, from:.8, tiers:4, wide:1.15, roots:1.6, plates:[[.5,3,1.5,.86],[.66,4,1.2,.95]]},
-  young:{title:'Young and compact', high:3.9, thick:.13, bend:.04, lean:.03, from:.23, tiers:6, wide:1.4},
+  tall:{title:'Tall and slender', part:1, high:7.2, thick:.17, bend:.06, lean:.05, from:.28, tiers:8, wide:1.6},
+  broad:{title:'Broad and heavy', part:.85, high:6.5, thick:.28, bend:.05, lean:.05, from:.36, tiers:6, wide:2.3, roots:1.2},
+  leaning:{title:'Leaning in the wind', part:.76, high:5.8, thick:.24, bend:.34, lean:1.7, from:.37, tiers:6, wide:1.9, blown:.45, roots:1.2},
+  open:{title:'Open and sparse', part:.94, high:7, thick:.17, bend:.12, lean:.15, from:.8, tiers:4, wide:.92, plates:[[.4,2,1.1,.74],[.54,3,1,.8],[.68,3,.78,.78]]},
+  aged:{title:'Rugged and aged', part:.72, high:5.8, thick:.36, bend:.8, lean:.3, from:.8, tiers:4, wide:1.15, roots:1.6, plates:[[.5,3,1.5,.86],[.66,4,1.2,.95]]},
+  young:{title:'Young and compact', part:.34, high:3.9, thick:.13, bend:.04, lean:.03, from:.23, tiers:6, wide:1.4},
 };
 const some = (from,ids) => Object.fromEntries(ids.map(id=>[id,from[id]]));
-/** `fruit` is what hangs in the crown, and `droop` how far the pads hang down at the rim. */
+/**
+ * `grown` is how high grown trees get, in real metres (see data/scale.js): the range that is usual, not the record. A seed takes any height in it.
+ * Birch 15 to 25, alder 15 to 25, wych elm 20 to 30 and Scots pine 20 to 35, and somewhat less here where they stand in the open. `crown` is how
+ * much wider than the others their crown is. `fruit` is what hangs in the crown, and `droop` how far the pads hang down at the rim. */
 export const species = {
-  alder:{title:'Alder', leaf:leaves.alder, seasons:seasons.alder, shapes:some(leafy,[SHAPE.TALL,SHAPE.MULTI,SHAPE.LEANING,SHAPE.BROAD,SHAPE.OPEN,SHAPE.YOUNG]), droop:.5, roots:.8, slim:.9, fruit:['catkin','cone']},
-  birch:{title:'Birch', leaf:leaves.birch, seasons:seasons.birch, shapes:some(leafy,[SHAPE.TALL,SHAPE.MULTI,SHAPE.LEANING,SHAPE.BROAD,SHAPE.OPEN,SHAPE.AGED,SHAPE.YOUNG]), droop:.72, roots:.85, slim:.85, fruit:['catkin','catkin']},
-  elm:{title:'Elm', leaf:leaves.elm, seasons:seasons.elm, shapes:some(leafy,[SHAPE.TALL,SHAPE.BROAD,SHAPE.AGED,SHAPE.MULTI,SHAPE.OPEN,SHAPE.YOUNG]), droop:.42, roots:1.35, slim:1.15, fruit:['samara','samara']},
-  pine:{title:'Pine', evergreen:true, leaf:leaves.pine, seasons:seasons.pine, shapes:evergreen, droop:.3, roots:1.1, slim:1, fruit:['pinecone','pinecone']},
+  alder:{title:'Alder', grown:[12,23], leaf:leaves.alder, seasons:seasons.alder, shapes:some(leafy,[SHAPE.TALL,SHAPE.MULTI,SHAPE.LEANING,SHAPE.BROAD,SHAPE.OPEN,SHAPE.YOUNG]), droop:.5, roots:.8, slim:.9, fruit:['catkin','cone']},
+  birch:{title:'Birch', grown:[12,24], leaf:leaves.birch, seasons:seasons.birch, shapes:some(leafy,[SHAPE.TALL,SHAPE.MULTI,SHAPE.LEANING,SHAPE.BROAD,SHAPE.OPEN,SHAPE.AGED,SHAPE.YOUNG]), droop:.72, roots:.85, slim:.85, fruit:['catkin','catkin']},
+  elm:{title:'Elm', grown:[16,28], crown:1.1, leaf:leaves.elm, seasons:seasons.elm, shapes:some(leafy,[SHAPE.TALL,SHAPE.BROAD,SHAPE.AGED,SHAPE.MULTI,SHAPE.OPEN,SHAPE.YOUNG]), droop:.42, roots:1.35, slim:1.15, fruit:['samara','samara']},
+  pine:{title:'Pine', grown:[15,30], evergreen:true, leaf:leaves.pine, seasons:seasons.pine, shapes:evergreen, droop:.3, roots:1.1, slim:1, fruit:['pinecone','pinecone']},
 };
