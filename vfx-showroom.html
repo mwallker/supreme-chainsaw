@@ -154,7 +154,7 @@
   </div>
 </aside>
 <nav class="panel">
-  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option><option value="bluff">Bluff</option><option value="rift">Rift</option><option value="hole">Sinkhole</option><option value="crossing">Crossing</option><option value="hall">Hall</option><option value="grotto">Crystal grotto</option><option value="gallery">Dripstone gallery</option><option value="mine">Old mine</option><option value="chasm">Chasm</option><option value="inside">Under the ceiling</option></select>
+  <select id="place" aria-label="Place" title="What the camera looks at"><option value="stage">Stage</option><option value="shore">Shore</option><option value="hill">Hill</option><option value="cliff">Cliff</option><option value="falls">Waterfall</option><option value="bluff">Bluff</option><option value="rift">Rift</option><option value="hole">Sinkhole</option><option value="bridge-stone">Slab bridge</option><option value="bridge-wood">Plank bridge</option><option value="bridge-mended">Mended bridge</option><option value="hall">Hall</option><option value="grotto">Crystal grotto</option><option value="gallery">Dripstone gallery</option><option value="mine">Old mine</option><option value="chasm">Chasm</option><option value="inside">Under the ceiling</option></select>
   <select id="angle" aria-label="Camera elevation"><option value=".92">Gameplay</option><option value=".64" selected>Three-quarter</option><option value=".45">Low</option><option value=".17">Ground</option><option value="1.4">Overhead</option></select>
   <select id="speed" aria-label="Playback speed" title="Playback speed">
     <option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option>
@@ -636,7 +636,7 @@ const places = {
   cliff: () => places.hill() && hill.foot,
   falls: () => falls?.view,
   ...Object.fromEntries(['bluff','rift','hole'].map(name=>[name,()=>relief?.views[name]])),
-  crossing: () => map.crossings?.[0] && {x:map.crossings[0].x, z:map.crossings[0].z, zoom:1.7},
+  ...Object.fromEntries(['stone','wood','mended'].map(kind=>['bridge-'+kind,()=>{ const at = map.crossings?.find(c=>c.kind===kind); return at && {x:at.x, z:at.z, zoom:1.7}; }])),
   ...Object.fromEntries(['hall','grotto','gallery','mine','chasm','inside'].map(name=>[name,()=>cave?.views[name]])),
 };
 function visit() {

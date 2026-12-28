@@ -68,7 +68,9 @@ add('Scenery', 'scenery:motes', 'Void motes', true, 'own', 'The Voidscar only.')
 for (const [key, name] of [['spars', 'Cave crystals'], ['stalagmites', 'Stalagmites'], ['stalactites', 'Stalactites'], ['vault', 'Ceiling of a cave'], ['mine', 'Mine: timber, rails, cart and lanterns'], ['daylight', 'Shaft of daylight']])
   add('Scenery', `scenery:${key}`, name, true, 'own', 'The Crystal Caverns only.');
 const NO_LEVEL = 'Playground only: no level has a fall yet.';
-add('Scenery', 'scenery:crossing', 'Rock bridges', true, 'own', 'Over lava and void. Playground only.');
+add('Scenery', 'scenery:bridge-stone', 'Slab bridge', true, 'own', 'Over lava and void. Playground only.');
+add('Scenery', 'scenery:bridge-wood', 'Plank bridge', true, 'own', 'Over lava and void. Playground only.');
+add('Scenery', 'scenery:bridge-mended', 'Slab bridge mended with planks', true, 'own', 'Over lava and void. Playground only.');
 add('Scenery', 'scenery:waterfall', 'Waterfall', true, 'own', NO_LEVEL);
 add('Scenery', 'scenery:icefall', 'Icefall', true, 'own', `Any waterfall whose river is frozen. ${NO_LEVEL}`);
 add('Scenery', 'scenery:lavafall', 'Lavafall', true, 'own', NO_LEVEL);

@@ -478,7 +478,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
   const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
-  const crossings = dressCrossings(r,biome,seed,brushMap(seed));
+  const crossings = dressCrossings(r,biome,seed);
   if (crossings) root.add(crossings.group);
   const taken = (x,z) => !!built?.(x,z) || !!fall?.covers(x,z) || !!cave?.solid(x,z);
 
@@ -582,7 +582,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (!cleared.has(map.idx(...worldToHex(x,z)))) chunk(x,z).extra.push(instance(kind,x,r.gy(x,z)-.02,z,size,size*tall,size,yaw,color,-1));
 
   // ---- banks: wet stones, reeds and lily pads wherever land meets water or lava
-  const stones = [], rafts = [];
+  const stones = [], rafts = [], piers = []; // piers stand under a bridge, so they are in nobody's way
   if (!city) {
     const random = mulberry32(seed+5);
     const wet = (i,j) => map.inb(i,j) && [T.SHALLOW,T.DEEP,T.LAVA].includes(map.tile(i,j));
@@ -672,6 +672,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         const item = {...rubble(px,pz,size,k), y:Math.min(r.gy(px,pz),spot.y)-.05*size};
         if (!fall?.covers(px,pz)) add(item);
       }
+    }
+    for (const {pier,tone,...slab} of crossings?.rocks || []) {
+      const item = {kind:'boulder', tile:-1, color:new THREE.Color(0x958177).multiplyScalar(tone), ...slab};
+      add(item);
+      if (pier) piers.push(item);
     }
     for (const {x,z,w} of crossings?.rubble() || []) if (r.gy(x,z)>level) stone(x,z,w,map.idx(...worldToHex(x,z)),{sunk:.2});
     for (const {x,z,w,tone} of fall?.rocks || []) stone(x,z,w,map.idx(...worldToHex(x,z)),{tone,dark:.6,sunk:.22});
@@ -849,12 +854,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
   const bouldersMissing = !isReady('scenery:boulders'), field = stoneField(root,bouldersMissing ? pink : stone,!bouldersMissing);
   /** A stone for the field: one of the small shape 0, which has no chips, or of a large shape. */
-  function rock({x,y,z,w,h,d,yaw,color,tile},shape) {
+  function rock({x,y,z,w,h,d,yaw,pitch = 0,color,tile,least = 0},shape) {
     obj.position.set(x,y,z);
-    obj.rotation.y = yaw;
+    obj.rotation.set(pitch,yaw,0,'YXZ');
     obj.scale.set(w,h,d);
     obj.updateMatrix();
-    return {x,y,z,w,tile,reach:REACH*Math.max(w,h,d),matrix:Float32Array.from(obj.matrix.elements),color:Float32Array.from(color.toArray()),shape:{seed:seed+shape,large:shape>0}};
+    obj.rotation.set(0,yaw,0,'XYZ');
+    return {x,y,z,w,tile,least,reach:REACH*Math.max(w,h,d),matrix:Float32Array.from(obj.matrix.elements),color:Float32Array.from(color.toArray()),shape:{seed:seed+shape,large:shape>0}};
   }
   const thins = it => it.tile>=0 && (kinds.has(it.kind) ? !kinds.get(it.kind).stays : it.w<TALL);
   function build(c) {
@@ -865,7 +871,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     for (const [kind,items] of Object.entries(byKind)) {
       if (!items.length) continue;
       if (kind==='boulder') { // only large ones need extra samples along the silhouette
-        c.rocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2));
+        c.rocks = items.map((it,i)=>rock(it,it.shape ?? (it.w<.16 ? 0 : 1+i%2)));
         continue;
       }
       // Grass gets sparser with distance. Tall plants also keep their detail longer.
@@ -929,7 +935,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // ---- water
   if (city) r.water.visible = false;
   const river = city ? {still:{value:false}, frozen:{value:false}, rippleStart:{value:-10}, focus:{value:new THREE.Vector2()}}
-    : dressRiver(r,biome,seed,{stones,rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null, fall});
+    : dressRiver(r,biome,seed,{stones:[...stones,...piers],rafts,anchor:stage ? new THREE.Vector2(stage.x,stage.bank) : null, fall});
 
   const shadows = plantShadows(r,r.rig.sun,RANKS);
   // All plants are in the map, and the shadow of each goes when the plant does. On turf (`grass` of the painted ground) half of it stays, or
@@ -940,7 +946,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const shades = rockShadows(r,r.rig.sun);
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
   shades.shade(stone,true);
-  if (crossings) shades.shade(crossings.material,true);
+  const bridges = crossings?.build((mat,layer)=>{ if (layer==='solid') shades.shade(mat); return mat; });
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
   if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
 
@@ -950,7 +956,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // Shadows stay when the camera comes closer, so they are always those of all plants in full, whatever
   // was left of a chunk when it was first seen.
   const bake = (patches,clear) => drawOnce(patches,p=>geometry(p.kind,0),whole,list=>shadows.draw(list,clear));
-  const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw([...meshes,...clear && crossings?.meshes || []],clear)); };
+  const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
   const casters = c => c.patches.filter(p=>!p.missing && p.kind!=='pad');
 
   return {
@@ -959,7 +965,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     solids:() => [...solids,...walls ||= cliffs()],
     /** Whether the stream of a fall runs on the hill at a point. It is no part of the map. */
     streamAt(x,z) { const at = fall?.stream?.at(x,z); return !!at && at.y>r.gy(x,z); },
-    /** How high a natural bridge is at a point, or null where there is none, and whether one is close by. See crossings.js. */
+    /** How high a bridge is at a point, or null where there is none, and whether one is close by. See crossings.js. */
     deckAt:crossings?.at, nearCrossing:crossings?.near,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
@@ -969,8 +975,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     seenAt:cave?.seenAt,
     /** And whether a point lies in that rock. */
     inRock:cave?.solid,
-    /** Whether all of it stands: the timber of a mine is painted first. */
-    ready:cave?.ready,
+    /** Whether all of it stands: the timber of a mine and of bridges is painted first. */
+    ready:cave?.ready || bridges?.ready,
     plantTones: city ? {grass:plantTones.grass} : plantTones,
     vegetation: {
       set value(next) {
@@ -1093,8 +1099,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       motes?.dispose();
       cave?.dispose();
       fall?.dispose();
+      bridges?.dispose();
       root.removeFromParent();
-      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...crossings ? [crossings.material] : [],...Object.values(materials)]);
+      const used = new Set([leaves,grass,petals,stone,pink,r.terrain.material,...Object.values(materials)]);
       root.traverse(mesh=>{
         if (!mesh.isMesh) return;
         if (mesh.isInstancedMesh) mesh.dispose();

@@ -129,7 +129,7 @@ export function layoutBiome(map, biome, seed, ground = 'flat', turf = false, fal
   if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
   else layoutLand(map,biome,seed,ground,turf,falls,relief);
   if (biome.river) fathom(map);
-  if (biome.pit) map.crossings = crossingsPlan(map,CROSSINGS.map(dx=>({x:hx(stage.x,stage.y)+dx, z:zOf(biome.bank+3)+meander(dx,seed)})));
+  if (biome.pit) map.crossings = crossingsPlan(map,CROSSINGS.map(dx=>({x:hx(stage.x,stage.y)+dx, z:zOf(biome.bank+3)+meander(dx,seed)})),seed);
 }
 function layoutLand(map, biome, seed, ground, turf, falls, relief) {
   const bare = biome.id === 'empty', flat = bare || biome.id === 'city', hilly = ground==='hill' && hill.stands(biome);

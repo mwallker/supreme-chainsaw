@@ -70,7 +70,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     const own = view.map, walls = house ? houseWalls(house) : null;
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
     if (own.pit?.block) map.tiles.forEach((t, k) => { if (t === T.SHALLOW || streamAt(hx(k % map.W, Math.floor(k / map.W)), hz(k % map.W, Math.floor(k / map.W)))) map.tiles[k] = T.LAVA; });
-    for (const { cells } of own.crossings || []) for (const k of cells) map.tiles[k] = T.ROCKY; // on a bridge of rock
+    for (const { cells } of own.crossings || []) for (const k of cells) map.tiles[k] = T.ROCKY; // on a bridge
     if (walls) stampWalls(map, walls);
     const things = solids();
     bare = new Set(things.filter((o) => o.type === 'cliff').map((o) => map.idx(...worldToHex(o.x, o.z))));

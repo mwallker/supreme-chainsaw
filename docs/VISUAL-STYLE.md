@@ -218,6 +218,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 | A two-handed stroke with the arm bent across the chest | The arm went through the body | Keep the hands forward of the chest and the elbows out, and look from the front and from above. |
 | A fallen dummy that rose straight up like a board | "Dumb": nothing pushed it off the ground | Show what carries the weight: a palm planted behind, a boot and a knee, then a hand on the knee. Check that the palm and the boots stay in place while they bear it. |
 | Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
+| A smooth arch of 1,900 triangles over lava and void, with the paint of the cliffs | "Too many triangles", and it did not match its biome | Build it of what lies there already: slabs of the biome's own boulders, 70 triangles each, and painted timber in the tones of the place. |
 
 ### Contrast
 
