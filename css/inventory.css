@@ -1,0 +1,7 @@
+.inventory-controls {display:grid;gap:8px;margin:12px 0}
+.inventory-controls label {display:grid;gap:4px;font-size:12px}
+.inventory-controls input[type=search] {min-width:0;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:6px;padding:7px}
+.inventory-controls label:has(input[type=checkbox]) {display:flex;align-items:center}
+.inventory-results {max-height:35vh;overflow:auto}
+.inventory-results h4 {margin:12px 0 5px;color:#edd19e}
+.inventory-item {display:grid;grid-template-columns:24px 1fr auto;gap:6px;padding:6px;border-bottom:1px solid #514f46}
