@@ -1,3 +1,5 @@
+// @ts-check
+/** @import { Level } from './types.js' */
 // The three campaign levels. Each is generated from a fixed seed (so balance numbers are
 // reproducible) along a road from the start camp to an exit gate guarded by a boss.
 // Encounter balance knobs (tuned by tools/balance.mjs with player & enemy bots):
@@ -6,6 +8,7 @@
 //   hpMul      enemy health multiplier
 //   dmgMul     enemy damage multiplier
 //   target     intended first-attempt win rate for the bots (smart vs smart)
+/** @type {Level[]} */
 export const LEVELS = [
   {
     id: 'greenwood', name: 'I. The Greenwood Road', seed: 1101, W: 124, H: 56, time: 10 * 60, weather: ['clear', 'rain', 'heat', 'clear', 'fog'],

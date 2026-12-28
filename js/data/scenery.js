@@ -1,3 +1,5 @@
+// @ts-check
+/** @import { LevelId, Scenery } from './types.js' */
 // What grows and stands in each level of the campaign. Change this file and start a new campaign, or go on to the next level, to see it.
 //
 // `woods` are the trees that are scattered over the land, by the ground they grow on: forest, meadow, ash or other.
@@ -23,6 +25,7 @@
 // What a tree can be told, in both lists: `species` alder, birch, elm or pine. `shape` tall, broad, open, young, leaning, multi or aged; not
 // every species has them all, see trees/species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
 // tree of the same kind, and `yaw` to turn it. What is left out follows the seed. The colours are those of the biome, see palettes.js.
+/** @type {Record<LevelId, Scenery>} */
 export const SCENERY = {
   greenwood: {
     woods: {

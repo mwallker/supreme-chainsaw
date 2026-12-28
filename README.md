@@ -338,6 +338,8 @@ js/
   render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js (panels, drag & drop, context menus, targeting)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
+tsconfig.json   type checking of plain JavaScript (`npm run typecheck`, part of `npm test`); nothing is compiled. A file is checked once it starts with `// @ts-check`, so far all of js/data
+js/data/types.d.ts   the shapes of the rows in js/data: a new field goes here, new rows and names need no change
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tests/goods.test.js   barrels, crates and chests: a seed gives the same one, seeds differ, all fit their cell

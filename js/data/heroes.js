@@ -1,3 +1,5 @@
+// @ts-check
+/** @import { AttrId, Attrs, Character, ClassId, Hero, HeroId, UntrustedCharacter } from './types.js' */
 // Pre-made heroes with a backstory, and validation of characters sent by players.
 import { CLASSES, FREE_POINTS, PLAYER_COLORS } from './classes.js';
 
@@ -5,7 +7,7 @@ import { CLASSES, FREE_POINTS, PLAYER_COLORS } from './classes.js';
  * Each hero is a full character: class, attribute split (base + FREE_POINTS), a keepsake item and a story.
  * `alloc` is spent on top of the class's base attributes, so heroes follow the same rules as custom characters.
  */
-export const HEROES = {
+const rows = /** @satisfies {Record<string, Hero>} */ ({
   brenna: {
     name: 'Brenna Halt', cls: 'sellsword', color: '#ff6b6b', title: 'The Disgraced Captain',
     alloc: { might: 1, vigor: 2 }, keep: [['bandage', 2]],
@@ -36,39 +38,50 @@ export const HEROES = {
     alloc: { finesse: 1, intellect: 2 }, keep: [['nightsight', 1]],
     bio: 'Wren was found as a baby on the steps of the Frozen Barrow, wrapped in a shroud that never thawed. She sees a little better in the dark than she should, and the dead seem to know her name.',
   },
-};
+});
+/** @type {Record<keyof typeof rows, Hero>} */
+export const HEROES = rows;
 
-/** Final attributes of a hero (class base + its allocation). */
+/** @param {Attrs} attrs */
+const attrIds = (attrs) => /** @type {AttrId[]} */ (Object.keys(attrs));
+
+/** Final attributes of a hero (class base + its allocation). @param {HeroId} id */
 export function heroAttrs(id) {
   const h = HEROES[id], base = CLASSES[h.cls].attrs;
-  return Object.fromEntries(Object.keys(base).map((k) => [k, base[k] + (h.alloc[k] || 0)]));
+  return /** @type {Attrs} */ (Object.fromEntries(attrIds(base).map((k) => [k, base[k] + (h.alloc[k] || 0)])));
 }
 
-/** The character a hero id stands for, in the same shape the creation screen produces. */
+/** The character a hero id stands for, in the same shape the creation screen produces. @param {HeroId} id @returns {Character} */
 export function heroChar(id) {
   const h = HEROES[id];
   return { name: h.name, cls: h.cls, color: h.color, attrs: heroAttrs(id), hero: id };
 }
 
+/** @param {unknown} name */
 const compactCharacterName = (name) => String(name ?? '').replace(/\s/g, '');
 
+/** @param {unknown} name */
 export function normalizeCustomName(name) {
   return Array.from(compactCharacterName(name)).slice(0, 16).join('');
 }
 
+/** @param {unknown} name */
 export const characterNameKey = (name) => compactCharacterName(name).toLowerCase();
 
 /**
  * Never trust a character sent over the network: rebuild heroes from their definition and clamp custom
  * characters to the creation rules (known class, each attribute ≥ class base, at most FREE_POINTS extra).
+ * @param {UntrustedCharacter} char
+ * @returns {Character}
  */
 export function sanitizeChar(char = {}) {
-  if (char.hero && HEROES[char.hero]) return { ...heroChar(char.hero), color: PLAYER_COLORS.includes(char.color) ? char.color : HEROES[char.hero].color };
-  const cls = CLASSES[char.cls] ? char.cls : 'sellsword';
+  if (char.hero && HEROES[/** @type {HeroId} */ (char.hero)]) return { ...heroChar(char.hero), color: PLAYER_COLORS.includes(char.color) ? char.color : HEROES[/** @type {HeroId} */ (char.hero)].color };
+  /** @type {ClassId} */
+  const cls = CLASSES[/** @type {ClassId} */ (char.cls)] ? char.cls : 'sellsword';
   const base = CLASSES[cls].attrs;
   let left = FREE_POINTS;
-  const attrs = {};
-  for (const k of Object.keys(base)) {
+  const attrs = /** @type {Attrs} */ ({});
+  for (const k of attrIds(base)) {
     const extra = Math.max(0, Math.min(left, Math.floor(+char.attrs?.[k] - base[k]) || 0));
     attrs[k] = base[k] + extra;
     left -= extra;

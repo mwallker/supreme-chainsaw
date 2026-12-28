@@ -1,12 +1,15 @@
+// @ts-check
+/** @import { Coating, Item, ItemId, ItemRow, ItemStack, Range, Rarity, Weapon } from './types.js' */
 // Item definitions. Everything here is data — behaviour lives in sim/.
 // Fields: n name, i glyph, c color, stack max, v value, d description,
 // tools: capabilities the item grants (knife, axe, pickaxe, mortar, hammer, fire)
 // weapon/slot/armor: equipment, use: consumable effect, throw: thrown effect,
 // coat: coating element when combined with a weapon/arrows, liquid: what it holds.
 import { qualName } from './liquids.js';
-const W = (dmg, o = {}) => ({ slot: 'weapon', stack: 1, weapon: { dmg, type: 'physical', range: 1, stat: 'might', ap: 2, ...o } });
+/** @type {(dmg: Range, o?: Partial<Weapon>) => Weapon} */
+const W = (dmg, o = {}) => ({ dmg, type: 'physical', range: 1, stat: 'might', ap: 2, ...o });
 
-export const ITEMS = {
+const rows = /** @satisfies {Record<string, ItemRow>} */ ({
   gold: { n: 'Gold', i: '¤', c: '#f2c94c', stack: 9999, v: 1, d: 'Coins. The merchant in the village takes them.' },
   wood: { n: 'Log', i: '▬', c: '#8b5a2b', stack: 30, v: 1, d: 'Chopped from trees. Split it with an axe for planks, or burn it to charcoal on a campfire.' },
   stick: { n: 'Stick', i: '/', c: '#c0905d', stack: 30, v: 1 },
@@ -73,31 +76,34 @@ export const ITEMS = {
   mortar: { n: 'Mortar & Pestle', i: '⍜', c: '#bcb3a3', stack: 1, v: 8, tools: ['mortar'], d: 'Grinds herbs into pastes and potions.' },
   arrows: { n: 'Arrows', i: '↟', c: '#d9c49a', stack: 99, v: 1, ammo: true },
 
-  dagger: { forged: true, n: 'Dagger', i: '†', c: '#d0d6dc', v: 8, tools: ['knife'], ...W([2, 5], { stat: 'finesse', crit: 15 }), d: 'Also works as a knife.' },
-  rusty_sword: { n: 'Rusty Sword', i: '⚔', c: '#b98b6a', v: 6, ...W([3, 6]) },
-  iron_sword: { forged: true, n: 'Iron Sword', i: '⚔', c: '#e3e8ec', v: 30, ...W([5, 9]) },
-  club: { n: 'Club', i: '⚲', c: '#8b5a2b', v: 3, ...W([3, 5], { blunt: true }) },
-  spear: { n: 'Flint Spear', i: '↑', c: '#a5b0b8', v: 8, ...W([4, 7], { range: 2, twoHanded: true }), d: 'Reach: hits 2 tiles away.' },
-  iron_axe: { forged: true, n: 'Iron Axe', i: '⚒', c: '#c9cfd4', v: 14, tools: ['axe'], ...W([4, 7]), d: 'Chops trees. Also chops bandits.' },
-  pickaxe: { forged: true, n: 'Pickaxe', i: '⛏', c: '#b9bfc4', v: 12, tools: ['pickaxe'], ...W([3, 5]) },
-  hammer: { n: 'Smith Hammer', i: '⚒', c: '#9da4aa', v: 12, tools: ['hammer'], ...W([3, 6], { blunt: true }), d: 'Forging tool. Smashes locks.' },
-  short_bow: { n: 'Short Bow', i: '➶', c: '#b07d4f', v: 12, ...W([3, 6], { range: 8, stat: 'finesse', ammo: 'arrows', twoHanded: true, ranged: true, proj: '#e8d9b0' }) },
-  oak_staff: { n: 'Oak Staff', i: '⚚', c: '#9c7a52', v: 10, ...W([3, 5], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, proj: '#c3a6ff', type: 'physical' }) },
-  storm_staff: { n: 'Storm Staff', i: '⚚', c: '#f5e663', v: 24, ...W([4, 6], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, el: 'shock', type: 'shock', proj: '#f5e663' }), d: 'Bolts electrify water.' },
+  dagger: { forged: true, n: 'Dagger', i: '†', c: '#d0d6dc', v: 8, tools: ['knife'], slot: 'weapon', weapon: W([2, 5], { stat: 'finesse', crit: 15 }), d: 'Also works as a knife.' },
+  rusty_sword: { n: 'Rusty Sword', i: '⚔', c: '#b98b6a', v: 6, slot: 'weapon', weapon: W([3, 6]) },
+  iron_sword: { forged: true, n: 'Iron Sword', i: '⚔', c: '#e3e8ec', v: 30, slot: 'weapon', weapon: W([5, 9]) },
+  club: { n: 'Club', i: '⚲', c: '#8b5a2b', v: 3, slot: 'weapon', weapon: W([3, 5], { blunt: true }) },
+  spear: { n: 'Flint Spear', i: '↑', c: '#a5b0b8', v: 8, slot: 'weapon', weapon: W([4, 7], { range: 2, twoHanded: true }), d: 'Reach: hits 2 tiles away.' },
+  iron_axe: { forged: true, n: 'Iron Axe', i: '⚒', c: '#c9cfd4', v: 14, tools: ['axe'], slot: 'weapon', weapon: W([4, 7]), d: 'Chops trees. Also chops bandits.' },
+  pickaxe: { forged: true, n: 'Pickaxe', i: '⛏', c: '#b9bfc4', v: 12, tools: ['pickaxe'], slot: 'weapon', weapon: W([3, 5]) },
+  hammer: { n: 'Smith Hammer', i: '⚒', c: '#9da4aa', v: 12, tools: ['hammer'], slot: 'weapon', weapon: W([3, 6], { blunt: true }), d: 'Forging tool. Smashes locks.' },
+  short_bow: { n: 'Short Bow', i: '➶', c: '#b07d4f', v: 12, slot: 'weapon', weapon: W([3, 6], { range: 8, stat: 'finesse', ammo: 'arrows', twoHanded: true, ranged: true, proj: '#e8d9b0' }) },
+  oak_staff: { n: 'Oak Staff', i: '⚚', c: '#9c7a52', v: 10, slot: 'weapon', weapon: W([3, 5], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, proj: '#c3a6ff', type: 'physical' }) },
+  storm_staff: { n: 'Storm Staff', i: '⚚', c: '#f5e663', v: 24, slot: 'weapon', weapon: W([4, 6], { range: 5, stat: 'intellect', twoHanded: true, ranged: true, el: 'shock', type: 'shock', proj: '#f5e663' }), d: 'Bolts electrify water.' },
 
   wooden_shield: { n: 'Wooden Shield', i: '⛉', c: '#b07d4f', stack: 1, v: 6, slot: 'offhand', armor: 1, mat: 'wood' },
   iron_shield: { forged: true, n: 'Iron Shield', i: '⛉', c: '#cfd5da', stack: 1, v: 20, slot: 'offhand', armor: 2, mat: 'metal', d: 'Metal conducts: lightning hurts 25% more, and you take 25% more fire damage while Burning.' },
   padded_tunic: { n: 'Padded Tunic', i: '⛊', c: '#cdbf9e', stack: 1, v: 6, slot: 'armor', armor: 1, mat: 'cloth' },
   leather_armor: { n: 'Leather Armor', i: '⛊', c: '#a9744a', stack: 1, v: 14, slot: 'armor', armor: 2, mat: 'leather', d: 'Insulates: 15% less lightning damage, 10% less fire damage while Burning (unless you also wear metal).' },
   iron_mail: { forged: true, n: 'Iron Mail', i: '⛊', c: '#cfd5da', stack: 1, v: 30, slot: 'armor', armor: 4, mat: 'metal', d: 'Metal conducts: lightning hurts 25% more, and you take 25% more fire damage while Burning.' },
-};
+});
+/** @type {Record<keyof typeof rows, Item>} */
+export const ITEMS = /** @type {any} */ (rows); // complete after the loop
 
 for (const [id, d] of Object.entries(ITEMS)) {
-  d.id = id;
+  d.id = /** @type {ItemId} */ (id);
   if (d.stack == null) d.stack = 1;
   d.tools = d.tools || [];
 }
 
+/** @type {Record<Coating, { n: string, c: string }>} */
 export const COAT = {
   fire: { n: 'Burning', c: '#ff7a2e' },
   frost: { n: 'Frosted', c: '#9fe3ff' },
@@ -106,6 +112,7 @@ export const COAT = {
   oil: { n: 'Oiled', c: '#8a6d3b' },
 };
 
+/** @param {ItemStack} s */
 export function itemName(s) {
   const d = ITEMS[s.id];
   if (!d) return s.id;
@@ -114,26 +121,31 @@ export function itemName(s) {
   return s.d?.temp ? `${s.d.temp > 1 ? 'Oil-hardened' : 'Tempered'} ${base}` : base;
 }
 
+/** What the merchant sells, and for how much. @type {[id: ItemId, price: number][]} */
 export const SHOP = [
   ['empty_flask', 4], ['flask_water', 5], ['flask_oil', 8], ['cloth', 3], ['string', 2], ['feather', 2],
   ['arrows', 1], ['salt', 3], ['torch', 3], ['nightsight', 18], ['tinderbox', 6], ['healing_potion', 16], ['iron_ingot', 14], ['mortar', 10],
 ];
+/** @param {ItemId} id */
 export const sellPrice = (id) => Math.max(1, Math.floor((ITEMS[id]?.v || 0) / 2));
 
 // Rarity tiers drive the slot frame and tooltip header. Derived from value; an item can override with `r`.
+/** @type {Record<Rarity, { n: string, c: string }>} */
 export const RARITY = {
   common: { n: 'Common', c: '#e9dcc4' },
   rare: { n: 'Rare', c: '#7fb6ff' },
   epic: { n: 'Epic', c: '#c99bff' },
   legendary: { n: 'Legendary', c: '#ffb347' },
 };
+/** @param {ItemStack | null | undefined} s @returns {Rarity} */
 export function rarityOf(s) {
-  const d = ITEMS[s?.id];
+  const d = s && ITEMS[s.id];
   if (!d) return 'common';
   let r = d.r || (d.v >= 30 ? 'legendary' : d.v >= 20 ? 'epic' : d.v >= 12 ? 'rare' : 'common');
   if (s.d?.coat && r === 'common' && (d.weapon || d.ammo)) r = 'rare'; // a coated blade is a step up
   return r;
 }
+/** @param {Item} d */
 export function itemKind(d) {
   if (d.weapon) return `${d.weapon.twoHanded ? 'Two-handed' : 'One-handed'} ${d.weapon.ranged ? 'ranged weapon' : 'weapon'}`;
   if (d.slot === 'offhand') return d.armor ? 'Shield' : 'Off-hand';

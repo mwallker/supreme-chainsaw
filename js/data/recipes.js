@@ -1,6 +1,9 @@
+// @ts-check
+/** @import { Recipe, RecipeId, Station, Tool } from './types.js' */
 // Combination recipes. `in`: ingredients consumed. `tool`: capability required
 // (from an item in your bags or a nearby station). `station`: must stand near it.
 // A tool item may also be placed into the combine slots (e.g. drag herb onto mortar).
+/** @type {Recipe[]} */
 export const RECIPES = [
   { id: 'plank', in: { wood: 1 }, tool: 'axe', out: ['plank', 2], hint: 'Split a log with an axe.' },
   { id: 'stick', in: { plank: 1 }, tool: 'knife', out: ['stick', 4], hint: 'Whittle a plank with a blade.' },
@@ -52,8 +55,10 @@ export const RECIPES = [
   { id: 'iron_shield', in: { wooden_shield: 1, iron_ingot: 1 }, station: 'forge', tool: 'hammer', out: ['iron_shield', 1], hint: 'Reinforce a wooden shield.' },
   { id: 'iron_mail', in: { iron_ingot: 2, padded_tunic: 1 }, station: 'forge', tool: 'hammer', out: ['iron_mail', 1], hint: 'Rivet iron onto padding.' },
 ];
-export const RECIPE_BY_ID = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
+export const RECIPE_BY_ID = /** @type {Record<RecipeId, Recipe>} */ (Object.fromEntries(RECIPES.map((r) => [r.id, r])));
+/** @type {RecipeId[]} */
 export const STARTING_RECIPES = ['plank', 'stick', 'torch', 'lit_torch', 'fire_bomb', 'ember_paste', 'healing_potion', 'arrows'];
 
 // Which stations stand in for which tools.
+/** @type {Record<Station, Tool[]>} */
 export const STATION_TOOLS = { alchemy: ['mortar'], workbench: ['knife', 'axe'], forge: ['hammer', 'fire'], campfire: ['fire'] };

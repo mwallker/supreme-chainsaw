@@ -1,3 +1,5 @@
+// @ts-check
+/** @import { Cast, CastId, EffectId, Flight, Windup } from './types.js' */
 // How an ability is carried out: the layer between the rules of combat (sim/skills.js, sim/rules.js), which know
 // nothing of looks, and the renderer, which knows nothing of rules. An entry only names things:
 //
@@ -10,10 +12,14 @@
 //
 // An effect is a name, or { effect, ...changes }. Any number of abilities can share one, and none has to.
 // Skills use their own id. The simulation reads the times, so what is seen and what happens cannot drift apart.
-const cast = { anim: 'cast', ms: 300 }, shoot = { anim: 'shoot', ms: 320 };
+/** @type {Windup} */
+const cast = { anim: 'cast', ms: 300 };
+/** @type {Windup} */
+const shoot = { anim: 'shoot', ms: 320 };
+/** @type {(effect: EffectId) => Flight} */
 const flying = (effect) => ({ effect, ms: 120, perMetre: 40 });
 
-export const CASTS = {
+const rows = /** @satisfies {Record<string, Cast>} */ ({
   // ---- weapons and things thrown by hand
   strike: { n: 'Melee attack', windup: { anim: 'attack', ms: 240 }, release: ['slash'] },
   shot: { n: 'Bow shot', windup: shoot, flight: flying('arrow') },
@@ -45,9 +51,15 @@ export const CASTS = {
   regrow: { windup: { anim: 'raise', ms: 380 }, impact: ['life-ring'] },
   rain: { windup: { anim: 'raise', ms: 380 }, impact: ['rain'] },
   cleansing_rain: { windup: { anim: 'raise', ms: 380 }, impact: ['rain'] },
-};
+});
+/** @type {Record<keyof typeof rows, Cast>} */
+export const CASTS = rows;
 
-/** How long the wind-up and the flight take over a distance, in ms. */
+/**
+ * How long the wind-up and the flight take over a distance, in ms.
+ * @param {CastId} id
+ * @param {number} metres
+ */
 export function castTiming(id, metres) {
   const { windup, flight } = CASTS[id];
   return { windup: windup.ms, flight: flight ? flight.ms + flight.perMetre * metres : 0 };

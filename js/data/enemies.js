@@ -1,5 +1,7 @@
+// @ts-check
+/** @import { Enemy } from './types.js' */
 // loot entries: [itemId, min, max, chance]
-export const ENEMIES = {
+const rows = /** @satisfies {Record<string, Enemy>} */ ({
   wolf: { n: 'Wolf', hp: 16, speed: 12, glyph: 'W', color: '#8d8d8d', attrs: { might: 3, finesse: 5, intellect: 1, vigor: 3 },
     attack: { n: 'Bite', dmg: [3, 5], type: 'physical', range: 1 }, xp: 20, beast: true, darkvision: true, aggro: 6, loot: [] },
   bandit: { n: 'Bandit', hp: 24, glyph: 'B', color: '#a0522d', armor: 1, metal: true, attrs: { might: 4, finesse: 3, intellect: 2, vigor: 4 },
@@ -44,4 +46,6 @@ export const ENEMIES = {
   warlord: { n: 'Bandit Warlord', hp: 70, glyph: 'Ω', color: '#d23c3c', armor: 3, metal: true, boss: true, attrs: { might: 7, finesse: 4, intellect: 2, vigor: 7 },
     attack: { n: 'Greataxe', dmg: [6, 10], type: 'physical', range: 1 }, skills: ['cleave', 'rally'], xp: 150,
     loot: [['gold', 40, 60, 1], ['rusty_key', 1, 1, 1], ['iron_sword', 1, 1, 1]] },
-};
+});
+/** @type {Record<keyof typeof rows, Enemy>} */
+export const ENEMIES = rows;

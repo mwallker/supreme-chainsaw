@@ -1,13 +1,23 @@
+// @ts-check
+/** @import { Condition, Edge, Quest } from './types.js' */
 // Edges for the same trigger are tested in order.
 const WARDENS = 'ash_stockade';
 const WAGON_TURN = 'wagon_turn';
+/** @type {Condition} */
 const alerted = { alerted: WARDENS };
+/** @type {Condition} */
 const quiet = { alerted: WARDENS, is: false };
+/** @type {Condition} */
 const defeated = { cleared: WARDENS };
+/** @type {(flag: string) => Condition} */
 const has = (flag) => ({ flag });
+/** @type {(flag: string) => Condition} */
 const untouched = (flag) => ({ flag, is: false });
+/** @type {Partial<Edge>} */
 const loss = { to: 'failure_return', text: 'Iven died in the yard cage. Return to Mara to tell her what happened.' };
+/** @type {Edge} */
 const captiveDeath = { on: 'site_died', target: 'captive', ...loss };
+/** @type {(on: string, target: string, label: string, success: Partial<Edge>) => Edge[]} */
 const discovery = (on, target, label, success) => [
   { on, target, label, when: [{ siteDead: 'captive' }], ...loss },
   { on, target, label, when: [defeated], to: 'breach',
@@ -24,13 +34,18 @@ const discover = [
   ...discovery('inspect', 'sentry', 'Ask who is being held', { clue: 'sentry_captive',
     say: 'Iven? He’s in the yard cage. Why do you ask?' }),
 ];
+/** @type {(method: string, text: string) => Partial<Edge>} */
 const release = (method, text) => ({ to: 'return', set: { method }, open: ['cell', 'hatch'], despawn: ['captive'], text });
+/** @type {Edge} */
 const alarm = { on: 'encounter_alerted', target: WARDENS, to: 'alarm',
   text: 'The stockade is on alert. The sentry has sealed the service hatch and suspended all transfers.' };
+/** @type {Edge} */
 const alreadyClear = { on: 'enter', when: [defeated], to: 'breach',
   text: 'With the wardens defeated, the yard cage is unguarded.' };
+/** @type {Edge} */
 const wardensCleared = { ...alreadyClear, on: 'encounter_cleared', target: WARDENS };
 
+/** @type {Quest[]} */
 export const QUESTS = [{
   id: 'missing_courier',
   level: 0,
