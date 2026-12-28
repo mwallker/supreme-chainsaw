@@ -340,6 +340,7 @@ js/
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tsconfig.json   type checking of plain JavaScript (`npm run typecheck`, part of `npm test`); nothing is compiled. A file is checked once it starts with `// @ts-check`, so far all of js/data
 js/data/types.d.ts   the shapes of the rows in js/data: a new field goes here, new rows and names need no change
+js/data/enums.js   the names that rows of js/data share (damage types, tools, tree species …); the ids of a table are in an enum beside it, such as ITEM in items.js
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tests/goods.test.js   barrels, crates and chests: a seed gives the same one, seeds differ, all fit their cell

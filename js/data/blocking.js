@@ -5,6 +5,7 @@
 //
 // Two things are no mark of a kind: a step that is too high (CLIMB in sim/map.js), and the body of a creature, which is in the way of all
 // others but not in its own (`footprint` there).
+import { KIND } from './enums.js';
 import { OBJECTS } from './objects.js';
 
 /** What is only scenery, on the land and in and around houses. Smaller than `from`, in metres from the middle to the side, it is stepped over. */
@@ -47,7 +48,7 @@ export const BEINGS = {
 };
 
 /** The row of a thing: { kind: 'object' | 'fixture', type }, or a creature by its kind. @type {(e: Thing) => Fixture | WorldObject | Being | undefined} */
-export const rowOf = (e) => (e.kind === 'object' ? OBJECTS[e.type] : e.kind === 'fixture' ? FIXTURES[e.type] : BEINGS[e.kind]);
+export const rowOf = (e) => (e.kind === KIND.object ? OBJECTS[e.type] : e.kind === KIND.fixture ? FIXTURES[e.type] : BEINGS[e.kind]);
 /**
  * Does it keep creatures from standing where it is? `half` is how far it goes to its side, if it comes in many sizes.
  * Without `half`, or without a limit in the row, the comparison is false and the mark alone decides.

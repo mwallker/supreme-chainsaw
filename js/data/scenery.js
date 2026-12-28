@@ -25,50 +25,56 @@
 // What a tree can be told, in both lists: `species` alder, birch, elm or pine. `shape` tall, broad, open, young, leaning, multi or aged; not
 // every species has them all, see trees/species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
 // tree of the same kind, and `yaw` to turn it. What is left out follows the seed. The colours are those of the biome, see palettes.js.
+//
+// The names come from enums.js: SPECIES.pine, SHAPE.tall. Items are ITEM.gold, chests and crates OBJECT.chest and OBJECT.crate. An encounter is named in quotes: near: 'g3'.
+import { FACING, LEAN_TO, NEAR, ROOF, SHAPE, SKIN, SPECIES, WING } from './enums.js';
+import { ITEM } from './items.js';
+import { OBJECT } from './objects.js';
+
 /** @type {Record<LevelId, Scenery>} */
 export const SCENERY = {
   greenwood: {
     woods: {
       forest: { density: 0.3, scale: [0.33, 0.47], mix: [
-        { share: 6, species: 'pine', shape: 'tall' }, { share: 2, species: 'pine', shape: 'young' },
-        { share: 1, species: 'birch', shape: 'tall' }, { share: 1, species: 'alder', shape: 'tall' }] },
+        { share: 6, species: SPECIES.pine, shape: SHAPE.tall }, { share: 2, species: SPECIES.pine, shape: SHAPE.young },
+        { share: 1, species: SPECIES.birch, shape: SHAPE.tall }, { share: 1, species: SPECIES.alder, shape: SHAPE.tall }] },
       meadow: { density: 0.05, scale: [0.42, 0.6], mix: [
-        { share: 3, species: 'elm', shape: 'broad' }, { share: 3, species: 'birch', shape: 'tall' }, { share: 3, species: 'alder', shape: 'tall' },
-        { share: 1, species: 'pine', shape: 'tall' }] },
+        { share: 3, species: SPECIES.elm, shape: SHAPE.broad }, { share: 3, species: SPECIES.birch, shape: SHAPE.tall }, { share: 3, species: SPECIES.alder, shape: SHAPE.tall },
+        { share: 1, species: SPECIES.pine, shape: SHAPE.tall }] },
     },
     houses: [
-      { near: 'start', x: -7, z: -4.8, facing: 'south', turn: 5, seed: 718, skin: 'stone', roof: 'thatch', storeys: 1, wing: 'none', leanTo: 'none', size: 0.6,
-        stores: [{ type: 'chest', items: [['healing_potion', 2], ['string', 3], ['feather', 4], ['gold', 10]] }] },
-      { near: 'start', x: -7.4, z: 6, facing: 'north', turn: -4, seed: 7, skin: 'timber', roof: 'shingle', storeys: 1, wing: 'none', leanTo: 'none', size: 0.6,
-        stores: [{ type: 'crate', items: [['wood', 3], ['raw_meat', 2]] }, { type: 'crate', items: [['stone', 3], ['healroot', 2]] }] },
-      { near: 'start', x: -0.8, z: 7.6, facing: 'north', turn: 3, seed: 12, skin: 'boards', roof: 'shingle', storeys: 1, wing: 'none', leanTo: 'none', size: 0 },
+      { near: NEAR.start, x: -7, z: -4.8, facing: FACING.south, turn: 5, seed: 718, skin: SKIN.stone, roof: ROOF.thatch, storeys: 1, wing: WING.none, leanTo: LEAN_TO.none, size: 0.6,
+        stores: [{ type: OBJECT.chest, items: [[ITEM.healing_potion, 2], [ITEM.string, 3], [ITEM.feather, 4], [ITEM.gold, 10]] }] },
+      { near: NEAR.start, x: -7.4, z: 6, facing: FACING.north, turn: -4, seed: 7, skin: SKIN.timber, roof: ROOF.shingle, storeys: 1, wing: WING.none, leanTo: LEAN_TO.none, size: 0.6,
+        stores: [{ type: OBJECT.crate, items: [[ITEM.wood, 3], [ITEM.raw_meat, 2]] }, { type: OBJECT.crate, items: [[ITEM.stone, 3], [ITEM.healroot, 2]] }] },
+      { near: NEAR.start, x: -0.8, z: 7.6, facing: FACING.north, turn: 3, seed: 12, skin: SKIN.boards, roof: ROOF.shingle, storeys: 1, wing: WING.none, leanTo: LEAN_TO.none, size: 0 },
     ],
     trees: [
-      { near: 'start', x: -9.8, z: -0.4, species: 'elm', shape: 'aged', seed: 11, scale: 0.8 },
-      { near: 'start', x: 7.4, z: -2.6, species: 'birch', shape: 'multi', seed: 4, scale: 0.65 },
-      { near: 'start', x: 3.6, z: 8.2, species: 'alder', shape: 'broad', seed: 9, scale: 0.6 },
+      { near: NEAR.start, x: -9.8, z: -0.4, species: SPECIES.elm, shape: SHAPE.aged, seed: 11, scale: 0.8 },
+      { near: NEAR.start, x: 7.4, z: -2.6, species: SPECIES.birch, shape: SHAPE.multi, seed: 4, scale: 0.65 },
+      { near: NEAR.start, x: 3.6, z: 8.2, species: SPECIES.alder, shape: SHAPE.broad, seed: 9, scale: 0.6 },
     ],
   },
   marsh: {
     woods: {
       forest: { density: 0.3, scale: [0.33, 0.47], mix: [
-        { share: 5, species: 'pine', shape: 'tall' }, { share: 3, species: 'alder', shape: 'tall' }, { share: 2, species: 'alder', shape: 'young' }] },
+        { share: 5, species: SPECIES.pine, shape: SHAPE.tall }, { share: 3, species: SPECIES.alder, shape: SHAPE.tall }, { share: 2, species: SPECIES.alder, shape: SHAPE.young }] },
       meadow: { density: 0.05, scale: [0.42, 0.6], mix: [
-        { share: 5, species: 'alder', shape: 'leaning' }, { share: 4, species: 'alder', shape: 'multi' }, { share: 2, species: 'birch', shape: 'tall' }] },
+        { share: 5, species: SPECIES.alder, shape: SHAPE.leaning }, { share: 4, species: SPECIES.alder, shape: SHAPE.multi }, { share: 2, species: SPECIES.birch, shape: SHAPE.tall }] },
     },
   },
   barrow: {
     woods: {
       forest: { density: 0.3, scale: [0.34, 0.5], mix: [
-        { share: 7, species: 'pine', shape: 'tall' }, { share: 2, species: 'pine', shape: 'young' }, { share: 1, species: 'elm', shape: 'tall' }] },
+        { share: 7, species: SPECIES.pine, shape: SHAPE.tall }, { share: 2, species: SPECIES.pine, shape: SHAPE.young }, { share: 1, species: SPECIES.elm, shape: SHAPE.tall }] },
       meadow: { density: 0.05, scale: [0.42, 0.6], mix: [
-        { share: 4, species: 'pine', shape: 'open' }, { share: 3, species: 'elm', shape: 'aged' }, { share: 2, species: 'birch', shape: 'leaning' }] },
+        { share: 4, species: SPECIES.pine, shape: SHAPE.open }, { share: 3, species: SPECIES.elm, shape: SHAPE.aged }, { share: 2, species: SPECIES.birch, shape: SHAPE.leaning }] },
     },
   },
   ashlands: { // nothing is alive here: these trees have burnt down already
     woods: {
       ash: { density: 0.035, scale: [0.5, 0.75], mix: [
-        { share: 3, species: 'elm', shape: 'open' }, { share: 3, species: 'alder', shape: 'tall' }, { share: 2, species: 'pine', shape: 'tall' }] },
+        { share: 3, species: SPECIES.elm, shape: SHAPE.open }, { share: 3, species: SPECIES.alder, shape: SHAPE.tall }, { share: 2, species: SPECIES.pine, shape: SHAPE.tall }] },
     },
   },
   dunes: {},

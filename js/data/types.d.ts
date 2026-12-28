@@ -1,9 +1,10 @@
 // The shapes of the rows in js/data, for the type checker only: nothing loads this file. Names (items, enemies, effects …) are
-// taken from the tables themselves, so a new row needs no change here, and only a new field does.
-import type { ATTRS, CLASSES } from './classes.js';
+// taken from the tables themselves and from enums.js, so a new row or value needs no change here, and only a new field does.
+import type { CLASSES } from './classes.js';
 import type { BEINGS, FIXTURES } from './blocking.js';
 import type { CASTS } from './casts.js';
 import type { ENEMIES } from './enemies.js';
+import type * as E from './enums.js';
 import type { HEROES } from './heroes.js';
 import type { ITEMS } from './items.js';
 import type { OBJECTS } from './objects.js';
@@ -12,7 +13,10 @@ import type { WX } from '../sim/weather.js';
 import type { EFFECTS } from '../render/effects.js';
 import type { MOTIONS } from '../render/motions.js';
 
-export type AttrId = keyof typeof ATTRS;
+/** The values of an enum of enums.js. */
+type ValueOf<T> = T[keyof T];
+
+export type AttrId = ValueOf<typeof E.ATTR>;
 export type ClassId = keyof typeof CLASSES;
 export type HeroId = keyof typeof HEROES;
 export type ItemId = keyof typeof ITEMS;
@@ -32,13 +36,15 @@ export type SkillId = Exclude<CastId, 'strike' | 'shot' | 'spark' | 'throw' | 't
 export type Range = [min: number, max: number];
 export type Attrs = Record<AttrId, number>;
 export type Stack = [id: ItemId, count: number];
-export type Coating = 'fire' | 'frost' | 'shock' | 'poison' | 'oil';
-export type DamageType = 'physical' | 'fire' | 'frost' | 'shock' | 'poison';
-export type Element = 'fire' | 'frost' | 'shock' | 'resin' | 'salt';
-export type Tool = 'knife' | 'axe' | 'pickaxe' | 'mortar' | 'hammer' | 'fire';
-export type Station = 'alchemy' | 'workbench' | 'forge' | 'campfire';
-export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
-export type BarrelLiquid = 'oil' | 'water' | 'poison' | 'powder';
+export type Coating = ValueOf<typeof E.COATING>;
+export type DamageType = ValueOf<typeof E.DAMAGE>;
+export type Element = ValueOf<typeof E.ELEMENT>;
+export type Tool = ValueOf<typeof E.TOOL>;
+export type Station = ValueOf<typeof E.STATION>;
+export type Rarity = ValueOf<typeof E.TIER>;
+export type Liquid = ValueOf<typeof E.LIQUID>;
+export type Status = ValueOf<typeof E.STATUS>;
+export type BarrelLiquid = ValueOf<typeof E.BARREL>;
 export type Herb = 'healroot' | 'emberroot' | 'frostleaf' | 'stormcap' | 'nightshade';
 
 // ---- items.js
@@ -54,12 +60,12 @@ export interface ItemRow {
   stack?: number;
   tools?: Tool[];
   r?: Rarity;
-  slot?: 'weapon' | 'offhand' | 'armor';
-  weapon?: Weapon; armor?: number; mat?: 'wood' | 'metal' | 'cloth' | 'leather'; light?: Range;
+  slot?: ValueOf<typeof E.SLOT>;
+  weapon?: Weapon; armor?: number; mat?: ValueOf<typeof E.MATERIAL>; light?: Range;
   forged?: boolean; ammo?: boolean; herb?: boolean; throwDmg?: Range;
-  coat?: Coating; liquid?: 'water' | 'oil' | 'poison';
-  use?: { heal?: Range; cure?: string[]; risk?: string; status?: [id: string, rounds: number]; drink?: boolean; returns?: 'empty_flask' };
-  throw?: { liquid?: 'water' | 'oil' | 'poison' | 'smoke'; el?: Element; r?: number; dmg?: Range; type?: DamageType; heal?: Range; explosion?: boolean };
+  coat?: Coating; liquid?: Exclude<Liquid, 'smoke'>;
+  use?: { heal?: Range; cure?: Status[]; risk?: Status; status?: [id: Status, rounds: number]; drink?: boolean; returns?: 'empty_flask' };
+  throw?: { liquid?: Liquid; el?: Element; r?: number; dmg?: Range; type?: DamageType; heal?: Range; explosion?: boolean };
 }
 /** An item as the game sees it, with what was left out filled in. */
 export interface Item extends ItemRow { id: ItemId; stack: number; tools: Tool[] }
@@ -91,7 +97,7 @@ export interface Enemy {
   res?: Partial<Record<DamageType, number>>;
   /** light it gives, [bright, dim] */
   glow?: Range;
-  trail?: 'fire' | 'frost' | 'poison'; deathEl?: 'fire' | 'frost';
+  trail?: ValueOf<typeof E.TRAIL>; deathEl?: Element;
   beast?: boolean; boss?: boolean; darkvision?: boolean; metal?: boolean; prefersRange?: boolean; storm?: boolean;
 }
 
@@ -125,12 +131,13 @@ export interface Recipe { id: RecipeId; in: Partial<Record<ItemId, number>>; too
 
 // ---- levels.js
 
+type P = typeof E.PROP;
 export type Prop =
-  | ['barrel', BarrelLiquid] | ['chest' | 'crate', Stack[]] | ['gas' | 'oil', number]
-  | ['hive' | 'loose' | 'sluice' | 'falls' | 'seep' | 'geyser' | 'lantern' | 'fissure' | 'well' | 'rod'];
+  | [P['barrel'], BarrelLiquid] | [P['chest' | 'crate'], Stack[]] | [P['gas' | 'oil'], number]
+  | [Exclude<ValueOf<P>, 'barrel' | 'chest' | 'crate' | 'gas' | 'oil'>];
 export interface Fight {
   id: string; name: string; at: number; boss?: boolean;
-  clear: 'grass' | 'bog' | 'camp' | 'marsh' | 'ruin' | 'icepool' | 'crypt' | 'ash' | 'dune' | 'oasis';
+  clear: ValueOf<typeof E.CLEARING>;
   enemies: EnemyId[]; perPlayer: EnemyId[]; hpMul: number; dmgMul: number; target: number; props?: Prop[];
 }
 export interface Level {
@@ -144,16 +151,16 @@ export type LevelId = 'greenwood' | 'marsh' | 'barrow' | 'ashlands' | 'dunes';
 // ---- scenery.js
 
 export interface TreeLook {
-  species: 'alder' | 'birch' | 'elm' | 'pine';
-  shape: 'tall' | 'broad' | 'open' | 'young' | 'leaning' | 'multi' | 'aged';
+  species: ValueOf<typeof E.SPECIES>;
+  shape: ValueOf<typeof E.SHAPE>;
   leaves?: number; age?: number;
 }
 export interface Wood { density: number; scale: Range; mix: (TreeLook & { share: number })[] }
 export interface Place { near?: string; x: number; z: number }
 export interface House extends Place {
-  facing: 'north' | 'east' | 'south' | 'west'; turn?: number; seed?: number;
-  skin?: 'stone' | 'timber' | 'plaster' | 'boards'; roof?: 'shingle' | 'thatch'; storeys?: 1 | 2;
-  wing?: 'none' | 'low' | 'tall'; leanTo?: 'none' | 'yes'; canopy?: 'none' | 'yes'; chimney?: 'outside' | 'inside'; gables?: 'plain' | 'boards';
+  facing: ValueOf<typeof E.FACING>; turn?: number; seed?: number;
+  skin?: ValueOf<typeof E.SKIN>; roof?: ValueOf<typeof E.ROOF>; storeys?: 1 | 2;
+  wing?: ValueOf<typeof E.WING>; leanTo?: ValueOf<typeof E.LEAN_TO>; canopy?: 'none' | 'yes'; chimney?: 'outside' | 'inside'; gables?: 'plain' | 'boards';
   size?: number; wear?: number; ivy?: number;
   stores?: { type: 'chest' | 'crate'; items: Stack[] }[];
 }
@@ -179,13 +186,13 @@ export interface Edge {
   set?: Record<string, boolean | string>; cost?: Stack; reward?: Stack[]; aggro?: string; open?: string[]; despawn?: string[];
 }
 export interface QuestNode {
-  objective: string; hint?: string; status?: 'failed' | 'completed'; handoff?: boolean;
+  objective: string; hint?: string; status?: ValueOf<typeof E.QUEST_STATUS>; handoff?: boolean;
   markers?: (string | { target: string; when: Condition[] })[]; edges?: Edge[];
 }
 export type Site = {
   site: string; name: string; wx: number; wz: number; color?: string; installOnRestore?: boolean; restoreAt?: string;
   vulnerable?: boolean; hp?: number; maxHp?: number; st?: object; grp?: string; stationary?: boolean; noticeRange?: number;
-} & ({ kind: 'npc'; type: 'quest_contact' | 'quest_captive' } | { kind: 'object'; type: ObjectId } | { kind: 'enemy'; type: EnemyId });
+} & ({ kind: 'npc'; type: ValueOf<typeof E.QUEST_NPC> } | { kind: 'object'; type: ObjectId } | { kind: 'enemy'; type: EnemyId });
 export interface Quest {
   id: string; level: number; title: string;
   offer: { target: string; label: string; objective: string; hint: string; to: string; text: string };
