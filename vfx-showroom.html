@@ -708,7 +708,7 @@ function plantGrove() {
       if (i === cx && j === cy || map.inb(i,j) && Math.hypot(hx(i,j)-x,hz(i,j)-z) < plan.thick*scale+.1) cells.push({type:'tree', x:i, y:j});
     return cells;
   };
-  if (list.length) grove = {wood:createTrees(r,list,{yields:true}), cells:list.flatMap(trunk)};
+  if (list.length) grove = {wood:createTrees(r,list,{clear:.6}), cells:list.flatMap(trunk)};
   if (grove) r.loading?.wait(grove.wood.ready,'Growing trees'); // the loading screen stays until they stand
 }
 function setBiome(next) {

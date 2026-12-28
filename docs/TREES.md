@@ -35,8 +35,8 @@ Trees are as high as in reality, measured by the scale that people, houses and g
 - **The seed picks the height**, anywhere in `grown` of the species in `species.js`. Each shape has a `part` of it: a young tree is a third as high, an aged one is lower and wider.
 - **A tall tree is not a small one enlarged.** `treePlan` gives it more layers of pads or tiers of boughs, a crown that is wider by the power of 0.4 and a trunk that is thicker by the power of 0.25. Leaves and bark keep their size.
 - **The level of detail goes by the size of the leaves**, `detail` in the plan, and not by the height. Otherwise a whole wood would be drawn with single leaves.
-- **A crown between the camera and what it looks at is not drawn.** Only the foot of the trunk stays, and its shadow. See `veilOf()` in `veil.js`. The groves of the playground ask for that with `yields`; the generator and the campaign do not.
-- **`stunted` trees** keep the 5 to 11 m that their shapes were drawn for. The caverns, whose halls are low, the woods of the campaign and the stress test use them.
+- **A crown between the camera and what it looks at is not drawn.** Only the foot of the trunk stays, and its shadow. See `veilOf()` in `veil.js`. The groves of the playground and the woods of the campaign ask for that with `clear`; the generator does not.
+- **`stunted` trees** keep the 5 to 11 m that their shapes were drawn for. The caverns, whose halls are low, and the stress test use them.
 
 ## Biomes and fire
 
@@ -62,8 +62,8 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 - **The biomes of the playground have trees of their own**, listed by biome in [`vfx/groves.js`](../js/render/vfx/groves.js) with their species, shapes, number of seeds and sizes. They follow the seed of the land and keep off the stage, water, paths, streets, rock and the sight of the cameras. *Empty* has none, and neither has a land that shows the tree generator. `tests/groves.test.js` checks them.
 - **The simulation owns the trees.** They block the way and the sight, burn, are felled and grow back as before. `models/woods.js` only draws what their records say. A tree is always the same one, because its look comes from its cell.
 - **Every tree is grown alive, on fire and burnt down at once**, so a change shows another of the three and nothing has to grow in the middle of a fight.
-- **They are small on purpose, and `stunted`.** In a dense wood trees stand a metre apart. At a scale of 0.5 and more they hid the fighters; between a third and a half they show as much as the plain cones did.
-- **The mouse finds plain shapes** that are as large as the trees and are not drawn: `trunk`, `round` and `pine` among the pools of the renderer.
+- **They are as high as in reality, though many stand only a metre apart.** So no crown hides what is within `CLEAR` units (`woods.js`) of the point the camera looks at, and with `FOREST` (`detail.js`) only the closest trees get single leaves. At night the share `MOONLIT` of the trees casts no shadow, or the ground below them would be black. Which cells a tree blocks does not depend on its height.
+- **The mouse finds the foot of the trunk**, a plain shape that is not drawn: `trunk` among the pools of the renderer. A crown that is left out must not catch a click on whoever stands below it.
 
 ## How it works
 

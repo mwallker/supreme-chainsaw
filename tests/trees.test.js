@@ -4,6 +4,7 @@ import { biomes } from '../js/render/vfx/biome-profiles.js';
 import { crownColours, palettes } from '../js/render/vfx/palettes.js';
 import { paintRamp } from '../js/render/vfx/paint.js';
 import { closest, detailOf, shareOf } from '../js/render/detail.js';
+import { SCENERY } from '../js/data/scenery.js';
 import { inMetres } from '../js/data/scale.js';
 import { DOOR_TOP, EAVE } from '../js/render/buildings/plan.js';
 import { veilOf } from '../js/render/trees/veil.js';
@@ -139,12 +140,19 @@ for (const kind of kinds) for (const shape of Object.keys(species[kind].shapes))
   const small = treePlan({ seed: 718, species: kind, shape, stunted: true });
   assert.ok(small.high < 8, `a stunted ${name} is ${small.high.toFixed(1)} units high`);
 }
+// ---- the woods of the campaign are as high as those of the playground
+for (const [level, { woods = {} }] of Object.entries(SCENERY)) for (const [ground, { scale: [least, most], mix }] of Object.entries(woods)) {
+  const high = mix.filter((m) => m.shape === 'tall').flatMap(({ species: kind, shape }) => [1, 2].map((seed) => inMetres(treePlan({ seed, species: kind, shape }).high)));
+  for (const h of high) assert.ok(h * least > 8 && h * most < 33, `a tree of ${level}, ${ground} is ${(h * least).toFixed(0)} to ${(h * most).toFixed(0)} m high`);
+}
 // ---- a crown that hides what the camera looks at gives way, and the others do not
 {
   const eye = { x: 0, y: 14, z: 10 }, goal = { x: 0, y: 0, z: 0 }, veil = (x, z) => veilOf(eye, goal, [x, 0, z], 4, 12, 3);
   assert.equal(veil(0, 5), 1, 'a tree in front of the camera');
   assert.equal(veil(0, -8), 0, 'a tree behind what it looks at');
   assert.equal(veil(12, 5), 0, 'a tree to the side');
+  assert.equal(veilOf(eye, goal, [6, 0, 3], 4, 12, 3), 0, 'a crown beside the line of sight stays');
+  assert.equal(veilOf(eye, goal, [6, 0, 3], 4, 12, 3, 5), 1, 'but not where a whole fight has to be seen, as in the campaign');
   let last = 1;
   for (let x = 0; x <= 12; x += .05) { const v = veil(x, 5); assert.ok(v <= last + 1e-9 && last - v < .2, 'it comes back little by little'); last = v; }
 }

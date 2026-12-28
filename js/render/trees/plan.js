@@ -36,7 +36,7 @@ function taller(layers,more) {
 /**
  * `species`, `shape` and `season` may be 'auto', and then follow the seed. In a biome with a palette the season is that of the biome.
  * A tree is as high as trees are in reality, and the seed says where in the range of its species. A `stunted` one is as high as its
- * shape was drawn, 5 to 11 m at a scale of 1: for low halls, and for the woods of the campaign, which are tuned to it.
+ * shape was drawn, 5 to 11 m at a scale of 1, for low halls.
  */
 export function treePlan({seed=718, stunted=false, species:kind=AUTO, shape=AUTO, season=AUTO, size, leaves, age, burnt, biome}={}) {
   const look = palettes[biome];

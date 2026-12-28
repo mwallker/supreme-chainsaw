@@ -3,6 +3,8 @@
 
 /** Down to which size each is drawn near and at middle detail: its height as a part of the height of the picture. */
 export const TREES = [.38,.19], GOODS = [.06,.022];
+/** Trees of a dense wood, where a hundred of them stand in the picture and their crowns reach up to the camera. */
+export const FOREST = [1.3,.4];
 const SLACK = 1.12; // it loses detail only a little later than it gains it, so that it does not flicker between two levels
 export const FADE = 350; // ms in which one level dissolves into the next
 

@@ -4,7 +4,7 @@ import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../draw-list.js';
 import { veilOf } from './veil.js';
-import { closest, detailOf, finest, shareOf, FADE } from '../detail.js';
+import { closest, detailOf, finest, shareOf, FADE, TREES } from '../detail.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
@@ -22,14 +22,17 @@ function geometryOf({position,normal,uv,tone,sway,index},shadow) {
 /**
  * `places` are trees as {plan, at:[x, y, z], yaw, scale, tint}; those with the same plan object share their meshes. `shared` comes from
  * treeMaterials. Returns the trees at once and grows them in workers: wait for `ready`, a promise for true, or false if they were
- * disposed of before. With `yields`, a crown between the camera and its focus is not drawn, see veilOf(). Then call `look(camera)` before every frame.
+ * disposed of before. `clear` is how many units around
+ * the focus of the camera no crown may hide, see veilOf(); without it all are drawn. `levels` says from which size on a tree is drawn near and at middle
+ * detail, like TREES in detail.js: a dense wood cannot have as many single leaves. `moonlit` is the share
+ * of the trees that cast no shadow in the middle of the night. Then call `look(camera)` before every frame.
  */
-export function plantTrees(places,shared,yields=false) {
+export function plantTrees(places,shared,{clear,levels=TREES,moonlit=0}={}) {
   const group = new THREE.Group(), kinds = new Map();
   for (const p of places) { if (!kinds.has(p.plan)) kinds.set(p.plan,[]); kinds.get(p.plan).push(p); }
   const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), off = new THREE.Vector3(), goal = new THREE.Vector3(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
   const hidden = new Set(); // places that are empty now
-  let shade = 0; // the reach of the shadows at the last look
+  let shade = 0, lets = 0; // the reach of the shadows at the last look, and the share of trees that cast none
   let fading = false; // some trees change their level now
   let gone = false, distant = false, stale = true, limit = finest;
   const job = shared.shop.run([...kinds.keys()].map(plan=>({kind:TASK.GROW,plan,levels:LEVELS})));
@@ -85,7 +88,7 @@ export function plantTrees(places,shared,yields=false) {
     },
     /**
      * Choose what to draw. Costs nothing while the camera stands still and no tree changes its level: then both are drawn for a moment, and the
-     * new one takes over pixel by pixel. `sun` is what the shadows cover: a square around `at` that reaches as
+     * new one takes over pixel by pixel. `sun` is `day`, from 0 at night to 1, and what the shadows cover: a square around `at` that reaches as
      * far as `reach` to both sides along `right` and `up`. Without it every tree casts one.
      * `focus` is the point {x, z} that the camera turns round. A tree then has the detail that it needs where it comes closest in a whole turn, so
      * that none changes while the camera turns.
@@ -93,8 +96,9 @@ export function plantTrees(places,shared,yields=false) {
     look(camera,sun,focus) {
       now.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       if (limit!==finest) { limit = finest; stale = true; }
-      if (!stale && !fading && seen.equals(now) && shade===sun?.reach) return;
-      seen.copy(now); stale = false; shade = sun?.reach;
+      const through = Math.round(moonlit*(1-(sun?.day ?? 1))*50)/50;
+      if (!stale && !fading && seen.equals(now) && shade===sun?.reach && lets===through) return;
+      seen.copy(now); stale = false; shade = sun?.reach; lets = through;
       frustum.setFromProjectionMatrix(now);
       const eye = camera.position, lens = camera.projectionMatrix.elements[5], time = performance.now();
       // What the camera looks at: the point on its line of sight above `focus`. Crowns in between give way, and only the foot of their trunks stays.
@@ -108,10 +112,11 @@ export function plantTrees(places,shared,yields=false) {
           if (hidden.has(list[i])) continue;
           const o = i*16, scale = list[i].scale || 1;
           ball.center.set(matrices[o+12],matrices[o+13]+plan.high*scale/2,matrices[o+14]); ball.radius = round*scale;
-          if (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius)
+          if (i*.618034%1<through) { /* the moon shines through it, always the same trees */ }
+          else if (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius)
             meshes[3].instanceMatrix.array.set(matrices.subarray(o,o+16),meshes[3].count++*16);
-          const veil = yields && focus ? veilOf(eye,goal,[matrices[o+12],matrices[o+13],matrices[o+14]],plan.crownFrom*scale,plan.high*scale,plan.reach*scale) : 0;
-          const away = ball.center.distanceTo(eye), own = distant ? 2 : detailOf(shareOf(plan.detail*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4);
+          const veil = clear!==undefined && focus ? veilOf(eye,goal,[matrices[o+12],matrices[o+13],matrices[o+14]],plan.crownFrom*scale,plan.high*scale,plan.reach*scale,clear) : 0;
+          const away = ball.center.distanceTo(eye), own = distant ? 2 : detailOf(shareOf(plan.detail*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4,levels);
           const level = veil===1 ? Math.max(1,own) : own; // nobody sees its leaves
           const was = last[i];
           last[i] = level; before[i] = away; // of a tree out of view too, or it would change when a turn of the camera brings it in

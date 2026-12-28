@@ -75,7 +75,7 @@ const STATIC = new Set(Object.keys(STATIC_PROPS));
 const FIRELIGHT = new THREE.Color('#ff9a40');
 const NEAR_LOAD = 60; // metres from the player within which the houses stand before the loading screen goes
 const FREEZES = new Set([OBJECT.CRATE, OBJECT.CHEST, OBJECT.STRONGBOX, OBJECT.BARREL, OBJECT.PILE]), ICED = { frozen: 1 };
-const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
+const STILL_POOLS = ['trunk', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 
 /** Sends only the first n items of a buffer to the card, not all that it has room for. With none there is nothing to send. */
@@ -665,16 +665,12 @@ export class Renderer {
   initPools() {
     const S = this.scene;
     const trunkG = new THREE.CylinderGeometry(0.07, 0.12, 1, 6).translate(0, 0.5, 0);
-    const roundG = new THREE.IcosahedronGeometry(0.5, 0);
-    const pineG = new THREE.ConeGeometry(0.48, 1.2, 7).translate(0, 0.6, 0);
     const P = (g, m, cap, o) => new Pool(S, g, m, cap, o);
     // the same painted stone as the boulders of the biomes
     this.rockLook = stoneMaterial(718, { value: 0 });
     this.p = {
       // what the mouse finds of a tree. Its looks are in models/woods.js
       trunk: P(trunkG, basic('#ffffff'), 3000, { pick: true, draw: false }),
-      round: P(roundG, basic('#ffffff'), 2500, { pick: true, draw: false }),
-      pine: P(pineG, basic('#ffffff'), 2500, { pick: true, draw: false }),
       stump: P(new THREE.CylinderGeometry(0.15, 0.17, 0.18, 7).translate(0, 0.09, 0), lam('#7a5230'), 2000),
       rock: P(stoneGeometry(718, 3), this.rockLook, 1500, { pick: true }),
       bush: P(new THREE.IcosahedronGeometry(0.3, 0), lam('#ffffff', { flatShading: true }), 1500),
@@ -745,7 +741,7 @@ export class Renderer {
     for (const [layer, thing] of [[this.rangeL, 'Range'], [this.aoeL, 'Blast area']]) for (const m of [layer.mesh, layer.rim, layer.rimDark]) m.name = 'Markers/' + thing;
     this.areaL.mesh.name = 'Markers/Area';
     this.lightL.mesh.name = 'Markers/Light and shade';
-    this.pickPools = [this.p.trunk, this.p.round, this.p.pine, this.p.rock, this.p.missing];
+    this.pickPools = [this.p.trunk, this.p.rock, this.p.missing];
     // hover outline (follows the ground) + active turn ring
     // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
     const glowTex = (w, h, alpha) => {
@@ -1498,7 +1494,7 @@ export class Renderer {
       if (shine && model.g.visible && near(e.x, e.y)) { const at = model.g.position; lightCands.push([at.x, at.y + shine.y, at.z, shine.strength, e.id, shine]); }
       if (e.kind === KIND.OBJECT) {
         if ((e.type === OBJECT.BURNING_TREE || e.type === OBJECT.BURNING_SCAFFOLD) && near(e.x, e.y)) {
-          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === OBJECT.BURNING_TREE ? treeSize(this, e).high / 1.8 : 1; // a tall tree burns higher up
+          const y = this.footing(e), { x: wx, z: wz } = posOf(e), k = e.type === OBJECT.BURNING_TREE ? Math.min(4, treeSize(this, e).high / 1.8) : 1; // a tall tree burns higher up, to where its crown begins
           for (let i = 0; i < 4; i++) flame(wx - 0.25 + hash(e.x, e.y, i) * 0.5, y + (e.type === OBJECT.BURNING_TREE ? 0.1 + i * 0.25 : 0.5 + hash(e.x, e.y, i + 2) * 0.7) * k, wz - 0.25 + hash(e.x, e.y, i + 4) * 0.5, 1.05, i);
           lightCands.push([wx, y + 1.2 * k, wz, 1.4]);
         } else if ((e.type === OBJECT.CAMPFIRE || e.type === OBJECT.FORGE) && e.lit && near(e.x, e.y)) {

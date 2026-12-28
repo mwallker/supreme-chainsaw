@@ -40,13 +40,11 @@ export const STATIC_PROPS = {
   },
 };
 
-/** Trees are drawn by woods.js, a whole wood at once. These plain shapes are not seen: they are what the mouse finds, and as large as the tree. */
-function tree(e, { p, x, y, z, tree: { high, reach, pine } }) {
-  const bare = e.type === OBJECT.BURNT_TREE;
-  p.trunk.add(x, y, z, 1, high * (bare ? 0.9 : 0.5), 1, 0, null, e.id);
-  if (bare) return;
-  if (pine) p.pine.add(x, y + high * 0.12, z, reach * 1.7, high * 0.73, reach * 1.7, 0, null, e.id);
-  else p.round.add(x, y + high * 0.68, z, reach * 1.6, high * 0.6, reach * 1.6, 0, null, e.id);
+/** Trees are drawn by woods.js, a whole wood at once. This plain shape is not seen: it is what the mouse finds. That is the foot of the
+ * trunk, which always shows. A crown may be left out, see trees/veil.js, and must not catch a click on whoever stands below it. */
+function tree(e, { p, x, y, z, tree: { high, thick } }) {
+  const wide = Math.max(1, thick / 0.1);
+  p.trunk.add(x, y, z, wide, Math.min(high, 3), wide, 0, null, e.id);
 }
 
 const ROCK = 0.38; // the shared stone shape has radius one

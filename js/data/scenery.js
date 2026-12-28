@@ -4,7 +4,7 @@
 //
 // `woods` are the trees that are scattered over the land, by the ground they grow on: forest, meadow, ash or other.
 //     density   how many of the square metres carry a tree, from 0 to 1
-//     scale     [smallest, largest]. A tree of scale 1 is 3 to 6 m high, and a door 1.5 m: in a dense wood larger ones hide the fighters
+//     scale     [smallest, largest]. A tree of scale 1 is as high as in reality, 12 to 30 m when it is grown, see scale.js
 //     mix       which trees, and `share` is how often each of them comes up
 //
 // `trees` are single ones on a chosen spot, on top of the woods. They block the way, burn and can be chopped like all others.
@@ -35,10 +35,10 @@ import { OBJECT } from './objects.js';
 export const SCENERY = {
   greenwood: {
     woods: {
-      forest: { density: 0.3, scale: [0.33, 0.47], mix: [
+      forest: { density: 0.3, scale: [0.7, 1.05], mix: [
         { share: 6, species: SPECIES.PINE, shape: SHAPE.TALL }, { share: 2, species: SPECIES.PINE, shape: SHAPE.YOUNG },
         { share: 1, species: SPECIES.BIRCH, shape: SHAPE.TALL }, { share: 1, species: SPECIES.ALDER, shape: SHAPE.TALL }] },
-      meadow: { density: 0.05, scale: [0.42, 0.6], mix: [
+      meadow: { density: 0.05, scale: [0.75, 1.1], mix: [
         { share: 3, species: SPECIES.ELM, shape: SHAPE.BROAD }, { share: 3, species: SPECIES.BIRCH, shape: SHAPE.TALL }, { share: 3, species: SPECIES.ALDER, shape: SHAPE.TALL },
         { share: 1, species: SPECIES.PINE, shape: SHAPE.TALL }] },
     },
@@ -50,30 +50,30 @@ export const SCENERY = {
       { near: NEAR.START, x: -0.8, z: 7.6, facing: FACING.NORTH, turn: 3, seed: 12, skin: SKIN.BOARDS, roof: ROOF.SHINGLE, storeys: 1, wing: WING.NONE, leanTo: LEAN_TO.NONE, size: 0 },
     ],
     trees: [
-      { near: NEAR.START, x: -9.8, z: -0.4, species: SPECIES.ELM, shape: SHAPE.AGED, seed: 11, scale: 0.8 },
-      { near: NEAR.START, x: 7.4, z: -2.6, species: SPECIES.BIRCH, shape: SHAPE.MULTI, seed: 4, scale: 0.65 },
-      { near: NEAR.START, x: 3.6, z: 8.2, species: SPECIES.ALDER, shape: SHAPE.BROAD, seed: 9, scale: 0.6 },
+      { near: NEAR.START, x: -9.8, z: -0.4, species: SPECIES.ELM, shape: SHAPE.AGED, seed: 11, scale: 1 },
+      { near: NEAR.START, x: 7.4, z: -2.6, species: SPECIES.BIRCH, shape: SHAPE.MULTI, seed: 4, scale: 0.95 },
+      { near: NEAR.START, x: 3.6, z: 8.2, species: SPECIES.ALDER, shape: SHAPE.BROAD, seed: 9, scale: 0.9 },
     ],
   },
   marsh: {
     woods: {
-      forest: { density: 0.3, scale: [0.33, 0.47], mix: [
+      forest: { density: 0.3, scale: [0.7, 1.05], mix: [
         { share: 5, species: SPECIES.PINE, shape: SHAPE.TALL }, { share: 3, species: SPECIES.ALDER, shape: SHAPE.TALL }, { share: 2, species: SPECIES.ALDER, shape: SHAPE.YOUNG }] },
-      meadow: { density: 0.05, scale: [0.42, 0.6], mix: [
+      meadow: { density: 0.05, scale: [0.75, 1.1], mix: [
         { share: 5, species: SPECIES.ALDER, shape: SHAPE.LEANING }, { share: 4, species: SPECIES.ALDER, shape: SHAPE.MULTI }, { share: 2, species: SPECIES.BIRCH, shape: SHAPE.TALL }] },
     },
   },
   barrow: {
     woods: {
-      forest: { density: 0.3, scale: [0.34, 0.5], mix: [
+      forest: { density: 0.3, scale: [0.7, 1.05], mix: [
         { share: 7, species: SPECIES.PINE, shape: SHAPE.TALL }, { share: 2, species: SPECIES.PINE, shape: SHAPE.YOUNG }, { share: 1, species: SPECIES.ELM, shape: SHAPE.TALL }] },
-      meadow: { density: 0.05, scale: [0.42, 0.6], mix: [
+      meadow: { density: 0.05, scale: [0.75, 1.1], mix: [
         { share: 4, species: SPECIES.PINE, shape: SHAPE.OPEN }, { share: 3, species: SPECIES.ELM, shape: SHAPE.AGED }, { share: 2, species: SPECIES.BIRCH, shape: SHAPE.LEANING }] },
     },
   },
   ashlands: { // nothing is alive here: these trees have burnt down already
     woods: {
-      ash: { density: 0.035, scale: [0.5, 0.75], mix: [
+      ash: { density: 0.035, scale: [0.7, 1], mix: [
         { share: 3, species: SPECIES.ELM, shape: SHAPE.OPEN }, { share: 3, species: SPECIES.ALDER, shape: SHAPE.TALL }, { share: 2, species: SPECIES.PINE, shape: SHAPE.TALL }] },
     },
   },
