@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { BIOME, SKY_WAY } from '../enums.js';
 import { frameCost } from '../frame-cost.js';
 import { WIDE, layout } from '../trees/atlas.js';
-import { blockerFragment, blockerVertex, gridFillFragment, gridLayerFragment, gridRayFragment, groundMapFragment, groundRayFragment, skyHead, skyWay, wholeVertex } from '../shaders/sky-shade.glsl.js';
+import { blockerFragment, blockerVertex, trunkFootFragment, trunkFootVertex, gridFillFragment, gridLayerFragment, gridRayFragment, groundMapFragment, groundRayFragment, skyHead, skyWay, wholeVertex } from '../shaders/sky-shade.glsl.js';
 
 const CELL = .5;      // units between two points of the grid
 const HEAD_ROOM = 9;  // units of the grid above the highest ground: a house of two storeys
@@ -18,6 +18,8 @@ const LOWEST = .34;   // sine of the lowest direction: what stands low in the sk
 const CROWN = .6;     // how much of the light the leaves of a crown keep; its wood keeps all
 const QUIET = 250;    // ms without a change before it is baked again: things often come together
 const FADE = 600;     // ms in which the first bake of a world appears
+const FOOT_DARK = .6;  // how much light the patch at the foot of a trunk takes, of the sun too: contact would not show in full sun otherwise
+const footReach = thick => 3.2*thick+.9; // units from the middle of a trunk to the edge of its patch
 /** Where the bark lies across the sheet of every species, in texture coordinates. Nothing else lies above or below it, so this tells wood from leaves. */
 export const barkSpan = () => [layout.bark.x/WIDE,(layout.bark.x+layout.bark.w)/WIDE];
 
@@ -100,7 +102,7 @@ export class SkyShade {
     }
     frameCost.did('Shade of the sky baked',from);
   }
-  dispose() { this.#stop(); this.#neutral(); this.#free(); for (const t of Object.values(this.#none)) t.dispose(); for (const m of Object.values(this.#tools?.materials || {})) m.dispose(); this.#tools?.leaves.dispose(); this.#tools?.quad.geometry.dispose(); }
+  dispose() { this.#stop(); this.#neutral(); this.#free(); for (const t of Object.values(this.#none)) t.dispose(); for (const m of Object.values(this.#tools?.materials || {})) m.dispose(); this.#tools?.leaves.dispose(); this.#tools?.foot.dispose(); this.#tools?.quad.geometry.dispose(); }
 
   #neutral() { Object.assign(this.uniforms.skyGrid,{value:this.#none.grid}); Object.assign(this.uniforms.skyGround,{value:this.#none.ground}); this.uniforms.skyStrength.value = 0; }
   #free() { for (const t of Object.values(this.#targets || {})) t.dispose(); this.#targets = null; }
@@ -115,8 +117,8 @@ export class SkyShade {
   #warm() {
     if (this.#warming) return;
     this.#warming = true;
-    const {materials,leaves} = this.#toolbox(), {gl} = this.r, scene = new THREE.Scene(), shape = new THREE.PlaneGeometry(), target = new THREE.WebGLRenderTarget(1,1), before = gl.getRenderTarget();
-    const some = [new THREE.InstancedMesh(shape,materials.solid,1),new THREE.InstancedMesh(shape,leaves,1)];
+    const {materials,leaves,foot} = this.#toolbox(), {gl} = this.r, scene = new THREE.Scene(), shape = new THREE.PlaneGeometry(), target = new THREE.WebGLRenderTarget(1,1), before = gl.getRenderTarget();
+    const some = [new THREE.InstancedMesh(shape,materials.solid,1),new THREE.InstancedMesh(shape,leaves,1),new THREE.InstancedMesh(shape,foot,1)];
     scene.add(...some,...Object.values(materials).map(m=>new THREE.Mesh(shape,m)));
     gl.setRenderTarget(target); // a shader for the canvas would be another one
     const warmed = this.r.warm(scene,scene);
@@ -128,7 +130,7 @@ export class SkyShade {
     if (this.#tools) return this.#tools;
     const shared = {lean:{value:new THREE.Vector2()}, from:{value:new THREE.Vector2()}, span:{value:new THREE.Vector2()}, low:{value:0}, blockers:{value:null}, crown:{value:CROWN}, bark:{value:new THREE.Vector2(...barkSpan().map((v,k)=>v+(k ? 1e-3 : -1e-3)))},
       heights:{value:null}, extent:{value:new THREE.Vector2()}, size:{value:new THREE.Vector2()}, lattice:{value:new THREE.Vector2()}, part:{value:0}, parts:{value:new THREE.Vector4()},
-      grid:{value:[1,1,1]}, across:{value:1}, cell:{value:CELL}, seen:{value:null}, layer:{value:0}, tall:{value:1}};
+      grid:{value:[1,1,1]}, across:{value:1}, cell:{value:CELL}, seen:{value:null}, feet:{value:null}, footDark:{value:FOOT_DARK}, layer:{value:0}, tall:{value:1}};
     const plain = {depthTest:false, depthWrite:false, toneMapped:false}, add = {...plain, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor};
     const highest = {...add, blendEquation:THREE.MaxEquation, side:THREE.DoubleSide, vertexShader:blockerVertex, fragmentShader:blockerFragment};
     const whole = (fragmentShader,how) => new THREE.ShaderMaterial({uniforms:shared, vertexShader:wholeVertex, fragmentShader, blending:THREE.NoBlending, ...how});
@@ -137,7 +139,7 @@ export class SkyShade {
     quad.name = 'Baked once/Shade of the sky';
     page.add(quad);
     scene.matrixWorldAutoUpdate = false;
-    return this.#tools = {shared, quad, page, scene, camera:new THREE.Camera(), leaves:new THREE.ShaderMaterial({...highest, defines:{LEAVES:1}, uniforms:{...shared,leaves:{value:null}}}),
+    return this.#tools = {shared, quad, page, scene, camera:new THREE.Camera(), leaves:new THREE.ShaderMaterial({...highest, defines:{LEAVES:1}, uniforms:{...shared,leaves:{value:null}}}), foot:new THREE.ShaderMaterial({...highest, uniforms:shared, vertexShader:trunkFootVertex, fragmentShader:trunkFootFragment}),
       materials:{solid:new THREE.ShaderMaterial({uniforms:shared,...highest}), groundRay:whole(groundRayFragment,add), gridRay:whole(gridRayFragment,add), fill:whole(gridFillFragment,plain), layer:whole(gridLayerFragment,plain), ground:whole(groundMapFragment,plain)}};
   }
   /** Fills a target, or a layer of it, with one of the materials. */
@@ -166,7 +168,8 @@ export class SkyShade {
     const sheet = [grid[0]*across,grid[2]*Math.ceil(grid[1]/across)], half = THREE.HalfFloatType;
     const run = {next:0, frames:0, ms:0, scratch, grid, cell, low, high, extent, size, meshes:[],
       blockers:keep(target(lowPower ? 2048 : 4096,lowPower ? 2048 : 4096,half,THREE.RGFormat)),
-      ground:keep(target(...size,half,THREE.RedFormat,smooth)), air:keep(target(...sheet,half,THREE.RGBAFormat)), spare:keep(target(...sheet,half,THREE.RGBAFormat))};
+      ground:keep(target(...size,half,THREE.RedFormat,smooth)), air:keep(target(...sheet,half,THREE.RGBAFormat)), spare:keep(target(...sheet,half,THREE.RGBAFormat)),
+      feet:keep(target(wide/2,Math.round(size[1]/2),THREE.UnsignedByteType,THREE.RedFormat,smooth)), trunks:[]};
     const ways = skyDirections(lowPower ? 32 : 64), sums = ways.map(skySides).reduce((all,s)=>all.map((v,k)=>v+s[k]),[0,0,0,0]);
     run.ways = ways.map(way=>({way, part:1/ways.length, parts:skySides(way).map((v,k)=>v/sums[k])}));
 
@@ -198,6 +201,7 @@ export class SkyShade {
         keep(leaves);
         block(mesh,geometry,leaves);
       },
+      foot(x,z,thick) { run.trunks.push([x,z,thick]); },
     });
     for (const t of [run.ground,run.air]) this.#clear(t);
     return run;
@@ -225,9 +229,24 @@ export class SkyShade {
     this.#draw(materials.gridRay,air);
     shared.blockers.value = null;
   }
+  /** Draws the patches at the feet of all trunks. Where two meet, the darker one counts. */
+  #drawFeet() {
+    const {feet,trunks} = this.#run, {foot,quad,scene,camera} = this.#tools, {gl} = this.r;
+    this.#clear(feet);
+    if (!trunks.length) return;
+    const mesh = new THREE.InstancedMesh(quad.geometry,foot,trunks.length), matrix = new THREE.Matrix4();
+    trunks.forEach(([x,z,thick],i)=>{ const reach = footReach(thick); mesh.setMatrixAt(i,matrix.makeScale(reach,reach,thick/reach).setPosition(x,z,0)); });
+    mesh.frustumCulled = false;
+    mesh.name = 'Baked once/Shade of the sky';
+    scene.children = [mesh];
+    gl.setRenderTarget(feet);
+    gl.render(scene,camera);
+    scene.children = [];
+    mesh.dispose();
+  }
   /** Puts the sums into the textures that the materials read. */
   #finish() {
-    const {shared,materials} = this.#tools, {ground,air,spare,grid,size,cell,low,high,extent} = this.#run, {uniforms} = this;
+    const {shared,materials} = this.#tools, {ground,air,spare,feet,grid,size,cell,low,high,extent} = this.#run, {uniforms} = this;
     shared.seen.value = air.texture; this.#draw(materials.fill,spare);
     shared.seen.value = spare.texture; this.#draw(materials.fill,air);
     const [nx,ny,nz] = grid, old = this.#targets;
@@ -236,13 +255,14 @@ export class SkyShade {
       // The layers of the texture lie on each other from the ground up, so its second and third axes are z and y of the world.
       const layers = new THREE.WebGL3DRenderTarget(nx,nz,ny,{depthBuffer:false});
       Object.assign(layers.texture,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
-      this.#targets = {grid:layers, ground:new THREE.WebGLRenderTarget(...size,{format:THREE.RGFormat,depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter})};
+      this.#targets = {grid:layers, ground:new THREE.WebGLRenderTarget(...size,{format:THREE.RGBAFormat,depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter})};
     }
     shared.seen.value = air.texture;
     for (let layer=0;layer<ny;layer++) { shared.layer.value = layer; this.#draw(materials.layer,this.#targets.grid,layer); }
-    shared.seen.value = ground.texture;
+    this.#drawFeet();
+    shared.seen.value = ground.texture; shared.feet.value = feet.texture;
     this.#draw(materials.ground,this.#targets.ground);
-    shared.seen.value = null;
+    shared.seen.value = shared.feet.value = null;
     uniforms.skyGrid.value = this.#targets.grid.texture; uniforms.skyGround.value = this.#targets.ground.texture;
     uniforms.skyBox.value.set(...extent,low,high-low); uniforms.skyCell.value = cell;
   }

@@ -38,7 +38,9 @@ for (const way of Object.values(SKY_WAY)) {
   assert.equal(before, copy, 'a copy keeps its own state');
   assert.equal(shader.uniforms.skyStrength, sky.uniforms.skyStrength, 'the uniforms are shared');
   assert.match(shader.fragmentShader, /reflectedLight\.indirectDiffuse \*=/, way);
-  assert.doesNotMatch(shader.fragmentShader, /reflectedLight\.directDiffuse \*=/, `${way}: sun and fires stay as bright as they are`);
+  // Only the patch at the foot of a trunk takes some of the sun, from the ground and from what grows there.
+  const sun = shader.fragmentShader.match(/reflectedLight\.directDiffuse \*= [^;]+/g) || [];
+  assert.deepEqual(sun, { [SKY_WAY.GROUND]: ['reflectedLight.directDiffuse *= foot'], [SKY_WAY.PLANT]: ['reflectedLight.directDiffuse *= skyLeft.a'], [SKY_WAY.TREE]: ['reflectedLight.directDiffuse *= skyLeft.a'] }[way] || [], `${way}: sun and fires stay as bright as they are`);
   assert.match(shader.vertexShader, /sky(At|Left) =/, way);
   keys.add(material.customProgramCacheKey());
 }

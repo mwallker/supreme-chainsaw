@@ -118,16 +118,35 @@ void main() {
   gl_FragColor = dot(v,vec4(1.))<.06 ? vec4(1.) : v;
 }`;
 
-/** The map of the ground: how much sky it sees, and how high it lies as a share of the grid's height. */
+/** The dark patch at the foot of a trunk, for each of them a square. Its matrix holds how far the patch reaches, where it lies, and what share of that is the trunk itself. */
+export const trunkFootVertex = /* glsl */ `
+uniform vec2 extent;
+varying vec2 off;
+varying float trunk;
+void main() {
+  off = position.xy;
+  trunk = instanceMatrix[2].z;
+  gl_Position = vec4((instanceMatrix*vec4(position.xy,0.,1.)).xy/extent*2.-1.,0.,1.);
+}`;
+export const trunkFootFragment = /* glsl */ `
+varying vec2 off;
+varying float trunk;
+void main() {
+  float away = 1.-smoothstep(trunk*.8,1.,length(off));
+  gl_FragColor = vec4(away,0.,0.,1.);
+}`;
+
+/** The map of the ground: how much sky it sees, how high it lies as a share of the grid's height, and what the patches at the feet of trunks leave of all light. */
 export const groundMapFragment = /* glsl */ `
-uniform highp sampler2D seen, heights;
+uniform highp sampler2D seen, heights, feet;
+uniform float footDark;
 uniform vec2 size, lattice;
 uniform float low, tall;
 void main() {
   vec2 at = gl_FragCoord.xy/size;
   float sum = 0.;
   for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++) sum += texture2D(seen,at+vec2(i,j)/size).r*float((2-abs(i))*(2-abs(j)));
-  gl_FragColor = vec4(sum/16.,(texture2D(heights,(at*(lattice-1.)+.5)/lattice).r-low)/tall,0.,1.);
+  gl_FragColor = vec4(sum/16.,(texture2D(heights,(at*(lattice-1.)+.5)/lattice).r-low)/tall,1.-footDark*texture2D(feet,at).r,1.);
 }`;
 
 // ------------------------------------------------------------ the look into it
@@ -148,7 +167,9 @@ float skyBeside(vec3 p, vec3 n) {
   vec4 most = mix(.5+.3*max(side,vec4(0.)),vec4(1.),max(0.,n.y));
   return clamp(dot(weight,seen)/dot(weight,most),0.,1.);
 }
-vec2 skyBelow(vec2 p) { return texture2D(skyGround,p/skyBox.xy).rg; }
+/** Of the ground at a place: the sky that it sees, its height, and what the foot of a trunk leaves of all light. */
+vec3 skyBelow(vec2 p) { return texture2D(skyGround,p/skyBox.xy).rgb; }
+float skyFoot(float left) { return mix(1.,left,min(skyStrength,1.)); }
 /** What is left of the light of the sky. Where none of it comes in there is still what the ground and the walls give back, so no corner is black. */
 vec3 skyShade(float seen) { return mix(vec3(1.),vec3(.36,.33,.41),min(skyStrength,1.)*(1.-pow(seen,max(skyStrength,1.)))); }
 `;
@@ -175,13 +196,17 @@ const ways = {
   ground:{head:'varying vec3 skyAt, skyUp;\n', vertexLooks:false, vertex:`{${place}skyAt = skyPoint.xyz; skyUp = ${facing};}\n`,
     fragment:/* glsl */ `{
   vec3 up = normalize(skyUp);
-  vec2 below = skyBelow(skyAt.xz);
+  vec3 below = skyBelow(skyAt.xz);
   float flatly = smoothstep(.55,.8,up.y)*(1.-smoothstep(.25,.6,abs(skyAt.y-skyBox.z-below.g*skyBox.w)));
-  ${dim('skyShade(mix(skyBeside(skyAt,up),below.r,flatly))')}}\n`},
+  ${dim('skyShade(mix(skyBeside(skyAt,up),below.r,flatly))')}  float foot = mix(1.,skyFoot(below.b),flatly);
+  reflectedLight.directDiffuse *= foot; reflectedLight.indirectDiffuse *= foot;
+}\n`},
   /** A plant is as bright as the ground that it grows from. */
-  plant:{head:'varying vec3 skyLeft;\n', vertexLooks:true, vertex:'skyLeft = skyShade(skyBelow(instanceMatrix[3].xz).r);\n', fragment:'reflectedLight.indirectDiffuse *= skyLeft;\n'},
-  /** Leaves know already how much of the sky their own crown leaves them, so only wood takes all of it. */
-  tree:{head:'varying vec3 skyLeft;\n', vertexLooks:true, vertex:`{${place}skyLeft = mix(vec3(1.),skyShade(skyBeside(skyPoint.xyz,${facing})),tone.w<.25 ? 1. : .3);}\n`, fragment:'reflectedLight.indirectDiffuse *= skyLeft;\n'},
+  plant:{head:'varying vec4 skyLeft;\n', vertexLooks:true, vertex:'{ vec3 below = skyBelow(instanceMatrix[3].xz); skyLeft = vec4(skyShade(below.r),skyFoot(below.b)); }\n',
+    fragment:'reflectedLight.indirectDiffuse *= skyLeft.rgb*skyLeft.a; reflectedLight.directDiffuse *= skyLeft.a;\n'},
+  /** Leaves know already how much of the sky their own crown leaves them, so only wood takes all of it. The herbs at the foot stand in its patch. */
+  tree:{head:'varying vec4 skyLeft;\n', vertexLooks:true, vertex:`{${place}skyLeft = vec4(mix(vec3(1.),skyShade(skyBeside(skyPoint.xyz,${facing})),tone.w<.25 ? 1. : .3),tone.w>.25 && tone.w<.75 ? skyFoot(skyBelow(skyPoint.xz).b) : 1.);}\n`,
+    fragment:'reflectedLight.indirectDiffuse *= skyLeft.rgb*skyLeft.a; reflectedLight.directDiffuse *= skyLeft.a;\n'},
 };
 /** How a kind of thing looks into the bake, by SKY_WAY: what its vertex shader does at the end, and its fragment shader once the light is known. */
 export const skyWay = way => ways[way];
