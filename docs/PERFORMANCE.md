@@ -18,6 +18,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 - Draw only what is in view. A mesh that spans the land is always in view, so leave out single instances, as `eachSeen` (meadow.js) and `stoneField` do.
 - Choose the detail by the size on the screen in pixels, not by distance or by the kind of thing, and let it switch back a little later than it switched, or it flickers (`plantLevel`, `stoneLevel`). `simplify` ([simplify.js](../js/render/simplify.js)) makes the coarser shapes.
 - **What grows round a body with a status** (roots, thorns, the heap of mud) keeps its levels in one index over the same corners: hand the lists of triangles to `withLevels` ([detail.js](../js/render/vfx/status/detail.js)), and bodies.js picks one by size. Wind all triangles outwards and give a leaf a back of its own, so that the insides of tubes are never drawn: with `DoubleSide` they cost a third of the time of the roots.
+- **A mesh over a whole large map**, such as the ground of the playground or the ceiling of the caverns, goes through `groundPieces` ([ground.js](../js/render/ground.js)): squares of 24 m, of which only those in view are drawn. They share the points and the material.
 - Leave out faces that nobody can see, such as the underside of a stone. Let flat ground have large triangles.
 - Look at it with **Triangles** checked in the showroom. A dense patch in the distance is a mistake even where it costs no time on a fast card.
 
@@ -115,13 +116,24 @@ Measured on 26 December 2026 in the showroom at 2560 by 1440, with the scattered
 
 A frame takes 0.3 to 0.6 ms of the processor in all of them. Under full load the card needs 1.5 ms for the Greenwood and for the hall of the caverns, 1.4 ms for the Voidscar, and 2.2 ms for `inside`, or about 1.3 ms with the fire hidden (measured before the stalactites had levels of detail). Changing to the Greenwood or the caverns again stops the page for 0.16 to 0.2 s.
 
+These numbers are from before the biomes became three times as wide and deep. What that changed, on 28 December 2026 with a software renderer, without a fire and with all trees grown (the other rows of the table were not measured again):
+
+| Greenwood | Draw calls | Triangles |
+|---|---|---|
+| `shore`, before | 54 | 171,000 |
+| `shore`, now | 68 | 261,000 |
+| `stage` zoomed out to .3, before | 50 | 85,000 |
+| `stage` zoomed out to .3, now | 76 | 448,000 |
+
+Rifts, sinkholes and bluffs take 32 to 57 calls and 43,000 to 240,000 triangles. Zoomed out, most of the triangles are ground: its pieces have no coarser levels of detail.
+
 The busiest view of each campaign level, at the same date: 39 to 118 calls for the picture and 38 to 66 for shadows.
 
 ## Known exceptions
 
 Do not copy these.
 
-- **The ceiling of the caverns** is one mesh for the whole map, about 8,000 triangles on the playground whenever the camera is under it. A larger campaign level needs it in pieces. The stalactites are picked by view and size.
+- **The walking grid** of the playground is one mesh for the whole map, about 200,000 triangles while its panel shows all of the ground.
 - **The mine of the caverns** casts a live shadow though it never moves.
 - **Shadow shapes of trees** are sent to the picture too, as calls without triangles.
 - **Rocks that are game objects** in the campaign cast live shadows, with 320 triangles each.

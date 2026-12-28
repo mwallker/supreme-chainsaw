@@ -27,7 +27,7 @@ import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow } from './vfx/wind.js';
 import { shapeDunes } from './vfx/drylands.js';
-import { easeSteps, groundMesh, roundWalls } from './ground.js';
+import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
 import { FallCut, cuttable } from './fall-cut.js';
@@ -527,20 +527,43 @@ class FieldLayer {
       }
       if (low < Infinity) pos[(j * n + i) * 3 + 1] = Math.min(ys[j * n + i], low);
     }
-    const idx = [];
+    const idx = [], more = [];
+    /** Splits a square of the lattice at the edge of a bridge that crosses it: one part lies on the bridge, one on the ground beside it. */
+    const cut = (ring) => {
+      const y = (k) => pos[k * 3 + 1], middle = (Math.max(...ring.map(y)) + Math.min(...ring.map(y))) / 2, parts = [[], []]; // below, above
+      let edges = 0;
+      for (let m = 0; m < 4; m++) {
+        const k = ring[m], o = ring[(m + 1) % 4], up = +(y(k) > middle);
+        parts[up].push([pos[k * 3], y(k), pos[k * 3 + 2], val[k], slope[k]]);
+        if (up === +(y(o) > middle)) continue;
+        const at = (t) => { const px = pos[k * 3] + (pos[o * 3] - pos[k * 3]) * t, pz = pos[k * 3 + 2] + (pos[o * 3 + 2] - pos[k * 3 + 2]) * t; return [px, top(px, pz) + this.lift, pz, val[k] + (val[o] - val[k]) * t, slope[k] + (slope[o] - slope[k]) * t]; };
+        let near = 0, far = 1;
+        for (let round = 0; round < 7; round++) { const t = (near + far) / 2; if (+(at(t)[1] > middle) === up) near = t; else far = t; }
+        const own = at(near), other = at(far);
+        if (Math.abs(own[1] - other[1]) < 0.15) return; // a steep slope, and no edge
+        parts[up].push(own); parts[1 - up].push(other);
+        edges++;
+      }
+      if (edges !== 2) return;
+      for (const part of parts) {
+        const first = n * n + more.length;
+        more.push(...part);
+        for (let m = 2; m < part.length; m++) idx.push(first, first + m - 1, first + m);
+      }
+    };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
       if (!(on[a] || on[b] || on[d] || on[e])) continue;
-      // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes
+      // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes. Below a bridge it goes on.
       const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], ye = pos[e * 3 + 1];
-      if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) continue;
-      idx.push(a, d, b, b, d, e);
+      if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) cut([a, d, e, b]); else idx.push(a, d, b, b, d, e);
     }
     const g = this.mesh.geometry;
     g.dispose(); // the buffers of the last area
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('val', new THREE.BufferAttribute(val, 1));
-    g.setAttribute('slope', new THREE.BufferAttribute(slope, 1));
+    const joined = (list, own) => { if (!more.length) return list; const all = new Float32Array(list.length + more.length * own.length); all.set(list); more.forEach((p, k) => own.forEach((c, m) => { all[list.length + k * own.length + m] = p[c]; })); return all; };
+    g.setAttribute('position', new THREE.BufferAttribute(joined(pos, [0, 1, 2]), 3));
+    g.setAttribute('val', new THREE.BufferAttribute(joined(val, [3]), 1));
+    g.setAttribute('slope', new THREE.BufferAttribute(joined(slope, [4]), 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;
@@ -894,8 +917,9 @@ export class Renderer {
     if (this.hallGroundWalls) { this.scene.remove(this.hallGroundWalls); this.hallGroundWalls.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); this.hallGroundWalls = null; }
     this.land?.dispose();
     this.land = null;
-    for (const m of [this.terrain, this.water]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
-    this.terrain = this.water = null;
+    for (const m of [this.ground, this.water]) if (m) { this.scene.remove(m); m.traverse((part) => part.geometry?.dispose()); }
+    this.terrain?.geometry.dispose();
+    this.terrain = this.ground = this.water = null;
     for (const r of this.creatures.values()) this.drop(r.g);
     for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
@@ -1013,6 +1037,7 @@ export class Renderer {
     }
     // the peaks of mountains stay jagged, and walls keep their place where one climbs
     roundWalls(this.lat, (k) => (rugged[k] > 0.1 || aids.some((e) => Math.hypot(e.x - (k % NX) * S, e.z - Math.floor(k / NX) * S) < 1.3) ? 0 : 1));
+    smoothShores(this.lat, WATER_Y);
     if (scenery.falls) this.lat.falls = shapeFalls(this.lat, scenery.falls);
     const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
     yield 'Shaping the land';
@@ -1027,8 +1052,9 @@ export class Renderer {
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial()); // the biome painter gives it its look
     mesh.receiveShadow = true; mesh.castShadow = true;
     mesh.name = 'Ground/Ground';
-    this.scene.add(mesh);
     this.terrain = mesh;
+    this.ground = open ? groundPieces(mesh) : mesh; // what stands in the scene
+    this.scene.add(this.ground);
     // standing height at every hex centre, from the mesh itself
     this.hts = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.hts[map.idx(x, y)] = this.gy(hx(x, y), hz(x, y));
@@ -1145,8 +1171,10 @@ export class Renderer {
   /** Height of whatever is walked on at a world point, for the floor on view: upper floor, flight, water or ground. */
   surfAt(wx, wz) { return this.walkY(this.myFloor(), wx, wz) ?? Math.max(this.gy(wx, wz), WATER_Y); }
   hallBase() { return this.roofs?.find((r) => r.b.splitLevel)?.base; }
-  /** Height of the walking surface in the two-storey hall at a world point (the flight, or the upper floor), else null. */
+  /** Height of what is walked on above the ground at a world point: a bridge over lava or void, or the flight and the upper floor of the two-storey hall. Else null. */
   walkY(floor, wx, wz) {
+    const deck = this.land?.deckAt?.(wx, wz);
+    if (deck != null) return deck;
     const hall = this.roofs?.find((r) => r.b.splitLevel);
     if (!hall) return null;
     const g = stairGeom(this.view.state.levelInfo);

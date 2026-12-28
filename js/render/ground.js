@@ -6,7 +6,29 @@ import { neighbors } from '../sim/hex.js';
 const LEVEL = 1e-4; // heights that differ by less are the same
 const CLOSE = .02, BEND = .1; // how far a slope may be from its true shape, in metres, and from its true steepness
 const ROUNDS = 6, SHIFT = .2; // of `roundWalls`, and by how many metres it may lift or lower a point: creatures stand on the edge
+const SHORE = .9; // m²: how far `smoothShores` spreads a height
 const STEPS = 10; // rounds of `easeSteps`, which reach about two metres
+
+/**
+ * Draws the banks of open water as long curves. The river lies in cells, and its edge would show each of them. Heights near `level`, the surface of
+ * the water, are evened out where the land beside it is low; rock that rises from the water stays as it is.
+ */
+export function smoothShores({S,NX,NZ,h}, level) {
+  const reach = Math.max(1,Math.round(.8/S)), near = [];
+  for (let j=1;j<NZ-1;j++) for (let i=1;i<NX-1;i++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let b=Math.max(0,j-reach);b<=Math.min(NZ-1,j+reach);b++) for (let a=Math.max(0,i-reach);a<=Math.min(NX-1,i+reach);a++) { const v = h[b*NX+a]; if (v<lo) lo = v; if (v>hi) hi = v; }
+    if (lo<level && hi>level && hi<level+.6) near.push(j*NX+i,Math.min(1,(level+.6-hi)/.25));
+  }
+  const next = new Float32Array(near.length/2), rounds = Math.round(SHORE/(S*S));
+  for (let round=0;round<rounds;round++) {
+    for (let n=0;n<next.length;n++) {
+      const k = near[n*2];
+      next[n] = h[k]+near[n*2+1]*((h[k-1]+h[k+1]+h[k-NX]+h[k+NX])*.125+(h[k-NX-1]+h[k-NX+1]+h[k+NX-1]+h[k+NX+1])*.0625-h[k]*.75);
+    }
+    for (let n=0;n<next.length;n++) h[near[n*2]] = next[n];
+  }
+}
 
 /**
  * The simulation counts height in whole levels, so a gentle slope is a staircase with treads of a metre or more. Returns how far to move each
@@ -254,6 +276,32 @@ function carveWalls({S,NX,NZ,h},{step,carve},steep,position,index,own,spots) {
     // A saddle: the two triangles of a plain cell.
     fill([a,c,b]); fill([b,c,d]);
   }
+}
+
+/**
+ * Cuts the ground of a large map, or the ceiling over it, into square pieces, so that only those in view are drawn. They share the points and the material of `mesh`, whatever that
+ * gets later, and `mesh` itself stays out of the scene: it is there for whoever wants all of the ground.
+ */
+export function groundPieces(mesh, size = 24) {
+  const {index,attributes} = mesh.geometry, at = attributes.position.array, from = index.array, cells = new Map(), group = new THREE.Group();
+  for (let t=0;t<from.length;t+=3) {
+    const a = from[t]*3, b = from[t+1]*3, c = from[t+2]*3, key = Math.floor((at[a]+at[b]+at[c])/3/size)+','+Math.floor((at[a+2]+at[b+2]+at[c+2])/3/size);
+    if (!cells.has(key)) cells.set(key,[]);
+    cells.get(key).push(from[t],from[t+1],from[t+2]);
+  }
+  for (const list of cells.values()) {
+    const geometry = new THREE.BufferGeometry(), box = new THREE.Box3(), point = new THREE.Vector3();
+    geometry.attributes = attributes; // the same object, as painters add to it
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(list),1));
+    for (const k of list) box.expandByPoint(point.fromArray(at,k*3));
+    geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const piece = new THREE.Mesh(geometry,mesh.material);
+    let own = null; // such as the edges of its triangles, for a moment
+    Object.defineProperty(piece,'material',{get:()=>own || mesh.material, set:next=>{ own = next===mesh.material ? null : next; }});
+    piece.castShadow = mesh.castShadow; piece.receiveShadow = mesh.receiveShadow; piece.name = mesh.name;
+    group.add(piece);
+  }
+  return group;
 }
 
 /** A texture over the whole ground, with one value of each list (two or four of them) for a lattice point. */

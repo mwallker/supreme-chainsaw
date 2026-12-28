@@ -20,7 +20,7 @@ const LOOK = 250; // ms between two looks at what lies on the stage
  * that of the house, and `objects` stand there without being entities.
  * Which of the `solids` of the scenery are in the way says data/blocking.js, and a `frozen` river carries, as ice on deep water does in the game.
  * Nothing is drawn on the solid rock of a cave (`inRock`): it is cut off for the camera, and the grid would hang in the air.
- * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`). */
+ * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`), but for the bridges over them (`map.crossings`). */
 export function mountWalking(r, panel, stage, scene, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
   const tint = get('walkTint'), opacity = get('walkOpacity'), edge = get('walkEdge'), LOOK_KEY = 'emberwake.showroom.v1.reach';
@@ -72,6 +72,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     const own = view.map, walls = house ? houseWalls(house) : null;
     map = new WorldMap(own.W, own.H, own.tiles.slice(), own.elev.slice());
     if (own.pit?.block) map.tiles.forEach((t, k) => { if (t === T.SHALLOW || streamAt(hx(k % map.W, Math.floor(k / map.W)), hz(k % map.W, Math.floor(k / map.W)))) map.tiles[k] = T.LAVA; });
+    for (const { cells } of own.crossings || []) for (const k of cells) map.tiles[k] = T.ROCKY; // on a bridge
     if (walls) stampWalls(map, walls);
     const things = solids();
     bare = new Set(things.filter((o) => o.type === 'cliff').map((o) => map.idx(...worldToHex(o.x, o.z))));
