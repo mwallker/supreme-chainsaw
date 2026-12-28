@@ -1,6 +1,8 @@
 // What makes each species: its leaf, its colours by the season and the shapes it grows in. Plain data, taken from the owner's
 // sheets in docs/trees. plan.js reads the shapes, painter.js the leaf and bark, and textures.js the colours.
 
+import { SHAPE } from '../../data/enums.js';
+
 /**
  * The lobes of a leaf with a saw edge: egg-shaped, up to `wide` on either side, widest at `belly`, with so many `teeth` that stand out by
  * `deep`.
@@ -80,8 +82,8 @@ const evergreen = {
 const some = (from,ids) => Object.fromEntries(ids.map(id=>[id,from[id]]));
 /** `fruit` is what hangs in the crown, and `droop` how far the pads hang down at the rim. */
 export const species = {
-  alder:{title:'Alder', leaf:leaves.alder, seasons:seasons.alder, shapes:some(leafy,['tall','multi','leaning','broad','open','young']), droop:.5, roots:.8, slim:.9, fruit:['catkin','cone']},
-  birch:{title:'Birch', leaf:leaves.birch, seasons:seasons.birch, shapes:some(leafy,['tall','multi','leaning','broad','open','aged','young']), droop:.72, roots:.85, slim:.85, fruit:['catkin','catkin']},
-  elm:{title:'Elm', leaf:leaves.elm, seasons:seasons.elm, shapes:some(leafy,['tall','broad','aged','multi','open','young']), droop:.42, roots:1.35, slim:1.15, fruit:['samara','samara']},
+  alder:{title:'Alder', leaf:leaves.alder, seasons:seasons.alder, shapes:some(leafy,[SHAPE.TALL,SHAPE.MULTI,SHAPE.LEANING,SHAPE.BROAD,SHAPE.OPEN,SHAPE.YOUNG]), droop:.5, roots:.8, slim:.9, fruit:['catkin','cone']},
+  birch:{title:'Birch', leaf:leaves.birch, seasons:seasons.birch, shapes:some(leafy,[SHAPE.TALL,SHAPE.MULTI,SHAPE.LEANING,SHAPE.BROAD,SHAPE.OPEN,SHAPE.AGED,SHAPE.YOUNG]), droop:.72, roots:.85, slim:.85, fruit:['catkin','catkin']},
+  elm:{title:'Elm', leaf:leaves.elm, seasons:seasons.elm, shapes:some(leafy,[SHAPE.TALL,SHAPE.BROAD,SHAPE.AGED,SHAPE.MULTI,SHAPE.OPEN,SHAPE.YOUNG]), droop:.42, roots:1.35, slim:1.15, fruit:['samara','samara']},
   pine:{title:'Pine', evergreen:true, leaf:leaves.pine, seasons:seasons.pine, shapes:evergreen, droop:.3, roots:1.1, slim:1, fruit:['pinecone','pinecone']},
 };

@@ -1,6 +1,8 @@
 // The showroom samples a pose from its playback clock. No simulation turns,
 // timers or accumulated rotations, even when changing clips while paused.
 
+import { CLIP, GEAR, POSE } from '../enums.js';
+
 export const actions = {
   idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump', attack: 'One-handed attack', heavy: 'Two-handed attack', shoot: 'Shoot',
   throw: 'Throw', drink: 'Drink potion', push: 'Push', drag: 'Drag', craft: 'Craft',
@@ -10,8 +12,8 @@ export const actions = {
 // One skill for each motion. Others share it, with another name and colour, and
 // the effects have a list of their own.
 export const skills = {
-  cleave: 'cleave', slam: 'slam', shield_bash: 'bash', firebolt: 'cast', lightning: 'cast',
-  frost_nova: 'burst', mend: 'heal', rain: 'raise', whirlwind: 'spin',
+  cleave: POSE.CLEAVE, slam: POSE.SLAM, shield_bash: POSE.BASH, firebolt: POSE.CAST, lightning: POSE.CAST,
+  frost_nova: POSE.BURST, mend: POSE.HEAL, rain: POSE.RAISE, whirlwind: POSE.SPIN,
 };
 
 const TAU = Math.PI * 2;
@@ -72,7 +74,7 @@ const gaits = {
 gaits.drag={ ...gaits.walk, front:.13, back:-.15, clear:.035, lift:-.066, bend:-.19 };
 
 function gait(p,clip,st,time) {
-  const g=gaits[clip], running=g.stance<.5, back=clip==='drag';
+  const g=gaits[clip], running=g.stance<.5, back=clip===CLIP.DRAG;
   const cycle=time*g.rate*(st.oiled || st.mired ? .5 : 1)*(back ? -1 : 1);
   const a=TAU*cycle, over=sin(a-TAU*(g.stance/2-.25)); // which leg carries the body
   p.lift=g.lift+g.bob*cos(2*(a-TAU*g.top));
@@ -189,8 +191,8 @@ function melee(p,id,t,st) {
   const [l,r]=p.arms;
   const at=releaseAt(id), u=t-at, s=strokes[id];
   lunge(p,t,at,st.rooted);
-  p.gear='sword';
-  p.both=id==='heavy'||id==='slam';
+  p.gear=GEAR.SWORD;
+  p.both=id===CLIP.HEAVY||id===CLIP.SLAM;
   p.pelvis=track(u,s.pelvis);
   p.twist=track(u,s.twist);
   p.bend+=track(u,s.bend);
@@ -276,11 +278,11 @@ function perform(p,action,st,time) {
   const thrust=beat(u,-.21,.028,.75,.19);
   const settle=beat(u,-.08,.17,.94,.36);
   const focus=beat(t,0,at-.21,1.67,at+.21);
-  const locked=st.rooted && ['walk','run','jump','knockback','drag','spin'].includes(clip);
+  const locked=st.rooted && [CLIP.WALK,CLIP.RUN,CLIP.JUMP,CLIP.KNOCKBACK,CLIP.DRAG,POSE.SPIN].includes(clip);
   if (locked) return;
   switch (clip) {
-    case 'walk': case 'run': case 'drag': gait(p,clip,st,time); break;
-    case 'jump': {
+    case CLIP.WALK: case CLIP.RUN: case CLIP.DRAG: gait(p,clip,st,time); break;
+    case CLIP.JUMP: {
       // The feet leave the ground at .52 and are back at 1.07. The legs push
       // off to the speed of the flight, and give way at the speed of the fall.
       const flight=max(0,min(1,(t-.52)/.55)), speed=4*.364/.55, after=max(0,t-1.07);
@@ -304,11 +306,11 @@ function perform(p,action,st,time) {
       p.flutter+=.75*beat(t,.7,1.02,1.45)-.12*beat(t,.4,.56,.75);
       break;
     }
-    case 'attack': case 'heavy': case 'cleave': case 'slam': melee(p,action,t,st); break;
-    case 'push': case 'bash':
+    case CLIP.ATTACK: case CLIP.HEAVY: case POSE.CLEAVE: case POSE.SLAM: melee(p,action,t,st); break;
+    case CLIP.PUSH: case POSE.BASH:
       lunge(p,t,at,st.rooted);
-      if (clip==='bash') p.gear='shield';
-      p.twist+=clip==='bash' ? .62*(thrust-charge) : .1*thrust;
+      if (clip===POSE.BASH) p.gear=GEAR.SHIELD;
+      p.twist+=clip===POSE.BASH ? .62*(thrust-charge) : .1*thrust;
       p.bend+=.31*thrust-.14*charge;
       p.look-=p.twist*.76;
       for (const h of p.arms) {
@@ -316,16 +318,16 @@ function perform(p,action,st,time) {
         hand(h,thrust,0,.048,.411);
       }
       // The second palm goes behind the shield and drives it on.
-      if (clip==='bash') {
+      if (clip===POSE.BASH) {
         hand(r,focus,-.2,-.07,.18);
         hand(r,thrust,-.24,.02,.31);
       }
       break;
-    case 'shoot': {
+    case CLIP.SHOOT: {
       const aim=beat(t,.03,.5,1.89,at+.245);
       const draw=beat(t,.28,.52,at+.054,at);
       const loose=beat(u,0,.162,.65);
-      p.gear='bow';
+      p.gear=GEAR.BOW;
       p.draw=draw;
       p.twist+=1.17*aim;
       p.pelvis+=.51*aim;
@@ -342,8 +344,8 @@ function perform(p,action,st,time) {
       l.reach=.04*aim;
       break;
     }
-    case 'throw': case 'cast': {
-      const lob=clip==='throw', lash=action==='lightning';
+    case CLIP.THROW: case POSE.CAST: {
+      const lob=clip===CLIP.THROW, lash=action===CLIP.LIGHTNING;
       const whip=beat(u,-.15,.02,.51,.1);
       lunge(p,t,at,st.rooted);
       p.twist+=lob ? .73*charge-.61*thrust : lash ? .3*charge-.12*thrust : .62*charge-.2*thrust;
@@ -370,14 +372,14 @@ function perform(p,action,st,time) {
         l.reach=.04*whip;
       }
       r.reach=.045*whip;
-      if (lob && t<at) p.gear='flask';
+      if (lob && t<at) p.gear=GEAR.FLASK;
       p.flutter+=.46*settle;
       break;
     }
-    case 'drink': {
+    case CLIP.DRINK: {
       hand(r,1,.046,-.25,.236);
       const sip=beat(t,.37,.93,1.67,1.16);
-      p.gear='flask';
+      p.gear=GEAR.FLASK;
       p.sip=true;
       onHip(l,1);
       p.tip=.28*(1-focus)-1.24*sip;
@@ -388,7 +390,7 @@ function perform(p,action,st,time) {
       p.sway+=.03*sip;
       break;
     }
-    case 'craft': {
+    case CLIP.CRAFT: {
       const tap=beat(t,.16,.47,.66)+.68*beat(t,.66,.9,1.05)+.43*beat(t,1.05,1.2,1.34);
       // Hold the piece still for a blow, turn it over between two.
       const turn=beat(t,.52,.68,.86)-beat(t,1.02,1.12,1.24);
@@ -399,8 +401,8 @@ function perform(p,action,st,time) {
       p.twist+=.12*tap;
       break;
     }
-    case 'burst': case 'spin': case 'raise': case 'heal': {
-      const raise=clip==='raise', heal=clip==='heal';
+    case POSE.BURST: case POSE.SPIN: case POSE.RAISE: case POSE.HEAL: {
+      const raise=clip===POSE.RAISE, heal=clip===POSE.HEAL;
       const sweep=beat(u,-.26,.15,.96,.29);
       p.lift-=.099*charge+.037*settle;
       p.bend+=.38*charge-.26*thrust;
@@ -411,14 +413,14 @@ function perform(p,action,st,time) {
         const open=i ? sweep : beat(u,-.16,.22,1.13,.37);
         hand(h,open,raise ? .164 : heal ? .078 : .35,raise ? .325 : heal ? -.022 : .052,heal ? .303 : .14);
       }
-      if (clip==='spin') {
+      if (clip===POSE.SPIN) {
         p.turn=TAU*ease(.24,1.28,t);
         p.feet[0].y+=.09*beat(t,.29,.5,.75);
         p.feet[1].y+=.09*beat(t,.75,1,1.28);
       }
       break;
     }
-    case 'hit': case 'knockback': {
+    case CLIP.HIT: case CLIP.KNOCKBACK: {
       const recoil=beat(u,-.022,.123,.56), slump=beat(u,.09,.46,1.31);
       p.bend+=-.51*recoil+.44*slump;
       p.twist-=.42*recoil-.18*slump;
@@ -430,14 +432,14 @@ function perform(p,action,st,time) {
       hand(r,recoil,.16,-.17,.13);
       hand(r,slump,-.167,-.121,.177);
       hand(l,slump,-.15,-.2,.2);
-      if (clip==='knockback') {
+      if (clip===CLIP.KNOCKBACK) {
         p.depth=-.46*beat(u,0,.37,1.37,.68);
         p.air=.132*max(0,1-((u-.17)/.17)**2);
         p.feet[1].z-=.11*slump;
       }
       break;
     }
-    case 'downed': {
+    case CLIP.DOWNED: {
       // Hold the destination after the first cycle until Replay.
       const a=min(time,1.51), buckle=beat(a,.05,.54,1.07);
       p.fall=ease(.37,1.04,a);
@@ -453,7 +455,7 @@ function perform(p,action,st,time) {
       hand(r,p.fall,.15,-.34,.04);
       break;
     }
-    case 'revive': getUp(p,time); break;
+    case CLIP.REVIVE: getUp(p,time); break;
   }
 }
 
@@ -604,41 +606,41 @@ function gesture(p,action,st,t) {
       continue;
     }
     if (gaits[clip]) {
-      h.curl=clip==='walk' ? .34 : .74;
-      h.flex=.09+(clip==='run' ? 0 : .115*swing);
+      h.curl=clip===CLIP.WALK ? .34 : .74;
+      h.flex=.09+(clip===CLIP.RUN ? 0 : .115*swing);
     }
-    if (clip==='push'||clip==='cast'||clip==='burst'||clip==='raise'||clip==='heal'||clip==='spin') {
+    if (clip===CLIP.PUSH||clip===POSE.CAST||clip===POSE.BURST||clip===POSE.RAISE||clip===POSE.HEAL||clip===POSE.SPIN) {
       const open=beat(u,-.24,.04,.86,.27);
       const gather=beat(t,.04,releaseAt(action)-.22,releaseAt(action));
       h.curl+=.37*gather-.24*open;
       h.splay+=.76*open;
-      h.roll+=((clip==='heal' || clip==='raise') ? -1 : 1.33)*open;
-      h.flex+=((clip==='cast' || clip==='push') ? 1.04 : .47)*open;
+      h.roll+=((clip===POSE.HEAL || clip===POSE.RAISE) ? -1 : 1.33)*open;
+      h.flex+=((clip===POSE.CAST || clip===CLIP.PUSH) ? 1.04 : .47)*open;
     }
-    if (clip==='hit'||clip==='knockback'||clip==='jump'||st.burning||st.shocked) {
+    if (clip===CLIP.HIT||clip===CLIP.KNOCKBACK||clip===CLIP.JUMP||st.burning||st.shocked) {
       h.splay=.8;
       h.curl=.12;
     }
-    if (st.chilled||st.resolute||clip==='bash') h.curl=.78;
-    if (clip==='craft') h.curl=i ? .9 : .35;
+    if (st.chilled||st.resolute||clip===POSE.BASH) h.curl=.78;
+    if (clip===CLIP.CRAFT) h.curl=i ? .9 : .35;
   }
   if (st.frozen||st.stunned) return;
   for (const h of p.arms) h.curl=mix(h.curl,h.knee ? .3 : .04,h.pin); // a palm that carries weight
-  if (action==='idle'||clip==='drink') l.curl=.8;
+  if (action===CLIP.IDLE||clip===CLIP.DRINK) l.curl=.8;
   if (st.nightsight) { l.curl=.06; l.splay=.1; }
-  if (p.gear==='sword') {
+  if (p.gear===GEAR.SWORD) {
     r.curl=1;
     l.curl=1;
   }
-  if (p.gear==='shield') l.curl=1;
-  if (p.gear==='bow') {
+  if (p.gear===GEAR.SHIELD) l.curl=1;
+  if (p.gear===GEAR.BOW) {
     l.curl=.98;
     r.hook=beat(t,.06,.36,releaseAt(action)+.11,releaseAt(action));
     r.curl*=1-beat(u,-.075,.061,.55);
     r.splay+=.49*beat(u,0,.14,.53);
   }
-  if (clip==='throw'||clip==='drink') {
-    const toss=clip==='throw' ? ease(-.065,.07,u) : 0;
+  if (clip===CLIP.THROW||clip===CLIP.DRINK) {
+    const toss=clip===CLIP.THROW ? ease(-.065,.07,u) : 0;
     r.curl=.81*(1-toss)+.24*ease(.24,.83,u);
     r.splay=.18+.61*toss*(1-ease(.14,.72,u));
     r.flex+=.36*beat(u,0,.14,.67)*toss;
@@ -704,9 +706,9 @@ export function poseAt(action,st,time) {
     p.look=.34*cos(Math.PI*t);
     for (const h of p.arms) hand(h,1,.049,-.391,.095*weight);
   } else {
-    if (action==='idle') rest(p,time);
+    if (action===CLIP.IDLE) rest(p,time);
     else perform(p,action,st,time);
-    react(p,st,t,action==='idle');
+    react(p,st,t,action===CLIP.IDLE);
   }
   gesture(p,action,st,t);
   return p;

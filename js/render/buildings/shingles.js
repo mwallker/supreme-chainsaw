@@ -1,3 +1,4 @@
+import { REGION } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 
 const lerp = (a,b,t) => a+(b-a)*t;
@@ -22,11 +23,11 @@ const made = new Map();
 export function strip(kind,i) {
   const id = kind+i;
   if (made.has(id)) return made.get(id);
-  const rand = mulberry32((kind==='eave' ? 9100 : 5200)+i*77), n = 2+(rand()<.6 ? 1 : 0), cuts = [0], list = [];
+  const rand = mulberry32((kind===REGION.EAVE ? 9100 : 5200)+i*77), n = 2+(rand()<.6 ? 1 : 0), cuts = [0], list = [];
   for (let k=1;k<n;k++) cuts.push((k+(rand()-.5)*.3)/n);
   cuts.push(1);
   for (let k=0;k<n;k++) {
-    const a = cuts[k], b = cuts[k+1], w = b-a, eave = kind==='eave', short = rand();
+    const a = cuts[k], b = cuts[k+1], w = b-a, eave = kind===REGION.EAVE, short = rand();
     // The boards of a flat course end at its front or a little above it, where the painting shows a notch.
     const foot = eave ? (short-.5)*.13-.04 : FLAT.front+.016+.1*short**1.5, skew = (rand()-.5)*(eave ? .035 : .024);
     const z = eave ? .172+rand()*.022 : FLAT.height(foot)-.012*rand(), m = 4;
@@ -36,7 +37,7 @@ export function strip(kind,i) {
       return {x:lerp(a,b,inner ? (j+(rand()-.5)*.7)/m : j/m), wide, deep:wide*(.6+.45*rand())};
     });
     const board = {a, b, foot, z, thick:THICK[kind], knots, tilt:(rand()-.5)*.1, seed:Math.floor(rand()*900),
-      art:((kind==='eave' ? i+3 : i)*5+k*7)%12, // no painting twice in a strip, and all of them equally often
+      art:((kind===REGION.EAVE ? i+3 : i)*5+k*7)%12, // no painting twice in a strip, and all of them equally often
       flip:rand()<.5, start:.02+.2*rand(), // half of the paintings are mirrored, and each shows a different length
       crack:rand()<.3 ? {x:a+w*(.25+.5*rand()), long:.07+.1*rand()} : null,
       tone:.84+.28*rand(), warm:(rand()-.5)*.13,

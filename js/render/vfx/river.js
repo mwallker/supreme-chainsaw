@@ -1,3 +1,4 @@
+import { BIOME } from '../enums.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
 import { lavaSurface } from './drylands.js';
@@ -69,11 +70,12 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor, fall}) {
   function pour() {
     if (!stream) return;
     const mesh = new THREE.Mesh(stream.geometry,r.water.material);
+    mesh.renderOrder = r.water.renderOrder;
     mesh.receiveShadow = true;
     fall.group.add(mesh);
   }
   // The river, or the lava that runs in its bed, may not be ready.
-  if (!isReady('scenery:water') || !isReady(biome.id==='ashlands' ? 'tile:LAVA' : 'tile:SHALLOW')) {
+  if (!isReady('scenery:water') || !isReady(biome.id===BIOME.ASHLANDS ? 'tile:LAVA' : 'tile:SHALLOW')) {
     r.water.material = missingMaterial();
     pour();
     return river;
@@ -87,7 +89,7 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor, fall}) {
   mat.metalness = 0;
   const region = new THREE.Vector4(-step/2,-stepZ/2,spanX,spanZ);
   const course = [spanX,spanZ,(x,z)=>r.gy(x,z)<surface(x,z)-.03,stones.filter(s=>s.w>.16 && s.y+s.h>surface(s.x,s.z)).map(s=>({x:s.x,z:s.z,w:s.w})),landing,stream?.at];
-  if (biome.id==='ashlands') {
+  if (biome.id===BIOME.ASHLANDS) {
     const flow = courseMap(...course);
     mat.addEventListener('dispose',()=>flow.dispose());
     lavaSurface(r,mat,iceBank,region,flow,landing);

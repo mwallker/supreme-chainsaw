@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAYER, REGION, TASK } from '../enums.js';
 import { at as spot, BALK, LONG, TIMBER, TIMBERS } from './atlas.js';
 import { join, pack } from './joints.js';
 import { clamp } from './brush.js';
@@ -94,7 +95,7 @@ class Shape {
    */
   hewn([x0,x1],[y0,y1],[z0,z1],{rand,faces,chip=.03,cuts=[1,1],tint=[1,1,1],rim=[1.26,1.2,1.12]}) {
     const lo = [x0,y0,z0], hi = [x1,y1,z1], order = [[2,1],[2,-1],[0,1],[0,-1],[1,1],[1,-1]];
-    const sides = order.map(([axis,sign],i)=>({axis,sign,on:faces[i],id:'stone'+Math.floor(rand()*8),turn:rand()<.5}));
+    const sides = order.map(([axis,sign],i)=>({axis,sign,on:faces[i],id:REGION.STONE+Math.floor(rand()*8),turn:rand()<.5}));
     const n = s=>[0,1,2].map(k=>k===s.axis ? s.sign : 0), at = (axis,sign)=>sides.find(s=>s.axis===axis && s.sign===sign);
     // A face shows a painted stone without its outline. Broken edges show only the light middle of one.
     const spotOn = (s,part=.84)=>p=>{
@@ -170,10 +171,10 @@ class Shape {
    * What the house hides costs triangles for nothing. `hide` lists sides and ends ('a', 'b') that are left out, and `sharp`
    * the edges that stay whole: edge k lies between the sides k-1 and k. Neither changes the rest of the bar.
    */
-  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends='edge',slack=.12,segments=1,sides=[0,1,2,3],rest,real,worn=0,cuts=1,hide=[],sharp=[]}={}) {
+  bar(a,b,up,w,h,{rand,region,tint=[1,1,1],bow=.012,ends=REGION.EDGE,slack=.12,segments=1,sides=[0,1,2,3],rest,real,worn=0,cuts=1,hide=[],sharp=[]}={}) {
     const along = sub(b,a), length = Math.hypot(...along), Z = unit(along), X = unit(cross(up,Z)), Y = cross(Z,X);
     const [wide,deep,long] = real || [w,h,length], pick = rand(), broad = Math.max(wide,deep)>TIMBER*1.15, high = broad ? BALK : TIMBER;
-    const id = region || (broad ? 'balk'+Math.floor(pick*2) : 'timber'+Math.floor(pick*TIMBERS));
+    const id = region || (broad ? REGION.BALK+Math.floor(pick*2) : REGION.TIMBER+Math.floor(pick*TIMBERS));
     const fold = long>LONG && segments%2===0, share = Math.min(1,long/LONG/(fold ? 2 : 1)), from = rand()*(1-share), rows = [];
     const upon = t => from+share*(fold ? 1-Math.abs(1-2*t) : t);
     for (let i=0;i<=segments;i++) {
@@ -246,7 +247,7 @@ class Shape {
     q([0,-1,0],[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],u);
   }
   /** A turned shape round the y axis: `profile` is a list of [radius, y], and the region wraps once round it. */
-  lathe(c,profile,{sides=8,region='white',tint=[1,1,1],turn=0,v}={}) {
+  lathe(c,profile,{sides=8,region=REGION.WHITE,tint=[1,1,1],turn=0,v}={}) {
     const span = profile.at(-1)[1]-profile[0][1] || 1;
     for (let i=0;i<profile.length-1;i++) {
       const [r0,y0] = profile[i], [r1,y1] = profile[i+1], l = Math.hypot(r1-r0,y1-y0) || 1;
@@ -262,7 +263,7 @@ class Shape {
   }
 }
 
-const layers = ['solid','leaf','straw','iron','glow','day'], bright = layer => layer==='glow' || layer==='day'; // these shine by themselves
+const layers = [LAYER.SOLID,LAYER.LEAF,LAYER.STRAW,LAYER.IRON,LAYER.GLOW,LAYER.DAY], bright = layer => layer===LAYER.GLOW || layer===LAYER.DAY; // these shine by themselves
 /**
  * An element: up to six shapes, one per material. What can be seen only from inside the house goes to a second element,
  * `inside`, which is not placed before someone looks in.
@@ -297,11 +298,11 @@ export class Assembly {
         const s = !bright(layer) && this.shade ? this.shade(q,part,element.even) : [1,1,1];
         if (this.warp) q = this.warp(q);
         to.position.push(...q); to.normal.push(...m);
-        const w = this.stain && layer==='solid' && !element.unstained && this.wooden(from.uv[i/3*2],from.uv[i/3*2+1]) ? this.stain : null;
+        const w = this.stain && layer===LAYER.SOLID && !element.unstained && this.wooden(from.uv[i/3*2],from.uv[i/3*2+1]) ? this.stain : null;
         to.color.push(...[0,1,2].map(k=>w ? c[i+k]*tint[k]*s[k]*w[k] : c[i+k]*tint[k]*s[k]));
       }
       for (const v of from.uv) to.uv.push(v);
-      if (layer==='solid') {
+      if (layer===LAYER.SOLID) {
         for (let i=0;i<p.length;i+=3) this.kin.push(this.clan);
         // Distance in metres from each corner to the hard edges of its face. The shader wears those edges.
         const at = i=>to.position.slice((first+i)*3,(first+i)*3+3);
@@ -331,7 +332,7 @@ export class Assembly {
       if (!s.position.length) continue;
       const geo = new THREE.BufferGeometry(), set = (id,list,n)=>geo.setAttribute(id,new THREE.Float32BufferAttribute(list,n));
       set('position',s.position,3); set('normal',s.normal,3); set('uv',s.uv,2); set('color',s.color,3);
-      if (layer==='solid') { set('rim',this.rims,4); geo.setAttribute('soft',new THREE.Int8BufferAttribute(this.softs,4,true)); }
+      if (layer===LAYER.SOLID) { set('rim',this.rims,4); geo.setAttribute('soft',new THREE.Int8BufferAttribute(this.softs,4,true)); }
       const size = [...this.parts.values()].reduce((n,p)=>n+p.lists[layer].length,0);
       geo.setIndex(new THREE.BufferAttribute(new (s.position.length/3>65535 ? Uint32Array : Uint16Array)(size),1));
       const mesh = new THREE.Mesh(geo,materials[layer]);
@@ -368,7 +369,7 @@ const same = (a,b) => ['position','index','kin','part'].every(k=>a[k].length===b
 function bake(house,shop) {
   const known = baked.find(b=>same(b.house,house));
   if (known) return {ready:Promise.resolve(known.map), cancel() {}};
-  const {ready,cancel} = shop.run(Array.from({length:shop.size},(_,turn)=>({kind:'bake',house,turn,of:shop.size})));
+  const {ready,cancel} = shop.run(Array.from({length:shop.size},(_,turn)=>({kind:TASK.BAKE,house,turn,of:shop.size})));
   return {cancel, ready:ready.then(shares=>{
     if (!shares) return null;
     const [map,...rest] = shares;
@@ -387,13 +388,13 @@ function bake(house,shop) {
 export function darkenJoints(list,jointed,shop) {
   const shapes = [], painted = [], meshes = [], materials = {};
   let from = 0, map, spots, gone = false, opened = 0;
-  for (const {assembly,at,yaw=0,mute} of list) for (const layer of ['solid','straw']) {
+  for (const {assembly,at,yaw=0,mute} of list) for (const layer of [LAYER.SOLID,LAYER.STRAW]) {
     const own = assembly.shapes[layer], c = Math.cos(yaw), s = Math.sin(yaw), corners = own.position.length/3;
     if (!corners) continue;
     const position = at ? own.position.map((_,i,p)=>{ const k = i%3, x = p[i-k], z = p[i-k+2]; return at[k]+(k===1 ? p[i] : k ? z*c-x*s : x*c+z*s); }) : own.position;
     if (!mute) painted.push({assembly,layer,from,corners});
     from += corners;
-    shapes.push({position, mute, kin:layer==='solid' ? assembly.kin : new Uint8Array(corners).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
+    shapes.push({position, mute, kin:layer===LAYER.SOLID ? assembly.kin : new Uint8Array(corners).fill(STRAW), index:[...assembly.parts.values()].flatMap(p=>p.lists[layer]),
       part:[...assembly.parts].flatMap(([name,p])=>Array(p.lists[layer].length/3).fill(name))});
   }
   const show = () => {

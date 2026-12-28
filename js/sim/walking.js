@@ -5,6 +5,7 @@
 //   walkArea     how far a creature gets with so many steps
 //   walkRoute    which way it takes to a cell
 //   whyBlocked   what stands in the way on a cell
+import { KIND } from '../data/enums.js';
 import { T, TILES } from '../data/tiles.js';
 import { objName } from '../data/objects.js';
 import { FIXTURES, blocks } from '../data/blocking.js';
@@ -95,11 +96,11 @@ const NEARLY = 0.1; // m: a thing that ends this close to the middle of a cell c
 export function obstacles(map, solids) {
   const cells = new Map();
   for (const { type, x, z, w, d, yaw } of solids) {
-    if (!blocks({ kind: 'fixture', type, half: w })) continue;
+    if (!blocks({ kind: KIND.FIXTURE, type, half: w })) continue;
     const { back } = placeAt(x, z, yaw), reach = Math.ceil((w + NEARLY) / CELL) + 1, [cx, cy] = worldToHex(x, z);
     for (let j = cy - reach - 1; j <= cy + reach + 1; j++) for (let i = cx - reach; i <= cx + reach; i++) {
       const [u, v] = back(hx(i, j), hz(i, j));
-      if (map.inb(i, j) && ((i === cx && j === cy) || (u / (w + NEARLY)) ** 2 + (v / (d + NEARLY)) ** 2 < 1)) cells.set(map.idx(i, j), { kind: 'fixture', type, x: i, y: j });
+      if (map.inb(i, j) && ((i === cx && j === cy) || (u / (w + NEARLY)) ** 2 + (v / (d + NEARLY)) ** 2 < 1)) cells.set(map.idx(i, j), { kind: KIND.FIXTURE, type, x: i, y: j });
     }
   }
   return [...cells.values()];
@@ -112,7 +113,7 @@ export function obstacles(map, solids) {
  */
 export function alignToGrid(things, used = new Set()) {
   for (const o of things) {
-    if (!blocks({ kind: 'fixture', type: o.type || o.kind, half: o.w })) continue;
+    if (!blocks({ kind: KIND.FIXTURE, type: o.type || o.kind, half: o.w })) continue;
     const [x, y] = worldToHex(o.x, o.z), key = `${x},${y}`;
     if (used.has(key)) continue;
     used.add(key);
@@ -140,8 +141,8 @@ export function houseShift({ yaw, options }) {
     let stray = 0, room = 0, apart = 0;
     for (const [cx, cy, wx, wz] of cellsRound(house, 6)) {
       const k = map.idx(cx, cy);
-      if (map.tiles[k] === T.WALL) stray += wallClearance(map, wx, wz) > 0.12;
-      else if (map.nav.walk[k] && indoors(house, wx, wz, 0.15)) { room++; apart += kind[k] !== OPEN; }
+      if (map.tiles[k] === T.WALL) stray += +(wallClearance(map, wx, wz) > 0.12);
+      else if (map.nav.walk[k] && indoors(house, wx, wz, 0.15)) { room++; apart += +(kind[k] !== OPEN); }
     }
     const cost = apart * 1e4 + stray * 100 - room + Math.hypot(i, j) * 0.01;
     if (cost < least) { least = cost; best = [i * STEP, j * STEP]; }
@@ -157,5 +158,5 @@ export function whyBlocked(map, index, x, y) {
   if (map.nav.walk[i]) return '';
   const tile = TILES[map.tiles[i]], thing = (index.at.get(i) || []).find(blocks);
   if (tile.block) return tile.n;
-  return !thing ? 'Furniture' : thing.kind === 'object' ? objName(thing) : FIXTURES[thing.type]?.n || thing.name;
+  return !thing ? 'Furniture' : thing.kind === KIND.OBJECT ? objName(thing) : FIXTURES[thing.type]?.n || thing.name;
 }

@@ -1,6 +1,8 @@
 // Every one-shot effect the simulation or the showroom can ask for. Handlers run with the renderer as `this`.
 // An effect without a handler here is drawn as a pink marker (see missing.js).
 import * as THREE from 'three';
+import { FX, SURFACE } from '../sim/enums.js';
+import { ELEMENT } from '../data/enums.js';
 import { basic } from './materials.js';
 import { explosion } from './vfx/explosion.js';
 import { lightning } from './vfx/lightning.js';
@@ -14,9 +16,9 @@ export const ELEMENT_FX = {
   explosion: {
     boom(f, { W, add }) {
       const origin = W(f.x, f.y, 0.075);
-      const blast = explosion(origin, f.r ?? 1, f.variant === 'poison', this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects,
+      const blast = explosion(origin, f.r ?? 1, f.variant === ELEMENT.POISON, this.p.flame.mesh.material.uniforms.noiseMap, this.lowPower, this.effects,
         Math.min(1, this.hemi.intensity / (1.5 * this.rig.fill))); // smoke darkens with the sky
-      this.flashAt(W(f.x, f.y, 0.65), f.variant === 'poison' ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
+      this.flashAt(W(f.x, f.y, 0.65), f.variant === ELEMENT.POISON ? '#bcff58' : '#ffae52', (10 + 6 * (f.r ?? 1)) * this.effects.flash);
       add(blast.mesh, 800, blast.update);
     },
   },
@@ -70,7 +72,7 @@ export const ELEMENT_FX = {
   salt: { melt(f, { W }) { for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.3), '#f4f4ef', 0.8, 0.8, 0.8, 9, -3); } },
 };
 /** fx type -> handler(f, { W, add, now }). */
-export const FX = {
+export const FX_HANDLERS = {
   float(f) {
     this.addFloat(f);
   },
@@ -102,16 +104,16 @@ export const FX = {
     for (let i = 0; i < 90; i++) setTimeout(() => this.particle(new THREE.Vector3(hx(f.x, f.y) + (Math.random() - 0.5) * 5, this.th(f.x, f.y) + 4, hz(f.x, f.y) + (Math.random() - 0.5) * 5), '#9fd0ff', 0.05, 0.6, -6, 7, 0), i * 8);
   },
   proj(f, { W, add }) {
-    const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, f.type === 'throw' ? 0.2 : 0.7);
+    const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, f.type === FX.THROW ? 0.2 : 0.7);
     const dur = f.ms || 120 + a.distanceTo(b) * 40;
-    const m = new THREE.Mesh(f.type === 'throw' ? new THREE.BoxGeometry(0.16, 0.2, 0.16) : new THREE.SphereGeometry(f.big ? 0.16 : 0.08, 8, 6), basic(f.c || '#fff'));
+    const m = new THREE.Mesh(f.type === FX.THROW ? new THREE.BoxGeometry(0.16, 0.2, 0.16) : new THREE.SphereGeometry(f.big ? 0.16 : 0.08, 8, 6), basic(f.c || '#fff'));
     add(m, dur, (k, dt) => {
       m.position.lerpVectors(a, b, k);
-      if (f.type === 'throw') { m.position.y += Math.sin(k * Math.PI) * 1.6; m.rotation.set(5 * k, 0, 3 * k); }
+      if (f.type === FX.THROW) { m.position.y += Math.sin(k * Math.PI) * 1.6; m.rotation.set(5 * k, 0, 3 * k); }
       else if (dt && Math.random() < 0.6) this.particle(m.position.clone(), f.c || '#fff', 0.1, 0.25, 0, f.big ? 14 : 7, 0);
     });
   },
-  throw(f, c) { FX.proj.call(this, f, c); },
+  throw(f, c) { FX_HANDLERS.proj.call(this, f, c); },
   beam(f, { W, add }) {
     const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, 0.6);
     const len = a.distanceTo(b);
@@ -120,12 +122,12 @@ export const FX = {
     add(m, 350, (k) => { m.material.opacity = 1 - k; m.scale.set(1 - k * 0.5, 1 - k * 0.5, 1); });
   },
   bolt(f, { W, add, now }) {
-    const bolt = f.type === 'bolt';
+    const bolt = f.type === FX.BOLT;
     const tiles = (f.tiles || []).slice(0,30);
     const [tx,ty] = bolt ? [f.tx,f.ty] : tiles[0] || [];
     if (tx == null) return;
     const map = this.view.map;
-    const water = surfaceAt(this.view.state,map,map.idx(tx,ty))?.type === 'water';
+    const water = surfaceAt(this.view.state,map,map.idx(tx,ty))?.type === SURFACE.WATER;
     let paths;
     if (bolt) {
       paths = [{start:W(f.fx,f.fy,f.fh), end:W(tx,ty,water ? 0.075 : 0.6)}];
@@ -158,7 +160,7 @@ export const FX = {
       }
     });
   },
-  zap(f, c) { FX.bolt.call(this, f, c); },
+  zap(f, c) { FX_HANDLERS.bolt.call(this, f, c); },
   boom(f, { W, add }) {
     const c = W(f.x, f.y, 0.4);
     const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), basic(f.c || '#ff7a2e', { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));

@@ -1,6 +1,7 @@
 // An old mine: timber frames, rails, a cart with ore, lanterns, and what the miners left. It is built of the timber, iron and yard goods of the houses,
 // with their painted sheets, see buildings/kit.js.
 import * as THREE from 'three';
+import { FURNISHING, LAYER, REGION } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { Assembly, Element, UP, tone } from '../buildings/kit.js';
 import { element } from '../buildings/elements.js';
@@ -18,7 +19,7 @@ const lumps = Array.from({length:4},(_,n)=>{
   const rand = mulberry32(90+n), lump = new Element(), half = () => .14+.07*rand();
   lump.solid.hewn([-half(),half()],[-half(),half()],[-half(),half()],{rand,faces:Array(6).fill(true),chip:.11,cuts:[1,1],rim:[1.15,1.12,1.08]});
   const plain = new Element();
-  plain.solid.box(-half(),half(),-half(),half(),-half(),half(),'stone'+n);
+  plain.solid.box(-half(),half(),-half(),half(),-half(),half(),REGION.STONE+n);
   return [lump,plain];
 });
 
@@ -42,7 +43,7 @@ export function timberFrame(e, at, rand, {high = 1.82, wide = .98, boards = 1, c
 
 /** A cart on four wheels, full of ore. */
 export function oreCart(all, e, at, rand, coarse = false) {
-  const look = {rand,coarse,worn:.015,cuts:2,segments:1,tint:OLD}, iron = {rand,region:'white',tint:IRON,ends:null};
+  const look = {rand,coarse,worn:.015,cuts:2,segments:1,tint:OLD}, iron = {rand,region:REGION.WHITE,tint:IRON,ends:null};
   for (const s of [-1,1]) {
     piece(e,at,[-.52,.27,s*.17],[.52,.27,s*.17],.09,.09,{...look,worn:.02});
     for (let n=0;n<3;n++) {
@@ -77,7 +78,7 @@ export function raise(r, all, group, dress = m=>m, far = null) {
   const done = ready.then(async()=>{
     if (gone) return false;
     const copy = id => { const from = materials[id], m = from.clone(); m.onBeforeCompile = from.onBeforeCompile; m.customProgramCacheKey = from.customProgramCacheKey; own.push(m); return dress(m,id); };
-    const look = {solid:copy('solid'),glow:copy('glow')}, built = new THREE.Group();
+    const look = {solid:copy(LAYER.SOLID),glow:copy(LAYER.GLOW)}, built = new THREE.Group();
     for (const one of each) built.add(one.finish(look));
     await r.warm?.(built);
     if (gone) { for (const one of each) one.dispose(); return false; }
@@ -101,7 +102,7 @@ export function mineWorks(r, {mine}, {roomAt,seed,coarse = false}) {
   for (let i=3;i<last-2;i+=5) { const z = .06*(rand()-.5), turn = .07*(rand()-.5), half = .45+.06*rand(); piece(e,frame(i),[-turn,.02,z-half],[turn,.02,z+half],.16,.09,{rand,coarse,worn:.025,cuts:2,tint:[.38,.385,.42]}); }
   for (const side of [-.27,.27]) for (let i=0;i<last;i+=6) {
     const a = frame(i), b = frame(Math.min(last,i+6));
-    hew(e,a(0,.085,side),b(.015,.085,side),UP,.075,.028,{rand,region:'white',tint:IRON,ends:null}); hew(e,a(0,.118,side),b(.015,.118,side),UP,.042,.05,{rand,region:'white',tint:RAIL,ends:null});
+    hew(e,a(0,.085,side),b(.015,.085,side),UP,.075,.028,{rand,region:REGION.WHITE,tint:IRON,ends:null}); hew(e,a(0,.118,side),b(.015,.118,side),UP,.042,.05,{rand,region:REGION.WHITE,tint:RAIL,ends:null});
   }
   let count = 0;
   for (let i=14;i<last-5;i+=19) {
@@ -109,7 +110,7 @@ export function mineWorks(r, {mine}, {roomAt,seed,coarse = false}) {
     timberFrame(e,at,rand,{high,boards:count%2 ? 0 : 1,coarse});
     if (count++%2===0) {
       const s = rand()<.5 ? 1 : -1, o = at(-.40,high-.52,s*.94);
-      all.place('mine',element('lantern'),o,at.way(0,0,1.25),[0,1.25,0],at.way(-1.25,0,0));
+      all.place('mine',element(FURNISHING.LANTERN),o,at.way(0,0,1.25),[0,1.25,0],at.way(-1.25,0,0));
       lamps.push({x:o[0],z:o[2]});
     }
   }
@@ -119,7 +120,7 @@ export function mineWorks(r, {mine}, {roomAt,seed,coarse = false}) {
   const at = frame(Math.min(stop,last));
   oreCart(all,e,at,rand,coarse);
   const free = (x,z) => { const [a,,b] = at(x,0,z); return roomAt(a,b)>.42; };
-  for (const [id,x,z,turn,size,y] of [['barrel0',-.55,-1.32,.4,1],['barrel1',.05,-1.50,2,.94],['crate',.80,-1.38,.25,1.05],['crate',.86,-1.40,.6,.8,.47],['sack',-.6,1.30,1,1.05],['sack',-.22,1.42,2.6,.95]]) if (free(x,z)) goods(all,id,at,x,z,turn,size,y);
+  for (const [id,x,z,turn,size,y] of [['barrel0',-.55,-1.32,.4,1],['barrel1',.05,-1.50,2,.94],[FURNISHING.CRATE,.80,-1.38,.25,1.05],[FURNISHING.CRATE,.86,-1.40,.6,.8,.47],[FURNISHING.SACK,-.6,1.30,1,1.05],[FURNISHING.SACK,-.22,1.42,2.6,.95]]) if (free(x,z)) goods(all,id,at,x,z,turn,size,y);
   for (let n=0;n<9;n++) { const x = .35+.8*rand(), z = 1.15+.55*rand(); if (free(x,z)) ore(all,at(x,.03,z),.35+.55*rand(),rand,coarse); }
   all.place('mine',e,[0,0,0]);
   return {all,lamps};

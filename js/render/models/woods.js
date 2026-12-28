@@ -1,6 +1,8 @@
 // The trees that stand in the simulation, drawn with the generated ones: `data/scenery.js` says which kind grows where, and the record of
 // a tree whether it is alive, on fire, burnt down or felled. Every tree is grown in all of these states at once, so that a change only
 // shows another one of them.
+import { KIND, SPECIES, WOOD } from '../../data/enums.js';
+import { OBJECT } from '../../data/objects.js';
 import { SCENERY } from '../../data/scenery.js';
 import { LEVELS } from '../../data/levels.js';
 import { T } from '../../data/tiles.js';
@@ -12,9 +14,9 @@ import { createTrees } from './world-models.js';
 
 /** How far a tree has burnt down in each state that shows one. A stump shows none, but may grow back. */
 const BURNT = { tree: 0, burning_tree: 0.2, burnt_tree: 1 }, STATES = Object.keys(BURNT);
-export const isTree = (type) => type in BURNT || type === 'stump';
+export const isTree = (type) => type in BURNT || type === OBJECT.STUMP;
 const SEEDS = 2; // different trees for each entry of a mix. Those of one plan share their meshes
-const GROUND = { [T.FOREST]: 'forest', [T.GRASS]: 'meadow', [T.ASH]: 'ash' };
+const GROUND = { [T.FOREST]: WOOD.FOREST, [T.GRASS]: WOOD.MEADOW, [T.ASH]: WOOD.ASH };
 
 /** Which tree a record is: the options of its plan, with `scale` and `yaw`. The same record always gives the same tree. */
 export function treeOf(e, level, ground) {
@@ -38,12 +40,12 @@ function standing(r, e) {
 /** How high the tree of a record is and how far its crown reaches, in metres. */
 export function treeSize(r, e) {
   const { plans: [{ high, reach, species }], scale } = standing(r, e);
-  return { high: high * scale, reach: reach * scale, pine: species === 'pine' };
+  return { high: high * scale, reach: reach * scale, pine: species === SPECIES.PINE };
 }
 
 /** Brings the woods in line with the records. New trees stand after a moment, and those before them stay until then. Returns a promise for that. */
 export function syncWoods(r, records) {
-  const own = storeOf(r), { map } = r.view, trees = records.filter((e) => e.kind === 'object' && isTree(e.type)), kept = own.coming || own.wood;
+  const own = storeOf(r), { map } = r.view, trees = records.filter((e) => e.kind === KIND.OBJECT && isTree(e.type)), kept = own.coming || own.wood;
   const key = JSON.stringify([r.scenery?.biome?.id, r.view.state.level, trees.map((e) => [e.id, ...entPos(e), e.look])]);
   if (own.map !== map) { own.wood?.remove(); own.wood = null; }
   if (own.map !== map || own.key !== key || kept?.gone) {

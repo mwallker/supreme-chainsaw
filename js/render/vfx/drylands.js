@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BIOME } from '../enums.js';
 import { vnoise } from '../../rng.js';
 import { groundPaint } from '../ground.js';
 import { cliffFaces } from './cliffs.js';
@@ -21,7 +22,7 @@ export function shapeDunes({S,NX,NZ,h}, seed, level, weight) {
 }
 
 export function dryGround(r, biome, controls, strokes) {
-  const dunes = biome.id === 'dunes', {sand:shade,crest,coal,dust} = biome.look.ground;
+  const dunes = biome.id === BIOME.DUNES, {sand:shade,crest,coal,dust} = biome.look.ground;
   const pair = colors=>({value:colors.map(c=>new THREE.Color(c))});
   const mat = new THREE.MeshLambertMaterial(), paint = groundPaint(mat,r.lat), cliffs = cliffFaces(mat,r.lat,biome.look,strokes,r.rig.sun,r.lowPower);
   mat.customProgramCacheKey = ()=>'dry-ground-'+biome.id;

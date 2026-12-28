@@ -1,3 +1,4 @@
+import { SHADOW_LEVEL, TREE_REGION } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { add, cross, dot, scale, sub, unit } from '../buildings/vector.js';
 import { BARK, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, at as spot } from './atlas.js';
@@ -52,7 +53,7 @@ const SHADOW = {sides:6, stem:5, limb:3, needles:.2, blade:3.4, cols:1, rows:1, 
 
 /** `level` is 0, 1, 2 or 'shadow'. */
 export function growTree(plan,level=0) {
-  const how = level==='shadow' ? SHADOW : DETAIL[level], mesh = new Mesh(), own = species[plan.species], S = (a,b)=>lerp(a,b,rand());
+  const how = level===SHADOW_LEVEL ? SHADOW : DETAIL[level], mesh = new Mesh(), own = species[plan.species], S = (a,b)=>lerp(a,b,rand());
   let rand = mulberry32(plan.seed*31+7);
   /** Lays something out with numbers of its own, so that it is the same at every level of detail, whatever was drawn before it. */
   const apart = (k,layOut)=>{ const before = rand; rand = mulberry32(Math.imul(plan.seed,2246822519)+k*7919+3); layOut(); rand = before; };
@@ -114,7 +115,7 @@ export function growTree(plan,level=0) {
       const near = join.of(p), t = clamp((near.d/join.p[3]-.6)/2.6), w = bound[i][k] = 1-t*t*(3-2*t);
       if (w) normals[i][k] = unit(add(scale(normals[i][k],1-w),scale(near.normal,w)));
     }));
-    const put = (i,k,normal,side)=>{ const p = grid[i][k%sides], shade = lerp(dim,1,bound[i][k%sides]); return mesh.vertex(p,normal,spot('bark',across(k,side),clamp(frames[i].v)),[...tint(p,normal,i/(n-1)).map(v=>v*shade),WOOD],[whole(p[1]),local(i/(n-1)),phase,burn(p[1],frames[i].p[3])]); };
+    const put = (i,k,normal,side)=>{ const p = grid[i][k%sides], shade = lerp(dim,1,bound[i][k%sides]); return mesh.vertex(p,normal,spot(TREE_REGION.BARK,across(k,side),clamp(frames[i].v)),[...tint(p,normal,i/(n-1)).map(v=>v*shade),WOOD],[whole(p[1]),local(i/(n-1)),phase,burn(p[1],frames[i].p[3])]); };
     // The rows run up the limb, so turn the faces if they would look inwards.
     const [a,b,c] = [grid[0][0],grid[1][0],grid[1][1]], out = dot(cross(sub(b,a),sub(c,a)),sub(a,frames[0].p))>0, face = (a,b,c)=>mesh.index.push(...(out ? [a,b,c] : [a,c,b]));
     // Where the bark starts anew, a corner is there twice: for the plane before it and for the one behind it.
@@ -161,7 +162,7 @@ export function growTree(plan,level=0) {
     for (let i=1;i<=many;i++) stem.push(along(points,lerp(begin,1,i/many)));
     // The foot spreads towards every root of the plan, which runs out from there, and draws in between them.
     const swell = ([,y],a)=>{ const k = clamp(1-Math.max(0,y)/reach)**1.8; let far = 0; for (const [corner,strong] of feet) far += strong*Math.exp(-((turned(a,turn+corner/SIDES*TAU)/.34)**2)); return 1+k*(.06+Math.min(1.2,.42+roots*.62)*Math.min(1.3,far)); };
-    tube(stem,sides,{turn,twist:twist/Math.max(1,top)*2,swell,wraps,tint:wood(1),cap:!own.evergreen && level!=='shadow'});
+    tube(stem,sides,{turn,twist:twist/Math.max(1,top)*2,swell,wraps,tint:wood(1),cap:!own.evergreen && level!==SHADOW_LEVEL});
   }
   // A limb is thin where it starts inside the trunk, so that its end does not show on the other side, and thick where it comes out.
   const collar = (p,i)=>[p[0],p[1],p[2],p[3]*(i>1 ? 1 : i ? 1.12 : .8)];
@@ -177,7 +178,7 @@ export function growTree(plan,level=0) {
   // show between its tiers.
   const bare = plan.limbs.some(l=>l.dead);
   if (!how.few || bare || own.evergreen) for (const {points,twig,phase,dead,broken} of plan.limbs) {
-    if (dead ? dead>(how.few || level==='shadow' ? 2 : 3) : twig && !how.twigs) continue;
+    if (dead ? dead>(how.few || level===SHADOW_LEVEL ? 2 : 3) : twig && !how.twigs) continue;
     const line = level===0 ? points : (dead>1 || how.few && !dead ? [0,1] : [0,.5,1]).map(t=>along(points,t));
     tube(twig ? line : line.map(collar),twig ? 3 : how.limb,{local:t=>twig ? .3 : .3*t*t,phase,tint:wood(1),dim:.93,parts:true,cap:broken && !how.few,ring:level===0 && !twig && 'move'});
   }
@@ -204,7 +205,7 @@ export function growTree(plan,level=0) {
    */
   const LONG = own.leaf.size*Math.sqrt(big);
   const blade = (p,d,n,long,{lit,sky,turn,phase,local=.3})=>{
-    const side = unit(cross(d,n)), up = cross(side,d), sways = whole(p[1]), piece = 'leaf'+Math.floor(rand()*LEAVES), fold = S(.05,.17), curl = S(.04,.26);
+    const side = unit(cross(d,n)), up = cross(side,d), sways = whole(p[1]), piece = TREE_REGION.LEAF+Math.floor(rand()*LEAVES), fold = S(.05,.17), curl = S(.04,.26);
     const corner = (u,v,rise,lean)=>{
       const q = add(add(add(p,d,v*long),side,u*long),up,rise*long); q[1] -= curl*long*v*v;
       return mesh.vertex(q,unit(add(add(n,up,.5),side,lean)),spot(piece,.5+u*LEAF_LONG,LEAF_TOP+v*LEAF_LONG),[lit,sky,turn,scorched],[sways,local,phase,.25+.75*Math.max(0,v)]);
@@ -240,14 +241,14 @@ export function growTree(plan,level=0) {
       const many = Math.max(loose ? 2 : 3,Math.round(n*(loose ? 1 : how.cards)));
       for (let i=0;i<many;i++) {
         const a = start+(i+S(-.26,.26))/many*TAU, k = S(.86,1.14), s0 = from+S(-.08,.08), s1 = to*k, tip = f1+S(-free,free), own = S(-.09,.09), roll = S(-.34,.34), veer = S(-.3,.3), w = wide*broad*S(.9,1.1)*(n/many)**.6*(how.big || 1);
-        card('spray'+(loose ? sprays+Math.floor(rand()*LOOSE) : Math.floor(rand()*sprays)),t=>{
+        card(TREE_REGION.SPRAY+(loose ? sprays+Math.floor(rand()*LOOSE) : Math.floor(rand()*sprays)),t=>{
           const b = a+veer*t, {p,n:up} = dome(lerp(s0,s1,t),b,lerp(f0,tip,t)*r), side = unit(add([-Math.sin(b),0,Math.cos(b)],up,roll));
           return {p, n:unit(add(up,UP,.2)), side, wide:w, light:clamp(lerp(l0,l1,t)+own), local:.3};
         },{fold:w*.12,mirror:rand()<.5,turn:rand(),self,phase,...(cols && {cols})});
       }
     };
-    const near = level!==2 && level!=='shadow';
-    if (scrap && level!=='shadow') {
+    const near = level!==2 && level!==SHADOW_LEVEL;
+    if (scrap && level!==SHADOW_LEVEL) {
       // The few leaves of a withered pad hang on thin twigs of their own, which start where the limb ends. One can count them, so they are the same
       // at every distance: leaves that came and went with the level of detail looked like another tree.
       const size = LONG*lerp(.7,1,plan.leaf), n = Math.max(3,Math.round(r*r*16*plan.leaf));
@@ -285,17 +286,17 @@ export function growTree(plan,level=0) {
       if (how.under) ring(6,.3,1.08,{light:[.02,.12],lift:[-.34,-.3],cols:1});
       ring(8,.42,1.26,{light:[.2,.5],lift:[-.12,.02]});
       if (near) ring(5,.16,.94,{light:[.34,.64],lift:[-.02,.12]});
-      if (level!=='shadow') ring(4,-.2,.6,{light:[.52,.84],lift:[.03,.18],wide:.95});
+      if (level!==SHADOW_LEVEL) ring(4,-.2,.6,{light:[.52,.84],lift:[.03,.18],wide:.95});
     }
     // The core closes every gap with dark leaves.
-    if (pad.small && (level===2 || level==='shadow')) continue;
+    if (pad.small && (level===2 || level===SHADOW_LEVEL)) continue;
     const n = pad.small ? 6 : how.core, folds = n>6 ? 4 : 2, // the texture goes there and back; its turns must fall on corners
-       far = level===2, few = far || level==='shadow' || pad.small, core = [[-.02,.0],[.45,.35],[.8,.8],[1,1]].filter((_,i)=>i!==1 && (i!==2 || !pad.small)), rows = core.map(([s,v])=>Array.from({length:n+1},(_,k)=>{
-      const a = pad.turn+k/n*TAU, {p,n:up} = dome(s,a), q = add(at,sub(p,at),far || level==='shadow' ? .97 : .74);
-      return mesh.vertex(q,up,spot('mass',Math.abs((k/n*folds)%2-1),v*.94+.02),[far ? lerp(.8,.3,s) : lerp(.34,.1,s),open(q,self),.5,scorched],[whole(q[1]),.3,phase,0]);
+       far = level===2, few = far || level===SHADOW_LEVEL || pad.small, core = [[-.02,.0],[.45,.35],[.8,.8],[1,1]].filter((_,i)=>i!==1 && (i!==2 || !pad.small)), rows = core.map(([s,v])=>Array.from({length:n+1},(_,k)=>{
+      const a = pad.turn+k/n*TAU, {p,n:up} = dome(s,a), q = add(at,sub(p,at),far || level===SHADOW_LEVEL ? .97 : .74);
+      return mesh.vertex(q,up,spot(TREE_REGION.MASS,Math.abs((k/n*folds)%2-1),v*.94+.02),[far ? lerp(.8,.3,s) : lerp(.34,.1,s),open(q,self),.5,scorched],[whole(q[1]),.3,phase,0]);
     }));
     mesh.weave(rows);
-    if (!few) { const m = mesh.vertex([at[0],at[1]-h*.1,at[2]],[0,-1,0],spot('mass',.5,.3),[.06,open(at,self),.5,scorched],[whole(at[1]),.3,phase,0]), low = rows.at(-1); for (let k=0;k<n;k++) mesh.index.push(low[k],low[k+1],m); }
+    if (!few) { const m = mesh.vertex([at[0],at[1]-h*.1,at[2]],[0,-1,0],spot(TREE_REGION.MASS,.5,.3),[.06,open(at,self),.5,scorched],[whole(at[1]),.3,phase,0]), low = rows.at(-1); for (let k=0;k<n;k++) mesh.index.push(low[k],low[k+1],m); }
   }
 
   // ---- boughs
@@ -326,7 +327,7 @@ export function growTree(plan,level=0) {
     };
     /** A strip of needles from `p` along `d`, folded like a roof and hanging a little. Far away it can be `flat`. */
     const strip = (p,d,n,long,wide,{lit:[l0,l1],turn,sag=S(.05,.3),thin=.8,flat=how.few})=>{
-      const side = unit(cross(d,n)), up = cross(side,d), piece = 'needles'+Math.floor(rand()*TWIGS), start = 1-Math.min(1,long/STRIP.long), list = [], sky = open(add(p,d,long*.6),self);
+      const side = unit(cross(d,n)), up = cross(side,d), piece = TREE_REGION.NEEDLES+Math.floor(rand()*TWIGS), start = 1-Math.min(1,long/STRIP.long), list = [], sky = open(add(p,d,long*.6),self);
       for (const t of [0,1]) {
         const q = add(p,d,long*t); q[1] -= sag*long*t*t;
         list.push((flat ? [-1,1] : [-1,0,1]).map(s=>mesh.vertex(add(add(q,side,s*wide/2*lerp(1,thin,t)),up,s ? -wide*.2 : .02),unit(add(add(n,UP,.35),side,s*.6)),spot(piece,.5+s*.5,lerp(start,1,t)),[lerp(l0,l1,t)-(s ? .05 : 0),sky,turn,scorched],[whole(q[1]),.2+.3*t,phase,.2+.5*t])));
@@ -356,7 +357,7 @@ export function growTree(plan,level=0) {
       }
       // Further away it is one card with the same twigs, bent down at the sides as far as they hang.
       const [rows,cols] = down ? how.below : how.bough, fold = .14*long;
-      card('bough'+bough,t=>{
+      card(TREE_REGION.BOUGH+bough,t=>{
         const d = t*CARD.long, {p,n} = lie(d,-fold*.5), ahead = unit(sub(lie(d+.06).p,lie(d).p));
         return {p, n:unit(add(n,UP,.4)), side:unit(cross(n,ahead)), wide:CARD.wide*long, light:clamp(lerp(l0,l1,.08+.82*t)+lit), local:.2+.4*d};
       },{rows,cols,fold,mirror,turn,self,phase});
@@ -372,7 +373,7 @@ export function growTree(plan,level=0) {
       const t = lerp(.3,1,((i+S(.1,.9))/n)**.8), root = along(line,t).slice(0,3), way = unit(sub(along(line,Math.min(1,t+.1)),along(line,Math.min(.9,t)-.1)));
       const flat = unit([-way[2],0,way[0]+1e-6]), up = unit(cross(way,flat)), a = first+i*2.4, out = add(scale(flat,Math.cos(a)),up,Math.sin(a));
       const dir = unit(add(add(scale(way,lerp(.75,1.5,t)),out,.8),UP,-.3)), length = size*S(.75,1.2)*lerp(1,.8,t), wide = length*.06*how.blade;
-      const across = unit(cross(dir,add(out,UP,.6))), n0 = unit(cross(across,dir)), n1 = unit(add(n0[1]<0 ? scale(n0,-1) : n0,UP,.6)), light = clamp(.66+.16*out[1]+S(-.16,.16)), turn = rand(), leafy = spot('mass',S(.1,.9),S(.15,.5));
+      const across = unit(cross(dir,add(out,UP,.6))), n0 = unit(cross(across,dir)), n1 = unit(add(n0[1]<0 ? scale(n0,-1) : n0,UP,.6)), light = clamp(.66+.16*out[1]+S(-.16,.16)), turn = rand(), leafy = spot(TREE_REGION.MASS,S(.1,.9),S(.15,.5));
       const corner = (d,side,l)=>{ const q = add(add(root,dir,length*d),across,side*wide); return mesh.vertex(q,n1,leafy,[clamp(light+l),open(q),turn,scorched],[whole(q[1]),.3,phase,.2+.4*d]); };
       if (i%every===0) mesh.index.push(corner(0,-1,-.12),corner(0,1,-.12),corner(1,0,.2));
     }
@@ -381,16 +382,16 @@ export function growTree(plan,level=0) {
   // ---- fruit, and what is at the foot
   if (how.fruit) for (const {at,turn,size,kind,phase} of plan.fruit) for (const a of [turn,turn+Math.PI/2]) {
     const side = [Math.cos(a),0,Math.sin(a)];
-    card('fruit'+kind,t=>({p:[at[0],at[1]-t*size*2,at[2]], n:unit([-Math.sin(a)*.5,.8,Math.cos(a)*.5]), side, wide:size*.95, light:1, local:.5}),{rows:1,cols:1,kind:FRUIT,phase});
+    card(TREE_REGION.FRUIT+kind,t=>({p:[at[0],at[1]-t*size*2,at[2]], n:unit([-Math.sin(a)*.5,.8,Math.cos(a)*.5]), side, wide:size*.95, light:1, local:.5}),{rows:1,cols:1,kind:FRUIT,phase});
   }
   // The cards of a plant lean out to all sides, so that none is seen from its edge. Shade below the crown is only half as deep for them.
   if (how.herbs) for (const {at,turn,size,piece,phase} of plan.herbs) for (let q=0;q<how.herbs;q++) {
     const a = turn+q*TAU/how.herbs, side = [Math.cos(a),0,Math.sin(a)], lean = [-Math.sin(a)*.8,0,Math.cos(a)*.8];
-    card('herb'+piece,t=>({p:add([at[0],at[1]+(1-t)*size-.1*size,at[2]],lean,(1-t)*size), n:unit(add(UP,[at[0],0,at[2]],.3)), side, wide:size*1.3, light:lerp(.62,.1,t), local:.35*(1-t)}),{rows:1,cols:1,kind:HERB,turn:.5,phase});
+    card(TREE_REGION.HERB+piece,t=>({p:add([at[0],at[1]+(1-t)*size-.1*size,at[2]],lean,(1-t)*size), n:unit(add(UP,[at[0],0,at[2]],.3)), side, wide:size*1.3, light:lerp(.62,.1,t), local:.35*(1-t)}),{rows:1,cols:1,kind:HERB,turn:.5,phase});
   }
   if (how.herbs) for (const {at,turn,size,piece,phase} of plan.tufts) for (let q=0;q<how.herbs;q++) {
     const a = turn+q*TAU/how.herbs, side = [Math.cos(a),0,Math.sin(a)], lean = [-Math.sin(a)*.5,0,Math.cos(a)*.5];
-    card('tuft'+piece,t=>({p:add([at[0],at[1]+(1-t)*size-.03,at[2]],lean,(1-t)*size), n:unit(add(UP,[at[0],0,at[2]],.3)), side, wide:size*1.15, light:lerp(.66,.12,t), local:.3*(1-t)}),{rows:1,cols:1,kind:HERB,turn:.5,phase});
+    card(TREE_REGION.TUFT+piece,t=>({p:add([at[0],at[1]+(1-t)*size-.03,at[2]],lean,(1-t)*size), n:unit(add(UP,[at[0],0,at[2]],.3)), side, wide:size*1.15, light:lerp(.66,.12,t), local:.3*(1-t)}),{rows:1,cols:1,kind:HERB,turn:.5,phase});
   }
   // A stone is a low lump of uneven planes, sunk into the ground. Its corners are not shared, so that every plane keeps its own light.
   if (how.stones) for (const {at,turn,size,seed} of plan.stones) {
@@ -400,7 +401,7 @@ export function growTree(plan,level=0) {
     const rows = [[ring(1,-.3,.1),1],[ring(1.02,.34,.14),.58],[ring(.6,.86,.2),.16]].filter((_,i)=>n>5 || i!==1), top = place(R(-.15,.15),1,R(-.15,.15)), middle = [at[0],at[1]+high*.2,at[2]];
     const plane = (...list)=>{
       const [p,q,r] = list.map(v=>v[0]); let flat = unit(cross(sub(q,p),sub(r,p))); if (dot(flat,sub(p,middle))<0) flat = scale(flat,-1);
-      for (const [p,u,v] of list) { const o = lerp(.42,.56,open(p)); mesh.index.push(mesh.vertex(p,unit(add(flat,unit(sub(p,middle)),.45)),spot('stone',u,v),[o,o,o,FRUIT],[0,0,0,0])); }
+      for (const [p,u,v] of list) { const o = lerp(.42,.56,open(p)); mesh.index.push(mesh.vertex(p,unit(add(flat,unit(sub(p,middle)),.45)),spot(TREE_REGION.STONE,u,v),[o,o,o,FRUIT],[0,0,0,0])); }
     };
     const u = k=>1-Math.abs(1-2*k/n);
     for (let i=1;i<rows.length;i++) for (let k=0;k<n;k++) {

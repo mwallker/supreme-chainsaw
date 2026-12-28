@@ -1,12 +1,13 @@
 // Where a waterfall runs on the hill of the playground, and what falls there. No DOM, so tests can import it. waterfalls.js draws it.
+import { FALL, RELIEF } from '../enums.js';
 import { vnoise } from '../../rng.js';
 import { CELL, ROW, hx } from '../../sim/hex.js';
 import { biomeWater, hill, hillLevel, stage } from './biome-profiles.js';
 
 /** What pours over the cliff of each biome. A land with next to no water has sand instead. Biomes without a hill have no fall. */
 export const FALLS = {
-  greenwood:{kind:'water', name:'Waterfall'}, marsh:{kind:'water', name:'Waterfall'}, barrow:{kind:'water', name:'Icefall'},
-  ashlands:{kind:'lava', name:'Lavafall'}, dunes:{kind:'sand', name:'Sandfall'}, void:{kind:'void', name:'Voidfall'},
+  greenwood:{kind:FALL.WATER, name:'Waterfall'}, marsh:{kind:FALL.WATER, name:'Waterfall'}, barrow:{kind:FALL.WATER, name:'Icefall'},
+  ashlands:{kind:FALL.LAVA, name:'Lavafall'}, dunes:{kind:FALL.SAND, name:'Sandfall'}, void:{kind:FALL.VOID, name:'Voidfall'},
 };
 
 const SPRING = {x:15.2, z:5.2}; // on the level top of the hill, so that the stream runs down from there
@@ -27,16 +28,16 @@ function edgeAt(x,seed) {
  * - `wet(x,z)` tells the pool and the brook that runs on to the river of the biome. Sand has neither: it piles up in a `heap`, {high, wide}.
  * - `view` is the place for a camera.
  */
-export function fallsPlan(biome, seed, ground = 'hill') {
+export function fallsPlan(biome, seed, ground = RELIEF.HILL) {
   const own = FALLS[biome.id];
-  if (!own || ground!=='hill' || !hill.stands(biome)) return null;
+  if (!own || ground!==RELIEF.HILL || !hill.stands(biome)) return null;
   // Where the edge runs straight, or one side of the fall would hang far in front of the rock. The higher the better.
   let x = 0, best = Infinity;
   for (let at=11.8;at<=14.2;at+=.1) {
     const bend = [.5,1,1.4].reduce((sum,d)=>sum+Math.abs(edgeAt(at+d,seed)-edgeAt(at-d,seed))+Math.abs(edgeAt(at+d,seed)+edgeAt(at-d,seed)-2*edgeAt(at,seed)),0)-.12*at;
     if (bend<best) { best = bend; x = at; }
   }
-  const z = edgeAt(x,seed), sand = own.kind==='sand', foot = {x,z:z+(sand ? .72 : .95)};
+  const z = edgeAt(x,seed), sand = own.kind===FALL.SAND, foot = {x,z:z+(sand ? .72 : .95)};
   const stream = [[SPRING.x,SPRING.z],[(SPRING.x+x)/2+.75,SPRING.z+(z-SPRING.z)*.36],[x+.2,z-1.9],[x,z-.7],[x,z]].map(([x,z])=>({x,z}));
   const plan = {...own, seed, stream, foot, wide:.78, heap:sand ? {high:.85, wide:2} : null, view:{x:x-.2, z:z-.1, zoom:1.7}};
   if (sand) return {...plan, wet:()=>false};

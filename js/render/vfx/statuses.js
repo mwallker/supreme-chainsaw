@@ -1,6 +1,7 @@
 // How creatures and objects look with a status: the table the renderer dispatches through. Each status is a module in ./status/ with two looks,
 // `a` and `b`, that change the surface of the body by a shader and add particles; ./status/bodies.js draws them and describes what a look is made of.
 // The order is that of the shader: what comes later lies over what comes before.
+import { STATUS_ID } from '../../data/enums.js';
 import nightsight from './status/nightsight.js';
 import resolute from './status/resolute.js';
 import poisoned from './status/poisoned.js';
@@ -40,7 +41,7 @@ export const STACKS = { corroded: 3, static: 2 };
 /** Gives a creature a status to look at, in one of its looks. */
 export function wear(e, id, look, stacks = 2) {
   (e.st ||= {})[id] = stacks;
-  if (id === 'static') e.sta = stacks;
+  if (id === STATUS_ID.STATIC) e.sta = stacks;
   if (look) (e.looks ||= {})[id] = look;
   return e;
 }

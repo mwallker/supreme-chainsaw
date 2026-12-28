@@ -1,5 +1,7 @@
 // The scene of the stress test: a meadow full of grass, a village that grows house by house, and a wood all round it. Only puts together
 // what the shared modules draw. stress-test.html shows it, tools/stress.mjs measures it.
+import { BIOME } from './enums.js';
+import { ROOF, SKIN } from '../data/enums.js';
 import { WorldMap } from '../sim/map.js';
 import { CELL, ROW } from '../sim/hex.js';
 import { T } from '../data/tiles.js';
@@ -12,7 +14,7 @@ import { createHouse, createTrees, houseFootprint, prepareHouses, prepareTrees }
 export const SIDE = 100; // metres
 export const MOST = 20; // houses
 const MIDDLE = SIDE/2, GAP = 1.6, TREE_GAP = 2.3;
-const SKINS = ['stone','timber','plaster','boards'];
+const SKINS = [SKIN.STONE,SKIN.TIMBER,SKIN.PLASTER,SKIN.BOARDS];
 
 /** The outline of a house with its lean-to, the way to its door and its yard goods, about its own origin. */
 function outline({main,wing,annex,door}) {
@@ -21,10 +23,10 @@ function outline({main,wing,annex,door}) {
 }
 
 /** Where everything stands: `houses` as {plan, x, z}, from the middle of the village outwards, and `trees` as {plan, x, z, yaw, scale, tint}. */
-export function layOut({seed = 718, trees:many = 400, biome = 'greenwood'} = {}) {
+export function layOut({seed = 718, trees:many = 400, biome = BIOME.GREENWOOD} = {}) {
   const rand = mulberry32(seed), houses = [];
   for (let i=0;i<MOST;i++) {
-    const plan = cottagePlan({seed:seed+i, skin:SKINS[i%SKINS.length], roof:i%3===1 ? 'thatch' : 'shingle'}), own = outline(plan);
+    const plan = cottagePlan({seed:seed+i, skin:SKINS[i%SKINS.length], roof:i%3===1 ? ROOF.THATCH : ROOF.SHINGLE}), own = outline(plan);
     // Outwards along a spiral, to the first free plot.
     for (let step=0;;step++) {
       const a = step*2.4+i, away = .56*Math.sqrt(step), x = MIDDLE+away*Math.cos(a), z = MIDDLE+away*Math.sin(a);
@@ -55,8 +57,8 @@ export function stressView(time = 720) {
  * Lays the ground and plants the wood. `grass` is {full, none} in metres, see SPARSE in vfx/meadow.js, or null for that of the game.
  * `far` draws the distant models of the houses. Returns the scene once all of it but the houses stands.
  */
-export async function mountStress(r,{seed,trees:many,biome = 'greenwood',grass = null,far = false} = {}) {
-  const profile = biomes.find(b=>b.id===biome && b.id!=='city' && b.id!=='empty'); // the town needs streets, and nothing grows on the empty plot
+export async function mountStress(r,{seed,trees:many,biome = BIOME.GREENWOOD,grass = null,far = false} = {}) {
+  const profile = biomes.find(b=>b.id===biome && b.id!==BIOME.CITY && b.id!==BIOME.EMPTY); // the town needs streets, and nothing grows on the empty plot
   if (!profile) throw new Error(`No meadow in the biome "${biome}"`);
   const plot = layOut({seed,trees:many,biome}), taken = plot.houses.map(houseFootprint), buildings = prepareHouses(r);
   let houses = 0;

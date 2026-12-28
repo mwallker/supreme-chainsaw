@@ -83,6 +83,7 @@ void main() {
 export const blastCloudFragment = /* glsl */ `
 uniform sampler2D noiseMap;
 uniform float age, thick, size, smoke, dust, sky;
+uniform vec2 fallCut; // see fall-cut.js: this volume is cut along each ray
 uniform vec3 hot, body, edge, seed;
 varying vec3 entry, direction;
 varying float worldScale;
@@ -151,6 +152,9 @@ void main() {
   float start = max(0.,(-b-sqrt(disc))/aa);
   float end = min(min(exitDist.x,min(exitDist.y,exitDist.z)),(-b+sqrt(disc))/aa);
   if(end<=start) discard;
+  // How far from the camera a step along the ray is, as the waterfall counts it.
+  float depthAt = 1./gl_FragCoord.w, depthStep = depthAt*worldScale/length(direction);
+  if(fallCut.x>0. && depthAt+depthStep*start>=fallCut.y || fallCut.x<0. && depthAt+depthStep*end<fallCut.y) discard;
   float stepSize = min(3.,end-start)/float(STEPS);
   float scale = .55+.66*spread+.47*age;
   // Filter out noise finer than the spacing along this ray.
@@ -169,6 +173,11 @@ void main() {
     float travel = start+float(i)*stepSize;
     if(travel>=end) break;
     float segment = min(stepSize,end-travel);
+    if(fallCut.x!=0.) {
+      bool far = depthAt+depthStep*(travel+.5*segment)>=fallCut.y;
+      if(far && fallCut.x>0.) break;
+      if(!far && fallCut.x<0.) continue;
+    }
     vec3 q = entry+ray*(travel+offset*segment);
     float r = length(q.xz);
     float n = 0., billow = 0.;

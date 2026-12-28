@@ -1,5 +1,6 @@
 // Builds a plan of plan.js from the kit of the houses: every board shows its own piece of their painted beams, with the grain as large as it is there.
 import * as THREE from 'three';
+import { GOODS_PART, HANDLES, HOOPS, HOUSE_PART, REGION, ROLE, TOP, TRIM } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { at, LONG, TIMBER } from '../buildings/atlas.js';
 import { oak } from '../buildings/wood.js';
@@ -8,7 +9,7 @@ import { Assembly, Element, UP, add, cross, dot, lerp, scale, sub, unit } from '
 import { pack } from '../buildings/joints.js';
 import { girth } from './plan.js';
 
-const TAU = Math.PI*2, PLAIN = [at('white',.5,.5)], linear = c => c.map(v=>(v/255)**2.2);
+const TAU = Math.PI*2, PLAIN = [at(REGION.WHITE,.5,.5)], linear = c => c.map(v=>(v/255)**2.2);
 const times = (a,b) => a.map((v,i)=>v*b[i]);
 /** The gaps between boards: dark brown and not black. */
 const SEAM = scale(linear(oak.seam),.5), DEEP = scale(linear(oak.seam),.28);
@@ -20,14 +21,14 @@ const BRASS = [3.5,2.05,.72], STEEL = [2.1,2.05,2.05];
 
 // The iron is that of the hoops on the painted barrel of the houses: `s` metres along it and `t` across, 0 to 1. The light runs along its upper edge.
 const HOOP = {at:.23, high:24/200, long:1.1};
-const ironUV = (s,t) => at('barrel',s/HOOP.long,HOOP.at+(t-.5)*HOOP.high*.92);
+const ironUV = (s,t) => at(REGION.BARREL,s/HOOP.long,HOOP.at+(t-.5)*HOOP.high*.92);
 const [,IRON_TOP] = ironUV(0,0), [,IRON_LOW] = ironUV(0,1), [IRON_FROM] = ironUV(0,0), [IRON_TO] = ironUV(HOOP.long,0);
 /** All iron shows that hoop, and no corner of the staves does. */
 const wooden = (u,v) => isWood(u,v) || isCask(u,v) && !(u>IRON_FROM-1e-5 && u<IRON_TO+1e-5 && v>IRON_TOP-1e-5 && v<IRON_LOW+1e-5);
 const ironTint = (rust,tone=1) => [lerp(1.0,1.75,rust)*tone,lerp(.95,1.0,rust)*tone,lerp(.86,.55,rust)*tone];
 /** Where a piece of `long` metres can begin without crossing the end of the painting. */
 const startOf = (s,long) => { const from = ((s%HOOP.long)+HOOP.long)%HOOP.long; return Math.min(from,Math.max(0,HOOP.long-long)); };
-const grainUV = ({beam,along,across}) => (l,w) => at('timber'+beam,(along+l)/LONG,(across+w)/TIMBER);
+const grainUV = ({beam,along,across}) => (l,w) => at(REGION.TIMBER+beam,(along+l)/LONG,(across+w)/TIMBER);
 
 /** A flat board with corners `p` in ring order. `edges` are its worn ones as [a point, the way along, reach]: the first two and the last two lie opposite each other. */
 function board(shape,p,n,uv,tint,edges,normals) {
@@ -59,16 +60,16 @@ const BELT = [.36,.64]; // between them the staves are painted
 const shutter = (s,plan) => { for (const t of [.16,.5]) { const r = girth(plan,t)*.93, p = Array.from({length:8},(_,k)=>[Math.cos(k/8*TAU)*r,plan.high*t,-Math.sin(k/8*TAU)*r]); s.face(p,[0,-1,0],p.map(()=>PLAIN[0]),DEEP); } };
 function barrel(e,plan,level) {
   shutter(e.solid,plan);
-  const {high,staves,thick,mark,hoops,lid,bung,fuse,look} = plan, s = e.solid, stain = stains[plan.wood]?.by, paint = mark && (stain ? PAINT[mark].map((v,i)=>v/stain[i]) : PAINT[mark]), open = look.top==='open';
+  const {high,staves,thick,mark,hoops,lid,bung,fuse,look} = plan, s = e.solid, stain = stains[plan.wood]?.by, paint = mark && (stain ? PAINT[mark].map((v,i)=>v/stain[i]) : PAINT[mark]), open = look.top===TOP.OPEN;
   const ring = (a,r,y) => [Math.cos(a)*r,y,Math.sin(a)*r], out = a => [Math.cos(a),0,Math.sin(a)];
   if (level===2) {
     const rows = [0,...BELT,1], sides = 8, r = rows.map(t=>girth(plan,t));
     for (let i=0;i<3;i++) for (let k=0;k<sides;k++) {
       const a = k/sides*TAU, b = (k+1)/sides*TAU, p = [[a,i],[b,i],[b,i+1],[a,i+1]], tint = paint && i===1 ? paint : staves[k].tint;
-      s.face(p.map(([q,j])=>ring(q,r[j],rows[j]*high)),out((a+b)/2),p.map(([q,j])=>at('barrel',q/TAU,1-rows[j])),tint,p.map(([q])=>out(q)));
+      s.face(p.map(([q,j])=>ring(q,r[j],rows[j]*high)),out((a+b)/2),p.map(([q,j])=>at(REGION.BARREL,q/TAU,1-rows[j])),tint,p.map(([q])=>out(q)));
     }
     const y = open ? plan.level ?? .3 : 1-lid.deep/high*.6, flat = Array.from({length:sides},(_,k)=>ring(k/sides*TAU,open ? r[3]-.012 : r[3]-.006,open ? high-.012 : y*high));
-    s.face(flat,UP,flat.map(([x,,z])=>open ? PLAIN[0] : at('lid',.5+x*1.6,.5+z*1.6)),open ? plan.level===null ? DEEP : LIQUID[mark][0] : scale(staves[0].tint,.85));
+    s.face(flat,UP,flat.map(([x,,z])=>open ? PLAIN[0] : at(REGION.LID,.5+x*1.6,.5+z*1.6)),open ? plan.level===null ? DEEP : LIQUID[mark][0] : scale(staves[0].tint,.85));
     return;
   }
   const fine = level===0, rows = fine ? [0,.19,...BELT,.81,1] : [0,...BELT,1], shrink = fine ? .0022 : 0, radius = rows.map(t=>girth(plan,t));
@@ -92,7 +93,7 @@ function barrel(e,plan,level) {
     // The end of the stave, and its inner side down to the lid, the liquid or the floor.
     const J = rows.length-1, [c,d] = [corner(J,true),corner(J,false)], inner = v=>{ const l = Math.hypot(v[0],v[2]), k = (l-thick)/l; return [v[0]*k,v[1],v[2]*k]; }, [ci,di] = [c,d].map((v,k)=>{ const [x,y,z] = inner(v), r = Math.hypot(x,z), a = k ? q.a : q.a+q.w; return ring(a,r,y); });
     if (fine) s.face([c,ci,corner(J,false,next)],UP,Array(3).fill(PLAIN[0]),SEAM,Array(3).fill(UP)); // the gap goes over the rim
-    s.face([d,c,ci,di],UP,[at('edge',.1+i*.05,.05),at('edge',.2+i*.05,.05),at('edge',.2+i*.05,.4),at('edge',.1+i*.05,.4)],scale(q.tint,1.12));
+    s.face([d,c,ci,di],UP,[at(REGION.EDGE,.1+i*.05,.05),at(REGION.EDGE,.2+i*.05,.05),at(REGION.EDGE,.2+i*.05,.4),at(REGION.EDGE,.1+i*.05,.4)],scale(q.tint,1.12));
     const foot = !open ? high-lid.deep-.006 : plan.level!==null ? plan.level*high-.004 : .03, r = girth(plan,foot/high)-thick, deep = open ? plan.level===null ? .16 : .45 : .6;
     const wide = [di,ci].map((v,i)=>ring((i ? q.a+q.w : q.a)+(i ? .012 : -.012),Math.hypot(v[0],v[2]),v[1])), p = [...wide,ring(q.a+q.w+.02,r,foot),ring(q.a-.02,r,foot)], t = open ? .8 : .85;
     s.face(p,scale(n,-1),[uv(high,0),uv(high,q.w*r),uv(foot,q.w*r),uv(foot,0)],[t,t,deep,deep].map(v=>scale(q.tint,v)));
@@ -101,7 +102,7 @@ function barrel(e,plan,level) {
   const disc = (y,r,sides=12) => Array.from({length:sides},(_,k)=>ring(k/sides*TAU,r,y));
   if (open) {
     const y = plan.level===null ? .03 : plan.level*high, r = girth(plan,y/high)-thick+.004;
-    if (plan.level===null) { const p = disc(y,r+.005); s.face(p,UP,p.map(([x,,z])=>at('lid',.5+x*1.6,.5+z*1.6)),[.2,.17,.15]); }
+    if (plan.level===null) { const p = disc(y,r+.005); s.face(p,UP,p.map(([x,,z])=>at(REGION.LID,.5+x*1.6,.5+z*1.6)),[.2,.17,.15]); }
     else { // darker in the middle, where one looks further down
       const [body,rim] = LIQUID[mark], sides = 12, a = disc(y,r,sides), b = disc(y,r*.72,sides);
       for (let k=0;k<sides;k++) { const j = (k+1)%sides; s.face([a[k],a[j],b[j],b[k]],UP,Array(4).fill(PLAIN[0]),[rim,rim,body,body]); }
@@ -119,24 +120,24 @@ function barrel(e,plan,level) {
     });
     if (lid.batten) s.bar(on(-r*.86,.02,y+.006),on(r*.86,-.02,y+.006),UP,.055,.014,{rand:mulberry32(plan.seed+5),sides:[1,2,3],tint:scale(lid.boards[0].tint,.95)});
     if (fuse) { const rand = mulberry32(plan.seed+9), way = [[.05,-.01,.03],[.055,.05,.028],[.085,.095,.045],[.135,.10,.05]].map(([u,h,v])=>on(u,v,y+h));
-      for (let i=1;i<way.length;i++) s.bar(way[i-1],way[i],[.3,.2,.9],.013,.013,{rand,region:'cloth',sides:[0,1,2,3],ends:i===3 ? 'white' : null,tint:i===3 ? [.35,.3,.28] : [1.15,1.05,.9],bow:0,slack:0}); }
+      for (let i=1;i<way.length;i++) s.bar(way[i-1],way[i],[.3,.2,.9],.013,.013,{rand,region:REGION.CLOTH,sides:[0,1,2,3],ends:i===3 ? REGION.WHITE : null,tint:i===3 ? [.35,.3,.28] : [1.15,1.05,.9],bow:0,slack:0}); }
   }
   // ---- hoops: they bend where the staves meet, so they lie close to them
   for (const h of hoops) {
-    const y = a => h.at*high+h.tilt*Math.cos(a-h.lean), wide = look.hoops==='withy' ? h.high*.72 : h.high, lift = .0075;
+    const y = a => h.at*high+h.tilt*Math.cos(a-h.lean), wide = look.hoops===HOOPS.WITHY ? h.high*.72 : h.high, lift = .0075;
     let along = h.turn;
     staves.forEach((q,i)=>{
       const b = q.a+q.w, long = q.w*plan.belly, up = [y(q.a)+wide/2,y(b)+wide/2], low = [up[0]-wide,up[1]-wide], R = v => girth(plan,v/high)+lift, ends = [out(q.a),out(b)], from = startOf(along,long); along += long;
-      if (look.hoops==='rope') {
+      if (look.hoops===HOOPS.ROPE) {
         const coils = hoops.length<3 ? 2 : 1, size = wide/coils, du = Math.max(1,Math.min(11,Math.round(long/size*56/440*11)))/11;
         for (let c=0;c<coils;c++) for (const m of fine ? [0,1] : [0]) { // each coil has an upper and a lower half
           const [t0,t1] = fine ? [m/2,(m+1)/2] : [0,1], v = [t0,t1].map(t=>[0,1].map(k=>low[k]+size*(coils-1-c+1-t))), bulge = t=>fine && t===.5 ? .012 : fine ? -.012 : .008;
           const p = [ring(q.a,R(v[1][0])-lift+bulge(t1)+.004,v[1][0]),ring(b,R(v[1][1])-lift+bulge(t1)+.004,v[1][1]),ring(b,R(v[0][1])-lift+bulge(t0)+.004,v[0][1]),ring(q.a,R(v[0][0])-lift+bulge(t0)+.004,v[0][0])];
-          const lean = k=>t=>unit(add(ends[k],UP,(.5-t)*1.6)); s.face(p,out(q.a+q.w/2),[at('rope',0,t1),at('rope',du,t1),at('rope',du,t0),at('rope',0,t0)],[1.12,1.05,.95],[lean(0)(t1),lean(1)(t1),lean(1)(t0),lean(0)(t0)]);
+          const lean = k=>t=>unit(add(ends[k],UP,(.5-t)*1.6)); s.face(p,out(q.a+q.w/2),[at(REGION.ROPE,0,t1),at(REGION.ROPE,du,t1),at(REGION.ROPE,du,t0),at(REGION.ROPE,0,t0)],[1.12,1.05,.95],[lean(0)(t1),lean(1)(t1),lean(1)(t0),lean(0)(t0)]);
         }
         return;
       }
-      const iron = look.hoops==='iron', tint = iron ? ironTint(h.rust,h.tone) : [1.28*h.tone,1.16*h.tone,.98*h.tone], uv = iron ? (l,t)=>ironUV(from+l,t) : (l,t)=>at('timber'+(plan.seed+Math.round(h.at*9))%6,((q.a-staves[0].a)*plan.belly+l)/LONG*.98,.3+t*wide/TIMBER);
+      const iron = look.hoops===HOOPS.IRON, tint = iron ? ironTint(h.rust,h.tone) : [1.28*h.tone,1.16*h.tone,.98*h.tone], uv = iron ? (l,t)=>ironUV(from+l,t) : (l,t)=>at(REGION.TIMBER+(plan.seed+Math.round(h.at*9))%6,((q.a-staves[0].a)*plan.belly+l)/LONG*.98,.3+t*wide/TIMBER);
       const p = [ring(q.a,R(low[0]),low[0]),ring(b,R(low[1]),low[1]),ring(b,R(up[1]),up[1]),ring(q.a,R(up[0]),up[0])];
       s.face(p,out(q.a+q.w/2),[uv(0,1),uv(long,1),uv(long,0),uv(0,0)],tint,[ends[0],ends[1],ends[1],ends[0]]);
       if (fine) { const back = v=>{ const l = Math.hypot(v[0],v[2]), k = (l-lift-.004)/l; return [v[0]*k,v[1],v[2]*k]; }; s.face([p[3],p[2],back(p[2]),back(p[3])],UP,[uv(0,.02),uv(long,.02),uv(long,.2),uv(0,.2)],scale(tint,1.1)); }
@@ -145,8 +146,8 @@ function barrel(e,plan,level) {
   }
   if (bung && fine) { const q = staves[bung.stave], a = q.a+q.w/2, r = girth(plan,bung.at), y = bung.at*high, n = out(a), X = [-n[2],0,n[0]];
     const rim = l=>Array.from({length:6},(_,k)=>add(add(ring(a,r+l,y),X,-Math.cos(k/6*TAU)*.019),UP,Math.sin(k/6*TAU)*.019)), [low,up] = [rim(-.004),rim(.008)], wood = [1.2,1.12,1];
-    s.face(up,n,up.map((_,k)=>at('edge',.4+Math.cos(k/6*TAU)*.03,.3+Math.sin(k/6*TAU)*.2)),wood);
-    for (let k=0;k<6;k++) { const j = (k+1)%6, side = unit(sub(scale(add(up[k],up[j]),.5),ring(a,r+.008,y))); s.face([low[k],low[j],up[j],up[k]],side,Array(4).fill(at('edge',.4,.3)),scale(wood,.6)); } }
+    s.face(up,n,up.map((_,k)=>at(REGION.EDGE,.4+Math.cos(k/6*TAU)*.03,.3+Math.sin(k/6*TAU)*.2)),wood);
+    for (let k=0;k<6;k++) { const j = (k+1)%6, side = unit(sub(scale(add(up[k],up[j]),.5),ring(a,r+.008,y))); s.face([low[k],low[j],up[j],up[k]],side,Array(4).fill(at(REGION.EDGE,.4,.3)),scale(wood,.6)); } }
 }
 
 // ------------------------------------------------------------ crates and chests
@@ -154,7 +155,7 @@ const INTO = [[0,0,-1],[-1,0,0],[0,0,1],[1,0,0]];
 /** The dark inside of a box: `core` stands behind the boards of a shut one, `well` is what one looks into. */
 function inside(s,plan,rand) {
   const {core,well} = plan;
-  if (core) { const [x,z] = core.half; s.box(-x,x,core.low,core.high,-z,z,Array(4).fill('white').concat('white',null),SEAM); }
+  if (core) { const [x,z] = core.half; s.box(-x,x,core.low,core.high,-z,z,Array(4).fill(REGION.WHITE).concat(REGION.WHITE,null),SEAM); }
   if (!well) return;
   const [x,z] = well.half, {low,high} = well, n = 3, shade = y => lerp(.26,.72,((y-low)/(high-low))**1.5);
   INTO.forEach((into,k)=>{
@@ -167,14 +168,14 @@ function inside(s,plan,rand) {
 function carpentry(e,plan,level,parts) {
   const fine = level===0, wear = .004+.009*plan.wear;
   for (const {a,b,up,w,h,tint,seed,sides,hide,ends,part,role,slack=.05+.07*plan.wear} of plan.bars) if (parts.includes(part))
-    e.solid.bar(a,b,up,w,h,{rand:mulberry32(seed),tint,sides,hide,ends:ends ? 'edge' : null,bow:0,slack,worn:fine && role!=='floor' && role!=='foot' && !(role==='board' && hide.length>1) ? Math.min(wear,h*.4) : 0});
+    e.solid.bar(a,b,up,w,h,{rand:mulberry32(seed),tint,sides,hide,ends:ends ? REGION.EDGE : null,bow:0,slack,worn:fine && role!==ROLE.FLOOR && role!==ROLE.FOOT && !(role===ROLE.BOARD && hide.length>1) ? Math.min(wear,h*.4) : 0});
 }
 const NAIL = [.62,.58,.56];
 function crate(e,plan,level) {
   const s = e.solid;
-  if (level===2) { const h = plan.side/2, t = plan.bars[0].tint; s.box(-h,h,0,plan.top-.012,-h,h,['crate','crate','crate','crate',null,null],t); s.box(-h,h,0,plan.top-.012,-h,h,[null,null,null,null,plan.look.top==='open' ? 'white' : 'crate',null],plan.look.top==='open' ? DEEP : t); return; }
+  if (level===2) { const h = plan.side/2, t = plan.bars[0].tint; s.box(-h,h,0,plan.top-.012,-h,h,[REGION.CRATE,REGION.CRATE,REGION.CRATE,REGION.CRATE,null,null],t); s.box(-h,h,0,plan.top-.012,-h,h,[null,null,null,null,plan.look.top===TOP.OPEN ? REGION.WHITE : REGION.CRATE,null],plan.look.top===TOP.OPEN ? DEEP : t); return; }
   inside(s,plan,mulberry32(plan.seed+17));
-  carpentry(e,plan,level,['body','lid','floor']);
+  carpentry(e,plan,level,[GOODS_PART.BODY,GOODS_PART.LID,ROLE.FLOOR]);
   for (const strap of plan.straps) band(s,strap,ironTint(.25),level===0,strap.points[0][0]);
   if (level===0) for (const {at:o,out} of plan.studs) stud(s,o,out,.0075,NAIL);
 }
@@ -205,21 +206,21 @@ function chest(e,plan,level) {
     for (let i=1;i<line.length;i++) { const [y0,z0] = line[i-1], [y1,z1] = line[i], n = unit([0,z0-z1,y1-y0]); quad(over.solid,[[-x,y0,z0],[x,y0,z0],[x,y1,z1],[-x,y1,z1]],n,x*2,.1,scale(t,1.05)); }
     for (const m of [-1,1]) over.solid.face(line.map(([y,q])=>[m*x,y,q]),[m,0,0],line.map(([y,q])=>wood(q+z,y-top)),t);
     if (plan.open) over.solid.face([[-x,top,z],[x,top,z],[x,top,-z],[-x,top,-z]],[0,-1,0],Array(4).fill(PLAIN[0]),SEAM);
-    for (const strap of plan.straps) if (strap.role==='band' && strap.part==='body') band(s,{...strap,lift:.006},iron,false);
+    for (const strap of plan.straps) if (strap.role===ROLE.BAND && strap.part===GOODS_PART.BODY) band(s,{...strap,lift:.006},iron,false);
     return hung(plan,e,over);
   }
   inside(s,plan,mulberry32(plan.seed+17));
-  carpentry(e,plan,level,['body']); carpentry(over,plan,level,['lid']);
+  carpentry(e,plan,level,[GOODS_PART.BODY]); carpentry(over,plan,level,[GOODS_PART.LID]);
   if (plan.open && !lid.ends) { // the dark between the boards of a flat lid, or one could look through it
     const y = foot+high+.004+lid.rim, x = lid.w-.02, z = lid.d-.02; for (const m of [-1,1]) over.solid.face([[-x,y,z],[x,y,z],[x,y,-z],[-x,y,-z]],[0,m,0],Array(4).fill(PLAIN[0]),DEEP);
   }
   lid.ends?.sides.forEach((boards,k)=>roundEnd(over.solid,plan,boards,k ? 1 : -1,fine));
-  for (const strap of plan.straps) band(strap.part==='lid' ? over.solid : s,strap,strap.part==='lid' && plan.look.trim==='timber' ? scale(iron,.95) : iron,fine,Math.abs(strap.points[0][0])*3);
-  if (fine) for (const {at:o,out,part} of plan.studs) stud(part==='lid' ? over.solid : s,o,out,.009,scale(iron,1.25));
+  for (const strap of plan.straps) band(strap.part===GOODS_PART.LID ? over.solid : s,strap,strap.part===GOODS_PART.LID && plan.look.trim===TRIM.TIMBER ? scale(iron,.95) : iron,fine,Math.abs(strap.points[0][0])*3);
+  if (fine) for (const {at:o,out,part} of plan.studs) stud(part===GOODS_PART.LID ? over.solid : s,o,out,.009,scale(iron,1.25));
   fasten(s,over.solid,plan,fine);
   if (handles && fine) for (const m of [-1,1]) {
     const x = m*(long/2+.006), y1 = foot+high*.68, bow = [[-.062,y1],[-.04,y1-.045],[.04,y1-.045],[.062,y1]].map(([q,v],i)=>[x+m*(i%3 ? .018 : .002),v,q]), rand = mulberry32(plan.seed+m);
-    for (let i=1;i<4;i++) s.bar(bow[i-1],bow[i],[m,0,0],handles==='rope' ? .02 : .012,handles==='rope' ? .02 : .012,{rand,region:handles==='rope' ? 'rope' : 'white',tint:handles==='rope' ? [1.1,1.02,.9] : [.13,.125,.125],ends:null,bow:0,slack:0,sides:[1,2,3]});
+    for (let i=1;i<4;i++) s.bar(bow[i-1],bow[i],[m,0,0],handles===HANDLES.ROPE ? .02 : .012,handles===HANDLES.ROPE ? .02 : .012,{rand,region:handles===HANDLES.ROPE ? REGION.ROPE : REGION.WHITE,tint:handles===HANDLES.ROPE ? [1.1,1.02,.9] : [.13,.125,.125],ends:null,bow:0,slack:0,sides:[1,2,3]});
     for (const q of [-.062,.062]) stud(s,[x-m*.004,y1,q],[m,0,0],.014,iron);
   }
   hung(plan,e,over);
@@ -251,7 +252,7 @@ function fasten(box,lid,{lock},fine) {
   if (!fine) return;
   keyhole(box,y-.061,z+.0365,.95);
   const rand = mulberry32(7), bow = Array.from({length:6},(_,i)=>{ const a = i/5*Math.PI; return [Math.cos(a)*.0155,y-.034+Math.sin(a)*.021,z+.025]; }); bow.unshift([.0155,y-.046,z+.025]); bow.push([-.0155,y-.046,z+.025]);
-  for (let i=1;i<bow.length;i++) box.bar(bow[i-1],bow[i],[0,0,1],.008,.008,{rand,region:'white',tint:[.17,.165,.17],ends:null,bow:0,slack:0,sides:[1,2,3]});
+  for (let i=1;i<bow.length;i++) box.bar(bow[i-1],bow[i],[0,0,1],.008,.008,{rand,region:REGION.WHITE,tint:[.17,.165,.17],ends:null,bow:0,slack:0,sides:[1,2,3]});
 }
 /** An open lid is an element of its own, which is turned about its hinge. */
 function hung({open,lid},e,over) {
@@ -274,7 +275,7 @@ const APART = 4, GROUND = 1.5; // m
  * lie in one place, so for this they stand beside each other, each on its own piece of ground.
  */
 function occlusion({position,kin},level,lists) {
-  const zeros = n=>new Uint8Array(n), flat = lists.flat(), base = n=>Array(n).fill('base');
+  const zeros = n=>new Uint8Array(n), flat = lists.flat(), base = n=>Array(n).fill(HOUSE_PART.BASE);
   const ground = lists.flatMap((_,i)=>[[-1,-1],[-1,1],[1,1],[1,-1]].flatMap(([x,z])=>[i*APART+x*GROUND,0,z*GROUND])), quads = lists.flatMap((_,i)=>[0,1,2,0,2,3].map(k=>i*4+k));
   return pack([{position:position.map((v,i)=>i%3 ? v : v+level[i/3]*APART), index:flat, kin, part:base(flat.length/3)}, {position:ground, index:quads, kin:zeros(lists.length*4), part:base(quads.length/3), mute:true}]);
 }

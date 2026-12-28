@@ -1,0 +1,16 @@
+{
+  // Type checking only: nothing is compiled, the browser loads js/ as it is.
+  // A file is checked once it starts with `// @ts-check`.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": []
+  },
+  "include": ["js"]
+}

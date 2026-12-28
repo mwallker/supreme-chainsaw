@@ -1,0 +1,16 @@
+/* The settings window of js/ui/settings-menu.js, for the main menu and the playground. */
+#settingsMenu { box-sizing: border-box; width: min(460px, 94vw); max-height: 90vh; overflow: auto; padding: 20px 24px; border: 1px solid #8e6e49; border-radius: 12px;
+  background: #1d1a1c; color: #ebdcc5; font: 14px/1.35 'Segoe UI', system-ui, sans-serif; box-shadow: 0 18px 60px #000a; }
+#settingsMenu::backdrop { background: #0006; }
+#settingsMenu h2 { margin: 0; font: 600 26px Georgia, serif; color: #f0ca78; }
+#settingsMenu h3 { margin: 18px 0 4px; padding-bottom: 4px; border-bottom: 1px solid #4d4038; font: 600 15px Georgia, serif; color: #e6b778; }
+#settingsMenu label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 0; cursor: pointer; }
+#settingsMenu label:has(:disabled) { opacity: .55; cursor: default; }
+#settingsMenu small { display: block; font-size: 12px; color: #c1ae92; }
+#settingsMenu input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #d97b32; cursor: inherit; }
+#settingsMenu select { flex: none; min-width: 104px; padding: 6px 8px; border: 1px solid #8e6e49; border-radius: 6px; background: #2b2628; color: inherit; font: inherit; }
+#settingsMenu footer { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; }
+#settingsMenu footer button { padding: 8px 16px; border: 1px solid #8e6e49; border-radius: 6px; background: #3a3130; color: inherit; font: inherit; cursor: pointer; filter: none; }
+#settingsMenu footer button:hover { border-color: #f0ca78; background: #54402f; }
+#settingsMenu :focus-visible { outline: 2px solid #f0ca78; outline-offset: 2px; }
+.no-weather #wxfx { visibility: hidden; }

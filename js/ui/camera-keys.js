@@ -1,4 +1,4 @@
-// Moves the camera over the land with WASD, for pages without a character to follow. The game has its own keys in hud.js.
+// Moves the camera over the land with WASD, for pages without a character to follow. The game has its own keys in hud/input.js.
 // Keys count by their place on the keyboard, so they also work in layouts that have other letters there.
 const KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
 const SPEED = 14; // metres in a second at zoom 1, as in the game

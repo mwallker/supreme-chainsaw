@@ -5,6 +5,8 @@
 // colours seen on the screen by day, and so is `bark`: paint.js works out the paint for them. Colours of the `ground`, `rock`, `petals`
 // and `dusting` are the paint itself, and are lit afterwards.
 
+import { SEASON } from '../enums.js';
+
 /**
  * - `ground` is a meadow when it has `turf`: worn `soil` below it, and `blades` that tint the painted grass. Other ground is `land`,
  *   `sand` with its `crest`, `coal` under `dust`, or dead `soil` that a `crust` of corruption eats into, each from dark to light.
@@ -36,7 +38,7 @@ export const palettes = {
       fescue:{leaf:['#6d9284',.6]}, cocksfoot:{leaf:['#5d7a45',.4], ear:['#6b6440','#d6cb98']},
     },
     leaves:['#2f4027','#53632d','#7d873b','#b4b055'], needles:['#293d2d','#425636','#677542','#9b9b56'],
-    turned:['#4a4626','#746b2e','#9c8b39','#c4ad50'], share:.04, vary:.8, season:'summer',
+    turned:['#4a4626','#746b2e','#9c8b39','#c4ad50'], share:.04, vary:.8, season:SEASON.SUMMER,
     cliff:{shade:'#55505c', light:'#9c9082', vein:'#9b7f5b', ledge:['#7b8440',.85]},
     rock:'#ffffff', petals:'#ffffff', bark:['#7a6248',.0], dusting:['#ffffff',0], crown:[1,1], leaf:1, char:0, moss:1,
   },
@@ -48,7 +50,7 @@ export const palettes = {
       sedge:{leaf:['#97923e',.55], ear:['#2f2519','#7d6440']}, rush:{leaf:['#3f6a50',.55], ear:['#4a3420','#a07a4a']},
     },
     leaves:['#28382b','#445332','#6a713c','#989550'], needles:['#233630','#384d3a','#566745','#838756'],
-    turned:['#46412a','#6b6234','#8d7e40','#ad9a54'], share:.12, vary:.55, season:'summer',
+    turned:['#46412a','#6b6234','#8d7e40','#ad9a54'], share:.12, vary:.55, season:SEASON.SUMMER,
     cliff:{shade:'#5a5a64', light:'#a9a596', vein:'#8d8763', ledge:['#6f7540',.9]},
     rock:'#bdbcc7', petals:'#b5ce9e', bark:['#6a6858',.35], dusting:['#ffffff',0], crown:[.88,1], leaf:1, char:0, moss:1,
   },
@@ -61,7 +63,7 @@ export const palettes = {
     },
     leaves:['#3c4f55','#627672','#91a09a','#d8e0de'], needles:['#263f33','#3c5a42','#5f7a58','#a3b596'],
     bush:'#7f9176',
-    turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:'summer',
+    turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:SEASON.SUMMER,
     cliff:{shade:'#83868e', light:'#c6c5c5', vein:'#a9a6a8', ledge:['#f2f7fa',.95]},
     rock:'#bccae4', petals:'#adb8d0', bark:['#8a8d96',.45], dusting:['#e6ecf0',.9], crown:[0,1], leaf:1, char:0, moss:0,
   },
@@ -74,7 +76,7 @@ export const palettes = {
     },
     leaves:['#35291b','#61492a','#8e6f3e','#bb9b5c'], needles:['#33281d','#594430','#80664a','#a88a62'],
     bush:'#777a55',
-    turned:['#33251d','#5b4030','#80603f','#a98358'], share:.45, vary:.06, season:'late',
+    turned:['#33251d','#5b4030','#80603f','#a98358'], share:.45, vary:.06, season:SEASON.LATE,
     cliff:{shade:'#787080', light:'#b5aaa3', vein:'#a18374', block:[.42,1.9], tilt:.5, ledge:['#5c5553',.8]},
     rock:'#8e8390', petals:'#986548', bark:['#5a4a40',.6], dusting:['#5c5553',.5], crown:[.13,.1], leaf:.55, char:.42, moss:0,
   },
@@ -87,7 +89,7 @@ export const palettes = {
     },
     leaves:['#54432e','#7a6545','#a18962','#cbb489'], needles:['#4f4330','#716246','#958461','#bfad84'],
     bush:'#97965a',
-    turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:'late',
+    turned:['#573c29','#80593a','#a67c55','#cda97c'], share:.5, vary:.08, season:SEASON.LATE,
     cliff:{shade:'#94796a', light:'#d9bd99', vein:'#cc9d72', block:[1.7,.42], tilt:.4, bands:.42, ledge:['#e5b57c',.8]},
     rock:'#ffddaa', petals:'#ffbc76', bark:['#d8c2a2',.75], dusting:['#e5ae70',.3], crown:[.22,.2], leaf:.75, char:0, moss:0,
   },
@@ -100,7 +102,7 @@ export const palettes = {
     },
     leaves:['#231a30','#43305a','#6b4c8c','#a184c4'], needles:['#201a2c','#3b2f4e','#5d4b78','#8f7bb0'],
     bush:'#57466c',
-    turned:['#2c1636','#552a66','#87469c','#bd82cc'], share:.35, vary:.05, season:'late',
+    turned:['#2c1636','#552a66','#87469c','#bd82cc'], share:.35, vary:.05, season:SEASON.LATE,
     cliff:{shade:'#5f4a50', light:'#ab8f90', vein:'#80588a', block:[.5,1.7], tilt:.72, ledge:['#241a33',.75]},
     rock:'#9299cc', petals:'#a98ad0', bark:['#2f2838',.8], dusting:['#2d1f42',.45], crown:[.05,.06], leaf:.5, char:.6, moss:0,
     glow:'#9c38ff', shine:.5,
@@ -112,7 +114,7 @@ export const palettes = {
     grasses:{},
     leaves:['#26302f','#42524c','#6b7c70','#a0ae9c'], needles:['#202b2c','#374842','#5a6d60','#8c9d8a'],
     bush:'#6f7d72',
-    turned:['#33302c','#575049','#857a6b','#b5a994'], share:.4, vary:.08, season:'late',
+    turned:['#33302c','#575049','#857a6b','#b5a994'], share:.4, vary:.08, season:SEASON.LATE,
     cliff:{shade:'#4b505e', light:'#a19c98', vein:'#8c7565', block:[1.15,1.25], tilt:.6, bands:.2, ledge:['#6d6a68',.35]},
     rock:'#c6cbd8', petals:'#b9c4c6', bark:['#5c5a58',.6], dusting:['#8f8a84',.2], crown:[.1,.08], leaf:.5, char:.1, moss:0,
     cave:{stone:['#4a4648','#cbb9a2'], gems:['#43868f','#855a8c','#b07c40'], drip:['#514b4e','#b5a796'], lime:'#e6dac4', beam:'#fff0d6', gloom:.07},
@@ -126,7 +128,7 @@ export const palettes = {
       crabgrass:{leaf:['#7c6a48',.45], ear:['#6e4348','#c08a88']}, meadowgrass:{leaf:['#6f8f45',.5], ear:['#7d8458','#d6d3a6']},
     },
     leaves:['#3a4329','#5f6334','#878446','#b8a95f'], needles:['#313e2e','#4a5537','#6e7044','#9b9459'],
-    turned:['#50472b','#7d6e37','#a18b48','#c5ae62'], share:.07, vary:.7, season:'summer',
+    turned:['#50472b','#7d6e37','#a18b48','#c5ae62'], share:.07, vary:.7, season:SEASON.SUMMER,
     cliff:{shade:'#55505c', light:'#a49a8a', vein:'#a3875f', ledge:['#7b8440',.6]},
     rock:'#eee7db', petals:'#d9cf96', bark:['#7a6248',0], dusting:['#ffffff',0], crown:[1,1], leaf:1, char:0, moss:.7,
   },

@@ -151,6 +151,9 @@ assert.equal(without.supported, false); assert.equal(without.take(), null);
 // ---- the panel
 const keys = [], saved = new Map();
 const { page, body } = fakePage();
+// The processor's clock moves on by the same step each time it is read, so that no number depends on how fast this computer is.
+let cpuTime = 0;
+performance.now = () => cpuTime += 0.2;
 globalThis.document = page;
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) };
 globalThis.addEventListener = (type, f) => { if (type === 'keydown') keys.push(f); };
@@ -173,7 +176,7 @@ assert.match(toggle.textContent, /^Draw calls: 12 \+ 1 for shadows ▴$/);
 assert.match(box.textContent, /Triangles: 3,456$/m); assert.match(box.textContent, /^Picture: 1600 × 900, ratio 1$/m);
 assert.match(limit.textContent, /^Limited by: screen, 50 Hz ▴$/, 'even steps with little to do');
 assert.equal(why.hidden, true);
-assert.equal(countWork(() => { const end = performance.now() + 60; while (performance.now() < end); return 'done'; }), 'done');
+assert.equal(countWork(() => { cpuTime += 60; return 'done'; }), 'done');
 run(26);
 assert.ok(+/^CPU: ([\d.]+)/m.exec(box.textContent)[1] >= 2, 'work between frames counts: ' + box.textContent);
 limit.onclick();

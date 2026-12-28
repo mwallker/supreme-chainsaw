@@ -1,3 +1,7 @@
+import { KIND } from '../../data/enums.js';
+import { OBJECT } from '../../data/objects.js';
+import { GROUND_ID, SURFACE } from '../../sim/enums.js';
+import { BIOME, PLANT, ROAD_SHAPE } from '../enums.js';
 import { dryGround } from './drylands.js';
 import { cliffFaces } from './cliffs.js';
 import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
@@ -195,7 +199,7 @@ export function plant(kind, meadow, lod=0) {
     const mid = new THREE.Color(base).lerp(new THREE.Color(tip),0.45);
     // The first leaf of a flower is its stem. Petals occupy the top
     // quadrants of the atlas, with lupines on the right.
-    const u = i>0 && kind==='lupine' ? .5 : 0;
+    const u = i>0 && kind===PLANT.LUPINE ? .5 : 0;
     const left = strip===null ? u+.015 : (strip+.07)/4;
     const right = strip===null ? u+.485 : (strip+.93)/4;
     const center = (left+right)/2;
@@ -241,18 +245,18 @@ export function plant(kind, meadow, lod=0) {
     vertex(reach,height,0,tip);
     for (const k of [0,1,4,0,4,2,1,3,4,2,4,5,4,3,5]) indices.push(i+k);
   }
-  if (kind==='lupine') {
+  if (kind===PLANT.LUPINE) {
     leaf(0,0,.49,.014,.009,0xaaaaaa,0xffffff);
     const count = [17,13,7][lod];
     for (let i=0;i<count;i++) {
       const t = i/count;
       leaf(i*2.4,0,.045+.022*lod,.052-.035*t,(.026-.014*t)*(1+.2*lod),0xdddddd,t>.75?0xffffff:0xeeeaff,.19+t*.28);
     }
-  } else if (kind==='flower') {
+  } else if (kind===PLANT.FLOWER) {
     leaf(0,0,.232,0,.009,0xaaaaaa,0xffffff);
     const count = lod===2 ? 5 : 7;
     for (let i=0;i<count;i++) leaf(i*2.4,0,.016+random()*.022,.06,lod===2 ? .03 : .02,0xffe6bd,0xffffff,.22);
-  } else if (meadow && kind==='grass') {
+  } else if (meadow && kind===PLANT.GRASS) {
     // Young leaves rise through the centre. Older leaves bend back over
     // the foot, with a little twist so their edges catch the light.
     for (let i=0;i<12;i++) {
@@ -285,7 +289,7 @@ export function plant(kind, meadow, lod=0) {
     }
   } else {
     // The first leaves point to all sides, however many of them are left. At the usual size that is all of them, or the ground would look bare.
-    const wide = kind==='herb', count = (wide ? [7,7,5] : [9,9,7])[lod];
+    const wide = kind===PLANT.HERB, count = (wide ? [7,7,5] : [9,9,7])[lod];
     for (let i=0;i<count;i++) {
       const h = random();
       const offset = random()*.056, reach = .06+(1-h)*.11+random()*.04;
@@ -372,11 +376,11 @@ function plantMaterial(base, controls, pivot, ramp, ears, shine) {
 // The shuffled source stays intact for density changes and baked shadows.
 // The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
 const CHUNK = 8, KEEP = 40;
-export const KINDS = ['grass','herb','flower','lupine','pad','stone','boulder','crystal','thorn','spar','stalagmite'];
-const PLANTS = ['grass','herb','flower','lupine','pad'];
+export const KINDS = Object.values(PLANT);
+const PLANTS = [PLANT.GRASS,PLANT.HERB,PLANT.FLOWER,PLANT.LUPINE,PLANT.PAD];
 /** How far a growth of size 1 goes to each side at its foot. */
 const FOOT = {crystal:.46, thorn:.39, spar:.44, stalagmite:.4};
-const GROWTHS = ['crystal','thorn'], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set(['stone','boulder',...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
+const GROWTHS = [PLANT.CRYSTAL,PLANT.THORN], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set([PLANT.STONE,PLANT.BOULDER,...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
 const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08, spar:.10, stalagmite:.07};
@@ -442,9 +446,9 @@ const ready = kind => isReady(BATCH_KEYS[kind] || `grass:${kind}`);
 // How much of a tile grows something. A tile that is not listed stays bare.
 const COVER = {[T.GRASS]:1, [T.FOREST]:.8, [T.DIRT]:.13, [T.ROCKY]:.13, [T.SAND]:.13, [T.ASH]:.13};
 // Things lying flat on the ground that plants must not hide.
-const FLATTENS = new Set(['fire','oil','poison','ice','crust']), FLATTENS_GROUND = new Set(['scorch','crater']);
+const FLATTENS = new Set([SURFACE.FIRE,SURFACE.OIL,SURFACE.POISON,SURFACE.ICE,SURFACE.CRUST]), FLATTENS_GROUND = new Set([GROUND_ID.SCORCH,GROUND_ID.CRATER]);
 // Objects that stand among the plants. Anything else gets a small clearing.
-const OVERGROWN = new Set(['tree','burning_tree','burnt_tree','stump','bush','rock','ore','sulfur_rock']);
+const OVERGROWN = new Set([OBJECT.TREE,OBJECT.BURNING_TREE,OBJECT.BURNT_TREE,OBJECT.STUMP,OBJECT.BUSH,OBJECT.ROCK,OBJECT.ORE,OBJECT.SULFUR_ROCK]);
 const TINTS = [0xb6b799,0xf2da9c,0x939e85,0xbec29b,0xdbc38a];
 const STONES = [0x887262,0x9f8270,0xb69b77,0x67594c];
 
@@ -459,7 +463,7 @@ const between = ([a,b],t) => a+(b-a)*t;
  */
 export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, built = null, cave:plan = null}) {
   const map = r.view.map, {look} = biome, meadowy = !!look.ground.turf;
-  const city = biome.id==='city', dry = biome.id==='dunes' || biome.id==='ashlands';
+  const city = biome.id===BIOME.CITY, dry = biome.id===BIOME.DUNES || biome.id===BIOME.ASHLANDS;
   const controls = {seed, brush:{value:1}, grassStrength:{value:1}, variation:{value:0}, stoneVariation:{value:0}};
   const root = new THREE.Group(), pads = new THREE.Group(), outcrop = new THREE.Group();
   root.add(pads,outcrop);
@@ -486,7 +490,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     controls.coverage = {value:1};
     controls.reliefScale = {value:1};
     overlayPaving(r.terrain.material,controls);
-    if (road.shape==='cross') {
+    if (road.shape===ROAD_SHAPE.CROSS) {
       const foundation = cityFoundation(controls,brushMap(seed),sunlight);
       if (!isReady('scenery:foundation')) {
         foundation.material.dispose();
@@ -500,7 +504,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const cleared = new Set();
   const near = (x,y) => discTiles(x,y,1).filter(([i,j])=>map.inb(i,j));
   for (const e of Object.values(r.view.state.entities || {}))
-    if (e.kind==='object' && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
+    if (e.kind===KIND.OBJECT && !OVERGROWN.has(e.type)) for (const [i,j] of near(e.x,e.y)) cleared.add(map.idx(i,j));
   for (const b of r.view.state.levelInfo?.buildings || []) if (!b.house) // a house has `built`
     for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
       const x = hx(i,j), z = hz(i,j);
@@ -553,14 +557,14 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (city && onStreet(controls.pavingMap,x,z)) return;
     let y = r.gy(x,z);
     if (y < -.04) return;
-    const pebble = kind==='stone';
+    const pebble = kind===PLANT.STONE;
     const width = pebble ? size : size*(0.78+random()*0.48);
     const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
     // Mix low, spreading tufts with upright ones without changing placement.
-    const height = kind==='grass' && meadowy ? 1.65-.82*width/size : pebble ? .41 : kinds.has(kind) ? .5*(1+width/size) : 1;
+    const height = kind===PLANT.GRASS && meadowy ? 1.65-.82*width/size : pebble ? .41 : kinds.has(kind) ? .5*(1+width/size) : 1;
     const yaw = random()*6.28;
     // after the last draw, so the rest of the meadow stays as it was
-    if (taken(x,z) || (kind==='grass' && crowded(x,z))) return;
+    if (taken(x,z) || (kind===PLANT.GRASS && crowded(x,z))) return;
     if (onWall(x,z)) {
       const spot = beside(x,z,yaw*7%1);
       if (!spot) return;
@@ -569,7 +573,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     list.push(instance(kind,x,y-0.007,z,width,size*height,width*(pebble?0.74:1),yaw,color,tile));
   }
   for (const [x,z,size] of sprouts)
-    chunk(x,z).extra.push(instance('grass',x,r.gy(x,z)-.006,z,size,size,size,(x*13+z*7)%6.28,
+    chunk(x,z).extra.push(instance(PLANT.GRASS,x,r.gy(x,z)-.006,z,size,size,size,(x*13+z*7)%6.28,
       new THREE.Color(TINTS[Math.abs(Math.floor(x*31+z*17))%TINTS.length]),-1));
 
   for (const {kind,x,z,size,yaw,tone} of blight?.growths || [])
@@ -586,8 +590,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const add = item => chunk(item.x,item.z).extra.push(item);
     const level = r.water.position.y;
     function rubble(x,z,w,tile,{tone = 0x89756a, dark = .48, sunk = .05} = {}) {
-      const h = w*(.45+.32*random()), d = w*.82, at = align('boulder',{x,z,w,yaw:random()*6.28});
-      return instance('boulder',at.x,r.gy(at.x,at.z)-sunk*w,at.z,w,h,d,at.yaw,new THREE.Color(tone).multiplyScalar(dark+.65*random()),tile);
+      const h = w*(.45+.32*random()), d = w*.82, at = align(PLANT.BOULDER,{x,z,w,yaw:random()*6.28});
+      return instance(PLANT.BOULDER,at.x,r.gy(at.x,at.z)-sunk*w,at.z,w,h,d,at.yaw,new THREE.Color(tone).multiplyScalar(dark+.65*random()),tile);
     }
     function stone(...where) {
       const item = rubble(...where);
@@ -608,8 +612,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (bare || random()>biome.cover*.9) return;
       const back = .04+random()*.2, a = along(), px = mx-nx*back-nz*a, pz = mz-nz*back+nx*a, y = r.gy(px,pz);
       if (y < high-.025 || steep || (fall && onWall(px,pz))) return;
-      const scale = (.48+colony**3*1.9+random()*.45)*(biome.id==='marsh' ? 1.35 : 1)*(stage ? 1 : .75);
-      const reed = instance(random()<.3?'herb':'grass',px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
+      const scale = (.48+colony**3*1.9+random()*.45)*(biome.id===BIOME.MARSH ? 1.35 : 1)*(stage ? 1 : .75);
+      const reed = instance(random()<.3?PLANT.HERB:PLANT.GRASS,px,y-.01,pz,scale,scale*1.6,scale,random()*6.28,
         new THREE.Color(random()<.5?0x929251:0xceaf65),k);
       if (!crowded(px,pz,ashore)) add(reed);
     }
@@ -624,7 +628,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         shore(mx,mz,dx/length,dz/length,k,{steep:fall && (map.el(i,j)>map.el(u,v) || onWall(mx,mz)), bare:map.tile(u,v)===T.LAVA});
       }
       // Small rafts in the lee of the bank.
-      if (!['greenwood','marsh'].includes(biome.id) || random()>.05) continue;
+      if (![BIOME.GREENWOOD,BIOME.MARSH].includes(biome.id) || random()>.05) continue;
       const open = near(i,j).find(([u,v])=>wet(u,v) && map.tile(u,v)!==T.LAVA);
       if (!open) continue;
       const ox = hx(open[0],open[1]), oz = hz(open[0],open[1]);
@@ -632,13 +636,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         const a = p*2.4, radius = .148*Math.sqrt(p);
         const px = ox+radius*Math.cos(a), pz = oz+radius*Math.sin(a), w = .078+.064*random();
         if (r.gy(px,pz)>level-.084 || verge(px,pz)<.5 || fall?.covers(px,pz)) continue;
-        const item = instance('pad',px,level+.005+p*.0006,pz,w,1,w*.86,random()*6.28,
+        const item = instance(PLANT.PAD,px,level+.005+p*.0006,pz,w,1,w*.86,random()*6.28,
           new THREE.Color(random()<.5?0xfff4cd:0xc9d5af),-1);
         rafts.push(item);
         add(item);
       }
     }
-    for (const {x,z,nx,nz,y} of fall?.stream?.banks || []) shore(x,z,nx,nz,map.idx(...worldToHex(x,z)),{high:y, most:.48, often:.85, bare:biome.id==='ashlands'});
+    for (const {x,z,nx,nz,y} of fall?.stream?.banks || []) shore(x,z,nx,nz,map.idx(...worldToHex(x,z)),{high:y, most:.48, often:.85, bare:biome.id===BIOME.ASHLANDS});
     // Cattails and their like, on both sides of the edge of the water.
     const wading = mulberry32(seed+23);
     if (own.some(kind=>kind.bank)) for (let j=0;j<map.H;j++) for (let i=0;i<map.W;i++) {
@@ -685,17 +689,17 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const density = vnoise(x*1.17,z*1.17,923), clear = verge(x,z);
       let cover = COVER[tile]*biome.cover;
       // Keep the high dunes bare and gather dry scrub on sheltered ground.
-      if (biome.id==='dunes') cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
+      if (biome.id===BIOME.DUNES) cover *= (1-THREE.MathUtils.smoothstep(r.gy(x,z),.08,.41))
         *THREE.MathUtils.smoothstep(density,.36,.78)*(tile===T.SAND ? 3 : 1);
-      if (biome.id==='ashlands') cover *= .26;
+      if (biome.id===BIOME.ASHLANDS) cover *= .26;
       const total = Math.floor(cover*(r.lowPower?5:9)*(.28+density)*clear+random());
       for (let n=0;n<total;n++) {
         const px = x+(random()-.5)*CELL, pz = z+(random()-.5)*CELL;
         const size = (.36+density*.47+random()*.29)*(meadow?1:.54);
-        place(list,random,random()<.18 ? 'herb' : 'grass',px,pz,size,TINTS[Math.floor(random()*TINTS.length)],k);
+        place(list,random,random()<.18 ? PLANT.HERB : PLANT.GRASS,px,pz,size,TINTS[Math.floor(random()*TINTS.length)],k);
       }
       // A few colonies, each with a dominant species and smaller satellite blooms.
-      if (biome.id==='greenwood' && tile===T.GRASS && clear>.7 && random()<.068 && density>.32) {
+      if (biome.id===BIOME.GREENWOOD && tile===T.GRASS && clear>.7 && random()<.068 && density>.32) {
         const purple = random()<.46;
         const petals = purple ? [0xfffaff,0xddd4ff,0xf2e5fc] :
           random()<.68 ? [0xfff0d8,0xffeee2,0xffdabd] : [0xffbc36,0xffdb59];
@@ -703,13 +707,13 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         for (let n=0;n<stems;n++) {
           const a = n*2.4, radius = .52*random();
           const px = x+radius*Math.cos(a), pz = z+radius*.68*Math.sin(a);
-          place(list,random,'herb',px,pz,.7+random()*.55,0xadb397,k);
-          place(list,random,purple?'lupine':'flower',px,pz,.82+random()*.58-radius*.56,petals[Math.floor(random()*petals.length)],k);
+          place(list,random,PLANT.HERB,px,pz,.7+random()*.55,0xadb397,k);
+          place(list,random,purple?PLANT.LUPINE:PLANT.FLOWER,px,pz,.82+random()*.58-radius*.56,petals[Math.floor(random()*petals.length)],k);
         }
       }
       if (random()<(meadow ? .045 : .2)) {
         const size = .024+random()**3*.068;
-        for (let n=0;n<4;n++) place(list,random,'stone',x+random()*.36-.18,z+random()*.36-.18,size/(1+n*.45),
+        for (let n=0;n<4;n++) place(list,random,PLANT.STONE,x+random()*.36-.18,z+random()*.36-.18,size/(1+n*.45),
           STONES[Math.floor(random()*STONES.length)],k);
       }
     }
@@ -719,7 +723,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       const tile = map.tile(i,j), k = map.idx(i,j);
       if (!(tile in COVER) || cleared.has(k)) continue;
       // Sand is at home in the dunes, and ash in the Ashlands. Elsewhere bare ground carries little.
-      const home = (biome.id==='dunes' && tile===T.SAND) || (biome.id==='ashlands' && tile===T.ASH) ? 1 : COVER[tile];
+      const home = (biome.id===BIOME.DUNES && tile===T.SAND) || (biome.id===BIOME.ASHLANDS && tile===T.ASH) ? 1 : COVER[tile];
       for (let n=0;n<tries;n++) {
         const px = hx(i,j)+(wild()-.5)*CELL, pz = hz(i,j)+(wild()-.5)*CELL, room = home*(r.lowPower ? .6 : 1)/tries, chance = wild();
         const here = chance<densest*room && inland(px,pz); // most places need no closer look
@@ -749,7 +753,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     return material;
   };
   const grass = textured('grass-blades.webp',8), petals = textured('petals-pads.webp',4);
-  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id==='ashlands' ? [.40,.075,.014] : blight ? [.13,.022,.2] : null);
+  const stone = stoneMaterial(seed,controls.stoneVariation,biome.id===BIOME.ASHLANDS ? [.40,.075,.014] : blight ? [.13,.022,.2] : null);
   petals.color.set(look.petals);
   stone.color.set(look.rock);
   const pink = missingMaterial({side:THREE.DoubleSide});
@@ -759,11 +763,11 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const materials = {};
   for (const kind of PLANTS) {
     const tone = {value:new THREE.Vector3(0,1,1)}, pivot = new THREE.Color(pivots[kind]);
-    const green = kind==='grass' || kind==='herb';
+    const green = kind===PLANT.GRASS || kind===PLANT.HERB;
     materials[kind] = plantMaterial(green ? grass : petals,tone,pivot,green && look.grass);
     // Only offer to tune what this biome grows.
-    if ((kind==='flower' || kind==='lupine') && biome.id!=='greenwood') continue;
-    if (kind==='pad' && !['greenwood','marsh'].includes(biome.id)) continue;
+    if ((kind===PLANT.FLOWER || kind===PLANT.LUPINE) && biome.id!==BIOME.GREENWOOD) continue;
+    if (kind===PLANT.PAD && ![BIOME.GREENWOOD,BIOME.MARSH].includes(biome.id)) continue;
     plantTones[kind] = tone;
   }
   for (const {id} of own) {
@@ -778,8 +782,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   function geometry(kind,variant) {
     const key = `${kind}/${variant}`;
     let geo = geometries.get(key);
-    if (!geo) geometries.set(key, geo = kind==='pad' ? lilyPad(variant)
-      : kind==='stone' ? stoneGeometry(seed,-variant,{open:true})
+    if (!geo) geometries.set(key, geo = kind===PLANT.PAD ? lilyPad(variant)
+      : kind===PLANT.STONE ? stoneGeometry(seed,-variant,{open:true})
       : GROWTHS.includes(kind) ? voidGrowth(kind,variant)
       : DRIPS[kind] ? DRIPS[kind](variant)
       : kinds.has(kind) ? growGrass(kinds.get(kind),variant)
@@ -827,8 +831,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const meshes = new Map();
   function meshOf({kind,missing},level) {
     const key = `${kind}/${level}`;
-    if (!meshes.has(key)) meshes.set(key,sharedMesh(kind==='pad' ? pads : root,geometry(kind,level),
-      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing},name:kind==='stone' ? 'Stones/Pebbles' : named(isPlant(kind) ? 'Plants' : 'Stones',kinds.get(kind)?.name || kind)}));
+    if (!meshes.has(key)) meshes.set(key,sharedMesh(kind===PLANT.PAD ? pads : root,geometry(kind,level),
+      missing ? pink : materials[kind] || stone,{tinted:!missing,userData:{kind,level,missing},name:kind===PLANT.STONE ? 'Stones/Pebbles' : named(isPlant(kind) ? 'Plants' : 'Stones',kinds.get(kind)?.name || kind)}));
     return meshes.get(key);
   }
   const planes = new Float64Array(24);
@@ -837,7 +841,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const {kind,missing,leaf,level} = patch, levels = [];
     patch.sent = 0;
     eachSeen(patch,{planes,eye,law,share:isPlant(kind) ? fraction : 1,thin:patch.turf && !missing},(i,away)=>{
-      const pixels = scale*leaf[i]/away, now = missing ? 0 : kind==='stone' ? +(pixels<(level[i]===1 ? 5.4 : 5)) : plantLevel(pixels,level[i]);
+      const pixels = scale*leaf[i]/away, now = missing ? 0 : kind===PLANT.STONE ? +(pixels<(level[i]===1 ? 5.4 : 5)) : plantLevel(pixels,level[i]);
       level[i] = now;
       (levels[now] ||= meshOf(patch,now)).add(patch,i);
       patch.sent++;
@@ -860,12 +864,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     c.rocks = [];
     for (const [kind,items] of Object.entries(byKind)) {
       if (!items.length) continue;
-      if (kind==='boulder') { // only large ones need extra samples along the silhouette
+      if (kind===PLANT.BOULDER) { // only large ones need extra samples along the silhouette
         c.rocks = items.map((it,i)=>rock(it,it.w<.16 ? 0 : 1+i%2));
         continue;
       }
       // Grass gets sparser with distance. Tall plants also keep their detail longer.
-      const turf = kind==='grass' || kind==='herb' || kinds.has(kind) ? items.filter(thins) : [], rest = turf.length ? items.filter(it=>!thins(it)) : items;
+      const turf = kind===PLANT.GRASS || kind===PLANT.HERB || kinds.has(kind) ? items.filter(thins) : [], rest = turf.length ? items.filter(it=>!thins(it)) : items;
       if (turf.length) c.patches.push(patchOf(kind,turf,true));
       if (rest.length) c.patches.push(patchOf(kind,rest));
     }
@@ -883,7 +887,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       for (let i=0;i<5;i++) {
         const angle = random()*6.28, offset = i ? w*(.76+random()*.63) : 0;
         const size = i ? w*(.09+.25*random()) : w;
-        const {x,z,yaw} = align('boulder',{x:stage.x-3.4+dx+offset*Math.cos(angle), z:stage.bank-1.45+dz+offset*Math.sin(angle), w:size, yaw:random()*6.28}), y = r.gy(x,z);
+        const {x,z,yaw} = align(PLANT.BOULDER,{x:stage.x-3.4+dx+offset*Math.cos(angle), z:stage.bank-1.45+dz+offset*Math.sin(angle), w:size, yaw:random()*6.28}), y = r.gy(x,z);
         const tint = new THREE.Color(0x958177).multiplyScalar(.69+.46*random());
         items.push({x,y:y-.08*size,z,w:size,h:size*(.58+.64*random()),d:size*(.6+.32*random()),yaw,color:tint});
         contact.push({x:x+.18*size,y:y+.006,z:z-.1*size,w:size*1.82,h:1,d:size*1.52,yaw});
@@ -898,6 +902,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     });
     const contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),shade,contact.length);
     contacts.name = 'Stones/Shade at their foot';
+    contacts.renderOrder = -4; // under a waterfall
     contact.forEach(({x,y,z,w,h,d,yaw},i)=>{
       obj.position.set(x,y,z);
       obj.rotation.y = yaw;
@@ -946,7 +951,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // was left of a chunk when it was first seen.
   const bake = (patches,clear) => drawOnce(patches,p=>geometry(p.kind,0),whole,list=>shadows.draw(list,clear));
   const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
-  const casters = c => c.patches.filter(p=>!p.missing && p.kind!=='pad');
+  const casters = c => c.patches.filter(p=>!p.missing && p.kind!==PLANT.PAD);
 
   return {
     ...controls, ...river, pads, outcrop,

@@ -1,0 +1,503 @@
+// Mouse, touch and keyboard: what the player does with the world, turned into actions. It walks, attacks and interacts, aims, opens the
+// menu of a tile, moves the camera, and tells the renderer what to show under the pointer (`hover` and `overlay`).
+import { ITEMS, itemName } from '../../data/items.js';
+import { OBJECTS, objName } from '../../data/objects.js';
+import { blocks } from '../../data/blocking.js';
+import { TILES } from '../../data/tiles.js';
+import { surfaceAt, surfaceName } from '../../sim/rules.js';
+import { SKILLS, skillError, skillRange } from '../../sim/skills.js';
+import { weaponOf, throwRange, objectReach, objectThrowRange, objectThrowAp } from '../../sim/entities.js';
+import { los, walkable, isCreature } from '../../sim/map.js';
+import { walkArea, walkRoute } from '../../sim/walking.js';
+import { stackAt } from '../../sim/crafting.js';
+import { applyRulesFor, defaultOptions } from '../../sim/interact.js';
+import { isQuestAction } from '../../sim/quests.js';
+import { isHead } from '../../sim/stairs.js';
+import { esc, dist, areaRadius } from '../../util.js';
+import { hx, hz, CELL, entPos, stepAway } from '../../sim/hex.js';
+import { previewElement, elementOf, elementOfThrow } from '../../sim/preview.js';
+import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../sim/light.js';
+import { itemIcon } from '../item-art.js';
+import { $ } from './dom.js';
+import { Part } from './part.js';
+import { TIP_DELAY } from './popups.js';
+import { creatureTip } from './tips.js';
+
+const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
+
+export class Input extends Part {
+  /**
+   * @param {any} view
+   * @param {import('./popups.js').Popups} popups
+   * @param {any} renderer { cam, cv, hover, overlay, showLight, screenToTile(), pan() }
+   * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar }} parts the keys work these two as well
+   */
+  constructor(view, popups, renderer, { panels, bar }) {
+    super(view, popups);
+    this.r = renderer;
+    this.panels = panels;
+    this.bar = bar;
+    this.targeting = null;
+    this.keys = new Set();
+    this.bindInput();
+  }
+
+  // ================================================================ targeting
+  startTargeting(t) {
+    if (this.inCombat() && !this.myTurn()) return this.toast("It's not your turn.");
+    this.targeting = t;
+    let hint = '';
+    if (t.kind === 'attack') hint = 'Click an enemy (or barrel/crate) to attack';
+    if (t.kind === 'skill') hint = `${SKILLS[t.id].n}: pick a target`;
+    if (t.kind === 'throwObject') hint = 'Choose a clear landing for the object';
+    if (t.kind === 'throw') hint = `Throw ${itemName(stackAt(this.me(), t.ref))}: pick a tile`;
+    if (t.kind === 'apply') hint = `Use ${itemName(stackAt(this.me(), t.ref))} on…`;
+    this.setHint(hint + ' — right-click / Esc to cancel');
+    this.popups.hideCtx();
+    this.bar.renderActions();
+  }
+  cancelTargeting() { this.targeting = null; this.setHint(''); this.r.overlay = null; this.bar.renderActions(); }
+  setHint(text) {
+    let h = $('.targeting-hint');
+    if (!text) { h?.remove(); return; }
+    if (!h) { h = document.createElement('div'); h.className = 'targeting-hint'; $('#game').appendChild(h); }
+    h.textContent = text;
+  }
+  useSkill(id) {
+    const s = SKILLS[id];
+    const learned = this.me().skills.find((sk) => sk.id === id);
+    if (learned?.cd > 0) return this.toast(`${s.n} is on cooldown (${learned.cd}).`);
+    if (s.target === 'self') { this.send({ type: 'skill', id }); return; }
+    this.startTargeting({ kind: 'skill', id });
+  }
+  targetSpec() {
+    const t = this.targeting, me = this.me();
+    if (!t) return null;
+    if (t.kind === 'attack') { const w = weaponOf(me); return { range: w.range, aoe: 0, los: w.range > 1 }; }
+    if (t.kind === 'skill') { const s = SKILLS[t.id]; return { range: skillRange(me, t.id), aoe: s.aoe || 0, los: !!s.los }; }
+    if (t.kind === 'throwObject') { const object = this.S.entities[t.target]; return object ? { range: objectThrowRange(me), aoe: 0, los: true, origin: object } : null; }
+    if (t.kind === 'throw') { const s = stackAt(me, t.ref); return { range: throwRange(me), aoe: ITEMS[s?.id]?.throw?.r || 0, los: false }; }
+    if (t.kind === 'apply') return { range: 1, aoe: 0, los: false };
+  }
+  confirmTarget(x, y, sx, sy) {
+    const t = this.targeting, me = this.me(), v = this.v;
+    const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id || (t.kind === 'skill' && SKILLS[t.id].target === 'ally'));
+    const creature = at.find((e) => isCreature(e) && !e.dead && e.kind !== 'npc');
+    if (t.kind === 'attack') {
+      const tgt = at.find((e) => (e.kind === 'enemy' && !e.dead) || (e.kind === 'object' && OBJECTS[e.type]?.destructible));
+      if (!tgt) return this.toast('Pick an enemy or a breakable object.');
+      this.send({ type: 'attack', target: tgt.id });
+    } else if (t.kind === 'skill') {
+      const s = SKILLS[t.id];
+      const target = s.target === 'enemy' ? at.find((e) => e.kind === 'enemy' && !e.dead) : s.target === 'ally' ? at.find((e) => e.kind === 'player') : creature;
+      const sk = me.skills.find((q) => q.id === t.id);
+      const err = skillError(this.S, v.map, v.index, me, sk, { x, y, target }, (a, b, c, d) => los(v.map, v.index, a, b, c, d));
+      if (err) return this.toast(err);
+      this.send({ type: 'skill', id: t.id, x, y, target: target?.id });
+    } else if (t.kind === 'throwObject') {
+      this.send({ type: 'throwObject', target: t.target, x, y });
+    } else if (t.kind === 'throw') {
+      this.send({ type: 'throw', ref: t.ref, x, y });
+    } else if (t.kind === 'apply') {
+      const s = stackAt(me, t.ref);
+      const opts = [];
+      for (const tg of [...at.filter((e) => e.kind !== 'npc'), null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
+      if (!opts.length) { this.toast(`Using ${itemName(s)} there does nothing.`); return; }
+      if (opts.length === 1) this.send({ type: 'apply', ref: t.ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
+      else this.popups.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
+    }
+    this.cancelTargeting();
+  }
+
+  hostileAt(x, y) {
+    const at = this.v.index.at.get(this.v.map.idx(x, y)) || [];
+    return at.find((e) => e.kind === 'enemy' && !e.dead);
+  }
+  hitHtml(att, tgt, kind) {
+    const h = hitChance(this.S, this.v.map, att, tgt, kind);
+    const col = h.chance >= 75 ? '#6ee07a' : h.chance >= 50 ? '#f2c94c' : '#ff6b6b';
+    return `<b style="color:${col}">${h.chance}% to hit</b> <span class="d">(${esc(describeHit(h)) || 'no modifiers'})</span>`;
+  }
+  /** Called every frame: hover info, path preview, targeting overlay. */
+  frame() {
+    const me = this.me(), v = this.v;
+    if (!me || !this.mouse) return;
+    // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it
+    if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
+      this.r.hover = null;
+      this.hideTileTip();
+      this.tipKey = null;
+      return;
+    }
+    const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
+    this.r.hover = [x, y];
+    this.pathInfo = this.targetInfo = null;
+    const spec = this.targetSpec();
+    if (spec) {
+      const key = `${x},${y},${me.x},${me.y},${this.targeting.kind},${this.targeting.id || this.targeting.ref}`;
+      if (key !== this.ovKey) {
+        this.ovKey = key;
+        const origin = spec.origin || me;
+        const inRange = dist(origin.x, origin.y, x, y) <= spec.range;
+        const sight = !spec.los || los(v.map, v.index, origin.x, origin.y, x, y);
+        const rk = `${origin.x},${origin.y},${spec.range},${spec.los}`;
+        if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x: origin.x, y: origin.y, r: spec.range, los: !!spec.los, light: true }; }
+        this.r.overlay = { range: this.rangeOv, aoe: { x, y, r: areaRadius(spec.aoe) }, valid: inRange && sight };
+        this.ovValid = inRange ? (sight ? '' : 'No line of sight') : 'Out of range';
+      }
+      const t = this.targeting;
+      const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
+      const foe = rolls && this.hostileAt(x, y);
+      // F2: what will this do to the ground, the water and the creatures there?
+      const pk = `${x},${y},${t.kind},${t.id || t.ref},${v.state.round},${v.state.time}`;
+      if (pk !== this.prevKey) {
+        this.prevKey = pk;
+        const ev = t.kind === 'throw' ? elementOfThrow(stackAt(me, t.ref)) : elementOf(t);
+        this.prevLines = ev && !this.ovValid ? previewElement(v.state, v.map, v.index, x, y, ev.el, ev.r, me) : [];
+      }
+      const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
+      this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
+    } else if (this.inCombat() && this.myTurn()) {
+      // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
+      const reach = me.mp;
+      const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
+      const ak = `${me.x},${me.y},${reach},${others}`;
+      if (ak !== this.areaKey) {
+        this.areaKey = ak;
+        this.areaOv = walkArea(v.map, v.index, me, reach);
+      }
+      const key = `${x},${y},${me.x},${me.y},${me.mp},${ak}`;
+      if (key !== this.ovKey) {
+        this.ovKey = key;
+        const path = me.route ? null : walkRoute(v.map, v.index, me, x, y); // (not while walking: the route being walked is drawn instead)
+        this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
+        if (path) {
+          const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
+          this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>free</b> (${m(Math.max(0, reach - path.steps))} left)`) : '<span class="need">No path</span>';
+        } else this.pathPreviewInfo = '';
+      }
+      this.pathInfo = this.pathPreviewInfo;
+    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; this.areaKey = null; }
+    if (!spec && this.canAct()) {
+      const foe = this.hostileAt(x, y);
+      if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;
+    }
+    if (this.touchMode && !this.armed && performance.now() > (this.tipUntil || 0) && this.mouseOnCanvas) {
+      this.mouseOnCanvas = false; this.r.hover = null; $('#tip').classList.add('hidden');
+    }
+    if (this.mouseOnCanvas && $('#ctx').classList.contains('hidden')) {
+      const k = `${x},${y}`;
+      const now = performance.now();
+      // pointing at a new tile starts the hover clock; the tip appears once the pointer has rested there
+      // for TIP_DELAY (touch: at once) and stays where it appeared instead of chasing the cursor
+      if (k !== this.tipKey) { this.hideTileTip(); this.tipKey = k; this.tipSince = now; this.tipAt = 0; this.tipPos = null; }
+      if (now - this.tipSince >= (this.touchMode ? 0 : TIP_DELAY) && now - this.tipAt > 250) {
+        this.tipAt = now;
+        const html = this.tileTip(x, y);
+        if (html) {
+          this.tipPos ||= { x: this.mouse.x, y: this.mouse.y };
+          this.popups.showTip(html, this.tipPos.x, this.tipPos.y);
+          this.tileTipHtml = html;
+        } else this.hideTileTip();
+      }
+    }
+  }
+  hideTileTip() {
+    const tip = $('#tip');
+    if (this.tileTipHtml && tip.dataset.html === this.tileTipHtml) tip.classList.add('hidden');
+    this.tileTipHtml = null;
+  }
+
+  tileTip(x, y) {
+    const v = this.v;
+    if (!v.map.inb(x, y)) return '';
+    const L = [];
+    const at = v.index.at.get(v.map.idx(x, y)) || [];
+    for (const e of at) {
+      if (isCreature(e) && !e.dead) L.push(creatureTip(e));
+      else if (e.kind === 'enemy' && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>${e.items?.length ? 'Has loot.' : ''}`);
+      else if (e.kind === 'npc' && e.vulnerable && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>`);
+      else if (e.kind === 'object') L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
+    }
+    const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
+    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.pw != null ? ` <span class="d">strength ${Math.round(s.pw * 100)}%</span>` : ''}${s.t > 0 ? ` <span class="d">(${Math.ceil(s.t)} rounds${['water', 'blood', 'oil', 'poison'].includes(s.type) && v.map.el(x, y) >= 4 ? ', drying fast up here' : ''})</span>` : ''}${s.s !== undefined ? ' <span class="d">· spreading</span>' : ''}`);
+    const lv = lightAt(v.state, v.map, x, y);
+    const me = this.me(), de = me ? v.map.el(x, y) - v.map.el(me.x, me.y) : 0;
+    const elev = `height ${v.map.el(x, y)}${de ? ` (${de > 0 ? '+' : ''}${de})` : ''}`;
+    L.push(`<span class="d">${TILES[v.map.tile(x, y)].n}${s?.base && !s.e ? ' (water)' : ''} · ${elev}</span> · <span style="color:${['#7f8cff', '#c9b98a', '#ffe08a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}${lv < 2 ? ` (${LIGHT_PENALTY[lv]}% to hit targets here)` : ''}</span>`);
+    if (this.pathInfo) L.push(this.pathInfo);
+    if (this.targetInfo) L.push(this.targetInfo.replace('Left-click: attack', this.touchMode ? 'Tap again: attack' : 'Left-click: attack'));
+    if (this.touchMode && this.armed === `${x},${y}`) L.push(`<b style="color:#ffd86b">Tap again to ${this.targeting ? 'confirm' : 'do it'} · long-press for options</b>`);
+    return L.join('<hr style="border:0;border-top:1px solid #5b4a36;margin:4px 0">');
+  }
+
+  worldMenu(sx, sy, x, y) {
+    const v = this.v, me = this.me();
+    if (!v.map.inb(x, y)) return;
+    const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id);
+    const o = [];
+    for (const t of at) {
+      for (const d of defaultOptions(this.S, me, t)) o.push({ ic: '◆', label: `${esc(d.label)} <span class="subtle">${esc(t.kind === 'object' ? objName(t) : t.name)}</span>`, fn: () => this.send({ type: 'interact', target: t.id, opt: d.id }) });
+      if (t.kind === 'object' && OBJECTS[t.type]?.movable) {
+        const reach = objectReach(me), [px, py] = stepAway(t.x, t.y, me.x, me.y);
+        const outOfReach = dist(me.x, me.y, t.x, t.y) > reach;
+        const pushOutOfReach = outOfReach || dist(me.x, me.y, px, py) > reach;
+        o.push({ ic: '➜', dis: pushOutOfReach, reason: `Object or destination is beyond ${reach} m reach`, label: `Push ${esc(objName(t))} (1 AP)`, fn: () => this.send({ type: 'pushObject', target: t.id }) });
+        o.push({ ic: '➚', dis: outOfReach, reason: `Object is beyond ${reach} m reach`, label: `Throw ${esc(objName(t))} (${objectThrowAp(me)} AP, ${objectThrowRange(me)} m)…`, fn: () => this.startTargeting({ kind: 'throwObject', target: t.id }) });
+      }
+      if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ ic: '⚔', label: `Attack ${esc(objName(t))}`, fn: () => this.send({ type: 'attack', target: t.id }) });
+    }
+    let n = 0;
+    const tileFree = !at.some(blocks);
+    for (const t of [...at.filter((e) => e.kind !== 'npc'), ...(tileFree ? [null] : [])]) {
+      for (const { ref, s } of this.usableStacks()) {
+        for (const rule of applyRulesFor(this.S, v.map, me, s, t, x, y)) {
+          if (n++ > 14) break;
+          o.push({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${rule.label} <span class="subtle">with ${esc(itemName(s))}</span>`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
+        }
+      }
+    }
+    const throwables = this.usableStacks().filter(({ ref, s }) => !ref.startsWith('eq:') && s.id !== 'gold' && (ITEMS[s.id].throw || ITEMS[s.id].throwDmg));
+    if (throwables.length) o.push({ ic: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, label: 'Throw here ▸', fn: () => this.popups.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    const [wx, wz] = entPos(me);
+    const jumpSteps = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL;
+    const jumpOutOfReach = jumpSteps < 2 - 1e-6 || jumpSteps > 4 + 1e-6;
+    const jumpOutOfMovement = this.inCombat() && jumpSteps > me.mp + 1e-6;
+    if (walkable(v.map, v.index, x, y)) o.push({ ic: '⬈', dis: jumpOutOfReach || jumpOutOfMovement, reason: jumpOutOfReach ? 'Jump to a spot between 1 and 2 m away' : 'Not enough movement to jump', label: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
+    if (this.canWalk(x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
+    o.push({ ic: '◎', label: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
+    const title = at[0] ? (at[0].kind === 'object' ? objName(at[0]) : at[0].name) : TILES[v.map.tile(x, y)].n;
+    this.popups.showCtx(sx, sy, title, o, this.touchMode ? this.tileTip(x, y) : null);
+  }
+
+  // ================================================================ touch
+  /** The limits of the camera in the game: from a good part of the land to a single character. */
+  zoomTo(zoom) { this.r.cam.zoom = Math.max(0.3, Math.min(4, zoom)); }
+  bindTouch() {
+    const cv = this.r.cv;
+    let t0 = null, longTimer = null, pinch = null, panned = false;
+    const pt = (t) => ({ x: t.clientX, y: t.clientY });
+    cv.addEventListener('touchstart', (ev) => {
+      ev.preventDefault(); // no emulated mouse events, no page zoom
+      if (!this.touchMode) { this.popups.touchMode = true; document.body.classList.add('touch'); }
+      this.popups.hideCtx();
+      clearTimeout(longTimer);
+      if (ev.touches.length === 1) {
+        const p = pt(ev.touches[0]);
+        t0 = { ...p, last: p };
+        panned = false;
+        longTimer = setTimeout(() => { if (t0 && !panned) { t0.long = true; this.longPress(t0.x, t0.y); } }, 480);
+      } else if (ev.touches.length === 2) {
+        t0 = null;
+        const a = pt(ev.touches[0]), b = pt(ev.touches[1]);
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), zoom: this.r.cam.zoom, yaw: this.r.cam.yaw };
+      }
+    }, { passive: false });
+    cv.addEventListener('touchmove', (ev) => {
+      ev.preventDefault();
+      if (ev.touches.length === 2 && pinch) {
+        const a = pt(ev.touches[0]), b = pt(ev.touches[1]);
+        this.zoomTo((pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d);
+        this.r.cam.yaw = pinch.yaw - (Math.atan2(b.y - a.y, b.x - a.x) - pinch.ang);
+        return;
+      }
+      if (ev.touches.length === 1 && t0) {
+        const p = pt(ev.touches[0]);
+        if (!panned && Math.hypot(p.x - t0.x, p.y - t0.y) > 12) { panned = true; clearTimeout(longTimer); }
+        if (panned) {
+          const k = 13 / innerHeight / this.r.cam.zoom;
+          this.r.pan(-(p.x - t0.last.x) * k, -(p.y - t0.last.y) * k);
+          t0.last = p;
+        }
+      }
+    }, { passive: false });
+    cv.addEventListener('touchend', (ev) => {
+      ev.preventDefault();
+      clearTimeout(longTimer);
+      if (!ev.touches.length) pinch = null;
+      if (!t0 || panned || t0.long || ev.touches.length) { if (!ev.touches.length) t0 = null; return; }
+      const { x, y } = t0;
+      t0 = null;
+      this.tap(x, y);
+    }, { passive: false });
+    cv.addEventListener('touchcancel', () => { clearTimeout(longTimer); t0 = null; pinch = null; });
+  }
+  /** Tap = click. In combat (your turn) and while targeting, the first tap previews (path, AP, hit %), the second confirms. */
+  tap(sx, sy) {
+    const [x, y] = this.r.screenToTile(sx, sy);
+    this.mouse = { x: sx, y: sy };
+    this.mouseOnCanvas = true;
+    this.tipKey = null;
+    this.tipUntil = performance.now() + 2500;
+    this.panels.stopPicking();
+    const key = `${x},${y}`;
+    const needsConfirm = this.targeting || (this.inCombat() && this.myTurn());
+    if (needsConfirm && this.armed !== key) { this.armed = key; return; }
+    this.armed = null;
+    if (this.targeting) return this.confirmTarget(x, y, sx, sy);
+    this.defaultClick(x, y, sx, sy);
+  }
+  longPress(sx, sy) {
+    this.armed = null;
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* ignore */ }
+    if (this.targeting) { this.cancelTargeting(); this.toast('Targeting cancelled.', 'info'); return; }
+    const [x, y] = this.r.screenToTile(sx, sy);
+    this.mouse = { x: sx, y: sy };
+    this.worldMenu(sx, sy, x, y);
+  }
+
+  // ================================================================ input
+  bindInput() {
+    this.bindTouch();
+    const cv = this.r.cv;
+    document.addEventListener('mousemove', (ev) => { this.ptr = { x: ev.clientX, y: ev.clientY }; }, true); // where the pointer really is, over the canvas or not
+    cv.addEventListener('mousemove', (ev) => { this.mouse = { x: ev.clientX, y: ev.clientY }; this.mouseOnCanvas = true; });
+    cv.addEventListener('mouseleave', () => { this.mouseOnCanvas = false; this.tipKey = null; this.hideTileTip(); $('#tip').classList.add('hidden'); });
+    cv.addEventListener('mousedown', (ev) => {
+      this.popups.hideCtx();
+      this.tipKey = null; // a click dismisses the tip; resting on a tile again brings it back
+      this.hideTileTip();
+      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
+      if (ev.button === 2) {
+        if (this.targeting) { this.cancelTargeting(); return; }
+        this.worldMenu(ev.clientX, ev.clientY, x, y);
+        return;
+      }
+      if (ev.button !== 0) return;
+      this.panels.stopPicking();
+      if (this.targeting) return this.confirmTarget(x, y, ev.clientX, ev.clientY);
+      const object = (this.v.index.at.get(this.v.map.idx(x, y)) || []).find(t => t.kind === 'object' && OBJECTS[t.type]?.movable);
+      if (object) { this.objectDrag = { id: object.id, x: ev.clientX, y: ev.clientY, tileX: x, tileY: y }; this.setHint(`Drag to move · reach ${objectReach(this.me())} m · 1 AP in combat`); return; }
+      this.defaultClick(x, y, ev.clientX, ev.clientY);
+    });
+    addEventListener('mouseup', (ev) => {
+      const drag = this.objectDrag;
+      if (!drag || ev.button !== 0) return;
+      this.objectDrag = null;
+      this.setHint('');
+      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY, ev.clientX, ev.clientY);
+      const rect = cv.getBoundingClientRect();
+      if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
+      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
+      this.send({ type: 'dragObject', target: drag.id, x, y });
+    });
+    cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    cv.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      this.zoomTo(this.r.cam.zoom * (ev.deltaY > 0 ? 0.9 : 1.1));
+    }, { passive: false });
+    cv.addEventListener('dragover', (ev) => ev.preventDefault());
+    cv.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      const ref = ev.dataTransfer.getData('text/plain');
+      if (ref === '') return;
+      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
+      this.dropOnWorld(ref, x, y, ev.clientX, ev.clientY);
+    });
+    document.addEventListener('mousedown', (ev) => { if (!ev.target.closest('#ctx') && ev.target !== cv) this.popups.hideCtx(); });
+
+    const chat = $('#chat');
+    chat.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { const t = chat.value.trim(); if (t) this.send({ type: 'chat', text: t }); chat.value = ''; chat.blur(); }
+      if (ev.key === 'Escape') chat.blur();
+    });
+    addEventListener('keydown', (ev) => {
+      if (!this.me() || ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
+      const k = ev.key.toLowerCase();
+      if (ev.target.tagName === 'BUTTON' && (k === 'enter' || k === ' ')) {
+        if (ev.repeat) ev.preventDefault();
+        return;
+      }
+      this.keys.add(k);
+      if (k === 'enter') { this.panels.setLogOpen(true); chat.focus(); ev.preventDefault(); return; }
+      if (k === 'escape') {
+        if (this.targeting) return this.cancelTargeting();
+        if (!$('#ctx').classList.contains('hidden')) return this.popups.hideCtx();
+        if (this.panels.stopPicking()) return;
+        this.panels.hideLast();
+        return;
+      }
+      if (k === 'i') this.panels.toggle('inventory');
+      else if (k === 'c') this.panels.toggle('craft');
+      else if (k === 'p') this.panels.toggle('character');
+      else if (k === 'j') this.panels.toggle('journal');
+      else if (k === 'h' || k === '?') this.panels.toggle('help');
+      else if (k === 'n') this.panels.toggle('net');
+      else if (k === 'f') this.lookAt();
+      else if (k === 'l') this.toggleLight();
+      else if (k === ' ') {
+        ev.preventDefault();
+        if (!ev.repeat && this.inCombat() && this.myTurn()) $('#endturn').click();
+      }
+      else if (k === '+' || k === '=') this.zoomTo(this.r.cam.zoom * 1.1);
+      else if (k === '-') this.zoomTo(this.r.cam.zoom / 1.1);
+      else if (/^[1-9]$/.test(k)) this.bar.activateAction(+k - 1);
+    });
+    addEventListener('keyup', (ev) => this.keys.delete(ev.key.toLowerCase()));
+    addEventListener('blur', () => { this.keys.clear(); if (this.objectDrag) { this.objectDrag = null; this.setHint(''); } });
+  }
+  /** Moves the camera to a creature, or back to the player's own. */
+  lookAt(e = null) {
+    const { cam } = this.r, me = this.me();
+    cam.ox = e ? hx(e.x, e.y) - hx(me.x, me.y) : 0;
+    cam.oy = e ? hz(e.x, e.y) - hz(me.x, me.y) : 0;
+  }
+  /** Shows or hides the light map. Returns whether it is shown now. */
+  toggleLight() {
+    this.r.showLight = !this.r.showLight;
+    this.toast(this.r.showLight ? 'Light map on: blue = dark, grey = dim.' : 'Light map off.', 'info');
+    return this.r.showLight;
+  }
+  panCamera(dt) {
+    const sp = 14 * dt / this.r.cam.zoom;
+    let dx = 0, dy = 0;
+    if (this.keys.has('w') || this.keys.has('arrowup')) dy -= sp;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) dy += sp;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= sp;
+    if (this.keys.has('d') || this.keys.has('arrowright')) dx += sp;
+    if (dx || dy) this.r.pan(dx, dy);
+    if (this.keys.has('q')) this.r.cam.yaw += 1.8 * dt;
+    if (this.keys.has('e')) this.r.cam.yaw -= 1.8 * dt;
+  }
+  /** Walkable for the selected character: the cell beyond the head of the hall stairs is upstairs: reached by climbing. */
+  canWalk(x, y) { return walkable(this.v.map, this.v.index, x, y) || isHead(this.S.levelInfo, x, y); }
+  defaultClick(x, y, sx, sy) {
+    const v = this.v, me = this.me();
+    if (!v.map.inb(x, y)) return;
+    const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id);
+    const enemy = at.find((e) => e.kind === 'enemy' && !e.dead);
+    if (enemy) return this.send({ type: 'attack', target: enemy.id });
+    for (const t of at) {
+      const opts = defaultOptions(this.S, me, t).filter((o) => o.id !== 'smash');
+      if (opts.length > 1 && opts.some((opt) => isQuestAction(opt.id))) {
+        return this.popups.showCtx(sx, sy, t.name || objName(t), opts.map((opt) => ({
+          label: esc(opt.label), fn: () => this.send({ type: 'interact', target: t.id, opt: opt.id }),
+        })));
+      }
+      if (opts.length) return this.send({ type: 'interact', target: t.id, opt: opts[0].id });
+      // auto-use a gathering tool (axe on tree, pickaxe on rock, knife on wolf...)
+      for (const { ref, s } of this.usableStacks()) {
+        const rule = applyRulesFor(this.S, v.map, me, s, t, x, y).find((r) => GATHER_RULES.includes(r.id));
+        if (rule) return this.send({ type: 'apply', ref, target: t.id, x, y, rule: rule.id });
+      }
+    }
+    if (this.canWalk(x, y)) return this.send({ type: 'move', x, y });
+    const blocker = at.find((e) => e.kind === 'object');
+    if (blocker) this.toast(`${objName(blocker)}: right-click for options.`);
+  }
+  dropOnWorld(ref, x, y, sx, sy) {
+    const v = this.v, me = this.me();
+    const s = stackAt(me, ref);
+    if (!s) return;
+    const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id && e.kind !== 'npc');
+    const opts = [];
+    for (const tg of [...at, null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
+    if (opts.length === 1) return this.send({ type: 'apply', ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
+    const menu = opts.map(({ rule, tg }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
+    if (!ref.startsWith('eq:') && s.id !== 'gold') menu.push({ ic: '➚', label: 'Throw it here', fn: () => this.send({ type: 'throw', ref, x, y }) });
+    if (!menu.length) return this.toast('Nothing to do with that there.');
+    if (!opts.length) return menu[0].fn();
+    this.popups.showCtx(sx, sy, itemName(s), menu);
+  }
+}

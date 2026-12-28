@@ -3,6 +3,8 @@
 //   b  its feet slip on curved smears, and it catches its balance again and again
 // On ice, and anywhere else, the film is pale and cold; on oil it is dark with a violet sheen.
 import * as THREE from 'three';
+import { STATUS_ID } from '../../../data/enums.js';
+import { SURFACE } from '../../../sim/enums.js';
 import { hash } from '../../../rng.js';
 import { GLINT, DOT, DROP, STAIN } from './sprites.js';
 import { slipperyFilmVertex, slipperyFilmFragment, slipperySkidVertex, slipperySkidFragment, slipperyGlazeHead, slipperyGlazeColor, slipperyGlazeShine } from '../../shaders/status-slippery.glsl.js';
@@ -53,7 +55,7 @@ function uniforms(body, layer) {
   for (const f of feet) foot = max(foot, hypot(f.x - x, f.y - z) + f.z);
   for (let i = 0; i < 9; i++) trunk = min(trunk, body.reachAt(0.42, i * PI / 4.5));
   const [leg, robe] = coloursOf(body, tall, max(foot, trunk)), long = four ? max(...feet.map((f) => Math.abs(f.y - z))) + 0.05 * scale : trunk;
-  data.oil = body.under === 'oil' ? 1 : 0;
+  data.oil = body.under === SURFACE.OIL ? 1 : 0;
   data.shared = {
     slippery_pool: { value: new THREE.Vector4(x, z, 0.8 * (foot / scale + 0.30), (layer.seed * 0.377) % 1) }, slippery_turn: { value: new THREE.Vector2(1, 0) },
     slippery_oil: { value: data.oil }, slippery_size: { value: scale },
@@ -82,8 +84,8 @@ function onGround(geometry, body, layer, own, defines, vertexShader, fragmentSha
 
 /** The film takes the colour of what lies on the ground, or of the oil on the body itself. */
 function follow(body, dt, { data }) {
-  let oily = body.under === 'oil';
-  for (const other of body.list) if (other.id === 'oiled' && other.on) oily = true;
+  let oily = body.under === SURFACE.OIL;
+  for (const other of body.list) if (other.id === STATUS_ID.OILED && other.on) oily = true;
   data.oil += ((oily ? 1 : 0) - data.oil) * min(1, dt * 3);
   data.shared.slippery_oil.value = data.oil;
   data.shared.slippery_turn.value.set(cos(body.g.rotation.y), sin(body.g.rotation.y));

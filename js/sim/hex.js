@@ -85,7 +85,7 @@ export function hexLine(ax, ay, bx, by) {
  * `ok` accepts it or not. Where nothing is in the way it grows as a circle; a plain step-by-step
  * flood stopped at a count would leave a hexagon. `inb` keeps it on the map.
  */
-export function floodNear(x, y, ok, { limit = Infinity, maxDist = Infinity, inb = () => true } = {}) {
+export function floodNear(x, y, ok, /** @type {{ limit?: number, maxDist?: number, inb?: (x: number, y: number) => boolean }} */ { limit = Infinity, maxDist = Infinity, inb = () => true } = {}) {
   const x0 = hx(x, y), z0 = hz(x, y), out = [];
   const seen = new Set([x + ',' + y]), heap = [[0, 0, x, y]]; // [distance, order, x, y], a binary min-heap
   let order = 1;

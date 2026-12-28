@@ -1,5 +1,7 @@
 import * as T from 'three';
+import { GEAR } from '../enums.js';
 import { MISSING } from '../missing.js';
+import { finest } from '../detail.js';
 
 // Revolved profiles give the turned wood and the hammered rims their own
 // silhouette. Each row is [height, half width, half depth, forward offset].
@@ -251,42 +253,42 @@ function axeHead(gear,y,k) {
 }
 function weapons(root) {
   const make=(name,build)=>build(joint(root,name));
-  make('dagger',g=>{
+  make(GEAR.DAGGER,g=>{
     rim(g,leather,0,.017,.11);
     rim(g,brass,.062,.045,.016,.02);
     blade(g,steel,[[-.024,.068],[-.02,.2],[0,.28],[.02,.2],[.024,.068]],.01);
   });
-  make('club',g=>{
+  make(GEAR.CLUB,g=>{
     shell(g,pole,[[-.09,0],[-.09,.017],[.12,.022],[.36,.045],[.43,.04],[.45,0]],12);
     rim(g,leather,0,.021,.12);
     rim(g,iron,.33,.049,.03);
   });
-  make('axe',g=>{ shaft(g,.14,.5); axeHead(g,.34,.85); });
-  make('greataxe',g=>{ shaft(g,.17,.86,.017); axeHead(g,.5,1.5); rim(g,leather,-.05,.021,.3); });
-  make('pickaxe',g=>{
+  make(GEAR.AXE,g=>{ shaft(g,.14,.5); axeHead(g,.34,.85); });
+  make(GEAR.GREATAXE,g=>{ shaft(g,.17,.86,.017); axeHead(g,.5,1.5); rim(g,leather,-.05,.021,.3); });
+  make(GEAR.PICKAXE,g=>{
     shaft(g,.14,.5);
     blade(g,steel,[[-.2,.3],[-.1,.355],[0,.37],[.1,.355],[.2,.3],[.1,.32],[0,.33],[-.1,.32]],.022);
     rim(g,iron,.35,.024,.06);
   });
-  make('hammer',g=>{ shaft(g,.1,.4); rim(g,iron,.29,.066,.07,.042); });
-  make('maul',g=>{ shaft(g,.17,.86,.018); rim(g,iron,.55,.15,.17,.09); rim(g,red,.55,.153,.05,.093); });
-  make('spear',g=>{ shaft(g,.12,1.2,.013); rim(g,leather,.69,.018,.06); blade(g,bone,[[-.03,.74],[0,.89],[.03,.74],[0,.71]],.014); });
-  for (const [name,ball] of [['staff',arcane],['stormStaff',storm]]) make(name,g=>{
+  make(GEAR.HAMMER,g=>{ shaft(g,.1,.4); rim(g,iron,.29,.066,.07,.042); });
+  make(GEAR.MAUL,g=>{ shaft(g,.17,.86,.018); rim(g,iron,.55,.15,.17,.09); rim(g,red,.55,.153,.05,.093); });
+  make(GEAR.SPEAR,g=>{ shaft(g,.12,1.2,.013); rim(g,leather,.69,.018,.06); blade(g,bone,[[-.03,.74],[0,.89],[.03,.74],[0,.71]],.014); });
+  for (const [name,ball] of [[GEAR.STAFF,arcane],[GEAR.STORM_STAFF,storm]]) make(name,g=>{
     shaft(g,.02,1.1,.016);
     rim(g,brass,.56,.03,.03);
     g.userData.shines=[ball,.62,.05];
   });
-  for (const name of ['torch','litTorch']) make(name,g=>{
+  for (const name of [GEAR.TORCH,GEAR.LIT_TORCH]) make(name,g=>{
     shaft(g,.08,.4,.015);
-    rim(g,name==='torch' ? dark : iron,.29,.032,.07);
-    if (name==='litTorch') g.userData.shines=[flame,.33,.042];
+    rim(g,name===GEAR.TORCH ? dark : iron,.29,.032,.07);
+    if (name===GEAR.LIT_TORCH) g.userData.shines=[flame,.33,.042];
   });
 }
 /** What is baked into one mesh, and the prop for something that nobody has drawn. */
-const BAKED=['sword','shield','stave','dagger','club','axe','greataxe','pickaxe','hammer','maul','spear','staff','stormStaff','torch','litTorch'];
+const BAKED=[GEAR.SWORD,GEAR.SHIELD,'stave',GEAR.DAGGER,GEAR.CLUB,GEAR.AXE,GEAR.GREATAXE,GEAR.PICKAXE,GEAR.HAMMER,GEAR.MAUL,GEAR.SPEAR,GEAR.STAFF,GEAR.STORM_STAFF,GEAR.TORCH,GEAR.LIT_TORCH];
 
 function props(root) {
-  const sword=joint(root,'sword'), shield=joint(root,'shield');
+  const sword=joint(root,GEAR.SWORD), shield=joint(root,GEAR.SHIELD);
   rim(sword,leather,-.027,.021,.29); // room for two hands
   oval(sword,brass,0,-.177,0,.031);
   plate(sword,brass,[[-.117,.076],[-.073,.117],[0,.128],[.073,.117],[.117,.076],[.015,.091],[-.015,.091]],-.013,.025,.004);
@@ -297,10 +299,10 @@ function props(root) {
   rim(shield,leather,0,.021,.14);
   for (const y of [-.07,.07]) oval(shield,brass,0,y,.033,.016,.016,.048);
   bullseye(joint(shield,'buckler',0,0,.079),.211);
-  const flask=joint(root,'flask');
+  const flask=joint(root,GEAR.FLASK);
   oval(flask,glow,0,0,0,.029,.064,.029);
   rim(flask,brass,.073,.021,.027);
-  const bow=joint(root,'bow'), stave=joint(bow,'stave');
+  const bow=joint(root,GEAR.BOW), stave=joint(bow,'stave');
   for (const s of [-1,1]) {
     const limb=shell(stave,pole,[[0,.018],[.1,.017,.02,.015],[.22,.013,.018,-.023],[.307,.01,.011,-.11],[.344,.007,.008,-.15]],12);
     limb.scale.y=s;
@@ -309,7 +311,7 @@ function props(root) {
   }
   rim(stave,leather,0,.022,.135);
   weapons(root);
-  const arrow=joint(root,'arrow');
+  const arrow=joint(root,GEAR.ARROW);
   rim(arrow,light,.303,.008,.606);
   shell(arrow,steel,[[.569,.027],[.65,0]],5);
   rim(arrow,teal,.052,.016,.072);
@@ -321,7 +323,7 @@ function props(root) {
   const trail=mesh(root,ribbon,new T.MeshBasicMaterial({
     vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
   }));
-  trail.name='trail';
+  trail.name=GEAR.TRAIL;
   trail.frustumCulled=trail.castShadow=trail.receiveShadow=false;
 }
 
@@ -335,7 +337,7 @@ export function dummyParts() {
     for (const s of [-1,1]) limbs(template,s);
     props(template);
     for (const name of BAKED) bakeGear(template.getObjectByName(name));
-    mesh(joint(template,'missing'),new T.BoxGeometry(.05,.5,.05).translate(0,.2,0),MISSING);
+    mesh(joint(template,GEAR.MISSING),new T.BoxGeometry(.05,.5,.05).translate(0,.2,0),MISSING);
     template.traverse(part=>{ if (part.geometry) part.geometry.userData.shared=true; });
   }
   const root=template.clone(), nodes={};
@@ -492,6 +494,7 @@ export function bindDummy(root,lowPower,dye) {
   const detail=pixels=>{
     let level=FROM.findIndex((from,i)=>pixels>=from*(i>=now ? SLACK : 1));
     if (level<0) level=FROM.length;
+    level=Math.max(finest,level);
     if (level===now) return;
     now=level;
     for (const [part,levels] of meshes) part.geometry=levels[now];

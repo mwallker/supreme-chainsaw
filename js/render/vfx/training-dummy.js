@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { KIND } from '../../data/enums.js';
+import { CLIP, GEAR } from '../enums.js';
 import { carry, HIP, poseAt, releaseAt } from './dummy-motion.js';
 import { heldBy } from './dummy-gear.js';
 import { bindDummy, dummyParts } from './dummy-model.js';
@@ -78,7 +80,7 @@ function poseArm(shoulder,elbow,wrist,body,s,p) {
   const cross=T.MathUtils.smoothstep(-h.x,0,.2);
   pole.set(s*(h.out+.9*cross),-.72,1.1*cross-1).applyQuaternion(q);
   if (h.hook) pole.lerp(offset.set(1,-.32,-1),h.hook);
-  const item=s>0 ? p.gear==='sword'||p.sip : p.gear==='bow'||p.gear==='shield'||p.shield;
+  const item=s>0 ? p.gear===GEAR.SWORD||p.sip : p.gear===GEAR.BOW||p.gear===GEAR.SHIELD||p.shield;
   bendArm(shoulder,elbow,wrist,s,p,h,item);
 }
 function bendArm(shoulder,elbow,wrist,s,p,h,item,along) {
@@ -90,11 +92,11 @@ function bendArm(shoulder,elbow,wrist,s,p,h,item,along) {
   if (item) {
     handle.set(0,1,0);
     if (along) handle.copy(along);
-    else if (p.gear==='sword') {
+    else if (p.gear===GEAR.SWORD) {
       // The way the stroke goes, seen from the forearm. The blade trails it.
       across.set(cos(p.plane),-sin(p.plane),0).cross(forward).normalize();
       handle.copy(forward).multiplyScalar(cos(p.cock)).addScaledVector(across,-sin(p.cock));
-    } else if (p.gear==='flask') {
+    } else if (p.gear===GEAR.FLASK) {
       handle.applyAxisAngle(X,p.tip);
     }
     across.crossVectors(handle,forward).normalize();
@@ -201,12 +203,12 @@ function sweep(trail,e,t) {
 
 function equipment(n,inner,e,p) {
   const t=e.age%2, at=releaseAt(e.action), u=t-at;
-  const tossing=e.action==='throw'&&!e.st.stunned&&!e.st.frozen&&u>=0&&u<.68;
-  const bow=p.gear==='bow';
+  const tossing=e.action===CLIP.THROW&&!e.st.stunned&&!e.st.frozen&&u>=0&&u<.68;
+  const bow=p.gear===GEAR.BOW;
   // Detach unused props so their bounds don't enlarge the frozen shell.
   for (const gear of [n.sword,n.flask,n.bow,n.shield,n.trail,n.arrow]) {
     const active=gear.name===p.gear || (gear===n.shield&&p.shield) || (gear===n.flask&&tossing)
-      || (gear===n.trail&&p.gear==='sword'&&u>-.17&&u<.26)
+      || (gear===n.trail&&p.gear===GEAR.SWORD&&u>-.17&&u<.26)
       || (gear===n.arrow&&bow&&t>.495&&u<.37);
     if (!active) gear.removeFromParent();
     else if (!gear.parent) inner.add(gear);
@@ -261,25 +263,25 @@ function blend(a,b,w) {
 }
 // A clip of the playground lasts two seconds, an ability as long as its stages say. The blow lands at the release.
 const END=1.95, RECOVER=.75, IN=.07, OUT=.3; // the end of a clip; seconds from the release to the end, to take over the body and to give it back
-const STROKES=new Set(['attack','heavy','cleave','slam']);
+const STROKES=new Set([CLIP.ATTACK,CLIP.HEAVY,CLIP.CLEAVE,CLIP.SLAM]);
 /** The clip for a motion with what is in the hands. */
 function clipFor(clip,{left,two}) {
-  if (clip==='attack'&&two) return 'heavy';
-  return clip==='slam'&&left ? 'attack' : clip; // the other hand is not free
+  if (clip===CLIP.ATTACK&&two) return CLIP.HEAVY;
+  return clip===CLIP.SLAM&&left ? CLIP.ATTACK : clip; // the other hand is not free
 }
 /** Works out the hands of pose `p`: `clip` is what is being played, if anything, and `loosed` says that it has let go. */
 function grasp(p,held,clip,loosed) {
-  const lob=clip==='throw';
-  p.right=lob ? loosed ? '' : 'flask' : held.right||'';
+  const lob=clip===CLIP.THROW;
+  p.right=lob ? loosed ? '' : GEAR.FLASK : held.right||'';
   p.left=held.left||'';
-  p.gear=p.left==='bow' ? 'bow' : lob ? p.right : p.right ? 'sword' : '';
-  p.shield=!!p.left&&p.left!=='bow';
+  p.gear=p.left===GEAR.BOW ? GEAR.BOW : lob ? p.right : p.right ? GEAR.SWORD : '';
+  p.shield=!!p.left&&p.left!==GEAR.BOW;
   const [l,r]=p.arms;
   if (p.right) r.curl=1;
   if (p.left) l.curl=1;
 }
 function walker(r,held) {
-  const me={action:'idle',age:0,st:{}}, none={};
+  const me={action:CLIP.IDLE,age:0,st:{}}, none={};
   let act=null, clip='', began=0, windup=0;
   let last=null, x=0, z=0, speed=0, cycle=0, going=0;
   return (actor,time)=>{
@@ -294,9 +296,9 @@ function walker(r,held) {
     const lying=actor.dead||actor.downed;
     me.st=lying ? none : actor.st||none;
     me.age=lying ? 0 : time;
-    const still=poseAt('idle',me.st,me.age);
+    const still=poseAt(CLIP.IDLE,me.st,me.age);
     if (!lying&&going>=.02) {
-      const gait=speed>RUN ? 'run' : 'walk';
+      const gait=speed>RUN ? CLIP.RUN : CLIP.WALK;
       cycle+=dt*Math.min(FASTEST,speed/STRIDE[gait]);
       blend(still,poseAt(gait,me.st,cycle/RATE[gait]),Math.min(1,going*1.05));
     }
@@ -310,36 +312,35 @@ function walker(r,held) {
       const at=releaseAt(clip), t=after<0 ? at*Math.max(0,1+after/windup) : at+(END-at)*after/RECOVER;
       const p=poseAt(clip,me.st,t), turn=t<1.3 ? p.turn : 0; // a whole turn ends where it began
       if (!STROKES.has(clip)) { p.cock=still.cock; p.plane=still.plane; }
-      if (held.left==='shield'&&clip==='attack') p.both=false;
+      if (held.left===GEAR.SHIELD&&clip===CLIP.ATTACK) p.both=false;
       blend(still,p,Math.min(1,Math.max(0,time-began)/IN)*Math.min(1,(RECOVER-after)/OUT));
       still.turn=turn;
       still.both=p.both&&!!held.right&&after<RECOVER-OUT;
     }
     grasp(still,held,clip,after>=0);
-    still.nocked=clip==='shoot'&&after<0&&still.draw>.05;
+    still.nocked=clip===CLIP.SHOOT&&after<0&&still.draw>.05;
     return [me,still];
   };
 }
 
-const GEAR=['sword','flask','bow','shield','trail','arrow','dagger','club','axe','greataxe','pickaxe','hammer','maul','spear','staff','stormStaff','torch','litTorch','missing'];
 /** What somebody in the world holds. The effects of an ability draw what flies, and the trail of a blow. */
 function holdGear(n,inner,p) {
-  for (const name of GEAR) {
+  for (const name of Object.values(GEAR)) {
     const gear=n[name];
-    if (name!==p.right&&name!==p.left&&!(name==='arrow'&&p.nocked)) { if (gear.parent) gear.removeFromParent(); }
+    if (name!==p.right&&name!==p.left&&!(name===GEAR.ARROW&&p.nocked)) { if (gear.parent) gear.removeFromParent(); }
     else if (!gear.parent) inner.add(gear);
   }
   if (p.right) {
     const gear=n[p.right];
     gear.position.copy(n.hand1.position);
     gear.quaternion.copy(n.hand1.quaternion);
-    if (p.right!=='flask') gear.rotateY(p.right==='sword'||p.right==='dagger' ? Math.PI/2 : -Math.PI/2); // the edge in line with the knuckles
+    if (p.right!==GEAR.FLASK) gear.rotateY(p.right===GEAR.SWORD||p.right===GEAR.DAGGER ? Math.PI/2 : -Math.PI/2); // the edge in line with the knuckles
   }
   if (!p.left) return;
   const gear=n[p.left];
   gear.position.copy(n['hand-1'].position);
-  if (p.left==='shield') gear.rotation.set(-.1,p.twist*.4,0);
-  else if (p.left==='bow') {
+  if (p.left===GEAR.SHIELD) gear.rotation.set(-.1,p.twist*.4,0);
+  else if (p.left===GEAR.BOW) {
     const nock=drawBow(n,p.draw);
     if (!p.nocked) return;
     n.arrow.position.copy(nock);
@@ -349,7 +350,7 @@ function holdGear(n,inner,p) {
 
 export function buildDummy(entity, r, lowPower=false) {
   const {root:inner,nodes:n}=dummyParts();
-  for (const name of GEAR) n[name].removeFromParent(); // or it would be baked into the body
+  for (const name of Object.values(GEAR)) n[name].removeFromParent(); // or it would be baked into the body
   r.h=1.18;
   r.head=[0,1.02,.012,.14];
   r.eyes=[[-.06,1.01,.133],[.06,1.01,.133]];
@@ -374,8 +375,8 @@ export function buildDummy(entity, r, lowPower=false) {
     if (actor.age==null) holdGear(n,inner,p);
     else equipment(n,inner,e,p);
   };
-  r.animate({action:'idle',age:0,st:{}},0);
-  const {skeleton,detail}=bindDummy(inner,lowPower,entity.kind==='player' ? entity.color : undefined);
+  r.animate({action:CLIP.IDLE,age:0,st:{}},0);
+  const {skeleton,detail}=bindDummy(inner,lowPower,entity.kind===KIND.PLAYER ? entity.color : undefined);
   r.detail=detail;
   r.disposeRig=()=>skeleton.dispose();
   r.inner.add(inner);

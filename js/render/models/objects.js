@@ -1,6 +1,7 @@
 // Every world object. Still ones are drawn from instanced pools (STATIC_PROPS), the rest are built one by one
 // (PROPS). An object type without a handler here is drawn as a pink placeholder (see missing.js).
 import * as THREE from 'three';
+import { OBJECT } from '../../data/objects.js';
 import { ITEMS } from '../../data/items.js';
 import { hash } from '../../rng.js';
 import { lam, basic } from '../materials.js';
@@ -41,7 +42,7 @@ export const STATIC_PROPS = {
 
 /** Trees are drawn by woods.js, a whole wood at once. These plain shapes are not seen: they are what the mouse finds, and as large as the tree. */
 function tree(e, { p, x, y, z, tree: { high, reach, pine } }) {
-  const bare = e.type === 'burnt_tree';
+  const bare = e.type === OBJECT.BURNT_TREE;
   p.trunk.add(x, y, z, 1, high * (bare ? 0.9 : 0.5), 1, 0, null, e.id);
   if (bare) return;
   if (pine) p.pine.add(x, y + high * 0.12, z, reach * 1.7, high * 0.73, reach * 1.7, 0, null, e.id);
@@ -50,7 +51,7 @@ function tree(e, { p, x, y, z, tree: { high, reach, pine } }) {
 
 const ROCK = 0.38; // the shared stone shape has radius one
 function boulder(e, { p, x, y, z, h, h2, s }) {
-  const c = e.type === 'ore' ? '#9a7462' : e.type === 'sulfur_rock' ? '#b8ae62' : e.flinty ? '#7b858c' : '#8e9092';
+  const c = e.type === OBJECT.ORE ? '#9a7462' : e.type === OBJECT.SULFUR_ROCK ? '#b8ae62' : e.flinty ? '#7b858c' : '#8e9092';
   p.rock.add(x, y + 0.18, z, ROCK * s, ROCK * 0.75 * s, ROCK * s, h * 6, c, e.id, h2, 0);
 }
 
@@ -63,7 +64,7 @@ export const PROPS = {
   },
   scaffold(g, e, { climb }) {
     // a timber frame against the rock face (+z points at the cliff), a ladder up the front
-    const H = climb.h + 0.35, w = e.type === 'burning_scaffold' ? lam('#3b2a1a') : wood, plank = e.type === 'burning_scaffold' ? lam('#2d2016') : lam('#9a6b3e');
+    const H = climb.h + 0.35, w = e.type === OBJECT.BURNING_SCAFFOLD ? lam('#3b2a1a') : wood, plank = e.type === OBJECT.BURNING_SCAFFOLD ? lam('#2d2016') : lam('#9a6b3e');
     for (const [px, pz] of [[-0.3, -0.15], [0.3, -0.15], [-0.3, 0.3], [0.3, 0.3]]) g.add(mesh(new THREE.BoxGeometry(0.07, H, 0.07), w, px, H / 2, pz));
     for (let y = 0.45; y < H; y += 0.45) {
       g.add(mesh(new THREE.BoxGeometry(0.66, 0.05, 0.05), w, 0, y, -0.15), mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), w, -0.3, y - 0.2, 0.08, 0.6, 0, 0));
@@ -105,7 +106,7 @@ export const PROPS = {
     for (let i = 0; i < 14; i++) { const a = i * 2.4; g.add(mesh(new THREE.SphereGeometry(0.035, 5, 4), basic(i % 2 ? '#f1c232' : '#2a2014'), Math.cos(a) * (0.15 + (i % 4) * 0.08), 0.6 + (i % 5) * 0.12, Math.sin(a) * (0.15 + (i % 3) * 0.1))); }
   },
   sluice(g, e) {
-    const open = e.type === 'sluice_open';
+    const open = e.type === OBJECT.SLUICE_OPEN;
     for (const px of [-0.6, 0.6]) g.add(mesh(new THREE.BoxGeometry(0.16, 1.5, 0.3), wood, px, 0.75, 0));
     g.add(mesh(new THREE.BoxGeometry(1.5, 0.14, 0.3), wood, 0, 1.5, 0));
     g.add(mesh(new THREE.BoxGeometry(1.1, 1.2, 0.1), lam('#5a4630'), 0, open ? 1.45 : 0.62, 0));
