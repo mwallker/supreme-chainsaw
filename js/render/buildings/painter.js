@@ -7,11 +7,11 @@ import { paintStraw, WIDE } from './straw.js';
 import { clamp, easel, lerp, mix, noise, step } from './brush.js';
 import { paintIron } from './iron.js';
 import { goods } from './goods.js';
+import { paintShingle } from './shingle-paint.js';
 import { hewnWood, oak, roundedEdge, sawnBoard } from './wood.js';
 
 // Paints the shared sheet in code from a fixed seed. Nothing here is a material pattern: every shingle, stone,
 // board is painted whole, with its own light, shade and worn edge, and one face shows one piece.
-// A piece can also come from an image: see `artwork`.
 // Pixels are mixed first and then gathered into flat dabs by `gather`, which is what makes it look brushed.
 
 /** A small painting. Coordinates are sheet units; `k` is pixels per unit. */
@@ -147,7 +147,7 @@ class Canvas {
 const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,98,102], joint = [104,84,70], moss = [128,122,66];
 // The stones of one wall: all pale and warm, and close to each other.
 const rockTones = [[222,183,147],[213,173,141],[226,189,151],[206,170,143],[220,180,146],[210,173,144]], rockGap = [48,35,29];
-const plum = [122,98,94], slate = [104,96,106], warmWood = [152,112,82], tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
+const tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
 
 /** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
 const shaded = (base,v,light,dark) => v>0 ? mix(base,light,Math.min(1,v)) : mix(base,dark,Math.min(1,-v));
@@ -188,32 +188,6 @@ function hewnPiece(rand,w,h) {
     return lighten(c,lit);
   };
 }
-/** The look of one board with its grain along y. `front` is how strongly its lower end is worn. */
-function woodPiece(rand,w,h,{front=0,base,cover=0,crack=.5,rimlight=.5}={}) {
-  const seed = Math.floor(rand()*900), own = base || mix(mix(plum,slate,rand()*.8),warmWood,.05+.25*rand());
-  const split = rand()<crack ? (rand()-.5)*w*.6 : null, long = h*(.2+.3*rand()), patch = rand()<.45, rust = rand()<.5;
-  return (x,y,depth,gx,gy)=>{
-    const sway = (noise(gy/90,1,seed)-.5)*16, across = gx+sway;
-    // Two or three broad strokes along the grain and a little bristle in them.
-    let v = (noise(across/(w*.3),gy/(h*.75),seed+1)-.5)*.62+(noise(across/6,gy/90,seed+2)-.5)*.2;
-    let c = own;
-    if (patch) c = mix(c,rust ? [150,96,70] : [92,96,112],.5*step(noise(gx/(w*.35),gy/(h*.3),seed+4),.6,.78));
-    const t = y/h+.5; // 0 at the upper end
-    if (cover) v -= cover*(1-step(t,.08,.42));
-    if (front) c = mix(c,warmWood,front*.55*step(t+(noise(across/20,3,seed+6)-.5)*.3,.5,1));
-    const rim = 1-step(depth,.5,4+5*noise(gx/19,gy/19,seed+7)), low = step(t,.55,1)*front, f = facing(x,y,w,h);
-    v += rim*(f>0 ? f*rimlight : f*.5*(1-low));
-    c = shaded(c,v,[178,146,124],woodShade);
-    // The lower edge is rubbed down to pale wood, in broken touches.
-    if (low) c = mix(c,tan,low*(1-step(depth,1,6+7*noise(gx/13,2,seed+8)))*step(noise(gx/16,gy/12,seed+9),.22,.5)*.95);
-    if (split!==null) {
-      const d = Math.abs(across-sway-split+(noise(gy/34,5,seed)-.5)*4), end = front ? step(y,h/2-long,h/2) : 1-step(Math.abs(y),long*.6,long);
-      c = mix(c,woodGap,(1-step(d,.6*end,1+1.7*end))*step(end,.05,.3)*.85);
-    }
-    return c;
-  };
-}
-
 /** Lay stones in courses between two heights. Later calls may cover earlier stones. */
 function masonry(canvas,rand,y0,y1,rows,wide,{gap=5,round=13,wob=4.5,offset}={}) {
   const share = Array.from({length:rows},()=>.8+.4*rand()), sum = share.reduce((a,b)=>a+b,0);
@@ -487,12 +461,8 @@ const paintings = {
     cracked(p,rand,[[1.36,1.4,-.35],[2.3,.02,.42],[.3,1.66,-.36]]);
     return smoothed(p).fillOver((x,y)=>[[120,82,64],.2*(1-step(y,0,90))+.3*step(y+(noise(x/p.w*12,y/60,56,12)-.5)*70,p.h-120,p.h)]);
   },
-  shingle(p,rand) {
-    const w = p.w, h = p.h;
-    p.fill(()=>woodGap);
-    return p.block(w/2,h/2-8,w-6,h+12,{round:15,wob:3.2,seed:rand()*900|0},woodPiece(rand,w,h,{front:1,cover:.55,crack:.4}));
-  },
-  // Two views of the solid boards in shingles.js. `paint(n,s,t)` reads the artwork of a shingle.
+  shingle(p,rand,i) { return paintShingle(p,rand,i); },
+  // Two views of the solid boards in shingles.js. `paint(n,s,t)` reads the painting of a shingle.
   course(p,rand,i,paint,kind=REGION.COURSE) {
     const list = strip(kind,i), m = p.w, flat = kind===REGION.COURSE; // `m` is sheet units to a metre
     if (flat) p.relief = new Float32Array(p.pw*p.ph);
@@ -659,32 +629,9 @@ const joins = new Set([REGION.WALL,REGION.FOOT,REGION.PLANKS,REGION.FLOOR,REGION
 /** Reach and strength of the shade in the joints, and the last row with a height of its own. */
 const hollows = {wall:[11,.6,1], foot:[11,.6,1], blocks:[16,1,4], stack:[11,.6,1], stone:[15,.9,4], planks:[5,.2], floor:[5,.2], door:[5,.2], barrel:[5,.2], lid:[5,.2], crate:[9,.6],
   plaster:[10,.45,1], daub:[10,.45,1], course:[26,1.5], courseEnd:[22,1,2,40], eave:[26,1.5], eaveEnd:[20,1.2], rope:[8,1]};
-const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, timber:0, balk:0, planks:0, floor:0, door:0, barrel:0, lid:0, crate:0, rock:5, plaster:1, daub:1};
+const dabs = {course:1, courseEnd:1, eave:1, eaveEnd:1, white:0, pane:3, glass:.8, stone:4, blocks:3.5, stack:2.5, wall:1, foot:1, rope:1, log:1, timber:0, balk:0, planks:0, floor:0, door:0, barrel:0, lid:0, crate:0, shingle:0, rock:5, plaster:1, daub:1};
 
-/**
- * Pieces that come from an image instead, as a grid of equal cells made with tools/cut-pieces.py. If the image is missing,
- * they are painted. `calm` (0 to 1) takes out colour and `gain` weighs red, green and blue, because the warm sun of the game
- * strengthens both.
- */
-const artwork = {shingle:{file:'roof-shingles.webp', cols:4, rows:3, calm:0, gain:[.79,.78,.79]}};
-async function cutArtwork(kind,size) {
-  const {file,cols,rows,calm,gain} = artwork[kind], answer = await fetch(new URL('../../../img/textures/'+file,import.meta.url));
-  if (!answer.ok) throw new Error(answer.status);
-  const image = await createImageBitmap(await answer.blob()), k = size/SHEET, cw = image.width/cols, ch = image.height/rows;
-  return Array.from({length:cols*rows},(_,i)=>{
-    const {w,h} = layout[kind+i], pw = Math.round(w*k), ph = Math.round(h*k), ctx = easel(pw,ph);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image,i%cols*cw,Math.floor(i/cols)*ch,cw,ch,0,0,pw,ph);
-    const d = ctx.getImageData(0,0,pw,ph).data;
-    for (let q=0;q<d.length;q+=4) {
-      const grey = d[q]*.3+d[q+1]*.59+d[q+2]*.11;
-      for (let m=0;m<3;m++) d[q+m] = lerp(d[q+m],grey,calm)*gain[m];
-    }
-    return {id:kind+i, color:framed(kind+i,size,d,4,pw,ph,false)};
-  });
-}
-
-const kindOf = id => id.replace(/\d+$/,''), ofShingles = kind => /^(course|eave)/.test(kind);
+const kindOf = id => id.replace(/\d+$/,'');
 /** The kinds of pieces with a relief, by the normal map that holds them. The stone has a map of its own; boards and plaster share one. */
 const carved = {stone:[REGION.WALL,REGION.STACK], boards:[REGION.COURSE,REGION.PLASTER,REGION.DAUB]};
 
@@ -710,11 +657,10 @@ function normals(id,size,{relief:z,height,pw,ph,wraps}) {
   }
   return {x:Math.round(layout[id].x*k)-PAD, y:Math.round(layout[id].y*k)-PAD, w, h, data};
 }
-/** `shingles` are the finished ones, because the strips of the roof are cut from them. */
-function paintPiece(id,size,shingles) {
+function paintPiece(id,size) {
   const {w,h} = layout[id], k = size/SHEET, kind = kindOf(id), rand = mulberry32([...id].reduce((n,c)=>n*31+c.charCodeAt(0)|0,17)>>>0), art = new Canvas(w,h,k,joins.has(kind));
   const shingle = (n,s,t)=>{
-    const r = layout[REGION.SHINGLE+n], {x,y,w,data} = shingles[n], i = ((Math.floor((r.y+t*r.h)*k)-y)*w+Math.floor((r.x+s*r.w)*k)-x)*4;
+    const r = layout[REGION.SHINGLE+n], {x,y,w,data} = shingled(n,size), i = ((Math.floor((r.y+t*r.h)*k)-y)*w+Math.floor((r.x+s*r.w)*k)-x)*4;
     return [data[i],data[i+1],data[i+2]];
   };
   paintings[kind](art,rand,+id.slice(kind.length),shingle);
@@ -739,13 +685,8 @@ export const reliefOf = id => Object.keys(carved).find(map=>carved[map].includes
 
 /** Paint a few pieces of the sheet at once. `only` chooses their kinds. For tests: the game paints by `paintShare`. */
 export function paintSheet(size=SHEET,only=()=>true) {
-  const data = new Uint8Array(size*Math.round(size*TALL/SHEET)*4).fill(255), shingles = [];
-  for (const id of Object.keys(layout).sort((a,b)=>ofShingles(kindOf(a))-ofShingles(kindOf(b)))) {
-    if (!only(kindOf(id))) continue;
-    const piece = paintPiece(id,size,shingles);
-    if (kindOf(id)===REGION.SHINGLE) shingles[+id.slice(7)] = piece.color;
-    hang(data,size,piece.color);
-  }
+  const data = new Uint8Array(size*Math.round(size*TALL/SHEET)*4).fill(255);
+  for (const id of Object.keys(layout)) if (only(kindOf(id))) hang(data,size,paintPiece(id,size).color);
   return data;
 }
 
@@ -785,34 +726,29 @@ function paintIvy(size) {
 
 // What there is to paint, and about how long it takes in ms: measured in fresh workers on a fast PC, where the first pieces run
 // slower than on a page that is warm. Everything else is about 10.
-const others = {straw:770, iron:290, ivy:13, rounding:5, shingles:25};
+const others = {straw:770, iron:290, ivy:13, rounding:5};
 const costs = {wall:950, plaster:820, daub:505, stack:360, planks:190, floor:165, foot:145, barrel:118, door:110, course:66, balk:64, log:60, timber:48, eave:42, crate:38, blocks:37, lid:31, glass:19, courseEnd:18, ...others};
 /** Share all the painting out to `many` painters: a list of names for each. The longest go first, each to whoever has the least so far. */
 export function shareOut(many) {
   const shares = Array.from({length:many},()=>({sum:0,list:[]})), cost = id=>costs[kindOf(id)] ?? 10;
-  for (const id of [...Object.keys(others),...Object.keys(layout).filter(id=>!artwork[kindOf(id)])].sort((a,b)=>cost(b)-cost(a))) {
+  for (const id of [...Object.keys(others),...Object.keys(layout)].sort((a,b)=>cost(b)-cost(a))) {
     const least = shares.reduce((p,q)=>q.sum<p.sum ? q : p);
     least.sum += cost(id); least.list.push(id);
   }
   return shares.map(s=>s.list);
 }
-let cut = null; // the finished shingles and the size they are for
-const shingled = size => {
-  if (cut?.size!==size) cut = {size, pieces:cutArtwork(REGION.SHINGLE,size).catch(e=>{ console.warn('Building artwork not found: '+artwork.shingle.file,e); return Object.keys(layout).filter(id=>kindOf(id)===REGION.SHINGLE).map(id=>({...paintPiece(id,size), standin:true})); })};
-  return cut.pieces;
-};
-/**
- * Paint one of the names of `shareOut`. Returns a list of {id, color, normal}, framed pieces of the sheet, or {id, data, width}.
- * `standin` marks what was painted because the image did not arrive.
- */
-export async function paint(id,size) {
+const cut = new Map(); // the finished shingles, because the strips of the roof are cut from them
+function shingled(n,size) {
+  const id = REGION.SHINGLE+n, key = id+'@'+size;
+  if (!cut.has(key)) cut.set(key,paintPiece(id,size).color);
+  return cut.get(key);
+}
+/** Paint one of the names of `shareOut`. Returns a list of {id, color, normal}, framed pieces of the sheet, or {id, data, width}. */
+export function paint(id,size) {
   const part = size/SHEET;
   if (id===TEXTURE.STRAW) return [{id, data:paintStraw(WIDE*part), width:WIDE*part}];
   if (id===TEXTURE.IRON) return [{id,...paintIron(part)}];
   if (id===TEXTURE.IVY) return [{id, data:paintIvy(512*part), width:512*part}];
   if (id===TEXTURE.ROUNDING) return [{id,...roundedEdge(mulberry32(23))}];
-  if (id===TEXTURE.SHINGLES) return (await shingled(size)).map(p=>({...p, color:{...p.color, data:p.color.data.slice()}})); // the strips still need the first ones
-  if (!ofShingles(kindOf(id))) return [paintPiece(id,size,null)];
-  const shingles = await shingled(size);
-  return [{...paintPiece(id,size,shingles.map(p=>p.color)), standin:shingles[0].standin}];
+  return [paintPiece(id,size)];
 }
