@@ -14,7 +14,7 @@ The [original brief](https://github.com/mwallker/supreme-chainsaw/blob/docs/elem
 From the repository root, run `python3 -m http.server 8080` and open [vfx-showroom.html](http://localhost:8080/vfx-showroom.html). Use this room for visual iteration. It runs the game renderer with a small synthetic map and no campaign, saves or network session.
 
 - Pick a biome at the top and an effect on the left. They are independent: `setBiome` builds the ground and `setEffect` only places surfaces, creatures or objects on the shared `stage` ([biomes.js](../js/render/vfx/biomes.js)), which every biome keeps flat, dry and clear. Add new effects to the `sections` table in the [showroom](../vfx-showroom.html). Judge an effect in **Empty** ([empty.js](../js/render/vfx/empty.js)) first, then against the biomes.
-- Check **Gameplay** at zoom 1 first. Compare **Low** and **Overhead** at 2.2. The game zooms from .3 to 4 (`zoomTo` in [hud.js](../js/ui/hud.js)), the showroom from .2 to 12. Use Orbit or middle-drag to check depth.
+- Check **Gameplay** at zoom 1 first. Compare **Low** and **Overhead** at 2.2. The game zooms from .3 to 4 (`zoomTo` in [input.js](../js/ui/hud/input.js)), the showroom from .2 to 12. Use Orbit or middle-drag to check depth.
 - Pause, then press Replay to freeze the first frame of a strike. Change the angle or lighting while paused. Resume to check the second pulse and fading sparks.
 - Open **Effect settings**. Reset sliders restores the room slider defaults. Select **Hearthfire** separately to restore the palette. Compare changes on the same paused frame.
 
