@@ -8,6 +8,12 @@ photograph or measure anything in it. This goes before whatever is said about th
 campaign below and in `docs/`. Drawing code still belongs in the shared modules under
 `js/render/`.
 
+## Show interface changes
+
+When changing an interface, show the user how it looked before the agents changed it
+and how it looks afterwards. Capture comparable screenshots when possible, and report
+any reason a before or after view could not be reproduced.
+
 ## Commit and push on your own
 
 After each iteration that changes repository files, run the relevant checks and

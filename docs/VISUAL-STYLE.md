@@ -195,6 +195,9 @@ These rules come from work that the owner rejected, and from a few attempts that
 
 | What was made | What was wrong | Do this instead |
 |---|---|---|
+| Inventory scrollbar with thick colored fill or decorative ends, including stained glass | Too prominent or disliked in the game panel. | Use a fine neutral rail and a softly fading thumb, without ornaments. |
+| Inventory controls restyled as a boxed row of labeled form fields with gold borders | Still looked like a web form and did not belong with the game. | Treat inventory controls as part of the panel: compact dark glass actions, restrained metal details and the existing item-slot visual language. |
+| Inventory search, filters and grouping as plain browser form controls | They looked like a web page rather than part of the game. | Give controls the same dark framed surfaces, warm metal edges and fantasy typography as the inventory panel, while keeping them readable and usable. |
 | Crystals, timber and dripstone of the caverns, painted with shader noise on plain shapes | "Very bad texture quality", and no match for the rest of the game | Use the painted sheets the game already has: the building kit for wood and iron, the cliff rock for stone. If none fits, bake a sheet of the same kind. |
 | One small sheet stretched over large dripstone | Blurred and dull | Keep the pieces of the texture at their real size. A larger stone shows more pieces, not larger ones. |
 | Dripstone with a sheet of its own, with ribs and hanging drops | Strange, and unlike the rock beside it | Things made of one material share its texture. Dripstone has the rock of the walls. |
