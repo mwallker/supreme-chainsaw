@@ -20,7 +20,7 @@
 
 ## Adding an item
 
-1. Add the item ID to the explicit four-column list in `js/ui/item-art.js` if it is new.
+1. Add the item ID to the explicit list in `js/ui/item-art.js` if it is new.
 2. Save its icon as `img/ui/hud/items/<item-id>.webp` with transparent background and the set's consistent framing.
 3. Check it in the backpack at 50 px and in compact contexts such as crafting rows and 32 px list icons. Confirm that its silhouette and material remain clear over common and rarity-tinted glass.
 
