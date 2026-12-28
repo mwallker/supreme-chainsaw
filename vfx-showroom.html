@@ -527,6 +527,8 @@ document.querySelector('canvas').addEventListener('wheel',e => {
   const notches = e.deltaY*(e.deltaMode ? 33 : 1)/100;
   zoom.value = zoom.value*1.1**-Math.max(-3,Math.min(3,notches));
 },{passive:false});
+// The right button belongs to the game: the browser's menu stays closed over the scene.
+document.querySelector('canvas').addEventListener('contextmenu',e => e.preventDefault());
 const presets = {
   'Hearthfire': ['#f3340b','#ff8516','#ffed92','#ff8135'],
   'Pale gold': ['#df6219','#ffcf54','#fff8dc','#ffdc99'],
