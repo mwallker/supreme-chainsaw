@@ -13,21 +13,21 @@ import { SIDE, stage } from './biome-profiles.js';
  * What a kind can be told is in trees/plan.js. "Empty" has no trees: it is there to judge things without any scenery.
  */
 export const groves = {
-  greenwood:{many:30, scale:[.8,1.1], kinds:[
+  greenwood:{many:10, scale:[.8,1.1], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.BROAD, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.MULTI, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.YOUNG, seeds:1}]},
-  marsh:{many:24, scale:[.7,1], kinds:[
+  marsh:{many:8, scale:[.7,1], kinds:[
     {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.MULTI, seeds:2}, {species:SPECIES.BIRCH, shape:SHAPE.OPEN, seeds:2}, {species:SPECIES.PINE, shape:SHAPE.OPEN, seeds:1}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}]},
-  barrow:{many:24, scale:[.7,1.05], kinds:[
+  barrow:{many:8, scale:[.7,1.05], kinds:[
     {species:SPECIES.PINE, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.PINE, shape:SHAPE.BROAD, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}, {species:SPECIES.BIRCH, shape:SHAPE.LEANING, seeds:2}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}]},
-  ashlands:{many:16, scale:[.75,1.05], kinds:[
+  ashlands:{many:5, scale:[.75,1.05], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.OPEN, seeds:2, burnt:.55}, {species:SPECIES.ALDER, shape:SHAPE.TALL, seeds:2, burnt:.8}, {species:SPECIES.PINE, shape:SHAPE.AGED, seeds:1, burnt:.6}, {species:SPECIES.BIRCH, shape:SHAPE.MULTI, seeds:1, burnt:.7}]},
-  dunes:{many:12, scale:[.45,.7], kinds:[
+  dunes:{many:4, scale:[.45,.7], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:2, age:.9}, {species:SPECIES.PINE, shape:SHAPE.LEANING, seeds:2, age:.8}, {species:SPECIES.BIRCH, shape:SHAPE.AGED, seeds:1, age:.8}, {species:SPECIES.ALDER, shape:SHAPE.YOUNG, seeds:1}]},
-  void:{many:15, scale:[.55,.9], kinds:[
+  void:{many:5, scale:[.55,.9], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:2, age:1}, {species:SPECIES.BIRCH, shape:SHAPE.AGED, seeds:2, age:.9}, {species:SPECIES.PINE, shape:SHAPE.LEANING, seeds:1, age:.9}, {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:1, age:.8}]},
-  caverns:{many:9, scale:[.3,.48], stunted:true, kinds:[ // small and starved: the halls are low, and little light comes down
+  caverns:{many:3, scale:[.3,.48], stunted:true, kinds:[ // small and starved: the halls are low, and little light comes down
     {species:SPECIES.BIRCH, shape:SHAPE.YOUNG, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.LEANING, seeds:1}, {species:SPECIES.ELM, shape:SHAPE.AGED, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}]},
-  city:{many:18, scale:[.65,.95], kinds:[
+  city:{many:6, scale:[.65,.95], kinds:[
     {species:SPECIES.ELM, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ELM, shape:SHAPE.BROAD, seeds:1}, {species:SPECIES.BIRCH, shape:SHAPE.TALL, seeds:2}, {species:SPECIES.ALDER, shape:SHAPE.YOUNG, seeds:1}, {species:SPECIES.PINE, shape:SHAPE.YOUNG, seeds:1}]},
 };
 
@@ -39,7 +39,7 @@ const FOOT = ring(6,.5), ROUND = ring(8,1), ROOM = 6, STEEP = .76; // in front o
  * The trees of a biome as places for createTrees(). The same seed gives the same trees.
  * - `height(x,z)` is that of the ground, and `taken(x,z)` says where no tree can be: on a street, in a house, a stream or solid rock.
  * - `solids` are the stones and walls that stand there, as in meadow.js.
- * - `views` are the points {x, z, yaw} that cameras are sent to. Nothing hides them, and each gets trees behind it first.
+ * - `views` are the points {x, z, yaw} that cameras are sent to. Nothing hides them, and each gets a tree behind it first.
  * - `share` is the part of the usual number to plant.
  */
 export function planGrove({biome, seed, map, height, taken = ()=>false, solids = [], views = [], share = 1}) {
@@ -79,8 +79,8 @@ export function planGrove({biome, seed, map, height, taken = ()=>false, solids =
     if (!fits(x,z,plan,scale)) return false;
     return !!list.push({plan, x, z, yaw, scale, tint:[warm,.96+.08*rand(),2-warm-.05]});
   }
-  // First a pair in the sight of every camera, behind what it looks at or beside it.
-  for (const {x,z,sin,cos} of eyes) for (let tries=0,stands=0;tries<160 && stands<2 && list.length<many;tries++) {
+  // First one in the sight of every camera, behind what it looks at or beside it.
+  for (const {x,z,sin,cos} of eyes) for (let tries=0,stands=0;tries<160 && stands<1 && list.length<many;tries++) {
     const back = -1.5-4.5*rand(), side = (rand()-.5)*10;
     if (plant(x+sin*back+cos*side,z+cos*back-sin*side)) stands++;
   }

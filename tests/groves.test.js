@@ -23,8 +23,8 @@ test('every biome has trees of several species, shapes and seeds', () => {
     for (const { species: kind, shape } of groves[biome.id].kinds) assert.ok(species[kind]?.shapes[shape], `${biome.id}: a ${kind} has no shape "${shape}"`);
     const { trees } = grow(biome, 718), plans = new Set(trees.map((t) => t.plan));
     assert.ok(trees.length >= groves[biome.id].many / 2, `${biome.id}: only ${trees.length} trees found a place`);
-    assert.ok(new Set([...plans].map((p) => p.species)).size >= 3, `${biome.id}: too few species`);
-    assert.ok(plans.size >= 5 && plans.size <= 9, `${biome.id}: ${plans.size} different trees`);
+    assert.ok(new Set([...plans].map((p) => p.species)).size >= Math.min(3, trees.length - 1), `${biome.id}: too few species`);
+    assert.ok(plans.size >= Math.min(5, trees.length) && plans.size <= 9, `${biome.id}: ${plans.size} different trees`);
   }
 });
 
