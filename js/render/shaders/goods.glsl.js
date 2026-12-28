@@ -14,5 +14,5 @@ flat varying vec3 vFoot;
 void main() {
   vec2 q = abs(vAt)-vFoot.xy+vFoot.z;
   float away = length(max(q,0.))+min(max(q.x,q.y),0.)-vFoot.z, left = clamp(1.-away/room,0.,1.);
-  gl_FragColor = vec4(.05,.035,.045,.62*left*left*left);
+  gl_FragColor = vec4(0.,0.,0.,.58*left*left*left); // black: any other colour would glow at night
 }`;
