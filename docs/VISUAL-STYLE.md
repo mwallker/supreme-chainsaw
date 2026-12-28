@@ -222,6 +222,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 | Large boulders laid in a row as a bridge | "Just a few stones", twice | A bridge is built: an arch, side walls, paving and a parapet. |
 | A bridge of blocks with a shape for every stone (400 triangles), and stone mended with planks | "More polygons than it should have"; "wood and stone are different things" | Shape only what makes the outline, and let one painting show several stones. Keep to one material for each bridge, and give each biome crossings of its own, some of them of its own ground. |
 | A neck of land raised in the ground itself, and banks that follow the cells | "The lava does not flow under it"; "it can close a rift"; "edges not so sharp" | Let what crosses a river be a mesh of its own, open below, with round shoulders. Draw banks as long curves, on the cells and in the ground. |
+| The side of a neck of land as a thin, even band of rock, blurred into the ground above it and dark over the lava | "I still do not like how the side looks" | Make the rock thick, in large flat faces that stand out by turns beyond a sharp edge of the ground, and let what glows below light it. |
 
 ### Contrast
 

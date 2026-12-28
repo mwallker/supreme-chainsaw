@@ -9,7 +9,7 @@ import { SUNBEAM } from '../shaders/sunbeam.glsl.js';
 // look torn.
 
 /** What `cliff` of a palette leaves out. */
-const PLAIN = {block:[.95,.62], tilt:.62, crack:1, bands:0, ledge:['#ffffff',0]};
+const PLAIN = {block:[.95,.62], tilt:.62, crack:1, bands:0, ledge:['#ffffff',0], fire:[0,0,0]};
 
 // The middle of a block lies somewhere in its cell, but not near the sides. The paint and the relief have to agree on that.
 const KEEP = .16, ROAM = 1-2*KEEP;
@@ -37,20 +37,20 @@ function rockMap(block,coarse,{NX,NZ,h}) {
  * how much of a pixel is bare rock. `sun` points from the ground towards the light, and `coarse` saves memory.
  */
 export function cliffFaces(mat, lat, {rock,cliff}, strokes, sun, coarse = false) {
-  const {shade,light,vein,block,tilt,crack,bands,ledge} = {...PLAIN,...cliff}, tint = new THREE.Color(rock), map = rockMap(block,coarse,lat);
+  const {shade,light,vein,block,tilt,crack,bands,ledge,fire} = {...PLAIN,...cliff}, tint = new THREE.Color(rock), map = rockMap(block,coarse,lat);
   mat.addEventListener('dispose',()=>map.dispose()); // the picture is kept for the next land
   const uniforms = {
     cliffStrokes:{value:strokes}, cliffRock:{value:map}, cliffTone:{value:[shade,light,vein].map(c=>new THREE.Color(c).multiply(tint))},
     cliffBlock:{value:new THREE.Vector3(1/block[0],1/block[1],1/block[0])}, cliffSun:{value:sun.clone().normalize()},
     cliffLedge:{value:new THREE.Vector4(...new THREE.Color(ledge[0]).toArray(),ledge[1])},
-    cliffTilt:{value:tilt}, cliffCrack:{value:crack}, cliffBands:{value:bands},
+    cliffTilt:{value:tilt}, cliffFire:{value:new THREE.Vector3(...fire)}, cliffCrack:{value:crack}, cliffBands:{value:bands},
   };
   return shader => {
     Object.assign(shader.uniforms,uniforms);
-    shader.vertexShader = 'attribute vec3 groundWall; varying vec3 cliffAt, cliffUp, cliffWall;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\ncliffAt = position; cliffUp = normal; cliffWall = groundWall;')
+    shader.vertexShader = 'attribute vec4 groundWall; varying vec3 cliffAt, cliffUp, cliffWall; varying float cliffLit;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ncliffAt = position; cliffUp = normal; cliffWall = groundWall.xyz; cliffLit = groundWall.w-1.;') // the ground has no fourth number, which makes it 1
       // Shadows are looked up a little in front of a wall: its own low relief, seen from the sun almost edge on, would lie on it as stripes.
-      .replace('#include <shadowmap_vertex>',THREE.ShaderChunk.shadowmap_vertex.replaceAll(/(shadowWorldNormal \* directionalLightShadows\[ i \]\.shadowNormalBias)/g,'$1+groundWall*.3*smoothstep(.3,.8,1.-groundWall.y)'));
+      .replace('#include <shadowmap_vertex>',THREE.ShaderChunk.shadowmap_vertex.replaceAll(/(shadowWorldNormal \* directionalLightShadows\[ i \]\.shadowNormalBias)/g,'$1+groundWall.xyz*.3*smoothstep(.3,.8,1.-groundWall.y)'));
     shader.fragmentShader = cliffHead(KEEP,ROAM,SPAN)+shader.fragmentShader.replace('#include <alphamap_fragment>',`${cliffPaint(SPAN)}\n#include <alphamap_fragment>`)
       // Where the wall itself turns away from the sun, no bent face may catch it. It turns slowly, or single faces would flare up near the shade.
       .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin).replace(SUNBEAM,cliffSunbeam)

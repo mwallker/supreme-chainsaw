@@ -1,6 +1,6 @@
 // The ways over lava and void. Every biome has its own, made of what the place itself is made of:
-// - `neck`, a broad back of land that the river has hollowed out: round, high, with grown ground on it, and the river goes on below;
-// - `arch`, a thin one of the same kind, of bare rock with sharp edges. Both have the material of the ground;
+// - `neck`, a broad back of land that the river has hollowed out: round and high, with grown ground on it, and the river goes on below;
+// - `arch`, a narrow and lower one. Both have the material of the ground, and rock on their sides;
 // - `stone`, a bridge of blocks with a low wall on both sides, of the stone of the houses. Most of its joints are painted;
 // - `wood`, burnt trunks laid side by side, of the timber of the houses;
 // - `crystal`, crystals of the void that grew towards each other from both banks.
@@ -27,67 +27,68 @@ function footing({x,z,sin,cos,half}, gy) {
   return s => lerp(a,b,clamp((s/far+1)/2,0,1));
 }
 
-/** Triangles between rows of points, all facing about the way `out`. The ground paints a wall that faces the way `wall`, or `walls` for each point of a row. Points of one sheet share their light. */
-function sheet(to, rows, out, wall = null, walls = null) {
-  const first = to.position.length/3, n = rows[0].length, [a,b,c] = [rows[0][0],rows[0][1],rows[1][0]].map(p=>new THREE.Vector3(...p));
-  const flip = b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...out))<0;
-  for (const row of rows) row.forEach((p,i)=>{ to.position.push(...p); to.wall.push(...walls?.[i] || wall || out); });
-  for (let j=0;j<rows.length-1;j++) for (let i=0;i<n-1;i++) {
-    const p = first+j*n+i, q = p+1, r = p+n, s = r+1;
-    to.index.push(...flip ? [p,r,q,q,r,s] : [p,q,r,q,s,r]);
+/**
+ * A piece of the land that spans the river, for `neck` and `arch`. The ground lies on it up to a sharp edge, and below that is bare rock, in faces as
+ * large as the blocks of the cliffs, lit from below by what flows there. Towards its ends it takes on the height of the ground, so that nothing sticks
+ * out. `form` is how `wide` it is to each side, how high it rises, how `thick` it is in the middle, how `round` its edge is, in metres, and the points
+ * of its surface across it, from -1 to 1. `deck(s,t)` is how high one stands on it.
+ */
+function land(bridge, level, rand, {wide,rise,thick,round,lanes,reach}) {
+  const {x,z,sin,cos,half,base,gy} = bridge, far = half+REST+reach, R = half+.22, position = [], wall = [], index = [];
+  const at = (s,y,t) => [x+s*sin+t*cos,y,z+s*cos-t*sin], hump = s => rise*Math.max(0,1-(s/far)**2)**1.25, crown = base(0)+rise-thick;
+  /** How high the land lies there. Between the banks it goes straight across, and on them it follows the ground. */
+  const top = (s,t,u) => { const [px,,pz] = at(s,0,t), on = smoothstep(Math.abs(s),R-.1,far); return lerp(base(s),gy(px,pz),on)-.05+hump(s)-round*(1-on)*Math.abs(u)**2.6; };
+  const stops = [-far,-(far+R)/2,-R,-R*.70,-R*.34,0,R*.36,R*.72,R,(far+R)/2,far].map((s,i)=>s+(i>2 && i<8 ? .22*(rand()-.5) : 0));
+  const rows = stops.map((s,i)=>{
+    const out = [0,1].map(k=>wide*(1+.16*(s/far)**2)+((i+k)%2 ? .13 : -.13)+.16*(rand()-.5)), dip = Math.abs(s)<R*.98 ? level-.35+(crown-level+.35)*Math.sqrt(1-(s/R)**2)+.10*(rand()-.5) : level-.8;
+    return {s, out, lip:[-1,1].map((w,k)=>at(s,top(s,w*out[k],1),w*out[k])), top:lanes.map(u=>at(s,top(s,u*out[+(u>0)],u),u*out[+(u>0)])),
+      // The rock stands out beyond the ground on it, by turns high up and low down.
+      side:[-1,1].map((w,k)=>{ const high = top(s,w*out[k],1), low = Math.min(dip,high-.2), step = (i+k)%2;
+        return {mid:at(s+.2*(rand()-.5),lerp(low,high,step ? .66 : .46),w*(out[k]+(step ? .15 : .34)+.08*rand())), low:at(s+.14*(rand()-.5),low,w*(out[k]+(step ? -.10 : .16)))}; })};
+  });
+  const put = (p,n,lit) => { position.push(...p); wall.push(...n,1+lit); return position.length/3-1; };
+  /** The rock is lit by the river, the more the lower it is and the more it looks down. */
+  const glow = ([px,y,pz],down) => gy(px,pz)<level+.12 ? (.35+.65*down)*(1-smoothstep(y,level+.1,level+1.1)) : 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  /** A flat face of rock with corners of its own, that looks towards `way`. */
+  function face(corners, way) {
+    a.subVectors(new THREE.Vector3(...corners[1]),new THREE.Vector3(...corners[0])).cross(b.subVectors(new THREE.Vector3(...corners[2]),new THREE.Vector3(...corners[0]))).normalize();
+    const turned = a.dot(new THREE.Vector3(...way))<0;
+    if (turned) a.negate();
+    const down = Math.max(0,-a.y);
+    a.y = Math.min(a.y,.4); // steeper for the paint, or ground would grow on it
+    const k = corners.map(p=>put(p,a.toArray(),glow(p,down)));
+    index.push(...turned ? [k[0],k[2],k[1]] : k);
   }
-}
-
-function groundShape({position,wall,index}) {
+  const grown = rows.map(r=>r.top.map(p=>put(p,[0,1,0],0)));
+  for (let j=0;j<rows.length-1;j++) {
+    const r = rows[j], q = rows[j+1];
+    for (let i=0;i<lanes.length-1;i++) index.push(grown[j][i],grown[j+1][i],grown[j][i+1],grown[j][i+1],grown[j+1][i],grown[j+1][i+1]);
+    [-1,1].forEach((w,k)=>{
+      const way = [w*cos,0,-w*sin], quad = (c,d,e,f) => { if ((j+k)%2) { face([c,d,e],way); face([c,e,f],way); } else { face([c,d,f],way); face([d,e,f],way); } };
+      quad(r.lip[k],q.lip[k],q.side[k].mid,r.side[k].mid);
+      quad(r.side[k].mid,q.side[k].mid,q.side[k].low,r.side[k].low);
+    });
+    const [c,d,e,f] = [r.side[0].low,q.side[0].low,q.side[1].low,r.side[1].low];
+    if (Math.max(Math.abs(r.s),Math.abs(q.s))<=R*1.08) { face([c,d,e],[0,-1,0]); face([c,e,f],[0,-1,0]); }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
-  geometry.setAttribute('groundWall',new THREE.Float32BufferAttribute(wall,3));
+  geometry.setAttribute('groundWall',new THREE.Float32BufferAttribute(wall,4));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  return geometry;
-}
-
-/** A broad back of land over the river, with 140 triangles. Its shoulders are round, and its ends widen and run out into the banks. */
-function neck(bridge, level, rand) {
-  const {x,z,sin,cos,half,base} = bridge, far = half+REST+.35, R = half+.25, to = {position:[],wall:[],index:[]};
-  const top = s => base(s)-.07+1.02*Math.max(0,1-(s/far)**2)**1.3, crown = top(0)-.46, under = s => Math.abs(s)<R ? level-.3+(crown-level+.3)*Math.sqrt(1-(s/R)**2) : level-.7;
-  const stops = [-far,-(far+R)/2,-R,-R*.74,-R*.36,0,R*.36,R*.74,R,(far+R)/2,far], at = (s,y,t) => [x+s*sin+t*cos,y,z+s*cos-t*sin];
-  // How far out each corner of the round back lies, as a part of its width, and how far down from its top to its underside.
-  const ROUND = [[-1.04,1],[-1,.5],[-.72,.1],[0,0],[.72,.1],[1,.5],[1.04,1]];
-  const rows = stops.map(s=>{
-    const end = (s/far)**2, y = top(s), low = Math.min(y-.2,under(s)), wide = [0,1].map(()=>1.42+.55*end+.24*(rand()-.5)), skew = .05*(rand()-.5);
-    return {wide, back:ROUND.map(([u,d])=>at(s,lerp(y+(u ? 0 : skew),low,d),u*wide[+(u>0)]))};
-  });
-  sheet(to,rows.map(r=>r.back),[0,1,0],null,ROUND.map(([u,d])=>{ const v = d<.3 ? 0 : Math.sign(u), up = d<.3 ? 1 : .15; return [v*cos,up,-v*sin].map(c=>c/Math.hypot(v,up)); }));
-  sheet(to,rows.map(r=>[r.back[0],r.back.at(-1)]),[0,-1,0],[0,-1,0]);
-  return {geometry:groundShape(to), deck:(s,t) => {
+  return {geometry, deck:(s,t) => {
     if (Math.abs(s)>=far) return null;
-    const i = Math.max(1,stops.findIndex(v=>v>=s)), u = (s-stops[i-1])/(stops[i]-stops[i-1]), side = +(t>0), wide = lerp(rows[i-1].wide[side],rows[i].wide[side],u), out = Math.abs(t)/wide;
-    const y = lerp(top(stops[i-1]),top(stops[i]),u), thick = y-Math.min(y-.2,under(s));
-    return out<1 ? y-thick*(out<.72 ? .1*out/.72 : .1+.4*(out-.72)/.28) : null;
+    const i = Math.min(rows.length-1,Math.max(1,stops.findIndex(v=>v>=s))), v = clamp((s-stops[i-1])/(stops[i]-stops[i-1]),0,1), side = +(t>0), edge = lerp(rows[i-1].out[side],rows[i].out[side],v), u = t/edge;
+    if (Math.abs(u)>=1) return null;
+    const m = Math.max(1,lanes.findIndex(c=>c>=u)), w = (u-lanes[m-1])/(lanes[m]-lanes[m-1]), high = n => lerp(rows[n].top[m-1][1],rows[n].top[m][1],w);
+    return lerp(high(i-1),high(i),v);
   }};
 }
-
-/** An arch of rock with about 110 triangles. `deck(s,t)` is how high one stands on it. */
-function arch(bridge, level, rand) {
-  const {x,z,sin,cos,half,base} = bridge, far = half+REST*.85, R = half+.12, to = {position:[],wall:[],index:[]};
-  const top = s => base(s)-.05+.62*Math.max(0,1-(s/far)**2)**1.15, under = s => Math.abs(s)<R ? level-.35+(top(0)-.40-level+.35)*Math.sqrt(1-(s/R)**2) : level-.7;
-  const at = (s,y,t) => [x+s*sin+t*cos,y,z+s*cos-t*sin], stops = [-1,-.76,-.52,-.27,.02,.28,.5,.77,1].map((u,i)=>far*(u+(i%8 ? .07*(rand()-.5) : 0)));
-  const rows = stops.map(s=>{
-    const end = (s/far)**2, y = top(s), low = Math.min(y-.12,under(s));
-    const sides = [-1,1].map(way=>{ const wide = 1.02+.30*end+.26*(rand()-.4), belly = .02+.26*rand(); return {way, wide, belly, dip:.03+.09*rand()+.10*end, in:.10+.16*rand()}; });
-    return {s, sides, top:[at(s,y-sides[0].dip,-sides[0].wide),at(s,y+.03*rand(),.3*(rand()-.5)),at(s,y-sides[1].dip,sides[1].wide)],
-      side:sides.map(({way,wide,belly,dip,in:inner})=>[at(s,y-dip,way*wide),at(s,lerp(low,y-dip,.52+.16*rand()),way*(wide+belly)),at(s,low,way*(wide-inner))])};
-  });
-  sheet(to,rows.map(r=>r.top),[0,1,0]);
-  [-1,1].forEach((way,k)=>sheet(to,rows.map(r=>r.side[k]),[way*cos,0,-way*sin]));
-  sheet(to,rows.map(r=>[r.side[0][2],r.side[1][2]]),[0,-1,0],[0,-1,0]);
-  return {geometry:groundShape(to), deck:(s,t) => {
-    if (Math.abs(s)>=far) return null;
-    const i = Math.max(1,stops.findIndex(v=>v>=s)), u = (s-stops[i-1])/(stops[i]-stops[i-1]), side = +(t>0), wide = lerp(rows[i-1].sides[side].wide,rows[i].sides[side].wide,u);
-    return Math.abs(t)<wide ? lerp(top(stops[i-1]),top(stops[i]),u)-.06*Math.abs(t)/wide : null;
-  }};
-}
+/** A broad back of land with round edges: 152 triangles. */
+const neck = (bridge, level, rand) => land(bridge,level,rand,{wide:1.40, rise:1.22, thick:.88, round:.16, lanes:[-1,-.6,.6,1], reach:.45});
+/** A narrow one that is almost flat: 132 triangles. */
+const arch = (bridge, level, rand) => land(bridge,level,rand,{wide:.98, rise:.80, thick:.62, round:.05, lanes:[-1,0,1], reach:0});
 
 /** Burnt trunks side by side on two that lie across them: about 100 triangles. */
 function trunks(e, bridge, rand) {
@@ -223,7 +224,7 @@ export function dressCrossings(r, biome, seed) {
   const built = new Assembly({shade:([x,y,z],part)=>{ const v = part===CROSSING.STONE && r.gy(x,z)<level ? 1-smoothstep(y-level,.02,.32) : 0; return GLOW[biome.id].map(g=>lerp(1,g,v)); }}); // what flows below lights the blocks
   const own = [], shapes = [];
   const list = plans.map((plan,n)=>{
-    const rand = mulberry32(seed+n*131), bridge = {...plan, base:footing(plan,(x,z)=>r.gy(x,z))};
+    const rand = mulberry32(seed+n*131), bridge = {...plan, base:footing(plan,(x,z)=>r.gy(x,z)), gy:(x,z)=>r.gy(x,z)};
     if (plan.kind in PAINTED) { const e = new Element(); bridge.deck = PAINTED[plan.kind](e,bridge,rand,level,STONE[biome.id]); built.place(plan.kind,e,[0,0,0]); }
     if (plan.kind in GROWN) { const {geometry,deck} = GROWN[plan.kind](bridge,level,rand); bridge.deck = deck; shapes.push([plan.kind,geometry]); }
     return bridge;

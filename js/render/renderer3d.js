@@ -524,20 +524,43 @@ class FieldLayer {
       }
       if (low < Infinity) pos[(j * n + i) * 3 + 1] = Math.min(ys[j * n + i], low);
     }
-    const idx = [];
+    const idx = [], more = [];
+    /** Splits a square of the lattice at the edge of a bridge that crosses it: one part lies on the bridge, one on the ground beside it. */
+    const cut = (ring) => {
+      const y = (k) => pos[k * 3 + 1], middle = (Math.max(...ring.map(y)) + Math.min(...ring.map(y))) / 2, parts = [[], []]; // below, above
+      let edges = 0;
+      for (let m = 0; m < 4; m++) {
+        const k = ring[m], o = ring[(m + 1) % 4], up = +(y(k) > middle);
+        parts[up].push([pos[k * 3], y(k), pos[k * 3 + 2], val[k], slope[k]]);
+        if (up === +(y(o) > middle)) continue;
+        const at = (t) => { const px = pos[k * 3] + (pos[o * 3] - pos[k * 3]) * t, pz = pos[k * 3 + 2] + (pos[o * 3 + 2] - pos[k * 3 + 2]) * t; return [px, top(px, pz) + this.lift, pz, val[k] + (val[o] - val[k]) * t, slope[k] + (slope[o] - slope[k]) * t]; };
+        let near = 0, far = 1;
+        for (let round = 0; round < 7; round++) { const t = (near + far) / 2; if (+(at(t)[1] > middle) === up) near = t; else far = t; }
+        const own = at(near), other = at(far);
+        if (Math.abs(own[1] - other[1]) < 0.15) return; // a steep slope, and no edge
+        parts[up].push(own); parts[1 - up].push(other);
+        edges++;
+      }
+      if (edges !== 2) return;
+      for (const part of parts) {
+        const first = n * n + more.length;
+        more.push(...part);
+        for (let m = 2; m < part.length; m++) idx.push(first, first + m - 1, first + m);
+      }
+    };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
       if (!(on[a] || on[b] || on[d] || on[e])) continue;
-      // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes
+      // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes. Below a bridge it goes on.
       const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], ye = pos[e * 3 + 1];
-      if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) continue;
-      idx.push(a, d, b, b, d, e);
+      if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) cut([a, d, e, b]); else idx.push(a, d, b, b, d, e);
     }
     const g = this.mesh.geometry;
     g.dispose(); // the buffers of the last area
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('val', new THREE.BufferAttribute(val, 1));
-    g.setAttribute('slope', new THREE.BufferAttribute(slope, 1));
+    const joined = (list, own) => { if (!more.length) return list; const all = new Float32Array(list.length + more.length * own.length); all.set(list); more.forEach((p, k) => own.forEach((c, m) => { all[list.length + k * own.length + m] = p[c]; })); return all; };
+    g.setAttribute('position', new THREE.BufferAttribute(joined(pos, [0, 1, 2]), 3));
+    g.setAttribute('val', new THREE.BufferAttribute(joined(val, [3]), 1));
+    g.setAttribute('slope', new THREE.BufferAttribute(joined(slope, [4]), 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
     this.mesh.visible = idx.length > 0;

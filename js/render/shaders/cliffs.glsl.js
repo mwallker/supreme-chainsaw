@@ -3,6 +3,8 @@ import { SUNBEAM } from './sunbeam.glsl.js';
 
 export const cliffHead = (keep, roam, span) => /* glsl */ `
   varying vec3 cliffAt, cliffUp, cliffWall;
+  varying float cliffLit;
+  uniform vec3 cliffFire;
   uniform sampler2D cliffStrokes, cliffRock;
   uniform vec3 cliffTone[3], cliffBlock, cliffSun;
   uniform vec4 cliffLedge;
@@ -116,7 +118,7 @@ export const cliffPaint = (span) => /* glsl */ `
         // Light that the ground gives back to the side away from the sun.
         stone *= 1.+1.1*smoothstep(.30,-.40,dot(bend,cliffSun));
         diffuseColor.rgb = mix(diffuseColor.rgb,max(stone,vec3(.004)),cliff);
-        totalEmissiveRadiance *= 1.-cliff;
+        totalEmissiveRadiance = totalEmissiveRadiance*(1.-cliff)+cliffFire*cliffLit*diffuseColor.rgb*cliff*(1.+.9*rock.b+.5*(mass.y-.5));
       }
     }
   }
