@@ -39,7 +39,9 @@ export function maxHp(e) {
   if (e.kind !== KIND.player) return e.maxHp;
   return 18 + e.attrs.vigor * 4 + (e.level - 1) * 6;
 }
+/** The same for everyone so far. @type {(e?: object) => number} */
 export const maxAp = () => 3;
+/** @type {(e?: object) => number} */
 export const apRegen = () => 3; // a full refill each turn (Chilled takes one away)
 /**
  * Speed: metres a creature can walk each turn. Walking costs no AP. It is 6 m plus 1 m per point of

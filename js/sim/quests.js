@@ -17,7 +17,7 @@ export function installQuestSites(game, { restoring = false } = {}) {
   for (const def of QUESTS) {
     if (def.level !== game.state.level) continue;
     for (const site of def.sites || []) {
-      const { site: role, restoreAt, installOnRestore, wx, wz, ...props } = site;
+      const { site: role, restoreAt, installOnRestore, wx, wz, ...rest } = site, props = /** @type {any} */ (rest);
       [props.x, props.y] = worldToHex(wx, wz);
       if (restoring) {
         if (!restoreAt && !installOnRestore) continue;
@@ -97,7 +97,7 @@ const CONDITIONS = new Map(Object.entries({
   eventField: ([field, value], { event }) => !!event?.data && Object.hasOwn(event.data, field) && event.data[field] === value,
 }));
 
-function matches(state, def, progress, edge, { actor, event } = {}) {
+function matches(state, def, progress, edge, /** @type {{ actor?: any, event?: any }} */ { actor, event } = {}) {
   if (!edge.when?.length) return true;
   const context = { state, quest: def, progress, actor, event };
   let invalid = false;
@@ -171,7 +171,7 @@ export function performQuestAction(game, pid, actor, target, opt) {
   settle(game, def, progress, actor);
 }
 
-export function signalQuestEvent(game, on, target, { questId, actor, quantity, data } = {}) {
+export function signalQuestEvent(game, on, target, /** @type {{ questId?: string, actor?: any, quantity?: number, data?: any }} */ { questId, actor, quantity, data } = {}) {
   const context = { actor, event: { type: on, target, quantity, data } };
   for (const def of QUESTS) {
     const progress = game.state.quests?.[def.id];

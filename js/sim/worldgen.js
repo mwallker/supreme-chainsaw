@@ -374,7 +374,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   // one outcrop overlooking each encounter site, 4–5.5 m from its centre
   for (const en of info.encounters) {
     const def = LEVELS.flatMap((l) => l.encounters).find((d) => d.id === en.id);
-    const type = def && [CLEARING.camp, CLEARING.ruin, CLEARING.crypt].includes(def.clear) ? OBJECT.scaffold : OBJECT.ledge;
+    const type = def && /** @type {string[]} */ ([CLEARING.camp, CLEARING.ruin, CLEARING.crypt]).includes(def.clear) ? OBJECT.scaffold : OBJECT.ledge;
     for (let t = 0; t < 120; t++) {
       const a = R() * Math.PI * 2, d = 4 + R() * (1.5 + t / 40);
       const [cx, cy] = worldToHex(fx(en.x, en.y) + Math.cos(a) * d, fz(en.x, en.y) + Math.sin(a) * d);
@@ -495,7 +495,7 @@ function generateCoarse(levelIdx) {
       continue;
     }
     const r = enc.boss ? 6 : 5;
-    const flatSite = [CLEARING.ruin, CLEARING.crypt, CLEARING.camp].includes(enc.clear), wetSite = [CLEARING.bog, CLEARING.marsh, CLEARING.icepool, CLEARING.oasis].includes(enc.clear);
+    const flatSite = /** @type {string[]} */ ([CLEARING.ruin, CLEARING.crypt, CLEARING.camp]).includes(enc.clear), wetSite = /** @type {string[]} */ ([CLEARING.bog, CLEARING.marsh, CLEARING.icepool, CLEARING.oasis]).includes(enc.clear);
     ops.push({ k: OP.site, x: cx, y: cy, r, clear: enc.clear });
     for (const [xx, yy] of discC(cx, cy, r + 0.3)) {
       const d = wd(xx, yy, cx, cy), i = idx(xx, yy);

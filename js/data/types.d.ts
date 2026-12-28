@@ -142,11 +142,13 @@ export interface Fight {
   clear: ValueOf<typeof E.CLEARING>;
   enemies: EnemyId[]; perPlayer: EnemyId[]; hpMul: number; dmgMul: number; target: number; props?: Prop[];
 }
+/** A camp between two fights. It has nothing else that a fight has. */
+export type Checkpoint = { checkpoint: true; at: number } & { [K in Exclude<keyof Fight, 'at'>]?: undefined };
 export interface Level {
   id: LevelId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
   terrain: Record<'deep' | 'shallow' | 'sand' | 'rocky' | 'mount' | 'forest', number>;
   palette?: Partial<Record<TileId, TileId>>;
-  village?: boolean; supplies?: Stack[]; encounters: (Fight | { checkpoint: true; at: number })[];
+  village?: boolean; supplies?: Stack[]; encounters: (Fight & { checkpoint?: undefined } | Checkpoint)[];
 }
 export type LevelId = 'greenwood' | 'marsh' | 'barrow' | 'ashlands' | 'dunes';
 
@@ -198,7 +200,7 @@ export type Site = {
 export interface Quest {
   id: string; level: number; title: string;
   offer: { target: string; label: string; objective: string; hint: string; to: string; text: string };
-  encounters: { id: string; hpMul?: number }[];
+  encounters: { id: string; hpMul?: number; dmgMul?: number; perPlayer?: EnemyId[] }[];
   regions: { id: string; wx: number; wz: number; radius: number }[];
   sites: Site[]; edges?: Edge[]; nodes: Record<string, QuestNode>;
 }

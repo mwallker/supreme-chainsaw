@@ -763,7 +763,7 @@ export class Game {
    * wind-up and the flight are over. Until then the creature does nothing else, and a player's next orders wait for it.
    * `at`: { x, y, target, r (metres), c (colour) }, by default the creature's own cell.
    */
-  perform(e, id, { x = e.x, y = e.y, target, r, c }, land) {
+  perform(e, id, /** @type {{ x?: number, y?: number, target?: any, r?: number, c?: string }} */ { x = e.x, y = e.y, target, r, c }, land) {
     const { windup, flight } = castTiming(id, dist(e.x, e.y, x, y)), wait = this.ms(windup + flight);
     const f = { id, by: e.id, to: target?.id, fx: e.x, fy: e.y, tx: x, ty: y, r, c };
     this.fx({ type: FX.cast, ...f, windup: this.ms(windup), flight: this.ms(flight) });
@@ -933,7 +933,7 @@ export class Game {
     const e = this.ent(pl.eid);
     if (!e) return;
     try { this.act(pid, e, a); }
-    catch (err) { console.error(err); this.tell(pid, 'Error: ' + err.message); }
+    catch (err) { console.error(err); this.tell(pid, 'Error: ' + /** @type {Error} */ (err).message); }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
     this.checkCombatEnd();
   }
@@ -1093,7 +1093,7 @@ export class Game {
     if (!this._upperMap || this._upperSource !== this.map) {
       this._upperSource = this.map;
       this._upperMap = new WorldMap(this.map.W, this.map.H, this.map.tiles, this.map.elev);
-      this._upperMap.level = 1;
+      /** @type {any} */ (this._upperMap).level = 1;
       buildIndex({ entities: {}, levelInfo: this.state.levelInfo }, this._upperMap);
     }
     return this._upperMap;
@@ -1115,7 +1115,7 @@ export class Game {
       const tile = this.map.tile(cx, cy);
       const blockers = index.at.get(this.map.idx(cx, cy)) || [];
       if (tile === T.WALL || tile === T.MOUNTAIN || this.map.el(cx, cy) > startHeight + 1 ||
-          blockers.some(t => blocks(t) && !rowOf(t).movable))
+          blockers.some(t => blocks(t) && !(/** @type {any} */ (rowOf(t)).movable)))
         return this.tell(pid, 'That obstacle is too high to jump.');
     }
     if (this.inCombat(e)) {

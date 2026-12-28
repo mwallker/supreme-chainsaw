@@ -747,7 +747,7 @@ function spreadGrassFire(G) {
   const cl = climate(state), wind = windAt(state);
   const heat = new Map(); // fuel cell -> chance it stays unlit so far (one factor per burning neighbour)
   for (const [k] of fires) {
-    const x = k % map.W, y = (k / map.W) | 0;
+    const x = +k % map.W, y = (+k / map.W) | 0;
     for (const [nx, ny] of neighbors(x, y)) {
       if (!map.inb(nx, ny)) continue;
       const nk = map.idx(nx, ny);
@@ -758,7 +758,7 @@ function spreadGrassFire(G) {
     }
   }
   for (const [k] of fires) { // flames reaching a pocket of swamp gas set it off
-    const x = k % map.W, y = (k / map.W) | 0;
+    const x = +k % map.W, y = (+k / map.W) | 0;
     for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny) && groundAt(state, map.idx(nx, ny))?.type === GROUND_ID.gas && chance(0.6)) igniteGas(G, nx, ny, null);
   }
   if (!heat.size) return;
@@ -802,7 +802,7 @@ function emitSmoke(G) {
     const [nx, ny] = free[ri(0, free.length - 1)];
     state.surfaces[map.idx(nx, ny)] = { type: SURFACE.smoke, t: DUR.smoke };
   };
-  for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.fire && chance(SMOKE_FIRE)) puff(k % map.W, (k / map.W) | 0);
+  for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.fire && chance(SMOKE_FIRE)) puff(+k % map.W, (+k / map.W) | 0);
   for (const ob of Object.values(state.entities)) if ((ob.type === OBJECT.burning_tree || ob.type === OBJECT.burning_scaffold) && chance(SMOKE_TREE)) puff(ob.x, ob.y);
 }
 
@@ -1011,7 +1011,7 @@ function weatherTick(G) {
   // the wind drifts smoke and steam along, a cloud at a time; a gale also snuffs torches
   if (wind.str) {
     const cells = [];
-    for (const k in state.surfaces) { const t = state.surfaces[k].type; if (t === SURFACE.smoke || t === SURFACE.steam) { const x = k % map.W, y = (k / map.W) | 0; if (near(x, y)) cells.push([x, y]); } }
+    for (const k in state.surfaces) { const t = state.surfaces[k].type; if (t === SURFACE.smoke || t === SURFACE.steam) { const x = +k % map.W, y = (+k / map.W) | 0; if (near(x, y)) cells.push([x, y]); } }
     if (cells.length && (wind.str >= 2 || chance(0.5))) windCells(G, cells, () => [wind.dx, wind.dz], null, true);
     if (wind.str >= 2) for (const e of G.players()) if (e.eq?.offhand?.id === ITEM.lit_torch && outdoors(G, e) && chance(0.08)) { e.eq.offhand = { id: ITEM.torch, q: 1 }; G.log(`The gale blows out ${e.name}'s torch.`); react(G, ELEMENT.wind, REACTION.blow, e.x, e.y); }
   }
@@ -1025,7 +1025,7 @@ function weatherTick(G) {
   }
   const wet = kind === WEATHER.rain || kind === WEATHER.storm;
   for (const [k, s] of Object.entries(state.surfaces)) {
-    const x = k % map.W, y = (k / map.W) | 0;
+    const x = +k % map.W, y = (+k / map.W) | 0;
     if (s.type === SURFACE.fire && chance(wet ? 0.35 : 0.1) && map.tiles[k] !== T.FLOOR) { delete state.surfaces[k]; react(G, ELEMENT.water, REACTION.wash, x, y); if (isFuel(G, +k) && !groundAt(state, +k)) setGround(G, +k, GROUND_ID.scorch); }
     else if (kind === WEATHER.snow && (s.type === SURFACE.water || s.type === SURFACE.blood) && !s.base && !s.e && !s.m && map.tiles[k] !== T.SHALLOW && chance(0.2)) state.surfaces[k] = ice(k); // puddles freeze
   }
@@ -1092,7 +1092,7 @@ export function tickSurfaces(G) {
   const rim = new Map();
   for (const [k, s] of Object.entries(state.surfaces)) {
     if (!LIQUIDS.has(s.type)) continue;
-    const x = k % map.W, y = (k / map.W) | 0;
+    const x = +k % map.W, y = (+k / map.W) | 0;
     let open = 0;
     for (const [nx, ny] of neighbors(x, y)) { const o = map.inb(nx, ny) && state.surfaces[map.idx(nx, ny)]; if (!o || !LIQUIDS.has(o.type)) open++; }
     rim.set(k, open);

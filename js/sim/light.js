@@ -61,7 +61,7 @@ export function lightSources(state, map) {
   }
   const W = map.W;
   for (const [k, s] of Object.entries(state.surfaces)) {
-    const x = k % W, y = Math.floor(k / W);
+    const x = +k % W, y = Math.floor(+k / W);
     if (s.type === SURFACE.fire) out.push([x, y, 1, 3]);
     else if (s.e) out.push([x, y, 0, 2]);
   }
@@ -131,6 +131,7 @@ export const hasDarkvision = (e) => !!(e?.st?.nightsight || ENEMIES[e?.type]?.da
  * What the wind does to a ranged shot from (ax, ay) at (tx, ty), as a [label, modifier] part (or null for none).
  * Rangers read the wind: no gale penalty, a following wind carries the shot and a headwind in a gale hurts (F5).
  * Everyone else is thrown off in a gale, a little less with the wind at their back. Shared with the bots, who pick where to stand by it.
+ * @returns {[label: string, modifier: number] | null}
  */
 export function windShotMod(state, att, ax, ay, tx, ty) {
   const wind = windAt(state);
@@ -148,10 +149,12 @@ export function windShotMod(state, att, ax, ay, tx, ty) {
 /**
  * Chance (5..95) for `att` to hit `tgt`. kind: 'melee' | 'ranged' | 'spell'.
  * Returns { chance, parts: [[label, modifier]], light } — parts explain the number in the UI.
+ * @param {keyof typeof ATTACK} [kind]
  */
 export function hitChance(state, map, att, tgt, kind = ATTACK.melee) {
   const L = lightMap(state, map);
   const lt = L[map.idx(tgt.x, tgt.y)], la = L[map.idx(att.x, att.y)];
+  /** @type {[label: string, modifier: number][]} */
   const parts = [['base', kind === ATTACK.melee ? 90 : 85]];
   const fin = ((att.attrs?.finesse ?? 3) - 3) * 2;
   if (fin) parts.push(['your finesse', fin]);

@@ -45,6 +45,7 @@ const clean = (id,value) => {
  * A stone cottage: one gabled block, usually with a front gable that holds the door,
  * a chimney over an indoor hearth at one end and sometimes a lean-to at the other. Some have a timber-framed
  * storey above. So far that is only an outside: `upper` has its walls, and there are no stairs or rooms.
+ * @param {Record<string, any>} [options]
  */
 export function cottagePlan({seed=1, ...rest} = {}) {
   const {storeys,roof,skin:walling,gables,wing:front,leanTo,canopy,chimney:stack,wood} = Object.fromEntries(Object.keys(choices).map(id=>[id,chosen(id,rest[id])]));
@@ -123,7 +124,7 @@ export function cottagePlan({seed=1, ...rest} = {}) {
   const furniture = furnish({x0,x1,z0,z1,hand,rand,door,length,wing});
   // Things on the walls, by the name of the wall and the place along it. The open door leans on the other side of the wing.
   const fittings = wing ? [{kind:'cloaks', side:'wing-right', at:.5}] : [];
-  const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex,doorSide});
+  const props = dress({x0,x1,z0,z1,hand,rand,door,wing,annex});
 
   // What the outside of the walls is made of. A gable of boards is the rule on a wing below thatch.
   const skin = walling==='auto' ? choices.skin[Math.floor(mulberry32((seed>>>0)+60013)()*4)] : walling;

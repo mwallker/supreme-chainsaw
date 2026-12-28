@@ -141,8 +141,8 @@ export function houseShift({ yaw, options }) {
     let stray = 0, room = 0, apart = 0;
     for (const [cx, cy, wx, wz] of cellsRound(house, 6)) {
       const k = map.idx(cx, cy);
-      if (map.tiles[k] === T.WALL) stray += wallClearance(map, wx, wz) > 0.12;
-      else if (map.nav.walk[k] && indoors(house, wx, wz, 0.15)) { room++; apart += kind[k] !== OPEN; }
+      if (map.tiles[k] === T.WALL) stray += +(wallClearance(map, wx, wz) > 0.12);
+      else if (map.nav.walk[k] && indoors(house, wx, wz, 0.15)) { room++; apart += +(kind[k] !== OPEN); }
     }
     const cost = apart * 1e4 + stray * 100 - room + Math.hypot(i, j) * 0.01;
     if (cost < least) { least = cost; best = [i * STEP, j * STEP]; }
