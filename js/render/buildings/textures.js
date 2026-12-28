@@ -119,7 +119,6 @@ export function buildingMaterials(reduced,anisotropy=8,way) {
     }
     for (const id of [TEXTURE.IVY,TEXTURE.STRAW,TEXTURE.IRON,TEXTURE.ROUNDING]) textures[id].image.data.set(pieces.get(id).data);
     show();
-    if ([...pieces.values()].some(p=>p.standin)) return; // the image may arrive next time
     // Copying them for a worker takes a moment, and the workers have the shade of the first house to do before.
     setTimeout(()=>shop.run([{kind:TASK.KEEP, size, textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,t.image.data]))}]),2000);
   };

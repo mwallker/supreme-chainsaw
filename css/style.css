@@ -571,7 +571,6 @@ body.touch .slot:hover { transform: none; filter: none; }
 .panel .slot.r-common:hover { filter: brightness(1.12); }
 .item-art {
   display: inline-block; flex: none; width: 82%; height: 82%;
-  background-size: 400% 400%; background-repeat: no-repeat;
   filter: drop-shadow(0 1px 2px #000b); pointer-events: none;
 }
 #ctx .ic:has(.item-art) { display: inline-flex; height: 20px; align-items: center; justify-content: center; vertical-align: middle; }

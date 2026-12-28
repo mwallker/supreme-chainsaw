@@ -1,6 +1,6 @@
 # Procedural buildings
 
-Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model files. The roof shingles come from an image; everything else is painted in code. The cottage is the first type. It stands in the village of the campaign and in the [showroom](../vfx-showroom.html). Only the hall of the village, which has two floors to walk on, is still a simple one. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for. See the [handover](BUILDINGS-HANDOFF.md) for the current state and next steps.
+Buildings are put together in the browser from a small kit of elements: wall panels, windows, doors, posts, roof courses, ridge caps, chimney sections, yard goods and furniture. There are no model files. Everything is painted in code. The cottage is the first type. It stands in the village of the campaign and in the [showroom](../vfx-showroom.html). Only the hall of the village, which has two floors to walk on, is still a simple one. The [visual style guide](VISUAL-STYLE.md#scenery) describes the look to aim for. See the [handover](BUILDINGS-HANDOFF.md) for the current state and next steps.
 
 **Show the building elements** in the showroom's house generator lays every element out on the ground. The *Empty* landscape shows them best.
 
@@ -12,6 +12,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
 | `goods.js` | The boards of floor, barrels, crates and table, in several looks; `chosen` is the one in use. |
 | `wood.js`, `iron.js`, `brush.js` | Paint wood; the iron of a door, on a small texture of its own; the noise and blends that all painters share. |
+| `shingle-paint.js` | Paints the wood of the roof shingles. |
 | `painter.js` | Paints the sheet, the ivy and the normal maps, and shares that work out. |
 | `textures.js` | Makes the materials and their shaders from the painted textures. |
 | `workshop.js`, `work-thread.js`, `work.js` | Do the painting and baking in workers, or on the page where those fail, see [Speed](BUILDINGS-PERFORMANCE.md#how-it-works-now). |
@@ -112,7 +113,7 @@ What else to know:
 - **Edges of beams** are broken off like those of the stone blocks: `worn` in `bar()` is how wide the bevel can get, and `cuts` how often it changes its width in a segment. It costs 6 triangles for an edge of one segment with one change.
 - **Iron.** Straps and ring of a door are not part of the painted boards. `iron.js` paints them on a small texture of their own with clear parts, 800 pixels to a metre, each with its soft shadow. `fittings()` in `elements.js` lays them on both sides of the door as flat plates, in a layer `iron` with its own material: 12 triangles and one more draw call. The far model has them too. Bolts of crates and hoops of barrels are still on the sheet (`ironwork` in `wood.js`).
 
-The shingles keep their own painter, `woodPiece()` in `painter.js`.
+The shingles have a painter of their own, see [Shingles](#shingles).
 
 ## Colours of wood
 
@@ -204,6 +205,7 @@ That last shade is painted because a wall panel has corners only at its foot and
 
 A course is one plane and one front for every metre, 4 triangles in all, and the boards of `strip()` in `shingles.js` are projected on them. Only the lowest course still has a face for every board (`boards()` in `elements.js`), because its outline shows.
 
+- **The wood** is painted by `paintShingle()` in `shingle-paint.js` after [twelve painted boards](buildings/reference-shingles.webp), which the game used as a texture before. Broad tongues of light and shade climb each board, and one border of each is crisp. `ramp` goes from dusky violet above to warm brown at the foot. `marks` gives some boards a slate or rusty patch or a split foot. The colours are about a fifth darker than in the picture, because the warm sun of the game strengthens them. Boards are not run through `gather()`, which would blur the crisp borders.
 - **One plane for all strips.** `FLAT` gives its front edge and its height, so any two strips meet. A strip stays about a metre long, or the roof would not follow the sag of the ridge.
 - **Tone, chips and notches** are painted by `paintings.course` and `courseEnd`. A board that ends above the front edge leaves a dark notch. `foot` in `strip()` says how short boards may be.
 - **Tilt and edges** come from a normal map that the boards share with the plaster. The stone has another, because the scale of its slopes depends on the size of its map.
@@ -250,16 +252,6 @@ About a third of the seeds get a timber-framed storey over the stone one; `store
 - **Shadow.** The far model casts the shadow of a closed house at any distance, in one draw call. Its surfaces lie below the detailed ones, or the house would shade itself in patches. When the house is open to look inside, the elements cast the shadow themselves.
 - **Drawing it.** `recede(true)` shows the far model instead of the elements. Nothing calls it by distance yet. The showroom has the control "Show the distant model".
 - **Limits.** `npm run test:gl` fails above 900 triangles for the far model and 700 for the shadow. Houses of two storeys may have 1,100 and 900.
-
-## Pieces from an image
-
-An image generator can paint a set of separate pieces. Ask for a flat front view, no cast shadows and a plain green (#00FF00), white or transparent background, with the pieces apart and in level rows. They do not need to tile.
-
-1. `python3 tools/cut-pieces.py sheet.png img/textures/name.webp --count 12` trims the pieces, removes the background and sorts them from narrow to wide.
-2. Add the file to `artwork` in `painter.js`. The cells replace `name0`, `name1` and so on in the atlas.
-3. Compare a sunlit render with the reference and set `calm` and `gain`. The game's sun makes colours warmer and stronger, so an untreated picture looks too red.
-
-Keep the painted version of the piece in `painter.js`: it is used if the image is missing.
 
 ## Adding an element or a building
 

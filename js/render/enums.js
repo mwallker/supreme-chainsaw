@@ -46,7 +46,7 @@ export const REGION = Object.freeze({
   BALK: 'balk', LOG: 'log',
 });
 /** The pictures that are not on that sheet, and the shingles, which are painted before the strips made of them. */
-export const TEXTURE = Object.freeze({ IVY: 'ivy', STRAW: 'straw', IRON: 'iron', ROUNDING: 'rounding', SHINGLES: 'shingles' });
+export const TEXTURE = Object.freeze({ IVY: 'ivy', STRAW: 'straw', IRON: 'iron', ROUNDING: 'rounding' });
 /** The meshes of a model, one for each material. The last two shine by themselves. */
 export const LAYER = Object.freeze({ SOLID: 'solid', LEAF: 'leaf', STRAW: 'straw', IRON: 'iron', GLOW: 'glow', DAY: 'day' });
 

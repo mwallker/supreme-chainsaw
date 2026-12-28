@@ -1,5 +1,5 @@
 // Keeps the painted textures in the browser (IndexedDB), about 70 MB, so that only the first visit has to paint them. They
-// are used again only while everything they were made with is unchanged: textures.js, all files it imports except three, and the images.
+// are used again only while everything they were made with is unchanged: textures.js and all files it imports except three.
 const NAME = 'emberwake.buildings', STORE = 'textures', START = new URL('./textures.js',import.meta.url).href;
 
 const done = ask => new Promise((yes,no)=>{ ask.onsuccess = ()=>yes(ask.result); ask.onerror = ask.onblocked = ()=>no(ask.error || new Error('blocked')); });
@@ -13,7 +13,7 @@ async function open() {
  * them, and not newer ones that were published since.
  */
 async function fingerprint(cache='default') {
-  const texts = new Map(), images = new Set();
+  const texts = new Map();
   const read = async url => {
     if (texts.has(url)) return;
     texts.set(url,'');
@@ -21,15 +21,13 @@ async function fingerprint(cache='default') {
     if (!answer.ok) throw new Error(url);
     const text = await answer.text();
     texts.set(url,text);
-    for (const [,file] of text.matchAll(/file:'([\w.-]+)'/g)) images.add(new URL('../../../img/textures/'+file,import.meta.url).href);
     await Promise.all([...text.matchAll(/^(?:import|export)\b[^'"]*?from\s*['"](\.[^'"]+)['"]/gm)].map(m=>read(new URL(m[1],url).href)));
   };
   await read(START);
   let a = 2166136261, b = 5381;
   const add = v => { a = Math.imul(a^v,16777619); b = Math.imul(b,33)+v|0; };
   for (const url of [...texts.keys()].sort()) { const text = texts.get(url); for (let i=0;i<text.length;i++) add(text.charCodeAt(i)); }
-  for (const url of [...images].sort()) { const answer = await fetch(url,{cache}); if (!answer.ok) throw new Error(url); for (const v of new Uint8Array(await answer.arrayBuffer())) add(v); }
-  return `${texts.size}-${images.size}-${a>>>0}-${b>>>0}`;
+  return `${texts.size}-${a>>>0}-${b>>>0}`;
 }
 
 /** The kept textures for a sheet of this size as {name: data}, or null. */
