@@ -10,7 +10,7 @@ uniform float seconds;
 uniform vec3 wind;
 uniform vec2 windFocus;
 const float STEADY = .55; // the middle of gustAt()
-float stirAt(vec2 place) { return 1.-smoothstep(${(STILL_FROM-STILL_EASE).toFixed(1)},${STILL_FROM.toFixed(1)},distance(place,windFocus)); }
+float stirAt(vec2 place) { return 1.-smoothstep(${(STILL_FROM-STILL_EASE).toFixed(3)},${STILL_FROM.toFixed(3)},distance(place,windFocus)); }
 float standAt(vec2 place) { return dot(place,vec2(.31,.23)); }
 float gustAt(float stand) { return .55+.45*sin(seconds*.61-stand)*sin(seconds*.23+stand*.4); }
 `;

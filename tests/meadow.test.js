@@ -194,9 +194,9 @@ assert.equal(settled({ str: 0, dx: 0, dz: 0 }).length(), 0);
 // What is far from the point that the camera looks at stands still, however the camera is turned, and the shaders end at the same distance.
 {
   const { isStill, STILL_FROM } = await import('../js/render/stillness.js'), { gusts } = await import('../js/render/shaders/wind.glsl.js'), r = { cam: { x: 100, y: -20 } };
-  assert.equal(STILL_FROM, 40);
-  for (const [dx, dz] of [[1, 0], [0, -1], [.6, .8]]) for (const [far, still] of [[0, false], [39.9, false], [40.1, true]])
-    assert.equal(isStill(r, 100 + dx * far, -20 + dz * far), still, `${far} m away`);
-  assert.match(gusts, /smoothstep\(35\.0,40\.0,distance\(place,windFocus\)\)/);
+  assert.equal(STILL_FROM * 1.5, 40, '40 real metres');
+  for (const [dx, dz] of [[1, 0], [0, -1], [.6, .8]]) for (const [far, still] of [[0, false], [26.6, false], [26.7, true]])
+    assert.equal(isStill(r, 100 + dx * far, -20 + dz * far), still, `${far} units away`);
+  assert.match(gusts, /smoothstep\(21\.667,26\.667,distance\(place,windFocus\)\)/);
 }
 console.log('Meadow level of detail checks passed');

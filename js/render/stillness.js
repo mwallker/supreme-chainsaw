@@ -1,9 +1,9 @@
 // Nothing far away from the point that the camera looks at is animated: trees and plants stand still in the wind, creatures keep their pose, what
 // their statuses throw into the air is left out, and the smoke of chimneys stops. How far that is, is said here and nowhere else.
 
-/** Metres from the point that the camera looks at, along the ground. */
-export const STILL_FROM = 40;
-/** The wind dies down over the last metres before that, so that no line shows where it ends. */
+/** From the point that the camera looks at, along the ground: 40 real metres, as a unit of the world stands for 1.5 of them. */
+export const STILL_FROM = 40 / 1.5;
+/** The wind dies down over the last units before that, so that no line shows where it ends. */
 export const STILL_EASE = 5;
 
 /** Whether what stands at (x, z) is too far away to be animated. `cam` is that of the renderer, where y is the z of the world. */
