@@ -195,6 +195,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 
 | What was made | What was wrong | Do this instead |
 |---|---|---|
+| Inventory search, filters and grouping as plain browser form controls | They looked like a web page rather than part of the game. | Give controls the same dark framed surfaces, warm metal edges and fantasy typography as the inventory panel, while keeping them readable and usable. |
 | Crystals, timber and dripstone of the caverns, painted with shader noise on plain shapes | "Very bad texture quality", and no match for the rest of the game | Use the painted sheets the game already has: the building kit for wood and iron, the cliff rock for stone. If none fits, bake a sheet of the same kind. |
 | One small sheet stretched over large dripstone | Blurred and dull | Keep the pieces of the texture at their real size. A larger stone shows more pieces, not larger ones. |
 | Dripstone with a sheet of its own, with ribs and hanging drops | Strange, and unlike the rock beside it | Things made of one material share its texture. Dripstone has the rock of the walls. |
