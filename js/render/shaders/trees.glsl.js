@@ -26,12 +26,17 @@ vChar = tone.w<.05 ? sway.w : 0.; // wood does not flutter, see grow.js
     mat4 place = modelMatrix;
   #endif
   vec3 push = normalize(wind+vec3(1e-4,0.,0.))*mat3(place), side = vec3(-push.z,0.,push.x);
-  float force = length(wind), stand = standAt(place[3].xz), beat = sway.z*6.283+stand;
-  float gust = gustAt(stand);
-  transformed += push*force*sway.x*(.035+.085*gust+.02*sin(seconds*1.9+stand));
-  float swing = sin(seconds*1.45+beat)*.6+sin(seconds*2.6+beat*1.7)*.25;
-  transformed += force*sway.y*gust*(push*swing*.09+side*cos(seconds*1.1+beat*1.3)*.05+vec3(0.,swing*.045,0.));
-  transformed += normal*force*(sway.w-vChar)*sin(seconds*(4.2+sway.z*2.)+beat*5.+dot(position,vec3(5.,3.,7.)))*.016;
+  float force = length(wind), stir = stirAt(place[3].xz);
+  vec3 moved = push*sway.x*(.035+.085*STEADY);
+  if (stir>0.) {
+    float stand = standAt(place[3].xz), beat = sway.z*6.283+stand, gust = gustAt(stand);
+    float swing = sin(seconds*1.45+beat)*.6+sin(seconds*2.6+beat*1.7)*.25;
+    vec3 swayed = push*sway.x*(.035+.085*gust+.02*sin(seconds*1.9+stand));
+    swayed += sway.y*gust*(push*swing*.09+side*cos(seconds*1.1+beat*1.3)*.05+vec3(0.,swing*.045,0.));
+    swayed += normal*(sway.w-vChar)*sin(seconds*(4.2+sway.z*2.)+beat*5.+dot(position,vec3(5.,3.,7.)))*.016;
+    moved = mix(moved,swayed,stir);
+  }
+  transformed += force*moved;
 }
 `;
 

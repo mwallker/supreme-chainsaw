@@ -10,6 +10,7 @@ import { ENEMY } from '../../../data/enemies.js';
 import { KIND } from '../../../data/enums.js';
 import { hash } from '../../../rng.js';
 import { isReady } from '../../status.js';
+import { isStill } from '../../stillness.js';
 import { STATUSES, lookOf } from '../statuses.js';
 import { LIT, GLOWING } from '../../models/merge-parts.js';
 import { buildCreature, creatureKey } from '../../models/creatures.js';
@@ -140,6 +141,12 @@ function whiten({ attributes: { color, position }, attributes }) {
   if (!color) attributes.color = new THREE.BufferAttribute(new Uint8Array(position.count * 3).fill(255), 3, true);
 }
 
+/** Whether all statuses of a body have come or gone completely, so that nothing is left to grow or to be taken off. */
+function settled({ list }) {
+  for (const { placed, on, k } of list) if (!placed || !on || k.value !== 1) return false;
+  return true;
+}
+
 let serial = 0;
 /** What the statuses know about a body, in metres in its own frame: feet at 0, front to +z. `r` is its record in the renderer. */
 class Body {
@@ -153,6 +160,7 @@ class Body {
       this.rest = inner.matrix.clone().invert();
     }
     const size = inner ? inner.scale.x : 1, low = inner ? inner.position.y : 0, at = ([x, y, z]) => [x * size, y * size + low, z * size];
+    shared = { ...shared, seconds: { value: shared.seconds.value } }; // a clock of its own, which stops when it is far away
     Object.assign(this, { r, g, inner, e, shared, renderer, seed: ++serial, parts: partsOf(g) });
     const { points, eaves, spots } = sample(this.parts);
     Object.assign(this, outline(points), { eaves, spots });
@@ -448,6 +456,7 @@ export class StatusBodies {
     const { camera, size } = this.renderer, metre = size.height * camera.projectionMatrix.elements[5] / 2; // pixels of a metre at a distance of one
     for (const body of this.#all) {
       const { g, inner, list, move } = body;
+      body.far = isStill(this.renderer, g.position.x, g.position.z);
       if (dt > 0) {
         const wx = (g.position.x - body.px) / dt, wz = (g.position.z - body.pz) / dt, c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), ease = 1 - Math.exp(-dt * 8), far = Math.hypot(wx, wz) > 12;
         move.x += ((far ? 0 : wx * c - wz * s) - move.x) * ease; move.z += ((far ? 0 : wx * s + wz * c) - move.z) * ease;
@@ -455,6 +464,12 @@ export class StatusBodies {
         body.px = g.position.x; body.pz = g.position.z;
       }
       body.day = day;
+      if (body.far && list.length && settled(body)) { // it keeps its pose, and only the detail follows the camera
+        for (const { mesh } of list) if (mesh) showLevel(mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
+        if (inner) { inner.updateMatrix(); body.held.matrix.copy(inner.matrix).multiply(body.rest); body.held.matrixWorldNeedsUpdate = true; }
+        continue;
+      }
+      body.shared.seconds.value = t;
       body.uniforms.skinWay.value.set(Math.cos(g.rotation.y), Math.sin(g.rotation.y));
       const e = 0.3 * body.scale;
       body.slope.x = Math.max(-0.8, Math.min(0.8, (body.gy(e, 0) - body.gy(-e, 0)) / (2 * e)));
@@ -470,7 +485,7 @@ export class StatusBodies {
         if (layer.mesh) showLevel(layer.mesh, metre * body.scale * g.scale.x / camera.position.distanceTo(g.position));
         def.update?.(body, k.value, t, dt, layer);
         if (inner) def.pose?.(body, k.value, t, inner, layer);
-        if (k.value > 0) def.air?.(body, k.value, t, air, layer);
+        if (k.value > 0 && !body.far) def.air?.(body, k.value, t, air, layer);
       }
       if (inner) { addMotion(body.r); inner.updateMatrix(); body.held.matrix.copy(inner.matrix).multiply(body.rest); body.held.matrixWorldNeedsUpdate = true; }
       if (!list.length) this.leave(body);
@@ -482,7 +497,7 @@ export class StatusBodies {
   /** While the pool of flames is open. `lights` takes [x, y, z, strength]. */
   flames(t, heightScale, lights) {
     this.heightScale = heightScale;
-    for (const body of this.#all) for (const layer of body.list) {
+    for (const body of this.#all) if (!body.far) for (const layer of body.list) {
       const { def, k: { value: k } } = layer;
       if (!k) continue;
       this.now = body;
@@ -493,7 +508,7 @@ export class StatusBodies {
   }
   /** While the pool of bubbles is open. */
   liquids(t) {
-    for (const body of this.#all) for (const layer of body.list) {
+    for (const body of this.#all) if (!body.far) for (const layer of body.list) {
       const { def, k: { value: k } } = layer;
       if (!k) continue;
       this.now = body;
