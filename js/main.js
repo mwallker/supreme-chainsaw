@@ -81,7 +81,7 @@ const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code
 // ------------------------------------------------------------------ title: new campaign / continue
 const settings = mountSettings();
 function initTitle() {
-  $('#btn-settings').onclick = () => settings.open();
+  for (const button of ['#btn-settings', '#menubar [data-act=settings]']) $(button).onclick = () => settings.open(); // on the title and in the game
   const params = new URLSearchParams(location.hash.slice(1));
   const save = loadSave();
   if (save) { $('#btn-continue').classList.remove('hidden'); $('#btn-continue-info').textContent = saveLabel(save); }
