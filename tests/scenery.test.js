@@ -87,7 +87,7 @@ LEVELS.forEach(({ id }, i) => {
   const { greenwood } = SCENERY, { houses } = greenwood, bare = (greenwood.houses = [], generateLevel(0));
   const woods = bare.entities.filter((e) => e.type === 'tree' && !e.look && hx(e.x, e.y) > 30);
   let stood = 0;
-  for (let k = 0; k < woods.length && stood < 8; k += 11) {
+  for (let k = 0; k < woods.length && stood < 8; k += 4) {
     const x = hx(woods[k].x, woods[k].y), z = hz(woods[k].x, woods[k].y), far = (l) => l.entities.filter((e) => Math.hypot(hx(e.x, e.y) - x, hz(e.x, e.y) - z) > 12).map((e) => [e.type, e.x, e.y].join());
     if (bare.info.encounters.some((en) => Math.hypot(hx(en.x, en.y) - x, hz(en.x, en.y) - z) < 12)) continue;
     greenwood.houses = [{ x, z, seed: 1, stores: [{ type: 'chest', items: [['gold', 1]] }] }];
