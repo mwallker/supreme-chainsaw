@@ -28,10 +28,18 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   const url = s => `http://127.0.0.1:${s.address().port}/tests/fixtures/inventory-harness.html`;
   const out = process.env.INVENTORY_SCREENSHOTS;
+  const captureHiddenSearch = async name => {
+    await page.getByRole('button',{name:'Search items',exact:true}).click();
+    await page.getByRole('searchbox',{name:'Search item name'}).fill('bandage');
+    await page.getByRole('button',{name:'Search items',exact:true}).click();
+    await page.getByRole('button',{name:'All items',exact:true}).click();
+    await page.mouse.move(50,50);
+    await page.screenshot({path:path.join(out, name)});
+  };
   await page.goto(url(oldServer)); await page.locator('.slot').first().waitFor(); await page.waitForLoadState('networkidle');
-  if (out) await page.screenshot({path:path.join(out,'inventory-isolated-before.png')});
+  if (out) { await page.screenshot({path:path.join(out,'inventory-isolated-before.png')}); await captureHiddenSearch('inventory-hidden-search-before.png'); }
   await page.goto(url(newServer)); await page.locator('.slot').first().waitFor();
-  if (out) await page.screenshot({path:path.join(out,'inventory-isolated-after.png')});
+  if (out) { await page.screenshot({path:path.join(out,'inventory-isolated-after.png')}); await captureHiddenSearch('inventory-hidden-search-after.png'); await page.reload(); await page.locator('.slot').first().waitFor(); }
   const scroll = page.getByRole('region',{name:'Inventory items'});
   assert.equal(await page.locator('.inventory-results .slot:not(.empty)').count(),32);
   assert.equal(await scroll.evaluate(el => el.scrollHeight > el.clientHeight),true);
@@ -54,6 +62,10 @@ try {
   await page.getByRole('searchbox',{name:'Search item name'}).fill('bandage');
   assert.equal(await page.locator('.inventory-results .slot:not(.empty)').count(),1);
   assert.equal(await page.locator('.inventory-results .slot:not(.empty)').getAttribute('data-ref'),'5');
+  await page.getByRole('button',{name:'Search items',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Search items',exact:true}).getAttribute('data-active'),'true');
+  assert.equal(await page.locator('.inventory-results .slot:not(.empty)').count(),1);
+  await page.getByRole('button',{name:'Search items',exact:true}).click();
   await page.locator('.inventory-results .slot:not(.empty)').click();
   assert.ok(await page.evaluate(() => window.fixtureMenu.some(x=>x.label==='Use')));
   await page.getByRole('searchbox',{name:'Search item name'}).fill('');

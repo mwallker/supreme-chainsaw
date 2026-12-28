@@ -54,7 +54,7 @@ export class Inventory {
     const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
     shell.innerHTML = `<div class="inventory-layout"><div class="inventory-categories" role="group" aria-label="Item categories">${categories.map(([id,label,glyph]) => `<button type="button" class="inventory-category" data-type="${id}" aria-label="${label}" title="${label}" aria-pressed="${state.type === id}">${glyph}</button>`).join('')}</div>
       <div class="inventory-main"><div class="inventory-toolbar"><span class="inventory-rule"></span>
-      <button type="button" class="inventory-search-toggle" aria-label="Search items" title="Search items" aria-expanded="${state.searchOpen}">${icon('<circle cx="10" cy="10" r="5.5"/><path d="m14 14 5 5"/>')}</button>
+      <button type="button" class="inventory-search-toggle" aria-label="Search items" title="${state.query.trim() ? 'Search items (filter active)' : 'Search items'}" data-active="${Boolean(state.query.trim())}" aria-expanded="${state.searchOpen}">${icon('<circle cx="10" cy="10" r="5.5"/><path d="m14 14 5 5"/>')}</button>
       <span class="inventory-sort-wrap" title="Sort items">${icon('<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>')}<select class="inventory-sort" aria-label="Sort items"><option value="slot">Slot order</option><option value="name">Name</option><option value="quantity">Quantity</option></select></span>
       <button type="button" class="inventory-group-toggle" aria-label="Group by type" title="Group by type" aria-pressed="${state.group}">${icon('<rect x="3.5" y="4.5" width="7" height="7" rx="1"/><rect x="13.5" y="4.5" width="7" height="7" rx="1"/><path d="M4 15h6M4 18.5h6M14 15h6M14 18.5h6"/>')}</button></div>
       <div class="inventory-search-row" ${state.searchOpen ? '' : 'hidden'}><input type="search" aria-label="Search item name" placeholder="Search the backpack…"></div>
@@ -106,7 +106,7 @@ export class Inventory {
       state.type = button.dataset.type; shell.querySelectorAll('.inventory-category').forEach(b => b.setAttribute('aria-pressed', String(b === button))); scroll.scrollTop = 0; draw();
     }; });
     toggle.onclick = () => { state.searchOpen = !state.searchOpen; searchRow.hidden = !state.searchOpen; toggle.setAttribute('aria-expanded', String(state.searchOpen)); if (state.searchOpen) search.focus(); };
-    search.oninput = () => { state.query = search.value; scroll.scrollTop = 0; draw(); };
+    search.oninput = () => { state.query = search.value; toggle.dataset.active = String(Boolean(state.query.trim())); toggle.title = state.query.trim() ? 'Search items (filter active)' : 'Search items'; scroll.scrollTop = 0; draw(); };
     sort.onkeydown = (event) => event.stopPropagation();
     sort.onchange = () => { state.sort = sort.value; scroll.scrollTop = 0; draw(); };
     group.onclick = () => { state.group = !state.group; group.setAttribute('aria-pressed', String(state.group)); scroll.scrollTop = 0; draw(); };

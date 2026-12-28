@@ -754,7 +754,7 @@ body.touch .slot:hover { transform: none; filter: none; }
   box-shadow:inset 0 0 0 2px #151216,inset 0 0 0 3px #c7a37135,0 1px 3px #0008; color:#e3d4be; cursor:pointer;
 }
 .panel .body .inventory-category { width:36px; height:36px; font:18px Georgia,serif; }
-.panel .body .inventory-category[aria-pressed=true], .panel .body .inventory-group-toggle[aria-pressed=true], .panel .body .inventory-search-toggle[aria-expanded=true] {
+.panel .body .inventory-category[aria-pressed=true], .panel .body .inventory-group-toggle[aria-pressed=true], .panel .body .inventory-search-toggle[aria-expanded=true], .panel .body .inventory-search-toggle[data-active=true] {
   border-color:#d6b27f; color:#f5dcad; background:linear-gradient(145deg,#765747,#352a2a); box-shadow:inset 0 0 0 2px #30241f,0 0 8px #dca15855;
 }
 .panel .body .inventory-category[aria-pressed=true]::before { content:''; position:absolute; left:-4px; top:7px; bottom:7px; width:2px; background:#e6b778; }
