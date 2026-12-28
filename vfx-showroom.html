@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
+<script src="js/ui/no-browser-menu.js"></script>
 <title>Emberwake · Elemental effects</title>
 <link rel="stylesheet" href="css/settings-menu.css">
 <style>
@@ -123,8 +124,6 @@
     document.getElementById('reason').textContent = message;
   }
   if (location.protocol === 'file:') reportFailure('Start an HTTP server in the project folder and open /vfx-showroom.html through that server.');
-  // The right button belongs to the game: the browser's menu stays closed on the whole page, also while it loads.
-  window.addEventListener('contextmenu', event => event.preventDefault());
   window.addEventListener('error', event => {
     if (/ResizeObserver loop/.test(event.message || '')) return; // benign browser notice, not a render failure
     if (event.message) reportFailure(event.message);
