@@ -10,15 +10,31 @@ const FAR = 45; // metres from the camera at which the far model is enough
 const stores = new WeakMap();
 const homesOf = (r) => { if (!stores.has(r)) stores.set(r, new Map()); return stores.get(r); };
 
-/** Brings the houses in line with the level, once its ground is made. Those that it still has stay. Returns a promise for the moment when all stand. */
-export function syncHouses(r) {
+/**
+ * Brings the houses in line with the level, once its ground is made: those that it no longer has go at once. Returns those still to be
+ * built, as { x, z, make() }; `make()` builds one. Those that it still has stay.
+ */
+export function planHouses(r) {
   const homes = homesOf(r), { state, map } = r.view, wanted = new Map(housesOf(state.levelInfo).map((house) => [JSON.stringify(house), house]));
   for (const [key, home] of homes) if (home.map !== map || !wanted.has(key) || home.handle.gone) { home.handle.remove(); homes.delete(key); }
-  for (const [key, house] of wanted) if (!homes.has(key)) {
-    const { x, z, yaw } = house;
-    homes.set(key, { map, house, door: doorway(house).at, handle: createHouse(r, { x, z, yaw, plan: housePlan(house), lift: LIFT }) });
-  }
-  return Promise.all([...homes.values()].map((home) => home.handle.ready));
+  return [...wanted].filter(([key]) => !homes.has(key)).map(([key, house]) => ({
+    x: house.x, z: house.z,
+    make() {
+      if (homes.has(key)) return;
+      const { x, z, yaw } = house;
+      homes.set(key, { map, house, door: doorway(house).at, handle: createHouse(r, { x, z, yaw, plan: housePlan(house), lift: LIFT }) });
+    },
+  }));
+}
+/** A promise for the moment when all houses stand, or only those within `reach` metres of `focus`, an [x, z]. */
+export function housesStand(r, focus = null, reach = Infinity) {
+  const near = ({ house }) => !focus || Math.hypot(house.x - focus[0], house.z - focus[1]) < reach;
+  return Promise.all([...homesOf(r).values()].filter(near).map((home) => home.handle.ready));
+}
+/** Builds all houses of the level at once. Returns a promise for the moment when all stand. */
+export function syncHouses(r) {
+  for (const house of planHouses(r)) house.make();
+  return housesStand(r);
 }
 
 /** Called for every frame: `me` is where the local player is, if there is one, and the map `people` has where anybody is, as { x, z }. */
