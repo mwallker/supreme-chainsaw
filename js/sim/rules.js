@@ -145,6 +145,7 @@ export const SURF = {
   ice: { n: 'Ice', c: 'rgba(205,238,255,0.75)' },
   steam: { n: 'Steam', c: 'rgba(235,240,245,0.4)' },
   smoke: { n: 'Smoke', c: 'rgba(60,60,60,0.6)' },
+  crust: { n: 'Lava Crust', c: 'rgba(44,39,36,1)' },
 };
 const BASE_WATER = Object.freeze({ type: SURFACE.WATER, t: -1, base: true });
 

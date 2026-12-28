@@ -13,7 +13,7 @@ const { NOT_READY } = await import('../js/render/status.js');
 const { cottagePlan, covers } = await import('../js/render/buildings/plan.js');
 const { TILES } = await import('../js/data/tiles.js');
 const { FX, GROUND_ID, SURFACE } = await import('../js/sim/enums.js');
-const { GROUND, SURF } = await import('../js/sim/rules.js');
+const { GROUND, SURF, surfaceName } = await import('../js/sim/rules.js');
 const { MODELS, createCreature, createModel, createObject, createTree, clearModels, houseFootprint, recordsOf } = await import('../js/render/models/world-models.js');
 const { SURFACES, TERRAIN } = await import('../js/render/surfaces.js');
 
@@ -72,7 +72,8 @@ for (const type of emitted(/surfaces\[[^\]]+\] = \{ ?type: SURFACE\.([A-Z_]+)/g)
 for (const type of Object.values(FX)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);
 for (const type of Object.values(SURFACE)) assert.ok(SURFACES[type], `surface "${type}" has no look`);
 assert.deepEqual(Object.values(GROUND_ID).sort(), Object.keys(GROUND).sort(), 'GROUND_ID has the rows of GROUND');
-assert.deepEqual(Object.values(SURFACE).filter((type) => type !== 'crust').sort(), Object.keys(SURF).sort(), 'SURFACE has the rows of SURF, and the crust');
+assert.deepEqual(Object.values(SURFACE).sort(), Object.keys(SURF).sort(), 'SURFACE has the rows of SURF');
+for (const type of Object.values(SURFACE)) assert.ok(surfaceName({ type }), `surface "${type}" has no name`);
 
 console.log(`Render catalog checks passed (${CATALOG.length} entries, ${MISSING.length} without a handler)`);
 

@@ -2,7 +2,7 @@
 // js/data use too are there. This file imports nothing, so that every module of the simulation can use it.
 
 // ---- the world
-/** What lies on the ground: the rows of SURF in rules.js, and the crust on lava. */
+/** What lies on the ground: the rows of SURF in rules.js. */
 export const SURFACE = Object.freeze({
   WATER: 'water', BLOOD: 'blood', OIL: 'oil', POISON: 'poison', FIRE: 'fire', ICE: 'ice', STEAM: 'steam', SMOKE: 'smoke', CRUST: 'crust',
 });
