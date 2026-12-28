@@ -3,7 +3,7 @@ import { BIOME, RELIEF, RIVER } from '../enums.js';
 import { LEVELS } from '../../data/levels.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
 import { HOME, SIDE, meander, narrows, reliefPlan } from './relief.js';
 import { palettes } from './palettes.js';
 import { layoutCave } from './cave-plan.js';
@@ -53,17 +53,18 @@ for (const b of biomes) b.shore = b.bank===40 ? null : zOf(b.bank);
 const CROSSINGS = [9,-28,29,-13];
 
 /** Whether the biome's own water covers a point: `x` in metres from the stage, `cy` a row of the map. */
-export function biomeWater({id,bank},x,cy,seed) {
+export function biomeWater({id,bank,pit},x,cy,seed) {
   const y = rowOf(hz(0,cy));
   if (id===BIOME.CITY || id===BIOME.EMPTY) return false;
   if (Math.hypot(x,(cy-stage.y)*ROW*CELL)<stage.radius) return false;
-  const edge = (vnoise(x*.65,2,seed)-.5)*3;
-  if (id===BIOME.DUNES) return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge*.18;
+  const edge = at => (vnoise(at*.65,2,seed)-.5)*3;
+  if (id===BIOME.DUNES) return (x/3.6)**2+((y-56)/4.3)**2 < 1+edge(x)*.18;
   if (id===BIOME.MARSH) { const at = y-meander(x,seed)*ROWS; return at>48 && at<63 && (Math.abs(at-56)<2 || vnoise(x*.55,at*.21,seed)>.48); }
-  const out = meander(x,seed)*ROWS;
-  const width = narrows(x,seed)*(id===BIOME.ASHLANDS ? 5 : id===BIOME.CAVERNS ? 7.5 : id===BIOME.VOID ? 6+3.5*vnoise(x*.5,9,seed) : 10); // the rift is as ragged on the other side
-  const near = bank+out+edge+1.6*Math.sin(x*(id===BIOME.ASHLANDS ? 1.6 : .88));
-  return y>near && y<near+width;
+  const width = (pit ? 1 : narrows(x,seed))*(id===BIOME.ASHLANDS ? 5 : id===BIOME.CAVERNS ? 7.5 : id===BIOME.VOID ? 6+3.5*vnoise(x*.5,9,seed) : 10); // the rift is as ragged on the other side
+  const bankAt = at => bank+meander(at,seed)*ROWS+edge(at)+1.6*Math.sin(at*(id===BIOME.ASHLANDS ? 1.6 : .88));
+  // It is as wide across its course where that turns north or south, so it takes up more rows there.
+  const near = bankAt(x), turn = (bankAt(x+.3)-bankAt(x-.3))/.6/ROWS, more = id===BIOME.CAVERNS ? 0 : width*(Math.min(2.2,Math.hypot(1,turn))-1); // the halls are cut around their river
+  return y>near-more/2 && y<near+width+more/2;
 }
 
 /** How many metres a point lies from the river of a biome, about: 0 in its bed, and Infinity in a land without one. `x` in metres from the stage, `z` on the map. */
@@ -129,8 +130,21 @@ export function layoutBiome(map, biome, seed, ground = RELIEF.FLAT, turf = false
   map.crossings = null;
   if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
   else layoutLand(map,biome,seed,ground,turf,falls,relief);
+  if (biome.id!==BIOME.CAVERNS && biome.shore!==null) roundBanks(map);
   if (biome.river) fathom(map);
   if (biome.pit) map.crossings = crossingsPlan(map,CROSSINGS.map(dx=>({x:hx(stage.x,stage.y)+dx, z:zOf(biome.bank+3)+meander(dx,seed)})),KINDS[biome.id],seed);
+}
+/** Takes the points and notches of single cells off the banks. Only low ground changes, and what stays of a ford is two cells wide. */
+function roundBanks(map) {
+  const {W,H,tiles,elev} = map, wet = k => tiles[k]===T.SHALLOW;
+  for (let round=0;round<3;round++) {
+    const turned = [];
+    for (let y=1;y<H-1;y++) for (let x=1;x<W-1;x++) {
+      const k = y*W+x, own = wet(k), beside = neighbors(x,y).map(([a,b])=>b*W+a), other = beside.filter(n=>wet(n)!==own);
+      if (other.length>3 && !elev[k] && beside.every(n=>!elev[n])) turned.push([k,tiles[other[0]]]);
+    }
+    for (const [k,tile] of turned) tiles[k] = tile;
+  }
 }
 function layoutLand(map, biome, seed, ground, turf, falls, relief) {
   const bare = biome.id === BIOME.EMPTY, flat = bare || biome.id === BIOME.CITY, hilly = ground===RELIEF.HILL && hill.stands(biome);

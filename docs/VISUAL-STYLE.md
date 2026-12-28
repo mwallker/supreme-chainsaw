@@ -221,6 +221,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 | A smooth arch of 1,900 triangles over lava and void, with the paint of the cliffs | "Too many triangles", and it did not match its biome | Build it of single painted stones that show only the faces one can see, in the tones of the place. |
 | Large boulders laid in a row as a bridge | "Just a few stones", twice | A bridge is built: an arch, side walls, paving and a parapet. |
 | A bridge of blocks with a shape for every stone (400 triangles), and stone mended with planks | "More polygons than it should have"; "wood and stone are different things" | Shape only what makes the outline, and let one painting show several stones. Keep to one material for each bridge, and give each biome crossings of its own, some of them of its own ground. |
+| A neck of land raised in the ground itself, and banks that follow the cells | "The lava does not flow under it"; "it can close a rift"; "edges not so sharp" | Let what crosses a river be a mesh of its own, open below, with round shoulders. Draw banks as long curves, on the cells and in the ground. |
 
 ### Contrast
 

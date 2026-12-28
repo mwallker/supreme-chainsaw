@@ -2,7 +2,6 @@
 // tests can import it. crossings.js draws them, and walk-preview.js lets creatures walk on their cells.
 import { BIOME, CROSSING } from '../enums.js';
 import { T } from '../../data/tiles.js';
-import { vnoise } from '../../rng.js';
 import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
 
 /** Metres from the middle of a bridge to its side, how much of that can be walked on, and how far it reaches over dry land at each end. */
@@ -17,16 +16,6 @@ export const KINDS = {
 
 /** How far a point lies along a bridge and across it, in metres from its middle. */
 export const across = ({x,z,sin,cos},px,pz) => [(px-x)*sin+(pz-z)*cos,(px-x)*cos-(pz-z)*sin];
-
-const SLOPE = 1.3; // m: how wide the sides of a neck of land are
-/**
- * How much of a neck of land there is `s` metres along it and `t` across: 1 on its back, 0 beside it. It is narrowest in the middle. Its sides slope
- * gently: steep ones would become cliffs, and the points of the lattice would show in the line of the river.
- */
-export function neckAt({x,z,half}, s, t) {
-  const wide = .5+.42*Math.min(1.6,Math.abs(s)/half)**2+.3*(vnoise(s*.7+x,Math.sign(t)*5+z,31)-.5), v = Math.min(1,Math.max(0,(wide+SLOPE-Math.abs(t))/SLOPE));
-  return v*v*(3-2*v);
-}
 
 /**
  * One bridge near each of the points `near` ({x, z} in metres, about on the river), as {kind, x, z, sin, cos, half, cells}: its middle, the way it leads,
@@ -60,9 +49,8 @@ export function crossingsPlan(map, near, kinds, seed, long = 3) {
       }
     }
     if (!best) continue;
-    // One can walk on all of a neck that stands clear of the river.
-    const kind = kinds[(seed+list.length)%kinds.length], neck = kind===CROSSING.NECK, dry = k => neckAt(best,...across(best,hx(k%map.W,Math.floor(k/map.W)),hz(k%map.W,Math.floor(k/map.W))))>.4;
-    list.push({...best, kind, cells:cellsOf(map,best,neck ? 2.4 : WALK).filter(k=>map.tiles[k]===T.SHALLOW && (!neck || dry(k)))});
+    const kind = kinds[(seed+list.length)%kinds.length];
+    list.push({...best, kind, cells:cellsOf(map,best,kind===CROSSING.NECK ? 1.2 : WALK).filter(k=>map.tiles[k]===T.SHALLOW)});
   }
   return list;
 }

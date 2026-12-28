@@ -1,6 +1,6 @@
 // The ways over lava and void. Every biome has its own, made of what the place itself is made of:
-// - `neck`, land that never fell in. It is a part of the ground, and costs no mesh of its own;
-// - `arch`, what the river left of the land when it dug below it: rock with the ground still lying on it, in the material of the ground;
+// - `neck`, a broad back of land that the river has hollowed out: round, high, with grown ground on it, and the river goes on below;
+// - `arch`, a thin one of the same kind, of bare rock with sharp edges. Both have the material of the ground;
 // - `stone`, a bridge of blocks with a low wall on both sides, of the stone of the houses. Most of its joints are painted;
 // - `wood`, burnt trunks laid side by side, of the timber of the houses;
 // - `crystal`, crystals of the void that grew towards each other from both banks.
@@ -9,19 +9,17 @@ import * as THREE from 'three';
 import { CROSSING, REGION } from '../enums.js';
 import { mulberry32, vnoise } from '../../rng.js';
 import { isReady } from '../status.js';
-import { PINK, missingMaterial } from '../missing.js';
+import { missingMaterial } from '../missing.js';
 import { named } from '../draw-list.js';
 import { at as spot } from '../buildings/atlas.js';
 import { Assembly, Element } from '../buildings/kit.js';
 import { place, raise } from './mine.js';
 import { growthMaterial } from './void.js';
-import { HALF, REST, across, cellsOf, neckAt } from './crossings-plan.js';
+import { HALF, REST, across, cellsOf } from './crossings-plan.js';
 
 const {smoothstep, lerp, clamp} = THREE.MathUtils;
 const CHAR = [.19,.18,.205]; // burnt wood
 const STONE = {ashlands:[.27,.235,.24], void:[.25,.25,.42]}, GLOW = {ashlands:[3.4,1.25,.45], void:[1.9,.9,2.0]}; // blocks, and the light that they get from the river
-
-const RIDGE = .62; // m that a neck of land rises over its banks
 
 /** How high the banks are under a crossing, `s` metres along it. `gy(x,z)` is the height of the ground. */
 function footing({x,z,sin,cos,half}, gy) {
@@ -29,32 +27,45 @@ function footing({x,z,sin,cos,half}, gy) {
   return s => lerp(a,b,clamp((s/far+1)/2,0,1));
 }
 
-/** Leaves a neck of land standing in a lattice of heights for each `neck`, before its mesh is made. */
-export function raiseNecks(lat, crossings) {
-  const {S,NX,NZ,h,paint} = lat, ready = isReady('scenery:bridge-neck'), pink = new THREE.Color(PINK), before = h.slice();
-  const gy = (x,z) => before[Math.round(z/S)*NX+Math.round(x/S)];
-  for (const neck of (crossings || []).filter(c=>c.kind===CROSSING.NECK)) {
-    const {x,z,half} = neck, base = footing(neck,gy), far = half+REST, n = Math.ceil((far+1)/S), i0 = Math.round(x/S), j0 = Math.round(z/S);
-    for (let j=Math.max(0,j0-n);j<=Math.min(NZ-1,j0+n);j++) for (let i=Math.max(0,i0-n);i<=Math.min(NX-1,i0+n);i++) {
-      const k = j*NX+i, [s,t] = across(neck,i*S,j*S);
-      if (Math.abs(s)>far) continue;
-      const solid = neckAt(neck,s,t);
-      const top = base(s)+(RIDGE+.12*(vnoise(i*S*.8,j*S*.8,32)-.5))*Math.max(0,1-(s/far)**2);
-      if (solid && top>before[k]) h[k] = Math.max(h[k],lerp(before[k],top,solid));
-      if (solid && !ready) [paint.red[k],paint.green[k],paint.blue[k]] = pink.toArray();
-    }
-  }
-}
-
-/** Triangles between rows of points, all facing about the way `out`. Points of one sheet share their light. */
-function sheet(to, rows, out, wall = null) {
+/** Triangles between rows of points, all facing about the way `out`. The ground paints a wall that faces the way `wall`, or `walls` for each point of a row. Points of one sheet share their light. */
+function sheet(to, rows, out, wall = null, walls = null) {
   const first = to.position.length/3, n = rows[0].length, [a,b,c] = [rows[0][0],rows[0][1],rows[1][0]].map(p=>new THREE.Vector3(...p));
   const flip = b.sub(a).cross(c.sub(a)).dot(new THREE.Vector3(...out))<0;
-  for (const p of rows.flat()) { to.position.push(...p); to.wall.push(...wall || out); }
+  for (const row of rows) row.forEach((p,i)=>{ to.position.push(...p); to.wall.push(...walls?.[i] || wall || out); });
   for (let j=0;j<rows.length-1;j++) for (let i=0;i<n-1;i++) {
     const p = first+j*n+i, q = p+1, r = p+n, s = r+1;
     to.index.push(...flip ? [p,r,q,q,r,s] : [p,q,r,q,s,r]);
   }
+}
+
+function groundShape({position,wall,index}) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+  geometry.setAttribute('groundWall',new THREE.Float32BufferAttribute(wall,3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A broad back of land over the river, with 140 triangles. Its shoulders are round, and its ends widen and run out into the banks. */
+function neck(bridge, level, rand) {
+  const {x,z,sin,cos,half,base} = bridge, far = half+REST+.35, R = half+.25, to = {position:[],wall:[],index:[]};
+  const top = s => base(s)-.07+1.02*Math.max(0,1-(s/far)**2)**1.3, crown = top(0)-.46, under = s => Math.abs(s)<R ? level-.3+(crown-level+.3)*Math.sqrt(1-(s/R)**2) : level-.7;
+  const stops = [-far,-(far+R)/2,-R,-R*.74,-R*.36,0,R*.36,R*.74,R,(far+R)/2,far], at = (s,y,t) => [x+s*sin+t*cos,y,z+s*cos-t*sin];
+  // How far out each corner of the round back lies, as a part of its width, and how far down from its top to its underside.
+  const ROUND = [[-1.04,1],[-1,.5],[-.72,.1],[0,0],[.72,.1],[1,.5],[1.04,1]];
+  const rows = stops.map(s=>{
+    const end = (s/far)**2, y = top(s), low = Math.min(y-.2,under(s)), wide = [0,1].map(()=>1.42+.55*end+.24*(rand()-.5)), skew = .05*(rand()-.5);
+    return {wide, back:ROUND.map(([u,d])=>at(s,lerp(y+(u ? 0 : skew),low,d),u*wide[+(u>0)]))};
+  });
+  sheet(to,rows.map(r=>r.back),[0,1,0],null,ROUND.map(([u,d])=>{ const v = d<.3 ? 0 : Math.sign(u), up = d<.3 ? 1 : .15; return [v*cos,up,-v*sin].map(c=>c/Math.hypot(v,up)); }));
+  sheet(to,rows.map(r=>[r.back[0],r.back.at(-1)]),[0,-1,0],[0,-1,0]);
+  return {geometry:groundShape(to), deck:(s,t) => {
+    if (Math.abs(s)>=far) return null;
+    const i = Math.max(1,stops.findIndex(v=>v>=s)), u = (s-stops[i-1])/(stops[i]-stops[i-1]), side = +(t>0), wide = lerp(rows[i-1].wide[side],rows[i].wide[side],u), out = Math.abs(t)/wide;
+    const y = lerp(top(stops[i-1]),top(stops[i]),u), thick = y-Math.min(y-.2,under(s));
+    return out<1 ? y-thick*(out<.72 ? .1*out/.72 : .1+.4*(out-.72)/.28) : null;
+  }};
 }
 
 /** An arch of rock with about 110 triangles. `deck(s,t)` is how high one stands on it. */
@@ -71,12 +82,7 @@ function arch(bridge, level, rand) {
   sheet(to,rows.map(r=>r.top),[0,1,0]);
   [-1,1].forEach((way,k)=>sheet(to,rows.map(r=>r.side[k]),[way*cos,0,-way*sin]));
   sheet(to,rows.map(r=>[r.side[0][2],r.side[1][2]]),[0,-1,0],[0,-1,0]);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(to.position,3));
-  geometry.setAttribute('groundWall',new THREE.Float32BufferAttribute(to.wall,3));
-  geometry.setIndex(to.index);
-  geometry.computeVertexNormals();
-  return {geometry, deck:(s,t) => {
+  return {geometry:groundShape(to), deck:(s,t) => {
     if (Math.abs(s)>=far) return null;
     const i = Math.max(1,stops.findIndex(v=>v>=s)), u = (s-stops[i-1])/(stops[i]-stops[i-1]), side = +(t>0), wide = lerp(rows[i-1].sides[side].wide,rows[i].sides[side].wide,u);
     return Math.abs(t)<wide ? lerp(top(stops[i-1]),top(stops[i]),u)-.06*Math.abs(t)/wide : null;
@@ -170,7 +176,7 @@ function blocks(e, bridge, rand, level, tint) {
 const PAINTED = {[CROSSING.WOOD]:trunks, [CROSSING.STONE]:blocks};
 
 /** Crystals that lie close together, those of each bank reaching over the middle between those of the other: about 180 triangles. */
-function crystals(bridge, rand) {
+function crystals(bridge, level, rand) {
   const {x,z,sin,cos,half,base} = bridge, position = [], normal = [], grow = [], a = new THREE.Vector3(), b = new THREE.Vector3(), count = 7, far = half+.75;
   const at = (s,y,t) => new THREE.Vector3(x+s*sin+t*cos,y,z+s*cos-t*sin), top = s => base(s)+.12+.24*(1-Math.min(1,Math.abs(s)/far)**2);
   function face(corners, tone) {
@@ -203,6 +209,10 @@ function crystals(bridge, rand) {
   return {geometry, deck:(s,t) => Math.abs(s)<half+.5 && Math.abs(t)<1.08 ? top(s)-.02 : null};
 }
 
+const GROWN = {[CROSSING.NECK]:neck, [CROSSING.ARCH]:arch, [CROSSING.CRYSTAL]:crystals};
+/** How much wider than the others a crossing is. */
+const widthOf = ({kind}) => kind===CROSSING.NECK ? .55 : 0;
+
 /**
  * The crossings of `map.crossings`, or null if there are none. `at(x,z)` is the height of what one walks on there, or null where that is the ground.
  * Nothing grows on the `cells`.
@@ -215,17 +225,17 @@ export function dressCrossings(r, biome, seed) {
   const list = plans.map((plan,n)=>{
     const rand = mulberry32(seed+n*131), bridge = {...plan, base:footing(plan,(x,z)=>r.gy(x,z))};
     if (plan.kind in PAINTED) { const e = new Element(); bridge.deck = PAINTED[plan.kind](e,bridge,rand,level,STONE[biome.id]); built.place(plan.kind,e,[0,0,0]); }
-    if (plan.kind===CROSSING.ARCH || plan.kind===CROSSING.CRYSTAL) { const {geometry,deck} = plan.kind===CROSSING.ARCH ? arch(bridge,level,rand) : crystals(bridge,rand); bridge.deck = deck; shapes.push([plan.kind,geometry]); }
+    if (plan.kind in GROWN) { const {geometry,deck} = GROWN[plan.kind](bridge,level,rand); bridge.deck = deck; shapes.push([plan.kind,geometry]); }
     return bridge;
   });
   return {
-    cells:list.flatMap(bridge=>cellsOf(r.view.map,bridge,HALF+.35)),
+    cells:list.flatMap(bridge=>cellsOf(r.view.map,bridge,HALF+.35+widthOf(bridge))),
     /** Puts them up under `root`, those of wood and blocks once their paint has dried. `ground` is the material of the land, and `dress` may change that of wood and blocks. */
     build(root, ground, dress) {
       const group = new THREE.Group();
       root.add(group);
       for (const [kind,geometry] of shapes) {
-        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind===CROSSING.ARCH ? ground : growthMaterial(r,biome.look.glow);
+        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind!==CROSSING.CRYSTAL ? ground : growthMaterial(r,biome.look.glow);
         const mesh = kind===CROSSING.CRYSTAL ? new THREE.InstancedMesh(geometry,material,1) : new THREE.Mesh(geometry,material); // the material of what grows takes instances
         if (kind===CROSSING.CRYSTAL) { mesh.setMatrixAt(0,new THREE.Matrix4()); mesh.setColorAt(0,new THREE.Color(1,1,1)); }
         mesh.castShadow = mesh.receiveShadow = true;
@@ -252,13 +262,13 @@ export function dressCrossings(r, biome, seed) {
     /** Stones that lie beside the ends, as {x, z, w}: too small to be in the way. */
     rubble() {
       const random = mulberry32(seed+61), stones = [];
-      for (const {x,z,sin,cos,half} of list) for (const end of [-1,1]) for (const way of [-1,1]) for (let n=0;n<3;n++) {
-        const s = end*(half+.05+(REST-.2)*random()), t = way*(HALF*(1.06+.12*random())+(n>1 ? .3*random() : 0));
+      for (const {x,z,sin,cos,half,kind} of list) for (const end of [-1,1]) for (const way of [-1,1]) for (let n=0;n<3;n++) {
+        const s = end*(half+.05+(REST-.2)*random()), t = way*(widthOf({kind})+HALF*(1.06+.12*random())+(n>1 ? .3*random() : 0));
         stones.push({x:x+s*sin+t*cos, z:z+s*cos-t*sin, w:n ? .07+.14*random() : .22+.1*random()});
       }
       return stones;
     },
     /** Whether a point is on a crossing or so close that a tree would stand in the way. */
-    near:(x,z) => list.some(bridge=>{ const [s,t] = across(bridge,x,z); return Math.abs(s)<bridge.half+REST+1.2 && Math.abs(t)<HALF+.6; }),
+    near:(x,z) => list.some(bridge=>{ const [s,t] = across(bridge,x,z); return Math.abs(s)<bridge.half+REST+1.2 && Math.abs(t)<HALF+.6+widthOf(bridge); }),
   };
 }
