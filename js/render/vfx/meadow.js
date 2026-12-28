@@ -377,6 +377,7 @@ function plantMaterial(base, controls, pivot, ramp, ears, shine) {
 // The shuffled source stays intact for density changes and baked shadows.
 // The world is dressed in square chunks, grown as the camera reaches them and kept for a while.
 const CHUNK = 8, KEEP = 40;
+const GROW_MS = 8; // how long the chunks that come into view may take in a frame while the world loads
 export const KINDS = Object.values(PLANT);
 const PLANTS = [PLANT.GRASS,PLANT.HERB,PLANT.FLOWER,PLANT.LUPINE,PLANT.PAD];
 /** How far a growth of size 1 goes to each side at its foot. */
@@ -1000,6 +1001,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         })};
       },
     },
+    /** Whether some of what is in view has not grown yet. */
+    get growing() { return pending; },
     /** Grows what has come into view and picks the level of detail. Called by the renderer every frame. */
     update(camera) {
       river.focus.value.set(r.cam.x,r.cam.y);
@@ -1022,12 +1025,14 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         const visible = [...chunks.values()].filter(c=>frustum.intersectsBox(c.box))
           .map(c=>[c,c.box.clampPoint(camera.position,point).distanceTo(camera.position)])
           .sort((a,b)=>a[1]-b[1]);
-        // Everything in the first view at once, then a couple of chunks a frame.
-        let budget = first ? Infinity : 2;
+        // Everything in the first view at once, then a couple of chunks a frame. Behind a loading screen, as many as take a few ms,
+        // the nearest first, so that the screen stays alive.
+        let budget = first || r.loading ? Infinity : 2, grew = 0;
+        const until = r.loading ? performance.now()+GROW_MS : Infinity;
         for (const [c] of visible) {
           if (!c.patches) {
-            if (budget<=0) { pending = true; continue; }
-            budget--;
+            if (budget<=0 || grew && performance.now()>until) { pending = true; continue; }
+            budget--; grew++;
             const from = frameCost.mark();
             build(c);
             frameCost.did('Land coming into view', from);

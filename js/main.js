@@ -15,6 +15,7 @@ import { UI } from './ui/hud.js';
 import { mountSettings } from './ui/settings-menu.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
+import { mountLoadingScreen } from './ui/loading-screen.js';
 import { STAGE, frameCost } from './render/frame-cost.js';
 import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
@@ -450,6 +451,7 @@ function renderClientLobby(cs, create) {
 function enterGame(view) {
   showScreen('game');
   const renderer = new Renderer($('#view'), view);
+  mountLoadingScreen(renderer); // a level loads behind it, what is near the player first
   settings.attach(renderer);
   const ui = new UI(view, renderer);
   initWeather(view, renderer);

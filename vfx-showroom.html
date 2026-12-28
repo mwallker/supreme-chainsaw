@@ -292,6 +292,7 @@ import { Renderer } from './js/render/renderer3d.js';
 import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
 import { mountSettings } from './js/ui/settings-menu.js';
 import { mountFps } from './js/ui/fps.js';
+import { mountLoadingScreen } from './js/ui/loading-screen.js';
 import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
@@ -307,6 +308,7 @@ const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE*SIDE));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+const loader = mountLoadingScreen(r); // a biome loads behind it
 // Rocks and walls stand still: redraw the shadow map only when something can move.
 r.gl.shadowMap.autoUpdate = false;
 function updateShadows() {
@@ -488,7 +490,8 @@ function pickButton(parent,label,onclick) {
   return b;
 }
 const press = (buttons,active) => { for (const [key,b] of buttons) b.setAttribute('aria-pressed',String(key === active)); };
-for (const item of biomes) biomeButtons.set(item,pickButton(get('biomes'),item.name,()=>setBiome(item)));
+// Another biome is built at once: the loading screen comes first, so that the page does not stand still without a word.
+for (const item of biomes) biomeButtons.set(item,pickButton(get('biomes'),item.name,()=>item === biome ? setBiome(item) : loader.cover(()=>setBiome(item))));
 for (const [title,list] of sections) {
   const box = document.createElement('section'), items = document.createElement('div');
   box.className = 'panel';
@@ -701,6 +704,7 @@ function plantGrove() {
   const views = Object.keys(places).map(name=>places[name]()).filter(Boolean);
   const list = planGrove({biome, seed:lands.seed, map, height:(x,z)=>r.gy(x,z), taken, solids:land.solids?.() || [], views, share:r.lowPower ? .5 : 1});
   if (list.length) grove = {wood:createTrees(r,list), cells:list.map(({x,z})=>{ const [cx,cy] = worldToHex(x,z); return {type:'tree', x:cx, y:cy}; })};
+  if (grove) r.loading?.wait(grove.wood.ready,'Growing trees'); // the loading screen stays until they stand
 }
 function setBiome(next) {
   const enters = next !== biome && next.look?.cave && !effect && (biome || !query.has('view')); // show the cave, not the bank of its river, unless a link names the place

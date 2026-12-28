@@ -37,7 +37,9 @@ import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { isGoods } from './goods/goods.js';
 import { recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
-import { openHouses, syncHouses } from './models/houses.js';
+import { housesStand, openHouses, planHouses } from './models/houses.js';
+import { prepareHouses, prepareTrees } from './models/world-models.js';
+import { NEXT_FRAME, WorldLoader, nearFirst } from './world-loader.js';
 import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
 import { STAGES, recoil } from './stages.js';
 import { pose, endMotion } from './motions.js';
@@ -71,6 +73,7 @@ const WATER_Y = -0.1;
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const FIRELIGHT = new THREE.Color('#ff9a40');
+const NEAR_LOAD = 60; // metres from the player within which the houses stand before the loading screen goes
 const FREEZES = new Set([OBJECT.CRATE, OBJECT.CHEST, OBJECT.STRONGBOX, OBJECT.BARREL, OBJECT.PILE]), ICED = { frozen: 1 };
 const STILL_POOLS = ['trunk', 'round', 'pine', 'stump', 'rock', 'bush', 'herb', 'missing']; // what their builders draw with
 const V = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
@@ -635,6 +638,12 @@ export class Renderer {
     this.keptFx = new Map(); // shader program → the effect material that keeps it linked
     this.lastScan = 0;
     this.terrainBuilt = false;
+    // A page with a loading screen sets `staged`: a new map is then built over several frames, near the player first, and
+    // `loading` (see world-loader.js) says how far it has got. Nothing is drawn until the shaders are compiled.
+    this.staged = false;
+    this.loading = null;
+    this.built = true; // false while a staged build has not made the ground yet
+    this.drawing = true; // false until the shaders of a staged build are compiled
     this.initPools();
     this.initParticles();
     this.initDom();
@@ -861,8 +870,49 @@ export class Renderer {
     this.floats = [];
   }
   /** New level (new map): drop everything map-specific and rebuild. */
+  /** Builds the world of the view's map at once: for a page that sets up its own world, and after a blast has brought a wall down. */
   resetWorld() {
-    const from = frameCost.mark();
+    const from = frameCost.mark(), steps = this.buildWorld();
+    while (!steps.next().done);
+    frameCost.did('World built', from);
+  }
+  /** After `resetWorld()`, waits behind the loading screen for what comes later: shaders, effects, houses, trees and grass. */
+  settleWorld() { this.startLoad(false); }
+  /** Where the loading begins: the local player, or the middle of the view. */
+  focusPoint() {
+    const me = this.view.state?.entities[this.view.myEid];
+    return me ? [hx(me.x, me.y), hz(me.x, me.y)] : [this.cam.x, this.cam.y];
+  }
+  /**
+   * Loads the world behind the loading screen: the ground and all that is built on it over several frames if `build`, then the
+   * things of the map near the player first, the shaders, and what is painted and grown in workers. Drawing starts once the shaders
+   * are compiled; the screen goes once all of it stands and the frames are short.
+   */
+  startLoad(build) {
+    this.loading?.cancel();
+    const focus = this.focusPoint(), load = this.loading = new WorldLoader({ focus });
+    prepareHouses(this); prepareTrees(this); // the painters begin in their workers now, while the ground is made
+    this.drawing = false;
+    if (build) { this.built = false; load.job(this.buildWorld(focus), 'Shaping the land'); }
+    load.job(() => { this.built = true; this.lastScan = -Infinity; });
+    load.job(function* () { do yield NEXT_FRAME; while (this.thingsLeft); }.call(this), 'Placing things');
+    load.job(() => this.warm(), 'Preparing the light');
+    load.job(() => {
+      this.drawing = true;
+      this.effectsReady ??= this.warmEffects();
+      load.wait(this.effectsReady, 'Preparing the light');
+      load.wait(housesStand(this, focus, NEAR_LOAD, true), 'Raising houses');
+      load.wait(this.growWoods(), 'Growing trees');
+      load.wait(this.bodies.ready(), 'Waking creatures');
+      load.until(() => !this.land?.growing, 'Growing grass');
+    });
+    load.ready.then(() => { if (this.loading === load) this.loading = null; });
+  }
+  /**
+   * Makes the world of the view's map, one piece for each step: a generator, which `rebuildWorld()` runs to the end at once and
+   * `startLoad()` over several frames. Houses come one at a time, those near `focus` first.
+   */
+  *buildWorld(focus = null) {
     this.water?.material.dispose();
     for (const roof of this.roofs || []) {
       for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
@@ -873,6 +923,7 @@ export class Renderer {
     this.land = null;
     for (const m of [this.ground, this.water]) if (m) { this.scene.remove(m); m.traverse((part) => part.geometry?.dispose()); }
     this.terrain?.geometry.dispose();
+    this.terrain = this.ground = this.water = null;
     for (const r of this.creatures.values()) this.drop(r.g);
     for (const r of this.dyn.values()) this.drop(r.g);
     for (const pl of this.plates.values()) pl.d.remove();
@@ -884,14 +935,16 @@ export class Renderer {
     this.cam.ox = this.cam.oy = 0;
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
-    // the playground names its scenery; a campaign level has the biome of the level
-    const scenery = this.scenery || levelScenery(this.view.state);
-    this.buildTerrain(scenery);
-    this.land = dressBiome(this, scenery);
-    this.housesStand = syncHouses(this);
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
-    frameCost.did('World built', from);
+    // the playground names its scenery; a campaign level has the biome of the level
+    const scenery = this.scenery || levelScenery(this.view.state);
+    yield* this.buildTerrain(scenery);
+    if (focus) { this.growWoods(); yield 'Dressing the land'; } // the trees grow in workers while the rest is made
+    this.land = dressBiome(this, scenery);
+    yield 'Raising houses';
+    for (const house of nearFirst(planHouses(this), focus)) { house.make(); yield 'Raising houses'; }
+    this.housesStand = housesStand(this);
   }
   /** Height of a tile's flat top (world units). */
   tileTop(map, x, y) {
@@ -905,7 +958,7 @@ export class Renderer {
    * the simulation's elevation while the grid itself never shows. The mesh has a corner at every
    * lattice point where the ground has a shape and few where it is level (see ground.js).
    */
-  buildTerrain(scenery) {
+  *buildTerrain(scenery) {
     const map = this.view.map, W = map.W, H = map.H, N = W * H;
     const top = new Float32Array(N), cols = new Float32Array(N * 3), mtn = new Uint8Array(N);
     const look = scenery.biome?.look, stoneTone = look && rockTone(look), tint = new THREE.Color(); // bare rock is the same stone as the cliffs
@@ -931,6 +984,7 @@ export class Renderer {
       else if (aids.some((e) => Math.hypot(e.x - px, e.z - pz) < 1.3) || inside.some((b) => px > b.ax - 0.6 && px < b.bx + 0.6 && pz > b.az - 0.6 && pz < b.bz + 0.6)) held[map.idx(x, y)] = 1;
     }
     easeSteps(map, held).forEach((up, i) => { top[i] += up * ELEV; });
+    yield 'Shaping the land';
     // ---- lattice
     const S = this.lowPower ? LATTICE * 1.35 : LATTICE;
     const WX = (W + 1) * CELL, WZ = (H * ROW + 1) * CELL; // world extent
@@ -977,6 +1031,7 @@ export class Renderer {
         stony[vi] = stone / ws; road[vi] = way / ws; sand[vi] = loose / ws; rugged[vi] = m;
         red[vi] = r / ws + n; green[vi] = g / ws + n; blue[vi] = b / ws + n;
       }
+    yield 'Shaping the land';
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
     if (scenery.biome?.id === BIOME.DUNES) {
       const { stage } = scenery;
@@ -989,6 +1044,7 @@ export class Renderer {
     smoothShores(this.lat, WATER_Y);
     if (scenery.falls) this.lat.falls = shapeFalls(this.lat, scenery.falls);
     const walls = wallRelief(this.lat, look, { aids, rugged, coarse: this.lowPower });
+    yield 'Shaping the land';
     const { position, index, spots, normal } = groundMesh(this.lat, walls), geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
     const facing = new Float32Array(position.length); // for the paint of cliffs
@@ -1006,6 +1062,7 @@ export class Renderer {
     // standing height at every hex centre, from the mesh itself
     this.hts = new Float32Array(N);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.hts[map.idx(x, y)] = this.gy(hx(x, y), hz(x, y));
+    yield 'Building walls';
     // ---- walls and buildings (plants and ground paint come from the biome painter)
     for (const { key, mesh: pool, material } of this.sceneryMats) pool.material = isReady(key) ? material : MISSING;
     const wall = this.p.wall, seg = this.p.wallSeg;
@@ -1099,7 +1156,7 @@ export class Renderer {
   /** Ground height at a hex centre. */
   th(x, y) {
     const m = this.view.map;
-    return m.inb(x, y) ? this.hts[m.idx(x, y)] : 0;
+    return m.inb(x, y) && this.hts ? this.hts[m.idx(x, y)] ?? 0 : 0;
   }
   /** Height of the ground under an object: that of its cell, or of the exact spot where it stands. */
   footing(e) { return e.wx === undefined ? this.th(e.x, e.y) : this.gy(e.wx, e.wz); }
@@ -1149,9 +1206,11 @@ export class Renderer {
     for (const e of records) if (e.kind === KIND.OBJECT && STATIC.has(e.type)) sig.push(e.id, e.type, e.picked ? 1 : 0, e.herb || '');
     const s = sig.join('|');
     if (s !== this.staticSig) { this.staticSig = s; this.rebuildStatic(S); }
-    // dynamic (few, individually modelled)
-    const seen = new Set();
-    for (const e of records) {
+    // dynamic (few, individually modelled). While the world loads, those near the player come first, a few each frame.
+    const seen = new Set(), load = this.loading, until = load ? performance.now() + load.budget : Infinity;
+    let made = 0;
+    this.thingsLeft = false;
+    for (const e of load ? nearFirst(records, load.focus, entPos) : records) {
       if (e.kind !== KIND.OBJECT || STATIC.has(e.type)) continue;
       seen.add(e.id);
       const open = e.type === OBJECT.EXIT ? this.exitOpen(S) : e.open;
@@ -1162,6 +1221,7 @@ export class Renderer {
         this.bodies.hold(r, e, frozen ? ICED : null);
         continue;
       }
+      if (made++ && performance.now() > until) { this.thingsLeft = true; this.lastScan = -Infinity; continue; } // the next frame goes on
       if (r) this.drop(r.g);
       let climb = null;
       if (e.type === OBJECT.SCAFFOLD || e.type === OBJECT.BURNING_SCAFFOLD || e.type === OBJECT.LEDGE) {
@@ -2016,8 +2076,13 @@ export class Renderer {
   frame(dt, now) {
     const v = this.view;
     if (!v.state || !v.map) return;
-    if (v.map !== this.builtMap) this.clearFx(); // nothing goes on from one level to the next
-    if (v.map !== this.builtMap || (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // (also when a blast has brought a wall down)
+    if (v.map !== this.builtMap && v.map !== this.loadingMap) { // nothing goes on from one level to the next
+      this.clearFx();
+      this.loadingMap = v.map;
+      if (this.staged) this.startLoad(true); else this.resetWorld();
+    } else if (this.built && (v.state.levelInfo?.wallRev || 0) !== (this.wallRev || 0)) this.resetWorld(); // a blast has brought a wall down
+    this.loading?.frame();
+    if (!this.built) return; // the ground is still being made
     const S = v.state, t = now / 1000;
     frameCost.stage(STAGE.CREATURES);
     this.moveCreatures(S, dt);
@@ -2185,18 +2250,20 @@ export class Renderer {
       return true;
     });
     this.updateParticles(dt);
-    frameCost.stage(STAGE.SCENE);
-    this.gl.render(this.scene, this.camera);
-    frameCost.stage(STAGE.PAINT);
-    this.paint.render();
-    frameCost.stage(STAGE.VIEW);
-    if (!this.overdraw.on) this.meshView.render(this.scene, this.camera);
-    frameCost.stage(STAGE.SMOOTHING);
-    this.postAA.render();
-    frameCost.stage(STAGE.VIEW);
-    this.overdraw.render(this.scene, this.camera);
+    if (this.drawing) { // a staged build draws nothing before its shaders are compiled, or the first picture compiles them all at once
+      frameCost.stage(STAGE.SCENE);
+      this.gl.render(this.scene, this.camera);
+      frameCost.stage(STAGE.PAINT);
+      this.paint.render();
+      frameCost.stage(STAGE.VIEW);
+      if (!this.overdraw.on) this.meshView.render(this.scene, this.camera);
+      frameCost.stage(STAGE.SMOOTHING);
+      this.postAA.render();
+      frameCost.stage(STAGE.VIEW);
+      this.overdraw.render(this.scene, this.camera);
+    }
     frameCost.stage(STAGE.REST);
-    this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
+    if (!this.loading) this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
     frameCost.stage(STAGE.INTERFACE);
     this.updatePlates(S);
     frameCost.stage(STAGE.REST);
