@@ -1,7 +1,7 @@
 // The panels: backpack, crafting, character, journal, container, merchant, party and connection, and the log. They show the
 // state and send actions. What has to be aimed at the world is handed over to input.js.
 import { mountEffects } from '../../render/vfx/settings.js';
-import { ITEMS, COAT, itemName, SHOP, sellPrice, rarityOf } from '../../data/items.js';
+import { ITEMS, itemName, SHOP, sellPrice } from '../../data/items.js';
 import { OBJECTS, objName } from '../../data/objects.js';
 import { CLASSES, ATTRS } from '../../data/classes.js';
 import { HEROES } from '../../data/heroes.js';
@@ -16,6 +16,7 @@ import { itemIcon } from '../item-art.js';
 import { $, $$ } from './dom.js';
 import { Part } from './part.js';
 import { itemTip } from './tips.js';
+import { Inventory } from '../inventory.js';
 
 export class Panels extends Part {
   /**
@@ -33,6 +34,7 @@ export class Panels extends Part {
     this.container = null;
     this.shop = null;
     this.sig = {};
+    this.inventory = new Inventory(this);
     this.buildPanels();
   }
 
@@ -174,108 +176,11 @@ export class Panels extends Part {
       `<p class="subtle">Orange markers show campfires. Teal diamonds mark known quest contacts and clues.</p>` + quests + '</div>';
   }
 
-  // ================================================================ inventory
-  slotHtml(s, ref, extra = '', ph = '') {
-    if (!s) return `<div class="slot empty" data-ref="${ref}" ${extra}>${ph ? `<span class="ph">${ph}</span>` : ''}</div>`;
-    const d = ITEMS[s.id];
-    const coat = s.d?.coat ? `coat" style="--coat:${COAT[s.d.coat].c}` : '';
-    const pick = this.picking === String(ref) ? 'picking' : '';
-    return `<div class="slot r-${rarityOf(s)} ${coat} ${pick}" draggable="true" data-ref="${ref}" data-tip="${esc(itemTip(s))}" ${extra}>${itemIcon(s.id) || `<span class="g" style="color:${d.c}">${d.i}</span>`}${s.q > 1 ? `<span class="q">${s.q}</span>` : ''}</div>`;
-  }
-  // small item icon on a slot sprite, for list rows (shop, loot, recipes)
-  iconHtml(id, cls = 'ic') {
-    const d = ITEMS[id];
-    return `<span class="${cls} mini r-${rarityOf({ id })}" style="color:${d.c}">${itemIcon(id) || d.i}</span>`;
-  }
-  renderInventory(body) {
-    const me = this.me();
-    const gold = countItem(me, 'gold');
-    const slots = [];
-    for (let i = 0; i < 32; i++) slots.push(this.slotHtml(me.inv[i], me.inv[i] ? i : '', ''));
-    const used = me.inv.filter(Boolean).length;
-    body.innerHTML = `
-      <div class="grid">${slots.join('')}</div>
-      <div class="inv-foot"><span class="subtle">${used} / 32 slots</span><span class="gold">¤ ${gold}</span></div>
-      <p class="subtle">${this.touchMode ? 'Tap an item for everything you can do with it: use, equip, throw, <b>combine with another item</b>, use it on something in the world, give it to a friend.' : 'Click an item for actions. <b>Drag an item onto another to combine them</b> — onto the world to use it there, onto a party member to hand it over, onto the character sheet (P) to equip it.'}</p>`;
-    this.wireSlots(body);
-  }
-  wireSlots(root) {
-    $$('.slot', root).forEach((el) => {
-      const ref = el.dataset.ref;
-      el.onclick = (ev) => {
-        if (el.dataset.craft != null) { this.craftSlots[+el.dataset.craft] = null; this.renderPanel('craft'); return; }
-        if (ref === '') return;
-        if (this.picking != null) {
-          const first = this.picking;
-          this.picking = null;
-          if (first !== ref) this.send({ type: 'combine', refs: [first, ref] });
-          this.renderPanel('inventory');
-          return;
-        }
-        this.itemMenu(ref, ev.clientX, ev.clientY);
-      };
-      el.oncontextmenu = (ev) => { ev.preventDefault(); if (ref !== '') this.itemMenu(ref, ev.clientX, ev.clientY); };
-      el.ondragstart = (ev) => { ev.dataTransfer.setData('text/plain', ref); this.dragRef = ref; };
-      el.ondragend = () => { this.dragRef = null; $$('.slot').forEach((s) => s.classList.remove('combo-ok', 'combo-no')); };
-      el.ondragover = (ev) => {
-        ev.preventDefault();
-        if (this.dragRef == null || this.dragRef === ref) return;
-        if (el.dataset.craft != null) { el.classList.add('combo-ok'); return; }
-        if (ref === '') return;
-        const me = this.me();
-        const a = stackAt(me, this.dragRef), b = stackAt(me, ref);
-        if (!a || !b) { if (el.dataset.eslot) el.classList.add('combo-ok'); return; }
-        const m = matchCombination([a, b]);
-        el.classList.toggle('combo-ok', !!m);
-        el.classList.toggle('combo-no', !m);
-        if (m) this.popups.showTip(`<h4>Combine → ${esc(describeResult(m))}</h4>`, ev.clientX, ev.clientY);
-      };
-      el.ondragleave = () => el.classList.remove('combo-ok', 'combo-no');
-      el.ondrop = (ev) => {
-        ev.preventDefault();
-        el.classList.remove('combo-ok', 'combo-no');
-        const src = ev.dataTransfer.getData('text/plain');
-        if (src === '' || src === ref) return;
-        if (el.dataset.craft != null) { this.setCraftSlot(+el.dataset.craft, src); return; }
-        if (el.dataset.eslot) {
-          const me = this.me();
-          const tgt = stackAt(me, ref), from = stackAt(me, src);
-          if (tgt && from && matchCombination([from, tgt])) this.send({ type: 'combine', refs: [src, ref] });
-          else if (!src.startsWith('eq:')) this.send({ type: 'equip', ref: +src });
-          return;
-        }
-        if (ref === '') return;
-        const me = this.me();
-        const a = stackAt(me, src), b = stackAt(me, ref);
-        const m = a && b && matchCombination([a, b]);
-        if (m) this.send({ type: 'combine', refs: [src, ref] });
-        else if (!src.startsWith('eq:') && !ref.startsWith('eq:')) this.send({ type: 'swap', from: +src, to: +ref });
-        else this.toast("Those don't combine.");
-      };
-    });
-  }
-  itemMenu(ref, x, y) {
-    const me = this.me();
-    const s = stackAt(me, ref);
-    if (!s) return;
-    const d = ITEMS[s.id];
-    const isEq = String(ref).startsWith('eq:');
-    const o = [];
-    if (d.use && !isEq) o.push({ ic: '✚', label: d.use.drink || /Potion|Antidote/.test(d.n) ? 'Drink' : 'Use', fn: () => this.send({ type: 'use', ref: +ref }) });
-    if (d.slot && !isEq) o.push({ ic: '⛨', label: 'Equip', fn: () => this.send({ type: 'equip', ref: +ref }) });
-    if (isEq) o.push({ ic: '⛨', label: 'Unequip', fn: () => this.send({ type: 'unequip', slot: ref.slice(3) }) });
-    o.push({ ic: '☛', label: 'Use on… (pick a target)', fn: () => this.on.aim({ kind: 'apply', ref: String(ref) }) });
-    if (!isEq && s.id !== 'gold') o.push({ ic: '➚', label: `Throw… (${throwAp(me)} AP)`, fn: () => this.on.aim({ kind: 'throw', ref: String(ref) }) });
-    o.push({ ic: '⚗', label: 'Combine with… (pick an item)', fn: () => { this.picking = String(ref); this.show('inventory'); this.toast('Now click the item to combine with.', 'info'); } });
-    o.push({ ic: '⚒', label: 'Put in crafting grid', fn: () => { this.show('craft'); const i = this.craftSlots.findIndex((c) => !c); this.setCraftSlot(i < 0 ? 2 : i, String(ref)); } });
-    if (!isEq) {
-      for (const p of Object.values(this.S.entities)) if (p.kind === 'player' && p.id !== me.id && p.online) o.push({ ic: '🤝', label: `Give to ${esc(p.name)}`, fn: () => this.send({ type: 'give', ref: +ref, to: p.id }) });
-      if (this.shop && s.id !== 'gold') o.push({ ic: '¤', label: `Sell for ${sellPrice(s.id)}g${s.q > 1 ? ' (shift: all)' : ''}`, fn: (ev) => this.send({ type: 'sell', npc: this.shop, ref: +ref, all: ev?.shiftKey }) });
-      o.push({ ic: '⤓', label: 'Drop', fn: () => this.send({ type: 'drop', ref: +ref }) });
-      if (s.q > 1) o.push({ ic: '⤓', label: 'Drop all', fn: () => this.send({ type: 'drop', ref: +ref, all: true }) });
-    }
-    this.popups.showCtx(x, y, itemName(s), o, this.touchMode ? itemTip(s) : null);
-  }
+  slotHtml(...args) { return this.inventory.slotHtml(...args); }
+  iconHtml(...args) { return this.inventory.iconHtml(...args); }
+  renderInventory(body) { this.inventory.renderInventory(body); }
+  wireSlots(root) { this.inventory.wireSlots(root); }
+  itemMenu(...args) { this.inventory.itemMenu(...args); }
 
   // ================================================================ crafting
   setCraftSlot(i, ref) {
