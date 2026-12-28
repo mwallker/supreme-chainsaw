@@ -218,6 +218,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 | A two-handed stroke with the arm bent across the chest | The arm went through the body | Keep the hands forward of the chest and the elbows out, and look from the front and from above. |
 | A fallen dummy that rose straight up like a board | "Dumb": nothing pushed it off the ground | Show what carries the weight: a palm planted behind, a boot and a knee, then a hand on the knee. Check that the palm and the boots stay in place while they bear it. |
 | Brown or rust bushes on open ground | They looked like stones | Keep enough of a plant's own hue to tell it from rock: dry olive, greyed green. |
+| Trees in the way of the camera cut down to a bare stump | "Takes away too much": a wood turned into a field of poles | The whole tree stays and is seen through; only the foot of its trunk is solid. |
 
 ### Contrast
 
