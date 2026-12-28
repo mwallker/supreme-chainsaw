@@ -831,7 +831,7 @@ function draw(now) {
   elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = zoom.value;
-  if (moveCamera(dt)) r.gl.shadowMap.needsUpdate = true; // the shadows are drawn around the camera
+  moveCamera(dt);
   if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,1000);
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();

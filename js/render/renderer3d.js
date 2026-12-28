@@ -622,6 +622,7 @@ export class Renderer {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
+    this.shadedFrom = new THREE.Vector3(); // where the sun stood when its shadows were last asked for
     this.scene.add(this.sun, this.sun.target);
     // where the sun stands relative to the camera target, and scales for its light and the sky's
     // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
@@ -2166,6 +2167,8 @@ export class Renderer {
     this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
+    // The map lies around what the camera looks at. Whoever moves the camera need not know that.
+    if (!this.shadedFrom.equals(this.sun.position)) { this.shadedFrom.copy(this.sun.position); this.gl.shadowMap.needsUpdate = true; }
     const reach = (this.shadowReach ?? 26) * off, box = this.sun.shadow.camera;
     if (box.right !== reach) { Object.assign(box, { left: -reach, right: reach, top: reach, bottom: -reach, far: 100 * off }); box.updateProjectionMatrix(); this.gl.shadowMap.needsUpdate = true; }
     // combat mood
