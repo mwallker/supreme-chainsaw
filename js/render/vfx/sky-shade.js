@@ -9,14 +9,17 @@
 import * as THREE from 'three';
 import { BIOME, SKY_WAY } from '../enums.js';
 import { frameCost } from '../frame-cost.js';
+import { WIDE, layout } from '../trees/atlas.js';
 import { blockerFragment, blockerVertex, gridFillFragment, gridLayerFragment, gridRayFragment, groundMapFragment, groundRayFragment, skyHead, skyWay, wholeVertex } from '../shaders/sky-shade.glsl.js';
 
 const CELL = .5;      // units between two points of the grid
 const HEAD_ROOM = 9;  // units of the grid above the highest ground: a house of two storeys
 const LOWEST = .34;   // sine of the lowest direction: what stands low in the sky gives little light and would need a very wide map
-const CROWN = .6;     // how much of the light a crown keeps
+const CROWN = .6;     // how much of the light the leaves of a crown keep; its wood keeps all
 const QUIET = 250;    // ms without a change before it is baked again: things often come together
 const FADE = 600;     // ms in which the first bake of a world appears
+/** Where the bark lies across the sheet of every species, in texture coordinates. Nothing else lies above or below it, so this tells wood from leaves. */
+export const barkSpan = () => [layout.bark.x/WIDE,(layout.bark.x+layout.bark.w)/WIDE];
 
 /** Directions of the sky as [x, y, z], closer together above, as a level place gets most of its light from there. */
 export function skyDirections(count) {
@@ -123,7 +126,7 @@ export class SkyShade {
 
   #toolbox() {
     if (this.#tools) return this.#tools;
-    const shared = {lean:{value:new THREE.Vector2()}, from:{value:new THREE.Vector2()}, span:{value:new THREE.Vector2()}, low:{value:0}, blockers:{value:null}, crown:{value:CROWN},
+    const shared = {lean:{value:new THREE.Vector2()}, from:{value:new THREE.Vector2()}, span:{value:new THREE.Vector2()}, low:{value:0}, blockers:{value:null}, crown:{value:CROWN}, bark:{value:new THREE.Vector2(...barkSpan().map((v,k)=>v+(k ? 1e-3 : -1e-3)))},
       heights:{value:null}, extent:{value:new THREE.Vector2()}, size:{value:new THREE.Vector2()}, lattice:{value:new THREE.Vector2()}, part:{value:0}, parts:{value:new THREE.Vector4()},
       grid:{value:[1,1,1]}, across:{value:1}, cell:{value:CELL}, seen:{value:null}, layer:{value:0}, tall:{value:1}};
     const plain = {depthTest:false, depthWrite:false, toneMapped:false}, add = {...plain, blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor};

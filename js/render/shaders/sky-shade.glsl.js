@@ -1,7 +1,7 @@
 // How much of the sky a place sees: the bake, and the look into it. vfx/sky-shade.js explains how they belong together.
 
 // Everything that stands in the way is drawn along one direction of the sky. All points on a ray to the sky fall on one texel, so the texel keeps
-// the highest thing on that ray. Crowns have a channel of their own, as they let some light through.
+// the highest thing on that ray. Leaves have a channel of their own, as they let some light through. The wood of a tree lets through none.
 export const blockerVertex = /* glsl */ `
 uniform vec2 lean, from, span;
 uniform float low;
@@ -27,11 +27,12 @@ varying float high;
 #ifdef LEAVES
   varying vec2 at;
   uniform sampler2D leaves;
+  uniform vec2 bark; // from where to where it lies across the sheet of a tree
 #endif
 void main() {
   #ifdef LEAVES
     if (texture2D(leaves,at).a<.4) discard;
-    gl_FragColor = vec4(0.,high,0.,1.);
+    gl_FragColor = at.x>bark.x && at.x<bark.y ? vec4(high,0.,0.,1.) : vec4(0.,high,0.,1.);
   #else
     gl_FragColor = vec4(high,0.,0.,1.);
   #endif

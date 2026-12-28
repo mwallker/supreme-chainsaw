@@ -7,8 +7,9 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 const THREE = await import('three');
-const { seesSky, skyDirections, skySides } = await import('../js/render/vfx/sky-shade.js');
+const { barkSpan, seesSky, skyDirections, skySides } = await import('../js/render/vfx/sky-shade.js');
 const { SKY_WAY } = await import('../js/render/enums.js');
+const { WIDE, layout } = await import('../js/render/trees/atlas.js');
 
 for (const count of [32, 64]) {
   const ways = skyDirections(count), sums = ways.map(skySides).reduce((all, s) => all.map((v, k) => v + s[k]));
@@ -44,4 +45,8 @@ for (const way of Object.values(SKY_WAY)) {
 assert.equal(keys.size, Object.keys(SKY_WAY).length, 'each kind has a shader of its own');
 const plain = new THREE.MeshLambertMaterial(), key = plain.customProgramCacheKey();
 assert.equal(seesSky(plain, null).customProgramCacheKey(), key, 'without a sky a material stays as it is');
+
+// The bake tells wood, which hides the sky fully, from leaves by the column of the bark on the sheet.
+const [from, to] = barkSpan();
+for (const [id, { x, w }] of Object.entries(layout)) if (id !== 'bark') assert.ok((x + w) / WIDE < from - 1e-3 || x / WIDE > to + 1e-3, `${id} lies in the column of the bark`);
 console.log('Sky shade checks passed');
