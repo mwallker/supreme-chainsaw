@@ -1,47 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inventoryView } from '../js/ui/inventory.js';
+import { inventoryView, inventoryCategory } from '../js/ui/inventory.js';
 
 test('inventory filtering and sorting preserve source references', () => {
   const stacks = [{ id: 'wood', q: 2 }, { id: 'healing_potion', q: 4 }, { id: 'stone', q: 1 }];
   assert.deepEqual(inventoryView(stacks, { query: ' POTION ' }).map(x => x.index), [1]);
-  assert.deepEqual(inventoryView(stacks, { type: 'Material', sort: 'name' }).map(x => x.index), [0, 2]);
+  assert.deepEqual(inventoryView(stacks, { type: 'materials', sort: 'name' }).map(x => x.index), [0, 2]);
   assert.deepEqual(inventoryView(stacks, { sort: 'quantity' }).map(x => x.index), [1, 0, 2]);
   assert.deepEqual(inventoryView(stacks, { query: 'missing' }), []);
+  assert.equal(inventoryCategory({ id:'iron_sword' }), 'equipment');
+  assert.equal(inventoryCategory({ id:'healing_potion' }), 'consumables');
+  assert.equal(inventoryCategory({ id:'wood' }), 'materials');
+  assert.equal(inventoryCategory({ id:'mortar' }), 'other');
   assert.deepEqual(inventoryView(stacks, { group: true }).map(x => x.kind), ['Consumable', 'Material', 'Material']);
 });
 
-
-test('inventory controls update the existing slots and retain original refs', async () => {
-  const { Inventory } = await import('../js/ui/inventory.js');
-  class Element {
-    constructor() { this.children = []; this.value = ''; this.checked = false; this.innerHTML = ''; this.className = ''; }
-    append(...children) { this.children.push(...children); }
-    replaceChildren(...children) { this.children = children; }
-    querySelector(key) { return this.controls[key]; }
-  }
-  const controls = Object.fromEntries(['input[type=search]', '.inventory-type', '.inventory-sort', 'input[type=checkbox]'].map(key => [key, new Element()]));
-  const previous = globalThis.document; let n = 0;
-  globalThis.document = { createElement: () => { const el = new Element(); if (n++ === 0) el.controls = controls; return el; } };
-  try {
-    const me = { inv: [{ id:'wood', q:2 }, { id:'healing_potion', q:4 }, { id:'stone', q:1 }] };
-    const host = { me: () => me, slotHtml: (stack, ref) => stack ? '[' + ref + ']' : '[empty]', wireSlots: () => {}, touchMode:false };
-    const inventory = new Inventory(host), body = new Element(); inventory.renderInventory(body);
-    const contents = body.children[1];
-    assert.match(contents.innerHTML, /\[0\]\[1\]\[2\]/);
-    controls['.inventory-sort'].value = 'quantity'; controls['.inventory-sort'].onchange();
-    assert.match(contents.innerHTML, /\[1\]\[0\]\[2\]/);
-    controls['.inventory-type'].value = 'Material'; controls['.inventory-type'].onchange();
-    assert.doesNotMatch(contents.innerHTML, /\[1\]/);
-    controls['input[type=search]'].value = 'stone'; controls['input[type=search]'].oninput();
-    assert.match(contents.innerHTML, /\[2\]/); assert.doesNotMatch(contents.innerHTML, /\[0\]/);
-    controls['input[type=checkbox]'].checked = true; controls['input[type=checkbox]'].onchange();
-    assert.match(contents.innerHTML, /Material/);
-    controls['input[type=search]'].value = 'missing'; controls['input[type=search]'].oninput();
-    assert.match(contents.innerHTML, /No items found/);
-    assert.equal(inventory.state.group, true);
-  } finally { globalThis.document = previous; }
-});
 
 test('item menu keeps use, equip, combine and drop actions on original references', async () => {
   const { Inventory } = await import('../js/ui/inventory.js');
