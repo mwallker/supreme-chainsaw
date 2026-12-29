@@ -31,7 +31,7 @@
 <h1>Что тянет за собой страница</h1>
 <div class="bar">
   <label>Страница <select id="page"></select></label>
-  <label>Размер <select id="measure"><option value="gz">gzip (по сети)</option><option value="raw">исходный</option></select></label>
+  <label>Размер <select id="measure"><option value="gz">gzip (если сервер сжимает)</option><option value="raw">исходный</option></select></label>
   <label><input type="checkbox" id="assets"> картинки и шрифты</label>
   <input id="find" type="search" placeholder="найти файл…">
 </div>
@@ -47,7 +47,7 @@
     <svg id="graph" viewBox="0 0 800 420" width="100%"></svg>
     <h2>Все файлы страницы</h2>
     <table id="list"></table>
-    <details><summary id="unusedTitle"></summary><p>Их не достаёт ни одна из страниц карты. Другая страница, инструмент или путь, собранный на ходу, может ими пользоваться.</p><ul id="unused"></ul></details>
+    <details><summary id="unusedTitle"></summary><p>Их не достаёт ни одна из страниц карты. Кампания (index.html) в карту не входит, и большая часть списка, видимо, относится к ней. Другая страница, инструмент или путь, собранный на ходу, может ими пользоваться.</p><ul id="unused"></ul></details>
   </div>
   <aside id="info"></aside>
 </main>
@@ -64,7 +64,7 @@ let page = Object.keys(graphs)[0], measure = 'gz', selected = null;
 
 const edges = () => graphs[page];
 const idsOf = () => Object.keys(edges());
-const shown = () => idsOf().filter((id) => id !== page && nodes[id].layer !== 'external' && !off.has(groupOf(id)) && ($('assets').checked || nodes[id].layer !== 'assets'));
+const shown = () => idsOf().filter((id) => nodes[id].layer !== 'external' && !off.has(groupOf(id)) && ($('assets').checked || nodes[id].layer !== 'assets'));
 const size = (ids) => ids.reduce((a, id) => a + nodes[id][measure], 0);
 /** Everything reached from the page, without going through `skip`, with the file that first brought each. */
 function reach(skip) {
@@ -97,8 +97,9 @@ function select(id) {
   const from = reach(), chain = [];
   for (let at = id; at; at = from.get(at)) chain.unshift(at);
   info.append(listOf('Почему он здесь: кратчайшая цепочка', chain.map((c, i) => [i ? '↳ ' : '', link(c)])));
-  const kept = reach(id), lost = idsOf().filter((x) => !kept.has(x));
-  info.append(el('h3', 'Если убрать'), el('p', `Уйдёт файлов: ${lost.length}, ${kb(size(lost))}${measure === 'gz' ? ' gzip' : ''}. Остальное, что он импортирует, тянут и другие.`));
+  const kept = reach(id), lost = idsOf().filter((x) => !kept.has(x) && nodes[x].layer !== 'external');
+  const code = lost.filter((x) => nodes[x].layer !== 'assets'), pictures = lost.filter((x) => nodes[x].layer === 'assets');
+  info.append(el('h3', 'Если убрать'), el('p', `Уйдёт файлов кода: ${code.length}, ${kb(size(code))}${measure === 'gz' ? ' gzip' : ''}${pictures.length ? `; картинок и шрифтов: ${pictures.length}, ${kb(size(pictures))}` : ''}. Остальное, что он импортирует, тянут и другие.`));
   info.append(listOf('Его импортируют', importers(id).map(link)));
   info.append(listOf('Он импортирует', edges()[id].map((e) => [link(e.to), e.kind === 'import' ? '' : ` · ${{ worker:'воркер', template:'путь по шаблону', asset:'ресурс', style:'стиль', script:'скрипт', dynamic:'динамически', fetched:'читается как текст', external:'внешний' }[e.kind]}`])));
   mark();
@@ -165,7 +166,10 @@ function drawGraph() {
       $('info').replaceChildren(listOf(`${GROUPS[a]} тянет: ${GROUPS[b]}`, items));
     };
     svg.append(path);
-    labels.push(make('text', { x:(sx + 2 * mx + ex) / 4, y:(sy + 2 * my + ey) / 4 + 4, 'text-anchor':'middle', style:'paint-order:stroke;stroke:var(--bg);stroke-width:4' }, pairs.length));
+    const at = (t) => [(1 - t) * (1 - t) * sx + 2 * t * (1 - t) * mx + t * t * ex, (1 - t) * (1 - t) * sy + 2 * t * (1 - t) * my + t * t * ey];
+    const free = ([x, y]) => !Object.values(PLACE).some(([bx, by]) => x > bx - 8 && x < bx + 128 && y > by - 8 && y < by + 52);
+    const [lx, ly] = [.5, .35, .65, .25, .75, .15, .85].map(at).find(free) || at(.5);
+    labels.push(make('text', { x:lx, y:ly + 4, 'text-anchor':'middle', style:'paint-order:stroke;stroke:var(--bg);stroke-width:4' }, pairs.length));
   }
   for (const [g, [x, y]] of Object.entries(PLACE)) {
     const list = [...ids].filter((id) => groupOf(id) === g);
@@ -196,7 +200,7 @@ function drawList() {
 }
 
 function draw() {
-  const ids = idsOf().filter((id) => id !== page && nodes[id].layer !== 'external');
+  const ids = idsOf().filter((id) => nodes[id].layer !== 'external');
   const code = ids.filter((id) => nodes[id].layer !== 'assets'), vendor = code.filter((id) => nodes[id].layer === 'vendor'), assets = ids.filter((id) => nodes[id].layer === 'assets');
   $('tiles').replaceChildren(...[[code.length, 'файлов кода и CSS'], [kb(size(code)), measure === 'gz' ? 'кода, gzip' : 'кода, исходный'], [Math.round(100 * size(vendor) / size(code)) + '%', 'из них vendor'], [kb(size(assets)), `картинок и шрифтов: ${assets.length}`], [idsOf().filter((id) => nodes[id].layer === 'external').length, 'внешних адресов']]
     .map(([v, label]) => { const t = el('div', null, 'tile'); t.append(el('b', v), el('span', label)); return t; }));
