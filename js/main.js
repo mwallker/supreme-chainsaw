@@ -9,7 +9,7 @@ import { SKILLS } from './sim/skills.js';
 import { Game } from './sim/game.js';
 import { questMarkers } from './sim/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
-import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
+import { joinRoom, openRoom } from './net/rooms.js';
 import { Renderer } from './render/renderer3d.js';
 import { UI } from './ui/hud.js';
 import { mountSettings } from './ui/settings-menu.js';
@@ -224,19 +224,14 @@ const charLine = (c) => c ? `<b>${esc(c.name)}</b> <span class="subtle">${c.leve
 const portrait = (c) => `<div class="por" style="background:${c ? c.color : '#554'}">${c ? CLASSES[c.cls].glyph : '?'}</div>`;
 
 /**
- * Open the room: one short code, reachable from this browser (other tabs) and over the internet (peer-to-peer).
+ * Open the room: one short code, reachable from this browser (other tabs) and over the internet, see net/rooms.js.
  * The internet part starts in the background, so the code is usable immediately.
  */
-function openRoom(session, net, changed) {
+function hostRoom(session, net, changed) {
   net.mode = 'room';
   net.code = randomCode(5);
   net.online = null; // null = still connecting
-  const tabs = new TabsHost(net.code);
-  session.attach(tabs);
-  tabs.start().catch(() => {});
-  const peer = new PeerHost(net.code);
-  session.attach(peer);
-  peer.start().then(() => { net.online = true; }).catch((err) => { net.online = false; net.error = err.message; }).finally(changed);
+  openRoom(session, net.code).then(() => { net.online = true; }).catch((err) => { net.online = false; net.error = err.message; }).finally(changed);
 }
 
 /** Enter the running world as the host (solo or multiplayer). */
@@ -296,7 +291,7 @@ async function continueCampaign() {
   const session = new HostSession({ game, owners: save.owners });
   if (session.hostEid == null) { const p = game.players()[0]; if (p) session.assign(HOST_PID, p.id); }
   const net = {};
-  openRoom(session, net, () => net.changed?.());
+  hostRoom(session, net, () => net.changed?.());
   const r = session.start();
   if (r.error) return connError(r.error);
   runHostGame(session, { kind: 'multi', net, showCode: true }, r.eid, true);
@@ -310,7 +305,7 @@ function openHostLobby() {
   window.__host = { session }; // handy for debugging
   session.on('lobby', () => renderHostLobby(lobby));
   startTicker(session);
-  openRoom(session, net, () => renderHostLobby(lobby));
+  hostRoom(session, net, () => renderHostLobby(lobby));
   showScreen('lobby');
   renderHostLobby(lobby);
 }
@@ -366,21 +361,12 @@ async function startHostCampaign(lobby) {
 }
 
 // ------------------------------------------------------------------ client
-/** Try this browser's other tabs and the internet at the same time; the first to answer wins. */
-function connectToRoom(code) {
-  return new Promise((resolve, reject) => {
-    let done = false, failed = 0, peerErr = null;
-    const win = (ch, perTab) => { if (done) return ch.close(); done = true; resolve({ ch, perTab }); };
-    const fail = () => { if (++failed === 2 && !done) reject(peerErr); };
-    tabsConnect(code, 2500).then((ch) => win(ch, true), fail);
-    peerConnect(code).then((ch) => win(ch, false), (err) => { peerErr = err; fail(); });
-  });
-}
 async function startClient(code) {
   let ch, perTab;
   try {
     connScreen('Connecting…', `<p>Looking for room <b>${esc(code)}</b>…</p>`);
-    ({ ch, perTab } = await connectToRoom(code));
+    const { channel, transport } = await joinRoom(code);
+    ch = channel; perTab = transport.scope === 'browser';
   } catch (err) { return connError(err.message); }
   connScreen('Joining…', '<p>Connected. Asking the host for a seat…</p>');
   const cs = new ClientSession(ch);

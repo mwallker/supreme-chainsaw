@@ -22,6 +22,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist'), ASSETS = path.join(DIST, 'assets');
 const THREE = path.join(ROOT, 'vendor/three.module.min.js');
 const TARGET = 'es2022';
+/** The relay for multiplayer, see docs/NETWORK.md. Without it players connect to each other directly. */
+const RELAY = process.env.EMBERWAKE_RELAY?.trim() || '';
+if (RELAY && !/^wss:\/\/[^\s/]+(\/[^\s?#]*)?$/.test(RELAY)) throw new Error(`EMBERWAKE_RELAY must look like wss://emberwake-relay.name.workers.dev, not ${RELAY}`);
 
 /** Images that the HUD finds by the id of an item, skill or hero, so their names stay. PNGs become WebP, and `}.png` in js/ui with them. */
 const BY_ID = ['img/ui/hud/items', 'img/ui/hud/skills', 'img/ui/hud/hero'];
@@ -118,7 +121,7 @@ async function bundleJs(entry) {
   })).outputFiles[0].contents);
   const { outputFiles: [out] } = await esbuild.build({
     ...entry, bundle: true, minify: true, write: false, format: 'esm', target: TARGET, legalComments: 'none',
-    alias: { three: THREE }, define: { 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [moduleFiles],
+    alias: { three: THREE }, define: { 'globalThis.EMBERWAKE_RELAY': JSON.stringify(RELAY), 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [moduleFiles],
   });
   check(out.text, Object.values(entry.entryPoints || ['page']).join());
   return out.contents;
@@ -193,5 +196,5 @@ for (const f of files) {
   groups.set(key, g);
 }
 const rows = [...groups].sort((a, b) => b[1].sent - a[1].sent), sum = (k) => rows.reduce((n, [, g]) => n + g[k], 0);
-console.log(`out: dist\nfiles: ${files.length}\nkB: ${kb(sum('raw'))}\nkB_brotli: ${kb(sum('sent'))}\nlargest[${Math.min(rows.length, 12)}]{file,count,kB,kB_brotli}:`);
+console.log(`out: dist\nrelay: ${RELAY || 'none'}\nfiles: ${files.length}\nkB: ${kb(sum('raw'))}\nkB_brotli: ${kb(sum('sent'))}\nlargest[${Math.min(rows.length, 12)}]{file,count,kB,kB_brotli}:`);
 for (const [key, g] of rows.slice(0, 12)) console.log(`  ${key},${g.count},${kb(g.raw)},${kb(g.sent)}`);

@@ -97,7 +97,8 @@ The start screen has two choices — **New campaign** and **Continue campaign** 
 
 The host's browser runs the authoritative simulation; there is no dedicated server. Clients send *intents* (move, attack, combine…); the host validates them and streams per-entity JSON diffs back at 10 Hz. Players never choose a connection type: one room code works for everything.
 
-- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake.
+- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake. Where that fails for some players, a relay of our own can carry the messages instead (`server/`, off until it is deployed).
+- Transports are separate from the game: [docs/NETWORK.md](docs/NETWORK.md) tells how to add one and how to deploy the relay.
 - Other tabs of the same browser connect without any server (`BroadcastChannel`), which is also how to test multiplayer on one computer: each tab is its own player. If the internet service is unreachable, the host sees a notice and the code still works for the same browser.
 - A heartbeat frees the slot of anyone who disappears without saying goodbye.
 - Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
@@ -328,7 +329,7 @@ js/
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
              A* with any-angle straightening, 3D line of sight), hex.js (cell grid math), entities.js
-  net/       transport.js (PeerJS / BroadcastChannel + chunking; copy-paste WebRTC signalling is still there but no longer offered in the UI), session.js (host diffing, client replica)
+  net/       session.js (host diffing, client replica), rooms.js (opens and joins rooms on every transport), channel.js (messages, chunking), transports/ (tabs.js, peerjs.js, relay.js; manual.js, copy-paste WebRTC signalling, is not offered in the UI)
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
@@ -362,6 +363,8 @@ tests/draw-list.test.js   the list of draw calls adds up, and tells the picture 
 tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
 tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
+server/   the relay for multiplayer, a Cloudflare Worker, see docs/NETWORK.md
+tests/rooms.test.js   a game of four over the relay, and how transports are chosen
 tools/build.mjs     makes dist/ for a static host (`npm run build`), see "Publish it"
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
@@ -387,4 +390,4 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 
 - The whole party is pulled into a fight, even members far away.
 - The world is fully visible. Defeated enemies stay defeated, and the host runs the simulation.
-- Internet play depends on the public PeerJS broker being up; some strict NATs need a TURN server, which isn't included.
+- Internet play depends on the public PeerJS broker being up; some strict NATs need the relay, see docs/NETWORK.md.

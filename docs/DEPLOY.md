@@ -58,5 +58,6 @@ The game runs in a frame there, so the invite links of a multiplayer game do not
 
 ## Multiplayer
 
-Players connect to each other directly, without a server of ours. For that the page loads PeerJS from unpkg.com and uses its
-public service, so both must be reachable.
+It works without a server of ours: players connect to each other directly. For that the page loads PeerJS from unpkg.com and uses its
+public service, so both must be reachable, and players behind strict networks may fail to connect. For them there is a relay to deploy
+on Cloudflare, see [NETWORK.md](NETWORK.md).
