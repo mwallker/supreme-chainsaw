@@ -23,7 +23,7 @@ const fixtures = /** @satisfies {Record<string, Fixture>} */ ({
   flower: { n: 'Flowers', block: false },
   lupine: { n: 'Lupines', block: false },
   pad: { n: 'Lily Pads', block: false },
-  // what belongs to a house, see render/buildings/plan.js. Chests are objects
+  // what belongs to a house, see plans/house.js. Chests are objects
   chimney: { n: 'Chimney', block: true },
   hearth: { n: 'Hearth', block: true },
   bed: { n: 'Bed', block: true },

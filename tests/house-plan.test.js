@@ -2,7 +2,7 @@
 // unnoticed. These are fingerprints of the plans. If one differs on purpose, run the test with --print and put the new ones here.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { choices, cottagePlan } from '../js/render/buildings/plan.js';
+import { choices, cottagePlan } from '../js/plans/house.js';
 
 const auto = Object.fromEntries(Object.keys(choices).filter((id) => choices[id].includes('auto')).map((id) => [id, 'auto']));
 const cases = { 'by default': {}, 'all left to the seed': auto, 'small and new': { size: 0, wear: 0, ivy: 0 }, 'large and worn': { ...auto, size: 1, wear: 1, ivy: 1 } };

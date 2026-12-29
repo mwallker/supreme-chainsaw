@@ -86,6 +86,24 @@ export const ROOF = Object.freeze({ SHINGLE: 'shingle', THATCH: 'thatch' });
 export const WING = Object.freeze({ NONE: 'none', LOW: 'low', TALL: 'tall' });
 export const LEAN_TO = Object.freeze({ NONE: 'none', YES: 'yes' });
 
+// ---- the plans of houses, see plans/house.js
+export const GABLES = Object.freeze({ PLAIN: 'plain', BOARDS: 'boards' });
+export const CANOPY = Object.freeze({ NONE: 'none', YES: 'yes' });
+export const CHIMNEY = Object.freeze({ OUTSIDE: 'outside', INSIDE: 'inside' });
+/** The walls of a house by name. With a wing, the front has one more on each side of it. */
+export const HOUSE_SIDE = Object.freeze({
+  FRONT: 'front', BACK: 'back', LEFT: 'left', RIGHT: 'right', WING: 'wing', WING_LEFT: 'wing-left', WING_RIGHT: 'wing-right',
+});
+/** What is in a wall. `upper` is a window of the framed storey. */
+export const OPENING = Object.freeze({ DOOR: 'door', WINDOW: 'window', UPPER: 'upper', ATTIC: 'attic' });
+/** What stands in a house and round it, see buildings/props.js. */
+export const FURNISHING = Object.freeze({
+  HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
+  CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
+});
+/** A choice that is left to the seed. */
+export const AUTO = 'auto';
+
 // ---- quests
 /** How a quest stands. A stage of a quest names only the last two. */
 export const QUEST_STATUS = Object.freeze({ AVAILABLE: 'available', ACTIVE: 'active', FAILED: 'failed', COMPLETED: 'completed' });

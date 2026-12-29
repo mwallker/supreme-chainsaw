@@ -1,7 +1,7 @@
 // The one way to put a 3D model into the world: "a house there", "a tree here". The playground, the stress test and the render
 // catalog make their models with these functions. Nothing is modelled here: each function hands over to the module that does it.
 //
-//   createHouse(r, { x, z, yaw, seed, skin, roof, … })      choices and sliders of buildings/plan.js, or a finished `plan`
+//   createHouse(r, { x, z, yaw, seed, skin, roof, … })      choices and sliders of plans/house.js, or a finished `plan`
 //   createTree(r, { x, z, yaw, scale, seed, species, … })    options of trees/plan.js, or a finished `plan`
 //   createTrees(r, [{ … }, { … }])                           a whole wood as one model
 //   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
@@ -26,7 +26,7 @@ import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { isStill } from '../stillness.js';
 import { levelScenery } from '../vfx/land.js';
-import { choices, cottagePlan, covers, PATH } from '../buildings/plan.js';
+import { choices, cottagePlan, covers, PATH } from '../../plans/house.js';
 import { buildCottage } from '../buildings/cottage.js';
 import { layOutElements } from '../buildings/catalog.js';
 import { sharedBuilding } from '../buildings/shared.js';

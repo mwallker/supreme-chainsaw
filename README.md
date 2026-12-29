@@ -336,7 +336,8 @@ js/
   render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import
   render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
-  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
+  plans/        what a seed gives, without drawing it: house.js (walls, openings, furniture), woods.js (the colours of wood)
+  render/buildings/  procedural houses: elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop

@@ -10,7 +10,7 @@ import { mulberry32 } from '../js/rng.js';
 import { BEINGS, FIXTURES, blocks } from '../js/data/blocking.js';
 import { OBJECTS } from '../js/data/objects.js';
 import { TILES } from '../js/data/tiles.js';
-import { cottagePlan } from '../js/render/buildings/plan.js';
+import { cottagePlan } from '../js/plans/house.js';
 import { biomes, layoutBiome, stage, SIDE } from '../js/render/vfx/biome-profiles.js';
 import { WADE, depthAt, fathom } from '../js/render/vfx/water-depth.js';
 

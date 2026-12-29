@@ -1,8 +1,8 @@
 // The houses of data/scenery.js as the simulation knows them: walls that stop creatures, a doorway to go through, and furniture to walk
-// round. All of it comes from the plan that the renderer draws, so what one sees and what one bumps into are the same.
+// round. All of it comes from the plan of plans/house.js that the renderer draws, so what one sees and what one bumps into are the same.
 import { KIND } from '../data/enums.js';
 import { FORM } from './enums.js';
-import { cottagePlan, covers, PATH, WALL } from '../render/buildings/plan.js';
+import { cottagePlan, covers, PATH, WALL } from '../plans/house.js';
 import { blocks } from '../data/blocking.js';
 import { placeAt } from '../util.js';
 import { hx, hz, worldToHex } from './hex.js';

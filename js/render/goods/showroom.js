@@ -5,7 +5,7 @@ import { stage } from '../vfx/biomes.js';
 import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
 import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
-import { stains } from '../buildings/stains.js';
+import { stains } from '../../plans/woods.js';
 
 const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest', strongbox:'Strongbox'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */

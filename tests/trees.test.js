@@ -6,7 +6,7 @@ import { paintRamp } from '../js/render/vfx/paint.js';
 import { closest, detailOf, shareOf } from '../js/render/detail.js';
 import { SCENERY } from '../js/data/scenery.js';
 import { inMetres } from '../js/data/scale.js';
-import { DOOR_TOP, EAVE } from '../js/render/buildings/plan.js';
+import { DOOR_TOP, EAVE } from '../js/plans/house.js';
 import { veilOf } from '../js/render/trees/veil.js';
 import { growTree } from '../js/render/trees/grow.js';
 import { kinds, treePlan } from '../js/render/trees/plan.js';

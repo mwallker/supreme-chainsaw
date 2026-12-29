@@ -1,7 +1,7 @@
 import { REGION, TEXTURE } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { SHEET, TALL, PAD, layout, GLAZED, STACK, COURSES } from './atlas.js';
-import { GLASS } from './plan.js';
+import { GLASS } from '../../plans/house.js';
 import { COURSE, END, FLAT, TOP, strip } from './shingles.js';
 import { paintStraw, WIDE } from './straw.js';
 import { clamp, easel, lerp, mix, noise, step } from './brush.js';

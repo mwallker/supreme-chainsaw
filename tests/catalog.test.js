@@ -10,7 +10,7 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { CATALOG, REACTIONS } = await import('../js/render/catalog.js');
 const { NOT_READY } = await import('../js/render/status.js');
-const { cottagePlan, covers } = await import('../js/render/buildings/plan.js');
+const { cottagePlan, covers } = await import('../js/plans/house.js');
 const { TILES } = await import('../js/data/tiles.js');
 const { FX, GROUND_ID, SURFACE } = await import('../js/sim/enums.js');
 const { GROUND, SURF, surfaceName } = await import('../js/sim/rules.js');

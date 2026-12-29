@@ -4,7 +4,7 @@ import { SCENERY } from '../js/data/scenery.js';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
 import { species } from '../js/render/trees/species.js';
-import { choices } from '../js/render/buildings/plan.js';
+import { choices } from '../js/plans/house.js';
 import { ITEMS } from '../js/data/items.js';
 import { generateLevel } from '../js/sim/worldgen.js';
 import { Game } from '../js/sim/game.js';

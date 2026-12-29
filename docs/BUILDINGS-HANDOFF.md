@@ -47,4 +47,4 @@ Everything else outside is approved or accepted for now: stone, shingles, thatch
 - **Close-ups:** `NODE_PATH=$(npm root -g) node tools/shoot-cottage.mjs OUT_DIR door,barrel 1-shingle-50-45-20-1` shows view and mesh. `VIEWS` in the tool lists all views; `room`, `hall` and `plaster` need `--inside`. `--plain` leaves the mesh out, `--joints` shows the baked shade. It does not print shader errors, so listen to the page's console after changing a shader.
 - **Night:** set `r.view.state.time` to minutes after midnight, such as `23*60`, in a copy of the tool.
 - **Counting triangles:** call `buildCottage(plan, {})` in Node with a `module.register` hook that resolves `three` to `vendor/three.module.min.js`.
-- **New choices in `plan.js`** need draws of their own (`pick` in `cottagePlan()`), or every existing house changes.
+- **New choices in `js/plans/house.js`** need draws of their own (`pick` in `cottagePlan()`), or every existing house changes.

@@ -27,8 +27,6 @@ const MAY_IMPORT = {
 const HEADLESS = new Set(['core', 'net']);
 
 const KNOWN = [
-  // The simulation takes the plan of a house from the folder that draws it.
-  'sim/houses.js -> render/buildings/plan.js',
   // The renderer and what it draws with report to the developer tools directly.
   'render/renderer3d.js -> render/mesh-view.js',
   'render/renderer3d.js -> render/gpu-cost.js',

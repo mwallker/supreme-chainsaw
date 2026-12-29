@@ -4,10 +4,9 @@
 //
 // Local space in metres: x along the main ridge, +z towards the front, y up from the floor.
 // Walls run on a grid of one metre, the width of a wall panel in elements.js. A doorway takes two panels.
-import { LEAN_TO, ROOF, SKIN, WING } from '../../data/enums.js';
-import { AUTO, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING } from '../enums.js';
-import { mulberry32 } from '../../rng.js';
-import { woodFor, woods } from './stains.js';
+import { AUTO, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, LEAN_TO, OPENING, ROOF, SKIN, WING } from '../data/enums.js';
+import { mulberry32 } from '../rng.js';
+import { woodFor, woods } from './woods.js';
 
 export const WALL = .3;       // wall thickness
 export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the grid of cells, see wallCloses in sim/map.js
