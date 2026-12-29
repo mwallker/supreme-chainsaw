@@ -12,7 +12,9 @@ const { detailLevel, showLevel } = await import('../js/render/vfx/status/detail.
 for (const broken of [null, undefined, '', '{', 'null', '7', '[]']) assert.deepEqual(readSettings(broken), {}, `nothing chosen: ${broken}`);
 assert.deepEqual(readSettings('{"cartoon":false,"resolution":0.75,"detail":2}'), { cartoon: false, resolution: 0.75, detail: 2 });
 assert.deepEqual(readSettings('{"cartoon":"no","resolution":40,"detail":"2","gone":true,"toString":true}'), {}, 'values that are not offered are left out');
-for (const [id, { options, initial }] of Object.entries(SETTINGS)) assert.ok(options ? options.some(([v]) => v === initial) : initial === true, `${id} begins with something it offers`);
+assert.deepEqual(readSettings('{"cartoon":false,"grading":true,"gradingStrength":0.65}'), { cartoon: false, grading: true, gradingStrength: 0.65 }, 'the grading does not need the cartoon look');
+assert.deepEqual(readSettings('{"gradingStrength":9,"grading":1}'), {}, 'a strength out of its range');
+for (const [id, { options, range, initial }] of Object.entries(SETTINGS)) assert.ok(options ? options.some(([v]) => v === initial) : range ? initial >= range[0] && initial <= range[1] : initial === true, `${id} begins with something it offers`);
 
 const mesh = { userData: { levels: [[0, 9], [9, 6], [15, 3]] }, geometry: { setDrawRange(...range) { this.range = range; } } };
 assert.equal(detailLevel(400), 0);

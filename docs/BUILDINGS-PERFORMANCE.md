@@ -184,7 +184,7 @@ Both concerned the showroom, and both are fixed.
 - **Second visit** opens the page again in the same browser, once the textures are stored.
 - **Stages** are timed by wrappers that the script adds to the modules on their way to the browser. If a function is renamed, the report says which stage is missing; update `STAGES` in `tools/perf-buildings.mjs`. The profile covers the main thread only, not workers.
 - **house** under *Drawing* is the scene with the house minus the scene without it. **solid shader** is what stays of that against plain grey.
-- **Painted look** compares the same view with the filter (`js/render/paint-filter.js`) and without it, in turns. **extra** is the difference of the whole frame, **filter alone** the time of its own passes. Without a card, `npm run perf:paint -- --software` compares them on the processor, in one small size.
+- **Painted look** compares the same view with the filter (`js/render/paint-filter.js`) and without it, in turns. The color grading of the biome is part of the filter here, and off without it. **extra** is the difference of the whole frame, **filter alone** the time of its own passes. Without a card, `npm run perf:paint -- --software` compares them on the processor, in one small size.
 - **The test costs no more than the game.** It draws at the pace of the screen and does not wait for the card. Drawing as fast as possible loads the processor and gives other numbers: JavaScript took 0.3 to 0.8 ms per frame that way and 0.9 to 1.0 ms at the pace of the game.
 - **Without a graphics card** the script draws by software, says so, and leaves the drawing out. That way has not been run to its end yet. Building in software loads all cores, so ask the owner before using `--software` on their PC.
 

@@ -964,6 +964,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     deckAt:crossings?.at, nearCrossing:crossings?.near,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
+    /** The colours of the finished picture, see palettes.js and ../paint-filter.js. */
+    grade:look.grade,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
     footAt:cave?.footAt,
     /** And how high the rock is drawn there for a camera, which some of it is cut off for. */

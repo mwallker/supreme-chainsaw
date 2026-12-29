@@ -2251,6 +2251,7 @@ export class Renderer {
       frameCost.stage(STAGE.SCENE);
       this.gl.render(this.scene, this.camera);
       frameCost.stage(STAGE.PAINT);
+      this.paint.grade = this.land?.grade ?? null;
       this.paint.render();
       frameCost.stage(STAGE.VIEW);
       if (!this.overdraw?.on) this.meshView?.render(this.scene, this.camera);

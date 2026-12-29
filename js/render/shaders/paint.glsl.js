@@ -59,9 +59,36 @@ void main() {
   gl_FragColor = vec4(total.rgb / total.a, 1.);
 }`;
 
+// The colours of a biome over the finished picture, see `grade` in ../vfx/palettes.js. The tints leave the brightness as it is, and black black.
+const GRADE = /* glsl */ `
+uniform float grade, gradeColour, gradeContrast; uniform vec3 gradeShade, gradeLight;
+vec3 bend(vec3 c, float contrast) { // away from a middle grey or towards it. Black and white stay, so nothing is cut off
+  const float MID = .4;
+  vec3 dark = MID * pow(c / MID, vec3(contrast)), pale = 1. - (1. - MID) * pow((1. - c) / (1. - MID), vec3(contrast));
+  return mix(dark, pale, step(MID, c));
+}
+vec3 graded(vec3 c) {
+  if (grade <= 0.) return c;
+  float light = dot(c, vec3(.299, .587, .114));
+  vec3 to = mix(vec3(light), c, gradeColour) * mix(gradeShade, gradeLight, smoothstep(.12, .65, light));
+  to = bend(clamp(to, 0., 1.), gradeContrast);
+  // Fire, poison and marks on the ground say something by their colour: what is that strong keeps its own.
+  float strong = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  to = mix(to, c, smoothstep(.45, .75, strong));
+  // Less than one step of the screen, so that smooth dark ground does not fall into bands.
+  return to + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
+}`;
+
+// The grade by itself, for a picture without the painted look.
+export const paintGrade = /* glsl */ `
+uniform sampler2D frame; varying vec2 vUv;
+${GRADE}
+void main() { gl_FragColor = vec4(graded(texture2D(frame, vUv).rgb), 1.); }`;
+
 export const paintFinish = /* glsl */ `
 uniform sampler2D frame, painted; uniform vec2 px;
-uniform float amount, detail, outline, relief, steps, richness, contrast; varying vec2 vUv;
+uniform float amount, detail, outline, relief, steps, richness, warmth, contrast; varying vec2 vUv;
+${GRADE}
 const vec3 LUMA = vec3(.299, .587, .114);
 vec3 at(float x, float y) { return texture2D(painted, vUv + vec2(x, y) * px).rgb; }
 void main() {
@@ -94,16 +121,13 @@ void main() {
   ink *= smoothstep(.15, .6, (beyond - low) / max(high - low, .02));
   c = mix(c, c * c * vec3(.4, .32, .36), min(ink, 1.));
 
-  // Fuller colour, warm light and cool shade.
+  // Fuller colour, and warm light and cool shade where the biome has no grade of its own.
   light = dot(c, LUMA);
   c = mix(vec3(light), c, 1. + .45 * richness);
-  c += mix(vec3(-.018, -.004, .03), vec3(.03, .012, -.022), smoothstep(.12, .65, light)) * richness;
+  c += mix(vec3(-.018, -.004, .03), vec3(.03, .012, -.022), smoothstep(.12, .65, light)) * warmth;
   c = mix(c, c * c * (3. - 2. * c), .3 * richness);
   c = clamp(c, 0., 1.);
 
-  // Contrast bends the tones away from a middle grey or towards it. Black and white stay, so nothing is cut off.
-  const float MID = .4;
-  vec3 dark = MID * pow(c / MID, vec3(contrast)), pale = 1. - (1. - MID) * pow((1. - c) / (1. - MID), vec3(contrast));
-  c = mix(dark, pale, step(MID, c));
-  gl_FragColor = vec4(mix(raw, c, amount), 1.);
+  c = bend(c, contrast);
+  gl_FragColor = vec4(graded(mix(raw, c, amount)), 1.);
 }`;
