@@ -30,7 +30,7 @@ import { questJournal, questMarkers } from '../js/sim/quests.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
 import { T, TILES } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_TOKEN } from '../js/net/session.js';
-import { Channel } from '../js/net/transport.js';
+import { Channel } from '../js/net/channel.js';
 import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
 import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.js';
 import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';

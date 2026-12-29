@@ -170,7 +170,7 @@ graph TD
 - Дубли: 28 клонов, 0,37 % строк. Заметные пары: `status/sheets.js` и `vfx/water-maps.js`; `sim/game.js` и `sim/tactics.js`; `sim/bots.js` и `sim/rules.js`.
 - Мёртвые экспорты: `syncHouses` (`models/houses.js`), `elementColor` (`sim/elements.js`), `chilledFrostColor`, `slipperyStreakHead`, `slipperyStreakColor`, `slipperyStreakShine`. Ещё 30 экспортов нужны только внутри своих файлов.
 - knip помечает 27 «неиспользуемых» файлов и `playwright`: это ложные срабатывания, он не видит входы из HTML.
-- `peerjs` грузится с unpkg во время игры без проверки целостности (`net/transport.js`).
+- `peerjs` грузится с unpkg во время игры без проверки целостности (`net/transports/peerjs.js`).
 - `index.html` по статическому графу тянет 251 модуль, сборки нет.
 
 ## Что сделано хорошо

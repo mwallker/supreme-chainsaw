@@ -2,7 +2,7 @@
 
 A **3D** browser prototype of an open-world RPG with **turn-based action-point combat**, a deep **crafting & item interaction** system and **peer-to-peer co-op for up to 4 players** (one player hosts — no dedicated server).
 
-No build step and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is ordinary continuous 3D — smooth hilly terrain with real elevation (slopes, rock outcrops, cliffs you climb by scaffolds and ledges, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera. Distances, movement, targeting and line of sight all work in real metres: creatures walk straight lines at any angle and ranges are true circles. Underneath, an invisible half-metre **hex cell grid** only handles pathfinding, surfaces and what stands where.
+No build step while developing and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is ordinary continuous 3D — smooth hilly terrain with real elevation (slopes, rock outcrops, cliffs you climb by scaffolds and ledges, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera. Distances, movement, targeting and line of sight all work in real metres: creatures walk straight lines at any angle and ranges are true circles. Underneath, an invisible half-metre **hex cell grid** only handles pathfinding, surfaces and what stands where.
 
 ## Run it
 
@@ -23,7 +23,20 @@ npm run dev      # http://localhost:8080 (PORT=3000 npm run dev for another port
 
 Editing a `.css` file swaps the styles in place, so the running game and its state are kept. Any other change under `js/`, `img/`, `vendor/` or to the two HTML pages reloads the tab. Both the game and the [showroom](vfx-showroom.html) are covered, and tabs reconnect after the server restarts. The reload client is injected while serving, so nothing in the sources changes.
 
-It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to reach the page and each other.
+It also works as-is on any static host. Peers need to reach the page and each other.
+
+### Publish it
+
+```sh
+npm run build      # writes dist/: the game alone, without the test pages, tests, tools and docs
+npm run preview    # http://localhost:8081, serves dist/
+```
+
+`tools/build.mjs` makes one minified script and one style sheet for the page. Of the code of single biomes it takes only what the locations in `js/data/levels.js` need. It leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
+
+[docs/DEPLOY.md](docs/DEPLOY.md) says step by step how to put it on Cloudflare Pages or itch.io.
+
+An image that the HUD finds by an id (items, skills, heroes) must lie in a folder listed in `BY_ID` in `tools/build.mjs`, and a new worker needs a name ending in `-thread.js`. The build stops with an error when it meets something it cannot place.
 
 ### Visual effects
 
@@ -86,7 +99,8 @@ The start screen has two choices — **New campaign** and **Continue campaign** 
 
 The host's browser runs the authoritative simulation; there is no dedicated server. Clients send *intents* (move, attack, combine…); the host validates them and streams per-entity JSON diffs back at 10 Hz. Players never choose a connection type: one room code works for everything.
 
-- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake.
+- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake. Where that fails for some players, a relay of our own can carry the messages instead (`server/`, off until it is deployed).
+- Transports are separate from the game: [docs/NETWORK.md](docs/NETWORK.md) tells how to add one and how to deploy the relay.
 - Other tabs of the same browser connect without any server (`BroadcastChannel`), which is also how to test multiplayer on one computer: each tab is its own player. If the internet service is unreachable, the host sees a notice and the code still works for the same browser.
 - A heartbeat frees the slot of anyone who disappears without saying goodbye.
 - Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
@@ -317,7 +331,7 @@ js/
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
              A* with any-angle straightening, 3D line of sight), hex.js (cell grid math), entities.js
-  net/       transport.js (PeerJS / BroadcastChannel + chunking; copy-paste WebRTC signalling is still there but no longer offered in the UI), session.js (host diffing, client replica)
+  net/       session.js (host diffing, client replica), rooms.js (opens and joins rooms on every transport), channel.js (messages, chunking), transports/ (tabs.js, peerjs.js, relay.js; manual.js, copy-paste WebRTC signalling, is not offered in the UI)
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
@@ -355,6 +369,9 @@ tests/draw-list.test.js   the list of draw calls adds up, and tells the picture 
 tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
 tests/scenery.test.js   data/levels.js names only what exists, and all of it finds its place
+server/   the relay for multiplayer, a Cloudflare Worker, see docs/NETWORK.md
+tests/rooms.test.js   a game of four over the relay, and how transports are chosen
+tools/build.mjs     makes dist/ for a static host (`npm run build`), see "Publish it"
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
@@ -379,4 +396,4 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 
 - The whole party is pulled into a fight, even members far away.
 - The world is fully visible. Defeated enemies stay defeated, and the host runs the simulation.
-- Internet play depends on the public PeerJS broker being up; some strict NATs need a TURN server, which isn't included.
+- Internet play depends on the public PeerJS broker being up; some strict NATs need the relay, see docs/NETWORK.md.
