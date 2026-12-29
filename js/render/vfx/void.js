@@ -7,6 +7,7 @@ import { hash, mulberry32, vnoise } from '../../rng.js';
 import { groundPaint } from '../ground.js';
 import { PINK } from '../missing.js';
 import { cliffFaces } from './cliffs.js';
+import { CELLS, murkMap } from './murk.js';
 import { blightHead, blightColours, blightCliff, riftHead, riftSurface, growthVertex, growthHead, growthGlow, moteVertex, moteFragment, missingMoteFragment } from '../shaders/void.glsl.js';
 
 const {smoothstep} = THREE.MathUtils;
@@ -49,32 +50,13 @@ export function corruption(r, seed, {stage = null, built = null} = {}) {
   return {at,growths};
 }
 
-// ---- two pictures that repeat, drawn once for every world
+// ---- the picture of veins, which repeats and is drawn once for every world
 const pictures = new Map();
 function keep(key, make) {
   if (!pictures.has(key)) pictures.set(key,make());
   return pictures.get(key);
 }
-/** How many waves of the noise there are until it repeats. */
-export const CELLS = 32;
 const VEINS = 8; // the side of the picture of veins in metres
-
-/** Four soft noises from -1 to 1. One look at it costs far less than working them out for every pixel. */
-export const murkMap = () => keep('murk',()=>{
-  const size = 512, data = new Uint16Array(size*size*4), step = CELLS/size, half = THREE.DataUtils.toHalfFloat;
-  for (let c=0;c<4;c++) {
-    const random = mulberry32(61+c), grid = Float32Array.from({length:CELLS*CELLS},()=>random()*2-1), at = (i,j) => grid[(j%CELLS)*CELLS+i%CELLS];
-    for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
-      const u = x*step, v = y*step, i = Math.floor(u), j = Math.floor(v), s = (u-i)**2*(3-2*(u-i)), t = (v-j)**2*(3-2*(v-j));
-      data[(y*size+x)*4+c] = half((at(i,j)*(1-s)+at(i+1,j)*s)*(1-t)+(at(i,j+1)*(1-s)+at(i+1,j+1)*s)*t);
-    }
-  }
-  const map = new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.HalfFloatType);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.minFilter = map.magFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  return map;
-});
 
 /** Veins that branch like roots. Red is the vein, and green how far along it a spot lies, times the red. Coarse levels of it serve as the light around them. */
 const veinMap = coarse => keep(`veins/${coarse}`,()=>{

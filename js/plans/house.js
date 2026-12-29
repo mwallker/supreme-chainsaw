@@ -3,11 +3,10 @@
 // can later supply the walls that creatures bump into.
 //
 // Local space in metres: x along the main ridge, +z towards the front, y up from the floor.
-// Walls run on a grid of one metre, the width of a wall panel in elements.js. A doorway takes two panels.
-import { LEAN_TO, ROOF, SKIN, WING } from '../../data/enums.js';
-import { AUTO, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING } from '../enums.js';
-import { mulberry32 } from '../../rng.js';
-import { woodFor, woods } from './stains.js';
+// Walls run on a grid of one metre, the width of a wall panel in render/buildings/elements.js. A doorway takes two panels.
+import { AUTO, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, LEAN_TO, OPENING, ROOF, SKIN, WING } from '../data/enums.js';
+import { mulberry32 } from '../rng.js';
+import { woodFor, woods } from './woods.js';
 
 export const WALL = .3;       // wall thickness
 export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the grid of cells, see wallCloses in sim/map.js
@@ -16,7 +15,7 @@ export const PATH = 2.1;       // how far the flags lead away from the door
 export const EAVE = 1.8;      // height of a wall panel
 /** Small, middling and large windows. `up` is the height of the sill above the floor of the framed storey. */
 export const WINDOWS = [{w:.42, y0:.78, y1:1.24, up:.58}, {w:.56, y0:.66, y1:1.28, up:.5}, {w:.74, y0:.58, y1:1.3, up:.46}];
-export const GLASS = 4;       // ways to divide the glass, see `glass` in textures.js
+export const GLASS = 4;       // ways to divide the glass, see `glass` in render/buildings/textures.js
 export const UPPER = 1.7;     // height of the framed storey above
 export const JETTY = .18;     // how far it stands out over the stone walls
 const mix = (a,b,t) => a+(b-a)*t;

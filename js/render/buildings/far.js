@@ -3,7 +3,7 @@ import { HOUSE_PART, OPENING, REGION } from '../enums.js';
 import { SKIN } from '../../data/enums.js';
 import { mulberry32 } from '../../rng.js';
 import { at, STACK, TIMBERS } from './atlas.js';
-import { EAVE, GLASS, UPPER, WALL } from './plan.js';
+import { EAVE, GLASS, UPPER, WALL } from '../../plans/house.js';
 import { BANDS, DEEP, TOP as CREST, comb } from './straw.js';
 import { TOP, strips } from './shingles.js';
 import { fittings } from './elements.js';

@@ -9,7 +9,7 @@ import type { HEROES } from './heroes.js';
 import type { ITEMS } from './items.js';
 import type { OBJECTS } from './objects.js';
 import type { T } from './tiles.js';
-import type { STATUS } from '../sim/rules.js';
+import type { STATUS } from './statuses.js';
 import type { WX } from '../sim/weather.js';
 import type { EFFECTS } from '../render/effects.js';
 import type { MOTIONS } from '../render/motions.js';
@@ -144,15 +144,17 @@ export interface Fight {
 }
 /** A camp between two fights. It has nothing else that a fight has. */
 export type Checkpoint = { checkpoint: true; at: number } & { [K in Exclude<keyof Fight, 'at'>]?: undefined };
-export interface Level {
-  id: LevelId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
+export interface Level extends Scenery {
+  id: LevelId; biome: BiomeId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
   terrain: Record<'deep' | 'shallow' | 'sand' | 'rocky' | 'mount' | 'forest', number>;
   palette?: Partial<Record<TileId, TileId>>;
   village?: boolean; supplies?: Stack[]; encounters: (Fight & { checkpoint?: undefined } | Checkpoint)[];
 }
-export type LevelId = 'greenwood' | 'marsh' | 'barrow' | 'ashlands' | 'dunes';
+/** Each location has its own. It says nothing of how the location looks: that is `biome`. */
+export type LevelId = string;
+export type BiomeId = ValueOf<typeof E.BIOME>;
 
-// ---- scenery.js
+// ---- what grows and stands in a level, levels.js
 
 export interface TreeLook {
   species: ValueOf<typeof E.SPECIES>;

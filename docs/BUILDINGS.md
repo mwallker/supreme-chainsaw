@@ -6,7 +6,7 @@ Buildings are put together in the browser from a small kit of elements: wall pan
 
 | File in `js/render/buildings/` | Role |
 |---|---|
-| `plan.js` | Turns a seed and options into plain data: outline, openings, chimney, lean-to, furniture and yard goods. No rendering, so it runs in Node. |
+| `../../plans/house.js` | Turns a seed and options into plain data: outline, openings, chimney, lean-to, furniture and yard goods. No rendering, so it runs in Node. |
 | `atlas.js` | Says where each painted piece sits on the shared texture sheet. |
 | `shingles.js` | Describes every roof board as a solid piece: its gaps, chips and splits, and the plane of a flat course. |
 | `straw.js` | Paints the thatch: long bands of combed straw with pointed ends, on a sheet of their own with a clear ground. |
@@ -39,7 +39,7 @@ house.remove();
 
 ## In the campaign
 
-[`js/data/scenery.js`](../js/data/scenery.js) says which houses stand in each level, where, which way their door looks and what is kept inside. **Edit that file to add or move a house.** `tests/scenery.test.js` finds names that do not exist, houses one cannot enter and chests out of reach.
+[`js/data/levels.js`](../js/data/levels.js) says which houses stand in each level, where, which way their door looks and what is kept inside. **Edit that file to add or move a house.** `tests/scenery.test.js` finds names that do not exist, houses one cannot enter and chests out of reach.
 
 - **What you see is what blocks.** [`sim/houses.js`](../js/sim/houses.js) takes the walls, the doorway and the furniture from the same plan that is drawn. One walks over rugs and stools, and round everything else.
 - **The level fits itself to a house:** its ground becomes level, as low as the lowest place there, a trodden way leads from the door, and no grass, trees or stones stand in it.
@@ -61,7 +61,7 @@ Press *Cottage* in the showroom to open its panel. Every menu can follow the see
 | Gables | `gables` | `plain` (as the walls), `boards` |
 | Wood | `wood` | `oak`, `walnut`, `russet`, `honey`, `weathered`, see [Colours of wood](#colours-of-wood) |
 
-`choices` in `plan.js` lists the values, with the default first, and `cottagePlan()` takes them as options. Everything follows the seed unless told otherwise, except the wall style and the wood: they are stone and oak, so that a seed alone keeps giving the same house. The panel makes its menus from `menus` in `showroom.js`.
+`choices` in `js/plans/house.js` lists the values, with the default first, and `cottagePlan()` takes them as options. Everything follows the seed unless told otherwise, except the wall style and the wood: they are stone and oak, so that a seed alone keeps giving the same house. The panel makes its menus from `menus` in `showroom.js`.
 
 The address keeps the house: `house=718-thatch-50-45-60-2-wing.none-skin.timber` has the seed, roof, size, wear, ivy and storeys, then any other choice by its name.
 
@@ -117,7 +117,7 @@ The shingles have a painter of their own, see [Shingles](#shingles).
 
 ## Colours of wood
 
-`stains.js` lists them. `oak` is the wood as it is painted. The others are the same painting: `Assembly` multiplies the corner colours of all wood by the stain, in the near model, the inside and the far model. So a stain needs no texture, shader or draw call. Roofs, stone, plaster and iron keep their colours, and so do the barrels in the yard, whose hoops are painted on their staves.
+`js/plans/woods.js` lists them. `oak` is the wood as it is painted. The others are the same painting: `Assembly` multiplies the corner colours of all wood by the stain, in the near model, the inside and the far model. So a stain needs no texture, shader or draw call. Roofs, stone, plaster and iron keep their colours, and so do the barrels in the yard, whose hoops are painted on their staves.
 
 To add one, give it a line in `stains`; the menus follow. Keep its red well above its blue, and do not make it much darker than `walnut`: the shader knows wood by its hue and takes very dark boards for the gaps between them (`wornFragment`).
 
@@ -135,7 +135,7 @@ The tilt of the strokes and the broken edges go into the normal map. It covers e
 
 `cottagePlan()` gives every window its size, glass and light, from draws of its own, so that the rest of the house stays as it was.
 
-- **Sizes.** `WINDOWS` in `plan.js` has three. All windows of a wall share one, but a large one never stands beside a corner, where the post would cover it.
+- **Sizes.** `WINDOWS` in `js/plans/house.js` has three. All windows of a wall share one, but a large one never stands beside a corner, where the post would cover it.
 - **Glass.** Clear with a wooden cross, or leaded in diamonds, squares or rounds: `glass()` in `painter.js`. A house has one kind, and often another in its small windows. The painting shows a whole large window. A smaller leaded one shows only its middle, so the panes keep their size.
 - **Light.** A third to a half of the windows are dark, but one at the front is always lit. A lit pane shines by itself. A dark one is an ordinary surface and takes the light of the scene. Only lit windows throw light on the ground. From inside every window shows the sky: see [Room](#room).
 - **Shutters** are left out where a corner post, the door or its lantern is in the way.

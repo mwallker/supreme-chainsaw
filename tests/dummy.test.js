@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { SKILLS } from '../js/sim/skills.js';
-import { STATUS } from '../js/sim/rules.js';
+import { STATUS } from '../js/data/statuses.js';
 import { ITEMS } from '../js/data/items.js';
 import { MOTIONS } from '../js/render/motions.js';
 import { heldBy, OFFHANDS, WEAPONS } from '../js/render/vfx/dummy-gear.js';

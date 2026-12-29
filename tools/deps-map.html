@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberwake · Карта зависимостей</title>
+<style>
+  :root { color-scheme:light; --bg:#fff; --card:#f6f6f4; --ink:#191919; --dim:#666; --line:#d9d9d6;
+    --render:#257de0; --models:#f47230; --shaders:#00b894; --vendor:#f2a600; --ui:#ee7fac; --sim:#008a17; --data:#6a4ce2; --assets:#ec4647 }
+  @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --bg:#191919; --card:#232323; --ink:#efefef; --dim:#9c9c9c; --line:#3a3a3a;
+    --render:#338ced; --models:#e76624; --shaders:#00a888; --vendor:#d28e05; --ui:#e24d8b; --sim:#0aac23; --data:#9887ef; --assets:#eb6263 } }
+  body { margin:0; padding:16px 20px 40px; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif }
+  h1 { font-size:20px; margin:0 0 10px } h2 { font-size:15px; margin:24px 0 8px } h3 { font-size:13px; margin:14px 0 4px }
+  p { color:var(--dim); margin:4px 0 8px; max-width:90ch }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center }
+  select, input, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:4px 8px }
+  .tiles { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+  .tile { background:var(--card); border-radius:8px; padding:8px 14px; min-width:130px } .tile b { display:block; font-size:22px } .tile span { color:var(--dim); font-size:12px }
+  .key { display:inline-flex; align-items:center; gap:5px; cursor:pointer; user-select:none } .key i { width:11px; height:11px; border-radius:3px } .key.off { opacity:.35 }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px } @media (max-width:900px) { main { grid-template-columns:1fr } }
+  aside { position:sticky; top:8px; align-self:start; max-height:calc(100vh - 16px); overflow:auto; background:var(--card); border-radius:8px; padding:12px 14px; overflow-wrap:anywhere }
+  #tree { position:relative; height:520px }
+  #tree div { position:absolute; box-sizing:border-box; overflow:hidden; cursor:pointer; border:1px solid var(--bg); border-radius:4px; font-size:11px; padding:1px 3px; color:#111; white-space:nowrap }
+  #tree div:hover { filter:brightness(1.15) } #tree div.sel { outline:3px solid var(--ink); outline-offset:-3px; z-index:2 } #tree div.miss { opacity:.2 }
+  svg text { fill:var(--ink); font:12px system-ui, sans-serif } svg .edge { fill:none; stroke:var(--dim); opacity:.55; cursor:pointer } svg .edge:hover, svg .edge.sel { stroke:var(--ink); opacity:1 }
+  svg rect.node { fill:var(--card); stroke-width:2 }
+  table { border-collapse:collapse; width:100% } th, td { text-align:left; padding:3px 8px 3px 0; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums } th { color:var(--dim); font-weight:500; cursor:pointer } td.n, th.n { text-align:right }
+  a { color:inherit; cursor:pointer; text-decoration:underline; text-decoration-color:var(--line) }
+  ul { margin:2px 0; padding-left:16px } .dot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px }
+  details { margin-top:8px }
+</style>
+<h1>Что тянет за собой страница</h1>
+<div class="bar">
+  <label>Страница <select id="page"></select></label>
+  <label>Размер <select id="measure"><option value="gz">gzip (если сервер сжимает)</option><option value="raw">исходный</option></select></label>
+  <label><input type="checkbox" id="assets"> картинки и шрифты</label>
+  <input id="find" type="search" placeholder="найти файл…">
+</div>
+<p>Сборки и tree-shaking нет: каждый достижимый файл грузится целиком. Картинки и шрифты берутся по требованию, поэтому по умолчанию не показаны.</p>
+<div class="tiles" id="tiles"></div>
+<div class="bar" id="legend"></div>
+<main>
+  <div>
+    <h2>Вес по файлам</h2>
+    <div id="tree"></div>
+    <h2>Кто кого импортирует</h2>
+    <p>Число — сколько импортов идёт из слоя в слой. Стрелка показывает, кто кого тянет. Щёлкните по ней, чтобы увидеть список.</p>
+    <svg id="graph" viewBox="0 0 800 420" width="100%"></svg>
+    <h2>Все файлы страницы</h2>
+    <table id="list"></table>
+    <details><summary id="unusedTitle"></summary><p>Их не достаёт ни одна из страниц карты. Другая страница, инструмент или путь, собранный на ходу, может ими пользоваться.</p><ul id="unused"></ul></details>
+  </div>
+  <aside id="info"></aside>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const { nodes, graphs, unused } = DATA;
+const GROUPS = { render:'отрисовка', models:'процедурные модели', shaders:'шейдеры', vendor:'vendor (three)', ui:'интерфейс, страница, CSS', sim:'симуляция и сеть', data:'данные и база', assets:'картинки и шрифты' };
+const groupOf = (id) => ({ net:'sim', base:'data', css:'ui', page:'ui', external:'vendor' })[nodes[id].layer] || nodes[id].layer;
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + ' МБ' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' КБ';
+const off = new Set();
+let page = Object.keys(graphs)[0], measure = 'gz', selected = null;
+
+const edges = () => graphs[page];
+const idsOf = () => Object.keys(edges());
+const shown = () => idsOf().filter((id) => nodes[id].layer !== 'external' && !off.has(groupOf(id)) && ($('assets').checked || nodes[id].layer !== 'assets'));
+const size = (ids) => ids.reduce((a, id) => a + nodes[id][measure], 0);
+/** Everything reached from the page, without going through `skip`, with the file that first brought each. */
+function reach(skip) {
+  const from = new Map([[page, null]]), queue = [page];
+  while (queue.length) { const id = queue.shift(); for (const { to } of edges()[id] || []) if (to !== skip && !from.has(to)) { from.set(to, id); queue.push(to); } }
+  return from;
+}
+const importers = (id) => idsOf().filter((from) => edges()[from].some((e) => e.to === id));
+
+function link(id) {
+  const a = el('a', id);
+  a.onclick = () => select(id);
+  return a;
+}
+const dot = (id) => { const i = el('span', null, 'dot'); i.style.background = `var(--${groupOf(id)})`; return i; };
+function listOf(title, items) {
+  const box = el('div'), ul = el('ul');
+  box.append(el('h3', `${title} (${items.length})`), ul);
+  for (const item of items) { const li = el('li'); li.append(...[item].flat()); ul.append(li); }
+  return box;
+}
+function select(id) {
+  selected = id;
+  const info = $('info');
+  info.replaceChildren();
+  if (!id || !edges()[id]) { info.append(el('p', 'Щёлкните по файлу, чтобы увидеть, почему он грузится и что уйдёт вместе с ним.')); return mark(); }
+  const head = el('h3'); head.append(dot(id), id);
+  const node = nodes[id];
+  info.append(head, el('p', node.layer === 'external' ? 'Внешний адрес, размер неизвестен.' : `${GROUPS[groupOf(id)]} · ${kb(node.raw)}, gzip ${kb(node.gz)}`));
+  const from = reach(), chain = [];
+  for (let at = id; at; at = from.get(at)) chain.unshift(at);
+  info.append(listOf('Почему он здесь: кратчайшая цепочка', chain.map((c, i) => [i ? '↳ ' : '', link(c)])));
+  const kept = reach(id), lost = idsOf().filter((x) => !kept.has(x) && nodes[x].layer !== 'external');
+  const code = lost.filter((x) => nodes[x].layer !== 'assets'), pictures = lost.filter((x) => nodes[x].layer === 'assets');
+  info.append(el('h3', 'Если убрать'), el('p', `Уйдёт файлов кода: ${code.length}, ${kb(size(code))}${measure === 'gz' ? ' gzip' : ''}${pictures.length ? `; картинок и шрифтов: ${pictures.length}, ${kb(size(pictures))}` : ''}. Остальное, что он импортирует, тянут и другие.`));
+  info.append(listOf('Его импортируют', importers(id).map(link)));
+  info.append(listOf('Он импортирует', edges()[id].map((e) => [link(e.to), e.kind === 'import' ? '' : ` · ${{ worker:'воркер', template:'путь по шаблону', asset:'ресурс', style:'стиль', script:'скрипт', dynamic:'динамически', fetched:'читается как текст', external:'внешний' }[e.kind]}`])));
+  mark();
+}
+const mark = () => document.querySelectorAll('#tree div').forEach((d) => d.classList.toggle('sel', d.dataset.id === selected));
+
+/** Squarified treemap: rectangles for [value, item] pairs, largest first. */
+function squarify(list, x, y, w, h, place) {
+  let total = list.reduce((a, [v]) => a + v, 0);
+  while (list.length && total > 0 && w > 0 && h > 0) {
+    const side = Math.min(w, h), scale = w * h / total;
+    const worst = (row) => { const s = row.reduce((a, [v]) => a + v, 0) * scale; return Math.max(...row.map(([v]) => Math.max(side * side * v * scale / (s * s), s * s / (side * side * v * scale)))); };
+    let n = 1;
+    while (n < list.length && worst(list.slice(0, n + 1)) <= worst(list.slice(0, n))) n++;
+    const row = list.splice(0, n), sum = row.reduce((a, [v]) => a + v, 0), thick = sum * scale / side;
+    let along = 0;
+    for (const [v, item] of row) {
+      const len = side * v / sum;
+      if (w >= h) place(item, x, y + along, thick, len); else place(item, x + along, y, len, thick);
+      along += len;
+    }
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    total -= sum;
+  }
+}
+function drawTree() {
+  const tree = $('tree'), ids = shown(), find = $('find').value.trim().toLowerCase();
+  tree.replaceChildren();
+  const groups = Object.keys(GROUPS).map((g) => { const list = ids.filter((id) => groupOf(id) === g && nodes[id][measure]).map((id) => [nodes[id][measure], id]).sort((a, b) => b[0] - a[0]); return [list.reduce((a, [v]) => a + v, 0), { g, list }]; }).filter(([v]) => v).sort((a, b) => b[0] - a[0]);
+  squarify(groups, 0, 0, tree.clientWidth, tree.clientHeight, ({ g, list }, x, y, w, h) => squarify(list, x, y, w, h, (id, x, y, w, h) => {
+    const d = el('div', w > 40 && h > 14 ? id.split('/').pop() : '');
+    Object.assign(d.style, { left:x + 'px', top:y + 'px', width:w + 'px', height:h + 'px', background:`var(--${g})` });
+    if (g === 'data') d.style.color = '#fff';
+    d.dataset.id = id; d.title = `${id}\n${kb(nodes[id].raw)}, gzip ${kb(nodes[id].gz)}`; d.onclick = () => select(id);
+    if (find && !id.toLowerCase().includes(find)) d.classList.add('miss');
+    tree.append(d);
+  }));
+  mark();
+}
+
+const PLACE = { ui:[30, 50], assets:[30, 210], shaders:[170, 350], render:[330, 210], models:[330, 30], vendor:[640, 30], sim:[640, 210], data:[640, 350] };
+function drawGraph() {
+  const svg = $('graph'), ns = 'http://www.w3.org/2000/svg', ids = new Set(idsOf().filter((id) => nodes[id].layer !== 'external')), flows = new Map();
+  const make = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+  for (const from of ids) for (const { to } of edges()[from].filter((e) => ids.has(e.to))) {
+    const a = groupOf(from), b = groupOf(to);
+    if (a !== b) flows.set(a + ' ' + b, [...flows.get(a + ' ' + b) || [], [from, to]]);
+  }
+  svg.replaceChildren();
+  const defs = make('defs'), marker = make('marker', { id:'tip', viewBox:'0 0 10 10', refX:9, refY:5, markerWidth:9, markerHeight:9, markerUnits:'userSpaceOnUse', orient:'auto' });
+  marker.append(make('path', { d:'M0 0L10 5L0 10z', fill:'context-stroke' })); defs.append(marker); svg.append(defs);
+  const labels = [];
+  for (const [key, pairs] of flows) {
+    const [a, b] = key.split(' '), [ax, ay] = PLACE[a], [bx, by] = PLACE[b];
+    const cx = ax + 60, cy = ay + 22, dx = bx + 60, dy = by + 22, len = Math.hypot(dx - cx, dy - cy), nx = -(dy - cy) / len, ny = (dx - cx) / len;
+    // The line stops at the edge of each box, and bends to its own side so that both directions show.
+    const cut = (px, py, tx, ty) => { const k = Math.min(64 / Math.abs(tx - px || 1e-6), 26 / Math.abs(ty - py || 1e-6)); return [px + (tx - px) * k, py + (ty - py) * k]; };
+    const mx = (cx + dx) / 2 + nx * 34, my = (cy + dy) / 2 + ny * 34, [sx, sy] = cut(cx, cy, mx, my), [ex, ey] = cut(dx, dy, mx, my);
+    const path = make('path', { class:'edge', d:`M${sx} ${sy}Q${mx} ${my} ${ex} ${ey}`, 'stroke-width':Math.min(7, 1 + Math.log2(pairs.length)), 'marker-end':'url(#tip)' });
+    path.onclick = () => {
+      selected = null; mark();
+      svg.querySelectorAll('.edge').forEach((p) => p.classList.toggle('sel', p === path));
+      const items = pairs.map(([f, t]) => [link(f), ' → ', link(t)]);
+      $('info').replaceChildren(listOf(`${GROUPS[a]} тянет: ${GROUPS[b]}`, items));
+    };
+    svg.append(path);
+    const at = (t) => [(1 - t) * (1 - t) * sx + 2 * t * (1 - t) * mx + t * t * ex, (1 - t) * (1 - t) * sy + 2 * t * (1 - t) * my + t * t * ey];
+    const free = ([x, y]) => !Object.values(PLACE).some(([bx, by]) => x > bx - 8 && x < bx + 128 && y > by - 8 && y < by + 52);
+    const [lx, ly] = [.5, .35, .65, .25, .75, .15, .85].map(at).find(free) || at(.5);
+    labels.push(make('text', { x:lx, y:ly + 4, 'text-anchor':'middle', style:'paint-order:stroke;stroke:var(--bg);stroke-width:4' }, pairs.length));
+  }
+  for (const [g, [x, y]] of Object.entries(PLACE)) {
+    const list = [...ids].filter((id) => groupOf(id) === g);
+    if (!list.length) continue;
+    svg.append(make('rect', { class:'node', x, y, width:120, height:44, rx:8, style:`stroke:var(--${g})` }),
+      make('text', { x:x + 60, y:y + 18, 'text-anchor':'middle' }, GROUPS[g].replace(/, страница, CSS| \(three\)/, '').replace('процедурные ', '')),
+      make('text', { x:x + 60, y:y + 35, 'text-anchor':'middle', style:'fill:var(--dim)' }, `${list.length} · ${kb(size(list))}`));
+  }
+  svg.append(...labels);
+}
+
+let sortBy = 'size';
+function drawList() {
+  const table = $('list'), find = $('find').value.trim().toLowerCase();
+  const count = new Map();
+  for (const list of Object.values(edges())) for (const { to } of list) count.set(to, (count.get(to) || 0) + 1);
+  const rows = shown().filter((id) => id.toLowerCase().includes(find));
+  rows.sort({ name:(a, b) => a.localeCompare(b), size:(a, b) => nodes[b][measure] - nodes[a][measure], used:(a, b) => (count.get(b) || 0) - (count.get(a) || 0) }[sortBy]);
+  table.replaceChildren();
+  const head = table.insertRow();
+  for (const [key, title, cls] of [['name', 'файл'], ['size', 'размер', 'n'], ['used', 'импортируют', 'n']]) { const th = el('th', title + (sortBy === key ? ' ▾' : ''), cls); th.onclick = () => { sortBy = key; drawList(); }; head.append(th); }
+  for (const id of rows.slice(0, find ? 400 : 40)) {
+    const tr = table.insertRow(), name = tr.insertCell();
+    name.append(dot(id), link(id));
+    tr.append(el('td', kb(nodes[id][measure]), 'n'), el('td', count.get(id) || 0, 'n'));
+  }
+  if (!find && rows.length > 40) { const td = table.insertRow().insertCell(); td.colSpan = 3; td.textContent = `Показаны первые 40 из ${rows.length}. Остальные найдутся поиском.`; }
+}
+
+function draw() {
+  const ids = idsOf().filter((id) => nodes[id].layer !== 'external');
+  const code = ids.filter((id) => nodes[id].layer !== 'assets'), vendor = code.filter((id) => nodes[id].layer === 'vendor'), assets = ids.filter((id) => nodes[id].layer === 'assets');
+  $('tiles').replaceChildren(...[[code.length, 'файлов кода и CSS'], [kb(size(code)), measure === 'gz' ? 'кода, gzip' : 'кода, исходный'], [Math.round(100 * size(vendor) / size(code)) + '%', 'из них vendor'], [kb(size(assets)), `картинок и шрифтов: ${assets.length}`], [idsOf().filter((id) => nodes[id].layer === 'external').length, 'внешних адресов']]
+    .map(([v, label]) => { const t = el('div', null, 'tile'); t.append(el('b', v), el('span', label)); return t; }));
+  $('legend').replaceChildren(...Object.entries(GROUPS).filter(([g]) => g !== 'assets' || $('assets').checked).map(([g, name]) => {
+    const k = el('span', null, 'key' + (off.has(g) ? ' off' : '')), i = el('i'), list = ids.filter((id) => groupOf(id) === g);
+    i.style.background = `var(--${g})`;
+    k.append(i, `${name} · ${list.length} · ${kb(size(list))}`);
+    k.onclick = () => { if (!off.delete(g)) off.add(g); draw(); };
+    return k;
+  }));
+  drawTree(); drawGraph(); drawList(); select(selected);
+}
+
+$('page').append(...Object.keys(graphs).map((p) => el('option', p)));
+$('page').onchange = (e) => { page = e.target.value; draw(); };
+$('measure').onchange = (e) => { measure = e.target.value; draw(); };
+$('assets').onchange = draw;
+$('find').oninput = () => { drawTree(); drawList(); };
+$('unusedTitle').textContent = `Не достижимы ни с одной страницы карты: ${unused.length}`;
+$('unused').append(...unused.map((u) => el('li', `${u.id} · ${kb(u.raw)}`)));
+addEventListener('resize', drawTree);
+draw();
+</script>
+</html>

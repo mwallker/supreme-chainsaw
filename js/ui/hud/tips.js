@@ -2,7 +2,7 @@
 import { ITEMS, COAT, itemName, RARITY, rarityOf, itemKind } from '../../data/items.js';
 import { ENEMIES } from '../../data/enemies.js';
 import { CLASSES } from '../../data/classes.js';
-import { STATUS } from '../../sim/rules.js';
+import { STATUS } from '../../data/statuses.js';
 import { reachOf, qualName, qualMult } from '../../data/liquids.js';
 import { toolName } from '../../sim/crafting.js';
 import { esc } from '../../util.js';

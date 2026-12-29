@@ -6,7 +6,7 @@ One page per level: what the land is, what the rules do there, and what still ne
 
 | What | File |
 |---|---|
-| Level definitions: seed, size, opening time, weather list, terrain thresholds, `palette`, encounters, supplies | `js/data/levels.js` |
+| The locations of the campaign: `biome`, seed, size, opening time, weather list, terrain thresholds, `palette`, encounters, supplies, woods, houses, trees | `js/data/levels.js` |
 | Colours of ground, grass and trees, one palette for each biome | `js/render/vfx/palettes.js` |
 | Tile types and base colours | `js/data/tiles.js` (`TILES`) |
 | Renderer colour overrides for wall, mountain, floor, ash, lava | `TILE_COL` in `js/render/renderer3d.js` |
@@ -133,7 +133,7 @@ Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the win
 
 ## The Voidscar (playground only)
 
-Dead grey land that a violet corruption eats into. It has no campaign level yet: no enemies, weather list or rules of its own. To make one, add a level with the id `void` to `js/data/levels.js` and move its profile in `js/render/vfx/biome-profiles.js` to those of the campaign. The rift lies where the map has water, and for the rules it is still water.
+Dead grey land that a violet corruption eats into. It has no campaign level yet: no enemies, weather list or rules of its own. A location of `js/data/levels.js` with `biome: BIOME.VOID` takes its look. The rift lies where the map has water, and for the rules it is still water.
 
 - **Where it is drawn:** `js/render/vfx/void.js`, which `meadow.js` and `river.js` call for a palette whose ground has a `crust`. `corruption()` decides where the land is corrupted, and the crust, its veins and what grows there all follow it.
 - **What is in it:** a crust with branching veins that beat, a rift in place of the river, crystals and thorns, motes that rise from the ground, and veins that climb the cliffs. The ears of its grasses glow.

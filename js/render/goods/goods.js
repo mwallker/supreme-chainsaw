@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GOODS_KIND, GROUP, TASK } from '../enums.js';
 import { MISSING } from '../missing.js';
 import { sharedBuilding } from '../buildings/shared.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { closest, detailOf, finest, shareOf, FADE, GOODS } from '../detail.js';
 import { footFragment, footVertex } from '../shaders/goods.glsl.js';
 import { choices, goodsPlan, seedOf } from './plan.js';

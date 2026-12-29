@@ -11,12 +11,16 @@ import { questMarkers } from './sim/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
+import { loadBiomes } from './render/vfx/biome-parts.js';
+import { LEVELS } from './data/levels.js';
 import { UI } from './ui/hud.js';
 import { mountSettings } from './ui/settings-menu.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
 import { mountLoadingScreen } from './ui/loading-screen.js';
 import { STAGE, frameCost } from './render/frame-cost.js';
+import { trackGpuMemory } from './render/gpu-cost.js';
+import { OverdrawView } from './render/overdraw.js';
 import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './sim/hex.js';
 
@@ -450,7 +454,7 @@ function renderClientLobby(cs, create) {
 // ------------------------------------------------------------------ game
 function enterGame(view) {
   showScreen('game');
-  const renderer = new Renderer($('#view'), view);
+  const renderer = new Renderer($('#view'), view, { tools: { trackGpuMemory, OverdrawView } });
   mountLoadingScreen(renderer); // a level loads behind it, what is near the player first
   settings.attach(renderer);
   const ui = new UI(view, renderer);
@@ -542,6 +546,7 @@ function enterGame(view) {
   return ui;
 }
 
+await loadBiomes(LEVELS.map((l) => l.biome)); // the code of the campaign's biomes, and of no others
 initTitle();
 initNewGame();
 initCreation();

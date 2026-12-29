@@ -51,7 +51,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 - **A new map loads behind the loading screen** ([loading-screen.js](../js/ui/loading-screen.js)), on every page that mounts it. The renderer builds the world in steps (`buildWorld()`), and [world-loader.js](../js/render/world-loader.js) runs them within a budget of 12 ms a frame: the ground, the houses and the objects near the player first, then `warm()`, and only then the first picture. The screen goes once the houses within 60 m, the trees, the effects and the grass in view stand and ten frames in a row were short; a slow frame starts the count again. Something new that is made when a map begins goes into a step or a `wait()` there, not into the first frame. A page that builds its world at once, as the playground does, calls `cover()` first.
 - `r.lowPower` is true on phones. Give it fewer instances, smaller maps and simpler shaders.
 - Whatever makes a geometry, material, texture or render target frees it in `dispose()`. An `InstancedMesh` has a `dispose()` of its own as well.
-- Give each mesh, or a parent of it, a name `Group/thing` with `named()` ([draw-list.js](../js/render/draw-list.js)). What has none appears under **Other** in the performance panel.
+- Give each mesh, or a parent of it, a name `Group/thing` with `named()` ([named.js](../js/render/named.js)). What has none appears under **Other** in the performance panel.
 
 ## Why is it slow?
 
