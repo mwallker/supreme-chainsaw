@@ -32,7 +32,7 @@ npm run build      # writes dist/: the game alone, without the test pages, tests
 npm run preview    # http://localhost:8081, serves dist/
 ```
 
-`tools/build.mjs` makes one minified script and one style sheet for the page, with the code of single biomes in files of their own that load when a biome is named, leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
+`tools/build.mjs` makes one minified script and one style sheet for the page. Of the code of single biomes it takes only what the locations in `js/data/levels.js` need. It leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
 
 [docs/DEPLOY.md](docs/DEPLOY.md) says step by step how to put it on Cloudflare Pages or itch.io.
 

@@ -1,6 +1,6 @@
 # Publishing the game
 
-`npm run build` writes the finished game to `dist/`: about 175 files and 5 MB, with `index.html` at the top and only relative
+`npm run build` writes the finished game to `dist/`: about 155 files and 5 MB, with `index.html` at the top and only relative
 paths, so it works on any static host over HTTPS. Look at it before publishing:
 
 ```sh

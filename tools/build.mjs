@@ -4,8 +4,8 @@
 //   npm run build                          the game (index.html)
 //   npm run build -- vfx-showroom.html     also other pages, to check the build with them
 //
-// - The modules of a page become one minified file, and code that nothing calls is left out. Workers get a file each, and so does what
-//   is loaded with import(), as the code of single biomes; what such files share with the page lies in chunks.
+// - The modules of a page become one minified file, and code that nothing calls is left out. Workers get a file each.
+// - Of the code of single biomes, the game gets what the locations in js/data/levels.js need, and other pages get all of it.
 // - The style sheets of a page become one file. Their images are compressed to WebP where that is smaller.
 // - Files in dist/assets have a hash in their name, so browsers keep them for good; see `HEADERS`.
 // Pages, tests, tools and docs that are not asked for never get in, because everything is found from the page itself.
@@ -18,6 +18,8 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import sharp from 'sharp';
+import { LEVELS } from '../js/data/levels.js';
+import { partsOf } from '../js/render/vfx/biome-parts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist'), ASSETS = path.join(DIST, 'assets');
@@ -89,6 +91,22 @@ async function bundleCss(files, name) {
 // ---- JavaScript ----
 // Files that a module names with `new URL('…', import.meta.url)`. The bundle lies in dist/assets, so the names change.
 const NAMED = /new URL\((['"`])([^'"`]+)\1\s*,\s*import\.meta\.url\)/g;
+/** The code of single biomes, see js/render/vfx/biome-parts.js. It becomes part of the bundle, without the parts that are not in `names`. */
+const biomeParts = (names) => ({
+  name: 'biome-parts',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]biome-parts\.js$/ }, ({ path: file }) => {
+      const text = fs.readFileSync(file, 'utf8'), found = [];
+      const contents = text.replace(/^( *(\w+): \(\) => )import\('\.\/[\w-]+\.js'\)/gm, (whole, start, name) => {
+        found.push(name);
+        return names.includes(name) ? whole : `${start}Promise.reject(new Error('The build has no biome part ${name}'))`;
+      });
+      const lost = names.filter((name) => !found.includes(name));
+      if (!found.length || lost.length) throw new Error(`${rel(file)}: cannot find the biome parts ${lost.join()}`);
+      return { contents, loader: 'js' };
+    });
+  },
+});
 const moduleFiles = {
   name: 'module-files',
   setup(build) {
@@ -115,31 +133,18 @@ const moduleFiles = {
   },
 };
 let paint; // what stands for the painted textures of buildings, see keepsake.js
-/** Writes the bundle of an entry, with all chunks it needs, and returns the name of its file. */
-async function bundleJs(entry, name) {
+/** Writes the bundle of an entry and returns the name of its file. `parts` are the biome parts it gets; by default all. */
+async function bundleJs(entry, name, parts) {
   paint ??= hash((await esbuild.build({
     entryPoints: [path.join(ROOT, 'js/render/buildings/textures.js')],
     bundle: true, minify: true, write: false, format: 'esm', external: ['three'], logLevel: 'error',
   })).outputFiles[0].contents);
-  const { outputFiles, metafile } = await esbuild.build({
-    ...entry, bundle: true, minify: true, write: false, format: 'esm', target: TARGET, legalComments: 'none', metafile: true, absWorkingDir: ROOT,
-    splitting: true, outdir: ASSETS, entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
-    alias: { three: THREE }, define: { 'globalThis.EMBERWAKE_RELAY': JSON.stringify(RELAY), 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [moduleFiles],
+  const { outputFiles: [out] } = await esbuild.build({
+    ...entry, bundle: true, minify: true, write: false, format: 'esm', target: TARGET, legalComments: 'none',
+    alias: { three: THREE }, define: { 'globalThis.EMBERWAKE_RELAY': JSON.stringify(RELAY), 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [...(parts ? [biomeParts(parts)] : []), moduleFiles],
   });
-  const source = entry.entryPoints ? rel(entry.entryPoints[0]) : '<stdin>'; // files loaded with import() are entries too
-  const main = path.basename(Object.keys(metafile.outputs).find((o) => metafile.outputs[o].entryPoint === source));
-  let own;
-  for (const out of outputFiles) {
-    const file = path.basename(out.path);
-    check(out.text, file);
-    // The other files know each other by the names that esbuild gave. Nothing may import the page's own file, so that one can be renamed.
-    if (file === main) own = emit(name, '.js', out.contents);
-    else {
-      if (out.text.includes(main)) throw new Error(`${file} imports ${main}, the file of the page`);
-      fs.writeFileSync(path.join(ASSETS, file), out.contents);
-    }
-  }
-  return own;
+  check(out.text, name);
+  return emit(name, '.js', out.contents);
 }
 /** Whatever would be missing or break in the bundle. */
 function check(text, what) {
@@ -166,7 +171,9 @@ async function buildPage(page) {
     const src = /\bsrc="([^"]+)"/.exec(attrs)?.[1];
     let tag;
     if (/type="module"/.test(attrs)) {
-      const js = await bundleJs(src ? { entryPoints: [path.join(ROOT, src)] } : { stdin: { contents: body, resolveDir: ROOT, loader: 'js' } }, name);
+      const code = src ? fs.readFileSync(path.join(ROOT, src), 'utf8') : body;
+      const parts = /\bloadBiomes\(LEVELS\b/.test(code) ? partsOf(LEVELS.map((l) => l.biome)) : undefined; // tools/deps-map.mjs tells it the same way
+      const js = await bundleJs(src ? { entryPoints: [path.join(ROOT, src)] } : { stdin: { contents: body, resolveDir: ROOT, loader: 'js' } }, name, parts);
       tag = `<script type="module" src="./assets/${js}"></script>`;
     } else { // small plain scripts: inline, so that they hold from the start
       const { code } = await esbuild.transform(src ? fs.readFileSync(path.join(ROOT, src), 'utf8') : body, { minifyWhitespace: true, minifySyntax: true, target: TARGET });
