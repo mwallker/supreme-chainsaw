@@ -15,6 +15,7 @@ import { creatureTip } from './tips.js';
 
 const HUD_ART = './img/ui/hud';
 const HOTBAR_SLOTS = 15;
+const WAIT = 'Wait until you finish moving.';
 const CLASS_PORTRAITS = { sellsword: 'dwarf', ranger: 'elf', alchemist: 'mage', elementalist: 'mage' };
 const DAMAGE_NAMES = {
   physical: 'Physical', poison: 'Poison', fire: 'Fire', frost: 'Frost',
@@ -65,7 +66,7 @@ export class CombatBar extends Part {
     super(view, popups);
     this.on = on;
     this.sig = {};
-    $('#endturn').onclick = () => this.send({ type: 'endTurn' });
+    $('#endturn').onclick = () => { if (this.walking()) this.toast(WAIT); else this.send({ type: 'endTurn' }); };
   }
 
   /** Draws what has changed. `changed` says that the player's own character has, or whose turn it is. */
@@ -234,6 +235,7 @@ export class CombatBar extends Part {
     const it = this.actionItems?.[index];
     if (!it) return;
     if (this.inCombat() && !this.myTurn()) return this.toast("It's not your turn.");
+    if (this.walking()) return this.toast(WAIT);
     if (this.inCombat() && this.myTurn() && this.me().ap < it.ap) return this.toast(`Not enough AP for ${it.name}: ${this.me().ap} available, ${it.ap} required.`);
     it.act();
   }

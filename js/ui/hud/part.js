@@ -14,6 +14,8 @@ export class Part {
   inCombat() { const c = this.S.combat; return !!(c && c.order.includes(this.v.myEid)); }
   myTurn() { return this.S.combat?.active === this.v.myEid; }
   canAct() { return !this.inCombat() || this.myTurn(); }
+  /** On the way somewhere in a fight. Until the character stands, nothing can be ordered. */
+  walking() { return this.inCombat() && !!this.me()?.route; }
   send(a) { this.v.send(a); }
   toast(text, cls) { this.popups.toast(text, cls); }
   get touchMode() { return this.popups.touchMode; }

@@ -1644,15 +1644,16 @@ export class Renderer {
         // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
         // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
         if (beyond(wx, wz)) return -99;
-        const gap = edge.gap(wx, wz), c = left(wx, wz);
+        const c = left(wx, wz);
         if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
+          const gap = edge.gap(wx, wz);
           if (gap >= 0) return -99;
           for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
           return -99;
         }
         let sum = c, n = 1;
         for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = left(wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
-        return Math.min(sum / n, gap);
+        return sum / n <= -0.5 ? -0.5 : Math.min(sum / n, edge.gap(wx, wz)); // FieldLayer takes nothing below -0.5: out of reach the obstacles do not matter
         } });
       }
     }
@@ -2051,6 +2052,12 @@ export class Renderer {
       const k = 1 - Math.exp(-dt * 36); // a short ease: enough to hide the 10 Hz steps, too little to cut a corner through a wall
       p.x += (p.cx - p.x) * k; p.z += (p.cz - p.z) * k;
     }
+  }
+
+  /** Is the drawn figure of a creature still on its way to where the simulation has it? It arrives a moment later. */
+  isWalking(id) {
+    const p = this.rpos.get(id);
+    return !!p && (p.q.length > 0 || Math.hypot(p.cx - p.x, p.cz - p.z) > 0.03);
   }
 
   // ------------------------------------------------------------ main frame

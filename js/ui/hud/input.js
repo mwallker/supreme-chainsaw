@@ -29,7 +29,7 @@ export class Input extends Part {
   /**
    * @param {any} view
    * @param {import('./popups.js').Popups} popups
-   * @param {any} renderer { cam, cv, hover, overlay, showLight, screenToTile(), pan() }
+   * @param {any} renderer { cam, cv, hover, overlay, showLight, screenToTile(), pan(), isWalking() }
    * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar }} parts the keys work these two as well
    */
   constructor(view, popups, renderer, { panels, bar }) {
@@ -45,6 +45,7 @@ export class Input extends Part {
   // ================================================================ targeting
   startTargeting(t) {
     if (this.inCombat() && !this.myTurn()) return this.toast("It's not your turn.");
+    if (this.walking()) return this.toast('Wait until you finish moving.');
     this.targeting = t;
     let hint = '';
     if (t.kind === 'attack') hint = 'Click an enemy (or barrel/crate) to attack';
@@ -56,7 +57,7 @@ export class Input extends Part {
     this.popups.hideCtx();
     this.bar.renderActions();
   }
-  cancelTargeting() { this.targeting = null; this.setHint(''); this.r.overlay = null; this.bar.renderActions(); }
+  cancelTargeting() { this.targeting = null; this.setHint(''); this.clearOverlay(); this.bar.renderActions(); }
   setHint(text) {
     let h = $('.targeting-hint');
     if (!text) { h?.remove(); return; }
@@ -118,15 +119,40 @@ export class Input extends Part {
     const col = h.chance >= 75 ? '#6ee07a' : h.chance >= 50 ? '#f2c94c' : '#ff6b6b';
     return `<b style="color:${col}">${h.chance}% to hit</b> <span class="d">(${esc(describeHit(h)) || 'no modifiers'})</span>`;
   }
+  /** Also while the drawn figure has yet to catch up with the simulation. */
+  walking() { return super.walking() || (this.inCombat() && this.r.isWalking(this.v.myEid)); }
+  clearOverlay() { if (this.r.overlay) this.r.overlay = null; this.ovKey = this.areaKey = null; }
+  /** Where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies. Costly, so only when the answer changes. */
+  updateArea(me) {
+    const reach = me.mp, [mx, mz] = entPos(me);
+    // whoever stands out of reach changes nothing, however much it wanders
+    const others = [...this.v.index.creatures.values()].filter((c) => c !== me && Math.hypot(hx(c.x, c.y) - mx, hz(c.x, c.y) - mz) < (reach + 3) * CELL).map((c) => c.x + ',' + c.y).sort().join(';');
+    const key = `${me.x},${me.y},${reach},${others}`;
+    if (key === this.areaKey) return;
+    this.areaKey = key;
+    this.areaOv = walkArea(this.v.map, this.v.index, me, reach);
+  }
   /** Called every frame: hover info, path preview, targeting overlay. */
   frame() {
     const me = this.me(), v = this.v;
-    if (!me || !this.mouse) return;
+    if (!me) return;
+    if (this.walking()) { // nothing to point at or to choose from until he stands; the area is worked out once, there
+      this.r.hover = null;
+      this.hideTileTip();
+      this.tipKey = this.armed = null;
+      this.clearOverlay();
+      return;
+    }
+    if (!this.mouse) return;
+    const choosing = !this.targeting && this.inCombat() && this.myTurn();
+    if (choosing) this.updateArea(me);
     // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it
     if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
       this.r.hover = null;
       this.hideTileTip();
       this.tipKey = null;
+      if (choosing) { if (this.ovKey !== this.areaKey) { this.ovKey = this.areaKey; this.r.overlay = { area: this.areaOv }; } } // he may arrive while one points at the bar
+      else if (!this.targeting) this.clearOverlay();
       return;
     }
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
@@ -157,19 +183,11 @@ export class Input extends Part {
       }
       const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
       this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
-    } else if (this.inCombat() && this.myTurn()) {
-      // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
-      const reach = me.mp;
-      const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
-      const ak = `${me.x},${me.y},${reach},${others}`;
-      if (ak !== this.areaKey) {
-        this.areaKey = ak;
-        this.areaOv = walkArea(v.map, v.index, me, reach);
-      }
-      const key = `${x},${y},${me.x},${me.y},${me.mp},${ak}`;
+    } else if (choosing) {
+      const reach = me.mp, key = `${x},${y},${this.areaKey}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const path = me.route ? null : walkRoute(v.map, v.index, me, x, y); // (not while walking: the route being walked is drawn instead)
+        const path = walkRoute(v.map, v.index, me, x, y);
         this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
         if (path) {
           const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
@@ -177,7 +195,7 @@ export class Input extends Part {
         } else this.pathPreviewInfo = '';
       }
       this.pathInfo = this.pathPreviewInfo;
-    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; this.areaKey = null; }
+    } else this.clearOverlay();
     if (!spec && this.canAct()) {
       const foe = this.hostileAt(x, y);
       if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;
@@ -324,6 +342,7 @@ export class Input extends Part {
   }
   /** Tap = click. In combat (your turn) and while targeting, the first tap previews (path, AP, hit %), the second confirms. */
   tap(sx, sy) {
+    if (this.walking()) return;
     const [x, y] = this.r.screenToTile(sx, sy);
     this.mouse = { x: sx, y: sy };
     this.mouseOnCanvas = true;
@@ -339,6 +358,7 @@ export class Input extends Part {
   }
   longPress(sx, sy) {
     this.armed = null;
+    if (this.walking()) return;
     if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* ignore */ }
     if (this.targeting) { this.cancelTargeting(); this.toast('Targeting cancelled.', 'info'); return; }
     const [x, y] = this.r.screenToTile(sx, sy);
@@ -357,6 +377,7 @@ export class Input extends Part {
       this.popups.hideCtx();
       this.tipKey = null; // a click dismisses the tip; resting on a tile again brings it back
       this.hideTileTip();
+      if (this.walking()) return;
       const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
       if (ev.button === 2) {
         if (this.targeting) { this.cancelTargeting(); return; }
@@ -375,6 +396,7 @@ export class Input extends Part {
       if (!drag || ev.button !== 0) return;
       this.objectDrag = null;
       this.setHint('');
+      if (this.walking()) return;
       if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY, ev.clientX, ev.clientY);
       const rect = cv.getBoundingClientRect();
       if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
@@ -390,7 +412,7 @@ export class Input extends Part {
     cv.addEventListener('drop', (ev) => {
       ev.preventDefault();
       const ref = ev.dataTransfer.getData('text/plain');
-      if (ref === '') return;
+      if (ref === '' || this.walking()) return;
       const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
       this.dropOnWorld(ref, x, y, ev.clientX, ev.clientY);
     });
