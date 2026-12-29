@@ -1,5 +1,5 @@
 // The names that the modules of js/render have in common. A member is called like its value, in upper case, so REGION.CLOTH is 'cloth'.
-// Names that js/data or js/plans use too are in data/enums.js, and those of the rules in sim/enums.js. This file imports nothing, so that every
+// Names that js/data or js/plans use too are in data/enums.js, and those of the rules in sim/enums.js. This file imports only data/enums.js, which imports nothing, so that every
 // module can use it, in the worker threads as well. The ids of a table are the keys of that table and stay there, as in EFFECTS or MOTIONS.
 
 

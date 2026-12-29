@@ -10,21 +10,23 @@ const LAYERS = [
   ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|render\/\w+\/showroom\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
   // Tools for developers: the performance panel and the views of overdraw and of the mesh.
   ['devtools', /^(render\/(draw-list|frame-cost|gpu-cost|overdraw|overdraw-scale|mesh-view)\.js|render\/shaders\/(mesh-view|overdraw)\.glsl\.js|ui\/(fps|frame-table|draw-table)\.js)$/],
-  ['core', /^((data|sim|plans)\/.+|rng\.js|util\.js)$/],
+  ['data', /^((data|plans)\/.+|rng\.js)$/],
+  ['sim', /^(sim\/.+|util\.js)$/],
   ['net', /^net\//],
   ['render', /^render\//],
   ['ui', /^ui\//],
 ];
 const MAY_IMPORT = {
-  core: ['core'],
-  net: ['net', 'core'],
-  render: ['render', 'core'],
-  ui: ['ui', 'render', 'core'],
-  devtools: ['devtools', 'render', 'core'],
-  apps: ['apps', 'devtools', 'ui', 'render', 'net', 'core'],
+  data: ['data'],
+  sim: ['sim', 'data'],
+  net: ['net', 'sim', 'data'],
+  render: ['render', 'sim', 'data'],
+  ui: ['ui', 'render', 'sim', 'data'],
+  devtools: ['devtools', 'render', 'sim', 'data'],
+  apps: ['apps', 'devtools', 'ui', 'render', 'net', 'sim', 'data'],
 };
 /** These run in Node as well, so they take nothing from outside js/, such as three. */
-const HEADLESS = new Set(['core', 'net']);
+const HEADLESS = new Set(['data', 'sim', 'net']);
 
 const KNOWN = [
   // The renderer and what it draws with report to the developer tools directly.

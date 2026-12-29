@@ -96,7 +96,7 @@ export const HOUSE_SIDE = Object.freeze({
 });
 /** What is in a wall. `upper` is a window of the framed storey. */
 export const OPENING = Object.freeze({ DOOR: 'door', WINDOW: 'window', UPPER: 'upper', ATTIC: 'attic' });
-/** What stands in a house and round it, see buildings/props.js. */
+/** What stands in a house and round it, see render/buildings/props.js. */
 export const FURNISHING = Object.freeze({
   HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
   CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
