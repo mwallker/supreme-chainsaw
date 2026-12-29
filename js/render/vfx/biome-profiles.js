@@ -1,6 +1,5 @@
 // Biome definitions and the ground layout of the showroom stage. No DOM, so tests can import it.
 import { BIOME, RELIEF, RIVER } from '../enums.js';
-import { LEVELS } from '../../data/levels.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
@@ -25,15 +24,13 @@ const zOf = row => HOME.z+(row*ROW+.5)*.5, rowOf = z => ((z-HOME.z)/.5-.5)/ROW, 
 // `look` holds all its colours, see palettes.js, and `relief` the shape of the land around the plot, see relief.js.
 
 const profiles = {
-  greenwood: { bank:51, river:RIVER.FLOWING, cover:1, relief:{roll:3.4, bluffs:5, sheer:.52, rifts:4, holes:7, stacks:3, wet:.45} },
-  marsh: { bank:52, river:RIVER.STILL, cover:1.2, relief:{roll:2.6, bluffs:4.6, sheer:.56, rifts:3, holes:12, stacks:2, wet:.85} },
-  barrow: { bank:51, river:RIVER.FROZEN, cover:.12, relief:{roll:3, bluffs:6, sheer:.62, rifts:8, holes:4, stacks:4, wet:.5} },
-  ashlands: { bank:52, cover:.045, pit:{n:'Lava', block:true}, relief:{roll:3, bluffs:5, sheer:.56, rifts:8, holes:7, stacks:6, wet:.6, liquid:true} },
-  dunes: { bank:54, river:RIVER.FLOWING, cover:.12, relief:{roll:3.6, bluffs:5.4, sheer:.6, rifts:5, holes:4, stacks:8, wet:.3} },
+  greenwood: { name:'Greenwood Road', bank:51, river:RIVER.FLOWING, cover:1, relief:{roll:3.4, bluffs:5, sheer:.52, rifts:4, holes:7, stacks:3, wet:.45} },
+  marsh: { name:"Smugglers' Marsh", bank:52, river:RIVER.STILL, cover:1.2, relief:{roll:2.6, bluffs:4.6, sheer:.56, rifts:3, holes:12, stacks:2, wet:.85} },
+  barrow: { name:'Frozen Barrow', bank:51, river:RIVER.FROZEN, cover:.12, relief:{roll:3, bluffs:6, sheer:.62, rifts:8, holes:4, stacks:4, wet:.5} },
+  ashlands: { name:'Ashlands', bank:52, cover:.045, pit:{n:'Lava', block:true}, relief:{roll:3, bluffs:5, sheer:.56, rifts:8, holes:7, stacks:6, wet:.6, liquid:true} },
+  dunes: { name:'Dune Wastes', bank:54, river:RIVER.FLOWING, cover:.12, relief:{roll:3.6, bluffs:5.4, sheer:.6, rifts:5, holes:4, stacks:8, wet:.3} },
 };
-export const biomes = LEVELS.filter(l=>profiles[l.id]).map(l=>({
-  ...profiles[l.id], id:l.id, look:palettes[l.id], name:l.name.replace(/^[IV]+\. (The )?/,'')
-}));
+export const biomes = Object.entries(profiles).map(([id,profile])=>({...profile, id, look:palettes[id]}));
 
 // Land that the void has corrupted. It has no campaign level yet.
 biomes.push({id:BIOME.VOID, name:'The Voidscar', bank:52, cover:.14, pit:{n:'Rift', block:true}, relief:{roll:2.6, bluffs:5.6, sheer:.66, rifts:10, holes:6, stacks:9, wet:.6, liquid:true}, look:palettes.void});

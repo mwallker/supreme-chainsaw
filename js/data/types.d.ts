@@ -145,12 +145,14 @@ export interface Fight {
 /** A camp between two fights. It has nothing else that a fight has. */
 export type Checkpoint = { checkpoint: true; at: number } & { [K in Exclude<keyof Fight, 'at'>]?: undefined };
 export interface Level {
-  id: LevelId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
+  id: LevelId; biome: BiomeId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
   terrain: Record<'deep' | 'shallow' | 'sand' | 'rocky' | 'mount' | 'forest', number>;
   palette?: Partial<Record<TileId, TileId>>;
   village?: boolean; supplies?: Stack[]; encounters: (Fight & { checkpoint?: undefined } | Checkpoint)[];
 }
-export type LevelId = 'greenwood' | 'marsh' | 'barrow' | 'ashlands' | 'dunes';
+/** Each location has its own. It says nothing of how the location looks: that is `biome`. */
+export type LevelId = string;
+export type BiomeId = ValueOf<typeof E.BIOME>;
 
 // ---- scenery.js
 

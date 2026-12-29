@@ -34,8 +34,8 @@ const stores = new WeakMap();
 const storeOf = (r) => { if (!stores.has(r)) stores.set(r, { plans: new Map(), wood: null, coming: null, key: null, map: null, ready: Promise.resolve(true) }); return stores.get(r); };
 /** The tree of a record in this renderer: its place in the world and its `plans`, one for each state. */
 function standing(r, e) {
-  const { state, map } = r.view, level = LEVELS[state.level ?? 0]?.id, { scale, yaw, tint, ...options } = treeOf(e, level, map.tile(e.x, e.y));
-  const biome = r.scenery?.biome?.id || level, { plans } = storeOf(r), key = JSON.stringify([biome, options]), [x, z] = entPos(e);
+  const { state, map } = r.view, level = LEVELS[state.level ?? 0], { scale, yaw, tint, ...options } = treeOf(e, level?.id, map.tile(e.x, e.y));
+  const biome = r.scenery?.biome?.id || level?.biome, { plans } = storeOf(r), key = JSON.stringify([biome, options]), [x, z] = entPos(e);
   if (!plans.has(key)) plans.set(key, STATES.map((type) => treePlan({ ...options, biome, burnt: BURNT[type] })));
   return { x, z, yaw: e.yaw ?? yaw, scale, tint, plans: plans.get(key) };
 }

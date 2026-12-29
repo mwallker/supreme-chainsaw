@@ -35,7 +35,7 @@ function add(group, key, name, handled, how = HOW.OWN, note = '') {
 
 // ---- biomes: one painter (vfx/land.js) for the campaign and the playground
 for (const b of biomes) if (b.id !== BIOME.EMPTY) add(GROUP.BIOMES, `biome:${b.id}`, b.name, true, HOW.OWN,
-  LEVELS.some((l) => l.id === b.id) ? '' : 'Playground only, no campaign level.');
+  LEVELS.some((l) => l.biome === b.id) ? '' : 'Playground only, no campaign level.');
 
 // ---- terrain tiles
 const PAINTED_TILES = {

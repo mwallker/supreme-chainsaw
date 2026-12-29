@@ -117,7 +117,8 @@ const here = () => [hx(AT, AT), hz(AT, AT)];
 
 // ---- one scene per kind of entry
 // The biome a tile is shown in: dry tiles in the dry campaign levels, the rest in Greenwood.
-const levelOf = (id) => LEVELS.findIndex((l) => l.id === (id === 'ASH' || id === 'LAVA' ? 'ashlands' : id === 'SAND' ? 'dunes' : 'greenwood'));
+const levelIn = (biome) => LEVELS.findIndex((l) => l.biome === biome);
+const levelOf = (id) => levelIn(id === 'ASH' || id === 'LAVA' ? 'ashlands' : id === 'SAND' ? 'dunes' : 'greenwood');
 const SCENES = {
   tile(id) {
     reset(id === 'DIRT' || id === 'FLOOR' ? T.GRASS : T.DIRT);
@@ -139,7 +140,7 @@ const SCENES = {
     if (id === 'water') for (const [cx, cy] of disc(5)) game.map.tiles[game.map.idx(cx, cy)] = T.DEEP;
     if (id === 'boulders' || id === 'lilypads') {
       // a pond in grass, so there is a bank for stones and rafts
-      game.state.level = LEVELS.findIndex((l) => l.id === (id === 'lilypads' ? 'marsh' : 'greenwood'));
+      game.state.level = levelIn(id === 'lilypads' ? 'marsh' : 'greenwood');
       for (const [cx, cy] of disc(8)) game.map.tiles[game.map.idx(cx, cy)] = hexDist(cx, cy, AT, AT) <= 4 ? T.SHALLOW : T.GRASS;
     }
     if (id === 'walls') game.state.levelInfo = { encounters: [], walls: [[x - 1.6, z + .6, x + .4, z - 1.2, 1.5, .4], [x + .4, z - 1.2, x + 1.8, z + .4, 1.5, .4]] };
@@ -187,7 +188,7 @@ async function modelShot(key) {
 
 // ---- biomes: the campaign level next to the playground's dressing of the same biome
 async function campaignBiome(biome) {
-  const index = LEVELS.findIndex((l) => l.id === biome.id);
+  const index = levelIn(biome.id);
   if (index < 0) return null;
   const G = new Game({ level: index, headless: true });
   camp.clearFx(); camp.parts = []; camp.rpos.clear(); clearModels(camp);

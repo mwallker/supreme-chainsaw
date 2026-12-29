@@ -73,6 +73,13 @@ export const PROP = Object.freeze({
   SEEP: 'seep', GEYSER: 'geyser', LANTERN: 'lantern', FISSURE: 'fissure', WELL: 'well', ROD: 'rod',
 });
 
+// ---- the look of the land
+/** A biome is how a land is dressed, see render/vfx/biome-profiles.js. */
+export const BIOME = Object.freeze({
+  EMPTY: 'empty', GREENWOOD: 'greenwood', MARSH: 'marsh', BARROW: 'barrow', ASHLANDS: 'ashlands', DUNES: 'dunes', VOID: 'void',
+  CAVERNS: 'caverns', CITY: 'city',
+});
+
 // ---- trees and houses
 /** The ground that trees are scattered over: the keys of `woods` in scenery.js. */
 export const WOOD = Object.freeze({ FOREST: 'forest', MEADOW: 'meadow', ASH: 'ash', OTHER: 'other' });

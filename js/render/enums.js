@@ -4,7 +4,7 @@
 
 
 // The names that plans/ uses too live in data/enums.js; the renderer asks for them here, as for its own.
-export { AUTO, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING } from '../data/enums.js';
+export { AUTO, BIOME, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING } from '../data/enums.js';
 
 // ---- the threads that paint and build
 /** What a worker thread is asked for: the shade of a house, a piece of a sheet, a tree, and to keep a painted sheet or find it again. */
@@ -73,10 +73,6 @@ export const EAR_SIDES = Object.freeze({ ONE: 'one', TWO: 'two', AROUND: 'around
 
 // ---- the land
 /** The lands of vfx/biome-profiles.js. */
-export const BIOME = Object.freeze({
-  EMPTY: 'empty', GREENWOOD: 'greenwood', MARSH: 'marsh', BARROW: 'barrow', ASHLANDS: 'ashlands', DUNES: 'dunes', VOID: 'void',
-  CAVERNS: 'caverns', CITY: 'city',
-});
 /** How the ground of the playground rises, see layoutBiome(). */
 export const RELIEF = Object.freeze({ FLAT: 'flat', SLOPE: 'slope', HILL: 'hill' });
 export const RIVER = Object.freeze({ FLOWING: 'flowing', STILL: 'still', FROZEN: 'frozen' });
