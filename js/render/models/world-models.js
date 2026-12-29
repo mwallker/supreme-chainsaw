@@ -28,7 +28,6 @@ import { isStill } from '../stillness.js';
 import { levelScenery } from '../vfx/land.js';
 import { choices, cottagePlan, covers, PATH } from '../../plans/house.js';
 import { buildCottage } from '../buildings/cottage.js';
-import { layOutElements } from '../buildings/catalog.js';
 import { sharedBuilding } from '../buildings/shared.js';
 import { chimneySmoke } from '../buildings/smoke.js';
 import { kinds, treePlan } from '../trees/plan.js';
@@ -170,10 +169,13 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
   return handle;
 }
 
-/** Every element that houses are made of, in rows on the ground round x, z. A look at the kit, not a thing of the world, so it is not in MODELS. */
-export function createHouseParts(r, { x, z }) {
+/**
+ * Every element that houses are made of, in rows on the ground round x, z. A look at the kit, not a thing of the world, so it is not in
+ * MODELS, and only who asks for it loads it: `layOut` is layOutElements of buildings/catalog.js.
+ */
+export function createHouseParts(r, { x, z }, layOut) {
   prepareHouses(r);
-  const own = storeOf(r), model = layOutElements(own.building.materials);
+  const own = storeOf(r), model = layOut(own.building.materials);
   model.group.name = 'Houses/Parts';
   model.group.position.set(x, r.gy(x, z) + 0.12, z);
   const handle = keep(r, own.houses, {

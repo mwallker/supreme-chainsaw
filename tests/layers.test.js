@@ -1,5 +1,5 @@
 // Which parts of js/ may import which. Dependencies go one way, so that the simulation and the network run without a screen and no page
-// pulls in what only another page needs. KNOWN lists what breaks this today: the list may only get shorter.
+// pulls in what only another page needs. KNOWN is for what breaks this for now: it is empty, so keep it so.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -29,8 +29,6 @@ const MAY_IMPORT = {
 const HEADLESS = new Set(['data', 'sim', 'net']);
 
 const KNOWN = [
-  // Only the showroom of the buildings lays their elements out side by side.
-  'render/models/world-models.js -> render/buildings/catalog.js',
 ];
 
 const root = new URL('../js/', import.meta.url);
