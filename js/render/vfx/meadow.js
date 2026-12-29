@@ -16,7 +16,7 @@ import { rockShadows } from './rock-shadows.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
 import { frameCost } from '../frame-cost.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { breeze } from './wind.js';
 import { GRASS_LEAF, colonies, grassesOf, growGrass } from './grasses.js';
 import { grassColours } from './palettes.js';

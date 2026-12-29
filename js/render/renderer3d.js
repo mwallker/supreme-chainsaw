@@ -14,7 +14,7 @@ import { MeshView } from './mesh-view.js';
 import { trackGpuMemory } from './gpu-cost.js';
 import { STAGE, frameCost } from './frame-cost.js';
 import { OverdrawView } from './overdraw.js';
-import { named } from './draw-list.js';
+import { named } from './named.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { StatusBodies } from './vfx/status/bodies.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';

@@ -158,7 +158,7 @@ globalThis.document = page;
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) };
 globalThis.addEventListener = (type, f) => { if (type === 'keydown') keys.push(f); };
 const { countWork, mountFps } = await import('../js/ui/fps.js');
-const { named } = await import('../js/render/draw-list.js');
+const { named } = await import('../js/render/named.js');
 const info = { render: { calls: 0, triangles: 0 } }, renderer = { getContext: () => clock, info, renderBufferDirect: () => { info.render.calls++; info.render.triangles += 288; } };
 clock.drawingBufferWidth = 1600; clock.drawingBufferHeight = 900;
 const view = { on: false, sample: () => view.on ? { mean: 2.64, most: 14 } : null };

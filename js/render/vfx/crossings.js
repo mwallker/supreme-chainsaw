@@ -10,7 +10,7 @@ import { CROSSING, REGION } from '../enums.js';
 import { mulberry32, vnoise } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { at as spot } from '../buildings/atlas.js';
 import { Assembly, Element } from '../buildings/kit.js';
 import { place, raise } from './mine.js';

@@ -12,7 +12,7 @@ import { ELEV } from '../../sim/map.js';
 import { groundPaint, groundPieces } from '../ground.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { cliffFaces } from './cliffs.js';
 import { ROCK, SOLID } from './cave-plan.js';
 import { CELLS, murkMap } from './void.js';

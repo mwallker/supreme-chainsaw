@@ -6,7 +6,7 @@ import { FALL, GROUP } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { breeze } from './wind.js';
 import { strandTile, waveTile } from './water-maps.js';
 import { clearArc, needed } from './falls-plan.js';

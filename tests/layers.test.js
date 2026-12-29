@@ -34,13 +34,6 @@ const KNOWN = [
   'render/renderer3d.js -> render/gpu-cost.js',
   'render/renderer3d.js -> render/frame-cost.js',
   'render/renderer3d.js -> render/overdraw.js',
-  'render/renderer3d.js -> render/draw-list.js',
-  'render/goods/goods.js -> render/draw-list.js',
-  'render/trees/tree.js -> render/draw-list.js',
-  'render/vfx/caverns.js -> render/draw-list.js',
-  'render/vfx/crossings.js -> render/draw-list.js',
-  'render/vfx/meadow.js -> render/draw-list.js',
-  'render/vfx/waterfalls.js -> render/draw-list.js',
   'render/vfx/meadow.js -> render/frame-cost.js',
   // Only the showroom of the buildings lays their elements out side by side.
   'render/models/world-models.js -> render/buildings/catalog.js',
