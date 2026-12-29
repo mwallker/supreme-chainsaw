@@ -57,7 +57,7 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 
 ## In the campaign
 
-[`js/data/scenery.js`](../js/data/scenery.js) says which trees grow in each level: how dense each wood is, how large its trees are and which kinds it mixes, and single trees on chosen spots. **Edit that file to change a wood.** `tests/scenery.test.js` finds names that do not exist and trees that cannot stand where they are put.
+[`js/data/levels.js`](../js/data/levels.js) says which trees grow in each level: how dense each wood is, how large its trees are and which kinds it mixes, and single trees on chosen spots. **Edit that file to change a wood.** `tests/scenery.test.js` finds names that do not exist and trees that cannot stand where they are put.
 
 - **The biomes of the playground have trees of their own**, listed by biome in [`vfx/groves.js`](../js/render/vfx/groves.js) with their species, shapes, number of seeds and sizes. They follow the seed of the land and keep off the stage, water, paths, streets, rock and the sight of the cameras. *Empty* has none, and neither has a land that shows the tree generator. `tests/groves.test.js` checks them.
 - **The simulation owns the trees.** They block the way and the sight, burn, are felled and grow back as before. `models/woods.js` only draws what their records say. A tree is always the same one, because its look comes from its cell.

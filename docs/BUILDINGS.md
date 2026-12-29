@@ -39,7 +39,7 @@ house.remove();
 
 ## In the campaign
 
-[`js/data/scenery.js`](../js/data/scenery.js) says which houses stand in each level, where, which way their door looks and what is kept inside. **Edit that file to add or move a house.** `tests/scenery.test.js` finds names that do not exist, houses one cannot enter and chests out of reach.
+[`js/data/levels.js`](../js/data/levels.js) says which houses stand in each level, where, which way their door looks and what is kept inside. **Edit that file to add or move a house.** `tests/scenery.test.js` finds names that do not exist, houses one cannot enter and chests out of reach.
 
 - **What you see is what blocks.** [`sim/houses.js`](../js/sim/houses.js) takes the walls, the doorway and the furniture from the same plan that is drawn. One walks over rugs and stools, and round everything else.
 - **The level fits itself to a house:** its ground becomes level, as low as the lowest place there, a trodden way leads from the door, and no grass, trees or stones stand in it.

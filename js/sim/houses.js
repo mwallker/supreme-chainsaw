@@ -1,4 +1,4 @@
-// The houses of data/scenery.js as the simulation knows them: walls that stop creatures, a doorway to go through, and furniture to walk
+// The houses of data/levels.js as the simulation knows them: walls that stop creatures, a doorway to go through, and furniture to walk
 // round. All of it comes from the plan of plans/house.js that the renderer draws, so what one sees and what one bumps into are the same.
 import { KIND } from '../data/enums.js';
 import { FORM } from './enums.js';

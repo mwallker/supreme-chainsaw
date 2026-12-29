@@ -311,7 +311,7 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
-  data/scenery.js  which houses stand and which trees grow in each level of the campaign, and where: edit it to change them
+  data/levels.js  the campaign as a list of locations, each with its biome, land, fights, items, houses and trees: edit it to change them
   sim/houses.js  the walls, doorways and furniture of those houses, from the plans that are drawn
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
@@ -353,7 +353,7 @@ tests/gpu-cost.test.js   the performance panel: memory is counted right, the car
 tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
 tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
-tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
+tests/scenery.test.js   data/levels.js names only what exists, and all of it finds its place
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md

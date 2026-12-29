@@ -144,7 +144,7 @@ export interface Fight {
 }
 /** A camp between two fights. It has nothing else that a fight has. */
 export type Checkpoint = { checkpoint: true; at: number } & { [K in Exclude<keyof Fight, 'at'>]?: undefined };
-export interface Level {
+export interface Level extends Scenery {
   id: LevelId; biome: BiomeId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
   terrain: Record<'deep' | 'shallow' | 'sand' | 'rocky' | 'mount' | 'forest', number>;
   palette?: Partial<Record<TileId, TileId>>;
@@ -154,7 +154,7 @@ export interface Level {
 export type LevelId = string;
 export type BiomeId = ValueOf<typeof E.BIOME>;
 
-// ---- scenery.js
+// ---- what grows and stands in a level, levels.js
 
 export interface TreeLook {
   species: ValueOf<typeof E.SPECIES>;

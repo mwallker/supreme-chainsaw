@@ -4,7 +4,7 @@ import { biomes } from '../js/render/vfx/biome-profiles.js';
 import { crownColours, palettes } from '../js/render/vfx/palettes.js';
 import { paintRamp } from '../js/render/vfx/paint.js';
 import { closest, detailOf, shareOf } from '../js/render/detail.js';
-import { SCENERY } from '../js/data/scenery.js';
+import { LEVELS } from '../js/data/levels.js';
 import { inMetres } from '../js/data/scale.js';
 import { DOOR_TOP, EAVE } from '../js/plans/house.js';
 import { veilOf } from '../js/render/trees/veil.js';
@@ -141,7 +141,7 @@ for (const kind of kinds) for (const shape of Object.keys(species[kind].shapes))
   assert.ok(small.high < 8, `a stunted ${name} is ${small.high.toFixed(1)} units high`);
 }
 // ---- the woods of the campaign are as high as those of the playground
-for (const [level, { woods = {} }] of Object.entries(SCENERY)) for (const [ground, { scale: [least, most], mix }] of Object.entries(woods)) {
+for (const { id: level, woods = {} } of LEVELS) for (const [ground, { scale: [least, most], mix }] of Object.entries(woods)) {
   const high = mix.filter((m) => m.shape === 'tall').flatMap(({ species: kind, shape }) => [1, 2].map((seed) => inMetres(treePlan({ seed, species: kind, shape }).high)));
   for (const h of high) assert.ok(h * least > 8 && h * most < 33, `a tree of ${level}, ${ground} is ${(h * least).toFixed(0)} to ${(h * most).toFixed(0)} m high`);
 }

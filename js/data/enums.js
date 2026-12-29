@@ -81,7 +81,7 @@ export const BIOME = Object.freeze({
 });
 
 // ---- trees and houses
-/** The ground that trees are scattered over: the keys of `woods` in scenery.js. */
+/** The ground that trees are scattered over: the keys of `woods` in levels.js. */
 export const WOOD = Object.freeze({ FOREST: 'forest', MEADOW: 'meadow', ASH: 'ash', OTHER: 'other' });
 export const SPECIES = Object.freeze({ ALDER: 'alder', BIRCH: 'birch', ELM: 'elm', PINE: 'pine' });
 export const SHAPE = Object.freeze({ TALL: 'tall', BROAD: 'broad', OPEN: 'open', YOUNG: 'young', LEANING: 'leaning', MULTI: 'multi', AGED: 'aged' });
