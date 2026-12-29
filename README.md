@@ -32,7 +32,7 @@ npm run preview    # http://localhost:8081, serves dist/
 
 `tools/build.mjs` makes one minified script and one style sheet for the page, leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
 
-On **Cloudflare Pages**, connect the repository and set the build command to `npm run build` and the output directory to `dist`. No framework preset is needed. `dist/_headers` holds the caching rules for it.
+[docs/DEPLOY.md](docs/DEPLOY.md) says step by step how to put it on Cloudflare Pages or itch.io.
 
 An image that the HUD finds by an id (items, skills, heroes) must lie in a folder listed in `BY_ID` in `tools/build.mjs`, and a new worker needs a name ending in `-thread.js`. The build stops with an error when it meets something it cannot place.
 
