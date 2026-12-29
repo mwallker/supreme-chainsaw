@@ -34,6 +34,14 @@ export const paintControls = {
   contrast: ['Contrast', 100, 50, 200],
 };
 
+// How much there is of each part of a biome's own colours, `grade` in palettes.js. 100% is what the biome asks for.
+export const gradeControls = {
+  shade: ['Tint of the shade', 100, 0, 200],
+  light: ['Tint of the light', 100, 0, 200],
+  colour: ['Change of saturation', 100, 0, 200],
+  contrast: ['Change of contrast', 100, 0, 200],
+};
+
 export function loadEffects(key = campaignKey, fields = controls) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch {}

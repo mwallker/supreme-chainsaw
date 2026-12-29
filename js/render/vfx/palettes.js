@@ -20,6 +20,8 @@ import { SEASON } from '../enums.js';
  * - `air` is the mood of the light: the colour of the `sky` and the distance, the `sun` and the light from above (`fill`) as [colour, how strong they
  *   still are], and how near the `haze` comes, as a part of the usual distance. Without it the light only follows the time of day and the weather.
  *   `deep` ground lies under solid rock: neither the time of day nor the weather reaches it.
+ * - `grade` corrects the colours of the finished picture (paint-filter.js): a tint for its `shade` and one for its `light` as [colour, how much], how
+ *   full its `colour` is and how strong the `contrast`, both 1 for as it was. Without it the picture stays as it was drawn.
  * - `cave` is what only caverns have: the `stone` of what the water has built, from shade to light, the `gems` that shine, and the light that falls in
  *   through the ceiling (`beam`). How far the sun reaches elsewhere is `gloom`.
  *   `drip` is dripstone, from shade to light, and `lime` what water left on it.
@@ -41,6 +43,7 @@ export const palettes = {
     turned:['#4a4626','#746b2e','#9c8b39','#c4ad50'], share:.04, vary:.8, season:SEASON.SUMMER,
     cliff:{shade:'#55505c', light:'#9c9082', vein:'#9b7f5b', ledge:['#7b8440',.85]},
     rock:'#ffffff', petals:'#ffffff', bark:['#7a6248',.0], dusting:['#ffffff',0], crown:[1,1], leaf:1, char:0, moss:1,
+    grade:{shade:['#6a6c8c',.25], light:['#ffecc4',.2], colour:1.04, contrast:1},
   },
   marsh:{
     ground:{land:['#34372c','#7a7b4c']},
@@ -66,6 +69,7 @@ export const palettes = {
     turned:['#33463a','#50664a','#74855f','#b0b896'], share:.2, vary:.25, season:SEASON.SUMMER,
     cliff:{shade:'#83868e', light:'#c6c5c5', vein:'#a9a6a8', ledge:['#f2f7fa',.95]},
     rock:'#bccae4', petals:'#adb8d0', bark:['#8a8d96',.45], dusting:['#e6ecf0',.9], crown:[0,1], leaf:1, char:0, moss:0,
+    grade:{shade:['#587092',.35], light:['#dfebf7',.5], colour:.85, contrast:1.02},
   },
   ashlands:{
     ground:{coal:['#26222a','#453e3c'], dust:'#5c5553'},
@@ -107,6 +111,7 @@ export const palettes = {
     rock:'#9299cc', petals:'#a98ad0', bark:['#2f2838',.8], dusting:['#2d1f42',.45], crown:[.05,.06], leaf:.5, char:.6, moss:0,
     glow:'#9c38ff', shine:.5,
     air:{sky:'#1c1329', sun:['#d2c6ff',.82], fill:['#8f7cd0',1.25], haze:.8},
+    grade:{shade:['#6e4650',.3], light:['#e2dcd6',.5], colour:.68, contrast:1},
   },
   caverns:{
     ground:{silt:['#62574b','#94836e'], damp:['#565252','#9a948c']},

@@ -57,7 +57,13 @@
   nav {grid-area:play;justify-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:10px}
   details {padding:12px;flex:none}
   details[open] {width:236px}
-  #paintSettings > label {display:block;margin-top:12px}
+  #pictureSettings > label {display:block;margin-top:10px}
+  #pictureSettings > label.wide {display:grid;grid-template-columns:1fr auto;gap:4px}
+  #pictureSettings > details {width:auto;margin-top:10px;padding:8px 0 0;border-top:1px solid #514f46}
+  #pictureSettings > details summary {color:#edd19e}
+  #pictureSettings small {display:block;margin-top:8px;color:#bfc7cc}
+  #pictureSettings small[hidden] {display:none}
+  #gradeShare {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #palette {display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px;margin:12px 0;padding-bottom:14px;border-bottom:1px solid #75654e}
   #palette select, #gradient {grid-column:1/-1}
   #palette label {font-size:12px;text-align:center}
@@ -174,10 +180,13 @@
   <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
 </nav>
 <div id="settings">
-<details id="paintSettings" class="panel"><summary>Painted look</summary>
-  <label><input id="paintOn" type="checkbox"> Show</label>
-  <div id="paint"></div>
-  <small id="paintCost" style="display:block;margin-top:8px;color:#bfc7cc"></small>
+<details id="pictureSettings" class="panel" open><summary>Picture</summary>
+  <label title="Brush strokes and ink outlines over the finished picture"><input id="paintOn" type="checkbox"> Cartoon look</label>
+  <label title="Colors of its own for each biome, with or without the cartoon look"><input id="gradeOn" type="checkbox"> Color grading</label>
+  <label class="wide">Grading strength<output id="gradeShareValue" for="gradeShare"></output><input id="gradeShare" type="range" max="150" step="5"></label>
+  <small id="gradeNote">This biome has no colors of its own yet.</small>
+  <details id="gradeDetails"><summary>Parts of the grading</summary><div id="grade"></div></details>
+  <details><summary>Parts of the cartoon look</summary><div id="paint"></div><small id="paintCost"></small></details>
 </details>
 <details id="walkSettings" class="panel" open><summary>Walking grid</summary>
   <label title="What the algorithm takes every cell of the map for"><input id="walkGround" type="checkbox"> Walkable cells</label>
@@ -270,7 +279,7 @@
 </div>
 </div>
 <script type="module">
-import { loadEffects, mountEffects, paintControls, roomControls } from './js/render/vfx/settings.js';
+import { gradeControls, loadEffects, mountEffects, paintControls, roomControls } from './js/render/vfx/settings.js';
 import { EFFECTS, effect as fxNamed, travels } from './js/render/effects.js';
 import { rehearse } from './js/render/stages.js';
 import { CASTS } from './js/data/casts.js';
@@ -334,11 +343,24 @@ mountEffects(get('effects'),settings,roomKey,roomControls);
 const paintKey = roomKey+'.paint';
 r.paint.look = loadEffects(paintKey,paintControls);
 mountEffects(get('paint'),r.paint.look,paintKey,paintControls);
-// The painted look is off here until somebody chooses it. The tick in its panel and the settings window are the same switch.
-const options = mountSettings({initial:{cartoon:false}, reduced, changed:({cartoon})=>{ get('paintOn').checked = cartoon; }});
+const gradeKey = roomKey+'.grade';
+r.paint.gradeParts = loadEffects(gradeKey,gradeControls);
+mountEffects(get('grade'),r.paint.gradeParts,gradeKey,gradeControls);
+get('grade').addEventListener('input',()=>r.paint.mix());
+get('grade').addEventListener('click',()=>r.paint.mix()); // the reset button
+// The cartoon look is off here until somebody chooses it. The panel and the settings window are the same switches.
+const options = mountSettings({initial:{cartoon:false}, reduced, changed({cartoon,grading,gradingStrength}) {
+  get('paintOn').checked = cartoon;
+  get('gradeOn').checked = grading;
+  get('gradeShare').disabled = !grading;
+  get('gradeShare').value = Math.round(gradingStrength*100);
+  get('gradeShareValue').value = get('gradeShare').value+'%';
+}});
 options.attach(r);
 get('paintOn').onchange = e => options.set('cartoon',e.target.checked);
 get('openSettings').onclick = () => options.open();
+get('gradeOn').onchange = e => options.set('grading',e.target.checked);
+get('gradeShare').oninput = e => options.set('gradingStrength',e.target.valueAsNumber/100);
 { // How long the filter takes on the graphics card, averaged over the last frames.
   const gl = r.gl.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   const paint = r.paint.render, out = get('paintCost');
@@ -737,6 +759,7 @@ function setBiome(next) {
     plantGrove();
   }
   press(biomeButtons,biome);
+  get('gradeNote').hidden = !!land?.grade;
   get('light').hidden = !!cave; // neither day nor night down there
   lands.select(biome,land);
   syncLight();

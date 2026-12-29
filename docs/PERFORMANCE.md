@@ -130,6 +130,14 @@ Rifts, sinkholes and bluffs take 32 to 57 calls and 43,000 to 240,000 triangles.
 
 The busiest view of each campaign level, at the same date: 39 to 118 calls for the picture and 38 to 66 for shadows.
 
+The passes over the finished picture, on the graphics card (29 December 2026, Frozen Barrow with a fire, median of about 250 frames):
+
+| | 1920 × 1080 | 3840 × 2160 |
+|---|---|---|
+| Color grading alone, one draw call | 0.05 ms | 0.20 ms |
+| Painted look alone | 0.27 ms | 1.11 ms |
+| Both, without a further draw call | 0.28 ms | 1.14 ms |
+
 ## Known exceptions
 
 Do not copy these.

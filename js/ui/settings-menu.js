@@ -3,16 +3,18 @@
 import { setFinest } from '../render/detail.js';
 
 const KEY = 'emberwake.settings.v1';
-/** What there is to choose. `initial` is how the game looks when nobody has chosen anything. */
+/** What there is to choose: yes or no, one of the `options`, or a number in a `range`, where 1 is 100%. `initial` is how the game looks when nobody has chosen anything. */
 export const SETTINGS = {
   cartoon: { section: 'Picture', label: 'Cartoon look', hint: 'Brush strokes and ink outlines over the finished picture', initial: true },
+  grading: { section: 'Picture', label: 'Color grading', hint: 'Colors of its own for each land, with or without the cartoon look', initial: true },
+  gradingStrength: { section: 'Picture', label: 'Strength of the color grading', hint: '100% is what the land was made for', initial: 1, range: [0, 1.5], needs: 'grading' },
   resolution: { section: 'Picture', label: 'Resolution', hint: 'Lower is faster and softer. 100% is that of the screen', initial: 1, options: [[0.5, '50%'], [0.75, '75%'], [1, '100%'], [1.5, '150%']], standard: true },
   detail: { section: 'Picture', label: 'Detail of the nearest models', hint: 'Trees, barrels and chests, creatures and what clings to them', initial: 0, options: [[0, 'High'], [1, 'Medium'], [2, 'Low']] },
   smoothing: { section: 'Effects', label: 'Smooth edges', hint: 'Anti-aliasing of the finished picture', initial: true },
   shadows: { section: 'Effects', label: 'Live shadows', hint: 'Of trees, houses, objects and creatures. Grass and rocks keep theirs', initial: true, standard: true },
   weather: { section: 'Effects', label: 'Weather on the screen', hint: 'Falling rain and snow, fog and heat haze', initial: true },
 };
-const fits = (id, value) => { const own = Object.hasOwn(SETTINGS, id) && SETTINGS[id]; return !!own && (own.options ? own.options.some(([v]) => v === value) : typeof value === 'boolean'); };
+const fits = (id, value) => { const own = Object.hasOwn(SETTINGS, id) && SETTINGS[id]; return !!own && (own.options ? own.options.some(([v]) => v === value) : own.range ? Number.isFinite(value) && value >= own.range[0] && value <= own.range[1] : typeof value === 'boolean'); };
 
 /** The choices in a saved text. Whatever is broken or unknown is left out. */
 export function readSettings(text) {
@@ -26,6 +28,7 @@ function apply(r, values, reduced) {
   document.body.classList.toggle('no-weather', !values.weather);
   if (!r) return;
   r.paint.enabled = values.cartoon;
+  r.paint.gradeShare = values.grading ? values.gradingStrength : 0;
   r.postAA.enabled = values.smoothing;
   if (reduced) return; // the way out for weak devices keeps its own resolution, and has no shadows
   r.setResolution(values.resolution);
@@ -42,13 +45,18 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
   const usual = { ...Object.fromEntries(Object.entries(SETTINGS).map(([id, own]) => [id, own.initial])), ...initial };
   let chosen = {}, renderer = null;
   try { chosen = readSettings(localStorage.getItem(KEY)); } catch { /* no storage */ }
-  const current = () => ({ ...usual, ...chosen }), inputs = {};
+  const current = () => ({ ...usual, ...chosen }), inputs = {}, outputs = {};
   const dialog = make('dialog', { id: 'settingsMenu' }), sections = new Map();
   dialog.setAttribute('aria-labelledby', 'settingsTitle');
 
   function update() {
     const values = current();
-    for (const [id, input] of Object.entries(inputs)) if (SETTINGS[id].options) input.value = String(values[id]); else input.checked = values[id];
+    for (const [id, input] of Object.entries(inputs)) {
+      const { options, range, needs } = SETTINGS[id];
+      if (options) input.value = String(values[id]);
+      else if (range) { input.value = String(Math.round(values[id] * 100)); outputs[id].value = input.value + '%'; } else input.checked = values[id];
+      if (needs) input.disabled = !values[needs];
+    }
     apply(renderer, values, reduced);
     changed(values);
   }
@@ -61,17 +69,18 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
     save();
     update();
   }
-  function row(section, label, hint, input) {
+  function row(section, label, hint, ...controls) {
     if (!sections.has(section)) sections.set(section, make('section', {}, make('h3', { textContent: section })));
-    sections.get(section).append(make('label', {}, make('span', {}, label, make('small', { textContent: hint })), input));
+    sections.get(section).append(make('label', {}, make('span', {}, label, make('small', { textContent: hint })), ...controls));
   }
-  for (const [id, { section, label, hint, options, standard }] of Object.entries(SETTINGS)) {
-    const input = inputs[id] = options ? make('select', {}, ...options.map(([value, name]) => new Option(name, value))) : make('input', { type: 'checkbox' });
+  for (const [id, { section, label, hint, options, range, standard }] of Object.entries(SETTINGS)) {
+    const input = inputs[id] = options ? make('select', {}, ...options.map(([value, name]) => new Option(name, value)))  : range ? make('input', { type: 'range', min: range[0] * 100, max: range[1] * 100, step: 5 }) : make('input', { type: 'checkbox' });
     input.name = id;
-    input.onchange = () => set(id, options ? Number(input.value) : input.checked);
+    if (range) { outputs[id] = make('output'); input.oninput = () => set(id, input.valueAsNumber / 100); }
+    else input.onchange = () => set(id, options ? Number(input.value) : input.checked);
     const off = reduced && standard;
     input.disabled = !!off;
-    row(section, label, off ? 'Not with reduced graphics' : hint, input);
+    row(section, label, off ? 'Not with reduced graphics' : hint, ...range ? [outputs[id]] : [], input);
   }
   // Nothing in the game makes a sound yet. The place is shown, but not as if it worked.
   row('Sound', 'Sound', 'There are no sounds in the game yet', make('input', { type: 'checkbox', disabled: true }));
