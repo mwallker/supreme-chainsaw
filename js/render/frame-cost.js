@@ -1,9 +1,10 @@
 // Why frames take as long as they do, for the performance panel: which stage of a frame the processor spends its time on, what happened
-// in a slow frame, and what holds the frame rate down. The renderer and the pages say what they are at; without a panel on the page, or
+// in a slow frame, and what holds the frame rate down. The pages say what they are at here, the drawing code through measure.js; without a panel on the page, or
 // while it is hidden, all of that does nothing.
 
-/** What the processor is busy with. `stage()` takes these. */
-export const STAGE = { REST: 0, SIMULATION: 1, LAND: 2, CREATURES: 3, SURFACES: 4, EFFECTS: 5, SHADOWS: 6, SCENE: 7, SMOOTHING: 8, INTERFACE: 9, MINIMAP: 10, PANEL: 11, VIEW: 12, PAINT: 13 };
+import { STAGE } from './measure.js';
+
+export { STAGE };
 export const STAGE_NAMES = ['Everything else', 'Simulation', 'Land', 'Creatures', 'Surfaces and fire', 'Effects', 'Drawing shadows', 'Drawing the scene', 'Smoothing', 'Interface', 'Minimap', 'This panel', 'Triangles or overdraw', 'Painted look'];
 /**
  * The parts of a frame that the card is timed for, and which stage belongs to which. The scene, the painted look and the smoothing

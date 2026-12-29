@@ -6,11 +6,12 @@ import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createHouseParts, houseFootprint, prepareHouses } from '../models/world-models.js';
 import { houseAt } from '../../sim/houses.js';
 import { houseShift } from '../../sim/walking.js';
-import { choices, cottagePlan, options } from './plan.js';
-import { stains } from './stains.js';
+import { choices, cottagePlan, options } from '../../plans/house.js';
+import { stains } from '../../plans/woods.js';
+import { layOutElements } from './catalog.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
-/** The menus of the panel under their headings: the title of each choice in plan.js and of its values. */
+/** The menus of the panel under their headings: the title of each choice in plans/house.js and of its values. */
 const menus = {
   House:{storeys:['Storeys',{1:'One',2:'Two'}], roof:['Roof',{shingle:'Shingles',thatch:'Thatch'}], chimney:['Chimney',{outside:'Outside',inside:'Indoors'}]},
   Extensions:{wing:['Front wing',{none:'None',low:'One storey',tall:'Full height'}], leanTo:['Lean-to',{none:'None',yes:'Yes'}], canopy:['Door canopy',{none:'None',yes:'Yes'}]},
@@ -117,7 +118,7 @@ export function mountBuilding(r,panel,rebuild) {
   /** Begin to paint the textures. A building that is chosen meanwhile waits for them behind the stage. Returns a promise for the start. */
   const prepare = () => prepareHouses(r,query.get('work')).begun;
   function build() {
-    if (kit) { house = createHouseParts(r,origin); return; }
+    if (kit) { house = createHouseParts(r,origin,layOutElements); return; }
     house = createHouse(r,{...origin,plan,distant});
     Object.assign(house,{inside, door:ease()});
   }

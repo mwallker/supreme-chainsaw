@@ -82,3 +82,12 @@ export function at(id,s,t) {
   const r = layout[id];
   return [(r.x+s*r.w)/SHEET,(r.y+t*r.h)/TALL];
 }
+
+// ---- which points of the sheet are wood, and so take the stain of plans/woods.js
+const WOODEN = /^(timber|balk)\d+$|^(planks|floor|door|crate|lid|edge)$/, SLACK = 1e-5;
+const rectOf = id => [...at(id,0,0),...at(id,1,1)], rects = Object.keys(layout).filter(id=>WOODEN.test(id)).map(rectOf), cask = [rectOf(REGION.BARREL)];
+const within = (list,u,v) => list.some(([u0,v0,u1,v1])=>u>u0-SLACK && u<u1+SLACK && v>v0-SLACK && v<v1+SLACK);
+/** Does a point of the sheet show wood? The painted barrel does not count, because its iron hoops lie on the same faces as its staves. */
+export const isWood = (u,v) => within(rects,u,v);
+/** Does it show that barrel, with its staves and hoops? */
+export const isCask = (u,v) => within(cask,u,v);

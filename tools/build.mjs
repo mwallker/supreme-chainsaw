@@ -4,7 +4,8 @@
 //   npm run build                          the game (index.html)
 //   npm run build -- vfx-showroom.html     also other pages, to check the build with them
 //
-// - The modules of a page become one minified file, and code that nothing calls is left out. Workers get a file each.
+// - The modules of a page become one minified file, and code that nothing calls is left out. Workers get a file each, and so does what
+//   is loaded with import(), as the code of single biomes; what such files share with the page lies in chunks.
 // - The style sheets of a page become one file. Their images are compressed to WebP where that is smaller.
 // - Files in dist/assets have a hash in their name, so browsers keep them for good; see `HEADERS`.
 // Pages, tests, tools and docs that are not asked for never get in, because everything is found from the page itself.
@@ -64,7 +65,7 @@ function once(file, make) {
 }
 const stem = (file) => path.basename(file, path.extname(file));
 const image = (file) => once(file, async () => { const { data, ext } = await squeeze(file); return emit(stem(file), ext, data); });
-const worker = (file) => once(file, async () => emit(stem(path.dirname(file)) + '-' + stem(file), '.js', await bundleJs({ entryPoints: [file] })));
+const worker = (file) => once(file, async () => bundleJs({ entryPoints: [file] }, stem(path.dirname(file)) + '-' + stem(file)));
 const sheet = (file) => once(file, () => bundleCss([file], stem(file)));
 
 // ---- CSS ----
@@ -114,17 +115,31 @@ const moduleFiles = {
   },
 };
 let paint; // what stands for the painted textures of buildings, see keepsake.js
-async function bundleJs(entry) {
+/** Writes the bundle of an entry, with all chunks it needs, and returns the name of its file. */
+async function bundleJs(entry, name) {
   paint ??= hash((await esbuild.build({
     entryPoints: [path.join(ROOT, 'js/render/buildings/textures.js')],
     bundle: true, minify: true, write: false, format: 'esm', external: ['three'], logLevel: 'error',
   })).outputFiles[0].contents);
-  const { outputFiles: [out] } = await esbuild.build({
-    ...entry, bundle: true, minify: true, write: false, format: 'esm', target: TARGET, legalComments: 'none',
+  const { outputFiles, metafile } = await esbuild.build({
+    ...entry, bundle: true, minify: true, write: false, format: 'esm', target: TARGET, legalComments: 'none', metafile: true, absWorkingDir: ROOT,
+    splitting: true, outdir: ASSETS, entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
     alias: { three: THREE }, define: { 'globalThis.EMBERWAKE_RELAY': JSON.stringify(RELAY), 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [moduleFiles],
   });
-  check(out.text, Object.values(entry.entryPoints || ['page']).join());
-  return out.contents;
+  const source = entry.entryPoints ? rel(entry.entryPoints[0]) : '<stdin>'; // files loaded with import() are entries too
+  const main = path.basename(Object.keys(metafile.outputs).find((o) => metafile.outputs[o].entryPoint === source));
+  let own;
+  for (const out of outputFiles) {
+    const file = path.basename(out.path);
+    check(out.text, file);
+    // The other files know each other by the names that esbuild gave. Nothing may import the page's own file, so that one can be renamed.
+    if (file === main) own = emit(name, '.js', out.contents);
+    else {
+      if (out.text.includes(main)) throw new Error(`${file} imports ${main}, the file of the page`);
+      fs.writeFileSync(path.join(ASSETS, file), out.contents);
+    }
+  }
+  return own;
 }
 /** Whatever would be missing or break in the bundle. */
 function check(text, what) {
@@ -151,8 +166,8 @@ async function buildPage(page) {
     const src = /\bsrc="([^"]+)"/.exec(attrs)?.[1];
     let tag;
     if (/type="module"/.test(attrs)) {
-      const js = await bundleJs(src ? { entryPoints: [path.join(ROOT, src)] } : { stdin: { contents: body, resolveDir: ROOT, loader: 'js' } });
-      tag = `<script type="module" src="./assets/${emit(name, '.js', js)}"></script>`;
+      const js = await bundleJs(src ? { entryPoints: [path.join(ROOT, src)] } : { stdin: { contents: body, resolveDir: ROOT, loader: 'js' } }, name);
+      tag = `<script type="module" src="./assets/${js}"></script>`;
     } else { // small plain scripts: inline, so that they hold from the start
       const { code } = await esbuild.transform(src ? fs.readFileSync(path.join(ROOT, src), 'utf8') : body, { minifyWhitespace: true, minifySyntax: true, target: TARGET });
       tag = `<script>${code.trim()}</script>`;

@@ -8,6 +8,9 @@ import { biomes, layoutBiome, SIDE, stage } from '../js/render/vfx/biome-profile
 import { SOLID } from '../js/render/vfx/cave-plan.js';
 import { groves, planGrove } from '../js/render/vfx/groves.js';
 import { species } from '../js/render/trees/species.js';
+import { loadParts } from '../js/render/vfx/biome-parts.js';
+
+await loadParts(['halls']); // the caverns are laid out by their own code
 
 function grow(biome, seed, extra) {
   const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE));

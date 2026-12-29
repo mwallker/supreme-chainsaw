@@ -7,6 +7,7 @@
 import { GpuTimer, canvasSamples, gpuMemory, trackGpuWork } from '../render/gpu-cost.js';
 import { PART_NAMES, Refresh, STAGE, STAGE_NAMES, frameCost, limitOf, part, partOf, timeShadows } from '../render/frame-cost.js';
 import { LAYER_COLOURS } from '../render/overdraw-scale.js';
+import { measureWith } from '../render/measure.js';
 import { frameGraph, overdrawKey, whyTable } from './frame-table.js';
 import { DrawList } from '../render/draw-list.js';
 import { drawTable } from './draw-table.js';
@@ -121,6 +122,7 @@ export function mountFps(renderer, { parent = document.body, overdraw = null } =
   const gl = renderer.getContext(), work = trackGpuWork(gl), refresh = new Refresh();
   const timer = new GpuTimer(gl, PART_NAMES.length), draws = new DrawList(renderer, work, (count, source) => frameCost.firstUse(count, source));
   timeShadows(renderer);
+  measureWith(frameCost); // from now on the drawing code is measured too
   frameCost.work = work;
   frameCost.onStage = (stage) => timer.part(partOf(stage));
   let start = 0, frames = 0, measuring = false, detailed = false, display = '';

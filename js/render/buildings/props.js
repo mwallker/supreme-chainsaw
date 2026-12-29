@@ -2,7 +2,7 @@ import { FURNISHING, HOUSE_PART, REGION } from '../enums.js';
 import { at as uvAt, TIMBERS } from './atlas.js';
 import { define, element } from './elements.js';
 import { bedEnd, lidShade } from './goods.js';
-import { EAVE } from './plan.js';
+import { EAVE } from '../../plans/house.js';
 import { UP, add, cross, dot, scale, sub, tone, unit } from './kit.js';
 
 // Yard goods and furniture, made as elements in the same way as the walls and roofs.

@@ -289,15 +289,20 @@ import { onStreet } from './js/render/vfx/city.js';
 import { mountWalking } from './js/render/vfx/walk-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
+import { loadBiomes } from './js/render/vfx/biome-parts.js';
 import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
 import { mountSettings } from './js/ui/settings-menu.js';
 import { mountFps } from './js/ui/fps.js';
+import { trackGpuMemory } from './js/render/gpu-cost.js';
+import { OverdrawView } from './js/render/overdraw.js';
+import { MeshView } from './js/render/mesh-view.js';
 import { mountLoadingScreen } from './js/ui/loading-screen.js';
 import { mountCameraKeys } from './js/ui/camera-keys.js';
 import { WorldMap } from './js/sim/map.js';
 import { makeEnemy } from './js/sim/entities.js';
 import { CELL, ROW, hx, hz, hexDist, worldToHex } from './js/sim/hex.js';
-import { applyElement, STATUS } from './js/sim/rules.js';
+import { applyElement } from './js/sim/rules.js';
+import { STATUS } from './js/data/statuses.js';
 
 // Showroom areas are discs in world space: a hex-distance disc is a hexagon, which is the lattice showing through.
 const metresApart = (x,y,cx,cy) => Math.hypot(hx(x,y)-hx(cx,cy), hz(x,y)-hz(cx,cy));
@@ -307,7 +312,8 @@ const get = id => document.getElementById(id);
 const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE*SIDE));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
-const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced });
+await loadBiomes();
+const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced, tools: { trackGpuMemory, MeshView, OverdrawView } });
 const loader = mountLoadingScreen(r); // a biome loads behind it
 // Rocks and walls stand still: redraw the shadow map only when something can move.
 r.gl.shadowMap.autoUpdate = false;

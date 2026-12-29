@@ -1,6 +1,6 @@
 // Where the draw calls of a frame come from, for the performance panel. Everything three.js draws goes through one function of the
 // renderer, which is wrapped here. What a mesh belongs to is said by its `name`, or that of the nearest parent that has one, as
-// "Group/thing": set it where something is put into the scene. What has no name is listed under "Other", so that gaps show.
+// "Group/thing": set it where something is put into the scene, with named() of named.js. What has no name is listed under "Other", so that gaps show.
 
 /** The names of what is drawn for each kind of thing: a group, and what it is in there. */
 export function sourceOf(object) {
@@ -11,11 +11,6 @@ export function sourceOf(object) {
   const material = Array.isArray(object.material) ? object.material[0] : object.material;
   return ['Other', `${object.name || object.type} ${material?.type || ''}`.trim()];
 }
-/** A name for `sourceOf` from the id of something: "burning_tree" becomes "Burning tree". */
-export const named = (group, id) => {
-  const words = String(id).replace(/[_-]+/g, ' ');
-  return `${group}/${words[0].toUpperCase()}${words.slice(1)}`;
-};
 
 const zero = () => ({ calls: 0, shadows: 0, triangles: 0 });
 const count = (to, shadow, calls, triangles) => { if (shadow) to.shadows += calls; else { to.calls += calls; to.triangles += triangles; } };

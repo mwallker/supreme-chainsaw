@@ -3097,9 +3097,8 @@ test('I5/I7: spirits heal and burn; forged gear can be quenched for a bonus, or 
 
 // ---------- Levels IV and V
 test('L1/L2: the Ashlands and the Dune Wastes generate, with the right ground and reachable fights', () => {
-  assert.equal(LEVELS.length, 5);
   const count = (w, t) => w.tiles.reduce((a, v) => a + (v === t ? 1 : 0), 0);
-  const ash = generateLevel(3), dunes = generateLevel(4);
+  const ash = generateLevel(LEVELS.findIndex((l) => l.id === 'ashlands')), dunes = generateLevel(LEVELS.findIndex((l) => l.id === 'dunes'));
   assert.ok(count(ash, T.LAVA) > 300 && count(ash, T.ASH) > count(ash, T.GRASS) * 5, 'ash and lava');
   assert.equal(count(ash, T.DEEP) + count(ash, T.SHALLOW), 0, 'no natural water in the Ashlands');
   assert.ok(count(dunes, T.SAND) > count(dunes, T.GRASS) * 5, 'dunes are sand');
@@ -3393,8 +3392,8 @@ test('G11/G15: snow settles on the ground and smothers fire; reactions are credi
 });
 
 test('L3: levels now carry the storm giant and the hydra', () => {
-  assert.ok(LEVELS[4].encounters.some((e) => e.enemies?.includes('storm_giant')));
-  assert.ok(LEVELS[1].encounters.some((e) => e.enemies?.includes('hydra')));
+  assert.ok(LEVELS.find((l) => l.id === 'dunes').encounters.some((e) => e.enemies?.includes('storm_giant')));
+  assert.ok(LEVELS.find((l) => l.id === 'marsh').encounters.some((e) => e.enemies?.includes('hydra')));
   for (const L of [1, 4]) { const w = generateLevel(L); assert.ok(w.entities.some((e) => e.type === (L === 1 ? 'hydra' : 'storm_giant'))); }
   assert.ok(generateLevel(4).entities.some((e) => e.type === 'lightning_rod'), 'a rod at the giant\'s camp');
 });

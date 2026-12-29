@@ -10,17 +10,28 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { CATALOG, REACTIONS } = await import('../js/render/catalog.js');
 const { NOT_READY } = await import('../js/render/status.js');
-const { cottagePlan, covers } = await import('../js/render/buildings/plan.js');
+const { cottagePlan, covers } = await import('../js/plans/house.js');
 const { TILES } = await import('../js/data/tiles.js');
 const { FX, GROUND_ID, SURFACE } = await import('../js/sim/enums.js');
 const { GROUND, SURF, surfaceName } = await import('../js/sim/rules.js');
 const { MODELS, createCreature, createModel, createObject, createTree, clearModels, houseFootprint, recordsOf } = await import('../js/render/models/world-models.js');
 const { SURFACES, TERRAIN } = await import('../js/render/surfaces.js');
+const { LEVELS } = await import('../js/data/levels.js');
+const { levelScenery } = await import('../js/render/vfx/land.js');
 
 const keys = new Set(CATALOG.map((e) => e.key));
 assert.equal(keys.size, CATALOG.length, 'catalog keys are unique');
 for (const key of NOT_READY) assert.ok(keys.has(key), `status.js lists an unknown key: ${key}`);
 for (const t of TILES.keys()) assert.ok(TERRAIN[t], `tile ${TILES[t].n} has no terrain look`);
+
+// Every level names a biome that there is, and is dressed by it whatever it is called itself: two can share one.
+{
+  for (const l of LEVELS) assert.ok(keys.has(`biome:${l.biome}`), `${l.id}: there is no biome "${l.biome}"`);
+  for (const l of LEVELS) assert.notEqual(l.biome, 'city', `${l.id}: the town needs the streets of the playground, see data/levels.js`);
+  LEVELS.push({ ...LEVELS[0], id: 'a-second-wood' });
+  assert.equal(levelScenery({ level: LEVELS.length - 1, levelInfo: {} }).biome?.id, LEVELS[0].biome);
+  LEVELS.pop();
+}
 
 // Whatever models/world-models.js can make has a card, and the generated ones are among it.
 for (const [key, { name, group, sample }] of MODELS) assert.ok(keys.has(key) && name && group && sample, `${key} has no card`);

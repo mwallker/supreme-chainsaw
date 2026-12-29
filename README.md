@@ -13,6 +13,8 @@ python3 -m http.server 8080      # or: npm start
 # open http://localhost:8080
 ```
 
+To see what each page pulls in, run `npm run deps` and open `.perf/deps-map.html`: file sizes by layer, the chain of imports that brings a file, and what would go with it. For the game it counts the code of those biomes only that a location in `js/data/levels.js` names.
+
 For development use the hot-reload server (no dependencies, `tools/dev-server.mjs`):
 
 ```sh
@@ -30,7 +32,7 @@ npm run build      # writes dist/: the game alone, without the test pages, tests
 npm run preview    # http://localhost:8081, serves dist/
 ```
 
-`tools/build.mjs` makes one minified script and one style sheet for the page, leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
+`tools/build.mjs` makes one minified script and one style sheet for the page, with the code of single biomes in files of their own that load when a biome is named, leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
 
 [docs/DEPLOY.md](docs/DEPLOY.md) says step by step how to put it on Cloudflare Pages or itch.io.
 
@@ -323,7 +325,7 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
-  data/scenery.js  which houses stand and which trees grow in each level of the campaign, and where: edit it to change them
+  data/levels.js  the campaign as a list of locations, each with its biome, land, fights, items, houses and trees: edit it to change them
   sim/houses.js  the walls, doorways and furniture of those houses, from the plans that are drawn
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
@@ -334,7 +336,9 @@ js/
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   ui/fps.js  the performance panel; F3 hides and shows it
+  render/measure.js  where the drawing code says what takes the time of a frame; does nothing until the performance panel is there
   render/gpu-cost.js  times the graphics card and counts the memory it holds, for the performance panel
+  render/named.js  gives a mesh its `name` ("Group/thing"), which says what it belongs to
   render/draw-list.js  counts draw calls by what is drawn, from the `name` ("Group/thing") of a mesh or its nearest named parent
   ui/draw-table.js  shows them as a list in the performance panel
   ui/camera-keys.js  moves the camera of the showroom with WASD
@@ -343,12 +347,14 @@ js/
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
   render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
+  render/vfx/biome-parts.js  the code that only some biomes need, loaded when one is named: the game names those of its locations
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
   render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import
   render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
-  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
+  plans/        what a seed gives, without drawing it: house.js (walls, openings, furniture), woods.js (the colours of wood)
+  render/buildings/  procedural houses: elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
@@ -362,7 +368,7 @@ tests/gpu-cost.test.js   the performance panel: memory is counted right, the car
 tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
 tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
-tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
+tests/scenery.test.js   data/levels.js names only what exists, and all of it finds its place
 server/   the relay for multiplayer, a Cloudflare Worker, see docs/NETWORK.md
 tests/rooms.test.js   a game of four over the relay, and how transports are chosen
 tools/build.mjs     makes dist/ for a static host (`npm run build`), see "Publish it"
