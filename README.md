@@ -13,6 +13,8 @@ python3 -m http.server 8080      # or: npm start
 # open http://localhost:8080
 ```
 
+To see what each page pulls in, run `npm run deps` and open `.perf/deps-map.html`: file sizes by layer, the chain of imports that brings a file, and what would go with it.
+
 For development use the hot-reload server (no dependencies, `tools/dev-server.mjs`):
 
 ```sh
