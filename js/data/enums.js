@@ -25,7 +25,7 @@ export const ELEMENT = Object.freeze({
 });
 /** What a creature leaves behind as it walks. */
 export const TRAIL = Object.freeze({ FIRE: 'fire', FROST: 'frost', POISON: 'poison' });
-/** The keys of STATUS in sim/rules.js. @satisfies {{ readonly [K in StatusId as Uppercase<K>]: K }} */
+/** The keys of STATUS in statuses.js. @satisfies {{ readonly [K in StatusId as Uppercase<K>]: K }} */
 export const STATUS_ID = Object.freeze({
   WET: 'wet', BURNING: 'burning', CHILLED: 'chilled', FROZEN: 'frozen', SHOCKED: 'shocked', STUNNED: 'stunned', POISONED: 'poisoned',
   OILED: 'oiled', RESOLUTE: 'resolute', ROOTED: 'rooted', SINGED: 'singed', STATIC: 'static', SLIPPERY: 'slippery', BLINDED: 'blinded',

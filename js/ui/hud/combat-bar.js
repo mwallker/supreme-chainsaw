@@ -2,7 +2,7 @@
 // It only shows the state and says what was pressed: aiming is up to input.js.
 import { CLASSES } from '../../data/classes.js';
 import { ENEMIES } from '../../data/enemies.js';
-import { STATUS } from '../../sim/rules.js';
+import { STATUS } from '../../data/statuses.js';
 import { SKILLS, skillRange } from '../../sim/skills.js';
 import { weaponOf } from '../../sim/entities.js';
 import { CELL } from '../../sim/hex.js';

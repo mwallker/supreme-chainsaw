@@ -9,7 +9,7 @@ import type { HEROES } from './heroes.js';
 import type { ITEMS } from './items.js';
 import type { OBJECTS } from './objects.js';
 import type { T } from './tiles.js';
-import type { STATUS } from '../sim/rules.js';
+import type { STATUS } from './statuses.js';
 import type { WX } from '../sim/weather.js';
 import type { EFFECTS } from '../render/effects.js';
 import type { MOTIONS } from '../render/motions.js';
