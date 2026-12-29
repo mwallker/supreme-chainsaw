@@ -27,6 +27,7 @@ for (const t of TILES.keys()) assert.ok(TERRAIN[t], `tile ${TILES[t].n} has no t
 // Every level names a biome that there is, and is dressed by it whatever it is called itself: two can share one.
 {
   for (const l of LEVELS) assert.ok(keys.has(`biome:${l.biome}`), `${l.id}: there is no biome "${l.biome}"`);
+  for (const l of LEVELS) assert.notEqual(l.biome, 'city', `${l.id}: the town needs the streets of the playground, see data/levels.js`);
   LEVELS.push({ ...LEVELS[0], id: 'a-second-wood' });
   assert.equal(levelScenery({ level: LEVELS.length - 1, levelInfo: {} }).biome?.id, LEVELS[0].biome);
   LEVELS.pop();

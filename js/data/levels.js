@@ -5,10 +5,12 @@
 // start a new campaign, or go on to the next level, to see it.
 //
 // `id` is the location's own name, so two locations may share a biome. Saved games and quests (data/quests.js) count the locations from
-// the start of the list, so a new one in the middle shifts them.
+// the start of the list, so a new one in the middle shifts them. The `id` of a fight (g1) is its own in the whole campaign, not only in its
+// location: give a copied location new ones, also where `near` names them.
 //
 // `biome` is one of BIOME in enums.js and gives the look only: colours, grass, rocks, water, sky. The land is made from `seed`, `terrain`
-// and `palette`, so BIOME.CAVERNS, CITY and VOID bring no caves, streets or rifts to a level yet: only the playground builds those.
+// and `palette`, so BIOME.CAVERNS and VOID give a level their colours but no halls or other new land: only the playground builds that.
+// BIOME.CITY cannot be used yet: the town needs the streets that only the playground lays, and a level with it is not drawn.
 //
 // Each location is generated from a fixed seed (so balance numbers are reproducible) along a road from the start camp to an exit gate
 // guarded by a boss.
