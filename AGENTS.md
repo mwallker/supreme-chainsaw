@@ -2,11 +2,13 @@
 
 ## Work on the playground only
 
-We are not working on the campaign now: it will be redone. Add everything new to the
-playground (`vfx-showroom.html`) only. Do not launch the campaign, and do not check,
-photograph or measure anything in it. This goes before whatever is said about the
-campaign below and in `docs/`. Drawing code still belongs in the shared modules under
-`js/render/`.
+The levels of the campaign will be redone, and only they: its code (the HUD, the
+simulation, the network, the renderer) stays. So audits, dependency maps and other
+reading of the code cover `index.html` and everything it pulls in. New things are added to
+the playground (`vfx-showroom.html`) only. Do not launch the campaign, and do not check,
+photograph or measure anything in the running game. This goes before whatever is said
+about the campaign below and in `docs/`. Drawing code still belongs in the shared modules
+under `js/render/`.
 
 ## Show interface changes
 
