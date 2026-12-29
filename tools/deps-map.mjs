@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What each page pulls in. There is no build: the browser loads every file that the chain of imports reaches, whole.
 //
-//   npm run deps                       -> .perf/deps-map.html, the playground, the catalog and the stress test
+//   npm run deps                       -> .perf/deps-map.html, the game, the playground, the catalog and the stress test
 //   npm run deps -- some-page.html     -> only the pages named
 //
 // It reads the sources and starts no browser. Paths put together at run time, as in `items/${id}.webp`, cannot be followed:
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '.perf', 'deps-map.html');
-const PAGES = process.argv.slice(2).length ? process.argv.slice(2) : ['vfx-showroom.html', 'render-catalog.html', 'stress-test.html'];
+const PAGES = process.argv.slice(2).length ? process.argv.slice(2) : ['index.html', 'vfx-showroom.html', 'render-catalog.html', 'stress-test.html'];
 const ASSETS = /\.(png|jpe?g|webp|svg|gif|woff2?|ttf|mp3|ogg|wav)$/i;
 
 const everything = ['css', 'img', 'js', 'vendor'].flatMap((top) => fs.readdirSync(path.join(ROOT, top), { recursive: true, withFileTypes: true })
@@ -27,7 +27,10 @@ const bare = (code) => code.replace(/(^|[\s;{}(),=])\/\*[\s\S]*?\*\//g, '$1').re
 
 /** The edges that leave a script, as { to, kind }. `base` is what relative URLs of the page are resolved against. */
 function scriptEdges(id, code, importMap, page) {
-  const out = [], text = bare(code);
+  const out = [];
+  let text = bare(code);
+  // A folder kept in a constant, as in `${HUD_ART}/hero/${name}.png`, is put back in its place.
+  for (const [, name, folder] of text.matchAll(/\bconst\s+(\w+)\s*=\s*['"](\.\/(?:img|css|vendor)\/[^'"$]+)['"]/g)) text = text.replaceAll('${' + name + '}', folder);
   const add = (to, kind) => out.push({ to, kind });
   const module = (spec, kind) => {
     if (importMap[spec]) return add(importMap[spec], kind);
@@ -43,10 +46,8 @@ function scriptEdges(id, code, importMap, page) {
     else add(rel(id, spec), /-thread\.js$/.test(spec) ? 'worker' : /\.js$/.test(spec) ? 'fetched' : 'asset');
   }
   // Paths written as text are relative to the page, not to the module.
-  for (const m of text.matchAll(/(['"`])(\.\/(?:img|css|vendor)\/[^'"`\n]*?)\1/g)) add(rel(page, m[2]), m[2].includes('${') ? 'template' : 'asset');
+  for (const m of text.matchAll(/(['"`])(\.\/(?:img|css|vendor)\/[^'"`\n]*?)\1/g)) if (ASSETS.test(m[2])) add(rel(page, m[2]), m[2].includes('${') ? 'template' : 'asset');
   for (const m of text.matchAll(/url\(\s*(\.\/img\/[^)'"\s]+)\s*\)/g)) add(rel(page, m[1]), m[1].includes('${') ? 'template' : 'asset');
-  // A folder kept in a constant, as in `${HUD_ART}/skills/x.png`, is followed as a pattern for the whole folder.
-  for (const m of text.matchAll(/(?:const|let)\s+\w+\s*=\s*['"]\.\/(img\/[^'"$]+)['"]/g)) add(m[1] + '/${}', 'template');
   for (const m of text.matchAll(/['"](https?:\/\/[^'"]+\.js)['"]/g)) add(m[1], 'external');
   return out;
 }
@@ -79,7 +80,7 @@ function matching(pattern) {
 
 const layerOf = (id) => {
   if (/^https?:/.test(id)) return 'external';
-  if (id.endsWith('.html')) return 'page';
+  if (id.endsWith('.html') || id === 'js/main.js') return 'page';
   if (ASSETS.test(id)) return 'assets';
   if (id.endsWith('.css')) return 'css';
   if (id.startsWith('vendor/')) return 'vendor';

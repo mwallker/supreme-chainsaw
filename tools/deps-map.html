@@ -47,7 +47,7 @@
     <svg id="graph" viewBox="0 0 800 420" width="100%"></svg>
     <h2>Все файлы страницы</h2>
     <table id="list"></table>
-    <details><summary id="unusedTitle"></summary><p>Их не достаёт ни одна из страниц карты. Кампания (index.html) в карту не входит, и большая часть списка, видимо, относится к ней. Другая страница, инструмент или путь, собранный на ходу, может ими пользоваться.</p><ul id="unused"></ul></details>
+    <details><summary id="unusedTitle"></summary><p>Их не достаёт ни одна из страниц карты. Другая страница, инструмент или путь, собранный на ходу, может ими пользоваться.</p><ul id="unused"></ul></details>
   </div>
   <aside id="info"></aside>
 </main>
@@ -142,9 +142,9 @@ function drawTree() {
 
 const PLACE = { ui:[30, 50], assets:[30, 210], shaders:[170, 350], render:[330, 210], models:[330, 30], vendor:[640, 30], sim:[640, 210], data:[640, 350] };
 function drawGraph() {
-  const svg = $('graph'), ns = 'http://www.w3.org/2000/svg', ids = new Set(idsOf()), flows = new Map();
+  const svg = $('graph'), ns = 'http://www.w3.org/2000/svg', ids = new Set(idsOf().filter((id) => nodes[id].layer !== 'external')), flows = new Map();
   const make = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
-  for (const from of ids) for (const { to } of edges()[from]) {
+  for (const from of ids) for (const { to } of edges()[from].filter((e) => ids.has(e.to))) {
     const a = groupOf(from), b = groupOf(to);
     if (a !== b) flows.set(a + ' ' + b, [...flows.get(a + ' ' + b) || [], [from, to]]);
   }
