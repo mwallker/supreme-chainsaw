@@ -4,6 +4,9 @@ import { biomes, biomeWater, hill, hillLevel, layoutBiome, stage, SIDE } from '.
 import { FIRST, HOME, PLOT } from '../js/render/vfx/relief.js';
 import { WorldMap } from '../js/sim/map.js';
 import { CELL, hx, hz, worldToHex } from '../js/sim/hex.js';
+import { loadParts } from '../js/render/vfx/biome-parts.js';
+
+await loadParts(['halls']); // the caverns are laid out by their own code
 
 for (const biome of biomes) for (const seed of [718, 1, 42, 99]) {
   const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE * SIDE)), name = `${biome.id} ${seed}`;

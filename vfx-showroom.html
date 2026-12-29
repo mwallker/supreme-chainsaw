@@ -289,6 +289,7 @@ import { onStreet } from './js/render/vfx/city.js';
 import { mountWalking } from './js/render/vfx/walk-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
+import { loadBiomes } from './js/render/vfx/biome-parts.js';
 import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
 import { mountSettings } from './js/ui/settings-menu.js';
 import { mountFps } from './js/ui/fps.js';
@@ -311,6 +312,7 @@ const get = id => document.getElementById(id);
 const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE*SIDE));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
+await loadBiomes();
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced, tools: { trackGpuMemory, MeshView, OverdrawView } });
 const loader = mountLoadingScreen(r); // a biome loads behind it
 // Rocks and walls stand still: redraw the shadow map only when something can move.

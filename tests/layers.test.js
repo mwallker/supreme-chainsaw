@@ -70,4 +70,18 @@ for (const page of ['js/main.js', 'stress-test.html', 'vfx-showroom.html']) {
   for (const tool of ['trackGpuMemory', 'OverdrawView']) assert.ok(made.includes(tool), `${page} gives the renderer no ${tool}`);
 }
 
+// The code of single biomes comes only when one is named, see render/vfx/biome-parts.js: nothing that the game imports outright may bring it.
+const reached = new Set(['main.js']);
+for (const file of reached) {
+  const source = readFileSync(new URL(file, root), 'utf8').replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, '');
+  for (const pattern of IMPORTS.slice(0, 2)) for (const [, spec] of source.matchAll(pattern)) if (spec.startsWith('.')) reached.add(path.posix.join(path.posix.dirname(file), spec));
+}
+const parts = [...readFileSync(new URL('render/vfx/biome-parts.js', root), 'utf8').matchAll(/import\('\.\/([\w-]+\.js)'\)/g)].map(([, name]) => `render/vfx/${name}`);
+assert.ok(reached.size > 100 && parts.length > 4, `${reached.size} files of the game and ${parts.length} parts found`);
+assert.deepEqual(parts.filter((file) => reached.has(file)), [], 'the game imports the code of a biome outright');
+assert.match(readFileSync(new URL('main.js', root), 'utf8'), /await loadBiomes\(LEVELS\.map\(\(l\) => l\.biome\)\);/, 'the game loads the biomes of the campaign (tools/deps-map.mjs counts on it)');
+const { partsOf } = await import('../js/render/vfx/biome-parts.js');
+assert.deepEqual(partsOf(['greenwood', 'marsh', 'barrow']), [], 'these three need no code of their own');
+assert.deepEqual(partsOf(['ashlands', 'dunes']), ['dry']);
+
 console.log(`Layer checks passed (${edges} imports, ${KNOWN.length} known breaks)`);

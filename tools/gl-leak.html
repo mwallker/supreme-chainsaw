@@ -21,12 +21,14 @@ import { buildingMaterials } from '../js/render/buildings/textures.js';
 import { paintSheet } from '../js/render/buildings/painter.js';
 import { layout, SHEET } from '../js/render/buildings/atlas.js';
 import { houseAt, houseRect, houseWalls } from '../js/sim/houses.js';
+import { loadBiomes } from '../js/render/vfx/biome-parts.js';
 import { clearModels, createHouse, createHouseParts, createModel, createTree, prepareHouses } from '../js/render/models/world-models.js';
 window.report = null;
 try {
   const map = new WorldMap(80, 80, new Uint8Array(6400));
   const state = { entities: {}, surfaces: {}, ground: {}, time: 720 };
   for (let i = 0; i < 6400; i++) { map.tiles[i] = T.DIRT; map.elev[i] = 0; }
+  await loadBiomes();
   const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced: true, tools: { trackGpuMemory, MeshView, OverdrawView } });
   r.cam.x = hx(40, 40); r.cam.y = hz(40, 40); r.cam.zoom = 2;
   let clock = 0;

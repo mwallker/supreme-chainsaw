@@ -5,7 +5,7 @@
 //   npm run deps -- some-page.html     -> only the pages named
 //
 // It reads the sources and starts no browser. Paths put together at run time, as in `items/${id}.webp`, cannot be followed:
-// every file that matches the pattern is counted as loaded on demand.
+// every file that matches the pattern is counted as loaded on demand. The code of single biomes is the exception, see below.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -100,8 +100,23 @@ function sizeOf(id) {
   return { raw: data.length, gz: /\.(js|css|html)$/.test(id) ? zlib.gzipSync(data).length : data.length };
 }
 
+// The code of a single biome is loaded when a page names that biome, see js/render/vfx/biome-parts.js. A page that names those of the
+// campaign gets what they need and no more; the others get all of it.
+const PARTS_FILE = 'js/render/vfx/biome-parts.js';
+const { partsOf } = await import('../js/render/vfx/biome-parts.js');
+const { LEVELS } = await import('../js/data/levels.js');
+const parts = Object.fromEntries([...fs.readFileSync(path.join(ROOT, PARTS_FILE), 'utf8').matchAll(/^\s*(\w+): \(\) => import\('(\.\/[\w-]+\.js)'\)/gm)].map(([, name, file]) => [name, rel(PARTS_FILE, file)]));
+const named = new Set(partsOf(LEVELS.map((l) => l.biome)).map((name) => parts[name]));
+const unnamed = new Set(Object.values(parts).filter((file) => !named.has(file)));
+const namesCampaign = (id) => /\.js$/.test(id) && exists(id) && /\bloadBiomes\(LEVELS\b/.test(fs.readFileSync(path.join(ROOT, id), 'utf8'));
+
 const nodes = {}, missing = new Set();
 function graphOf(page) {
+  const all = walk(page, new Set());
+  return Object.keys(all).some(namesCampaign) ? walk(page, unnamed) : all;
+}
+/** What a page reaches, without taking the parts in `skip` from the list of biome-parts.js. */
+function walk(page, skip) {
   const { importMap, out } = pageEdges(page);
   const edges = {}, queue = [page];
   const edgesOf = (id) => {
@@ -118,7 +133,7 @@ function graphOf(page) {
     for (const e of edgesOf(id)) {
       // A template that no file of pictures or fonts matches is no asset: a saved page address, for example.
       for (const to of e.kind === 'template' ? matching(e.to) : [e.to]) {
-        if (to === id || list.some((x) => x.to === to)) continue;
+        if (to === id || list.some((x) => x.to === to) || (id === PARTS_FILE && skip.has(to))) continue;
         if (e.kind !== 'external' && !exists(to)) { missing.add(`${id} -> ${to}`); continue; }
         list.push({ to, kind: e.kind });
       }

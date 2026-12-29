@@ -5,7 +5,7 @@ import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
 import { HOME, SIDE, meander, narrows, reliefPlan } from './relief.js';
 import { palettes } from './palettes.js';
-import { layoutCave } from './cave-plan.js';
+import { part } from './biome-parts.js';
 import { fathom } from './water-depth.js';
 import { KINDS, crossingsPlan } from './crossings-plan.js';
 
@@ -125,7 +125,7 @@ export function layoutBiome(map, biome, seed, ground = RELIEF.FLAT, turf = false
   map.depth = null;
   map.pit = biome.pit || null;
   map.crossings = null;
-  if (biome.look?.cave) layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
+  if (biome.look?.cave) part.halls.layoutCave(map,seed,(x,y)=>biomeWater(biome,hx(x,y)-hx(stage.x,stage.y),y,seed));
   else layoutLand(map,biome,seed,ground,turf,falls,relief);
   if (biome.id!==BIOME.CAVERNS && biome.shore!==null) roundBanks(map);
   if (biome.river) fathom(map);

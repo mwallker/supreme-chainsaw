@@ -13,7 +13,7 @@ python3 -m http.server 8080      # or: npm start
 # open http://localhost:8080
 ```
 
-To see what each page pulls in, run `npm run deps` and open `.perf/deps-map.html`: file sizes by layer, the chain of imports that brings a file, and what would go with it.
+To see what each page pulls in, run `npm run deps` and open `.perf/deps-map.html`: file sizes by layer, the chain of imports that brings a file, and what would go with it. For the game it counts the code of those biomes only that a location in `js/data/levels.js` names.
 
 For development use the hot-reload server (no dependencies, `tools/dev-server.mjs`):
 
@@ -333,6 +333,7 @@ js/
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
   render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
+  render/vfx/biome-parts.js  the code that only some biomes need, loaded when one is named: the game names those of its locations
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
   render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import

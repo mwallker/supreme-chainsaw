@@ -15,12 +15,14 @@ import { missingMaterial } from '../missing.js';
 import { named } from '../named.js';
 import { cliffFaces } from './cliffs.js';
 import { ROCK, SOLID } from './cave-plan.js';
-import { CELLS, murkMap } from './void.js';
+import { CELLS, murkMap } from './murk.js';
 import { SUNBEAM } from '../shaders/sunbeam.glsl.js';
 import * as glsl from '../shaders/caverns.glsl.js';
 import { dripLevel, dripMaterial, dripShape, gemMaterial, roofSheet } from './cave-stone.js';
 import { stoneField } from './stones.js';
 import { mineWorks, raise } from './mine.js';
+
+export { dripShape, sparShape } from './cave-stone.js'; // what grows in the halls, for meadow.js
 
 const {smoothstep, clamp, lerp} = THREE.MathUtils;
 const TOP = ROCK*ELEV, FLOOR = 1.9; // metres: how high the rock stands, and what is surely floor

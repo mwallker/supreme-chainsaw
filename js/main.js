@@ -11,6 +11,8 @@ import { questMarkers } from './sim/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { PeerHost, peerConnect, TabsHost, tabsConnect } from './net/transport.js';
 import { Renderer } from './render/renderer3d.js';
+import { loadBiomes } from './render/vfx/biome-parts.js';
+import { LEVELS } from './data/levels.js';
 import { UI } from './ui/hud.js';
 import { mountSettings } from './ui/settings-menu.js';
 import { skillIcon } from './ui/skill-art.js';
@@ -544,6 +546,7 @@ function enterGame(view) {
   return ui;
 }
 
+await loadBiomes(LEVELS.map((l) => l.biome)); // the code of the campaign's biomes, and of no others
 initTitle();
 initNewGame();
 initCreation();

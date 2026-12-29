@@ -10,6 +10,7 @@
 //
 // `biome` is one of BIOME in enums.js and gives the look only: colours, grass, rocks, water, sky. The land is made from `seed`, `terrain`
 // and `palette`, so BIOME.CAVERNS and VOID give a level their colours but no halls or other new land: only the playground builds that.
+// The game loads the code of the biomes that are named here and of no others, see render/vfx/biome-parts.js.
 // BIOME.CITY cannot be used yet: the town needs the streets that only the playground lays, and a level with it is not drawn.
 //
 // Each location is generated from a fixed seed (so balance numbers are reproducible) along a road from the start camp to an exit gate

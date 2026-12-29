@@ -13,6 +13,9 @@ import { TILES } from '../js/data/tiles.js';
 import { cottagePlan } from '../js/plans/house.js';
 import { biomes, layoutBiome, stage, SIDE } from '../js/render/vfx/biome-profiles.js';
 import { WADE, depthAt, fathom } from '../js/render/vfx/water-depth.js';
+import { loadParts } from '../js/render/vfx/biome-parts.js';
+
+await loadParts(['halls']); // the caverns are laid out by their own code
 
 const plain = (W = 40, H = 40) => new WorldMap(W, H, new Uint8Array(W * H).fill(T.GRASS));
 const world = (map, entities = {}, levelInfo = null) => buildIndex({ entities, surfaces: {}, levelInfo }, map);

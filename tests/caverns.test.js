@@ -1,6 +1,9 @@
 // The caverns of the playground: a dry, clear stage, rock all around, and one floor that everything can be reached on.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { loadParts } from '../js/render/vfx/biome-parts.js';
+
+await loadParts(['halls']); // the caverns are laid out by their own code
 
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(

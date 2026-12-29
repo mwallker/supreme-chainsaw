@@ -1,8 +1,7 @@
 import { BIOME } from '../enums.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { lavaSurface } from './drylands.js';
-import { voidSurface } from './void.js';
+import { part } from './biome-parts.js';
 import * as THREE from 'three';
 import { fractureMap } from './frost.js';
 import { DEEPEST, FASTEST, channelMap, courseMap, gravelTile, waveTile } from './water-maps.js';
@@ -92,11 +91,11 @@ export function dressRiver(r, biome, seed, {stones, rafts, anchor, fall}) {
   if (biome.id===BIOME.ASHLANDS) {
     const flow = courseMap(...course);
     mat.addEventListener('dispose',()=>flow.dispose());
-    lavaSurface(r,mat,iceBank,region,flow,landing);
+    part.dry.lavaSurface(r,mat,iceBank,region,flow,landing);
     return river;
   }
   if (biome.look.ground.crust) {
-    voidSurface(r,mat,iceBank,region,biome.look.glow);
+    part.blight.voidSurface(r,mat,iceBank,region,biome.look.glow);
     return river;
   }
   const channel = channelMap(...course), look = waterLook(r,biome);

@@ -23,7 +23,7 @@ import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow, breeze } from './vfx/wind.js';
-import { shapeDunes } from './vfx/drylands.js';
+import { part } from './vfx/biome-parts.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
@@ -1030,7 +1030,7 @@ export class Renderer {
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
     if (scenery.biome?.id === BIOME.DUNES) {
       const { stage } = scenery;
-      shapeDunes(this.lat, scenery.seed, WATER_Y, stage
+      part.dry?.shapeDunes(this.lat, scenery.seed, WATER_Y, stage
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
     }
