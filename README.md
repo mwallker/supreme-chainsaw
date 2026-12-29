@@ -322,6 +322,7 @@ js/
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   ui/fps.js  the performance panel; F3 hides and shows it
+  render/measure.js  where the drawing code says what takes the time of a frame; does nothing until the performance panel is there
   render/gpu-cost.js  times the graphics card and counts the memory it holds, for the performance panel
   render/named.js  gives a mesh its `name` ("Group/thing"), which says what it belongs to
   render/draw-list.js  counts draw calls by what is drawn, from the `name` ("Group/thing") of a mesh or its nearest named parent

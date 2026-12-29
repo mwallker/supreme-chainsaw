@@ -224,4 +224,7 @@ assert.deepEqual(JSON.parse(saved.get('emberwake.fps.draws.v1')), { listed: true
 creatures.onclick(); toggle.onclick();
 assert.equal(lines().length, 2); assert.equal(table.hidden, true);
 
+// The panel hands its measure to the drawing code.
+assert.equal((await import('../js/render/measure.js')).frameCost, (await import('../js/render/frame-cost.js')).frameCost);
+
 console.log('GPU cost: memory tally, timer and panel OK');

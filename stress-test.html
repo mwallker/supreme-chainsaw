@@ -26,6 +26,8 @@
 import { Renderer } from './js/render/renderer3d.js';
 import { mountStress, stressView, MOST } from './js/render/stress-scene.js';
 import { mountFps } from './js/ui/fps.js';
+import { trackGpuMemory } from './js/render/gpu-cost.js';
+import { OverdrawView } from './js/render/overdraw.js';
 
 const status = document.getElementById('status'), query = new URLSearchParams(location.search);
 const fail = message => { window.stressError ||= String(message); status.textContent = 'The scene failed: '+window.stressError; };
@@ -36,7 +38,7 @@ const most = Math.max(0,Math.min(MOST,Math.round(number('houses',MOST))));
 const law = query.get('grass') || '60-120', [full,none] = law.split('-').map(Number);
 if (law!=='game' && !(none>full)) throw new Error('grass= takes two distances such as 60-120, or game');
 
-const r = new Renderer(document.querySelector('canvas'),stressView(number('time',720)));
+const r = new Renderer(document.querySelector('canvas'),stressView(number('time',720)),{tools:{trackGpuMemory,OverdrawView}});
 r.gl.debug.onShaderError = (gl,program,vertex,fragment) => fail('shader: '+[gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' '));
 Object.assign(r.cam,{zoom:number('zoom',.4), pitch:number('pitch',.64)});
 r.wind = {str:1,dx:1,dz:0};

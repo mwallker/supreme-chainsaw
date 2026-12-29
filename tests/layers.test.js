@@ -29,12 +29,6 @@ const MAY_IMPORT = {
 const HEADLESS = new Set(['data', 'sim', 'net']);
 
 const KNOWN = [
-  // The renderer and what it draws with report to the developer tools directly.
-  'render/renderer3d.js -> render/mesh-view.js',
-  'render/renderer3d.js -> render/gpu-cost.js',
-  'render/renderer3d.js -> render/frame-cost.js',
-  'render/renderer3d.js -> render/overdraw.js',
-  'render/vfx/meadow.js -> render/frame-cost.js',
   // Only the showroom of the buildings lays their elements out side by side.
   'render/models/world-models.js -> render/buildings/catalog.js',
 ];
@@ -70,5 +64,12 @@ assert.deepEqual(lost, []);
 assert.ok(edges > 600, `only ${edges} imports found: the patterns no longer fit the code`);
 assert.deepEqual([...broken].filter((edge) => !KNOWN.includes(edge)), [], 'new imports against the layers, see the rules above');
 assert.deepEqual(KNOWN.filter((edge) => !broken.has(edge)), [], 'these are mended: take them out of KNOWN');
+
+// The renderer loads no developer tool by itself: a page with the panel has to hand them in, or the panel silently lacks them.
+for (const page of ['js/main.js', 'stress-test.html', 'vfx-showroom.html']) {
+  const source = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8'), made = source.match(/new Renderer\(.*$/m)?.[0] ?? '';
+  assert.match(source, /mountFps\(/, `${page} has the panel`);
+  for (const tool of ['trackGpuMemory', 'OverdrawView']) assert.ok(made.includes(tool), `${page} gives the renderer no ${tool}`);
+}
 
 console.log(`Layer checks passed (${edges} imports, ${KNOWN.length} known breaks)`);

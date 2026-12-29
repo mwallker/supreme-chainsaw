@@ -10,10 +10,7 @@ import { BIOME, CHANGE, GROUP } from './enums.js';
 import { FX, REACTION, SURFACE } from '../sim/enums.js';
 import { PostAA } from './post-aa.js';
 import { PaintFilter } from './paint-filter.js';
-import { MeshView } from './mesh-view.js';
-import { trackGpuMemory } from './gpu-cost.js';
-import { STAGE, frameCost } from './frame-cost.js';
-import { OverdrawView } from './overdraw.js';
+import { STAGE, frameCost } from './measure.js';
 import { named } from './named.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { StatusBodies } from './vfx/status/bodies.js';
@@ -583,7 +580,7 @@ class FieldLayer {
 }
 
 export class Renderer {
-  constructor(canvas, view, { reduced = false } = {}) {
+  constructor(canvas, view, { reduced = false, tools = {} } = {}) {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
@@ -597,7 +594,7 @@ export class Renderer {
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    trackGpuMemory(this.gl.getContext()); // before anything is uploaded
+    tools.trackGpuMemory?.(this.gl.getContext()); // before anything is uploaded
     this.ratio = reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1);
     this.gl.setPixelRatio(this.ratio);
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
@@ -607,8 +604,9 @@ export class Renderer {
     this.gl.toneMappingExposure = 1.05;
     this.paint = new PaintFilter(this.gl, this.lowPower);
     this.postAA = new PostAA(this.gl);
-    this.meshView = new MeshView(this.gl); // off until someone sets `on`
-    this.overdraw = new OverdrawView(this.gl); // so is this one, which covers the picture
+    // The views of the developer tools, null if the page hands none in: see MeshView and OverdrawView. Both are off until someone sets `on`.
+    this.meshView = tools.MeshView ? new tools.MeshView(this.gl) : null;
+    this.overdraw = tools.OverdrawView ? new tools.OverdrawView(this.gl) : null;
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -2255,11 +2253,11 @@ export class Renderer {
       frameCost.stage(STAGE.PAINT);
       this.paint.render();
       frameCost.stage(STAGE.VIEW);
-      if (!this.overdraw.on) this.meshView.render(this.scene, this.camera);
+      if (!this.overdraw?.on) this.meshView?.render(this.scene, this.camera);
       frameCost.stage(STAGE.SMOOTHING);
       this.postAA.render();
       frameCost.stage(STAGE.VIEW);
-      this.overdraw.render(this.scene, this.camera);
+      this.overdraw?.render(this.scene, this.camera);
     }
     frameCost.stage(STAGE.REST);
     if (!this.loading) this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait
