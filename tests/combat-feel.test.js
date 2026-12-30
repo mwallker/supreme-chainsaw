@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { WALK, PAUSE } from '../js/data/pace.js';
 import { T } from '../js/data/tiles.js';
 import { Game } from '../js/sim/game.js';
-import { makeEnemy } from '../js/sim/entities.js';
+import { makeEnemy, moveRange } from '../js/sim/entities.js';
 
 import { areaRadius, dist, withinRange } from '../js/util.js';
 import { CameraFollow, whoseView } from '../js/render/camera-follow.js';
@@ -191,8 +191,9 @@ for (const fps of [30, 60, 144]) {
   let over = {}; // the bar
   me.skills = ['firebolt', 'frost_nova', 'rally'].map((id) => ({ id, cd: 0 }));
   const cell = [me.x - 3, me.y], view = { state: G.state, map: G.map, index: G.index, myEid: me.id, send: (a) => sent.push(a) };
+  let prepared = null;
   const input = Object.assign(Object.create(Input.prototype), { v: view, popups: { hideCtx() {}, toast() {} }, bar: { renderActions() {} }, setHint() {}, hideTileTip() {},
-    r: { cv: canvas, overlay: null, screenToTile: () => cell }, ptr: { x: 1, y: 1 }, mouse: { x: 1, y: 1 }, targeting: null });
+    r: { cv: canvas, overlay: null, prepareArea: (area) => { prepared = area; }, screenToTile: () => cell }, ptr: { x: 1, y: 1 }, mouse: { x: 1, y: 1 }, targeting: null });
   input.useSkill('firebolt');
   input.frame();
   assert.deepEqual([input.r.overlay.range.r, input.r.overlay.range.x, input.r.overlay.aoe], [7, me.x, undefined], 'the reach shows while the pointer is still on the bar');
@@ -222,14 +223,32 @@ for (const fps of [30, 60, 144]) {
   // the area one can walk to takes long to draw, so it is not made anew at every step of the way
   G.state.combat = { active: me.id, order: [me.id, foe.id] };
   me.mp = 8;
-  input.frame();
+  const settle = () => { for (let i = 0; i < 200; i++) input.frame(); };
+  settle();
   const { area } = input.r.overlay;
   assert.ok(area, 'it shows in the own turn');
   me.route = [[me.x + 1, me.y]]; me.x += 1; me.mp = 7;
   input.frame();
   assert.equal(input.r.overlay.area, area, 'on the way it stays');
   delete me.route;
-  input.frame();
+  settle();
   assert.deepEqual([input.r.overlay.area === area, input.r.overlay.area.x], [false, me.x], 'and follows once he stands');
+
+  // while others have their turn the next area is looked for, and the ground may change after that
+  const wait = () => { settle(); input.placesAt -= 1000; settle(); };
+  G.state.combat.active = foe.id;
+  wait();
+  assert.equal(input.r.overlay, null, 'nothing shows in the turn of another');
+  assert.deepEqual([prepared.x, prepared.budget > 0], [me.x, true], 'but the area is ready');
+  G.state.combat.active = me.id; me.mp = moveRange(me);
+  input.frame();
+  assert.equal(input.r.overlay.area, prepared, 'and shows in the first frame');
+  G.state.combat.active = foe.id;
+  wait();
+  const stale = prepared;
+  G.map.nav.rebake(G.map.idx(me.x, me.y));
+  G.state.combat.active = me.id;
+  settle();
+  assert.ok(input.r.overlay.area !== stale, 'an area from before the ground changed is not used');
 }
 console.log('Combat feel checks passed');

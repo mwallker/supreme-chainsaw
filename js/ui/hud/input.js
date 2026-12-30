@@ -6,14 +6,14 @@ import { blocks } from '../../data/blocking.js';
 import { TILES } from '../../data/tiles.js';
 import { surfaceAt, surfaceName } from '../../sim/rules.js';
 import { SKILLS, skillError, skillRange } from '../../sim/skills.js';
-import { weaponOf, throwRange, objectReach, objectThrowRange, objectThrowAp } from '../../sim/entities.js';
+import { weaponOf, moveRange, throwRange, objectReach, objectThrowRange, objectThrowAp } from '../../sim/entities.js';
 import { los, walkable, isCreature } from '../../sim/map.js';
-import { walkArea, walkRoute } from '../../sim/walking.js';
+import { searchArea, walkRoute } from '../../sim/walking.js';
 import { stackAt } from '../../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../../sim/interact.js';
 import { isQuestAction } from '../../sim/quests.js';
 import { isHead } from '../../sim/stairs.js';
-import { esc, dist, areaRadius } from '../../util.js';
+import { esc, dist, areaRadius, workOn } from '../../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../../sim/hex.js';
 import { previewElement, elementOf, elementOfThrow } from '../../sim/preview.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../sim/light.js';
@@ -23,13 +23,15 @@ import { Part } from './part.js';
 import { TIP_DELAY } from './popups.js';
 import { creatureTip } from './tips.js';
 
+const SLICE = 3; // ms in one frame for the area one can walk to
+const CALM = 200; // ms: longer than a creature takes from one cell to the next, so nobody is on the way any more
 const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
 
 export class Input extends Part {
   /**
    * @param {any} view
    * @param {import('./popups.js').Popups} popups
-   * @param {any} renderer { cam, cv, hover, overlay, showLight, screenToTile(), pan() }
+   * @param {any} renderer { cam, cv, hover, overlay, showLight, screenToTile(), pan(), prepareArea() }
    * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar }} parts the keys work these two as well
    */
   constructor(view, popups, renderer, { panels, bar }) {
@@ -143,12 +145,38 @@ export class Input extends Part {
     const col = h.chance >= 75 ? '#6ee07a' : h.chance >= 50 ? '#f2c94c' : '#ff6b6b';
     return `<b style="color:${col}">${h.chance}% to hit</b> <span class="d">(${esc(describeHit(h)) || 'no modifiers'})</span>`;
   }
+  /**
+   * Looks for the ground within `steps` of the player's character, a little in each frame, or the picture would stand still when the turn
+   * begins. The last area stays until the next one is found, and on the way, where one sees the route.
+   */
+  searchReach(me, steps, others) {
+    const { map, index } = this.v, key = `${me.x},${me.y},${steps},${map.changes},${others}`;
+    if (key !== this.areaKey && !(me.route && this.areaKey)) {
+      this.areaKey = key;
+      if (!this.r.overlay?.area) this.areaOv = null;
+      this.areaJob = searchArea(map, index, me, steps);
+    }
+    const found = this.areaJob && workOn(this.areaJob, SLICE);
+    if (found) { this.areaJob = null; this.areaOv = found.value; this.ovKey = null; }
+  }
+  /** Finds out how far the player can walk: in this turn, or in the next one while others have theirs and stand still. */
+  updateReach(me) {
+    const others = [...this.v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
+    if (this.myTurn()) return this.searchReach(me, me.mp, others);
+    const now = performance.now(), places = `${me.x},${me.y},${others}`;
+    if (places !== this.places) { this.places = places; this.placesAt = now; }
+    if (now - this.placesAt < CALM) return;
+    this.searchReach(me, moveRange(me), others);
+    if (!this.areaJob) this.r.prepareArea(this.areaOv);
+  }
   /** Called every frame: hover info, path preview, targeting overlay. */
   frame() {
     const me = this.me(), v = this.v;
     if (!me) return;
     if (this.targeting && this.inCombat() && !this.myTurn()) this.cancelTargeting(); // the turn is over
     const spec = this.targetSpec();
+    if (!spec && this.r.overlay && !(this.inCombat() && this.myTurn())) this.r.overlay = this.ovKey = this.areaKey = null;
+    if (this.inCombat() && !me.dead && !me.downed) this.updateReach(me);
     // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it. So it is right after a skill
     // has been chosen on the bar, and its reach is shown all the same
     if (!this.mouse || (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv)) {
@@ -178,13 +206,7 @@ export class Input extends Part {
     } else if (this.inCombat() && this.myTurn()) {
       // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
       const reach = me.mp;
-      const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
-      const ak = `${me.x},${me.y},${reach},${others}`;
-      if (ak !== this.areaKey && !(me.route && this.areaKey)) { // on the way it stays as it was: it takes long, and one sees the route
-        this.areaKey = ak;
-        this.areaOv = walkArea(v.map, v.index, me, reach);
-      }
-      const key = `${x},${y},${me.x},${me.y},${me.mp},${!!me.route},${ak}`;
+      const key = `${x},${y},${me.x},${me.y},${me.mp},${!!me.route},${this.areaKey}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
         const path = me.route ? null : walkRoute(v.map, v.index, me, x, y); // (not while walking: the route being walked is drawn instead)
@@ -195,7 +217,7 @@ export class Input extends Part {
         } else this.pathPreviewInfo = '';
       }
       this.pathInfo = this.pathPreviewInfo;
-    } else if (this.r.overlay) { this.r.overlay = null; this.ovKey = null; this.areaKey = null; }
+    }
     if (!spec && this.canAct()) {
       const foe = this.hostileAt(x, y);
       if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;

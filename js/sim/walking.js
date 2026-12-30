@@ -11,7 +11,7 @@ import { objName } from '../data/objects.js';
 import { FIXTURES, blocks } from '../data/blocking.js';
 import { CELL, HEX_R, hexRange, hx, hz, neighbors, worldToHex } from './hex.js';
 import { placeAt } from '../util.js';
-import { CLIMB, ELEV, WorldMap, blockedOutline, buildIndex, findPath, footprint, reachField, reachLeft, stampWalls, walkable, wallClearance } from './map.js';
+import { CLIMB, ELEV, WorldMap, blockedOutline, buildIndex, findPath, footprint, reachLeft, reachSearch, stampWalls, walkable, wallClearance } from './map.js';
 import { cellsRound, doorway, housePlan, houseWalls, indoors } from './houses.js';
 
 /** The cells that the bodies of all living creatures but `me` take up. */
@@ -28,8 +28,13 @@ const MARGIN = 0.96; // shown a little short of the exact edge: real routes are 
  * but by `shown`, which goes on under the bodies of others: they stand on the area and cut no holes in it.
  */
 export function walkArea(map, index, me, steps) {
+  const search = searchArea(map, index, me, steps);
+  for (;;) { const { done, value } = search.next(); if (done) return value; }
+}
+/** The same as a generator, for those who spread it over several frames. */
+export function* searchArea(map, index, me, steps) {
   if (!(steps > 0.5)) return null;
-  const bodies = bodiesOf(map, index, me), g = reachField(map, index, me.x, me.y, steps, bodies), shown = g.slice();
+  const bodies = bodiesOf(map, index, me), g = yield* reachSearch(map, me.x, me.y, steps, bodies), shown = g.slice();
   for (let round = 0; round < 2; round++) { // the outer cells of a body, then its middle
     const from = shown.slice();
     for (const i of bodies) {

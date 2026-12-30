@@ -58,7 +58,7 @@ import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, OBJECT } from '../data/objects.js';
 import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
-import { esc, dist, discTiles } from '../util.js';
+import { esc, dist, discTiles, workOn } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { windAt } from '../sim/weather.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
@@ -499,13 +499,19 @@ class FieldLayer {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set(area) { this.job = this.build(area); }
-  /** Goes on with the area that was asked for, for a few milliseconds. Called every frame. */
-  work() {
-    if (!this.job) return;
-    const until = performance.now() + SLICE;
-    while (performance.now() < until) if (this.job.next().done) { this.job = null; return; }
+  /** Builds an area without showing it. `id` tells it from others, and `describe()` returns what build() takes. */
+  prepare(id, describe) {
+    if (id === this.id) return;
+    this.id = id;
+    this.job = this.build(describe());
   }
+  set(id, describe) {
+    this.shown = true;
+    this.prepare(id, describe);
+    if (!this.job) this.mesh.visible = this.any;
+  }
+  /** Goes on with the area that was asked for, for a few milliseconds. Called every frame. */
+  work() { if (this.job && workOn(this.job, SLICE)) { this.job = null; this.mesh.visible = this.shown && this.any; } }
   *build({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
@@ -584,7 +590,7 @@ class FieldLayer {
     g.setAttribute('slope', new THREE.BufferAttribute(joined(slope, [4]), 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
-    this.mesh.visible = idx.length > 0;
+    this.any = idx.length > 0;
   }
   /** Colour and opacity (0..1) of the shading, and the colour of its edge. The area itself stays as it is. The shader puts colours out as they are, so they are not converted. */
   tint({ color, opacity, edge }) {
@@ -596,7 +602,10 @@ class FieldLayer {
     const { uFill, uEdge, uA } = this.mat.uniforms, hex = (u) => '#' + u.value.getHexString(THREE.LinearSRGBColorSpace);
     return { color: hex(uFill), opacity: uA.value, edge: hex(uEdge) };
   }
-  clear() { this.job = null; this.mesh.visible = false; }
+  clear() {
+    if (this.job) this.job = this.id = null;
+    this.shown = this.mesh.visible = false;
+  }
 }
 
 export class Renderer {
@@ -1659,12 +1668,14 @@ export class Renderer {
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
       else {
-        this.areaL.set({ ...areaEdge(ar), top });
+        this.areaL.set(ar, () => ({ ...areaEdge(ar), top }));
       }
     }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });
     else this.aoeL.clear();
   }
+  /** Builds an `overlay.area` that will be wanted soon, so that it shows at once. */
+  prepareArea(area) { if (area && !this.lastArea) this.areaL.prepare(area, () => areaEdge(area)); }
   /** Lays the ring round the feet of `overlay.who`. */
   drawRing(ov) {
     const ring = this.pathRing, who = ov?.who;
