@@ -2,7 +2,7 @@
 // catalog make their models with these functions. Nothing is modelled here: each function hands over to the module that does it.
 //
 //   createHouse(r, { x, z, yaw, seed, skin, roof, … })      choices and sliders of plans/house.js, or a finished `plan`
-//   createTree(r, { x, z, yaw, scale, seed, species, … })    options of trees/plan.js, or a finished `plan`
+//   createTree(r, { x, z, yaw, scale, seed, species, … })    options of plans/tree.js, or a finished `plan`
 //   createTrees(r, [{ … }, { … }])                           a whole wood as one model
 //   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
 //   createGoods(r, 'chest', { x, z, yaw, seed, trim, … })    a barrel, crate, chest or strongbox that is made to order: choices of goods/plan.js, `wear` and its state
@@ -30,8 +30,8 @@ import { choices, cottagePlan, covers, PATH } from '../../plans/house.js';
 import { buildCottage } from '../buildings/cottage.js';
 import { sharedBuilding } from '../buildings/shared.js';
 import { chimneySmoke } from '../buildings/smoke.js';
-import { kinds, treePlan } from '../trees/plan.js';
-import { species } from '../trees/species.js';
+import { kinds, treePlan } from '../../plans/tree.js';
+import { species } from '../../plans/tree-species.js';
 import { treeMaterials } from '../trees/textures.js';
 import { plantTrees } from '../trees/tree.js';
 import { detailGoods, isGoods, prepareGoods } from '../goods/goods.js';
@@ -72,10 +72,10 @@ export function prepareHouses(r, way) {
   return { begun: materials.shop.begun, ready };
 }
 /** The same for trees. Each species is painted when the first one of it is planted. */
-export function prepareTrees(r, way) { return { begun: (storeOf(r).wood ||= treeMaterials(...quality(r), way, r.skyShade)).shop.begun }; }
+export function prepareTrees(r, way) { return { begun: (storeOf(r).wood ||= treeMaterials(...quality(r), way, r.skyShade, r.sunShade)).shop.begun }; }
 
 /** What stands still has come or gone: its shadow and the shade that it gives have to be made again. */
-const changed = (r) => { r.gl.shadowMap.needsUpdate = true; r.skyShade?.touch(); };
+const changed = (r) => { r.gl.shadowMap.needsUpdate = true; r.skyShade?.touch(); r.sunShade?.touch(); };
 const show = (r, group) => { r.scene.add(group); changed(r); };
 /**
  * What the handles of houses, their parts and woods have in common. `handle` with its `model` stays in the set `kept`, which is drawn, until it
@@ -156,6 +156,7 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
       const { inside, door } = handle, moved = door !== turned;
       if (moved) model.swing(turned = door);
       if ((inside || cut) && model.view(inside, ...back(camera.position.x, camera.position.z)) || moved) r.gl.shadowMap.needsUpdate = true;
+      if (cut !== inside) r.sunShade?.touch(); // an open house has a live shadow
       cut = inside;
       if (isStill(r, x, z)) behind = seconds - smoke.uniforms.seconds.value; else smoke.uniforms.seconds.value = seconds - behind;
       smoke.uniforms.daylight.value = day;
@@ -212,7 +213,7 @@ function planTree(r, { plan, ...options }, plans) {
 /**
  * A wood. Trees with the same plan, or with the same options, share their meshes: a wood of a few plans is much cheaper to draw than one of
  * as many plans as trees. Each entry is { x, z, yaw, scale, tint } with a `plan` or the options of one. Without a `biome` they have the colours of
- * the land they stand on. `how` is { clear, levels }, see plantTrees() in trees/tree.js. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
+ * the land they stand on. `how` is { clear }, see plantTrees() in trees/tree.js. The handle also has `model` (see trees/tree.js), `stands` and `distant`.
  */
 export function createTrees(r, list, how) {
   prepareTrees(r);
@@ -334,6 +335,12 @@ export function clearModels(r) {
 export function blockersOf(r, to) {
   const own = storeOf(r);
   for (const one of [...own.houses, ...own.woods]) if (one.stands) one.model.blockers?.(to);
+}
+
+/** Hands everything that casts a baked shadow to `to`, see SunShade. */
+export function sunCastersOf(r, to) {
+  const own = storeOf(r);
+  for (const one of [...own.houses, ...own.woods]) if (one.stands) (one.model.sunCasters || one.model.blockers)?.call(one.model, to);
 }
 
 /** The renderer calls this for every frame, once its camera stands. Returns the lamps and fires of the houses as { x, y, z, light, flame }. */

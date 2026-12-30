@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
-import { species } from '../js/render/trees/species.js';
+import { species } from '../js/plans/tree-species.js';
 import { choices } from '../js/plans/house.js';
 import { ITEMS } from '../js/data/items.js';
 import { generateLevel } from '../js/sim/worldgen.js';
@@ -25,7 +25,7 @@ once(LEVELS.map((l) => l.id), 'locations');
 once(LEVELS.flatMap((l) => l.encounters.flatMap((e) => e.id ?? [])), 'fights'); // sim/worldgen.js looks them up among all levels
 LEVELS.forEach((def, i) => {
   const { id, woods = {}, trees = [], houses = [] } = def;
-  known(def, ['id', 'biome', 'name', 'seed', 'W', 'H', 'time', 'weather', 'blurb', 'terrain', 'palette', 'village', 'supplies', 'encounters', 'woods', 'trees', 'houses'], id);
+  known(def, ['id', 'biome', 'name', 'seed', 'W', 'H', 'light', 'weather', 'blurb', 'terrain', 'palette', 'village', 'supplies', 'encounters', 'woods', 'trees', 'houses'], id);
   known(woods, ['forest', 'meadow', 'ash', 'other'], `${id}.woods`);
   for (const [ground, wood] of Object.entries(woods)) {
     const at = `${id}.woods.${ground}`, { density, scale: [least, most], mix } = wood;

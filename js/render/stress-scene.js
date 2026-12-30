@@ -8,7 +8,7 @@ import { T } from '../data/tiles.js';
 import { mulberry32 } from '../rng.js';
 import { biomes } from './vfx/biome-profiles.js';
 import { cottagePlan, PATH } from '../plans/house.js';
-import { kinds, treePlan } from './trees/plan.js';
+import { kinds, treePlan } from '../plans/tree.js';
 import { createHouse, createTrees, houseFootprint, prepareHouses, prepareTrees } from './models/world-models.js';
 
 export const SIDE = 100; // metres

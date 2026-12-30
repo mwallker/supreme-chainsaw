@@ -383,6 +383,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     near.add(inner);
   };
   // The far model casts the shadow, except when the house is open: then the walls and furniture do it themselves.
+  // Where shadows are baked (sun-shade.js), that of the closed house is, and only the open one has a live one.
+  away.caster.castShadow = !materials.baked;
   const arrange = () => {
     if (open || ajar) enter();
     if (inner) inner.visible = open || ajar;
@@ -407,6 +409,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     farTriangles:away.triangles, shadowTriangles:away.shadow,
     /** The closed shell, which keeps the sky from what is beside the house. */
     blockers(to) { to.solid(away.caster); },
+    /** What of it casts a baked shadow. */
+    sunCasters(to) { if (!open) to.solid(away.caster); },
     /** Draw the far model instead of the elements. A house that is open to look inside always shows its elements. */
     recede(on) { distant = on; arrange(); },
     /** `cut` opens the roof and the walls that face the camera at local (cx,cz). Returns true on a change. */

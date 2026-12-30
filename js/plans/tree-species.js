@@ -1,7 +1,7 @@
 // What makes each species: its leaf, its colours by the season and the shapes it grows in. Plain data, taken from the owner's
-// sheets in docs/trees. plan.js reads the shapes, painter.js the leaf and bark, and textures.js the colours.
+// sheets in docs/trees. tree.js reads the shapes, painter.js of render/trees the leaf and bark, and its textures.js the colours.
 
-import { SHAPE } from '../../data/enums.js';
+import { SHAPE } from '../data/enums.js';
 
 /**
  * The lobes of a leaf with a saw edge: egg-shaped, up to `wide` on either side, widest at `belly`, with so many `teeth` that stand out by
@@ -53,12 +53,12 @@ const seasons = {
     autumn:{title:'Autumnal', ramp:['#3f4a28','#66662c','#8f842a','#b99c30'], turned:['#65472a','#a06a28','#cc8430','#eca040'], share:.45},
   },
 };
-/** Plants and grass at the foot of a tree where no biome has a palette for them, see vfx/palettes.js. */
+/** Plants and grass at the foot of a tree where no biome has a palette for them, see data/palettes.js. */
 export const GROUND = ['#2b2c15','#575324','#8a7832','#bd9c44'];
 
 /**
  * The shapes of the sheets. Leafy trees are given by the layers of their crown: [height, pads, distance from the trunk, size of
- * the pads]; heights are shares of `high`, and the others are units. `high` is the height at which these numbers were drawn, and plan.js adds
+ * the pads]; heights are shares of `high`, and the others are units. `high` is the height at which these numbers were drawn, and tree.js adds
  * layers and tiers to a taller tree. How high it really gets is `part` of the height of its species. `lean` is how far the top stands from the foot, `bend` how
  * crooked the trunk is, `thick` its radius, and `stems` how many there are. A pine is given by `tiers` of boughs from `from` up,
  * as `wide` as that, or by `plates`: layers in the same form, for a crown with gaps.

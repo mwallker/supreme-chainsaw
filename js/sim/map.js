@@ -26,6 +26,7 @@ export class WorldMap {
   constructor(W, H, tiles, elev) {
     this.W = W; this.H = H; this.tiles = tiles;
     this.elev = elev || new Uint8Array(W * H);
+    this.changes = 0; // how often the ground that can be walked on has changed, see NavGrid
   }
   idx(x, y) { return x + y * this.W; }
   inb(x, y) { return x >= 0 && y >= 0 && x < this.W && y < this.H; }
@@ -90,7 +91,7 @@ export class NavGrid {
     for (const k of map.extra || []) { this.obj[k] |= 1; this.objCells.add(k); }
     for (let i = 0; i < N; i++) this.bakeWalk(i);
     for (let i = 0; i < N; i++) this.bakeMoves(i);
-    this.bakes++;
+    this.bakes++; map.changes++;
   }
   bakeWalk(i) { this.walk[i] = (!TILES[this.map.tiles[i]].block || this.bridge?.has(i)) && !(this.obj[i] & 1) ? 1 : 0; }
   /** Deep-water cells with ice on them can be walked across (M2). */
@@ -117,6 +118,7 @@ export class NavGrid {
   /** Re-bake one cell and the moves of its neighbours. */
   rebake(k) {
     const { map } = this;
+    map.changes++;
     this.bakeWalk(k);
     this.bakeMoves(k);
     for (const [nx, ny] of neighbors(k % map.W, (k / map.W) | 0)) if (map.inb(nx, ny)) this.bakeMoves(map.idx(nx, ny));
@@ -484,6 +486,11 @@ function rawWay(cells, climbed) {
  * block: Set of cell keys taken up by other creatures.
  */
 export function reachField(map, index, sx, sy, budget, block) {
+  const search = reachSearch(map, sx, sy, budget, block);
+  for (;;) { const { done, value } = search.next(); if (done) return value; }
+}
+/** The same as a generator, for those who spread it over several frames. */
+export function* reachSearch(map, sx, sy, budget, block) {
   const nav = map.nav, W = map.W, N = W * map.H;
   const g = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
   const start = sx + sy * W;
@@ -491,9 +498,10 @@ export function reachField(map, index, sx, sy, budget, block) {
   g[start] = 0; par[start] = start;
   const open = new Heap();
   open.push({ k: start, x: sx, y: sy, f: 0 });
-  while (open.size) {
+  for (let count = 1; open.size; count++) {
     const cur = open.pop();
     if (done[cur.k]) continue;
+    if (count % 8 === 0) yield;
     done[cur.k] = 1;
     const m = nav.moves[cur.k], cm = nav.climbs[cur.k], o = nbOffsets(cur.y), pk = par[cur.k], px = pk % W, py = (pk / W) | 0;
     if (!m) continue;

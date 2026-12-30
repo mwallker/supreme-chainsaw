@@ -9,11 +9,12 @@ import { doorway, houseWalls, indoors } from '../../sim/houses.js';
 import { recordsOf } from '../models/world-models.js';
 import { CELL, STEPS, entPos, hexRange, hx, hz, worldToHex } from '../../sim/hex.js';
 import { HEROES } from '../../data/heroes.js';
+import { WALK } from '../../data/pace.js';
 import { T, TILES } from '../../data/tiles.js';
 import { COLORS } from '../walk-grid.js';
 
 const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way there'], [BLOCKED, 'Blocked'], [BODY, 'Under another creature']];
-const PACE = 7; // metres per second
+const PACE = 1000 / WALK.fight; // metres per second
 const LOOK = 250; // ms between two looks at what lies on the stage
 
 /** `scene()` tells what is on the stage: { land, house, floor, objects, solids(), streamAt(x, z), inRock(x, z), frozen }. `land` changes with the ground, `floor` is the height of
@@ -124,7 +125,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
       }
     }
     report.textContent = text;
-    r.overlay = { ground: marks, area, floor, path: path || undefined, who, pathBudget: steps, from: entPos(me) };
+    r.overlay = { ground: marks, area, floor, path: path || undefined, who, from: entPos(me) };
   }
   function off() {
     if (state.entities.walker) { delete state.entities.walker; r.gl.shadowMap.needsUpdate = true; }
@@ -163,7 +164,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     if (!path?.length) return;
     // As in a fight: as far as the movement goes.
     way = truncatePath(path, speed.valueAsNumber * STEPS).map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])]);
-    r.overlay = { ground: marks, floor, path, pathBudget: speed.valueAsNumber * STEPS, from: entPos(me) };
+    r.overlay = { ground: marks, floor, path, from: entPos(me) };
   });
 
   return {

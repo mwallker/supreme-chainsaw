@@ -1,5 +1,5 @@
 // 3D renderer (Three.js). Same interface the UI expects from a renderer:
-//   cam {x,y,zoom,ox,oy,yaw,pitch}, screenToTile(), tileToScreen(), hover, overlay, addFx(), frame(), pan(), cv
+//   cam {x,y,zoom,yaw,pitch}, screenToTile(), tileToScreen(), hover, overlay, addFx(), frame(), pan(), lookAt(), cv
 // The simulation is a hex grid (see sim/hex.js); tile (x,y) maps to world (hx(x,y), height, hz(x,y)).
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
@@ -25,6 +25,7 @@ import { stoneGeometry } from './vfx/stones.js';
 import { blow, breeze } from './vfx/wind.js';
 import { part } from './vfx/biome-parts.js';
 import { SkyShade } from './vfx/sky-shade.js';
+import { SunShade } from './vfx/sun-shade.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
@@ -33,14 +34,18 @@ import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { isGoods } from './goods/goods.js';
-import { blockersOf, recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { blockersOf, recordsOf, sunCastersOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { housesStand, openHouses, planHouses } from './models/houses.js';
 import { prepareHouses, prepareTrees } from './models/world-models.js';
 import { NEXT_FRAME, WorldLoader, nearFirst } from './world-loader.js';
 import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
 import { STAGES, recoil } from './stages.js';
-import { pose, endMotion } from './motions.js';
+import { pose, endMotion, windingUp } from './motions.js';
+import { CameraFollow, whoseView } from './camera-follow.js';
+import { report, standing, stride } from './stride.js';
+import { springAngle } from './spring.js';
+import { WALK } from '../data/pace.js';
 import { isStill } from './stillness.js';
 import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
 import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
@@ -54,12 +59,14 @@ import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, OBJECT } from '../data/objects.js';
 import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
-import { esc, dist, discTiles } from '../util.js';
-import { lightMap, daylight } from '../sim/light.js';
-import { windAt } from '../sim/weather.js';
-import { hexRange, hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
+import { esc, dist, discTiles, workOn } from '../util.js';
+import { lightAt, lightMap, lightingOf } from '../sim/light.js';
+import { DARK, DIM, LIGHTING, LIT, SUNLESS, sunWay } from '../data/lighting.js';
+import { weatherAt, windAt } from '../sim/weather.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
-import { ELEV, losPoint, reachLeft, blockedOutline, wallClearance, crowded, BODY_R } from '../sim/map.js';
+import { ELEV, losPoint, wallClearance, crowded, BODY_R } from '../sim/map.js';
+import { areaEdge } from '../sim/walking.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -91,6 +98,14 @@ function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = 
   return M4.compose(V, Q, S3);
 }
 
+const OPEN_SKY = { sun: 1, fill: 1 };
+const SUN_AWAY = 44.15; // units from what the camera looks at to the lamp that is the sun
+/** The marker where one points, by how light it is there: it glows only in full light. */
+const MARKER = {
+  [LIT]: { glow: '#ffcf70', core: '#fff6d8', line: '#ffd98a', blending: THREE.AdditiveBlending },
+  [DIM]: { glow: '#a4a7ab', core: '#d3d6d9', line: '#b3b6ba', blending: THREE.NormalBlending },
+  [DARK]: { glow: '#1d2f86', core: '#4460c4', line: '#2b43a6', blending: THREE.NormalBlending },
+};
 const RING_SIDES = 48, RING = HEX_R * 1.3; // m: a little wider than a cell
 
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
@@ -478,8 +493,10 @@ class DiscLayer {
 /**
  * A shaded area on the ground defined by a function: value(wx, wz) gives the distance (m) inside its
  * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
- * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
+ * the edge, so any shape (a movement range that bends round walls) gets a clean outline. That takes long, so it is spread over
+ * several frames, or the picture would stand still when the player gets the turn. Until it is done the last area stays.
  */
+const SLICE = 3; // ms in one frame
 
 class FieldLayer {
   constructor(scene, r, lift = 0.05) {
@@ -492,7 +509,20 @@ class FieldLayer {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
+  /** Builds an area without showing it. `id` tells it from others, and `describe()` returns what build() takes. */
+  prepare(id, describe) {
+    if (id === this.id) return;
+    this.id = id;
+    this.job = this.build(describe());
+  }
+  set(id, describe) {
+    this.shown = true;
+    this.prepare(id, describe);
+    if (!this.job) this.mesh.visible = this.any;
+  }
+  /** Goes on with the area that was asked for, for a few milliseconds. Called every frame. */
+  work() { if (this.job && workOn(this.job, SLICE)) { this.job = null; this.mesh.visible = this.shown && this.any; } }
+  *build({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -503,6 +533,7 @@ class FieldLayer {
       pos.set([wx, top(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
+      if (i % 16 === 15) yield;
     }
     // how fast the value changes over a metre: it is slower between two obstacles and in bends, where the strip would come out thicker
     const slope = new Float32Array(n * n).fill(1), known = (k) => val[k] > -0.5 && val[k] < 1;
@@ -512,12 +543,14 @@ class FieldLayer {
     };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i;
+      if (!i) yield;
       if (known(k)) slope[k] = Math.max(0.15, Math.min(1.2, Math.hypot(along(k, 1, i > 0, i < n - 1), along(k, n, j > 0, j < n - 1))));
     }
     // vertices on walls and cliffs take the height of the walkable ground beside them, so the surface doesn't climb the face
     const ys = new Float32Array(n * n);
     for (let k = 0; k < n * n; k++) ys[k] = pos[k * 3 + 1];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (!i) yield;
       if (!blocked[j * n + i]) continue;
       let low = Infinity;
       for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
@@ -552,11 +585,13 @@ class FieldLayer {
     };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
+      if (!i) yield;
       if (!(on[a] || on[b] || on[d] || on[e])) continue;
       // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes. Below a bridge it goes on.
       const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], ye = pos[e * 3 + 1];
       if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) cut([a, d, e, b]); else idx.push(a, d, b, b, d, e);
     }
+    yield;
     const g = this.mesh.geometry;
     g.dispose(); // the buffers of the last area
     const joined = (list, own) => { if (!more.length) return list; const all = new Float32Array(list.length + more.length * own.length); all.set(list); more.forEach((p, k) => own.forEach((c, m) => { all[list.length + k * own.length + m] = p[c]; })); return all; };
@@ -565,7 +600,7 @@ class FieldLayer {
     g.setAttribute('slope', new THREE.BufferAttribute(joined(slope, [4]), 1));
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
     g.computeBoundingSphere();
-    this.mesh.visible = idx.length > 0;
+    this.any = idx.length > 0;
   }
   /** Colour and opacity (0..1) of the shading, and the colour of its edge. The area itself stays as it is. The shader puts colours out as they are, so they are not converted. */
   tint({ color, opacity, edge }) {
@@ -577,7 +612,10 @@ class FieldLayer {
     const { uFill, uEdge, uA } = this.mat.uniforms, hex = (u) => '#' + u.value.getHexString(THREE.LinearSRGBColorSpace);
     return { color: hex(uFill), opacity: uA.value, edge: hex(uEdge) };
   }
-  clear() { this.mesh.visible = false; }
+  clear() {
+    if (this.job) this.job = this.id = null;
+    this.shown = this.mesh.visible = false;
+  }
 }
 
 export class Renderer {
@@ -585,7 +623,8 @@ export class Renderer {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
-    this.cam = { x: 0, y: 0, zoom: 1, ox: 0, oy: 0, yaw: Math.PI * 0.25, pitch: 0.92 };
+    this.cam = { x: 0, y: 0, zoom: 1, yaw: Math.PI * 0.25, pitch: 0.92 };
+    this.follow = new CameraFollow();
     this.rpos = new Map();
     this.hover = null;
     this.overlay = null;
@@ -624,13 +663,14 @@ export class Renderer {
     this.shadedFrom = new THREE.Vector3(); // where the sun stood when its shadows were last asked for
     this.scene.add(this.sun, this.sun.target);
     // where the sun stands relative to the camera target, and scales for its light and the sky's
-    // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
+    // Every world has the sun of its lighting (data/lighting.js), and its shadows are baked for that.
     this.rig = { sun: new THREE.Vector3(-28, 29, 18), key: 1.5, fill: 0.56 };
     this.lights = [];
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
     this.skyShade = new SkyShade(this); // baked once `strength` is set; the playground does that
+    this.sunShade = new SunShade(this); // the shadows of what stands still
     this.raycaster = new THREE.Raycaster();
     this.creatures = new Map();
     this.dyn = new Map();
@@ -647,6 +687,8 @@ export class Renderer {
     this.built = true; // false while a staged build has not made the ground yet
     this.drawing = true; // false until the shaders of a staged build are compiled
     this.initPools();
+    for (const { mesh } of Object.values(this.p)) if (mesh?.receiveShadow) this.sunShade.shade(mesh.material);
+    for (const { mesh } of [...Object.values(this.surf), this.groundL]) this.sunShade.shade(mesh.material);
     this.initParticles();
     this.initDom();
     this.bindRotate();
@@ -682,8 +724,12 @@ export class Renderer {
   pan(dx, dy) {
     this.lastPanAt = performance.now();
     const s = Math.sin(this.cam.yaw), c = Math.cos(this.cam.yaw);
-    this.cam.ox += dx * c + dy * s;
-    this.cam.oy += -dx * s + dy * c;
+    this.follow.pan(this.cam, dx * c + dy * s, -dx * s + dy * c);
+  }
+  /** Moves the camera to a place (world x, z), or back to whom it belongs to. */
+  lookAt(x = null, z = null) {
+    this.lastPanAt = x === null ? -Infinity : performance.now();
+    if (x === null) this.follow.home(); else this.follow.lookAt(x, z);
   }
 
   // ------------------------------------------------------------ setup
@@ -833,9 +879,9 @@ export class Renderer {
     this.pathRing.frustumCulled = false; this.pathRing.renderOrder = 4; this.pathRing.visible = false;
     this.pathLine.name = 'Markers/Path'; this.pathRing.name = 'Markers/Pointed at';
     this.scene.add(this.pathLine, this.pathRing);
-    this.routeRibbon = new THREE.Mesh(rg, basic('#ffd98a', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    this.routeRibbon = new THREE.Mesh(rg, basic('#ffffff', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
-    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
+    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffffff', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
     this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
     this.routeRibbon.name = this.routeEnd.name = 'Markers/Route';
     this.scene.add(this.routeRibbon, this.routeEnd);
@@ -932,16 +978,22 @@ export class Renderer {
     this.resetSurfaceHistory();
     this.poisonVents = [];
     this.bodies.renew();
-    this.cam.ox = this.cam.oy = 0;
+    this.follow.reset();
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
     const me = this.view.state.entities[this.view.myEid];
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
     // the playground names its scenery; a campaign level has the biome of the level
     const scenery = this.scenery || levelScenery(this.view.state);
+    this.rig.sun.set(...sunWay(lightingOf(this.view.state).sun)).multiplyScalar(SUN_AWAY);
+    this.clouds = null;
     yield* this.buildTerrain(scenery);
+    this.sunShade.renew();
     if (focus) { this.growWoods(); yield 'Dressing the land'; } // the trees grow in workers while the rest is made
     this.land = dressBiome(this, scenery);
+    this.deep = !!this.land?.air?.deep; // under solid rock nothing is lit by the sun but where it falls in, and the rock keeps its live shadow
+    for (const m of [this.ground, this.hallGroundWalls]) m.traverse((part) => { if (part.isMesh) part.castShadow = this.deep || part.userData.hallWall === true; });
+    this.sunShade.shadeAll(this.ground);
     this.skyShade.renew(scenery.biome);
     yield 'Raising houses';
     for (const house of nearFirst(planHouses(this), focus)) { house.make(); yield 'Raising houses'; }
@@ -952,6 +1004,11 @@ export class Renderer {
     to.solid(this.terrain);
     this.land?.blockers?.(to);
     blockersOf(this, to);
+  }
+  /** Hands all whose shadow is baked to `to`, see SunShade. The stones of the land come from `land.sunStones`. */
+  eachSunCaster(to) {
+    if (!this.deep) to.solid(this.terrain);
+    sunCastersOf(this, to);
   }
   /** Height of a tile's flat top (world units). */
   tileTop(map, x, y) {
@@ -1247,6 +1304,7 @@ export class Renderer {
       else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.sunShade.shadeAll(g);
       g.name = named(GROUP.OBJECTS, OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
       this.dyn.set(e.id, { g, key, e });
@@ -1437,6 +1495,7 @@ export class Renderer {
         r.g.name = named(GROUP.CREATURES, (e.kind === KIND.ENEMY ? ENEMIES[e.type]?.n : e.name) || e.type);
         r.y = this.gy(p.x, p.z);
         r.face = yawOf(e, 3, 6);
+        this.sunShade.shadeAll(r.g);
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
         this.bodies.meet(e, r);
@@ -1445,18 +1504,16 @@ export class Renderer {
       const gx = p.x, gz = p.z;
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
-      const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
+      const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z, speed = p.speed || 0;
       if (e.yaw != null) r.face = e.yaw;
-      else if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
-      let da = r.face - r.g.rotation.y;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      r.g.rotation.y += da * Math.min(1, dt * 10);
+      else if (speed > 0.4 && !p.thrown && !windingUp(r, t * 1000) && (mdx || mdz)) r.face = Math.atan2(mdx, mdz);
+      [r.g.rotation.y, r.turning] = springAngle(r.g.rotation.y, r.turning || 0, r.face, 0.16, dt);
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       const far = isStill(this, gx, gz), still = far || r.g.userData.statusBody?.still;
       if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
-      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * 0.06 * Math.min(1, speed / 2); // it hops as fast as it goes
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
       pose(r, t * 1000, !lying && !still);
       this.bodies.hold(r, e, lying ? null : e.st);
@@ -1595,13 +1652,14 @@ export class Renderer {
    *   area   where the creature on cell (x, y) can walk: walkArea() of sim/walking.js, on the map that it names
    *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
    *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
-   *   path   waypoints from `from` (world x, z), drawn as a line that ends at the light of the pointer; green up to `pathBudget` steps, red beyond
+   *   path   waypoints from `from` (world x, z), drawn as a white line that ends at the light of the pointer
    *   who    the creature one points at: a ring lies round its feet
    */
   updateOverlay() {
     const ov = this.overlay;
     if (ov !== this.lastOv || this.pickPt !== this.lastPick) this.drawPath(ov);
     this.lastPick = this.pickPt;
+    this.areaL.work();
     if (ov === this.lastOv) return;
     this.drawRing(ov);
     this.lastOv = ov;
@@ -1636,41 +1694,14 @@ export class Renderer {
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
       else {
-        const x = hx(ar.x, ar.y), z = hz(ar.x, ar.y), radius = ar.budget * CELL + 0.6, edge = blockedOutline(ar.map, x, z, radius * Math.SQRT2);
-        const left = (wx, wz) => reachLeft(ar.map, ar.shown, ar.budget, wx, wz, edge.inside);
-        // the far side of a narrow obstacle is no edge of the area: what lies there belongs to ground out of reach
-        const beyond = (wx, wz) => {
-          const [cx, cy] = worldToHex(wx, wz);
-          if (!edge.inside(cx, cy)) return false;
-          let far = Infinity, reached = false;
-          for (const [a, b] of hexRange(cx, cy, 2)) {
-            if (!ar.map.inb(a, b) || !ar.map.nav.walk[a + b * ar.map.W]) continue;
-            const d = Math.hypot(wx - hx(a, b), wz - hz(a, b));
-            if (d < far) { far = d; reached = ar.shown[a + b * ar.map.W] < Infinity; }
-          }
-          return !reached;
-        };
-        // the evened edge takes in corners of blocked cells: they lie as low as the ground beside them, not up the rock
-        const solid = (wx, wz) => { const [cx, cy] = worldToHex(wx, wz); return edge.inside(cx, cy) && ar.map.inb(cx, cy) && ar.map.tilePass(cx, cy); };
-        this.areaL.set({ x, z, radius, top, solid, value: (wx, wz) => {
-        // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
-        // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
-        if (beyond(wx, wz)) return -99;
-        const gap = edge.gap(wx, wz), c = left(wx, wz);
-        if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
-          if (gap >= 0) return -99;
-          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
-          return -99;
-        }
-        let sum = c, n = 1;
-        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = left(wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
-        return Math.min(sum / n, gap);
-        } });
+        this.areaL.set(ar, () => ({ ...areaEdge(ar), top }));
       }
     }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });
     else this.aoeL.clear();
   }
+  /** Builds an `overlay.area` that will be wanted soon, so that it shows at once. */
+  prepareArea(area) { if (area && !this.lastArea) this.areaL.prepare(area, () => areaEdge(area)); }
   /** Lays the ring round the feet of `overlay.who`. */
   drawRing(ov) {
     const ring = this.pathRing, who = ov?.who;
@@ -1707,9 +1738,8 @@ export class Renderer {
     S.forEach(([x, z, d], k) => {
       const a = S[Math.max(0, k - 1)], b = S[Math.min(n, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = -(b[1] - a[1]) / l * HALF, v = (b[0] - a[0]) / l * HALF;
       position.array.set([x + u, height(x + u, z + v), z + v, x - u, height(x - u, z - v), z - v], k * 6);
-      C.set(d <= ov.pathBudget * CELL + 1e-6 ? '#b4ffc0' : '#ff5a5a');
       const seen = Math.min(1, d / 0.5); // it begins under the feet
-      color.array.set([C.r, C.g, C.b, seen, C.r, C.g, C.b, seen], k * 8);
+      color.array.set([1, 1, 1, seen, 1, 1, 1, seen], k * 8);
     });
     uploadFirst(position, (n + 1) * 2); uploadFirst(color, (n + 1) * 2);
     line.geometry.setDrawRange(0, n * 6);
@@ -1726,12 +1756,22 @@ export class Renderer {
    * rounded off like the ease of his movement and drawn as dots that stay put on the ground, so they are
    * used up as he passes rather than crawling along with him.
    */
+  /** Gives parts of a marker the colours of the light at a cell. `[mesh, part]` says which of its colours each has. */
+  toneMarker(of, x, y, now, parts) {
+    if (of.x === x && of.y === y && now - of.at < 250) return; // a torch may come by
+    of.x = x; of.y = y; of.at = now;
+    const tone = MARKER[lightAt(this.view.state, this.view.map, x, y)];
+    if (of.tone === tone) return;
+    of.tone = tone;
+    for (const [{ material }, part] of parts) { material.color.set(tone[part]); if (part !== 'core') material.blending = tone.blending; }
+  }
   updateRoute(me) {
     const hide = () => { this.routeRibbon.visible = this.routeEnd.visible = false; };
     const p = me?.route && this.rpos.get(me.id);
     if (!p) return hide();
     const pts = [[p.x, p.z]];
     const push = (x, z) => { const l = pts[pts.length - 1]; if (Math.hypot(x - l[0], z - l[1]) > 0.04) pts.push([x, z]); };
+    for (const [x, z] of p.trail) push(x, z);
     push(p.cx, p.cz);
     for (const [x, z] of p.q) push(x, z);
     for (const [x, z] of me.route) push(x, z);
@@ -2030,38 +2070,18 @@ export class Renderer {
 
   // ------------------------------------------------------------ smooth movement
   /**
-   * The simulation moves creatures along straight legs and reports where they stand (`wx`, `wz`), plus
-   * the corners they turned at since the last report (`tr`). The network delivers those reports in
-   * uneven 10 Hz bursts, so each creature's drawn position walks the queue of reported points at the
-   * host's steady pace (a bit faster when it falls behind) and eases towards that point, which rounds
-   * the corners a little instead of snapping to them.
+   * The simulation moves creatures along straight legs and reports where they stand (`wx`, `wz`), plus the corners they turned at since the
+   * last report (`tr`), in uneven 10 Hz bursts. See stride.js for how a figure is drawn between them.
    */
   moveCreatures(S, dt) {
-    const combat = !!S.combat;
-    const pace = 1000 / (combat ? 170 : 136); // metres per second, matching the host's walking speed
     for (const e of Object.values(S.entities)) {
       if (e.kind === KIND.OBJECT) continue;
       const [tx, tz] = entPos(e);
-      let p = this.rpos.get(e.id);
-      if (!p) { this.rpos.set(e.id, (p = { x: tx, z: tz, cx: tx, cz: tz, q: [], lx: tx, lz: tz })); continue; }
-      if (tx !== p.lx || tz !== p.lz) {
-        if (Math.hypot(tx - p.lx, tz - p.lz) > 6 || p.q.length > 40) { p.q = []; p.x = p.cx = tx; p.z = p.cz = tz; }
-        else {
-          if (e.tr) for (const pt of e.tr) p.q.push(pt);
-          p.q.push([tx, tz]);
-        }
-        p.lx = tx; p.lz = tz;
-      }
-      let left = 0, qx = p.cx, qz = p.cz;
-      for (const [x, z] of p.q) { left += Math.hypot(x - qx, z - qz); qx = x; qz = z; }
-      let step = pace * (1 + 0.6 * Math.max(0, left - 1.2)) * dt;
-      while (step > 0 && p.q.length) {
-        const [qx, qz] = p.q[0], d = Math.hypot(qx - p.cx, qz - p.cz);
-        if (d <= step) { p.cx = qx; p.cz = qz; step -= d; p.q.shift(); }
-        else { p.cx += ((qx - p.cx) / d) * step; p.cz += ((qz - p.cz) / d) * step; step = 0; }
-      }
-      const k = 1 - Math.exp(-dt * 36); // a short ease: enough to hide the 10 Hz steps, too little to cut a corner through a wall
-      p.x += (p.cx - p.x) * k; p.z += (p.cz - p.z) * k;
+      const p = this.rpos.get(e.id);
+      if (!p) { this.rpos.set(e.id, standing(tx, tz)); continue; }
+      const pace = 1000 / (S.combat?.order.includes(e.id) ? WALK.fight : WALK.free); // metres per second, as the host walks it
+      report(p, tx, tz, e.tr, pace);
+      stride(p, pace, dt);
     }
   }
 
@@ -2110,26 +2130,9 @@ export class Renderer {
         if (stair) stair.visible = inside && !me.floor;
       }
     }
-    // camera: ox/oy is where the view is aimed relative to the selected character. While the character walks:
-    //   - on screen: the camera follows and eases back onto him (a panned-away view drifts home instead of keeping its offset)
-    //   - off screen (or while you are panning): the camera stays exactly where it is
     if (me) {
-      const p = this.rpos.get(me.id) || posOf(me);
-      const last = this.camLast;
-      this.camLast = { x: p.x, z: p.z };
-      if (last) {
-        const dx = p.x - last.x, dz = p.z - last.z, moved = Math.hypot(dx, dz);
-        if (moved > 3) this.cam.ox = this.cam.oy = 0; // teleported (stairs, level change): look at the new spot
-        else if (moved > 1e-5) {
-          const panning = performance.now() - (this.lastPanAt || -1e9) < 600;
-          if (panning || !this.onScreen(p)) { this.cam.ox -= dx; this.cam.oy -= dz; } // the character leaves, the aim stays put
-          else { const k = 1 - Math.exp(-dt * 4); this.cam.ox -= this.cam.ox * k; this.cam.oy -= this.cam.oy * k; }
-        }
-      }
-      const tx = p.x + this.cam.ox, tz = p.z + this.cam.oy;
-      const k = Math.hypot(tx - this.cam.x, tz - this.cam.y) > 12 ? 1 : Math.min(1, dt * 7);
-      this.cam.x += (tx - this.cam.x) * k;
-      this.cam.y += (tz - this.cam.y) * k;
+      const who = whoseView(S, me, this.follow.id), p = this.rpos.get(who.id) || posOf(who), panning = performance.now() - (this.lastPanAt ?? -Infinity) < 600;
+      this.follow.update(this.cam, { id: who.id, x: p.x, z: p.z }, dt, { panning, seen: !this.follow.look || this.onScreen(p), own: who === me, zoom: this.cam.zoom });
     }
     const dist = 17 / this.cam.zoom;
     const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + (this.cam.focusHeight ?? 0.3);
@@ -2137,7 +2140,7 @@ export class Renderer {
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
     let sx = 0, sy = 0;
-    if (this.shake > 0.005) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake *= 0.88; } else this.shake = 0;
+    if (this.shake > 0.005) { sx = Math.sin(t * 47) * this.shake * 0.4; sy = Math.sin(t * 61 + 1) * this.shake * 0.4; this.shake *= Math.exp(-dt * 6); } else this.shake = 0; // it sways and dies away
     this.camera.position.set(this.cam.x + Math.sin(this.cam.yaw) * cp * dist + sx, ty + Math.sin(this.cam.pitch) * dist + sy, this.cam.y + Math.cos(this.cam.yaw) * cp * dist);
     this.camera.lookAt(this.cam.x + sx, ty, this.cam.y);
     this.camera.updateMatrixWorld();
@@ -2163,7 +2166,7 @@ export class Renderer {
       }
     }
     const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
-    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see vfx/palettes.js
+    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see data/palettes.js
     this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
@@ -2174,20 +2177,23 @@ export class Renderer {
     // combat mood
     const inCombat = !!S.combat;
     this.cv.parentElement.classList.toggle('in-combat', inCombat);
-    const dl = air?.deep ? 1 : daylight(S.time ?? 540); // underground it is always as dark as its palette says
-    const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
+    const light = air?.deep ? LIGHTING.cave : lightingOf(S), dl = light.day; // underground it is always as dark as its palette says
+    const sky = new THREE.Color(light.sky);
+    if (inCombat) sky.lerp(C.set('#a39a96'), dl);
     if (air) sky.set(air.sky).multiplyScalar(0.3 + 0.7 * dl);
     this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
     this.mood = air;
     this.scene.fog.color.copy(this.scene.background);
-    this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
-    this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
-    this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
-    this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
+    const over = !air?.deep && SUNLESS[weatherAt(S)] || OPEN_SKY, clouds = this.clouds ??= { ...over }; // they draw up slowly, but a new world has them at once
+    for (const part of ['sun', 'fill']) clouds[part] += (over[part] - clouds[part]) * Math.min(1, dt * 2);
+    this.sun.intensity = light.sun.power * this.rig.key * clouds.sun;
+    this.sun.color.set(light.sun.color);
+    this.hemi.intensity = light.fill.power * this.rig.fill * clouds.fill;
+    this.hemi.color.set(light.fill.color);
     if (air) {
       for (const [lamp, [color, left]] of [[this.sun, air.sun], [this.hemi, air.fill]]) { lamp.color.lerp(C.set(color), 0.8); lamp.intensity *= left; }
     }
-    this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
+    this.gl.toneMappingExposure = light.exposure;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
       this.lightOvT = now;
       const L = lightMap(S, v.map), items = [];
@@ -2236,6 +2242,7 @@ export class Renderer {
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
+      this.toneMarker(this.hoverTone ??= {}, x, y, now, [[this.hoverGlow, 'glow'], [this.hoverCore, 'core'], ...this.hoverBeam.children.map((q) => [q, 'line'])]);
       this.hoverMesh.position.set(px, (r ? r.y : Math.min(this.surfAt(px, pz), Math.max(this.land?.seenAt?.(px, pz, this.camera) ?? Infinity, WATER_Y))) + 0.06, pz);
       const breathe = Math.sin(t * 3);
       const gs = rad * 3.6 * (1 + breathe * 0.08); // glow diameter: small on open ground, wider around a creature's feet
@@ -2264,6 +2271,7 @@ export class Renderer {
     if (this.drawing) { // a staged build draws nothing before its shaders are compiled, or the first picture compiles them all at once
       frameCost.stage(STAGE.LAND);
       this.skyShade.step();
+      this.sunShade.step();
       frameCost.stage(STAGE.SCENE);
       this.gl.render(this.scene, this.camera);
       frameCost.stage(STAGE.PAINT);

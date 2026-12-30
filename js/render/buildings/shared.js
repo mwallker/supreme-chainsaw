@@ -6,6 +6,6 @@ const made = new WeakMap();
  * the same timber. `way` can force where the work is done, see workshop.js.
  */
 export function sharedBuilding(r, way) {
-  if (!made.has(r)) made.set(r,buildingMaterials(r.lowPower,r.lowPower ? 2 : 8,way,r.skyShade));
+  if (!made.has(r)) made.set(r,buildingMaterials(r.lowPower,r.lowPower ? 2 : 8,way,r.skyShade,r.sunShade));
   return made.get(r);
 }

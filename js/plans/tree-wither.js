@@ -1,5 +1,5 @@
-import { mulberry32 } from '../../rng.js';
-import { along, atHeight, clamp, lerp } from './lines.js';
+import { mulberry32 } from '../rng.js';
+import { along, atHeight, clamp, lerp } from './tree-lines.js';
 
 // What cold, drought and fire leave of a tree. It works on a finished plan and draws its own numbers, so the wood stays the same tree
 // whatever happens to it. Where leaves are gone, limbs go on in bare branches that no one sees below a full crown.
@@ -38,8 +38,8 @@ export function wither({seed,evergreen,scale,tallest,trunks,limbs,pads,whorls,sp
       if (there) limbs.push({points:lines[0], phase, twig:true, dead:order});
       if (deep) for (let i=0,m=2+(rand()<.4 ? 1 : 0);i<m;i++) {
         const q = along(line,S(.3,.85)*Math.min(1,end)), a = S(0,TAU), k = S(.6,1); // off to a side
-        const to = [d[0]+Math.cos(a)*k,d[1]+S(-.1,.5)-sag,d[2]+Math.sin(a)*k], far = long*S(.42,.66), next = Math.min(q[3]*.8,wide*.6);
-        if (there) lines.push(...branch(q.slice(0,3),to,far,next,deep-1,sag,order+1));
+        const /** @type {[number, number, number]} */ to = [d[0]+Math.cos(a)*k,d[1]+S(-.1,.5)-sag,d[2]+Math.sin(a)*k], far = long*S(.42,.66), next = Math.min(q[3]*.8,wide*.6);
+        if (there) lines.push(...branch([q[0],q[1],q[2]],to,far,next,deep-1,sag,order+1));
       }
       return lines;
     };

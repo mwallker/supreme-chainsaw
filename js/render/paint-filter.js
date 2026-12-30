@@ -1,6 +1,6 @@
 // Turns the finished frame into a painting: brush dabs that follow the shapes, simpler colours and soft ink lines.
 // Works from the picture alone, so campaign and playground get the same look and nothing swims when the camera moves.
-// The colours of the biome come last, also when the painted look is off: see `grade` in vfx/palettes.js.
+// The colours of the biome come last, also when the painted look is off: see `grade` in data/palettes.js.
 // Like PostAA it copies the canvas, for the reasons given there. It runs before PostAA, which then smooths its edges.
 import * as THREE from 'three';
 import { FullScreenQuad } from '../../vendor/postprocessing/Pass.js';

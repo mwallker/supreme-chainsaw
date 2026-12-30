@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYER, SKY_WAY, TASK, TEXTURE } from '../enums.js';
+import { LAYER, SKY_WAY, SUN_WAY, TASK, TEXTURE } from '../enums.js';
 import { seesSky } from '../vfx/sky-shade.js';
 import { SHEET, TALL, layout } from './atlas.js';
 import { HIGH, WIDE } from './straw.js';
@@ -36,9 +36,9 @@ function normalTexture(size,anisotropy,kind) {
 /**
  * The materials shared by every building in one renderer. Painting them takes seconds of work, so a few workers do it, and
  * keepsake.js saves them for the next visit: wait for `ready` before a building is shown. `way` can force where the work is done, see workshop.js.
- * `sky` is the SkyShade of the world that they stand in, if there is one.
+ * `sky` is the SkyShade of the world that they stand in and `sun` its SunShade, if there are any.
  */
-export function buildingMaterials(reduced,anisotropy=8,way,sky=null) {
+export function buildingMaterials(reduced,anisotropy=8,way,sky=null,sun=null) {
   const part = reduced ? .5 : 1, size = SHEET*part, shop = workshop(way);
   const map = texture(size,TALL*part,anisotropy), leaves = texture(512*part,512*part,anisotropy), thatch = texture(WIDE*part,HIGH*part,anisotropy), ironwork = texture(IRON.wide*part,IRON.high*part,anisotropy);
   const relief = normalTexture(size,anisotropy,'stone'), boards = normalTexture(size,anisotropy,'boards'), rounding = texture(256,32,8,THREE.NoColorSpace);
@@ -85,6 +85,7 @@ export function buildingMaterials(reduced,anisotropy=8,way,sky=null) {
   materials.iron.customProgramCacheKey = ()=>'building-iron';
   materials.straw.customProgramCacheKey = ()=>'building-straw';
   materials.solid.customProgramCacheKey = ()=>'building-solid'+(reduced ? '-reduced' : '');
+  for (const m of [materials.solid,materials.leaf,materials.straw,materials.iron]) sun?.shade(m,SUN_WAY.HOUSE);
   for (const m of [materials.solid,materials.straw]) seesSky(m,sky,SKY_WAY.HOUSE);
   for (const m of [materials.leaf,materials.iron]) seesSky(m,sky);
   // Each house has a map of its own joints, so it gets a copy of the material that shares everything else. It stands without
@@ -127,5 +128,5 @@ export function buildingMaterials(reduced,anisotropy=8,way,sky=null) {
     setTimeout(()=>shop.run([{kind:TASK.KEEP, size, textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,t.image.data]))}]),2000);
   };
   const ready = make();
-  return {ready, materials:{...materials, jointed, shop}, dispose() { shop.dispose(); bare.dispose(); for (const t of [...Object.values(textures),...Object.values(materials),...own]) t.dispose(); }};
+  return {ready, materials:{...materials, jointed, shop, baked:!!sun}, dispose() { shop.dispose(); bare.dispose(); for (const t of [...Object.values(textures),...Object.values(materials),...own]) t.dispose(); }};
 }

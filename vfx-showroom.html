@@ -229,7 +229,8 @@
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
-  <label>Time of day<output id="landClock" for="landTime"></output><input id="landTime" type="range" min="0" max="1435" step="5" value="720"></label>
+  <label title="From js/data/lighting.js, where a location of the campaign has its light from as well">Light<select id="landLight"></select></label>
+  <label title="What the rules make of it: grey is dim, dark blue is dark, and the rest is lit"><input id="landLightMap" type="checkbox"> Show where it is dim or dark</label>
   <label>Weather<select id="landWeather"></select></label>
   <label title="Chosen with the weather, then yours to change. 100% is a breeze, 200% a gale">Wind strength<output id="windStrengthValue" for="windStrength"></output><input id="windStrength" type="range" max="200" step="5" value="100"></label>
   <label title="The side the wind comes from. The arrow shows where it blows on the screen">Wind from<output for="windFrom"><span id="windFromValue"></span> <span id="windArrow">→</span></output><input id="windFrom" type="range" max="345" step="15" value="270"></label>
@@ -292,6 +293,7 @@ import { biomes, mountBiomes, hill, stage, layoutBiome, reliefOf, SIDE } from '.
 import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { mountBuilding } from './js/render/buildings/showroom.js';
+import { LIGHT, LIGHTING } from './js/data/lighting.js';
 import { mountTrees } from './js/render/trees/showroom.js';
 import { mountGoods } from './js/render/goods/showroom.js';
 import { planGrove } from './js/render/vfx/groves.js';
@@ -649,6 +651,8 @@ function remember() {
   if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   url.searchParams.set('view',get('place').value);
   walking.remember(url.searchParams);
+  if (get('landLight').value !== LIGHT.DAY) url.searchParams.set('light',get('landLight').value); else url.searchParams.delete('light');
+  if (r.showLight) url.searchParams.set('lightmap','1'); else url.searchParams.delete('lightmap');
   if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
@@ -740,7 +744,16 @@ function plantGrove() {
     return cells;
   };
   if (list.length) grove = {wood:createTrees(r,list,{clear:.4}), cells:list.flatMap(trunk)};
-  if (grove) r.loading?.wait(grove.wood.ready,'Growing trees'); // the loading screen stays until they stand
+  if (grove) { grove.list = list; r.loading?.wait(grove.wood.ready,'Growing trees'); } // the loading screen stays until they stand
+}
+// What casts a shadow here is in no simulation, so the map says it to the rules (sim/shade.js).
+const none = [];
+let shading = '', saplings = none, shadyGrove = null;
+function castShade() {
+  const own = effect?.maker, home = own === house ? house.record : null, sapling = own === trees ? trees.places : none, key = JSON.stringify([landKey,home]);
+  if (key === shading && sapling === saplings && grove === shadyGrove) return;
+  shading = key; saplings = sapling; shadyGrove = grove;
+  map.stands = {trees:[...grove?.list || [],...sapling], houses:home ? [home] : [], lit:cave ? [cave.beam] : []};
 }
 function setBiome(next) {
   const enters = next !== biome && next.look?.cave && !effect && (biome || !query.has('view')); // show the cave, not the bank of its river, unless a link names the place
@@ -761,7 +774,7 @@ function setBiome(next) {
   }
   press(biomeButtons,biome);
   get('gradeNote').hidden = !!land?.grade;
-  get('light').hidden = !!cave; // neither day nor night down there
+  get('light').hidden = get('landLight').parentElement.hidden = !!cave; // neither day nor night down there
   lands.select(biome,land);
   syncLight();
   if (enters && !cave.views[get('place').value]) { get('place').value = 'hall'; aim = null; settle(); }
@@ -831,15 +844,18 @@ get('reset').onclick = () => {
   setEffect(effect);
   r.cam.yaw = places[get('place').value]().yaw ?? Math.PI/4;
 };
-const clock = get('landTime');
-const isNight = () => clock.valueAsNumber < 360 || clock.valueAsNumber >= 1200;
+const light = get('landLight');
+const isNight = () => light.value === LIGHT.NIGHT;
 function syncLight() { get('light').textContent = isNight() ? 'Day' : 'Night'; }
-clock.addEventListener('input',syncLight);
+light.addEventListener('input',()=>{ syncLight(); if (biome) remember(); });
 get('light').onclick = () => {
-  clock.value = isNight() ? 720 : 0;
-  clock.dispatchEvent(new Event('input'));
+  light.value = isNight() ? LIGHT.DAY : LIGHT.NIGHT;
+  light.dispatchEvent(new Event('input'));
 };
 const query = new URLSearchParams(location.search);
+light.value = Object.hasOwn(LIGHTING,query.get('light')) && query.get('light') !== LIGHT.CAVE ? query.get('light') : LIGHT.DAY;
+get('landLightMap').checked = r.showLight = query.has('lightmap');
+get('landLightMap').onchange = e => { r.showLight = e.target.checked; r.lightOvT = 0; remember(); };
 get('mesh').onchange = e => { r.meshView.on = e.target.checked; remember(); };
 get('mesh').checked = r.meshView.on = query.has('mesh');
 get('landGround').value = ['slope','flat'].includes(query.get('ground')) ? query.get('ground') : 'hill'; // said outright, for a browser may restore the choice of an earlier visit
@@ -875,6 +891,7 @@ function draw(now) {
   r.wind = trees.still ? {str:0,dx:0,dz:0} : lands.wind;
   lands.follow();
   if (effect?.status) walk();
+  castShade();
   walking.update(dt,now);
   updateShadows();
   r.frame(effectDt, elapsed);

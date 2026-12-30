@@ -5,8 +5,8 @@ import { hx, hz, worldToHex } from '../../sim/hex.js';
 import { mulberry32 } from '../../rng.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createTrees, prepareTrees } from '../models/world-models.js';
-import { kinds, options, treePlan } from './plan.js';
-import { species } from './species.js';
+import { kinds, options, treePlan } from '../../plans/tree.js';
+import { species } from '../../plans/tree-species.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
 const scenes = {one:'One tree', heights:'Eight seeds', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
@@ -78,7 +78,7 @@ export function mountTrees(r,panel) {
     for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
   }
   function decide() {
-    choice.biome = r.scenery?.biome?.id; // the palette of the ground, see vfx/palettes.js
+    choice.biome = r.scenery?.biome?.id; // the palette of the ground, see data/palettes.js
     plan = treePlan(choice);
     if (choice.shape!==AUTO && !species[plan.species].shapes[choice.shape]) { choice.shape = AUTO; plan = treePlan(choice); } // the new species does not grow like that
     sync();
@@ -91,6 +91,7 @@ export function mountTrees(r,panel) {
     const gap = 1.5*Math.max(...list.map(p=>p.reach)), rows = Math.ceil(list.length/wide), k = Math.floor(i/wide), many = Math.min(wide,list.length-k*wide), a = (i%wide-(many-1)/2)*gap, b = (k-rows+.25)*gap*.95, c = Math.SQRT1_2;
     return {plan:own, x:origin.x+(a+b)*c, z:origin.z+(b-a)*c};
   });
+  let placed = [];
   function trees() {
     const own = species[plan.species];
     if (choice.scene===SCENE.HEIGHTS) return lined(Array.from({length:8},(_,i)=>treePlan({...choice, seed:choice.seed+i, species:plan.species, shape:plan.shape, season:plan.season})),4);
@@ -114,7 +115,7 @@ export function mountTrees(r,panel) {
   function build() {
     prepare();
     if (coming!==wood) coming?.remove();
-    const next = coming = createTrees(r,trees());
+    const next = coming = createTrees(r,placed = trees());
     next.distant = distant;
     next.ready.then(stands=>{
       if (!stands || coming!==next) return;
@@ -131,6 +132,8 @@ export function mountTrees(r,panel) {
   const api = {
     prepare,
     get key() { return 'tree'; },
+    /** Where its trees stand, as {plan, x, z, yaw, scale}. */
+    get places() { return placed; },
     /** How the camera sees all of it: the zoom, and the height to look at. */
     get zoom() { return (choice.scene===SCENE.ONE ? 10 : 6)/plan.high; },
     get focusHeight() { return plan.high*.45; },

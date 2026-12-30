@@ -1,10 +1,10 @@
 // Weather and wind (Phase D). Pure functions of (state): the host and every client compute the same answer from
-// the level's seed, the clock and the level's weather list, so nothing extra has to be replicated.
+// the level's seed, the minutes spent in the level, its light and its weather list, so nothing extra has to be replicated.
 //   weatherAt(state) -> 'clear' | 'rain' | 'storm' | 'snow' | 'fog' | 'heat'
 //   windAt(state)    -> { dx, dz, str (0 calm, 1 breeze, 2 gale), name, from }
 // The first entry of a level's list is the weather it opens with (for its first 90 minutes). Tests (and debugging) can pin either with `state.wx = 'rain'` or `state.wx = { kind: 'rain', wind: {...} }`.
-import { WEATHER } from '../data/enums.js';
-import { PHASE } from './enums.js';
+import { PHASE, WEATHER } from '../data/enums.js';
+import { SUNLESS } from '../data/lighting.js';
 import { hash } from '../rng.js';
 import { phaseOf } from './light.js';
 
@@ -22,7 +22,9 @@ export const WIND_NAMES = ['Calm', 'Breeze', 'Gale'];
 const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE']; // +x is east, +z is south
 export const WEATHER_BLOCK = 180; // game minutes a spell of weather lasts
 const WIND_BLOCK = 120;
-const minuteOf = (state) => state.time ?? 540;
+/** `state.time` at the start of a level. It counts the minutes from there on, for spells of weather and wind and for quests. How light it is does not depend on it. */
+export const START_TIME = 9 * 60;
+const minuteOf = (state) => state.time ?? START_TIME;
 
 export function weatherAt(state) {
   if (state.wx) return state.wx.kind ?? state.wx;
@@ -31,7 +33,7 @@ export function weatherAt(state) {
   const time = minuteOf(state), open = state.levelInfo?.wxOpen;
   if (open && time >= open[1] && time < open[1] + WEATHER_BLOCK / 2) return open[0]; // the level opens under the sky its author chose
   let kind = list[Math.floor(hash(Math.floor(time / WEATHER_BLOCK) * 7919 + 13, (state.seed | 0) * 31 + 5, 7) * list.length)];
-  const ph = phaseOf(time);
+  const ph = phaseOf(state);
   if (kind === WEATHER.CLEAR && ph === PHASE.DAWN) kind = WEATHER.FOG; // dew and morning mist
   if ((kind === WEATHER.HEAT || kind === WEATHER.DUST) && (ph === PHASE.NIGHT || ph === PHASE.DAWN)) kind = WEATHER.CLEAR; // the heat breaks after dark
   return kind;
@@ -53,10 +55,10 @@ export function windAt(state) {
   return str ? { dx: Math.cos(a), dz: Math.sin(a), str, name: WIND_NAMES[str], from: COMPASS[(i + 4) % 8] } : CALM;
 }
 
-/** How the day's cycle changes things: fire runs hotter by day, frost lingers at night, dawn dew damps the grass. */
+/** What the time of day of the location changes: fire runs hotter by day, frost lingers at night, dawn dew damps the grass. */
 export function dayFactors(state) {
   if (state.wx && !state.wx.day) return { fire: 1, ice: 1, dry: 1 }; // pinned weather is time-neutral unless it asks for `day: true`
-  const ph = phaseOf(minuteOf(state));
+  const ph = phaseOf(state);
   return ph === PHASE.DAY ? { fire: 1.25, ice: 1.2, dry: 1.15 }
     : ph === PHASE.DAWN ? { fire: 0.6, ice: 1, dry: 0.8 }
     : ph === PHASE.DUSK ? { fire: 1, ice: 1, dry: 1 }
@@ -77,4 +79,4 @@ export function windBias(wind, dx, dz) {
   return Math.max(0.3, 1 + 0.6 * wind.str * ((wind.dx * dx + wind.dz * dz) / len));
 }
 /** Does this weather blot out the sun (so the ambient light is capped at dim)? */
-export const darkensDay = (kind) => kind === WEATHER.FOG || kind === WEATHER.STORM || kind === WEATHER.ASH;
+export const darkensDay = (kind) => kind in SUNLESS;

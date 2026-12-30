@@ -2,7 +2,7 @@
 // Take pictures of a generated tree in the showroom. For work on its look, not a test. Needs Chrome or Edge and no packages,
 // and draws on the real graphics card without opening a window.
 //
-//   node tools/shoot-tree.mjs OUT_DIR view,view [tree,tree] [--plain] [--biome empty] [--time 1380] [--far]
+//   node tools/shoot-tree.mjs OUT_DIR view,view [tree,tree] [--plain] [--biome empty] [--light night] [--far]
 //   node tools/shoot-tree.mjs OUT_DIR --sheet alder,pine      the painted sheets
 //   node tools/shoot-tree.mjs --measure                       how fast trees come and are drawn; leave the computer alone meanwhile
 //
@@ -18,7 +18,7 @@ const VIEWS = {
   top:{fit:true,zoom:1.3,pitch:1.4,up:.5}, back:{fit:true,zoom:1.55,pitch:.42,yaw:Math.PI,up:.47}, wide:{fit:true,zoom:.62,pitch:.5,up:.4}, grove:{zoom:.5,pitch:.62,up:.2}, row:{fit:true,zoom:.52,pitch:.3,up:.45},
 };
 const args = process.argv.slice(2), options = {}, rest = [];
-for (let i=0;i<args.length;i++) if (['--biome','--time','--sheet','--size','--query'].includes(args[i])) options[args[i].slice(2)] = args[++i]; else if (args[i].startsWith('--')) options[args[i].slice(2)] = true; else rest.push(args[i]);
+for (let i=0;i<args.length;i++) if (['--biome','--light','--sheet','--size','--query'].includes(args[i])) options[args[i].slice(2)] = args[++i]; else if (args[i].startsWith('--')) options[args[i].slice(2)] = true; else rest.push(args[i]);
 const [out,views='whole',trees='718-alder'] = rest, wrong = views.split(',').filter(v=>!VIEWS[v]);
 if (!out && !options.measure || wrong.length) { console.error(`Usage: node tools/shoot-tree.mjs OUT_DIR view,view [tree,tree] [--plain]\nViews: ${Object.keys(VIEWS).join(', ')}`); process.exit(1); }
 if (out) fs.mkdirSync(out,{recursive:true});
@@ -63,7 +63,7 @@ const pace = ()=>new Promise(done=>{
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES = {'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg'};
 const SHEET = `<!doctype html><body style="margin:0;background:#7a6a58"><canvas></canvas><script type="module">
-  import { paintSpecies } from '/js/render/trees/painter.js'; import { species } from '/js/render/trees/species.js';
+  import { paintSpecies } from '/js/render/trees/painter.js'; import { species } from '/js/plans/tree-species.js';
   window.show = id => { const t = performance.now(), {data,width} = paintSpecies(id), ms = performance.now()-t, high = data.length/4/width, c = document.querySelector('canvas'); c.width = width; c.height = high;
     const ramp = Object.values(species[id].seasons)[0].ramp.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))), picture = new ImageData(new Uint8ClampedArray(data),width,high), d = picture.data;
     for (let y=0,i=0;y<high;y++) for (let x=0;x<width;x++,i+=4) if (x<1024 || x>=1536 && y<512 || x>=1728 && y>=768) { const t = Math.min(2.999,Math.max(0,d[i]/255*3.4-.35)), k = Math.floor(t), wood = 1-d[i+2]/255; for (let m=0;m<3;m++) d[i+m] = (ramp[k][m]+(ramp[k+1][m]-ramp[k][m])*(t-k))*(1-wood)+[104,76,52][m]*wood; }
@@ -158,7 +158,7 @@ try {
     const page = await open(`${home}/vfx-showroom.html?biome=${options.biome || 'greenwood'}&ground=flat&effect=tree&tree=${tree}${options.query ? '&'+options.query : ''}`,width,height);
     await page.until('()=>window.trees?.triangles && document.getElementById("startup").hidden');
     await page.run(`()=>{ document.head.append(Object.assign(document.createElement('style'),{textContent:'body>*:not(#game){visibility:hidden!important}'})); }`);
-    if (options.time) await page.run('t=>{ const c = document.getElementById("landTime"); c.value = t; c.dispatchEvent(new Event("input")); }',options.time);
+    if (options.light) await page.run('t=>{ const c = document.getElementById("landLight"); c.value = t; c.dispatchEvent(new Event("input")); }',options.light);
     if (options.far) await page.run('()=>window.trees.model.recede(true)');
     await wait(400); await page.frames(4);
     console.log(tree,JSON.stringify(await page.run('()=>({triangles:trees.triangles, ...trees.model.counts})')));

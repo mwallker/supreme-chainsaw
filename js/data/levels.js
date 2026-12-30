@@ -13,6 +13,8 @@
 // The game loads the code of the biomes that are named here and of no others, see render/vfx/biome-parts.js.
 // BIOME.CITY cannot be used yet: the town needs the streets that only the playground lays, and a level with it is not drawn.
 //
+// `light` is one of LIGHT in lighting.js: day, dawn, dusk, night, or cave for halls without a sky. It stays while one plays.
+//
 // Each location is generated from a fixed seed (so balance numbers are reproducible) along a road from the start camp to an exit gate
 // guarded by a boss.
 // Encounter balance knobs (tuned by tools/balance.mjs with player & enemy bots):
@@ -43,10 +45,11 @@
 // The large hall of the village is not among them. It has two floors to walk on, and is built in sim/worldgen.js.
 //
 // What a tree can be told, in both lists: `species` alder, birch, elm or pine. `shape` tall, broad, open, young, leaning, multi or aged; not
-// every species has them all, see trees/species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
+// every species has them all, see plans/tree-species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
 // tree of the same kind, and `yaw` to turn it. What is left out follows the seed. The colours are those of the biome, see palettes.js.
 //
 // The names come from enums.js: SPECIES.PINE, SHAPE.TALL. Items are ITEM.GOLD, chests and crates OBJECT.CHEST and OBJECT.CRATE. An encounter is named in quotes: near: 'g3'.
+import { LIGHT } from './lighting.js';
 import { ENEMY } from './enemies.js';
 import { BARREL, BIOME, CLEARING, FACING, LEAN_TO, NEAR, PROP, ROOF, SHAPE, SKIN, SPECIES, WEATHER, WING } from './enums.js';
 import { ITEM } from './items.js';
@@ -56,7 +59,7 @@ import { TILE_ID } from './tiles.js';
 /** @type {Level[]} */
 export const LEVELS = [
   {
-    id: 'greenwood', biome: BIOME.GREENWOOD, name: 'I. The Greenwood Road', seed: 1101, W: 124, H: 56, time: 10 * 60, weather: [WEATHER.CLEAR, WEATHER.RAIN, WEATHER.HEAT, WEATHER.CLEAR, WEATHER.FOG],
+    id: 'greenwood', biome: BIOME.GREENWOOD, name: 'I. The Greenwood Road', seed: 1101, W: 124, H: 56, light: LIGHT.DAY, weather: [WEATHER.CLEAR, WEATHER.RAIN, WEATHER.HEAT, WEATHER.CLEAR, WEATHER.FOG],
     blurb: 'Wolves and slimes have cut the village off from the trade road. A dire wolf has made the old gate its den.',
     terrain: { deep: 0.05, shallow: 0.09, sand: 0.12, rocky: 0.87, mount: 0.94, forest: 0.5 },
     village: true,
@@ -93,7 +96,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'marsh', biome: BIOME.MARSH, name: "II. Smugglers' Marsh", seed: 2202, W: 128, H: 58, time: 19 * 60 + 20, weather: [WEATHER.RAIN, WEATHER.STORM, WEATHER.FOG, WEATHER.RAIN, WEATHER.CLEAR],
+    id: 'marsh', biome: BIOME.MARSH, name: "II. Smugglers' Marsh", seed: 2202, W: 128, H: 58, light: LIGHT.DUSK, weather: [WEATHER.RAIN, WEATHER.STORM, WEATHER.FOG, WEATHER.RAIN, WEATHER.CLEAR],
     blurb: 'Bandits and storm cultists run powder through the drowned marsh. Dusk is falling — and everything here is wet.',
     terrain: { deep: 0.1, shallow: 0.22, sand: 0.27, rocky: 0.9, mount: 0.96, forest: 0.62 },
     supplies: [[ITEM.TORCH, 2], [ITEM.FLASK_WATER, 2], [ITEM.HEALING_POTION, 2], [ITEM.FIRE_BOMB, 1]],
@@ -118,7 +121,7 @@ export const LEVELS = [
     },
   },
   {
-    id: 'barrow', biome: BIOME.BARROW, name: 'III. The Frozen Barrow', seed: 3303, W: 126, H: 58, time: 22 * 60, weather: [WEATHER.SNOW, WEATHER.FOG, WEATHER.CLEAR, WEATHER.SNOW, WEATHER.SNOW],
+    id: 'barrow', biome: BIOME.BARROW, name: 'III. The Frozen Barrow', seed: 3303, W: 126, H: 58, light: LIGHT.NIGHT, weather: [WEATHER.SNOW, WEATHER.FOG, WEATHER.CLEAR, WEATHER.SNOW, WEATHER.SNOW],
     blurb: 'Under a moonless sky the dead walk the barrow fields. They see in the dark. You will need light — or to bring the dark with you.',
     terrain: { deep: 0.06, shallow: 0.13, sand: 0.15, rocky: 0.8, mount: 0.92, forest: 0.4 },
     supplies: [[ITEM.TORCH, 3], [ITEM.NIGHTSIGHT, 2], [ITEM.HEALING_POTION, 2], [ITEM.FIRE_BOMB, 2], [ITEM.FROST_BOMB, 1]],
@@ -140,7 +143,7 @@ export const LEVELS = [
     },
   },
   {
-    id: 'ashlands', biome: BIOME.ASHLANDS, name: 'IV. The Ashlands', seed: 4404, W: 128, H: 58, time: 15 * 60, weather: [WEATHER.ASH, WEATHER.HEAT, WEATHER.ASH, WEATHER.FOG, WEATHER.CLEAR],
+    id: 'ashlands', biome: BIOME.ASHLANDS, name: 'IV. The Ashlands', seed: 4404, W: 128, H: 58, light: LIGHT.DAY, weather: [WEATHER.ASH, WEATHER.HEAT, WEATHER.ASH, WEATHER.FOG, WEATHER.CLEAR],
     blurb: 'Past the barrow the land burns. Ash blinds, the ground cracks open with fire, lava lakes glow in the gloom, and clean water is rare. Cinder imps swarm the ruins.',
     terrain: { deep: 0.08, shallow: 0.1, sand: 0.15, rocky: 0.8, mount: 0.93, forest: 0.4 },
     palette: { DEEP: TILE_ID.LAVA, SHALLOW: TILE_ID.ASH, SAND: TILE_ID.ASH, GRASS: TILE_ID.ASH, FOREST: TILE_ID.ASH },
@@ -163,7 +166,7 @@ export const LEVELS = [
     },
   },
   {
-    id: 'dunes', biome: BIOME.DUNES, name: 'V. The Dune Wastes', seed: 5505, W: 130, H: 58, time: 9 * 60, weather: [WEATHER.HEAT, WEATHER.DUST, WEATHER.HEAT, WEATHER.STORM, WEATHER.CLEAR, WEATHER.DUST],
+    id: 'dunes', biome: BIOME.DUNES, name: 'V. The Dune Wastes', seed: 5505, W: 130, H: 58, light: LIGHT.DAY, weather: [WEATHER.HEAT, WEATHER.DUST, WEATHER.HEAT, WEATHER.STORM, WEATHER.CLEAR, WEATHER.DUST],
     blurb: 'An endless sea of sand under a merciless sun. Sandstorms blind, puddles vanish in minutes, and lightning turns the dunes to glass. Find the oasis.',
     terrain: { deep: 0, shallow: 0.03, sand: 0.12, rocky: 0.86, mount: 0.95, forest: 0.5 },
     palette: { GRASS: TILE_ID.SAND, FOREST: TILE_ID.SAND },
