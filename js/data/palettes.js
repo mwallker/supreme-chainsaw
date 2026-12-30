@@ -10,7 +10,7 @@ import { SEASON } from './enums.js';
 /**
  * - `ground` is a meadow when it has `turf`: worn `soil` below it, and `blades` that tint the painted grass. Other ground is `land`,
  *   `sand` with its `crest`, `coal` under `dust`, or dead `soil` that a `crust` of corruption eats into, each from dark to light.
- * - `patches` is how dark the darker swathes that are painted on the ground are, 1 without it. On grass they would be taken for shade.
+ * - `patches` is how dark the darker swathes that are painted on the ground are, 1 without it. On grass and snow they would be taken for shade.
  * - `grass` dyes tufts, herbs and reeds, and `foot` what grows at the foot of a tree.
  * - `grasses` are the kinds that only this biome has, see grasses.js. The `leaf` of each is `grass`, dyed with [colour, how much], and as light
  *   as that, or as large a part of it as a third number says. Its `ear`, if it has one, runs from [shade, light].
@@ -59,7 +59,7 @@ export const palettes = {
     rock:'#bdbcc7', petals:'#b5ce9e', bark:['#6a6858',.35], dusting:['#ffffff',0], crown:[.88,1], leaf:1, char:0, moss:1,
   },
   barrow:{
-    ground:{land:['#7991ac','#e4e9e9']},
+    ground:{land:['#7991ac','#e4e9e9']}, patches:.4,
     grass:['#524a4c','#857a74','#b3a899','#e8e3da'], foot:['#4b4446','#7c716c','#aa9f92','#e3ddd4'],
     grasses:{
       cottongrass:{leaf:['#a5805a',.6], ear:['#aab3b8','#f8f7f0']}, snowtussock:{leaf:['#b08a5a',.7,.85], ear:['#b4c4d2','#f6fafc']},
