@@ -6,6 +6,7 @@
 <script src="js/ui/no-browser-menu.js"></script>
 <title>Emberwake · Elemental effects</title>
 <link rel="stylesheet" href="css/settings-menu.css">
+<link rel="stylesheet" href="css/dialogue.css">
 <style>
   html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
@@ -85,6 +86,8 @@
   #walkLegend::after {content:'White line: the step is too high';color:#fff6df}
   #walkReport {white-space:pre-line;min-height:2.6em;margin:10px 0;color:#c5d8de;font-size:12.5px}
   #walkSettings small {color:#bfc7cc}
+  #talkSettings label {display:grid;grid-template-columns:1fr auto;gap:4px;margin-top:10px}
+  #talkSettings button {margin-top:10px}
   button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
   #wxfx {position:fixed;inset:0;pointer-events:none}
   #landscape label:not([hidden]), .maker label {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
@@ -204,6 +207,12 @@
     <small id="walkHelp">Click the ground to walk there. Shift and click puts the figure down anywhere.</small>
   </div>
 </details>
+<details id="talkSettings" class="panel"><summary>Conversation</summary>
+  <label>With<select id="talkWho"><option value="mara">Mara</option><option value="witness">Roadside Teamster</option><option value="sentry">Stockade Sentry</option></select></label>
+  <label title="Ann speaks first, and Bram listens">Seen by<select id="talkAs"><option value="a">Ann</option><option value="b">Bram</option></select></label>
+  <button id="talkStart">Talk</button>
+  <p id="talkReport" role="status"></p>
+</details>
 <details id="effectSettings" class="panel"><summary>Effect settings</summary>
 <div id="transition" hidden>
   <strong>Surface transition</strong>
@@ -296,6 +305,7 @@ import { mountTrees } from './js/render/trees/showroom.js';
 import { mountGoods } from './js/render/goods/showroom.js';
 import { planGrove } from './js/render/vfx/groves.js';
 import { onStreet } from './js/render/vfx/city.js';
+import { mountTalks } from './js/render/vfx/dialogue-preview.js';
 import { mountWalking } from './js/render/vfx/walk-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
@@ -510,6 +520,7 @@ const walking = mountWalking(r,get('walkSettings'),stage,()=>({
   solids:land?.solids || (()=>[]), streamAt:land?.streamAt || (()=>false), inRock:land?.inRock, frozen:!!land?.frozen?.value,
   busy:!get('editTools').hidden, // a click draws a road
 }),()=>{ if (biome) remember(); });
+const conversation = mountTalks(r,get('talkSettings'),stage,()=>choose(null,'stage'),()=>{ if (biome) remember(); });
 const biomeButtons = new Map(), effectButtons = new Map();
 function pickButton(parent,label,onclick) {
   const b = document.createElement('button');
@@ -649,17 +660,19 @@ function remember() {
   if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   url.searchParams.set('view',get('place').value);
   walking.remember(url.searchParams);
+  conversation.remember(url.searchParams);
   if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
 }
 // A building clears the plants beneath it, so the ground changes along with it.
-function choose(next) {
+function choose(next,at) {
+  if (!at) conversation.end();
   const regrow = next?.maker !== effect?.maker;
   const changeDummy = showsDummy(next) !== showsDummy(effect) || (next?.maker === trees) !== (effect?.maker === trees); // from one status to the next the camera stays
   if (next === effects.dummy) get('effectList').scrollTop = 0;
   effect = next;
   // Effects play on the stage. Without one, visit the water and the rocks of the biome.
-  const place = next ? 'stage' : cave ? 'hall' : 'shore', moved = get('place').value !== place;
+  const place = at ? at : next ? 'stage' : cave ? 'hall' : 'shore', moved = get('place').value !== place;
   get('place').value = place;
   aim = null;
   if (moved || changeDummy) settle();
@@ -849,6 +862,7 @@ if (effect?.maker) await effect.maker.prepare(); // the painters work while the 
 walking.show();
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 settle();
+if (query.has('talk')) conversation.show();
 const panel = mountFps(r.gl, {overdraw:r.overdraw});
 const moveCamera = mountCameraKeys(r.cam,{left:hx(0,0), right:hx(map.W-1,0), top:hz(0,0), bottom:hz(0,map.H-1)});
 let last = performance.now();

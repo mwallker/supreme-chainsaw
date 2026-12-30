@@ -72,6 +72,7 @@ export class Panels extends Part {
     this.renderPanel('inventory');
     return true;
   }
+  anyOpen() { return Object.keys(this.panels).some((id) => this.isOpen(id)); }
   /** Closes the last of the open panels. */
   hideLast() {
     const open = Object.keys(this.panels).filter((id) => this.isOpen(id));

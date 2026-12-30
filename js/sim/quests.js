@@ -57,6 +57,7 @@ function available(state, def) {
 }
 
 const CONDITIONS = new Map(Object.entries({
+  stage: (nodes, { progress }) => nodes.includes(progress.node),
   flag: (name, { progress }) => progress.flags[name] ?? false,
   clue: (id, { progress }) => progress.clues?.includes(id) ?? false,
   visited: (id, { progress }) => progress.visited?.includes(id) ?? false,
@@ -140,18 +141,21 @@ export function questOptions(state, actor, target) {
   const options = new Map();
   for (const edge of edgesOf(def, progress)) {
     if (edge.target !== target.questSite || options.has(edge.on) || !matches(state, def, progress, edge, { actor })) continue;
-    options.set(edge.on, edge.label ? { id: ACTION_PREFIX + edge.on, label: edge.label } : null);
+    const [item, amount] = edge.cost || [], held = item ? countItem(actor, item) : 0;
+    options.set(edge.on, edge.label ? { id: ACTION_PREFIX + edge.on, label: edge.label, ...(item && { cost: edge.cost }), ...(item && held < amount && { locked: `You have ${held}` }) } : null);
   }
   return [...options.values()].filter(Boolean);
 }
 
 export const isQuestAction = (opt) => typeof opt === 'string' && opt.startsWith(ACTION_PREFIX);
 
+/** Does it and returns what came of it, see Outcome in dialogue.js, or null if it could not be done. */
 export function performQuestAction(game, pid, actor, target, opt) {
   const state = game.state;
-  if (state.combat) return game.tell(pid, 'Deal with the fight first.');
+  if (state.combat) { game.tell(pid, 'Deal with the fight first.'); return null; }
   if (!questOptions(state, actor, target).some((option) => option.id === opt)) {
-    return game.tell(pid, 'That quest choice is no longer available.');
+    game.tell(pid, 'That quest choice is no longer available.');
+    return null;
   }
   const action = opt.slice(ACTION_PREFIX.length);
   const def = QUESTS.find((quest) => quest.id === target.questId);
@@ -159,17 +163,31 @@ export function performQuestAction(game, pid, actor, target, opt) {
     const progress = state.quests[def.id] = { node: def.offer.to, flags: {}, history: [], startedAt: state.time };
     record(game, def, progress, def.offer.text);
     settle(game, def, progress, actor);
-    return;
+    return { text: def.offer.text, notes: goalNote(def, progress) };
   }
-  const progress = state.quests[def.id];
+  const progress = state.quests[def.id], before = def.nodes[progress.node];
   const edge = pickEdge(state, def, progress, action, target.questSite, { actor });
   if (edge.cost && !takeItem(actor, ...edge.cost)) {
     const [item, amount] = edge.cost;
-    return game.tell(pid, `You need ${amount} ${ITEMS[item].n.toLowerCase()}.`);
+    game.tell(pid, `You need ${amount} ${ITEMS[item].n.toLowerCase()}.`);
+    return null;
   }
   applyEdge(game, def, progress, edge, actor, target.name);
   settle(game, def, progress, actor);
+  const gains = (edge.reward || []).map(([id, quantity]) => `${quantity} × ${ITEMS[id].n}`).join(', ');
+  return { say: edge.say, text: edge.text, notes: [...(gains ? [`Received: ${gains}`] : []), ...(def.nodes[progress.node] === before ? [] : goalNote(def, progress))] };
 }
+const goalNote = (def, progress) => pending(def, progress) ? [`New objective: ${def.nodes[progress.node].objective}`] : [`Quest ${statusOf(def, progress)}: ${def.title}`];
+
+/** What the quests offer to a talk, see Rules in dialogue.js. */
+export const questTalk = {
+  options: questOptions,
+  perform: (game, actor, target, id) => performQuestAction(game, actor.pid, actor, target, id),
+  holds(state, actor, target, conditions) {
+    const def = QUESTS.find((quest) => quest.id === target.questId) || {};
+    return matches(state, def, state.quests?.[target.questId] || { node: 'none', flags: {} }, { when: conditions }, { actor });
+  },
+};
 
 export function signalQuestEvent(game, on, target, /** @type {{ questId?: string, actor?: any, quantity?: number, data?: any }} */ { questId, actor, quantity, data } = {}) {
   const context = { actor, event: { type: on, target, quantity, data } };

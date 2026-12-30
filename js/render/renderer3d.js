@@ -586,6 +586,10 @@ export class Renderer {
     this.effects = loadEffects();
     this.view = view;
     this.cam = { x: 0, y: 0, zoom: 1, ox: 0, oy: 0, yaw: Math.PI * 0.25, pitch: 0.92 };
+    /** A place for the camera to show instead of the character, { x, z, cover }, in the middle of what the interface leaves free: `cover` is the share of
+     * the picture that it hides from below. The camera glides there, and back once it is null. */
+    this.focus = null;
+    this.glide = { share: 0, x: 0, z: 0, cover: 0, dx: 0, dz: 0 };
     this.rpos = new Map();
     this.hover = null;
     this.overlay = null;
@@ -1715,6 +1719,21 @@ export class Renderer {
     line.geometry.setDrawRange(0, n * 6);
   }
 
+  /** Adds the way to `focus` to the place of the camera, a little more of it with each frame. */
+  glideCamera(dt, dist) {
+    const g = this.glide, { cam, focus } = this;
+    if (focus) {
+      const k = g.share ? 1 - Math.exp(-dt * 5) : 1;
+      g.x += (focus.x - g.x) * k; g.z += (focus.z - g.z) * k; g.cover += (focus.cover - g.cover) * k;
+    }
+    g.share = Math.max(0, Math.min(1, g.share + (focus ? dt : -dt) / 0.7));
+    if (!g.share) { g.dx = g.dz = 0; return; }
+    // Where the ray through the middle of the free part of the picture meets the ground, as seen from where the camera is aimed.
+    const down = cam.pitch - Math.atan(g.cover * Math.tan(this.camera.fov * Math.PI / 360));
+    const ahead = dist * (Math.sin(cam.pitch) / Math.tan(Math.max(0.12, down)) - Math.cos(cam.pitch)), s = g.share * g.share * (3 - 2 * g.share);
+    g.dx = (g.x + Math.sin(cam.yaw) * ahead - cam.x) * s; g.dz = (g.z + Math.cos(cam.yaw) * ahead - cam.y) * s;
+    cam.x += g.dx; cam.y += g.dz;
+  }
   /** Is the world point (a character standing at ground x, z) inside the visible part of the screen? */
   onScreen(p) {
     V.set(p.x, this.surfAt(p.x, p.z) + 0.9, p.z).project(this.camera);
@@ -2110,6 +2129,7 @@ export class Renderer {
         if (stair) stair.visible = inside && !me.floor;
       }
     }
+    this.cam.x -= this.glide.dx; this.cam.y -= this.glide.dz; // follow from where the camera would be without `focus`
     // camera: ox/oy is where the view is aimed relative to the selected character. While the character walks:
     //   - on screen: the camera follows and eases back onto him (a panned-away view drifts home instead of keeping its offset)
     //   - off screen (or while you are panning): the camera stays exactly where it is
@@ -2132,6 +2152,7 @@ export class Renderer {
       this.cam.y += (tz - this.cam.y) * k;
     }
     const dist = 17 / this.cam.zoom;
+    this.glideCamera(dt, dist);
     const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + (this.cam.focusHeight ?? 0.3);
     this.camH = this.camH == null || Math.abs(gt - this.camH) > 6 ? gt : this.camH + (gt - this.camH) * Math.min(1, dt * 3);
     const ty = this.camH;

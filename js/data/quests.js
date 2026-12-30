@@ -6,18 +6,18 @@ import { ITEM } from './items.js';
 import { OBJECT } from './objects.js';
 
 /** Who and what the quest puts on the map. */
-const SITE = Object.freeze({
+export const SITE = Object.freeze({
   CAPTIVE: 'captive', WAGON_NOTE: 'wagon_note', LEDGER: 'ledger', SENTRY: 'sentry', CELL: 'cell', HATCH: 'hatch', MARA: 'mara', WITNESS: 'witness',
   UNIFORM: 'uniform', KEY: 'key', WARDENS: 'wardens',
 });
 /** The stages of the quest: the keys of `nodes`. */
-const NODE = Object.freeze({
+export const NODE = Object.freeze({
   FAILURE_RETURN: 'failure_return', BREACH: 'breach', ALARM: 'alarm', APPROACH: 'approach', RETURN: 'return', SEARCH: 'search',
   ABANDONED: 'abandoned', TRAIL: 'trail', AUTHORIZED: 'authorized', COMPLETE: 'complete', FAILED_REPORTED: 'failed_reported',
   FAILED_UNREPORTED: 'failed_unreported',
 });
 /** The ids of actions, which set off an edge as the events of the game do. */
-const ON = Object.freeze({
+export const ON = Object.freeze({
   READ_NOTE: 'read_note', READ_LEDGER: 'read_ledger', INSPECT: 'inspect', ASK: 'ask', REQUEST_TIP: 'request_tip', COPY_ORDER: 'copy_order',
   TAKE_UNIFORM: 'take_uniform', STEAL_KEY: 'steal_key', BRIBE: 'bribe', TRANSFER: 'transfer', UNLOCK_HATCH: 'unlock_hatch', CHALLENGE: 'challenge',
   ESCORT: 'escort', FORCE_CAGE: 'force_cage', REPORT: 'report', REPORT_LOSS: 'report_loss',
@@ -28,14 +28,14 @@ const CLUE = Object.freeze({
   WAGON_TRACKS: 'wagon_tracks', CAMP_RUMOR: 'camp_rumor', SENTRY_PATROL: 'sentry_patrol', BRIBE_FUNDS: 'bribe_funds',
 });
 /** What the party has done or taken: the keys of `set`. */
-const FLAG = Object.freeze({
+export const FLAG = Object.freeze({
   PAPERS: 'papers', UNIFORM: 'uniform', KEY: 'key', CLEARANCE: 'clearance',
 });
 /** How Iven got out. */
 const METHOD = Object.freeze({
   STEALTH: 'stealth', DISGUISE: 'disguise', BRIBERY: 'bribery', COMBAT: 'combat',
 });
-const WARDENS = 'ash_stockade';
+export const WARDENS = 'ash_stockade';
 const WAGON_TURN = 'wagon_turn';
 /** @type {Condition} */
 const alerted = { alerted: WARDENS };

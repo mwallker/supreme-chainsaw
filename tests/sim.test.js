@@ -26,7 +26,8 @@ import { SKILLS } from '../js/sim/skills.js';
 import { LEVELS } from '../js/data/levels.js';
 import { RECIPES } from '../js/data/recipes.js';
 import { QUESTS } from '../js/data/quests.js';
-import { questJournal, questMarkers } from '../js/sim/quests.js';
+import { questJournal, questMarkers, questOptions } from '../js/sim/quests.js';
+import { talks } from '../js/sim/talks.js';
 import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
 import { T, TILES } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_TOKEN } from '../js/net/session.js';
@@ -1208,7 +1209,14 @@ test('stairs: clicking upstairs from mid-flight climbs; old saves are migrated t
 const courier = 'missing_courier';
 const site = (game, role) => Object.values(game.state.entities).find((entity) =>
   entity.questId === courier && entity.questSite === role);
-const questAction = (game, role, action) => ({ type: 'interact', target: site(game, role).id, opt: 'quest:' + action });
+/** The actions that carry out a quest action: at once with a thing, and in a talk with a person. */
+const questActions = (game, role, action) => {
+  const target = site(game, role), opt = 'quest:' + action;
+  if (target.kind !== 'npc') return [{ type: 'interact', target: target.id, opt }];
+  const lines = talks.linesOf(target).nodes.start.replies.filter((reply) => reply.does === opt).map((reply) => reply.id);
+  assert.ok(lines.length, `nobody can say ${action} to ${role}`);
+  return [{ type: 'interact', target: target.id, opt: 'talk' }, ...lines.map((id) => ({ type: 'talk', op: 'say', npc: target.id, id })), { type: 'talk', op: 'leave' }];
+};
 const wardens = (game) => Object.values(game.state.entities).filter((entity) => entity.grp === 'ash_stockade');
 const saveCopy = (game) => JSON.parse(JSON.stringify(game.serialize()));
 
@@ -1216,7 +1224,7 @@ function courierGame() {
   const game = new Game({ headless: true });
   const player = game.ent(game.addPlayer('p', char('sellsword')).eid);
   const act = (action) => game.handleAction('p', action);
-  const interact = (role, action) => act(questAction(game, role, action));
+  const interact = (role, action) => questActions(game, role, action).forEach(act);
   const progress = () => game.state.quests[courier];
   return { game, player, act, interact, progress };
 }
@@ -1293,7 +1301,8 @@ test('courier quest: insufficient funds leave the route open, and discovery revo
   player.inv = player.inv.filter((stack) => stack.id !== 'gold');
   interact('sentry', 'bribe');
   assert.equal(progress().node, 'approach');
-  assert.match(game.drain().priv.at(-1).msg, /8 gold/i);
+  assert.deepEqual(questOptions(game.state, player, site(game, 'sentry')).find((option) => option.id === 'quest:bribe'),
+    { id: 'quest:bribe', label: 'Bribe the sentry (8 gold)', cost: ['gold', 8], locked: 'You have 0' });
   player.inv.push({ id: 'gold', q: 8 });
   interact('sentry', 'bribe');
   assert.equal(progress().node, 'authorized');
@@ -1378,7 +1387,7 @@ test('courier quest: pre-quest saves are upgraded and new sites are restored onc
   for (const [id, entity] of Object.entries(legacy.state.entities)) if (entity.questId) delete legacy.state.entities[id];
   const restored = new Game({ save: legacy, headless: true });
   restored.addPlayer('p', char('sellsword'));
-  restored.handleAction('p', questAction(restored, 'mara', 'accept'));
+  for (const action of questActions(restored, 'mara', 'accept')) restored.handleAction('p', action);
   const previous = saveCopy(restored);
   delete previous.state.entities[site(restored, 'captive').id];
   delete previous.state.entities[site(restored, 'wagon_note').id];
@@ -1400,14 +1409,14 @@ test('courier quest: late co-op guests receive clues, visited regions and rescue
   const guest = connect(transport, 'quest-guest');
   guest.pick(heroChar('wren'));
   try {
-    guest.send(questAction(game, 'mara', 'accept'));
+    for (const action of questActions(game, 'mara', 'accept')) guest.send(action);
     guest.send({ type: 'move', x: 42, y: 45 }); // the turn of the wagon: the way to the note may pass it by
     guest.send({ type: 'move', x: 51, y: 54 });
-    guest.send(questAction(game, 'wagon_note', 'read_note'));
+    for (const action of questActions(game, 'wagon_note', 'read_note')) guest.send(action);
     const guestPlayer = game.ent(guest.myEid);
     const gold = countItem(guestPlayer, 'gold');
-    guest.send(questAction(game, 'sentry', 'bribe'));
-    guest.send(questAction(game, 'sentry', 'bribe'));
+    for (const action of questActions(game, 'sentry', 'bribe')) guest.send(action);
+    for (const action of questActions(game, 'sentry', 'bribe')) guest.send(action);
     assert.equal(countItem(guestPlayer, 'gold'), gold - 8);
     const late = connect(transport, 'quest-late');
     try {
@@ -1415,7 +1424,7 @@ test('courier quest: late co-op guests receive clues, visited regions and rescue
       assert.deepEqual(late.state.quests, game.state.quests);
       assert.ok(late.state.quests[courier].clues.includes('wagon_note'));
       assert.ok(late.state.quests[courier].visited.includes('wagon_turn'));
-      guest.send(questAction(game, 'cell', 'escort'));
+      for (const action of questActions(game, 'cell', 'escort')) guest.send(action);
       assert.equal(late.state.entities[site(game, 'cell').id].open, true);
       assert.equal(late.state.quests[courier].node, 'return');
     } finally { late.ch.close(); }
@@ -1446,8 +1455,9 @@ test('quest extensions match event payloads and reject an unknown condition unde
     assert.equal(progress.node, 'wait');
     game.questEvent('beacon_lit', 'north_tower', { actor: player, data: { color: 'blue' } });
     assert.equal(progress.node, 'report');
-    assert.deepEqual(defaultOptionsOf(game.state, player, contact).map((option) => option.id), ['quest:report']);
-    act({ type: 'interact', target: contact.id, opt: 'quest:report' });
+    assert.deepEqual(defaultOptionsOf(game.state, player, contact).map((option) => option.id), ['talk']);
+    act({ type: 'interact', target: contact.id, opt: 'talk' });
+    act({ type: 'talk', op: 'say', npc: contact.id, id: 'quest:report' }); // it has no lines, so the label is what is said
     assert.equal(progress.node, 'done');
   } finally { QUESTS.pop(); }
 });
@@ -1593,7 +1603,7 @@ test('quest conditions: gates observe equipment, time, party, sites and event da
     assert.equal(progress.node, 'wait');
     game.questEvent('lock_unlocked', 'chest', { actor: player, data: { method: 'key' } });
     assert.equal(progress.node, 'ready');
-    const labels = () => defaultOptionsOf(game.state, player, contact).map(({ label }) => label);
+    const labels = () => questOptions(game.state, player, contact).map(({ label }) => label);
     assert.deepEqual(labels(), ['Check 0', 'Check 1', 'Check 2', 'Check 3', 'Check 5', 'Check 8']);
     player.eq.weapon.d = { coat: 'fire', ch: 1 };
     ally.downed = true;

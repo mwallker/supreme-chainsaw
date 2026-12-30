@@ -30,7 +30,7 @@ const RELAY = process.env.EMBERWAKE_RELAY?.trim() || '';
 if (RELAY && !/^wss:\/\/[^\s/]+(\/[^\s?#]*)?$/.test(RELAY)) throw new Error(`EMBERWAKE_RELAY must look like wss://emberwake-relay.name.workers.dev, not ${RELAY}`);
 
 /** Images that the HUD finds by the id of an item, skill or hero, so their names stay. PNGs become WebP, and `}.png` in js/ui with them. */
-const BY_ID = ['img/ui/hud/items', 'img/ui/hud/skills', 'img/ui/hud/hero'];
+const BY_ID = ['img/ui/hud/items', 'img/ui/hud/skills', 'img/ui/hud/hero', 'img/ui/hud/npc'];
 
 const HEADERS = `/assets/*
   Cache-Control: public, max-age=31536000, immutable

@@ -184,7 +184,30 @@ export interface Condition {
   all?: Condition[]; any?: Condition[]; not?: Condition;
   flag?: string; clue?: string; visited?: string; alerted?: string; cleared?: string; siteDead?: string; siteOpen?: string;
   item?: Stack; attribute?: [id: AttrId, least: number];
+  /** the quest is at one of these nodes, or 'none' if it has not begun */
+  stage?: string[];
 }
+// ---- dialogues.js
+
+export interface Reply {
+  id: string; line: string; when?: Condition[];
+  /** a word of warning beside the line, only where it is really needed */
+  note?: string;
+  /** the id of an action that the rules offer, such as quest:bribe */
+  does?: string;
+  /** the answer, the node the talk goes on at, and whether it is gone once it was said */
+  say?: string; to?: string; once?: boolean;
+}
+export interface Dialogue {
+  /** fields of the entity that has these lines */
+  who: Record<string, string>;
+  greet: { when?: Condition[]; say: string }[];
+  /** what the speaker says to end the talk */
+  bye?: string;
+  /** a talk begins at `start` */
+  nodes: { start: { replies: Reply[] } } & Record<string, { replies: Reply[] }>;
+}
+
 export interface Edge {
   /** an event of the game, or the id of an action */
   on: string;

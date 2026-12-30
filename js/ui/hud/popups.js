@@ -136,5 +136,6 @@ export class Popups {
     c.style.top = Math.max(0, Math.min(rect.height - c.offsetHeight - 6, y - rect.top)) + 'px';
     $$('.o', c).forEach((el) => (el.onclick = (ev) => { const o = opts[+el.dataset.i]; if (o.dis) return; this.hideCtx(); o.fn(ev); }));
   }
+  ctxOpen() { return !$('#ctx').classList.contains('hidden'); }
   hideCtx() { $('#ctx').classList.add('hidden'); }
 }

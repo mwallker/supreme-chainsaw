@@ -4,6 +4,7 @@
 //   hud/input.js        mouse, touch and keys; aiming; the menu of a tile; the camera
 //   hud/panels.js       backpack, crafting, character, journal, container, merchant, party and connection, help, log
 //   hud/combat-bar.js   party, order of turns, attack and skills, action points, end of the turn
+//   hud/talk.js         talks: the window of ui/dialogue.js, for who speaks and who listens
 //   hud/popups.js       tooltips, context menu and toasts, for all three
 import { $ } from './hud/dom.js';
 import { Part } from './hud/part.js';
@@ -11,6 +12,7 @@ import { Popups } from './hud/popups.js';
 import { CombatBar } from './hud/combat-bar.js';
 import { Panels } from './hud/panels.js';
 import { Input } from './hud/input.js';
+import { Talk } from './hud/talk.js';
 
 export class UI extends Part {
   constructor(view, renderer) {
@@ -29,6 +31,7 @@ export class UI extends Part {
       lookAt: () => this.input.lookAt(),
       toggleLight: () => this.input.toggleLight(),
     });
+    this.talk = new Talk(view, this.popups, renderer, () => this.panels.anyOpen() || !!this.input.targeting || this.popups.ctxOpen());
     this.input = new Input(view, this.popups, renderer, this);
   }
 
@@ -38,6 +41,7 @@ export class UI extends Part {
     if (!S || !me) return;
     const sig = JSON.stringify([me, S.recipes, S.combat?.active, this.inCombat()]), changed = force || sig !== this.sig;
     this.sig = sig;
+    this.talk.update();
     this.bar.update(force, changed);
     this.panels.update(force, changed);
   }

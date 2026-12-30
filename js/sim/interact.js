@@ -16,6 +16,7 @@ import { phaseOf, DAY } from './light.js';
 import { addItem, countItem } from './entities.js';
 import { isCreature } from './map.js';
 import { questOptions } from './quests.js';
+import { talks } from './talks.js';
 
 const tools = (s) => ITEMS[s.id].tools;
 const isFireSource = (s) => tools(s).includes(TOOL.FIRE);
@@ -207,7 +208,8 @@ export function makeCtx(state, map, e, s, t, x, y) {
 /** Default interactions for a target entity (no item). Returns [{id,label}] */
 export function defaultOptions(state, e, t) {
   if (!t) return [];
-  const o = questOptions(state, e, t);
+  const o = t.kind === KIND.NPC ? [] : questOptions(state, e, t);
+  if (talks.canTalk(state, e, t)) o.push({ id: OPTION.TALK, label: 'Talk' });
   if (t.kind === KIND.OBJECT) {
     switch (t.type) {
       case OBJECT.CHEST: o.push(t.locked ? { id: OPTION.LOCKED, label: 'Open (locked)' } : { id: OPTION.OPEN, label: 'Open' }); break;
@@ -277,6 +279,7 @@ export function runDefault(G, pid, e, t, opt) {
       delete e.st.corroded; G.log(`${e.name} hammers the corrosion out of their armour.`, TONE.GOOD);
       return;
     case OPTION.CRAFT: return G.tell(pid, { open: 'craft' });
+    case OPTION.TALK: return talks.start(G, e, t);
     case OPTION.TRADE: return G.tell(pid, { open: 'shop', id: t.id });
     case OPTION.ATTACK: return G.attack(pid, e, t);
     case OPTION.TRAVEL: return G.travel(pid, e);

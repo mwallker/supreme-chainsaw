@@ -26,6 +26,7 @@ import { aiStep } from './ai.js';
 import { botStep } from './bots.js';
 import { hitChance, phaseOf, START_TIME } from './light.js';
 import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
+import { talks } from './talks.js';
 import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
 
 const ROUND_MS = 4000;
@@ -51,13 +52,14 @@ export class Game {
       this.state = s.state;
       this.state.players = {};
       this.state.combat = null;
+      this.state.talks = {};
       for (const e of Object.values(this.state.entities)) if (e.kind === KIND.PLAYER) { e.online = false; delete e.pid; }
       this.migrateStairs();
       const restoring = !!this.state.quests;
       this.state.quests ||= {};
       installQuestSites(this, { restoring });
     } else {
-      this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, recipes: [...STARTING_RECIPES], round: 0 };
+      this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, talks: {}, recipes: [...STARTING_RECIPES], round: 0 };
       this.loadLevel(opts.level ?? 0);
     }
     if (this.state.time == null) this.state.time = START_TIME;
@@ -105,6 +107,7 @@ export class Game {
     S.surfaces = {};
     S.ground = {};
     S.combat = null;
+    S.talks = {};
     S.level = i;
     S.seed = def.seed;
     S.spawn = w.spawn;
@@ -936,6 +939,7 @@ export class Game {
     catch (err) { console.error(err); this.tell(pid, 'Error: ' + /** @type {Error} */ (err).message); }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
     this.checkCombatEnd();
+    talks.tidy(this);
   }
   act(pid, e, a) {
     switch (a.type) {
@@ -960,6 +964,7 @@ export class Game {
         return;
       }
       case ACTION.PING: this.fx({ type: FX.PING, x: a.x, y: a.y, c: e.color }); return;
+      case ACTION.TALK: return talks.act(this, e, a);
     }
     if (e.downed) return this.tell(pid, 'You are down! An ally can revive you with a healing potion or Mend.');
     const r = this.rtOf(e.id);
@@ -1019,11 +1024,11 @@ export class Game {
         if (isQuestAction(opt)) {
           if (this.state.combat) return this.tell(pid, 'Deal with the fight first.');
           if (!this.approach(pid, e, { ...a, opt }, t.x, t.y, 1, 0, true)) return;
-          return performQuestAction(this, pid, e, t, opt);
+          return talks.tell(this, e, t, performQuestAction(this, pid, e, t, opt));
         }
         if (opt === OPTION.ATTACK) return this.attack(pid, e, t, a);
         if (opt === OPTION.SMASH && combat) return this.attack(pid, e, t, a);
-        if (!this.approach(pid, e, a, t.x, t.y, 1, opt === OPTION.OPEN || opt === OPTION.GATHER ? 1 : 0)) return;
+        if (!this.approach(pid, e, a, t.x, t.y, 1, opt === OPTION.OPEN || opt === OPTION.GATHER ? 1 : 0, opt === OPTION.TALK)) return;
         return runDefault(this, pid, e, t, opt);
       }
       case ACTION.COMBINE: return doCombine(this, pid, e, (a.refs || []).slice(0, 3));
@@ -1280,6 +1285,7 @@ export class Game {
       }
     }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
+    talks.tidy(this);
     // real-time rounds outside combat
     if (!this.state.combat && now - this.lastRound > this.ms(ROUND_MS)) {
       this.lastRound = now;
