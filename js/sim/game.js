@@ -25,10 +25,12 @@ import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } fro
 import { aiStep } from './ai.js';
 import { botStep } from './bots.js';
 import { hitChance, phaseOf, START_TIME } from './light.js';
+import { PAUSE, WALK } from '../data/pace.js';
 import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
 import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
 
 const ROUND_MS = 4000;
+const GRAZE = 0.04; // m
 
 export class Game {
   constructor(opts = {}) {
@@ -425,9 +427,35 @@ export class Game {
     r.hold = 0;
     r.rtLen = 0; // a new route is published on the first tick
     [r.px, r.pz] = entPos(e); // exact position while walking (the entity publishes it rounded)
+    if (r.path.length && this.inCombat(e) && !e.floor && !this.legFree(e, r.path[0])) r.path.unshift([e.x, e.y]); // the way was worked out from the middle of the cell
     r.next = this.now() + this.ms(30);
     r.mt = r.next;
     if (this.headless) this.advance(e, r, Infinity);
+  }
+  /**
+   * The cell at (wx, wz) for e, who walks in the direction (dx, dz). A leg can run exactly along the border of two cells. If a body takes up
+   * the one that rounding happens to choose, he is on the other.
+   */
+  cellOnLeg(e, wx, wz, dx, dz) {
+    const cell = worldToHex(wx, wz);
+    if (e.floor || !crowded(this.map, this.index, cell[0], cell[1], e)) return cell;
+    for (const side of [GRAZE, -GRAZE]) {
+      const other = worldToHex(wx - dz * side, wz + dx * side);
+      if (walkable(this.map, this.index, other[0], other[1]) && !crowded(this.map, this.index, other[0], other[1], e)) return other;
+    }
+    return cell;
+  }
+  /** Can e go straight from where in its cell it stands to a waypoint, past the bodies of others? */
+  legFree(e, w) {
+    const [x, z] = entPos(e), dx = (w[2] ?? hx(w[0], w[1])) - x, dz = (w[3] ?? hz(w[0], w[1])) - z, n = Math.ceil(Math.hypot(dx, dz) / 0.1);
+    let cx = e.x, cy = e.y;
+    for (let i = 1; i <= n; i++) {
+      const l = Math.hypot(dx, dz), [nx, ny] = this.cellOnLeg(e, x + (dx * i) / n, z + (dz * i) / n, dx / l, dz / l);
+      if (nx === cx && ny === cy) continue;
+      if (!walkable(this.map, this.index, nx, ny) || !this.map.canStep(cx, cy, nx, ny) || crowded(this.map, this.index, nx, ny, e)) return false;
+      cx = nx; cy = ny;
+    }
+    return true;
   }
   /**
    * Walk e along its path for dtMs milliseconds. Sub-steps of at most 20 cm make sure every cell on the
@@ -436,7 +464,7 @@ export class Game {
    */
   advance(e, r, dtMs) {
     const combat = this.inCombat(e);
-    const stepMs = this.ms((combat ? 170 : 136) * CELL); // time to cover one step
+    const stepMs = this.ms((combat ? WALK.fight : WALK.free) * CELL); // time to cover one step
     const trail = e.kind === KIND.ENEMY && ENEMIES[e.type].trail;
     const corners = this.headless ? null : [];
     let t = dtMs, ok = true;
@@ -472,7 +500,7 @@ export class Game {
         okx = r.px; okz = r.pz;
         r.px = wx; r.pz = wz;
         this.stairFloor(e, wx, wz);
-        const [nx, ny] = worldToHex(wx, wz);
+        const [nx, ny] = combat ? this.cellOnLeg(e, wx, wz, (tx - cx) / d, (tz - cz) / d) : worldToHex(wx, wz);
         if (nx !== e.x || ny !== e.y) {
           // a straight leg may clip the corner where three cells meet, skipping the one between two others
           const moveMap = e.floor ? this.upperMap() : this.map;
@@ -673,7 +701,7 @@ export class Game {
     e.mp = moveRange(e); // after the statuses tick: Oiled halves your speed only while it lasts
     if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, WHEN.TURN);
     const r = this.rtOf(e.id);
-    r.aiSteps = 0; r.moved = 0; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
+    r.aiSteps = 0; r.moved = 0; r.closing = false; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
     c.turnStart = Date.now();
     if (e.dead || e.downed) return this.later(600, () => this.endTurn(e.id));
     if (skip) {
@@ -681,7 +709,7 @@ export class Game {
       this.float(e, 'Skip', '#ffe14d');
       return this.later(900, () => this.endTurn(e.id));
     }
-    if (e.kind === KIND.ENEMY || this.botPlayers.has(e.id)) r.aiNext = this.now() + this.ms(550);
+    if (e.kind === KIND.ENEMY || this.botPlayers.has(e.id)) r.aiNext = this.now() + this.ms(PAUSE.begin);
   }
   endTurn(id) {
     const c = this.state.combat;
@@ -779,7 +807,7 @@ export class Game {
     rt.casting = true;
     this.later(windup + flight, () => {
       rt.casting = false;
-      rt.aiNext = Math.max(rt.aiNext, this.now() + this.ms(350)); // let the blow be seen before the next one
+      rt.aiNext = Math.max(rt.aiNext, this.now() + this.ms(PAUSE.blow)); // let the blow be seen before the next one
       const orders = rt.orders?.splice(0);
       if (orders?.length) this.later(0, () => { for (const a of orders) this.handleAction(e.pid, a); });
       if (this.ent(e.id) === e) impact();
@@ -1247,6 +1275,7 @@ export class Game {
       r.mt = now;
       moved.add(id);
       this.advance(e, r, dt);
+      if (!r.path.length) r.aiNext = Math.max(r.aiNext, now + this.ms(PAUSE.arrive)); // come to a stand before the blow
     }
     for (const id of this.trailed) if (!moved.has(id)) { const e = this.ent(id); if (e) delete e.tr; this.trailed.delete(id); }
     for (const id of this.routed) if (!this.rt.get(id)?.path.length) { const e = this.ent(id); if (e) delete e.route; const r = this.rt.get(id); if (r) r.rtLen = 0; this.routed.delete(id); } // path cleared by a stop, a new order or a death
@@ -1265,7 +1294,7 @@ export class Game {
         if (!r.path.length && !r.waitEnd && !r.casting && now >= r.aiNext) {
           let delay = null;
           try { delay = a.kind === KIND.ENEMY && this.enemyBrain !== BRAIN.SMART ? aiStep(this, a) : botStep(this, a); } catch (err) { console.error(err); }
-          if (delay == null) { r.waitEnd = true; this.later(250, () => this.endTurn(a.id)); }
+          if (delay == null) { r.waitEnd = true; this.later(PAUSE.end, () => this.endTurn(a.id)); }
           else r.aiNext = now + this.ms(delay);
         }
       }

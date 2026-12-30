@@ -74,7 +74,8 @@ export function aiStep(G, e) {
   const hazard = (x, y) => base(x, y) + (scared ? fearOfFire(scared, x, y) : 0);
   for (const t of foes) {
     const path = findPath(map, index, e.x, e.y, t.x, t.y, { range: want, needLos: want > 1, blockCreatures: G.creatureKeys(e), cost: hazard, maxNodes: 2500 });
-    if (!path || !path.length) continue;
+    if (path && !path.length) return null; // in reach of this one already: the next one would only draw it to and fro
+    if (!path) continue;
     const steps = truncatePath(path, maxTiles);
     if (!steps.length) continue;
     G.payMove(e, steps.steps);

@@ -1,5 +1,5 @@
 // 3D renderer (Three.js). Same interface the UI expects from a renderer:
-//   cam {x,y,zoom,ox,oy,yaw,pitch}, screenToTile(), tileToScreen(), hover, overlay, addFx(), frame(), pan(), cv
+//   cam {x,y,zoom,yaw,pitch}, screenToTile(), tileToScreen(), hover, overlay, addFx(), frame(), pan(), lookAt(), cv
 // The simulation is a hex grid (see sim/hex.js); tile (x,y) maps to world (hx(x,y), height, hz(x,y)).
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
@@ -41,6 +41,10 @@ import { NEXT_FRAME, WorldLoader, nearFirst } from './world-loader.js';
 import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
 import { STAGES, recoil } from './stages.js';
 import { pose, endMotion } from './motions.js';
+import { CameraFollow, whoseView } from './camera-follow.js';
+import { report, standing, stride } from './stride.js';
+import { springAngle } from './spring.js';
+import { WALK } from '../data/pace.js';
 import { isStill } from './stillness.js';
 import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
 import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
@@ -585,7 +589,8 @@ export class Renderer {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
-    this.cam = { x: 0, y: 0, zoom: 1, ox: 0, oy: 0, yaw: Math.PI * 0.25, pitch: 0.92 };
+    this.cam = { x: 0, y: 0, zoom: 1, yaw: Math.PI * 0.25, pitch: 0.92 };
+    this.follow = new CameraFollow();
     this.rpos = new Map();
     this.hover = null;
     this.overlay = null;
@@ -682,8 +687,12 @@ export class Renderer {
   pan(dx, dy) {
     this.lastPanAt = performance.now();
     const s = Math.sin(this.cam.yaw), c = Math.cos(this.cam.yaw);
-    this.cam.ox += dx * c + dy * s;
-    this.cam.oy += -dx * s + dy * c;
+    this.follow.pan(this.cam, dx * c + dy * s, -dx * s + dy * c);
+  }
+  /** Moves the camera to a place (world x, z), or back to whom it belongs to. */
+  lookAt(x = null, z = null) {
+    this.lastPanAt = -Infinity;
+    if (x === null) this.follow.home(); else this.follow.lookAt(x, z);
   }
 
   // ------------------------------------------------------------ setup
@@ -932,7 +941,7 @@ export class Renderer {
     this.resetSurfaceHistory();
     this.poisonVents = [];
     this.bodies.renew();
-    this.cam.ox = this.cam.oy = 0;
+    this.follow.reset();
     this.builtMap = this.view.map;
     this.wallRev = this.view.state.levelInfo?.wallRev || 0;
     const me = this.view.state.entities[this.view.myEid];
@@ -1445,18 +1454,16 @@ export class Renderer {
       const gx = p.x, gz = p.z;
       const ground = this.walkY(e.floor || 0, gx, gz) ?? Math.max(this.gy(gx, gz), r.float ? WATER_Y : -9);
       r.y += (ground - r.y) * Math.min(1, dt * 16);
-      const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z;
+      const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z, speed = p.speed || 0;
       if (e.yaw != null) r.face = e.yaw;
-      else if (mdx * mdx + mdz * mdz > 0.0004) r.face = Math.atan2(mdx, mdz);
-      let da = r.face - r.g.rotation.y;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      r.g.rotation.y += da * Math.min(1, dt * 10);
+      else if (speed > 0.4 && !p.thrown && (mdx || mdz)) r.face = Math.atan2(mdx, mdz);
+      [r.g.rotation.y, r.turning] = springAngle(r.g.rotation.y, r.turning || 0, r.face, 0.16, dt);
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
       const far = isStill(this, gx, gz), still = far || r.g.userData.statusBody?.still;
       if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
-      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
+      else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * 0.06 * Math.min(1, speed / 2); // it hops as fast as it goes
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
       pose(r, t * 1000, !lying && !still);
       this.bodies.hold(r, e, lying ? null : e.st);
@@ -1732,6 +1739,7 @@ export class Renderer {
     if (!p) return hide();
     const pts = [[p.x, p.z]];
     const push = (x, z) => { const l = pts[pts.length - 1]; if (Math.hypot(x - l[0], z - l[1]) > 0.04) pts.push([x, z]); };
+    for (const [x, z] of p.trail) push(x, z);
     push(p.cx, p.cz);
     for (const [x, z] of p.q) push(x, z);
     for (const [x, z] of me.route) push(x, z);
@@ -2030,38 +2038,19 @@ export class Renderer {
 
   // ------------------------------------------------------------ smooth movement
   /**
-   * The simulation moves creatures along straight legs and reports where they stand (`wx`, `wz`), plus
-   * the corners they turned at since the last report (`tr`). The network delivers those reports in
-   * uneven 10 Hz bursts, so each creature's drawn position walks the queue of reported points at the
-   * host's steady pace (a bit faster when it falls behind) and eases towards that point, which rounds
-   * the corners a little instead of snapping to them.
+   * The simulation moves creatures along straight legs and reports where they stand (`wx`, `wz`), plus the corners they turned at since the
+   * last report (`tr`), in uneven 10 Hz bursts. See stride.js for how a figure is drawn between them.
    */
   moveCreatures(S, dt) {
     const combat = !!S.combat;
-    const pace = 1000 / (combat ? 170 : 136); // metres per second, matching the host's walking speed
+    const pace = 1000 / (combat ? WALK.fight : WALK.free); // metres per second, matching the host's walking speed
     for (const e of Object.values(S.entities)) {
       if (e.kind === KIND.OBJECT) continue;
       const [tx, tz] = entPos(e);
-      let p = this.rpos.get(e.id);
-      if (!p) { this.rpos.set(e.id, (p = { x: tx, z: tz, cx: tx, cz: tz, q: [], lx: tx, lz: tz })); continue; }
-      if (tx !== p.lx || tz !== p.lz) {
-        if (Math.hypot(tx - p.lx, tz - p.lz) > 6 || p.q.length > 40) { p.q = []; p.x = p.cx = tx; p.z = p.cz = tz; }
-        else {
-          if (e.tr) for (const pt of e.tr) p.q.push(pt);
-          p.q.push([tx, tz]);
-        }
-        p.lx = tx; p.lz = tz;
-      }
-      let left = 0, qx = p.cx, qz = p.cz;
-      for (const [x, z] of p.q) { left += Math.hypot(x - qx, z - qz); qx = x; qz = z; }
-      let step = pace * (1 + 0.6 * Math.max(0, left - 1.2)) * dt;
-      while (step > 0 && p.q.length) {
-        const [qx, qz] = p.q[0], d = Math.hypot(qx - p.cx, qz - p.cz);
-        if (d <= step) { p.cx = qx; p.cz = qz; step -= d; p.q.shift(); }
-        else { p.cx += ((qx - p.cx) / d) * step; p.cz += ((qz - p.cz) / d) * step; step = 0; }
-      }
-      const k = 1 - Math.exp(-dt * 36); // a short ease: enough to hide the 10 Hz steps, too little to cut a corner through a wall
-      p.x += (p.cx - p.x) * k; p.z += (p.cz - p.z) * k;
+      const p = this.rpos.get(e.id);
+      if (!p) { this.rpos.set(e.id, standing(tx, tz)); continue; }
+      report(p, tx, tz, e.tr, pace);
+      stride(p, pace, dt);
     }
   }
 
@@ -2110,26 +2099,9 @@ export class Renderer {
         if (stair) stair.visible = inside && !me.floor;
       }
     }
-    // camera: ox/oy is where the view is aimed relative to the selected character. While the character walks:
-    //   - on screen: the camera follows and eases back onto him (a panned-away view drifts home instead of keeping its offset)
-    //   - off screen (or while you are panning): the camera stays exactly where it is
     if (me) {
-      const p = this.rpos.get(me.id) || posOf(me);
-      const last = this.camLast;
-      this.camLast = { x: p.x, z: p.z };
-      if (last) {
-        const dx = p.x - last.x, dz = p.z - last.z, moved = Math.hypot(dx, dz);
-        if (moved > 3) this.cam.ox = this.cam.oy = 0; // teleported (stairs, level change): look at the new spot
-        else if (moved > 1e-5) {
-          const panning = performance.now() - (this.lastPanAt || -1e9) < 600;
-          if (panning || !this.onScreen(p)) { this.cam.ox -= dx; this.cam.oy -= dz; } // the character leaves, the aim stays put
-          else { const k = 1 - Math.exp(-dt * 4); this.cam.ox -= this.cam.ox * k; this.cam.oy -= this.cam.oy * k; }
-        }
-      }
-      const tx = p.x + this.cam.ox, tz = p.z + this.cam.oy;
-      const k = Math.hypot(tx - this.cam.x, tz - this.cam.y) > 12 ? 1 : Math.min(1, dt * 7);
-      this.cam.x += (tx - this.cam.x) * k;
-      this.cam.y += (tz - this.cam.y) * k;
+      const who = whoseView(S, me, this.follow.id), p = this.rpos.get(who.id) || posOf(who), panning = performance.now() - (this.lastPanAt ?? -Infinity) < 600;
+      this.follow.update(this.cam, { id: who.id, x: p.x, z: p.z }, dt, { panning, seen: !this.follow.look || this.onScreen(p) });
     }
     const dist = 17 / this.cam.zoom;
     const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + (this.cam.focusHeight ?? 0.3);
@@ -2137,7 +2109,7 @@ export class Renderer {
     const ty = this.camH;
     const cp = Math.cos(this.cam.pitch);
     let sx = 0, sy = 0;
-    if (this.shake > 0.005) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake *= 0.88; } else this.shake = 0;
+    if (this.shake > 0.005) { sx = Math.sin(t * 47) * this.shake * 0.4; sy = Math.sin(t * 61 + 1) * this.shake * 0.4; this.shake *= Math.exp(-dt * 6); } else this.shake = 0; // it sways and dies away
     this.camera.position.set(this.cam.x + Math.sin(this.cam.yaw) * cp * dist + sx, ty + Math.sin(this.cam.pitch) * dist + sy, this.cam.y + Math.cos(this.cam.yaw) * cp * dist);
     this.camera.lookAt(this.cam.x + sx, ty, this.cam.y);
     this.camera.updateMatrixWorld();

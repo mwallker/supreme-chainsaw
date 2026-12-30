@@ -48,7 +48,7 @@ export class Input extends Part {
     this.targeting = t;
     let hint = '';
     if (t.kind === 'attack') hint = 'Click an enemy (or barrel/crate) to attack';
-    if (t.kind === 'skill') hint = `${SKILLS[t.id].n}: pick a target`;
+    if (t.kind === 'skill') hint = SKILLS[t.id].n + (SKILLS[t.id].target === 'self' ? ': click anywhere or press it again to use it' : ': pick a target');
     if (t.kind === 'throwObject') hint = 'Choose a clear landing for the object';
     if (t.kind === 'throw') hint = `Throw ${itemName(stackAt(this.me(), t.ref))}: pick a tile`;
     if (t.kind === 'apply') hint = `Use ${itemName(stackAt(this.me(), t.ref))} on…`;
@@ -56,7 +56,11 @@ export class Input extends Part {
     this.popups.hideCtx();
     this.bar.renderActions();
   }
-  cancelTargeting() { this.targeting = null; this.setHint(''); this.r.overlay = null; this.bar.renderActions(); }
+  cancelTargeting() {
+    this.targeting = this.r.overlay = this.ovKey = this.rangeKey = null; // the next aim draws its circle anew, also over the same cell
+    this.setHint('');
+    this.bar.renderActions();
+  }
   setHint(text) {
     let h = $('.targeting-hint');
     if (!text) { h?.remove(); return; }
@@ -67,20 +71,41 @@ export class Input extends Part {
     const s = SKILLS[id];
     const learned = this.me().skills.find((sk) => sk.id === id);
     if (learned?.cd > 0) return this.toast(`${s.n} is on cooldown (${learned.cd}).`);
-    if (s.target === 'self') { this.send({ type: 'skill', id }); return; }
+    if (s.target === 'self' && (!s.aoe || this.targeting?.id === id)) { // nothing to show, or its circle is on the ground already
+      this.send({ type: 'skill', id });
+      if (this.targeting) this.cancelTargeting();
+      return;
+    }
     this.startTargeting({ kind: 'skill', id });
   }
   targetSpec() {
     const t = this.targeting, me = this.me();
     if (!t) return null;
     if (t.kind === 'attack') { const w = weaponOf(me); return { range: w.range, aoe: 0, los: w.range > 1 }; }
-    if (t.kind === 'skill') { const s = SKILLS[t.id]; return { range: skillRange(me, t.id), aoe: s.aoe || 0, los: !!s.los }; }
+    if (t.kind === 'skill') { const s = SKILLS[t.id]; return { range: skillRange(me, t.id), aoe: s.aoe || 0, los: !!s.los, self: s.target === 'self' }; }
     if (t.kind === 'throwObject') { const object = this.S.entities[t.target]; return object ? { range: objectThrowRange(me), aoe: 0, los: true, origin: object } : null; }
     if (t.kind === 'throw') { const s = stackAt(me, t.ref); return { range: throwRange(me), aoe: ITEMS[s?.id]?.throw?.r || 0, los: false }; }
     if (t.kind === 'apply') return { range: 1, aoe: 0, los: false };
   }
+  /** Shows how far the aim reaches, and what it would cover on `cell`, unless the pointer is not over the ground (null). */
+  showAim(spec, cell) {
+    const { targeting: t, v } = this, { x, y } = spec.origin || this.me();
+    const key = `${cell},${x},${y},${t.kind},${t.id || t.ref || t.target}`;
+    if (key === this.ovKey) return;
+    this.ovKey = key;
+    this.ovValid = '';
+    if (spec.self) { this.r.overlay = { aoe: { x, y, r: areaRadius(spec.aoe) }, valid: true }; return; }
+    const rk = `${x},${y},${spec.range},${spec.los}`;
+    if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x, y, r: spec.range, los: spec.los, light: true }; }
+    this.r.overlay = { range: this.rangeOv };
+    if (!cell) return;
+    if (dist(x, y, ...cell) > spec.range) this.ovValid = 'Out of range';
+    else if (spec.los && !los(v.map, v.index, x, y, ...cell)) this.ovValid = 'No line of sight';
+    Object.assign(this.r.overlay, { aoe: { x: cell[0], y: cell[1], r: areaRadius(spec.aoe) }, valid: !this.ovValid });
+  }
   confirmTarget(x, y, sx, sy) {
     const t = this.targeting, me = this.me(), v = this.v;
+    if (t.kind === 'skill' && SKILLS[t.id].target === 'self') return this.useSkill(t.id);
     const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id || (t.kind === 'skill' && SKILLS[t.id].target === 'ally'));
     const creature = at.find((e) => isCreature(e) && !e.dead && e.kind !== 'npc');
     if (t.kind === 'attack') {
@@ -121,9 +146,13 @@ export class Input extends Part {
   /** Called every frame: hover info, path preview, targeting overlay. */
   frame() {
     const me = this.me(), v = this.v;
-    if (!me || !this.mouse) return;
-    // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it
-    if (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv) {
+    if (!me) return;
+    if (this.targeting && this.inCombat() && !this.myTurn()) this.cancelTargeting(); // the turn is over
+    const spec = this.targetSpec();
+    // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it. So it is right after a skill
+    // has been chosen on the bar, and its reach is shown all the same
+    if (!this.mouse || (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv)) {
+      if (spec) this.showAim(spec, null);
       this.r.hover = null;
       this.hideTileTip();
       this.tipKey = null;
@@ -132,28 +161,17 @@ export class Input extends Part {
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
     this.r.hover = [x, y];
     this.pathInfo = this.targetInfo = null;
-    const spec = this.targetSpec();
     if (spec) {
-      const key = `${x},${y},${me.x},${me.y},${this.targeting.kind},${this.targeting.id || this.targeting.ref}`;
-      if (key !== this.ovKey) {
-        this.ovKey = key;
-        const origin = spec.origin || me;
-        const inRange = dist(origin.x, origin.y, x, y) <= spec.range;
-        const sight = !spec.los || los(v.map, v.index, origin.x, origin.y, x, y);
-        const rk = `${origin.x},${origin.y},${spec.range},${spec.los}`;
-        if (rk !== this.rangeKey) { this.rangeKey = rk; this.rangeOv = { x: origin.x, y: origin.y, r: spec.range, los: !!spec.los, light: true }; }
-        this.r.overlay = { range: this.rangeOv, aoe: { x, y, r: areaRadius(spec.aoe) }, valid: inRange && sight };
-        this.ovValid = inRange ? (sight ? '' : 'No line of sight') : 'Out of range';
-      }
-      const t = this.targeting;
+      this.showAim(spec, [x, y]);
+      const t = this.targeting, [ex, ey] = spec.self ? [me.x, me.y] : [x, y];
       const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
       const foe = rolls && this.hostileAt(x, y);
       // F2: what will this do to the ground, the water and the creatures there?
-      const pk = `${x},${y},${t.kind},${t.id || t.ref},${v.state.round},${v.state.time}`;
+      const pk = `${ex},${ey},${t.kind},${t.id || t.ref},${v.state.round},${v.state.time}`;
       if (pk !== this.prevKey) {
         this.prevKey = pk;
         const ev = t.kind === 'throw' ? elementOfThrow(stackAt(me, t.ref)) : elementOf(t);
-        this.prevLines = ev && !this.ovValid ? previewElement(v.state, v.map, v.index, x, y, ev.el, ev.r, me) : [];
+        this.prevLines = ev && !this.ovValid ? previewElement(v.state, v.map, v.index, ex, ey, ev.el, ev.r, me) : [];
       }
       const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
       this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
@@ -331,7 +349,7 @@ export class Input extends Part {
     this.tipUntil = performance.now() + 2500;
     this.panels.stopPicking();
     const key = `${x},${y}`;
-    const needsConfirm = this.targeting || (this.inCombat() && this.myTurn());
+    const needsConfirm = this.targeting ? !this.targetSpec()?.self : (this.inCombat() && this.myTurn());
     if (needsConfirm && this.armed !== key) { this.armed = key; return; }
     this.armed = null;
     if (this.targeting) return this.confirmTarget(x, y, sx, sy);
@@ -438,9 +456,8 @@ export class Input extends Part {
   }
   /** Moves the camera to a creature, or back to the player's own. */
   lookAt(e = null) {
-    const { cam } = this.r, me = this.me();
-    cam.ox = e ? hx(e.x, e.y) - hx(me.x, me.y) : 0;
-    cam.oy = e ? hz(e.x, e.y) - hz(me.x, me.y) : 0;
+    if (!e && this.inCombat() && !this.myTurn()) e = this.me(); // the camera is with somebody else
+    if (e) this.r.lookAt(...entPos(e)); else this.r.lookAt();
   }
   /** Shows or hides the light map. Returns whether it is shown now. */
   toggleLight() {
