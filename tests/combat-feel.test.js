@@ -220,16 +220,21 @@ for (const fps of [30, 60, 144]) {
   input.frame();
   assert.deepEqual([input.targeting, input.r.overlay], [null, null], 'nothing is aimed in the turn of another');
 
-  // the area one can walk to takes long to draw, so it is not made anew at every step of the way
+  // the area one can walk to goes as soon as he sets off, and comes back where he stops
   G.state.combat = { active: me.id, order: [me.id, foe.id] };
   me.mp = 8;
   const settle = () => { for (let i = 0; i < 200; i++) input.frame(); };
   settle();
   const { area } = input.r.overlay;
   assert.ok(area, 'it shows in the own turn');
-  me.route = [[me.x + 1, me.y]]; me.x += 1; me.mp = 7;
+  input.send({ type: 'move', x: me.x + 1, y: me.y });
   input.frame();
-  assert.equal(input.r.overlay.area, area, 'on the way it stays');
+  assert.equal(input.r.overlay, null, 'it goes with the order');
+  me.route = [[me.x + 1, me.y]]; me.x += 1; me.mp = 7;
+  over = null;
+  settle();
+  assert.equal(input.r.overlay, null, 'and is not there on the way, wherever the pointer is');
+  over = canvas;
   delete me.route;
   settle();
   assert.deepEqual([input.r.overlay.area === area, input.r.overlay.area.x], [false, me.x], 'and follows once he stands');

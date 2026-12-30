@@ -25,6 +25,7 @@ import { creatureTip } from './tips.js';
 
 const SLICE = 3; // ms in one frame for the area one can walk to
 const CALM = 200; // ms: longer than a creature takes from one cell to the next, so nobody is on the way any more
+const LEAVING = 400; // ms after an order to walk: the simulation says with its next report that the character is on the way
 const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
 
 export class Input extends Part {
@@ -147,17 +148,26 @@ export class Input extends Part {
   }
   /**
    * Looks for the ground within `steps` of the player's character, a little in each frame, or the picture would stand still when the turn
-   * begins. The last area stays until the next one is found, and on the way, where one sees the route.
+   * begins. The last area stays until the next one is found.
    */
   searchReach(me, steps, others) {
     const { map, index } = this.v, key = `${me.x},${me.y},${steps},${map.changes},${others}`;
-    if (key !== this.areaKey && !(me.route && this.areaKey)) {
+    if (key !== this.areaKey) {
       this.areaKey = key;
       if (!this.r.overlay?.area) this.areaOv = null;
       this.areaJob = searchArea(map, index, me, steps);
     }
     const found = this.areaJob && workOn(this.areaJob, SLICE);
     if (found) { this.areaJob = null; this.areaOv = found.value; this.ovKey = null; }
+  }
+  send(action) {
+    if (action.type === 'move') this.leavingUntil = performance.now() + LEAVING;
+    super.send(action);
+  }
+  /** Is the player's character on the way, or about to set off? */
+  walking(me) {
+    if (me.route) this.leavingUntil = 0;
+    return !!me.route || performance.now() < this.leavingUntil;
   }
   /** Finds out how far the player can walk: in this turn, or in the next one while others have theirs and stand still. */
   updateReach(me) {
@@ -175,8 +185,9 @@ export class Input extends Part {
     if (!me) return;
     if (this.targeting && this.inCombat() && !this.myTurn()) this.cancelTargeting(); // the turn is over
     const spec = this.targetSpec();
-    if (!spec && this.r.overlay && !(this.inCombat() && this.myTurn())) this.r.overlay = this.ovKey = this.areaKey = null;
-    if (this.inCombat() && !me.dead && !me.downed) this.updateReach(me);
+    const choosing = this.inCombat() && this.myTurn() && !this.walking(me); // where to walk: on the way the area is gone, and one sees the route
+    if (!spec && this.r.overlay && !choosing) this.r.overlay = this.ovKey = this.areaKey = null;
+    if (this.inCombat() && !me.dead && !me.downed && (choosing || !this.myTurn())) this.updateReach(me);
     // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it. So it is right after a skill
     // has been chosen on the bar, and its reach is shown all the same
     if (!this.mouse || (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv)) {
@@ -203,13 +214,13 @@ export class Input extends Part {
       }
       const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
       this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
-    } else if (this.inCombat() && this.myTurn()) {
+    } else if (choosing) {
       // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
       const reach = me.mp;
-      const key = `${x},${y},${me.x},${me.y},${me.mp},${!!me.route},${this.areaKey}`;
+      const key = `${x},${y},${me.x},${me.y},${me.mp},${this.areaKey}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
-        const path = me.route ? null : walkRoute(v.map, v.index, me, x, y); // (not while walking: the route being walked is drawn instead)
+        const path = walkRoute(v.map, v.index, me, x, y);
         this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
         if (path) {
           const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
