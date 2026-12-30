@@ -3,7 +3,6 @@
 import { KIND } from '../../data/enums.js';
 import { entPos } from '../../sim/hex.js';
 import { BURNT, isTree, standingTree } from '../../sim/trees.js';
-import { FOREST } from '../detail.js';
 import { isReady } from '../status.js';
 import { createTrees } from './world-models.js';
 
@@ -33,7 +32,7 @@ export function syncWoods(r, records) {
     own.coming?.remove();
     own.coming = null; own.key = key; own.map = map;
     if (!trees.length) { own.wood?.remove(); own.wood = null; own.ready = Promise.resolve(true); return own.ready; }
-    const next = own.coming = createTrees(r, trees.flatMap((e) => { const { plans, ...place } = standing(r, e); return plans.map((plan) => ({ ...place, plan })); }), { clear: CLEAR, levels: FOREST });
+    const next = own.coming = createTrees(r, trees.flatMap((e) => { const { plans, ...place } = standing(r, e); return plans.map((plan) => ({ ...place, plan })); }), { clear: CLEAR });
     own.ready = next.ready.then((stands) => { if (stands && own.coming === next) { own.wood?.remove(); own.wood = next; own.coming = null; } return stands; });
   }
   const now = own.coming || own.wood;

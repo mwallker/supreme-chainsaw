@@ -16,6 +16,7 @@ export const options = {size:{initial:.5}, leaves:{initial:.6}, age:{initial:.35
 export const kinds = Object.keys(species);
 export const SIDES = 16; // corners round the foot of a trunk
 const TAU = Math.PI*2;
+const LEAFY = 6; // the height that leaves of the usual size belong to, see `detail` below
 const slider = (v,{initial}) => Number.isFinite(v) ? clamp(v) : initial;
 
 /**
@@ -211,12 +212,12 @@ export function treePlan({seed=718, stunted=false, species:kind=AUTO, shape=AUTO
     const size = (S(.1,.15)*Math.sqrt(scale)+thick*.28)*(i ? S(.5,.72) : 1), a = heap+(i ? (i%2 ? 1 : -1)*S(.35,.6) : 0), d = span+thick*(1.9+.8*roots)+size*S(.7,1.1)+(i ? S(0,.12) : 0);
     stones.push({at:[Math.cos(a)*d,0,Math.sin(a)*d], turn:rand()*TAU, size, seed:Math.floor(rand()*1e6)});
   }
-  // The size of the whole tree, before leaves fall, so that it takes the same room in every biome. `detail` is the height its shape was drawn for: leaves and
-  // pads are as large as on that tree, so the level of detail goes by it. `crownFrom` is where the leaves begin.
+  // The size of the whole tree, before leaves fall, so that it takes the same room in every biome. `detail` goes with the size of the leaves, as in grow.js, and not with the
+  // height: a young tree has leaves as large as an old one, and has to keep them as long when the camera moves away. `crownFrom` is where the leaves begin.
   const reach = Math.max(...pads.map(p=>Math.hypot(p.at[0],p.at[2])+p.r),...whorls.map(w=>Math.hypot(w.at[0]+w.wind[0],w.at[2]+w.wind[1])+w.r));
   const tallest = Math.max(...pads.map(p=>p.at[1]+p.h),...whorls.map(w=>w.at[1]));
   const low = [...pads.map(p=>p.at[1]-p.h),...whorls.map(w=>w.at[1]-w.r*w.droop)];
   const crown = look ? look.crown[own.evergreen ? 1 : 0] : 1;
   wither({seed,evergreen:own.evergreen,scale,tallest,trunks,limbs,pads,whorls,sprigs,carried,fruit,herbs,tufts},{crown,burnt});
-  return {seed, species:kind, shape, season, biome:look ? biome : null, moss:(look ? look.moss : 1)*(1-burnt), leaf:look ? look.leaf : 1, burnt, char:Math.max(burnt,look ? look.char : 0), size, leaves, age, scale, detail:form.high*scale, crownFrom:Math.min(...low), high:tallest, reach, thick, face, trunks, boughs, limbs, pads:own.evergreen ? [] : pads, whorls, sprigs, fruit, herbs, spurs, tufts, stones};
+  return {seed, species:kind, shape, season, biome:look ? biome : null, moss:(look ? look.moss : 1)*(1-burnt), leaf:look ? look.leaf : 1, burnt, char:Math.max(burnt,look ? look.char : 0), size, leaves, age, scale, detail:LEAFY*Math.sqrt(scale), crownFrom:Math.min(...low), high:tallest, reach, thick, face, trunks, boughs, limbs, pads:own.evergreen ? [] : pads, whorls, sprigs, fruit, herbs, spurs, tufts, stones};
 }

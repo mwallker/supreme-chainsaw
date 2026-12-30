@@ -4,7 +4,7 @@ import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { named } from '../named.js';
 import { veilOf } from './veil.js';
-import { closest, detailOf, finest, shareOf, FADE, TREES } from '../detail.js';
+import { closest, detailOf, finest, shareOf, FADE } from '../detail.js';
 
 // Puts trees on the ground: one of them, or a whole wood. Trees of one plan share their meshes, which are drawn for all of them
 // at once at three levels of detail. Which tree is drawn at which level is decided when the camera moves.
@@ -25,10 +25,9 @@ function geometryOf({position,normal,uv,tone,sway,index},shadow) {
  * `places` are trees as {plan, at:[x, y, z], yaw, scale, tint}; those with the same plan object share their meshes. `shared` comes from
  * treeMaterials. Returns the trees at once and grows them in workers: wait for `ready`, a promise for true, or false if they were
  * disposed of before. `clear` is how many units around
- * the focus of the camera no crown may hide, see veilOf(): those are seen through. Without it none is. `levels` says from which size on a tree is drawn near and at middle
- * detail, like TREES in detail.js: a dense wood cannot have as many single leaves. Then call `look(camera)` before every frame.
+ * the focus of the camera no crown may hide, see veilOf(): those are seen through. Without it none is. Then call `look(camera)` before every frame.
  */
-export function plantTrees(places,shared,{clear,levels=TREES}={}) {
+export function plantTrees(places,shared,{clear}={}) {
   const group = new THREE.Group(), kinds = new Map();
   for (const p of places) { if (!kinds.has(p.plan)) kinds.set(p.plan,[]); kinds.get(p.plan).push(p); }
   const stands = [], turn = new THREE.Quaternion(), matrix = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), off = new THREE.Vector3(), goal = new THREE.Vector3(), seen = new THREE.Matrix4(), now = new THREE.Matrix4();
@@ -140,8 +139,7 @@ export function plantTrees(places,shared,{clear,levels=TREES}={}) {
           if (!shared.baked && (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius))
             meshes[3].instanceMatrix.array.set(matrices.subarray(o,o+16),meshes[3].count++*16);
           const veil = panes && focus ? veilOf(eye,goal,[matrices[o+12],matrices[o+13],matrices[o+14]],plan.crownFrom*scale,plan.high*scale,plan.reach*scale,clear) : 0;
-          const away = ball.center.distanceTo(eye), own = distant ? 2 : detailOf(shareOf(plan.detail*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4,levels);
-          const level = veil===1 ? Math.max(1,own) : own; // it is drawn twice, and nobody looks at its single leaves
+          const away = ball.center.distanceTo(eye), level = distant ? 2 : detailOf(shareOf(plan.detail*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4);
           const was = last[i];
           last[i] = level; before[i] = away; // of a tree out of view too, or it would change when a turn of the camera brings it in
           if (!frustum.intersectsSphere(ball)) { from[i] = -1; continue; }
