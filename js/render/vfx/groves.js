@@ -1,5 +1,5 @@
 // The trees that stand in each biome of the playground: which ones, and where. No DOM and no three, so tests can import it.
-// models/world-models.js draws them. The campaign has woods of its own, see data/scenery.js.
+// models/world-models.js draws them. The campaign has woods of its own, see data/levels.js.
 import { SHAPE, SPECIES } from '../../data/enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';

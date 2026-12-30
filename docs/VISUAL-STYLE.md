@@ -187,6 +187,21 @@ The same world can change mood without losing its painting style. The broad colo
 | **The Voidscar** | Dead grey soil under a dark violet sky, eaten by something that is still alive. | Thin branching veins beat slowly and are the brightest marks on the ground. Crust and thorns stay nearly black. Dim violet leans towards red, or it turns blue on the screen. |
 | **The Crystal Caverns** | Grey rock and trodden earth in the dark, with one warm shaft of day. | Lanterns pick out dark, worn timber. Crystals are solid stone, deep in color, that glow from within and light what is close to them. Large dripstone is of the same rock as the walls. Cut rock shows its inside, then fades into the dark. |
 
+### Color grading
+
+A biome may correct the colors of the finished picture with the `grade` of its palette (`js/render/vfx/palettes.js`): a tint for the shade, one for the light, saturation and contrast. The owner accepted these on 29 December 2026:
+
+| Biome | Aim |
+|---|---|
+| **Greenwood Road** | Hardly any change. It is the reference for the others. |
+| **Frozen Barrow** | Cold, white snow without a yellow cast, and a little less color. |
+| **The Voidscar** | Less color, so that the dead soil looks grayer, and shade that does not turn blue. |
+
+- **Correct the light and the materials first.** A grade is a small shift of the whole picture, and cannot repair one object.
+- Tints keep the brightness, and black stays black. Leave the contrast close to 1, or nights get darker.
+- Fire and other very strong colors keep their own. Look at fire, poison, ice and the walking grid after every change, by day and by night.
+- In the Voidscar, more color and a pink light made the gray soil pink. That was dropped before it was shown.
+
 ## Textures, contrast and light
 
 These rules come from work that the owner rejected, and from a few attempts that were dropped before they were shown. Read them before making a new material, object or biome.

@@ -1,6 +1,6 @@
 // Why a frame was slow: the cause belongs to the frame that had it, and what limits the frame rate is told rightly with and without waiting for the screen.
 import assert from 'node:assert/strict';
-import { FRAMES, FrameCost, Refresh, STAGE, causesOf, limitOf, timeShadows } from '../js/render/frame-cost.js';
+import { FRAMES, FrameCost, Refresh, STAGE, STAGE_NAMES, causesOf, limitOf, timeShadows } from '../js/render/frame-cost.js';
 
 // ---- a clock that only moves when it is told to
 let clock = 1000;
@@ -125,5 +125,8 @@ refresh.reset(); refresh.learn(many(20)); assert.equal(limit(20, 2, 3, refresh.m
 refresh.reset(); refresh.learn(many(33.3));
 assert.equal(limit(33.3, 3, 5, refresh.ms), 'other', 'evenly slow from the beginning');
 assert.equal(limit(33.3, 3, null, refresh.ms), 'unknown');
+
+// The stages are numbered in measure.js, which the drawing code loads, and named here.
+assert.deepEqual(Object.values(STAGE), STAGE_NAMES.map((_, i) => i), 'a name for every stage');
 
 console.log('Frame cost checks passed');

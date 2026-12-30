@@ -1,9 +1,8 @@
-// The trees that stand in the simulation, drawn with the generated ones: `data/scenery.js` says which kind grows where, and the record of
+// The trees that stand in the simulation, drawn with the generated ones: `data/levels.js` says which kind grows where, and the record of
 // a tree whether it is alive, on fire, burnt down or felled. Every tree is grown in all of these states at once, so that a change only
 // shows another one of them.
 import { KIND, WOOD } from '../../data/enums.js';
 import { OBJECT } from '../../data/objects.js';
-import { SCENERY } from '../../data/scenery.js';
 import { LEVELS } from '../../data/levels.js';
 import { T } from '../../data/tiles.js';
 import { hash } from '../../rng.js';
@@ -20,11 +19,14 @@ const CLEAR = .4; // units around the line of sight where crowns are seen throug
 const SEEDS = 2; // different trees for each entry of a mix. Those of one plan share their meshes
 const GROUND = { [T.FOREST]: WOOD.FOREST, [T.GRASS]: WOOD.MEADOW, [T.ASH]: WOOD.ASH };
 
-/** Which tree a record is: the options of its plan, with `scale` and `yaw`. The same record always gives the same tree. */
-export function treeOf(e, level, ground) {
+/**
+ * Which tree a record is: the options of its plan, with `scale` and `yaw`. The same record always gives the same tree. `woods` are those
+ * of the level; one without any takes those of the first that has some.
+ */
+export function treeOf(e, woods, ground) {
   const roll = (k) => hash(e.x, e.y, 200 + k), yaw = roll(0) * Math.PI * 2;
   if (e.look) return { yaw, scale: 1, seed: 1 + Math.floor(roll(1) * 1000), ...e.look };
-  const woods = SCENERY[level]?.woods || SCENERY.greenwood.woods, { mix, scale: [least, most] } = woods[GROUND[ground]] || woods.other || Object.values(woods)[0];
+  const own = woods || LEVELS.find((l) => l.woods).woods, { mix, scale: [least, most] } = own[GROUND[ground]] || own.other || Object.values(own)[0];
   let left = roll(2) * mix.reduce((n, m) => n + m.share, 0);
   const { share, ...options } = mix.find((m) => (left -= m.share) < 0) || mix.at(-1);
   return { ...options, seed: 1 + Math.floor(roll(1) * SEEDS), yaw, scale: least + (most - least) * roll(3) };
@@ -34,8 +36,8 @@ const stores = new WeakMap();
 const storeOf = (r) => { if (!stores.has(r)) stores.set(r, { plans: new Map(), wood: null, coming: null, key: null, map: null, ready: Promise.resolve(true) }); return stores.get(r); };
 /** The tree of a record in this renderer: its place in the world and its `plans`, one for each state. */
 function standing(r, e) {
-  const { state, map } = r.view, level = LEVELS[state.level ?? 0]?.id, { scale, yaw, tint, ...options } = treeOf(e, level, map.tile(e.x, e.y));
-  const biome = r.scenery?.biome?.id || level, { plans } = storeOf(r), key = JSON.stringify([biome, options]), [x, z] = entPos(e);
+  const { state, map } = r.view, level = LEVELS[state.level ?? 0], { scale, yaw, tint, ...options } = treeOf(e, level?.woods, map.tile(e.x, e.y));
+  const biome = r.scenery?.biome?.id || level?.biome, { plans } = storeOf(r), key = JSON.stringify([biome, options]), [x, z] = entPos(e);
   if (!plans.has(key)) plans.set(key, STATES.map((type) => treePlan({ ...options, biome, burnt: BURNT[type] })));
   return { x, z, yaw: e.yaw ?? yaw, scale, tint, plans: plans.get(key) };
 }

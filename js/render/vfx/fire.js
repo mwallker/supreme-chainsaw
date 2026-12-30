@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { breeze } from './wind.js';
 import { flameVertex, flameFragment, scorchVertex, scorchFragment } from '../shaders/fire.glsl.js';
 
 // A closed shell bounds the ray through each fire. Only the density inside
@@ -59,7 +60,7 @@ export function flameMaterial(lowPower) {
       coolSpark: { value: new THREE.Vector3(1,0.58,0.35) },
       transparency: { value: 0.4 },
       groundCount: { value: 0 },
-      opacityScale: { value: 1 }, brightness: { value: 1 }, seconds: { value: 0 }, noiseMap: { value: noiseTexture() } },
+      opacityScale: { value: 1 }, brightness: { value: 1 }, seconds: { value: 0 }, windFocus: breeze.windFocus, noiseMap: { value: noiseTexture() } },
     toneMapped: false,
     transparent: true,
     depthWrite: false,

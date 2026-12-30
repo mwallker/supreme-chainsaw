@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GROUP, SHADOW_LEVEL, TASK } from '../enums.js';
 import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { veilOf } from './veil.js';
 import { closest, detailOf, finest, shareOf, FADE, TREES } from '../detail.js';
 

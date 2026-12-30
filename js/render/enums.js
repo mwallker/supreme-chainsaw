@@ -1,26 +1,18 @@
 // The names that the modules of js/render have in common. A member is called like its value, in upper case, so REGION.CLOTH is 'cloth'.
-// Names that js/data uses too are in data/enums.js, and those of the rules in sim/enums.js. This file imports nothing, so that every
+// Names that js/data or js/plans use too are in data/enums.js, and those of the rules in sim/enums.js. This file imports only data/enums.js, which imports nothing, so that every
 // module can use it, in the worker threads as well. The ids of a table are the keys of that table and stay there, as in EFFECTS or MOTIONS.
 
-/** A choice that is left to the seed. */
-export const AUTO = 'auto';
+
+// The names that plans/ uses too live in data/enums.js; the renderer asks for them here, as for its own.
+export { AUTO, BIOME, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING } from '../data/enums.js';
 
 // ---- the threads that paint and build
 /** What a worker thread is asked for: the shade of a house, a piece of a sheet, a tree, and to keep a painted sheet or find it again. */
 export const TASK = Object.freeze({ BAKE: 'bake', PAINT: 'paint', GROW: 'grow', KEEP: 'keep', RECALL: 'recall' });
 
 // ---- houses
-export const GABLES = Object.freeze({ PLAIN: 'plain', BOARDS: 'boards' });
-export const CANOPY = Object.freeze({ NONE: 'none', YES: 'yes' });
-export const CHIMNEY = Object.freeze({ OUTSIDE: 'outside', INSIDE: 'inside' });
-/** The walls of a house by name. With a wing, the front has one more on each side of it. */
-export const HOUSE_SIDE = Object.freeze({
-  FRONT: 'front', BACK: 'back', LEFT: 'left', RIGHT: 'right', WING: 'wing', WING_LEFT: 'wing-left', WING_RIGHT: 'wing-right',
-});
 /** The parts that are hidden to look inside. Each wall and each corner has a number behind: HOUSE_PART.SIDE+2. */
 export const HOUSE_PART = Object.freeze({ BASE: 'base', UPPER: 'upper', ROOF: 'roof', CEILING: 'ceiling', SIDE: 'side', CORNER: 'corner', DOOR: 'door' });
-/** What is in a wall. `upper` is a window of the framed storey. */
-export const OPENING = Object.freeze({ DOOR: 'door', WINDOW: 'window', UPPER: 'upper', ATTIC: 'attic' });
 /** The elements that houses are put together from, see buildings/elements.js. Those that come in several kinds have a number behind. */
 export const PIECE = Object.freeze({
   WALL: 'wall', DAUB_WALL: 'daubWall', PLANK_WALL: 'plankWall', FOOTING: 'footing', FOOTING_DOOR: 'footingDoor', GABLE: 'gable',
@@ -32,11 +24,6 @@ export const PIECE = Object.freeze({
   DECK: 'deck', DECK_EDGE: 'deckEdge', STRAW_DECK: 'strawDeck', RIDGE_CAP: 'ridgeCap', LOG: 'log', LOG_END: 'logEnd', LASHING: 'lashing',
   STACK: 'stack', STACK_WALL: 'stackWall', STACK_CAP: 'stackCap', FLAG: 'flag', FLOOR: 'floor', SKIRTING: 'skirting', PLATE: 'plate',
   NOOK: 'nook', NEWEL: 'newel', STUB: 'stub', SPRAY: 'spray',
-});
-/** What stands in a house and round it, see buildings/props.js. */
-export const FURNISHING = Object.freeze({
-  HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
-  CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
 });
 /** The painted pieces on the sheet of buildings/atlas.js. Those that are there several times have a number behind: REGION.TIMBER+2. */
 export const REGION = Object.freeze({
@@ -86,10 +73,6 @@ export const EAR_SIDES = Object.freeze({ ONE: 'one', TWO: 'two', AROUND: 'around
 
 // ---- the land
 /** The lands of vfx/biome-profiles.js. */
-export const BIOME = Object.freeze({
-  EMPTY: 'empty', GREENWOOD: 'greenwood', MARSH: 'marsh', BARROW: 'barrow', ASHLANDS: 'ashlands', DUNES: 'dunes', VOID: 'void',
-  CAVERNS: 'caverns', CITY: 'city',
-});
 /** How the ground of the playground rises, see layoutBiome(). */
 export const RELIEF = Object.freeze({ FLAT: 'flat', SLOPE: 'slope', HILL: 'hill' });
 /** How a kind of material looks into the baked shade of the sky, see vfx/sky-shade.js. */

@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { GOODS_PART, HANDLES, HOOPS, HOUSE_PART, REGION, ROLE, TOP, TRIM } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
-import { at, LONG, TIMBER } from '../buildings/atlas.js';
+import { at, isCask, isWood, LONG, TIMBER } from '../buildings/atlas.js';
 import { oak } from '../buildings/wood.js';
-import { isCask, isWood, stains } from '../buildings/stains.js';
+import { stains } from '../../plans/woods.js';
 import { Assembly, Element, UP, add, cross, dot, lerp, scale, sub, unit } from '../buildings/kit.js';
 import { pack } from '../buildings/joints.js';
 import { girth } from './plan.js';

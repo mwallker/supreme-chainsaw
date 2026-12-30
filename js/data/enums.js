@@ -25,7 +25,7 @@ export const ELEMENT = Object.freeze({
 });
 /** What a creature leaves behind as it walks. */
 export const TRAIL = Object.freeze({ FIRE: 'fire', FROST: 'frost', POISON: 'poison' });
-/** The keys of STATUS in sim/rules.js. @satisfies {{ readonly [K in StatusId as Uppercase<K>]: K }} */
+/** The keys of STATUS in statuses.js. @satisfies {{ readonly [K in StatusId as Uppercase<K>]: K }} */
 export const STATUS_ID = Object.freeze({
   WET: 'wet', BURNING: 'burning', CHILLED: 'chilled', FROZEN: 'frozen', SHOCKED: 'shocked', STUNNED: 'stunned', POISONED: 'poisoned',
   OILED: 'oiled', RESOLUTE: 'resolute', ROOTED: 'rooted', SINGED: 'singed', STATIC: 'static', SLIPPERY: 'slippery', BLINDED: 'blinded',
@@ -73,8 +73,15 @@ export const PROP = Object.freeze({
   SEEP: 'seep', GEYSER: 'geyser', LANTERN: 'lantern', FISSURE: 'fissure', WELL: 'well', ROD: 'rod',
 });
 
+// ---- the look of the land
+/** A biome is how a land is dressed, see render/vfx/biome-profiles.js. */
+export const BIOME = Object.freeze({
+  EMPTY: 'empty', GREENWOOD: 'greenwood', MARSH: 'marsh', BARROW: 'barrow', ASHLANDS: 'ashlands', DUNES: 'dunes', VOID: 'void',
+  CAVERNS: 'caverns', CITY: 'city',
+});
+
 // ---- trees and houses
-/** The ground that trees are scattered over: the keys of `woods` in scenery.js. */
+/** The ground that trees are scattered over: the keys of `woods` in levels.js. */
 export const WOOD = Object.freeze({ FOREST: 'forest', MEADOW: 'meadow', ASH: 'ash', OTHER: 'other' });
 export const SPECIES = Object.freeze({ ALDER: 'alder', BIRCH: 'birch', ELM: 'elm', PINE: 'pine' });
 export const SHAPE = Object.freeze({ TALL: 'tall', BROAD: 'broad', OPEN: 'open', YOUNG: 'young', LEANING: 'leaning', MULTI: 'multi', AGED: 'aged' });
@@ -85,6 +92,24 @@ export const SKIN = Object.freeze({ STONE: 'stone', TIMBER: 'timber', PLASTER: '
 export const ROOF = Object.freeze({ SHINGLE: 'shingle', THATCH: 'thatch' });
 export const WING = Object.freeze({ NONE: 'none', LOW: 'low', TALL: 'tall' });
 export const LEAN_TO = Object.freeze({ NONE: 'none', YES: 'yes' });
+
+// ---- the plans of houses, see plans/house.js
+export const GABLES = Object.freeze({ PLAIN: 'plain', BOARDS: 'boards' });
+export const CANOPY = Object.freeze({ NONE: 'none', YES: 'yes' });
+export const CHIMNEY = Object.freeze({ OUTSIDE: 'outside', INSIDE: 'inside' });
+/** The walls of a house by name. With a wing, the front has one more on each side of it. */
+export const HOUSE_SIDE = Object.freeze({
+  FRONT: 'front', BACK: 'back', LEFT: 'left', RIGHT: 'right', WING: 'wing', WING_LEFT: 'wing-left', WING_RIGHT: 'wing-right',
+});
+/** What is in a wall. `upper` is a window of the framed storey. */
+export const OPENING = Object.freeze({ DOOR: 'door', WINDOW: 'window', UPPER: 'upper', ATTIC: 'attic' });
+/** What stands in a house and round it, see render/buildings/props.js. */
+export const FURNISHING = Object.freeze({
+  HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
+  CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
+});
+/** A choice that is left to the seed. */
+export const AUTO = 'auto';
 
 // ---- quests
 /** How a quest stands. A stage of a quest names only the last two. */

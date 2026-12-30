@@ -1,6 +1,6 @@
 // Keeps the painted textures in the browser (IndexedDB), about 70 MB, so that only the first visit has to paint them. They
 // are used again only while everything they were made with is unchanged: textures.js and all files it imports except three.
-const NAME = 'emberwake.buildings', STORE = 'textures', START = new URL('./textures.js',import.meta.url).href;
+const NAME = 'emberwake.buildings', STORE = 'textures';
 
 const done = ask => new Promise((yes,no)=>{ ask.onsuccess = ()=>yes(ask.result); ask.onerror = ask.onblocked = ()=>no(ask.error || new Error('blocked')); });
 async function open() {
@@ -10,9 +10,10 @@ async function open() {
 }
 /**
  * A number for everything that has a part in the painting. `cache` is 'force-cache' when saving: the files as this visit got
- * them, and not newer ones that were published since.
+ * them, and not newer ones that were published since. In a build the sources are gone, and tools/build.mjs puts the number in.
  */
 async function fingerprint(cache='default') {
+  if (globalThis.EMBERWAKE_PAINT) return globalThis.EMBERWAKE_PAINT;
   const texts = new Map();
   const read = async url => {
     if (texts.has(url)) return;
@@ -23,7 +24,7 @@ async function fingerprint(cache='default') {
     texts.set(url,text);
     await Promise.all([...text.matchAll(/^(?:import|export)\b[^'"]*?from\s*['"](\.[^'"]+)['"]/gm)].map(m=>read(new URL(m[1],url).href)));
   };
-  await read(START);
+  await read(new URL('./textures.js',import.meta.url).href);
   let a = 2166136261, b = 5381;
   const add = v => { a = Math.imul(a^v,16777619); b = Math.imul(b,33)+v|0; };
   for (const url of [...texts.keys()].sort()) { const text = texts.get(url); for (let i=0;i<text.length;i++) add(text.charCodeAt(i)); }

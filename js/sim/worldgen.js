@@ -7,7 +7,6 @@ import { FORM } from './enums.js';
 import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
 import { LEVELS } from '../data/levels.js';
-import { SCENERY } from '../data/scenery.js';
 import { makeEnemy } from './entities.js';
 import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
@@ -106,10 +105,10 @@ export function generateLevel(levelIdx) {
   }
   // Houses: a floor of wood, and a trodden way from the door. `wild` is the ground without them.
   const wild = Uint8Array.from(tiles), houses = [];
-  for (const { near, x, z, stores, ...options } of SCENERY[def.id]?.houses || []) {
+  for (const { near, x, z, stores, ...options } of def.houses || []) {
     const from = anchor(spots, near), house = from && { ...houseAt(from[0] + x, from[1] + z, options), stores };
     const why = !from ? `there is no "${near}"` : noRoom(house, { inbF, fidx, tiles, roadF, entities: c.entities, shapes: c.shapes, houses });
-    if (why) console.warn(`data/scenery.js: the house of ${def.id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`); else houses.push(house);
+    if (why) console.warn(`data/levels.js: the house of ${def.id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`); else houses.push(house);
   }
   for (const house of houses) {
     const { at, front } = doorway(house, 2.6), [dx, dz] = [front[0] - at[0], front[1] - at[1]], long = Math.hypot(dx, dz);
@@ -161,17 +160,17 @@ export function generateLevel(levelIdx) {
       .sort((p, q) => elev[q[0] + q[1] * W] - elev[p[0] + p[1] * W] || dist(p[0], p[1], en.x, en.y) - dist(q[0], q[1], en.x, en.y))[0];
     if (hi) c.entities.push({ kind: KIND.OBJECT, type: OBJECT.LOOSE_ROCK, x: hi[0], y: hi[1], hp: 6, tx: en.x, ty: en.y });
   }
-  plantSingles({ W, H, tiles, entities: c.entities, id: def.id, spots });
+  plantSingles({ W, H, tiles, entities: c.entities, id: def.id, trees: def.trees, spots });
   info.buildings = [...houses.map(({ stores, ...house }) => houseRect(house)), ...c.shapes.filter((sh) => sh.type === FORM.RECT)];
   const st = c.entities.find((e) => e.type === OBJECT.VILLAGE_STAIRS);
   if (st) info.stairs = { x: st.x, y: st.y };
   return { W, H, tiles, elev, entities: c.entities, spawn, info };
 }
 
-/** The world position that data/scenery.js measures from, or null if there is none of this name. `spots` has their coarse cells. */
+/** The world position that data/levels.js measures from, or null if there is none of this name. `spots` has their coarse cells. */
 const anchor = (spots, near) => (near ? spots[near] && [hx(...spots[near]), hz(...spots[near])] : [0, 0]);
 
-/** Why a house cannot stand where data/scenery.js wants it, or nothing if it can. */
+/** Why a house cannot stand where data/levels.js wants it, or nothing if it can. */
 function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
   for (const [x, y, wx, wz] of cellsRound(house)) {
     if (!underHouse(house, wx, wz, 0.3)) continue;
@@ -185,24 +184,24 @@ function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
   return e && `there is a ${e.type} in the way`;
 }
 
-/** Puts what the houses of data/scenery.js hold along their walls, away from the door. */
+/** Puts what the houses of data/levels.js hold along their walls, away from the door. */
 function stock({ tiles, W, houses, entities, id }) {
   for (const house of houses) {
     const free = storeCells(house).filter(([x, y]) => !TILES[tiles[x + y * W]].block);
     for (const { type, items, ...rest } of house.stores || []) {
       const i = free.findIndex(([x, y]) => !entities.some((e) => dist(e.x, e.y, x, y) < 0.7));
-      if (i < 0) { console.warn(`data/scenery.js: a ${type} of ${id} is left out: its house is full`); continue; }
+      if (i < 0) { console.warn(`data/levels.js: a ${type} of ${id} is left out: its house is full`); continue; }
       const [[x, y]] = free.splice(i, 1);
       entities.push({ kind: KIND.OBJECT, type, x, y, ...(type === OBJECT.CRATE && { hp: 8 }), ...rest, items: items.map(([item, q]) => ({ id: item, q })) });
     }
   }
 }
 
-/** The single trees of data/scenery.js. */
-function plantSingles({ W, H, tiles, entities, id, spots }) {
-  for (const { near, x, z, ...look } of SCENERY[id]?.trees || []) {
+/** The single trees of data/levels.js. */
+function plantSingles({ W, H, tiles, entities, id, trees = [], spots }) {
+  for (const { near, x, z, ...look } of trees) {
     const from = anchor(spots, near);
-    const skip = (why) => console.warn(`data/scenery.js: the ${look.species || 'tree'} of ${id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`);
+    const skip = (why) => console.warn(`data/levels.js: the ${look.species || 'tree'} of ${id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`);
     if (!from) { skip(`there is no "${near}"`); continue; }
     const [cx, cy] = worldToHex(from[0] + x, from[1] + z), t = cx >= 0 && cy >= 0 && cx < W && cy < H && TILES[tiles[cx + cy * W]];
     const there = entities.filter((e) => e.x === cx && e.y === cy), other = there.find((e) => !SCATTER.has(e.type));
@@ -543,7 +542,7 @@ function generateCoarse(levelIdx) {
   reserve(ex, ey, 2);
 
   // ---------- scatter resources
-  const woods = SCENERY[def.id]?.woods || {}, many = (ground) => woods[ground]?.density || 0;
+  const woods = def.woods || {}, many = (ground) => woods[ground]?.density || 0;
   const nearWater = (xx, yy) => { for (const [ax, ay] of discC(xx, yy, 2)) { const t = tiles[idx(ax, ay)]; if (t === T.SHALLOW || t === T.DEEP) return true; } return false; };
   for (let yy = 3; yy < H - 3; yy++) for (let xx = 3; xx < W - 3; xx++) {
     const i = idx(xx, yy);

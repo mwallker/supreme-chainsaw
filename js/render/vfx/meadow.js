@@ -2,13 +2,9 @@ import { KIND } from '../../data/enums.js';
 import { OBJECT } from '../../data/objects.js';
 import { GROUND_ID, SURFACE } from '../../sim/enums.js';
 import { BIOME, LAYER, PLANT, ROAD_SHAPE, SKY_WAY } from '../enums.js';
-import { dryGround } from './drylands.js';
+import { part } from './biome-parts.js';
 import { cliffFaces } from './cliffs.js';
-import { blightGround, corruption, growthMaterial, voidGrowth, voidMotes } from './void.js';
-import { cavern } from './caverns.js';
 import { dressCrossings } from './crossings.js';
-import { dripShape, sparShape } from './cave-stone.js';
-import { cityFoundation, onStreet, overlayPaving, pavingMap } from './city.js';
 import { dressRiver, waterLook } from './river.js';
 import { dressFalls } from './waterfalls.js';
 import { plantShadows } from './plant-shadows.js';
@@ -16,8 +12,8 @@ import { rockShadows } from './rock-shadows.js';
 import { SkyShade, seesSky } from './sky-shade.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
-import { frameCost } from '../frame-cost.js';
-import { named } from '../draw-list.js';
+import { frameCost } from '../measure.js';
+import { named } from '../named.js';
 import { breeze } from './wind.js';
 import { GRASS_LEAF, colonies, grassesOf, growGrass } from './grasses.js';
 import { grassColours } from './palettes.js';
@@ -383,7 +379,7 @@ export const KINDS = Object.values(PLANT);
 const PLANTS = [PLANT.GRASS,PLANT.HERB,PLANT.FLOWER,PLANT.LUPINE,PLANT.PAD];
 /** How far a growth of size 1 goes to each side at its foot. */
 const FOOT = {crystal:.46, thorn:.39, spar:.44, stalagmite:.4};
-const GROWTHS = [PLANT.CRYSTAL,PLANT.THORN], DRIPS = {spar:lod=>sparShape(lod), stalagmite:lod=>dripShape(3,lod)}, SOLID = new Set([PLANT.STONE,PLANT.BOULDER,...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
+const GROWTHS = [PLANT.CRYSTAL,PLANT.THORN], DRIPS = {spar:lod=>part.cave.sparShape(lod), stalagmite:lod=>part.cave.dripShape(3,lod)}, SOLID = new Set([PLANT.STONE,PLANT.BOULDER,...GROWTHS,...Object.keys(DRIPS)]); // what the void and the caverns grow is as hard as stone, see void.js and caverns.js
 const isPlant = kind => !SOLID.has(kind); // the kinds of grass of the biome are plants too
 // Width in metres of a leaf or petal of a plant of size 1. Of a lily pad, that of the marks on it.
 const LEAF = {grass:.036, herb:.086, flower:.04, lupine:.05, pad:.5, crystal:.1, thorn:.08, spar:.10, stalagmite:.07};
@@ -472,8 +468,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   root.add(pads,outcrop);
   r.scene.add(root);
   r.terrain.material.dispose();
-  const blight = look.ground.crust ? corruption(r,seed,{stage,built}) : null;
-  const cave = look.cave ? cavern(r,biome,seed,{stage,plan,built,strokes:brushMap(seed)}) : null;
+  const blight = look.ground.crust ? part.blight.corruption(r,seed,{stage,built}) : null;
+  const cave = look.cave ? part.cave.cavern(r,biome,seed,{stage,plan,built,strokes:brushMap(seed)}) : null;
   if (cave) root.add(cave.root);
   // What is in the way stands on the walking grid.
   const used = new Set(), align = (type,o)=>{ alignToGrid([Object.assign(o,{type})],used); return o; };
@@ -481,7 +477,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const {x,z,yaw} = align(g.kind,{x:g.x,z:g.z,w:g.size*FOOT[g.kind],yaw:g.yaw});
     Object.assign(g,{x,z,yaw});
   }
-  r.terrain.material = cave ? cave.ground(controls) : blight ? blightGround(r,biome,controls,brushMap(seed),blight) : dry ? dryGround(r,biome,controls,brushMap(seed))
+  r.terrain.material = cave ? cave.ground(controls) : blight ? part.blight.blightGround(r,biome,controls,brushMap(seed),blight) : dry ? part.dry.dryGround(r,biome,controls,brushMap(seed))
     : groundMaterial(r.lat,biome,controls,r.rig.sun,r.lowPower);
   const fall = r.lat.falls ? dressFalls(r,r.lat.falls,{look,water:waterLook(r,biome)}) : null;
   const crossings = dressCrossings(r,biome,seed);
@@ -491,12 +487,12 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   let foundation = null;
   if (city) {
     controls.road = road;
-    controls.pavingMap = pavingMap(seed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
+    controls.pavingMap = part.town.pavingMap(seed,r.lowPower,(...tuft)=>sprouts.push(tuft),road);
     controls.coverage = {value:1};
     controls.reliefScale = {value:1};
-    overlayPaving(r.terrain.material,controls);
+    part.town.overlayPaving(r.terrain.material,controls);
     if (road.shape===ROAD_SHAPE.CROSS) {
-      foundation = cityFoundation(controls,brushMap(seed),sunlight);
+      foundation = part.town.cityFoundation(controls,brushMap(seed),sunlight);
       if (!isReady('scenery:foundation')) {
         foundation.material.dispose();
         foundation.material = missingMaterial();
@@ -559,7 +555,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   }
   // A plant or pebble standing on the ground.
   function place(list,random,kind,x,z,size,tint,tile) {
-    if (city && onStreet(controls.pavingMap,x,z)) return;
+    if (city && part.town.onStreet(controls.pavingMap,x,z)) return;
     let y = r.gy(x,z);
     if (y < -.04) return;
     const pebble = kind===PLANT.STONE;
@@ -780,9 +776,9 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     const {leaf,ear} = grassColours(look,id);
     materials[id] = plantMaterial(grass,plantTones.grass,new THREE.Color(pivots.grass),leaf,ear,look.shine && new THREE.Color(look.glow).multiplyScalar(look.shine));
   }
-  if (blight) materials.crystal = materials.thorn = growthMaterial(r,look.glow);
+  if (blight) materials.crystal = materials.thorn = part.blight.growthMaterial(r,look.glow);
   if (cave) Object.assign(materials,cave.materials);
-  const motes = blight ? voidMotes(r,look.glow,isReady('scenery:motes')) : null;
+  const motes = blight ? part.blight.voidMotes(r,look.glow,isReady('scenery:motes')) : null;
   if (motes) root.add(motes.points);
   const geometries = new Map();
   function geometry(kind,variant) {
@@ -790,7 +786,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     let geo = geometries.get(key);
     if (!geo) geometries.set(key, geo = kind===PLANT.PAD ? lilyPad(variant)
       : kind===PLANT.STONE ? stoneGeometry(seed,-variant,{open:true})
-      : GROWTHS.includes(kind) ? voidGrowth(kind,variant)
+      : GROWTHS.includes(kind) ? part.blight.voidGrowth(kind,variant)
       : DRIPS[kind] ? DRIPS[kind](variant)
       : kinds.has(kind) ? growGrass(kinds.get(kind),variant)
       : plant(kind,meadowy,variant));
@@ -992,6 +988,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     deckAt:crossings?.at, nearCrossing:crossings?.near,
     /** The mood of the light, see palettes.js. The renderer mixes it into the light of the day. */
     air:look.air,
+    /** The colours of the finished picture, see palettes.js and ../paint-filter.js. */
+    grade:look.grade,
     /** Under solid rock, where the floor is at a point: the camera does not climb over the rock. */
     footAt:cave?.footAt,
     /** And how high the rock is drawn there for a camera, which some of it is cut off for. */

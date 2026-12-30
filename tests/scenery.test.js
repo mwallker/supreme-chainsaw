@@ -1,10 +1,9 @@
-// data/scenery.js is edited by hand: whatever it names must exist and find its place, and the woods must stay where the encounters were tuned.
+// data/levels.js is edited by hand: whatever it names must exist and find its place, and the woods must stay where the encounters were tuned.
 import assert from 'node:assert/strict';
-import { SCENERY } from '../js/data/scenery.js';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
 import { species } from '../js/render/trees/species.js';
-import { choices } from '../js/render/buildings/plan.js';
+import { choices } from '../js/plans/house.js';
 import { ITEMS } from '../js/data/items.js';
 import { generateLevel } from '../js/sim/worldgen.js';
 import { Game } from '../js/sim/game.js';
@@ -21,10 +20,13 @@ const isTree = ({ species: kind, shape, leaves, age }, at) => {
   assert.ok(shape === undefined || species[kind].shapes[shape], `${at}: a ${kind} has no shape "${shape}", only ${Object.keys(species[kind].shapes).join(', ')}`);
   for (const v of [leaves, age]) assert.ok(v === undefined || v >= 0 && v <= 1, `${at}: leaves and age run from 0 to 1`);
 };
-known(SCENERY, LEVELS.map((l) => l.id), 'SCENERY');
-LEVELS.forEach(({ id }, i) => {
-  const { woods = {}, trees = [], houses = [], ...rest } = SCENERY[id];
-  known(rest, [], id); known(woods, ['forest', 'meadow', 'ash', 'other'], `${id}.woods`);
+const once = (ids, what) => assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], `two ${what} are called the same`);
+once(LEVELS.map((l) => l.id), 'locations');
+once(LEVELS.flatMap((l) => l.encounters.flatMap((e) => e.id ?? [])), 'fights'); // sim/worldgen.js looks them up among all levels
+LEVELS.forEach((def, i) => {
+  const { id, woods = {}, trees = [], houses = [] } = def;
+  known(def, ['id', 'biome', 'name', 'seed', 'W', 'H', 'time', 'weather', 'blurb', 'terrain', 'palette', 'village', 'supplies', 'encounters', 'woods', 'trees', 'houses'], id);
+  known(woods, ['forest', 'meadow', 'ash', 'other'], `${id}.woods`);
   for (const [ground, wood] of Object.entries(woods)) {
     const at = `${id}.woods.${ground}`, { density, scale: [least, most], mix } = wood;
     known(wood, ['density', 'scale', 'mix'], at);
@@ -72,7 +74,7 @@ LEVELS.forEach(({ id }, i) => {
     assert.ok(off < 0.6, `the way in leads through the door, not ${off.toFixed(2)} m beside it`);
     for (const e of kept) if (indoors(house, hx(e.x, e.y), hz(e.x, e.y))) { stored++; assert.ok(way(e.x, e.y, 1), `a ${e.type} can be reached`); }
   }
-  assert.equal(stored, SCENERY.greenwood.houses.reduce((n, h) => n + (h.stores?.length || 0), 0), 'everything that is kept in a house is there');
+  assert.equal(stored, LEVELS[0].houses.reduce((n, h) => n + (h.stores?.length || 0), 0), 'everything that is kept in a house is there');
   // Houses outlast a blast, and a save.
   const walls = levelInfo.walls.filter((w) => w[6]).length, [x, y] = cellsRound(housesOf(levelInfo)[0]).find(([, , wx, wz]) => indoors(housesOf(levelInfo)[0], wx, wz, 0.5));
   blastTerrain(G, x, y, 4);
@@ -84,7 +86,7 @@ LEVELS.forEach(({ id }, i) => {
 // A house changes nothing but the ground around it: whoever moves one must not move the ledges of the whole level. (Beside an encounter it may:
 // the rock that overlooks the site has to find another place.)
 {
-  const { greenwood } = SCENERY, { houses } = greenwood, bare = (greenwood.houses = [], generateLevel(0));
+  const [greenwood] = LEVELS, { houses } = greenwood, bare = (greenwood.houses = [], generateLevel(0));
   const woods = bare.entities.filter((e) => e.type === 'tree' && !e.look && hx(e.x, e.y) > 30);
   let stood = 0;
   for (let k = 0; k < woods.length && stood < 8; k++) {
@@ -102,8 +104,8 @@ LEVELS.forEach(({ id }, i) => {
 }
 
 // Something that cannot stand is left out and says why; the level still loads.
-SCENERY.greenwood.trees.push({ near: 'nowhere', x: 0, z: 0, species: 'elm' }, { near: 'start', x: 0.5, z: -0.87, species: 'elm' }, { x: -5, z: 3, species: 'elm' });
-SCENERY.greenwood.houses.push({ near: 'nowhere', x: 0, z: 0, seed: 1 }, { near: 'start', x: 0, z: 0, seed: 1 }, { near: 'start', x: -7, z: -4.5, seed: 1 }, { x: 1, z: 1, seed: 1 });
+LEVELS[0].trees.push({ near: 'nowhere', x: 0, z: 0, species: 'elm' }, { near: 'start', x: 0.5, z: -0.87, species: 'elm' }, { x: -5, z: 3, species: 'elm' });
+LEVELS[0].houses.push({ near: 'nowhere', x: 0, z: 0, seed: 1 }, { near: 'start', x: 0, z: 0, seed: 1 }, { near: 'start', x: -7, z: -4.5, seed: 1 }, { x: 1, z: 1, seed: 1 });
 const [nowhere, onRoad, taken, off] = (generateLevel(0), warnings.splice(0, 4));
 assert.ok(/house.*no "nowhere"/.test(nowhere) && /the road|in the way/.test(onRoad) && /another house/.test(taken) && /off the map|below it/.test(off), [nowhere, onRoad, taken, off].join('\n'));
 assert.equal(warnings.length, 3, warnings.join('\n'));

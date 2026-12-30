@@ -35,7 +35,7 @@ const RUNS = Math.max(1, +option('runs', 2) || 2), PARTS = option('only', 'load,
 
 /** Functions that are timed, by file. The label names the stage; time inside a nested stage counts only there. */
 const STAGES = {
-  'js/render/buildings/plan.js': { cottagePlan: 'plan' },
+  'js/plans/house.js': { cottagePlan: 'plan' },
   'js/render/buildings/cottage.js': { buildCottage: 'geometry' },
   'js/render/models/world-models.js': { updateModels: 'house in frame' }, // per frame, what the house itself does on the processor
   'js/render/buildings/joints.js': { bakeJoints: 'shade' },
@@ -298,11 +298,12 @@ function probe() {
     for (let i = 0; i < 100 && r.gl.domElement.width !== size.width; i++) await tick(100);
     if (r.gl.domElement.width !== size.width) throw new Error(`the canvas did not become ${size.width} wide`);
     for (let i = 0; i < (soft ? 2 : 20); i++) await tick(100); // until the camera rests
-    const out = { on: [], off: [] }, kinds = ['scene', 'shadow', 'painting', 'smoothing'], saved = r.paint.enabled;
+    const out = { on: [], off: [] }, kinds = ['scene', 'shadow', 'painting', 'smoothing'], saved = r.paint.enabled, share = r.paint.gradeShare;
     let lost = 0;
     try {
       for (let n = 0; n < rounds; n++) for (const name of n % 2 ? ['off', 'on'] : ['on', 'off']) {
         r.paint.enabled = name === 'on';
+        r.paint.gradeShare = name === 'on' ? share : 0; // without the painted look the colours of the biome would have a pass of their own
         const js = [], sets = [], whole = [];
         for (let i = 0; i < (soft ? 1 : 3); i++) await tick();
         if (soft) sync();
@@ -322,7 +323,7 @@ function probe() {
         }
         out[name].push(Object.fromEntries(Object.entries(value).map(([k, v]) => [k, round(v)])));
       }
-    } finally { r.paint.enabled = saved; }
+    } finally { r.paint.enabled = saved; r.paint.gradeShare = share; }
     take();
     return { ...out, lost, timed: soft || !!timer };
   };

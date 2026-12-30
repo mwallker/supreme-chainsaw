@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 // The wind of a scene. Everything that sways shares these uniforms, so one gust bends the grass and the trees above it.
-export const breeze = {seconds:{value:0}, wind:{value:new THREE.Vector3()}};
+// `windFocus` is the point {x, z} that the camera looks at: far from it nothing sways, see stillness.js.
+export const breeze = {seconds:{value:0}, wind:{value:new THREE.Vector3()}, windFocus:{value:new THREE.Vector2()}};
 const FORCE = [0,.85,1.9]; // calm, breeze, gale
 /** `str` is 0, 1 or 2 in the campaign. The playground also has what is between. */
 const forceOf = str => { const i = str<1 ? 0 : 1; return FORCE[i]+(FORCE[i+1]-FORCE[i])*(str-i); };

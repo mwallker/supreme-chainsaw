@@ -8,7 +8,7 @@
 // A few directions are done in a frame. When something was built or taken away, all of it is done again, and the old bake stays until then.
 import * as THREE from 'three';
 import { BIOME, SKY_WAY } from '../enums.js';
-import { frameCost } from '../frame-cost.js';
+import { frameCost } from '../measure.js';
 import { WIDE, layout } from '../trees/atlas.js';
 import { blockerFragment, blockerVertex, trunkFootFragment, trunkFootVertex, gridFillFragment, gridLayerFragment, gridRayFragment, groundMapFragment, groundRayFragment, skyHead, skyWay, wholeVertex } from '../shaders/sky-shade.glsl.js';
 

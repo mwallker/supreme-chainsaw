@@ -10,11 +10,8 @@ import { BIOME, CHANGE, GROUP } from './enums.js';
 import { FX, REACTION, SURFACE } from '../sim/enums.js';
 import { PostAA } from './post-aa.js';
 import { PaintFilter } from './paint-filter.js';
-import { MeshView } from './mesh-view.js';
-import { trackGpuMemory } from './gpu-cost.js';
-import { STAGE, frameCost } from './frame-cost.js';
-import { OverdrawView } from './overdraw.js';
-import { named } from './draw-list.js';
+import { STAGE, frameCost } from './measure.js';
+import { named } from './named.js';
 import { STATUS_HANDLED } from './vfx/statuses.js';
 import { StatusBodies } from './vfx/status/bodies.js';
 import { bubbleCycle, bubbleMaterial, rippleMaterial } from './vfx/poison.js';
@@ -25,8 +22,8 @@ import { iceChips, frostCast, fractureMap } from './vfx/frost.js';
 import { levelScenery, dressBiome } from './vfx/land.js';
 import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
-import { blow } from './vfx/wind.js';
-import { shapeDunes } from './vfx/drylands.js';
+import { blow, breeze } from './vfx/wind.js';
+import { part } from './vfx/biome-parts.js';
 import { SkyShade } from './vfx/sky-shade.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
@@ -44,6 +41,7 @@ import { NEXT_FRAME, WorldLoader, nearFirst } from './world-loader.js';
 import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
 import { STAGES, recoil } from './stages.js';
 import { pose, endMotion } from './motions.js';
+import { isStill } from './stillness.js';
 import { blobCut, blobHead, blobMaskHead, blobMaskMain } from './shaders/blob.glsl.js';
 import { fieldFragment, fieldVertex } from './shaders/field.glsl.js';
 import { particleFragment, particleVertex } from './shaders/particles.glsl.js';
@@ -54,7 +52,7 @@ import { WalkGrid } from './walk-grid.js';
 import { T, TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, OBJECT } from '../data/objects.js';
-import { STATUS } from '../sim/rules.js';
+import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
@@ -583,7 +581,7 @@ class FieldLayer {
 }
 
 export class Renderer {
-  constructor(canvas, view, { reduced = false } = {}) {
+  constructor(canvas, view, { reduced = false, tools = {} } = {}) {
     this.cv = canvas;
     this.effects = loadEffects();
     this.view = view;
@@ -597,7 +595,7 @@ export class Renderer {
     // phones/tablets: lower resolution, smaller shadow map, less grass
     this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    trackGpuMemory(this.gl.getContext()); // before anything is uploaded
+    tools.trackGpuMemory?.(this.gl.getContext()); // before anything is uploaded
     this.ratio = reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1);
     this.gl.setPixelRatio(this.ratio);
     if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
@@ -607,8 +605,9 @@ export class Renderer {
     this.gl.toneMappingExposure = 1.05;
     this.paint = new PaintFilter(this.gl, this.lowPower);
     this.postAA = new PostAA(this.gl);
-    this.meshView = new MeshView(this.gl); // off until someone sets `on`
-    this.overdraw = new OverdrawView(this.gl); // so is this one, which covers the picture
+    // The views of the developer tools, null if the page hands none in: see MeshView and OverdrawView. Both are off until someone sets `on`.
+    this.meshView = tools.MeshView ? new tools.MeshView(this.gl) : null;
+    this.overdraw = tools.OverdrawView ? new tools.OverdrawView(this.gl) : null;
     this.scene = new THREE.Scene();
     this.sky = new THREE.Color('#9bb7c9');
     this.scene.background = this.sky.clone();
@@ -1043,7 +1042,7 @@ export class Renderer {
     // dunes: the playground ridges everything around its stage, a campaign map ridges its sand
     if (scenery.biome?.id === BIOME.DUNES) {
       const { stage } = scenery;
-      shapeDunes(this.lat, scenery.seed, WATER_Y, stage
+      part.dry?.shapeDunes(this.lat, scenery.seed, WATER_Y, stage
         ? (k, x, z) => THREE.MathUtils.smoothstep(Math.hypot(x - stage.x, z - stage.z), 2.7, 5.3)
         : (k) => sand[k]);
     }
@@ -1455,13 +1454,13 @@ export class Renderer {
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
       r.inner.rotation.z += ((lying ? Math.PI / 2 : 0) - r.inner.rotation.z) * Math.min(1, dt * 6);
-      const still = r.g.userData.statusBody?.still;
+      const far = isStill(this, gx, gz), still = far || r.g.userData.statusBody?.still;
       if (still && !lying) r.inner.position.y = r.float ? 0.35 : 0; // it cannot move
       else r.inner.position.y = lying ? 0.2 : r.float ? 0.35 + Math.sin(t * 2.5 + e.x) * 0.12 : r.animate ? 0 : Math.abs(Math.sin(t * 9)) * (mdx * mdx + mdz * mdz > 0.0004 ? 0.06 : 0);
       if (r.squash && !still) r.inner.scale.set(1 + Math.sin(t * 4) * 0.06, 1 - Math.sin(t * 4) * 0.06, 1 + Math.sin(t * 4) * 0.06);
       pose(r, t * 1000, !lying && !still);
       this.bodies.hold(r, e, lying ? null : e.st);
-      r.animate?.(e, t);
+      if (!far || !r.posed) { r.animate?.(e, t); r.posed = true; } // the first pose also puts the gear into the hands
       r.detail?.(metre * r.inner.scale.x / this.camera.position.distanceTo(r.g.position));
       if (r.g.userData.statusBody) r.g.userData.statusBody.under = S.surfaces[this.view.map.idx(e.x, e.y)]?.type;
       if (!lying && e.st) this.missingMotes(r, e.st, t);
@@ -1492,9 +1491,9 @@ export class Renderer {
     }
     bubbles.begin();
     ripples.begin();
-    this.bodies.liquids(t);
+    this.bodies.liquids();
     for (const [x,y,z,seed,limit] of this.poisonVents) {
-      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,t);
+      if (Math.abs(x-this.cam.x)<32 && Math.abs(z-this.cam.y)<32) bubbleCycle(bubbles,ripples,x,y,z,seed,limit,isStill(this,x,z) ? 0 : t);
     }
     bubbles.end();
     ripples.end();
@@ -1550,7 +1549,7 @@ export class Renderer {
         lightCands.push([V.x, V.y + 0.3, V.z, 1.1, e.id]);
       }
     }
-    this.bodies.flames(t, heightScale, lightCands);
+    this.bodies.flames(heightScale, lightCands);
     // fires and lamps that belong to houses: { x, y, z, light, flame }, with either strength left out
     for (const h of houseFires) {
       if (Math.abs(h.x - this.cam.x) >= 32 || Math.abs(h.z - this.cam.y) >= 32) continue;
@@ -1578,7 +1577,8 @@ export class Renderer {
       }
       if (carrier) l.position.copy(V.set(-0.3, 1.25, 0.12).applyEuler(carrier.g.rotation).add(carrier.g.position));
       else l.position.set(c[0], c[1], c[2]);
-      l.intensity = (4 + Math.sin(t * 13 + i) * 0.8 + Math.sin(t * 7.3 + i * 2) * 0.6 + Math.sin(t * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
+      const at = isStill(this, l.position.x, l.position.z) ? 0 : t; // the light of a still flame does not flicker
+      l.intensity = (4 + Math.sin(at * 13 + i) * 0.8 + Math.sin(at * 7.3 + i * 2) * 0.6 + Math.sin(at * 23.7 + i) * 0.3) * c[3] * this.effects.fireLight;
     });
     const water = this.chargedWater.mesh.material.uniforms;
     water.time.value = t;
@@ -2249,6 +2249,7 @@ export class Renderer {
     // pulse lit dynamic objects (forge glow) and steam drift
     this.p.steam.mesh.position.y = Math.sin(t * 1.5) * 0.05;
     this.waterTime.value = t;
+    breeze.windFocus.value.set(this.cam.x, this.cam.y);
     blow(dt, this.wind ?? windAt(S));
     this.flash.intensity *= Math.pow(0.02, dt);
     // fx
@@ -2266,13 +2267,14 @@ export class Renderer {
       frameCost.stage(STAGE.SCENE);
       this.gl.render(this.scene, this.camera);
       frameCost.stage(STAGE.PAINT);
+      this.paint.grade = this.land?.grade ?? null;
       this.paint.render();
       frameCost.stage(STAGE.VIEW);
-      if (!this.overdraw.on) this.meshView.render(this.scene, this.camera);
+      if (!this.overdraw?.on) this.meshView?.render(this.scene, this.camera);
       frameCost.stage(STAGE.SMOOTHING);
       this.postAA.render();
       frameCost.stage(STAGE.VIEW);
-      this.overdraw.render(this.scene, this.camera);
+      this.overdraw?.render(this.scene, this.camera);
     }
     frameCost.stage(STAGE.REST);
     if (!this.loading) this.effectsReady ??= this.warmEffects(); // after the first picture, so that it does not wait

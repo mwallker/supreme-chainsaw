@@ -1,6 +1,6 @@
 import { PIECE, REGION } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
-import { DOOR, DOOR_TOP, EAVE, GLASS, JETTY, UPPER, WALL, WINDOWS } from './plan.js';
+import { DOOR, DOOR_TOP, EAVE, GLASS, JETTY, UPPER, WALL, WINDOWS } from '../../plans/house.js';
 import { at, atStack, GLAZED, STACK, COURSES, wallLine } from './atlas.js';
 import { COURSE, END, FLAT, TOP, strip, strips } from './shingles.js';
 import { BANDS, DEEP, LENGTH, LOOSE, STRAW, TIP, TOP as CREST, comb, swell, wave } from './straw.js';

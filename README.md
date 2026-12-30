@@ -2,7 +2,7 @@
 
 A **3D** browser prototype of an open-world RPG with **turn-based action-point combat**, a deep **crafting & item interaction** system and **peer-to-peer co-op for up to 4 players** (one player hosts — no dedicated server).
 
-No build step and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is ordinary continuous 3D — smooth hilly terrain with real elevation (slopes, rock outcrops, cliffs you climb by scaffolds and ledges, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera. Distances, movement, targeting and line of sight all work in real metres: creatures walk straight lines at any angle and ranges are true circles. Underneath, an invisible half-metre **hex cell grid** only handles pathfinding, surfaces and what stands where.
+No build step while developing and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is ordinary continuous 3D — smooth hilly terrain with real elevation (slopes, rock outcrops, cliffs you climb by scaffolds and ledges, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera. Distances, movement, targeting and line of sight all work in real metres: creatures walk straight lines at any angle and ranges are true circles. Underneath, an invisible half-metre **hex cell grid** only handles pathfinding, surfaces and what stands where.
 
 ## Run it
 
@@ -13,6 +13,8 @@ python3 -m http.server 8080      # or: npm start
 # open http://localhost:8080
 ```
 
+To see what each page pulls in, run `npm run deps` and open `.perf/deps-map.html`: file sizes by layer, the chain of imports that brings a file, and what would go with it. For the game it counts the code of those biomes only that a location in `js/data/levels.js` names.
+
 For development use the hot-reload server (no dependencies, `tools/dev-server.mjs`):
 
 ```sh
@@ -21,7 +23,20 @@ npm run dev      # http://localhost:8080 (PORT=3000 npm run dev for another port
 
 Editing a `.css` file swaps the styles in place, so the running game and its state are kept. Any other change under `js/`, `img/`, `vendor/` or to the two HTML pages reloads the tab. Both the game and the [showroom](vfx-showroom.html) are covered, and tabs reconnect after the server restarts. The reload client is injected while serving, so nothing in the sources changes.
 
-It also works as-is on any static host (GitHub Pages, Netlify…). Peers need to reach the page and each other.
+It also works as-is on any static host. Peers need to reach the page and each other.
+
+### Publish it
+
+```sh
+npm run build      # writes dist/: the game alone, without the test pages, tests, tools and docs
+npm run preview    # http://localhost:8081, serves dist/
+```
+
+`tools/build.mjs` makes one minified script and one style sheet for the page. Of the code of single biomes it takes only what the locations in `js/data/levels.js` need. It leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
+
+[docs/DEPLOY.md](docs/DEPLOY.md) says step by step how to put it on Cloudflare Pages or itch.io.
+
+An image that the HUD finds by an id (items, skills, heroes) must lie in a folder listed in `BY_ID` in `tools/build.mjs`, and a new worker needs a name ending in `-thread.js`. The build stops with an error when it meets something it cannot place.
 
 ### Visual effects
 
@@ -29,7 +44,7 @@ The [illustrated visual style guide](docs/VISUAL-STYLE.md) describes the intende
 
 Use the gear button in the game or **Effect settings** in the [showroom](vfx-showroom.html) to tune fire density, brightness, local lighting, glowing ground cracks, lightning glow and contact flashes. The showroom saves its settings separately from the campaign in this browser. In the showroom, Reset sliders restores the default slider values. Fire intensity scales flame height, ember rise, density, brightness and cast light together from 0% (coals only) to 200%. Above 100%, height increases more slowly, reaching 133% of normal at full intensity. Light range adjusts the reach of the cast light independently. Both default to 100%.
 
-**Painted look** in the showroom tunes the painting filter: strength, fine detail, brush size, stroke length, ink outlines, paint thickness, light steps, color richness and contrast (100% leaves it as it is). Untick **Show** to compare with the plain picture. The panel also shows how long the filter takes on the graphics card, where the browser can measure it (Chrome and Edge). The sliders are saved in this browser for the showroom only; the campaign uses the defaults.
+**Picture** in the showroom holds two switches that do not depend on each other, and the Settings window has them too. **Cartoon look** is the painting filter. **Color grading** gives each biome that has a `grade` colors of its own, from 0 to 150% strong. *Parts of the grading* sets its two tints, saturation and contrast apart from each other. *Parts of the cartoon look* tunes the filter: strength, fine detail, brush size, stroke length, ink outlines, paint thickness, light steps, color richness and contrast (100% leaves it as it is). It also shows how long the filter takes on the graphics card, where the browser can measure it (Chrome and Edge). The sliders of the parts are saved in this browser for the showroom only; the campaign uses the defaults.
 
 Open the [Training dummy](vfx-showroom.html?biome=empty&effect=dummy) at the top of the showroom's left panel. Choose an action or skill, toggle one or more statuses, and optionally put a surface under the dummy. Drag **Animation** to pause at a specific frame. Change a status to compare that frame, or press **Play** to resume. **Clear** removes the statuses. The address keeps the action, statuses, surface and biome.
 
@@ -84,7 +99,8 @@ The start screen has two choices — **New campaign** and **Continue campaign** 
 
 The host's browser runs the authoritative simulation; there is no dedicated server. Clients send *intents* (move, attack, combine…); the host validates them and streams per-entity JSON diffs back at 10 Hz. Players never choose a connection type: one room code works for everything.
 
-- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake.
+- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake. Where that fails for some players, a relay of our own can carry the messages instead (`server/`, off until it is deployed).
+- Transports are separate from the game: [docs/NETWORK.md](docs/NETWORK.md) tells how to add one and how to deploy the relay.
 - Other tabs of the same browser connect without any server (`BroadcastChannel`), which is also how to test multiplayer on one computer: each tab is its own player. If the internet service is unreachable, the host sees a notice and the code still works for the same browser.
 - A heartbeat frees the slot of anyone who disappears without saying goodbye.
 - Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
@@ -309,18 +325,20 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 ```
 js/
   data/      items, recipes, enemies, classes, objects, tiles (pure data)
-  data/scenery.js  which houses stand and which trees grow in each level of the campaign, and where: edit it to change them
+  data/levels.js  the campaign as a list of locations, each with its biome, land, fights, items, houses and trees: edit it to change them
   sim/houses.js  the walls, doorways and furniture of those houses, from the plans that are drawn
   sim/       authoritative game: game.js (turns, actions, movement), rules.js (statuses,
              surfaces, damage), crafting.js, interact.js (item→world rules), skills.js, ai.js,
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
              A* with any-angle straightening, 3D line of sight), hex.js (cell grid math), entities.js
-  net/       transport.js (PeerJS / BroadcastChannel + chunking; copy-paste WebRTC signalling is still there but no longer offered in the UI), session.js (host diffing, client replica)
+  net/       session.js (host diffing, client replica), rooms.js (opens and joins rooms on every transport), channel.js (messages, chunking), transports/ (tabs.js, peerjs.js, relay.js; manual.js, copy-paste WebRTC signalling, is not offered in the UI)
   sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   ui/fps.js  the performance panel; F3 hides and shows it
+  render/measure.js  where the drawing code says what takes the time of a frame; does nothing until the performance panel is there
   render/gpu-cost.js  times the graphics card and counts the memory it holds, for the performance panel
+  render/named.js  gives a mesh its `name` ("Group/thing"), which says what it belongs to
   render/draw-list.js  counts draw calls by what is drawn, from the `name` ("Group/thing") of a mesh or its nearest named parent
   ui/draw-table.js  shows them as a list in the performance panel
   ui/camera-keys.js  moves the camera of the showroom with WASD
@@ -329,12 +347,14 @@ js/
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
   render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
+  render/vfx/biome-parts.js  the code that only some biomes need, loaded when one is named: the game names those of its locations
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh
   render/vfx/rock-face.js  the tile of broken rock that cliffs show, cut and baked in code
   render/shaders/  all shader code (GLSL), as `*.glsl.js` modules that the materials import
   render/shared-mesh.js  draws what shares a shape and a material in one call, wherever on the land it stands
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
-  render/buildings/  procedural houses: plan.js (pure layout data), elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
+  plans/        what a seed gives, without drawing it: house.js (walls, openings, furniture), woods.js (the colours of wood)
+  render/buildings/  procedural houses: elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
@@ -348,7 +368,10 @@ tests/gpu-cost.test.js   the performance panel: memory is counted right, the car
 tests/draw-list.test.js   the list of draw calls adds up, and tells the picture from its shadows
 tests/merge-parts.test.js   every creature and object looks the same after its parts are merged, and takes few draw calls
 tests/shaders.test.js   shader code is only in render/shaders, and no two pieces have the same name
-tests/scenery.test.js   data/scenery.js names only what exists, and all of it finds its place
+tests/scenery.test.js   data/levels.js names only what exists, and all of it finds its place
+server/   the relay for multiplayer, a Cloudflare Worker, see docs/NETWORK.md
+tests/rooms.test.js   a game of four over the relay, and how transports are chosen
+tools/build.mjs     makes dist/ for a static host (`npm run build`), see "Publish it"
 tools/balance.mjs   bot-vs-bot balance harness (see above); docs/BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see docs/BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see docs/TREES.md
@@ -366,6 +389,7 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 - **Overlays are circles, not cells.** Ranges and blast areas are soft polar meshes that hug the terrain (`DiscLayer`), with a thin rim at exactly the radius; the range disc is tinted by light and left unlit where the caster has no line of sight. On your turn in combat the whole area you can walk to with your movement points is shaded, with a bright edge (`reachField` in `js/sim/map.js`): it bends round walls, cliffs, trees and other creatures exactly as real routes do, and climbs cost their pause. The path preview under the pointer is a dotted line along the real route, green while affordable and red beyond.
 - Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 8 point lights assigned to the nearest fires. How to keep it fast, and how to measure it, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Painted look** (`js/render/paint-filter.js`) repaints every finished frame of the campaign and the showroom: brush dabs that follow the shapes (an anisotropic Kuwahara filter), ink outlines, light steps and richer color. The defaults are `paintControls` in `js/render/vfx/settings.js`.
+- **Color grading** is the last step of the same filter, and a single pass of its own when the painted look is off. Its numbers are the `grade` of each biome in `js/render/vfx/palettes.js`. Very strong colors, such as fire, keep their own.
 - **Anti-aliasing** runs in two steps on every device: MSAA on the canvas for triangle edges, then an SMAA pass over the finished frame for edges drawn inside shaders (`js/render/post-aa.js`; the pass itself is vendored from Three.js r160).
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 
@@ -373,4 +397,4 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 
 - The whole party is pulled into a fight, even members far away.
 - The world is fully visible. Defeated enemies stay defeated, and the host runs the simulation.
-- Internet play depends on the public PeerJS broker being up; some strict NATs need a TURN server, which isn't included.
+- Internet play depends on the public PeerJS broker being up; some strict NATs need the relay, see docs/NETWORK.md.

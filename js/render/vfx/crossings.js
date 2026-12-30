@@ -10,11 +10,11 @@ import { CROSSING, REGION } from '../enums.js';
 import { mulberry32, vnoise } from '../../rng.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { named } from '../draw-list.js';
+import { named } from '../named.js';
 import { at as spot } from '../buildings/atlas.js';
 import { Assembly, Element } from '../buildings/kit.js';
 import { place, raise } from './mine.js';
-import { growthMaterial } from './void.js';
+import { part } from './biome-parts.js';
 import { seesSky } from './sky-shade.js';
 import { HALF, REST, across, cellsOf } from './crossings-plan.js';
 
@@ -237,7 +237,7 @@ export function dressCrossings(r, biome, seed) {
       const group = new THREE.Group();
       root.add(group);
       for (const [kind,geometry] of shapes) {
-        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind!==CROSSING.CRYSTAL ? ground : seesSky(growthMaterial(r,biome.look.glow),r.skyShade);
+        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind!==CROSSING.CRYSTAL ? ground : seesSky(part.blight.growthMaterial(r,biome.look.glow),r.skyShade);
         const mesh = kind===CROSSING.CRYSTAL ? new THREE.InstancedMesh(geometry,material,1) : new THREE.Mesh(geometry,material); // the material of what grows takes instances
         if (kind===CROSSING.CRYSTAL) { mesh.setMatrixAt(0,new THREE.Matrix4()); mesh.setColorAt(0,new THREE.Color(1,1,1)); }
         mesh.castShadow = mesh.receiveShadow = true;

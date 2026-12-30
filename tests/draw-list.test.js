@@ -1,6 +1,7 @@
 // The list of draw calls: it adds up, tells the picture from its shadows, and knows what a mesh belongs to.
 import assert from 'node:assert/strict';
-import { DrawList, named, sourceOf } from '../js/render/draw-list.js';
+import { DrawList, sourceOf } from '../js/render/draw-list.js';
+import { named } from '../js/render/named.js';
 
 assert.equal(named('Objects', 'burning_tree'), 'Objects/Burning tree');
 const wolf = { name: 'Creatures/Wolf' }, leg = { name: 'left leg', parent: { parent: wolf } };

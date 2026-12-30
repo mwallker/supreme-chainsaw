@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { LAYER, REGION, TASK } from '../enums.js';
-import { at as spot, BALK, LONG, TIMBER, TIMBERS } from './atlas.js';
+import { at as spot, BALK, isWood, LONG, TIMBER, TIMBERS } from './atlas.js';
 import { join, pack } from './joints.js';
 import { clamp } from './brush.js';
-import { isWood } from './stains.js';
 import { UP, add, cross, dot, lerp, scale, sub, unit } from './vector.js';
 
 export { UP, add, cross, dot, lerp, scale, sub, unit };
@@ -279,7 +278,7 @@ export class Element {
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.
  */
 export class Assembly {
-  /** `stain` is what the colour of all wood is multiplied by, see stains.js, and `wooden(u,v)` says which points of the sheet are wood. */
+  /** `stain` is what the colour of all wood is multiplied by, see plans/woods.js, and `wooden(u,v)` says which points of the sheet are wood. */
   constructor({warp,shade,stain,wooden=isWood}={}) { this.wooden = wooden; this.warp = warp; this.shade = shade; this.stain = stain; this.parts = new Map(); this.rims = []; this.softs = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
   /**
    * Stamp `element` with its origin at `o` and its axes along X, Y and Z, whose lengths scale it.

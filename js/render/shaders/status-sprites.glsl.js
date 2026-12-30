@@ -1,11 +1,16 @@
 // The small things in the air and on the ground round a body: mist, drops, sparks, clods. All of them are drawn in one call, see vfx/status/sprites.js.
 
+import { stillClock } from './stillness.glsl.js';
+
 export const spriteVertex = /* glsl */ `
+${stillClock}
+flat varying float clock;
 attribute vec4 spot, span, tint, more; // middle and kind · size and way of facing · colour and strength · seed, age, slope of the ground
 varying vec2 p;
 varying vec4 color_, extra;
 varying float kind, glow;
 void main() {
+  clock = clockAt(spot.xz);
   p = position.xy*2.0;
   kind = spot.w;
   color_ = tint;
@@ -36,7 +41,8 @@ void main() {
 
 export const spriteFragment = /* glsl */ `
 uniform sampler2D noiseMap;
-uniform float daylight, seconds;
+uniform float daylight;
+flat varying float clock;
 uniform vec3 sun;
 varying vec2 p;
 varying vec4 color_, extra;
@@ -47,7 +53,7 @@ void main() {
   vec3 c = color_.rgb;
   vec3 light = normalize((viewMatrix*vec4(sun,0.0)).xyz);
   if (kind < 0.5) { // mist
-    vec2 d = p*vec2(0.016,0.012)+seed*vec2(7.3,3.1)+vec2(0.0,-seconds*0.006);
+    vec2 d = p*vec2(0.016,0.012)+seed*vec2(7.3,3.1)+vec2(0.0,-clock*0.006);
     float wisp = texture2D(noiseMap,d).r*0.72+texture2D(noiseMap,d*2.6).g*0.28;
     a = pow(max(0.0,1.0-r),1.25)*smoothstep(0.12+0.42*age,0.72+0.22*age,wisp);
     c *= 0.78+0.42*wisp;
@@ -89,7 +95,7 @@ void main() {
     edge = min(edge,0.97);
     a = 1.0-smoothstep(edge-0.13,edge,r);
     c *= 0.86+0.30*smoothstep(edge-0.40,edge-0.10,r);
-    float sheen = smoothstep(0.54,0.70,texture2D(noiseMap,p.yx*vec2(0.010,0.034)+seed+vec2(0.0,seconds*0.002)).r);
+    float sheen = smoothstep(0.54,0.70,texture2D(noiseMap,p.yx*vec2(0.010,0.034)+seed+vec2(0.0,clock*0.002)).r);
     c += sheen*age*vec3(0.34,0.40,0.46)*(1.0-smoothstep(edge-0.35,edge-0.05,r));
   } else if (kind < 9.5) { // bolt
     float x = 0.0, hold = smoothstep(0.0,0.10,s)*smoothstep(1.0,0.90,s), f = s*6.0, from = chance(floor(f)), to = chance(floor(f)+1.0), lean = (to-from)*3.75;

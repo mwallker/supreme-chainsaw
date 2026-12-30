@@ -40,6 +40,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 - Make no objects, arrays or closures in code that runs every frame. Keep one `Vector3` outside and use it again.
 - Send only what changed to the card: `addUpdateRange` with the number of instances in use.
 - **Spread out what comes for many at once.** A shower wets everybody in the same frame. `hold()` in [bodies.js](../js/render/vfx/status/bodies.js) dresses bodies for about 4 ms a frame (`BUDGET`) and goes on in the next one; roots on 19 creatures used to stop the picture for 0.19 s.
+- **Nothing is animated further than 40 real metres, 26.7 units, from the point that the camera looks at.** [stillness.js](../js/render/stillness.js) says how far and has `isStill(r, x, z)` for the script; a shader with `gusts` ([wind.glsl.js](../js/render/shaders/wind.glsl.js)) asks `stirAt(place)` and leaves out the work where it is 0, and one with a time of its own asks `clockAt(place)` ([stillness.glsl.js](../js/render/shaders/stillness.glsl.js)). Whatever new thing moves has to ask one of them. Only its time stops: flames, particles and smoke stay in the picture and must not vanish. States still change out there: a creature walks, falls and loses its statuses, but it has no motion of its own. Water, lava, embers in the ground and light that pulses in crystals go on, since a border would show on them.
 - Move things in the shader, by a time uniform (`r.waterTime`, wind), not by writing matrices.
 
 ### Shaders and pixels
@@ -56,7 +57,7 @@ Every mesh in view is a call. If it casts a shadow, the campaign draws it a seco
 - **A new map loads behind the loading screen** ([loading-screen.js](../js/ui/loading-screen.js)), on every page that mounts it. The renderer builds the world in steps (`buildWorld()`), and [world-loader.js](../js/render/world-loader.js) runs them within a budget of 12 ms a frame: the ground, the houses and the objects near the player first, then `warm()`, and only then the first picture. The screen goes once the houses within 60 m, the trees, the effects and the grass in view stand and ten frames in a row were short; a slow frame starts the count again. Something new that is made when a map begins goes into a step or a `wait()` there, not into the first frame. A page that builds its world at once, as the playground does, calls `cover()` first.
 - `r.lowPower` is true on phones. Give it fewer instances, smaller maps and simpler shaders.
 - Whatever makes a geometry, material, texture or render target frees it in `dispose()`. An `InstancedMesh` has a `dispose()` of its own as well.
-- Give each mesh, or a parent of it, a name `Group/thing` with `named()` ([draw-list.js](../js/render/draw-list.js)). What has none appears under **Other** in the performance panel.
+- Give each mesh, or a parent of it, a name `Group/thing` with `named()` ([named.js](../js/render/named.js)). What has none appears under **Other** in the performance panel.
 
 ## Why is it slow?
 
@@ -134,6 +135,14 @@ These numbers are from before the biomes became three times as wide and deep. Wh
 Rifts, sinkholes and bluffs take 32 to 57 calls and 43,000 to 240,000 triangles. Zoomed out, most of the triangles are ground: its pieces have no coarser levels of detail.
 
 The busiest view of each campaign level, at the same date: 39 to 118 calls for the picture and 38 to 66 for shadows.
+
+The passes over the finished picture, on the graphics card (29 December 2026, Frozen Barrow with a fire, median of about 250 frames):
+
+| | 1920 × 1080 | 3840 × 2160 |
+|---|---|---|
+| Color grading alone, one draw call | 0.05 ms | 0.20 ms |
+| Painted look alone | 0.27 ms | 1.11 ms |
+| Both, without a further draw call | 0.28 ms | 1.14 ms |
 
 ## Known exceptions
 

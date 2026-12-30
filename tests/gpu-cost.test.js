@@ -158,7 +158,7 @@ globalThis.document = page;
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) };
 globalThis.addEventListener = (type, f) => { if (type === 'keydown') keys.push(f); };
 const { countWork, mountFps } = await import('../js/ui/fps.js');
-const { named } = await import('../js/render/draw-list.js');
+const { named } = await import('../js/render/named.js');
 const info = { render: { calls: 0, triangles: 0 } }, renderer = { getContext: () => clock, info, renderBufferDirect: () => { info.render.calls++; info.render.triangles += 288; } };
 clock.drawingBufferWidth = 1600; clock.drawingBufferHeight = 900;
 const view = { on: false, sample: () => view.on ? { mean: 2.64, most: 14 } : null };
@@ -223,5 +223,8 @@ assert.equal(lines().length, 3, 'and what is open');
 assert.deepEqual(JSON.parse(saved.get('emberwake.fps.draws.v1')), { listed: true, open: ['Creatures'] }, 'the choice is saved');
 creatures.onclick(); toggle.onclick();
 assert.equal(lines().length, 2); assert.equal(table.hidden, true);
+
+// The panel hands its measure to the drawing code.
+assert.equal((await import('../js/render/measure.js')).frameCost, (await import('../js/render/frame-cost.js')).frameCost);
 
 console.log('GPU cost: memory tally, timer and panel OK');
