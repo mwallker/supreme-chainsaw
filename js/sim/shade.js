@@ -106,7 +106,7 @@ const cache = new WeakMap();
  */
 export function shadeMap(state, map, light, trees) {
   const info = state.levelInfo, stands = map.stands, houses = [...housesOf(info), ...stands?.houses || []];
-  const still = [light.sun.from, light.sun.height, houses.length, info?.walls?.length, info?.wallRev].join();
+  const still = [light.sun.from, light.sun.height, houses.length, info?.buildings?.length, info?.walls?.length, info?.wallRev].join();
   let own = cache.get(map);
   if (own && own.still === still && own.stands === stands && own.trees === trees) return own.shade;
   const { W, H } = map, ground = (x, z) => { const [i, j] = worldToHex(x, z); return map.el(i, j) * ELEV; };

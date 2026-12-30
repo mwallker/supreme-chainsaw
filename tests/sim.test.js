@@ -2075,6 +2075,7 @@ test('R3: frost congeals oil: it does not oil anyone, will not catch, and thaws 
 
 test('R2: steam scalds at the start of a turn and spoils aim', () => {
   const { G, cx, cy } = dryGame();
+  G.state.levelInfo = { ...G.state.levelInfo, buildings: [] }; // (the hall of the village would shade the target)
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
   G.place(me, cx, cy);
@@ -2085,6 +2086,7 @@ test('R2: steam scalds at the start of a turn and spoils aim', () => {
   surfaceEffect(G, me, 'turn');
   assert.ok(me.hp < hp && me.hp >= hp - 2, 'a turn in steam costs 1-2 hp');
   const b = G.addEnt(makeEnemy('bandit', cx + 2, cy, 'gm'));
+  assert.equal(lightAt(G.state, G.map, b.x, b.y), LIT, 'the target stands in the sun');
   const clear = hitChance(G.state, G.map, me, b).chance;
   G.state.surfaces[G.map.idx(b.x, b.y)] = { type: 'steam', t: 3 };
   assert.ok(hitChance(G.state, G.map, me, b).chance < clear, 'steam lowers hit chance');
