@@ -2085,6 +2085,12 @@ export class Renderer {
     }
   }
 
+  /** Is the drawn figure of a creature still on its way to where the simulation has it? It arrives a moment later. */
+  isWalking(id) {
+    const p = this.rpos.get(id);
+    return !!p && (p.q.length > 0 || Math.hypot(p.cx - p.x, p.cz - p.z) > 0.03);
+  }
+
   // ------------------------------------------------------------ main frame
   /**
    * Compile the shaders of everything in `object` before it is drawn, side by side and away from the page. The first frame

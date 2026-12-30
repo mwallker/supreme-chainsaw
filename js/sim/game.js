@@ -420,12 +420,25 @@ export class Game {
     r.queued = queued;
     r.replan = replan; r.replans = 0; r.thru = false;
     r.hold = 0;
-    r.rtLen = 0; // a new route is published on the first tick
+    r.rtLen = 0; // the route has to be published anew
     [r.px, r.pz] = entPos(e); // exact position while walking (the entity publishes it rounded)
     if (r.path.length && this.inCombat(e) && !e.floor && !this.legFree(e, r.path[0])) r.path.unshift([e.x, e.y]); // the way was worked out from the middle of the cell
     r.next = this.now() + this.ms(30);
     r.mt = r.next;
-    if (this.headless) this.advance(e, r, Infinity);
+    if (this.headless) this.advance(e, r, Infinity); else if (r.path.length) this.publishRoute(e, r); // at once, so that no screen takes him for standing still with his movement spent
+  }
+  /** The corners still ahead, as `route`, so the player's screen can draw the route being walked (players only: it is for the camera and HUD). */
+  publishRoute(e, r) {
+    if (e.kind !== KIND.PLAYER) return;
+    this.routed.add(e.id);
+    if (r.rtLen === r.path.length) return;
+    r.rtLen = r.path.length;
+    const rt = [];
+    for (const w of r.path) {
+      const pt = [+(w[2] ?? hx(w[0], w[1])).toFixed(2), +(w[3] ?? hz(w[0], w[1])).toFixed(2)], l = rt[rt.length - 1];
+      if (!l || l[0] !== pt[0] || l[1] !== pt[1]) rt.push(pt); // a climb repeats its waypoint: one point is enough
+    }
+    e.route = rt;
   }
   /**
    * The cell at (wx, wz) for e, who walks in the direction (dx, dz). A leg can run exactly along the border of two cells. If a body takes up
@@ -535,20 +548,9 @@ export class Game {
     }
     // the corners passed this tick travel with the creature, so every screen can draw the turn smoothly
     if (corners?.length) { e.tr = corners; this.trailed.add(e.id); } else if (e.tr) delete e.tr;
-    // the corners still ahead, so the player's screen can draw the route being walked (players only: it is for the camera and HUD)
     if (!this.headless && e.kind === KIND.PLAYER) {
-      if (r.path.length) {
-        if (r.rtLen !== r.path.length) {
-          r.rtLen = r.path.length;
-          const rt = [];
-          for (const w of r.path) {
-            const pt = [+(w[2] ?? hx(w[0], w[1])).toFixed(2), +(w[3] ?? hz(w[0], w[1])).toFixed(2)], l = rt[rt.length - 1];
-            if (!l || l[0] !== pt[0] || l[1] !== pt[1]) rt.push(pt); // a climb repeats its waypoint: one point is enough
-          }
-          e.route = rt;
-        }
-        this.routed.add(e.id);
-      } else if (e.route) { delete e.route; r.rtLen = 0; this.routed.delete(e.id); }
+      if (r.path.length) this.publishRoute(e, r);
+      else if (e.route) { delete e.route; r.rtLen = 0; this.routed.delete(e.id); }
     }
     if (ok && !r.path.length && r.queued) {
       const q = r.queued, act = () => { r.queued = null; if (q.pid) this.handleAction(q.pid, q.a); };
