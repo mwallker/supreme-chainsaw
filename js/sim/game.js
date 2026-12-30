@@ -556,8 +556,9 @@ export class Game {
       } else if (e.route) { delete e.route; r.rtLen = 0; this.routed.delete(e.id); }
     }
     if (ok && !r.path.length && r.queued) {
-      const q = r.queued; r.queued = null;
-      if (q.pid) this.handleAction(q.pid, q.a);
+      const q = r.queued, act = () => { r.queued = null; if (q.pid) this.handleAction(q.pid, q.a); };
+      if (!combat || this.headless) act();
+      else this.later(PAUSE.strike, () => { if (r.queued === q && !r.path.length && this.state.combat?.active === e.id) act(); }); // unless there is another order by then
     }
     return ok;
   }

@@ -34,8 +34,8 @@ function fight(types, { heroes = 2, fire = false, seed = 1, ...options } = {}) {
 
 // ---- nobody goes to and fro
 let turns = 0, walked = 0;
-for (const types of [['wolf', 'wolf', 'wolf'], ['bandit', 'bandit_archer', 'ash_husk']]) for (const fire of [false, true]) for (const heroes of [1, 2]) for (const seed of [1, 2]) {
-  const { G, foes } = fight(types, { heroes, fire, seed, headless: true }), deeds = [];
+for (const types of [['wolf', 'wolf', 'wolf'], ['bandit', 'bandit_archer', 'ash_husk'], ['storm_cultist', 'fire_imp', 'slime']]) for (const fire of [false, true]) for (const heroes of [1, 2]) for (const seed of [1, 2]) {
+  const { G, foes } = fight(types, { heroes, fire, seed, headless: true }), deeds = [], ends = new Map();
   const walk = G.startPath, blow = G.perform;
   G.startPath = function (e, path, ...rest) { const from = [e.x, e.y]; walk.call(this, e, path, ...rest); deeds.push({ from, to: [e.x, e.y] }); };
   G.perform = function (...a) { deeds.push('blow'); return blow.apply(this, a); };
@@ -56,6 +56,11 @@ for (const types of [['wolf', 'wolf', 'wolf'], ['bandit', 'bandit_archer', 'ash_
         idle.push(d.from);
       }
       assert.ok(deeds.filter((d) => d !== 'blow').length <= 3, `${e.type} walked ${JSON.stringify(deeds)}`);
+    }
+    if (e.kind === 'enemy' && !fire) { // the heroes stand still, so from turn to turn there is no reason to go away and come back
+      const list = ends.get(e.id) || ends.set(e.id, []).get(e.id), [a, b] = list.slice(-2), now = [e.x, e.y];
+      if (a && b) assert.ok(dist(...a, ...b) < 0.1 || dist(...a, ...now) > 0.1, `${e.type} paces from turn to turn: ${JSON.stringify([...list, now])}`);
+      list.push(now);
     }
     e.hp = 400;
     G.flushTimers();
@@ -134,7 +139,7 @@ for (const fps of [30, 60, 144]) {
       follow.update(cam, { id: 'b', x: 17, z: 5 }, 1 / fps);
       const speed = (cam.x - x) * fps;
       assert.ok(speed >= 0 && cam.x <= 17 + 1e-9, 'straight there, and not beyond');
-      assert.ok(Math.abs(speed - before) < 12 * 16 / fps + 1e-6, `no jerk at ${fps}: ${before} to ${speed}`);
+      assert.ok(Math.abs(speed - before) < 95 / fps, `no jerk at ${fps}: ${before} to ${speed}`);
       before = speed;
       if (i % (fps / 2) === 0) way.push(cam.x);
     }
@@ -143,7 +148,7 @@ for (const fps of [30, 60, 144]) {
   };
   const slow = glide(30), quick = glide(144);
   slow.forEach((x, i) => assert.ok(Math.abs(x - quick[i]) < 0.15, `the same at 30 and 144 pictures: ${x}, ${quick[i]}`));
-  assert.ok(slow[1] > 14, `most of the way in a second: ${slow[1]}`);
+  assert.ok(slow[1] > 15, `most of the way in a second: ${slow[1]}`);
 
   const follow = new CameraFollow(), cam = { x: 0, y: 0 }, run = (who, s, how) => { for (let i = 0; i < s * 60; i++) follow.update(cam, who, 1 / 60, how); };
   run({ id: 'a', x: 0, z: 0 }, 0.1);
@@ -159,6 +164,18 @@ for (const fps of [30, 60, 144]) {
   assert.equal(cam.x, -5);
   run({ id: 'b', x: 3, z: 0 }, 3);
   assert.equal(cam.x, 3, 'the next turn takes the camera along');
+  follow.lookAt(-5, 0);
+  for (let i = 0; i < 180; i++) follow.update(cam, { id: 'b', x: 3 + i * 0.05, z: 0 }, 1 / 60, { own: false });
+  assert.equal(cam.x, -5, 'a look elsewhere is not cut short by a foe who walks');
+  follow.home();
+  run({ id: 'b', x: 12, z: 0 }, 3);
+  for (const zoom of [1, 4]) {
+    let x = 12, behind = 0;
+    for (let i = 0; i < 240; i++) { x += 1000 / WALK.free / 60; follow.update(cam, { id: 'b', x, z: 0 }, 1 / 60, { zoom }); behind = Math.max(behind, x - cam.x); }
+    assert.ok(behind < 2.5 / zoom, `who runs stays in view at zoom ${zoom}: ${behind}`);
+    for (; x > 12; x -= 0.1) follow.update(cam, { id: 'b', x, z: 0 }, 1 / 60);
+    run({ id: 'b', x: 12, z: 0 }, 3);
+  }
   follow.update(cam, { id: 'b', x: 90, z: 0 }, 1 / 60);
   assert.equal(cam.x, 90, 'who is put elsewhere takes the camera along at once');
 

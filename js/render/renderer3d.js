@@ -40,7 +40,7 @@ import { prepareHouses, prepareTrees } from './models/world-models.js';
 import { NEXT_FRAME, WorldLoader, nearFirst } from './world-loader.js';
 import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
 import { STAGES, recoil } from './stages.js';
-import { pose, endMotion } from './motions.js';
+import { pose, endMotion, windingUp } from './motions.js';
 import { CameraFollow, whoseView } from './camera-follow.js';
 import { report, standing, stride } from './stride.js';
 import { springAngle } from './spring.js';
@@ -691,7 +691,7 @@ export class Renderer {
   }
   /** Moves the camera to a place (world x, z), or back to whom it belongs to. */
   lookAt(x = null, z = null) {
-    this.lastPanAt = -Infinity;
+    this.lastPanAt = x === null ? -Infinity : performance.now();
     if (x === null) this.follow.home(); else this.follow.lookAt(x, z);
   }
 
@@ -1456,7 +1456,7 @@ export class Renderer {
       r.y += (ground - r.y) * Math.min(1, dt * 16);
       const mdx = gx - r.g.position.x, mdz = gz - r.g.position.z, speed = p.speed || 0;
       if (e.yaw != null) r.face = e.yaw;
-      else if (speed > 0.4 && !p.thrown && (mdx || mdz)) r.face = Math.atan2(mdx, mdz);
+      else if (speed > 0.4 && !p.thrown && !windingUp(r, t * 1000) && (mdx || mdz)) r.face = Math.atan2(mdx, mdz);
       [r.g.rotation.y, r.turning] = springAngle(r.g.rotation.y, r.turning || 0, r.face, 0.16, dt);
       r.g.position.set(gx, r.y, gz);
       const lying = e.dead || e.downed;
@@ -2042,13 +2042,12 @@ export class Renderer {
    * last report (`tr`), in uneven 10 Hz bursts. See stride.js for how a figure is drawn between them.
    */
   moveCreatures(S, dt) {
-    const combat = !!S.combat;
-    const pace = 1000 / (combat ? WALK.fight : WALK.free); // metres per second, matching the host's walking speed
     for (const e of Object.values(S.entities)) {
       if (e.kind === KIND.OBJECT) continue;
       const [tx, tz] = entPos(e);
       const p = this.rpos.get(e.id);
       if (!p) { this.rpos.set(e.id, standing(tx, tz)); continue; }
+      const pace = 1000 / (S.combat?.order.includes(e.id) ? WALK.fight : WALK.free); // metres per second, as the host walks it
       report(p, tx, tz, e.tr, pace);
       stride(p, pace, dt);
     }
@@ -2101,7 +2100,7 @@ export class Renderer {
     }
     if (me) {
       const who = whoseView(S, me, this.follow.id), p = this.rpos.get(who.id) || posOf(who), panning = performance.now() - (this.lastPanAt ?? -Infinity) < 600;
-      this.follow.update(this.cam, { id: who.id, x: p.x, z: p.z }, dt, { panning, seen: !this.follow.look || this.onScreen(p) });
+      this.follow.update(this.cam, { id: who.id, x: p.x, z: p.z }, dt, { panning, seen: !this.follow.look || this.onScreen(p), own: who === me, zoom: this.cam.zoom });
     }
     const dist = 17 / this.cam.zoom;
     const gt = (this.land?.footAt?.(this.cam.x, this.cam.y) ?? this.surfAt(this.cam.x, this.cam.y)) * 0.8 + (this.cam.focusHeight ?? 0.3);

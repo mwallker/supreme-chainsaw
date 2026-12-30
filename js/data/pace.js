@@ -5,10 +5,11 @@
 /** The time to walk one unit of the world (1.5 m, see scale.js). In a fight people run at about 5.4 m/s: no faster than their legs can be drawn. */
 export const WALK = Object.freeze({ free: 136, fight: 280 });
 
-/** The pauses of creatures that the computer plays. */
+/** The pauses in a fight. All but `strike` are those of creatures that the computer plays. */
 export const PAUSE = Object.freeze({
-  begin: 900, // from the start of its turn to the first thing it does: the camera comes over meanwhile
+  begin: 1000, // from the start of its turn to the first thing it does: the camera comes over meanwhile
   arrive: 300, // after a walk, before a blow
   blow: 650, // after a blow has landed, before the next thing
+  strike: 200, // from the end of a player's walk to the blow it was for: the figure comes to a stand
   end: 450, // from the last thing it does to the end of its turn
 });

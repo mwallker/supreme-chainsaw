@@ -458,6 +458,7 @@ export function candidates(G, e) {
   return out;
 }
 
+const RESTLESS = 0.5; // how much better another place must be to go there from a good one
 /** Positioning when nothing better to do: melee closes in; ranged finds a safe tile with a shot (preferring darkness). */
 function positionMove(G, e) {
   const all = combatants(G);
@@ -494,7 +495,7 @@ function positionMove(G, e) {
   const fireUser = !fireImmune && (e.skills?.some((s) => s.id === SKILL.FIREBOLT || s.id === SKILL.FLARE_SHOT) || e.inv?.some((s) => s.id === ITEM.FIRE_BOMB) || w.el === COATING.FIRE);
   const fireNative = fireImmune && (ENEMIES[e.type]?.trail === TRAIL.FIRE || e.skills?.some((s) => s.id === SKILL.FIREBOLT));
   const frostNative = frostImmune && ENEMIES[e.type]?.trail === TRAIL.FROST;
-  let best = null, bestS = -1e9;
+  let best = null, bestS = -1e9, stay = -1e9; // `stay`: what it is worth to remain where one can shoot from in safety
   for (const [x, y, d] of reachable(G, e, maxTiles, block)) {
     let sc = -cost(x, y) * 2 - d * 0.15;
     const shots = foes.filter((f) => dist(x, y, f.x, f.y) <= reach && los(G.map, G.index, x, y, f.x, f.y));
@@ -512,8 +513,10 @@ function positionMove(G, e) {
     if (frostNative && waterishAt(G, x, y)) sc += 0.8; // wisps freeze the water they stand in, and the water foes cross
     sc += (2 - L[G.map.idx(x, y)]) * 0.8; // lurk in the dark
     sc += Math.min(3, G.map.el(x, y) - G.map.el(e.x, e.y)) * 0.5; // take the high ground
+    if (x === e.x && y === e.y && shots.length && cost(x, y) < WORTH_LEAVING) stay = sc;
     if (sc > bestS) { bestS = sc; best = [x, y]; }
   }
+  if (bestS < stay + RESTLESS) return null;
   if (!best || (best[0] === e.x && best[1] === e.y)) return null;
   const path = findPath(G.map, G.index, e.x, e.y, best[0], best[1], { blockCreatures: block, cost, maxNodes: 2500 });
   const cut = path && path.length ? truncatePath(path, maxTiles) : null;
