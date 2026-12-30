@@ -222,7 +222,7 @@ Every tile's light level is computed from:
 - **The light of the location:** day, dawn, dusk or night, named by `light` in `js/data/levels.js` and described in `js/data/lighting.js`. It stays while you play.
 - **Shade:** where a tree, a house, a wall or a cliff keeps the sun out, it is one step darker. The rules work that out from the same plans that are drawn (`js/sim/shade.js`), so the dim cells lie in the shadows you see. A felled or burnt tree lets the light in.
 - **The marker of a walk** shows it: yellow where it is lit, grey where it is dim, dark blue in the dark. The line of the way is always white.
-- **Light sources:** campfires, forges, the lanterns of houses, burning ground, trees and creatures, glowing imps and wisps, electrified water, and a **lit torch held in the off-hand** (bright 2, dim 5). A torch lights your foes, but it lights you too.
+- **Light sources:** campfires, forges, the hearth of a house (it lights every room, day and night), the lanterns at its door, burning ground, trees and creatures, glowing imps and wisps, electrified water, and a **lit torch held in the off-hand** (bright 2, dim 5). A torch lights your foes, but it lights you too.
 - **Clouds:** steam caps light at dim; **smoke bombs** create darkness.
 
 It plugs into the element system:

@@ -39,14 +39,14 @@ test('a wood without trees is lit, and a tree makes it dim on the side away from
   assert.ok(side < -2, 'the shade lies behind the tree');
 });
 
-test('a house is dim inside and behind, and lit before its sunny side', () => {
-  const house = houseAt(x, z, { seed: 5 }), own = world({ houses: [house] }), shade = new Set(dimCells(own).map(String));
+test('a house is lit inside by its hearth, day and night, and dim behind', () => {
+  const house = houseAt(x, z, { seed: 5 }), own = world({ houses: [house] }), night = world({ houses: [house] }, LIGHT.NIGHT), shade = dimCells(own).length;
   let inside = 0;
-  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) if (indoors(house, hx(i, y), hz(i, y), 0.4)) { inside++; assert.ok(shade.has(String([hx(i, y), hz(i, y)])), `${i}, ${y} is under the roof`); }
-  assert.ok(inside > 20 && shade.size > inside * 1.3, `${inside} cells inside, ${shade.size} in the shade`);
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) if (indoors(house, hx(i, y), hz(i, y), 0.4)) { inside++; assert.ok(own.at(i, y) === LIT && night.at(i, y) === LIT, `${i}, ${y}`); }
+  assert.ok(inside > 20 && shade > 20, `${inside} cells inside, ${shade} in the shade`);
 });
 
-test('the hall of the village is dim under its roof', () => {
+test('the hall of the village has no hearth and is dim under its roof', () => {
   const G = new Game({ level: 0 }), { state, map } = G, halls = state.levelInfo.buildings.filter((b) => !b.house);
   state.light = LIGHT.DAY; state.wx = 'clear';
   assert.ok(halls.length);

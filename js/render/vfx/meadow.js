@@ -146,15 +146,16 @@ function drawGrassMap(seed) {
   return texture;
 }
 
-// Let the same swathes of light cross soil, grass and flower beds.
-function sunlight(x,z) {
-  return THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68);
+// Let the same swathes of light cross soil, grass and flower beds. With less than 1 for `patches` the dark ones among them are paler: they must not be
+// taken for shade, in which it is dim for the rules.
+function sunlight(x,z,patches = 1) {
+  return 1-patches*(1-THREE.MathUtils.smoothstep(vnoise(x*.49,z*.49,123)*.69+vnoise(x*1.25,z*1.25,74)*.31,.24,.68));
 }
 
 function groundMaterial(lat, biome, controls, sun, coarse) {
   const {S,NX} = lat;
   const mat = new THREE.MeshLambertMaterial();
-  const paint = groundPaint(mat,lat,lat.h.map((_,k)=>sunlight(k%NX*S,Math.floor(k/NX)*S)));
+  const paint = groundPaint(mat,lat,lat.h.map((_,k)=>sunlight(k%NX*S,Math.floor(k/NX)*S,biome.look.patches)));
   const seed = controls.seed;
   const strokes = brushMap(seed), cliffs = cliffFaces(mat,lat,biome.look,strokes,sun,coarse);
   const {turf,soil,blades:tips,land} = biome.look.ground, blades = turf ? grassMap(seed) : null;
@@ -559,7 +560,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     if (y < -.04) return;
     const pebble = kind===PLANT.STONE;
     const width = pebble ? size : size*(0.78+random()*0.48);
-    const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z));
+    const color = new THREE.Color(tint).multiplyScalar(.38+.65*sunlight(x,z,biome.look.patches));
     // Mix low, spreading tufts with upright ones without changing placement.
     const height = kind===PLANT.GRASS && meadowy ? 1.65-.82*width/size : pebble ? .41 : kinds.has(kind) ? .5*(1+width/size) : 1;
     const yaw = random()*6.28;
@@ -655,7 +656,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
         if (!here || chance>here.strong*here.kind.dense*(r.lowPower ? .35 : .6) || y<level-.16 || verge(px,pz)<.5 || onWall(px,pz) || taken(px,pz)) continue;
         const size = between(here.kind.size,wading())*(stage ? 1 : .85);
         add(instance(here.kind.id,px,y-.01,pz,size,size*(.88+.24*wading()),size,wading()*6.28,
-          new THREE.Color(TINTS[Math.floor(wading()*TINTS.length)]).multiplyScalar(.5+.5*sunlight(px,pz)),k));
+          new THREE.Color(TINTS[Math.floor(wading()*TINTS.length)]).multiplyScalar(.5+.5*sunlight(px,pz,biome.look.patches)),k));
       }
     }
     // Rubble along the foot of cliffs, small enough not to look like an obstacle.

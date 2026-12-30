@@ -11,7 +11,7 @@ import { ENEMIES } from '../data/enemies.js';
 import { withinRange, dist } from '../util.js';
 import { weatherAt, windAt, darkensDay } from './weather.js';
 import { hx, hz, worldToHex } from './hex.js';
-import { doorway, housesOf } from './houses.js';
+import { doorway, housesOf, litRooms } from './houses.js';
 import { shadeMap } from './shade.js';
 import { isTree } from './trees.js';
 
@@ -91,6 +91,7 @@ export function lightMap(state, map) {
   for (const { x, z, wide } of map.stands?.lit || []) { // daylight that falls into a cave
     for (const [cx, cy] of withinRange(...worldToHex(x, z), wide)) if (map.inb(cx, cy)) L[cx + cy * W] = LIT;
   }
+  for (const house of [...housesOf(state.levelInfo), ...map.stands?.houses || []]) for (const [x, y] of litRooms(house)) if (map.inb(x, y)) L[x + y * W] = LIT;
   for (const [sx, sy, b, d] of src) {
     // radii are in metres: light falls off in a true circle, measured to the edge of the cell it reaches
     for (const [x, y] of withinRange(sx, sy, d + 0.5)) {

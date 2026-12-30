@@ -10,6 +10,7 @@ import { SEASON } from './enums.js';
 /**
  * - `ground` is a meadow when it has `turf`: worn `soil` below it, and `blades` that tint the painted grass. Other ground is `land`,
  *   `sand` with its `crest`, `coal` under `dust`, or dead `soil` that a `crust` of corruption eats into, each from dark to light.
+ * - `patches` is how dark the darker swathes that are painted on the ground are, 1 without it. On grass they would be taken for shade.
  * - `grass` dyes tufts, herbs and reeds, and `foot` what grows at the foot of a tree.
  * - `grasses` are the kinds that only this biome has, see grasses.js. The `leaf` of each is `grass`, dyed with [colour, how much], and as light
  *   as that, or as large a part of it as a third number says. Its `ear`, if it has one, runs from [shade, light].
@@ -33,7 +34,7 @@ import { SEASON } from './enums.js';
  */
 export const palettes = {
   greenwood:{
-    ground:{soil:['#66543f','#94795a'], turf:['#434a2a','#7d7c3e'], blades:['#a6d69a','#e9e795']},
+    ground:{soil:['#66543f','#94795a'], turf:['#434a2a','#7d7c3e'], blades:['#a6d69a','#e9e795']}, patches:.4,
     grass:['#2f3b20','#5a652d','#8d8e3f','#c6b85e'], foot:['#29321c','#505a29','#83843b','#bbab55'],
     grasses:{
       timothy:{leaf:['#6f8436',.35], ear:['#6c6a3c','#dcd09a']}, quaking:{leaf:['#8a8a45',.3], ear:['#6b4a37','#d8b184']},
@@ -46,7 +47,7 @@ export const palettes = {
     grade:{shade:['#6a6c8c',.25], light:['#ffecc4',.2], colour:1.04, contrast:1},
   },
   marsh:{
-    ground:{land:['#34372c','#7a7b4c']},
+    ground:{land:['#34372c','#7a7b4c']}, patches:.4,
     grass:['#232e20','#434f2b','#6c7038','#9c9650'], foot:['#20281b','#3d4628','#626436','#8c8649'],
     grasses:{
       cattail:{leaf:['#6f8048',.4], ear:['#2c1a10','#8a5a34']}, reed:{leaf:['#8c8a4e',.45], ear:['#4c3a30','#b59a7a']},
