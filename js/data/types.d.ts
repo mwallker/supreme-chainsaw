@@ -46,6 +46,7 @@ export type DamageType = Exclude<ValueOf<typeof E.DAMAGE>, 'nature' | 'weapon'>;
 export type Element = (typeof E.ELEMENT)['FIRE' | 'FROST' | 'SHOCK' | 'RESIN' | 'SALT'];
 export type Tool = ValueOf<typeof E.TOOL>;
 export type Station = ValueOf<typeof E.STATION>;
+export type TargetId = ValueOf<typeof E.TARGET>;
 export type Rarity = ValueOf<typeof E.TIER>;
 export type Liquid = ValueOf<typeof E.LIQUID>;
 export type BarrelLiquid = ValueOf<typeof E.BARREL>;
@@ -120,7 +121,7 @@ export interface Cast {
 
 export interface Tile { n: string; c: string; block: boolean; sight?: boolean; water?: boolean; lava?: boolean }
 export interface WorldObject {
-  n: string; block: boolean; d?: string; sight?: boolean; hp?: number;
+  n: string; block: boolean; target: TargetId | null; d?: string; sight?: boolean; hp?: number;
   destructible?: boolean; movable?: boolean; container?: boolean; station?: Station;
 }
 export interface Fixture { n: string; block: boolean; from?: number }

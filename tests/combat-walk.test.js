@@ -27,15 +27,30 @@ test('in a fight the area goes while the character walks and clicks do nothing u
   const view = { myEid: me.id, get state() { return G.state; }, get map() { return G.map; }, get index() { return G.index; }, send: (a) => { sent.push(a.type); G.handleAction('p', a); } };
   const areas = new Set();
   let shown = null, cell = [me.x, me.y], late = false;
-  const renderer = { cv: canvas, cam: { zoom: 1 }, hover: null, screenToTile: () => cell, isWalking: () => late, prepareArea() {}, get overlay() { return shown; }, set overlay(o) { shown = o; if (o?.area) areas.add(o.area); } };
+  const renderer = { cv: canvas, cam: { zoom: 1 }, hover: null, target: null, screenToTile: () => cell, targetAt: () => ({ id: 'thing', kind: 'loot' }), isWalking: () => late, prepareArea() {}, get overlay() { return shown; }, set overlay(o) { shown = o; if (o?.area) areas.add(o.area); } };
+  let pointer = null;
   const popups = { hideCtx() {}, toast() {}, showTip() {}, showCtx() {}, touchMode: false };
-  const input = new Input(view, popups, renderer, { panels: { stopPicking() {} }, bar: { renderActions() {} }, talk: { speaks: () => false } });
+  const input = new Input(view, popups, renderer, { panels: { stopPicking() {} }, bar: { renderActions() {} }, talk: { speaks: () => false }, cursor: (kind) => { pointer = kind; } });
   const press = (button = 0) => canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button, clientX: 5, clientY: 5 }));
   canvas.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 5, clientY: 5 }));
 
   const settle = () => { for (let i = 0; i < 200; i++) input.frame(); }; // the area is worked out over several frames
   settle();
   assert.ok(shown?.area, 'the area is there before he walks');
+  assert.deepEqual([renderer.target, pointer], ['thing', 'loot'], 'what one points at has its ring and its pointer');
+  const near = cell;
+  input.targeting = { kind: 'throw', ref: 'none' };
+  input.frame();
+  assert.equal(pointer, 'loot', 'within reach the pointer shows the target');
+  cell = [me.x > 60 ? me.x - 60 : me.x + 60, me.y];
+  input.frame();
+  assert.equal(pointer, 'out-of-reach', 'and beyond it that one cannot get there');
+  assert.equal(renderer.target, 'thing', 'the ring stays');
+  input.cancelTargeting();
+  input.frame();
+  assert.equal(pointer, 'loot', 'without an aim there is no reach');
+  cell = near;
+  settle();
   const { g } = shown.area, W = G.map.W, start = [me.x, me.y];
   const far = [...g.keys()].filter((i) => g[i] > 6 && g[i] < 9 && !G.index.at.get(i))[0];
   assert.ok(far != null, 'there is somewhere to go');
@@ -48,7 +63,7 @@ test('in a fight the area goes while the character walks and clicks do nothing u
   while (me.route) {
     input.frame();
     assert.equal(shown, null, 'no area and no path while he walks');
-    assert.equal(renderer.hover, null);
+    assert.deepEqual([renderer.hover, renderer.target, pointer], [null, null, null]);
     press(); press(2); input.tap(5, 5); input.longPress(5, 5); input.startTargeting({ kind: 'attack' });
     clock += 50; G.tick(clock);
     assert.ok(steps++ < 200, 'he arrives');

@@ -2,7 +2,7 @@
 // draws them as it does there. No fight and no turns are needed: there is a figure, and it always has all of its movement.
 import { KIND } from '../../data/enums.js';
 import { SURFACE } from '../../sim/enums.js';
-import { WorldMap, buildIndex, crowded, footprint, isBridge, stampWalls, truncatePath, walkable } from '../../sim/map.js';
+import { WorldMap, buildIndex, crowded, isBridge, stampWalls, truncatePath, walkable } from '../../sim/map.js';
 import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../../sim/walking.js';
 import { makePlayer } from '../../sim/entities.js';
 import { doorway, houseWalls, indoors } from '../../sim/houses.js';
@@ -21,8 +21,9 @@ const LOOK = 250; // ms between two looks at what lies on the stage
  * that of the house, and `objects` stand there without being entities.
  * Which of the `solids` of the scenery are in the way says data/blocking.js, and a `frozen` river carries, as ice on deep water does in the game.
  * Nothing is drawn on the solid rock of a cave (`inRock`): it is cut off for the camera, and the grid would hang in the air.
+ * `pointing` has the `cell` under the pointer, see pointing-preview.js.
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`), but for the bridges over them (`map.crossings`). */
-export function mountWalking(r, panel, stage, scene, changed) {
+export function mountWalking(r, panel, stage, scene, pointing, changed) {
   const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
   const tint = get('walkTint'), opacity = get('walkOpacity'), edge = get('walkEdge'), LOOK_KEY = 'emberwake.showroom.v1.reach';
   const query = new URLSearchParams(location.search), asked = (query.get('walk') || '').split(',');
@@ -62,7 +63,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
   }
   const { view } = r, { state } = view, hero = Object.keys(HEROES)[0];
   const me = Object.assign(makePlayer({ ...HEROES[hero], hero, attrs: { might: 3, finesse: 3, intellect: 3, vigor: 3 } }, stage.x, stage.y), { id: 'walker' });
-  let map, index, land, seen = '', looked = -Infinity, pointer = null, cell = null, area = null, marks = null, way = null, aimed = '', eye = '', floor = null, shown = false, bare = null;
+  let map, index, land, seen = '', looked = -Infinity, cell = null, area = null, marks = null, way = null, aimed = '', floor = null, shown = false, bare = null;
   const on = () => ground.checked || reach.checked;
 
   /** Who and what is there besides the figure, by id. The training dummy is a model of the page, and in no simulation. */
@@ -104,17 +105,14 @@ export function mountWalking(r, panel, stage, scene, changed) {
     area = reach.checked ? walkArea(map, index, me, speed.valueAsNumber * STEPS) : null;
     aimed = '';
   }
-  /** The creature whose body covers a cell. */
-  const bodyAt = (i) => { for (const c of index.creatures.values()) if (c !== me && footprint(map, c.x, c.y).has(i)) return c; return null; };
   const metres = (n) => n.toFixed(1).replace(/\.0$/, '') + ' m';
   /** The way to the cell under the pointer, and what the algorithm knows about it. */
   function aim() {
     const steps = speed.valueAsNumber * STEPS;
-    let path = null, who = null, text = 'Point at the ground.';
+    let path = null, text = 'Point at the ground.';
     if (cell && map.inb(...cell)) {
       const [x, y] = cell, i = map.idx(x, y), pit = map.tiles[i] === T.LAVA && view.map.pit?.n, why = pit || whyBlocked(map, index, x, y);
       text = `Cell ${x}, ${y}: ${(pit || TILES[map.tiles[i]].n).toLowerCase()}, level ${map.elev[i]}${view.map.depth?.[i] ? `, ${view.map.depth[i].toFixed(1)} m of water` : ''}\n`;
-      who = x === me.x && y === me.y ? me : bodyAt(i);
       if (why) text += `Blocked by: ${why.toLowerCase()}`;
       else if (crowded(map, index, x, y)) text += 'Blocked by the body of a creature';
       else if (!reach.checked) text += !marks || marks.kind[i] === OPEN ? 'Can be walked on' : 'Can be stood on, but no way leads there';
@@ -125,12 +123,12 @@ export function mountWalking(r, panel, stage, scene, changed) {
       }
     }
     report.textContent = text;
-    r.overlay = { ground: marks, area, floor, path: path || undefined, who, from: entPos(me) };
+    r.overlay = { ground: marks, area, floor, path: path || undefined, from: entPos(me) };
   }
   function off() {
     if (state.entities.walker) { delete state.entities.walker; r.gl.shadowMap.needsUpdate = true; }
     if (r.overlay) r.overlay = r.hover = null;
-    seen = aimed = eye = ''; way = null; shown = false; report.textContent = '';
+    seen = aimed = ''; cell = null; way = null; shown = false; report.textContent = '';
   }
   /** One frame of walking along `way`, a list of points. */
   function walk(dt) {
@@ -153,9 +151,6 @@ export function mountWalking(r, panel, stage, scene, changed) {
     seen = ''; looked = -Infinity;
     changed();
   };
-  const point = (e) => { pointer = [e.clientX, e.clientY]; };
-  r.cv.addEventListener('pointermove', point);
-  r.cv.addEventListener('pointerleave', () => { pointer = null; });
   r.cv.addEventListener('click', (e) => {
     if (!reach.checked || way || !map || scene().busy) return;
     const [x, y] = r.screenToTile(e.clientX, e.clientY);
@@ -196,8 +191,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
       if (reach.checked && state.entities.walker !== me) state.entities.walker = me;
       else if (!reach.checked && state.entities.walker) delete state.entities.walker;
       if (way) { walk(dt); return; }
-      const from = pointer ? [...pointer, ...r.camera.matrixWorld.elements, ...r.camera.projectionMatrix.elements].join() : '';
-      if (from !== eye) { eye = from; cell = pointer && r.screenToTile(...pointer); r.hover = cell; }
+      if (pointing.cell !== cell) r.hover = cell = pointing.cell;
       const target = `${cell}|${me.x},${me.y}`;
       if (target !== aimed) { aimed = target; aim(); }
     },

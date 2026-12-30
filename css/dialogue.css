@@ -26,7 +26,7 @@
 .dialogue .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .dialogue footer { flex: none; display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 5px; padding: 5px 4px 0 0; border-top: 1px solid #ab835c50; }
 .dialogue button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; margin: 0; padding: 5px 8px; border: 1px solid transparent; border-image: none; border-radius: 5px; background: none; box-shadow: none; filter: none;
-  color: #f1e4d0; font: inherit; text-align: left; text-shadow: none; cursor: pointer; }
+  color: #f1e4d0; font: inherit; text-align: left; text-shadow: none; cursor: var(--cursor-press, pointer); }
 .dialogue button:hover:not([aria-disabled]), .dialogue button:focus-visible { border: 1px solid #dbb987; border-image: none; background: #e6b77824; filter: none; }
 .dialogue button:focus-visible, .dialogue .log:focus-visible { outline: 2px solid #e6b778; outline-offset: -2px; }
 .dialogue button[aria-disabled] { color: #a99c8a; cursor: not-allowed; }

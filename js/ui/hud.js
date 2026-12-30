@@ -12,6 +12,7 @@ import { Popups } from './hud/popups.js';
 import { CombatBar } from './hud/combat-bar.js';
 import { Panels } from './hud/panels.js';
 import { Input } from './hud/input.js';
+import { mountCursors } from './cursors.js';
 import { Talk } from './hud/talk.js';
 
 export class UI extends Part {
@@ -31,6 +32,7 @@ export class UI extends Part {
       lookAt: () => this.input.lookAt(),
       toggleLight: () => this.input.toggleLight(),
     });
+    this.cursor = mountCursors(renderer.cv);
     this.talk = new Talk(view, this.popups, renderer, () => this.panels.anyOpen() || !!this.input.targeting || this.popups.ctxOpen());
     this.input = new Input(view, this.popups, renderer, this);
   }
