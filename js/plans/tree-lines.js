@@ -1,4 +1,4 @@
-// Trunks and limbs are lines of [x, y, z, radius]. What plan.js, wither.js and grow.js need to walk along them. No imports.
+// Trunks and limbs are lines of [x, y, z, radius]. What tree.js, tree-wither.js and render/trees/grow.js need to walk along them. No imports.
 export const clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v)), lerp = (a,b,t) => a+(b-a)*t;
 
 /** A point on a line, `t` from 0 to 1 by the number of its points. */

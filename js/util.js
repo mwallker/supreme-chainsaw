@@ -68,3 +68,10 @@ export const randomCode = (n = 5) => {
   for (let i = 0; i < n; i++) s += A[Math.floor(Math.random() * A.length)];
   return s;
 };
+
+/** Goes on with a generator for so many milliseconds: long work spread over frames. Returns { value } once it is done, and null before. */
+export function workOn(job, ms) {
+  const until = performance.now() + ms;
+  do { const step = job.next(); if (step.done) return step; } while (performance.now() < until);
+  return null;
+}

@@ -61,7 +61,7 @@ const CONDITIONS = new Map(Object.entries({
   flag: (name, { progress }) => progress.flags[name] ?? false,
   clue: (id, { progress }) => progress.clues?.includes(id) ?? false,
   visited: (id, { progress }) => progress.visited?.includes(id) ?? false,
-  phase: (phase, { state }) => phaseOf(state.time) === phase,
+  phase: (phase, { state }) => phaseOf(state) === phase,
   alerted: (group, { state }) => !!state.activated?.[group],
   cleared(groupId, { state }) {
     const group = Object.values(state.entities).filter((e) => e.kind === KIND.ENEMY && e.grp === groupId);

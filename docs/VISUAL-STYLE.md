@@ -189,7 +189,7 @@ The same world can change mood without losing its painting style. The broad colo
 
 ### Color grading
 
-A biome may correct the colors of the finished picture with the `grade` of its palette (`js/render/vfx/palettes.js`): a tint for the shade, one for the light, saturation and contrast. The owner accepted these on 29 December 2026:
+A biome may correct the colors of the finished picture with the `grade` of its palette (`js/data/palettes.js`): a tint for the shade, one for the light, saturation and contrast. The owner accepted these on 29 December 2026:
 
 | Biome | Aim |
 |---|---|
@@ -224,6 +224,7 @@ These rules come from work that the owner rejected, and from a few attempts that
 | Waterfalls made of flat ribbons | "A bit flat from the side" | Give the shape real depth, and turn the camera before calling it done. |
 | Leaves as flat cards with pictures | Flat planes up close | Build the outer leaves as shapes over a dark painted layer. |
 | Dark seams on buildings | Too heavy | Draw seams in a darker tone of the material, not in black. |
+| Large dark patches painted on the grass and the snow | They look like shade, but nothing casts them and it is not dim there | Keep the painted swathes pale (`patches` in `js/data/palettes.js`) and leave deep tones to real shadows. |
 | Green grass in the dunes and the barrow | Too green for sand and snow | Take colors from the ground of the biome. There, plants are straw, ochre and bleached grey-brown. |
 | Roots with a bark of fine parallel fibres, mirrored along each root | "Texture quality is still bad": striped cloth, with moss smeared along it | Use the painted bark of the trees (`paintBark`), wrapped round the root with its seam below. Let moss sit in clumps on top. |
 | Charcoal, rust, mud and bark drawn by shader noise on creatures | Low texture quality | Read a painted sheet of `vfx/status/sheets.js`. |

@@ -10,8 +10,6 @@ export const SURFACE = Object.freeze({
 export const GROUND_ID = Object.freeze({
   CRATER: 'crater', SNOW: 'snow', RIME: 'rime', SCORCH: 'scorch', MUD: 'mud', VINES: 'vines', RESIN: 'resin', GAS: 'gas',
 });
-/** The time of day, see phaseOf() in light.js. */
-export const PHASE = Object.freeze({ DAWN: 'dawn', DAY: 'day', DUSK: 'dusk', NIGHT: 'night' });
 /** What sets off a trap: the end of its item, such as trap_oil. */
 export const TRAP = Object.freeze({ POWDER: 'powder', FROST: 'frost', OIL: 'oil' });
 

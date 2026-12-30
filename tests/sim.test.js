@@ -434,17 +434,21 @@ test('frost on water freezes creatures standing in it', () => {
   assert.equal(surfaceAt(G.state, G.map, G.map.idx(x + 1, y)).type, 'ice');
 });
 
-test('light: day/night, forest canopy, campfire radius', () => {
+test('light: day/night, the shade of a tree, campfire radius', () => {
   const G = new Game({ seed: 5 });
   const S = G.state, M = G.map;
   const fire = Object.values(S.entities).find((e) => e.type === 'campfire' && e.lit);
-  let forest = null;
-  for (let i = 0; i < M.tiles.length && !forest; i++) if (M.tiles[i] === T.FOREST) forest = [i % M.W, (i / M.W) | 0];
-  S.time = 12 * 60;
+  S.light = 'day';
   assert.equal(lightAt(S, M, S.spawn.x, S.spawn.y), LIT, 'village square is lit at noon');
-  assert.equal(lightAt(S, M, forest[0], forest[1]) <= DIM, true, 'forest canopy is dim at noon');
-  S.time = 23 * 60;
-  assert.equal(phaseOf(S.time), 'night');
+  const oak = G.addEnt({ kind: 'object', type: 'tree', x: S.spawn.x + 14, y: S.spawn.y, look: { species: 'elm', shape: 'broad', seed: 3 } });
+  const counts = () => { let n = 0; for (let y = 0; y < M.H; y++) for (let x = oak.x - 30; x < oak.x + 60; x++) if (M.inb(x, y) && lightAt(S, M, x, y) === DIM) n++; return n; };
+  const standing = counts();
+  oak.type = 'stump';
+  const felled = counts();
+  assert.ok(standing > felled + 40, `a tree casts a shadow, and a stump none (${standing} and ${felled} dim cells)`);
+  assert.ok([...M.tiles].some((t, i) => t === T.FOREST && lightAt(S, M, i % M.W, (i / M.W) | 0) === LIT), 'the floor of a forest is lit where no tree stands in the way');
+  S.light = 'night';
+  assert.equal(phaseOf(S), 'night');
   // radii in metres: cells are half a metre
   assert.equal(lightAt(S, M, fire.x + 2, fire.y), LIT, 'next to the campfire is lit');
   assert.equal(lightAt(S, M, fire.x + 10, fire.y), DIM, 'edge of campfire light is dim');
@@ -453,7 +457,7 @@ test('light: day/night, forest canopy, campfire radius', () => {
 
 test('light: held torch lights you up, water puts it out, smoke blinds', () => {
   const G = new Game({ seed: 6 });
-  G.state.time = 1 * 60;
+  G.state.light = 'night';
   const { eid } = G.addPlayer('a', char('ranger'));
   const me = G.ent(eid);
   G.place(me, me.x + 12, me.y + 12);
@@ -463,7 +467,7 @@ test('light: held torch lights you up, water puts it out, smoke blinds', () => {
   assert.ok(lightAt(G.state, G.map, me.x, me.y) > before);
   applyElement(G, me.x, me.y, 'water');
   assert.equal(me.eq.offhand.id, 'torch', 'torch doused');
-  G.state.time = 12 * 60;
+  G.state.light = 'day';
   const clear = lightAt(G.state, G.map, me.x + 3, me.y);
   applyElement(G, me.x + 3, me.y, 'smoke');
   assert.equal(lightAt(G.state, G.map, me.x + 3, me.y), DARK, 'smoke cloud is dark at noon');
@@ -475,12 +479,15 @@ test('hit chance: darkness penalty, darkvision, unseen bonus', () => {
   const G = new Game({ seed: 7 });
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
-  G.place(me, me.x + 25, me.y + 25);
+  G.state.light = 'day'; G.state.wx = 'clear';
+  let far = 25;
+  while (lightAt(G.state, G.map, me.x + far + 2, me.y + 25) < LIT) far++; // in the sun, not in the shade of a tree
+  G.place(me, me.x + far, me.y + 25);
   const bandit = G.addEnt(makeEnemy('bandit', me.x + 2, me.y, 'gh'));
   const wolf = G.addEnt(makeEnemy('wolf', me.x, me.y + 2, 'gh'));
-  G.state.time = 12 * 60;
+  G.state.light = 'day';
   const day = hitChance(G.state, G.map, me, bandit).chance;
-  G.state.time = 0;
+  G.state.light = 'night';
   const night = hitChance(G.state, G.map, me, bandit).chance;
   assert.equal(day - night, 35, 'darkness costs 35%');
   me.st.nightsight = 5;
@@ -511,16 +518,17 @@ test('a missed firebolt still ignites the oil it lands in', () => {
   assert.ok(b.hp <= hp);
 });
 
-test('resting at night skips to morning', () => {
+test('resting heals, and the night stays: the light belongs to the location', () => {
   const G = new Game({ seed: 10 });
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
-  G.state.time = 22 * 60;
+  G.state.light = 'night';
   const fire = Object.values(G.state.entities).find((e) => e.type === 'campfire' && e.lit);
-  G.place(me, fire.x + 1, fire.y);
+  G.place(me, fire.x + 1, fire.y); me.hp = 1;
   G.handleAction('a', { type: 'interact', target: fire.id, opt: 'rest' });
-  assert.equal(phaseOf(G.state.time), 'day');
-  assert.ok(G.state.time > 22 * 60);
+  assert.equal(me.hp, me.maxHp);
+  G.state.time += 12 * 60;
+  assert.equal(phaseOf(G.state), 'night');
 });
 
 test('encounters scale with party size when the fight starts', () => {
@@ -1473,8 +1481,7 @@ test('quest events: crafting, equipping, casting, defeating, time and resting ad
     skill: { edges: [{ on: 'skill_cast', target: 'cleave', when: [{ all: [
       { actorLevel: 1 }, { hpFraction: 1 }, { partySize: 1 }, { inCombat: false }, { not: { statusEffect: 'stunned' } },
     ] }], to: 'kill' }] },
-    kill: { edges: [{ on: 'enemy_defeated', target: 'wolf', when: [{ questStatus: [courier, 'active'] }], to: 'clock' }] },
-    clock: { edges: [{ on: 'phase_changed', target: 'dusk', when: [{ phase: 'dusk' }], to: 'rest' }] },
+    kill: { edges: [{ on: 'enemy_defeated', target: 'wolf', when: [{ questStatus: [courier, 'active'] }], to: 'rest' }] },
     rest: { edges: [{ on: 'rested', target: 'campfire', when: [{ phase: 'day' }, { hpFraction: 1 }], to: 'done' }] },
     done: { status: 'completed' },
   } });
@@ -1489,9 +1496,6 @@ test('quest events: crafting, equipping, casting, defeating, time and resting ad
     act({ type: 'skill', id: 'cleave' });
     assert.equal(steps.node, 'kill');
     dealDamage(game, Object.values(game.state.entities).find((e) => e.type === 'wolf'), 100, 'physical', player);
-    assert.equal(steps.node, 'clock');
-    game.state.time = 18 * 60 + 28;
-    game.realtimeRound();
     assert.equal(steps.node, 'rest');
     const campfire = Object.values(game.state.entities).find((e) => e.type === 'campfire');
     act({ type: 'interact', target: campfire.id, opt: 'rest' });
@@ -1607,7 +1611,7 @@ test('quest conditions: gates observe equipment, time, party, sites and event da
     assert.deepEqual(labels(), ['Check 0', 'Check 1', 'Check 2', 'Check 3', 'Check 5', 'Check 8']);
     player.eq.weapon.d = { coat: 'fire', ch: 1 };
     ally.downed = true;
-    game.setWorldTime(game.state.time + 30);
+    game.state.time += 30;
     assert.equal(labels().length, requirements.length);
     chest.items = [];
     player.skills.find((skill) => skill.id === 'cleave').cd = 1;
@@ -2081,6 +2085,7 @@ test('R3: frost congeals oil: it does not oil anyone, will not catch, and thaws 
 
 test('R2: steam scalds at the start of a turn and spoils aim', () => {
   const { G, cx, cy } = dryGame();
+  G.state.levelInfo = { ...G.state.levelInfo, buildings: [] }; // (the hall of the village would shade the target)
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
   G.place(me, cx, cy);
@@ -2091,6 +2096,7 @@ test('R2: steam scalds at the start of a turn and spoils aim', () => {
   surfaceEffect(G, me, 'turn');
   assert.ok(me.hp < hp && me.hp >= hp - 2, 'a turn in steam costs 1-2 hp');
   const b = G.addEnt(makeEnemy('bandit', cx + 2, cy, 'gm'));
+  assert.equal(lightAt(G.state, G.map, b.x, b.y), LIT, 'the target stands in the sun');
   const clear = hitChance(G.state, G.map, me, b).chance;
   G.state.surfaces[G.map.idx(b.x, b.y)] = { type: 'steam', t: 3 };
   assert.ok(hitChance(G.state, G.map, me, b).chance < clear, 'steam lowers hit chance');
@@ -2661,10 +2667,10 @@ test('W1/W2: weather and wind are pure functions of seed and clock, drawn from e
     for (const k of lv.weather) assert.ok(WX[k], `${lv.id}: ${k}`);
     assert.equal(weatherAt({ ...G.state, wx: undefined }), lv.weather[0], `${lv.id} opens under its first sky`); // (the test hook pins clear, so look past it)
   }
-  const frozen = { seed: 3303, time: 22 * 60, levelInfo: { weather: ['snow'] } };
+  const frozen = { seed: 3303, light: 'night', levelInfo: { weather: ['snow'] } };
   assert.equal(weatherAt(frozen), 'snow');
-  assert.equal(weatherAt({ seed: 1, time: 7 * 60, levelInfo: { weather: ['clear'] } }), 'fog', 'dawn mist');
-  assert.equal(weatherAt({ seed: 1, time: 23 * 60, levelInfo: { weather: ['heat'] } }), 'clear', 'the heat breaks at night');
+  assert.equal(weatherAt({ seed: 1, light: 'dawn', levelInfo: { weather: ['clear'] } }), 'fog', 'dawn mist');
+  assert.equal(weatherAt({ seed: 1, light: 'night', levelInfo: { weather: ['heat'] } }), 'clear', 'the heat breaks at night');
   assert.equal(weatherAt({ seed: 1, time: 600, wx: 'storm' }), 'storm', 'it can be pinned');
 });
 
@@ -2766,37 +2772,37 @@ test('W2: the wind drifts smoke and steam, fans fire downwind, and a gale snuffs
 test('W1/W4: rain and snow slow wildfire, heat and daylight speed it; ice lasts longer at night', () => {
   assert.ok(climate({ seed: 1, time: 600, wx: { kind: 'rain', day: true } }).fire < climate({ seed: 1, time: 600, wx: { kind: 'clear', day: true } }).fire);
   assert.ok(climate({ seed: 1, time: 600, wx: { kind: 'heat', day: true } }).fire > climate({ seed: 1, time: 600, wx: { kind: 'clear', day: true } }).fire);
-  const at = (h, kind = 'clear') => climate({ seed: 1, time: h * 60, wx: { kind, day: true } });
-  assert.ok(at(12).fire > at(22).fire && at(22).fire > at(6.5).fire, 'fire: day > night > dewy dawn');
-  assert.ok(at(22).ice < at(12).ice, 'ice melts slower at night');
-  assert.ok(at(12, 'snow').ice < at(12).ice, 'and under snow');
+  const at = (light, kind = 'clear') => climate({ seed: 1, light, wx: { kind, day: true } });
+  assert.ok(at('day').fire > at('night').fire && at('night').fire > at('dawn').fire, 'fire: day > night > dewy dawn');
+  assert.ok(at('night').ice < at('day').ice, 'ice melts slower at night');
+  assert.ok(at('day', 'snow').ice < at('day').ice, 'and under snow');
   // a real fire: far more burns in the heat than in the rain
   const burnt = (kind) => { const { G, cx, cy } = dryGame(87); pin(G, kind); G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 3 }; return seeded(() => { for (let i = 0; i < 40; i++) tickSurfaces(G); return Object.values(G.state.ground).filter((g) => g.type === 'scorch').length; }, 4); };
   let hot = 0, wet = 0;
   for (let i = 0; i < 4; i++) { hot += burnt('heat'); wet += burnt('rain'); }
   assert.ok(hot > wet * 2, `heat spreads fire further (${hot} vs ${wet})`);
   // ice by day and by night
-  const life = (hour) => {
+  const life = (light) => {
     const { G, cx, cy } = dryGame(89);
-    G.state.time = hour * 60; pin(G, 'clear', undefined, true);
+    G.state.light = light; pin(G, 'clear', undefined, true);
     const k = G.map.idx(cx, cy); G.state.surfaces[k] = { type: 'ice', t: 4 };
     let n = 0; while (G.state.surfaces[k] && n < 20) { tickSurfaces(G); n++; }
     return n;
   };
-  assert.ok(life(2) > life(13), `ice lasts longer at night (${life(2)} vs ${life(13)} rounds)`);
+  assert.ok(life('night') > life('day'), `ice lasts longer at night (${life('night')} vs ${life('day')} rounds)`);
 });
 
 test('W4: fog and storm clouds cap the light at dim, and a gale spoils ranged shots', () => {
   const { G, cx, cy } = dryGame(91);
   const a = mage(G, cx, cy, 'sellsword'), b = mage(G, cx + 3, cy, 'sellsword');
-  G.state.time = 12 * 60;
+  G.state.light = 'day';
   pin(G, 'clear');
   assert.equal(lightAt(G.state, G.map, cx + 8, cy), LIT, 'full daylight');
   pin(G, 'fog');
   assert.equal(lightAt(G.state, G.map, cx + 8, cy), DIM, 'fog dims the day');
   pin(G, 'storm');
   assert.equal(lightAt(G.state, G.map, cx + 8, cy), DIM, 'so do storm clouds');
-  G.state.time = 23 * 60; pin(G, 'fog');
+  G.state.light = 'night'; pin(G, 'fog');
   assert.equal(lightAt(G.state, G.map, cx + 8, cy), DARK, 'night is not made brighter by it');
   pin(G, 'clear', EAST);
   assert.ok(hitChance(G.state, G.map, a, b, 'ranged').parts.some(([l, v]) => /wind/.test(l) && v < 0), 'a gale throws off arrows');
@@ -2880,7 +2886,7 @@ test('H2/H3/H7: oil seeps ooze forever, geysers erupt on a schedule, a hanging l
   // lantern
   G.state.surfaces = {};
   const lamp = G.addEnt({ kind: 'object', type: 'lantern', x: cx - 8, y: cy + 2, hp: 3 });
-  G.state.time = 23 * 60; G.state.wx = 'clear';
+  G.state.light = 'night'; G.state.wx = 'clear';
   assert.ok(lightAt(G.state, G.map, lamp.x + 3, lamp.y) >= DIM, 'a lantern lights the dark');
   damageObject(G, lamp, 99, 'physical');
   assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'fire' || s.type === 'oil'), 'broken, it spills burning oil');
@@ -2916,13 +2922,13 @@ test('I3: a lens lights grass or trees in bright daylight and nothing otherwise'
   const stack = me.inv.find((x) => x.id === 'lens');
   const rule = () => applyRulesFor(G.state, G.map, me, stack, null, cx + 3, cy).find((r) => r.id === 'focus');
   assert.ok(RECIPES.some((r) => r.id === 'lens'), 'a recipe makes it');
-  G.state.time = 12 * 60; pin(G, 'clear');
+  G.state.light = 'day'; pin(G, 'clear');
   const msg = rule().run(G, { e: me, s: stack, t: null, x: cx + 3, y: cy });
   assert.equal(G.state.surfaces[G.map.idx(cx + 3, cy)]?.type, 'fire', msg);
   G.state.surfaces = {};
   pin(G, 'rain');
   assert.match(rule().run(G, { e: me, s: stack, t: null, x: cx + 3, y: cy }), /not enough sun/);
-  pin(G, 'clear'); G.state.time = 23 * 60;
+  pin(G, 'clear'); G.state.light = 'night';
   assert.match(rule().run(G, { e: me, s: stack, t: null, x: cx + 3, y: cy }), /not enough sun/);
   assert.ok(!G.state.surfaces[G.map.idx(cx + 3, cy)], 'nothing lit');
   assert.equal(countItem(me, 'lens'), 1, 'the lens is not used up');
@@ -3601,7 +3607,7 @@ test('NPC: archers stand with the wind at their back in a gale', () => {
   const finish = (wind) => {
     const { G, cx, cy } = dryGame(210);
     G.state.wx = { kind: 'storm', wind, day: false };
-    G.state.time = 12 * 60;
+    G.state.light = 'day';
     const me = mage(G, cx, cy, 'sellsword');
     const a = duel(G, G.addEnt(makeEnemy('bandit_archer', cx, cy - 8, 'gm')), me);
     a.ap = 0; // nothing to shoot with: it can only reposition
@@ -3624,7 +3630,7 @@ test('NPC: ranged fire users keep off dry grass (it burns back towards them), fi
   for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) G.map.tiles[G.map.idx(x, y)] = T.DIRT;
   for (const [x, y] of circleTiles(cx - 4, cy - 2, 1.5)) G.map.tiles[G.map.idx(x, y)] = T.GRASS;
   pin(G, 'clear');
-  G.state.time = 12 * 60;
+  G.state.light = 'day';
   const me = mage(G, cx, cy, 'sellsword');
   // an archer with fire arrows, standing on the grass, steps onto bare dirt
   const archer = duel(G, G.addEnt(makeEnemy('bandit_archer', cx - 4, cy - 2, 'gm')), me);
@@ -3636,7 +3642,7 @@ test('NPC: ranged fire users keep off dry grass (it burns back towards them), fi
   const { G: H, cx: hx0, cy: hy0 } = dryGame(211);
   for (const [x, y] of withinRange(hx0, hy0, 14)) if (H.map.inb(x, y)) H.map.tiles[H.map.idx(x, y)] = T.DIRT;
   for (const [x, y] of circleTiles(hx0 - 3, hy0 - 3, 1.5)) H.map.tiles[H.map.idx(x, y)] = T.GRASS;
-  pin(H, 'clear'); H.state.time = 12 * 60;
+  pin(H, 'clear'); H.state.light = 'day';
   const me2 = mage(H, hx0, hy0, 'sellsword');
   const imp = duel(H, H.addEnt(makeEnemy('fire_imp', hx0 - 2, hy0 - 5, 'gm')), me2);
   imp.ap = 0;
@@ -3648,7 +3654,7 @@ test('NPC: ranged fire users keep off dry grass (it burns back towards them), fi
 test('NPC: ranged enemies spread out against fire, lightning and frost; they do not otherwise', () => {
   const settle = (cls) => {
     const { G, cx, cy } = dryGame(212);
-    pin(G, 'clear'); G.state.time = 12 * 60;
+    pin(G, 'clear'); G.state.light = 'day';
     const me = mage(G, cx, cy, cls);
     const mate = G.addEnt(makeEnemy('bandit', cx - 4, cy - 3, 'gm'));
     const archer = duel(G, G.addEnt(makeEnemy('bandit_archer', cx - 4, cy - 4, 'gm')), me);
@@ -3664,7 +3670,7 @@ test('NPC: ranged enemies spread out against fire, lightning and frost; they do 
 test('NPC: a shock-using cultist prizes foes standing in a puddle or soaked, and is bolder in a storm', () => {
   const setup = (mod) => {
     const { G, cx, cy } = dryGame(213);
-    pin(G, 'clear'); G.state.time = 12 * 60;
+    pin(G, 'clear'); G.state.light = 'day';
     const me = mage(G, cx + 7, cy, 'sellsword');
     const c = duel(G, G.addEnt(makeEnemy('storm_cultist', cx, cy, 'gm')), me);
     mod?.(G, me, cx, cy);
@@ -3683,7 +3689,7 @@ test('NPC: a shock-using cultist prizes foes standing in a puddle or soaked, and
 
 test('NPC: a bandit archer shoots down a lantern hanging over the party', () => {
   const { G, cx, cy } = dryGame(214);
-  pin(G, 'clear'); G.state.time = 12 * 60;
+  pin(G, 'clear'); G.state.light = 'day';
   const me = mage(G, cx + 4, cy, 'sellsword');
   const archer = duel(G, G.addEnt(makeEnemy('bandit_archer', cx - 2, cy, 'gm')), me);
   archer.skills = []; // (a fire arrow straight at the player would be a fair alternative; compare plain shots)
@@ -3707,7 +3713,7 @@ test('NPC: fire-averse creatures (the hydra) hunt whoever carries fire first', (
   // the same elementalist, once with its fire spells and once without: only a creature that fire cripples cares
   const pull = (type, armed) => {
     const { G, cx, cy } = dryGame(215);
-    pin(G, 'clear'); G.state.time = 12 * 60;
+    pin(G, 'clear'); G.state.light = 'day';
     const knight = mage(G, cx + 1, cy, 'sellsword'), fire = mage(G, cx, cy + 1, 'elementalist');
     knight.hp = fire.hp = knight.maxHp = fire.maxHp = 60; // (healthy, so no blow is capped by what is left)
     if (!armed) fire.skills = fire.skills.filter((s) => s.id !== 'firebolt');
@@ -3725,7 +3731,7 @@ test('NPC: the basic brain stays simple: no lantern shots, no gas or shove reaso
   const cx = 45, cy = 28;
   for (const [x, y] of withinRange(cx, cy, 14)) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 1; }
   G.map.invalidateNav?.();
-  G.state.surfaces = {}; G.state.wx = 'clear'; G.state.time = 12 * 60;
+  G.state.surfaces = {}; G.state.wx = 'clear'; G.state.light = 'day';
   for (const id of Object.keys(G.state.entities)) if (G.state.entities[id].kind !== 'player') delete G.state.entities[id];
   const me = mage(G, cx + 4, cy, 'sellsword');
   G.botPlayers.add(me.id);

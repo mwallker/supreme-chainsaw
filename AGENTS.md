@@ -96,6 +96,12 @@ What is in the way stands on the hexagonal grid: put stones, crystals, trees and
 a biome on the middle of a cell, turned along its rows, with `alignToGrid()`. The edge of
 the reach must agree with the cells; `tests/walking.test.js` checks that.
 
+## Light belongs to the location
+
+`light` in `js/data/levels.js` names a row of `js/data/lighting.js`: sun, sky, and how light it is for the rules. It does not
+change while one plays. What stands still casts a baked shadow (`js/render/vfx/sun-shade.js`), and `js/sim/shade.js` works
+out from the same plans which cells it makes dim. Something new that casts a shadow goes into both.
+
 ## Build things in their real size
 
 One unit of the world is 1.5 m of the real one. Look up how large a new thing is in reality and

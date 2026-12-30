@@ -4,7 +4,7 @@ import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
 import { HOME, SIDE, meander, narrows, reliefPlan } from './relief.js';
-import { palettes } from './palettes.js';
+import { palettes } from '../../data/palettes.js';
 import { part } from './biome-parts.js';
 import { fathom } from './water-depth.js';
 import { KINDS, crossingsPlan } from './crossings-plan.js';

@@ -1,7 +1,7 @@
 // The baked rock of cliffs: a tile that repeats without a seam, neutral from afar, and never flat.
 import assert from 'node:assert/strict';
 import { SPAN, rockFace } from '../js/render/vfx/rock-face.js';
-import { palettes } from '../js/render/vfx/palettes.js';
+import { palettes } from '../js/data/palettes.js';
 
 const N = 512, blocks = new Map([['plain', undefined]]);
 for (const [id, { cliff }] of Object.entries(palettes)) if (cliff.block) blocks.set(id, cliff.block);

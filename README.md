@@ -52,7 +52,7 @@ The dummy previews movement in place and shows cast and impact cues. Frozen and 
 
 The showroom has two independent choices. The buttons across the top pick the **biome**: Empty (a plain grey floor), one of the five campaign landscapes, the Voidscar, the Crystal Caverns or Old Town. The panels on the left pick the **effect**, in six sections: **Buildings**, **Trees**, **Surface effects**, **Item and creature effects**, **Statuses**, and **Spells, blasts and air**. Every effect plays on the same clear spot in every biome. Press the active effect again to see the biome alone, with its river and rocks. The address keeps both choices, so a reload or a shared link opens the same view.
 
-**Biome settings** holds the seed, time of day, weather, strength and direction of the wind, the shape of the ground, the river (flowing, still or frozen), vegetation, how the grass gets sparser with distance, and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The ground is an open plot without the rock that rings a campaign map. Beside the stage stands a hill that rises gently on one side and breaks off on the others; choose **Hill** in the first list of the bottom bar to see both sides, **Cliff** for the rock, **Shore** for the water, **Stage** for the effects. **Ground** in the settings swaps the hill for a low slope or for level ground; the dunes keep their ridges. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
+**Biome settings** holds the seed, the light (day, dawn, dusk or night, also `light=dusk` in the address), a map of where it is dim or dark, weather, strength and direction of the wind, the shape of the ground, the river (flowing, still or frozen), vegetation, how the grass gets sparser with distance, and painting controls, showing only what the biome has. In Greenwood Road, adjust **Painted grass** from 0% to 150% to compare the same patch of ground. At 0% the mottled soil and 3D plants remain visible. **Reset biome settings** restores the defaults. The ground is an open plot without the rock that rings a campaign map. Beside the stage stands a hill that rises gently on one side and breaks off on the others; choose **Hill** in the first list of the bottom bar to see both sides, **Cliff** for the rock, **Shore** for the water, **Stage** for the effects. **Ground** in the settings swaps the hill for a low slope or for level ground; the dunes keep their ridges. The showroom has a lower sun than the game. Rocks, walls and creatures cast live shadows, while plant and pebble shadows are baked into the ground and redrawn when **Vegetation** changes. The painted terrain, this lighting and the new flame shader are showroom previews.
 
 Choose **Buildings → Cottage** to generate a house from a seed. **Building settings** holds the seed, roof (shingles or thatch), size, wear and ivy. **Another cottage** picks a new seed, and **Look inside** opens the door, roof and nearest walls. **Show the building elements** lays out the parts that every house is made of. The address keeps the house, so a link shows the same one. The campaign still uses its simple houses. See [Buildings](docs/BUILDINGS.md) for how the generator works.
 
@@ -110,7 +110,7 @@ The host's browser runs the authoritative simulation; there is no dedicated serv
 | Level | Time | Encounters (last one guards the Waygate) |
 |---|---|---|
 | **I. The Greenwood Road** | day | Wolf Pack · The Bog (slimes, poison) · Bandit Scouts (oil barrels) · **The Dire Wolf** |
-| **II. Smugglers' Marsh** | dusk into night, water everywhere | Storm Cultists (rain + lightning) · Oil Depot · Cinder Imps (powder kegs) · **The Warlord** |
+| **II. Smugglers' Marsh** | dusk, water everywhere | Storm Cultists (rain + lightning) · Oil Depot · Cinder Imps (powder kegs) · **The Warlord** |
 | **III. The Frozen Barrow** | night; the dead see in the dark | Barrow Watch · Wisp Pools (freezing water) · The Ossuary · **The Barrow King** |
 | **IV. The Ashlands** | afternoon; ashfall blinds, water is scarce | Ash Husks (fire fissures) · The Imp Warren · The Cinder Court · **The Magma Warden** |
 | **V. The Dune Wastes** | day; sandstorms, lightning makes glass | Scorpion Nest · The Oasis · The Storm Camp · **The Glass Colossus** |
@@ -133,7 +133,7 @@ Author quests in `js/data/quests.js`. An offer enters the first node, and each n
 | `item_collected`, `item_crafted`, `item_equipped` | Item ID. Collection and crafting include the quantity added or made. |
 | `skill_cast` | Skill ID. Fires even if the cast misses. |
 | `enemy_defeated`, `encounter_alerted`, `encounter_cleared` | Enemy type for a kill and group ID for encounter events. |
-| `rested`, `phase_changed`, `site_died` | Campfire type, new time phase, or quest site role. |
+| `rested`, `site_died` | Campfire type or quest site role. |
 | `container_opened`, `lock_unlocked` | Container type with `entityId` and `site`. Unlocking also includes `method` (`key` or `force`). |
 | `item_purchased`, `item_transferred` | Item ID with quantity. A purchase includes `cost` and `merchantId`. A transfer includes `recipientId` and counts what the recipient received. |
 | `consumable_used`, `ally_revived` | Item ID for direct use and player class for an ally revived by healing. Both include `recipientId`. |
@@ -222,9 +222,10 @@ Attacks and attack spells roll to hit, and **light is a core input**:
 The result is clamped to 5–95%.
 
 Every tile's light level is computed from:
-- **Time of day:** day, then dusk, night and dawn (≈10 min of real time per day; combat rounds pass one minute each; resting at a campfire skips the night).
-- **Terrain:** forest canopy and interiors are one step darker.
-- **Light sources:** campfires, forges, burning ground, trees and creatures, glowing imps and wisps, electrified water, and a **lit torch held in the off-hand** (bright 2, dim 5). A torch lights your foes, but it lights you too.
+- **The light of the location:** day, dawn, dusk or night, named by `light` in `js/data/levels.js` and described in `js/data/lighting.js`. It stays while you play.
+- **Shade:** where a tree, a house, a wall or a cliff keeps the sun out, it is one step darker. The rules work that out from the same plans that are drawn (`js/sim/shade.js`), so the dim cells lie in the shadows you see. A felled or burnt tree lets the light in.
+- **The marker of a walk** shows it: yellow where it is lit, grey where it is dim, dark blue in the dark. The line of the way is always white.
+- **Light sources:** campfires, forges, the hearth of a house (it lights every room, day and night), the lanterns at its door, burning ground, trees and creatures, glowing imps and wisps, electrified water, and a **lit torch held in the off-hand** (bright 2, dim 5). A torch lights your foes, but it lights you too.
 - **Clouds:** steam caps light at dim; **smoke bombs** create darkness.
 
 It plugs into the element system:
@@ -237,7 +238,7 @@ In the UI:
 - Hovering an enemy shows the hit % with its breakdown.
 - Targeting colours your range by light level.
 - `L` toggles a light-map overlay.
-- The clock and your own light level are on the HUD.
+- The time of day and your own light level are on the HUD.
 
 ## Terrain: height, climbing & line of sight
 
@@ -319,7 +320,7 @@ The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the m
 
 - **Left edge**: party portraits in a vertically centred column (click one to look at that hero, drag an item onto it to hand the item over).
 - **Left, next to the portraits**: character-side panels (Character, Crafting, Container, Merchant). **Right edge**: the Backpack. Each side shows one panel at a time; Help and Party open in the centre. The minimap and objectives hide while the Backpack is open.
-- **Top centre**: the turn order during combat. **Top right**: minimap, clock and objectives.
+- **Top centre**: the turn order during combat. **Top right**: minimap, weather and objectives.
 - **Bottom centre**: the hotbar (attack and skills, with empty slots) with the AP gems above it; **End Turn** at its right. **Bottom left** above the dock: log and chat; the menu buttons are at the right.
 - Phones get the same elements in a compact form, with panels as bottom sheets.
 
@@ -336,7 +337,8 @@ js/
              A* with any-angle straightening, 3D line of sight), hex.js (cell grid math), entities.js
   net/       session.js (host diffing, client replica), rooms.js (opens and joins rooms on every transport), channel.js (messages, chunking), transports/ (tabs.js, peerjs.js, relay.js; manual.js, copy-paste WebRTC signalling, is not offered in the UI)
   sim/dialogue.js  conversations: speaker, listeners, votes, handing over; data/dialogues.js has the lines, ui/dialogue.js the window, sim/talks.js joins them with the quests
-  sim/light.js  time of day, light sources, per-tile light map, hit chance (shared by host & UI)
+  sim/light.js  the light of the location, light sources, per-tile light map, hit chance (shared by host & UI)
+  sim/shade.js  which cells trees, houses, walls and cliffs keep the sun from; data/lighting.js has the sun and the light of each location
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
              surface layers, flames + pooled point lights, particles, raycast picking, DOM nameplates & floating text)
   ui/fps.js  the performance panel; F3 hides and shows it
@@ -359,7 +361,7 @@ js/
   render/simplify.js  fewer triangles for the same shape, used for stones that are far away
   plans/        what a seed gives, without drawing it: house.js (walls, openings, furniture), woods.js (the colours of wood)
   render/buildings/  procedural houses: elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
-  render/trees/  procedural trees: species.js (leaves, colours, shapes), plan.js (pure layout data), grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
+  render/trees/  procedural trees, from the layout in js/plans/tree.js and the species in js/plans/tree-species.js: grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tsconfig.json   type checking of plain JavaScript (`npm run typecheck`, part of `npm test`); nothing is compiled. A file is checked once it starts with `// @ts-check`, so far all of js/data. js/sim is checked by tsconfig.sim.json instead, less strictly: names that do not exist are errors, missing types are not
@@ -393,7 +395,7 @@ The rules functions (`matchCombination`, `applyRulesFor`, `skillError`…) are p
 - **Overlays are circles, not cells.** Ranges and blast areas are soft polar meshes that hug the terrain (`DiscLayer`), with a thin rim at exactly the radius; the range disc is tinted by light and left unlit where the caster has no line of sight. On your turn in combat the whole area you can walk to with your movement points is shaded, with a bright edge (`reachField` in `js/sim/map.js`): it bends round walls, cliffs, trees and other creatures exactly as real routes do, and climbs cost their pause. The path preview under the pointer is a dotted line along the real route, green while affordable and red beyond.
 - Static scenery (the terrain mesh, ~1k trees, grass tufts) uses `InstancedMesh` or a single mesh, so draw calls stay low. Dynamic lights are a pool of 8 point lights assigned to the nearest fires. How to keep it fast, and how to measure it, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 - **Painted look** (`js/render/paint-filter.js`) repaints every finished frame of the campaign and the showroom: brush dabs that follow the shapes (an anisotropic Kuwahara filter), ink outlines, light steps and richer color. The defaults are `paintControls` in `js/render/vfx/settings.js`.
-- **Color grading** is the last step of the same filter, and a single pass of its own when the painted look is off. Its numbers are the `grade` of each biome in `js/render/vfx/palettes.js`. Very strong colors, such as fire, keep their own.
+- **Color grading** is the last step of the same filter, and a single pass of its own when the painted look is off. Its numbers are the `grade` of each biome in `js/data/palettes.js`. Very strong colors, such as fire, keep their own.
 - **Anti-aliasing** runs in two steps on every device: MSAA on the canvas for triangle edges, then an SMAA pass over the finished frame for edges drawn inside shaders (`js/render/post-aa.js`; the pass itself is vendored from Three.js r160).
 - Needs WebGL with a real GPU for smooth framerates (software rendering works but is slow).
 

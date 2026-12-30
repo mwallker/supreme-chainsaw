@@ -1,8 +1,8 @@
 // Item -> world interactions ("use X on Y") and default object interactions.
 // match() is pure (used by client UI to build context menus); run() is host-only.
 import { ENEMY } from '../data/enemies.js';
-import { BARREL, DAMAGE, ELEMENT, EVENT, KIND, LIQUID, NPC, STATUS_ID, TOOL, WEATHER } from '../data/enums.js';
-import { FX, OPTION, PHASE, SURFACE, TONE } from './enums.js';
+import { BARREL, DAMAGE, ELEMENT, EVENT, KIND, LIQUID, NPC, PHASE, STATUS_ID, TOOL, WEATHER } from '../data/enums.js';
+import { FX, OPTION, SURFACE, TONE } from './enums.js';
 import { ITEM, ITEMS } from '../data/items.js';
 import { OBJECT, OBJECTS, objName } from '../data/objects.js';
 import { blocks } from '../data/blocking.js';
@@ -12,7 +12,7 @@ import { weatherAt } from './weather.js';
 import { canKindle, surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF } from './rules.js';
 import { STATUS } from '../data/statuses.js';
 import { tierOfPotency } from '../data/liquids.js';
-import { phaseOf, DAY } from './light.js';
+import { phaseOf } from './light.js';
 import { addItem, countItem } from './entities.js';
 import { isCreature } from './map.js';
 import { questOptions } from './quests.js';
@@ -152,7 +152,7 @@ export const APPLY_RULES = [
     } },
   { id: 'focus', label: 'Focus sunlight', match: (c) => c.s.id === ITEM.LENS && (!c.t || c.t.type === OBJECT.TREE),
     run(G, c) {
-      const sunny = phaseOf(G.state.time) === PHASE.DAY && [WEATHER.CLEAR, WEATHER.HEAT].includes(weatherAt(G.state));
+      const sunny = phaseOf(G.state) === PHASE.DAY && [WEATHER.CLEAR, WEATHER.HEAT].includes(weatherAt(G.state));
       if (!sunny) return 'There is not enough sun for that: it needs bright daylight (clear or hot weather).';
       const tree = c.t?.type === OBJECT.TREE;
       if (!tree && !canKindle(G, c.x, c.y)) return 'Nothing here will catch.';
@@ -250,11 +250,6 @@ export function runDefault(G, pid, e, t, opt) {
       if (G.state.combat) return G.tell(pid, "You can't rest during combat.");
       for (const p of G.players()) if (dist(p.x, p.y, t.x, t.y) <= 4) { p.downed = false; p.hp = p.maxHp; p.st = {}; G.float(p, 'Rested', '#6ee07a'); }
       G.log(`${e.name} rests by the fire. Everyone nearby recovers.`, TONE.GOOD);
-      if (phaseOf(G.state.time) === PHASE.NIGHT || phaseOf(G.state.time) === PHASE.DUSK) {
-        const base = Math.floor(G.state.time / 1440) * 1440, m = G.state.time - base;
-        G.setWorldTime(m < DAY ? base + DAY : base + 1440 + DAY, e);
-        G.log('The night passes. Dawn breaks over the village.', TONE.SYS);
-      }
       G.questEvent?.(EVENT.RESTED, t.type, { actor: e });
       return;
     case OPTION.SMASH:

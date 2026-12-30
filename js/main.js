@@ -258,7 +258,7 @@ function runHostGame(session, meta, eid, loaded) {
   session.on('priv', (m) => ui.priv(m));
   session.on('state', () => ui.update());
   session.on('lobby', () => { if (ui.isOpen('net')) ui.renderPanel('net'); });
-  session.on('reassign', (e) => { view.myEid = e; ui.update(true); ui.r.cam && (ui.r.cam.ox = ui.r.cam.oy = 0); });
+  session.on('reassign', (e) => { view.myEid = e; ui.update(true); ui.r.lookAt(); });
   net.changed = () => { if (ui.isOpen('net')) ui.renderPanel('net'); };
   game.drain();
   ui.log(loaded ? 'Campaign loaded. Welcome back.' : 'Welcome to Emberwake. The village supply chest (north of the campfire) has tools for everyone.', 'sys');
@@ -463,12 +463,10 @@ function enterGame(view) {
     bctx.putImageData(img, 0, 0);
   };
   mm.onclick = (ev) => {
-    const me = view.state.entities[view.myEid];
     const r = mm.getBoundingClientRect();
     const tx = Math.round(((ev.clientX - r.left) * mm.width / r.width + mapOffsetX) / sc);
     const ty = Math.round(((ev.clientY - r.top) * mm.height / r.height + mapOffsetY) / scy);
-    renderer.cam.ox = hx(tx, ty) - hx(me.x, me.y);
-    renderer.cam.oy = hz(tx, ty) - hz(me.x, me.y);
+    renderer.lookAt(hx(tx, ty), hz(tx, ty));
   };
   const drawMini = () => {
     if (view.map !== baseMap) rebuildBase();

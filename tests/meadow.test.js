@@ -57,7 +57,7 @@ for (const [kind, meadow] of [['grass', true], ['grass', false], ['herb', true]]
 // Every biome under the sky has four kinds of grass of its own. They keep to the same rules as the turf.
 {
   const { GRASSES, GRASS_LEAF, growGrass, grassesOf, colonies } = await import('../js/render/vfx/grasses.js');
-  const { palettes, grassColours } = await import('../js/render/vfx/palettes.js'), ids = new Set();
+  const { palettes, grassColours } = await import('../js/data/palettes.js'), ids = new Set();
   const sunny = Object.entries(palettes).filter(([, look]) => !look.cave);
   assert.deepEqual(Object.keys(GRASSES).sort(), sunny.map(([id]) => id).sort());
   for (const [biome, look] of sunny) {

@@ -7,6 +7,7 @@ import type { ENEMIES } from './enemies.js';
 import type * as E from './enums.js';
 import type { HEROES } from './heroes.js';
 import type { ITEMS } from './items.js';
+import type { LIGHTING } from './lighting.js';
 import type { OBJECTS } from './objects.js';
 import type { T } from './tiles.js';
 import type { STATUS } from './statuses.js';
@@ -27,6 +28,7 @@ export type FixtureId = keyof typeof FIXTURES;
 export type BeingKind = keyof typeof BEINGS;
 export type TileId = keyof typeof T;
 export type WeatherId = keyof typeof WX;
+export type LightId = keyof typeof LIGHTING;
 export type StatusId = keyof typeof STATUS;
 export type EffectId = keyof typeof EFFECTS;
 export type MotionId = keyof typeof MOTIONS;
@@ -145,7 +147,7 @@ export interface Fight {
 /** A camp between two fights. It has nothing else that a fight has. */
 export type Checkpoint = { checkpoint: true; at: number } & { [K in Exclude<keyof Fight, 'at'>]?: undefined };
 export interface Level extends Scenery {
-  id: LevelId; biome: BiomeId; name: string; seed: number; W: number; H: number; time: number; weather: WeatherId[]; blurb: string;
+  id: LevelId; biome: BiomeId; name: string; seed: number; W: number; H: number; light: LightId; weather: WeatherId[]; blurb: string;
   terrain: Record<'deep' | 'shallow' | 'sand' | 'rocky' | 'mount' | 'forest', number>;
   palette?: Partial<Record<TileId, TileId>>;
   village?: boolean; supplies?: Stack[]; encounters: (Fight & { checkpoint?: undefined } | Checkpoint)[];
@@ -228,4 +230,13 @@ export interface Quest {
   encounters: { id: string; hpMul?: number; dmgMul?: number; perPlayer?: EnemyId[] }[];
   regions: { id: string; wx: number; wz: number; radius: number }[];
   sites: Site[]; edges?: Edge[]; nodes: Record<string, QuestNode>;
+}
+
+// ---- lighting.js
+
+export interface Lighting {
+  n: string; i: string; phase: ValueOf<typeof E.PHASE>;
+  open: 0 | 1 | 2; shadows: boolean; day: number; exposure: number; sky: string;
+  sun: { from: number; height: number; color: string; power: number };
+  fill: { color: string; power: number };
 }

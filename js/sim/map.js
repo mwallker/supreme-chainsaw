@@ -26,6 +26,7 @@ export class WorldMap {
   constructor(W, H, tiles, elev) {
     this.W = W; this.H = H; this.tiles = tiles;
     this.elev = elev || new Uint8Array(W * H);
+    this.changes = 0; // how often the ground that can be walked on has changed, see NavGrid
   }
   idx(x, y) { return x + y * this.W; }
   inb(x, y) { return x >= 0 && y >= 0 && x < this.W && y < this.H; }
@@ -90,7 +91,7 @@ export class NavGrid {
     for (const k of map.extra || []) { this.obj[k] |= 1; this.objCells.add(k); }
     for (let i = 0; i < N; i++) this.bakeWalk(i);
     for (let i = 0; i < N; i++) this.bakeMoves(i);
-    this.bakes++;
+    this.bakes++; map.changes++;
   }
   bakeWalk(i) { this.walk[i] = (!TILES[this.map.tiles[i]].block || this.bridge?.has(i)) && !(this.obj[i] & 1) ? 1 : 0; }
   /** Deep-water cells with ice on them can be walked across (M2). */
@@ -117,6 +118,7 @@ export class NavGrid {
   /** Re-bake one cell and the moves of its neighbours. */
   rebake(k) {
     const { map } = this;
+    map.changes++;
     this.bakeWalk(k);
     this.bakeMoves(k);
     for (const [nx, ny] of neighbors(k % map.W, (k / map.W) | 0)) if (map.inb(nx, ny)) this.bakeMoves(map.idx(nx, ny));
@@ -484,6 +486,11 @@ function rawWay(cells, climbed) {
  * block: Set of cell keys taken up by other creatures.
  */
 export function reachField(map, index, sx, sy, budget, block) {
+  const search = reachSearch(map, sx, sy, budget, block);
+  for (;;) { const { done, value } = search.next(); if (done) return value; }
+}
+/** The same as a generator, for those who spread it over several frames. */
+export function* reachSearch(map, sx, sy, budget, block) {
   const nav = map.nav, W = map.W, N = W * map.H;
   const g = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), done = new Uint8Array(N);
   const start = sx + sy * W;
@@ -491,9 +498,10 @@ export function reachField(map, index, sx, sy, budget, block) {
   g[start] = 0; par[start] = start;
   const open = new Heap();
   open.push({ k: start, x: sx, y: sy, f: 0 });
-  while (open.size) {
+  for (let count = 1; open.size; count++) {
     const cur = open.pop();
     if (done[cur.k]) continue;
+    if (count % 8 === 0) yield;
     done[cur.k] = 1;
     const m = nav.moves[cur.k], cm = nav.climbs[cur.k], o = nbOffsets(cur.y), pk = par[cur.k], px = pk % W, py = (pk / W) | 0;
     if (!m) continue;
@@ -539,8 +547,16 @@ export function blockedOutline(map, wx, wz, radius) {
     if (!map.inb(x, y) || (!map.nav.walk[x + y * map.W] && (map.tiles[x + y * map.W] !== T.WALL || wallClearance(map, hx(x, y), hz(x, y)) > WALL_CELL))) kind[x - x0 + (y - y0) * w] = 1;
   for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++)
     if (at(x, y) && neighbors(x, y).filter(([a, b]) => at(a, b)).length > 2) kind[x - x0 + (y - y0) * w] = 2;
+  const near = new Uint8Array(w * w); // is there anything blocked within three cells? 0 not looked up yet, 1 no, 2 yes
+  const openGround = (x, y) => {
+    if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + w) return false;
+    const i = x - x0 + (y - y0) * w;
+    return (near[i] ||= hexRange(x, y, 3).some(([a, b]) => at(a, b)) ? 2 : 1) === 1;
+  };
+  const FAR = -Math.log(2 * Math.exp(-K)) / K; // what the soft minimum below comes to where nothing is near
   const gap = (px, pz) => {
     const [cx, cy] = worldToHex(px, pz);
+    if (openGround(cx, cy) && wallClearance(map, px, pz) - WALL_EDGE >= 1) return FAR; // most of an area
     // a soft minimum, so neighbouring obstacles blend into one rounded outline
     let sum = Math.exp(-K * Math.min(1, wallClearance(map, px, pz) - WALL_EDGE)) + Math.exp(-K), blocked = 0, all = 0, wide = false, narrow = Infinity;
     for (const [x, y] of hexRange(cx, cy, 3)) {
@@ -580,11 +596,13 @@ export function reachLeft(map, g, budget, wx, wz, open = null) {
   const wc = wallClearance(map, wx, wz);
   if (!map.inb(cx, cy) || wc < 0.12 || (!map.nav.walk[cx + cy * map.W] && !open?.(cx, cy) && wallClearance(map, hx(cx, cy), hz(cx, cy)) > WALL_CELL)) return -99;
   let best = Infinity;
-  for (const [x, y] of [[cx, cy], ...neighbors(cx, cy)]) {
+  const o = nbOffsets(cy);
+  for (let i = -1; i < 6; i++) { // the cell and its neighbours. Asked for a hundred thousand times for one area, so it makes no lists
+    const x = i < 0 ? cx : cx + o[i][0], y = i < 0 ? cy : cy + o[i][1];
     if (!map.inb(x, y)) continue;
     const c = g[x + y * map.W];
     if (c === Infinity) continue;
-    const d = c * CELL + Math.hypot(wx - hx(x, y), wz - hz(x, y));
+    const dx = wx - hx(x, y), dz = wz - hz(x, y), d = c * CELL + Math.sqrt(dx * dx + dz * dz);
     if (d < best) best = d;
   }
   return best === Infinity ? -99 : budget * CELL - best;
