@@ -300,7 +300,7 @@ export class StatusBodies {
       const object = make(), start = performance.now();
       await this.renderer.warm(object);
       await pause(Math.max(300, 0.5 * (performance.now() - start)));
-      if (!object.parent) object.traverse((o) => { if (o.material) this.#free(o.material); });
+      if (!object.parent) object.traverse((o) => { if (o.material) this.#free(o); });
       this.#made.set(name, true);
     })();
     this.#made.set(name, work);
@@ -386,7 +386,7 @@ export class StatusBodies {
     body.list.splice(body.list.indexOf(layer), 1);
     for (const { uniforms } of body.parts) if (uniforms) Object.assign(uniforms, this.#blankOf(layer.id, layer.look));
     layer.mesh?.removeFromParent();
-    layer.mesh?.traverse((o) => { this.renderer.fallCut?.remove(o); o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) this.#free(o.material); });
+    layer.mesh?.traverse((o) => { this.renderer.fallCut?.remove(o); o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material) this.#free(o); });
   }
 
   /** The looks to join for a body: what it wears already if that will do, or else what is prepared. */
@@ -406,7 +406,7 @@ export class StatusBodies {
       if (token !== body.token || body.gone) return;
       for (const part of body.parts) {
         if (looks !== body.looks) {
-          if (part.mesh.material !== part.own) this.#free(part.mesh.material);
+          if (part.mesh.material !== part.own) this.#free(part.mesh);
           part.uniforms = Object.assign(this.#blank(looks), body.uniforms, { skinFrame: { value: part.frame } });
           part.mesh.material = joined(part.own, looks, part.uniforms);
         }
@@ -421,9 +421,12 @@ export class StatusBodies {
     this.#pending.add(work);
   }
 
-  /** The first material of each kind stays: three.js drops a shader with its last material, and would compile it again in the next fight. */
-  #free(material) {
-    const key = [material.type, material.customProgramCacheKey(), material.vertexShader, material.fragmentShader, JSON.stringify(material.defines)].join('|');
+  /**
+   * Lets go of the material of a mesh. The first of each kind stays: three.js drops a shader with its last material, and would compile it
+   * again in the next fight. With joints or instances the same material has another shader.
+   */
+  #free({ material, isSkinnedMesh, isInstancedMesh }) {
+    const key = [!!isSkinnedMesh, !!isInstancedMesh, kindOf(material), material.vertexShader, material.fragmentShader, JSON.stringify(material.defines)].join('|');
     if (!this.#kept.has(key)) this.#kept.set(key, material); else if (this.#kept.get(key) !== material) material.dispose();
   }
 
@@ -432,7 +435,7 @@ export class StatusBodies {
     if (body.gone) return;
     body.gone = true;
     while (body.list.length) this.#remove(body, body.list[0]);
-    for (const part of body.parts) if (part.mesh.material !== part.own) { this.#free(part.mesh.material); part.mesh.material = part.own; }
+    for (const part of body.parts) if (part.mesh.material !== part.own) { this.#free(part.mesh); part.mesh.material = part.own; }
     body.held.removeFromParent(); body.ground.removeFromParent();
     if (body.inner) { body.inner.rotation.x = body.inner.rotation.y = 0; body.inner.position.x = body.inner.position.z = 0; }
     delete body.g.userData.statusBody;
