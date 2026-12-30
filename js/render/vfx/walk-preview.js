@@ -125,7 +125,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
       }
     }
     report.textContent = text;
-    r.overlay = { ground: marks, area, floor, path: path || undefined, who, pathBudget: steps, from: entPos(me) };
+    r.overlay = { ground: marks, area, floor, path: path || undefined, who, from: entPos(me) };
   }
   function off() {
     if (state.entities.walker) { delete state.entities.walker; r.gl.shadowMap.needsUpdate = true; }
@@ -164,7 +164,7 @@ export function mountWalking(r, panel, stage, scene, changed) {
     if (!path?.length) return;
     // As in a fight: as far as the movement goes.
     way = truncatePath(path, speed.valueAsNumber * STEPS).map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])]);
-    r.overlay = { ground: marks, floor, path, pathBudget: speed.valueAsNumber * STEPS, from: entPos(me) };
+    r.overlay = { ground: marks, floor, path, from: entPos(me) };
   });
 
   return {

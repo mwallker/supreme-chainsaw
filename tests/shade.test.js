@@ -1,7 +1,7 @@
 // Where it is dim: the shade of real things under the light of the location, see js/sim/shade.js and js/data/lighting.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DARK, DIM, LIGHT, LIGHTING, LIT, sunWay } from '../js/data/lighting.js';
+import { DARK, DIM, LIGHT, LIGHTING, LIT, SUNLESS, sunWay } from '../js/data/lighting.js';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
 import { treePlan } from '../js/plans/tree.js';
@@ -76,6 +76,15 @@ test('shade is one step darker than the open, and under clouds nothing is lit', 
   assert.equal(dimCells(murky, DARK).length, dimCells(dusk, DARK).length, 'clouds never make a place lighter');
   const cave = world({ ...stands, lit: [{ x, z, wide: 3 }] }, LIGHT.CAVE);
   assert.ok(cave.at(MID, MID) === LIT && cave.at(5, 5) === DIM, 'underground it is light only where daylight falls in');
+});
+
+test('weather that hides the sun does so in the rules and in the picture', () => {
+  assert.deepEqual(Object.keys(SUNLESS).sort(), ['ash', 'fog', 'storm']);
+  for (const [kind, { sun }] of Object.entries(SUNLESS)) {
+    const under = world(null);
+    under.state.wx = kind;
+    assert.ok(sun < 0.5 && dimCells(under, LIT).length === 0, kind);
+  }
 });
 
 test('the lantern beside the door of a house shines when it is not day', () => {

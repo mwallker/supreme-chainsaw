@@ -61,8 +61,8 @@ import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles, workOn } from '../util.js';
 import { lightAt, lightMap, lightingOf } from '../sim/light.js';
-import { DARK, DIM, LIGHTING, LIT, sunWay } from '../data/lighting.js';
-import { windAt } from '../sim/weather.js';
+import { DARK, DIM, LIGHTING, LIT, SUNLESS, sunWay } from '../data/lighting.js';
+import { weatherAt, windAt } from '../sim/weather.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
 import { ELEV, losPoint, wallClearance, crowded, BODY_R } from '../sim/map.js';
@@ -98,8 +98,9 @@ function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = 
   return M4.compose(V, Q, S3);
 }
 
+const OPEN_SKY = { sun: 1, fill: 1 };
 const SUN_AWAY = 44.15; // units from what the camera looks at to the lamp that is the sun
-/** The marker where one points and the line of a walk, by how light it is there: it glows only in full light. */
+/** The marker where one points, by how light it is there: it glows only in full light. */
 const MARKER = {
   [LIT]: { glow: '#ffcf70', core: '#fff6d8', line: '#ffd98a', blending: THREE.AdditiveBlending },
   [DIM]: { glow: '#a4a7ab', core: '#d3d6d9', line: '#b3b6ba', blending: THREE.NormalBlending },
@@ -878,9 +879,9 @@ export class Renderer {
     this.pathRing.frustumCulled = false; this.pathRing.renderOrder = 4; this.pathRing.visible = false;
     this.pathLine.name = 'Markers/Path'; this.pathRing.name = 'Markers/Pointed at';
     this.scene.add(this.pathLine, this.pathRing);
-    this.routeRibbon = new THREE.Mesh(rg, basic('#ffd98a', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
+    this.routeRibbon = new THREE.Mesh(rg, basic('#ffffff', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
-    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffd98a', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
+    this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffffff', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
     this.routeEnd.renderOrder = 4; this.routeEnd.visible = false;
     this.routeRibbon.name = this.routeEnd.name = 'Markers/Route';
     this.scene.add(this.routeRibbon, this.routeEnd);
@@ -985,6 +986,7 @@ export class Renderer {
     // the playground names its scenery; a campaign level has the biome of the level
     const scenery = this.scenery || levelScenery(this.view.state);
     this.rig.sun.set(...sunWay(lightingOf(this.view.state).sun)).multiplyScalar(SUN_AWAY);
+    this.clouds = null;
     yield* this.buildTerrain(scenery);
     this.sunShade.renew();
     if (focus) { this.growWoods(); yield 'Dressing the land'; } // the trees grow in workers while the rest is made
@@ -1650,7 +1652,7 @@ export class Renderer {
    *   area   where the creature on cell (x, y) can walk: walkArea() of sim/walking.js, on the map that it names
    *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
    *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
-   *   path   waypoints from `from` (world x, z), drawn as a line that ends at the light of the pointer; green up to `pathBudget` steps, red beyond
+   *   path   waypoints from `from` (world x, z), drawn as a white line that ends at the light of the pointer
    *   who    the creature one points at: a ring lies round its feet
    */
   updateOverlay() {
@@ -1736,9 +1738,8 @@ export class Renderer {
     S.forEach(([x, z, d], k) => {
       const a = S[Math.max(0, k - 1)], b = S[Math.min(n, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = -(b[1] - a[1]) / l * HALF, v = (b[0] - a[0]) / l * HALF;
       position.array.set([x + u, height(x + u, z + v), z + v, x - u, height(x - u, z - v), z - v], k * 6);
-      C.set(d <= ov.pathBudget * CELL + 1e-6 ? '#b4ffc0' : '#ff5a5a');
       const seen = Math.min(1, d / 0.5); // it begins under the feet
-      color.array.set([C.r, C.g, C.b, seen, C.r, C.g, C.b, seen], k * 8);
+      color.array.set([1, 1, 1, seen, 1, 1, 1, seen], k * 8);
     });
     uploadFirst(position, (n + 1) * 2); uploadFirst(color, (n + 1) * 2);
     line.geometry.setDrawRange(0, n * 6);
@@ -1831,7 +1832,6 @@ export class Renderer {
     this.routeRibbon.visible = true;
     const [ex, ez] = pts[pts.length - 1], pulse = 1 + Math.sin(performance.now() / 1000 * 4) * 0.1;
     this.routeEnd.visible = true;
-    this.toneMarker(this.routeTone ??= {}, ...worldToHex(ex, ez), performance.now(), [[this.routeRibbon, 'line'], [this.routeEnd, 'line']]);
     this.routeEnd.position.set(ex, this.surfAt(ex, ez) + 0.07, ez);
     this.routeEnd.scale.set(0.75 * pulse, 1, 0.75 * pulse);
   }
@@ -2184,9 +2184,11 @@ export class Renderer {
     this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
     this.mood = air;
     this.scene.fog.color.copy(this.scene.background);
-    this.sun.intensity = light.sun.power * this.rig.key;
+    const over = !air?.deep && SUNLESS[weatherAt(S)] || OPEN_SKY, clouds = this.clouds ??= { ...over }; // they draw up slowly, but a new world has them at once
+    for (const part of ['sun', 'fill']) clouds[part] += (over[part] - clouds[part]) * Math.min(1, dt * 2);
+    this.sun.intensity = light.sun.power * this.rig.key * clouds.sun;
     this.sun.color.set(light.sun.color);
-    this.hemi.intensity = light.fill.power * this.rig.fill;
+    this.hemi.intensity = light.fill.power * this.rig.fill * clouds.fill;
     this.hemi.color.set(light.fill.color);
     if (air) {
       for (const [lamp, [color, left]] of [[this.sun, air.sun], [this.hemi, air.fill]]) { lamp.color.lerp(C.set(color), 0.8); lamp.intensity *= left; }

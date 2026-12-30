@@ -13,7 +13,7 @@
 //   sky       the colour of the distance. A biome can tint all three, see `air` in palettes.js
 //   exposure  how bright the finished picture is
 //   day       from 0 by night to 1 by day, for what has a look of its own for both: windows, lamps, smoke, ice and water
-import { PHASE, idsOf } from './enums.js';
+import { PHASE, WEATHER, idsOf } from './enums.js';
 
 /** How light a place is for whoever aims at someone there. */
 export const LIT = 2, DIM = 1, DARK = 0;
@@ -36,6 +36,17 @@ export const LIGHTING = {
     sun: { ...SUN, color: '#fff0d8', power: 2.6 }, fill: { color: '#dfeaff', power: 1.5 }, sky: '#9bb7c9' },
 };
 export const LIGHT = idsOf(LIGHTING);
+
+/**
+ * Weather that hides the sun. For the rules nothing is lighter than DIM under it. In the picture `sun` is how much is left of the sun or the
+ * moon, and with it of all shadows, and `fill` how much the clouds make of the light of the sky.
+ * @type {Partial<Record<string, { sun: number, fill: number }>>}
+ */
+export const SUNLESS = {
+  [WEATHER.FOG]: { sun: 0.15, fill: 2.5 },
+  [WEATHER.STORM]: { sun: 0.12, fill: 2.5 },
+  [WEATHER.ASH]: { sun: 0.18, fill: 2.2 },
+};
 
 /** Where the light comes from, as [x, y, z] of length 1: x is east, y up and z south. @param {{ from: number, height: number }} sun @returns {[x: number, y: number, z: number]} */
 export function sunWay({ from, height }) {

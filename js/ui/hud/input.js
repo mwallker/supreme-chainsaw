@@ -221,7 +221,7 @@ export class Input extends Part {
       if (key !== this.ovKey) {
         this.ovKey = key;
         const path = walkRoute(v.map, v.index, me, x, y);
-        this.r.overlay = { area: this.areaOv, path: path || undefined, pathBudget: reach, from: entPos(me) };
+        this.r.overlay = { area: this.areaOv, path: path || undefined, from: entPos(me) };
         if (path) {
           const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
           this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>free</b> (${m(Math.max(0, reach - path.steps))} left)`) : '<span class="need">No path</span>';

@@ -68,7 +68,7 @@ Each biome but Empty is 201 by 201 cells, about 120 by 104 m. In the middle lies
 | IV. Ashlands | day | ash, heat, fog, clear | Ash plains and lava lakes, water is scarce |
 | V. Dune Wastes | day | heat, dust, storm, clear | Sand dunes, an oasis, almost no water |
 
-The light is fixed for a level (`light` in `levels.js`, one of the rows of `js/data/lighting.js`); time does not change it. Heat and sandstorms do not come by night. Fog caps daylight at Dim and drops the wind to calm.
+The light is fixed for a level (`light` in `levels.js`, one of the rows of `js/data/lighting.js`); time does not change it. Heat and sandstorms do not come by night. Fog, storm and ash (`SUNLESS` in the same file) cap daylight at Dim, and the picture has little sun and only faint shadows then. Fog also drops the wind to calm.
 
 ## I. The Greenwood Road
 

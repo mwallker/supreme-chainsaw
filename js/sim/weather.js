@@ -4,6 +4,7 @@
 //   windAt(state)    -> { dx, dz, str (0 calm, 1 breeze, 2 gale), name, from }
 // The first entry of a level's list is the weather it opens with (for its first 90 minutes). Tests (and debugging) can pin either with `state.wx = 'rain'` or `state.wx = { kind: 'rain', wind: {...} }`.
 import { PHASE, WEATHER } from '../data/enums.js';
+import { SUNLESS } from '../data/lighting.js';
 import { hash } from '../rng.js';
 import { phaseOf } from './light.js';
 
@@ -78,4 +79,4 @@ export function windBias(wind, dx, dz) {
   return Math.max(0.3, 1 + 0.6 * wind.str * ((wind.dx * dx + wind.dz * dz) / len));
 }
 /** Does this weather blot out the sun (so the ambient light is capped at dim)? */
-export const darkensDay = (kind) => kind === WEATHER.FOG || kind === WEATHER.STORM || kind === WEATHER.ASH;
+export const darkensDay = (kind) => kind in SUNLESS;
