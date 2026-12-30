@@ -4,7 +4,7 @@
 
 
 // The names that plans/ uses too live in data/enums.js; the renderer asks for them here, as for its own.
-export { AUTO, BIOME, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING } from '../data/enums.js';
+export { AUTO, BIOME, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING, SEASON } from '../data/enums.js';
 
 // ---- the threads that paint and build
 /** What a worker thread is asked for: the shade of a house, a piece of a sheet, a tree, and to keep a painted sheet or find it again. */
@@ -55,7 +55,6 @@ export const GOODS_PART = Object.freeze({ BODY: 'body', LID: 'lid' });
 export const ROLE = Object.freeze({ BOARD: 'board', FRAME: 'frame', BRACE: 'brace', FOOT: 'foot', FLOOR: 'floor', CORNER: 'corner', BAND: 'band' });
 
 // ---- trees and plants
-export const SEASON = Object.freeze({ SPRING: 'spring', SUMMER: 'summer', AUTUMN: 'autumn', LATE: 'late' });
 /** The painted pieces on the sheet of trees/atlas.js. Most of them have a number behind. */
 export const TREE_REGION = Object.freeze({
   BARK: 'bark', MASS: 'mass', STONE: 'stone', SPRAY: 'spray', LEAF: 'leaf', BOUGH: 'bough', NEEDLES: 'needles', HERB: 'herb', TUFT: 'tuft',
@@ -75,6 +74,10 @@ export const EAR_SIDES = Object.freeze({ ONE: 'one', TWO: 'two', AROUND: 'around
 /** The lands of vfx/biome-profiles.js. */
 /** How the ground of the playground rises, see layoutBiome(). */
 export const RELIEF = Object.freeze({ FLAT: 'flat', SLOPE: 'slope', HILL: 'hill' });
+/** How a kind of material looks into the baked shade of the sky, see vfx/sky-shade.js. */
+/** How a surface looks into the baked shadows, see vfx/sun-shade.js. */
+export const SUN_WAY = Object.freeze({ LAND: 'land', STONE: 'stone', HOUSE: 'house', TREE: 'tree' });
+export const SKY_WAY = Object.freeze({ SOLID: 'solid', HOUSE: 'house', GROUND: 'ground', PLANT: 'plant', TREE: 'tree' });
 export const RIVER = Object.freeze({ FLOWING: 'flowing', STILL: 'still', FROZEN: 'frozen' });
 /** What leads over lava and void, see vfx/crossings.js. */
 export const CROSSING = Object.freeze({ NECK: 'neck', ARCH: 'arch', STONE: 'stone', WOOD: 'wood', CRYSTAL: 'crystal' });

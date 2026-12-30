@@ -4,6 +4,7 @@ import { OBJECT } from '../data/objects.js';
 import { ITEM } from '../data/items.js';
 import { BARREL, CLEARING, KIND, NPC, PROP, WOOD } from '../data/enums.js';
 import { FORM } from './enums.js';
+import { START_TIME } from './weather.js';
 import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
 import { LEVELS } from '../data/levels.js';
@@ -480,7 +481,7 @@ function generateCoarse(levelIdx) {
   const spawn = { x: sx, y: sy + 1 };
 
   // ---------- encounters & checkpoints
-  const info = { encounters: [], checkpoints: [], exit: null, name: def.name, weather: def.weather, wxOpen: def.weather && [def.weather[0], def.time] };
+  const info = { encounters: [], checkpoints: [], exit: null, name: def.name, weather: def.weather, wxOpen: def.weather && [def.weather[0], START_TIME] };
   info.safe = [[sx, sy, def.village ? 13 : 6]]; // no wildfire here (metres)
   const marshNoise = (xx, yy) => fbm(xx / 3, yy / 3, seed + 5, 2);
   for (const enc of def.encounters) {

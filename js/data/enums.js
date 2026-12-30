@@ -58,6 +58,8 @@ export const EFFECT = Object.freeze({
 
 // ---- what is on a map
 export const KIND = Object.freeze({ OBJECT: 'object', FIXTURE: 'fixture', NPC: 'npc', PLAYER: 'player', ENEMY: 'enemy' });
+/** The time of day. It belongs to a location, see lighting.js. */
+export const PHASE = Object.freeze({ DAWN: 'dawn', DAY: 'day', DUSK: 'dusk', NIGHT: 'night' });
 /** The keys of WX in sim/weather.js. @satisfies {{ readonly [K in WeatherId as Uppercase<K>]: K }} */
 export const WEATHER = Object.freeze({
   CLEAR: 'clear', RAIN: 'rain', STORM: 'storm', SNOW: 'snow', FOG: 'fog', HEAT: 'heat', ASH: 'ash', DUST: 'dust',
@@ -108,6 +110,8 @@ export const FURNISHING = Object.freeze({
   HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
   CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
 });
+/** The season of the leaves of a tree, see plans/tree-species.js. */
+export const SEASON = Object.freeze({ SPRING: 'spring', SUMMER: 'summer', AUTUMN: 'autumn', LATE: 'late' });
 /** A choice that is left to the seed. */
 export const AUTO = 'auto';
 
@@ -117,7 +121,7 @@ export const QUEST_STATUS = Object.freeze({ AVAILABLE: 'available', ACTIVE: 'act
 export const NPC = Object.freeze({ MERCHANT: 'merchant', QUEST_CONTACT: 'quest_contact', QUEST_CAPTIVE: 'quest_captive' });
 /** What the game tells the quests, see signalQuestEvent() in sim/quests.js. */
 export const EVENT = Object.freeze({
-  ENTER: 'enter', LEAVE_LEVEL: 'leave_level', REGION_ENTERED: 'region_entered', PHASE_CHANGED: 'phase_changed', TERRAIN_CLIMBED: 'terrain_climbed',
+  ENTER: 'enter', LEAVE_LEVEL: 'leave_level', REGION_ENTERED: 'region_entered', TERRAIN_CLIMBED: 'terrain_climbed',
   ENCOUNTER_ALERTED: 'encounter_alerted', ENCOUNTER_CLEARED: 'encounter_cleared', ENEMY_DEFEATED: 'enemy_defeated', PARTY_WIPED: 'party_wiped',
   SITE_DIED: 'site_died', ALLY_REVIVED: 'ally_revived', PLAYER_LEVEL_UP: 'player_level_up', SKILL_CAST: 'skill_cast',
   SURFACE_REACTED: 'surface_reacted', OBJECT_DESTROYED: 'object_destroyed', CONTAINER_OPENED: 'container_opened', LOCK_UNLOCKED: 'lock_unlocked',

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
 import { WorldMap, blockedOutline, buildIndex, stampWalls } from '../js/sim/map.js';
-import { alignToGrid, houseShift, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
+import { alignToGrid, areaEdge, houseShift, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
 import { cellsRound, doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
 import { hx, hz, neighbors, worldToHex } from '../js/sim/hex.js';
 import { mulberry32 } from '../js/rng.js';
@@ -204,4 +204,20 @@ test('nobody stands on the wall of a cliff', () => {
   assert.equal(whyBlocked(map, index, 20, 20), 'Cliff');
   assert.equal(kind[map.idx(19, 20)], OPEN);
   assert.equal(kind[map.idx(21, 20)], APART);
+});
+
+test('the shortcuts of the edge of the area change nothing in it', () => {
+  const roll = mulberry32(11), kinds = { inside: 0, outside: 0, edge: 0 };
+  for (const [stones, budget] of [[0, 9], [25, 11], [160, 12]]) {
+    const map = plain(), things = {}, walls = stones ? [[hx(20, 20) + 2, hz(20, 20) - 2, hx(20, 20) + 2, hz(20, 20) + 2, 2, 0.2]] : [];
+    for (let i = 0; i < stones; i++) { const x = Math.floor(roll() * 40), y = Math.floor(roll() * 40); if (x !== 20 || y !== 20) things[i] = { id: String(i), kind: 'fixture', type: 'boulder', x, y }; }
+    stampWalls(map, walls);
+    const index = world(map, things, { walls, buildings: [] }), { x, z, radius, value, exact } = areaEdge(walkArea(map, index, { x: 20, y: 20 }, budget));
+    for (let a = x - radius; a <= x + radius; a += 0.17) for (let b = z - radius; b <= z + radius; b += 0.17) {
+      const v = value(a, b);
+      assert.ok(Math.abs(v - exact(a, b)) < 1e-9, `at ${a}, ${b} with ${stones} stones`);
+      kinds[v === -99 ? 'outside' : v > 0.95 ? 'inside' : 'edge']++;
+    }
+  }
+  assert.ok(kinds.inside > 1000 && kinds.outside > 1000 && kinds.edge > 1000, JSON.stringify(kinds));
 });

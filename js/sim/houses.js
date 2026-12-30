@@ -1,6 +1,6 @@
 // The houses of data/levels.js as the simulation knows them: walls that stop creatures, a doorway to go through, and furniture to walk
 // round. All of it comes from the plan of plans/house.js that the renderer draws, so what one sees and what one bumps into are the same.
-import { KIND } from '../data/enums.js';
+import { FURNISHING, KIND } from '../data/enums.js';
 import { FORM } from './enums.js';
 import { cottagePlan, covers, PATH, WALL } from '../plans/house.js';
 import { blocks } from '../data/blocking.js';
@@ -57,6 +57,13 @@ export function cellsRound({ x, z }, reach = REACH) {
   const [x0, y0] = worldToHex(x - reach, z - reach), [x1, y1] = worldToHex(x + reach, z + reach), list = [];
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0 - 1; cx <= x1 + 1; cx++) list.push([cx, cy, hx(cx, cy), hz(cx, cy)]);
   return list;
+}
+
+const rooms = new WeakMap();
+/** The cells inside a house where a fire burns on the hearth, as [x, y]: it lights every corner. None if it has no hearth. */
+export function litRooms(house) {
+  if (!rooms.has(house)) rooms.set(house, housePlan(house).furniture.some((f) => f.kind === FURNISHING.HEARTH) ? cellsRound(house).filter(([, , x, z]) => indoors(house, x, z)).map(([x, y]) => [x, y]) : []);
+  return rooms.get(house);
 }
 
 /** Is there furniture, a chimney or something in the yard within `pad` metres of a point? */

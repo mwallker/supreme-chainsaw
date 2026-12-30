@@ -135,6 +135,16 @@ export function stoneLevels({seed,large}) {
  * Other things that stay where they are can use it as well: `levels(shape)` gives their geometries from fine to coarse, and `level(pixels, was)` picks one.
  */
 export function stoneField(parent, material, tinted, {levels:make = stoneLevels, level:pick = stoneLevel, name = 'Stones/Boulders', kind = PLANT.BOULDER, pink = false} = {}) {
+  /** Meshes of `stones` in full detail, for whoever draws them into a map. */
+  function whole(stones) {
+    const kinds = new Map();
+    for (const s of stones) { const geo = levels(s.shape)[0]; if (!kinds.has(geo)) kinds.set(geo,[]); kinds.get(geo).push(s); }
+    return [...kinds].map(([geo,list])=>{
+      const m = mesh(geo,list.length);
+      list.forEach((s,i)=>put(m,i,s));
+      return m;
+    });
+  }
   const sets = new Map(), shapes = new Map(), ball = new THREE.Sphere();
   function levels(shape) {
     const key = `${shape.seed}/${shape.large}`;
@@ -205,13 +215,7 @@ export function stoneField(parent, material, tinted, {levels:make = stoneLevels,
     },
     /** Calls `draw` with meshes of `stones` in full detail. They are gone afterwards. */
     cast(stones, draw) {
-      const kinds = new Map();
-      for (const s of stones) { const geo = levels(s.shape)[0]; if (!kinds.has(geo)) kinds.set(geo,[]); kinds.get(geo).push(s); }
-      const meshes = [...kinds].map(([geo,list])=>{
-        const m = mesh(geo,list.length);
-        list.forEach((s,i)=>put(m,i,s));
-        return m;
-      });
+      const meshes = whole(stones);
       draw(meshes);
       for (const m of meshes) m.dispose();
     },

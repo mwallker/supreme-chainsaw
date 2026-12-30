@@ -278,6 +278,8 @@ export function hazardCost(G, e, snap = envSnapshot(G), tl = toolsOf(G, e)) {
   };
 }
 
+const WORTH_LEAVING = 3; // see hazardCost: from here on a creature steps off the cell, so it must not choose to go there without need
+
 /** Builds scored candidate actions for combatant e. Each: { v, ap, kind, ... } */
 export function candidates(G, e) {
   const out = [];
@@ -312,7 +314,7 @@ export function candidates(G, e) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: G.creatureKeys(e), cost, maxNodes: 1500 });
       if (path && path.length && path.steps <= moveTiles + 1e-9) {
         const [ex, ey] = path[path.length - 1] || [e.x, e.y]; // do not walk up to a foe across a burning cell or into a gas pocket that is about to go
-        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps - 0.5 * Math.max(0, Math.min(8, cost(ex, ey) - cost(e.x, e.y))), ap: w.ap, kind: PLAN.APPROACH, target: t, path });
+        if (w.ap <= e.ap) out.push({ v: v - 0.02 * path.steps - 0.5 * Math.max(0, Math.min(8, cost(ex, ey) - cost(e.x, e.y))), ap: w.ap, kind: PLAN.APPROACH, target: t, path, risk: cost(ex, ey) });
       }
     }
   }
@@ -390,7 +392,7 @@ export function candidates(G, e) {
   }
   // 3) get out of danger: standing in fire, poison, live water or a gas pocket that is about to go, on grass the fire is creeping into, or by a vent about to burst
   const danger = cost(e.x, e.y);
-  if (danger >= 3 && moveTiles > 0 && !basic) {
+  if (danger >= WORTH_LEAVING && moveTiles > 0 && !basic) {
     const block = G.creatureKeys(e);
     let safe = null, least = null;
     for (const [x, y, d] of reachable(G, e, Math.min(moveTiles, 16), block)) {
@@ -456,6 +458,7 @@ export function candidates(G, e) {
   return out;
 }
 
+const RESTLESS = 0.5; // how much better another place must be to go there from a good one
 /** Positioning when nothing better to do: melee closes in; ranged finds a safe tile with a shot (preferring darkness). */
 function positionMove(G, e) {
   const all = combatants(G);
@@ -465,15 +468,21 @@ function positionMove(G, e) {
   const maxTiles = Math.min(24, e.mp);
   if (maxTiles <= 0) return null;
   let reach = w.range;
-  for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (s.target === AIM.TILE || s.target === AIM.ENEMY) reach = Math.max(reach, Math.min(s.range, 7)); }
+  // from where it can hurt someone: a skill that only sets a blow up (rain) reaches further than the blow, and would keep its caster too far away
+  for (const sk of e.skills || []) { const s = SKILLS[sk.id]; if (SKILL_DMG[sk.id] && (s.target === AIM.TILE || s.target === AIM.ENEMY)) reach = Math.max(reach, Math.min(s.range, 7)); }
   const ranged = reach > 1;
   foes.sort((a, b) => dist(e.x, e.y, a.x, a.y) - dist(e.x, e.y, b.x, b.y));
   const snap = SNAP = envSnapshot(G), tl = toolsOf(G, e);
   const block = G.creatureKeys(e), cost = hazardCost(G, e, snap, tl);
   if (!ranged) {
+    if (foes.some((t) => dist(e.x, e.y, t.x, t.y) <= 1 + 1e-6)) return null; // it is beside a foe already: walking on to the next one would only lead back here
     for (const t of foes.slice(0, 3)) {
       const path = findPath(G.map, G.index, e.x, e.y, t.x, t.y, { range: 1, blockCreatures: block, cost, maxNodes: 2500 });
-      if (path && path.length) { const cut = truncatePath(path, maxTiles); if (cut.length) return cut; }
+      const cut = path?.length ? truncatePath(path, maxTiles) : null;
+      if (!cut?.length) continue;
+      const [x, y] = cut[cut.length - 1];
+      if (cost(x, y) >= WORTH_LEAVING && cost(x, y) > cost(e.x, e.y)) continue; // it would have to leave that spot again
+      return cut;
     }
     return null;
   }
@@ -486,7 +495,7 @@ function positionMove(G, e) {
   const fireUser = !fireImmune && (e.skills?.some((s) => s.id === SKILL.FIREBOLT || s.id === SKILL.FLARE_SHOT) || e.inv?.some((s) => s.id === ITEM.FIRE_BOMB) || w.el === COATING.FIRE);
   const fireNative = fireImmune && (ENEMIES[e.type]?.trail === TRAIL.FIRE || e.skills?.some((s) => s.id === SKILL.FIREBOLT));
   const frostNative = frostImmune && ENEMIES[e.type]?.trail === TRAIL.FROST;
-  let best = null, bestS = -1e9;
+  let best = null, bestS = -1e9, stay = -1e9; // `stay`: what it is worth to remain where one can shoot from in safety
   for (const [x, y, d] of reachable(G, e, maxTiles, block)) {
     let sc = -cost(x, y) * 2 - d * 0.15;
     const shots = foes.filter((f) => dist(x, y, f.x, f.y) <= reach && los(G.map, G.index, x, y, f.x, f.y));
@@ -504,8 +513,10 @@ function positionMove(G, e) {
     if (frostNative && waterishAt(G, x, y)) sc += 0.8; // wisps freeze the water they stand in, and the water foes cross
     sc += (2 - L[G.map.idx(x, y)]) * 0.8; // lurk in the dark
     sc += Math.min(3, G.map.el(x, y) - G.map.el(e.x, e.y)) * 0.5; // take the high ground
+    if (x === e.x && y === e.y && shots.length && cost(x, y) < WORTH_LEAVING) stay = sc;
     if (sc > bestS) { bestS = sc; best = [x, y]; }
   }
+  if (bestS < stay + RESTLESS) return null;
   if (!best || (best[0] === e.x && best[1] === e.y)) return null;
   const path = findPath(G.map, G.index, e.x, e.y, best[0], best[1], { blockCreatures: block, cost, maxNodes: 2500 });
   const cut = path && path.length ? truncatePath(path, maxTiles) : null;
@@ -528,14 +539,21 @@ export function botStep(G, e) {
   freezeLight(G.state, G.map, r.lightL);
   let cands;
   try { cands = candidates(G, e).filter((c) => c.ap <= e.ap && !r.banned.has(key(c))); } finally { thawLight(G.state); }
+  // Nobody goes to and fro. There is one walk a turn that is not for a blow, to flee or to take a position, and whoever has fled does not
+  // go back into it. Whoever has walked up to a foe strikes before walking anywhere else.
+  const near = r.closing && cands.some((c) => c.kind === PLAN.ATTACK);
+  cands = cands.filter((c) => (c.kind === PLAN.MOVE ? !r.moved && !near : c.kind !== PLAN.APPROACH || !(r.closing || (r.moved && c.risk >= WORTH_LEAVING))));
   cands.sort((a, b) => b.v - 0.3 * b.ap - (a.v - 0.3 * a.ap));
   const best = cands[0];
   const before = JSON.stringify([e.ap, e.mp, e.x, e.y, e.inv?.length, r.path.length]);
   if (best && best.v > 0.8) {
     exec(G, e, best);
+    if (best.kind === PLAN.MOVE) r.moved = 1;
+    r.closing = best.kind === PLAN.APPROACH && e.kind === KIND.ENEMY; // (a player's order to attack walks up and strikes in one)
     if (JSON.stringify([e.ap, e.mp, e.x, e.y, e.inv?.length, r.path.length]) === before) r.banned.add(key(best));
     return 600;
   }
+  if (r.moved) return null;
   freezeLight(G.state, G.map, r.lightL);
   let path;
   try { path = positionMove(G, e); } finally { thawLight(G.state); }
@@ -543,8 +561,8 @@ export function botStep(G, e) {
     if (e.kind === KIND.PLAYER) G.handleAction(e.pid, { type: ACTION.MOVE, x: path[path.length - 1][0], y: path[path.length - 1][1] });
     else { G.payMove(e, path.steps); G.startPath(e, path, null); }
     if (JSON.stringify([e.ap, e.mp, e.x, e.y, e.inv?.length, r.path.length]) === before) return null;
-    r.moved = (r.moved || 0) + 1;
-    return r.moved > 2 ? null : 300;
+    r.moved = 1;
+    return 300; // it may have a blow left for where it goes
   }
   return null;
 }

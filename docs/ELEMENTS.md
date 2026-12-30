@@ -132,7 +132,7 @@ Oil on water floats and keeps its own patch; water poured on oil slides off. Poi
 | **Sandstorm** | Gale-strength wind; people out in the open are blinded; puddles lying on sand are buried; everything dries out faster. |
 | **Wind (breeze, gale)** | Smoke, steam and gas drift downwind; fire spreads further downwind and less upwind; a gale snuffs held torches and spoils ranged shots by 10 points, or by 5 with the wind at the shooter's back (rangers read the wind instead: a following wind helps their shots). |
 | **Gust skill** | Shoves the creatures hit, scatters smoke and steam, and also turns the global wind to the cast direction at gale strength for three rounds. |
-| **Time of day** | By day fire runs hotter, ice melts faster and puddles dry faster; at night fire is weaker and ice lasts nearly twice as long; at dawn dew damps the grass. Heat and sandstorm break after dark. |
+| **Time of day** | By day fire runs hotter, ice melts faster and puddles dry faster; at night fire is weaker and ice lasts nearly twice as long; at dawn dew damps the grass. Heat and sandstorm do not come by night. The time of day belongs to the location and does not go on. |
 
 **E. Creature states and how they combine**
 
@@ -304,7 +304,7 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 
 ### 1.7a Weather and wind (Phase D)
 
-`js/sim/weather.js` holds two pure functions, `weatherAt(state)` and `windAt(state)`. Both depend only on `state.seed`, `state.time` and `state.levelInfo.weather` (the level's list of kinds, which replicates with the other globals), so host and clients agree with nothing extra on the wire. Weather changes every 3 game-hours (a pick from the level's list; its first entry is the sky the level opens with for the first 90 minutes). Wind changes every 2 hours: a direction (8 points) and a strength 0 calm / 1 breeze / 2 gale. Dawn turns clear skies into fog, and heat gives way to clear after dark. Levels: I Greenwood clear, rain, heat, fog; II Marsh rain, storm, fog, clear; III Barrow snow, fog, clear. A chip under the minimap shows the clock, weather and wind (tooltip explains), and `js/ui/weather.js` draws rain, snow, fog and haze over the 3D view.
+`js/sim/weather.js` holds two pure functions, `weatherAt(state)` and `windAt(state)`. Both depend only on `state.seed`, `state.time` (the minutes spent in the level), the light of the location and `state.levelInfo.weather` (the level's list of kinds, which replicates with the other globals), so host and clients agree with nothing extra on the wire. Weather changes every 3 game-hours (a pick from the level's list; its first entry is the sky the level opens with for the first 90 minutes). Wind changes every 2 hours: a direction (8 points) and a strength 0 calm / 1 breeze / 2 gale. Dawn turns clear skies into fog, and heat gives way to clear after dark. Levels: I Greenwood clear, rain, heat, fog; II Marsh rain, storm, fog, clear; III Barrow snow, fog, clear. A chip under the minimap shows the clock, weather and wind (tooltip explains), and `js/ui/weather.js` draws rain, snow, fog and haze over the 3D view.
 
 | Weather | Effects (each round, near the party) |
 |---|---|
@@ -355,7 +355,7 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 
 ### 1.8 Light
 
-Light sources include campfires, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
+Where a tree, a house, a wall or a cliff keeps the sun out it is one step darker (`js/sim/shade.js`). Light sources include campfires, lanterns of houses, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
 
 ### 1.9 Enemies and elements
 
@@ -407,7 +407,7 @@ Everything here belongs to the smart brain and is shared with the player bots (s
 | Level | Elemental theme |
 |---|---|
 | I. Greenwood Road | Morning (10:00), grass/forest that burns. Slimes and poison in the gas bog; oil barrels and lanterns at bandit camps; a hive and loose boulders; the Dire Wolf fears fire. |
-| II. Smugglers' Marsh | Dusk to night (19:20), water everywhere. Storm cultists (rain + lightning), oil depot with oil seeps, powder kegs, imps, a geyser, a sluice gate, the Hydra and the Warlord. |
+| II. Smugglers' Marsh | Dusk, water everywhere. Storm cultists (rain + lightning), oil depot with oil seeps, powder kegs, imps, a geyser, a sluice gate, the Hydra and the Warlord. |
 | III. Frozen Barrow | Night (22:00), snow. Wisp pools (freezing water), ossuary with geysers, a frozen waterfall, the dead see in the dark, Barrow King. |
 | IV. Ashlands | Afternoon (15:00), ash and lava (deep water, shallows, sand, grass and forest are re-skinned by the level `palette`). Ashfall blinds, fire fissures, scarce water so frost and steam matter, Ash Husks, Cinder Imps, Magma Warden. |
 | V. Dune Wastes | Morning (09:00), sand (grass and forest re-skinned). Sandstorms blind and bury puddles, an oasis, lightning leaves glass, lightning rods, scorpions, Storm Giant, Glass Colossus (weak to shock). |

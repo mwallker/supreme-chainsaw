@@ -27,13 +27,14 @@ test('in a fight the area goes while the character walks and clicks do nothing u
   const view = { myEid: me.id, get state() { return G.state; }, get map() { return G.map; }, get index() { return G.index; }, send: (a) => { sent.push(a.type); G.handleAction('p', a); } };
   const areas = new Set();
   let shown = null, cell = [me.x, me.y], late = false;
-  const renderer = { cv: canvas, cam: { zoom: 1 }, hover: null, screenToTile: () => cell, isWalking: () => late, get overlay() { return shown; }, set overlay(o) { shown = o; if (o?.area) areas.add(o.area); } };
+  const renderer = { cv: canvas, cam: { zoom: 1 }, hover: null, screenToTile: () => cell, isWalking: () => late, prepareArea() {}, get overlay() { return shown; }, set overlay(o) { shown = o; if (o?.area) areas.add(o.area); } };
   const popups = { hideCtx() {}, toast() {}, showTip() {}, showCtx() {}, touchMode: false };
   const input = new Input(view, popups, renderer, { panels: { stopPicking() {} }, bar: { renderActions() {} } });
   const press = (button = 0) => canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button, clientX: 5, clientY: 5 }));
   canvas.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 5, clientY: 5 }));
 
-  input.frame();
+  const settle = () => { for (let i = 0; i < 200; i++) input.frame(); }; // the area is worked out over several frames
+  settle();
   assert.ok(shown?.area, 'the area is there before he walks');
   const { g } = shown.area, W = G.map.W, start = [me.x, me.y];
   const far = [...g.keys()].filter((i) => g[i] > 6 && g[i] < 9 && !G.index.at.get(i))[0];
@@ -62,9 +63,10 @@ test('in a fight the area goes while the character walks and clicks do nothing u
   assert.equal(shown, null);
   late = false;
   over = null; // and the pointer rests on a panel
-  for (let i = 0; i < 3; i++) input.frame();
+  settle();
+  assert.ok(shown?.area, 'it shows there too');
   over = canvas;
-  for (let i = 0; i < 3; i++) input.frame();
+  settle();
   assert.equal(areas.size, 2, 'worked out once where he stands');
   assert.deepEqual([shown.area.x, shown.area.y], [me.x, me.y]);
   const [ax, az] = shown.from;

@@ -3,9 +3,9 @@ import { mulberry32 } from '../../rng.js';
 import { add, cross, dot, scale, sub, unit } from '../buildings/vector.js';
 import { BARK, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, at as spot } from './atlas.js';
 import { CARD, STRIP, boughFor, boughs } from './bough.js';
-import { along } from './lines.js';
-import { SIDES } from './plan.js';
-import { species } from './species.js';
+import { along } from '../../plans/tree-lines.js';
+import { SIDES } from '../../plans/tree.js';
+import { species } from '../../plans/tree-species.js';
 
 // Grows the mesh of a tree from its plan, at one of three levels of detail, or the shape that casts its shadow. It returns plain
 // typed arrays and does not import `three`, so workers can do it.

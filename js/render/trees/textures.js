@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { TASK } from '../enums.js';
+import { SKY_WAY, SUN_WAY, TASK } from '../enums.js';
 import { workshop } from '../buildings/workshop.js';
 import { paintFor, paintRamp } from '../vfx/paint.js';
-import { crownColours, palettes } from '../vfx/palettes.js';
+import { crownColours, palettes } from '../../data/palettes.js';
 import { breeze } from '../vfx/wind.js';
+import { seesSky } from '../vfx/sky-shade.js';
 import { HIGH, WIDE } from './atlas.js';
-import { GROUND, species } from './species.js';
+import { GROUND, species } from '../../plans/tree-species.js';
 import { perform } from './work.js';
 import { treeHead, treeSway, leafHead, leafCutOut, leafColours } from '../shaders/trees.glsl.js';
 
@@ -23,8 +24,9 @@ const plain = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 /**
  * What all trees of one renderer share. `of(species, season, biome)` gives a material at once and paints its sheet on the first call; wait
  * for `ready(species)` before it is shown. `way` can force where the work is done, see workshop.js.
+ * `sky` is the SkyShade of the world that they stand in and `sun` its SunShade, if there are any.
  */
-export function treeMaterials(reduced,anisotropy=8,way) {
+export function treeMaterials(reduced,anisotropy=8,way,sky=null,sun=null) {
   const shop = workshop(way,{thread:new URL('./work-thread.js',import.meta.url),act:perform,most:4,what:'Trees'}), wide = WIDE*(reduced ? .5 : 1);
   const sheets = new Map(), materials = new Map();
   const sheet = id => {
@@ -39,6 +41,8 @@ export function treeMaterials(reduced,anisotropy=8,way) {
     return own;
   };
   return {shop,
+    /** Whether the shadows of trees are baked, see sun-shade.js. Otherwise the shadow map draws them. */
+    baked:!!sun,
     ready:id=>sheet(id).ready,
     caster:id=>sheet(id).caster,
     /** `biome` names a palette. Without one a tree has the colours of its sheet. */
@@ -58,11 +62,13 @@ export function treeMaterials(reduced,anisotropy=8,way) {
           // Leaves are lit by the shape of their pad, whichever side is seen.
           .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;').replace('#include <normal_fragment_maps>',leafColours)
           // The shadow of another pad falls softly on leaves, which already know how much of the sky they see.
-          .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= )(\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^;]*);/,'$1mix(1.,$2,vTone.w>.75 ? .55 : vTone.w<.25 ? .72 : 1.);'))
+          .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(/(directLight\.color \*= )(\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^;]*);/,'$1mix(1.,($2)/*sun shade*/,vTone.w>.75 ? .55 : vTone.w<.25 ? .72 : 1.);'))
           // Shade stays open and cool, as on the buildings, but warm on wood.
           .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vTone.w<.25 ? vec3(1.6,1.42,1.26) : vec3(1.42,1.4,1.5);');
       };
       m.customProgramCacheKey = ()=>'tree';
+      sun?.shade(m,SUN_WAY.TREE);
+      seesSky(m,sky,SKY_WAY.TREE);
       materials.set(key,m);
       return m;
     },
