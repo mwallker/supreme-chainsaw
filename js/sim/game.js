@@ -24,7 +24,8 @@ import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
 import { aiStep } from './ai.js';
 import { botStep } from './bots.js';
-import { hitChance, phaseOf, START_TIME } from './light.js';
+import { hitChance } from './light.js';
+import { START_TIME } from './weather.js';
 import { PAUSE, WALK } from '../data/pace.js';
 import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
 import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
@@ -112,7 +113,7 @@ export class Game {
     S.spawn = w.spawn;
     S.levelInfo = w.info;
     S.activated = {};
-    S.time = def.time;
+    S.time = START_TIME;
     S.cleared = [];
     this.rt.clear();
     this.timers = [];
@@ -165,12 +166,6 @@ export class Game {
   }
   questEvent(on, target, context) {
     signalQuestEvent(this, on, target, context);
-  }
-  setWorldTime(minutes, actor) {
-    const previous = phaseOf(this.state.time);
-    this.state.time = minutes;
-    const current = phaseOf(minutes);
-    if (previous !== current) this.questEvent(EVENT.PHASE_CHANGED, current, { actor });
   }
   enemyDefeated(enemy, source) {
     const actor = source?.kind === KIND.PLAYER ? source : undefined;
@@ -727,7 +722,7 @@ export class Game {
     if (idx >= c.order.length) {
       idx = 0;
       c.round++;
-      this.setWorldTime(this.state.time + 1);
+      this.state.time += 1;
       for (const e of Object.values(this.state.entities)) {
         if (e.kind !== KIND.NPC || !e.vulnerable || e.dead) continue;
         tickStatuses(this, e);
@@ -1332,7 +1327,7 @@ export class Game {
   }
   realtimeRound() {
     this.state.round++;
-    this.setWorldTime(this.state.time + 10);
+    this.state.time += 10;
     for (const e of Object.values(this.state.entities)) {
       if (!isDamageableCreature(e) || e.dead) continue;
       if (e.kind === KIND.PLAYER && e.downed) { e.downed = false; e.hp = 1; this.log(`${e.name} comes to.`); continue; }

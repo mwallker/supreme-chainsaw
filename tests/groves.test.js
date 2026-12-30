@@ -7,7 +7,7 @@ import { T } from '../js/data/tiles.js';
 import { biomes, layoutBiome, SIDE, stage } from '../js/render/vfx/biome-profiles.js';
 import { SOLID } from '../js/render/vfx/cave-plan.js';
 import { groves, planGrove } from '../js/render/vfx/groves.js';
-import { species } from '../js/render/trees/species.js';
+import { species } from '../js/plans/tree-species.js';
 import { loadParts } from '../js/render/vfx/biome-parts.js';
 
 await loadParts(['halls']); // the caverns are laid out by their own code

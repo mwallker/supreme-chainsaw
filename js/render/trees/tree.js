@@ -54,7 +54,7 @@ export function plantTrees(places,shared,{clear,levels=TREES}={}) {
           // leaves do not lie in the shade of their own pad in patches.
           const {geometry} = mesh;
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          mesh.castShadow = true;
+          mesh.castShadow = !shared.baked;
           geometry.setDrawRange(0,0);
           mesh.onBeforeShadow = ()=>geometry.setDrawRange(0,Infinity);
           mesh.onAfterShadow = ()=>geometry.setDrawRange(0,0);
@@ -66,7 +66,7 @@ export function plantTrees(places,shared,{clear,levels=TREES}={}) {
           mesh.receiveShadow = true;
           mesh.count = 0;
         }
-        group.add(mesh);
+        if (!shadow || !shared.baked) group.add(mesh);
         return mesh;
       });
       // Trees that are seen through: the same shapes, drawn for their depth and then for their colour.
@@ -137,7 +137,7 @@ export function plantTrees(places,shared,{clear,levels=TREES}={}) {
           if (hidden.has(list[i])) continue;
           const o = i*16, scale = list[i].scale || 1;
           ball.center.set(matrices[o+12],matrices[o+13]+plan.high*scale/2,matrices[o+14]); ball.radius = round*scale;
-          if (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius)
+          if (!shared.baked && (!sun || Math.abs(off.subVectors(ball.center,sun.at).dot(sun.right))<sun.reach+ball.radius && Math.abs(off.dot(sun.up))<sun.reach+ball.radius))
             meshes[3].instanceMatrix.array.set(matrices.subarray(o,o+16),meshes[3].count++*16);
           const veil = panes && focus ? veilOf(eye,goal,[matrices[o+12],matrices[o+13],matrices[o+14]],plan.crownFrom*scale,plan.high*scale,plan.reach*scale,clear) : 0;
           const away = ball.center.distanceTo(eye), own = distant ? 2 : detailOf(shareOf(plan.detail*scale,closest(eye,ball.center,focus),lens),last[i],away<before[i]-1e-4,levels);

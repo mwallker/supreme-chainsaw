@@ -1,44 +1,30 @@
-// Light & visibility: time of day, light sources, per-tile light levels and hit chance.
+// Light & visibility: the light of the location, shade, light sources, per-tile light levels and hit chance.
 // Pure functions of (state, map) so host (authoritative rolls) and clients (UI previews) agree.
 import { OBJECT } from '../data/objects.js';
 import { ITEM } from '../data/items.js';
 import { CLASS } from '../data/classes.js';
 import { KIND } from '../data/enums.js';
-import { ATTACK, PHASE, SURFACE } from './enums.js';
-import { T } from '../data/tiles.js';
+import { DARK, DIM, LIGHTING, LIT } from '../data/lighting.js';
+import { LEVELS } from '../data/levels.js';
+import { ATTACK, SURFACE } from './enums.js';
 import { ENEMIES } from '../data/enemies.js';
 import { withinRange, dist } from '../util.js';
 import { weatherAt, windAt, darkensDay } from './weather.js';
-import { hx, hz } from './hex.js';
+import { hx, hz, worldToHex } from './hex.js';
+import { doorway, housesOf } from './houses.js';
+import { shadeMap } from './shade.js';
+import { isTree } from './trees.js';
 
-export const LIT = 2, DIM = 1, DARK = 0;
+export { DARK, DIM, LIT };
 export const LIGHT_NAMES = ['Dark', 'Dim', 'Lit'];
 export const LIGHT_ICONS = ['●', '◐', '☀'];
 export const LIGHT_PENALTY = [-35, -15, 0];
 
-// ---------------- time of day (minutes, 0..1440) ----------------
-export const START_TIME = 9 * 60;
-export const DAWN = 6 * 60, DAY = 7.5 * 60, DUSK = 18.5 * 60, NIGHT = 20 * 60;
-export function phaseOf(time) {
-  const m = ((time % 1440) + 1440) % 1440;
-  if (m >= DAY && m < DUSK) return PHASE.DAY;
-  if (m >= DAWN && m < DAY) return PHASE.DAWN;
-  if (m >= DUSK && m < NIGHT) return PHASE.DUSK;
-  return PHASE.NIGHT;
-}
-export const ambientOf = (time) => ({ day: LIT, dawn: DIM, dusk: DIM, night: DARK })[phaseOf(time)];
-/** Smooth 0 (night) .. 1 (day) factor for rendering. */
-export function daylight(time) {
-  const m = ((time % 1440) + 1440) % 1440;
-  if (m >= DAY && m < DUSK) return 1;
-  if (m >= NIGHT || m < DAWN) return 0;
-  if (m < DAY) return (m - DAWN) / (DAY - DAWN);
-  return 1 - (m - DUSK) / (NIGHT - DUSK);
-}
-export function clockText(time) {
-  const m = ((Math.floor(time) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
+// ---------------- the light of the location ----------------
+/** The row of data/lighting.js that a world has: that of its level, unless `state.light` names another (the playground, tests). It stays while one plays. */
+export const lightingOf = (state) => LIGHTING[state.light ?? LEVELS[state.level]?.light] || LIGHTING.day;
+/** The time of day there, one of PHASE. */
+export const phaseOf = (state) => lightingOf(state).phase;
 
 // ---------------- light sources ----------------
 /** [x, y, brightRadius, dimRadius] for everything that emits light. */
@@ -59,6 +45,8 @@ export function lightSources(state, map) {
     const glow = ENEMIES[e.type]?.glow;
     if (glow) out.push([e.x, e.y, glow[0], glow[1]]);
   }
+  // the lantern beside the door of a house burns when it is not day
+  if (lightingOf(state).open < LIT) for (const house of [...housesOf(state.levelInfo), ...map.stands?.houses || []]) out.push([...worldToHex(...doorway(house, 0.6).front), 1, 3]);
   const W = map.W;
   for (const [k, s] of Object.entries(state.surfaces)) {
     const x = +k % W, y = Math.floor(+k / W);
@@ -70,7 +58,6 @@ export function lightSources(state, map) {
 
 const cache = new WeakMap();
 const frozen = new WeakMap();
-const baseCache = new WeakMap();
 /** While evaluating many hypothetical actions (bots) the world doesn't change: compute light once. */
 export function freezeLight(state, map, L) { frozen.delete(state); frozen.set(state, L || lightMap(state, map)); }
 export function thawLight(state) { frozen.delete(state); }
@@ -78,14 +65,15 @@ export function thawLight(state) { frozen.delete(state); }
 export function lightMap(state, map) {
   const fz = frozen.get(state);
   if (fz) return fz;
-  let amb = ambientOf(state.time ?? START_TIME);
-  if (amb > DIM && darkensDay(weatherAt(state))) amb = DIM; // fog and storm clouds: no full daylight
+  const light = lightingOf(state), sunless = darkensDay(weatherAt(state)); // fog and storm clouds: no full daylight, and no shadows
+  const amb = sunless ? Math.min(DIM, light.open) : light.open;
   // cheap allocation-free fingerprint of everything that affects light; full rebuild only when it changes
-  let key = amb * 7919 + 17;
+  let key = amb * 7919 + 17, trees = 17;
   const mix = (v) => { key = (Math.imul(key, 31) + v) | 0; };
   for (const id in state.entities) {
     const e = state.entities[id];
     if (e.kind === KIND.OBJECT) {
+      if (isTree(e.type)) trees = (Math.imul(trees, 31) + e.x * 1031 + e.y + e.type.length * 65537) | 0;
       if (e.type === OBJECT.BURNING_TREE || e.type === OBJECT.BURNING_SCAFFOLD || e.type === OBJECT.LANTERN || ((e.type === OBJECT.CAMPFIRE || e.type === OBJECT.FORGE) && e.lit)) { mix(e.x); mix(e.y); mix(e.type.length); }
     } else if (!e.dead && (e.st?.burning || e.eq?.offhand?.id === ITEM.LIT_TORCH || ENEMIES[e.type]?.glow)) { mix(e.x * 1031 + e.y); mix(e.st?.burning ? 3 : 1); }
   }
@@ -93,19 +81,16 @@ export function lightMap(state, map) {
     const s = state.surfaces[k];
     if (s.type === SURFACE.FIRE || s.e || s.type === SURFACE.STEAM || s.type === SURFACE.SMOKE) { mix(+k); mix(s.type.length + (s.e ? 9 : 0)); }
   }
+  const shade = light.shadows && !sunless && amb > DARK ? shadeMap(state, map, light, trees) : null; // the same array until something that casts a shadow changes
   const c = cache.get(state);
-  if (c && c.key === key && c.map === map) return c.L;
+  if (c && c.key === key && c.map === map && c.shade === shade && c.stands === map.stands) return c.L;
   const src = lightSources(state, map);
   const W = map.W, H = map.H;
-  // ambient layer depends only on map + phase: cache it and copy
-  let b = baseCache.get(map);
-  if (!b || b.amb !== amb) {
-    const base = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) { const t = map.tiles[i]; base[i] = Math.max(0, amb - (t === T.FOREST || t === T.FLOOR ? 1 : 0)); }
-    baseCache.set(map, (b = { amb, base }));
-  }
   const L = c && c.map === map ? c.L : new Uint8Array(W * H);
-  L.set(b.base);
+  for (let i = 0; i < L.length; i++) L[i] = shade?.[i] ? amb - 1 : amb;
+  for (const { x, z, wide } of map.stands?.lit || []) { // daylight that falls into a cave
+    for (const [cx, cy] of withinRange(...worldToHex(x, z), wide)) if (map.inb(cx, cy)) L[cx + cy * W] = LIT;
+  }
   for (const [sx, sy, b, d] of src) {
     // radii are in metres: light falls off in a true circle, measured to the edge of the cell it reaches
     for (const [x, y] of withinRange(sx, sy, d + 0.5)) {
@@ -119,7 +104,7 @@ export function lightMap(state, map) {
     if (s.type === SURFACE.SMOKE) L[k] = DARK;
     else if (s.type === SURFACE.STEAM) L[k] = Math.min(L[k], DIM);
   }
-  cache.set(state, { key, L, map });
+  cache.set(state, { key, L, map, shade, stands: map.stands });
   return L;
 }
 export const lightAt = (state, map, x, y) => (map.inb(x, y) ? lightMap(state, map)[map.idx(x, y)] : DARK);

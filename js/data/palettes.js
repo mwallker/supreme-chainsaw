@@ -1,11 +1,11 @@
 // One palette for each biome: its ground, its grass and its trees. Change a biome here and everything that grows there changes
-// together. Plain data without imports, so workers and tests can read it.
+// together. Plain data, so workers and tests can read it.
 //
 // Ramps run from the shade to the tips in the sun: [shade, mid, light, highlight]. `grass`, `foot`, `leaves` and `needles` are the
 // colours seen on the screen by day, and so is `bark`: paint.js works out the paint for them. Colours of the `ground`, `rock`, `petals`
 // and `dusting` are the paint itself, and are lit afterwards.
 
-import { SEASON } from '../enums.js';
+import { SEASON } from './enums.js';
 
 /**
  * - `ground` is a meadow when it has `turf`: worn `soil` below it, and `blades` that tint the painted grass. Other ground is `land`,
@@ -149,7 +149,7 @@ export function grassColours({grass,grasses},id) {
     ear:ear ? [0,.33,.67,1].map(t=>hex(mix(...ear.map(parts),t))) : null};
 }
 /**
- * The colours of a tree in a biome, as {ramp, turned, share}. `own` is its species as in trees/species.js, and `common` the species
+ * The colours of a tree in a biome, as {ramp, turned, share}. `own` is its species as in plans/tree-species.js, and `common` the species
  * that the ramp of the biome stands for. Without a palette a tree has the colours of its sheet.
  */
 export function crownColours(own,season,palette,common = own) {

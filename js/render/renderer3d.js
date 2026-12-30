@@ -25,6 +25,7 @@ import { stoneGeometry } from './vfx/stones.js';
 import { blow, breeze } from './vfx/wind.js';
 import { part } from './vfx/biome-parts.js';
 import { SkyShade } from './vfx/sky-shade.js';
+import { SunShade } from './vfx/sun-shade.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
@@ -33,7 +34,7 @@ import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { isGoods } from './goods/goods.js';
-import { blockersOf, recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { blockersOf, recordsOf, sunCastersOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { housesStand, openHouses, planHouses } from './models/houses.js';
 import { prepareHouses, prepareTrees } from './models/world-models.js';
@@ -59,7 +60,8 @@ import { OBJECTS, OBJECT } from '../data/objects.js';
 import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles, workOn } from '../util.js';
-import { lightMap, daylight } from '../sim/light.js';
+import { lightAt, lightMap, lightingOf } from '../sim/light.js';
+import { DARK, DIM, LIGHTING, LIT, sunWay } from '../data/lighting.js';
 import { windAt } from '../sim/weather.js';
 import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
@@ -96,6 +98,13 @@ function poolMatrix(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, color = null, id = 
   return M4.compose(V, Q, S3);
 }
 
+const SUN_AWAY = 44.15; // units from what the camera looks at to the lamp that is the sun
+/** The marker where one points and the line of a walk, by how light it is there: it glows only in full light. */
+const MARKER = {
+  [LIT]: { glow: '#ffcf70', core: '#fff6d8', line: '#ffd98a', blending: THREE.AdditiveBlending },
+  [DIM]: { glow: '#a4a7ab', core: '#d3d6d9', line: '#b3b6ba', blending: THREE.NormalBlending },
+  [DARK]: { glow: '#1d2f86', core: '#4460c4', line: '#2b43a6', blending: THREE.NormalBlending },
+};
 const RING_SIDES = 48, RING = HEX_R * 1.3; // m: a little wider than a cell
 
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
@@ -653,13 +662,14 @@ export class Renderer {
     this.shadedFrom = new THREE.Vector3(); // where the sun stood when its shadows were last asked for
     this.scene.add(this.sun, this.sun.target);
     // where the sun stands relative to the camera target, and scales for its light and the sky's
-    // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
+    // Every world has the sun of its lighting (data/lighting.js), and its shadows are baked for that.
     this.rig = { sun: new THREE.Vector3(-28, 29, 18), key: 1.5, fill: 0.56 };
     this.lights = [];
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
     this.skyShade = new SkyShade(this); // baked once `strength` is set; the playground does that
+    this.sunShade = new SunShade(this); // the shadows of what stands still
     this.raycaster = new THREE.Raycaster();
     this.creatures = new Map();
     this.dyn = new Map();
@@ -676,6 +686,8 @@ export class Renderer {
     this.built = true; // false while a staged build has not made the ground yet
     this.drawing = true; // false until the shaders of a staged build are compiled
     this.initPools();
+    for (const { mesh } of Object.values(this.p)) if (mesh?.receiveShadow) this.sunShade.shade(mesh.material);
+    for (const { mesh } of [...Object.values(this.surf), this.groundL]) this.sunShade.shade(mesh.material);
     this.initParticles();
     this.initDom();
     this.bindRotate();
@@ -972,9 +984,14 @@ export class Renderer {
     if (me) { this.cam.x = hx(me.x, me.y); this.cam.y = hz(me.x, me.y); }
     // the playground names its scenery; a campaign level has the biome of the level
     const scenery = this.scenery || levelScenery(this.view.state);
+    this.rig.sun.set(...sunWay(lightingOf(this.view.state).sun)).multiplyScalar(SUN_AWAY);
     yield* this.buildTerrain(scenery);
+    this.sunShade.renew();
     if (focus) { this.growWoods(); yield 'Dressing the land'; } // the trees grow in workers while the rest is made
     this.land = dressBiome(this, scenery);
+    this.deep = !!this.land?.air?.deep; // under solid rock nothing is lit by the sun but where it falls in, and the rock keeps its live shadow
+    for (const m of [this.ground, this.hallGroundWalls]) m.traverse((part) => { if (part.isMesh) part.castShadow = this.deep || part.userData.hallWall === true; });
+    this.sunShade.shadeAll(this.ground);
     this.skyShade.renew(scenery.biome);
     yield 'Raising houses';
     for (const house of nearFirst(planHouses(this), focus)) { house.make(); yield 'Raising houses'; }
@@ -985,6 +1002,11 @@ export class Renderer {
     to.solid(this.terrain);
     this.land?.blockers?.(to);
     blockersOf(this, to);
+  }
+  /** Hands all whose shadow is baked to `to`, see SunShade. The stones of the land come from `land.sunStones`. */
+  eachSunCaster(to) {
+    if (!this.deep) to.solid(this.terrain);
+    sunCastersOf(this, to);
   }
   /** Height of a tile's flat top (world units). */
   tileTop(map, x, y) {
@@ -1280,6 +1302,7 @@ export class Renderer {
       else if (e.yaw !== undefined) g.rotation.y = e.yaw;
       g.userData.eid = e.id;
       g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.sunShade.shadeAll(g);
       g.name = named(GROUP.OBJECTS, OBJECTS[e.type]?.n || e.type);
       this.scene.add(g);
       this.dyn.set(e.id, { g, key, e });
@@ -1470,6 +1493,7 @@ export class Renderer {
         r.g.name = named(GROUP.CREATURES, (e.kind === KIND.ENEMY ? ENEMIES[e.type]?.n : e.name) || e.type);
         r.y = this.gy(p.x, p.z);
         r.face = yawOf(e, 3, 6);
+        this.sunShade.shadeAll(r.g);
         this.scene.add(r.g);
         this.creatures.set(e.id, r);
         this.bodies.meet(e, r);
@@ -1731,6 +1755,15 @@ export class Renderer {
    * rounded off like the ease of his movement and drawn as dots that stay put on the ground, so they are
    * used up as he passes rather than crawling along with him.
    */
+  /** Gives parts of a marker the colours of the light at a cell. `[mesh, part]` says which of its colours each has. */
+  toneMarker(of, x, y, now, parts) {
+    if (of.x === x && of.y === y && now - of.at < 250) return; // a torch may come by
+    of.x = x; of.y = y; of.at = now;
+    const tone = MARKER[lightAt(this.view.state, this.view.map, x, y)];
+    if (of.tone === tone) return;
+    of.tone = tone;
+    for (const [{ material }, part] of parts) { material.color.set(tone[part]); if (part !== 'core') material.blending = tone.blending; }
+  }
   updateRoute(me) {
     const hide = () => { this.routeRibbon.visible = this.routeEnd.visible = false; };
     const p = me?.route && this.rpos.get(me.id);
@@ -1798,6 +1831,7 @@ export class Renderer {
     this.routeRibbon.visible = true;
     const [ex, ez] = pts[pts.length - 1], pulse = 1 + Math.sin(performance.now() / 1000 * 4) * 0.1;
     this.routeEnd.visible = true;
+    this.toneMarker(this.routeTone ??= {}, ...worldToHex(ex, ez), performance.now(), [[this.routeRibbon, 'line'], [this.routeEnd, 'line']]);
     this.routeEnd.position.set(ex, this.surfAt(ex, ez) + 0.07, ez);
     this.routeEnd.scale.set(0.75 * pulse, 1, 0.75 * pulse);
   }
@@ -2132,7 +2166,7 @@ export class Renderer {
       }
     }
     const off = Math.max(1, dist / 34); // from zoom .5 outwards the fog and the shadows reach further, as more of the land is in view
-    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see vfx/palettes.js
+    const air = this.land?.air, haze = off * (air?.haze ?? 1); // the mood of the biome, see data/palettes.js
     this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
@@ -2143,20 +2177,21 @@ export class Renderer {
     // combat mood
     const inCombat = !!S.combat;
     this.cv.parentElement.classList.toggle('in-combat', inCombat);
-    const dl = air?.deep ? 1 : daylight(S.time ?? 540); // underground it is always as dark as its palette says
-    const sky = new THREE.Color('#0b1220').lerp(new THREE.Color(inCombat ? '#a39a96' : '#9bb7c9'), dl).lerp(new THREE.Color('#c9825a'), 4 * dl * (1 - dl) * 0.55);
+    const light = air?.deep ? LIGHTING.cave : lightingOf(S), dl = light.day; // underground it is always as dark as its palette says
+    const sky = new THREE.Color(light.sky);
+    if (inCombat) sky.lerp(C.set('#a39a96'), dl);
     if (air) sky.set(air.sky).multiplyScalar(0.3 + 0.7 * dl);
     this.scene.background.lerp(sky, air === this.mood ? Math.min(1, dt * 2) : 1); // another land has its sky at once
     this.mood = air;
     this.scene.fog.color.copy(this.scene.background);
-    this.sun.intensity = (0.45 + 2.15 * dl) * this.rig.key;
-    this.sun.color.set('#7f98ff').lerp(C.set('#fff0d8'), dl).lerp(C.set('#ffad6b'), 4 * dl * (1 - dl) * 0.6);
-    this.hemi.intensity = (0.55 + 0.95 * dl) * this.rig.fill;
-    this.hemi.color.set('#5a6c9a').lerp(C.set('#dfeaff'), dl);
+    this.sun.intensity = light.sun.power * this.rig.key;
+    this.sun.color.set(light.sun.color);
+    this.hemi.intensity = light.fill.power * this.rig.fill;
+    this.hemi.color.set(light.fill.color);
     if (air) {
       for (const [lamp, [color, left]] of [[this.sun, air.sun], [this.hemi, air.fill]]) { lamp.color.lerp(C.set(color), 0.8); lamp.intensity *= left; }
     }
-    this.gl.toneMappingExposure = 0.95 + 0.1 * dl;
+    this.gl.toneMappingExposure = light.exposure;
     if (this.showLight && now - (this.lightOvT || 0) > 300) {
       this.lightOvT = now;
       const L = lightMap(S, v.map), items = [];
@@ -2205,6 +2240,7 @@ export class Renderer {
       const pp = !r && this.pickPt && worldToHex(...this.pickPt)[0] === x && worldToHex(...this.pickPt)[1] === y ? this.pickPt : null;
       const px = r ? r.g.position.x : pp ? pp[0] : hx(x, y), pz = r ? r.g.position.z : pp ? pp[1] : hz(x, y), rad = r ? 0.42 : 0.2;
       this.hoverMesh.visible = true;
+      this.toneMarker(this.hoverTone ??= {}, x, y, now, [[this.hoverGlow, 'glow'], [this.hoverCore, 'core'], ...this.hoverBeam.children.map((q) => [q, 'line'])]);
       this.hoverMesh.position.set(px, (r ? r.y : Math.min(this.surfAt(px, pz), Math.max(this.land?.seenAt?.(px, pz, this.camera) ?? Infinity, WATER_Y))) + 0.06, pz);
       const breathe = Math.sin(t * 3);
       const gs = rad * 3.6 * (1 + breathe * 0.08); // glow diameter: small on open ground, wider around a creature's feet
@@ -2233,6 +2269,7 @@ export class Renderer {
     if (this.drawing) { // a staged build draws nothing before its shaders are compiled, or the first picture compiles them all at once
       frameCost.stage(STAGE.LAND);
       this.skyShade.step();
+      this.sunShade.step();
       frameCost.stage(STAGE.SCENE);
       this.gl.render(this.scene, this.camera);
       frameCost.stage(STAGE.PAINT);

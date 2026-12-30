@@ -32,7 +32,7 @@ Trees are as high as in reality, measured by the scale that people, houses and g
 | Wych elm | 20 to 30 m, crown 12 to 20 m wide | 16 to 27 m |
 | Scots pine | 30 to 35 m in a forest, 12 to 15 m in the open | 16 to 30 m |
 
-- **The seed picks the height**, anywhere in `grown` of the species in `species.js`. Each shape has a `part` of it: a young tree is a third as high, an aged one is lower and wider.
+- **The seed picks the height**, anywhere in `grown` of the species in `js/plans/tree-species.js`. Each shape has a `part` of it: a young tree is a third as high, an aged one is lower and wider.
 - **A tall tree is not a small one enlarged.** `treePlan` gives it more layers of pads or tiers of boughs, a crown that is wider by the power of 0.4 and a trunk that is thicker by the power of 0.25. Leaves and bark keep their size.
 - **The level of detail goes by the size of the leaves**, `detail` in the plan, and not by the height. Otherwise a whole wood would be drawn with single leaves.
 - **A tree between the camera and what it looks at is seen through.** `GLASS` in `textures.js` is how much of it is left; the foot of the trunk stays solid, and the shadow too. `veilOf()` in `veil.js` chooses the trees. They are drawn once for their depth and once for their colour, so only the nearest leaf counts and many crowns behind each other are as clear as one. Both come after all other transparent things, which would be missing behind them otherwise. Each kind of tree that has some in the way costs two more draw calls. The groves of the playground and the woods of the campaign ask for that with `clear`; the generator does not.
@@ -40,7 +40,7 @@ Trees are as high as in reality, measured by the scale that people, houses and g
 
 ## Biomes and fire
 
-Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js), from which its ground, its grass and its trees all take their colours. **Change a biome there**, and everything that grows in it changes together. Choosing another biome in the showroom grows the trees on the stage again.
+Every biome has one palette in [`data/palettes.js`](../js/data/palettes.js), from which its ground, its grass and its trees all take their colours. **Change a biome there**, and everything that grows in it changes together. Choosing another biome in the showroom grows the trees on the stage again.
 
 | Biome | Trees |
 |---|---|
@@ -69,10 +69,10 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 
 | File in `js/render/trees/` | Role |
 |---|---|
-| `species.js` | What makes each species: leaf, colours by season, shapes. **Start here to change a look.** |
-| `plan.js` | Turns a seed and options into plain data: trunks, roots, limbs, pads of leaves, tiers of boughs, fruit, and the herbs, grass and stones at the foot. |
-| `wither.js` | What cold, drought and fire leave of a plan: fewer leaves, bare branches, broken limbs. |
-| `lines.js` | How to walk along a trunk or limb. |
+| `js/plans/tree-species.js` | What makes each species: leaf, colours by season, shapes. **Start here to change a look.** |
+| `js/plans/tree.js` | Turns a seed and options into plain data: trunks, roots, limbs, pads of leaves, tiers of boughs, fruit, and the herbs, grass and stones at the foot. |
+| `js/plans/tree-wither.js` | What cold, drought and fire leave of a plan: fewer leaves, bare branches, broken limbs. |
+| `js/plans/tree-lines.js` | How to walk along a trunk or limb. |
 | `grow.js` | Turns a plan into a mesh, at three levels of detail and as a shape for the shadow. |
 | `bough.js` | How twigs lie on a bough of a pine, for the mesh near by and for the painted cards further away. |
 | `atlas.js`, `painter.js` | Where each piece lies on the texture sheet of a species, and how it is painted. |
@@ -91,7 +91,7 @@ Every biome has one palette in [`vfx/palettes.js`](../js/render/vfx/palettes.js)
 - **The level goes by the size on the screen**, the height its shape was drawn for as a part of the height of the picture, as in Unity (`detail.js`). It does not change while the camera only turns, and never drops while it comes closer. One level dissolves into the next within a third of a second. The owner noticed trees changing with every turn of the camera.
 - **The last leaves of a withered tree are the same at every level.** When each level scattered its own, it looked like another tree.
 - **Bare branches stay at every distance** too, down to the second fork, and so do the limbs of a pine that show between its tiers, the roots and the stones.
-- **Leaves are about twice as large as in nature**, 13 to 16 cm, so that they can be told apart from the camera of the game. `size` in `species.js` is their length.
+- **Leaves are about twice as large as in nature**, 13 to 16 cm, so that they can be told apart from the camera of the game. `size` in `js/plans/tree-species.js` is their length.
 - **Needles on bare twigs are single blades too**, and the last leaves of a withered pad hang on a thin twig that starts at the limb. Nothing may hang in the air.
 - **Bark is round.** Trunks and limbs share their corners and are lit as if they were round, so they need few triangles and show no edges up close. Wood is not drawn from inside: its far side shone through the seams as fine dots. The paint of the bark is also its relief: the shader treats dark spots as deep. So large patches of bark have soft edges, or they look like planes on the round trunk. Only small dark marks are sharp: torn strips across birch and alder, and cracks along elm and pine.
 - **A limb goes on with the bark and the light of the trunk.** It takes its bark from the place where it comes out, in the same size, and its normals turn from those of the trunk to its own within a few of its radii. The owner noticed that limbs differed strongly in colour where they left the trunk.
@@ -105,10 +105,10 @@ To use trees elsewhere, make `treeMaterials()` once, call `plantTrees(places, sh
 ## Rules
 
 - **One sheet, one material, one draw call** for each species, plan and level of detail. Everything new on a tree goes on the sheet, and nothing painted may reach into the next piece, or slivers of it float beside the tree.
-- **No `three` in `species.js`, `plan.js`, `wither.js`, `lines.js`, `bough.js`, `grow.js`, `atlas.js` and `painter.js`, nor in `vfx/palettes.js`.** They run in workers, where the page's import map does not work.
+- **No `three` in `species.js`, `plan.js`, `wither.js`, `lines.js`, `bough.js`, `grow.js`, `atlas.js` and `painter.js`, nor in `data/palettes.js`.** They run in workers, where the page's import map does not work.
 - **Trees must look the same without workers.** Add `&work=page` to the address to let the page do the work.
 - **Leaves may cost much near by and little elsewhere.** Only trees within 24 m are drawn with single leaves.
-- **Same seed, same tree**, in every biome and however far it has burnt. Draw random numbers in a fixed order, and add new draws at the end. `wither.js` has its own numbers for every limb.
+- **Same seed, same tree**, in every biome and however far it has burnt. Draw random numbers in a fixed order, and add new draws at the end. `tree-wither.js` has its own numbers for every limb.
 - **Free what you grow.** `dispose()` on trees and on materials returns all GPU memory.
 
 ## Speed

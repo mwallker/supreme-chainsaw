@@ -189,7 +189,7 @@ The same world can change mood without losing its painting style. The broad colo
 
 ### Color grading
 
-A biome may correct the colors of the finished picture with the `grade` of its palette (`js/render/vfx/palettes.js`): a tint for the shade, one for the light, saturation and contrast. The owner accepted these on 29 December 2026:
+A biome may correct the colors of the finished picture with the `grade` of its palette (`js/data/palettes.js`): a tint for the shade, one for the light, saturation and contrast. The owner accepted these on 29 December 2026:
 
 | Biome | Aim |
 |---|---|

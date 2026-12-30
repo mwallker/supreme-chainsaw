@@ -1,10 +1,10 @@
-import { real } from '../../data/scale.js';
-import { AUTO } from '../enums.js';
-import { mulberry32 } from '../../rng.js';
-import { palettes } from '../vfx/palettes.js';
-import { atHeight, along, clamp, lerp } from './lines.js';
-import { species } from './species.js';
-import { wither } from './wither.js';
+import { real } from '../data/scale.js';
+import { AUTO } from '../data/enums.js';
+import { mulberry32 } from '../rng.js';
+import { palettes } from '../data/palettes.js';
+import { atHeight, along, clamp, lerp } from './tree-lines.js';
+import { species } from './tree-species.js';
+import { wither } from './tree-wither.js';
 
 // Turns a seed and options into a tree as plain data: trunks, limbs, and the pads of leaves or whorls of boughs that they
 // carry. No rendering, so it runs in Node and in workers. Lengths are units of the world (see data/scale.js), y is up and the foot stands at the origin.
@@ -38,7 +38,7 @@ function taller(layers,more) {
  * A tree is as high as trees are in reality, and the seed says where in the range of its species. A `stunted` one is as high as its
  * shape was drawn, 5 to 11 m at a scale of 1, for low halls.
  */
-export function treePlan({seed=718, stunted=false, species:kind=AUTO, shape=AUTO, season=AUTO, size, leaves, age, burnt, biome}={}) {
+export function treePlan({seed=718, stunted=false, species:kind=AUTO, shape=AUTO, season=AUTO, size, leaves, age, burnt, biome}=/** @type {any} */ ({})) {
   const look = palettes[biome];
   const rand = mulberry32(Math.imul(seed,2654435761)), first = [rand(),rand(),rand()]; // drawn before anything uses them, so that one choice does not change another
   if (!species[kind]) kind = kinds[Math.floor(first[0]*kinds.length)];

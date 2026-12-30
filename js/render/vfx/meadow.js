@@ -1,14 +1,13 @@
 import { KIND } from '../../data/enums.js';
 import { OBJECT } from '../../data/objects.js';
 import { GROUND_ID, SURFACE } from '../../sim/enums.js';
-import { BIOME, LAYER, PLANT, ROAD_SHAPE, SKY_WAY } from '../enums.js';
+import { BIOME, LAYER, PLANT, ROAD_SHAPE, SKY_WAY, SUN_WAY } from '../enums.js';
 import { part } from './biome-parts.js';
 import { cliffFaces } from './cliffs.js';
 import { dressCrossings } from './crossings.js';
 import { dressRiver, waterLook } from './river.js';
 import { dressFalls } from './waterfalls.js';
 import { plantShadows } from './plant-shadows.js';
-import { rockShadows } from './rock-shadows.js';
 import { SkyShade, seesSky } from './sky-shade.js';
 import { REACH, stoneField, stoneGeometry } from './stones.js';
 import { drawOnce, sharedMesh } from '../shared-mesh.js';
@@ -16,7 +15,7 @@ import { frameCost } from '../measure.js';
 import { named } from '../named.js';
 import { breeze } from './wind.js';
 import { GRASS_LEAF, colonies, grassesOf, growGrass } from './grasses.js';
-import { grassColours } from './palettes.js';
+import { grassColours } from '../../data/palettes.js';
 import * as THREE from 'three';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
@@ -940,9 +939,10 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   const lush = !dry && biome.cover>=.3;
   shadows.shade(r.terrain.material,{uniforms:sparse, glsl:plantThinning(RANKS,FADE), strength:`(1.-cliff)*max(shadeLeft(place,length(vViewPosition)),${lush ? 'grass*mix(.5,1.,sqrt(densityAt(length(vViewPosition))))' : '0.'})`});
   // The shadows of large rocks fall on everything that belongs to the land. What moves in front of them is not shaded.
-  const shades = rockShadows(r,r.rig.sun);
+  // They are baked with those of the houses and trees, see sun-shade.js.
+  const shades = r.sunShade;
   for (const material of new Set([r.terrain.material,r.water.material,...Object.values(materials)])) shades.shade(material);
-  shades.shade(stone,true);
+  shades.shade(stone,SUN_WAY.STONE);
   const bridges = crossings?.build(root,r.terrain.material,(mat,layer)=>{ if (layer===LAYER.SOLID) shades.shade(mat); return mat; });
   if (fall) for (const material of [r.terrain.material,stone]) fall.shade(material);
   if (cave) { stone.color.multiplyScalar(1.7); cave.shade(stone); cave.shade(r.water.material,{mirror:true}); }
@@ -975,7 +975,7 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
   // Shadows stay when the camera comes closer, so they are always those of all plants in full, whatever
   // was left of a chunk when it was first seen.
   const bake = (patches,clear) => drawOnce(patches,p=>geometry(p.kind,0),whole,list=>shadows.draw(list,clear));
-  const cast = (list,clear) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>shades.draw(meshes,clear)); };
+  const cast = (list,to) => { if (!bouldersMissing) field.cast(list.filter(s=>s.shape.large && !covered.has(s.tile)),meshes=>to.draw(meshes)); };
   const casters = c => c.patches.filter(p=>!p.missing && p.kind!==PLANT.PAD);
 
   return {
@@ -1089,8 +1089,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (redraw) bake([...chunks.values()].flatMap(c=>c.patches ? casters(c) : []),true);
       else if (fresh.length) bake(fresh);
       redraw = false;
-      if (recast) cast([...outcropRocks,...[...chunks.values()].flatMap(c=>c.rocks || [])],true);
-      else if (newRocks.length) cast(newRocks);
+      if (recast) shades.touch();
+      else if (newRocks.length) cast(newRocks,shades);
       recast = false;
     },
     /** Lays plants flat under fire, ice, oil and scorched ground. */
@@ -1107,6 +1107,8 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
       if (standing>=0 && largeStones().length!==standing) r.skyShade?.touch();
     },
     updateShadows() {},
+    /** Calls `draw` with meshes of all stones that are large enough for a baked shadow. */
+    sunStones(draw) { cast([...outcropRocks,...[...chunks.values()].flatMap(c=>c.rocks || [])],{draw}); },
     /** What of the land keeps the sky from what is beside it, apart from the ground. See SkyShade. */
     blockers(to) {
       const stones = bouldersMissing ? [] : largeStones();
@@ -1130,7 +1132,6 @@ export function dressMeadow(r, {biome, seed = 718, road = null, stage = null, bu
     },
     dispose() {
       shadows.dispose();
-      shades.dispose();
       field.dispose();
       motes?.dispose();
       cave?.dispose();

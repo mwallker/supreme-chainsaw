@@ -59,7 +59,7 @@ void main() {
   gl_FragColor = vec4(total.rgb / total.a, 1.);
 }`;
 
-// The colours of a biome over the finished picture, see `grade` in ../vfx/palettes.js. The tints leave the brightness as it is, and black black.
+// The colours of a biome over the finished picture, see `grade` in ../../data/palettes.js. The tints leave the brightness as it is, and black black.
 const GRADE = /* glsl */ `
 uniform float grade, gradeColour, gradeContrast; uniform vec3 gradeShade, gradeLight;
 vec3 bend(vec3 c, float contrast) { // away from a middle grey or towards it. Black and white stay, so nothing is cut off

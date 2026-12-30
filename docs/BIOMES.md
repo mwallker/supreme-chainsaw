@@ -7,11 +7,11 @@ One page per level: what the land is, what the rules do there, and what still ne
 | What | File |
 |---|---|
 | The locations of the campaign: `biome`, seed, size, opening time, weather list, terrain thresholds, `palette`, encounters, supplies, woods, houses, trees | `js/data/levels.js` |
-| Colours of ground, grass and trees, one palette for each biome | `js/render/vfx/palettes.js` |
+| Colours of ground, grass and trees, one palette for each biome | `js/data/palettes.js` |
 | Tile types and base colours | `js/data/tiles.js` (`TILES`) |
 | Renderer colour overrides for wall, mountain, floor, ash, lava | `TILE_COL` in `js/render/renderer3d.js` |
 | Level generation, site types (`grass`, `bog`, `marsh`, `camp`, `ruin`, `crypt`, `icepool`, `ash`, `dune`, `oasis`), placement of set pieces | `js/sim/worldgen.js` |
-| Weather and wind (pure functions of seed, clock and the level's list) | `js/sim/weather.js` |
+| Weather and wind (pure functions of seed, minutes played, the light and the level's list) | `js/sim/weather.js` |
 | World objects (geyser, fissure, sluice, lantern, hive, ...) | `js/data/objects.js` |
 | Weather overlay (rain, snow, fog, haze) | `js/ui/weather.js` |
 
@@ -19,7 +19,7 @@ A level's `palette` has nothing to do with these colours. It re-skins the genera
 
 ## Grasses
 
-Besides the common turf, each biome has four kinds of grass that grow nowhere else. Shapes: `js/render/vfx/grasses.js`. Colours: `grasses` in `js/render/vfx/palettes.js`. `render-catalog.html` shows each one up close, under **Grasses**, and can reject it.
+Besides the common turf, each biome has four kinds of grass that grow nowhere else. Shapes: `js/render/vfx/grasses.js`. Colours: `grasses` in `js/data/palettes.js`. `render-catalog.html` shows each one up close, under **Grasses**, and can reject it.
 
 | Biome | Kinds |
 |---|---|
@@ -60,15 +60,15 @@ Each biome but Empty is 201 by 201 cells, about 120 by 104 m. In the middle lies
 
 ## Overview
 
-| Level | Opens | Weather (first = opening sky) | Land |
+| Level | Light | Weather (first = opening sky) | Land |
 |---|---|---|---|
-| I. Greenwood Road | 10:00 | clear, rain, heat, fog | Grass and forest, a village start, a gas bog |
-| II. Smugglers' Marsh | 19:20 | rain, storm, fog, clear | Water everywhere (22% shallows), dusk into night |
-| III. Frozen Barrow | 22:00 | snow, fog, clear | Moonless night, snow cover, ice pools, crypts |
-| IV. Ashlands | 15:00 | ash, heat, fog, clear | Ash plains and lava lakes, water is scarce |
-| V. Dune Wastes | 09:00 | heat, dust, storm, clear | Sand dunes, an oasis, almost no water |
+| I. Greenwood Road | day | clear, rain, heat, fog | Grass and forest, a village start, a gas bog |
+| II. Smugglers' Marsh | dusk | rain, storm, fog, clear | Water everywhere (22% shallows) |
+| III. Frozen Barrow | night | snow, fog, clear | Moonless night, snow cover, ice pools, crypts |
+| IV. Ashlands | day | ash, heat, fog, clear | Ash plains and lava lakes, water is scarce |
+| V. Dune Wastes | day | heat, dust, storm, clear | Sand dunes, an oasis, almost no water |
 
-Heat and sandstorms break after dark. Fog caps daylight at Dim and drops the wind to calm.
+The light is fixed for a level (`light` in `levels.js`, one of the rows of `js/data/lighting.js`); time does not change it. Heat and sandstorms do not come by night. Fog caps daylight at Dim and drops the wind to calm.
 
 ## I. The Greenwood Road
 
@@ -158,7 +158,7 @@ Halls and tunnels cut out of solid rock. There is no campaign level yet, so no e
 Taken from the §1.12 audit. Updated items are not repeated here.
 
 **Atmosphere**
-- [ ] Per-biome sky, fog and light. The hook is `air` in `js/render/vfx/palettes.js`. Only the Voidscar and the Crystal Caverns use it so far; the campaign levels still follow only the time of day and the weather.
+- [ ] Per-biome sky, fog and light. The hook is `air` in `js/data/palettes.js`. Only the Voidscar and the Crystal Caverns use it so far; the campaign levels still follow only their light (`js/data/lighting.js`) and the weather.
 - [ ] Rain, snow, fog and heat haze: move from the 2D canvas overlay to 3D; the fog volume exists only in the showroom ('Fog · Ground mist').
 - [ ] Wind: no streaks, flames do not lean (Missing).
 - [ ] Thunderstorm warning flash.
