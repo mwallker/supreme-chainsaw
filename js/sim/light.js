@@ -65,10 +65,9 @@ export function thawLight(state) { frozen.delete(state); }
 export function lightMap(state, map) {
   const fz = frozen.get(state);
   if (fz) return fz;
-  const light = lightingOf(state), sunless = darkensDay(weatherAt(state)); // fog and storm clouds: no full daylight, and no shadows
-  const amb = sunless ? Math.min(DIM, light.open) : light.open;
+  const light = lightingOf(state), sunless = darkensDay(weatherAt(state)); // fog and storm clouds: no full daylight
   // cheap allocation-free fingerprint of everything that affects light; full rebuild only when it changes
-  let key = amb * 7919 + 17, trees = 17;
+  let key = (light.open * 2 + +sunless) * 7919 + 17, trees = 17;
   const mix = (v) => { key = (Math.imul(key, 31) + v) | 0; };
   for (const id in state.entities) {
     const e = state.entities[id];
@@ -81,13 +80,14 @@ export function lightMap(state, map) {
     const s = state.surfaces[k];
     if (s.type === SURFACE.FIRE || s.e || s.type === SURFACE.STEAM || s.type === SURFACE.SMOKE) { mix(+k); mix(s.type.length + (s.e ? 9 : 0)); }
   }
-  const shade = light.shadows && !sunless && amb > DARK ? shadeMap(state, map, light, trees) : null; // the same array until something that casts a shadow changes
+  const shade = light.shadows && light.open > DARK ? shadeMap(state, map, light, trees) : null; // the same array until something that casts a shadow changes
   const c = cache.get(state);
   if (c && c.key === key && c.map === map && c.shade === shade && c.stands === map.stands) return c.L;
   const src = lightSources(state, map);
   const W = map.W, H = map.H;
   const L = c && c.map === map ? c.L : new Uint8Array(W * H);
-  for (let i = 0; i < L.length; i++) L[i] = shade?.[i] ? amb - 1 : amb;
+  const cap = sunless ? DIM : LIT, open = Math.min(cap, light.open), shaded = Math.min(cap, light.open - 1);
+  for (let i = 0; i < L.length; i++) L[i] = shade?.[i] ? shaded : open;
   for (const { x, z, wide } of map.stands?.lit || []) { // daylight that falls into a cave
     for (const [cx, cy] of withinRange(...worldToHex(x, z), wide)) if (map.inb(cx, cy)) L[cx + cy * W] = LIT;
   }

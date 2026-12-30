@@ -111,7 +111,8 @@ export class SunShade {
 
   /** Keeps the sun off a lit material where the map says so. `way` is one of SUN_WAY. */
   shade(material, way = SUN_WAY.LAND) {
-    if (this.#seen.has(material) || !(material.isMeshLambertMaterial || material.isMeshStandardMaterial || material.isMeshPhongMaterial)) return material;
+    // A clone of a material that looks into the map already does so too, see `jointed` in buildings/textures.js.
+    if (this.#seen.has(material) || material.customProgramCacheKey().includes('|sun-') || !(material.isMeshLambertMaterial || material.isMeshStandardMaterial || material.isMeshPhongMaterial)) return material;
     this.#seen.add(material);
     const { onBeforeCompile, customProgramCacheKey } = material, key = customProgramCacheKey.call(material), [away, above] = WAYS[way], { uniforms } = this;
     material.customProgramCacheKey = () => `${key}|sun-${way}`;

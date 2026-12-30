@@ -75,6 +75,11 @@ function castHouse({ post }, house, y) {
     else if (annex && v > annex.z0 && v < annex.z1 && (annex.side > 0 ? u > main.x1 && u < main.x1 + annex.out : u < main.x0 && u > main.x0 - annex.out)) { const roof = y + Math.min(1.5, eave * 0.8); post(px, pz, roof - 0.1, roof); }
   }
 }
+/** The hall of the village, and the houses of old saves: a box under a roof, as renderer3d.js draws them. */
+function castHall({ post }, { ax, az, bx, bz, rot = 0, splitLevel }, y) {
+  const { out } = placeAt((ax + bx) / 2, (az + bz) / 2, -rot), w = (bx - ax) / 2 + 0.25, d = (bz - az) / 2, low = y + (splitLevel ? 4.8 : 1.65);
+  for (let v = -d; v <= d; v += PIXEL * 0.7) for (let u = -w; u <= w; u += PIXEL * 0.7) post(...out(u, v), y, low + (d - Math.abs(v)) * Math.tan(0.42));
+}
 /** Walls that stand by themselves. Those of a house are part of it. */
 function castWall({ post }, [ax, az, bx, bz, high, thick, ofHouse], ground) {
   if (ofHouse) return;
@@ -101,7 +106,7 @@ const cache = new WeakMap();
  */
 export function shadeMap(state, map, light, trees) {
   const info = state.levelInfo, stands = map.stands, houses = [...housesOf(info), ...stands?.houses || []];
-  const still = [light.sun.from, light.sun.height, houses.length, info?.walls?.length, info?.wallRev, map.changes].join();
+  const still = [light.sun.from, light.sun.height, houses.length, info?.walls?.length, info?.wallRev].join();
   let own = cache.get(map);
   if (own && own.still === still && own.stands === stands && own.trees === trees) return own.shade;
   const { W, H } = map, ground = (x, z) => { const [i, j] = worldToHex(x, z); return map.el(i, j) * ELEV; };
@@ -109,6 +114,7 @@ export function shadeMap(state, map, light, trees) {
     const all = beams(map, sunWay(light.sun));
     castLand(all, map);
     for (const house of houses) castHouse(all, house, ground(house.x, house.z));
+    for (const hall of info?.buildings || []) if (!hall.house) castHall(all, hall, ground((hall.ax + hall.bx) / 2, (hall.az + hall.bz) / 2));
     for (const wall of info?.walls || []) castWall(all, wall, ground);
     for (const tree of stands?.trees || []) castTree(all, tree, tree.plan, ground(tree.x, tree.z));
     own = { still, stands, beams: all, fixed: all.top.slice(), shade: null };

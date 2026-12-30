@@ -7,8 +7,10 @@ import { T } from '../js/data/tiles.js';
 import { treePlan } from '../js/plans/tree.js';
 import { houseAt, indoors } from '../js/sim/houses.js';
 import { hx, hz } from '../js/sim/hex.js';
+import { Game } from '../js/sim/game.js';
 import { lightAt, lightMap, lightingOf } from '../js/sim/light.js';
 import { ELEV, WorldMap } from '../js/sim/map.js';
+import { placeAt } from '../js/util.js';
 
 const W = 90, H = 90, MID = 45;
 const world = (stands, light = LIGHT.DAY) => {
@@ -44,6 +46,17 @@ test('a house is dim inside and behind, and lit before its sunny side', () => {
   assert.ok(inside > 20 && shade.size > inside * 1.3, `${inside} cells inside, ${shade.size} in the shade`);
 });
 
+test('the hall of the village is dim under its roof', () => {
+  const G = new Game({ level: 0 }), { state, map } = G, halls = state.levelInfo.buildings.filter((b) => !b.house);
+  state.light = LIGHT.DAY; state.wx = 'clear';
+  assert.ok(halls.length);
+  for (const id in state.entities) if (state.entities[id].kind === 'object') delete state.entities[id]; // no fires
+  for (const b of halls) for (let y = 0; y < map.H; y++) for (let i = 0; i < map.W; i++) {
+    const [u, v] = placeAt((b.ax + b.bx) / 2, (b.az + b.bz) / 2, -b.rot).back(hx(i, y), hz(i, y));
+    if (Math.abs(u) < (b.bx - b.ax) / 2 - 0.4 && Math.abs(v) < (b.bz - b.az) / 2 - 0.4) assert.equal(lightAt(state, map, i, y), DIM, `${i}, ${y}`);
+  }
+});
+
 test('cliffs cast a shade, slopes do not', () => {
   const steps = (each) => { const own = world(null); for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) own.map.elev[i + y * W] = Math.max(0, Math.min(6, Math.floor((MID - i) / each))) ; return own; };
   assert.equal(dimCells(steps(2)).length, 0, `a level of ${ELEV} on every other cell`);
@@ -52,12 +65,15 @@ test('cliffs cast a shade, slopes do not', () => {
   assert.ok(dimCells(cliff).length > H, 'the foot of a cliff that the sun stands behind');
 });
 
-test('shade is one step darker than the open, and clouds leave none', () => {
+test('shade is one step darker than the open, and under clouds nothing is lit', () => {
   const stands = { trees: [{ x, z, yaw: 1, scale: 1, plan }] }, dusk = world(stands, LIGHT.DUSK), night = world(stands, LIGHT.NIGHT), foggy = world(stands);
   assert.ok(dimCells(dusk, DARK).length > 60 && dimCells(dusk, LIT).length === 0);
   assert.equal(dimCells(night, DARK).length, W * H);
   foggy.state.wx = 'fog';
   assert.equal(dimCells(foggy).length, W * H);
+  const murky = world(stands, LIGHT.DUSK);
+  murky.state.wx = 'fog';
+  assert.equal(dimCells(murky, DARK).length, dimCells(dusk, DARK).length, 'clouds never make a place lighter');
   const cave = world({ ...stands, lit: [{ x, z, wide: 3 }] }, LIGHT.CAVE);
   assert.ok(cave.at(MID, MID) === LIT && cave.at(5, 5) === DIM, 'underground it is light only where daylight falls in');
 });
