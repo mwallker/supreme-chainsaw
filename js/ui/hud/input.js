@@ -18,6 +18,7 @@ import { hx, hz, CELL, entPos, stepAway } from '../../sim/hex.js';
 import { previewElement, elementOf, elementOfThrow } from '../../sim/preview.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../sim/light.js';
 import { itemIcon } from '../item-art.js';
+import { OUT_OF_REACH } from '../cursors.js';
 import { $ } from './dom.js';
 import { Part } from './part.js';
 import { TIP_DELAY } from './popups.js';
@@ -184,12 +185,12 @@ export class Input extends Part {
     this.searchReach(me, moveRange(me));
     if (!this.areaJob) this.r.prepareArea(this.areaOv);
   }
-  /** Points at a cell, or at nothing: the light on the ground, or the ring round what is there, and the pointer of the mouse. */
-  pointAt(cell) {
+  /** Points at a cell, or at nothing: the light on the ground, or the ring round what is there, and the pointer of the mouse. `far`: the aim does not get there. */
+  pointAt(cell, far = false) {
     this.r.hover = cell;
     const target = cell && this.r.targetAt(...cell);
     this.r.target = target?.id ?? null;
-    this.cursor(target?.kind ?? null);
+    this.cursor(far ? OUT_OF_REACH : target?.kind ?? null);
   }
   /** Called every frame: hover info, path preview, targeting overlay. */
   frame() {
@@ -217,10 +218,10 @@ export class Input extends Part {
       return;
     }
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
-    this.pointAt([x, y]);
+    if (spec) this.showAim(spec, [x, y]);
+    this.pointAt([x, y], !!spec && !!this.ovValid);
     this.pathInfo = this.targetInfo = null;
     if (spec) {
-      this.showAim(spec, [x, y]);
       const t = this.targeting, [ex, ey] = spec.self ? [me.x, me.y] : [x, y];
       const rolls = t.kind === 'attack' || (t.kind === 'skill' && (SKILLS[t.id].attack || t.id === 'aimed_shot'));
       const foe = rolls && this.hostileAt(x, y);

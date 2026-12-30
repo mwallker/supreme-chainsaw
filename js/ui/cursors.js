@@ -19,8 +19,12 @@ const SIGNS = {
   hazard: (c) => `${ARROW}<path d="M22 13.6 30.6 29.4H13.4Z" fill="${c}" ${line}/><path d="M22 19V24M22 26.9v.1" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`,
 };
 const picture = (drawing) => `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${drawing.replace(/\s+/g, ' ')}</svg>`;
-/** The pictures by kind of target, and `plain` for all else. */
-export const CURSORS = { plain: picture(`<g transform="translate(-.5 -.5) scale(1.25)">${ARROW}</g>`), ...Object.fromEntries(Object.entries(TARGETS).map(([kind, { color }]) => [kind, picture(SIGNS[kind](color))])) };
+/** While one aims: too far away, or something is in between. A grey arrow with a barred circle, whatever the target is. */
+export const OUT_OF_REACH = 'out-of-reach';
+const BARRED = `${ARROW.replace(BONE, '#b4b1ab').replace(SHADE, '#85817a')}<circle cx="22.5" cy="22.5" r="6.2" fill="none" stroke="${INK}" stroke-width="5.6"/><path d="M18.2 18.2 26.8 26.8" stroke="${INK}" stroke-width="5.6"/>
+    <circle cx="22.5" cy="22.5" r="6.2" fill="none" stroke="#d9d4ca" stroke-width="2.6"/><path d="M18.2 18.2 26.8 26.8" stroke="#d9d4ca" stroke-width="2.6"/>`;
+/** The pictures by kind of target, OUT_OF_REACH, and `plain` for all else. */
+export const CURSORS = { plain: picture(`<g transform="translate(-.5 -.5) scale(1.25)">${ARROW}</g>`), ...Object.fromEntries(Object.entries(TARGETS).map(([kind, { color }]) => [kind, picture(SIGNS[kind](color))])), [OUT_OF_REACH]: picture(BARRED) };
 const css = (kind, otherwise) => `url("data:image/svg+xml,${encodeURIComponent(CURSORS[kind])}") 2 2, ${otherwise}`;
 
 let styled = false;
@@ -31,11 +35,11 @@ export function styleCursors() {
   const style = document.createElement('style'), plain = css('plain', 'default');
   style.textContent = `:root { --cursor: ${plain}; --cursor-press: ${css('plain', 'pointer')}; cursor: var(--cursor); }
 :where(button, select, summary, label, input:is([type=range], [type=checkbox], [type=radio], [type=color])) { cursor: var(--cursor-press); }
-${Object.keys(TARGETS).map((kind) => `canvas[data-target=${kind}] { cursor: ${css(kind, 'pointer')}; }`).join('\n')}`;
+${Object.keys(CURSORS).filter((kind) => kind !== 'plain').map((kind) => `canvas[data-target=${kind}] { cursor: ${css(kind, 'pointer')}; }`).join('\n')}`;
   document.head.append(style);
 }
 /**
- * Returns set(kind), which says what lies under the pointer on `canvas`: one of TARGET, or null. Styles written on the canvas itself come
+ * Returns set(kind), which says what lies under the pointer on `canvas`: one of TARGET, OUT_OF_REACH, or null. Styles written on the canvas itself come
  * first, such as the cross of the road editor.
  */
 export function mountCursors(canvas) {
