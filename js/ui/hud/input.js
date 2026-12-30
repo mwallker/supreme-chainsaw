@@ -32,14 +32,15 @@ export class Input extends Part {
   /**
    * @param {any} view
    * @param {import('./popups.js').Popups} popups
-   * @param {any} renderer { cam, cv, hover, overlay, showLight, screenToTile(), pan(), prepareArea(), isWalking() }
-   * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar }} parts the keys work these two as well
+   * @param {any} renderer { cam, cv, hover, target, overlay, showLight, screenToTile(), targetAt(), pan(), prepareArea(), isWalking() }
+   * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar, cursor?: (kind: string | null) => void }} parts the keys work the first two as well; `cursor` is set() of cursors.js
    */
-  constructor(view, popups, renderer, { panels, bar }) {
+  constructor(view, popups, renderer, { panels, bar, cursor = () => {} }) {
     super(view, popups);
     this.r = renderer;
     this.panels = panels;
     this.bar = bar;
+    this.cursor = cursor;
     this.targeting = null;
     this.keys = new Set();
     this.bindInput();
@@ -183,6 +184,13 @@ export class Input extends Part {
     this.searchReach(me, moveRange(me));
     if (!this.areaJob) this.r.prepareArea(this.areaOv);
   }
+  /** Points at a cell, or at nothing: the light on the ground, or the ring round what is there, and the pointer of the mouse. */
+  pointAt(cell) {
+    this.r.hover = cell;
+    const target = cell && this.r.targetAt(...cell);
+    this.r.target = target?.id ?? null;
+    this.cursor(target?.kind ?? null);
+  }
   /** Called every frame: hover info, path preview, targeting overlay. */
   frame() {
     const me = this.me(), v = this.v;
@@ -192,7 +200,7 @@ export class Input extends Part {
     const choosing = this.inCombat() && this.myTurn() && !this.walking(); // where to walk: on the way the area is gone, and one sees the route
     if (!spec && this.r.overlay && !choosing) this.r.overlay = this.ovKey = this.areaKey = null;
     if (this.walking()) { // nothing to point at until he stands
-      this.r.hover = null;
+      this.pointAt(null);
       this.hideTileTip();
       this.tipKey = this.armed = null;
       return;
@@ -202,14 +210,14 @@ export class Input extends Part {
     // has been chosen on the bar, and its reach is shown all the same
     if (!this.mouse || (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv)) {
       if (spec) this.showAim(spec, null);
-      this.r.hover = null;
+      this.pointAt(null);
       this.hideTileTip();
       this.tipKey = null;
       if (choosing && !spec && !this.areaJob && this.ovKey == null) { this.ovKey = this.areaKey; this.r.overlay = { area: this.areaOv }; } // he may arrive while one points at the bar
       return;
     }
     const [x, y] = this.r.screenToTile(this.mouse.x, this.mouse.y);
-    this.r.hover = [x, y];
+    this.pointAt([x, y]);
     this.pathInfo = this.targetInfo = null;
     if (spec) {
       this.showAim(spec, [x, y]);
@@ -245,7 +253,7 @@ export class Input extends Part {
       if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;
     }
     if (this.touchMode && !this.armed && performance.now() > (this.tipUntil || 0) && this.mouseOnCanvas) {
-      this.mouseOnCanvas = false; this.r.hover = null; $('#tip').classList.add('hidden');
+      this.mouseOnCanvas = false; this.pointAt(null); $('#tip').classList.add('hidden');
     }
     if (this.mouseOnCanvas && $('#ctx').classList.contains('hidden')) {
       const k = `${x},${y}`;

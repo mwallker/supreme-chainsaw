@@ -54,6 +54,8 @@ import { TERRAIN, tileKey, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { PINK, MISSING, missingMaterial, missingPropGeometry, pinkOut } from './missing.js';
 import { isReady } from './status.js';
 import { WalkGrid } from './walk-grid.js';
+import { TargetRing, beingReach, boxReach, footReach, treeReach } from './target-ring.js';
+import { TARGETS, targetOf, topTarget } from '../data/targets.js';
 import { T, TILES } from '../data/tiles.js';
 import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, OBJECT } from '../data/objects.js';
@@ -76,6 +78,9 @@ const CORNER = Array.from({ length: 6 }, (_, k) => [Math.sin((k * Math.PI) / 3) 
 // tiles sharing corner k of a hex (besides itself), as neighbour indices into hex.neighbors (E, NE, NW, W, SW, SE)
 const CORNER_NB = [[4, 5], [5, 0], [0, 1], [1, 2], [2, 3], [3, 4]];
 const WATER_Y = -0.1;
+/** How far to the side and how high the pointer finds these, in units. Of a trunk only the foot, for the rest may be seen through. */
+const SLIGHT = { [OBJECT.TREE]: [0.22, 1.2], [OBJECT.BURNT_TREE]: [0.22, 1.2], [OBJECT.BURNING_TREE]: [0.22, 1.2], [OBJECT.BUSH]: [0.3, 0.4], [OBJECT.CAMPFIRE]: [0.32, 0.45] };
+const PLACE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), BOX = new THREE.Box3();
 const posOf = (e) => { const [x, z] = entPos(e); return { x, z }; };
 const STATIC = new Set(Object.keys(STATIC_PROPS));
 const FIRELIGHT = new THREE.Color('#ff9a40');
@@ -106,7 +111,6 @@ const MARKER = {
   [DIM]: { glow: '#a4a7ab', core: '#d3d6d9', line: '#b3b6ba', blending: THREE.NormalBlending },
   [DARK]: { glow: '#1d2f86', core: '#4460c4', line: '#2b43a6', blending: THREE.NormalBlending },
 };
-const RING_SIDES = 48, RING = HEX_R * 1.3; // m: a little wider than a cell
 
 /** Fixed-capacity instanced pool, rebuilt in bulk. */
 class Pool {
@@ -627,6 +631,7 @@ export class Renderer {
     this.follow = new CameraFollow();
     this.rpos = new Map();
     this.hover = null;
+    this.target = null; // the id of what one points at: it gets a ring. targetAt() finds it
     this.overlay = null;
     this.shake = 0;
     this.shadowReach = null; // metres to each side of the middle, 26 if null: the showroom takes fewer close up
@@ -849,6 +854,7 @@ export class Renderer {
     hover.visible = false;
     hover.name = 'Markers/Pointer';
     this.scene.add(hover);
+    this.targetRing = new TargetRing(this.scene);
     // route being walked: a soft ribbon hugging the ground with pulses of light running along it, ending in a glow point
     const ribbonTex = glowTex(32, 64, (u, v) => Math.pow(Math.max(0, 1 - Math.abs(u - 0.5) * 2), 1.4) * (0.45 + 0.55 * Math.pow(v, 3))); // v: a short bright pulse trailing off behind it
     ribbonTex.wrapS = ribbonTex.wrapT = THREE.RepeatWrapping;
@@ -870,15 +876,8 @@ export class Renderer {
     pg.setIndex(rg.index);
     this.pathLine = new THREE.Mesh(pg, basic('#ffffff', { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     this.pathLine.frustumCulled = false; this.pathLine.renderOrder = 4; this.pathLine.visible = false;
-    // and a ring on the ground round the feet of the creature one points at
-    const eg = new THREE.BufferGeometry(), around = [];
-    eg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RING_SIDES + 1) * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    for (let i = 0; i < RING_SIDES; i++) around.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    eg.setIndex(around);
-    this.pathRing = new THREE.Mesh(eg, basic('#ffd98a', { transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    this.pathRing.frustumCulled = false; this.pathRing.renderOrder = 4; this.pathRing.visible = false;
-    this.pathLine.name = 'Markers/Path'; this.pathRing.name = 'Markers/Pointed at';
-    this.scene.add(this.pathLine, this.pathRing);
+    this.pathLine.name = 'Markers/Path';
+    this.scene.add(this.pathLine);
     this.routeRibbon = new THREE.Mesh(rg, basic('#ffffff', glowOpts(ribbonTex, { vertexColors: true, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })));
     this.routeRibbon.frustumCulled = false; this.routeRibbon.renderOrder = 4; this.routeRibbon.visible = false;
     this.routeEnd = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic('#ffffff', glowOpts(pointTex, { opacity: 0.9, depthTest: false })));
@@ -1653,7 +1652,6 @@ export class Renderer {
    *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
    *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
    *   path   waypoints from `from` (world x, z), drawn as a white line that ends at the light of the pointer
-   *   who    the creature one points at: a ring lies round its feet
    */
   updateOverlay() {
     const ov = this.overlay;
@@ -1661,7 +1659,6 @@ export class Renderer {
     this.lastPick = this.pickPt;
     this.areaL.work();
     if (ov === this.lastOv) return;
-    this.drawRing(ov);
     this.lastOv = ov;
     const map = this.view.map;
     const top = (wx, wz) => Math.max(this.surfAt(wx, wz), ov.floor?.(wx, wz) ?? -Infinity);
@@ -1702,18 +1699,6 @@ export class Renderer {
   }
   /** Builds an `overlay.area` that will be wanted soon, so that it shows at once. */
   prepareArea(area) { if (area && !this.lastArea) this.areaL.prepare(area, () => areaEdge(area)); }
-  /** Lays the ring round the feet of `overlay.who`. */
-  drawRing(ov) {
-    const ring = this.pathRing, who = ov?.who;
-    ring.visible = !!who;
-    if (!who) return;
-    const [x, z] = entPos(who), { position } = ring.geometry.attributes;
-    for (let i = 0; i <= RING_SIDES; i++) for (const side of [0, 1]) {
-      const a = i / RING_SIDES * 2 * Math.PI, d = RING + (side - 0.5) * 0.06, px = x + d * Math.cos(a), pz = z + d * Math.sin(a);
-      position.setXYZ(i * 2 + side, px, Math.max(this.surfAt(px, pz), ov.floor?.(px, pz) ?? -Infinity) + 0.05, pz);
-    }
-    position.needsUpdate = true;
-  }
   /** Lays the line of `overlay.path` on the ground. Only when the way or the pointer has changed. */
   drawPath(ov) {
     const line = this.pathLine;
@@ -1871,10 +1856,12 @@ export class Renderer {
     for (let k = 0; k < 12 && t1 - t0 > 1e-3; k++) { const m = (t0 + t1) / 2; if (above(m) > 0) t0 = m; else t1 = m; }
     const px = o.x + d.x * t1, pz = o.z + d.z * t1;
     this.pickPt = [px, pz];
+    const slight = this.pickSlight(t1);
+    if (slight) return [slight.x, slight.y];
     // pointing near a creature's feet counts as pointing at the creature (bodies are wider than a cell)
     let best = null, bd = 0.5;
     for (const [id, r] of this.creatures) {
-      const e = this.view.state.entities[id];
+      const e = this.view.state.entities[id] || r.e; // or it was made by the page, see world-models.js
       if (!e || e.dead) continue;
       const dd = Math.hypot(r.g.position.x - px, r.g.position.z - pz);
       if (dd < bd) { bd = dd; best = e; }
@@ -1883,6 +1870,37 @@ export class Renderer {
     const sg = stairGeom(this.view.state.levelInfo);
     if (sg && onFlight(sg, px, pz)) return worldToHex(px, sg.sz); // a step: the flight is walked along its one row of cells
     return worldToHex(px, pz);
+  }
+  /** The nearest thing on the ray, before `far`, that a ray slips past too easily or that has no mesh to hit: a trunk, a bush, a campfire, the gap between two legs. */
+  pickSlight(far) {
+    const { ray } = this.raycaster;
+    let best = null;
+    const meet = (e, x, y, z, half, high) => {
+      BOX.min.set(x - half, y, z - half); BOX.max.set(x + half, y + high, z + half);
+      const d = ray.intersectBox(BOX, PLACE) ? PLACE.distanceTo(ray.origin) : Infinity;
+      if (d < far) { far = d; best = e; }
+    };
+    for (const e of recordsOf(this, this.view.state)) if (e.kind === KIND.OBJECT && e.type in SLIGHT) { const { x, z } = posOf(e); meet(e, x, this.footing(e), z, ...SLIGHT[e.type]); }
+    for (const { g, e, h } of this.creatures.values()) if (!e.dead && !e.downed) meet(e, g.position.x, g.position.y, g.position.z, 0.18, h * 0.8);
+    return best;
+  }
+  /** What one points at on a cell, or null: the same that a click there would act on. `kind` is one of TARGET. */
+  targetAt(x, y) {
+    const { index, map, state, myEid } = this.view, here = index ? index.at.get(map.idx(x, y)) || [] : recordsOf(this, state).filter((o) => o.x === x && o.y === y);
+    const e = here.length ? topTarget(here.filter((o) => o.id !== myEid)) : null;
+    return e && { id: e.id, kind: targetOf(e) };
+  }
+  /** Draws the ring round `target`, and returns whether there is one. */
+  updateTarget(dt) {
+    const e = this.target != null && (this.view.state.entities[this.target] || recordsOf(this, this.view.state).find((o) => o.id === this.target)), kind = e && targetOf(e);
+    if (!kind) { this.targetRing.hide(); return false; }
+    const being = this.creatures.get(e.id), model = being || this.dyn.get(e.id), at = V.copy(model?.g.position || PLACE.set(posOf(e).x, 0, posOf(e).z)), lying = being && (e.dead || e.downed);
+    if (lying) at.add(PLACE.set(-Math.sin(being.inner.rotation.z) * being.h / 2, 0, 0).applyAxisAngle(UP, being.g.rotation.y)); // the middle of the body, also while it falls
+    const { x, z } = at;
+    const metre = this.size.height * this.camera.projectionMatrix.elements[5] / 2;
+    this.targetRing.show(e.id + (model?.key || e.type) + !!lying, x, z, () => being ? beingReach(being, lying) : model ? footReach(model.g) : isTree(e.type) ? treeReach(treeSize(this, e)) : boxReach(this.stillBounds(e)),
+      TARGETS[kind].color, V.set(x, this.surfAt(x, z), z).distanceTo(this.camera.position) / metre, dt, this.ringTop ??= (wx, wz) => Math.max(this.surfAt(wx, wz), this.overlay?.floor?.(wx, wz) ?? -Infinity));
+    return true;
   }
   /** Tile → CSS pixel position. */
   tileToScreen(x, y, lift = 0.5) {
@@ -2240,7 +2258,7 @@ export class Renderer {
     frameCost.stage(STAGE.INTERFACE);
     this.updateOverlay();
     this.updateRoute(me);
-    if (this.hover && v.map.inb(...this.hover)) {
+    if (!this.updateTarget(dt) && this.hover && v.map.inb(...this.hover)) {
       const [x, y] = this.hover;
       const c = (v.index?.at.get(v.map.idx(x, y)) || []).find((e) => e.kind !== KIND.OBJECT && !e.dead);
       const r = c && this.creatures.get(c.id);

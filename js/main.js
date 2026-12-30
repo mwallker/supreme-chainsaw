@@ -15,6 +15,7 @@ import { loadBiomes } from './render/vfx/biome-parts.js';
 import { LEVELS } from './data/levels.js';
 import { UI } from './ui/hud.js';
 import { mountSettings } from './ui/settings-menu.js';
+import { styleCursors } from './ui/cursors.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
 import { mountLoadingScreen } from './ui/loading-screen.js';
@@ -84,6 +85,7 @@ const saveLabel = (save) => `${save.kind === 'solo' ? 'Solo' : 'Multiplayer'}: $
 const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
 
 // ------------------------------------------------------------------ title: new campaign / continue
+styleCursors();
 const settings = mountSettings();
 function initTitle() {
   for (const button of ['#btn-settings', '#menubar [data-act=settings]']) $(button).onclick = () => settings.open(); // on the title and in the game

@@ -11,6 +11,7 @@ import { Popups } from './hud/popups.js';
 import { CombatBar } from './hud/combat-bar.js';
 import { Panels } from './hud/panels.js';
 import { Input } from './hud/input.js';
+import { mountCursors } from './cursors.js';
 
 export class UI extends Part {
   constructor(view, renderer) {
@@ -29,6 +30,7 @@ export class UI extends Part {
       lookAt: () => this.input.lookAt(),
       toggleLight: () => this.input.toggleLight(),
     });
+    this.cursor = mountCursors(renderer.cv);
     this.input = new Input(view, this.popups, renderer, this);
   }
 

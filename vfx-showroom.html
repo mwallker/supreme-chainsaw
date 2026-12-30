@@ -67,17 +67,17 @@
   #palette {display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px;margin:12px 0;padding-bottom:14px;border-bottom:1px solid #75654e}
   #palette select, #gradient {grid-column:1/-1}
   #palette label {font-size:12px;text-align:center}
-  #palette input {display:block;width:100%;height:30px;padding:0;background:none;border:0;cursor:pointer}
+  #palette input {display:block;width:100%;height:30px;padding:0;background:none;border:0;cursor:var(--cursor-press, pointer)}
   #gradient {height:8px;border-radius:4px}
   #transition {margin-top:12px}
   #transition label:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px;margin:10px 0}
   #transition input {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #transition small {color:#bfc7cc}
-  summary {cursor:pointer}
+  summary {cursor:var(--cursor-press, pointer)}
   #walkSettings label:not([hidden]) {display:block;margin-top:10px}
   #walkSettings label.wide:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px}
   #walkLookReset {margin-top:10px}
-  #walkTint, #walkEdge {width:48px;height:24px;padding:0;background:none;border:0;cursor:pointer}
+  #walkTint, #walkEdge {width:48px;height:24px;padding:0;background:none;border:0;cursor:var(--cursor-press, pointer)}
   #walkSpeed, #walkOpacity {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
   #walkSpeedValue, #walkOpacityValue {font-variant-numeric:tabular-nums;color:#c5d8de}
   #walkLegend:not([hidden]) {display:grid;gap:4px;margin-top:10px;font-size:12px}
@@ -85,7 +85,7 @@
   #walkLegend::after {content:'White line: the step is too high';color:#fff6df}
   #walkReport {white-space:pre-line;min-height:2.6em;margin:10px 0;color:#c5d8de;font-size:12.5px}
   #walkSettings small {color:#bfc7cc}
-  button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:pointer}
+  button, select {background:#363736;color:inherit; border:1px solid #75654e; padding:7px; border-radius:6px; cursor:var(--cursor-press, pointer)}
   #wxfx {position:fixed;inset:0;pointer-events:none}
   #landscape label:not([hidden]), .maker label {display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}
   #landscape input[type=range], .maker input[type=range] {grid-column:1/-1;width:100%;margin:0;accent-color:#66cfde}
@@ -97,7 +97,7 @@
   .maker label:not([hidden]) {margin:8px 0}
   .maker label[hidden] {display:none}
   .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
-  .maker select:disabled {opacity:.5;cursor:default}
+  .maker select:disabled {opacity:.5;cursor:var(--cursor, default)}
   #landSeed, #houseSeed, #treeSeed, #goodsSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #windArrow {display:inline-block}
   #grassReport {display:block;white-space:pre-line;color:#c5d8de;font-variant-numeric:tabular-nums}
@@ -299,6 +299,7 @@ import { mountGoods } from './js/render/goods/showroom.js';
 import { planGrove } from './js/render/vfx/groves.js';
 import { onStreet } from './js/render/vfx/city.js';
 import { mountWalking } from './js/render/vfx/walk-preview.js';
+import { mountPointing, targetScene } from './js/render/vfx/pointing-preview.js';
 import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
 import { Renderer } from './js/render/renderer3d.js';
 import { loadBiomes } from './js/render/vfx/biome-parts.js';
@@ -404,7 +405,7 @@ const disc = radius => {
 const cover = (cells,surface) => { for (const [x,y] of cells) state.surfaces[map.idx(x,y)] = {...surface}; };
 let stacks = 2;
 // A status by itself, on the training dummy. Its panel combines them, with actions and surfaces.
-let wearer = null;
+let wearer = null, cast3d = [];
 r.bodies.cast = [{kind:'enemy', type:'dummy'}];
 const worn = id => ({label:STATUS[id].n, status:id, zoom:4.6, thaw:id==='frozen', apply() {
   wearer = createCreature(r,'creature:dummy',{x:hx(stage.x,stage.y), z:hz(stage.x,stage.y), yaw:0, action:'idle', age:0});
@@ -484,6 +485,9 @@ const sections = [
       for (const [i,[dx,dy]] of [[-1,-4],[-6,-11],[10,-4]].entries()) { const b = makeEnemy('bandit',...placed(40+dx,40+dy),'test'); b.id = 'bandit-'+i; state.entities[b.id] = b; }
     }},
   }],
+  ['Pointing', {
+    pointing: {label:'Every kind of target', zoom:1.6, apply() { cast3d = targetScene(r,state,stage); }},
+  }],
   ['Statuses', Object.fromEntries(Object.keys(STATUSES).sort().map(id=>[`status-${id}`,worn(id)]))],
   ['Air', {
     smoke: change('smoke'), fog: change('fog'),
@@ -506,12 +510,13 @@ r.rebuildSurfaces = function(S) {
 };
 
 let biome, land, landKey, falls = null, relief = null, cave = null, effect = null, grove = null;
+const pointing = mountPointing(r,()=>!get('editTools').hidden); // a click draws a road then
 const walking = mountWalking(r,get('walkSettings'),stage,()=>({
   land:landKey, house:effect?.maker === house ? house.record : null, floor:effect?.maker === house ? house.floor : null,
   objects:[...effect?.maker === trees ? [{type:'tree', x:stage.x, y:stage.y}] : effect?.maker === house ? house.chests : [], ...grove?.cells || []],
   solids:land?.solids || (()=>[]), streamAt:land?.streamAt || (()=>false), inRock:land?.inRock, frozen:!!land?.frozen?.value,
   busy:!get('editTools').hidden, // a click draws a road
-}),()=>{ if (biome) remember(); });
+}),pointing,()=>{ if (biome) remember(); });
 const biomeButtons = new Map(), effectButtons = new Map();
 function pickButton(parent,label,onclick) {
   const b = document.createElement('button');
@@ -712,6 +717,8 @@ function setEffect(next) {
   if (next !== effects.dummy) dummy.remove();
   wearer?.remove();
   wearer = null;
+  for (const model of cast3d) model.remove();
+  cast3d = [];
   effect = next;
   state.entities = {};
   state.surfaces = {};
@@ -892,6 +899,7 @@ function draw(now) {
   lands.follow();
   if (effect?.status) walk();
   castShade();
+  pointing.update();
   walking.update(dt,now);
   updateShadows();
   r.frame(effectDt, elapsed);

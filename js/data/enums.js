@@ -58,6 +58,10 @@ export const EFFECT = Object.freeze({
 
 // ---- what is on a map
 export const KIND = Object.freeze({ OBJECT: 'object', FIXTURE: 'fixture', NPC: 'npc', PLAYER: 'player', ENEMY: 'enemy' });
+/** What something is to whoever points at it. TARGETS in targets.js has the colours, and `target` in a row of objects.js says it of an object. */
+export const TARGET = Object.freeze({
+  ENEMY: 'enemy', ALLY: 'ally', NPC: 'npc', LOOT: 'loot', GATHER: 'gather', USE: 'use', BREAK: 'break', HAZARD: 'hazard',
+});
 /** The time of day. It belongs to a location, see lighting.js. */
 export const PHASE = Object.freeze({ DAWN: 'dawn', DAY: 'day', DUSK: 'dusk', NIGHT: 'night' });
 /** The keys of WX in sim/weather.js. @satisfies {{ readonly [K in WeatherId as Uppercase<K>]: K }} */

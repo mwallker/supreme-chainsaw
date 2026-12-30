@@ -193,7 +193,7 @@ for (const fps of [30, 60, 144]) {
   const cell = [me.x - 3, me.y], view = { state: G.state, map: G.map, index: G.index, myEid: me.id, send: (a) => sent.push(a) };
   let prepared = null;
   const input = Object.assign(Object.create(Input.prototype), { v: view, popups: { hideCtx() {}, toast() {} }, bar: { renderActions() {} }, setHint() {}, hideTileTip() {},
-    r: { cv: canvas, overlay: null, prepareArea: (area) => { prepared = area; }, isWalking: () => false, screenToTile: () => cell }, ptr: { x: 1, y: 1 }, mouse: { x: 1, y: 1 }, targeting: null });
+    r: { cv: canvas, overlay: null, prepareArea: (area) => { prepared = area; }, isWalking: () => false, screenToTile: () => cell, targetAt: () => null }, cursor() {}, ptr: { x: 1, y: 1 }, mouse: { x: 1, y: 1 }, targeting: null });
   input.useSkill('firebolt');
   input.frame();
   assert.deepEqual([input.r.overlay.range.r, input.r.overlay.range.x, input.r.overlay.aoe], [7, me.x, undefined], 'the reach shows while the pointer is still on the bar');
