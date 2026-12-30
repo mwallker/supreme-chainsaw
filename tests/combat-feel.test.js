@@ -218,5 +218,18 @@ for (const fps of [30, 60, 144]) {
   G.state.combat = { active: foe.id, order: [me.id, foe.id] };
   input.frame();
   assert.deepEqual([input.targeting, input.r.overlay], [null, null], 'nothing is aimed in the turn of another');
+
+  // the area one can walk to takes long to draw, so it is not made anew at every step of the way
+  G.state.combat = { active: me.id, order: [me.id, foe.id] };
+  me.mp = 8;
+  input.frame();
+  const { area } = input.r.overlay;
+  assert.ok(area, 'it shows in the own turn');
+  me.route = [[me.x + 1, me.y]]; me.x += 1; me.mp = 7;
+  input.frame();
+  assert.equal(input.r.overlay.area, area, 'on the way it stays');
+  delete me.route;
+  input.frame();
+  assert.deepEqual([input.r.overlay.area === area, input.r.overlay.area.x], [false, me.x], 'and follows once he stands');
 }
 console.log('Combat feel checks passed');

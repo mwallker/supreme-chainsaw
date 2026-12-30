@@ -61,9 +61,10 @@ import { hash } from '../rng.js';
 import { esc, dist, discTiles } from '../util.js';
 import { lightMap, daylight } from '../sim/light.js';
 import { windAt } from '../sim/weather.js';
-import { hexRange, hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
-import { ELEV, losPoint, reachLeft, blockedOutline, wallClearance, crowded, BODY_R } from '../sim/map.js';
+import { ELEV, losPoint, wallClearance, crowded, BODY_R } from '../sim/map.js';
+import { areaEdge } from '../sim/walking.js';
 import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
 
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
@@ -482,8 +483,10 @@ class DiscLayer {
 /**
  * A shaded area on the ground defined by a function: value(wx, wz) gives the distance (m) inside its
  * edge, or a negative number outside. Sampled on a fine lattice and drawn with a bright strip along
- * the edge, so any shape (a movement range that bends round walls) gets a clean outline.
+ * the edge, so any shape (a movement range that bends round walls) gets a clean outline. That takes long, so it is spread over
+ * several frames, or the picture would stand still when the player gets the turn. Until it is done the last area stays.
  */
+const SLICE = 3; // ms in one frame
 
 class FieldLayer {
   constructor(scene, r, lift = 0.05) {
@@ -496,7 +499,14 @@ class FieldLayer {
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
-  set({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
+  set(area) { this.job = this.build(area); }
+  /** Goes on with the area that was asked for, for a few milliseconds. Called every frame. */
+  work() {
+    if (!this.job) return;
+    const until = performance.now() + SLICE;
+    while (performance.now() < until) if (this.job.next().done) { this.job = null; return; }
+  }
+  *build({ x, z, radius, value, top = (wx, wz) => this.r.surfAt(wx, wz), solid = null }) {
     const S = 0.12, n = Math.ceil((2 * radius) / S) + 1, x0 = x - radius, z0 = z - radius;
     const pos = new Float32Array(n * n * 3), val = new Float32Array(n * n), on = new Uint8Array(n * n), blocked = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -507,6 +517,7 @@ class FieldLayer {
       pos.set([wx, top(wx, wz) + this.lift, wz], k * 3);
       val[k] = v;
       on[k] = v > -0.3 ? 1 : 0;
+      if (i % 16 === 15) yield;
     }
     // how fast the value changes over a metre: it is slower between two obstacles and in bends, where the strip would come out thicker
     const slope = new Float32Array(n * n).fill(1), known = (k) => val[k] > -0.5 && val[k] < 1;
@@ -516,12 +527,14 @@ class FieldLayer {
     };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i;
+      if (!i) yield;
       if (known(k)) slope[k] = Math.max(0.15, Math.min(1.2, Math.hypot(along(k, 1, i > 0, i < n - 1), along(k, n, j > 0, j < n - 1))));
     }
     // vertices on walls and cliffs take the height of the walkable ground beside them, so the surface doesn't climb the face
     const ys = new Float32Array(n * n);
     for (let k = 0; k < n * n; k++) ys[k] = pos[k * 3 + 1];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (!i) yield;
       if (!blocked[j * n + i]) continue;
       let low = Infinity;
       for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
@@ -556,11 +569,13 @@ class FieldLayer {
     };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
       const a = j * n + i, b = a + 1, d = a + n, e = d + 1;
+      if (!i) yield;
       if (!(on[a] || on[b] || on[d] || on[e])) continue;
       // steep ground (cliff faces) is left unshaded: stretched over it the area would show as long spikes. Below a bridge it goes on.
       const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yd = pos[d * 3 + 1], ye = pos[e * 3 + 1];
       if (Math.max(ya, yb, yd, ye) - Math.min(ya, yb, yd, ye) > 0.4) cut([a, d, e, b]); else idx.push(a, d, b, b, d, e);
     }
+    yield;
     const g = this.mesh.geometry;
     g.dispose(); // the buffers of the last area
     const joined = (list, own) => { if (!more.length) return list; const all = new Float32Array(list.length + more.length * own.length); all.set(list); more.forEach((p, k) => own.forEach((c, m) => { all[list.length + k * own.length + m] = p[c]; })); return all; };
@@ -581,7 +596,7 @@ class FieldLayer {
     const { uFill, uEdge, uA } = this.mat.uniforms, hex = (u) => '#' + u.value.getHexString(THREE.LinearSRGBColorSpace);
     return { color: hex(uFill), opacity: uA.value, edge: hex(uEdge) };
   }
-  clear() { this.mesh.visible = false; }
+  clear() { this.job = null; this.mesh.visible = false; }
 }
 
 export class Renderer {
@@ -1609,6 +1624,7 @@ export class Renderer {
     const ov = this.overlay;
     if (ov !== this.lastOv || this.pickPt !== this.lastPick) this.drawPath(ov);
     this.lastPick = this.pickPt;
+    this.areaL.work();
     if (ov === this.lastOv) return;
     this.drawRing(ov);
     this.lastOv = ov;
@@ -1643,36 +1659,7 @@ export class Renderer {
       this.lastArea = ar;
       if (!ar) this.areaL.clear();
       else {
-        const x = hx(ar.x, ar.y), z = hz(ar.x, ar.y), radius = ar.budget * CELL + 0.6, edge = blockedOutline(ar.map, x, z, radius * Math.SQRT2);
-        const left = (wx, wz) => reachLeft(ar.map, ar.shown, ar.budget, wx, wz, edge.inside);
-        // the far side of a narrow obstacle is no edge of the area: what lies there belongs to ground out of reach
-        const beyond = (wx, wz) => {
-          const [cx, cy] = worldToHex(wx, wz);
-          if (!edge.inside(cx, cy)) return false;
-          let far = Infinity, reached = false;
-          for (const [a, b] of hexRange(cx, cy, 2)) {
-            if (!ar.map.inb(a, b) || !ar.map.nav.walk[a + b * ar.map.W]) continue;
-            const d = Math.hypot(wx - hx(a, b), wz - hz(a, b));
-            if (d < far) { far = d; reached = ar.shown[a + b * ar.map.W] < Infinity; }
-          }
-          return !reached;
-        };
-        // the evened edge takes in corners of blocked cells: they lie as low as the ground beside them, not up the rock
-        const solid = (wx, wz) => { const [cx, cy] = worldToHex(wx, wz); return edge.inside(cx, cy) && ar.map.inb(cx, cy) && ar.map.tilePass(cx, cy); };
-        this.areaL.set({ x, z, radius, top, solid, value: (wx, wz) => {
-        // averaged over a small neighbourhood (leaving out ground that can't be walked) so the edge is a smooth curve;
-        // limited by the distance to anything solid, so tables, barrels and walls get an edge of their own
-        if (beyond(wx, wz)) return -99;
-        const gap = edge.gap(wx, wz), c = left(wx, wz);
-        if (c <= -90) { // the shade along the edge, and nothing further in: the middle of a lake is no edge
-          if (gap >= 0) return -99;
-          for (let k = 0; k < 8; k++) if (reachLeft(ar.map, ar.shown, ar.budget, wx + 0.3 * Math.cos(k * Math.PI / 4), wz + 0.3 * Math.sin(k * Math.PI / 4)) > -90) return Math.max(gap, -0.5);
-          return -99;
-        }
-        let sum = c, n = 1;
-        for (const [dx, dz] of [[0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) { const v = left(wx + dx, wz + dz); if (v > -90) { sum += v; n++; } }
-        return Math.min(sum / n, gap);
-        } });
+        this.areaL.set({ ...areaEdge(ar), top });
       }
     }
     if (ov?.aoe) this.aoeL.set({ x: hx(ov.aoe.x, ov.aoe.y), z: hz(ov.aoe.x, ov.aoe.y), radius: ov.aoe.r, edge: 0.3, shade: () => ({ c: ov.valid === false ? '#ff4040' : '#ffc850', a: 0.5 }), rim: ov.valid === false ? '#ff6060' : '#ffd878' });

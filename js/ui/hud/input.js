@@ -180,11 +180,11 @@ export class Input extends Part {
       const reach = me.mp;
       const others = [...v.index.creatures.values()].filter((c) => c !== me).map((c) => c.x + ',' + c.y).sort().join(';');
       const ak = `${me.x},${me.y},${reach},${others}`;
-      if (ak !== this.areaKey) {
+      if (ak !== this.areaKey && !(me.route && this.areaKey)) { // on the way it stays as it was: it takes long, and one sees the route
         this.areaKey = ak;
         this.areaOv = walkArea(v.map, v.index, me, reach);
       }
-      const key = `${x},${y},${me.x},${me.y},${me.mp},${ak}`;
+      const key = `${x},${y},${me.x},${me.y},${me.mp},${!!me.route},${ak}`;
       if (key !== this.ovKey) {
         this.ovKey = key;
         const path = me.route ? null : walkRoute(v.map, v.index, me, x, y); // (not while walking: the route being walked is drawn instead)
