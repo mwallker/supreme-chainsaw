@@ -75,6 +75,8 @@ export const EAR_SIDES = Object.freeze({ ONE: 'one', TWO: 'two', AROUND: 'around
 /** The lands of vfx/biome-profiles.js. */
 /** How the ground of the playground rises, see layoutBiome(). */
 export const RELIEF = Object.freeze({ FLAT: 'flat', SLOPE: 'slope', HILL: 'hill' });
+/** How a kind of material looks into the baked shade of the sky, see vfx/sky-shade.js. */
+export const SKY_WAY = Object.freeze({ SOLID: 'solid', HOUSE: 'house', GROUND: 'ground', PLANT: 'plant', TREE: 'tree' });
 export const RIVER = Object.freeze({ FLOWING: 'flowing', STILL: 'still', FROZEN: 'frozen' });
 /** What leads over lava and void, see vfx/crossings.js. */
 export const CROSSING = Object.freeze({ NECK: 'neck', ARCH: 'arch', STONE: 'stone', WOOD: 'wood', CRYSTAL: 'crystal' });

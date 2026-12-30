@@ -96,6 +96,14 @@ export function plantTrees(places,shared,{clear,levels=TREES}={}) {
     /** The triangles that are drawn now. */
     get triangles() { return stands.reduce((n,s)=>n+s.meshes.slice(0,3).reduce((m,mesh,l)=>m+(mesh.count+2*(s.panes?.[l][0].count || 0))*s.counts[l],0),0); },
     recede(on) { distant = on; stale = true; },
+    /** Hands over the shapes that cast the shadows, with all trees that are there and not only those near the camera. See SkyShade. */
+    blockers(to) {
+      for (const {plan,matrices,meshes,list} of stands) {
+        const there = list.flatMap((place,i)=>hidden.has(place) ? [] : [i]);
+        to.wood(meshes[3].geometry,shared.caster(plan.species).map,there.flatMap(i=>[...matrices.subarray(i*16,i*16+16)]));
+        for (const i of there) for (const {points:[[x,y,z,thick]]} of plan.trunks) { off.set(x,y,z).applyMatrix4(matrix.fromArray(matrices,i*16)); to.foot(off.x,off.z,thick*(list[i].scale || 1)); }
+      }
+    },
     /** Show the tree at `places[i]`, or take it away. The others stay as they are. Returns whether that changed anything. */
     show(i,on) {
       if (hidden.has(places[i])!==on) return false;

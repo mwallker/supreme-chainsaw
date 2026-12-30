@@ -24,6 +24,7 @@ import { stoneMaterial } from './vfx/meadow.js';
 import { stoneGeometry } from './vfx/stones.js';
 import { blow, breeze } from './vfx/wind.js';
 import { part } from './vfx/biome-parts.js';
+import { SkyShade } from './vfx/sky-shade.js';
 import { easeSteps, groundMesh, groundPieces, roundWalls, smoothShores } from './ground.js';
 import { rockTone, wallRelief } from './vfx/cliffs.js';
 import { shapeFalls } from './vfx/waterfalls.js';
@@ -32,7 +33,7 @@ import { lam, basic } from './materials.js';
 import { buildCreature } from './models/creatures.js';
 import { buildObject, STATIC_PROPS } from './models/objects.js';
 import { isGoods } from './goods/goods.js';
-import { recordsOf, updateModels, yawOf } from './models/world-models.js';
+import { blockersOf, recordsOf, updateModels, yawOf } from './models/world-models.js';
 import { isTree, syncWoods, treeSize } from './models/woods.js';
 import { housesStand, openHouses, planHouses } from './models/houses.js';
 import { prepareHouses, prepareTrees } from './models/world-models.js';
@@ -620,6 +621,7 @@ export class Renderer {
     Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
+    this.shadedFrom = new THREE.Vector3(); // where the sun stood when its shadows were last asked for
     this.scene.add(this.sun, this.sun.target);
     // where the sun stands relative to the camera target, and scales for its light and the sky's
     // A late sun: longer shadows and less sky fill. Plant shadows are baked for this bearing.
@@ -628,6 +630,7 @@ export class Renderer {
     for (let i = 0; i < 8; i++) { const l = new THREE.PointLight(FIRELIGHT, 0, 8, 1.5); this.scene.add(l); this.lights.push(l); }
     this.flash = new THREE.PointLight('#ffcf80', 0, 10, 1.5);
     this.scene.add(this.flash);
+    this.skyShade = new SkyShade(this); // baked once `strength` is set; the playground does that
     this.raycaster = new THREE.Raycaster();
     this.creatures = new Map();
     this.dyn = new Map();
@@ -900,6 +903,7 @@ export class Renderer {
       load.wait(this.growWoods(), 'Growing trees');
       load.wait(this.bodies.ready(), 'Waking creatures');
       load.until(() => !this.land?.growing, 'Growing grass');
+      load.until(() => !this.skyShade.busy, 'Preparing the light');
     });
     load.ready.then(() => { if (this.loading === load) this.loading = null; });
   }
@@ -908,6 +912,7 @@ export class Renderer {
    * `startLoad()` over several frames. Houses come one at a time, those near `focus` first.
    */
   *buildWorld(focus = null) {
+    this.skyShade.touch(); // before the old world is freed
     this.water?.material.dispose();
     for (const roof of this.roofs || []) {
       for (const group of [roof.mesh, roof.upper, roof.stair, roof.ground]) if (group) { this.scene.remove(group); group.traverse((part) => { part.geometry?.dispose(); part.material?.dispose(); }); }
@@ -937,9 +942,16 @@ export class Renderer {
     yield* this.buildTerrain(scenery);
     if (focus) { this.growWoods(); yield 'Dressing the land'; } // the trees grow in workers while the rest is made
     this.land = dressBiome(this, scenery);
+    this.skyShade.renew(scenery.biome);
     yield 'Raising houses';
     for (const house of nearFirst(planHouses(this), focus)) { house.make(); yield 'Raising houses'; }
     this.housesStand = housesStand(this);
+  }
+  /** Hands all that stands still and keeps the sky from other things to `to`, see SkyShade. */
+  eachBlocker(to) {
+    to.solid(this.terrain);
+    this.land?.blockers?.(to);
+    blockersOf(this, to);
   }
   /** Height of a tile's flat top (world units). */
   tileTop(map, x, y) {
@@ -2058,9 +2070,9 @@ export class Renderer {
    * Compile the shaders of everything in `object` before it is drawn, side by side and away from the page. The first frame
    * would compile them one after another and stand still meanwhile. Returns a promise.
    */
-  warm(object = this.scene) {
+  warm(object = this.scene, scene = this.scene) {
     // Like compileAsync() of three, which never ends if a material is disposed of while it waits.
-    const left = this.gl.compile(object, this.camera, this.scene);
+    const left = this.gl.compile(object, this.camera, scene);
     return new Promise(done => {
       const look = () => {
         for (const m of left) if (this.gl.properties.get(m).currentProgram?.isReady() !== false) left.delete(m);
@@ -2155,6 +2167,8 @@ export class Renderer {
     this.scene.fog.near = dist + 6 * haze; this.scene.fog.far = dist + 42 * haze;
     this.sun.target.position.set(this.cam.x, 0, this.cam.y);
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.rig.sun, off);
+    // The map lies around what the camera looks at. Whoever moves the camera need not know that.
+    if (!this.shadedFrom.equals(this.sun.position)) { this.shadedFrom.copy(this.sun.position); this.gl.shadowMap.needsUpdate = true; }
     const reach = (this.shadowReach ?? 26) * off, box = this.sun.shadow.camera;
     if (box.right !== reach) { Object.assign(box, { left: -reach, right: reach, top: reach, bottom: -reach, far: 100 * off }); box.updateProjectionMatrix(); this.gl.shadowMap.needsUpdate = true; }
     // combat mood
@@ -2248,6 +2262,8 @@ export class Renderer {
     });
     this.updateParticles(dt);
     if (this.drawing) { // a staged build draws nothing before its shaders are compiled, or the first picture compiles them all at once
+      frameCost.stage(STAGE.LAND);
+      this.skyShade.step();
       frameCost.stage(STAGE.SCENE);
       this.gl.render(this.scene, this.camera);
       frameCost.stage(STAGE.PAINT);

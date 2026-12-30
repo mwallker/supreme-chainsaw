@@ -72,9 +72,11 @@ export function prepareHouses(r, way) {
   return { begun: materials.shop.begun, ready };
 }
 /** The same for trees. Each species is painted when the first one of it is planted. */
-export function prepareTrees(r, way) { return { begun: (storeOf(r).wood ||= treeMaterials(...quality(r), way)).shop.begun }; }
+export function prepareTrees(r, way) { return { begun: (storeOf(r).wood ||= treeMaterials(...quality(r), way, r.skyShade)).shop.begun }; }
 
-const show = (r, group) => { r.scene.add(group); r.gl.shadowMap.needsUpdate = true; };
+/** What stands still has come or gone: its shadow and the shade that it gives have to be made again. */
+const changed = (r) => { r.gl.shadowMap.needsUpdate = true; r.skyShade?.touch(); };
+const show = (r, group) => { r.scene.add(group); changed(r); };
 /**
  * What the handles of houses, their parts and woods have in common. `handle` with its `model` stays in the set `kept`, which is drawn, until it
  * is removed. `leave` is called just before its meshes are freed.
@@ -88,9 +90,9 @@ function keep(r, kept, handle, leave) {
     if (handle.gone) return;
     handle.gone = true; handle.stands = false;
     kept.delete(handle);
+    changed(r); // before its shapes are freed
     leave?.();
     model.dispose();
-    r.gl.shadowMap.needsUpdate = true;
   };
   kept.add(handle);
   return handle;
@@ -259,7 +261,7 @@ export function createTree(r, { x, z, yaw, scale = 1, tint, ...options }) {
       tree.gone = true;
       if (!batch.wood) return; // it has not been planted yet
       if (batch.trees.every((t) => t.gone)) batch.wood.remove(); else batch.wood.model.show(batch.trees.indexOf(tree), false);
-      r.gl.shadowMap.needsUpdate = true;
+      changed(r);
     },
   };
 }
@@ -326,6 +328,12 @@ export function clearModels(r) {
   for (const t of own.batch?.trees || []) t.gone = true;
   for (const model of [...own.houses, ...own.woods]) model.remove();
   if (own.records.size) { own.records.clear(); r.lastScan = -Infinity; r.gl.shadowMap.needsUpdate = true; }
+}
+
+/** Hands the shapes of all houses and trees to `to`, see SkyShade. */
+export function blockersOf(r, to) {
+  const own = storeOf(r);
+  for (const one of [...own.houses, ...own.woods]) if (one.stands) one.model.blockers?.(to);
 }
 
 /** The renderer calls this for every frame, once its camera stands. Returns the lamps and fires of the houses as { x, y, z, light, flame }. */

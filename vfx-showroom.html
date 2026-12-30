@@ -254,6 +254,7 @@
     <label>Contrast<output for="plantContrast"></output><input id="plantContrast" type="range"></label>
     <button id="plantReset">Reset this plant</button>
   </details>
+  <label title="How much darker it gets where houses, trees, rocks and cliffs hide the sky. It is baked when the land is made. 0% is without it">Shade of the sky<output id="skyShadeValue" for="skyShade"></output><input id="skyShade" type="range" max="300" step="10" value="100"></label>
   <label>Color variation<output id="variationValue" for="variation"></output><input id="variation" type="range" value="25"></label>
   <label>Brush texture<output id="brushValue" for="brush"></output><input id="brush" type="range" value="80"></label>
   <label>Painted grass<output id="grassStrengthValue" for="grassStrength"></output><input id="grassStrength" type="range" max="150" value="100"></label>
@@ -859,7 +860,7 @@ function draw(now) {
   elapsed += effectDt*1000;
   if (orbit) r.cam.yaw += dt*0.8;
   r.cam.zoom = zoom.value;
-  if (moveCamera(dt)) r.gl.shadowMap.needsUpdate = true; // the shadows are drawn around the camera
+  moveCamera(dt);
   if (effect === effects.dummy) dummy.update((elapsed-1000)/1000,1000);
   if (effect?.strike && elapsed-lastStrike >= effect.every) {
     effect.strike();

@@ -8,6 +8,7 @@ import { initWeather } from '../../ui/weather.js';
 
 import { biomes, biomeWater, hill, stage, layoutBiome, reliefOf, SIDE } from './biome-profiles.js';
 import { SPARSE } from './meadow.js';
+import { SkyShade } from './sky-shade.js';
 
 export { biomes, biomeWater, hill, stage, layoutBiome, reliefOf, SIDE };
 export { dressBiome } from './land.js';
@@ -61,6 +62,8 @@ export function mountBiomes(r, panel, rebuild) {
       get(key+'Value').value = percent+'%';
       landscape[key].value = percent/100;
     }
+    get('skyShadeValue').value = get('skyShade').value+'%';
+    r.skyShade.strength = get('skyShade').valueAsNumber/100;
     get('grassFullValue').value = full.value+' m';
     get('grassNoneValue').value = none.value+' m';
     full.disabled = none.disabled = !thin.checked;
@@ -139,6 +142,7 @@ export function mountBiomes(r, panel, rebuild) {
       for (const input of [time,weather,force,from,get('landGround')]) input.closest('label').hidden = under;
       seed.parentElement.hidden = profile.id===BIOME.EMPTY;
       get('grassThinning').hidden = !landscape.thinning || under;
+      get('skyShade').parentElement.hidden = !SkyShade.serves(profile);
       for (const key of ['vegetation','variation','brush']) get(key).parentElement.hidden = !landscape[key];
       if (under) get('vegetation').parentElement.hidden = get('plantColors').hidden = true;
       // The painted blades only exist on turf. Bare soils use the brush texture.

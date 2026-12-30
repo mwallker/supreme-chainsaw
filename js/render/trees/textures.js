@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { TASK } from '../enums.js';
+import { SKY_WAY, TASK } from '../enums.js';
 import { workshop } from '../buildings/workshop.js';
 import { paintFor, paintRamp } from '../vfx/paint.js';
 import { crownColours, palettes } from '../vfx/palettes.js';
 import { breeze } from '../vfx/wind.js';
+import { seesSky } from '../vfx/sky-shade.js';
 import { HIGH, WIDE } from './atlas.js';
 import { GROUND, species } from './species.js';
 import { perform } from './work.js';
@@ -23,8 +24,9 @@ const plain = hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 /**
  * What all trees of one renderer share. `of(species, season, biome)` gives a material at once and paints its sheet on the first call; wait
  * for `ready(species)` before it is shown. `way` can force where the work is done, see workshop.js.
+ * `sky` is the SkyShade of the world that they stand in, if there is one.
  */
-export function treeMaterials(reduced,anisotropy=8,way) {
+export function treeMaterials(reduced,anisotropy=8,way,sky=null) {
   const shop = workshop(way,{thread:new URL('./work-thread.js',import.meta.url),act:perform,most:4,what:'Trees'}), wide = WIDE*(reduced ? .5 : 1);
   const sheets = new Map(), materials = new Map();
   const sheet = id => {
@@ -63,6 +65,7 @@ export function treeMaterials(reduced,anisotropy=8,way) {
           .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vTone.w<.25 ? vec3(1.6,1.42,1.26) : vec3(1.42,1.4,1.5);');
       };
       m.customProgramCacheKey = ()=>'tree';
+      seesSky(m,sky,SKY_WAY.TREE);
       materials.set(key,m);
       return m;
     },

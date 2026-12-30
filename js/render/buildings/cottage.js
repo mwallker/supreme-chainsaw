@@ -405,6 +405,8 @@ export function buildCottage(plan,materials,ground=()=>-.1) {
     /** What is drawn now; the inside counts only while it shows. */
     get triangles() { return house.triangles+leaf.triangles+(inner?.visible ? room.triangles : 0); },
     farTriangles:away.triangles, shadowTriangles:away.shadow,
+    /** The closed shell, which keeps the sky from what is beside the house. */
+    blockers(to) { to.solid(away.caster); },
     /** Draw the far model instead of the elements. A house that is open to look inside always shows its elements. */
     recede(on) { distant = on; arrange(); },
     /** `cut` opens the roof and the walls that face the camera at local (cx,cz). Returns true on a change. */

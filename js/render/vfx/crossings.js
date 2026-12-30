@@ -15,6 +15,7 @@ import { at as spot } from '../buildings/atlas.js';
 import { Assembly, Element } from '../buildings/kit.js';
 import { place, raise } from './mine.js';
 import { part } from './biome-parts.js';
+import { seesSky } from './sky-shade.js';
 import { HALF, REST, across, cellsOf } from './crossings-plan.js';
 
 const {smoothstep, lerp, clamp} = THREE.MathUtils;
@@ -236,7 +237,7 @@ export function dressCrossings(r, biome, seed) {
       const group = new THREE.Group();
       root.add(group);
       for (const [kind,geometry] of shapes) {
-        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind!==CROSSING.CRYSTAL ? ground : part.blight.growthMaterial(r,biome.look.glow);
+        const lit = isReady(`scenery:bridge-${kind}`), material = !lit ? missingMaterial() : kind!==CROSSING.CRYSTAL ? ground : seesSky(part.blight.growthMaterial(r,biome.look.glow),r.skyShade);
         const mesh = kind===CROSSING.CRYSTAL ? new THREE.InstancedMesh(geometry,material,1) : new THREE.Mesh(geometry,material); // the material of what grows takes instances
         if (kind===CROSSING.CRYSTAL) { mesh.setMatrixAt(0,new THREE.Matrix4()); mesh.setColorAt(0,new THREE.Color(1,1,1)); }
         mesh.castShadow = mesh.receiveShadow = true;
@@ -247,11 +248,11 @@ export function dressCrossings(r, biome, seed) {
         if (kind===CROSSING.CRYSTAL) own.push(mesh);
       }
       const works = list.some(b=>b.kind in PAINTED) ? raise(r,built,group,dress) : null;
-      works?.ready.then(stands=>{ if (stands) for (const mesh of works.levels[0]) {
+      works?.ready.then(stands=>{ if (stands) r.skyShade?.touch(); if (stands) for (const mesh of works.levels[0]) {
         mesh.name = named('Buildings','bridges');
         if (list.some(b=>b.kind in PAINTED && !isReady(`scenery:bridge-${b.kind}`))) { mesh.material = missingMaterial(); mesh.userData.pink = true; }
       } });
-      return {ready:works?.ready, dispose() { works?.dispose(); group.removeFromParent(); for (const one of own) one.dispose(); }};
+      return {ready:works?.ready, blockers(to) { group.traverse(o=>{ if (o.isMesh) to.solid(o); }); }, dispose() { works?.dispose(); group.removeFromParent(); for (const one of own) one.dispose(); }};
     },
     at(x,z) {
       for (const bridge of list) {
