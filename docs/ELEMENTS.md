@@ -300,7 +300,7 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 - Weapons with an inherent element: Storm Staff (shock bolts).
 - Use X on Y rules (`interact.js`): chop, mine, harvest, skin, fill flask at wells/barrels/water/puddles, douse, pour out, light campfire/forge/torch, ignite barrel, cook meat, burn logs to charcoal, smelt ore, picks and smashes locks, heal.
 
-**Example chains in the README:** emberroot → ember paste → fire arrows → oil barrel next to bandits; burn tree → charcoal + sulfur → gunpowder → powder bomb.
+**Example chains in [GAME-RULES.md](GAME-RULES.md):** emberroot → ember paste → fire arrows → oil barrel next to bandits; burn tree → charcoal + sulfur → gunpowder → powder bomb.
 
 ### 1.7a Weather and wind (Phase D)
 

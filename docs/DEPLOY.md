@@ -61,3 +61,9 @@ The game runs in a frame there, so the invite links of a multiplayer game do not
 It works without a server of ours: players connect to each other directly. For that the page loads PeerJS from unpkg.com and uses its
 public service, so both must be reachable, and players behind strict networks may fail to connect. For them there is a relay to deploy
 on Cloudflare, see [NETWORK.md](NETWORK.md).
+
+## What the build does
+
+`tools/build.mjs` makes one minified script and one style sheet for the page. Of the code of single biomes it takes only what the locations in `js/data/levels.js` need. It leaves out code that nothing calls, compresses the images to WebP and puts a hash in the names of files, so browsers keep them until they change. The sources are never changed. `npm run build -- vfx-showroom.html` builds the showroom too, to check the build with it.
+
+An image that the HUD finds by an id (items, skills, heroes) must lie in a folder listed in `BY_ID` in `tools/build.mjs`, and a new worker needs a name ending in `-thread.js`. The build stops with an error when it meets something it cannot place.
