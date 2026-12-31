@@ -16,7 +16,7 @@ const menus = {
   glazing: ['Windows', { [GLAZING.STAINED]: 'Stained glass', [GLAZING.EMPTY]: 'Empty' }],
   hood: ['Hood ends', { [HOOD_END.RETURN]: 'Turned out', [HOOD_END.STOP]: 'Carved stops', [HOOD_END.BAND]: 'Band along the wall' }],
   shape: ['Plan', { [TOWER_SHAPE.SQUARE]: 'Square', [TOWER_SHAPE.OCTAGON]: 'Octagonal', [TOWER_SHAPE.ROUND]: 'Round' }],
-  crown: ['Top', { [CROWN.SPIRE]: 'Stone spire', [CROWN.BATTLEMENT]: 'Battlements' }],
+  crown: ['Top', { [CROWN.SPIRE]: 'Stone spire', [CROWN.BATTLEMENT]: 'Battlements', [CROWN.DOME]: 'Copper dome' }],
 };
 /** The menus and sliders that each kind of building has. */
 const SHOWN = {

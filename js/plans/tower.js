@@ -26,6 +26,7 @@ export const TOWER = Object.freeze({
   belfry: { wide: real(1.5), sill: real(.9), spring: real(2.5) },
   parapet: { out: real(.45), thick: real(.5), high: real(1.1), merlon: real(.9), tooth: real(1.1), gap: real(.7), corbel: real(.6) },
   spire: { low: 2.1, high: 3.4 },                // its height, in radii of the face it stands on
+  dome: { low: .85, high: 1.35 },                // the same for a dome
   eaves: real(.2),
 });
 
@@ -65,11 +66,11 @@ export const lengths = (sides) => { const c = corners(sides); return c.map((p, i
 export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1, flank = null }) {
   const T = TOWER, rand = mulberry32((seed ^ 0x7a3d1c55) >>> 0), draw = (low, high) => low + (high - low) * rand();
   const shape = wanted === AUTO ? [TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND][Math.floor(rand() * 3)] : wanted;
-  const crown = ending === AUTO ? (rand() < .5 ? CROWN.SPIRE : CROWN.BATTLEMENT) : ending;
+  const pick = rand(), crown = ending === AUTO ? (pick < .4 ? CROWN.SPIRE : pick < .72 ? CROWN.BATTLEMENT : CROWN.DOME) : ending;
   const own = draw(T.radius.low, T.radius.high), tall = Math.max(3, Math.round(draw(T.high.low, T.high.high) * height / T.storey));
   const radius = flank ? flank.radius : own, storeys = flank ? flank.storeys : tall, gone = rand() < .65, many = 1 + Math.floor(rand() * 3);
   const high = storeys * T.storey, belfry = !flank && gone, stages = flank ? Math.min(2, many) : many, back = draw(T.setback.low, T.setback.high);
-  const spire = crown === CROWN.SPIRE || rand() < .45 ? draw(T.spire.low, T.spire.high) : 0;
+  const inner = rand() < .45, rise = draw(T.spire.low, T.spire.high), spire = crown === CROWN.SPIRE || (crown === CROWN.BATTLEMENT && inner) ? rise : crown === CROWN.DOME ? T.dome.low + (T.dome.high - T.dome.low) * (rise - T.spire.low) / (T.spire.high - T.spire.low) : 0;
   const pattern = Math.floor(rand() * 3), turn = Math.floor(rand() * 8);
   // Stages: the lower ones are wider by a set-back each, and every stage begins at the floor of a storey.
   const base = facesOf(shape, radius), cuts = [0];

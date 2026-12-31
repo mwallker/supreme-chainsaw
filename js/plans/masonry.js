@@ -52,7 +52,7 @@ export const choices = {
   glazing: [AUTO, GLAZING.STAINED, GLAZING.EMPTY],
   hood: [AUTO, HOOD_END.RETURN, HOOD_END.STOP, HOOD_END.BAND],
   shape: [AUTO, TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND],
-  crown: [AUTO, CROWN.SPIRE, CROWN.BATTLEMENT],
+  crown: [AUTO, CROWN.SPIRE, CROWN.BATTLEMENT, CROWN.DOME],
 };
 const chosen = (id, value) => choices[id].includes(String(value)) ? String(value) : choices[id][0];
 const clean = (id, value) => { const { initial, min, max } = options[id]; return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : initial; };

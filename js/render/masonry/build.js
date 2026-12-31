@@ -13,6 +13,7 @@ import { PROFILE, around, lining, loop, outside, run } from './elements/moulding
 import { towerBody } from './elements/tower-body.js';
 import { gatehouse } from './elements/gatehouse.js';
 import { spire } from './elements/spire.js';
+import { dome } from './elements/dome.js';
 import { battlement } from './elements/battlement.js';
 import { wallBody } from './elements/wall.js';
 import { topAt } from '../../plans/masonry.js';
@@ -112,7 +113,8 @@ function tower(m, plan, rand) {
   }
   loop(m, corners(top), outs(top), plan.high - T.cornice.high, PROFILE.cornice(T.cornice.high, T.cornice.out), rand);
   const base = grown(top, T.cornice.out + T.eaves);
-  spire(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
+  if (plan.crown === CROWN.DOME) dome(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
+  else spire(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
 }
 
 function gate(m, plan, rand) {
