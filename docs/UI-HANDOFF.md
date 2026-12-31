@@ -24,7 +24,7 @@ The last change, the thinner rim under the glow (`f415fe3`), was sent to the use
 ### What is open
 
 1. **Marks on items.** Legendary items have the star, and a coating shines from the lower edge: `star` and `coat` of `createSlot()`. The user asked for them and has yet to judge the look.
-2. **Light or dark glass,** for the backpack and for the bar of skills. The user has chosen neither and wants to see both.
+2. **Light and dark glass:** decided. Both are made, for the backpack and for the bar of skills. Do not ask which one stays.
 3. **Not working on the page:** a click on an item only chooses it, without the menu of actions, and dragging one onto another marks whether they combine but does not combine them. `createBackpack()` hands both on, through `chosen()` and `send()`.
 4. **Tests for the new looks** (`planSheet()`, `facets`, `grain`, `lift`, the backpack) wait until the user approves them, as `UI-STYLE.md` asks. `tests/glass-slots.test.js` covers the slots themselves.
 5. **Taking any of this into the campaign** has not been asked for.

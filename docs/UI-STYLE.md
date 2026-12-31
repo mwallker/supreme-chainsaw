@@ -27,6 +27,7 @@ The painted pictures of items and skills belong to every look. [ITEM-ART-STYLE.m
 
 ## Rules in short
 
+- **Slots come in dark and in light glass,** for items and for skills. The user decided to make both: build, check and show every change in both, and do not ask which one stays.
 1. Text stands on the white field, never on the ornament.
 2. One frame per level. A window has a frame and so has the one thing selected in it. Rows, fields and groups inside have none.
 3. Deep blue means *selected* or *look here*. It is never the color of ordinary text or of a large area.
@@ -285,7 +286,6 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Light or dark slots,** for the backpack as for the bar of skills. The interface page shows both of each.
 - **Portraits** have no frame yet.
 - **Marks of items.** Legendary ones have a star in the corner, and a coating shines up from the lower edge inside the glass. The user asked for the marks but has not judged this look yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
