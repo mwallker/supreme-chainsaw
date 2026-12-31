@@ -14,7 +14,7 @@ import { skillIcon } from '../skill-art.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
-// ---- controls: a title, then the range, the step and the usual value, and a unit; or a list of choices. All values are numbers.
+// ---- controls: a title, then the range, the step and the usual value, and a unit; or a list of choices, or a box to tick. All values are numbers, 1 for a ticked box.
 const AUTO = -1;
 const px = (title, min, max, usual, step = 10) => ({ title, min, max, step, usual, unit: ' px' });
 const percent = (title, min, max, usual = 100, hint = '') => ({ title, min, max, step: 5, usual, unit: '%', hint });
@@ -27,7 +27,8 @@ const glassControls = (width, height, own) => ({
     seed: { title: 'Seed', usual: 1, seed: true }, width, height,
   },
   Lines: {
-    detail: percent('Amount of lines', 0, 200, 100, '0% is the frame, the arches and the stars alone. What follows sets one kind of line by itself'),
+    detail: percent('Amount of lines', 0, 200, 100, '0% is the frame, the arches and the stars alone. The sliders below set one kind of line by itself'),
+    smooth: { title: 'Curves flow into straight lines', usual: 1, tick: true, hint: 'Without it, the arches cross the straight lines at an angle, as in the reference' },
     fan: count('Fan, short side', 8, 'Lines from each corner knot to the side with the star'), fanSide: count('Fan, long side', 6, 'Lines from each corner knot to the side without a star'),
     ties: count('Ties', 4, 'Short lines across the cells of a fan'), drops: count('Blue drops', 12, 'Along each of the two long sides'),
     strips: { title: 'Rail', usual: AUTO, list: [[AUTO, 'Auto'], [1, 'One strip'], [2, 'Two strips']] },
@@ -51,6 +52,7 @@ function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   for (const id of ['lead', 'border', 'corner']) if (v[id] !== 100) out[id] = +(usual[id] * v[id] / 100).toFixed(1);
   for (const id of ['fan', 'fanSide', 'ties', 'drops', 'strips']) if (v[id] !== AUTO) out[id] = v[id];
   if (v.arms !== AUTO) out.arms = !!v.arms;
+  if (!v.smooth) out.smooth = false;
   return out;
 }
 
@@ -60,7 +62,7 @@ const tile = (picture, title) => make('figure', {}, picture, make('figcaption', 
 const html = (text) => { const el = make('div', { className: 'picture' }); el.innerHTML = text; return el; };
 const gallery = (stage, tiles) => { stage.append(make('div', { className: 'gallery' }, ...tiles)); return {}; };
 /** `update` may not take away an option that a call before has set, so everything that can be left out is named. */
-const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms'].map((id) => [id, undefined]));
+const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth'].map((id) => [id, undefined]));
 
 /** One kind of frame: by itself as `alone()` builds it, or many small ones to pick from. */
 function frames(stage, group, state, alone) {
@@ -162,7 +164,7 @@ let settingsWindow = null;
 export function mountComponents({ list, stage, panel, note }) {
   const query = new URLSearchParams(location.search), values = {};
   const usualOf = (group) => Object.fromEntries(Object.entries(fieldsOf(group)).map(([id, f]) => [id, f.usual]));
-  const fit = (f, value) => (f.seed ? Math.min(2 ** 32 - 1, value) : f.list ? (f.list.some(([v]) => v === value) ? value : f.usual) : Math.min(f.max, Math.max(f.min, value)));
+  const fit = (f, value) => (f.seed ? Math.min(2 ** 32 - 1, value) : f.tick ? +!!value : f.list ? (f.list.some(([v]) => v === value) ? value : f.usual) : Math.min(f.max, Math.max(f.min, value)));
   for (const group of Object.keys(CONTROLS)) { // in the address: `panel=seed7-detail50`, only what is not as usual
     const fields = fieldsOf(group);
     values[group] = usualOf(group);
@@ -189,17 +191,19 @@ export function mountComponents({ list, stage, panel, note }) {
   /** One control. Counts also say how many of the lines have found room. */
   function control(group, id, f) {
     const v = values[group], input = f.list ? make('select', {}, ...f.list.map(([value, title]) => new Option(title, value)))
-      : make('input', f.seed ? { type: 'number', min: 0, max: 2 ** 32 - 1, required: true } : { type: 'range', min: f.min, max: f.max, step: f.step });
+      : make('input', f.tick ? { type: 'checkbox' } : f.seed ? { type: 'number', min: 0, max: 2 ** 32 - 1, required: true } : { type: 'range', min: f.min, max: f.max, step: f.step });
     input.id = `${group}-${id}`;
-    const output = f.list || f.seed ? null : make('output', { htmlFor: input.id });
+    const output = f.list || f.seed || f.tick ? null : make('output', { htmlFor: input.id });
     says.push(() => {
-      if (document.activeElement !== input || !f.seed) input.value = v[id];
+      if (f.tick) input.checked = !!v[id];
+      else if (document.activeElement !== input || !f.seed) input.value = v[id];
       if (!output) return;
       if (f.min !== AUTO) { output.value = v[id] + f.unit; return; }
       const there = planGlass({ width: v.width, height: v.height, ...order(group, v) }).counts[id];
       output.value = v[id] === AUTO ? `Auto: ${there}` : there < v[id] ? `${v[id]}, room for ${there}` : String(v[id]);
     });
     if (f.list) input.onchange = () => { v[id] = +input.value; refresh(); };
+    else if (f.tick) input.onchange = () => { v[id] = +input.checked; refresh(); };
     else input.oninput = () => { if (input.checkValidity()) { v[id] = input.valueAsNumber; later(); } };
     return make('label', { title: f.hint || '' }, f.title, ...(output ? [output] : []), input);
   }

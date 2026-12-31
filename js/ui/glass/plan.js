@@ -53,12 +53,15 @@ const BLUES = [[0, 1], [0, 1], [-1, 0], [0], [0, 2], [0, 1, 2]];
  * out, they follow from the size and from `detail`, and `usual` in the result says what they are. `upright` says that the stars are at the top and bottom instead of the
  * sides; left out, they are on the short sides.
  *
+ * `smooth` says that the arches flow into the straight edge of the rail. Without it they cross that edge at an angle and sweep on into the rail, as in
+ * the reference; where nothing of them runs on, there is a corner.
+ *
  * `detail` is how many lines there are: 1 as in the reference, 0 only the frame, the arches and the stars, 2 as many as find room. The rest fix the
  * number of one kind of line, whatever `detail` says: `fan` and `fanSide`, those of each corner that meet the short and the long side of the frame,
  * `ties` across the cells of the fan, `drops` along each rail, `strips` of a rail, 1 or 2, and `arms`, whether the lead of the star runs on beyond it.
  * What finds no room is left out; `counts` in the result says how many there are.
  */
-export function planGlass({ width, height, seed = 1, variety = 1, lead, border, corner, detail = 1, fan, fanSide, ties, drops, strips, arms, upright = height >= width }) {
+export function planGlass({ width, height, seed = 1, variety = 1, lead, border, corner, detail = 1, fan, fanSide, ties, drops, strips, arms, smooth = true, upright = height >= width }) {
   const rand = mulberry32(seed | 0), W = upright ? width : height, L = upright ? height : width, h = W / 2, short = Math.min(width, height);
   /** A proportion: `usual` in the reference, and somewhere between `lo` and `hi` by the seed. */
   const vary = (usual, lo, hi) => { const v = lerp(lo, hi, rand()); return lerp(usual, v, variety); };
@@ -84,7 +87,8 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
   // ---- the double arch, and its tail in the rail. A curve that runs on into a straight line, or into another curve, sets out in its direction: only
   // where lead comes together in a point may it break
   const knot = [r, c], ax = lerp(r, h, (trait.apex * h - r * .5) / (h - r * .5)), ay = Math.max(c * trait.rise, l * 2.4), cy = Math.max(c * trait.cusp, ay + l * 1.5);
-  const rising = bend(knot, [r, lerp(c, ay, .46)], [ax - (ax - r) * .54, ay], [ax, ay], 30);
+  const slant = [(ax - r) * .21, lerp(c, ay, .52) - c]; // which way an arch leaves the knot that does not flow into the edge
+  const rising = smooth ? bend(knot, [r, lerp(c, ay, .46)], [ax - (ax - r) * .54, ay], [ax, ay], 30) : bend(knot, [r + slant[0], c + slant[1]], [ax - (ax - r) * .4, ay], [ax, ay], 30);
   const arch = [...rising, ...bend([ax, ay], [lerp(ax, h, .42), ay], [lerp(ax, h, .76), lerp(ay, cy, .42)], [h, cy]).slice(1)];
   whole.push({ points: [...arch.toReversed(), ...arch.map(([x, y]) => [x, L - y])], half: l / 2 }); // from cusp to cusp in one piece, with the edge of the rail between
   line([[h, cy - l * .3], [h, cy + l * 1.5]], [l * .62, 0]); // both arches end in one sharp point
@@ -95,7 +99,8 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
     const n = Math.min(some, Math.floor(span / (reachOf * 1.9)) + 1);
     for (let i = 0; i < n; i++) places.push(first + span * i / (n - 1));
   } else if (some > 0 && L - 2 * (c + tail) > reachOf * 1.6) places.push(L / 2);
-  if (places.length) line(bend(knot, [r, c + tail * .36], [base, c + tail * .5], [base, c + tail]));
+  const go = Math.min(gap * .5 / slant[0], -tail * .4 / slant[1]);
+  if (places.length) line(smooth ? bend(knot, [r, c + tail * .36], [base, c + tail * .5], [base, c + tail]) : bend(knot, [r - slant[0] * go, c - slant[1] * go], [base, c + tail * .6], [base, c + tail]));
 
   // ---- the star between the frame and the cusp
   let sy = lerp(e, Math.min(cy * .44, ay), .82);
