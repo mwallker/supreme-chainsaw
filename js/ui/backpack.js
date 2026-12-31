@@ -3,6 +3,7 @@
 import { TIER } from '../data/enums.js';
 import { COAT, ITEMS, itemName, RARITY, rarityOf } from '../data/items.js';
 import { createCloseButton } from './close-button.js';
+import { createDropMenu, dressField, dressPlate } from './glass-plate.js';
 import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
 import { windowRoom } from './glass/window.js';
 import { Inventory } from './inventory.js';
@@ -25,9 +26,17 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body, close.element);
   element.style.setProperty('--head', `${windowRoom().head}px`);
   const glass = dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), ...frameGlass });
-  let shown = [], picked = null;
+  let shown = [], picked = null, parts = [];
   element.style.setProperty('--size', `${size}px`);
   const drop = () => { for (const { slot } of shown.splice(0)) slot.dispose(); };
+  /** Turns what the inventory has for kinds, search and order into plates of glass. The list for the order drives its `<select>`, which is taken off the page. */
+  const dress = () => {
+    const look = { dark, frame: frameGlass }, wrap = body.querySelector('.inventory-sort-wrap'), select = wrap.querySelector('select');
+    const order = createDropMenu({ ...look, label: wrap.title, icon: wrap.querySelector('svg').innerHTML, options: Array.from(select.options, ({ value: id, text }) => ({ id, text })), value: select.value, chosen(id) { select.value = id; select.onchange(); } });
+    wrap.replaceWith(order.element);
+    parts = [order, dressField(body.querySelector('.inventory-search-row'), look), ...Array.from(body.querySelectorAll('.inventory-category'), (button) => dressPlate(button, look))];
+  };
+  const undress = () => { for (const part of parts.splice(0)) part.dispose(); };
   const fit = (slot) => { slot.element.style.width = slot.element.style.height = 'var(--slot)'; };
   let list = null;
   /** Fades the list at an edge as far as it goes on there, so the fade grows out of nothing while one scrolls. */
@@ -40,11 +49,12 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
     me: () => owner, S: { entities: {} }, touchMode: matchMedia('(hover: none)').matches, picking: null, dragRef: null, craftSlots: [], popups: { showTip() {}, showCtx() {} }, on: { aim() {} }, show() {}, toast() {},
     send(action) { if (send(action)) { picked = null; host.renderPanel(); } },
     renderPanel() {
-      drop(); inventory.renderInventory(body);
+      drop(); undress(); inventory.renderInventory(body);
       for (const button of body.querySelectorAll('.inventory-category')) button.textContent = button.title.replace(' items', ''); // words, for its signs are letters of a font
       // out go the number of slots, the gold, the help, and groups; the field for the search is always there
       for (const part of body.querySelectorAll('.inv-foot, :scope > .subtle, .inventory-group-toggle, .inventory-search-toggle, .inventory-rule')) part.remove();
       body.querySelector('.inventory-search-row').hidden = false;
+      dress();
       list = body.querySelector('.inventory-scroll'); list.addEventListener('scroll', fade, { passive: true });
       watch.disconnect(); watch.observe(list); watch.observe(body.querySelector('.inventory-results')); // another kind or search makes it shorter
     },
@@ -67,9 +77,9 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   return {
     element: make('div', { className: 'backpack-place' }, element),
     /** Other glass, or another size of the slots. */
-    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); close.update(frame); },
+    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } for (const one of [glass, close, ...parts]) one.update(frame); },
     /** Shows the stacks as they are now. */
     refresh: () => host.renderPanel(),
-    dispose() { inventory.scrollObserver?.disconnect(); watch.disconnect(); drop(); close.dispose(); glass.dispose(); element.remove(); },
+    dispose() { inventory.scrollObserver?.disconnect(); watch.disconnect(); drop(); undress(); close.dispose(); glass.dispose(); element.remove(); },
   };
 }

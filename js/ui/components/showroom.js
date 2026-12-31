@@ -8,6 +8,7 @@ import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
+import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { CURSORS } from '../cursors.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
@@ -277,6 +278,21 @@ export const ELEMENTS = {
         },
         dispose() { for (const { button } of parts) button.dispose(); },
       };
+    },
+  },
+  controls: {
+    title: 'Controls in a window', kind: 'Stained glass', groups: ['window'], note: 'A field for the search, a list that opens, and a choice of one from several. They are of the glass and lead of the window, and what is chosen, open or typed in glows like a chosen slot.',
+    mount(stage, state) {
+      const parts = [], ORDER = ['Slot order', 'Name', 'Quantity'].map((text) => ({ id: text, text }));
+      const figures = [true, false].map((dark) => {
+        const field = make('div', {}, make('input', { type: 'search', placeholder: 'Search the backpack…', ariaLabel: 'Search' })), kinds = ['All', 'Equipment', 'Materials'].map((textContent, i) => make('button', { type: 'button', textContent, ariaPressed: String(!i) }));
+        const menu = createDropMenu({ dark, label: 'Sort items', icon: '<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>', options: ORDER, value: 'Slot order' });
+        for (const kind of kinds) kind.onclick = () => { for (const one of kinds) one.ariaPressed = String(one === kind); };
+        parts.push(menu, dressField(field, { dark }), ...kinds.map((kind) => dressPlate(kind, { dark })));
+        return make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), make('div', { className: `glass-window controls${dark ? ' dark' : ''}` }, field, menu.element, make('div', { className: 'kinds' }, ...kinds)));
+      });
+      stage.append(make('div', { className: 'both-looks packs' }, ...figures));
+      return { update() { const { dark: _, ...glass } = order('window', state.values.window); for (const part of parts) part.update({ ...NOTHING, ...glass }); }, dispose() { for (const part of parts) part.dispose(); } };
     },
   },
   skillbar: {

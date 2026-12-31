@@ -126,7 +126,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 - Distances are multiples of 4 px: 4 inside a group, 8 between rows, 16 between groups, 24 between blocks.
 - **One grid for a whole window.** Its columns are as wide as a slot. In the backpack the slots fill the window from side to side, and rows of buttons
-  above and below them end where they do. On top stand a field for the search, always open, and the order; under them the kinds as words; then the slots. Tools are signs in one line style and of one size, without boxes. What is on is marked on the line it stands at.
+  above and below them end where they do. On top stand a field for the search, always open, and the order; under them the kinds as words; then the slots. Tools are signs in one line style and of one size, on plates of glass. What is on glows like a chosen slot.
 - **The cross is a round boss on the upper right corner of the window**, half over its edge, and a piece of the frame: the same opal glass and lead, and the cross of lead too, dark on pale glass. Build it with `createCloseButton()` in `js/ui/close-button.js`. Farther in it does not read as what closes the window.
 - **Buttons that do different things stand apart.** What picks the content and what orders it are in different rows, or on different sides of a gap.
 - Menus are centered. Running text, forms and lists are aligned to the left, with numbers to the right. Lines of running text stay under about 70 characters.
@@ -147,8 +147,9 @@ Every element that can be used has all of these before it is shown.
 | Usual | Text `#26345f`, no frame |
 | Pointed at | In a menu the same as selected. Elsewhere a light blue ground, `#d2e6ff80` |
 | Selected | Text `#1f45cf`, a glass frame with `wash: 1`, a soft blue glow |
+| Chosen in a window: a kind, an open list, a field one types in | A plate of glass with the glow of a chosen slot, a little weaker inside for the text. `dressPlate()`, `dressField()` and `createDropMenu()` in `js/ui/glass-plate.js` |
 | Selected slot | A glow round it and in the glass from its edge, and a rim of 1 px under that light: blue. No ornament |
-| Focused by keyboard | In a menu the same as selected. Elsewhere `outline: 2px solid #1f45cf; outline-offset: 2px` on `:focus-visible` |
+| Focused by keyboard | In a menu the same as selected. On a plate or the cross a bright edge with a little light, on a slot `outline: 2px solid #1f45cf; outline-offset: 2px`, all on `:focus-visible` |
 | Pressed | 1 px lower, without the glow |
 | Not available | Text `#8d94ab`, `disabled` set, and a note that says why |
 | Working, empty, failed | A sentence in the place of the content, and what the player can do |
@@ -282,6 +283,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | The cross inside the window, in line with the other buttons | A round boss on the corner |
 | A cross on a flat round button drawn in CSS | The same in glass and lead, `planClose()` |
 | A scrolling list cut off by a hard line, which makes the items look sliced | It fades out at an edge beyond which there is more |
+| Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## How the backpack was chosen
@@ -320,6 +322,7 @@ What was shown on 31 December 2026, in order, what became of it and why. It is h
 |---|---|---|
 | Name "Backpack" | In the title | User: perhaps leave it out. Ours: the slots say it already, and its row is free for tools |
 | Gold | Lower right; upper left; in the middle under the star | User: does not look good at the lower right, nor at the upper left; from the middle it may go to where the cross was, or go away. Now only as coins in their slot, where the number stood already. The price: the sum is not seen when the coins are scrolled away |
+| Marks of the chosen kind, field for the search, list for the order | A line under the word, a field without a frame, a `<select>` | User: standard CSS, elements without styling; they have to glow as the items do and stay in the style of the window. Now plates of glass |
 | Button for groups | Beside the order | Out, as the user agreed to. No reason given. Ours: the kinds do nearly the same |
 | Help text and "21 / 32 slots" | Under the slots | User: take them out |
 | Cross | In line with the buttons, inside | User: too far from the corner, does not read as closing. Now on the corner, in a round button |
@@ -334,7 +337,8 @@ What was shown on 31 December 2026, in order, what became of it and why. It is h
 5. Put a control where people look for it, before where the grid has room: the cross belongs on the corner.
 6. What the content shows already needs no label, count or help.
 7. Every part comes from the same workshop. One flat CSS button beside generated glass is seen at once.
-8. Show two to four variants that differ in one question, live, in both glasses, and with the scrolling list, the search and a narrow window. The hole beside the column showed only when narrow.
+8. Go through every state before showing: chosen, open, typed in, focused, scrolled. At rest a plain `<select>` looks finished.
+9. Show two to four variants that differ in one question, live, in both glasses, and with the scrolling list, the search and a narrow window. The hole beside the column showed only when narrow.
 
 ## Before showing it
 
@@ -354,7 +358,7 @@ Ask the user before settling one of these in passing.
 
 - **Portraits** have no frame yet.
 - **Marks of items.** Legendary ones have a star in the corner, and a coating shines up from the lower edge inside the glass. The user asked for the marks but has not judged this look yet.
-- **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
+- **Check boxes and sliders** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
 - **Sounds.** The game has none yet.
 - **Other languages.** Cyrillic needs another font for headings.

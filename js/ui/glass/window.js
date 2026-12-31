@@ -62,3 +62,14 @@ export function planClose({ width: W, height: H, seed = 1, lead = LEAD, dark = f
   }
   return { width: W, height: H, seed, lead, corner: 40, grit: 5, sharp: 4, lines, panes: [], star: { arm: 0, notch: 0 }, counts: {}, content: { x: 0, y: 0, width: W, height: H } };
 }
+
+/** The plan of a plate inside of a window, for a button, a field or a list: a thin edge and, as in the window, a curve in each corner with opal glass behind it. */
+export function planPlate({ width: W, height: H, seed = 1, lead = 1.5 }) {
+  const e = lead / 2, x = Math.min(20, W * .22), y = Math.min(13, H * .34), lines = [], frame = [[e, e], [W - e, e], [W - e, H - e], [e, H - e]];
+  frame.forEach((a, i) => lines.push({ points: [a, frame[(i + 1) % 4]], half: e }));
+  for (const flipX of [false, true]) for (const flipY of [false, true]) {
+    const points = bend([e, y], [e, y * .4], [x * .4, e], [x, e], 12).map(([a, b]) => [flipX ? W - a : a, flipY ? H - b : b]);
+    lines.push({ points, half: e * .65 });
+  }
+  return { width: W, height: H, seed, lead, corner: 40, grit: 5, sharp: 4, lines, panes: [{ kind: PANE.FIELD, x: W / 2, y: H / 2 }], star: { arm: 0, notch: 0 }, counts: {}, content: { x: 0, y: 0, width: W, height: H } };
+}
