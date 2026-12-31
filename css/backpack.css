@@ -1,42 +1,39 @@
-/* What stands in the window of the backpack, js/ui/backpack.js. The parts are built by js/ui/inventory.js; for the campaign their styles are in style.css, which other pages cannot load. */
-.smoked-window.backpack { width: min(478px, 94vw); }
-.backpack .body { padding: 14px 14px 12px 16px; }
-.backpack .inventory-layout { display: flex; gap: 9px; }
-.backpack .inventory-categories { display: flex; flex: 0 0 36px; flex-direction: column; justify-content: center; gap: 5px; }
-.backpack .inventory-main { flex: 1; min-width: 0; }
-.backpack .inventory-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin: 0 14px 8px 0; }
-.backpack .inventory-rule { flex: 1; height: 1px; margin-right: 5px; background: linear-gradient(90deg, transparent, #9a806166); }
-.backpack :is(.inventory-category, .inventory-toolbar button, .inventory-sort-wrap) { position: relative; display: grid; place-items: center; flex: none; box-sizing: border-box; width: 32px; height: 32px; padding: 0;
-  border: 1px solid #786f67; border-radius: 4px; background: linear-gradient(155deg, #423639, #292428 65%, #211d21); box-shadow: inset 0 0 0 2px #151216, inset 0 0 0 3px #c7a37135, 0 1px 3px #0008;
-  color: #e3d4be; cursor: var(--cursor-press, pointer); }
-.backpack .inventory-category { width: 36px; height: 36px; font: 18px Georgia, serif; }
-.backpack :is(.inventory-category, .inventory-toolbar button, .inventory-sort-wrap):hover { border-color: #dbb987; background: linear-gradient(155deg, #5a4943, #393034 65%, #292328); }
-.backpack :is(.inventory-category[aria-pressed=true], .inventory-group-toggle[aria-pressed=true], .inventory-search-toggle[aria-expanded=true], .inventory-search-toggle[data-active=true]) {
-  border-color: #d6b27f; color: #f5dcad; background: linear-gradient(145deg, #765747, #352a2a); box-shadow: inset 0 0 0 2px #30241f, 0 0 8px #dca15855; }
-.backpack .inventory-category[aria-pressed=true]::before { content: ''; position: absolute; left: -4px; top: 7px; bottom: 7px; width: 2px; background: #e6b778; }
-.backpack :is(button:not(.slot), .inventory-scroll, .inventory-scrollbar):focus-visible, .backpack .inventory-sort-wrap:focus-within { outline: 2px solid #e6b778; outline-offset: 2px; }
-.backpack .inventory-toolbar svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* What stands in the window of the backpack, js/ui/backpack.js. The parts are built by js/ui/inventory.js; for the campaign their styles are in style.css, which other pages cannot load. The frame, the grid and the buttons
+   are those of css/glass-window.css. */
+.backpack { width: min(calc(9 * var(--slot) + 7 * var(--gap) + 13px + 2 * var(--margin) + 2 * var(--glass-x, 7px)), 94vw); }
+.backpack .body { padding: 4px var(--margin) 16px; }
+/* Kinds stand in a panel at the left, one beside each row; the tools stand over the last columns of slots, under the cross. */
+.backpack .inventory-layout { display: grid; grid-template-columns: calc(var(--slot) + 1px) minmax(0, 1fr); column-gap: 12px; }
+.backpack :is(.inventory-main, .grid) { display: grid; grid-template-columns: repeat(auto-fill, var(--slot)); gap: var(--gap); justify-content: end; }
+.backpack .inventory-main { row-gap: 0; }
+.backpack .grid { justify-content: start; }
+.backpack .inventory-toolbar { display: contents; }
+.backpack .inventory-categories { display: grid; align-content: start; gap: var(--gap); border-right: 1px solid var(--line); }
+.glass-window.backpack .inventory-category { height: var(--slot); }
+.glass-window.backpack .inventory-category:first-child { height: 40px; margin-bottom: calc(13px - var(--gap)); }
+.glass-window.backpack .inventory-category[aria-pressed=true] { box-shadow: inset -2px 0 var(--mark); }
+.backpack .inventory-search-toggle { grid-area: 1 / -4; }
+.backpack .inventory-sort-wrap { grid-area: 1 / -3; }
+.backpack .inventory-group-toggle { grid-area: 1 / -2; }
+.backpack .kind { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; grid-area: 1 / 1 / auto / -4; align-self: center; font: 700 18px/1.3 'Crimson Text', Georgia, serif; }
+.backpack .inventory-search-row:not([hidden]) ~ .kind { display: none; }
+.backpack :is(.inventory-rule, [hidden]) { display: none; }
 .backpack .inventory-sort-wrap select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: var(--cursor-press, pointer); }
-.backpack .inventory-search-row { margin: 0 14px 8px 0; }
-.backpack .inventory-search-row[hidden], .backpack .inventory-scrollbar[hidden] { display: none; }
-.backpack .inventory-search-row input { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid #8e6e49; border-radius: 4px; background: #211d21; color: #ebdcc5; font: inherit; }
-.backpack .inventory-scroll-wrap { position: relative; padding-right: 14px; }
-.backpack .inventory-scroll { box-sizing: border-box; height: 292px; padding: 8px 9px; margin: -8px -9px; overflow: hidden auto; scrollbar-width: none; } /* the same height for every filter, so that the window does not jump; the padding is room for the glow of a chosen slot */
+.backpack .inventory-search-row { grid-area: 1 / 1 / auto / -4; align-self: center; margin: 0; padding: 0; }
+.backpack .inventory-scroll-wrap { grid-column: 1 / -1; position: relative; margin: 0; border-top: 1px solid var(--line); padding: 12px 0 0; }
+.backpack .inventory-scroll { box-sizing: border-box; height: calc(4 * var(--slot) + 3 * var(--gap) + 16px); padding: 8px 9px; margin: -8px -9px; overflow: hidden auto; scrollbar-width: none; } /* the padding is room for the glow of a chosen slot */
 .backpack .inventory-scroll::-webkit-scrollbar { display: none; }
-.backpack .inventory-scrollbar { position: absolute; top: 0; bottom: 0; right: 0; width: 12px; touch-action: none; cursor: var(--cursor-press, pointer); }
-.backpack .inventory-scrollbar::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); background: linear-gradient(transparent, #9d938880 18%, #9d938880 82%, transparent); }
-.backpack .inventory-scroll-thumb { position: absolute; left: 50%; width: 3px; transform: translateX(-50%); background: linear-gradient(transparent, #c2b5a2 25%, #c2b5a2 75%, transparent); }
-.backpack .grid { display: grid; grid-template-columns: repeat(auto-fill, 50px); gap: 5px; }
-.backpack .inventory-group { margin: 10px 0 5px; font: 600 15px Georgia, serif; }
+.backpack .inventory-search-row input { box-sizing: border-box; width: 100%; font: inherit; height: 32px; padding: 0 8px 0 0; border: 0; border-radius: 0; background: none; color: inherit; }
+.backpack .inventory-search-row input::placeholder { color: var(--dim); opacity: 1; }
+.backpack .inventory-scrollbar { position: absolute; top: 12px; bottom: 0; right: -16px; width: 12px; touch-action: none; cursor: var(--cursor-press, pointer); }
+.backpack .inventory-scrollbar::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); background: var(--line); }
+.backpack .inventory-scroll-thumb { position: absolute; left: 50%; width: 3px; transform: translateX(-50%); background: var(--dim); }
+.backpack .inventory-group { margin: 12px 0 6px; font: 700 18px/1 'Crimson Text', Georgia, serif; }
 .backpack .inventory-group:first-child { margin-top: 0; }
-.backpack .inv-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
-.backpack .subtle { margin: 8px 0 0; color: var(--dim); font-size: 12px; }
-.backpack .inv-foot .subtle { margin: 0; }
+.backpack .inv-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.backpack .subtle { margin: 0; color: var(--dim); }
 .backpack .gold { font-size: 15px; }
-
-/* Slots on the smoked field: chosen in the amber of the pressed buttons, and marked while an item is dragged over them. */
-.smoked-window .glass-slot { --chosen: #f0ca78; --glow: #e8a548; --edge: #ffedc2; --light: #ffc45e; }
-.smoked-window .glass-slot.dark { --ink: #fff8ec; --plate: #211d21; --rim: #96836d; }
-.smoked-window .glass-slot.combo-ok { box-shadow: 0 0 0 2px #4fd46b, 0 0 12px #4fd46b; }
-.smoked-window .glass-slot.combo-no { box-shadow: 0 0 0 2px #e0503f; }
+.backpack .glass-slot.combo-ok { box-shadow: 0 0 0 2px #2e9d48, 0 0 12px #4fd46b; }
+.backpack .glass-slot.combo-no { box-shadow: 0 0 0 2px #d0402f; }
 @media (hover: hover) { .glass-slot.item.dark:hover:not(:disabled, [aria-disabled=true]) .glass { filter: brightness(1.13); } }
+@media (max-width: 520px) { .backpack .kind { display: none; } }

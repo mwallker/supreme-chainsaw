@@ -5,7 +5,6 @@
   background: linear-gradient(var(--field), var(--field)) center / calc(100% - 4px) calc(100% - 4px) no-repeat; } /* until the glass is there */
 .glass-window.dark { --text: #e8ecfb; --dim: #a9b2cf; --gold: #f0ca78; --field: #171b2b; --line: #3a4056; --over: #8fb4ff26; --mark: #8fb4ff; }
 .glass-window header { position: relative; box-sizing: border-box; height: var(--head, 64px); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; font: 700 28px/1 'Crimson Text', Georgia, serif; }
-.glass-window[data-look=thread] header { padding-bottom: 20px; }
 .glass-window .gold { color: var(--gold); font-weight: 700; }
 
 /* Every button is the same: a plain sign in a cell of the grid. */
@@ -14,31 +13,5 @@
 .glass-window :is(.x, .inventory-category, .inventory-toolbar button, .inventory-sort-wrap) svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .glass-window :is(.x, .inventory-category, .inventory-toolbar button, .inventory-sort-wrap):hover { background: var(--over); }
 .glass-window header .x { position: absolute; right: var(--margin); bottom: 4px; }
-.glass-window[data-look=thread] header .x { bottom: 14px; }
 .glass-window :is([aria-pressed=true], [aria-expanded=true], [data-active=true]):is(.inventory-category, .inventory-toolbar button) { background: none; box-shadow: inset 0 -2px var(--mark); color: var(--mark); }
-.glass-window.backpack .inventory-category::before { content: none; }
 .glass-window :is(button:not(.slot), .inventory-scroll, .inventory-scrollbar, input):focus-visible, .glass-window .inventory-sort-wrap:focus-within { outline: 2px solid var(--mark); outline-offset: 1px; }
-
-.glass-window.backpack { width: min(calc(8 * var(--slot) + 7 * var(--gap) + 2 * var(--margin) + 2 * var(--glass-x, 7px)), 94vw); }
-.glass-window.backpack .body { padding: 4px var(--margin) 16px; }
-.glass-window :is(.inventory-layout, .grid) { display: grid; grid-template-columns: repeat(auto-fill, var(--slot)); gap: var(--gap); justify-content: center; }
-.glass-window .inventory-layout { row-gap: 0; }
-.glass-window :is(.inventory-categories, .inventory-main, .inventory-toolbar) { display: contents; }
-.glass-window .inventory-rule { display: none; }
-.glass-window :is(.inventory-search-row, .inventory-scroll-wrap) { grid-column: 1 / -1; margin: 0; padding: 0; }
-.glass-window .inventory-scroll-wrap { border-top: 1px solid var(--line); padding-top: 12px; }
-.glass-window .inventory-scroll { height: calc(4 * var(--slot) + 3 * var(--gap) + 16px); }
-/* The search takes its room from the list, so that the window keeps its height and its picture. */
-.glass-window .inventory-search-row:not([hidden]) + .inventory-scroll-wrap .inventory-scroll { height: calc(4 * var(--slot) + 3 * var(--gap) + 16px - 40px); }
-.glass-window .inventory-search-row { height: 40px; padding: 4px 0; box-sizing: border-box; border-top: 1px solid var(--line); }
-.glass-window.backpack .inventory-search-row input { height: 32px; padding: 0 12px; border: 0; border-radius: 0; background: none; color: inherit; }
-.glass-window .inventory-search-row input::placeholder { color: var(--dim); opacity: 1; }
-.glass-window .inventory-scrollbar { top: 12px; right: -16px; }
-.glass-window .inventory-scrollbar::before { background: var(--line); }
-.glass-window .inventory-scroll-thumb { background: var(--dim); }
-.glass-window .inventory-group { margin: 12px 0 6px; font: 700 18px/1 'Crimson Text', Georgia, serif; }
-.glass-window .inv-foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.glass-window.backpack .subtle { margin-top: 8px; font-size: 12px; }
-.glass-window.backpack .inv-foot .subtle { margin: 0; font-size: 14px; }
-.glass-window .glass-slot.combo-ok { box-shadow: 0 0 0 2px #2e9d48, 0 0 12px #4fd46b; }
-.glass-window .glass-slot.combo-no { box-shadow: 0 0 0 2px #d0402f; }

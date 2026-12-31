@@ -1,8 +1,8 @@
-// The window of the backpack in smoked glass: the title with generated glass behind it, and within it the inventory of the campaign, js/ui/inventory.js, with all it can do (kinds, search, order,
-// groups, dragging), on the slots of slot.js. Styles are in css/smoked-window.css or css/glass-window.css, css/backpack.css and css/slot.css.
+// The window of the backpack: a frame of stained glass, and within it the inventory of the campaign, js/ui/inventory.js, with all it can do (kinds, search, order,
+// groups, dragging), on the slots of slot.js. Styles are in css/glass-window.css, css/backpack.css and css/slot.css.
 import { TIER } from '../data/enums.js';
 import { COAT, ITEMS, itemName, RARITY, rarityOf } from '../data/items.js';
-import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW, TITLE_GLASS } from './glass/glass.js';
+import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
 import { windowRoom } from './glass/window.js';
 import { Inventory } from './inventory.js';
 import { itemIcon } from './item-art.js';
@@ -22,23 +22,31 @@ const make = (tag, props = {}, ...children) => { const el = Object.assign(docume
 
 /**
  * `owner` has the stacks in `inv`, as a creature of the simulation has. `send(action)` gets what dragging asks for, such as `{ type: 'swap', from, to }`, and answers true if the stacks have
- * changed. `look`, one of WINDOW, puts it into a window that is stained glass all round, dark or light as its slots, and `title` then replaces options of that; without it the window is smoked. `chosen(ref, x, y)` is called for a click on an item, `closed()` for the cross, and `dark` false takes the pale slots. `slots` and `title` replace options of the glass.
+ * changed. `chosen(ref, x, y)` is called for a click on an item, `closed()` for the cross, and `dark` false takes a pale window with pale slots. `slots` and `frame` replace options of the glass.
  */
-export function createBackpack({ owner, send = () => false, chosen, closed, dark = true, look = '', slots: slotGlass = {}, title: titleGlass = {}, size = 50 }) {
+export function createBackpack({ owner, send = () => false, chosen, closed, dark = true, slots: slotGlass = {}, frame: frameGlass = {}, size = 50 }) {
   const close = make('button', { type: 'button', className: 'x', ariaLabel: 'Close', onclick: () => closed?.() });
-  if (look) close.innerHTML = SIGNS.close;
-  const header = make('header', {}, ...(look ? [] : [make('span', { className: 'hic', textContent: '🎒', ariaHidden: 'true' })]), 'Backpack', close), body = make('div', { className: 'body' });
-  const element = make('section', { className: `${look ? `glass-window${dark ? ' dark' : ''}` : 'smoked-window'} backpack`, ariaLabel: 'Backpack' }, header, body);
-  if (look) { element.dataset.look = look; element.style.setProperty('--head', `${windowRoom({ look }).head}px`); }
-  const glass = look ? dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), look, ...titleGlass }) : dressInGlass(header, { ...TITLE_GLASS, ...titleGlass });
+  close.innerHTML = SIGNS.close;
+  const header = make('header', {}, 'Backpack', close), body = make('div', { className: 'body' });
+  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, header, body);
+  element.style.setProperty('--head', `${windowRoom().head}px`);
+  const glass = dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), ...frameGlass });
   let shown = [], picked = null;
-  if (look) element.style.setProperty('--slot', `${size}px`);
+  element.style.setProperty('--slot', `${size}px`);
   const drop = () => { for (const { slot } of shown.splice(0)) slot.dispose(); };
   const fit = (slot) => { slot.element.style.width = slot.element.style.height = `${size}px`; };
+  /** The name of the kind that is shown, over the slots. */
+  const kind = make('span', { className: 'kind', ariaHidden: 'true' }), nameKind = () => { kind.textContent = body.querySelector('.inventory-category[aria-pressed=true]')?.title ?? ''; };
+  body.addEventListener('click', nameKind);
   const host = {
     me: () => owner, S: { entities: {} }, touchMode: matchMedia('(hover: none)').matches, picking: null, dragRef: null, craftSlots: [], popups: { showTip() {}, showCtx() {} }, on: { aim() {} }, show() {}, toast() {},
     send(action) { if (send(action)) { picked = null; host.renderPanel(); } },
-    renderPanel() { drop(); inventory.renderInventory(body); if (look) for (const button of body.querySelectorAll('.inventory-category')) button.innerHTML = SIGNS[button.dataset.type]; },
+    renderPanel() {
+      drop(); inventory.renderInventory(body);
+      for (const button of body.querySelectorAll('.inventory-category')) button.innerHTML = SIGNS[button.dataset.type];
+      for (const text of body.querySelectorAll('.inv-foot .subtle, :scope > .subtle')) text.remove(); // the number of slots and the help
+      body.querySelector('.inventory-main').append(kind); nameKind();
+    },
     itemMenu(ref, x, y) { picked = String(ref); for (const one of shown) one.slot.update({ selected: one.ref === picked }); chosen?.(ref, x, y); },
     slotHtml: (stack, ref) => `<i data-place="${ref}"></i>`, // the slots themselves are elements, which wireSlots() puts in these places
     wireSlots(root) {
@@ -58,7 +66,7 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   return {
     element,
     /** Other glass, or another size of the slots. */
-    update({ slots = slotGlass, title = titleGlass, size: wide = size } = {}) { slotGlass = slots; titleGlass = title; size = wide; if (look) element.style.setProperty('--slot', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(title); },
+    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--slot', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); },
     /** Shows the stacks as they are now. */
     refresh: () => host.renderPanel(),
     dispose() { inventory.scrollObserver?.disconnect(); drop(); glass.dispose(); element.remove(); },

@@ -14,10 +14,10 @@ Work began on branch `claude/clever-bohr-795ah7` and goes on in `claude/dazzling
 | Slots cut into Voronoi cells, in light and dark glass | Voronoi was chosen over triangles |
 | Item slots | Fine grooves from dark to a bright lip, flat planes with steps in tone, a light grain. The dark ones are warm and edged in bronze |
 | Skill slots | Keep bright lead and strong color. The user decided that they differ from item slots |
-| Window of the backpack | The old smoked window and glass title. The user turned down a decorated opal panel |
+| Window of the backpack | Light glass after the main menu, between two of three ideas the user saw, with nothing under the name. Kinds at the left, tools above, all on the grid of the slots. No help text, no count of slots |
 | Title glass | Generated in place of the painted picture, in the colors of seven windows |
 | Kinds, search, order, groups, scrolling, dragging | All back. `js/ui/backpack.js` runs `js/ui/inventory.js` of the campaign inside |
-| Chosen slot or skill | A glow over a rim of 1 px, amber in the backpack and blue for skills. The user turned down a plain outline, a metal frame with gems, and a rim of 2 px |
+| Chosen slot or skill | A glow over a rim of 1 px, blue. The user turned down a plain outline, a metal frame with gems, and a rim of 2 px |
 
 The last change, the thinner rim under the glow (`f415fe3`), was sent to the user, who has not commented on it yet. The same goes for the glass of the title and the steps and grain of the slots: no complaint, no express approval.
 
@@ -27,17 +27,17 @@ The last change, the thinner rim under the glow (`f415fe3`), was sent to the use
 2. **Light and dark glass:** decided. Both are made, for the backpack and for the bar of skills. Do not ask which one stays.
 3. **Not working on the page:** a click on an item only chooses it, without the menu of actions, and dragging one onto another marks whether they combine but does not combine them. `createBackpack()` hands both on, through `chosen()` and `send()`.
 4. **Tests for the new looks** (`planSheet()`, `facets`, `grain`, `lift`, the backpack) wait until the user approves them, as `UI-STYLE.md` asks. `tests/glass-slots.test.js` covers the slots themselves.
-5. **Frame of the window.** Three light ideas are on **Window frames** (`?show=windows`), from `js/ui/glass/window.js`. The user turned four heavy ones down, and asked for one grid that all parts of the window keep to. When the user has chosen, make that one the usual of `createBackpack()` and take the others and `smoked-window` out if nothing else needs them.
+5. **The smoked window** (`css/smoked-window.css`, `TITLE_GLASS`) is now used only by **Title of a window**. Whether other windows take the new frame is not decided.
 6. **Taking any of this into the campaign** has not been asked for.
 
 ### Where things are
 
 | File | What |
 |---|---|
-| `js/ui/glass/glass.js` | Presets: `ITEM_SLOT`, `BRONZE_GLASS`, `SKILL_SLOT`, `TITLE_GLASS` |
+| `js/ui/glass/glass.js` | Presets: `ITEM_SLOT`, `BRONZE_GLASS`, `SKILL_SLOT`, `TITLE_GLASS`, `DARK_WINDOW`, `LIGHT_WINDOW` |
 | `js/ui/glass/tile.js`, `paint.js` | Plans of squares (`planTile`) and sheets (`planSheet`), and how they are painted |
 | `js/ui/slot.js`, `css/slot.css` | A slot and its states. The glow of a chosen one is in the CSS |
-| `js/ui/backpack.js`, `css/backpack.css`, `css/smoked-window.css` | The window |
+| `js/ui/backpack.js`, `css/backpack.css`, `js/ui/glass/window.js`, `css/glass-window.css` | The window |
 | `js/ui/components/showroom.js` | The entries and sliders of the page |
 
 To see it, run `node tools/dev-server.mjs 8123` and open `http://localhost:8123/ui-components.html?show=backpack` or `?show=skillbar`. Read [UI-STYLE.md](UI-STYLE.md) first, above all its table of rejected looks, and [STAINED-GLASS.md](STAINED-GLASS.md)

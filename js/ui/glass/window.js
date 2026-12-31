@@ -1,25 +1,17 @@
-// Where the lead runs in a whole window. It is the main menu made light enough to hold a list: a thin edge, a few long curves of opal glass in the corners, stars and a little blue.
-// The title has no ground of its own: the plain field runs up behind it. Pure numbers, as plan.js and tile.js.
-//
-//     crest    two arches meet under a star above the name, as at the top of the main menu
-//     wings    a star on either side of the name, and curves that sweep from them to the corners
-//     thread   curves in the corners only, and a fine line with a star under the name
-//
-// Panes that no spot names are opal.
+// Where the lead runs in a whole window. It is the main menu made light enough to hold a list: a thin edge that dips to a small star above the name, a curve of opal
+// glass in each corner and a little blue. The title has no ground of its own: the plain field runs up behind it. Pure numbers, as plan.js and tile.js. Panes that no spot names are opal.
 import { PANE } from './plan.js';
 
-export const WINDOW = Object.freeze({ CREST: 'crest', WINGS: 'wings', THREAD: 'thread' });
-/** Height of the title in pixels. */
-const HEADS = { crest: 82, wings: 76, thread: 64 };
-const LEAD = 1.9, RAIL = 6;
+/** Width of the lead, of the rail with its inner line, and height of the title, in pixels. */
+const LEAD = 1.9, RAIL = 6, HEAD = 68;
 
 const bend = (a, b, c, d, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, s = 1 - t; return [0, 1].map((k) => s * s * s * a[k] + 3 * s * s * t * b[k] + 3 * s * t * t * c[k] + t * t * t * d[k]); });
 
 /** How far the glass reaches in: from the sides and the bottom, and `head`, which is where the content starts. */
-export function windowRoom({ look, lead = LEAD }) { return { x: RAIL + lead / 2, y: RAIL + lead / 2, head: HEADS[look] }; }
+export function windowRoom({ lead = LEAD } = {}) { return { x: RAIL + lead / 2, y: RAIL + lead / 2, head: HEAD }; }
 
-/** The plan of a window of `width` × `height` CSS pixels, for paintGlass(). `look` is one of WINDOW. */
-export function planWindow({ width: W, height: H, look, seed = 1, lead = LEAD }) {
+/** The plan of a window of `width` × `height` CSS pixels, for paintGlass(). `lead` is the width of the lines. */
+export function planWindow({ width: W, height: H, seed = 1, lead = LEAD }) {
   const e = lead / 2, r = RAIL, mid = W / 2, lines = [], panes = [{ kind: PANE.FIELD, x: mid, y: H / 2 }];
   const line = (points, half = e * .8) => lines.push({ points, half }), both = (points, half) => { line(points, half); line(points.map(([x, y]) => [W - x, y]), half); };
   const foot = (points, half) => both(points.map(([x, y]) => [x, H - y]), half);
@@ -49,35 +41,13 @@ export function planWindow({ width: W, height: H, look, seed = 1, lead = LEAD })
     blue(12, H - 6);
   };
 
-  if (look === WINDOW.CREST) {
-    const s = 12, sy = 17, cusp = [mid, 39], knot = [r, 66], apex = [W * .27, 11];
-    both([...bend(knot, [r + 10, 38], [apex[0] * .52, 11], apex), ...bend(apex, [apex[0] + (mid - apex[0]) * .5, 11], [mid - 26, 20], cusp).slice(1)]);
-    line([[mid, sy + s], [mid, cusp[1] + 2]], [e * .9, .2]);
-    both(bend([mid - s, sy], [mid - s - 22, sy], [mid - 58, 5], [mid - 92, e]), e * .65); // the arms of the star cross the arch and run up to the edge
-    both(bend(knot, [r, 80], [4, 92], [e, 104]), e * .6);
-    blade(bend(knot, [r + 1, 38], [15, 14], [26, e])); blade(bend(knot, [r + 5, 40], [34, 15], [62, e]));
-    spine(66); blue(14, 7); gem(mid, sy, s); base(66);
-  }
-
-  if (look === WINDOW.WINGS) {
-    const s = 11, y = 23, tip = mid - Math.min(132, Math.max(92, W * .245)), knot = [r, 68];
-    // the edge of the wing: down from the top beside the name, through the star, and out to the side
-    both(bend([tip + 44, e], [tip + 20, 2], [tip + 3, 5], [tip, y - s]), e * .7);
-    both(bend([tip, y + s], [tip - 5, y + 21], [r + 6, 24], knot), e * .7);
-    both(bend([tip - s, y], [tip - s - 40, y - 2], [r + 14, 20], knot), e * .65);
-    blade(bend(knot, [r + 1, 38], [15, 13], [27, e])); blade(bend(knot, [r + 5, 40], [36, 13], [68, e]));
-    both(bend([tip + s, y], [tip + s + 8, y], [tip + s + 12, y], [tip + s + 22, y]), Array.from({ length: 25 }, (_, i) => e * .7 * (1 - i / 25) + .1));
-    spine(68); blue(14, 7); gem(tip, y, s); gem(W - tip, y, s); base(68);
-  }
-
-  if (look === WINDOW.THREAD) {
-    const s = 9, y = HEADS.thread - 6, knot = [r, 58], fade = (points) => both(points, points.map((_, i) => .15 + e * .6 * Math.sin(Math.PI * Math.min(1, .08 + i / points.length)) ** .6));
-    both(bend(knot, [r, 30], [32, r], [78, r]), e * .7); line([[78, r], [W - 78, r]], e * .7);
-    blade(bend(knot, [r + 1, 34], [16, 13], [28, e]));
-    both(bend(knot, [r, 74], [4, 88], [e, 98]), e * .6); both(bend([78, r], [94, r], [108, 4], [122, e]), e * .6);
-    fade(bend([mid - s, y], [mid - 60, y - 1], [mid - 96, y - 7], [mid - 150, y - 1])); fade(bend([mid - s, y], [mid - 56, y + 1], [mid - 104, y + 6], [mid - 150, y - 1]));
-    spine(58); blue(13, 7); gem(mid, y, s); base(58);
-  }
-  const room = windowRoom({ look, lead });
+  // The top edge dips a little towards a small star in its middle. Nothing stands under the name.
+  const s = 8, sy = 11, cusp = [mid, sy + s + 2], knot = [r, 56], apex = [W * .25, r];
+  both([...bend(knot, [r, 26], [30, r], apex), ...bend(apex, [mid - 70, r], [mid - 20, 11], cusp).slice(1)], e * .7);
+  both(bend([mid - s, sy], [mid - s - 16, sy], [mid - 44, 3], [mid - 70, e]), e * .5); // the arms of the star run up to the edge
+  both(bend(knot, [r, 68], [4, 78], [e, 88]), e * .6);
+  blade(bend(knot, [r + 1, 36], [14, 13], [26, e]));
+  spine(56); blue(13, 7); gem(mid, sy, s); base(56);
+  const room = windowRoom({ lead });
   return { width: W, height: H, seed, lead, corner: 40, grit: 5, sharp: 3, lines, panes, star, counts: {}, content: { x: room.x, y: room.y, width: W - 2 * room.x, height: H - 2 * room.y } };
 }

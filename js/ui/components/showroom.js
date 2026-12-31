@@ -8,10 +8,9 @@ import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { createBackpack } from '../backpack.js';
 import { CURSORS } from '../cursors.js';
-import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, LIGHT_WINDOW, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
+import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
-import { WINDOW } from '../glass/window.js';
 import { itemIcon } from '../item-art.js';
 import { mountLoadingScreen } from '../loading-screen.js';
 import { mountSettings } from '../settings-menu.js';
@@ -63,8 +62,6 @@ const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0
 const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS], window: ['DARK_WINDOW', DARK_WINDOW] };
 /** The color of the glass behind the title of each window, after the painted ones of the campaign. */
 const TITLES = [['Backpack', TITLE_GLASS.tint], ['Character', '#a3202c'], ['Container', '#c98a14'], ['Crafting', '#0f8f8c'], ['Journal', '#3f8a24'], ['Network', '#7d3a94'], ['Shop', '#2f69a8']];
-/** Ideas for the frame of a window, for the user to choose from. */
-const FRAMES = [[WINDOW.CREST, 'A. Crest: two arches meet under a star, as in the main menu'], [WINDOW.WINGS, 'B. Wings: a star on either side of the name'], [WINDOW.THREAD, 'C. Thread: only the corners, and a fine line under the name']];
 const isSlot = (group) => group === 'item' || group === 'skill';
 const CONTROLS = {
   item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0, 65) },
@@ -74,11 +71,7 @@ const CONTROLS = {
     Panes: { pane: px('Height of a pane', 24, 120, 62, 2), stretch: percent('Width of a pane', 100, 300, 210), loose: percent('Unevenness', 0, 100, 95), bow: percent('Bend of the lines', 0, 15, 5), relief: percent('Difference in tone', 0, 200) },
     Glass: { lead: percent('Lines between panes', 50, 200), vivid: percent('Color', 0, 150), texture: percent('Texture', 0, 200) },
   } },
-  window: { title: 'Window', sections: { '': {
-    idea: { title: 'Show', usual: 0, list: [[0, 'All three'], ...FRAMES.map(([, title], i) => [i + 1, title.split(':')[0]])] },
-    look: { title: 'Glass', usual: LOOK.BOTH, list: [[LOOK.BOTH, 'Light and dark'], [LOOK.LIGHT, 'Light'], [LOOK.DARK, 'Dark']] },
-    seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true },
-  } } },
+  window: { title: 'Window', sections: { '': { seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true }, lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) } } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
@@ -103,8 +96,8 @@ function orderTitle(v) {
   if (v.lead !== 100) out.lead = +(1.6 * v.lead / 100).toFixed(1);
   return out;
 }
-/** The same for a window: of several, the one in dark glass that comes first. */
-function orderWindow(v) { const dark = v.look !== LOOK.LIGHT; return { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), look: FRAMES[Math.max(0, v.idea - 1)][0], seed: v.seed }; }
+/** The same for a window with its title. */
+function orderWindow(v) { return { ...DARK_WINDOW, seed: v.seed, ...(v.lead !== 100 && { lead: +(1.9 * v.lead / 100).toFixed(2) }), ...(v.texture !== 100 && { texture: v.texture / 100 }) }; }
 /** What the generator is asked for by the values of a group, leaving out whatever is as usual. */
 function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   if (isSlot(group)) return orderSlot(group, v, seed);
@@ -237,47 +230,28 @@ export const ELEMENTS = {
     }),
   },
   backpack: {
-    title: 'Backpack', kind: 'Stained glass', groups: ['title', 'item'], note: 'The same backpack with dark slots and with light ones. It has the kinds, search, order and groups of the one in the game. Drag items to swap them.',
+    title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'The same backpack in dark glass and in light glass. It has the kinds, search, order and groups of the one in the game. Drag items to swap them. Below it holds more than four rows and scrolls.',
     mount(stage, state) {
-      const owner = { inv: PACK.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }, packs = [];
-      const add = (dark) => {
+      const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
+      const add = (owner, dark, state = '') => {
         const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
         const pack = createBackpack({ owner, dark, closed: () => show(false), send({ type, from, to }) {
           if (type !== 'swap') return false;
           [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
-          for (const other of packs) if (other.pack !== pack) other.pack.refresh();
+          for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
           return true;
         } });
         const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
-        const figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark slots' : 'Light slots' }), pack.element, open);
-        packs.push({ pack, dark, figure });
+        const figure = make('figure', {}, make('figcaption', { textContent: `${dark ? 'Dark glass' : 'Light glass'}${state}` }), pack.element, open);
+        packs.push({ pack, dark, figure, owner });
         return figure;
       };
-      stage.append(make('div', { className: 'both-looks packs' }, add(true), add(false)));
+      const some = ownerOf(PACK), many = ownerOf([...PACK, ...PACK, ...PACK].slice(0, 58)), text = ', more than fits';
+      stage.append(make('div', { className: 'both-looks packs' }, add(some, true), add(some, false), add(many, true, text), add(many, false, text)));
       return {
         update() {
-          const { title, item } = state.values;
-          for (const { pack, dark, figure } of packs) { figure.hidden = item.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ slots: slotGlass('item', item), title: { ...NOTHING, ...order('title', title) }, size: item.size }); }
-        },
-        dispose() { for (const { pack } of packs) pack.dispose(); },
-      };
-    },
-  },
-  windows: {
-    title: 'Window frames', kind: 'Stained glass', groups: ['window'], note: 'Ideas for the title and the frame of a window, each in dark and in light glass, after the main menu.',
-    mount(stage, state) {
-      const owner = { inv: PACK.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }, packs = [], sections = [];
-      const send = ({ type, from, to }) => { if (type !== 'swap') return false; [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]]; for (const { pack } of packs) pack.refresh(); return true; };
-      FRAMES.forEach(([look, title], i) => {
-        const pair = [true, false].map((dark) => { const pack = createBackpack({ owner, send, dark, look }); packs.push({ pack, dark, i }); return pack.element; });
-        sections.push(make('section', {}, make('h2', { textContent: title }), make('div', { className: 'pair' }, ...pair)));
-      });
-      stage.append(make('div', { className: 'looks' }, ...sections));
-      return {
-        update() {
-          const v = state.values.window;
-          sections.forEach((section, i) => { section.hidden = v.idea > 0 && v.idea !== i + 1; });
-          for (const { pack, dark } of packs) { pack.element.hidden = v.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ title: { seed: v.seed } }); }
+          const { window: frame, item } = state.values, { dark: _, ...glass } = order('window', frame);
+          for (const { pack, dark, figure } of packs) { figure.hidden = item.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ slots: slotGlass('item', item), frame: { ...NOTHING, ...glass }, size: item.size }); }
         },
         dispose() { for (const { pack } of packs) pack.dispose(); },
       };
@@ -413,15 +387,15 @@ export function mountComponents({ list, stage, panel, note }) {
     if (fieldsOf(group).seed) {
       const code = make('pre');
       says.push(() => {
-        const own = Object.entries(order(group, values[group])).filter(([id, value]) => id === 'seed' || id === 'look' || value !== PRESETS[group][1][id] && typeof value !== 'object').map(([id, value]) => `${id}: ${typeof value === 'string' ? `'${value}'` : value}`);
-        code.textContent = `dressInGlass(element, {\n  ...${group === 'window' && values.window.look === LOOK.LIGHT ? 'LIGHT_WINDOW' : PRESETS[group][0]},\n  ${own.join(',\n  ')},\n});`;
+        const own = Object.entries(order(group, values[group])).filter(([id, value]) => id === 'seed' || value !== PRESETS[group][1][id]).map(([id, value]) => `${id}: ${typeof value === 'string' ? `'${value}'` : value}`);
+        code.textContent = `dressInGlass(element, {\n  ...${PRESETS[group][0]},\n  ${own.join(',\n  ')},\n});`;
       });
       box.append(make('h3', { textContent: 'In code' }), code);
     }
     return box;
   }
   async function save(group) {
-    const v = values[group], { width = v.size ?? 464, height = v.size ?? 480, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
+    const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
     const link = make('a', { href: URL.createObjectURL(blob), download: `glass-${group}-${seed}.png` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);

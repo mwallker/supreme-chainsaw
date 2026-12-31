@@ -85,21 +85,12 @@ Panes are laid out from the middle, so a wider window shows more of the same gla
 
 ## Windows
 
-A whole window in one picture, after the main menu: a thin edge, long curves of opal glass in the corners, stars and narrow wedges of blue. The title has no ground of its own, the field runs up behind it.
-**Window frames** on `ui-components.html` shows three ideas, of which none is chosen yet.
+A whole window in one picture, after the main menu but lighter: a thin edge that dips to a small star over the name, a curve of opal glass and a wedge of blue in each corner. The title has no ground of its own, the field runs up behind it.
+**Backpack** on `ui-components.html` shows it.
 
 ```js
-dressInGlass(element, { ...DARK_WINDOW, look: WINDOW.WINGS }); // or LIGHT_WINDOW
-createBackpack({ owner, look: WINDOW.WINGS, dark: true });      // the backpack in it
+dressInGlass(element, DARK_WINDOW); // or LIGHT_WINDOW
 ```
-
-![Three light windows, each in dark and in light glass.](ui-style/windows.jpg)
-
-| `look` | Title |
-|---|---|
-| `crest` | Two arches meet under a star above the name |
-| `wings` | A star on either side of the name, with curves from them to the corners |
-| `thread` | Curves in the corners only, and a fine line with a star under the name |
 
 `lead` is the width of the lines, 1.9 px. `windowRoom()` in `window.js` says how high the title is. The styles are in `css/glass-window.css`.
 

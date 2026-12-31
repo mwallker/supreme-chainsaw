@@ -6,13 +6,12 @@
 //     dressInGlass(panel, { ...MENU_PANEL, detail: .5 });   // with fewer lines
 //
 //     dressInGlass(slot, { ...SKILL_SLOT, tint: '#4aa3df', dark: true });   // a small square, all of it glass
-//     dressInGlass(element, { ...DARK_WINDOW, look: WINDOW.WINGS });   // a whole window with its title
+//     dressInGlass(element, DARK_WINDOW);   // a whole window with its title
 //     dressInGlass(header, { ...TITLE_GLASS, tint: '#1f8f8a' });   // a sheet without a frame, for behind a title
 //
 // Options for the shape are those of planGlass() in plan.js, or of planTile() and planSheet() in tile.js for a square and a sheet, and for the looks those of paintGlass() in paint.js.
 import { workshop } from '../../render/buildings/workshop.js';
 import { CUT } from './tile.js';
-import { WINDOW } from './window.js';
 import { perform, roomIn } from './work.js';
 
 /** The background of a menu, and what goes round the option that is selected in it. */
@@ -20,14 +19,14 @@ export const MENU_PANEL = Object.freeze({ seed: 1 });
 export const MENU_OPTION = Object.freeze({ seed: 1, wash: 1 });
 /** Squares that hold a picture. The many of a backpack stay behind their small pictures: a thin edge, fine grooves instead of lead, and muted, even glass. A skill has a rail with cut corners. */
 export const ITEM_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 4, cells: 6, heart: .42, sunk: 1, seam: .85, relief: .35, tone: .1, vivid: .7, texture: .35, facets: 1, grain: 1, lead: 1.5, border: 0, corner: 0 });
-/** What dark item slots add to that: glass of middling depth in a thin edge of bronze, to go with the warm dark field of a smoked window. */
+/** What dark item slots add to that: glass of middling depth in a thin edge of bronze, so that the slots stand out from the dark field. */
 export const BRONZE_GLASS = Object.freeze({ lift: .4, colors: Object.freeze({ lead: ['#1d1715', '#66574a', '#96836d', '#b7a28a', '#e3d2b8'] }) });
 export const SKILL_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 3 });
 /** Behind the title of a window: a sheet without a frame, of brushed glass in one color and two that go with it. */
 export const TITLE_GLASS = Object.freeze({ sheet: true, seed: 20, tint: '#c96a1c', dark: true });
 
-/** The glass of a whole window: put `look`, one of WINDOW, beside it. `dark` takes the same in smoked glass and pewter. */
-export const LIGHT_WINDOW = Object.freeze({ look: WINDOW.CREST, seed: 3 });
+/** The glass of a whole window with its title, see window.js. `dark` takes the same in smoked glass and pewter. */
+export const LIGHT_WINDOW = Object.freeze({ window: true, seed: 3 });
 export const DARK_WINDOW = Object.freeze({ ...LIGHT_WINDOW, dark: true });
 
 function draw(canvas, { width, height, data }) {
