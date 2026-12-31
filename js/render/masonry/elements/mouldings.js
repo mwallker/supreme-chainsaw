@@ -53,3 +53,20 @@ export function run(m, a, b, y, out, profile, rand, { capped = true, ends = [nul
     m.sweep([{ p: at(t0), out: way(o0), s: 0 }, { p: at(t1), out: way(o1), s: part }], profile, { piece: PIECE.MOULDING, from: rand() * (STRIP - part), capped: capped && [i === 0 && !ends[0], i === pieces - 1 && !ends[1]] });
   }
 }
+
+/** The way out at a corner where faces that look towards `a` and `b` ([x, z]) meet: long enough to mitre the profile. */
+export const mitred = (a, b) => { const k = 1 + a[0] * b[0] + a[1] * b[1]; return [(a[0] + b[0]) / k, (a[1] + b[1]) / k]; };
+
+/**
+ * A profile all round a polygon at the height `y`, mitred at every corner: `points` are its corners [x, z], face i runs from point i
+ * to the next, and `outs` is the way [x, z] out of each face. `cuts(i)` may give spans [from, to] along face i, in metres from its first
+ * corner, where the profile stops: there it ends with a cap, or turns as `ends(i, at)` says.
+ */
+export function loop(m, points, outs, y, profile, rand, { cuts = () => [], ends = () => null } = {}) {
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const a = points[i], b = points[(i + 1) % n], long = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (t) => [a[0] + (b[0] - a[0]) * t / long, a[1] + (b[1] - a[1]) * t / long];
+    const first = mitred(outs[(i - 1 + n) % n], outs[i]), last = mitred(outs[i], outs[(i + 1) % n]);
+    for (const [p, q] of outside(0, long, cuts(i))) run(m, at(p), at(q), y, outs[i], profile, rand, { ends: [p < 1e-6 ? first : ends(i, p), q > long - 1e-6 ? last : ends(i, q)] });
+  }
+}

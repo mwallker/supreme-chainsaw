@@ -4,9 +4,10 @@
 //
 // Local space in units of 1.5 m (see data/scale.js): x along the wall, +z towards its front, y up from the ground.
 // Every size is a real one, written with real(): the references are the aisle walls and cloisters of Gothic churches.
-import { AUTO, BAY, COLUMN, GLAZING, HOOD_END, MASONRY } from '../data/enums.js';
+import { AUTO, BAY, COLUMN, CROWN, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } from '../data/enums.js';
 import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
+import { towerPlan, towerReach } from './tower.js';
 
 /** The courses of the ashlar: every top and step of a broken wall lies on one of them. */
 export const COURSE = real(.375);
@@ -44,11 +45,13 @@ export const options = {
 };
 /** What a plan can be told to be, with its default first. 'auto' leaves the choice to the seed. */
 export const choices = {
-  kind: [MASONRY.WALL, MASONRY.ARCADE],
+  kind: [MASONRY.WALL, MASONRY.ARCADE, MASONRY.TOWER],
   bay: [AUTO, BAY.BLANK, BAY.WINDOW, BAY.ARCH],
   column: [AUTO, COLUMN.ROUND, COLUMN.OCTAGON, COLUMN.CLUSTER],
   glazing: [AUTO, GLAZING.STAINED, GLAZING.EMPTY],
   hood: [AUTO, HOOD_END.RETURN, HOOD_END.STOP, HOOD_END.BAND],
+  shape: [AUTO, TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND],
+  crown: [AUTO, CROWN.SPIRE, CROWN.BATTLEMENT],
 };
 const chosen = (id, value) => choices[id].includes(String(value)) ? String(value) : choices[id][0];
 const clean = (id, value) => { const { initial, min, max } = options[id]; return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : initial; };
@@ -105,7 +108,9 @@ export function topAt(top, x) {
  * @param {Record<string, any>} [options]
  */
 export function masonryPlan({ seed = 1, portal = false, ...rest } = {}) {
-  const { kind, bay: forced, column, glazing, hood: ends } = Object.fromEntries(Object.keys(choices).map(id => [id, chosen(id, rest[id])]));
+  const { kind, bay: forced, column, glazing, hood: ends, shape: tower, crown } = Object.fromEntries(Object.keys(choices).map(id => [id, chosen(id, rest[id])]));
+  // A tower draws from a stream of its own, so walls and arcades keep their seeds.
+  if (kind === MASONRY.TOWER) return towerPlan({ seed, shape: tower, crown, height: clean('height', rest.height) });
   const count = Math.round(clean('bays', rest.bays)), height = clean('height', rest.height), ruin = clean('ruin', rest.ruin);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed >>> 0);
@@ -123,14 +128,19 @@ export function masonryPlan({ seed = 1, portal = false, ...rest } = {}) {
 function wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rStub, falls, portal, hood, spires, style }) {
   // A wide bay or a narrow one, tall windows or short broad ones, deep buttresses or shallow ones.
   const [rBay, rTall, rWindow, rSill, rArch, rDeep, rRhythm] = style, bay = WALL.bay * span(rBay, .82, 1.22), tall = span(rTall, .88, 1.18);
+  // An opening and its ring keep clear of the buttresses, with room for the hood.
+  const room = bay - WALL.buttress.wide - 2 * (WALL.ring + WALL.hood) - real(.3);
   const W = {
     ...WALL, bay, high: WALL.high * tall,
-    window: { wide: Math.min(bay * .5, WALL.window.wide * span(rWindow, .75, 1.3)), sill: WALL.window.sill * span(rSill, .8, 1.1), spring: WALL.window.spring * tall },
-    arch: { wide: Math.min(bay * .66, WALL.arch.wide * span(rArch, .85, 1.2)), spring: WALL.arch.spring * tall },
+    window: { wide: Math.min(room, bay * .5, WALL.window.wide * span(rWindow, .75, 1.3)), sill: WALL.window.sill * span(rSill, .8, 1.1), spring: WALL.window.spring * tall },
+    arch: { wide: Math.min(room, WALL.arch.wide * span(rArch, .85, 1.2)), spring: WALL.arch.spring * tall },
     buttress: { ...WALL.buttress, deep: WALL.buttress.deep * span(rDeep, .75, 1.25), step: WALL.buttress.step * tall },
   };
   const rhythm = RHYTHMS[Math.floor(rRhythm * RHYTHMS.length)];
   const length = count * W.bay, high = onCourse(W.high * height), x0 = -length / 2;
+  // A low wall keeps its windows a man's height and a half tall: the sill comes down where their arches must.
+  const lowest = high - archRise(W.window.wide, lean) - W.ring - W.hood - COURSE * 2;
+  W.window.sill = Math.max(W.plinth.high + COURSE * 2, Math.min(W.window.sill, Math.min(W.window.spring * height, lowest) - real(1.8)));
   const opening = (type) => {
     if (type === BAY.BLANK) return null;
     // A portal keeps the size of the arch in the face of the wall: its inner order is narrower by one step on each side.
@@ -193,6 +203,7 @@ function arcade({ seed, count, height, ruin, shape, lean, rEnds, falls, style })
 
 /** How far the plan reaches from its middle along x and z, for the ground that it takes. */
 export function masonryReach(plan) {
+  if (plan.kind === MASONRY.TOWER) return towerReach(plan);
   const s = plan.sizes;
   if (plan.kind === MASONRY.ARCADE) { const half = Math.max(plan.thick, s.base.wide, s.capital.wide) / 2; return { x: plan.length / 2 + half, z0: -half, z1: half }; }
   return { x: plan.length / 2 + (plan.stub?.long || 0) + s.buttress.wide / 2, z0: -plan.thick / 2 - s.plinth.out, z1: plan.thick / 2 + s.buttress.deep + s.plinth.out };

@@ -24,6 +24,23 @@ export class Mason {
   constructor({ shift = 0 } = {}) {
     this.sinks = { [SURFACE.ASHLAR]: sink(), [SURFACE.DRESSED]: sink(), [SURFACE.GLASS]: sink() };
     this.shift = shift;
+    this.frame = null;
+  }
+  /**
+   * Model with `draw()` in the frame of one face of a tower: its x runs along the face, its z out of it, and both turn by `turn` round
+   * the upright through `at` ([x, y, z]). Every element then works on that face as on a straight wall.
+   */
+  within({ at, turn }, draw) {
+    const before = this.frame, c = Math.cos(turn), s = Math.sin(turn);
+    this.frame = { at, c, s };
+    try { draw(); } finally { this.frame = before; }
+  }
+  /** A point of the frame in the world, and a way: x' = x cos + z sin, z' = -x sin + z cos. */
+  #place(p, way = false) {
+    const f = this.frame;
+    if (!f) return p;
+    const x = f.c * p[0] + f.s * p[2], z = -f.s * p[0] + f.c * p[2];
+    return way ? [x, p[1], z] : [f.at[0] + x, f.at[1] + p[1], f.at[2] + z];
   }
   /** The ashlar at a point of a face that looks towards `n`: its courses lie level, and run on round every corner. */
   ashlarAt(p, n) {
@@ -36,6 +53,7 @@ export class Mason {
    * texture; left out, the face shows ashlar. `tone` darkens or lightens it; `normals` makes it round in the light.
    */
   face(surface, points, n, uv, tone = 1, normals) {
+    if (this.frame) { points = points.map((p) => this.#place(p)); n = this.#place(n, true); normals &&= normals.map((v) => this.#place(v, true)); }
     const s = this.sinks[surface], first = s.position.length / 3, k = [0, 1, 2].sort((a, b) => Math.abs(n[b]) - Math.abs(n[a]))[0];
     points.forEach((p, i) => {
       s.position.push(...p); s.normal.push(...(normals ? normals[i] : n)); s.uv.push(...(uv ? uv[i] : this.ashlarAt(p, n)));
@@ -51,11 +69,15 @@ export class Mason {
   }
   /**
    * A flat face with holes: `outline` and each of `holes` are rings of [u, v] in the plane, and `at(u, v)` is the point in the world.
-   * It shows ashlar.
+   * It shows ashlar, or what `uv(u, v)` gives; `normal(u, v)` makes it round in the light.
    */
-  plane(outline, holes, at, n, tone = 1) {
-    const s = this.sinks[SURFACE.ASHLAR], first = s.position.length / 3, all = [outline, ...holes].flat(), points = all.map(([u, v]) => at(u, v));
-    points.forEach((p) => { s.position.push(...p); s.normal.push(...n); s.uv.push(...this.ashlarAt(p, n)); s.color.push(tone, tone, tone); });
+  plane(outline, holes, at, n, tone = 1, { uv, normal } = {}) {
+    const s = this.sinks[SURFACE.ASHLAR], first = s.position.length / 3, all = [outline, ...holes].flat(), points = all.map(([u, v]) => this.#place(at(u, v)));
+    n = this.#place(n, true);
+    points.forEach((p, i) => {
+      const [u, v] = all[i];
+      s.position.push(...p); s.normal.push(...(normal ? this.#place(normal(u, v), true) : n)); s.uv.push(...(uv ? uv(u, v) : this.ashlarAt(p, n))); s.color.push(tone, tone, tone);
+    });
     const v2 = (ring) => ring.map(([u, v]) => new THREE.Vector2(u, v));
     for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v2(outline), holes.map(v2))) this.#triangle(s, first, points, a, b, c, n);
   }

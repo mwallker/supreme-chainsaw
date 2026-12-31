@@ -115,8 +115,12 @@ export const FURNISHING = Object.freeze({
   CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
 });
 // ---- walls of cathedrals and castles, see plans/masonry.js
-/** What is built: a wall of bays between buttresses, or arches on a row of columns. */
-export const MASONRY = Object.freeze({ WALL: 'wall', ARCADE: 'arcade' });
+/** What is built: a wall of bays between buttresses, arches on a row of columns, or a tower. */
+export const MASONRY = Object.freeze({ WALL: 'wall', ARCADE: 'arcade', TOWER: 'tower' });
+/** The plan of a tower: four faces, eight, or round. */
+export const TOWER_SHAPE = Object.freeze({ SQUARE: 'square', OCTAGON: 'octagon', ROUND: 'round' });
+/** What a tower ends in: a stone spire, or battlements on corbels. */
+export const CROWN = Object.freeze({ SPIRE: 'spire', BATTLEMENT: 'battlement' });
 /** What a bay of a wall has: nothing, a tall pointed window, or an arch that one can walk through. */
 export const BAY = Object.freeze({ BLANK: 'blank', WINDOW: 'window', ARCH: 'arch' });
 export const COLUMN = Object.freeze({ ROUND: 'round', OCTAGON: 'octagon', CLUSTER: 'cluster' });

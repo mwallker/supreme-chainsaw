@@ -1,6 +1,6 @@
 // Reads a plan of plans/masonry.js and places the elements: the body of the wall, arches, buttresses, mouldings, columns and glass.
 // Everything goes into one Mason, so a whole wall or arcade is one mesh for each material.
-import { BAY, GLAZING, HOOD_END, MASONRY } from '../../data/enums.js';
+import { BAY, CROWN, GLAZING, HOOD_END, MASONRY } from '../../data/enums.js';
 import { mulberry32 } from '../../rng.js';
 import { Mason } from './mesh.js';
 import { voussoirs, hood } from './elements/arch.js';
@@ -9,9 +9,13 @@ import { hoodEnds } from './elements/hood-ends.js';
 import { buttress } from './elements/buttress.js';
 import { column } from './elements/column.js';
 import { glazing } from './elements/glass.js';
-import { PROFILE, around, lining, outside, run } from './elements/mouldings.js';
+import { PROFILE, around, lining, loop, outside, run } from './elements/mouldings.js';
+import { towerBody } from './elements/tower-body.js';
+import { spire } from './elements/spire.js';
+import { battlement } from './elements/battlement.js';
 import { wallBody } from './elements/wall.js';
 import { topAt } from '../../plans/masonry.js';
+import { corners, grown, lengths } from '../../plans/tower.js';
 
 /** How far below the ground the stones reach, so that the wall stands in it on uneven land. */
 export const DROP = .6;
@@ -19,8 +23,8 @@ export const DROP = .6;
 /** The model of `plan`: {group, triangles, dispose}. `materials` are those of materials.js. */
 export function buildMasonry(plan, materials) {
   const rand = mulberry32((plan.seed ^ 0x51ed27) >>> 0), m = new Mason({ shift: rand() * 4 });
-  if (plan.kind === MASONRY.ARCADE) arcade(m, plan, rand); else wall(m, plan, rand);
-  const group = m.finish(materials, plan.kind === MASONRY.ARCADE ? 'Arcade' : 'Wall');
+  if (plan.kind === MASONRY.ARCADE) arcade(m, plan, rand); else if (plan.kind === MASONRY.TOWER) tower(m, plan, rand); else wall(m, plan, rand);
+  const group = m.finish(materials, { [MASONRY.ARCADE]: 'Arcade', [MASONRY.TOWER]: 'Tower' }[plan.kind] || 'Wall');
   return { group, triangles: m.triangles, dispose() { group.removeFromParent(); for (const mesh of group.children) mesh.geometry.dispose(); } };
 }
 
@@ -90,4 +94,22 @@ function arcade(m, plan, rand) {
   const full = []; let from = null;
   for (let k = 0; k <= 60; k++) { const x = x0 + (x1 - x0) * k / 60, ok = topAt(plan.top, x) >= plan.high - .01; if (ok && from === null) from = x; if ((!ok || k === 60) && from !== null) { full.push([from, x]); from = null; } }
   for (const [p, q] of full) if (q - p > .2) { run(m, [p, zf], [q, zf], crown, [0, 1], cornice, rand); run(m, [q, zb], [p, zb], crown, [0, -1], cornice, rand); }
+}
+
+function tower(m, plan, rand) {
+  const T = plan.sizes, foot = plan.stages[0].sides, top = plan.stages.at(-1).sides, outs = (sides) => sides.map(([a]) => [Math.cos(a), Math.sin(a)]);
+  towerBody(m, plan, -DROP, rand);
+  // The plinth stops at the jambs of the door, which stands in the middle of the front face.
+  const door = plan.openings.find((o) => o.type === 'door'), half = lengths(foot)[0] / 2;
+  loop(m, corners(foot), outs(foot), 0, PROFILE.plinth(T.plinth.high, T.plinth.out), rand, { cuts: (i) => i === 0 && door ? [[half - door.wide / 2, half + door.wide / 2]] : [] });
+  // A string course under the belfry, and the cornice or the corbels of the battlements under the crown.
+  if (plan.belfry) loop(m, corners(top), outs(top), plan.high - T.storey + T.belfry.sill - T.string.high, PROFILE.string(T.string.high, T.string.out), rand);
+  if (plan.crown === CROWN.BATTLEMENT) {
+    battlement(m, { sides: top, y: plan.high, P: T.parapet });
+    if (plan.spire) { const base = grown(top, T.parapet.out - T.parapet.thick - .25); spire(m, { sides: base, y: plan.high, high: plan.spire * base[0][1], round: plan.round }); }
+    return;
+  }
+  loop(m, corners(top), outs(top), plan.high - T.cornice.high, PROFILE.cornice(T.cornice.high, T.cornice.out), rand);
+  const base = grown(top, T.cornice.out + T.eaves);
+  spire(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
 }
