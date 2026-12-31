@@ -32,9 +32,9 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   element.style.setProperty('--head', `${windowRoom().head}px`);
   const glass = dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), ...frameGlass });
   let shown = [], picked = null;
-  element.style.setProperty('--slot', `${size}px`);
+  element.style.setProperty('--size', `${size}px`);
   const drop = () => { for (const { slot } of shown.splice(0)) slot.dispose(); };
-  const fit = (slot) => { slot.element.style.width = slot.element.style.height = `${size}px`; };
+  const fit = (slot) => { slot.element.style.width = slot.element.style.height = 'var(--slot)'; };
   /** The name of the kind that is shown, over the slots. */
   const kind = make('span', { className: 'kind', ariaHidden: 'true' }), nameKind = () => { kind.textContent = body.querySelector('.inventory-category[aria-pressed=true]')?.title ?? ''; };
   body.addEventListener('click', nameKind);
@@ -44,7 +44,9 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
     renderPanel() {
       drop(); inventory.renderInventory(body);
       for (const button of body.querySelectorAll('.inventory-category')) button.innerHTML = SIGNS[button.dataset.type];
-      for (const text of body.querySelectorAll('.inv-foot .subtle, :scope > .subtle')) text.remove(); // the number of slots and the help
+      const gold = body.querySelector('.inv-foot .gold');
+      header.querySelector('.gold')?.remove(); header.prepend(gold); gold.title = 'Gold';
+      for (const text of body.querySelectorAll('.inv-foot, :scope > .subtle')) text.remove(); // the number of slots and the help
       body.querySelector('.inventory-main').append(kind); nameKind();
     },
     itemMenu(ref, x, y) { picked = String(ref); for (const one of shown) one.slot.update({ selected: one.ref === picked }); chosen?.(ref, x, y); },
@@ -64,9 +66,9 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   const inventory = new Inventory(host);
   host.renderPanel();
   return {
-    element,
+    element: make('div', { className: 'backpack-place' }, element),
     /** Other glass, or another size of the slots. */
-    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--slot', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); },
+    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); },
     /** Shows the stacks as they are now. */
     refresh: () => host.renderPanel(),
     dispose() { inventory.scrollObserver?.disconnect(); drop(); glass.dispose(); element.remove(); },

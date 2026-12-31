@@ -111,7 +111,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 - **Item glass is cut into flat planes**, so its tone changes in steps, and has a fine grain (`facets`, `grain`). In dark glass it is of middling depth, warm and edged in bronze
   (`BRONZE_GLASS`), so that the slots stand out from the dark field. Empty slots are darker, in the same warm grey.
 - **Skill slots keep bright lead and strong color.** Their pictures are bold and few, so they carry it. The difference from item slots is wanted.
-- **The backpack is a window of light glass**, `DARK_WINDOW` or `LIGHT_WINDOW` with `css/glass-window.css`: a thin edge that dips to a small star over the name, a curve in each corner, and nothing under the name.
+- **The backpack is a window of light glass**, `DARK_WINDOW` or `LIGHT_WINDOW` with `css/glass-window.css`: a thin edge that dips to a small star over the name, a curve in each corner, and nothing under the name. The gold stands in the title at the left, across from the cross.
   Build it with `createBackpack()` in `js/ui/backpack.js`, which runs the inventory of the campaign inside: kinds, search, order, groups, scrolling and dragging. What is chosen in it is blue.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
@@ -125,7 +125,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 ## Layout
 
 - Distances are multiples of 4 px: 4 inside a group, 8 between rows, 16 between groups, 24 between blocks.
-- **One grid for a whole window.** Its columns are as wide as a slot. In the backpack the kinds are a panel at the left behind a line, each beside a row; search, order and groups stand over the last three
+- **One grid for a whole window.** Its columns are as wide as a slot. In the backpack the slots fill the window from side to side, right under the name. The kinds hang on a panel of their own at its left edge: five, one beside the tools and one beside each of the four rows, all with the step of the slots; search, order and groups stand over the last three
   columns, under the cross; the name of the kind stands over the first. The search field takes the place of that name. All buttons are signs in one line style and of one size, without boxes. What is on is marked on the line it stands at.
 - **Buttons that do different things stand apart.** What picks the content is at the side, what orders it is above.
 - Menus are centered. Running text, forms and lists are aligned to the left, with numbers to the right. Lines of running text stay under about 70 characters.
@@ -273,7 +273,9 @@ Add a line whenever the user turns a look down.
 | Windows with a mosaic of amber cells, rays or a ribbon of panes round them, and a title on a solid band: heavy, thick edges, no fine ornament, nothing like the airy main menu | A thin edge, a few long curves, stars, and the name on the field: `js/ui/glass/window.js` |
 | Filters in a column at the side, search and order in a row of their own, slots and the cross each in a place and style of their own | One grid for all, as wide as a slot: see [Layout](#layout) |
 | Kinds and tools of the backpack in one row of like buttons: no telling which does what | Kinds at the side, tools above |
-| An ornament under the name of a window, a help text and a count of slots under the list | Nothing under the name, only the gold under the list |
+| An ornament under the name of a window, a help text and a count of slots under the list | Nothing under the name or the list |
+| The kinds as a column inside the window, which pushed the slots to the right, and rows of unlike height | A panel at the edge, outside; one step for all rows |
+| Blue triangles in the corners of a window, and the gold alone in its lower right corner | Pale glass in the corners, blue only in the star; the gold in the title |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## Before showing it

@@ -85,7 +85,7 @@ Panes are laid out from the middle, so a wider window shows more of the same gla
 
 ## Windows
 
-A whole window in one picture, after the main menu but lighter: a thin edge that dips to a small star over the name, a curve of opal glass and a wedge of blue in each corner. The title has no ground of its own, the field runs up behind it.
+A whole window in one picture, after the main menu but lighter: a thin edge that dips to a small star over the name, a curve of opal glass in each corner. The title has no ground of its own, the field runs up behind it.
 **Backpack** on `ui-components.html` shows it.
 
 ```js
@@ -96,7 +96,7 @@ dressInGlass(element, DARK_WINDOW); // or LIGHT_WINDOW
 
 ## Dark glass
 
-`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners and stars stay as they are.
+`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
 
 ## Files
 
