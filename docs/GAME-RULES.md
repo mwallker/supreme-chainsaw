@@ -1,0 +1,184 @@
+# Game rules
+
+How the game plays, for players and for whoever designs it. See also [ELEMENTS.md](ELEMENTS.md) for the element system in full and [QUESTS.md](QUESTS.md) for writing quests.
+
+## Starting and continuing
+
+The start screen has two choices — **New campaign** and **Continue campaign** — plus a field to join a friend's campaign with their room code.
+
+- **New campaign → Solo** — choose a hero with a story or create your own character, and play. No room is opened and nobody can join, even with a code.
+- **New campaign → Multiplayer** — you get a **room code** (and an invite link) to share, and wait in a lobby. Friends who join pick a character at the same time as you: a hero with a story, or their own. A hero picked by one player shows as taken for the others. There is no player count to set: you can start as soon as you have a character and nobody present is still choosing; more players (up to 4 in total) can join the running campaign at any time.
+- **Continue campaign** — loads the saved campaign immediately and shows the room code. Players join while it runs; returning players go straight into their own character, new ones create one.
+
+**Heroes with a story** (`js/data/heroes.js`) are pre-made characters: class, attribute spread, a keepsake item and a backstory, which also shows on the character sheet (`P`). Custom characters follow the usual rules (see *Character creation* below). The host rebuilds or clamps every character it receives, so a client cannot send itself extra points.
+
+### Saves and returning players
+
+- **Only the host saves**: one campaign per browser (`localStorage`), every minute and from the Party panel (`N`). Starting a new campaign replaces it.
+- Every browser keeps a random **player token**; the save records which token plays which character, so returning players get their own character automatically.
+- **The host decides who plays whom**: in the Party panel, **Give to…** moves a player onto an offline character, and **Kick** removes a player. Assignments are saved for the next session.
+- A player who drops mid-game rejoins with the same code and gets their character back. A new connection from the same browser replaces a stale one.
+
+## The campaign: five levels
+
+| Level | Time | Encounters (last one guards the Waygate) |
+|---|---|---|
+| **I. The Greenwood Road** | day | Wolf Pack · The Bog (slimes, poison) · Bandit Scouts (oil barrels) · **The Dire Wolf** |
+| **II. Smugglers' Marsh** | dusk, water everywhere | Storm Cultists (rain + lightning) · Oil Depot · Cinder Imps (powder kegs) · **The Warlord** |
+| **III. The Frozen Barrow** | night; the dead see in the dark | Barrow Watch · Wisp Pools (freezing water) · The Ossuary · **The Barrow King** |
+| **IV. The Ashlands** | afternoon; ashfall blinds, water is scarce | Ash Husks (fire fissures) · The Imp Warren · The Cinder Court · **The Magma Warden** |
+| **V. The Dune Wastes** | day; sandstorms, lightning makes glass | Scorpion Nest · The Oasis · The Storm Camp · **The Glass Colossus** |
+
+Each level is generated from a fixed seed: a road runs from the start camp (Level I starts in the village with the merchant and all crafting stations) past four designed encounter sites to a Waygate. There is a rest campfire midway. Fights scale with party size: every extra player adds enemies, and a tuned multiplier sets enemy health and damage. When the boss falls, the whole party gathers at the Waygate to travel on, keeping levels and gear. An objectives panel and minimap markers track progress.
+
+## Quests
+
+Talk to **Mara** near the Greenwood village campfire to start **The Missing Courier**. Open the **Quest Journal** with **J** or the scroll button to review current objectives and clues. Teal diamonds mark the people and places the party knows to look for.
+
+People are spoken with in a conversation window: what was said at the left, what you can say at the right, chosen with the mouse or **1–9**, and **Esc** to leave. In co-op one player speaks. The others can listen from anywhere and vote for an option. Whoever stands within 4 m also sees the lines that only their own character could say, tagged with their name, and can ask to speak. The speaker may then hand the conversation over to them. A fight ends it.
+
+The party shares quest progress in solo and co-op campaigns. Choices can open or close routes. The player who picks an option pays its cost or receives its reward. Quest outcomes and pending reports are saved with the campaign. If area attacks or hazards kill Iven, return to Mara to report his death. The rescue stays failed after the report.
+
+## Character creation
+
+Name, colour, one of four backgrounds, and 3 free attribute points across **Might / Finesse / Intellect / Vigor** (no D&D rules, just these).
+
+| Background | Kit | Skills |
+|---|---|---|
+| Sellsword | sword, shield, tunic | Cleave, Shield Bash (knockback through surfaces), Second Wind |
+| Ranger | bow, 24 arrows, dagger, ember paste | Aimed Shot, Flare Arrow (ignites a tile), Dash |
+| Alchemist | mortar, flasks, oil, firebombs | Acid Splash, Mend — passive *Quick Toss*: throws cost 1 AP |
+| Elementalist | staff, tinderbox | Firebolt, Frost Ray, Lightning Lash, Rain |
+
+## Combat — action points
+
+- Exploration is real-time; combat is turn-based and starts when enemies spot you or you strike first (you then act first).
+- Each turn gives **+3 AP** (the maximum): an attack or throw is 2, so a turn is typically one attack plus one small action, or one big skill.
+- Moving costs **no AP**. Each turn you may walk your **Speed**: 6 m + 1 m per point of Finesse (some enemies are faster or slower — wolves 12 m, slimes 4 m), halved while *Oiled*; unused movement does not carry over. Climbing a scaffold or ledges costs an extra metre of it. The Ranger's Dash adds 6 m. Attack 2 AP, throw 2 AP, item use / interaction / crafting 1 AP, skills 1–3 AP with cooldowns.
+- Statuses: Wet, Burning, Chilled, Frozen, Shocked, Stunned, Poisoned, Oiled. They interact: Wet + shock → Stunned, Wet/Chilled + frost → Frozen, physical hits shatter Frozen targets for +50%, Oiled + fire → flare-up, water puts out Burning.
+- Downed allies are revived by a healing potion or *Mend*; if everyone falls the party wakes up in the village.
+
+## Light, darkness & accuracy
+
+Attacks and attack spells roll to hit, and **light is a core input**:
+
+| | |
+|---|---|
+| Base | 90% melee, 85% ranged / spells |
+| Finesse | +2% per attacker point above 3, −2% per target point above 3 |
+| Target in **☀ Lit** / **◐ Dim** / **● Dark** | 0 / −15% / −35% |
+| Attacker in darkness, target lit | +10% (unseen) |
+| Target frozen or stunned | +50% |
+| **High ground** (ranged & spells) | +6% per level above the target, max +18%; −6% per level below |
+| High ground (melee) | ±5% |
+| Darkvision (wolves, skeletons, slimes, wisps; *Nightsight Draught*) | treats dark as dim and dim as lit |
+
+The result is clamped to 5–95%.
+
+Every tile's light level is computed from:
+- **The light of the location:** day, dawn, dusk or night, named by `light` in `js/data/levels.js` and described in `js/data/lighting.js`. It stays while you play.
+- **Shade:** where a tree, a house, a wall or a cliff keeps the sun out, it is one step darker. The rules work that out from the same plans that are drawn (`js/sim/shade.js`), so the dim cells lie in the shadows you see. A felled or burnt tree lets the light in.
+- **The marker of a walk** shows it: yellow where it is lit, grey where it is dim, dark blue in the dark. The line of the way is always white.
+- **Light sources:** campfires, forges, the hearth of a house (it lights every room, day and night), the lanterns at its door, burning ground, trees and creatures, glowing imps and wisps, electrified water, and a **lit torch held in the off-hand** (bright 2, dim 5). A torch lights your foes, but it lights you too.
+- **Clouds:** steam caps light at dim; **smoke bombs** create darkness.
+
+It plugs into the element system:
+- Getting Wet (water, rain, wading) puts your torch out.
+- Dousing fires darkens the area.
+- A missed spell still lands on its tile, so a missed firebolt still ignites the oil.
+- Enemies without darkvision prefer well-lit targets.
+
+In the UI:
+- Hovering an enemy shows the hit % with its breakdown.
+- Targeting colours your range by light level.
+- `L` toggles a light-map overlay.
+- The time of day and your own light level are on the HUD.
+
+## Terrain: height, climbing & line of sight
+
+- **The world is continuous; the grid is internal.** The simulation keeps a fine **hex cell grid** with cells **half a metre** apart (pointy-top, "odd-r" offset rows; `js/sim/hex.js`). It is used for pathfinding, surfaces, light and "what stands where", and it is never drawn. Everything you can feel is in real metres:
+  - **Distances are Euclidean**, measured between world positions (`dist()` in `js/util.js`), not counted in hex steps. A weapon, skill or throw range is a circle of that radius around the caster; blast areas are circles too (`withinRange()`, `circleTiles()`, `areaRadius(r) = r + 0.6 m`). Light radii and fire spread use the same circles.
+  - **Movement is any-angle.** A route is found on the cell grid, then pulled taut into straight legs (`findPath` in `js/sim/map.js`): every leg is checked along its whole length for blocked cells, cliffs and a body's width of clearance, so creatures cut corners as far as the terrain allows and never zig-zag along hex edges. A walk uses up movement points by the real length of the route, and when they run out the creature stops exactly where they ran out, mid-cell if need be (`truncatePath`).
+  - **Creatures walk in real space.** While walking, a creature has an exact position (`wx`, `wz`) and moves along its legs at a steady speed in sub-steps of 20 cm; the cell it stands on is simply the one that contains it. Standing still, it is at the centre of its cell. Climbs are short steps followed by a pause.
+  - **Line of sight is a real ray** from the viewer's eyes to the target's body, sampled every 20 cm along the true line, so it behaves the same in every direction. The targeting overlay shades the part of the range circle the caster cannot see.
+- **Bodies are bigger than cells.** In combat a creature takes up its cell and the ring around it, so others stay about a metre away. Melee reach (1 m) is exactly "next to each other". Outside combat, people walk through each other.
+- Levels are laid out on a coarse 1 m grid (roads, sites, scatter: the layout the encounters were designed with), then resampled onto the fine grid.
+- **Walls are free geometry, not cells.** Houses are slightly turned rectangles with a door; crypts and ruins are polygon rings, broken for ruins and open where the road passes. All are straight segments at any angle, stored in `levelInfo.walls` and drawn as they are. The cell grid only follows from them: cells whose centre lies under a wall become wall, so they block movement and sight. No wall ever covers a prop.
+- **Props** (trees, rocks, chests, stations, barrels, item piles…) have their origin on a cell centre. Their rotation and size are free.
+- **Walkability is baked, not computed while searching.** When a level loads (and when a client receives the map), a navigation grid is baked from terrain, elevation and the static objects. It records for every cell whether you can stand on it and which of its six neighbours you can step to, including climbs. Pathfinding, movement, bots and the UI only read it. When an object that blocks or helps climbing appears, disappears or changes (a tree felled, a scaffold burnt), only the cells around it are re-baked (`NavGrid` in `js/sim/map.js`).
+- **Elevation.** Every cell has an integer height level (0.45 m each). A step of one level is a walkable slope. Two or more levels is a **cliff**, and pathfinding routes around it. Roads, camps and encounter sites never contain a cliff; the village, camps and ruins are levelled. Wet sites sit in hollows at water level.
+- **Rock outcrops, scaffolds and ledges.** Each level has raised rock outcrops: one overlooking every encounter site, and more along the road. Each outcrop has one way up: a wooden **scaffold** (camps, ruins, crypts) or **rock ledges**. Some natural cliffs also get ledges.
+  - A climbing aid on either side of a cliff lets you scale up to 6 levels.
+  - A climb costs 2 extra steps (1 m) of movement, and the climber pauses on the face.
+  - Scaffolds are wood: fire sets them alight, a burning scaffold can't be climbed, and it collapses after two rounds. Burn one to strand an archer on top.
+  - Bots climb too, and ranged bots look for high ground.
+- **Line of sight is 3D**: a ray from the viewer's eyes (elevation + 2 levels) to the target's body (+1.5) is blocked by anything that rises to meet it. That includes hills, outcrops and cliffs, walls (+5), mountains (+3), trees (+7) and boulders (+2). From higher ground you can see over boulders and low ridges.
+- **High ground** improves hit chance (see the table above).
+- **Shield Bash** knockback pushes along the line from the attacker. A target shoved into a rise is *Slammed*. A target shoved off a ledge **falls**: 2–3 damage per level dropped.
+
+## Elements & surfaces
+
+Liquids create surfaces; energies transform them. Everything chains:
+
+| Surface | + Fire | + Frost | + Lightning | + Water |
+|---|---|---|---|---|
+| **Oil** | whole slick ignites | — | — | — |
+| **Poison** (puddle) | explodes (chains) | — | — | diluted |
+| **Toxic water** (poison in a pool) | steam (no blast) | ice | whole pool electrified | diluted further |
+| **Water / Blood** | steam (makes everyone Wet) | ice, and anyone standing in it **freezes** | whole pool **electrified**, everyone Shocked | — |
+| **Ice** | melts to water | — | — | — |
+| **Fire** | — | extinguished | — | steam |
+
+Oil barrels explode in fire; powder kegs explode violently and chain to nearby barrels. Trees catch fire and spread it; charred trees yield charcoal. Wounds splash blood, which conducts and freezes like water.
+
+### Spills: volume and quality
+
+Liquids don't just land where they are thrown — they **spread**, and how far and how fast depends on *how much* there is and *how good* it is (`js/data/liquids.js`):
+
+- **Volume.** A flask is 1; a burst barrel is worth 10 (less if you have been filling flasks from it). A splash lands first (about 1.6 m round), then the spill **creeps outwards a few cells every round** through anything that can carry it, growing as a round blot (it measures real distance from where it landed, not hex steps). Poison dropped in a pool dissolves through it and oil floats out across it; on dry ground they hardly move (a barrel creeps a couple of cells, a flask not at all). A burst water barrel floods the ground a little.
+  - **Reach** is proportional to volume: a standard flask creeps **2–3 cells** beyond its splash; a barrel goes **~10× further** (25 cells, ~12 m).
+  - **Speed** is the square root of volume, per round: about 1 cell a round for a flask, 3 for a barrel.
+  - Spreading happens **once per round**: at the end of each combat round, and every 4 s of real time out of combat. The cells won in a round appear as a **wave**, one hop after another (about 0.45 s apart in combat, 1.1 s out of it), and anyone standing in the path is caught only when the wave reaches them.
+  - Bigger spills also last longer (+15% per doubling), and the further a spill creeps the more **diluted** (weaker) it gets: the edge of a cloud barely bites.
+- **Quality** (tiers 1–5: *Weak, Crude, Standard, Potent, Virulent*; `ql` on a flask, barrel or surface). Standard is what everything was before. It scales the **effect** (damage per tick and how many turns you stay poisoned, ×0.6 to ×1.7), the **speed** it spreads at, how far it **reaches** and how long it **lasts**. Oil's quality is its flammability: strong oil burns longer and hotter.
+  - Poison barrels found in levels differ in quality (deeper levels are stronger). A flask filled from a barrel or puddle keeps its quality (*Potent Flask of Poison*), and poison brewed at an **alchemy table** comes out Potent.
+- **Toxic water.** Poison in water makes the pool *toxic* rather than a different substance: everyone wading in it is poisoned, but it is still water: it makes you Wet, conducts lightning, freezes and boils. It does not explode (that needs a neat puddle). Clean water poured in dilutes it; when the poison fades the water is left.
+- **Oil spreads across water too**, and a slick that reaches a flame catches fire. **Fire runs along oil gradually**, as a round front: the cell you light burns at once, then the flames move outwards about 4 cells (2 m) a round (strong oil burns faster, longer and hotter), setting alight whatever stands in the oil as the front reaches it. A blast (barrel, bomb) lights its whole area in the same instant. Poison is different: neat poison explodes at once, but only where it is strong (potency 55% or more), so the thin, diluted edge of a spreading cloud does not burn. The hover tooltip shows a surface's strength and whether it is still spreading.
+- **Liquids follow the terrain.** A spill runs down the local fall line: it streams quickly downhill, creeps slowly uphill and never climbs a step of two levels or more, but it pours over a cliff edge to the ground below. On a slope a spilled flask or barrel therefore makes a long tongue downhill instead of a round pool, and the steeper the slope the narrower the stream (sideways spread is strongly resisted). **Height also dries liquids**: water, blood, oil and poison evaporate about 8% faster per level above the water line, up to twice as fast, so puddles on the village plateau vanish sooner than in the bog (the tooltip says "drying fast up here"). A puddle also dries from its rim inwards (each open side adds 10% evaporation), so thin edges and tongues vanish first and the cells shrink away over their last rounds instead of popping out. Tunables: `SLOPE` and `dryRate` in `js/data/liquids.js`.
+- **Spills are drawn as soft puddles, not hexagons.** Each wet cell adds a wide blurred bump (plus a narrow one so a lone cell stays visible) to a fine field texture laid over the ground; the shader cuts the surface where the field crosses a threshold, with ground-fixed noise roughening the edge. Cells the spill's edge has only just reached carry a part-full weight `f` (0.5–1), so the outline follows the true radius between cells. See `DecalLayer` (blob mode) in `js/render/renderer3d.js`.
+
+## Crafting & item interactions
+
+- **Combine**: drag one item onto another (or use the 3-slot crafting grid). 38 recipes — most must be **discovered by experimenting**; the recipe book shows hints for the unknown ones. Tools can go into the grid too (drag a herb onto a mortar).
+- **Coatings**: drag a paste (ember/frost/storm/venom) or a flask of oil/poison onto a weapon or a stack of arrows. Coated hits add element damage, statuses — and apply the element to the target's tile (fire arrows ignite oil, storm arrows electrify puddles).
+- **Use X on Y**: right-click anything to see every way your items apply to it — chop trees, mine rocks, harvest herbs, skin wolves, fill flasks at wells/lakes/barrels/puddles, douse fires, pour liquids, light campfires & forges, ignite barrels, cook meat, burn logs into charcoal, smelt ore, pick or smash locks, heal allies…
+- **Throw anything**: flasks shatter into surfaces, bombs combine a liquid with an element, rocks just hurt.
+- **Stations**: campfire (cooking, charcoal, resting), forge (smelting, metal gear), workbench, alchemy table. Stations stand in for tools.
+
+Example chains: emberroot → *mortar* → ember paste → coat arrows → shoot an oil barrel next to bandits · burn a tree → chop the charred trunk → charcoal + sulfur (mine it) → gunpowder → flask + gunpowder + cloth → powder bomb · iron ore → lit forge → ingots → sword at the forge with a hammer.
+
+## Controls
+
+| | |
+|---|---|
+| Left-click | walk / attack / interact (auto-uses an axe or pickaxe on trees and rocks) |
+| Right-click | context menu with every action, including "use item on this" |
+| `1`–`5` | attack / skills, then click a target · `Space` end turn · `Esc` cancel |
+| `I` `C` `P` `N` `H` | inventory, crafting, character, party/connection, help |
+| `Enter` | chat · `WASD` pan · `Q`/`E` or middle-drag rotate camera · `F` recenter (while your character walks the camera follows him if he is on screen, and stays put if he is not) · `L` light map · wheel zoom · minimap click to look |
+| **Touch (phones/tablets)** | tap = click; in combat and while aiming, the first tap previews (path, AP, hit %) and a second tap on the same spot confirms · long-press = context menu (with tile info) · one finger pans, pinch zooms, twist rotates · ◎ recenter, ☀ light map · tap an empty crafting slot to add an ingredient |
+
+### Screen layout
+
+The HUD is laid out like a classic party RPG (Divinity: Original Sin 2 was the model for the placement; the look is the parchment skin and the stained-glass combat HUD, see [UI-HANDOFF.md](UI-HANDOFF.md)):
+
+- **Left edge**: party portraits in a vertically centred column (click one to look at that hero, drag an item onto it to hand the item over).
+- **Left, next to the portraits**: character-side panels (Character, Crafting, Container, Merchant). **Right edge**: the Backpack. Each side shows one panel at a time; Help and Party open in the centre. The minimap and objectives hide while the Backpack is open.
+- **Top centre**: the turn order during combat. **Top right**: minimap, weather and objectives.
+- **Bottom centre**: the hotbar (attack and skills, with empty slots) with the AP gems above it; **End Turn** at its right. **Bottom left** above the dock: log and chat; the menu buttons are at the right.
+- Phones get the same elements in a compact form, with panels as bottom sheets.
+
+## Known limitations
+
+- The whole party is pulled into a fight, even members far away.
+- The world is fully visible. Defeated enemies stay defeated, and the host runs the simulation.
