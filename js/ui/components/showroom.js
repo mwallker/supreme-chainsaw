@@ -8,9 +8,10 @@ import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { createBackpack } from '../backpack.js';
 import { CURSORS } from '../cursors.js';
-import { dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
+import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, LIGHT_WINDOW, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
+import { WINDOW } from '../glass/window.js';
 import { itemIcon } from '../item-art.js';
 import { mountLoadingScreen } from '../loading-screen.js';
 import { mountSettings } from '../settings-menu.js';
@@ -59,9 +60,11 @@ const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0
   Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100), facets: percent('Steps in tone', 0, 200, facets * 100, 'Flat planes within each pane. 0% is a gradual change'), grain: percent('Grain', 0, 200, grain * 100) },
 });
 /** What the page calls each group of glass in code. */
-const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS] };
+const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS], window: ['DARK_WINDOW', DARK_WINDOW] };
 /** The color of the glass behind the title of each window, after the painted ones of the campaign. */
 const TITLES = [['Backpack', TITLE_GLASS.tint], ['Character', '#a3202c'], ['Container', '#c98a14'], ['Crafting', '#0f8f8c'], ['Journal', '#3f8a24'], ['Network', '#7d3a94'], ['Shop', '#2f69a8']];
+/** Ideas for the frame of a window, for the user to choose from. */
+const FRAMES = [[WINDOW.CREST, 'A. Crest: two arches meet under a star, as in the main menu'], [WINDOW.WINGS, 'B. Wings: a star on either side of the name'], [WINDOW.THREAD, 'C. Thread: only the corners, and a fine line under the name']];
 const isSlot = (group) => group === 'item' || group === 'skill';
 const CONTROLS = {
   item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0, 65) },
@@ -71,6 +74,11 @@ const CONTROLS = {
     Panes: { pane: px('Height of a pane', 24, 120, 62, 2), stretch: percent('Width of a pane', 100, 300, 210), loose: percent('Unevenness', 0, 100, 95), bow: percent('Bend of the lines', 0, 15, 5), relief: percent('Difference in tone', 0, 200) },
     Glass: { lead: percent('Lines between panes', 50, 200), vivid: percent('Color', 0, 150), texture: percent('Texture', 0, 200) },
   } },
+  window: { title: 'Window', sections: { '': {
+    idea: { title: 'Show', usual: 0, list: [[0, 'All three'], ...FRAMES.map(([, title], i) => [i + 1, title.split(':')[0]])] },
+    look: { title: 'Glass', usual: LOOK.BOTH, list: [[LOOK.BOTH, 'Light and dark'], [LOOK.LIGHT, 'Light'], [LOOK.DARK, 'Dark']] },
+    seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true },
+  } } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
@@ -95,10 +103,13 @@ function orderTitle(v) {
   if (v.lead !== 100) out.lead = +(1.6 * v.lead / 100).toFixed(1);
   return out;
 }
+/** The same for a window: of several, the one in dark glass that comes first. */
+function orderWindow(v) { const dark = v.look !== LOOK.LIGHT; return { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), look: FRAMES[Math.max(0, v.idea - 1)][0], seed: v.seed }; }
 /** What the generator is asked for by the values of a group, leaving out whatever is as usual. */
 function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   if (isSlot(group)) return orderSlot(group, v, seed);
   if (group === 'title') return orderTitle(v);
+  if (group === 'window') return orderWindow(v);
   const { width, height } = v, { usual } = planGlass({ width, height, detail: detail / 100, ...(v.drops === AUTO ? {} : { drops: v.drops }) }), out = { ...PRESETS[group][1], seed }, fields = fieldsOf(group);
   const share = { variety: v.variety, detail, texture: v.texture, field: v.field, fade: v.fade, wash: v.wash };
   for (const [id, value] of Object.entries(share)) if (value !== undefined && value !== fields[id].usual) out[id] = value / 100;
@@ -252,6 +263,26 @@ export const ELEMENTS = {
       };
     },
   },
+  windows: {
+    title: 'Window frames', kind: 'Stained glass', groups: ['window'], note: 'Ideas for the title and the frame of a window, each in dark and in light glass, after the main menu.',
+    mount(stage, state) {
+      const owner = { inv: PACK.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }, packs = [], sections = [];
+      const send = ({ type, from, to }) => { if (type !== 'swap') return false; [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]]; for (const { pack } of packs) pack.refresh(); return true; };
+      FRAMES.forEach(([look, title], i) => {
+        const pair = [true, false].map((dark) => { const pack = createBackpack({ owner, send, dark, look }); packs.push({ pack, dark, i }); return pack.element; });
+        sections.push(make('section', {}, make('h2', { textContent: title }), make('div', { className: 'pair' }, ...pair)));
+      });
+      stage.append(make('div', { className: 'looks' }, ...sections));
+      return {
+        update() {
+          const v = state.values.window;
+          sections.forEach((section, i) => { section.hidden = v.idea > 0 && v.idea !== i + 1; });
+          for (const { pack, dark } of packs) { pack.element.hidden = v.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ title: { seed: v.seed } }); }
+        },
+        dispose() { for (const { pack } of packs) pack.dispose(); },
+      };
+    },
+  },
   skillbar: {
     title: 'Skill bar', kind: 'Stained glass', groups: ['skill'], note: 'The same bar in dark glass and in light glass. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
     mount(stage, state) {
@@ -382,15 +413,15 @@ export function mountComponents({ list, stage, panel, note }) {
     if (fieldsOf(group).seed) {
       const code = make('pre');
       says.push(() => {
-        const own = Object.entries(order(group, values[group])).filter(([id, value]) => id === 'seed' || value !== PRESETS[group][1][id]).map(([id, value]) => `${id}: ${typeof value === 'string' ? `'${value}'` : value}`);
-        code.textContent = `dressInGlass(element, {\n  ...${PRESETS[group][0]},\n  ${own.join(',\n  ')},\n});`;
+        const own = Object.entries(order(group, values[group])).filter(([id, value]) => id === 'seed' || id === 'look' || value !== PRESETS[group][1][id] && typeof value !== 'object').map(([id, value]) => `${id}: ${typeof value === 'string' ? `'${value}'` : value}`);
+        code.textContent = `dressInGlass(element, {\n  ...${group === 'window' && values.window.look === LOOK.LIGHT ? 'LIGHT_WINDOW' : PRESETS[group][0]},\n  ${own.join(',\n  ')},\n});`;
       });
       box.append(make('h3', { textContent: 'In code' }), code);
     }
     return box;
   }
   async function save(group) {
-    const v = values[group], { width = v.size, height = v.size, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
+    const v = values[group], { width = v.size ?? 464, height = v.size ?? 480, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
     const link = make('a', { href: URL.createObjectURL(blob), download: `glass-${group}-${seed}.png` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);

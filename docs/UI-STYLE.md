@@ -126,6 +126,8 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 ## Layout
 
 - Distances are multiples of 4 px: 4 inside a group, 8 between rows, 16 between groups, 24 between blocks.
+- **One grid for a whole window.** Its columns are as wide as a slot. In the backpack 5 kinds, search, order and groups are 8 buttons over 8 columns of slots, the cross stands in the last column, and lines and the foot
+  end where the slots do. All buttons are signs in one line style and of one size, without boxes; what is on has a line under it.
 - Menus are centered. Running text, forms and lists are aligned to the left, with numbers to the right. Lines of running text stay under about 70 characters.
 - Boxes have square corners, as the lead does. Round shapes come from the arches.
 - One main action per window. It is at the bottom, and the way out is beside it.
@@ -268,6 +270,8 @@ Add a line whenever the user turns a look down.
 | The backpack in a decorated opal panel (`MENU_PANEL`) | The smoked window it had before, with generated glass behind its title |
 | Dark item slots that were darker than before, smooth and in cold silver: too plain | Lighter, warm glass in bronze, with steps in tone and a fine grain |
 | A chosen slot with a plain colored outline: too simple. Then a metal frame with pointed corners and gems: too much | A glow outside and inside, over a rim of 1 px. A white rim of 2 px on top of the glow was too thick |
+| Windows with a mosaic of amber cells, rays or a ribbon of panes round them, and a title on a solid band: heavy, thick edges, no fine ornament, nothing like the airy main menu | A thin edge, a few long curves, stars, and the name on the field: `WINDOW` in `js/ui/glass/window.js` |
+| Filters in a column at the side, search and order in a row of their own, slots and the cross each in a place and style of their own | One grid for all, as wide as a slot: see [Layout](#layout) |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## Before showing it
@@ -287,6 +291,7 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 Ask the user before settling one of these in passing.
 
 - **Portraits** have no frame yet.
+- **Frame and title of a window.** Three light ones after the main menu wait for a choice on **Window frames**: crest, wings and thread, each in dark and in light glass.
 - **Marks of items.** Legendary ones have a star in the corner, and a coating shines up from the lower edge inside the glass. The user asked for the marks but has not judged this look yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.

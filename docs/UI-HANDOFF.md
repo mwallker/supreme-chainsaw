@@ -27,7 +27,8 @@ The last change, the thinner rim under the glow (`f415fe3`), was sent to the use
 2. **Light and dark glass:** decided. Both are made, for the backpack and for the bar of skills. Do not ask which one stays.
 3. **Not working on the page:** a click on an item only chooses it, without the menu of actions, and dragging one onto another marks whether they combine but does not combine them. `createBackpack()` hands both on, through `chosen()` and `send()`.
 4. **Tests for the new looks** (`planSheet()`, `facets`, `grain`, `lift`, the backpack) wait until the user approves them, as `UI-STYLE.md` asks. `tests/glass-slots.test.js` covers the slots themselves.
-5. **Taking any of this into the campaign** has not been asked for.
+5. **Frame of the window.** Three light ideas are on **Window frames** (`?show=windows`), from `js/ui/glass/window.js`. The user turned four heavy ones down, and asked for one grid that all parts of the window keep to. When the user has chosen, make that one the usual of `createBackpack()` and take the others and `smoked-window` out if nothing else needs them.
+6. **Taking any of this into the campaign** has not been asked for.
 
 ### Where things are
 

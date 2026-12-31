@@ -83,11 +83,31 @@ dressInGlass(header, { ...TITLE_GLASS, tint: '#0f8f8c' });
 
 Panes are laid out from the middle, so a wider window shows more of the same glass and nothing is stretched.
 
+## Windows
+
+A whole window in one picture, after the main menu: a thin edge, long curves of opal glass in the corners, stars and narrow wedges of blue. The title has no ground of its own, the field runs up behind it.
+**Window frames** on `ui-components.html` shows three ideas, of which none is chosen yet.
+
+```js
+dressInGlass(element, { ...DARK_WINDOW, look: WINDOW.WINGS }); // or LIGHT_WINDOW
+createBackpack({ owner, look: WINDOW.WINGS, dark: true });      // the backpack in it
+```
+
+![Three light windows, each in dark and in light glass.](ui-style/windows.jpg)
+
+| `look` | Title |
+|---|---|
+| `crest` | Two arches meet under a star above the name |
+| `wings` | A star on either side of the name, with curves from them to the corners |
+| `thread` | Curves in the corners only, and a fine line with a star under the name |
+
+`lead` is the width of the lines, 1.9 px. `windowRoom()` in `window.js` says how high the title is. The styles are in `css/glass-window.css`.
+
 ## Dark glass
 
 `dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners and stars stay as they are.
 
 ## Files
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets. Only `glass.js` needs a browser. The styles of a menu are in
+`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows. Only `glass.js` needs a browser. The styles of a menu are in
 `css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.
