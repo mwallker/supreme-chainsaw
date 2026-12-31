@@ -21,7 +21,7 @@
 .backpack .inventory-search-row[hidden], .backpack .inventory-scrollbar[hidden] { display: none; }
 .backpack .inventory-search-row input { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid #8e6e49; border-radius: 4px; background: #211d21; color: #ebdcc5; font: inherit; }
 .backpack .inventory-scroll-wrap { position: relative; padding-right: 14px; }
-.backpack .inventory-scroll { box-sizing: border-box; height: 292px; padding: 8px 9px; margin: -8px -9px; overflow: hidden auto; scrollbar-width: none; } /* the same height for every filter, so that the window does not jump; the padding is room for the frame of a chosen slot */
+.backpack .inventory-scroll { box-sizing: border-box; height: 292px; padding: 8px 9px; margin: -8px -9px; overflow: hidden auto; scrollbar-width: none; } /* the same height for every filter, so that the window does not jump; the padding is room for the glow of a chosen slot */
 .backpack .inventory-scroll::-webkit-scrollbar { display: none; }
 .backpack .inventory-scrollbar { position: absolute; top: 0; bottom: 0; right: 0; width: 12px; touch-action: none; cursor: var(--cursor-press, pointer); }
 .backpack .inventory-scrollbar::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-50%); background: linear-gradient(transparent, #9d938880 18%, #9d938880 82%, transparent); }
@@ -35,7 +35,7 @@
 .backpack .gold { font-size: 15px; }
 
 /* Slots on the smoked field: chosen in the amber of the pressed buttons, and marked while an item is dragged over them. */
-.smoked-window .glass-slot { --chosen: #f0ca78; --glow: #e8a548; --m1: #fff3cf; --m2: #e3b568; --m3: #94632c; --line: #2a1a10; --gem1: #ffe9a8; --gem2: #d2600f; --light: #ffc45e; }
+.smoked-window .glass-slot { --chosen: #f0ca78; --glow: #e8a548; --edge: #ffedc2; --light: #ffc45e; }
 .smoked-window .glass-slot.dark { --ink: #fff8ec; --plate: #211d21; --rim: #96836d; }
 .smoked-window .glass-slot.combo-ok { box-shadow: 0 0 0 2px #4fd46b, 0 0 12px #4fd46b; }
 .smoked-window .glass-slot.combo-no { box-shadow: 0 0 0 2px #e0503f; }
