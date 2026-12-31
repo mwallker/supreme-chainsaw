@@ -9,6 +9,9 @@ import { Inventory } from './inventory.js';
 import { itemIcon } from './item-art.js';
 import { createSlot, SLOT } from './slot.js';
 
+/** How long the fade is, in pixels, at an edge of the list beyond which there is more. */
+const FADE = 32;
+
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
 /**
@@ -26,6 +29,13 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   element.style.setProperty('--size', `${size}px`);
   const drop = () => { for (const { slot } of shown.splice(0)) slot.dispose(); };
   const fit = (slot) => { slot.element.style.width = slot.element.style.height = 'var(--slot)'; };
+  let list = null;
+  /** Fades the list at an edge as far as it goes on there, so the fade grows out of nothing while one scrolls. */
+  const fade = () => {
+    const above = list.scrollTop, below = list.scrollHeight - list.clientHeight - above;
+    for (const [name, rest] of [['--above', above], ['--below', below]]) list.style.setProperty(name, `${Math.max(0, Math.min(FADE, rest))}px`);
+  };
+  const watch = new ResizeObserver(fade);
   const host = {
     me: () => owner, S: { entities: {} }, touchMode: matchMedia('(hover: none)').matches, picking: null, dragRef: null, craftSlots: [], popups: { showTip() {}, showCtx() {} }, on: { aim() {} }, show() {}, toast() {},
     send(action) { if (send(action)) { picked = null; host.renderPanel(); } },
@@ -35,6 +45,8 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
       // out go the number of slots, the gold, the help, and groups; the field for the search is always there
       for (const part of body.querySelectorAll('.inv-foot, :scope > .subtle, .inventory-group-toggle, .inventory-search-toggle, .inventory-rule')) part.remove();
       body.querySelector('.inventory-search-row').hidden = false;
+      list = body.querySelector('.inventory-scroll'); list.addEventListener('scroll', fade, { passive: true });
+      watch.disconnect(); watch.observe(list); watch.observe(body.querySelector('.inventory-results')); // another kind or search makes it shorter
     },
     itemMenu(ref, x, y) { picked = String(ref); for (const one of shown) one.slot.update({ selected: one.ref === picked }); chosen?.(ref, x, y); },
     slotHtml: (stack, ref) => `<i data-place="${ref}"></i>`, // the slots themselves are elements, which wireSlots() puts in these places
@@ -58,6 +70,6 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
     update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); close.update(frame); },
     /** Shows the stacks as they are now. */
     refresh: () => host.renderPanel(),
-    dispose() { inventory.scrollObserver?.disconnect(); drop(); close.dispose(); glass.dispose(); element.remove(); },
+    dispose() { inventory.scrollObserver?.disconnect(); watch.disconnect(); drop(); close.dispose(); glass.dispose(); element.remove(); },
   };
 }

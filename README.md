@@ -4,6 +4,8 @@ A **3D** browser prototype of an open-world RPG with **turn-based action-point c
 
 No build step while developing and almost no art assets (just a few 9-slice UI sprites in `img/ui/`): plain ES modules + [Three.js](https://threejs.org) (r160, vendored in `vendor/`, MIT). The world is ordinary continuous 3D — smooth hilly terrain with real elevation (slopes, rock outcrops, cliffs you climb by scaffolds and ledges, high ground, 3D line of sight), low-poly procedural models, dynamic shadows, fire light, rotatable camera. Distances, movement, targeting and line of sight all work in real metres: creatures walk straight lines at any angle and ranges are true circles. Underneath, an invisible half-metre **hex cell grid** only handles pathfinding, surfaces and what stands where.
 
+**[Component catalog](ui-components.html)**: every element of the interface, live and with its settings. With the server running, open <http://localhost:8080/ui-components.html>, or go straight to one, such as the [backpack](http://localhost:8080/ui-components.html?show=backpack) or its [close button](http://localhost:8080/ui-components.html?show=close). The [interface guide](docs/UI-STYLE.md) has the rules, the looks that were turned down, and why.
+
 ## Run it
 
 Serve the folder over HTTP (ES modules don't load from `file://`):

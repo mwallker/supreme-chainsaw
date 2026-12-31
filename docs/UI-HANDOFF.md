@@ -16,7 +16,7 @@ Work began on branch `claude/clever-bohr-795ah7` and goes on in `claude/dazzling
 | Skill slots | Keep bright lead and strong color. The user decided that they differ from item slots |
 | Window of the backpack | Light glass after the main menu, between two of three ideas the user saw, without a title and without blue in the corners. All parts keep to the grid of the slots. A field for the search and the order stand on top, the kinds as words under them, then the slots. The gold is only in its slot, and there are no groups. The cross is a round boss on the corner, `js/ui/close-button.js`, generated in the glass and lead of the frame. No help text, no count of slots |
 | Title glass | Generated in place of the painted picture, in the colors of seven windows |
-| Kinds, search, order, scrolling, dragging | All there. The user took groups out. `js/ui/backpack.js` runs `js/ui/inventory.js` of the campaign inside |
+| Kinds, search, order, scrolling, dragging | All there. The list fades out at an edge beyond which there is more. The user took groups out. `js/ui/backpack.js` runs `js/ui/inventory.js` of the campaign inside |
 | Chosen slot or skill | A glow over a rim of 1 px, blue. The user turned down a plain outline, a metal frame with gems, and a rim of 2 px |
 
 The last change, the thinner rim under the glow (`f415fe3`), was sent to the user, who has not commented on it yet. The same goes for the glass of the title and the steps and grain of the slots: no complaint, no express approval.
@@ -31,7 +31,6 @@ Which variants of the backpack were shown, turned down and why: [How the backpac
 4. **Tests for the new looks** (`planSheet()`, `facets`, `grain`, `lift`, the backpack) wait until the user approves them, as `UI-STYLE.md` asks. `tests/glass-slots.test.js` covers the slots themselves.
 5. **The smoked window** (`css/smoked-window.css`, `TITLE_GLASS`) is now used only by **Title of a window**. Whether other windows take the new frame is not decided.
 6. **Taking any of this into the campaign** has not been asked for.
-7. **Later, asked for by the user: soft edges of the scrolling list.** Where the backpack holds more than fits, a hard line cuts the items off. Try a gradual fade there instead, so that they do not look sliced. It belongs only at an edge beyond which there is more, in dark and in light glass.
 
 ### Where things are
 

@@ -24,6 +24,8 @@
 .backpack .inventory-sort-wrap select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: var(--cursor-press, pointer); }
 .backpack .inventory-scroll-wrap { grid-area: 3 / 1 / auto / -1; position: relative; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--line); }
 .backpack .inventory-scroll { box-sizing: border-box; height: calc(4 * var(--slot) + 3 * var(--gap) + 12px); padding: 6px 9px; margin: -6px -9px; overflow: hidden auto; scrollbar-width: none; } /* the padding is room for the glow of a chosen slot */
+/* Where the list goes on it fades out. `--above` and `--below` are set by the script, and 0 at an end of the list. */
+.backpack .inventory-scroll { scroll-padding-block: 32px; mask-image: linear-gradient(#0000, #0006 calc(var(--above, 0px) * .5), #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), #0006 calc(100% - var(--below, 0px) * .5), #0000); }
 .backpack .inventory-scroll::-webkit-scrollbar { display: none; }
 .backpack .inventory-search-row input { box-sizing: border-box; width: 100%; font: inherit; height: 32px; padding: 0 8px 0 0; border: 0; border-radius: 0; background: none; color: inherit; }
 .backpack .inventory-search-row input::placeholder { color: var(--dim); opacity: 1; }

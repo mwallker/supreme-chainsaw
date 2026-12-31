@@ -133,6 +133,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 - Boxes have square corners, as the lead does. Round shapes come from the arches.
 - One main action per window. It is at the bottom, and the way out is beside it.
 - Set a width such as `min(460px, 94vw)` and a `max-height`, and let the body scroll, not the frame.
+- **A list that scrolls fades out where it goes on,** over about 32 px, and has a clear edge where it ends. The fade is a mask, so it suits any glass behind it: see `.inventory-scroll` in `css/backpack.css`.
 - The page is narrow or low from `@media (max-width: 760px), (max-height: 500px)`. Use this line, which the HUD uses too. Lower `detail` there before you shrink text.
 - Windows are `<dialog>` elements opened with `showModal()`, so they need no `z-index`. For the rest, the campaign has: HUD 5, panels 8, context menu 15, screens 20,
   tooltip 30, loading screen 900.
@@ -280,6 +281,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | Blue triangles in the corners of a window, and the gold alone in its lower right corner, or in the title at the left | Pale glass in the corners, blue only in the star; the gold as coins in their slot |
 | The cross inside the window, in line with the other buttons | A round boss on the corner |
 | A cross on a flat round button drawn in CSS | The same in glass and lead, `planClose()` |
+| A scrolling list cut off by a hard line, which makes the items look sliced | It fades out at an edge beyond which there is more |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## How the backpack was chosen
