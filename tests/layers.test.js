@@ -7,7 +7,7 @@ import path from 'node:path';
 /** The layer of a file is the first one whose pattern matches its path under js/. */
 const LAYERS = [
   // Pages and what only one page needs: the panels and previews of the playground, the catalog, the stress test.
-  ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|render\/\w+\/showroom\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
+  ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|(render|ui)\/\w+\/showroom\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
   // Tools for developers: the performance panel and the views of overdraw and of the mesh.
   ['devtools', /^(render\/(draw-list|frame-cost|gpu-cost|overdraw|overdraw-scale|mesh-view)\.js|render\/shaders\/(mesh-view|overdraw)\.glsl\.js|ui\/(fps|frame-table|draw-table)\.js)$/],
   ['data', /^((data|plans)\/.+|rng\.js)$/],
