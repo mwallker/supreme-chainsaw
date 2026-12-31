@@ -29,6 +29,7 @@ The last change, the thinner rim under the glow (`f415fe3`), was sent to the use
 4. **Tests for the new looks** (`planSheet()`, `facets`, `grain`, `lift`, the backpack) wait until the user approves them, as `UI-STYLE.md` asks. `tests/glass-slots.test.js` covers the slots themselves.
 5. **The smoked window** (`css/smoked-window.css`, `TITLE_GLASS`) is now used only by **Title of a window**. Whether other windows take the new frame is not decided.
 6. **Taking any of this into the campaign** has not been asked for.
+7. **Later, asked for by the user: soft edges of the scrolling list.** Where the backpack holds more than fits, a hard line cuts the items off. Try a gradual fade there instead, so that they do not look sliced. It belongs only at an edge beyond which there is more, in dark and in light glass.
 
 ### Where things are
 
