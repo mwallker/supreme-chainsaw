@@ -66,8 +66,6 @@ const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MEN
 /** The color of the glass behind the title of each window, after the painted ones of the campaign. */
 const TITLES = [['Backpack', TITLE_GLASS.tint], ['Character', '#a3202c'], ['Container', '#c98a14'], ['Crafting', '#0f8f8c'], ['Journal', '#3f8a24'], ['Network', '#7d3a94'], ['Shop', '#2f69a8']];
 const isSlot = (group) => group === 'item' || group === 'skill';
-/** The sword of the pointer: blue as in the pictures it was drawn after, or red as the ring round an enemy. */
-const SWORDS = [['Blue', 'blue'], ['Red', 'red']];
 const CONTROLS = {
   item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0, 65) },
   skill: { title: 'Skill slot', sections: slotControls(62, SKILL_SLOT, 100) },
@@ -81,7 +79,6 @@ const CONTROLS = {
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
   pointer: { title: 'Pointers', sections: { '': {
     size: { title: 'Size', usual: 40, list: [32, 40, 48, 64].map((v) => [v, `${v} px`]) },
-    sword: { title: 'Glass of the sword', usual: 0, list: SWORDS.map(([title], i) => [i, title]) },
   } } },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
 };
@@ -379,16 +376,16 @@ function pointerBoard(stage, state) {
   stage.append(board);
   return {
     update() {
-      const { size, sword } = state.values.pointer, options = { sword: SWORDS[sword][1] };
+      const { size } = state.values.pointer;
       board.replaceChildren(...POINTERS.map((kind) => {
         const card = make('figure', {},
-          make('img', { src: pointerPicture(kind, 96, options).sharp, width: 96, height: 96, alt: '' }),
-          make('img', { src: pointerPicture(kind, size, options).sharp, width: size, height: size, alt: '' }),
+          make('img', { src: pointerPicture(kind, 96).sharp, width: 96, height: 96, alt: '' }),
+          make('img', { src: pointerPicture(kind, size).sharp, width: size, height: size, alt: '' }),
           make('figcaption', { textContent: TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach') }));
-        card.style.cursor = pointerPicture(kind, size, options).cursor;
+        card.style.cursor = pointerPicture(kind, size).cursor;
         return card;
       }));
-      stage.style.cursor = pointerPicture('plain', size, options).cursor;
+      stage.style.cursor = pointerPicture('plain', size).cursor;
     },
     dispose() { stage.style.cursor = ''; },
   };
