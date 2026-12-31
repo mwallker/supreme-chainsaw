@@ -230,12 +230,12 @@ export const ELEMENTS = {
     }),
   },
   backpack: {
-    title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'Three ways to place the parts, each in dark glass and in light glass. All have the kinds, search, order and groups of the one in the game. Drag items to swap them. The last pair holds more than four rows and scrolls.',
+    title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'Four ways to place the parts, each in dark glass and in light glass. All have the kinds, search, order and groups of the one in the game. Drag items to swap them. The last pair holds more than four rows and scrolls.',
     mount(stage, state) {
       const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
-      const add = (owner, dark, title, layout) => {
+      const add = (owner, dark, title, layout, gold) => {
         const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
-        const pack = createBackpack({ owner, dark, layout, closed: () => show(false), send({ type, from, to }) {
+        const pack = createBackpack({ owner, dark, layout, gold, closed: () => show(false), send({ type, from, to }) {
           if (type !== 'swap') return false;
           [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
@@ -247,8 +247,9 @@ export const ELEMENTS = {
         return figure;
       };
       const some = ownerOf(PACK), many = ownerOf([...PACK, ...PACK, ...PACK].slice(0, 58));
-      stage.append(make('div', { className: 'both-looks packs' }, ...[[some, 'A. Kinds above, gold and tools below', LAYOUT.TABS], [some, 'B. Search above, kinds with names below', LAYOUT.SEARCH], [some, 'C. Gold under the star, kinds as words', LAYOUT.WORDS],
-        [many, 'More than fits', LAYOUT.TABS]].flatMap(([owner, title, layout]) => [true, false].map((dark) => add(owner, dark, title, layout)))));
+      stage.append(make('div', { className: 'both-looks packs' }, ...[[some, 'B1. Kinds below, gold at the right', LAYOUT.SEARCH, true], [some, 'B2. Kinds below, gold only in its slot', LAYOUT.SEARCH, false],
+        [some, 'C1. Kinds as words, gold at the right', LAYOUT.WORDS, true], [some, 'C2. Kinds as words, gold only in its slot', LAYOUT.WORDS, false], [many, 'C1, more than fits', LAYOUT.WORDS, true],
+      ].flatMap(([owner, title, layout, gold]) => [true, false].map((dark) => add(owner, dark, title, layout, gold)))));
       return {
         update() {
           const { window: frame, item } = state.values, { dark: _, ...glass } = order('window', frame);

@@ -102,7 +102,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
-![Three layouts of the backpack, each in dark and in light glass.](ui-style/slots.jpg)
+![Four layouts of the backpack, each in dark and in light glass.](ui-style/slots.jpg)
 
 - **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. A key stands on a small plate of the color of the field, a count is plain digits with a halo of that color. Build them with `createSlot()` in
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
@@ -127,6 +127,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 - Distances are multiples of 4 px: 4 inside a group, 8 between rows, 16 between groups, 24 between blocks.
 - **One grid for a whole window.** Its columns are as wide as a slot. In the backpack the slots fill the window from side to side, and rows of buttons
   above and below them end where they do. Where each part stands is [not decided yet](#not-decided-yet). All buttons are signs in one line style and of one size, without boxes. What is on is marked on the line it stands at.
+- **The cross is a round boss on the upper right corner of the window**, half over its edge. Farther in it does not read as what closes the window.
 - **Buttons that do different things stand apart.** What picks the content and what orders it are in different rows, or on different sides of a gap.
 - Menus are centered. Running text, forms and lists are aligned to the left, with numbers to the right. Lines of running text stay under about 70 characters.
 - Boxes have square corners, as the lead does. Round shapes come from the arches.
@@ -277,6 +278,8 @@ Add a line whenever the user turns a look down.
 | The kinds as a column inside the window, which pushed the slots to the right, and rows of unlike height | Kinds in a row over or under the slots |
 | The kinds on a panel that hangs outside at the edge of the window | The same, inside the frame |
 | Blue triangles in the corners of a window, and the gold alone in its lower right corner, or in the title at the left | Pale glass in the corners, blue only in the star; for the gold see [Not decided yet](#not-decided-yet) |
+| The cross inside the window, in line with the other buttons | A round boss on the corner |
+| Kinds of the backpack as signs without names | Signs with names, or words |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## Before showing it
@@ -295,7 +298,7 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Places in the backpack.** Three layouts wait for a choice on **Backpack**, `LAYOUT` in `js/ui/backpack.js`: kinds above with gold and tools below; search above with named kinds below and the gold only in its slot; gold under the star with the kinds as words.
+- **Places in the backpack.** Four layouts wait for a choice on **Backpack**, `LAYOUT` and `gold` of `createBackpack()`: kinds with names under the slots, or as words over them, each with the gold at the top right or only in its slot. The user leans to the words.
 - **Portraits** have no frame yet.
 - **Marks of items.** Legendary ones have a star in the corner, and a coating shines up from the lower edge inside the glass. The user asked for the marks but has not judged this look yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.

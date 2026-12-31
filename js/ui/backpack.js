@@ -18,21 +18,23 @@ const sign = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg
   close: sign('<path d="M6 6l12 12M18 6 6 18"/>'),
 };
 
-/** Where the parts of the backpack stand. TABS: kinds above, tools and gold below. SEARCH: search and tools above, kinds with their names below. WORDS: tools and gold above, the kinds as words under them. */
-export const LAYOUT = Object.freeze({ TABS: 'tabs', SEARCH: 'search', WORDS: 'words' });
+/** Where the kinds of the backpack stand. SEARCH: with their names under the slots. WORDS: as words over them. */
+export const LAYOUT = Object.freeze({ SEARCH: 'search', WORDS: 'words' });
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
 /**
  * `owner` has the stacks in `inv`, as a creature of the simulation has. `send(action)` gets what dragging asks for, such as `{ type: 'swap', from, to }`, and answers true if the stacks have
- * changed. `chosen(ref, x, y)` is called for a click on an item, `closed()` for the cross, and `dark` false takes a pale window with pale slots. `layout` is one of LAYOUT. `slots` and `frame` replace options of the glass.
+ * changed. `chosen(ref, x, y)` is called for a click on an item, `closed()` for the cross, and `dark` false takes a pale window with pale slots. `layout` is one of LAYOUT, and
+ * `gold` says whether the sum stands at the top right; without it the gold is only in its slot. `slots` and `frame` replace options of the glass.
  */
-export function createBackpack({ owner, send = () => false, chosen, closed, dark = true, layout = LAYOUT.TABS, slots: slotGlass = {}, frame: frameGlass = {}, size = 50 }) {
+export function createBackpack({ owner, send = () => false, chosen, closed, dark = true, layout = LAYOUT.WORDS, gold: withGold = true, slots: slotGlass = {}, frame: frameGlass = {}, size = 50 }) {
   const close = make('button', { type: 'button', className: 'x', ariaLabel: 'Close', onclick: () => closed?.() });
   close.innerHTML = SIGNS.close;
   const body = make('div', { className: 'body' });
-  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body);
+  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body, close);
   element.dataset.layout = layout;
+  element.toggleAttribute('data-gold', withGold); element.toggleAttribute('data-field', layout === LAYOUT.SEARCH || !withGold); // a field for the search that is always there
   element.style.setProperty('--head', `${windowRoom().head}px`);
   const glass = dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), ...frameGlass });
   let shown = [], picked = null;
@@ -48,7 +50,7 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
       const gold = body.querySelector('.inv-foot .gold');
       gold.title = 'Gold';
       for (const text of body.querySelectorAll('.inv-foot, :scope > .subtle')) text.remove(); // the number of slots and the help
-      body.querySelector('.inventory-main').append(gold, close);
+      body.querySelector('.inventory-main').append(gold);
     },
     itemMenu(ref, x, y) { picked = String(ref); for (const one of shown) one.slot.update({ selected: one.ref === picked }); chosen?.(ref, x, y); },
     slotHtml: (stack, ref) => `<i data-place="${ref}"></i>`, // the slots themselves are elements, which wireSlots() puts in these places
