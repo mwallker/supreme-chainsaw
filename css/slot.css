@@ -18,9 +18,22 @@
 .glass-slot .cost .out { background-image: none; }
 .glass-slot .wait { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--plate) 48%, transparent); font-size: 24px; }
 
-.glass-slot[aria-pressed=true] { box-shadow: 0 0 0 2px var(--chosen), 0 0 12px 3px var(--glow); }
+/* What is chosen has a frame of its own, chosenFrame() in js/ui/slot.js: bright metal with pointed corners, a cut gem on each side, and light in the glass. It settles onto the slot once and then stands still. */
+.glass-slot { --m1: #ffffff; --m2: #c6bdb2; --m3: #877b6e; --line: #3f3730; --gem1: #6fb4ff; --gem2: #1c3fd0; --light: #4f86ff; }
+.glass-slot.dark { --m1: #ffffff; --m2: #b9c3d2; --m3: #6d7789; --line: #0a0d18; --gem1: #a5e6ff; --gem2: #2458e6; --light: #7fb2ff; }
+.glass-slot[aria-pressed=true] { z-index: 1; }
+.glass-slot .chosen { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; filter: drop-shadow(0 0 5px var(--glow)); animation: chosen .18s ease-out; }
+.glass-slot .chosen .m1 { stop-color: var(--m1); } .glass-slot .chosen .m2 { stop-color: var(--m2); } .glass-slot .chosen .m3 { stop-color: var(--m3); }
+.glass-slot .chosen .g1 { stop-color: var(--gem1); } .glass-slot .chosen .g2 { stop-color: var(--gem2); }
+.glass-slot .chosen .l1 { stop-color: var(--light); stop-opacity: 0; } .glass-slot .chosen .l2 { stop-color: var(--light); stop-opacity: .6; }
+.glass-slot .chosen .band { stroke: var(--line); stroke-width: 1; stroke-linejoin: round; }
+.glass-slot .chosen .shine { fill: none; stroke: #fff; stroke-width: .9; opacity: .75; }
+.glass-slot .chosen .rim { fill: var(--m2); stroke: var(--line); stroke-width: 1; stroke-linejoin: round; }
+.glass-slot .chosen .spark { fill: #fff; }
+@keyframes chosen { from { opacity: 0; transform: scale(1.14); } }
+@media (prefers-reduced-motion: reduce) { .glass-slot .chosen { animation: none; } }
 .glass-slot:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
-.glass-slot[aria-pressed=true]:focus-visible { outline-offset: 4px; }
+.glass-slot[aria-pressed=true]:focus-visible { outline-offset: 7px; }
 .glass-slot:active:not(:disabled, [aria-disabled=true]) { transform: translateY(1px); }
 .glass-slot[aria-disabled=true] :is(.glass, .item-art, .skill-icon) { filter: saturate(.25); opacity: .55; }
 .glass-slot[aria-disabled=true] .glass { opacity: 1; }
