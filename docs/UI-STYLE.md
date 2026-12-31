@@ -106,6 +106,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
 - **The glass of an item stays behind the item.** The pictures are small and full of detail, and there are many of them: muted color, panes of similar tone, and fine
   grooves instead of bright lead. A groove is no flat line: it goes from dark to a bright lip, lit from the upper left, as in the painted slots. The picture has to be the strongest contrast in the slot.
+- **Skill slots keep bright lead and strong color.** Their pictures are bold and few, so they carry it. The difference from item slots is wanted.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
 - **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
