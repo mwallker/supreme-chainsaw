@@ -1,10 +1,9 @@
 /* A window in light stained glass, planned by js/ui/glass/window.js. `--head` is the room for the star at the top, `--glass-x` and `--glass-y` how far the rail reaches in.
    All that stands in it keeps to one grid: columns as wide as a slot. */
-.glass-window { --text: #26345f; --dim: #5d6680; --gold: #8f6408; --field: #fefdfe; --line: #d5d2dc; --edge: #b5b1bd; --over: #d2e6ff80; --mark: #1f45cf; --slot: 50px; --gap: 6px; --margin: 20px;
+.glass-window { --text: #26345f; --dim: #5d6680; --field: #fefdfe; --line: #d5d2dc; --edge: #b5b1bd; --over: #d2e6ff80; --mark: #1f45cf; --slot: 50px; --gap: 6px; --margin: 20px;
   box-sizing: border-box; padding: var(--head, 28px) var(--glass-x, 7px) var(--glass-y, 7px); color: var(--text); font: 14px/1.35 'Segoe UI', system-ui, sans-serif; filter: drop-shadow(0 10px 24px #0006);
   background: linear-gradient(var(--field), var(--field)) center / calc(100% - 4px) calc(100% - 4px) no-repeat; } /* until the glass is there */
-.glass-window.dark { --text: #e8ecfb; --dim: #a9b2cf; --gold: #f0ca78; --field: #171b2b; --line: #3a4056; --edge: #8a90a8; --over: #8fb4ff26; --mark: #8fb4ff; }
-.glass-window .gold { color: var(--gold); font-weight: 700; }
+.glass-window.dark { --text: #e8ecfb; --dim: #a9b2cf; --field: #171b2b; --line: #3a4056; --edge: #8a90a8; --over: #8fb4ff26; --mark: #8fb4ff; }
 
 /* Every button is the same: a plain sign in a cell of the grid. */
 .glass-window :is(.inventory-category, .inventory-toolbar button, .inventory-sort-wrap) { position: relative; display: grid; place-items: center; box-sizing: border-box; width: var(--slot); height: 40px; margin: 0; padding: 0;

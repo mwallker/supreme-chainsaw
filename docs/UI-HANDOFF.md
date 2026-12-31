@@ -14,9 +14,9 @@ Work began on branch `claude/clever-bohr-795ah7` and goes on in `claude/dazzling
 | Slots cut into Voronoi cells, in light and dark glass | Voronoi was chosen over triangles |
 | Item slots | Fine grooves from dark to a bright lip, flat planes with steps in tone, a light grain. The dark ones are warm and edged in bronze |
 | Skill slots | Keep bright lead and strong color. The user decided that they differ from item slots |
-| Window of the backpack | Light glass after the main menu, between two of three ideas the user saw, without a title and without blue in the corners. All parts keep to the grid of the slots. Where they stand is open: four layouts, `LAYOUT` and `gold` in `js/ui/backpack.js`, wait for a choice. The cross is a round boss on the corner, `js/ui/close-button.js`, generated in the glass and lead of the frame. No help text, no count of slots |
+| Window of the backpack | Light glass after the main menu, between two of three ideas the user saw, without a title and without blue in the corners. All parts keep to the grid of the slots. A field for the search and the order stand on top, the kinds as words under them, then the slots. The gold is only in its slot, and there are no groups. The cross is a round boss on the corner, `js/ui/close-button.js`, generated in the glass and lead of the frame. No help text, no count of slots |
 | Title glass | Generated in place of the painted picture, in the colors of seven windows |
-| Kinds, search, order, groups, scrolling, dragging | All back. `js/ui/backpack.js` runs `js/ui/inventory.js` of the campaign inside |
+| Kinds, search, order, scrolling, dragging | All there. The user took groups out. `js/ui/backpack.js` runs `js/ui/inventory.js` of the campaign inside |
 | Chosen slot or skill | A glow over a rim of 1 px, blue. The user turned down a plain outline, a metal frame with gems, and a rim of 2 px |
 
 The last change, the thinner rim under the glow (`f415fe3`), was sent to the user, who has not commented on it yet. The same goes for the glass of the title and the steps and grain of the slots: no complaint, no express approval.
