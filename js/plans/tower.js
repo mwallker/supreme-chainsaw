@@ -22,6 +22,7 @@ export const TOWER = Object.freeze({
   ring: real(.35), hood: real(.15),
   door: { wide: real(1.3), spring: real(2.3) },
   window: { wide: real(.7), sill: real(1.4), spring: real(3.3) },  // a lancet, from the floor of its storey
+  slit: { wide: real(.32), sill: real(1.6), spring: real(3.4) },   // an arrow slit, in the towers of a gate
   belfry: { wide: real(1.5), sill: real(.9), spring: real(2.5) },
   parapet: { out: real(.45), thick: real(.5), high: real(1.1), merlon: real(.9), tooth: real(1.1), gap: real(.7), corbel: real(.6) },
   spire: { low: 2.1, high: 3.4 },                // its height, in radii of the face it stands on
@@ -59,13 +60,15 @@ export const lengths = (sides) => { const c = corners(sides); return c.map((p, i
 /**
  * A tower: `shape` (TOWER_SHAPE or auto), `crown` (CROWN or auto) and `height`, the share of the usual one. The plan has its stages
  * from the foot up, each with its faces as [angle, distance], the faces of the inside, the openings of every face, and its crown.
+ * `flank` makes it a tower beside a gate (plans/gate.js), of that `radius` and `storeys`: it has no door and no belfry, and arrow slits.
  */
-export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1 }) {
+export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1, flank = null }) {
   const T = TOWER, rand = mulberry32((seed ^ 0x7a3d1c55) >>> 0), draw = (low, high) => low + (high - low) * rand();
   const shape = wanted === AUTO ? [TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND][Math.floor(rand() * 3)] : wanted;
   const crown = ending === AUTO ? (rand() < .5 ? CROWN.SPIRE : CROWN.BATTLEMENT) : ending;
-  const radius = draw(T.radius.low, T.radius.high), storeys = Math.max(3, Math.round(draw(T.high.low, T.high.high) * height / T.storey));
-  const high = storeys * T.storey, belfry = rand() < .65, stages = 1 + Math.floor(rand() * 3), back = draw(T.setback.low, T.setback.high);
+  const own = draw(T.radius.low, T.radius.high), tall = Math.max(3, Math.round(draw(T.high.low, T.high.high) * height / T.storey));
+  const radius = flank ? flank.radius : own, storeys = flank ? flank.storeys : tall, gone = rand() < .65, many = 1 + Math.floor(rand() * 3);
+  const high = storeys * T.storey, belfry = !flank && gone, stages = flank ? Math.min(2, many) : many, back = draw(T.setback.low, T.setback.high);
   const spire = crown === CROWN.SPIRE || rand() < .45 ? draw(T.spire.low, T.spire.high) : 0;
   const pattern = Math.floor(rand() * 3), turn = Math.floor(rand() * 8);
   // Stages: the lower ones are wider by a set-back each, and every stage begins at the floor of a storey.
@@ -77,12 +80,12 @@ export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO
   const open = base.map((_, i) => i).filter((i) => wide[i]), lean = rand() < .5 ? 0 : .12, openings = [];
   const fit = (want, i) => Math.min(want, long[i] - 2 * (T.ring + T.hood) - real(.3));
   const arch = (i, wanted, floor, sill, spring, type) => { const w = fit(wanted, i); openings.push({ side: i, type, mid: 0, wide: w, sill: floor + sill, spring: floor + spring, rise: archRise(w, lean), lean }); };
-  arch(0, T.door.wide, 0, 0, T.door.spring, 'door');
-  const m = open.length, last = belfry ? storeys - 1 : storeys;
+  if (!flank) arch(0, T.door.wide, 0, 0, T.door.spring, 'door');
+  const m = open.length, last = belfry ? storeys - 1 : storeys, light = flank ? T.slit : T.window;
   for (let s = 1; s < last; s++) {
     // A spiral of single windows, as the stair inside climbs; pairs on opposite faces that change their axis; or rows over the door and behind.
     const picks = pattern === 0 ? [(turn + s * (m === 4 ? 1 : 3)) % m] : pattern === 1 ? [(s + turn) % (m / 2), (s + turn) % (m / 2) + m / 2] : [0, m / 2];
-    for (const k of picks) arch(open[k], T.window.wide, s * T.storey, T.window.sill, T.window.spring, 'window');
+    for (const k of picks) arch(open[k], light.wide, s * T.storey, light.sill, light.spring, 'window');
   }
   // The belfry has an opening on every wide face; an octagon on every other one.
   if (belfry) for (const [k, i] of open.entries()) if (shape !== TOWER_SHAPE.OCTAGON || k % 2 === 0) arch(i, T.belfry.wide, (storeys - 1) * T.storey, T.belfry.sill, T.belfry.spring, 'belfry');

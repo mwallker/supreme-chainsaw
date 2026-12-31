@@ -10,7 +10,7 @@ import { choices, masonryPlan, masonryReach, options } from '../../plans/masonry
 const titles = { bays: 'Bays', height: 'Height', ruin: 'Ruin' };
 /** The menus of the panel: the title of each choice in plans/masonry.js and of its values. */
 const menus = {
-  kind: ['Build', { [MASONRY.WALL]: 'Wall with buttresses', [MASONRY.ARCADE]: 'Arcade on columns', [MASONRY.TOWER]: 'Tower' }],
+  kind: ['Build', { [MASONRY.WALL]: 'Wall with buttresses', [MASONRY.ARCADE]: 'Arcade on columns', [MASONRY.TOWER]: 'Tower', [MASONRY.GATE]: 'Gatehouse' }],
   bay: ['Bays', { [BAY.BLANK]: 'Blank', [BAY.WINDOW]: 'Pointed windows', [BAY.ARCH]: 'Open arches' }],
   column: ['Columns', { [COLUMN.ROUND]: 'Round', [COLUMN.OCTAGON]: 'Octagonal', [COLUMN.CLUSTER]: 'Clustered' }],
   glazing: ['Windows', { [GLAZING.STAINED]: 'Stained glass', [GLAZING.EMPTY]: 'Empty' }],
@@ -23,6 +23,7 @@ const SHOWN = {
   [MASONRY.WALL]: ['bay', 'glazing', 'hood', 'portal', 'bays', 'height', 'ruin'],
   [MASONRY.ARCADE]: ['column', 'bays', 'height', 'ruin'],
   [MASONRY.TOWER]: ['shape', 'crown', 'height'],
+  [MASONRY.GATE]: ['shape', 'crown', 'height'],
 };
 const MENUS = ['bay', 'column', 'glazing', 'hood', 'shape', 'crown'];
 const defaults = () => ({ seed: 718, portal: false, ...Object.fromEntries([...Object.entries(choices).map(([id, all]) => [id, all[0]]), ...Object.entries(options).map(([id, o]) => [id, o.initial])]) });
@@ -85,7 +86,7 @@ export function mountMasonry(r, panel, rebuild) {
     for (const id of MENUS) selects[id].parentElement.hidden = !shown.includes(id);
     for (const { id, label } of sliders) label.hidden = !shown.includes(id);
     portal.checked = choice.portal; portal.parentElement.hidden = !shown.includes('portal');
-    const auto = plan.kind === MASONRY.ARCADE ? { column: plan.columns[0].shape } : plan.kind === MASONRY.TOWER ? { shape: plan.shape, crown: plan.crown } : { hood: plan.hood };
+    const auto = plan.kind === MASONRY.ARCADE ? { column: plan.columns[0].shape } : plan.kind === MASONRY.TOWER ? { shape: plan.shape, crown: plan.crown } : plan.kind === MASONRY.GATE ? { shape: plan.tower.shape, crown: plan.tower.crown } : { hood: plan.hood };
     for (const [id, value] of Object.entries(auto)) if (choice[id] === AUTO) selects[id].options[0].text = 'Auto: ' + menus[id][1][value].toLowerCase(); else selects[id].options[0].text = 'Auto';
     for (const { id, input, whole } of sliders) { input.value = whole ? choice[id] : Math.round(choice[id] * 100); input.oninput(); }
   }

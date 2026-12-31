@@ -57,6 +57,7 @@ const FILLED = { lit: true, liquid: BARREL.OIL, herb: ITEM.HEALROOT, tk: ELEMENT
 MODELS.set(`walls:${MASONRY.WALL}`, { group: GROUP.HOUSES, name: 'Cathedral wall', handled: true, sample: { seed: 5, bays: 2, ruin: 0 } });
 MODELS.set(`walls:${MASONRY.ARCADE}`, { group: GROUP.HOUSES, name: 'Arcade on columns', handled: true, sample: { seed: 5, bays: 2, ruin: 0 } });
 MODELS.set(`walls:${MASONRY.TOWER}`, { group: GROUP.HOUSES, name: 'Stone tower', handled: true, sample: { seed: 5, height: .8 } });
+MODELS.set(`walls:${MASONRY.GATE}`, { group: GROUP.HOUSES, name: 'Gatehouse', handled: true, sample: { seed: 5, height: .8 } });
 for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: GROUP.OBJECTS, name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: [OBJECT.SCAFFOLD, OBJECT.BURNING_SCAFFOLD, OBJECT.LEDGE].includes(id) });
 for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: GROUP.CREATURES, name: n, sample: {} });
 MODELS.set('creature:dummy', { group: GROUP.CREATURES, name: 'Training dummy', sample: {} });

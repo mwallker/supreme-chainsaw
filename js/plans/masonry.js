@@ -8,6 +8,7 @@ import { AUTO, BAY, COLUMN, CROWN, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } fro
 import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
 import { towerPlan, towerReach } from './tower.js';
+import { gatePlan, gateReach } from './gate.js';
 
 /** The courses of the ashlar: every top and step of a broken wall lies on one of them. */
 export const COURSE = real(.375);
@@ -45,7 +46,7 @@ export const options = {
 };
 /** What a plan can be told to be, with its default first. 'auto' leaves the choice to the seed. */
 export const choices = {
-  kind: [MASONRY.WALL, MASONRY.ARCADE, MASONRY.TOWER],
+  kind: [MASONRY.WALL, MASONRY.ARCADE, MASONRY.TOWER, MASONRY.GATE],
   bay: [AUTO, BAY.BLANK, BAY.WINDOW, BAY.ARCH],
   column: [AUTO, COLUMN.ROUND, COLUMN.OCTAGON, COLUMN.CLUSTER],
   glazing: [AUTO, GLAZING.STAINED, GLAZING.EMPTY],
@@ -111,6 +112,7 @@ export function masonryPlan({ seed = 1, portal = false, ...rest } = {}) {
   const { kind, bay: forced, column, glazing, hood: ends, shape: tower, crown } = Object.fromEntries(Object.keys(choices).map(id => [id, chosen(id, rest[id])]));
   // A tower draws from a stream of its own, so walls and arcades keep their seeds.
   if (kind === MASONRY.TOWER) return towerPlan({ seed, shape: tower, crown, height: clean('height', rest.height) });
+  if (kind === MASONRY.GATE) return gatePlan({ seed, shape: tower, crown, height: clean('height', rest.height) });
   const count = Math.round(clean('bays', rest.bays)), height = clean('height', rest.height), ruin = clean('ruin', rest.ruin);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed >>> 0);
@@ -204,6 +206,7 @@ function arcade({ seed, count, height, ruin, shape, lean, rEnds, falls, style })
 /** How far the plan reaches from its middle along x and z, for the ground that it takes. */
 export function masonryReach(plan) {
   if (plan.kind === MASONRY.TOWER) return towerReach(plan);
+  if (plan.kind === MASONRY.GATE) return gateReach(plan);
   const s = plan.sizes;
   if (plan.kind === MASONRY.ARCADE) { const half = Math.max(plan.thick, s.base.wide, s.capital.wide) / 2; return { x: plan.length / 2 + half, z0: -half, z1: half }; }
   return { x: plan.length / 2 + (plan.stub?.long || 0) + s.buttress.wide / 2, z0: -plan.thick / 2 - s.plinth.out, z1: plan.thick / 2 + s.buttress.deep + s.plinth.out };

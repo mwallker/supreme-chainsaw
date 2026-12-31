@@ -5,8 +5,11 @@ import { PIECE } from '../paint/sheet.js';
 import { corners, grown, lengths } from '../../../plans/tower.js';
 import { faceFrame } from './tower-body.js';
 
-/** On the faces `sides` of the top of the tower, whose walls end at `y`. `P` are the sizes of the parapet (plans/tower.js). */
-export function battlement(m, { sides, y, P }) {
+/**
+ * On the faces `sides` of the top of the tower, whose walls end at `y`. `P` are the sizes of the parapet (plans/tower.js). On a `round`
+ * tower each wide face carries one merlon and each narrow face between them is a gap, as its faces are too short for more.
+ */
+export function battlement(m, { sides, y, P, round = false }) {
   const outer = grown(sides, P.out), inner = grown(sides, P.out - P.thick), wall = corners(sides), o = corners(outer), i2 = corners(inner);
   const n = sides.length, top = y + P.high, coping = P.high * .08, at = (p, h) => [p[0], h, p[1]];
   // Corbels under the parapet, each of two blocks stepped out, and the underside of the parapet between them.
@@ -32,7 +35,8 @@ export function battlement(m, { sides, y, P }) {
   m.face(SURFACE.ASHLAR, i2.map((p) => at(p, y + .02)), [0, 1, 0], null, .8);
   // Merlons along every face of the parapet, from corner to corner.
   outer.forEach((_, i) => {
-    const L = lengths(outer)[i], count = Math.max(1, Math.round((L + P.gap) / (P.tooth + P.gap))), w = count > 1 ? (L - (count - 1) * P.gap) / count : L;
+    if (round && i % 2) return;
+    const L = lengths(outer)[i], count = round ? 1 : Math.max(1, Math.round((L + P.gap) / (P.tooth + P.gap))), w = count > 1 ? (L - (count - 1) * P.gap) / count : L;
     m.within(faceFrame(outer, i), () => {
       for (let k = 0; k < count; k++) {
         const x0 = -L / 2 + k * (w + P.gap), x1 = x0 + w;

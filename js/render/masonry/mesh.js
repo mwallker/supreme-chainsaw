@@ -28,19 +28,21 @@ export class Mason {
   }
   /**
    * Model with `draw()` in the frame of one face of a tower: its x runs along the face, its z out of it, and both turn by `turn` round
-   * the upright through `at` ([x, y, z]). Every element then works on that face as on a straight wall.
+   * the upright through `at` ([x, y, z]). Every element then works on that face as on a straight wall. Frames nest: one within another
+   * is in the space of the outer one, as a face of a tower that stands beside a gate.
    */
   within({ at, turn }, draw) {
     const before = this.frame, c = Math.cos(turn), s = Math.sin(turn);
-    this.frame = { at, c, s };
+    this.frame = { at, c, s, outer: before };
     try { draw(); } finally { this.frame = before; }
   }
-  /** A point of the frame in the world, and a way: x' = x cos + z sin, z' = -x sin + z cos. */
+  /** A point of the frame in the world, and a way: x' = x cos + z sin, z' = -x sin + z cos, frame by frame outwards. */
   #place(p, way = false) {
-    const f = this.frame;
-    if (!f) return p;
-    const x = f.c * p[0] + f.s * p[2], z = -f.s * p[0] + f.c * p[2];
-    return way ? [x, p[1], z] : [f.at[0] + x, f.at[1] + p[1], f.at[2] + z];
+    for (let f = this.frame; f; f = f.outer) {
+      const x = f.c * p[0] + f.s * p[2], z = -f.s * p[0] + f.c * p[2];
+      p = way ? [x, p[1], z] : [f.at[0] + x, f.at[1] + p[1], f.at[2] + z];
+    }
+    return p;
   }
   /** The ashlar at a point of a face that looks towards `n`: its courses lie level, and run on round every corner. */
   ashlarAt(p, n) {

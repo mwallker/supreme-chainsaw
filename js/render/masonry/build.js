@@ -11,6 +11,7 @@ import { column } from './elements/column.js';
 import { glazing } from './elements/glass.js';
 import { PROFILE, around, lining, loop, outside, run } from './elements/mouldings.js';
 import { towerBody } from './elements/tower-body.js';
+import { gatehouse } from './elements/gatehouse.js';
 import { spire } from './elements/spire.js';
 import { battlement } from './elements/battlement.js';
 import { wallBody } from './elements/wall.js';
@@ -23,8 +24,8 @@ export const DROP = .6;
 /** The model of `plan`: {group, triangles, dispose}. `materials` are those of materials.js. */
 export function buildMasonry(plan, materials) {
   const rand = mulberry32((plan.seed ^ 0x51ed27) >>> 0), m = new Mason({ shift: rand() * 4 });
-  if (plan.kind === MASONRY.ARCADE) arcade(m, plan, rand); else if (plan.kind === MASONRY.TOWER) tower(m, plan, rand); else wall(m, plan, rand);
-  const group = m.finish(materials, { [MASONRY.ARCADE]: 'Arcade', [MASONRY.TOWER]: 'Tower' }[plan.kind] || 'Wall');
+  if (plan.kind === MASONRY.ARCADE) arcade(m, plan, rand); else if (plan.kind === MASONRY.TOWER) tower(m, plan, rand); else if (plan.kind === MASONRY.GATE) gate(m, plan, rand); else wall(m, plan, rand);
+  const group = m.finish(materials, { [MASONRY.ARCADE]: 'Arcade', [MASONRY.TOWER]: 'Tower', [MASONRY.GATE]: 'Gate' }[plan.kind] || 'Wall');
   return { group, triangles: m.triangles, dispose() { group.removeFromParent(); for (const mesh of group.children) mesh.geometry.dispose(); } };
 }
 
@@ -105,11 +106,17 @@ function tower(m, plan, rand) {
   // A string course under the belfry, and the cornice or the corbels of the battlements under the crown.
   if (plan.belfry) loop(m, corners(top), outs(top), plan.high - T.storey + T.belfry.sill - T.string.high, PROFILE.string(T.string.high, T.string.out), rand);
   if (plan.crown === CROWN.BATTLEMENT) {
-    battlement(m, { sides: top, y: plan.high, P: T.parapet });
+    battlement(m, { sides: top, y: plan.high, P: T.parapet, round: plan.round });
     if (plan.spire) { const base = grown(top, T.parapet.out - T.parapet.thick - .25); spire(m, { sides: base, y: plan.high, high: plan.spire * base[0][1], round: plan.round }); }
     return;
   }
   loop(m, corners(top), outs(top), plan.high - T.cornice.high, PROFILE.cornice(T.cornice.high, T.cornice.out), rand);
   const base = grown(top, T.cornice.out + T.eaves);
   spire(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
+}
+
+function gate(m, plan, rand) {
+  // The towers stand at both ends of the block, each built as a tower of its own in a frame of its own.
+  for (const side of [-1, 1]) m.within({ at: [side * plan.x, 0, plan.z], turn: 0 }, () => tower(m, plan.tower, rand));
+  gatehouse(m, plan, -DROP, rand);
 }
