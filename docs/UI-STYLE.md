@@ -72,7 +72,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Use | Font | State |
 |---|---|---|
-| Title and words of the loading screen | Bellwake, small capitals. It has the letters A to Z only; other signs come from Crimson Text | in use |
+| Title and words of the loading screen | Bellwake (`vendor/fonts/bellwake.woff2`), small capitals. It has Latin, Cyrillic, figures and signs | in use |
 | Title of the game | Crimson Text 700, 46 px, letter spacing .04em | in use |
 | Title of a window | Crimson Text 700, 28 px | to start from |
 | Heading in a window | Crimson Text 700, 18 px | to start from |

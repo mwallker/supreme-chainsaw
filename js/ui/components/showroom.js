@@ -48,7 +48,7 @@ const glassControls = (width, height, own) => ({
   Proportions: { variety: percent('Variety', 0, 100, 100, 'How far the seed may stray from the reference'), lead: percent('Lead', 50, 200), border: percent('Rail width', 50, 200), corner: percent('Corners', 60, 160) },
   Glass: { texture: percent('Texture', 0, 200), field: percent('Middle: solid', 0, 100), ...own },
 });
-const DAWN = { STILL: 0, RUNS: 1, FAILED: 2 }, PLACES = [['Usual', 'The Sunken Choir'], ['Short', 'Emberwake'], ['Long', 'The road through the drowned forest of the old kings']];
+const DAWN = { STILL: 0, RUNS: 1, FAILED: 2 }, PLACES = [['Usual', 'The Sunken Choir'], ['Short', 'Emberwake'], ['Long', 'The road through the drowned forest of the old kings'], ['Cyrillic', 'Затонувший хор, глава 12']];
 const LOOK = { BOTH: 0, LIGHT: 1, DARK: 2 }, CUTS = [CUT.CELLS, CUT.TRIANGLES];
 const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, seam = .6, vivid = 1, texture = 1, facets = 0, grain = 0 }, edge, lead = 100) => ({
   '': {
