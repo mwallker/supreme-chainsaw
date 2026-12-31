@@ -1,12 +1,17 @@
-// Pointers of stained glass, one for each kind of target (data/targets.js): an arrow of silver with cream and blue glass, a sign of cut stone beside it,
+// Pointers of stained glass, one for each kind of target (data/targets.js): an arrow of silver with cream and blue glass, a sign of cut stone on top of it,
 // and a sword for an enemy. They are painted from shapes and materials (data/pointer-art.js) at whatever size is asked for, into plain pixels, so the
 // same painter runs without a screen. The browser gets them as pictures for CSS `cursor`: the system draws them, and they never lag behind the mouse.
+import { TARGET } from '../data/enums.js';
 import { POINTER_ART } from '../data/pointer-art.js';
 import { measure, rings, within } from '../data/vector-path.js';
 import { vnoise } from '../rng.js';
 
 /** A pointer is about 390 units across. */
 const ACROSS = 392, MARGIN = 10;
+/** How far each sign is moved up and to the left from where the reference has it, so that it lies on the arrow and covers part of it. */
+const ON_ARROW = {
+  [TARGET.ALLY]: 36, [TARGET.NPC]: 36, [TARGET.LOOT]: 60, [TARGET.GATHER]: 56, [TARGET.USE]: 42, [TARGET.BREAK]: 40, [TARGET.HAZARD]: 74, 'out-of-reach': 48,
+};
 /** The pointers there are: by kind of target, `plain` for all else, and `out-of-reach` while one aims too far. */
 export const POINTERS = Object.freeze(Object.keys(POINTER_ART.kinds));
 
@@ -97,13 +102,14 @@ function color(part, x, y, out) {
  */
 export function paintPointer(kind, size) {
   const scale = size / ACROSS, fine = size < 100 ? 4 : size < 200 ? 3 : 2, step = 1 / (scale * fine), wide = size * fine, colors = new Float32Array(wide * wide * 4), out = [0, 0, 0], all = { d: 0, nx: 0, ny: 0 };
-  for (const part of POINTER_ART.kinds[kind].map(ready)) {
+  for (const [index, part] of POINTER_ART.kinds[kind].map(ready).entries()) {
+    const shift = index ? ON_ARROW[kind] ?? 0 : 0; // the arrow comes first
     const ink = part.ink > 5 ? Math.max(part.ink, .9 / scale) : part.ink, [x0, y0, x1, y1] = part.box; // the line round a pointer never gets too thin to see
-    const from = (v) => Math.max(0, Math.floor((v - ink + MARGIN) / step)), to = (v) => Math.min(wide, Math.ceil((v + ink + MARGIN) / step));
+    const from = (v) => Math.max(0, Math.floor((v - ink - shift + MARGIN) / step)), to = (v) => Math.min(wide, Math.ceil((v + ink - shift + MARGIN) / step));
     for (let j = from(y0); j < to(y1); j++) {
-      const y = (j + .5) * step - MARGIN;
+      const y = (j + .5) * step - MARGIN + shift;
       for (let i = from(x0); i < to(x1); i++) {
-        const x = (i + .5) * step - MARGIN;
+        const x = (i + .5) * step - MARGIN + shift;
         if (measure(part.shape, x, y, all).d > ink) continue;
         const c = all.d > 0 ? POINTER_ART.ink : color(part, x, y, out), at = (j * wide + i) * 4;
         colors[at] = c[0]; colors[at + 1] = c[1]; colors[at + 2] = c[2]; colors[at + 3] = 1;
