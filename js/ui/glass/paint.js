@@ -1,6 +1,6 @@
 // Paints the plan of a stained-glass frame into pixels. Uses no canvas, so that the same seed gives the same picture everywhere.
 //
-// The lead is a field of distances: every line adds to it, and the sharp corners between lines fill up as with solder. Each spot is lit as part of
+// The lead is a field of distances: every line adds to it, and the sharp corners between lines fill up as with solder; where lines run on along each other nothing is added. Each spot is lit as part of
 // the line it lies on, so crossing lines stay apart to the eye. The panes are found by filling the space between the lines, so any plan works, and each pane is cut from its own
 // place in the glass.
 import { mulberry32, vnoise } from '../../rng.js';
@@ -49,6 +49,22 @@ function look(map, u, v) {
   const x = Math.floor(u), y = Math.floor(v), fx = u - x, fy = v - y, a = (y & 255) << 8, b = (y + 1 & 255) << 8, i = x & 255, k = x + 1 & 255;
   const p = map[a + i] + (map[a + k] - map[a + i]) * fx, q = map[b + i] + (map[b + k] - map[b + i]) * fx;
   return p + (q - p) * fy;
+}
+
+/**
+ * The direction of a line at each of its points, as x, y in turn, so that light turns gradually along a curve made of short pieces. Both are 0 at its
+ * ends and where it breaks. Beside a long straight piece the direction is that of the piece.
+ */
+function directions(points) {
+  const out = new Float64Array(points.length * 2);
+  for (let i = 1; i < points.length - 1; i++) {
+    const ax = points[i][0] - points[i - 1][0], ay = points[i][1] - points[i - 1][1], bx = points[i + 1][0] - points[i][0], by = points[i + 1][1] - points[i][1];
+    const a = Math.hypot(ax, ay) || 1, b = Math.hypot(bx, by) || 1;
+    if ((ax * bx + ay * by) / (a * b) < .9) continue;
+    const part = a > b * 6 ? 0 : b > a * 6 ? 1 : a / (a + b), x = ax / a * (1 - part) + bx / b * part, y = ay / a * (1 - part) + by / b * part, len = Math.hypot(x, y);
+    out[i * 2] = x / len; out[i * 2 + 1] = y / len;
+  }
+  return out;
 }
 
 /** Which pane every spot belongs to: fills the space between the lines on a coarse grid. */
@@ -122,8 +138,9 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
     }
   });
 
+  const ways = lines.map(({ points }) => directions(points));
   const clear = Math.max(2 / ratio, l * .5), SS = l * ratio < 14 ? 2 : 1, n = TILE * SS, step = 1 / (ratio * SS);
-  const sum = new Float64Array(n * n), own = new Float32Array(n * n), best = new Float32Array(n * n), bestT = new Float32Array(n * n), bestLit = new Float32Array(n * n), ownX = new Float32Array(n * n), ownY = new Float32Array(n * n), ownW = new Float32Array(n * n);
+  const sum = new Float64Array(n * n), own = new Float32Array(n * n), best = new Float32Array(n * n), bestT = new Float32Array(n * n), bestX = new Float32Array(n * n), bestY = new Float32Array(n * n), ownX = new Float32Array(n * n), ownY = new Float32Array(n * n), ownW = new Float32Array(n * n);
   const lx = .07, ly = -.997; // the light comes from above, and hardly from the right
   const col = [0, 0, 0, 0];
   const mix = (c, t) => { col[0] += (c[0] - col[0]) * t; col[1] += (c[1] - col[1]) * t; col[2] += (c[2] - col[2]) * t; };
@@ -206,12 +223,13 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
     const right = Math.min(TILE, W - ox), bottom = Math.min(TILE, H - oy);
     if (many) { sum.fill(0); best.fill(Infinity); }
     for (const [id, parts] of bin) {
-      const { points, half } = lines[id], even = typeof half === 'number';
+      const { points, half } = lines[id], even = typeof half === 'number', way = ways[id];
       own.fill(Infinity); // how far outside of this line
       let ax0 = m, ax1 = -1, ay0 = m, ay1 = -1;
       for (const i of parts) {
         const thick = even ? half : half[i - 1], more = even ? 0 : half[i] - thick, reach = far + Math.max(thick, thick + more);
-        const [ax, ay] = points[i - 1], dx = points[i][0] - ax, dy = points[i][1] - ay, len = dx * dx + dy * dy || 1;
+        const [ax, ay] = points[i - 1], dx = points[i][0] - ax, dy = points[i][1] - ay, len = dx * dx + dy * dy || 1, long = Math.sqrt(len);
+        const fx = way[i * 2 - 2], fy = way[i * 2 - 1], gx = way[i * 2], gy = way[i * 2 + 1], ux = dx / long, uy = dy / long, bendy = fx || fy, on = gx || gy;
         const sx0 = Math.max(0, Math.floor((Math.min(ax, ax + dx) - reach - x0) / st)), sx1 = Math.min(right * ss - 1, Math.ceil((Math.max(ax, ax + dx) + reach - x0) / st));
         const sy0 = Math.max(0, Math.floor((Math.min(ay, ay + dy) - reach - y0) / st)), sy1 = Math.min(bottom * ss - 1, Math.ceil((Math.max(ay, ay + dy) + reach - y0) / st));
         ax0 = Math.min(ax0, sx0); ax1 = Math.max(ax1, sx1); ay0 = Math.min(ay0, sy0); ay1 = Math.max(ay1, sy1);
@@ -220,14 +238,17 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
           const px = x0 + (x + .5) * st - ax, py = y0 + (y + .5) * st - ay, t = clamp((px * dx + py * dy) / len), qx = px - dx * t, qy = py - dy * t, w = thick + more * t, dd = qx * qx + qy * qy, cap = w + (own[o] < far ? own[o] : far);
           if (dd >= cap * cap) continue;
           const d = Math.sqrt(dd) - w;
-          own[o] = d; ownX[o] = qx / (d + w || 1); ownY[o] = qy / (d + w || 1); ownW[o] = w;
+          own[o] = d; ownW[o] = w;
+          if (t <= 0 && !bendy || t >= 1 && !on) { ownX[o] = qx / (d + w || 1); ownY[o] = qy / (d + w || 1); continue; } // round its end
+          const vx = (bendy ? fx : ux) * (1 - t) + (on ? gx : ux) * t, vy = (bendy ? fy : uy) * (1 - t) + (on ? gy : uy) * t, side = px * uy - py * ux < 0 ? -1 : 1;
+          ownX[o] = vy * side; ownY[o] = -vx * side;
         }
       }
       for (let y = ay0; y <= ay1; y++) for (let x = ax0, o = y * n + ax0; x <= ax1; x++, o++) {
         const d = own[o];
         if (d > far) continue;
-        sum[o] += Math.exp(-k * d);
-        if (d < best[o]) { best[o] = d; bestT[o] = 1 + d / ownW[o]; bestLit[o] = ownX[o] * lx + ownY[o] * ly; }
+        const add = Math.exp(-k * d), first = best[o] === Infinity, solder = first ? 0 : smooth(0, .35, 1 - ownX[o] * bestX[o] - ownY[o] * bestY[o]); // none where both face the same way
+        if (d < best[o]) { sum[o] = add + sum[o] * solder; best[o] = d; bestT[o] = 1 + d / ownW[o]; bestX[o] = ownX[o]; bestY[o] = ownY[o]; } else sum[o] += add * solder;
       }
     }
     for (let py = 0; py < bottom; py++) for (let px = 0; px < right; px++) {
@@ -235,7 +256,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
       const o0 = py * ss * n + px * ss, looks = ss > 1 && best[o0] > clear ? 1 : ss, mid = looks < ss ? .5 * ss : .5; // away from the lead one look is enough
       for (let sy = 0; sy < looks; sy++) for (let sx = 0; sx < looks; sx++) {
         const qx = px * ss + sx, qy = py * ss + sy, o = qy * n + qx, x = x0 + (qx + mid) * st, y = y0 + (qy + mid) * st;
-        const s = many ? sum[o] : 0, gap = s > 0 ? Math.min(far, -Math.log(s) / k) : far, lit = s > 0 ? bestLit[o] : 0;
+        const s = many ? sum[o] : 0, gap = s > 0 ? Math.min(far, -Math.log(s) / k) : far, lit = s > 0 ? bestX[o] * lx + bestY[o] * ly : 0;
         const q = paneAt(x, y);
         const cover = many ? clamp(.5 - gap / st) : 0;
         if (cover < 1 && x > l / 2 && y > l / 2 && x < width - l / 2 && y < height - l / 2) { // there is no glass outside of the frame

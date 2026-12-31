@@ -81,10 +81,12 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
   const blade = (points) => { quarter.push({ points, half: points.map((_, i) => l / 2 * lerp(.5, 1, Math.min(1, i / points.length * 2))) }); return points; };
   const pane = (x, y, kind) => panes.push({ x, y, kind });
 
-  // ---- the double arch, and its tail in the rail
+  // ---- the double arch, and its tail in the rail. A curve that runs on into a straight line, or into another curve, sets out in its direction: only
+  // where lead comes together in a point may it break
   const knot = [r, c], ax = lerp(r, h, (trait.apex * h - r * .5) / (h - r * .5)), ay = Math.max(c * trait.rise, l * 2.4), cy = Math.max(c * trait.cusp, ay + l * 1.5);
-  const rising = bend(knot, [r + (ax - r) * .21, lerp(c, ay, .52)], [ax - (ax - r) * .4, ay], [ax, ay], 30);
-  const arch = line([...rising, ...bend([ax, ay], [lerp(ax, h, .42), ay], [lerp(ax, h, .76), lerp(ay, cy, .42)], [h, cy]).slice(1)]);
+  const rising = bend(knot, [r, lerp(c, ay, .46)], [ax - (ax - r) * .54, ay], [ax, ay], 30);
+  const arch = [...rising, ...bend([ax, ay], [lerp(ax, h, .42), ay], [lerp(ax, h, .76), lerp(ay, cy, .42)], [h, cy]).slice(1)];
+  whole.push({ points: [...arch.toReversed(), ...arch.map(([x, y]) => [x, L - y])], half: l / 2 }); // from cusp to cusp in one piece, with the edge of the rail between
   line([[h, cy - l * .3], [h, cy + l * 1.5]], [l * .62, 0]); // both arches end in one sharp point
   const tail = Math.min(gap * 3, (L / 2 - c) * .8);
   const reachOf = gap * 2.3 * trait.drop, first = c + tail + reachOf * .9, span = L - 2 * first, places = []; // where the blue drops of the rail are
@@ -93,7 +95,7 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
     const n = Math.min(some, Math.floor(span / (reachOf * 1.9)) + 1);
     for (let i = 0; i < n; i++) places.push(first + span * i / (n - 1));
   } else if (some > 0 && L - 2 * (c + tail) > reachOf * 1.6) places.push(L / 2);
-  if (places.length) line(bend(knot, [r - gap * .45, c + tail * .25], [base + gap * .22, c + tail * .58], [base, c + tail]));
+  if (places.length) line(bend(knot, [r, c + tail * .36], [base, c + tail * .5], [base, c + tail]));
 
   // ---- the star between the frame and the cusp
   let sy = lerp(e, Math.min(cy * .44, ay), .82);
@@ -104,8 +106,8 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
   const foot = Math.min(sy + sx * 1.05, cy), lower = [[h, cy], ...bend([h - l * .1, foot], [h - sx * .07, lerp(sy, foot, .5)], [h - sx * .45, sy + sx * .1], [side, sy])];
   if (roomy && (arms ?? detail >= .4)) { // both run on beyond the point where they cross: down to the arch, and up to the frame
     const down = side - Math.min(sx * 1.05, reach * .3), up = side - Math.min(sx * 1.95, reach * .5);
-    line([...upper, ...bend([side, sy], [side - (side - down) * .4, sy + sx * .04], [lerp(down, side, .3), lerp(sy, at(arch, 0, down), .6)], [down, at(arch, 0, down)]).slice(1)]);
-    line([...lower, ...bend([side, sy], [side - (side - up) * .3, lerp(sy, e, .36)], [lerp(up, side, .42), lerp(sy, e, .86)], [up, e]).slice(1)]);
+    line([...upper, ...bend([side, sy], [side - (side - down) * .4, sy + (side - down) * .4 * (.1 / .38)], [lerp(down, side, .3), lerp(sy, at(arch, 0, down), .6)], [down, at(arch, 0, down)]).slice(1)]);
+    line([...lower, ...bend([side, sy], [side - (side - up) * .3, sy - (side - up) * .3 * (.1 / .55)], [lerp(up, side, .42), e], [up, e]).slice(1)]);
   } else { line(upper); line(lower); }
   pane(h, sy, PANE.STAR);
 
@@ -150,13 +152,11 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
     if (Math.hypot(best.s[0] - p[0], best.s[1] - p[1]) > l * 2.5) { line([p, best.s]); tied++; }
   }
 
-  // ---- the rail: a line along its middle, one along its edge, and scallops that swing between them round blue drops
-  const down = (x, y) => whole.push({ half: l / 2, points: [[x, y], [x, L - y]] });
-  if (split) down(base, at(beside[0] ?? straight ?? [], 0, base) ?? e);
-  down(r, c);
+  // ---- the rail: a line along its middle, and scallops that swing between it and the edge round blue drops
+  if (split) { const y = at(beside[0] ?? straight ?? [], 0, base) ?? e; whole.push({ half: l / 2, points: [[base, y], [base, L - y]] }); }
   for (const y of places) {
     for (const way of [-1, 1]) {
-      const swing = bend([r - l * .15, y], [r - gap * .38, y + way * reachOf * .25], [base + gap * .12, y + way * reachOf * .62], [base, y + way * reachOf]);
+      const swing = bend([r - l * .15, y], [r - gap * .38, y + way * reachOf * .25], [base, y + way * reachOf * .56], [base, y + way * reachOf]);
       whole.push({ points: swing, half: l / 2 });
     }
     panes.push({ x: base + l * .5 + (gap - l) * .35, y, kind: PANE.DROP, whole: true });
