@@ -54,7 +54,7 @@ tests/scenery.test.js   data/levels.js names only what exists, and all of it fin
 server/   the relay for multiplayer, a Cloudflare Worker, see NETWORK.md
 tests/rooms.test.js   a game of four over the relay, and how transports are chosen
 tools/build.mjs     makes dist/ for a static host (`npm run build`), see DEPLOY.md
-tools/balance.mjs   bot-vs-bot balance harness (see above); BALANCE.md is its report
+tools/balance.mjs   bot-vs-bot balance harness (see BALANCING.md); BALANCE.md is its report
 tools/perf-buildings.mjs  speed of the building generator and the painted look (`npm run perf`, `npm run perf:paint`), see BUILDINGS-PERFORMANCE.md
 tools/shoot-tree.mjs  pictures of generated trees, and with --measure their speed, see TREES.md
 tools/stress.mjs    stress test (`npm run stress`): grass, a wood and 0 to 20 houses while the camera circles. To watch it, open /stress-test.html on the dev server
