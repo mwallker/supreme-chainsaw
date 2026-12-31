@@ -19,7 +19,7 @@ const canvas = glassCanvas({ width: 900, height: 1500, seed: 7 }); // a picture 
 | `width`, `height` | Size in CSS pixels. `dressInGlass` takes that of the element | |
 | `seed` | The same seed gives the same picture, and keeps its character at other sizes | 1 |
 | `variety` | How far the seed may stray from the proportions of the reference, 0 to 1 | 1 |
-| `lead`, `border`, `corner` | Width of the lead and of the rail, and the reach of the corners, in pixels | from the size |
+| `lead`, `border`, `corner` | Width of the lead and of the rail, and the reach of the corners, in pixels | from the size; with `detail` below 1 the rail and the corners draw in towards the edge |
 | `upright` | Stars at the top and bottom instead of the sides | on the short sides |
 | `detail` | How many lines there are: 0 is the frame, the arches and the stars alone, 2 as many as find room | 1, as in the reference |
 | `fan`, `fanSide` | Lines from each corner knot to the side with the star, and to the other | by `detail` and seed |

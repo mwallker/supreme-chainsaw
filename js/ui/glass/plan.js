@@ -50,7 +50,7 @@ const BLUES = [[0, 1], [0, 1], [-1, 0], [0], [0, 2], [0, 1, 2]];
 /**
  * The plan of a frame of `width` × `height`, in any unit; use CSS pixels for a page. `variety` is how far the seed may stray from the proportions of
  * the reference: 0 is the reference itself. `lead`, `border` (width of the rail) and `corner` (from the corner to the knot) are in the same unit; left
- * out, they follow from the size, and `usual` in the result says what they are. `upright` says that the stars are at the top and bottom instead of the
+ * out, they follow from the size and from `detail`, and `usual` in the result says what they are. `upright` says that the stars are at the top and bottom instead of the
  * sides; left out, they are on the short sides.
  *
  * `detail` is how many lines there are: 1 as in the reference, 0 only the frame, the arches and the stars, 2 as many as find room. The rest fix the
@@ -69,7 +69,9 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
     tie: choose(1, [0, 1, 1, 2]), tieAt: vary(.6, .45, .7), drops: vary(14, 9.5, 18), drop: vary(1, .8, 1.25), star: vary(1, .9, 1.15), sway: [0, 1, 2, 3, 4].map(() => vary(0, -1, 1)),
   };
 
-  const usual = { lead: 6.4 * grown(short, .34), border: 43 * grown(short, .6), corner: 190 * grown(short, .56) };
+  const thin = 6.4 * grown(short, .34), few = clamp(detail, 0, 1); // with fewer lines to hold, the rail and the corners draw in towards the edge
+  const rail = 43 * grown(short, .6) * lerp(drops > 0 ? .8 : .42, 1, few ** .8);
+  const usual = { lead: thin, border: Math.max(rail, thin * (drops > 0 ? 3.2 : 2.4)), corner: 190 * grown(short, .56) * lerp(.62, 1, few ** .8) };
   const l = lead ?? usual.lead, e = l * .5, r = Math.min(border ?? usual.border, h * .4), c = Math.min((corner ?? usual.corner) * trait.corner, L * .4);
   const share = (count) => Math.round(count * detail), rays = { top: fan ?? share(trait.top), side: fanSide ?? share(trait.side) };
   const split = r > l * 5 && (strips ?? (detail >= .5 ? 2 : 1)) > 1, base = split ? r / 2 : e, gap = r - base; // a narrow rail is a single strip

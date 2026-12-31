@@ -45,7 +45,7 @@ const fieldsOf = (group) => Object.assign({}, ...Object.values(CONTROLS[group].s
 
 /** What the generator is asked for by the values of a group, leaving out whatever is as usual. */
 function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
-  const { width, height } = v, { usual } = planGlass({ width, height }), out = { ...(group === 'option' ? MENU_OPTION : MENU_PANEL), seed }, fields = fieldsOf(group);
+  const { width, height } = v, { usual } = planGlass({ width, height, detail: detail / 100, ...(v.drops === AUTO ? {} : { drops: v.drops }) }), out = { ...(group === 'option' ? MENU_OPTION : MENU_PANEL), seed }, fields = fieldsOf(group);
   const share = { variety: v.variety, detail, texture: v.texture, field: v.field, fade: v.fade, wash: v.wash };
   for (const [id, value] of Object.entries(share)) if (value !== undefined && value !== fields[id].usual) out[id] = value / 100;
   for (const id of ['lead', 'border', 'corner']) if (v[id] !== 100) out[id] = +(usual[id] * v[id] / 100).toFixed(1);
