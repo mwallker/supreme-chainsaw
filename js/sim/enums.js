@@ -47,12 +47,14 @@ export const ACTION = Object.freeze({
   CHAT: 'chat', ALLOCATE: 'allocate', LEARN_TELEKINESIS: 'learnTelekinesis', SWAP: 'swap', PING: 'ping', MOVE: 'move', JUMP: 'jump',
   PUSH_OBJECT: 'pushObject', DRAG_OBJECT: 'dragObject', THROW_OBJECT: 'throwObject', ATTACK: 'attack', SKILL: 'skill', THROW: 'throw', USE: 'use',
   APPLY: 'apply', INTERACT: 'interact', COMBINE: 'combine', CRAFT: 'craft', EQUIP: 'equip', UNEQUIP: 'unequip', DROP: 'drop', TAKE: 'take',
-  GIVE: 'give', BUY: 'buy', SELL: 'sell', END_TURN: 'endTurn', STOP: 'stop',
+  GIVE: 'give', BUY: 'buy', SELL: 'sell', END_TURN: 'endTurn', STOP: 'stop', TALK: 'talk',
 });
+/** What a player does in a talk (`op` of a TALK action), see dialogue.js. */
+export const TALK = Object.freeze({ SAY: 'say', VOTE: 'vote', LISTEN: 'listen', ASK: 'ask', LEAVE: 'leave' });
 /** What can be done with a thing or a creature by hand, see defaultOptions() in interact.js. */
 export const OPTION = Object.freeze({
   ATTACK: 'attack', CRAFT: 'craft', GATHER: 'gather', GATHER_GLASS: 'gather_glass', LOCKED: 'locked', OPEN: 'open', OPEN_GATE: 'open_gate',
-  REPAIR: 'repair', REST: 'rest', SMASH: 'smash', TRADE: 'trade', TRAVEL: 'travel',
+  REPAIR: 'repair', REST: 'rest', SMASH: 'smash', TALK: 'talk', TRADE: 'trade', TRAVEL: 'travel',
 });
 
 // ---- building the world

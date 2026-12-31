@@ -11,7 +11,6 @@ import { los, walkable, isCreature } from '../../sim/map.js';
 import { searchArea, walkRoute } from '../../sim/walking.js';
 import { stackAt } from '../../sim/crafting.js';
 import { applyRulesFor, defaultOptions } from '../../sim/interact.js';
-import { isQuestAction } from '../../sim/quests.js';
 import { isHead } from '../../sim/stairs.js';
 import { esc, dist, areaRadius, workOn } from '../../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../../sim/hex.js';
@@ -34,14 +33,16 @@ export class Input extends Part {
    * @param {any} view
    * @param {import('./popups.js').Popups} popups
    * @param {any} renderer { cam, cv, hover, target, overlay, showLight, screenToTile(), targetAt(), pan(), prepareArea(), isWalking() }
-   * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar, cursor?: (kind: string | null) => void }} parts the keys work the first two as well; `cursor` is set() of cursors.js
+   * @param {{ panels: import('./panels.js').Panels, bar: import('./combat-bar.js').CombatBar, talk: import('./talk.js').Talk, cursor?: (kind: string | null) => void }} parts the keys work the
+   *   first two as well, and the world waits while the player speaks in the third; `cursor` is set() of cursors.js
    */
-  constructor(view, popups, renderer, { panels, bar, cursor = () => {} }) {
+  constructor(view, popups, renderer, { panels, bar, talk, cursor = () => {} }) {
     super(view, popups);
     this.r = renderer;
     this.panels = panels;
     this.bar = bar;
     this.cursor = cursor;
+    this.talk = talk;
     this.targeting = null;
     this.keys = new Set();
     this.bindInput();
@@ -395,6 +396,7 @@ export class Input extends Part {
   }
   /** Tap = click. In combat (your turn) and while targeting, the first tap previews (path, AP, hit %), the second confirms. */
   tap(sx, sy) {
+    if (this.talk.speaks()) return;
     if (this.walking()) return;
     const [x, y] = this.r.screenToTile(sx, sy);
     this.mouse = { x: sx, y: sy };
@@ -410,6 +412,7 @@ export class Input extends Part {
     this.defaultClick(x, y, sx, sy);
   }
   longPress(sx, sy) {
+    if (this.talk.speaks()) return;
     this.armed = null;
     if (this.walking()) return;
     if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* ignore */ }
@@ -432,6 +435,7 @@ export class Input extends Part {
       this.hideTileTip();
       if (this.walking()) return;
       const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
+      if (this.talk.speaks()) return;
       if (ev.button === 2) {
         if (this.targeting) { this.cancelTargeting(); return; }
         this.worldMenu(ev.clientX, ev.clientY, x, y);
@@ -543,11 +547,6 @@ export class Input extends Part {
     if (enemy) return this.send({ type: 'attack', target: enemy.id });
     for (const t of at) {
       const opts = defaultOptions(this.S, me, t).filter((o) => o.id !== 'smash');
-      if (opts.length > 1 && opts.some((opt) => isQuestAction(opt.id))) {
-        return this.popups.showCtx(sx, sy, t.name || objName(t), opts.map((opt) => ({
-          label: esc(opt.label), fn: () => this.send({ type: 'interact', target: t.id, opt: opt.id }),
-        })));
-      }
       if (opts.length) return this.send({ type: 'interact', target: t.id, opt: opts[0].id });
       // auto-use a gathering tool (axe on tree, pickaxe on rock, knife on wolf...)
       for (const { ref, s } of this.usableStacks()) {

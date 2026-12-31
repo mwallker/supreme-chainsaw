@@ -30,7 +30,7 @@ test('in a fight the area goes while the character walks and clicks do nothing u
   const renderer = { cv: canvas, cam: { zoom: 1 }, hover: null, target: null, screenToTile: () => cell, targetAt: () => ({ id: 'thing', kind: 'loot' }), isWalking: () => late, prepareArea() {}, get overlay() { return shown; }, set overlay(o) { shown = o; if (o?.area) areas.add(o.area); } };
   let pointer = null;
   const popups = { hideCtx() {}, toast() {}, showTip() {}, showCtx() {}, touchMode: false };
-  const input = new Input(view, popups, renderer, { panels: { stopPicking() {} }, bar: { renderActions() {} }, cursor: (kind) => { pointer = kind; } });
+  const input = new Input(view, popups, renderer, { panels: { stopPicking() {} }, bar: { renderActions() {} }, talk: { speaks: () => false }, cursor: (kind) => { pointer = kind; } });
   const press = (button = 0) => canvas.dispatchEvent(Object.assign(new Event('mousedown'), { button, clientX: 5, clientY: 5 }));
   canvas.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: 5, clientY: 5 }));
 

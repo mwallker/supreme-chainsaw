@@ -1,0 +1,75 @@
+/* The window of a talk, js/ui/dialogue.js, for the campaign and the playground. It looks like the panels of the campaign (.panel in style.css). */
+@font-face { font-family: 'Crimson Text'; src: url(../vendor/fonts/crimson-text-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+.dialogue { position: absolute; z-index: 7; left: 50%; bottom: 14px; transform: translateX(-50%); box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px;
+  width: min(1120px, calc(100% - 28px)); height: clamp(196px, 27vh, 250px); padding: 14px; border: 1px solid #786f67; border-radius: 7px; background: linear-gradient(155deg, #33292b, #211d21 55%, #252024);
+  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580, 0 12px 40px #000a; color: #ebdcc5; font: 15px/1.35 'Segoe UI', system-ui, sans-serif; pointer-events: auto; animation: dialogue-in .28s ease-out; }
+.dialogue[hidden], .dialogue [hidden] { display: none; }
+.dialogue:has(.face[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+@keyframes dialogue-in { from { opacity: 0; transform: translate(-50%, 24px); } }
+.dialogue * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #8e6e49 transparent; }
+.dialogue .face { height: 100%; min-height: 0; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid #8e6e49; border-radius: 5px; box-shadow: 0 0 0 3px #151216; }
+.dialogue .said, .dialogue .replies { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dialogue header { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding-bottom: 5px; border-bottom: 1px solid #ab835c80; }
+.dialogue h2 { margin: 0; font: 700 22px/1.1 'Crimson Text', Georgia, serif; color: #e6b778; }
+.dialogue .crowd { font-size: 13px; color: #c1ae92; }
+.dialogue .hear { margin-left: 8px; }
+.dialogue .who { color: color-mix(in srgb, var(--c) 70%, #fff); font-weight: 600; }
+.dialogue .log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; padding: 6px 8px 2px 0; }
+.dialogue .log p { margin: 0 0 7px; font-size: 16px; color: #f4e8d5; }
+.dialogue .log .player { font-size: 15px; color: #d9cbb5; }
+.dialogue .log .player b { color: color-mix(in srgb, var(--c) 70%, #fff); }
+.dialogue .log .player b::after { content: ':'; }
+.dialogue .log .event { font-style: italic; }
+.dialogue .log .note { font-size: 14px; color: #87e4c5; }
+.dialogue .log .past { opacity: .72; }
+.dialogue .replies { padding-left: 14px; border-left: 1px solid #ab835c80; }
+.dialogue .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.dialogue footer { flex: none; display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 5px; padding: 5px 4px 0 0; border-top: 1px solid #ab835c50; }
+.dialogue button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; margin: 0; padding: 5px 8px; border: 1px solid transparent; border-image: none; border-radius: 5px; background: none; box-shadow: none; filter: none;
+  color: #f1e4d0; font: inherit; text-align: left; text-shadow: none; cursor: var(--cursor-press, pointer); }
+.dialogue button:hover:not([aria-disabled]), .dialogue button:focus-visible { border: 1px solid #dbb987; border-image: none; background: #e6b77824; filter: none; }
+.dialogue button:focus-visible, .dialogue .log:focus-visible { outline: 2px solid #e6b778; outline-offset: -2px; }
+.dialogue button[aria-disabled] { color: #a99c8a; cursor: not-allowed; }
+.dialogue button.chosen { border-color: #87e4c5; background: #87e4c51c; }
+.dialogue kbd { flex: none; min-width: 23px; height: 23px; padding: 0 4px; border: 1px solid #8e6e49; border-radius: 4px; background: #19161a; color: #e6b778; font: 12px/21px 'Segoe UI', system-ui, sans-serif; text-align: center; }
+.dialogue .line { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dialogue .line .who { margin-right: 7px; padding: 1px 7px; border: 1px solid var(--c); border-radius: 9px; font-size: 12.5px; }
+/* what belongs to a listener has the colour of that player */
+.dialogue .mine, .dialogue .pass { border-color: color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 13%, transparent); }
+.dialogue .mine + .mine { margin-top: 3px; }
+.dialogue .pass { flex: 1 1 150px; margin-left: auto; max-width: max-content; width: auto; min-width: 0; }
+.dialogue .pass .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dialogue .pass .line .who { margin: 0 2px; }
+.dialogue q { margin-left: 7px; color: #c1ae92; font-size: 13px; }
+.dialogue .leave { flex: 0 0 auto; width: auto; }
+.dialogue .leave .line { white-space: nowrap; }
+.dialogue .tag { flex: none; padding: 0; border: 0; background: none; color: #f0ca78; font-size: 13px; font-weight: 600; }
+.dialogue [aria-disabled] .tag { color: #ff9d86; }
+.dialogue .votes { flex: none; display: flex; gap: 4px; }
+.dialogue .votes .who { padding: 1px 7px; border-radius: 9px; background: color-mix(in srgb, var(--c) 28%, #19161a); font-size: 12px; }
+.dialogue .ask { flex: none; width: auto; margin-left: auto; border-color: #8e6e49; background: linear-gradient(155deg, #6e4a31, #493025 65%, #302225); font-weight: 600; }
+.dialogue .ask.chosen { background: #87e4c51c; }
+
+/* the campaign while somebody talks, and what the others see of it */
+#game.talking #bottom, #game.talking #menubar { visibility: hidden; }
+/* Enter still opens the chat, so it has to stay focusable */
+#game.talking #logbox:not(:focus-within) { opacity: 0; pointer-events: none; }
+#game.talking #logbox:focus-within { bottom: min(270px, 54vh); }
+#talk-invite { position: absolute; z-index: 6; top: 14px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; }
+#talk-invite div { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border: 1px solid #786f67; border-radius: 7px; background: #252024f2; color: #ebdcc5; font-size: 14px; white-space: nowrap; }
+#talk-invite button { min-height: 32px; margin: 0; padding: 4px 14px; }
+
+@media (max-width: 760px) {
+  .dialogue, .dialogue:has(.face[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; bottom: 6px; width: calc(100% - 12px); height: min(52vh, 420px); padding: 10px; }
+  .dialogue .face { display: none; }
+  .dialogue .replies { padding: 4px 0 0; border: 0; border-top: 1px solid #ab835c80; }
+  #talk-invite div { white-space: normal; }
+  #talk-invite { width: min(300px, 70vw); }
+}
+@media (max-height: 500px) and (min-width: 761px), (max-height: 500px) and (orientation: landscape) {
+  .dialogue, .dialogue:has(.face[hidden]) { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.05fr); gap: 12px; height: min(56vh, 220px); bottom: 6px; padding: 9px; }
+  .dialogue .face { display: none; }
+  .dialogue .replies { padding: 0 0 0 10px; border: 0; border-left: 1px solid #ab835c80; }
+}
+@media (pointer: coarse) { .dialogue button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .dialogue { animation: none; } }

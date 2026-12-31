@@ -2,13 +2,14 @@
 
 ## Work on the playground only
 
-The levels of the campaign will be redone, and only they: its code (the HUD, the
-simulation, the network, the renderer) stays. So audits, dependency maps and other
-reading of the code cover `index.html` and everything it pulls in. New things are added to
-the playground (`vfx-showroom.html`) only. Do not launch the campaign, and do not check,
-photograph or measure anything in the running game. This goes before whatever is said
-about the campaign below and in `docs/`. Drawing code still belongs in the shared modules
-under `js/render/`.
+Only the content of the campaign will be rewritten: its map, quests, lines and other data. Its
+systems (the HUD, the simulation, the network, the renderer, talks) stay. So audits, dependency
+maps and other reading of the code cover `index.html` and everything it pulls in. A new system
+may be connected to the campaign: make it a module that knows no content, and show it in the
+playground (`vfx-showroom.html`) too. Everything else that is new goes to the playground only.
+Do not launch the campaign, and do not check, photograph or measure anything in the running
+game. This goes before whatever is said about the campaign below and in `docs/`. Drawing code
+still belongs in the shared modules under `js/render/`.
 
 ## Show interface changes
 
@@ -68,6 +69,16 @@ something the simulation emits is missing from the catalog.
 
 `tests/casts.test.js` checks that every name exists and that nothing changes before an
 ability lands.
+
+## Talks know nothing of quests
+
+- **Engine**, `js/sim/dialogue.js`: who speaks, listens, votes and gets the word, and what was said.
+- **Lines**, `js/data/dialogues.js`: what people say. A reply `does` an action of a quest by its id;
+  what that costs and changes stays in `js/data/quests.js`. Give a reply a `note` only where it is really needed.
+- **Window**, `js/ui/dialogue.js`: shows the model it is given. `js/ui/hud/talk.js` makes that of the campaign.
+
+`js/sim/talks.js` is the only place that puts engine, lines and quests together.
+`tests/dialogue.test.js` checks the rules, and that every line fits a quest.
 
 ## Walking knows nothing of combat
 

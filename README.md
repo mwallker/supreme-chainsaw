@@ -121,9 +121,11 @@ Each level is generated from a fixed seed: a road runs from the start camp (Leve
 
 Talk to **Mara** near the Greenwood village campfire to start **The Missing Courier**. Open the **Quest Journal** with **J** or the scroll button to review current objectives and clues. Teal diamonds mark the people and places the party knows to look for.
 
+People are spoken with in a conversation window: what was said at the left, what you can say at the right, chosen with the mouse or **1–9**, and **Esc** to leave. In co-op one player speaks. The others can listen from anywhere and vote for an option. Whoever stands within 4 m also sees the lines that only their own character could say, tagged with their name, and can ask to speak. The speaker may then hand the conversation over to them. A fight ends it.
+
 The party shares quest progress in solo and co-op campaigns. Choices can open or close routes. The player who picks an option pays its cost or receives its reward. Quest outcomes and pending reports are saved with the campaign. If area attacks or hazards kill Iven, return to Mara to report his death. The rescue stays failed after the report.
 
-Author quests in `js/data/quests.js`. An offer enters the first node, and each node can define an objective, a hint, map markers, and outgoing edges. The host checks edges with the same trigger in order. A guarded success edge can fall through to a recovery edge. Give a dialogue choice an `on` ID, a target role, and a label. Use `text` for notes and `say` for NPC replies. A `clue` ID records what the party learned. Mark an NPC `vulnerable: true` and give them HP and a status map to let hazards hurt them and emit `site_died`. Set `handoff: true` on a failed node to keep its report objective available. Use `requires` for quest prerequisites and stable IDs for quests and nodes, since saves refer to them.
+Author quests in `js/data/quests.js`. An offer enters the first node, and each node can define an objective, a hint, map markers, and outgoing edges. The host checks edges with the same trigger in order. A guarded success edge can fall through to a recovery edge. Give a choice an `on` ID, a target role, and a label. Write what is said for it in `js/data/dialogues.js`, as a reply that `does` `quest:` and that ID. Without a reply the label is shown. Use `text` for notes and `say` for NPC replies. A `clue` ID records what the party learned. Mark an NPC `vulnerable: true` and give them HP and a status map to let hazards hurt them and emit `site_died`. Set `handoff: true` on a failed node to keep its report objective available. Use `requires` for quest prerequisites and stable IDs for quests and nodes, since saves refer to them.
 
 | Trigger | Target and event data |
 |---|---|
@@ -142,6 +144,7 @@ Author quests in `js/data/quests.js`. An offer enters the first node, and each n
 
 An edge’s `when` array requires every condition. Nest `all`, `any`, or `not` to combine checks.
 
+- `stage: [nodeId, …]` checks which node the quest is at. `none` is a quest that has not begun.
 - `flag`, `clue`, `visited`, `alerted`, `cleared`, `siteDead`, `siteOpen`, and `questStatus: [questId, status]` check quest knowledge and progress.
 - `phase`, `inCombat`, `partySize`, and `partyDowned` check the time, combat state, and counts of online players.
 - `class`, `actorLevel`, `attribute: [name, minimum]`, `hpFraction`, `statusEffect`, and `skillReady` check the acting character.
@@ -333,6 +336,7 @@ js/
              worldgen.js (terrain, elevation, outcrops & climbing aids), map.js (elevation, climbing,
              A* with any-angle straightening, 3D line of sight), hex.js (cell grid math), entities.js
   net/       session.js (host diffing, client replica), rooms.js (opens and joins rooms on every transport), channel.js (messages, chunking), transports/ (tabs.js, peerjs.js, relay.js; manual.js, copy-paste WebRTC signalling, is not offered in the UI)
+  sim/dialogue.js  conversations: speaker, listeners, votes, handing over; data/dialogues.js has the lines, ui/dialogue.js the window, sim/talks.js joins them with the quests
   sim/light.js  the light of the location, light sources, per-tile light map, hit chance (shared by host & UI)
   sim/shade.js  which cells trees, houses, walls and cliffs keep the sun from; data/lighting.js has the sun and the light of each location
   render/    renderer3d.js (Three.js: instanced terrain/trees/rocks/grass, procedural creature & prop models,
