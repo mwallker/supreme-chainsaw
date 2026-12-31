@@ -1,6 +1,7 @@
 // The window of the backpack in smoked glass: the title with generated glass behind it, and within it the inventory of the campaign, js/ui/inventory.js, with all it can do (kinds, search, order,
 // groups, dragging), on the slots of slot.js. Styles are in css/smoked-window.css, css/backpack.css and css/slot.css.
-import { ITEMS, itemName, RARITY, rarityOf } from '../data/items.js';
+import { TIER } from '../data/enums.js';
+import { COAT, ITEMS, itemName, RARITY, rarityOf } from '../data/items.js';
 import { dressInGlass, TITLE_GLASS } from './glass/glass.js';
 import { Inventory } from './inventory.js';
 import { itemIcon } from './item-art.js';
@@ -29,7 +30,7 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
       drop();
       for (const place of root.querySelectorAll('[data-place]')) {
         const ref = place.dataset.place, stack = ref === '' ? null : owner.inv[+ref];
-        const look = stack ? { picture: itemIcon(stack.id) || `<span class="glyph">${ITEMS[stack.id].i}</span>`, title: itemName(stack), tint: RARITY[rarityOf(stack)].c, count: stack.q, selected: ref === picked } : {};
+        const look = stack ? { picture: itemIcon(stack.id) || `<span class="glyph">${ITEMS[stack.id].i}</span>`, title: itemName(stack), tint: RARITY[rarityOf(stack)].c, count: stack.q, star: rarityOf(stack) === TIER.LEGENDARY, coat: COAT[stack.d?.coat]?.c, selected: ref === picked } : {};
         const slot = createSlot({ kind: SLOT.ITEM, dark, glass: slotGlass, ...look });
         slot.element.classList.add('slot'); slot.element.dataset.ref = ref; slot.element.draggable = !!stack; slot.element.title = look.title ?? '';
         fit(slot); shown.push({ slot, ref }); place.replaceWith(slot.element);

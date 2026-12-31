@@ -101,7 +101,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
-![A backpack in its smoked window, and a bar of skills in smoked and in pale glass.](ui-style/slots.jpg)
+![A backpack in its smoked window, with dark slots and with light ones.](ui-style/slots.jpg)
 
 - **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. A key stands on a small plate of the color of the field, a count is plain digits with a halo of that color. Build them with `createSlot()` in
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
@@ -285,9 +285,9 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Light or dark slots.** The backpack has dark ones. Which the bar of skills gets is open, as for the HUD below.
+- **Light or dark slots,** for the backpack as for the bar of skills. The interface page shows both of each.
 - **Portraits** have no frame yet.
-- **Coated and legendary items.** The backpack of the campaign also marks coatings, and legendary items with a star. The new slots do not yet.
+- **Marks of items.** Legendary ones have a star in the corner, and a coating shines up from the lower edge inside the glass. The user asked for the marks but has not judged this look yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
 - **Sounds.** The game has none yet.

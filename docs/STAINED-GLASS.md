@@ -37,7 +37,7 @@ Which options suit which element is in the [interface guide](UI-STYLE.md#frames)
 ## Squares
 
 A slot for an item or a skill is glass all over, cut as the painted slots of the game are, with one large pane in the middle for the picture. An order with a `cut` is a
-square. **Slots in use**, **Item slot** and **Skill slot** on `ui-components.html` show them.
+square. **Backpack**, **Skill bar**, **Item slot** and **Skill slot** on `ui-components.html` show them.
 
 ```js
 import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './js/ui/glass/glass.js';

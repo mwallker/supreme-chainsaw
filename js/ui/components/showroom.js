@@ -1,6 +1,7 @@
 // The elements of the interface one by one, for ui-components.html: what one can choose from, how each is put on the stage, and its controls.
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
-import { ITEMS, RARITY, rarityOf } from '../../data/items.js';
+import { TIER } from '../../data/enums.js';
+import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
@@ -152,14 +153,16 @@ const optionButton = (title, props = {}) => make('button', { type: 'button', cla
 
 // ---- slots: what stands in them, and a board with every state and color of one kind, once in light glass and once in dark
 const PACK = [['healing_potion', 2], ['iron_sword', 1], ['storm_staff', 1], ['iron_mail', 1], ['gold', 24], ['frost_bomb', 3], ['tinderbox', 1], ['flask_water', 1], ['torch', 1], ['bandage', 2], ['wood', 1], ['stone', 1],
-  ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12], ['dagger', 1]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
-const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c });
+  ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12, { coat: 'fire' }], ['dagger', 1, { coat: 'poison' }]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
+const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c, star: rarityOf({ id, q: 1 }) === TIER.LEGENDARY });
 const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillIcon(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor('physical')) }; };
 const withoutLook = ({ dark, ...options }) => options;
+const slotGlass = (group, v) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) });
 function slotBoard(stage, state, kind) {
   const usual = kind === SLOT.SKILL ? skillLook('firebolt') : itemLook('iron_sword'), extra = kind === SLOT.SKILL ? { key: 1 } : { count: 3 };
   const states = [['Usual', {}], ['Selected', { selected: true }], ['Not available', { off: true }], ...(kind === SLOT.SKILL ? [['Too few AP', { missing: 1 }], ['Cooling down', { wait: 2 }]] : []), ['Empty', { picture: '' }]];
-  const colors = kind === SLOT.SKILL ? Object.entries(ELEMENT_COLOR).map(([id, tint]) => [id, { tint }]) : Object.values(RARITY).map(({ n, c }) => [n, { tint: c }]);
+  const colors = kind === SLOT.SKILL ? Object.entries(ELEMENT_COLOR).map(([id, tint]) => [id, { tint }]) : Object.entries(RARITY).map(([id, { n, c }]) => [n, { tint: c, star: id === TIER.LEGENDARY }]);
+  const coated = kind === SLOT.ITEM ? [Object.values(COAT).map(({ n, c }) => [n, { ...itemLook('dagger'), tint: RARITY[TIER.RARE].c, count: 1, coat: c }])] : [];
   const slots = [];
   let shown = '';
   const clear = () => { for (const { slot } of slots.splice(0)) slot.dispose(); stage.replaceChildren(); };
@@ -170,7 +173,7 @@ function slotBoard(stage, state, kind) {
         clear(); shown = sign;
         for (const dark of [false, true]) {
           if (v.look === (dark ? LOOK.LIGHT : LOOK.DARK)) continue;
-          const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors];
+          const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors, ...coated];
           stage.append(make('div', { className: `slot-board${dark ? ' dark' : ''}` }, ...rows.map((row) => make('div', {}, ...row.map(([title, change, seed]) => {
             const slot = createSlot({ kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
             slots.push({ slot, seed });
@@ -222,27 +225,53 @@ export const ELEMENTS = {
       into.append(make('div', { className: 'states' }, ...states.map(([title, props]) => { const b = optionButton('Continue', props); add(b); return make('div', {}, make('small', { textContent: title }), b); })));
     }),
   },
-  slots: {
-    title: 'Slots in use', kind: 'Stained glass', groups: ['title', 'item', 'skill'], note: 'The backpack has the kinds, search, order and groups of the one in the game. Drag items to swap them. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
+  backpack: {
+    title: 'Backpack', kind: 'Stained glass', groups: ['title', 'item'], note: 'The same backpack with dark slots and with light ones. It has the kinds, search, order and groups of the one in the game. Drag items to swap them.',
     mount(stage, state) {
-      const slots = [], owner = { inv: PACK.map(([id, q]) => ({ id, q })), eq: {}, stats: {} };
-      const send = ({ type, from, to }) => { if (type !== 'swap') return false; [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]]; return true; };
-      const glassOf = (group) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, state.values[group])) });
-      const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
-      const pack = createBackpack({ owner, send, closed: () => show(false) }), show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
-      const bars = [true, false].map((dark) => {
-        const bar = make('div', { className: 'bar' }), add = (look) => { const slot = createSlot({ kind: SLOT.SKILL, dark, ...look, pressed: () => { for (const o of slots) if (o.bar === bar) o.slot.update({ selected: o.slot === slot }); } }); slots.push({ bar, slot }); bar.append(slot.element); };
-        BAR.forEach((id, i) => add({ ...skillLook(id), key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 }));
-        add({});
-        return bar;
-      });
-      stage.append(make('div', { className: 'slots-in-use' }, pack.element, open, ...bars));
+      const owner = { inv: PACK.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }, packs = [];
+      const add = (dark) => {
+        const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
+        const pack = createBackpack({ owner, dark, closed: () => show(false), send({ type, from, to }) {
+          if (type !== 'swap') return false;
+          [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
+          for (const other of packs) if (other.pack !== pack) other.pack.refresh();
+          return true;
+        } });
+        const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
+        const figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark slots' : 'Light slots' }), pack.element, open);
+        packs.push({ pack, dark, figure });
+        return figure;
+      };
+      stage.append(make('div', { className: 'both-looks packs' }, add(true), add(false)));
       return {
         update() {
-          pack.update({ slots: glassOf('item'), title: { ...NOTHING, ...order('title', state.values.title) }, size: state.values.item.size });
-          for (const { slot } of slots) { slot.element.style.width = slot.element.style.height = `${state.values.skill.size}px`; slot.update({ glass: glassOf('skill') }); }
+          const { title, item } = state.values;
+          for (const { pack, dark, figure } of packs) { figure.hidden = item.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ slots: slotGlass('item', item), title: { ...NOTHING, ...order('title', title) }, size: item.size }); }
         },
-        dispose() { pack.dispose(); for (const { slot } of slots) slot.dispose(); },
+        dispose() { for (const { pack } of packs) pack.dispose(); },
+      };
+    },
+  },
+  skillbar: {
+    title: 'Skill bar', kind: 'Stained glass', groups: ['skill'], note: 'The same bar in dark glass and in light glass. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
+    mount(stage, state) {
+      const bars = [true, false].map((dark) => {
+        const slots = [], bar = make('div', { className: 'bar' });
+        const add = (look) => { const slot = createSlot({ kind: SLOT.SKILL, dark, ...look, pressed: () => { for (const other of slots) other.update({ selected: other === slot }); } }); slots.push(slot); bar.append(slot.element); };
+        BAR.forEach((id, i) => add({ ...skillLook(id), key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 }));
+        add({});
+        return { dark, slots, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), bar) };
+      });
+      stage.append(make('div', { className: 'both-looks' }, ...bars.map(({ figure }) => figure)));
+      return {
+        update() {
+          const { skill } = state.values;
+          for (const { dark, slots, figure } of bars) {
+            figure.hidden = skill.look === (dark ? LOOK.LIGHT : LOOK.DARK);
+            for (const slot of slots) { slot.element.style.width = slot.element.style.height = `${skill.size}px`; slot.update({ glass: slotGlass('skill', skill) }); }
+          }
+        },
+        dispose() { for (const { slots } of bars) for (const slot of slots) slot.dispose(); },
       };
     },
   },
@@ -264,7 +293,7 @@ export const ELEMENTS = {
       };
     },
   },
-  item: { title: 'Item slot', kind: 'Stained glass', groups: ['item'], note: 'The glass has the color of the rarity.', mount: (stage, state) => slotBoard(stage, state, SLOT.ITEM) },
+  item: { title: 'Item slot', kind: 'Stained glass', groups: ['item'], note: 'The glass has the color of the rarity. Legendary items have a star, and a coating shines from the lower edge.', mount: (stage, state) => slotBoard(stage, state, SLOT.ITEM) },
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',

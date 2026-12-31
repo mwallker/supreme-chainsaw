@@ -18,6 +18,11 @@
 .glass-slot .cost .out { background-image: none; }
 .glass-slot .wait { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--plate) 48%, transparent); font-size: 24px; }
 
+/* Marks of an item. A coating shines up from the lower edge and stays inside of the glass, so that it is not taken for the glow of a chosen slot. */
+.glass-slot .coat { position: absolute; inset: 1px; z-index: -1; pointer-events: none; border-bottom: 2px solid color-mix(in srgb, var(--coat) 80%, #fff);
+  background: radial-gradient(95% 72% at 50% 100%, color-mix(in srgb, var(--coat) 92%, transparent), color-mix(in srgb, var(--coat) 45%, transparent) 55%, transparent); }
+.glass-slot .star { position: absolute; right: 2px; top: 2px; width: 28%; height: 28%; pointer-events: none; background: url(../img/ui/rarity_star.png) center / contain no-repeat; filter: drop-shadow(0 0 .5px #4a2600) drop-shadow(0 0 1px #6b3a00) drop-shadow(0 1px 1px #0006); }
+
 /* What is chosen glows: light round it and in the glass from its edge, behind the picture. A thin rim lies under the light, so that it takes its color. It lights up once and then stands still. */
 .glass-slot { --edge: #ffffff; --light: #4f86ff; }
 .glass-slot.dark { --edge: #dcebff; --light: #7fb2ff; }

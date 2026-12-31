@@ -2,10 +2,10 @@
 
 ## Where we stopped: backpack and slots in stained glass, 2026-12-31
 
-Work is on branch `claude/clever-bohr-795ah7`, pushed, with no pull request. It is on the interface page only, `ui-components.html`: **Slots in use** shows all of it together, **Title of a window**, **Item slot** and
+Work began on branch `claude/clever-bohr-795ah7` and goes on in `claude/dazzling-thompson-eyveze`, which holds all of it. There is no pull request. It is on the interface page only, `ui-components.html`: **Backpack** and **Skill bar** show the slots in use, each in dark and in light glass (the user asked for two entries instead of one), **Title of a window**, **Item slot** and
 **Skill slot** the parts with sliders. The campaign still has its painted slots and window.
 
-![The backpack in its smoked window, with a bar of skills in dark and in light glass.](ui-style/slots.jpg)
+![The backpack with dark slots and with light ones. The dagger with poison on it is chosen.](ui-style/slots.jpg)
 
 ### What the user asked for, and what there is
 
@@ -23,8 +23,8 @@ The last change, the thinner rim under the glow (`f415fe3`), was sent to the use
 
 ### What is open
 
-1. **Marks on items.** The old backpack has a star on legendary items and a glow on coated weapons. The new slots have neither. The user was asked twice whether to bring them over, and has not answered.
-2. **The bar of skills: light or dark glass.** Both are shown. Not decided. Dark was recommended, as the bar stands over the scene in a fight.
+1. **Marks on items.** Legendary items have the star, and a coating shines from the lower edge: `star` and `coat` of `createSlot()`. The user asked for them and has yet to judge the look.
+2. **Light or dark glass,** for the backpack and for the bar of skills. The user has chosen neither and wants to see both.
 3. **Not working on the page:** a click on an item only chooses it, without the menu of actions, and dragging one onto another marks whether they combine but does not combine them. `createBackpack()` hands both on, through `chosen()` and `send()`.
 4. **Tests for the new looks** (`planSheet()`, `facets`, `grain`, `lift`, the backpack) wait until the user approves them, as `UI-STYLE.md` asks. `tests/glass-slots.test.js` covers the slots themselves.
 5. **Taking any of this into the campaign** has not been asked for.
@@ -39,7 +39,7 @@ The last change, the thinner rim under the glow (`f415fe3`), was sent to the use
 | `js/ui/backpack.js`, `css/backpack.css`, `css/smoked-window.css` | The window |
 | `js/ui/components/showroom.js` | The entries and sliders of the page |
 
-To see it, run `node tools/dev-server.mjs 8123` and open `http://localhost:8123/ui-components.html?show=slots`. Read [UI-STYLE.md](UI-STYLE.md) first, above all its table of rejected looks, and [STAINED-GLASS.md](STAINED-GLASS.md)
+To see it, run `node tools/dev-server.mjs 8123` and open `http://localhost:8123/ui-components.html?show=backpack` or `?show=skillbar`. Read [UI-STYLE.md](UI-STYLE.md) first, above all its table of rejected looks, and [STAINED-GLASS.md](STAINED-GLASS.md)
 for the options of the glass.
 
 One test keeps item glass calm: the brightness behind the picture may not spread by more than 17, as in the painted slots. Dark glass is close to that, at 16 to 17, so more relief, grain or brighter lines need something else to give way.
