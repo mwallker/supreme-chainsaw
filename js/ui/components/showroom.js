@@ -9,7 +9,6 @@ import { SKILLS } from '../../sim/skills.js';
 import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
-import { CURSORS } from '../cursors.js';
 import { pointerPicture, POINTERS } from '../glass-pointers.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
@@ -342,10 +341,6 @@ export const ELEMENTS = {
   },
   item: { title: 'Item slot', kind: 'Stained glass', groups: ['item'], note: 'The glass has the color of the rarity. Legendary items have a star, and a coating shines from the lower edge.', mount: (stage, state) => slotBoard(stage, state, SLOT.ITEM) },
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
-  glassPointers: {
-    title: 'Pointers', kind: 'Stained glass', groups: ['pointer'], note: 'Point at a card to try it. Under each picture it stands in its own size.',
-    mount: (stage, state) => pointerBoard(stage, state),
-  },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
     mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= mountSettings(); settingsWindow.open(); } })); },
@@ -360,12 +355,8 @@ export const ELEMENTS = {
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },
   pointers: {
-    title: 'Pointers', kind: 'In the game now', note: 'Point at a card to try it.',
-    mount: (stage) => gallery(stage, Object.entries(CURSORS).map(([id, svg]) => {
-      const card = tile(html(svg), TARGETS[id] ? id : id.replaceAll('-', ' '));
-      card.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, auto`;
-      return card;
-    })),
+    title: 'Pointers', kind: 'In the game now', groups: ['pointer'], note: 'Point at a card to try it. Under each picture it stands in its own size. The game has them at 40 px.',
+    mount: (stage, state) => pointerBoard(stage, state),
   },
 };
 let settingsWindow = null;
@@ -382,10 +373,10 @@ function pointerBoard(stage, state) {
           make('img', { src: pointerPicture(kind, 96).sharp, width: 96, height: 96, alt: '' }),
           make('img', { src: pointerPicture(kind, size).sharp, width: size, height: size, alt: '' }),
           make('figcaption', { textContent: TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach') }));
-        card.style.cursor = pointerPicture(kind, size).cursor;
+        card.style.cursor = pointerPicture(kind, size).css('auto');
         return card;
       }));
-      stage.style.cursor = pointerPicture('plain', size).cursor;
+      stage.style.cursor = pointerPicture('plain', size).css('auto');
     },
     dispose() { stage.style.cursor = ''; },
   };

@@ -163,7 +163,7 @@ says the same.
 - **Focus** goes into a window when it opens and back to where it was when it closes. `showModal()` does both.
 - **Keys of the game rest** while a window is open or someone types: stop `keydown` at the window, as `js/ui/settings-menu.js` does.
 - **Touch.** What one taps is at least 44 × 44 px. Nothing may need hovering.
-- **Pointer.** Use `cursor: var(--cursor-press, pointer)` and `var(--cursor, default)`. `js/ui/cursors.js` sets them to the pointers of the game.
+- **Pointer.** Use `cursor: var(--cursor-press, pointer)` and `var(--cursor, default)`. `js/ui/cursors.js` sets them to the pointers of the game, which `js/ui/glass-pointers.js` paints.
 - **The right button** belongs to the game. Every page loads `js/ui/no-browser-menu.js` in its head before the title.
 - **Motion** answers the player and is short: up to .16 s for a state, .25 s for a window. Animate `opacity` and `transform` only. Turn it off under
   `@media (prefers-reduced-motion: reduce)`.

@@ -8,11 +8,15 @@ import { vnoise } from '../rng.js';
 
 /** A pointer is about 390 units across. */
 const ACROSS = 392, MARGIN = 10;
+/** While one aims: too far away, or something is in between. A grey arrow with a barred circle, whatever the target is. */
+export const OUT_OF_REACH = 'out-of-reach';
+/** The size of the pointers in the game, in pixels of CSS. */
+export const POINTER_SIZE = 40;
 /** How far each sign is moved up and to the left from where the reference has it, so that it lies on the arrow and covers part of it. */
 const ON_ARROW = {
-  [TARGET.ALLY]: 36, [TARGET.NPC]: 36, [TARGET.LOOT]: 60, [TARGET.GATHER]: 56, [TARGET.USE]: 42, [TARGET.BREAK]: 40, [TARGET.HAZARD]: 74, 'out-of-reach': 48,
+  [TARGET.ALLY]: 36, [TARGET.NPC]: 36, [TARGET.LOOT]: 60, [TARGET.GATHER]: 56, [TARGET.USE]: 42, [TARGET.BREAK]: 40, [TARGET.HAZARD]: 74, [OUT_OF_REACH]: 48,
 };
-/** The pointers there are: by kind of target, `plain` for all else, and `out-of-reach` while one aims too far. */
+/** The pointers there are: by kind of target, `plain` for all else, and OUT_OF_REACH. */
 export const POINTERS = Object.freeze(Object.keys(POINTER_ART.kinds));
 
 const clamp = (v, to = 1) => (v < 0 ? 0 : v > to ? to : v);
@@ -96,17 +100,25 @@ function color(part, x, y, out) {
   return deep < first ? metal(part.body, edge.nx, edge.ny, deep / (deep + first), x, y, out) : metal(part.body, nx, ny, deep / (deep + first), x, y, out);
 }
 
+/** The arrow as last painted at two sizes, by part and size: most pointers begin with the same one. */
+const arrows = new Map();
+/** Runs a generator to its end. */
+function finish(steps) { let step = steps.next(); while (!step.done) step = steps.next(); return step.value; }
 /**
  * Paints the pointer of `kind` into `size` × `size` pixels, straight RGBA. `spot` is where one points, in pixels.
  * @returns {{ pixels: Uint8ClampedArray, spot: [number, number] }}
  */
-export function paintPointer(kind, size) {
-  const scale = size / ACROSS, fine = size < 100 ? 4 : size < 200 ? 3 : 2, step = 1 / (scale * fine), wide = size * fine, colors = new Float32Array(wide * wide * 4), out = [0, 0, 0], all = { d: 0, nx: 0, ny: 0 };
+export const paintPointer = (kind, size) => finish(painting(kind, size));
+/** The same in steps, a row at a time, for whoever must not hold up a frame. */
+function* painting(kind, size) {
+  const scale = size / ACROSS, fine = size < 100 ? 4 : size < 200 ? 3 : 2, step = 1 / (scale * fine), wide = size * fine, first = `${POINTER_ART.kinds[kind][0]} ${size}`, begun = arrows.get(first), colors = begun ? begun.slice() : new Float32Array(wide * wide * 4), out = [0, 0, 0], all = { d: 0, nx: 0, ny: 0 };
   for (const [index, part] of POINTER_ART.kinds[kind].map(ready).entries()) {
+    if (!index && begun) continue;
     const shift = index ? ON_ARROW[kind] ?? 0 : 0; // the arrow comes first
     const ink = part.ink > 5 ? Math.max(part.ink, .9 / scale) : part.ink, [x0, y0, x1, y1] = part.box; // the line round a pointer never gets too thin to see
     const from = (v) => Math.max(0, Math.floor((v - ink - shift + MARGIN) / step)), to = (v) => Math.min(wide, Math.ceil((v + ink - shift + MARGIN) / step));
     for (let j = from(y0); j < to(y1); j++) {
+      yield;
       const y = (j + .5) * step - MARGIN + shift;
       for (let i = from(x0); i < to(x1); i++) {
         const x = (i + .5) * step - MARGIN + shift;
@@ -114,6 +126,10 @@ export function paintPointer(kind, size) {
         const c = all.d > 0 ? POINTER_ART.ink : color(part, x, y, out), at = (j * wide + i) * 4;
         colors[at] = c[0]; colors[at + 1] = c[1]; colors[at + 2] = c[2]; colors[at + 3] = 1;
       }
+    }
+    if (!index) {
+      if (arrows.size > 1) arrows.delete(arrows.keys().next().value);
+      arrows.set(first, colors.slice());
     }
   }
   const pixels = new Uint8ClampedArray(size * size * 4);
@@ -134,20 +150,25 @@ export function paintPointer(kind, size) {
 }
 
 const made = new Map();
-/** The pointer as pictures for the page: `url` at `size`, `sharp` at twice that for dense screens, and the value of CSS `cursor`. Painted once. */
-export function pointerPicture(kind, size) {
+/**
+ * The pointer as pictures for the page: `url` at `size`, `sharp` at twice that for dense screens, and `css(otherwise)`, the value of CSS `cursor` with a
+ * keyword for a browser that shows no pictures. Painted once.
+ */
+export const pointerPicture = (kind, size) => finish(picturing(kind, size));
+/** The same in steps. */
+export function* picturing(kind, size) {
   const key = `${kind} ${size}`;
   if (made.has(key)) return made.get(key);
-  const draw = (side) => {
-    const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side }), { pixels, spot } = paintPointer(kind, side);
+  const drawn = [];
+  for (const side of [size, size * 2]) {
+    const { pixels, spot } = yield* painting(kind, side), canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
     canvas.getContext('2d').putImageData(new ImageData(pixels, side, side), 0, 0);
-    return { url: canvas.toDataURL(), spot };
-  };
-  const one = draw(size), two = draw(size * 2), [x, y] = one.spot;
-  const set = `image-set(url("${one.url}") 1x, url("${two.url}") 2x)`;
+    drawn.push({ url: canvas.toDataURL(), spot });
+  }
+  const [one, two] = drawn, at = one.spot.join(' '), set = `image-set(url("${one.url}") 1x, url("${two.url}") 2x)`;
   // a browser that knows no image-set in `cursor` takes the plain picture
-  const cursor = [`url("${one.url}") ${x} ${y}, auto`, `-webkit-${set} ${x} ${y}, auto`, `${set} ${x} ${y}, auto`].findLast((value) => CSS.supports('cursor', value));
-  const picture = { url: one.url, sharp: two.url, cursor };
+  const best = [`url("${one.url}") ${at}`, `-webkit-${set} ${at}`, `${set} ${at}`].findLast((value) => CSS.supports('cursor', `${value}, auto`));
+  const picture = { url: one.url, sharp: two.url, css: (otherwise) => `${best}, ${otherwise}` };
   made.set(key, picture);
   return picture;
 }
