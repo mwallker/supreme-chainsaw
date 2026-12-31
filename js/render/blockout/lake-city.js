@@ -181,20 +181,21 @@ function city(b, random) {
 function bridge(b, random) {
   // Straight and level, from the wood on the near shore to the wall of the lower town, with eight equal arches.
   const from = new THREE.Vector3(-207, 0, -301), to = new THREE.Vector3(-70, 0, -546), count = 8;
-  const way = to.clone().sub(from), long = way.length()/count, turn = [0, Math.atan2(-way.z, way.x), 0], pier = 8, thick = 2;
-  b.add('box', C.stone, from.clone().add(to).multiplyScalar(.5).setY(ROAD-1.5), [way.length()+4, 3, 10], turn);
+  const way = to.clone().sub(from), long = way.length()/count, turn = [0, Math.atan2(-way.z, way.x), 0], pier = 8, thick = 2, broad = 18; // metres across the road
+  const side = new THREE.Vector3(-way.z, 0, way.x).normalize();
+  b.add('box', C.stone, from.clone().add(to).multiplyScalar(.5).setY(ROAD-1.5), [way.length()+4, 3, broad], turn);
   for (let i = 0; i <= count; i++) {
     const foot = from.clone().addScaledVector(way, i/count).setY(-3);
-    b.stand('box', C.stone, foot, [pier, ROAD+3, 9], turn);
-    b.stand('box', C.shade, foot, [pier+3, 5.5, 12], turn);
-    if (i < 5) b.add('ball', C.leaf, foot.clone().setY(ROAD-2), [9, 9, 11.5]);
+    b.stand('box', C.stone, foot, [pier, ROAD+3, broad-1], turn);
+    b.stand('box', C.shade, foot, [pier+3, 5.5, broad+2], turn);
+    if (i < 5) for (const s of [-1, 1]) b.add('ball', C.leaf, foot.clone().addScaledVector(side, s*broad/2).setY(ROAD-3), [9, 9, 3], turn);
     if (i === count) break;
     const wide = long-pier+thick; // the ends of the arch go into the piers
-    b.add('arch', C.shade, from.clone().addScaledVector(way, (i+.5)/count).setY(ROAD-3-wide*.57), [wide, wide, 60], turn);
+    b.add('arch', C.shade, from.clone().addScaledVector(way, (i+.5)/count).setY(ROAD-3-wide*.57), [wide, wide, (broad-1.6)/.14], turn);
   }
-  b.stand('box', C.stone, to.clone().setY(QUAY), [16, LEVEL+4, 16], turn); // the gate that it leads to
-  b.add('box', C.gate, to.clone().addScaledVector(way, -8.2/way.length()).setY(ROAD+4.5), [1, 9, 6], turn);
-  b.add('ball', C.grass, from.clone().setY(LAND-3), [74, (ROAD-LAND+2)*2, 62]); // the rise on the shore where it begins
+  b.stand('box', C.stone, to.clone().setY(QUAY), [16, LEVEL+4, broad+8], turn); // the gate that it leads to
+  b.add('box', C.gate, to.clone().addScaledVector(way, -8.2/way.length()).setY(ROAD+4.5), [1, 9, broad*.6], turn);
+  b.add('ball', C.grass, from.clone().setY(LAND-3), [78, (ROAD-LAND+2)*2, 74]); // the rise on the shore where it begins
   // Islets: middle, waterline and width in the picture, and the trees on them.
   for (const [x, y, wide, trees, tall] of [[565, 528, 185, 4, 48], [735, 518, 132, 3, 30], [565, 660, 200, 5, 36], [700, 638, 160, 4, 24], [793, 627, 44, 1, 12], [682, 470, 60, 2, 42]]) {
     const away = lakeAt(y), w = span(wide, away), at = spot(x, y, away).setY(0);
