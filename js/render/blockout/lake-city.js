@@ -26,6 +26,7 @@ const lakeAt = py => EYE*FOCAL/(py-HORIZON);
 
 const SHAPES = {
   box: () => new THREE.BoxGeometry(1, 1, 1),
+  disc: () => new THREE.CylinderGeometry(.5, .5, 1, 64),
   tube: () => new THREE.CylinderGeometry(.5, .5, 1, 16),
   cone: () => new THREE.ConeGeometry(.5, 1, 12),
   roof: () => new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI/4), // a pyramid on a square of 1 × 1
@@ -84,32 +85,34 @@ function backdrop(b, random) {
     b.add('box', C.night, spot(x+side*wide*.22, y-wide*.1, 60), [span(wide*.5, 60), .12, .7], [0, side*.35, side*.45]);
 }
 
-/**
- * The city stands on three levels: the lower town within its wall, the upper town and the hill of the cathedral. The first row is only the
- * low quay around them. Left and right end in the picture, height of the top above the lake in metres, color of the wall.
- */
-const STEPS = [[590, 1645, 4, C.shade], [632, 1510, 27, C.stone], [805, 1435, 64, C.stone], [1030, 1390, 102, C.stone]];
-/** The road of the bridge comes in at the height of the lower town. */
-const ROAD = STEPS[1][2];
-/** The tip of the great spire, in metres above the lake. */
-const SPIRE = 173;
-const CITY = 565; // how far off the middle of the island is
+/** The low quay around the city, and the height of each of its three levels, which are all equal. In metres. */
+const QUAY = 4, LEVEL = 31;
+/** Left and right end in the picture, height of the top above the lake, color of the wall: the quay, the lower town, the upper town, the hill of the cathedral. */
+const STEPS = [[590, 1645, QUAY, C.shade], [632, 1510, QUAY+LEVEL, C.stone], [805, 1435, QUAY+2*LEVEL, C.stone], [1030, 1390, QUAY+3*LEVEL, C.stone]];
+/** The road of the bridge, and the tip of the great spire, in metres above the lake. */
+const ROAD = 24, SPIRE = 190;
+const CITY = 620; // how far off the middle of the city is
 
 function city(b, random) {
   const steps = STEPS.map(([left, right, top, color]) => {
-    const wide = span(right-left, CITY), deep = wide*.42, middle = spot((left+right)/2, HORIZON, CITY);
-    return {wide, deep, color, x: middle.x, z: middle.z, top};
+    const middle = spot((left+right)/2, HORIZON, CITY);
+    return {wide: 2*CITY*Math.sin(Math.atan((right-left)/2/FOCAL)), color, x: middle.x, z: middle.z, top}; // a round step, seen from left to right
   });
+  /** How far off the near edge of a step is at a column of the picture. */
+  const edge = (step, px) => {
+    const k = (px-PICTURE.width/2)/FOCAL, a = k*k+1, half = k*step.x-step.z, c = step.x**2+step.z**2-(step.wide/2)**2;
+    return (half-Math.sqrt(Math.max(0, half*half-a*c)))/a;
+  };
   /** A place on a step, `share` of the way from its middle to its edge. */
-  const on = (step, angle, share) => new THREE.Vector3(step.x+Math.sin(angle)*step.wide/2*share, step.top, step.z+Math.cos(angle)*step.deep/2*share);
+  const on = (step, angle, share) => new THREE.Vector3(step.x+Math.sin(angle)*step.wide/2*share, step.top, step.z+Math.cos(angle)*step.wide/2*share);
   steps.forEach((step, n) => {
     const low = n ? steps[n-1].top : -4, next = steps[n+1];
-    b.stand('tube', step.color, new THREE.Vector3(step.x, low, step.z), [step.wide, step.top-low, step.deep]);
-    b.stand('tube', C.grass, new THREE.Vector3(step.x, step.top, step.z), [step.wide*.97, .4, step.deep*.97]);
+    b.stand('disc', step.color, new THREE.Vector3(step.x, low, step.z), [step.wide, step.top-low, step.wide]);
+    b.stand('disc', C.grass, new THREE.Vector3(step.x, step.top, step.z), [step.wide*.97, .4, step.wide*.97]);
     const inside = angle => { // where the next step begins, as a share of this one; they are not around the same middle
       for (let s = 1; s > 0; s -= .03) {
         const p = on(step, angle, s);
-        if (((p.x-next.x)/next.wide*2)**2+((p.z-next.z)/next.deep*2)**2 < 1) return s;
+        if (((p.x-next.x)/next.wide*2)**2+((p.z-next.z)/next.wide*2)**2 < 1) return s;
       }
       return 0;
     };
@@ -136,18 +139,18 @@ function city(b, random) {
 
   // Single towers that shape the outline: middle, top of the spire and width in the picture, and the step they stand on.
   for (const [x, top, wide, n] of [[650, 312, 13, 1], [742, 300, 10, 1], [826, 215, 14, 2], [925, 232, 11, 2], [1048, 122, 14, 3], [1128, 140, 11, 3], [1372, 138, 13, 3], [1418, 222, 12, 2], [1492, 302, 13, 1], [1618, 395, 12, 0]]) {
-    const step = steps[n], side = (span(x-PICTURE.width/2, CITY)-step.x)/step.wide*2, away = CITY-step.deep/2*.93*Math.sqrt(Math.max(0, 1-side*side)), foot = spot(x, 0, away).setY(step.top), tall = spot(x, top, away).y-foot.y, w = span(wide, away);
+    const step = steps[n], away = edge(step, x)+5, foot = spot(x, 0, away).setY(step.top), tall = spot(x, top, away).y-foot.y, w = span(wide, away);
     b.stand('box', C.stone, foot, [w, tall*.62, w]);
     b.stand('cone', C.shade, foot.clone().setY(foot.y+tall*.62), [w, tall*.38, w]);
   }
 
   // The gate in the town wall, and awnings on the quay before it.
-  const wall = steps[1], gateAway = CITY-wall.deep/2-3, gate = spot(1182, 0, gateAway).setY(steps[0].top);
-  b.stand('box', C.stone, gate, [span(110, gateAway), spot(0, 366, gateAway).y-gate.y, 12]);
+  const gateAway = edge(steps[1], 1182)-3, gate = spot(1182, 0, gateAway).setY(steps[0].top);
+  b.stand('box', C.stone, gate, [span(110, gateAway), LEVEL+4, 12]);
   b.stand('box', C.gate, gate.clone().setZ(gate.z+4), [span(32, gateAway), 13, 6]);
   b.add('ball', C.gate, gate.clone().add(new THREE.Vector3(0, 13, 4)), [span(32, gateAway), 11, 6]);
-  for (const [x, y, wide] of [[838, 455, 44], [1130, 460, 40], [1268, 462, 60], [1372, 458, 70]]) {
-    const away = 460, at = spot(x, y+13, away).setY(0);
+  for (const [x, y, wide] of [[838, 480, 44], [1130, 480, 40], [1268, 480, 60], [1372, 480, 70]]) {
+    const away = edge(steps[0], x)-4, at = spot(x, y, away).setY(0);
     b.stand('box', C.shade, at.clone().setZ(at.z-24), [span(wide*1.7, away), 4, 62]);
     b.stand('roof', C.cloth, at.clone().setY(5), [span(wide, away), 4, 9]);
   }
@@ -167,17 +170,17 @@ function city(b, random) {
   }
 
   // The sailing boat, and small ones at the quays.
-  const boat = spot(1447, 472, lakeAt(472)).setY(0), px = span(1, -boat.z);
+  const boat = spot(1425, 493, lakeAt(493)).setY(0), px = span(1, -boat.z);
   b.stand('box', C.wood, boat, [52*px, 7*px, 5]);
   b.stand('tube', C.wood, boat, [1, 56*px, 1]);
   b.stand('roof', C.cloth, boat.clone().add(new THREE.Vector3(9*px, 9*px, 0)), [22*px, 44*px, 1]);
   b.stand('roof', C.cloth, boat.clone().add(new THREE.Vector3(-10*px, 9*px, 0)), [16*px, 34*px, 1]);
-  for (const [x, y] of [[880, 476], [962, 473], [1200, 476]]) b.stand('box', C.wood, spot(x, y, lakeAt(y)).setY(0), [18, 2, 4]);
+  for (const [x, y] of [[880, 492], [962, 496], [1200, 500]]) b.stand('box', C.wood, spot(x, y, lakeAt(y)).setY(0), [18, 2, 4]);
 }
 
 function bridge(b, random) {
   // Straight and level, from the wood on the near shore to the wall of the lower town, with eight equal arches.
-  const from = new THREE.Vector3(-207, 0, -301), to = new THREE.Vector3(-72, 0, -532), count = 8;
+  const from = new THREE.Vector3(-207, 0, -301), to = new THREE.Vector3(-70, 0, -546), count = 8;
   const way = to.clone().sub(from), long = way.length()/count, turn = [0, Math.atan2(-way.z, way.x), 0], pier = 8, thick = 2;
   b.add('box', C.stone, from.clone().add(to).multiplyScalar(.5).setY(ROAD-1.5), [way.length()+4, 3, 10], turn);
   for (let i = 0; i <= count; i++) {
@@ -189,7 +192,9 @@ function bridge(b, random) {
     const wide = long-pier+thick; // the ends of the arch go into the piers
     b.add('arch', C.shade, from.clone().addScaledVector(way, (i+.5)/count).setY(ROAD-3-wide*.57), [wide, wide, 60], turn);
   }
-  b.add('ball', C.grass, from.clone(), [70, ROAD*1.6, 60]);
+  b.stand('box', C.stone, to.clone().setY(QUAY), [16, LEVEL+4, 16], turn); // the gate that it leads to
+  b.add('box', C.gate, to.clone().addScaledVector(way, -8.2/way.length()).setY(ROAD+4.5), [1, 9, 6], turn);
+  b.add('ball', C.grass, from.clone().setY(LAND-3), [74, (ROAD-LAND+2)*2, 62]); // the rise on the shore where it begins
   // Islets: middle, waterline and width in the picture, and the trees on them.
   for (const [x, y, wide, trees, tall] of [[565, 528, 185, 4, 48], [735, 518, 132, 3, 30], [565, 660, 200, 5, 36], [700, 638, 160, 4, 24], [793, 627, 44, 1, 12], [682, 470, 60, 2, 42]]) {
     const away = lakeAt(y), w = span(wide, away), at = spot(x, y, away).setY(0);
@@ -199,18 +204,24 @@ function bridge(b, random) {
   }
 }
 
+/** Height of the near shore above the lake, and its outline from above (x, z) in metres. It is one piece, from the bridge to the cliff of the viewer. */
+const LAND = 5;
+const SHORE = [[-900, -470], [-420, -420], [-260, -375], [-185, -345], [-155, -310], [-132, -270], [-95, -232], [-88, -205], [-60, -186], [-49, -169], [-56, -154], [-54, -139], [-76, -124],
+  [-92, -100], [-72, -66], [-30, -40], [22, -34], [46, 0], [60, 70], [-900, 90]];
+
+function shoreShape() {
+  const line = new THREE.CatmullRomCurve3(SHORE.map(([x, z]) => new THREE.Vector3(x, -z, 0)), true, 'centripetal').getPoints(90);
+  const shape = new THREE.Shape(line.slice(0, -1).map(p => new THREE.Vector2(p.x, p.y)));
+  return new THREE.ExtrudeGeometry(shape, {depth: 2, bevelThickness: LAND-2, bevelSize: 3, bevelOffset: -3, bevelSegments: 1}).rotateX(-Math.PI/2);
+}
+
 function leftShore(b, random) {
-  // Land that comes in from the left in three tongues: right end and waterline in the picture.
-  for (const [end, y, high] of [[470, 616, 7], [345, 664, 8], [215, 676, 9], [330, 560, 7]]) {
-    const away = lakeAt(y), left = -330, w = span(end-left, away), at = spot((end+left)/2, y, away+w*.12).setY(0);
-    b.add('ball', C.rock, at, [w, high, w*.34]);
-    b.add('ball', C.grass, at.clone().setY(1.5), [w*.93, high*1.25, w*.3]);
-  }
   // The wood on it: foot and top in the picture, distance.
   for (const [x, foot, top, away] of [[-60, 560, 300, 175], [20, 570, 335, 165], [85, 560, 345, 180], [130, 565, 440, 175], [180, 575, 470, 170], [235, 585, 495, 165], [290, 590, 505, 160],
     [215, 555, 465, 195], [40, 620, 480, 145], [100, 630, 520, 140], [-30, 640, 470, 135], [160, 630, 560, 145], [60, 670, 590, 125], [-10, 680, 580, 118]]) {
     const at = spot(x, foot, away), h = span(foot-top, away);
-    b.add('ball', C.grass, at.clone().setY(at.y/2), [18, Math.max(3, at.y*1.1), 18]);
+    if (at.y < LAND+1) at.y = LAND-.3;
+    else b.add('ball', C.grass, at.clone().setY(LAND-.5), [30, (at.y-LAND+.8)*2, 24]);
     tree(b, at, h, h*.75, x%4 ? C.dark : C.leaf, random);
   }
   for (const [x, y, wide] of [[172, 660, 65], [205, 672, 30], [335, 596, 45], [385, 612, 70], [430, 616, 40], [265, 640, 60], [458, 616, 24]]) {
@@ -317,13 +328,16 @@ export function createLakeCity() {
   const lake = new THREE.Mesh(new THREE.CircleGeometry(9000, 48).rotateX(-Math.PI/2), new THREE.MeshLambertMaterial({color: C.water}));
   lake.position.set(0, 0, -CITY); // a corner of it right under the eye is torn apart by some graphics cards
   lake.name = named('Blockout', 'lake');
+  const grass = new THREE.MeshLambertMaterial({color: C.grass, flatShading: true}), rock = new THREE.MeshLambertMaterial({color: C.rock, flatShading: true});
+  const shore = new THREE.Mesh(shoreShape(), [grass, rock]);
+  shore.name = named('Blockout', 'shore');
   const tip = spot(1260, 0, CITY-10).setY(SPIRE), ray = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 500, 8), glow), star = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 8), glow);
   ray.position.copy(tip).setY(tip.y+250);
   star.position.copy(tip);
   ray.name = star.name = named('Blockout', 'ray');
-  group.add(...b.meshes(solid), lake, ray, star);
+  group.add(...b.meshes(solid), lake, shore, ray, star);
   group.scale.setScalar(1/METRES);
-  const meshes = /** @type {THREE.Mesh[]} */ (group.children), materials = [solid, glow, /** @type {THREE.Material} */ (lake.material)];
+  const meshes = /** @type {THREE.Mesh[]} */ (group.children), materials = [solid, glow, grass, rock, /** @type {THREE.Material} */ (lake.material)];
   return {
     group,
     wireframe(on) { for (const m of materials) /** @type {any} */ (m).wireframe = on; },
