@@ -10,6 +10,7 @@ import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { CURSORS } from '../cursors.js';
+import { pointerPicture, POINTERS } from '../glass-pointers.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
@@ -65,6 +66,8 @@ const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MEN
 /** The color of the glass behind the title of each window, after the painted ones of the campaign. */
 const TITLES = [['Backpack', TITLE_GLASS.tint], ['Character', '#a3202c'], ['Container', '#c98a14'], ['Crafting', '#0f8f8c'], ['Journal', '#3f8a24'], ['Network', '#7d3a94'], ['Shop', '#2f69a8']];
 const isSlot = (group) => group === 'item' || group === 'skill';
+/** The sword of the pointer: blue as in the pictures it was drawn after, or red as the ring round an enemy. */
+const SWORDS = [['Blue', 'blue'], ['Red', 'red']];
 const CONTROLS = {
   item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0, 65) },
   skill: { title: 'Skill slot', sections: slotControls(62, SKILL_SLOT, 100) },
@@ -76,6 +79,10 @@ const CONTROLS = {
   window: { title: 'Window', sections: { '': { seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true }, lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) } } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
+  pointer: { title: 'Pointers', sections: { '': {
+    size: { title: 'Size', usual: 40, list: [32, 40, 48, 64].map((v) => [v, `${v} px`]) },
+    sword: { title: 'Glass of the sword', usual: 0, list: SWORDS.map(([title], i) => [i, title]) },
+  } } },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
 };
 const fieldsOf = (group) => Object.assign({}, ...Object.values(CONTROLS[group].sections));
@@ -338,6 +345,10 @@ export const ELEMENTS = {
   },
   item: { title: 'Item slot', kind: 'Stained glass', groups: ['item'], note: 'The glass has the color of the rarity. Legendary items have a star, and a coating shines from the lower edge.', mount: (stage, state) => slotBoard(stage, state, SLOT.ITEM) },
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
+  glassPointers: {
+    title: 'Pointers', kind: 'Stained glass', groups: ['pointer'], note: 'Point at a card to try it. Under each picture it stands in its own size.',
+    mount: (stage, state) => pointerBoard(stage, state),
+  },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
     mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= mountSettings(); settingsWindow.open(); } })); },
@@ -361,6 +372,27 @@ export const ELEMENTS = {
   },
 };
 let settingsWindow = null;
+
+/** The pointers of stained glass: each large and in its own size. All of the stage has the plain one. */
+function pointerBoard(stage, state) {
+  const board = make('div', { className: 'gallery pointer-board' });
+  stage.append(board);
+  return {
+    update() {
+      const { size, sword } = state.values.pointer, options = { sword: SWORDS[sword][1] };
+      board.replaceChildren(...POINTERS.map((kind) => {
+        const card = make('figure', {},
+          make('img', { src: pointerPicture(kind, 96, options).sharp, width: 96, height: 96, alt: '' }),
+          make('img', { src: pointerPicture(kind, size, options).sharp, width: size, height: size, alt: '' }),
+          make('figcaption', { textContent: TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach') }));
+        card.style.cursor = pointerPicture(kind, size, options).cursor;
+        return card;
+      }));
+      stage.style.cursor = pointerPicture('plain', size, options).cursor;
+    },
+    dispose() { stage.style.cursor = ''; },
+  };
+}
 
 /** The page: `list` gets the selector, `stage` the element, `panel` its controls, `note` a word about it. The address keeps every choice. */
 export function mountComponents({ list, stage, panel, note }) {
