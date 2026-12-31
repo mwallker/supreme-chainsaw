@@ -1,12 +1,14 @@
 # Repository instructions
 
-## Work on the playground only
+## Work on the playground and the interface page only
 
 Only the content of the campaign will be rewritten: its map, quests, lines and other data. Its
 systems (the HUD, the simulation, the network, the renderer, talks) stay. So audits, dependency
 maps and other reading of the code cover `index.html` and everything it pulls in. A new system
 may be connected to the campaign: make it a module that knows no content, and show it in the
-playground (`vfx-showroom.html`) too. Everything else that is new goes to the playground only.
+playground (`vfx-showroom.html`) too. Everything else that is new goes to the playground only,
+and new parts of the interface to the interface page (`ui-components.html`) only: give each an
+entry in `ELEMENTS` in `js/ui/components/showroom.js`.
 Do not launch the campaign, and do not check, photograph or measure anything in the running
 game. This goes before whatever is said about the campaign below and in `docs/`. Drawing code
 still belongs in the shared modules under `js/render/`.
@@ -112,6 +114,13 @@ write it down with `real()` from `js/data/scale.js`, which lists the sizes of pe
 Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,
 contrast and light" lists looks that were rejected, and the checks to make before
 showing new work. When the user rejects another look, add it to that table.
+
+## Follow the interface guide
+
+Read `docs/UI-STYLE.md` before making or changing anything the player clicks or reads. It is the
+baseline for all interface work: colors, type, frames, states, behavior, words, and how to build an
+element and show it. When the user turns a look down, add it to its table of rejected looks. Ask
+before settling anything listed there as not decided yet.
 
 ## Keep it fast
 
