@@ -32,7 +32,7 @@ The showroom uses the game renderer without a campaign. Move the camera with `WA
 
 [ui-components.html](../ui-components.html) shows the elements of the interface one by one, with their settings. The list of them is `ELEMENTS` in `js/ui/components/showroom.js`. It needs no 3D scene. The [interface guide](UI-STYLE.md) says how new elements look, behave and are built.
 
-### Performance panel
+## Performance panel
 
 The panel in the bottom left corner of the game, the showroom and the stress test shows frame times and what they are made of. F3 hides and shows it. While it is hidden, nothing is timed.
 

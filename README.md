@@ -49,6 +49,8 @@ The dev server swaps edited styles in place and reloads the tab on other changes
 
 The host's browser runs the simulation; clients send intents and get state diffs back. Play is peer to peer over WebRTC, with no dedicated server ([networking](docs/NETWORK.md)).
 
+Which file does what, and how types are checked: [code layout](docs/CODE-LAYOUT.md).
+
 ## Documents
 
 **The game**

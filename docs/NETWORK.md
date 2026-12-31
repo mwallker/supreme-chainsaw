@@ -74,3 +74,15 @@ By Cloudflare's prices of December 2026. A running game keeps its room awake, ab
 which is about 28 hours of play a day, all rooms together. Messages count far less: what the relay sends is free, and 20 that it receives
 count as one of 100,000 requests a day. Something said to all guests is sent to the relay once. After the free amount rooms stop working until
 the next day, and players connect through PeerJS. The paid plan starts at $5 a month and includes 400,000 GB-s, about 870 hours.
+
+## How a game runs
+
+The host's browser runs the authoritative simulation; there is no dedicated server. Clients send *intents* (move, attack, combine…); the host validates them and streams per-entity JSON diffs back at 10 Hz. Players never choose a connection type: one room code works for everything.
+
+- Over the internet, players connect directly to the host (WebRTC). A free public broker (PeerJS) and public STUN servers are used only for the handshake. Where that fails for some players, a relay of our own can carry the messages instead (`server/`, off until it is deployed).
+- Transports are separate from the game: This document tells how to add one and how to deploy the relay.
+- Other tabs of the same browser connect without any server (`BroadcastChannel`), which is also how to test multiplayer on one computer: each tab is its own player. If the internet service is unreachable, the host sees a notice and the code still works for the same browser.
+- A heartbeat frees the slot of anyone who disappears without saying goodbye.
+- Simulation ticks run on a Worker timer so the host keeps working when the host's tab is in the background.
+
+Internet play depends on the public PeerJS broker being up; some strict NATs need the relay.
