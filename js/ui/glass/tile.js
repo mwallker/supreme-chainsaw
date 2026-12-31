@@ -84,7 +84,7 @@ export function edgeOf({ width, height, lead, border, corner }) {
  *
  * `lead` is the width of the outer lead, `seam` that of the lines between the panes as a share of it, `border` the width of the rail and `corner` how much
  * of each corner is cut off, all in pixels; left out, they follow from the size, and `usual` in the result says what they are. `lit` makes the corners blue, for what is selected. `tone` makes all panes
- * lighter or darker, -1 to 1, and `relief` is how much they differ. `sunk` is how far the lines between the panes sink into the glass, 0 to 1: a picture in front of them needs calm.
+ * lighter or darker, -1 to 1, and `relief` is how much they differ. `sunk` turns the lead between the panes into grooves in the glass, 0 to 1: a picture in front of them needs calm.
  */
 export function planTile({ width, height, seed = 1, cut = CUT.CELLS, cells = 8, heart = .36, slant = 1.5, regular = .5, lead, seam = .6, sunk = 0, border, corner, lit = false, tone = 0, relief = 1 }) {
   const rand = mulberry32(seed | 0), short = Math.min(width, height), W = width / short, H = height / short;

@@ -15,8 +15,8 @@ import { perform, roomIn } from './work.js';
 /** The background of a menu, and what goes round the option that is selected in it. */
 export const MENU_PANEL = Object.freeze({ seed: 1 });
 export const MENU_OPTION = Object.freeze({ seed: 1, wash: 1 });
-/** Squares that hold a picture. The many of a backpack stay behind their small pictures: a thin edge, sunken lines and muted, even glass. A skill has a rail with cut corners. */
-export const ITEM_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 4, cells: 6, heart: .42, sunk: .8, relief: .3, tone: .1, vivid: .65, texture: .35, lead: 1.5, border: 0, corner: 0 });
+/** Squares that hold a picture. The many of a backpack stay behind their small pictures: a thin edge, fine grooves instead of lead, and muted, even glass. A skill has a rail with cut corners. */
+export const ITEM_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 4, cells: 6, heart: .42, sunk: 1, seam: .85, relief: .35, tone: .1, vivid: .65, texture: .35, lead: 1.5, border: 0, corner: 0 });
 export const SKILL_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 3 });
 
 function draw(canvas, { width, height, data }) {

@@ -50,7 +50,7 @@ test('a painted slot has no holes', () => {
   }
 });
 
-test('the glass of an item is calmer than its picture: no line or pane stands out', () => {
+test('the glass of an item is about as calm as the painted slots of the campaign', () => {
   const spread = (task) => { // of the brightness in the middle, where the picture is. The painted slots of the campaign have 9 to 17, and 12 on average
     const { width, height, data } = perform({ ...task, tint: '#7fb6ff' }).result, seen = [];
     for (let y = height * .2 | 0; y < height * .8; y++) for (let x = width * .2 | 0; x < width * .8; x++) { const i = (y * width + x) * 4; seen.push(data[i] * .21 + data[i + 1] * .72 + data[i + 2] * .07); }
@@ -58,7 +58,7 @@ test('the glass of an item is calmer than its picture: no line or pane stands ou
     return Math.sqrt(seen.reduce((sum, v) => sum + (v - mean) ** 2, 0) / seen.length);
   };
   for (const dark of [false, true]) {
-    const calm = spread({ ...PRESETS.item, dark }), loud = spread({ ...PRESETS.item, dark, sunk: 0, relief: 1, texture: 1 });
-    assert.ok(calm < 13 && calm < loud * .6, `${dark ? 'dark' : 'light'}: ${calm.toFixed(1)} against ${loud.toFixed(1)}`);
+    const calm = spread({ ...PRESETS.item, dark }), loud = spread({ ...PRESETS.item, dark, sunk: 0, relief: 1, texture: 1, vivid: 1, tone: 0 });
+    assert.ok(calm < 17 && calm < loud * .65, `${dark ? 'dark' : 'light'}: ${calm.toFixed(1)} against ${loud.toFixed(1)}`);
   }
 });

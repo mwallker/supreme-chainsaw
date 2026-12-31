@@ -41,7 +41,7 @@ const glassControls = (width, height, own) => ({
   Glass: { texture: percent('Texture', 0, 200), field: percent('Middle: solid', 0, 100), ...own },
 });
 const LOOK = { BOTH: 0, LIGHT: 1, DARK: 2 }, CUTS = [CUT.CELLS, CUT.TRIANGLES];
-const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, vivid = 1, texture = 1 }, edge, lead = 100) => ({
+const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, seam = .6, vivid = 1, texture = 1 }, edge, lead = 100) => ({
   '': {
     view: { title: 'Show', usual: VIEW.ONE, list: [[VIEW.ONE, 'States and colors'], [VIEW.SEEDS, 'Eight seeds']] },
     look: { title: 'Glass', usual: LOOK.BOTH, list: [[LOOK.BOTH, 'Light and dark'], [LOOK.LIGHT, 'Light'], [LOOK.DARK, 'Dark']] },
@@ -53,7 +53,7 @@ const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0
     heart: percent('Middle pane', 10, 60, heart * 100), slant: percent('Stretch along the diagonal', 100, 300, 150), regular: percent('Evenness', 0, 100, 50),
     relief: percent('Difference in tone', 0, 200, relief * 100), tone: { title: 'Lighter or darker', min: -50, max: 50, step: 5, usual: tone * 100, unit: '%' },
   },
-  Lead: { lead: percent('Lead', 50, 200, lead), sunk: percent('Lines sunk into the glass', 0, 100, sunk * 100, 'The deeper, the less they compete with the picture'), seam: percent('Lines between panes', 30, 120, 60), border: percent('Rail width', 0, 200, edge), corner: percent('Cut corners', 0, 200, edge) },
+  Lead: { lead: percent('Lead', 50, 200, lead), sunk: percent('Lines sunk into the glass', 0, 100, sunk * 100, '0% is lead on the glass, 100% a groove in it, with a dark and a bright side'), seam: percent('Lines between panes', 30, 120, seam * 100), border: percent('Rail width', 0, 200, edge), corner: percent('Cut corners', 0, 200, edge) },
   Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100) },
 });
 /** What the page calls each group of glass in code. */

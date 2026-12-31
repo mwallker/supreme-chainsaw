@@ -204,7 +204,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
       const px = x / width, py = y / height, lean = ((x - p.x) * p.cos + (y - p.y) * p.sin) / p.size, glow = Math.exp(-((px - .5) ** 2 + (py - .46) ** 2) * 7) - .45;
       const cloud = look(soft, px * 90 + p.u, py * 90 + p.v), dab = look(dabs, (px * p.cos - py * p.sin) * 110 + p.u, (px * p.sin + py * p.cos) * 34 + p.v);
       from(tints, p.tone + lean * .16 + glow * p.glow * (dark ? .26 : .16) + ((cloud - .5) * .24 + (dab - .5) * .16) * texture);
-      const seen = 1 - .75 * sunk; // sunken lead leaves only a soft line
+      const seen = 1 - .9 * sunk; // a groove has its own light and shade
       mix(glint, seen * (dark ? .16 : .4) * Math.exp(-(((gap - l * .3) / (l * .2)) ** 2)) * clamp(.25 - lit)); // the edge of the glass catches the light below the lead
       mix(tintEdge, seen * (dark ? .75 : .5) * Math.exp(-gap / (l * .16)) + seen * .16 * Math.exp(-gap / (l * .7)) * (.6 + .4 * lit));
       return;
@@ -231,6 +231,13 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
     v += .16 * down * Math.exp(-(((t - .7) / .11) ** 2));
     v -= (.62 - .12 * up) * smooth(.8, 1, t) * (1 - .6 * smooth(1, 1.4, t)); // past its edge there is only solder
     from(metal, v + (grain - .5) * .14); col[3] = 1;
+  }
+  /** A line sunk into tinted glass: over what the lead would be lies a groove, dark on the side of the light and with a bright lip on the other. `t` as in came(), `x` and `y` point away from the line. */
+  function groove(t, x, y, sunk) {
+    const s = -Math.min(1, t) * Math.max(-1, Math.min(1, (x * -.5 + y * -.866) * 2.5)), i = Math.round(255 * (dark ? .2 : .16)) * 3, j = Math.round(255 * (dark ? .82 : 1)) * 3, k = smooth(-.45, .6, s), deep = dark ? .86 : .95;
+    const [r, g, b] = col;
+    for (let c = 0; c < 3; c++) col[c] = tints[i + c] * deep + (tints[j + c] - tints[i + c] * deep) * k;
+    col[0] += (r - col[0]) * (1 - sunk); col[1] += (g - col[1]) * (1 - sunk); col[2] += (b - col[2]) * (1 - sunk);
   }
   /** The star: a cut gem in a mount of lead that slopes down to it. */
   function jewel(p, x, y, gap, lit, grain) {
@@ -289,7 +296,8 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
         const d = own[o];
         if (d > far) continue;
         const add = Math.exp(-k * d), first = best[o] === Infinity, solder = first ? 0 : smooth(0, .35, 1 - ownX[o] * bestX[o] - ownY[o] * bestY[o]); // none where both face the same way
-        if (d < best[o]) { sum[o] = add + sum[o] * solder; best[o] = d; bestT[o] = 1 + d / ownW[o]; bestX[o] = ownX[o]; bestY[o] = ownY[o]; bestS[o] = sunk; } else sum[o] += add * solder;
+        const over = !first && bestS[o] > 0 !== sunk > 0 && (sunk ? best[o] : d) < 0; // lead lies over a groove
+        if (over ? !sunk : d < best[o]) { sum[o] = add + sum[o] * solder; best[o] = d; bestT[o] = 1 + d / ownW[o]; bestX[o] = ownX[o]; bestY[o] = ownY[o]; bestS[o] = sunk; } else sum[o] += add * solder;
       }
     }
     for (let py = 0; py < bottom; py++) for (let px = 0; px < right; px++) {
@@ -299,7 +307,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
         const qx = px * ss + sx, qy = py * ss + sy, o = qy * n + qx, x = x0 + (qx + mid) * st, y = y0 + (qy + mid) * st;
         const s = many ? sum[o] : 0, gap = s > 0 ? Math.min(far, -Math.log(s) / k) : far, lit = s > 0 ? bestX[o] * lx + bestY[o] * ly : 0;
         const q = paneAt(x, y);
-        const sunk = s > 0 ? bestS[o] : 0, cover = many ? clamp(.5 - gap / st) * (1 - sunk) : 0;
+        const sunk = s > 0 ? bestS[o] : 0, cover = many ? clamp(.5 - gap / st) : 0;
         if (cover < 1 && x > l / 2 && y > l / 2 && x < width - l / 2 && y < height - l / 2) { // there is no glass outside of the frame
           if (q.kind === PANE.STAR) jewel(q, x, y, gap, lit, look(soft, x / unit * 2, y / unit * 2)); else glass(q, x, y, Math.max(0, gap), lit, sunk);
           const a = (1 - cover) * col[3];
@@ -307,6 +315,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
         }
         if (cover > 0) {
           came(bestT[o], lit, look(soft, x / unit * 2, y / unit * 2));
+          if (sunk) groove(bestT[o], bestX[o], bestY[o], sunk);
           cr += col[0] * cover; cg += col[1] * cover; cb += col[2] * cover; ca += cover;
         }
       }
