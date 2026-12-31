@@ -18,13 +18,17 @@
 .glass-slot .cost .out { background-image: none; }
 .glass-slot .wait { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--plate) 48%, transparent); font-size: 24px; }
 
-/* What is chosen glows: light round it and in the glass from its edge, behind the picture, and a thin bright rim between the two. It lights up once and then stands still. */
+/* What is chosen glows: light round it and in the glass from its edge, behind the picture. A thin rim lies under the light, so that it takes its color. It lights up once and then stands still. */
 .glass-slot { --edge: #ffffff; --light: #4f86ff; }
 .glass-slot.dark { --edge: #dcebff; --light: #7fb2ff; }
-.glass-slot[aria-pressed=true] { z-index: 1; box-shadow: 0 0 0 1px var(--edge), 0 0 5px 2px var(--glow), 0 0 16px 4px color-mix(in srgb, var(--glow) 65%, transparent); }
-.glass-slot::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 1px var(--edge), inset 0 0 14px 3px var(--light); }
-.glass-slot[aria-pressed=true]::before { opacity: .85; }
-@media (prefers-reduced-motion: no-preference) { .glass-slot, .glass-slot::before { transition: box-shadow .15s ease-out, opacity .15s ease-out; } }
+.glass-slot[aria-pressed=true] { z-index: 1; box-shadow: 0 0 5px 1px var(--glow), 0 0 16px 4px color-mix(in srgb, var(--glow) 65%, transparent); }
+.glass-slot::before, .glass-slot::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.glass-slot::before { box-shadow: inset 0 0 0 1px var(--edge), inset 0 0 14px 3px var(--light); }
+.glass-slot::after { inset: -1px; border: 2px solid var(--glow); filter: blur(1.5px); }
+.glass-slot[aria-pressed=true]::before { opacity: .9; }
+.glass-slot[aria-pressed=true]::after { opacity: .42; }
+.glass-slot .content { z-index: 1; }
+@media (prefers-reduced-motion: no-preference) { .glass-slot, .glass-slot::before, .glass-slot::after { transition: box-shadow .15s ease-out, opacity .15s ease-out; } }
 .glass-slot:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
 .glass-slot[aria-pressed=true]:focus-visible { outline-offset: 4px; }
 .glass-slot:active:not(:disabled, [aria-disabled=true]) { transform: translateY(1px); }

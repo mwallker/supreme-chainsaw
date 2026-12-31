@@ -142,7 +142,7 @@ Every element that can be used has all of these before it is shown.
 | Usual | Text `#26345f`, no frame |
 | Pointed at | In a menu the same as selected. Elsewhere a light blue ground, `#d2e6ff80` |
 | Selected | Text `#1f45cf`, a glass frame with `wash: 1`, a soft blue glow |
-| Selected slot | A glow round it and in the glass from its edge, with a thin bright rim: blue, or amber in a smoked window. No ornament |
+| Selected slot | A glow round it and in the glass from its edge, and a rim of 1 px under that light: blue, or amber in a smoked window. No ornament |
 | Focused by keyboard | In a menu the same as selected. Elsewhere `outline: 2px solid #1f45cf; outline-offset: 2px` on `:focus-visible` |
 | Pressed | 1 px lower, without the glow |
 | Not available | Text `#8d94ab`, `disabled` set, and a note that says why |
@@ -266,7 +266,7 @@ Add a line whenever the user turns a look down.
 | Item slots with separators in one flat color: too calm | Grooves that go from dark to a bright lip, and a little more difference between panes |
 | The backpack in a decorated opal panel (`MENU_PANEL`) | The smoked window it had before, with generated glass behind its title |
 | Dark item slots that were darker than before, smooth and in cold silver: too plain | Lighter, warm glass in bronze, with steps in tone and a fine grain |
-| A chosen slot with a plain colored outline: too simple. Then a metal frame with pointed corners and gems: too much | A glow outside and inside, with a thin bright rim |
+| A chosen slot with a plain colored outline: too simple. Then a metal frame with pointed corners and gems: too much | A glow outside and inside, over a rim of 1 px. A white rim of 2 px on top of the glow was too thick |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## Before showing it
