@@ -28,7 +28,7 @@ const glassControls = (width, height, own) => ({
   },
   Lines: {
     detail: percent('Amount of lines', 0, 200, 100, '0% is the frame, the arches and the stars alone. The sliders below set one kind of line by itself'),
-    smooth: { title: 'Curves flow into straight lines', usual: 1, tick: true, hint: 'Without it, the arches cross the straight lines at an angle, as in the reference' },
+    smooth: { title: 'Curves flow into straight lines', usual: 0, tick: true, hint: 'Without it, the arches cross the straight lines at an angle, as in the reference' },
     fan: count('Fan, short side', 8, 'Lines from each corner knot to the side with the star'), fanSide: count('Fan, long side', 6, 'Lines from each corner knot to the side without a star'),
     ties: count('Ties', 4, 'Short lines across the cells of a fan'), drops: count('Blue drops', 12, 'Along each of the two long sides'),
     strips: { title: 'Rail', usual: AUTO, list: [[AUTO, 'Auto'], [1, 'One strip'], [2, 'Two strips']] },
@@ -52,7 +52,7 @@ function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   for (const id of ['lead', 'border', 'corner']) if (v[id] !== 100) out[id] = +(usual[id] * v[id] / 100).toFixed(1);
   for (const id of ['fan', 'fanSide', 'ties', 'drops', 'strips']) if (v[id] !== AUTO) out[id] = v[id];
   if (v.arms !== AUTO) out.arms = !!v.arms;
-  if (!v.smooth) out.smooth = false;
+  if (v.smooth) out.smooth = true;
   return out;
 }
 

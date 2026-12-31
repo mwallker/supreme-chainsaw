@@ -25,7 +25,7 @@ const canvas = glassCanvas({ width: 900, height: 1500, seed: 7 }); // a picture 
 | `fan`, `fanSide` | Lines from each corner knot to the side with the star, and to the other | by `detail` and seed |
 | `ties`, `drops` | Short lines across the cells of a fan, and blue drops along each long side | by `detail` and seed |
 | `strips`, `arms` | Strips of a rail, 1 or 2, and whether the lead of the star runs on beyond it | by `detail` |
-| `smooth` | The arches flow into the straight lines. `false`: they cross them at an angle and sweep on, as in the reference | `true` |
+| `smooth` | `true`: the arches flow into the straight lines. `false`: they cross them at an angle and sweep on, as in the reference | `false` |
 | `texture` | Strength of the clouds and flecks in the glass | 1 |
 | `field`, `fade` | How solid the middle is, and how much of that it loses towards its centre | 1, 0 |
 | `wash` | Blue that runs into the middle from the short sides | 0, in `MENU_OPTION` 1 |

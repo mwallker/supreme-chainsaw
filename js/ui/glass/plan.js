@@ -61,7 +61,7 @@ const BLUES = [[0, 1], [0, 1], [-1, 0], [0], [0, 2], [0, 1, 2]];
  * `ties` across the cells of the fan, `drops` along each rail, `strips` of a rail, 1 or 2, and `arms`, whether the lead of the star runs on beyond it.
  * What finds no room is left out; `counts` in the result says how many there are.
  */
-export function planGlass({ width, height, seed = 1, variety = 1, lead, border, corner, detail = 1, fan, fanSide, ties, drops, strips, arms, smooth = true, upright = height >= width }) {
+export function planGlass({ width, height, seed = 1, variety = 1, lead, border, corner, detail = 1, fan, fanSide, ties, drops, strips, arms, smooth = false, upright = height >= width }) {
   const rand = mulberry32(seed | 0), W = upright ? width : height, L = upright ? height : width, h = W / 2, short = Math.min(width, height);
   /** A proportion: `usual` in the reference, and somewhere between `lo` and `hi` by the seed. */
   const vary = (usual, lo, hi) => { const v = lerp(lo, hi, rand()); return lerp(usual, v, variety); };
