@@ -5,13 +5,13 @@
 .glass-slot.dark { --ink: #e8ecfb; --plate: #171b2b; --rim: #7d828b; --chosen: #8fb4ff; --glow: #5b93ff; }
 .glass-slot.skill { width: 62px; height: 62px; }
 .glass-slot .content { position: absolute; inset: 0; display: grid; place-items: center; }
-.glass-slot .item-art { width: 80%; height: 80%; filter: drop-shadow(0 1px 1px #0006); pointer-events: none; }
+.glass-slot .item-art { width: 84%; height: 84%; filter: drop-shadow(0 1px 1px #0006); pointer-events: none; }
 .glass-slot .skill-icon { width: 60%; height: 60%; object-fit: contain; pointer-events: none; }
 .glass-slot .skill-glyph { display: grid; place-items: center; font-size: 26px; }
 
-/* What stands on the glass has a plate of its own to be read on. */
-.glass-slot :is(.count, .key) { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 3px; background: var(--plate); border: 1px solid var(--rim); }
-.glass-slot .count { right: 0; bottom: 0; }
+/* A key has a plate of its own. The count is read at a glance and must not outshine the picture, so it has only a halo in the color of the field. */
+.glass-slot .key { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 3px; background: var(--plate); border: 1px solid var(--rim); }
+.glass-slot .count { position: absolute; right: 4px; bottom: 3px; font-size: 13px; text-shadow: 0 0 2px var(--plate), 0 0 2px var(--plate), 0 0 3px var(--plate), 0 0 4px var(--plate); }
 .glass-slot .key { left: 0; top: 0; }
 .glass-slot .cost { position: absolute; left: 0; right: 0; bottom: -6px; display: flex; justify-content: center; gap: 2px; }
 .glass-slot .cost i { box-sizing: border-box; width: 13px; height: 13px; border: 1px solid var(--rim); border-radius: 50%; background: var(--plate) url(../img/ui/hud/ap/filled.png) center / 82% no-repeat; }

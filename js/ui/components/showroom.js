@@ -41,7 +41,7 @@ const glassControls = (width, height, own) => ({
   Glass: { texture: percent('Texture', 0, 200), field: percent('Middle: solid', 0, 100), ...own },
 });
 const LOOK = { BOTH: 0, LIGHT: 1, DARK: 2 }, CUTS = [CUT.CELLS, CUT.TRIANGLES];
-const slotControls = (size, { seed }, edge) => ({
+const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, vivid = 1, texture = 1 }, edge, lead = 100) => ({
   '': {
     view: { title: 'Show', usual: VIEW.ONE, list: [[VIEW.ONE, 'States and colors'], [VIEW.SEEDS, 'Eight seeds']] },
     look: { title: 'Glass', usual: LOOK.BOTH, list: [[LOOK.BOTH, 'Light and dark'], [LOOK.LIGHT, 'Light'], [LOOK.DARK, 'Dark']] },
@@ -49,18 +49,18 @@ const slotControls = (size, { seed }, edge) => ({
   },
   Panes: {
     cut: { title: 'Cut', usual: 0, list: [[0, 'Cells (Voronoi)'], [1, 'Triangles (Delaunay)']] },
-    cells: { title: 'Panes round the middle', min: 3, max: 16, step: 1, usual: 8, unit: '' },
-    heart: percent('Middle pane', 10, 60, 36), slant: percent('Stretch along the diagonal', 100, 300, 150), regular: percent('Evenness', 0, 100, 50),
-    relief: percent('Difference in tone', 0, 200), tone: { title: 'Lighter or darker', min: -50, max: 50, step: 5, usual: 0, unit: '%' },
+    cells: { title: 'Panes round the middle', min: 3, max: 16, step: 1, usual: cells, unit: '' },
+    heart: percent('Middle pane', 10, 60, heart * 100), slant: percent('Stretch along the diagonal', 100, 300, 150), regular: percent('Evenness', 0, 100, 50),
+    relief: percent('Difference in tone', 0, 200, relief * 100), tone: { title: 'Lighter or darker', min: -50, max: 50, step: 5, usual: tone * 100, unit: '%' },
   },
-  Lead: { lead: percent('Lead', 50, 200), seam: percent('Lines between panes', 30, 120, 60), border: percent('Rail width', 0, 200, edge), corner: percent('Cut corners', 0, 200, edge) },
-  Glass: { texture: percent('Texture', 0, 200) },
+  Lead: { lead: percent('Lead', 50, 200, lead), sunk: percent('Lines sunk into the glass', 0, 100, sunk * 100, 'The deeper, the less they compete with the picture'), seam: percent('Lines between panes', 30, 120, 60), border: percent('Rail width', 0, 200, edge), corner: percent('Cut corners', 0, 200, edge) },
+  Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100) },
 });
 /** What the page calls each group of glass in code. */
 const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT] };
 const isSlot = (group) => group === 'item' || group === 'skill';
 const CONTROLS = {
-  item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0) },
+  item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0, 65) },
   skill: { title: 'Skill slot', sections: slotControls(62, SKILL_SLOT, 100) },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
@@ -73,7 +73,7 @@ function orderSlot(group, v, seed) {
   const fields = fieldsOf(group), { usual } = edgeOf({ width: v.size, height: v.size }), out = { ...PRESETS[group][1], seed };
   if (v.cut) out.cut = CUTS[v.cut];
   if (v.cells !== fields.cells.usual) out.cells = v.cells;
-  for (const id of ['heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'texture']) if (v[id] !== fields[id].usual) out[id] = v[id] / 100;
+  for (const id of ['heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'texture']) if (v[id] !== fields[id].usual) out[id] = v[id] / 100;
   for (const id of ['lead', 'border', 'corner']) if (v[id] !== fields[id].usual) out[id] = +(usual[id] * v[id] / 100).toFixed(1);
   if (v.look === LOOK.DARK) out.dark = true;
   return out;
@@ -97,7 +97,7 @@ const tile = (picture, title) => make('figure', {}, picture, make('figcaption', 
 const html = (text) => { const el = make('div', { className: 'picture' }); el.innerHTML = text; return el; };
 const gallery = (stage, tiles) => { stage.append(make('div', { className: 'gallery' }, ...tiles)); return {}; };
 /** `update` may not take away an option that a call before has set, so everything that can be left out is named. */
-const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'cells'].map((id) => [id, undefined]));
+const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'cells'].map((id) => [id, undefined]));
 
 /** One kind of frame: by itself as `alone()` builds it, or many small ones to pick from. */
 function frames(stage, group, state, alone) {

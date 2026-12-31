@@ -55,6 +55,8 @@ slot.dispose();
 | `tint` | Color of the panes. Five depths are worked out from it, and yellow turns to amber in the shade | the color of a common item |
 | `cells`, `heart` | Panes round the middle one, and how large that is | 8, .36 |
 | `slant`, `regular` | How far the panes stretch along the rising diagonal, and how even they are | 1.5, .5 |
+| `sunk` | How far the lines between the panes sink into the glass, 0 to 1, so that they do not compete with a picture | 0; `ITEM_SLOT` .8 |
+| `vivid` | How much of its color the tint keeps | 1; `ITEM_SLOT` .65 |
 | `relief`, `tone` | How much the panes differ, and all of them lighter or darker, -1 to 1 | 1, 0 |
 | `lead`, `border`, `corner` | Width of the outer lead and of the rail, and how much of each corner is cut off, in pixels | from the size; `ITEM_SLOT` has no rail |
 | `seam` | Lines between the panes as a share of `lead` | .6 |

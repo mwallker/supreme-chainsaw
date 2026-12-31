@@ -4,7 +4,7 @@ import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './glass/glass.js';
 
 export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
 /** What an empty slot asks of the glass: quiet panes that are all alike. */
-const EMPTY = Object.freeze({ tint: '#c9ccd8', tone: -.18, relief: .45 });
+const EMPTY = Object.freeze({ tint: '#c9ccd8', tone: -.12, relief: .3 });
 
 const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 
@@ -34,7 +34,7 @@ export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
       if (wait) content.append(make('span', 'wait', wait));
       if (key) content.append(make('span', 'key', key));
       if (cost) { const gems = make('span', 'cost'); for (let i = 0; i < cost; i++) gems.append(make('i', i < cost - missing ? '' : 'out')); content.append(gems); }
-      const options = { ...(kind === SLOT.SKILL ? SKILL_SLOT : ITEM_SLOT), dark, tint, tone: 0, relief: 1, lit: selected, ...glass, ...(empty && EMPTY) };
+      const options = { tone: 0, relief: 1, ...(kind === SLOT.SKILL ? SKILL_SLOT : ITEM_SLOT), dark, tint, lit: selected, ...glass, ...(empty && EMPTY) };
       if (frame) frame.update(options); else frame = dressInGlass(element, options);
       return api;
     },

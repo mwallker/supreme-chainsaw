@@ -102,8 +102,10 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 ![A backpack and a bar of skills, above in pale glass and below in smoked glass.](ui-style/slots.jpg)
 
-- **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. Numbers on them stand on a small plate of the color of the field. Build them with `createSlot()` in
+- **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. A key stands on a small plate of the color of the field, a count is plain digits with a halo of that color. Build them with `createSlot()` in
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
+- **The glass of an item stays behind the item.** The pictures are small and full of detail, and there are many of them: muted color, panes of almost one tone, and lines sunk into
+  the glass instead of bright lead. The picture has to be the strongest contrast in the slot.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
 - **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
@@ -252,6 +254,7 @@ Add a line whenever the user turns a look down.
 | Straight and curved lines met with a visible break and a lump of lead | One line goes on in the direction of the other. Only points are sharp |
 | Arches that bend softly into the straight line, as the default | They cross it and sweep on. The soft way is the option `smooth` |
 | Slots cut into triangles (Delaunay), which compete with small pictures | Cells (Voronoi) with one large pane behind the picture. Triangles stay as the option `cut` |
+| Item slots with bright lead lines, strong color, panes of different tone and a boxed count: noisy, and the background fought with the picture | Sunken lines, muted and even glass, plain digits: `ITEM_SLOT` |
 
 ## Before showing it
 

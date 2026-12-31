@@ -84,9 +84,9 @@ export function edgeOf({ width, height, lead, border, corner }) {
  *
  * `lead` is the width of the outer lead, `seam` that of the lines between the panes as a share of it, `border` the width of the rail and `corner` how much
  * of each corner is cut off, all in pixels; left out, they follow from the size, and `usual` in the result says what they are. `lit` makes the corners blue, for what is selected. `tone` makes all panes
- * lighter or darker, -1 to 1, and `relief` is how much they differ.
+ * lighter or darker, -1 to 1, and `relief` is how much they differ. `sunk` is how far the lines between the panes sink into the glass, 0 to 1: a picture in front of them needs calm.
  */
-export function planTile({ width, height, seed = 1, cut = CUT.CELLS, cells = 8, heart = .36, slant = 1.5, regular = .5, lead, seam = .6, border, corner, lit = false, tone = 0, relief = 1 }) {
+export function planTile({ width, height, seed = 1, cut = CUT.CELLS, cells = 8, heart = .36, slant = 1.5, regular = .5, lead, seam = .6, sunk = 0, border, corner, lit = false, tone = 0, relief = 1 }) {
   const rand = mulberry32(seed | 0), short = Math.min(width, height), W = width / short, H = height / short;
   const edge = edgeOf({ width, height, lead, border, corner }), l = edge.lead / short, r = edge.rail / short, k = edge.corner / short, e = l / 2, x1 = W - r, y1 = H - r, ring = r > l;
   const outline = k > l ? [[r + k, r], [x1 - k, r], [x1, r + k], [x1, y1 - k], [x1 - k, y1], [r + k, y1], [r, y1 - k], [r, r + k]] : [[r, r], [x1, r], [x1, y1], [r, y1]];
@@ -129,17 +129,17 @@ export function planTile({ width, height, seed = 1, cut = CUT.CELLS, cells = 8, 
   let panes = null, wide = -1;
   for (let i = 0; i < TRIES; i++) { const made = layout(), w = narrowest(made); if (w > wide) { wide = w; panes = made; } }
 
-  const lines = [], spots = [], put = (points, half) => lines.push({ points: points.map(([x, y]) => [x * short, y * short]), half: half * short });
+  const lines = [], spots = [], put = (points, half, deep = 0) => lines.push({ points: points.map(([x, y]) => [x * short, y * short]), half: half * short, sunk: deep });
   const drawn = new Set(), name = ([x, y]) => `${x.toFixed(5)},${y.toFixed(5)}`;
   const onSide = (a, b) => outline.some((p, i) => { const q = outline[(i + 1) % outline.length], long = far(p, q); return Math.abs(cross(p, q, a)) / long < 1e-6 && Math.abs(cross(p, q, b)) / long < 1e-6; });
   for (const pane of panes) {
     pane.forEach((a, i) => {
       const b = pane[(i + 1) % pane.length], key = [name(a), name(b)].sort().join(' ');
       if (drawn.has(key) || onSide(a, b)) return;
-      drawn.add(key); put([a, b], e * seam);
+      drawn.add(key); put([a, b], e * seam, sunk);
     });
     const [x, y] = centre(pane), away = Math.hypot(x / W - .5, y / H - .5) * 2, size = Math.sqrt(sizeOf(pane));
-    spots.push({ x: x * short, y: y * short, kind: PANE.TINT, size: size * short, tone: clamp(.6 + tone * .5 - relief * (.42 * away ** 1.4 - (rand() - .45) * .46 * Math.min(1, away * 2.2)), 0, 1) });
+    spots.push({ x: x * short, y: y * short, kind: PANE.TINT, size: size * short, glow: Math.min(1, .2 + .8 * relief), tone: clamp(.6 + tone * .5 - relief * (.42 * away ** 1.4 - (rand() - .45) * .46 * Math.min(1, away * 2.2)), 0, 1) });
   }
   const outer = [[e, e], [W - e, e], [W - e, H - e], [e, H - e]];
   outer.forEach((a, i) => put([a, outer[(i + 1) % 4]], e));
