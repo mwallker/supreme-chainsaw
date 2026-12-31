@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '.perf', 'deps-map.html');
-const PAGES = process.argv.slice(2).length ? process.argv.slice(2) : ['index.html', 'vfx-showroom.html', 'render-catalog.html', 'stress-test.html'];
+const PAGES = process.argv.slice(2).length ? process.argv.slice(2) : ['index.html', 'vfx-showroom.html', 'ui-components.html', 'render-catalog.html', 'stress-test.html'];
 const ASSETS = /\.(png|jpe?g|webp|svg|gif|woff2?|ttf|mp3|ogg|wav)$/i;
 
 const everything = ['css', 'img', 'js', 'vendor'].flatMap((top) => fs.readdirSync(path.join(ROOT, top), { recursive: true, withFileTypes: true })

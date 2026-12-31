@@ -3,6 +3,7 @@
 //     const glass = dressInGlass(panel, { ...MENU_PANEL, seed: 7 });   // a frame behind the content of an element, at whatever size that has
 //     glass.update({ seed: 8 });  glass.dispose();
 //     const canvas = glassCanvas({ width: 900, height: 1500, seed: 7 });   // or a picture by itself, at once
+//     dressInGlass(panel, { ...MENU_PANEL, detail: .5 });   // with fewer lines
 //
 // Options for the shape are those of planGlass() in plan.js, and for the looks those of paintGlass() in paint.js.
 import { workshop } from '../../render/buildings/workshop.js';

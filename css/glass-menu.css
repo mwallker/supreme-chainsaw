@@ -1,0 +1,14 @@
+/* A menu in stained glass. The frames are canvases that js/ui/glass/glass.js puts behind the panel and its options; an option shows its frame
+   only while it is selected. */
+@font-face { font-family: 'Crimson Text'; src: url(../vendor/fonts/crimson-text-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+.glass-menu { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: calc(var(--glass-y, 60px) + 14px) var(--glass-x, 30px);
+  color: #26345f; font: 700 23px/1 'Crimson Text', Georgia, serif; filter: drop-shadow(0 12px 28px #0008); }
+.glass-menu h1 { margin: 0; font-size: 46px; font-weight: 700; letter-spacing: .04em; line-height: 1; }
+.glass-menu .options { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.glass-option { box-sizing: border-box; padding: 0 var(--glass-x); background: none; border: 0; border-radius: 0; outline: 0; color: #26345f;
+  font: 700 23px/1 'Crimson Text', Georgia, serif; cursor: var(--cursor-press, pointer); }
+.glass-option .glass { opacity: 0; transition: opacity .16s; }
+.glass-option[aria-current=true] { color: #1f45cf; filter: drop-shadow(0 2px 7px #3f7df066); }
+.glass-option[aria-current=true] .glass { opacity: 1; }
+.glass-option:disabled { color: #8d94ab; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .glass-option .glass { transition: none; } }

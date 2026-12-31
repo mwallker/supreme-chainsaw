@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="js/ui/no-browser-menu.js"></script>
+<title>Emberwake · Interface elements</title>
+<link rel="stylesheet" href="css/settings-menu.css">
+<link rel="stylesheet" href="css/glass-menu.css">
+<style>
+  * { box-sizing:border-box }
+  html, body { height:100% }
+  body { margin:0; display:grid; grid-template:auto minmax(0,1fr) / 190px minmax(0,1fr) auto; grid-template-areas:"list top panel" "list stage panel"; background:#172021; color:#ffeabd; font:14px system-ui }
+  nav { grid-area:list; overflow:auto; display:flex; flex-direction:column; gap:3px; padding:14px 10px; background:#181b20; border-right:1px solid #33383c }
+  nav h1 { margin:0 8px 6px; font-size:16px }
+  nav h2 { margin:14px 8px 4px; font-size:12px; font-weight:600; color:#a9b4b8 }
+  :where(nav, #top, #panel) :where(button, select), #stage > button { background:#363736; color:inherit; border:1px solid #75654e; border-radius:6px; padding:7px; font:inherit; cursor:pointer }
+  nav button { text-align:left; background:none; border-color:transparent; padding:7px 8px }
+  nav button:hover { background:#25292e }
+  nav button[aria-current=true] { background:#5a4423; border-color:#d97b32 }
+  #top { grid-area:top; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:46px; padding:6px 14px; background:#1c2125; color:#bfc7cc }
+  #top label { display:flex; align-items:center; gap:8px; white-space:nowrap; color:#ffeabd }
+  #stage { grid-area:stage; position:relative; contain:strict; overflow:auto; display:grid; place-content:safe center; padding:30px } /* `contain` keeps the loading screen, which is fixed, inside */
+  #stage[data-on=night] { background:linear-gradient(#24344f,#0f1626) }
+  #stage[data-on=meadow] { background:linear-gradient(#8a9a62,#3d5236) }
+  #stage[data-on=light] { background:#eceef2 }
+  #stage[data-on=checks] { background:repeating-conic-gradient(#8b9096 0 25%,#6d7278 0 50%) 0 0/24px 24px }
+  #panel { grid-area:panel; width:272px; overflow:auto; display:flex; flex-direction:column; gap:10px; padding:10px; background:#121719; border-left:1px solid #33383c }
+  #panel[hidden] { display:none }
+  #panel details { flex:none; background:#181b20; border-radius:10px; padding:12px }
+  summary { cursor:pointer; font-weight:600 }
+  #panel h3 { margin:16px 0 0; padding-top:10px; border-top:1px solid #514f46; font-size:13px; color:#edd19e }
+  #panel label { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px; margin:9px 0 }
+  #panel input[type=range] { grid-column:1/-1; width:100%; margin:0; accent-color:#66cfde }
+  #panel input[type=number] { width:112px; background:#282c30; color:inherit; border:1px solid #75654e; border-radius:4px; padding:5px }
+  #panel output { font-variant-numeric:tabular-nums; color:#c5d8de }
+  #panel .buttons { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px }
+  #panel pre { margin:8px 0 0; padding:8px; overflow:auto; background:#0e1214; border-radius:6px; color:#c5d8de; font:12px/1.45 ui-monospace,Consolas,monospace; user-select:all }
+  :is(nav, #top, #panel) :focus-visible { outline:2px solid #66cfde; outline-offset:1px }
+  .gallery { display:grid; grid-template-columns:repeat(auto-fill,104px); justify-content:center; gap:10px; width:min(900px,calc(100vw - 260px)) }
+  .gallery figure { margin:0; padding:10px 6px; display:flex; flex-direction:column; align-items:center; gap:8px; background:#181b20e6; border-radius:8px; text-align:center; font-size:12px }
+  .gallery .picture { width:56px; height:56px; display:grid; place-items:center; font-size:34px }
+  .gallery .picture > * { width:100%; height:100%; object-fit:contain }
+  .gallery .skill-glyph { display:grid; place-items:center }
+  .choices { display:flex; flex-wrap:wrap; justify-content:center; gap:16px; max-width:1000px }
+  .choices > button { display:grid; justify-items:center; gap:8px; padding:8px; background:#181b20b3; border:1px solid transparent; border-radius:8px; color:#ffeabd; font:inherit; cursor:pointer }
+  .choices > button:is(:hover,:focus-visible) { border-color:#d97b32; outline:0 }
+  .shrunk { display:block } .shrunk > div { transform-origin:0 0 }
+  .states { display:grid; gap:18px; padding:26px 34px; background:#fefdfe; border-radius:6px }
+  .states small { display:block; margin-bottom:6px; color:#5d6680 }
+  @media (max-width:820px) {
+    body { height:auto; grid-template:auto auto 70vh auto / minmax(0,1fr); grid-template-areas:"list" "top" "stage" "panel" }
+    nav { flex-flow:row wrap; border:0 } nav h1, nav h2 { width:100% }
+    #panel { width:auto; border:0 } .gallery { width:calc(100vw - 60px) } #top { flex-wrap:wrap }
+  }
+</style>
+<nav id="list" aria-label="Elements"><h1>Interface</h1></nav>
+<div id="top"><span id="note" role="status"></span>
+  <label>Behind it<select id="behind"><option value="night">Night</option><option value="meadow">Meadow</option><option value="light">Light</option><option value="checks">Checks, to see what is clear</option></select></label>
+</div>
+<main id="stage" data-on="night"></main>
+<aside id="panel" aria-label="Settings of the element"></aside>
+<script type="module">
+import { mountComponents } from './js/ui/components/showroom.js';
+const get = (id) => document.getElementById(id);
+mountComponents({ list:get('list'), stage:get('stage'), panel:get('panel'), note:get('note') });
+get('behind').onchange = () => { get('stage').dataset.on = get('behind').value; };
+get('behind').onchange(); // a browser may restore an earlier choice
+</script>
+</html>

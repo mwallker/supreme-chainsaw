@@ -48,12 +48,17 @@ function needed(points, slack, a = 0, b = points.length - 1) {
 const BLUES = [[0, 1], [0, 1], [-1, 0], [0], [0, 2], [0, 1, 2]];
 
 /**
- * The plan of a frame of `width` × `height`, in any unit; use CSS pixels for a page. `variety` is how far the seed may stray from the proportions of the reference: 0 is the reference itself.
- * `lead`, `border` (width of the rail) and `corner` (from the corner to the knot) are in the same unit; left out, they
- * follow from the size, and `usual` in the result says what they are.
- * `upright` says that the stars are at the top and bottom instead of the sides; left out, they are on the short sides.
+ * The plan of a frame of `width` × `height`, in any unit; use CSS pixels for a page. `variety` is how far the seed may stray from the proportions of
+ * the reference: 0 is the reference itself. `lead`, `border` (width of the rail) and `corner` (from the corner to the knot) are in the same unit; left
+ * out, they follow from the size, and `usual` in the result says what they are. `upright` says that the stars are at the top and bottom instead of the
+ * sides; left out, they are on the short sides.
+ *
+ * `detail` is how many lines there are: 1 as in the reference, 0 only the frame, the arches and the stars, 2 as many as find room. The rest fix the
+ * number of one kind of line, whatever `detail` says: `fan` and `fanSide`, those of each corner that meet the short and the long side of the frame,
+ * `ties` across the cells of the fan, `drops` along each rail, `strips` of a rail, 1 or 2, and `arms`, whether the lead of the star runs on beyond it.
+ * What finds no room is left out; `counts` in the result says how many there are.
  */
-export function planGlass({ width, height, seed = 1, variety = 1, lead, border, corner, upright = height >= width }) {
+export function planGlass({ width, height, seed = 1, variety = 1, lead, border, corner, detail = 1, fan, fanSide, ties, drops, strips, arms, upright = height >= width }) {
   const rand = mulberry32(seed | 0), W = upright ? width : height, L = upright ? height : width, h = W / 2, short = Math.min(width, height);
   /** A proportion: `usual` in the reference, and somewhere between `lo` and `hi` by the seed. */
   const vary = (usual, lo, hi) => { const v = lerp(lo, hi, rand()); return lerp(usual, v, variety); };
@@ -66,7 +71,8 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
 
   const usual = { lead: 6.4 * grown(short, .34), border: 43 * grown(short, .6), corner: 190 * grown(short, .56) };
   const l = lead ?? usual.lead, e = l * .5, r = Math.min(border ?? usual.border, h * .4), c = Math.min((corner ?? usual.corner) * trait.corner, L * .4);
-  const split = r > l * 5, base = split ? r / 2 : e, gap = r - base; // a narrow rail is a single strip
+  const share = (count) => Math.round(count * detail), rays = { top: fan ?? share(trait.top), side: fanSide ?? share(trait.side) };
+  const split = r > l * 5 && (strips ?? (detail >= .5 ? 2 : 1)) > 1, base = split ? r / 2 : e, gap = r - base; // a narrow rail is a single strip
   const quarter = [], whole = [], panes = [];
   const line = (points, half = l / 2) => { quarter.push({ points, half }); return points; };
   /** Lead that gets thin towards the knot it starts from, so that a fan stays a fan down to its root. */
@@ -79,7 +85,13 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
   const arch = line([...rising, ...bend([ax, ay], [lerp(ax, h, .42), ay], [lerp(ax, h, .76), lerp(ay, cy, .42)], [h, cy]).slice(1)]);
   line([[h, cy - l * .3], [h, cy + l * 1.5]], [l * .62, 0]); // both arches end in one sharp point
   const tail = Math.min(gap * 3, (L / 2 - c) * .8);
-  line(bend(knot, [r - gap * .45, c + tail * .25], [base + gap * .22, c + tail * .58], [base, c + tail]));
+  const reachOf = gap * 2.3 * trait.drop, first = c + tail + reachOf * .9, span = L - 2 * first, places = []; // where the blue drops of the rail are
+  const some = drops ?? (detail < .25 ? 0 : detail < .5 ? 1 : Math.max(1, Math.round(span / (gap * trait.drops) * detail)) + 1);
+  if (span > reachOf * 2.2 && some > 1) {
+    const n = Math.min(some, Math.floor(span / (reachOf * 1.9)) + 1);
+    for (let i = 0; i < n; i++) places.push(first + span * i / (n - 1));
+  } else if (some > 0 && L - 2 * (c + tail) > reachOf * 1.6) places.push(L / 2);
+  if (places.length) line(bend(knot, [r - gap * .45, c + tail * .25], [base + gap * .22, c + tail * .58], [base, c + tail]));
 
   // ---- the star between the frame and the cusp
   let sy = lerp(e, Math.min(cy * .44, ay), .82);
@@ -88,7 +100,7 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
   const arm = Math.min(sx, sy - e);
   const upper = bend([h - l * .2, e], [h - sx * .08, lerp(e, sy, .72)], [h - sx * .62, sy - sx * .1], [side, sy]);
   const foot = Math.min(sy + sx * 1.05, cy), lower = [[h, cy], ...bend([h - l * .1, foot], [h - sx * .07, lerp(sy, foot, .5)], [h - sx * .45, sy + sx * .1], [side, sy])];
-  if (roomy) { // both run on beyond the point where they cross: down to the arch, and up to the frame
+  if (roomy && (arms ?? detail >= .4)) { // both run on beyond the point where they cross: down to the arch, and up to the frame
     const down = side - Math.min(sx * 1.05, reach * .3), up = side - Math.min(sx * 1.95, reach * .5);
     line([...upper, ...bend([side, sy], [side - (side - down) * .4, sy + sx * .04], [lerp(down, side, .3), lerp(sy, at(arch, 0, down), .6)], [down, at(arch, 0, down)]).slice(1)]);
     line([...lower, ...bend([side, sy], [side - (side - up) * .3, lerp(sy, e, .36)], [lerp(up, side, .42), lerp(sy, e, .86)], [up, e]).slice(1)]);
@@ -97,22 +109,22 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
 
   // ---- the fan of the corner: where its lead meets the top, and the side
   const tight = l * 3.1, tops = [], sides = [], widest = roomy ? h * trait.last : side - l * 2;
-  const n = trait.top, from = Math.max(h * trait.first, r + l), q = (widest / from) ** (1 / Math.max(1, n - 1));
+  const n = rays.top, from = Math.max(h * trait.first, r + l), q = (widest / from) ** (1 / Math.max(1, n - 1));
   for (let i = 0; i < n; i++) {
-    const x = from * q ** i * (i && i < n - 1 ? 1 + trait.sway[i] * .06 : 1);
+    const x = from * q ** i * (i && i < n - 1 ? 1 + trait.sway[i % 5] * .06 : 1);
     if (x - (tops.at(-1) ?? e) >= tight && x <= widest + 1) tops.push(x);
   }
-  for (let i = trait.side; i > 0; i--) {
-    const y = c * lerp(0, .97, i / (trait.side + 1) * (1 + trait.sway[i] * .08));
+  for (let i = rays.side; i > 0; i--) {
+    const y = c * lerp(0, .97, i / (rays.side + 1) * (1 + trait.sway[i % 5] * .08));
     if ((sides.length ? sides.at(-1) : c * .97) - y >= tight && y - e >= tight) sides.push(y);
   }
-  const fan = [];
-  for (const y of sides) fan.push(blade(bend([r, c - l * .3], [r - (r - e) * .06, c - (c - y) * .37 * trait.bow], [lerp(e, r, .68), y + (c - y) * .22], [e, y])));
+  const beside = [];
+  for (const y of sides) beside.push(blade(bend([r, c - l * .3], [r - (r - e) * .06, c - (c - y) * .37 * trait.bow], [lerp(e, r, .68), y + (c - y) * .22], [e, y])));
   const lines = [], wide = Math.min(h * .3, c * .75);
-  const straight = blade(bend([r, c - l * .3], [r + l * .5, c * .58], [lerp(e, r, .95), c * .165], [e, e * 1.2]));
+  const straight = tops.length || sides.length ? blade(bend([r, c - l * .3], [r + l * .5, c * .58], [lerp(e, r, .95), c * .165], [e, e * 1.2])) : null;
   tops.forEach((x, i) => {
     const flat = clamp((x - from) / wide, 0, 1);
-    if (roomy && i === tops.length - 1 && i > 1) { // the last one leaves the arch on the way
+    if (roomy && i === tops.length - 1 && i > (n > 2 ? 1 : 0)) { // the last one leaves the arch on the way
       const k = Math.round(rising.length * .2), [px, py] = rising[k], [qx, qy] = rising[k + 1], long = Math.hypot(qx - px, qy - py), go = (x - px) * .33;
       lines.push(line(bend([px, py], [px + (qx - px) / long * go, py + (qy - py) / long * go], [lerp(px, x, .62), e + (py - e) * .12], [x, e])));
     } else {
@@ -120,30 +132,26 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
     }
   });
   const middle = (a, b, t) => { const p = a[Math.round((a.length - 1) * t)], s = b[Math.round((b.length - 1) * t)]; return [(p[0] + s[0]) / 2, (p[1] + s[1]) / 2]; };
-  const rays = [straight, ...lines], blues = trait.blues.filter((i) => i < lines.length - (roomy ? 1 : 0));
-  for (const i of blues.length || !lines.length ? blues : [0]) {
-    const [x, y] = i < 0 ? middle(straight, sides.length ? fan.at(-1) : [[e, c], [e, c]], .8) : middle(rays[i], rays[i + 1], .82);
+  const spokes = [straight, ...lines], blues = trait.blues.filter((i) => i < lines.length - (roomy ? 1 : 0));
+  for (const i of !straight ? [] : blues.length ? blues : [lines.length ? 0 : -1]) {
+    const [x, y] = i < 0 ? middle(straight, beside.at(-1) ?? [[e, c], [e, c]], .8) : middle(spokes[i], spokes[i + 1], .82);
     pane(x, y, PANE.BLUE);
   }
   // short ties across the widest cells
-  for (let i = 0; i < trait.tie && lines.length - 2 - i > 1; i++) {
+  let tied = 0;
+  for (let i = 0; i < (ties ?? share(trait.tie)) && lines.length - 2 - i > 1; i++) {
     const a = lines[lines.length - 2 - i], b = lines[lines.length - 1 - i];
     if (blues.includes(lines.length - 1 - i)) continue;
     const p = a[Math.round((a.length - 1) * clamp(trait.tieAt - i * .1, .3, .8))];
     let best = null;
     for (const s of b) { const far = Math.hypot(s[0] - p[0], s[1] - p[1]) + Math.abs(s[1] - p[1] - (s[0] - p[0]) * .33) * .8; if (!best || far < best.far) best = { far, s }; }
-    if (Math.hypot(best.s[0] - p[0], best.s[1] - p[1]) > l * 2.5) line([p, best.s]);
+    if (Math.hypot(best.s[0] - p[0], best.s[1] - p[1]) > l * 2.5) { line([p, best.s]); tied++; }
   }
 
   // ---- the rail: a line along its middle, one along its edge, and scallops that swing between them round blue drops
   const down = (x, y) => whole.push({ half: l / 2, points: [[x, y], [x, L - y]] });
-  if (split) down(base, (sides.length ? at(fan[0], 0, base) : null) ?? c * .5);
+  if (split) down(base, at(beside[0] ?? straight ?? [], 0, base) ?? e);
   down(r, c);
-  const reachOf = gap * 2.3 * trait.drop, first = c + tail + reachOf * .9, span = L - 2 * first, places = [];
-  if (span > reachOf * 2.2) {
-    const steps = Math.max(1, Math.round(span / (gap * trait.drops)));
-    for (let i = 0; i <= steps; i++) places.push(first + span * i / steps);
-  } else if (L - 2 * (c + tail) > reachOf * 1.6) places.push(L / 2);
   for (const y of places) {
     for (const way of [-1, 1]) {
       const swing = bend([r - l * .15, y], [r - gap * .38, y + way * reachOf * .25], [base + gap * .12, y + way * reachOf * .62], [base, y + way * reachOf]);
@@ -171,5 +179,6 @@ export function planGlass({ width, height, seed = 1, variety = 1, lead, border, 
   panes4.push({ x: width / 2, y: height / 2, kind: PANE.FIELD });
 
   const [padX, padY] = put(r + l, cy + l * .5);
-  return { width, height, seed, usual, lead: l, corner: c, lines: lines4, panes: panes4, star: { arm: arm * .74, notch: arm * .2 }, content: { x: padX, y: padY, width: width - 2 * padX, height: height - 2 * padY } };
+  const counts = { fan: tops.length, fanSide: sides.length, ties: tied, drops: places.length, strips: split ? 2 : 1 };
+  return { width, height, seed, usual, counts, lead: l, corner: c, lines: lines4, panes: panes4, star: { arm: arm * .74, notch: arm * .2 }, content: { x: padX, y: padY, width: width - 2 * padX, height: height - 2 * padY } };
 }
