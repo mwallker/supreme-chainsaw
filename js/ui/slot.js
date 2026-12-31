@@ -1,0 +1,45 @@
+// A square of glass with a picture in it, for an item or a skill. It knows nothing of the game: whoever asks for one says what color the glass has and what stands on it.
+// Styles are in css/slot.css, and the glass comes from glass/tile.js.
+import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './glass/glass.js';
+
+export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
+/** What an empty slot asks of the glass: quiet panes that are all alike. */
+const EMPTY = Object.freeze({ tint: '#c9ccd8', tone: -.18, relief: .45 });
+
+const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
+
+/**
+ * `picture` is HTML from itemIcon() or skillIcon(), and without one the slot is empty. `tint` is the color of the glass, `#rrggbb`, and `dark` takes smoked glass in pewter
+ * instead of the pale kind. `count`, `key`, `cost` (gems on the lower edge) and `wait` (turns until it can be used) are left out where they say nothing. `missing` is how many gems of the cost one
+ * does not have, `off` that it cannot be used now, and `selected` that it is chosen. `glass` replaces options of the glass, see planTile(), and `pressed()` is called for a click.
+ */
+export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
+  const element = make('button', `glass-slot ${kind}`), content = make('span', 'content');
+  element.type = 'button';
+  element.append(content);
+  let now = {}, frame = null;
+  const api = {
+    element,
+    update(changes = {}) {
+      now = { ...now, ...changes };
+      const empty = !now.picture, { picture = '', title = '', tint, dark = false, count = 1, key = '', cost = 0, missing = 0, wait = 0, off = false, selected = false, glass = {} } = empty ? { dark: now.dark, glass: now.glass } : now, blocked = off || wait > 0 || missing > 0;
+      element.classList.toggle('dark', dark);
+      element.classList.toggle('empty', empty);
+      element.disabled = empty;
+      element.ariaDisabled = String(blocked); // it still takes the focus, so that one can read why
+      element.ariaPressed = String(selected);
+      element.ariaLabel = empty ? 'Empty slot' : [title, count > 1 && `${count} of them`, cost && `${cost} AP`, wait && `ready in ${wait}`, missing && `${missing} AP missing`].filter(Boolean).join(', ');
+      content.innerHTML = picture;
+      if (count > 1) content.append(make('span', 'count', count));
+      if (wait) content.append(make('span', 'wait', wait));
+      if (key) content.append(make('span', 'key', key));
+      if (cost) { const gems = make('span', 'cost'); for (let i = 0; i < cost; i++) gems.append(make('i', i < cost - missing ? '' : 'out')); content.append(gems); }
+      const options = { ...(kind === SLOT.SKILL ? SKILL_SLOT : ITEM_SLOT), dark, tint, tone: 0, relief: 1, lit: selected, ...glass, ...(empty && EMPTY) };
+      if (frame) frame.update(options); else frame = dressInGlass(element, options);
+      return api;
+    },
+    dispose() { frame?.dispose(); element.remove(); },
+  };
+  element.onclick = () => { if (element.ariaDisabled !== 'true') pressed?.(); };
+  return api.update(first);
+}

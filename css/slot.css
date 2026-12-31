@@ -1,0 +1,28 @@
+/* Squares of glass for items and skills, built by js/ui/slot.js. The glass itself is a canvas from js/ui/glass/glass.js. */
+.glass-slot { --ink: #26345f; --plate: #fefdfe; --rim: #a59b90; --chosen: #1f45cf; --glow: #3f7df0;
+  box-sizing: border-box; flex: none; position: relative; width: 50px; height: 50px; padding: 0; border: 0; border-radius: 0; background: none; outline: 0; color: var(--ink);
+  font: 700 12px/1 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; cursor: var(--cursor-press, pointer); }
+.glass-slot.dark { --ink: #e8ecfb; --plate: #171b2b; --rim: #7d828b; --chosen: #8fb4ff; --glow: #5b93ff; }
+.glass-slot.skill { width: 62px; height: 62px; }
+.glass-slot .content { position: absolute; inset: 0; display: grid; place-items: center; }
+.glass-slot .item-art { width: 80%; height: 80%; filter: drop-shadow(0 1px 1px #0006); pointer-events: none; }
+.glass-slot .skill-icon { width: 60%; height: 60%; object-fit: contain; pointer-events: none; }
+.glass-slot .skill-glyph { display: grid; place-items: center; font-size: 26px; }
+
+/* What stands on the glass has a plate of its own to be read on. */
+.glass-slot :is(.count, .key) { position: absolute; display: grid; place-items: center; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 3px; background: var(--plate); border: 1px solid var(--rim); }
+.glass-slot .count { right: 0; bottom: 0; }
+.glass-slot .key { left: 0; top: 0; }
+.glass-slot .cost { position: absolute; left: 0; right: 0; bottom: -6px; display: flex; justify-content: center; gap: 2px; }
+.glass-slot .cost i { box-sizing: border-box; width: 13px; height: 13px; border: 1px solid var(--rim); border-radius: 50%; background: var(--plate) url(../img/ui/hud/ap/filled.png) center / 82% no-repeat; }
+.glass-slot .cost .out { background-image: none; }
+.glass-slot .wait { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--plate) 48%, transparent); font-size: 24px; }
+
+.glass-slot[aria-pressed=true] { box-shadow: 0 0 0 2px var(--chosen), 0 0 12px 3px var(--glow); }
+.glass-slot:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
+.glass-slot[aria-pressed=true]:focus-visible { outline-offset: 4px; }
+.glass-slot:active:not(:disabled, [aria-disabled=true]) { transform: translateY(1px); }
+.glass-slot[aria-disabled=true] :is(.glass, .item-art, .skill-icon) { filter: saturate(.25); opacity: .55; }
+.glass-slot[aria-disabled=true] .glass { opacity: 1; }
+.glass-slot:is(:disabled, [aria-disabled=true]) { cursor: var(--cursor, default); }
+@media (hover: hover) { .glass-slot:hover:not(:disabled, [aria-disabled=true]) .glass { filter: brightness(1.07) saturate(1.15); } .glass-slot.dark:hover:not(:disabled, [aria-disabled=true]) .glass { filter: brightness(1.3); } }

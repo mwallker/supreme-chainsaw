@@ -53,6 +53,15 @@ Contrast is measured against the white field. Text needs at least 4.5, signs and
 | Glow under what is selected | `#3f7df066` | | `css/glass-menu.css` |
 | Shadow under a window | `#0008` | | `css/glass-menu.css` |
 
+Dark glass (`dark: true`) has these instead, measured against its own field:
+
+| Role | Color | Contrast | From |
+|---|---|---|---|
+| Field | `#171b2b` | | `NIGHT.field` in `js/ui/glass/paint.js` |
+| Text | `#e8ecfb` | 14.5 | `css/slot.css` |
+| Selected, focus ring | `#8fb4ff` | 8.3 | `css/slot.css` |
+
+- Light and dark are not mixed inside one window.
 - The colors of glass and lead are `COLORS` in `paint.js`. Change them there or with the option `colors`, not with CSS filters.
 - Colors of game things have one home each: targets in `js/data/targets.js`, statuses in `js/data/statuses.js`, rarity in `js/data/items.js`. Take them from there. They
   were chosen for dark ground, so on the white field use them for a sign or an edge and not for text.
@@ -87,8 +96,14 @@ Contrast is measured against the white field. Text needs at least 4.5, signs and
 | Small box, tooltip that stays | `MENU_PANEL` | .25 | 260 × 110 |
 | Selected option, main button | `MENU_OPTION` | 1 in the menu, else .25 | 180 × 44 |
 | Bar, very small button | `MENU_OPTION` | 0 | 120 × 28 |
-| Item slot, portrait, anything square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
+| Item slot | `ITEM_SLOT` | | 40 × 40; 50 × 50 is usual |
+| Skill slot | `SKILL_SLOT` | | 44 × 44; 62 × 62 is usual |
+| Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
+![A backpack and a bar of skills, above in pale glass and below in smoked glass.](ui-style/slots.jpg)
+
+- **Slots are glass all over** and hold a picture, never running text. Numbers on them stand on a small plate of the color of the field. Build them with `createSlot()` in
+  `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
 - **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
@@ -253,7 +268,8 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Slots and small squares.** Under about 200 px the points of the arches cover much of a square frame. It needs a plain kind of frame, which does not exist yet.
+- **Slots.** The glass of `ITEM_SLOT` and `SKILL_SLOT` is a first proposal: cells or triangles, and where the light and where the dark one goes. Portraits have no frame yet.
+- **Coated and dragged items.** The backpack of the campaign also marks coatings, legendary items and what can be combined. The new slots do not yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
 - **Sounds.** The game has none yet.

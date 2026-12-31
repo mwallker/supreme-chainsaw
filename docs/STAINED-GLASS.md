@@ -34,5 +34,39 @@ Which options suit which element is in the [interface guide](UI-STYLE.md#frames)
 | `colors` | Replaces some of `COLORS` in `paint.js` | |
 | `ratio` | Device pixels per CSS pixel | the screen's, at most 2; `glassCanvas` 1 |
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. The first two need no browser. The styles of a menu are in
+## Squares
+
+A slot for an item or a skill is glass all over, cut as the painted slots of the game are, with one large pane in the middle for the picture. An order with a `cut` is a
+square. **Slots in use**, **Item slot** and **Skill slot** on `ui-components.html` show them.
+
+```js
+import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './js/ui/glass/glass.js';
+import { createSlot, SLOT } from './js/ui/slot.js';
+
+dressInGlass(element, { ...SKILL_SLOT, tint: '#4aa3df', dark: true }); // the glass alone
+const slot = createSlot({ kind: SLOT.SKILL, picture: skillIcon('rain'), title: 'Rain', tint: '#4aa3df', cost: 3, key: 7, pressed: () => {} }); // with all that stands on it
+slot.update({ selected: true });
+slot.dispose();
+```
+
+| Option | Meaning | Left out |
+|---|---|---|
+| `cut` | `'cells'`: every spot belongs to the nearest of a few points (Voronoi). `'triangles'`: the points are joined (Delaunay) | |
+| `tint` | Color of the panes. Five depths are worked out from it, and yellow turns to amber in the shade | the color of a common item |
+| `cells`, `heart` | Panes round the middle one, and how large that is | 8, .36 |
+| `slant`, `regular` | How far the panes stretch along the rising diagonal, and how even they are | 1.5, .5 |
+| `relief`, `tone` | How much the panes differ, and all of them lighter or darker, -1 to 1 | 1, 0 |
+| `lead`, `border`, `corner` | Width of the outer lead and of the rail, and how much of each corner is cut off, in pixels | from the size; `ITEM_SLOT` has no rail |
+| `seam` | Lines between the panes as a share of `lead` | .6 |
+| `lit` | Blue corners, for what is selected. Needs `corner` | `false` |
+
+Of 16 layouts that a seed gives, the one with the fewest splinters is taken.
+
+## Dark glass
+
+`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners and stars stay as they are.
+
+## Files
+
+`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares. Only `glass.js` needs a browser. The styles of a menu are in
 `css/glass-menu.css`.
