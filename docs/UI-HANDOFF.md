@@ -21,6 +21,8 @@ Work began on branch `claude/clever-bohr-795ah7` and goes on in `claude/dazzling
 
 The last change, the thinner rim under the glow (`f415fe3`), was sent to the user, who has not commented on it yet. The same goes for the glass of the title and the steps and grain of the slots: no complaint, no express approval.
 
+Which variants of the backpack were shown, turned down and why: [How the backpack was chosen](UI-STYLE.md#how-the-backpack-was-chosen).
+
 ### What is open
 
 1. **Marks on items.** Legendary items have the star, and a coating shines from the lower edge: `star` and `coat` of `createSlot()`. The user asked for them and has yet to judge the look.

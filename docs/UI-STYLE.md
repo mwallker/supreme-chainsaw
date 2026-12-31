@@ -10,7 +10,7 @@ go.** The frame carries the ornament. The content stays plain.
 
 [Which look goes where](#which-look-goes-where) · [Rules in short](#rules-in-short) · [Color](#color) · [Type](#type) · [Frames](#frames) ·
 [Layout](#layout) · [States](#states) · [Behavior](#behavior) · [Words](#words) · [How to build one](#how-to-build-one) · [Speed](#speed) ·
-[Rejected](#rejected-and-what-replaced-it) · [Before showing it](#before-showing-it) · [Not decided yet](#not-decided-yet)
+[Rejected](#rejected-and-what-replaced-it) · [How the backpack was chosen](#how-the-backpack-was-chosen) · [Before showing it](#before-showing-it) · [Not decided yet](#not-decided-yet)
 
 ## Which look goes where
 
@@ -258,7 +258,7 @@ Mind these:
 
 ## Rejected, and what replaced it
 
-Add a line whenever the user turns a look down.
+Add a line whenever the user turns a look down. Where several variants were weighed, tell the reasons too, as in [How the backpack was chosen](#how-the-backpack-was-chosen).
 
 | Rejected | Instead |
 |---|---|
@@ -280,8 +280,57 @@ Add a line whenever the user turns a look down.
 | Blue triangles in the corners of a window, and the gold alone in its lower right corner, or in the title at the left | Pale glass in the corners, blue only in the star; for the gold see [Not decided yet](#not-decided-yet) |
 | The cross inside the window, in line with the other buttons | A round boss on the corner |
 | A cross on a flat round button drawn in CSS | The same in glass and lead, `planClose()` |
-| Kinds of the backpack as signs without names | Signs with names, or words |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
+
+## How the backpack was chosen
+
+What was shown on 31 December 2026, in order, what became of it and why. It is here so that the next window starts from the reasons and not from the same mistakes. "User" is what the user said, "ours" is what we concluded and may be wrong.
+
+![Seven earlier forms of the backpack: the smoked window, three light frames, kinds in a column, kinds outside, and signs above.](ui-style/backpack-history.jpg)
+
+**The frame**
+
+| Shown | Outcome | Why |
+|---|---|---|
+| Smoked window with a glass title | Replaced | User: title and frame do not match the new style |
+| Four frames of mosaic: amber cells, rays, a ribbon of panes, filled bands (not in the picture) | Turned down | User: very heavy, thick borders, no fine ornament, a heavy title, while the main menu feels light |
+| Crest: two arches that meet under a star | Taken, but lighter | User: likes it most of the three, make it lighter still, between Crest and Thread |
+| Wings: a star on either side of the name | Passed over | No reason given |
+| Thread: only corners, and a line under the name | Half taken | User: no ornament under the name. Its calm corners went into the frame of today |
+| Blue triangles in the corners | Taken out | User: stopped liking them. Ours: they are the strongest color and stand where there is nothing to do |
+
+**Where things stand**
+
+| Shown | Outcome | Why |
+|---|---|---|
+| Kinds in a column, search and order in a row, slots and cross each by themselves | Turned down | User: scattered, no common grid, the cross in another style and place; it feels like bad UX |
+| Kinds and tools as eight like buttons in one row | Turned down | User: no divider, hard to tell what each does. Ours: a grid alone is not enough, groups need a gap or a row of their own |
+| Kinds in a column inside, tools above | Turned down | User: the slots fill only half and are pushed to the right, and the kinds do not line up with the rows. Ours: the column took its width from one side only, and a narrow window left a hole beside it |
+| Kinds on a panel outside at the edge | Turned down | User: looks awful. Ours: it lined up to the pixel, and still was a second box stuck to the frame |
+| A: kinds as signs above, gold and tools below | Passed over | No reason given. Ours: signs without names have to be learned |
+| B: search above, kinds with names below | Still open | User: between B and C |
+| C: kinds as words above | Still open, ahead | User: likes it more for now |
+
+**Smaller parts**
+
+| Part | Tried | Why not, and what now |
+|---|---|---|
+| Name "Backpack" | In the title | User: perhaps leave it out. Ours: the slots say it already, and its row is free for tools |
+| Gold | Lower right; upper left; in the middle under the star | User: does not look good at the lower right, nor at the upper left; from the middle it may go to where the cross was, or go away. Still open: at the upper right, or only as coins in their slot |
+| Help text and "21 / 32 slots" | Under the slots | User: take them out |
+| Cross | In line with the buttons, inside | User: too far from the corner, does not read as closing. Now on the corner, in a round button |
+| Round button | Flat, in CSS | User: it should have the noise, the edges and the thin lines of the frame. Now generated |
+
+**What to take from it**
+
+1. Hold a new window beside the main menu first. Thin lines, few curves and an empty field are the measure, not how much ornament there is.
+2. Lay out the grid before the ornament: slots fill the width and stand in the middle, and all else ends where they do.
+3. Then group by what a button does. Like buttons in one row read as one group.
+4. Anything beside the slots needs its equal on the other side, or it pushes them away. Rows over and under them do not.
+5. Put a control where people look for it, before where the grid has room: the cross belongs on the corner.
+6. What the content shows already needs no label, count or help.
+7. Every part comes from the same workshop. One flat CSS button beside generated glass is seen at once.
+8. Show two to four variants that differ in one question, live, in both glasses, and with the scrolling list, the search and a narrow window. The hole beside the column showed only when narrow.
 
 ## Before showing it
 
