@@ -98,8 +98,19 @@
   .maker label[hidden] {display:none}
   .maker select {max-width:138px;padding:5px;text-overflow:ellipsis}
   .maker select:disabled {opacity:.5;cursor:var(--cursor, default)}
-  #landSeed, #houseSeed, #treeSeed, #goodsSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
+  #landSeed, #houseSeed, #treeSeed, #goodsSeed, #glassSeed {width:112px;background:#282c30;color:inherit;border:1px solid #75654e;border-radius:4px;padding:5px}
   #windArrow {display:inline-block}
+  /* A main menu in stained glass, see js/ui/glass/. Its options show their frame only while they are selected. */
+  #glassStage {position:fixed;inset:0;display:grid;place-items:center;overflow:auto;background:#10182c80}
+  #glassStage[hidden] {display:none}
+  #glassMenu {box-sizing:border-box;display:flex;flex-direction:column;align-items:center;padding:calc(var(--glass-y,60px) + 14px) var(--glass-x,30px);color:#26345f;font-family:'Crimson Text',Georgia,serif;filter:drop-shadow(0 12px 28px #0008)}
+  #glassMenu h1 {margin:0;font-size:46px;font-weight:700;letter-spacing:.04em;line-height:1}
+  #glassMenu .options {flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px}
+  #glassMenu button {box-sizing:border-box;background:none;border:0;border-radius:0;padding:0 var(--glass-x);color:inherit;font:700 23px/1 'Crimson Text',Georgia,serif;outline:0}
+  #glassMenu button .glass {opacity:0;transition:opacity .16s}
+  #glassMenu button[aria-current=true] .glass {opacity:1}
+  #glassMenu button[aria-current=true] {color:#1f45cf;filter:drop-shadow(0 2px 7px #3f7df066)}
+  @media (prefers-reduced-motion:reduce) { #glassMenu button .glass {transition:none} }
   #grassReport {display:block;white-space:pre-line;color:#c5d8de;font-variant-numeric:tabular-nums}
   #landscape output, .maker output {font-variant-numeric:tabular-nums;color:#c5d8de}
   #plantColors {width:auto;padding:8px 0;border-block:1px solid #514f46}
@@ -176,10 +187,12 @@
   <button id="stacks" hidden title="How far the status has built up">2 stacks</button>
   <button id="walk" hidden title="Let the creatures walk in a small circle">Walk</button>
   <button id="light">Night</button>
+  <button id="glassMenuToggle" aria-pressed="false" title="A main menu with frames of generated stained glass">Glass menu</button>
   <label title="Or turn the mouse wheel over the scene">Zoom <input type="range" step="any"></label>
   <label title="Draw the edges of all triangles over the picture"><input id="mesh" type="checkbox"> Triangles</label>
 </nav>
 <div id="settings">
+<details id="glassSettings" class="panel" open hidden><summary>Stained-glass generator</summary><div id="glass" class="maker"></div></details>
 <details id="pictureSettings" class="panel" open><summary>Picture</summary>
   <label title="Brush strokes and ink outlines over the finished picture"><input id="paintOn" type="checkbox"> Cartoon look</label>
   <label title="Colors of its own for each biome, with or without the cartoon look"><input id="gradeOn" type="checkbox"> Color grading</label>
@@ -305,6 +318,7 @@ import { Renderer } from './js/render/renderer3d.js';
 import { loadBiomes } from './js/render/vfx/biome-parts.js';
 import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
 import { mountSettings } from './js/ui/settings-menu.js';
+import { mountGlass } from './js/ui/glass/showroom.js';
 import { mountFps } from './js/ui/fps.js';
 import { trackGpuMemory } from './js/render/gpu-cost.js';
 import { OverdrawView } from './js/render/overdraw.js';
@@ -392,6 +406,14 @@ const house = mountBuilding(r,get('house'),()=>setBiome(biome));
 const trees = mountTrees(r,get('tree'));
 const goods = mountGoods(r,get('goods'));
 trees.changed = goods.changed = remember;
+let glassReady = false; // the address is written once the page has all of its parts
+const glass = mountGlass(get('glass'),{changed:()=>{ if (glassReady) remember(); }});
+function showGlass(on) {
+  glass.show(on);
+  get('glassSettings').hidden = !on;
+  get('glassMenuToggle').ariaPressed = String(on);
+}
+get('glassMenuToggle').onclick = () => showGlass(!glass.shown);
 
 // ---- effects
 // An effect only puts surfaces, creatures or objects on the stage. It never touches the ground,
@@ -657,6 +679,7 @@ function remember() {
   url.searchParams.set('view',get('place').value);
   walking.remember(url.searchParams);
   if (get('landLight').value !== LIGHT.DAY) url.searchParams.set('light',get('landLight').value); else url.searchParams.delete('light');
+  if (glass.shown) url.searchParams.set('glass',glass.address); else url.searchParams.delete('glass');
   if (r.showLight) url.searchParams.set('lightmap','1'); else url.searchParams.delete('lightmap');
   if (r.meshView.on) url.searchParams.set('mesh','1'); else url.searchParams.delete('mesh');
   history.replaceState(null,'',url);
@@ -870,8 +893,10 @@ effect = query.get('effect') === 'none' ? null : effects[query.get('effect')] ||
 get('place').value = Object.hasOwn(places,query.get('view')) ? query.get('view') : effect ? 'stage' : 'shore';
 if (effect?.maker) await effect.maker.prepare(); // the painters work while the ground is made
 walking.show();
+if (query.has('glass')) showGlass(true);
 setBiome(biomes.find(b=>b.id === query.get('biome')) || biomes.find(b=>b.id === 'greenwood'));
 settle();
+glassReady = true;
 const panel = mountFps(r.gl, {overdraw:r.overdraw});
 const moveCamera = mountCameraKeys(r.cam,{left:hx(0,0), right:hx(map.W-1,0), top:hz(0,0), bottom:hz(0,map.H-1)});
 let last = performance.now();
