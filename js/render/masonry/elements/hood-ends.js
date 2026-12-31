@@ -1,6 +1,7 @@
 // How the hoods over the arches of a wall end, chosen by the plan (HOOD_END): turned out level for a short way (arch.js does that),
 // on a carved stop below their ends, or running on along the face of the wall as a band at the height of their springing, which
-// joins the hoods of all arches that spring as high and stops at the buttresses and at every other opening.
+// joins the hoods of all arches that spring as high and stops at the buttresses and at every other opening. There is one band only, at
+// the springing of most openings; the hoods of the others turn out.
 import { HOOD_END } from '../../../data/enums.js';
 import { PIECE } from '../paint/sheet.js';
 import { RETURN, archCurve, hoodProfile } from './arch.js';
@@ -9,12 +10,15 @@ import { outside, run } from './mouldings.js';
 /** The two ends of the hood of `open` at its springing, [left, right] in x, where `ring` deep voussoirs lie round it. */
 const endsOf = (open, ring) => { const c = archCurve(open, (open.order || 0) + ring); return [c[0][0], c.at(-1)[0]]; };
 
+/** How much larger a stop is than the hood it carries: large enough to be seen from the camera of the game. */
+const STOP = 2;
+
 /**
  * A carved stop under the end of a hood at x, on the face at `z` that looks towards `side`: a block that carries it, and a smaller one
  * below, as the corbels that Gothic masons carved into heads and leaves. `way` is -1 at the left end of the hood and +1 at the right.
  */
-function stop(m, x, spring, z, side, way, size) {
-  const mid = x + way * size * .55, out = (d) => side > 0 ? [z, z + d] : [z - d, z], skip = [side > 0 ? 'back' : 'front'];
+function stop(m, x, spring, z, side, way, hood) {
+  const size = hood * STOP, mid = x + way * size * .55, out = (d) => side > 0 ? [z, z + d] : [z - d, z], skip = [side > 0 ? 'back' : 'front'];
   const [a0, a1] = out(size * 1.2), [b0, b1] = out(size * .85);
   m.box([mid - size * .85, spring - size * 2.4, a0], [mid + size * .85, spring, a1], { piece: PIECE.BLOCK, skip: [...skip, 'top'] });
   m.box([mid - size * .55, spring - size * 3.6, b0], [mid + size * .55, spring - size * 2.4, b1], { piece: PIECE.BLOCK, skip: [...skip, 'top'] });
@@ -43,20 +47,21 @@ export function hoodEnds(m, how, { openings, x0, x1, zf, zb, piers, whole, ring,
     return;
   }
   if (how !== HOOD_END.BAND) return;
-  const profile = hoodProfile(size), levels = [...new Set(openings.map((o) => o.spring))];
-  for (const y of levels) {
-    const cuts = [];
-    for (const o of openings) {
-      // The hoods of this height end in their returns, and the band goes on from there; it stops short of every other opening.
-      if (o.spring === y) { const [l, r] = endsOf(o, ring); cuts.push([l - RETURN * size, r + RETURN * size]); continue; }
-      const w = widthAt(o, ring, size, y);
-      if (w !== null) cuts.push([o.mid - w, o.mid + w]);
-    }
-    for (const [face, z, out, cut] of [[1, zf, [0, 1], [...cuts, ...piers]], [-1, zb, [0, -1], cuts]]) {
-      for (const [a, b] of outside(x0, x1, cut)) for (const [p, q] of whole(a, b, y + size * 1.2)) {
-        if (q - p < .05) continue;
-        if (face > 0) run(m, [p, z], [q, z], y, out, profile, rand); else run(m, [q, z], [p, z], y, out, profile, rand);
-      }
+  // The height that most openings spring from, and of two as common the higher one.
+  const many = (y) => openings.filter((o) => o.spring === y).length;
+  const y = openings.map((o) => o.spring).sort((a, b) => many(b) - many(a) || b - a)[0], profile = hoodProfile(size);
+  if (y === undefined) return;
+  const cuts = [];
+  for (const o of openings) {
+    // The hoods of this height end in their returns, and the band goes on from there; it stops short of every other opening.
+    if (o.spring === y) { const [l, r] = endsOf(o, ring); cuts.push([l - RETURN * size, r + RETURN * size]); continue; }
+    const w = widthAt(o, ring, size, y);
+    if (w !== null) cuts.push([o.mid - w, o.mid + w]);
+  }
+  for (const [face, z, out, cut] of [[1, zf, [0, 1], [...cuts, ...piers]], [-1, zb, [0, -1], cuts]]) {
+    for (const [a, b] of outside(x0, x1, cut)) for (const [p, q] of whole(a, b, y + size * 1.2)) {
+      if (q - p < .05) continue;
+      if (face > 0) run(m, [p, z], [q, z], y, out, profile, rand); else run(m, [q, z], [p, z], y, out, profile, rand);
     }
   }
 }

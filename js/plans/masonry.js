@@ -53,6 +53,23 @@ export const choices = {
 const chosen = (id, value) => choices[id].includes(String(value)) ? String(value) : choices[id][0];
 const clean = (id, value) => { const { initial, min, max } = options[id]; return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : initial; };
 const onCourse = y => Math.round(y / COURSE) * COURSE;
+/** How round the arches of a building are, see archRise(): equilateral, a little blunter, and blunt. */
+const LEANS = [0, .12, .26];
+/**
+ * The rhythm of the bays of a wall, chosen by the seed when no bay is forced: what bay `i` of `n` is. Most are symmetric, as the side of a
+ * church is; `null` leaves every bay to its own draw.
+ */
+const RHYTHMS = [
+  () => BAY.WINDOW,
+  (i) => i % 2 ? BAY.BLANK : BAY.WINDOW,
+  (i, n) => Math.abs(i - (n - 1) / 2) < 1 ? BAY.ARCH : BAY.WINDOW,
+  (i, n) => i === 0 || i === n - 1 ? BAY.WINDOW : BAY.ARCH,
+  () => BAY.ARCH,
+  (i, n) => i === 0 || i === n - 1 ? BAY.BLANK : BAY.WINDOW,
+  null,
+];
+/** Scales a size between `low` and `high` times by a draw. */
+const span = (r, low, high) => low + (high - low) * r;
 
 /**
  * A pointed arch of two arcs, each with its centre on the springing line: `wide` across, rising from `spring`. `lean` is how far the
@@ -97,12 +114,23 @@ export function masonryPlan({ seed = 1, portal = false, ...rest } = {}) {
   // Drawn after all the others, so that the walls of older seeds keep their bays: how the hoods end, and how many buttresses carry spires.
   const [rHood, rSpires] = [rand(), rand()], hood = ends === AUTO ? [HOOD_END.RETURN, HOOD_END.STOP, HOOD_END.BAND][Math.floor(rHood * 3)] : ends, spires = .2 + .8 * rSpires;
   const shape = column === AUTO ? [COLUMN.ROUND, COLUMN.OCTAGON, COLUMN.CLUSTER][Math.floor(rColumn * 3)] : column;
-  const glass = glazing === AUTO ? (rGlass < .7 ? GLAZING.STAINED : GLAZING.EMPTY) : glazing, lean = rLean < .6 ? 0 : .12;
-  return kind === MASONRY.ARCADE ? arcade({ seed, count, height, ruin, shape, lean, rEnds, falls }) : wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rStub, falls, portal: !!portal, hood, spires });
+  const glass = glazing === AUTO ? (rGlass < .7 ? GLAZING.STAINED : GLAZING.EMPTY) : glazing, lean = LEANS[Math.floor(rLean * LEANS.length)];
+  // The proportions of the building, from draws of their own so that the choices above keep their values.
+  const style = Array.from({ length: 8 }, mulberry32((seed ^ 0x2545f491) >>> 0));
+  return kind === MASONRY.ARCADE ? arcade({ seed, count, height, ruin, shape, lean, rEnds, falls, style }) : wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rStub, falls, portal: !!portal, hood, spires, style });
 }
 
-function wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rStub, falls, portal, hood, spires }) {
-  const W = WALL, length = count * W.bay, high = onCourse(W.high * height), x0 = -length / 2;
+function wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rStub, falls, portal, hood, spires, style }) {
+  // A wide bay or a narrow one, tall windows or short broad ones, deep buttresses or shallow ones.
+  const [rBay, rTall, rWindow, rSill, rArch, rDeep, rRhythm] = style, bay = WALL.bay * span(rBay, .82, 1.22), tall = span(rTall, .88, 1.18);
+  const W = {
+    ...WALL, bay, high: WALL.high * tall,
+    window: { wide: Math.min(bay * .5, WALL.window.wide * span(rWindow, .75, 1.3)), sill: WALL.window.sill * span(rSill, .8, 1.1), spring: WALL.window.spring * tall },
+    arch: { wide: Math.min(bay * .66, WALL.arch.wide * span(rArch, .85, 1.2)), spring: WALL.arch.spring * tall },
+    buttress: { ...WALL.buttress, deep: WALL.buttress.deep * span(rDeep, .75, 1.25), step: WALL.buttress.step * tall },
+  };
+  const rhythm = RHYTHMS[Math.floor(rRhythm * RHYTHMS.length)];
+  const length = count * W.bay, high = onCourse(W.high * height), x0 = -length / 2;
   const opening = (type) => {
     if (type === BAY.BLANK) return null;
     // A portal keeps the size of the arch in the face of the wall: its inner order is narrower by one step on each side.
@@ -111,7 +139,7 @@ function wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rS
     return { wide, sill: type === BAY.WINDOW ? W.window.sill : 0, spring, rise: archRise(wide, lean), lean, ...(order ? { order, depth: W.portal.depth } : {}) };
   };
   const bays = kinds.map((r, i) => {
-    const type = forced !== AUTO ? forced : r < .5 ? BAY.WINDOW : r < .8 ? BAY.ARCH : BAY.BLANK, a = x0 + i * W.bay, open = opening(type);
+    const type = forced !== AUTO ? forced : rhythm ? rhythm(i, count) : r < .5 ? BAY.WINDOW : r < .8 ? BAY.ARCH : BAY.BLANK, a = x0 + i * W.bay, open = opening(type);
     const crown = open ? open.spring + open.rise + W.ring + W.hood + COURSE : W.plinth.high + COURSE * 3;
     return { type, x0: a, x1: a + W.bay, mid: a + W.bay / 2, open, glass: type === BAY.WINDOW ? glass : null, least: onCourse(crown + COURSE * .5) };
   });
@@ -135,8 +163,15 @@ function wall({ seed, count, height, ruin, forced, glass, lean, kinds, rEnds, rS
   return { kind: MASONRY.WALL, seed, length, high, thick: W.thick, sizes: W, portal, hood, bays, piers, top, stub, ruin, walls };
 }
 
-function arcade({ seed, count, height, ruin, shape, lean, rEnds, falls }) {
-  const A = ARCADE, length = count * A.span, x0 = -length / 2, shaft = A.shaft.high * height, spring = A.base.high + shaft + A.capital.high;
+function arcade({ seed, count, height, ruin, shape, lean, rEnds, falls, style }) {
+  // A wide span or a narrow one, tall shafts or short ones, slender or stout, and much wall over the arches or little.
+  const [rSpan, rShaft, rStout, rAbove] = style, stout = span(rStout, .8, 1.25);
+  const A = {
+    ...ARCADE, span: ARCADE.span * span(rSpan, .8, 1.25), above: ARCADE.above * span(rAbove, .45, 2.2),
+    shaft: { high: ARCADE.shaft.high * span(rShaft, .75, 1.3), radius: ARCADE.shaft.radius * stout },
+    base: { ...ARCADE.base, wide: ARCADE.base.wide * stout }, capital: { ...ARCADE.capital, wide: ARCADE.capital.wide * stout },
+  };
+  const length = count * A.span, x0 = -length / 2, shaft = A.shaft.high * height, spring = A.base.high + shaft + A.capital.high;
   const wide = A.span - A.capital.wide * .82, rise = archRise(wide, lean), crown = spring + rise + A.ring, high = onCourse(crown + A.above);
   // A broken arcade has lost the wall over its ends, and then its arches: the columns stand by themselves.
   const lost = ruin > .45 ? Math.min(count - 1, Math.floor((ruin - .45) * 4 * (.5 + rEnds))) : 0, left = Math.floor(lost * falls()), right = lost - left;
