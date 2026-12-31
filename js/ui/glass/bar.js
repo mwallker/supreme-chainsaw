@@ -5,11 +5,11 @@ import { COLORS } from './paint.js';
 import { PANE } from './plan.js';
 
 export const BAR = Object.freeze({ RAIL: 'rail', FILL: 'fill', GEM: 'gem' });
-/** The blue of the fill, from its beginning to its end: that of the corners and stars of the frames. */
-export const BAR_BLUE = Object.freeze({ tint: Object.freeze(['#1c3390', ...COLORS.blue.slice(1, 4), '#7fd2ff']) });
+/** The blue of the fill, from its beginning to its end: that of the corners and stars of the frames. Its lead is blue too, for pale lead would wash out so thin a bar. */
+export const BAR_BLUE = Object.freeze({ lead: Object.freeze(['#122a6b', '#1f4190', '#3563c4', '#5f94ea', '#bfe0ff']), tint: Object.freeze(['#1c3390', ...COLORS.blue.slice(1, 4), '#7fd2ff']) });
 
 /** The plan of one part, for paintGlass(). `pane` is the usual length of a pane in pixels, `loose` how far the lengths stray from that, and `slant` how far a seam leans, in heights of the bar. */
-export function planBar({ part, width: W, height: H, seed = 1, pane = 30, loose = .6, slant = 1.1, lead = part === BAR.GEM ? 1.5 : 1.1 }) {
+export function planBar({ part, width: W, height: H, seed = 1, pane = 30, loose = .6, slant = 1.1, lead = part === BAR.GEM ? 1.3 : .6 }) {
   const e = lead / 2, lines = [], panes = [], line = (points, half = e) => lines.push({ points, half });
   const plan = { width: W, height: H, seed, lead, corner: 40, grit: 5, sharp: 4, lines, panes, star: { arm: 0, notch: 0 }, counts: {}, content: { x: 0, y: 0 } };
   if (part === BAR.GEM) { // a square on its tip. The panes round it are the field, which is painted clear

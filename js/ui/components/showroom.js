@@ -248,7 +248,7 @@ export const ELEMENTS = {
       const clear = () => { cancelAnimationFrame(frame); screen?.remove(); };
       return {
         update() {
-          const v = state.values.dawn, sign = `${v.view} ${v.place}`, glass = { seed: v.bar, pane: v.pane, loose: v.loose / 100, slant: v.slant / 100, lead: v.lead === 100 ? undefined : 1.1 * v.lead / 100, texture: v.texture / 100 };
+          const v = state.values.dawn, sign = `${v.view} ${v.place}`, glass = { seed: v.bar, pane: v.pane, loose: v.loose / 100, slant: v.slant / 100, lead: v.lead === 100 ? undefined : .6 * v.lead / 100, texture: v.texture / 100 };
           if (sign !== shown) {
             clear(); shown = sign;
             screen = createDawnScreen({ title: PLACES[v.place][1], parent: stage, glass });

@@ -101,7 +101,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Item slot | `ITEM_SLOT` | | 40 × 40; 50 × 50 is usual |
 | Skill slot | `SKILL_SLOT` | | 44 × 44; 62 × 62 is usual |
 | Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
-| Progress bar | `part` of `BAR` | | 6 high, its gem 20 × 20; see `js/ui/dawn-screen.js` |
+| Progress bar | `part` of `BAR` | | 3 high, its gem 16 × 16; see `js/ui/dawn-screen.js` |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
 ![The backpack in dark and in light glass, below with more in it than fits.](ui-style/slots.jpg)
@@ -286,6 +286,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | A cross on a flat round button drawn in CSS | The same in glass and lead, `planClose()` |
 | A scrolling list cut off by a hard line, which makes the items look sliced | It fades out at an edge beyond which there is more |
 | Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
+| A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## How the backpack was chosen

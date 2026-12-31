@@ -101,7 +101,7 @@ A line of a plan can have a `tone`, which makes its lead lighter or darker than 
 ## Progress bars
 
 A task with a `part` of `BAR` in `bar.js` is a piece of a progress bar: `RAIL` is a strip of opal panes, `FILL` the same panes lit in blue, and `GEM` the stone that rides on them. Rail and fill of one seed are cut alike, so the bar lights up
-pane by pane. **Loading screen** on `ui-components.html` shows them. `createDawnScreen()` in `js/ui/dawn-screen.js` builds the screen, and `loadStages()` in `js/ui/load-stages.js` loads and counts. `pane`, `loose` and `slant` are the length of a pane in pixels, how far the lengths stray, and how far the seams lean.
+pane by pane. **Loading screen** on `ui-components.html` shows them. `createDawnScreen()` in `js/ui/dawn-screen.js` builds the screen, which is also the `face` of `mountLoadingScreen()` on `vfx-showroom.html`, and `loadStages()` in `js/ui/load-stages.js` loads and counts. `pane`, `loose` and `slant` are the length of a pane in pixels, how far the lengths stray, and how far the seams lean.
 
 ## Dark glass
 

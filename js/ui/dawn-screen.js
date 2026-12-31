@@ -45,13 +45,13 @@ function createBar(glass) {
 /**
  * Covers `parent`, or the page. `title` is where one is going. Returns:
  * `show(share, label)`: how far it has got, 0 to 1, and what is being done; `fail(text, retry)`: a sentence and a button in place of the bar; `glass(options)`: another look of the bar;
- * `leave()`: fills the bar and fades out, a promise for the moment when it is gone; `remove()`: takes it away at once.
+ * `title(text)`: another place to go to; `leave()`: fills the bar and fades out, a promise for the moment when it is gone; `remove()`: takes it away at once.
  */
 export function createDawnScreen({ title, parent = document.body, glass = {} }) {
   const bar = createBar(glass), said = make('p', { className: 'said', role: 'status' }), again = make('button', { type: 'button', textContent: 'Try again', hidden: true });
-  const bird = make('div', { className: 'bird' });
+  const bird = make('div', { className: 'bird' }), name = make('h1', { textContent: title });
   bird.innerHTML = BIRD;
-  const element = make('div', { className: 'dawn-screen' }, make('div', { className: 'middle' }, bird, make('h1', { textContent: title }), bar.element, said, again));
+  const element = make('div', { className: 'dawn-screen' }, make('div', { className: 'middle' }, bird, name, bar.element, said, again));
   parent.append(element);
   let percent = -1;
   const say = (text) => { if (text !== undefined && said.textContent !== text) said.textContent = text; };
@@ -65,6 +65,7 @@ export function createDawnScreen({ title, parent = document.body, glass = {} }) 
       say(label);
     },
     fail(text, retry) { bar.element.hidden = true; again.hidden = false; again.onclick = retry; say(text); },
+    title(text) { name.textContent = text; },
     glass: bar.update,
     async leave() { screen.show(1); await wait(MOVE); element.classList.add('gone'); await wait(FADE); screen.remove(); },
     remove() { bar.dispose(); element.remove(); },
