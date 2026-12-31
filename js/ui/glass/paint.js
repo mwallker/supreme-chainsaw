@@ -3,7 +3,7 @@
 // The lead is a field of distances: every line adds to it, and the sharp corners between lines fill up as with solder; where lines run on along each other nothing is added. Each spot is lit as part of
 // the line it lies on, so crossing lines stay apart to the eye. The panes are found by filling the space between the lines, so any plan works, and each pane is cut from its own
 // place in the glass.
-import { mulberry32, vnoise } from '../../rng.js';
+import { hash, mulberry32, vnoise } from '../../rng.js';
 import { PANE } from './plan.js';
 
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -26,11 +26,11 @@ export const NIGHT = Object.freeze({
 /** How light a tinted pane is from its deepest to its brightest, and how much of its color that has. */
 const DEPTHS = { day: { light: [.64, .76, .855, .925, .975], color: [1.05, .95, .7, .42, .18] }, night: { light: [.23, .34, .46, .59, .74], color: [.8, 1.05, 1.15, 1.1, .85] } };
 
-/** The five steps from deep to bright of glass in any color, `#rrggbb`. Worked out in OKLCH, where equal steps look equal, so that all colors make one set. */
-export function depthsOf(tint, dark, vivid = 1, turn = 0) {
+/** The five steps from deep to bright of glass in any color, `#rrggbb`. `lift` brings dark glass that much of the way to the pale kind. Worked out in OKLCH, where equal steps look equal, so that all colors make one set. */
+export function depthsOf(tint, dark, vivid = 1, turn = 0, lift = 0) {
   const line = (v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), [r, g, b] = rgb(tint).map((v) => line(v / 255));
   const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
-  const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s, { light, color } = dark ? DEPTHS.night : DEPTHS.day;
+  const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s, between = (what) => DEPTHS.night[what].map((v, i) => v + (DEPTHS.day[what][i] - v) * (dark ? lift : 1)), light = between('light'), color = between('color');
   const chroma = Math.hypot(A, B) * vivid, hue = Math.atan2(B, A), yellow = Math.exp(-(((hue - 1.87) / .42) ** 2)), pale = (.2104542553 * l + .793617785 * m - .0040720468 * s - .75) * .3;
   return light.map((usual, i) => {
     const deep = 1 - i / 4, L = usual + (pale + yellow * .07 * deep) * Math.min(1, (.985 - usual) / .1), turned = hue - yellow * (dark ? .65 : .4) * deep + turn; // yellow gets amber in the shade: darker, it would be olive
@@ -141,11 +141,12 @@ const SHADE = 2;
  * The picture of a plan: `{ width, height, data }` with RGBA like an ImageData. `ratio` is device pixels per unit. `texture` is the strength of the
  * clouds and flecks in the glass, 1 as in the reference. `field` is how solid the middle is, from 0 to 1, `fade` how much of that it loses
  * towards its centre, and `wash` how much blue runs into it from its short sides. `tint` is the color of tinted panes and `vivid` how much of it they keep, `dark` takes the glass and lead of NIGHT,
- * and `colors` replaces some of COLORS.
+ * and `colors` replaces some of COLORS. `lift` makes dark tinted glass lighter, 0 to 1. `facets` cuts tinted panes into flat planes, so that their tone changes in steps instead of gradually, and `grain`
+ * is a fine grain as of paint on them; both are 0 to 1 and more.
  */
-export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, wash = 0, tint = '#e9dcc4', vivid = 1, dark = false, colors = {} } = {}) {
+export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, wash = 0, tint = '#e9dcc4', vivid = 1, dark = false, lift = 0, facets = 0, grain = 0, colors = {} } = {}) {
   const { width, height, lead: l, lines, star, corner } = plan, W = Math.round(width * ratio), H = Math.round(height * ratio), out = new Uint8ClampedArray(W * H * 4);
-  const C = { ...COLORS, ...(dark && NIGHT), tint: depthsOf(tint, dark, vivid), ...colors }, tints = ramp(C.tint), tintEdge = rgb(C.tint[0]).map((v) => v * (dark ? .3 : .62)), metal = ramp(C.lead), blues = ramp(C.blue), gem = ramp(C.star);
+  const C = { ...COLORS, ...(dark && NIGHT), tint: depthsOf(tint, dark, vivid, 0, lift), ...colors }, tints = ramp(C.tint), tintEdge = rgb(C.tint[0]).map((v) => v * (dark ? .3 : .62)), metal = ramp(C.lead), blues = ramp(C.blue), gem = ramp(C.star);
   const [opal, sky, lilac, blush, cream, glint, opalEdge, blueEdge, plain, plainShade] = [C.opal, C.sky, C.lilac, C.blush, C.cream, C.glint, C.opalEdge, C.blueEdge, C.field, C.fieldShade].map(rgb);
   const shades = plan.bare ? [[.82, 0], [.42, .04], [.34, .3]].map(([part, turn]) => ramp(depthsOf(tint, dark, vivid * part, turn))) : null; // the color itself, a dull one and one aslant of it
   const { ids, panes, w: iw, h: ih, s: is } = findPanes(plan);
@@ -179,6 +180,22 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
   const mix = (c, t) => { col[0] += (c[0] - col[0]) * t; col[1] += (c[1] - col[1]) * t; col[2] += (c[2] - col[2]) * t; };
   const from = (table, t) => { const i = Math.round(clamp(t) * 255) * 3; col[0] = table[i]; col[1] = table[i + 1]; col[2] = table[i + 2]; };
 
+  const PLANES = 5.2, LONG = 1.5; // planes across a square, and how much longer than wide they are along the rising diagonal
+  /** How light a tinted pane is at a spot, given in shares of the square: it lies a little aslant, so it is lighter on one side, and the middle of the square is the lightest. */
+  const slope = (p, px, py) => p.tone + ((px * width - p.x) * p.cos + (py * height - p.y) * p.sin) / p.size * .16 + (Math.exp(-((px - .5) ** 2 + (py - .46) ** 2) * 7) - .45) * p.glow * (dark ? .26 : .16);
+  /** The same in flat planes (Voronoi again, only finer): each is as light as the pane is in its middle, and one of four steps lighter or darker. */
+  function planes(p, px, py) {
+    const u = (px - py) / Math.SQRT2 / LONG * PLANES + p.u, v = (px + py) / Math.SQRT2 * PLANES + p.v, i0 = Math.floor(u), j0 = Math.floor(v);
+    let d1 = Infinity, d2 = Infinity, u1 = 0, v1 = 0, u2 = 0, v2 = 0, s1 = 0, s2 = 0;
+    for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
+      const a = i + .5 + (hash(i, j, 3) - .5) * .95, b = j + .5 + (hash(i, j, 4) - .5) * .95, d = (a - u) ** 2 + (b - v) ** 2;
+      if (d < d1) { d2 = d1; u2 = u1; v2 = v1; s2 = s1; d1 = d; u1 = a; v1 = b; s1 = hash(i, j, 5); } else if (d < d2) { d2 = d; u2 = a; v2 = b; s2 = hash(i, j, 5); }
+    }
+    const at = (a, b, s) => { const m = (a - p.u) * LONG / PLANES, n = (b - p.v) / PLANES; return slope(p, (m + n) / Math.SQRT2, (n - m) / Math.SQRT2) + (Math.floor(s * 4) / 3 - .5) * .16 * facets; };
+    const off = (d2 - d1) / (2 * Math.hypot(u2 - u1, v2 - v1) || 1) / PLANES * width * ratio, one = at(u1, v1, s1); // pixels to the next plane
+    return off < .6 ? one + (at(u2, v2, s2) - one) * (.5 - off / 1.2) : one;
+  }
+
   /** Colour of the glass at a spot, `gap` away from the lead. `lit` is -1 where lead stands between the spot and the light. */
   function glass(p, x, y, gap, lit, sunk) {
     const gx = (x / unit * p.cos - y / unit * p.sin) + p.u, gy = (x / unit * p.sin + y / unit * p.cos) + p.v;
@@ -210,10 +227,10 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
       mix(tintEdge, .5 * Math.exp(-gap / (l * .7)));
       return;
     }
-    if (p.kind === PANE.TINT) { // each pane lies a little aslant, so it is lighter on one side; the middle of the square is the lightest
-      const px = x / width, py = y / height, lean = ((x - p.x) * p.cos + (y - p.y) * p.sin) / p.size, glow = Math.exp(-((px - .5) ** 2 + (py - .46) ** 2) * 7) - .45;
+    if (p.kind === PANE.TINT) {
+      const px = x / width, py = y / height;
       const cloud = look(soft, px * 90 + p.u, py * 90 + p.v), dab = look(dabs, (px * p.cos - py * p.sin) * 110 + p.u, (px * p.sin + py * p.cos) * 34 + p.v);
-      from(tints, p.tone + lean * .16 + glow * p.glow * (dark ? .26 : .16) + ((cloud - .5) * .24 + (dab - .5) * .16) * texture);
+      from(tints, (facets ? planes(p, px, py) : slope(p, px, py)) + ((cloud - .5) * .24 + (dab - .5) * .16) * texture + (grain ? (look(dabs, x * 7 + p.v, y * 7 + p.u) + look(dabs, x * 15, y * 11) - 1) * .11 * grain : 0));
       const seen = 1 - .9 * sunk; // a groove has its own light and shade
       mix(glint, seen * (dark ? .16 : .4) * Math.exp(-(((gap - l * .3) / (l * .2)) ** 2)) * clamp(.25 - lit)); // the edge of the glass catches the light below the lead
       mix(tintEdge, seen * (dark ? .75 : .5) * Math.exp(-gap / (l * .16)) + seen * .16 * Math.exp(-gap / (l * .7)) * (.6 + .4 * lit));
@@ -244,7 +261,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
   }
   /** A line sunk into tinted glass: over what the lead would be lies a groove, dark on the side of the light and with a bright lip on the other. `t` as in came(), `x` and `y` point away from the line. */
   function groove(t, x, y, sunk) {
-    const s = -Math.min(1, t) * Math.max(-1, Math.min(1, (x * -.5 + y * -.866) * 2.5)), i = Math.round(255 * (dark ? .2 : .16)) * 3, j = Math.round(255 * (dark ? .82 : 1)) * 3, k = smooth(-.45, .6, s) * (plan.bare ? .34 : 1), deep = plan.bare ? .5 : dark ? .86 : .95; // in a sheet they are old bronze, and nearly dark
+    const s = -Math.min(1, t) * Math.max(-1, Math.min(1, (x * -.5 + y * -.866) * 2.5)), i = Math.round(255 * (dark ? .2 + .15 * lift : .16)) * 3, j = Math.round(255 * (dark ? .82 - .15 * lift : 1)) * 3, k = smooth(-.45, .6, s) * (plan.bare ? .34 : 1), deep = plan.bare ? .5 : dark ? .86 : .95; // in a sheet they are old bronze, and nearly dark
     const [r, g, b] = col;
     for (let c = 0; c < 3; c++) col[c] = tints[i + c] * deep + (tints[j + c] - tints[i + c] * deep) * k;
     col[0] += (r - col[0]) * (1 - sunk); col[1] += (g - col[1]) * (1 - sunk); col[2] += (b - col[2]) * (1 - sunk);

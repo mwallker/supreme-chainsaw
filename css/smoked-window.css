@@ -14,5 +14,4 @@
 .smoked-window header .x::after { transform: rotate(-45deg); }
 .smoked-window header .x:is(:hover, :focus-visible) { border-color: #c7a371; background: #ffffff19; outline: none; }
 .smoked-window .body { padding: 14px 16px 16px; }
-.smoked-window .foot { display: flex; justify-content: space-between; margin-top: 10px; color: var(--dim); }
 .smoked-window .gold { color: var(--gold); font-weight: 700; }

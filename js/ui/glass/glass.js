@@ -17,7 +17,9 @@ import { perform, roomIn } from './work.js';
 export const MENU_PANEL = Object.freeze({ seed: 1 });
 export const MENU_OPTION = Object.freeze({ seed: 1, wash: 1 });
 /** Squares that hold a picture. The many of a backpack stay behind their small pictures: a thin edge, fine grooves instead of lead, and muted, even glass. A skill has a rail with cut corners. */
-export const ITEM_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 4, cells: 6, heart: .42, sunk: 1, seam: .85, relief: .35, tone: .1, vivid: .65, texture: .35, lead: 1.5, border: 0, corner: 0 });
+export const ITEM_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 4, cells: 6, heart: .42, sunk: 1, seam: .85, relief: .35, tone: .1, vivid: .7, texture: .35, facets: 1, grain: 1, lead: 1.5, border: 0, corner: 0 });
+/** What dark item slots add to that: glass of middling depth in a thin edge of bronze, to go with the warm dark field of a smoked window. */
+export const BRONZE_GLASS = Object.freeze({ lift: .4, colors: Object.freeze({ lead: ['#1d1715', '#66574a', '#96836d', '#b7a28a', '#e3d2b8'] }) });
 export const SKILL_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 3 });
 /** Behind the title of a window: a sheet without a frame, of brushed glass in one color and two that go with it. */
 export const TITLE_GLASS = Object.freeze({ sheet: true, seed: 20, tint: '#c96a1c', dark: true });

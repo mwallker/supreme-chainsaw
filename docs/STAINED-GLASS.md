@@ -61,6 +61,8 @@ slot.dispose();
 | `lead`, `border`, `corner` | Width of the outer lead and of the rail, and how much of each corner is cut off, in pixels | from the size; `ITEM_SLOT` has no rail |
 | `seam` | Lines between the panes as a share of `lead` | .6; `ITEM_SLOT` .85 |
 | `lit` | Blue corners, for what is selected. Needs `corner` | `false` |
+| `facets`, `grain` | Flat planes within each pane, whose tone changes in steps, and a fine grain as of paint | 1 for items, 0 for skills |
+| `lift` | Makes dark glass lighter, 0 to 1. `BRONZE_GLASS` has it for dark item slots, with an edge of bronze | 0 |
 
 Of 16 layouts that a seed gives, the one with the fewest splinters is taken.
 

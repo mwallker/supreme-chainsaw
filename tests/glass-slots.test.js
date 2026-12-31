@@ -1,7 +1,7 @@
 // The squares of stained glass behind items and skills: js/ui/glass/tile.js and its colors in paint.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ITEM_SLOT, SKILL_SLOT } from '../js/ui/glass/glass.js';
+import { BRONZE_GLASS, ITEM_SLOT, SKILL_SLOT } from '../js/ui/glass/glass.js';
 import { depthsOf } from '../js/ui/glass/paint.js';
 import { PANE } from '../js/ui/glass/plan.js';
 import { CUT, edgeOf, planTile } from '../js/ui/glass/tile.js';
@@ -58,7 +58,8 @@ test('the glass of an item is about as calm as the painted slots of the campaign
     return Math.sqrt(seen.reduce((sum, v) => sum + (v - mean) ** 2, 0) / seen.length);
   };
   for (const dark of [false, true]) {
-    const calm = spread({ ...PRESETS.item, dark }), loud = spread({ ...PRESETS.item, dark, sunk: 0, relief: 1, texture: 1, vivid: 1, tone: 0 });
+    const look = { ...PRESETS.item, ...(dark && BRONZE_GLASS), dark }; // as createSlot() asks for it
+    const calm = spread(look), loud = spread({ ...look, sunk: 0, relief: 1, texture: 1, vivid: 1, tone: 0 });
     assert.ok(calm < 17 && calm < loud * .65, `${dark ? 'dark' : 'light'}: ${calm.toFixed(1)} against ${loud.toFixed(1)}`);
   }
 });

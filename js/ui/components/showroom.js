@@ -5,6 +5,7 @@ import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
+import { createBackpack } from '../backpack.js';
 import { CURSORS } from '../cursors.js';
 import { dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
@@ -41,7 +42,7 @@ const glassControls = (width, height, own) => ({
   Glass: { texture: percent('Texture', 0, 200), field: percent('Middle: solid', 0, 100), ...own },
 });
 const LOOK = { BOTH: 0, LIGHT: 1, DARK: 2 }, CUTS = [CUT.CELLS, CUT.TRIANGLES];
-const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, seam = .6, vivid = 1, texture = 1 }, edge, lead = 100) => ({
+const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, seam = .6, vivid = 1, texture = 1, facets = 0, grain = 0 }, edge, lead = 100) => ({
   '': {
     view: { title: 'Show', usual: VIEW.ONE, list: [[VIEW.ONE, 'States and colors'], [VIEW.SEEDS, 'Eight seeds']] },
     look: { title: 'Glass', usual: LOOK.BOTH, list: [[LOOK.BOTH, 'Light and dark'], [LOOK.LIGHT, 'Light'], [LOOK.DARK, 'Dark']] },
@@ -54,7 +55,7 @@ const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0
     relief: percent('Difference in tone', 0, 200, relief * 100), tone: { title: 'Lighter or darker', min: -50, max: 50, step: 5, usual: tone * 100, unit: '%' },
   },
   Lead: { lead: percent('Lead', 50, 200, lead), sunk: percent('Lines sunk into the glass', 0, 100, sunk * 100, '0% is lead on the glass, 100% a groove in it, with a dark and a bright side'), seam: percent('Lines between panes', 30, 120, seam * 100), border: percent('Rail width', 0, 200, edge), corner: percent('Cut corners', 0, 200, edge) },
-  Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100) },
+  Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100), facets: percent('Steps in tone', 0, 200, facets * 100, 'Flat planes within each pane. 0% is a gradual change'), grain: percent('Grain', 0, 200, grain * 100) },
 });
 /** What the page calls each group of glass in code. */
 const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS] };
@@ -80,7 +81,7 @@ function orderSlot(group, v, seed) {
   const fields = fieldsOf(group), { usual } = edgeOf({ width: v.size, height: v.size }), out = { ...PRESETS[group][1], seed };
   if (v.cut) out.cut = CUTS[v.cut];
   if (v.cells !== fields.cells.usual) out.cells = v.cells;
-  for (const id of ['heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'texture']) if (v[id] !== fields[id].usual) out[id] = v[id] / 100;
+  for (const id of ['heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'texture', 'facets', 'grain']) if (v[id] !== fields[id].usual) out[id] = v[id] / 100;
   for (const id of ['lead', 'border', 'corner']) if (v[id] !== fields[id].usual) out[id] = +(usual[id] * v[id] / 100).toFixed(1);
   if (v.look === LOOK.DARK) out.dark = true;
   return out;
@@ -113,7 +114,7 @@ const tile = (picture, title) => make('figure', {}, picture, make('figcaption', 
 const html = (text) => { const el = make('div', { className: 'picture' }); el.innerHTML = text; return el; };
 const gallery = (stage, tiles) => { stage.append(make('div', { className: 'gallery' }, ...tiles)); return {}; };
 /** `update` may not take away an option that a call before has set, so everything that can be left out is named. */
-const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'cells', 'pane', 'stretch', 'loose', 'bow'].map((id) => [id, undefined]));
+const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'cells', 'pane', 'stretch', 'loose', 'bow', 'facets', 'grain'].map((id) => [id, undefined]));
 
 /** One kind of frame: by itself as `alone()` builds it, or many small ones to pick from. */
 function frames(stage, group, state, alone) {
@@ -150,7 +151,8 @@ function frames(stage, group, state, alone) {
 const optionButton = (title, props = {}) => make('button', { type: 'button', className: 'glass-option', ...props }, make('span', { textContent: title }));
 
 // ---- slots: what stands in them, and a board with every state and color of one kind, once in light glass and once in dark
-const BAG = ['healing_potion', 'iron_sword', 'storm_staff', 'iron_mail', 'gold', 'frost_bomb'], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
+const PACK = [['healing_potion', 2], ['iron_sword', 1], ['storm_staff', 1], ['iron_mail', 1], ['gold', 24], ['frost_bomb', 3], ['tinderbox', 1], ['flask_water', 1], ['torch', 1], ['bandage', 2], ['wood', 1], ['stone', 1],
+  ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12], ['dagger', 1]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
 const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c });
 const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillIcon(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor('physical')) }; };
 const withoutLook = ({ dark, ...options }) => options;
@@ -221,30 +223,26 @@ export const ELEMENTS = {
     }),
   },
   slots: {
-    title: 'Slots in use', kind: 'Stained glass', groups: ['title', 'item', 'skill'], note: 'Click a slot to choose it, or go through them with Tab. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
+    title: 'Slots in use', kind: 'Stained glass', groups: ['title', 'item', 'skill'], note: 'The backpack has the kinds, search, order and groups of the one in the game. Drag items to swap them. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
     mount(stage, state) {
-      const slots = [], titles = [];
-      const add = (into, group, look) => { const slot = createSlot({ kind: group, ...look, pressed: () => slots.filter((o) => o.group === group && o.into === into).forEach((o) => o.slot.update({ selected: o.slot === slot })) }); slots.push({ group, into, slot }); return slot.element; };
-      for (const dark of [true, false]) {
-        const bag = make('div', { className: 'bag' }), bar = make('div', { className: 'bar' }), close = make('button', { type: 'button', className: 'x', ariaLabel: 'Close' });
-        const header = make('header', {}, make('span', { className: 'hic', textContent: '🎒', ariaHidden: 'true' }), 'Backpack', close);
-        titles.push(dressInGlass(header, orderTitle(state.values.title)));
-        const side = make('section', { className: 'smoked-window', ariaLabel: 'Backpack' }, header,
-          make('div', { className: 'body' }, bag, make('div', { className: 'foot' }, make('span', { textContent: `${BAG.length} / 14 slots` }), make('span', { className: 'gold', textContent: '¤ 24' }))));
-        const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true }), show = (on) => { side.hidden = !on; open.hidden = on; (on ? close : open).focus(); };
-        close.onclick = () => show(false); open.onclick = () => show(true);
-        BAG.forEach((id, i) => bag.append(add(bag, SLOT.ITEM, { ...itemLook(id), dark, count: [1, 1, 1, 1, 24, 3][i], selected: i === 1 })));
-        for (let i = 0; i < 14 - BAG.length; i++) bag.append(add(bag, SLOT.ITEM, { dark }));
-        BAR.forEach((id, i) => bar.append(add(bar, SLOT.SKILL, { ...skillLook(id), dark, key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 })));
-        bar.append(add(bar, SLOT.SKILL, { dark }));
-        stage.append(make('div', { className: 'slots-in-use' }, side, open, bar));
-      }
+      const slots = [], owner = { inv: PACK.map(([id, q]) => ({ id, q })), eq: {}, stats: {} };
+      const send = ({ type, from, to }) => { if (type !== 'swap') return false; [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]]; return true; };
+      const glassOf = (group) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, state.values[group])) });
+      const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
+      const pack = createBackpack({ owner, send, closed: () => show(false) }), show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
+      const bars = [true, false].map((dark) => {
+        const bar = make('div', { className: 'bar' }), add = (look) => { const slot = createSlot({ kind: SLOT.SKILL, dark, ...look, pressed: () => { for (const o of slots) if (o.bar === bar) o.slot.update({ selected: o.slot === slot }); } }); slots.push({ bar, slot }); bar.append(slot.element); };
+        BAR.forEach((id, i) => add({ ...skillLook(id), key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 }));
+        add({});
+        return bar;
+      });
+      stage.append(make('div', { className: 'slots-in-use' }, pack.element, open, ...bars));
       return {
         update() {
-          for (const title of titles) title.update({ ...NOTHING, ...order('title', state.values.title) });
-          for (const { group, slot } of slots) { const v = state.values[group]; slot.element.style.width = slot.element.style.height = `${v.size}px`; slot.update({ glass: { ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) } }); }
+          pack.update({ slots: glassOf('item'), title: { ...NOTHING, ...order('title', state.values.title) }, size: state.values.item.size });
+          for (const { slot } of slots) { slot.element.style.width = slot.element.style.height = `${state.values.skill.size}px`; slot.update({ glass: glassOf('skill') }); }
         },
-        dispose() { for (const { slot } of slots) slot.dispose(); for (const title of titles) title.dispose(); },
+        dispose() { pack.dispose(); for (const { slot } of slots) slot.dispose(); },
       };
     },
   },

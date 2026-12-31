@@ -101,15 +101,18 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
-![A backpack in its smoked window and a bar of skills, above with dark slots and below with light ones.](ui-style/slots.jpg)
+![A backpack in its smoked window, and a bar of skills in smoked and in pale glass.](ui-style/slots.jpg)
 
 - **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. A key stands on a small plate of the color of the field, a count is plain digits with a halo of that color. Build them with `createSlot()` in
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
 - **The glass of an item stays behind the item.** The pictures are small and full of detail, and there are many of them: muted color, panes of similar tone, and fine
   grooves instead of bright lead. A groove is no flat line: it goes from dark to a bright lip, lit from the upper left, as in the painted slots. The picture has to be the strongest contrast in the slot.
+- **Item glass is cut into flat planes**, so its tone changes in steps, and has a fine grain (`facets`, `grain`). In dark glass it is of middling depth, warm and edged in bronze
+  (`BRONZE_GLASS`), so that the slots stand out from the field of a smoked window and go with its colors. Empty slots are darker, in the same warm grey.
 - **Skill slots keep bright lead and strong color.** Their pictures are bold and few, so they carry it. The difference from item slots is wanted.
 - **The backpack is a smoked window**, `css/smoked-window.css`: the dark field, thin metal edge and tinted title of the campaign's panels, and no stained-glass frame. The glass behind the title is
   generated with `TITLE_GLASS`, dim and fading to the left. Its color belongs to the window: amber for the backpack.
+  Build it with `createBackpack()` in `js/ui/backpack.js`, which runs the inventory of the campaign inside: kinds, search, order, groups, scrolling and dragging. What is chosen in it is amber.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
 - **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
@@ -261,6 +264,8 @@ Add a line whenever the user turns a look down.
 | Item slots with bright lead lines, strong color, panes of different tone and a boxed count: noisy, and the background fought with the picture | Fine grooves, muted and even glass, plain digits: `ITEM_SLOT` |
 | Item slots with separators in one flat color: too calm | Grooves that go from dark to a bright lip, and a little more difference between panes |
 | The backpack in a decorated opal panel (`MENU_PANEL`) | The smoked window it had before, with generated glass behind its title |
+| Dark item slots that were darker than before, smooth and in cold silver: too plain | Lighter, warm glass in bronze, with steps in tone and a fine grain |
+| A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## Before showing it
 
@@ -278,9 +283,9 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Light or dark slots.** Both exist. Where each of them goes is open, as for the HUD below.
+- **Light or dark slots.** The backpack has dark ones. Which the bar of skills gets is open, as for the HUD below.
 - **Portraits** have no frame yet.
-- **Coated and dragged items.** The backpack of the campaign also marks coatings, legendary items and what can be combined. The new slots do not yet.
+- **Coated and legendary items.** The backpack of the campaign also marks coatings, and legendary items with a star. The new slots do not yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
 - **Sounds.** The game has none yet.
