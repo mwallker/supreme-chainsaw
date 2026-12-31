@@ -23,7 +23,7 @@ npm run dev      # http://localhost:8080 (PORT=3000 npm run dev for another port
 
 Editing a `.css` file swaps the styles in place, so the running game and its state are kept. Any other change under `js/`, `img/`, `vendor/` or to the HTML pages reloads the tab. The game, the [showroom](vfx-showroom.html) and the [interface page](ui-components.html) are covered, and tabs reconnect after the server restarts. The reload client is injected while serving, so nothing in the sources changes.
 
-[ui-components.html](ui-components.html) shows the elements of the interface one by one, with their settings. The list of them is `ELEMENTS` in `js/ui/components/showroom.js`. It needs no 3D scene.
+[ui-components.html](ui-components.html) shows the elements of the interface one by one, with their settings. The list of them is `ELEMENTS` in `js/ui/components/showroom.js`. It needs no 3D scene. The [interface guide](docs/UI-STYLE.md) says how new elements look, behave and are built.
 
 It also works as-is on any static host. Peers need to reach the page and each other.
 

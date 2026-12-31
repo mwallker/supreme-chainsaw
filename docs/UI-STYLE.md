@@ -1,0 +1,260 @@
+# Interface guide
+
+The baseline for all interface work: how it looks, how it behaves, and how to build and show it. Read it before making or changing anything the player
+clicks or reads.
+
+![A tall menu in a frame of pale opal glass with blue corners. The selected option has a smaller frame of the same kind.](ui-style/menu.jpg)
+
+**The look is stained glass in daylight: a white field to read on, a frame of milky opal glass in pale lead, and a little deep blue where the eye should
+go.** The frame carries the ornament. The content stays plain.
+
+[Which look goes where](#which-look-goes-where) · [Rules in short](#rules-in-short) · [Color](#color) · [Type](#type) · [Frames](#frames) ·
+[Layout](#layout) · [States](#states) · [Behavior](#behavior) · [Words](#words) · [How to build one](#how-to-build-one) · [Speed](#speed) ·
+[Rejected](#rejected-and-what-replaced-it) · [Before showing it](#before-showing-it) · [Not decided yet](#not-decided-yet)
+
+## Which look goes where
+
+The repository holds three looks. Do not mix them inside one element.
+
+| Look | Where | What to do |
+|---|---|---|
+| **Opal glass**: white field, pale lead, blue | `js/ui/glass/`, `css/glass-menu.css`, `ui-components.html` | Everything new |
+| Dark plum and bronze | HUD of the campaign (`css/combat-hud.css`), settings window, loading screen | Leave it as it is until the user asks to move an element over |
+| Parchment | Older panels in `css/style.css` | The same |
+
+The painted pictures of items and skills belong to every look. [ITEM-ART-STYLE.md](ITEM-ART-STYLE.md) says how to paint them. The 3D world has a guide of its own,
+[VISUAL-STYLE.md](VISUAL-STYLE.md).
+
+## Rules in short
+
+1. Text stands on the white field, never on the ornament.
+2. One frame per level. A window has a frame and so has the one thing selected in it. Rows, fields and groups inside have none.
+3. Deep blue means *selected* or *look here*. It is never the color of ordinary text or of a large area.
+4. The smaller or busier an element, the fewer lines in its frame.
+5. Everything works by mouse, keyboard and touch.
+6. Nothing says something by color alone.
+7. Frames come from `dressInGlass()`. Do not draw glass in CSS, in SVG or as an image file.
+8. Every element is on `ui-components.html`, with its states and its settings.
+
+## Color
+
+Contrast is measured against the white field. Text needs at least 4.5, signs and edges that mean something at least 3.
+
+| Role | Color | Contrast | From |
+|---|---|---|---|
+| Field | `#fefdfe` | | `COLORS.field` in `js/ui/glass/paint.js` |
+| Text, headings | `#26345f` | 11.9; 10.4 on opal glass | `css/glass-menu.css` |
+| Secondary text | `#5d6680` | 5.6 | `ui-components.html` |
+| Selected, links, focus ring | `#1f45cf` | 7.4; 5.9 on the blue wash | `css/glass-menu.css` |
+| Not available | `#8d94ab` | 3.0, so never for something that must be read | `css/glass-menu.css` |
+| Danger, loss | `#b0382a` | 6.0 | panels of the game |
+| Gain, healing | `#2e7d32` | 5.1 | panels of the game |
+| Gold, price | `#8f6408` | 5.2 | panels of the game |
+| Glow under what is selected | `#3f7df066` | | `css/glass-menu.css` |
+| Shadow under a window | `#0008` | | `css/glass-menu.css` |
+
+- The colors of glass and lead are `COLORS` in `paint.js`. Change them there or with the option `colors`, not with CSS filters.
+- Colors of game things have one home each: targets in `js/data/targets.js`, statuses in `js/data/statuses.js`, rarity in `js/data/items.js`. Take them from there. They
+  were chosen for dark ground, so on the white field use them for a sign or an edge and not for text.
+- When a second style sheet needs one of these values, move it into a CSS variable that both use. Do not copy it a third time.
+
+## Type
+
+| Use | Font | State |
+|---|---|---|
+| Title of the game | Crimson Text 700, 46 px, letter spacing .04em | in use |
+| Title of a window | Crimson Text 700, 28 px | to start from |
+| Heading in a window | Crimson Text 700, 18 px | to start from |
+| Menu option, button | Crimson Text 700, 23 px in a menu, 17 px elsewhere | menu in use |
+| Running text, labels, numbers | `14px/1.35 'Segoe UI', system-ui, sans-serif` | in use |
+| Notes, captions | The same at 12 px. Nothing is smaller | in use |
+
+- Always give a fallback: `'Crimson Text', Georgia, serif`. Only the bold weight is in `vendor/fonts/`, so do not ask for another one.
+- The font has western European letters, and no Cyrillic, no Greek, no č, ž, ş, ğ and no →. Names that players type may hold any of them: set those in the system font.
+- Its digits differ in width. Set numbers that change or stand in columns in the system font with `font-variant-numeric: tabular-nums`.
+- Text is dark on light, so it needs no shadow and no outline.
+
+## Frames
+
+[STAINED-GLASS.md](STAINED-GLASS.md) lists every option. This is what to choose.
+
+![Five frames: a tall panel with many lines, a wide window with fewer, a small box, and two buttons.](ui-style/frames.jpg)
+
+| Element | Preset | `detail` | Smallest size |
+|---|---|---|---|
+| Main menu, title screen | `MENU_PANEL` | 1 | 300 × 440 |
+| Window, dialog | `MENU_PANEL` | .5 | 360 × 260 |
+| Small box, tooltip that stays | `MENU_PANEL` | .25 | 260 × 110 |
+| Selected option, main button | `MENU_OPTION` | 1 in the menu, else .25 | 180 × 44 |
+| Bar, very small button | `MENU_OPTION` | 0 | 120 × 28 |
+| Item slot, portrait, anything square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
+
+- **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
+  for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
+- **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
+  `upright: true` it is the other way round. That suits a large window with a centered title, and leaves too little height in a small one.
+- **The seed is part of the design.** Give each kind of element one seed and keep it. A frame that changes on every visit looks like a mistake.
+- **Fewer lines before thinner lines.** If a frame looks crowded, lower `detail`. Leave `lead` alone, or the frames on a screen no longer look like one set.
+- Leave `smooth` at its default: arches cross the straight lines and sweep on.
+- Keep `field` at 1 where there is text. A clear middle is for windows that frame a picture.
+
+## Layout
+
+- Distances are multiples of 4 px: 4 inside a group, 8 between rows, 16 between groups, 24 between blocks.
+- Menus are centered. Running text, forms and lists are aligned to the left, with numbers to the right. Lines of running text stay under about 70 characters.
+- Boxes have square corners, as the lead does. Round shapes come from the arches.
+- One main action per window. It is at the bottom, and the way out is beside it.
+- Set a width such as `min(460px, 94vw)` and a `max-height`, and let the body scroll, not the frame.
+- The page is narrow or low from `@media (max-width: 760px), (max-height: 500px)`. Use this line, which the HUD uses too. Lower `detail` there before you shrink text.
+- Windows are `<dialog>` elements opened with `showModal()`, so they need no `z-index`. For the rest, the campaign has: HUD 5, panels 8, context menu 15, screens 20,
+  tooltip 30, loading screen 900.
+
+## States
+
+Every element that can be used has all of these before it is shown.
+
+| State | How it looks |
+|---|---|
+| Usual | Text `#26345f`, no frame |
+| Pointed at | In a menu the same as selected. Elsewhere a light blue ground, `#d2e6ff80` |
+| Selected | Text `#1f45cf`, a glass frame with `wash: 1`, a soft blue glow |
+| Focused by keyboard | In a menu the same as selected. Elsewhere `outline: 2px solid #1f45cf; outline-offset: 2px` on `:focus-visible` |
+| Pressed | 1 px lower, without the glow |
+| Not available | Text `#8d94ab`, `disabled` set, and a note that says why |
+| Working, empty, failed | A sentence in the place of the content, and what the player can do |
+
+Selection is `aria-current="true"` for the current one of a list, `aria-pressed` for a switch, `checked` for a box. The styles follow these attributes, not a class that
+says the same.
+
+## Behavior
+
+- **Keyboard.** Arrows move in a menu and go round at its ends, Enter chooses, Esc closes. Tab reaches everything else in the order in which it is read.
+- **Focus** goes into a window when it opens and back to where it was when it closes. `showModal()` does both.
+- **Keys of the game rest** while a window is open or someone types: stop `keydown` at the window, as `js/ui/settings-menu.js` does.
+- **Touch.** What one taps is at least 44 × 44 px. Nothing may need hovering.
+- **Pointer.** Use `cursor: var(--cursor-press, pointer)` and `var(--cursor, default)`. `js/ui/cursors.js` sets them to the pointers of the game.
+- **The right button** belongs to the game. Every page loads `js/ui/no-browser-menu.js` in its head before the title.
+- **Motion** answers the player and is short: up to .16 s for a state, .25 s for a window. Animate `opacity` and `transform` only. Turn it off under
+  `@media (prefers-reduced-motion: reduce)`.
+- **Choices are kept** in `localStorage` under `emberwake.<name>.v1`. Read and write inside `try`, and check what was read: it can be missing, old or broken.
+
+## Words
+
+- Plain words in sentence case: "New campaign", not "NEW CAMPAIGN" or "New Campaign". No full stop on buttons and labels.
+- A button says what it does: "Leave the game", not "OK" or "Yes".
+- A question says what will be lost: "Leave the game? What happened since the last save is lost."
+- An error says what happened and what to do next. No codes, and no blame.
+- One name for one thing, the one that `js/data/` uses.
+
+## How to build one
+
+| Part | Where |
+|---|---|
+| Element | `js/ui/<name>.js`, or a folder if it has parts. It may use `ui`, `render`, `sim` and `data`, but not `net` (`tests/layers.test.js`) |
+| Styles | `css/<name>.css`, all under one class or id of the element |
+| Card | An entry in `ELEMENTS` in `js/ui/components/showroom.js`, and the style sheet in the head of `ui-components.html` |
+| Settings | A group in `CONTROLS` in the same file, for whatever can be changed |
+
+An element is a function that builds itself, tells what happened through callbacks and cleans up after itself. It knows neither the page nor the network.
+
+```js
+// js/ui/question.js
+import { dressInGlass, MENU_PANEL } from './glass/glass.js';
+
+const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
+
+/** A window with a question. `answers` are { id, title }, and `answered(id)` is called with the one chosen, or with '' after Esc. */
+export function askQuestion({ title, text, answers, answered }) {
+  const dialog = make('dialog', { className: 'question' });
+  dialog.append(make('h2', { textContent: title, id: 'questionTitle' }), make('p', { textContent: text }),
+    make('div', { className: 'answers' }, ...answers.map(({ id, title }) => make('button', { type: 'button', textContent: title, onclick: () => dialog.close(id) }))));
+  dialog.setAttribute('aria-labelledby', 'questionTitle');
+  dialog.addEventListener('keydown', (ev) => ev.stopPropagation()); // the keys of the game rest meanwhile
+  document.body.append(dialog);
+  dialog.showModal();
+  const frame = dressInGlass(dialog, { ...MENU_PANEL, seed: 4, detail: .5 });
+  dialog.addEventListener('close', () => { frame.dispose(); dialog.remove(); answered(dialog.returnValue); });
+}
+```
+
+```css
+/* css/question.css */
+.question { box-sizing: border-box; width: min(460px, 94vw); min-height: 260px; border: 0; overflow: visible;
+  background: linear-gradient(#fefdfe, #fefdfe) center / calc(100% - 4px) calc(100% - 4px) no-repeat; /* until the glass is there */
+  padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px); color: #26345f; font: 14px/1.35 'Segoe UI', system-ui, sans-serif; text-align: center; }
+.question[open] { display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+.question::backdrop { background: #0006; }
+.question h2 { margin: 0; font: 700 28px/1.1 'Crimson Text', Georgia, serif; }
+.question p { margin: 0; }
+.question .answers { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.question button { min-height: 44px; padding: 0 16px; border: 0; background: none; color: inherit; font: 700 17px/1 'Crimson Text', Georgia, serif; cursor: var(--cursor-press, pointer); }
+.question button:hover { background: #d2e6ff80; }
+.question button:active { transform: translateY(1px); }
+.question button:focus-visible { outline: 2px solid #1f45cf; outline-offset: 2px; }
+```
+
+```js
+// in ELEMENTS
+question: {
+  title: 'Question', kind: 'Stained glass', note: 'Asks before something is lost.',
+  mount(stage) {
+    const ask = () => askQuestion({ title: 'Leave the game?', text: 'What happened since the last save is lost.',
+      answers: [{ id: 'stay', title: 'Keep playing' }, { id: 'leave', title: 'Leave the game' }], answered: () => {} });
+    stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: ask }));
+  },
+},
+```
+
+`mount()` may return `{ update(), dispose() }`: the first runs when a setting changes, the second when another element is chosen.
+
+Mind these:
+
+- `dressInGlass()` puts a canvas into the element. `replaceChildren()` or `innerHTML` on that element removes it, so keep changing content in a child.
+- The glass comes a moment later than the text. Give the element the color of the field as a ground, a little smaller than itself, as in the example. Otherwise dark text
+  stands on whatever is behind.
+- An element that is hidden has no size and gets its picture when it is shown.
+- An element that is thrown away without `dispose()` leaves its observer behind.
+
+## Speed
+
+[PERFORMANCE.md](PERFORMANCE.md) is about the 3D scene. For the interface:
+
+- A frame is painted once, in a worker. At two pixels per CSS pixel a menu of 460 × 700 takes about .8 s, a window of 420 × 260 about .4 s and a button under .1 s. Make a
+  window before it is needed, and do not let the player wait for the glass: the text is there at once.
+- Every new size is a new picture, so never animate the width or height of a framed element. Scale it with `transform`.
+- Give elements of one kind the same size and options. Small frames that are alike share one picture.
+- Use `glassCanvas()` only for a picture to save. It paints on the main thread and stops the page.
+- Nothing runs every frame while nothing changes. Write to the page only what is new.
+- Images are WebP at twice the size they are shown at, at most.
+
+## Rejected, and what replaced it
+
+Add a line whenever the user turns a look down.
+
+| Rejected | Instead |
+|---|---|
+| With few lines, the frame kept the room of the missing ones and stood far from the edge | The rail and the corners draw in as `detail` goes down |
+| Straight and curved lines met with a visible break and a lump of lead | One line goes on in the direction of the other. Only points are sharp |
+| Arches that bend softly into the straight line, as the default | They cross it and sweep on. The soft way is the option `smooth` |
+
+## Before showing it
+
+1. Look at it on `ui-components.html` behind each choice of **Behind it**. Night and Light show most mistakes.
+2. Try the longest text and the shortest, no entries and a hundred.
+3. Go through every state in the table above, by mouse and then by keyboard alone.
+4. Check a window of 400 × 800 and one of 1360 × 860, and the picture at 1:1. A reduced picture hides blur and crowded lines.
+5. Put it beside the main menu. It should look like the same workshop made both.
+6. Run `npm test`, `npx oxlint` and `npx tsc`, and look at the console of the page.
+7. Show the user the views before and after, at the same size. New tests come after the user has approved the look.
+
+Do all of this on `ui-components.html`. The campaign is not started for it.
+
+## Not decided yet
+
+Ask the user before settling one of these in passing.
+
+- **Slots and small squares.** Under about 200 px the points of the arches cover much of a square frame. It needs a plain kind of frame, which does not exist yet.
+- **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
+- **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
+- **Sounds.** The game has none yet.
+- **Other languages.** Cyrillic needs another font for headings.

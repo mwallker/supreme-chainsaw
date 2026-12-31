@@ -104,6 +104,13 @@ Read `docs/VISUAL-STYLE.md` before working on graphics. Its section "Textures,
 contrast and light" lists looks that were rejected, and the checks to make before
 showing new work. When the user rejects another look, add it to that table.
 
+## Follow the interface guide
+
+Read `docs/UI-STYLE.md` before making or changing anything the player clicks or reads. It is the
+baseline for all interface work: colors, type, frames, states, behavior, words, and how to build an
+element and show it. When the user turns a look down, add it to its table of rejected looks. Ask
+before settling anything listed there as not decided yet.
+
 ## Keep it fast
 
 Read `docs/PERFORMANCE.md` before adding or changing anything that is drawn. In

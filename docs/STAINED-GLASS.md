@@ -14,6 +14,8 @@ const canvas = glassCanvas({ width: 900, height: 1500, seed: 7 }); // a picture 
 
 `dressInGlass` paints in a worker. It gives the element `--glass-x` and `--glass-y`, how far the lead reaches in, for its padding.
 
+Which options suit which element is in the [interface guide](UI-STYLE.md#frames).
+
 | Option | Meaning | Left out |
 |---|---|---|
 | `width`, `height` | Size in CSS pixels. `dressInGlass` takes that of the element | |
