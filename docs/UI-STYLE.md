@@ -98,15 +98,18 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Bar, very small button | `MENU_OPTION` | 0 | 120 × 28 |
 | Item slot | `ITEM_SLOT` | | 40 × 40; 50 × 50 is usual |
 | Skill slot | `SKILL_SLOT` | | 44 × 44; 62 × 62 is usual |
+| Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
-![A backpack and a bar of skills, above in pale glass and below in smoked glass.](ui-style/slots.jpg)
+![A backpack in its smoked window and a bar of skills, above with dark slots and below with light ones.](ui-style/slots.jpg)
 
 - **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. A key stands on a small plate of the color of the field, a count is plain digits with a halo of that color. Build them with `createSlot()` in
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
 - **The glass of an item stays behind the item.** The pictures are small and full of detail, and there are many of them: muted color, panes of similar tone, and fine
   grooves instead of bright lead. A groove is no flat line: it goes from dark to a bright lip, lit from the upper left, as in the painted slots. The picture has to be the strongest contrast in the slot.
 - **Skill slots keep bright lead and strong color.** Their pictures are bold and few, so they carry it. The difference from item slots is wanted.
+- **The backpack is a smoked window**, `css/smoked-window.css`: the dark field, thin metal edge and tinted title of the campaign's panels, and no stained-glass frame. The glass behind the title is
+  generated with `TITLE_GLASS`, dim and fading to the left. Its color belongs to the window: amber for the backpack.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
 - **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
@@ -257,6 +260,7 @@ Add a line whenever the user turns a look down.
 | Slots cut into triangles (Delaunay), which compete with small pictures | Cells (Voronoi) with one large pane behind the picture. Triangles stay as the option `cut` |
 | Item slots with bright lead lines, strong color, panes of different tone and a boxed count: noisy, and the background fought with the picture | Fine grooves, muted and even glass, plain digits: `ITEM_SLOT` |
 | Item slots with separators in one flat color: too calm | Grooves that go from dark to a bright lip, and a little more difference between panes |
+| The backpack in a decorated opal panel (`MENU_PANEL`) | The smoked window it had before, with generated glass behind its title |
 
 ## Before showing it
 

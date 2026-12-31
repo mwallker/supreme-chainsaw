@@ -64,11 +64,28 @@ slot.dispose();
 
 Of 16 layouts that a seed gives, the one with the fewest splinters is taken.
 
+## Sheets
+
+A sheet has no frame: brushed glass from edge to edge, for behind the title of a window. **Title of a window** on `ui-components.html` shows it.
+
+```js
+dressInGlass(header, { ...TITLE_GLASS, tint: '#0f8f8c' });
+```
+
+| Option | What it does | Usual |
+|---|---|---|
+| `tint` | The main color. A dull one and one a little aslant of it are made from it | amber |
+| `pane`, `stretch` | Height of a pane in pixels, and how many times as wide it is | 62, 2.1 |
+| `loose`, `bow` | How far panes stray from even rows, and how much the lines bend | .95, .05 |
+| `relief`, `vivid`, `texture`, `lead` | Difference in tone, strength of color, brush strokes, width of the lines in pixels | 1, 1, 1, 1.6 |
+
+Panes are laid out from the middle, so a wider window shows more of the same glass and nothing is stretched.
+
 ## Dark glass
 
 `dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners and stars stay as they are.
 
 ## Files
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares. Only `glass.js` needs a browser. The styles of a menu are in
-`css/glass-menu.css`.
+`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets. Only `glass.js` needs a browser. The styles of a menu are in
+`css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.

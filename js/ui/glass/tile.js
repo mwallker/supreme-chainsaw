@@ -9,7 +9,7 @@
 //     └──┴────────┴──┘
 //
 // All is worked out in shares of the short side, so a seed gives the same square at every size.
-import { mulberry32 } from '../../rng.js';
+import { hash, mulberry32 } from '../../rng.js';
 import { PANE } from './plan.js';
 
 export const CUT = Object.freeze({ CELLS: 'cells', TRIANGLES: 'triangles' });
@@ -155,4 +155,35 @@ export function planTile({ width, height, seed = 1, cut = CUT.CELLS, cells = 8, 
     if (ring && k > l) for (const [x, y] of [[W / 2, (r + e) / 2], [W / 2, H - (r + e) / 2], [(r + e) / 2, H / 2], [W - (r + e) / 2, H / 2]]) spots.push({ kind: PANE.OPAL, x: x * short, y: y * short });
   }
   return { width, height, seed, usual: edge.usual, counts: { cells: panes.length }, lead: edge.lead, corner: (r + k) * short, lines, panes: spots, star: { arm: 0, notch: 0 }, content: edge.content };
+}
+
+/**
+ * The plan of a sheet of glass without a frame, for behind the title of a window: broad cells with thin, slightly bent lines between them, cut off by the edges. `pane` is the usual height
+ * of a cell in pixels and `stretch` how many times as wide it is. `loose` is how far the cells stray from even rows, `bow` how much the lines bend, and `relief` how much the panes differ.
+ * The cells are counted from the middle, so a wider window only shows more of the same glass.
+ */
+export function planSheet({ width, height, seed = 1, pane = 62, stretch = 2.1, loose = .95, bow = .05, relief = 1, tone = 0, lead = 1.6 }) {
+  const of = (i, j, k) => hash(i, j, seed * 31 + k), wide = pane * stretch, cols = Math.ceil(width / wide / 2) + 2, rows = Math.ceil(height / pane / 2) + 2, cells = [];
+  for (let j = -rows; j <= rows; j++) for (let i = -cols; i <= cols; i++) cells.push({ i, j, at: [i + (j & 1) * .5 + (of(i, j, 1) - .5) * loose, j + (of(i, j, 2) - .5) * loose] });
+  const put = ([x, y]) => [width / 2 + x * wide, height / 2 + y * pane], a = cols + 1, b = rows + 1, outline = [[-a, -b], [a, -b], [a, b], [-a, b]];
+  const near = cells.map(({ at }) => cells.filter((c) => far(c.at, at) < 3.2).map((c) => c.at)), sites = cells.map((c) => c.at);
+  const rings = tidy(sites.map((site, n) => near[n].reduce((cell, other) => (other === site ? cell : nearer(cell, site, other)), outline)), .16, ([x, y]) => +(Math.abs(Math.abs(x) - a) < 1e-6 || Math.abs(Math.abs(y) - b) < 1e-6));
+  const lines = [], panes = [], drawn = new Set(), name = ([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`;
+  const view = [[0, 0], [width, 0], [width, height], [0, height]], seen = (points) => points.some(([x]) => x > -4) && points.some(([x]) => x < width + 4) && points.some(([, y]) => y > -4) && points.some(([, y]) => y < height + 4);
+  for (const ring of rings) ring.forEach((p, n) => {
+    const [s, t] = [p, ring[(n + 1) % ring.length]].sort((u, v) => u[0] - v[0] || u[1] - v[1]), key = `${name(s)} ${name(t)}`;
+    if (drawn.has(key)) return;
+    drawn.add(key);
+    const [x0, y0] = put(s), [x1, y1] = put(t), k = (hash(Math.round(s[0] * 64), Math.round(s[1] * 64 + t[1] * 32), seed) - .5) * 4 * bow, mx = (x0 + x1) / 2 - (y1 - y0) * k, my = (y0 + y1) / 2 + (x1 - x0) * k;
+    const points = Array.from({ length: 13 }, (_, m) => { const u = m / 12, v = 1 - u; return [v * v * x0 + 2 * u * v * mx + u * u * x1, v * v * y0 + 2 * u * v * my + u * u * y1]; });
+    if (seen(points)) lines.push({ points, half: lead / 2, sunk: 1 });
+  });
+  const size = Math.sqrt(wide * pane);
+  for (const ring of rings) { // each pane is found by a spot in the part of it that shows
+    const shape = ring.map(put), part = view.reduce((rest, p, n) => { const q = view[(n + 1) % 4], nx = q[1] - p[1], ny = p[0] - q[0]; return nearer(rest, [p[0] - nx, p[1] - ny], [p[0] + nx, p[1] + ny]); }, shape);
+    if (part.length < 3) continue;
+    const [x, y] = centre(part), [cx, cy] = centre(shape), key = [Math.round(cx - width / 2), Math.round(cy - height / 2)], pick = hash(key[0], key[1], seed + 11);
+    panes.push({ kind: PANE.GRAIN, x, y, cx, cy, size, shade: pick < .5 ? 0 : pick < .8 ? 1 : 2, tone: clamp(.47 + tone * .5 + (hash(key[0], key[1], seed + 12) - .5) * .3 * relief, 0, 1), turn: (hash(key[0], key[1], seed + 13) - .5) * 1.1, u: hash(key[0], key[1], seed + 14) * 400, v: hash(key[0], key[1], seed + 15) * 400 });
+  }
+  return { width, height, seed, lead, corner: 1, bare: true, lines, panes, star: { arm: 0, notch: 0 }, counts: { cells: panes.length } };
 }

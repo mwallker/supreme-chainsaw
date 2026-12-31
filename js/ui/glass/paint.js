@@ -27,13 +27,13 @@ export const NIGHT = Object.freeze({
 const DEPTHS = { day: { light: [.64, .76, .855, .925, .975], color: [1.05, .95, .7, .42, .18] }, night: { light: [.23, .34, .46, .59, .74], color: [.8, 1.05, 1.15, 1.1, .85] } };
 
 /** The five steps from deep to bright of glass in any color, `#rrggbb`. Worked out in OKLCH, where equal steps look equal, so that all colors make one set. */
-export function depthsOf(tint, dark, vivid = 1) {
+export function depthsOf(tint, dark, vivid = 1, turn = 0) {
   const line = (v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), [r, g, b] = rgb(tint).map((v) => line(v / 255));
   const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
   const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s, { light, color } = dark ? DEPTHS.night : DEPTHS.day;
   const chroma = Math.hypot(A, B) * vivid, hue = Math.atan2(B, A), yellow = Math.exp(-(((hue - 1.87) / .42) ** 2)), pale = (.2104542553 * l + .793617785 * m - .0040720468 * s - .75) * .3;
   return light.map((usual, i) => {
-    const deep = 1 - i / 4, L = usual + (pale + yellow * .07 * deep) * Math.min(1, (.985 - usual) / .1), turned = hue - yellow * (dark ? .65 : .4) * deep; // yellow gets amber in the shade: darker, it would be olive
+    const deep = 1 - i / 4, L = usual + (pale + yellow * .07 * deep) * Math.min(1, (.985 - usual) / .1), turned = hue - yellow * (dark ? .65 : .4) * deep + turn; // yellow gets amber in the shade: darker, it would be olive
     const A = Math.cos(turned) * chroma, B = Math.sin(turned) * chroma;
     const mixed = (part) => { // back to red, green and blue, with `part` of the color
       const x = A * color[i] * part, y = B * color[i] * part, p = (L + .3963377774 * x + .2158037573 * y) ** 3, q = (L - .1055613458 * x - .0638541728 * y) ** 3, t = (L - .0894841775 * x - 1.291485548 * y) ** 3;
@@ -129,7 +129,7 @@ function findPanes(plan) {
     const i = Math.min(h - 1, Math.floor(spot.y * s)) * w + Math.min(w - 1, Math.floor(spot.x * s));
     if (ids[i] === -1) fill(i, spot.kind, spot);
   }
-  for (let i = 0; i < ids.length; i++) if (ids[i] === -1) fill(i, PANE.OPAL, null);
+  for (let i = 0; i < ids.length; i++) if (ids[i] === -1) fill(i, plan.bare ? PANE.GRAIN : PANE.OPAL, plan.bare ? { ...plan.panes[0], x: undefined, y: undefined } : null);
   return { ids, panes, w, h, s };
 }
 
@@ -147,6 +147,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
   const { width, height, lead: l, lines, star, corner } = plan, W = Math.round(width * ratio), H = Math.round(height * ratio), out = new Uint8ClampedArray(W * H * 4);
   const C = { ...COLORS, ...(dark && NIGHT), tint: depthsOf(tint, dark, vivid), ...colors }, tints = ramp(C.tint), tintEdge = rgb(C.tint[0]).map((v) => v * (dark ? .3 : .62)), metal = ramp(C.lead), blues = ramp(C.blue), gem = ramp(C.star);
   const [opal, sky, lilac, blush, cream, glint, opalEdge, blueEdge, plain, plainShade] = [C.opal, C.sky, C.lilac, C.blush, C.cream, C.glint, C.opalEdge, C.blueEdge, C.field, C.fieldShade].map(rgb);
+  const shades = plan.bare ? [[.82, 0], [.42, .04], [.34, .3]].map(([part, turn]) => ramp(depthsOf(tint, dark, vivid * part, turn))) : null; // the color itself, a dull one and one aslant of it
   const { ids, panes, w: iw, h: ih, s: is } = findPanes(plan);
   if (lastGlass?.seed !== plan.seed) { const rand = mulberry32(plan.seed ^ 0x51a55); lastGlass = { seed: plan.seed, soft: clouds(rand, 4, 4), broad: clouds(rand, 4, 3), dabs: clouds(rand, 20, 2) }; }
   const { soft, broad, dabs } = lastGlass;
@@ -200,6 +201,15 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
       mix(blueEdge, .75 * Math.exp(-gap / (l * .13)) + .12 * Math.exp(-gap / (l * .6)) * (.8 - .5 * lit));
       return;
     }
+    if (p.kind === PANE.GRAIN) { // brushed: long wavy strokes that follow a direction of the pane, with fine bright hairs in them
+      const dx = x - p.cx, dy = y - p.cy, c = Math.cos(p.turn), s = Math.sin(p.turn), along = (dx * c + dy * s) + p.u, across = (dy * c - dx * s) + p.v;
+      const sway = (look(broad, along * .9, across * .9) - .5) * 26, stroke = look(soft, along * .8, across * 6 + sway * 2.2), hair = look(dabs, along * 1.1, across * 12 + sway * 5), cloud = look(broad, along * 1.6 + 70, across * 1.6);
+      const rim = Math.min(1, (dx * dx / (width * width * .04 + p.size * p.size) + dy * dy / (p.size * p.size * .3)));
+      from(shades[p.shade], p.tone + ((cloud - .5) * .26 + (stroke - .5) * .17 + (hair - .5) * .1) * texture - rim * .12);
+      mix(shades[p.shade].subarray(255 * 3), .15 * texture * smooth(.62, 1, hair) * smooth(.45, .9, cloud));
+      mix(tintEdge, .5 * Math.exp(-gap / (l * .7)));
+      return;
+    }
     if (p.kind === PANE.TINT) { // each pane lies a little aslant, so it is lighter on one side; the middle of the square is the lightest
       const px = x / width, py = y / height, lean = ((x - p.x) * p.cos + (y - p.y) * p.sin) / p.size, glow = Math.exp(-((px - .5) ** 2 + (py - .46) ** 2) * 7) - .45;
       const cloud = look(soft, px * 90 + p.u, py * 90 + p.v), dab = look(dabs, (px * p.cos - py * p.sin) * 110 + p.u, (px * p.sin + py * p.cos) * 34 + p.v);
@@ -234,7 +244,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
   }
   /** A line sunk into tinted glass: over what the lead would be lies a groove, dark on the side of the light and with a bright lip on the other. `t` as in came(), `x` and `y` point away from the line. */
   function groove(t, x, y, sunk) {
-    const s = -Math.min(1, t) * Math.max(-1, Math.min(1, (x * -.5 + y * -.866) * 2.5)), i = Math.round(255 * (dark ? .2 : .16)) * 3, j = Math.round(255 * (dark ? .82 : 1)) * 3, k = smooth(-.45, .6, s), deep = dark ? .86 : .95;
+    const s = -Math.min(1, t) * Math.max(-1, Math.min(1, (x * -.5 + y * -.866) * 2.5)), i = Math.round(255 * (dark ? .2 : .16)) * 3, j = Math.round(255 * (dark ? .82 : 1)) * 3, k = smooth(-.45, .6, s) * (plan.bare ? .34 : 1), deep = plan.bare ? .5 : dark ? .86 : .95; // in a sheet they are old bronze, and nearly dark
     const [r, g, b] = col;
     for (let c = 0; c < 3; c++) col[c] = tints[i + c] * deep + (tints[j + c] - tints[i + c] * deep) * k;
     col[0] += (r - col[0]) * (1 - sunk); col[1] += (g - col[1]) * (1 - sunk); col[2] += (b - col[2]) * (1 - sunk);
@@ -308,7 +318,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
         const s = many ? sum[o] : 0, gap = s > 0 ? Math.min(far, -Math.log(s) / k) : far, lit = s > 0 ? bestX[o] * lx + bestY[o] * ly : 0;
         const q = paneAt(x, y);
         const sunk = s > 0 ? bestS[o] : 0, cover = many ? clamp(.5 - gap / st) : 0;
-        if (cover < 1 && x > l / 2 && y > l / 2 && x < width - l / 2 && y < height - l / 2) { // there is no glass outside of the frame
+        if (cover < 1 && (plan.bare || x > l / 2 && y > l / 2 && x < width - l / 2 && y < height - l / 2)) { // there is no glass outside of the frame
           if (q.kind === PANE.STAR) jewel(q, x, y, gap, lit, look(soft, x / unit * 2, y / unit * 2)); else glass(q, x, y, Math.max(0, gap), lit, sunk);
           const a = (1 - cover) * col[3];
           cr += col[0] * a; cg += col[1] * a; cb += col[2] * a; ca += a;

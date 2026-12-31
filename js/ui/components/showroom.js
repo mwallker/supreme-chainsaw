@@ -6,7 +6,7 @@ import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { CURSORS } from '../cursors.js';
-import { dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT } from '../glass/glass.js';
+import { dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
 import { itemIcon } from '../item-art.js';
@@ -57,11 +57,18 @@ const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0
   Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100) },
 });
 /** What the page calls each group of glass in code. */
-const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT] };
+const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS] };
+/** The color of the glass behind the title of each window, after the painted ones of the campaign. */
+const TITLES = [['Backpack', TITLE_GLASS.tint], ['Character', '#a3202c'], ['Container', '#c98a14'], ['Crafting', '#0f8f8c'], ['Journal', '#3f8a24'], ['Network', '#7d3a94'], ['Shop', '#2f69a8']];
 const isSlot = (group) => group === 'item' || group === 'skill';
 const CONTROLS = {
   item: { title: 'Item slot', sections: slotControls(50, ITEM_SLOT, 0, 65) },
   skill: { title: 'Skill slot', sections: slotControls(62, SKILL_SLOT, 100) },
+  title: { title: 'Title glass', sections: {
+    '': { seed: { title: 'Seed', usual: TITLE_GLASS.seed, seed: true }, window: { title: 'Color of', usual: 0, list: TITLES.map(([title], i) => [i, title]) }, width: px('Width', 240, 900, 420), height: px('Height', 40, 160, 60, 2) },
+    Panes: { pane: px('Height of a pane', 24, 120, 62, 2), stretch: percent('Width of a pane', 100, 300, 210), loose: percent('Unevenness', 0, 100, 95), bow: percent('Bend of the lines', 0, 15, 5), relief: percent('Difference in tone', 0, 200) },
+    Glass: { lead: percent('Lines between panes', 50, 200), vivid: percent('Color', 0, 150), texture: percent('Texture', 0, 200) },
+  } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
@@ -78,9 +85,18 @@ function orderSlot(group, v, seed) {
   if (v.look === LOOK.DARK) out.dark = true;
   return out;
 }
+/** The same for the glass behind a title. */
+function orderTitle(v) {
+  const fields = fieldsOf('title'), out = { ...TITLE_GLASS, seed: v.seed, tint: TITLES[v.window][1] };
+  if (v.pane !== fields.pane.usual) out.pane = v.pane;
+  for (const id of ['stretch', 'loose', 'bow', 'relief', 'vivid', 'texture']) if (v[id] !== fields[id].usual) out[id] = v[id] / 100;
+  if (v.lead !== 100) out.lead = +(1.6 * v.lead / 100).toFixed(1);
+  return out;
+}
 /** What the generator is asked for by the values of a group, leaving out whatever is as usual. */
 function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   if (isSlot(group)) return orderSlot(group, v, seed);
+  if (group === 'title') return orderTitle(v);
   const { width, height } = v, { usual } = planGlass({ width, height, detail: detail / 100, ...(v.drops === AUTO ? {} : { drops: v.drops }) }), out = { ...PRESETS[group][1], seed }, fields = fieldsOf(group);
   const share = { variety: v.variety, detail, texture: v.texture, field: v.field, fade: v.fade, wash: v.wash };
   for (const [id, value] of Object.entries(share)) if (value !== undefined && value !== fields[id].usual) out[id] = value / 100;
@@ -97,7 +113,7 @@ const tile = (picture, title) => make('figure', {}, picture, make('figcaption', 
 const html = (text) => { const el = make('div', { className: 'picture' }); el.innerHTML = text; return el; };
 const gallery = (stage, tiles) => { stage.append(make('div', { className: 'gallery' }, ...tiles)); return {}; };
 /** `update` may not take away an option that a call before has set, so everything that can be left out is named. */
-const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'cells'].map((id) => [id, undefined]));
+const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'cells', 'pane', 'stretch', 'loose', 'bow'].map((id) => [id, undefined]));
 
 /** One kind of frame: by itself as `alone()` builds it, or many small ones to pick from. */
 function frames(stage, group, state, alone) {
@@ -205,22 +221,48 @@ export const ELEMENTS = {
     }),
   },
   slots: {
-    title: 'Slots in use', kind: 'Stained glass', groups: ['item', 'skill'], note: 'Click a slot to choose it, or go through them with Tab. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
+    title: 'Slots in use', kind: 'Stained glass', groups: ['title', 'item', 'skill'], note: 'Click a slot to choose it, or go through them with Tab. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
     mount(stage, state) {
-      const slots = [], frames = [];
+      const slots = [], titles = [];
       const add = (into, group, look) => { const slot = createSlot({ kind: group, ...look, pressed: () => slots.filter((o) => o.group === group && o.into === into).forEach((o) => o.slot.update({ selected: o.slot === slot })) }); slots.push({ group, into, slot }); return slot.element; };
-      for (const dark of [false, true]) {
-        const bag = make('div', { className: 'bag' }), bar = make('div', { className: 'bar' }), side = make('section', { className: `slot-window${dark ? ' dark' : ''}` }, make('h3', { textContent: 'Backpack' }), bag);
+      for (const dark of [true, false]) {
+        const bag = make('div', { className: 'bag' }), bar = make('div', { className: 'bar' }), close = make('button', { type: 'button', className: 'x', ariaLabel: 'Close' });
+        const header = make('header', {}, make('span', { className: 'hic', textContent: '🎒', ariaHidden: 'true' }), 'Backpack', close);
+        titles.push(dressInGlass(header, orderTitle(state.values.title)));
+        const side = make('section', { className: 'smoked-window', ariaLabel: 'Backpack' }, header,
+          make('div', { className: 'body' }, bag, make('div', { className: 'foot' }, make('span', { textContent: `${BAG.length} / 14 slots` }), make('span', { className: 'gold', textContent: '¤ 24' }))));
+        const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true }), show = (on) => { side.hidden = !on; open.hidden = on; (on ? close : open).focus(); };
+        close.onclick = () => show(false); open.onclick = () => show(true);
         BAG.forEach((id, i) => bag.append(add(bag, SLOT.ITEM, { ...itemLook(id), dark, count: [1, 1, 1, 1, 24, 3][i], selected: i === 1 })));
-        for (let i = 0; i < 6; i++) bag.append(add(bag, SLOT.ITEM, { dark }));
+        for (let i = 0; i < 14 - BAG.length; i++) bag.append(add(bag, SLOT.ITEM, { dark }));
         BAR.forEach((id, i) => bar.append(add(bar, SLOT.SKILL, { ...skillLook(id), dark, key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 })));
         bar.append(add(bar, SLOT.SKILL, { dark }));
-        stage.append(make('div', { className: 'slots-in-use' }, side, bar));
-        frames.push(dressInGlass(side, { ...MENU_PANEL, seed: 4, detail: .25, dark }));
+        stage.append(make('div', { className: 'slots-in-use' }, side, open, bar));
       }
       return {
-        update() { for (const { group, slot } of slots) { const v = state.values[group]; slot.element.style.width = slot.element.style.height = `${v.size}px`; slot.update({ glass: { ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) } }); } },
-        dispose() { for (const { slot } of slots) slot.dispose(); for (const frame of frames) frame.dispose(); },
+        update() {
+          for (const title of titles) title.update({ ...NOTHING, ...order('title', state.values.title) });
+          for (const { group, slot } of slots) { const v = state.values[group]; slot.element.style.width = slot.element.style.height = `${v.size}px`; slot.update({ glass: { ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) } }); }
+        },
+        dispose() { for (const { slot } of slots) slot.dispose(); for (const title of titles) title.dispose(); },
+      };
+    },
+  },
+  title: {
+    title: 'Title of a window', kind: 'Stained glass', groups: ['title'], note: 'Above as it stands in a window, dim and fading to the left. Below the glass by itself.',
+    mount(stage, state) {
+      const name = make('span'), header = make('header', {}, name), sheet = make('div', { className: 'title-sheet' }), both = [header, sheet];
+      stage.append(make('div', { className: 'title-parts' }, make('section', { className: 'smoked-window' }, header), sheet));
+      let dressed = null;
+      return {
+        update() {
+          const v = state.values.title;
+          name.textContent = TITLES[v.window][0];
+          for (const el of both) sized(el, v);
+          if (dressed) for (const glass of dressed) glass.update({ ...NOTHING, ...orderTitle(v) });
+          else dressed = both.map((el) => dressInGlass(el, orderTitle(v)));
+        },
+        dispose() { for (const glass of dressed || []) glass.dispose(); },
       };
     },
   },
