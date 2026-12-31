@@ -11,7 +11,7 @@
 // The seed is spent the same way whatever the size, so a frame keeps its character while it is resized.
 import { mulberry32 } from '../../rng.js';
 
-export const PANE = Object.freeze({ OPAL: 'opal', BLUE: 'blue', DROP: 'drop', STAR: 'star', FIELD: 'field' });
+export const PANE = Object.freeze({ OPAL: 'opal', BLUE: 'blue', DROP: 'drop', STAR: 'star', FIELD: 'field', TINT: 'tint', GRAIN: 'grain' });
 
 /** The size at which the proportions were taken down: 896 across, with lead of 6.4, a rail of 43 and a knot 190 below the corner. */
 const across = 896;

@@ -1,0 +1,17 @@
+/* A window of dark smoked glass with a metal edge and a pane of tinted glass behind its title. It looks like the panels of the campaign (.panel in style.css), which pages other than
+   the campaign cannot load. The glass behind the title is generated: `dressInGlass(header, { ...TITLE_GLASS, tint })`. */
+.smoked-window { --text: #ebdcc5; --dim: #c1ae92; --gold: #f0ca78;
+  box-sizing: border-box; overflow: hidden; border: 1px solid #786f67; border-radius: 7px; background: linear-gradient(155deg, #33292b, #211d21 55%, #252024) padding-box;
+  box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580, 0 3px 10px #0008; color: var(--text); font: 14px/1.35 'Segoe UI', system-ui, sans-serif; }
+.smoked-window header { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; min-height: 60px; padding: 10px 52px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  border-bottom: 1px solid #ab835c80; border-radius: 6px 6px 0 0; color: #e4e9ef; font: 700 24px/1.05 'Crimson Text', Georgia, serif; text-shadow: 0 2px #322830, 0 3px 4px #100b10; }
+/* The glass itself comes from dressInGlass() with TITLE_GLASS. It is dim, and fades to the left, so that the title is read first. */
+.smoked-window header > .glass { mask-image: linear-gradient(to right, #0006, #000 65%); opacity: .48; }
+.smoked-window header .hic { filter: saturate(.6); }
+.smoked-window header .x { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none;
+  cursor: var(--cursor-press, pointer); }
+.smoked-window header .x::before, .smoked-window header .x::after { content: ''; position: absolute; left: 9px; top: 16px; width: 16px; height: 2px; border-radius: 1px; background: #e8dccb; transform: rotate(45deg); }
+.smoked-window header .x::after { transform: rotate(-45deg); }
+.smoked-window header .x:is(:hover, :focus-visible) { border-color: #c7a371; background: #ffffff19; outline: none; }
+.smoked-window .body { padding: 14px 16px 16px; }
+.smoked-window .gold { color: var(--gold); font-weight: 700; }

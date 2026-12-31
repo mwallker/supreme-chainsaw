@@ -1,8 +1,14 @@
 import { planGlass } from './plan.js';
 import { paintGlass } from './paint.js';
+import { edgeOf, planSheet, planTile } from './tile.js';
+
+/** A task with a `cut` is a square, a `sheet` has no frame, and any other is a frame. */
+const planOf = (task) => (task.sheet ? planSheet(task) : task.cut ? planTile(task) : planGlass(task));
+/** Where there is room for content. */
+export const roomIn = (task) => (task.sheet ? { x: 0, y: 0 } : (task.cut ? edgeOf(task) : planGlass(task)).content);
 
 /** Plans and paints one frame, on the page or in glass-thread.js. The task has the options of both. */
 export function perform(task) {
-  const picture = paintGlass(planGlass(task), task);
+  const picture = paintGlass(planOf(task), task);
   return { result: picture, move: [picture.data.buffer] };
 }

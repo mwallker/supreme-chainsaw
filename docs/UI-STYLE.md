@@ -53,6 +53,15 @@ Contrast is measured against the white field. Text needs at least 4.5, signs and
 | Glow under what is selected | `#3f7df066` | | `css/glass-menu.css` |
 | Shadow under a window | `#0008` | | `css/glass-menu.css` |
 
+Dark glass (`dark: true`) has these instead, measured against its own field:
+
+| Role | Color | Contrast | From |
+|---|---|---|---|
+| Field | `#171b2b` | | `NIGHT.field` in `js/ui/glass/paint.js` |
+| Text | `#e8ecfb` | 14.5 | `css/slot.css` |
+| Selected, focus ring | `#8fb4ff` | 8.3 | `css/slot.css` |
+
+- Light and dark are not mixed inside one window.
 - The colors of glass and lead are `COLORS` in `paint.js`. Change them there or with the option `colors`, not with CSS filters.
 - Colors of game things have one home each: targets in `js/data/targets.js`, statuses in `js/data/statuses.js`, rarity in `js/data/items.js`. Take them from there. They
   were chosen for dark ground, so on the white field use them for a sign or an edge and not for text.
@@ -87,8 +96,23 @@ Contrast is measured against the white field. Text needs at least 4.5, signs and
 | Small box, tooltip that stays | `MENU_PANEL` | .25 | 260 × 110 |
 | Selected option, main button | `MENU_OPTION` | 1 in the menu, else .25 | 180 × 44 |
 | Bar, very small button | `MENU_OPTION` | 0 | 120 × 28 |
-| Item slot, portrait, anything square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
+| Item slot | `ITEM_SLOT` | | 40 × 40; 50 × 50 is usual |
+| Skill slot | `SKILL_SLOT` | | 44 × 44; 62 × 62 is usual |
+| Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
+| Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
+![A backpack in its smoked window, and a bar of skills in smoked and in pale glass.](ui-style/slots.jpg)
+
+- **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. A key stands on a small plate of the color of the field, a count is plain digits with a halo of that color. Build them with `createSlot()` in
+  `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
+- **The glass of an item stays behind the item.** The pictures are small and full of detail, and there are many of them: muted color, panes of similar tone, and fine
+  grooves instead of bright lead. A groove is no flat line: it goes from dark to a bright lip, lit from the upper left, as in the painted slots. The picture has to be the strongest contrast in the slot.
+- **Item glass is cut into flat planes**, so its tone changes in steps, and has a fine grain (`facets`, `grain`). In dark glass it is of middling depth, warm and edged in bronze
+  (`BRONZE_GLASS`), so that the slots stand out from the field of a smoked window and go with its colors. Empty slots are darker, in the same warm grey.
+- **Skill slots keep bright lead and strong color.** Their pictures are bold and few, so they carry it. The difference from item slots is wanted.
+- **The backpack is a smoked window**, `css/smoked-window.css`: the dark field, thin metal edge and tinted title of the campaign's panels, and no stained-glass frame. The glass behind the title is
+  generated with `TITLE_GLASS`, dim and fading to the left. Its color belongs to the window: amber for the backpack.
+  Build it with `createBackpack()` in `js/ui/backpack.js`, which runs the inventory of the campaign inside: kinds, search, order, groups, scrolling and dragging. What is chosen in it is amber.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
 - **A wide frame costs width.** Its stars are at the sides: at 720 × 480 and `detail: .5` they take 100 px on the left and on the right, and 27 px at the top. With
@@ -118,6 +142,7 @@ Every element that can be used has all of these before it is shown.
 | Usual | Text `#26345f`, no frame |
 | Pointed at | In a menu the same as selected. Elsewhere a light blue ground, `#d2e6ff80` |
 | Selected | Text `#1f45cf`, a glass frame with `wash: 1`, a soft blue glow |
+| Selected slot | A glow round it and in the glass from its edge, and a rim of 1 px under that light: blue, or amber in a smoked window. No ornament |
 | Focused by keyboard | In a menu the same as selected. Elsewhere `outline: 2px solid #1f45cf; outline-offset: 2px` on `:focus-visible` |
 | Pressed | 1 px lower, without the glow |
 | Not available | Text `#8d94ab`, `disabled` set, and a note that says why |
@@ -236,6 +261,13 @@ Add a line whenever the user turns a look down.
 | With few lines, the frame kept the room of the missing ones and stood far from the edge | The rail and the corners draw in as `detail` goes down |
 | Straight and curved lines met with a visible break and a lump of lead | One line goes on in the direction of the other. Only points are sharp |
 | Arches that bend softly into the straight line, as the default | They cross it and sweep on. The soft way is the option `smooth` |
+| Slots cut into triangles (Delaunay), which compete with small pictures | Cells (Voronoi) with one large pane behind the picture. Triangles stay as the option `cut` |
+| Item slots with bright lead lines, strong color, panes of different tone and a boxed count: noisy, and the background fought with the picture | Fine grooves, muted and even glass, plain digits: `ITEM_SLOT` |
+| Item slots with separators in one flat color: too calm | Grooves that go from dark to a bright lip, and a little more difference between panes |
+| The backpack in a decorated opal panel (`MENU_PANEL`) | The smoked window it had before, with generated glass behind its title |
+| Dark item slots that were darker than before, smooth and in cold silver: too plain | Lighter, warm glass in bronze, with steps in tone and a fine grain |
+| A chosen slot with a plain colored outline: too simple. Then a metal frame with pointed corners and gems: too much | A glow outside and inside, over a rim of 1 px. A white rim of 2 px on top of the glow was too thick |
+| A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## Before showing it
 
@@ -253,7 +285,9 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Slots and small squares.** Under about 200 px the points of the arches cover much of a square frame. It needs a plain kind of frame, which does not exist yet.
+- **Light or dark slots.** The backpack has dark ones. Which the bar of skills gets is open, as for the HUD below.
+- **Portraits** have no frame yet.
+- **Coated and legendary items.** The backpack of the campaign also marks coatings, and legendary items with a star. The new slots do not yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
 - **Sounds.** The game has none yet.

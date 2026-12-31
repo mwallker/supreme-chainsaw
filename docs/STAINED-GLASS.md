@@ -34,5 +34,60 @@ Which options suit which element is in the [interface guide](UI-STYLE.md#frames)
 | `colors` | Replaces some of `COLORS` in `paint.js` | |
 | `ratio` | Device pixels per CSS pixel | the screen's, at most 2; `glassCanvas` 1 |
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. The first two need no browser. The styles of a menu are in
-`css/glass-menu.css`.
+## Squares
+
+A slot for an item or a skill is glass all over, cut as the painted slots of the game are, with one large pane in the middle for the picture. An order with a `cut` is a
+square. **Slots in use**, **Item slot** and **Skill slot** on `ui-components.html` show them.
+
+```js
+import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './js/ui/glass/glass.js';
+import { createSlot, SLOT } from './js/ui/slot.js';
+
+dressInGlass(element, { ...SKILL_SLOT, tint: '#4aa3df', dark: true }); // the glass alone
+const slot = createSlot({ kind: SLOT.SKILL, picture: skillIcon('rain'), title: 'Rain', tint: '#4aa3df', cost: 3, key: 7, pressed: () => {} }); // with all that stands on it
+slot.update({ selected: true });
+slot.dispose();
+```
+
+| Option | Meaning | Left out |
+|---|---|---|
+| `cut` | `'cells'`, the standard for slots: every spot belongs to the nearest of a few points (Voronoi). `'triangles'`: the points are joined (Delaunay) | `'cells'` in both presets |
+| `tint` | Color of the panes. Five depths are worked out from it, and yellow turns to amber in the shade | the color of a common item |
+| `cells`, `heart` | Panes round the middle one, and how large that is | 8, .36 |
+| `slant`, `regular` | How far the panes stretch along the rising diagonal, and how even they are | 1.5, .5 |
+| `sunk` | How far the lines between the panes sink into the glass: 0 is lead on it, 1 a groove in it that goes from dark to a bright lip in the color of the glass | 0; `ITEM_SLOT` 1 |
+| `vivid` | How much of its color the tint keeps | 1; `ITEM_SLOT` .65 |
+| `relief`, `tone` | How much the panes differ, and all of them lighter or darker, -1 to 1 | 1, 0 |
+| `lead`, `border`, `corner` | Width of the outer lead and of the rail, and how much of each corner is cut off, in pixels | from the size; `ITEM_SLOT` has no rail |
+| `seam` | Lines between the panes as a share of `lead` | .6; `ITEM_SLOT` .85 |
+| `lit` | Blue corners, for what is selected. Needs `corner` | `false` |
+| `facets`, `grain` | Flat planes within each pane, whose tone changes in steps, and a fine grain as of paint | 1 for items, 0 for skills |
+| `lift` | Makes dark glass lighter, 0 to 1. `BRONZE_GLASS` has it for dark item slots, with an edge of bronze | 0 |
+
+Of 16 layouts that a seed gives, the one with the fewest splinters is taken.
+
+## Sheets
+
+A sheet has no frame: brushed glass from edge to edge, for behind the title of a window. **Title of a window** on `ui-components.html` shows it.
+
+```js
+dressInGlass(header, { ...TITLE_GLASS, tint: '#0f8f8c' });
+```
+
+| Option | What it does | Usual |
+|---|---|---|
+| `tint` | The main color. A dull one and one a little aslant of it are made from it | amber |
+| `pane`, `stretch` | Height of a pane in pixels, and how many times as wide it is | 62, 2.1 |
+| `loose`, `bow` | How far panes stray from even rows, and how much the lines bend | .95, .05 |
+| `relief`, `vivid`, `texture`, `lead` | Difference in tone, strength of color, brush strokes, width of the lines in pixels | 1, 1, 1, 1.6 |
+
+Panes are laid out from the middle, so a wider window shows more of the same glass and nothing is stretched.
+
+## Dark glass
+
+`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners and stars stay as they are.
+
+## Files
+
+`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets. Only `glass.js` needs a browser. The styles of a menu are in
+`css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.
