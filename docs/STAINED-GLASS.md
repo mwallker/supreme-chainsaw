@@ -37,7 +37,7 @@ Which options suit which element is in the [interface guide](UI-STYLE.md#frames)
 ## Squares
 
 A slot for an item or a skill is glass all over, cut as the painted slots of the game are, with one large pane in the middle for the picture. An order with a `cut` is a
-square. **Slots in use**, **Item slot** and **Skill slot** on `ui-components.html` show them.
+square. **Backpack**, **Skill bar**, **Item slot** and **Skill slot** on `ui-components.html` show them.
 
 ```js
 import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './js/ui/glass/glass.js';
@@ -83,11 +83,26 @@ dressInGlass(header, { ...TITLE_GLASS, tint: '#0f8f8c' });
 
 Panes are laid out from the middle, so a wider window shows more of the same glass and nothing is stretched.
 
+## Windows
+
+A whole window in one picture, after the main menu but lighter: a thin edge that dips to a small star, a curve of opal glass in each corner. It has no title.
+**Backpack** on `ui-components.html` shows it.
+
+```js
+dressInGlass(element, DARK_WINDOW); // or LIGHT_WINDOW
+```
+
+`lead` is the width of the lines, 1.9 px. `windowRoom()` in `window.js` says where the content starts. The styles are in `css/glass-window.css`.
+
+`{ ...DARK_WINDOW, close: true }` is the round button that closes it: two rings and a cross of lead on opal glass, `planClose()` in `window.js`. **Close button** on `ui-components.html` shows it. `createCloseButton()` in `js/ui/close-button.js` builds it.
+`{ ...DARK_WINDOW, plate: true }` is a plate for a button, a field or a list inside of a window: a thin edge with a curve of opal glass in each corner, `planPlate()`. See **Controls in a window**, `js/ui/glass-plate.js`.
+A line of a plan can have a `tone`, which makes its lead lighter or darker than the rest.
+
 ## Dark glass
 
-`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners and stars stay as they are.
+`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
 
 ## Files
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets. Only `glass.js` needs a browser. The styles of a menu are in
+`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows. Only `glass.js` needs a browser. The styles of a menu are in
 `css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.

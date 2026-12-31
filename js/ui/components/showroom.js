@@ -1,13 +1,16 @@
 // The elements of the interface one by one, for ui-components.html: what one can choose from, how each is put on the stage, and its controls.
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
-import { ITEMS, RARITY, rarityOf } from '../../data/items.js';
+import { TIER } from '../../data/enums.js';
+import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { createBackpack } from '../backpack.js';
+import { createCloseButton } from '../close-button.js';
+import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { CURSORS } from '../cursors.js';
-import { dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
+import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
 import { itemIcon } from '../item-art.js';
@@ -58,7 +61,7 @@ const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0
   Glass: { vivid: percent('Color', 0, 150, vivid * 100), texture: percent('Texture', 0, 200, texture * 100), facets: percent('Steps in tone', 0, 200, facets * 100, 'Flat planes within each pane. 0% is a gradual change'), grain: percent('Grain', 0, 200, grain * 100) },
 });
 /** What the page calls each group of glass in code. */
-const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS] };
+const PRESETS = { panel: ['MENU_PANEL', MENU_PANEL], option: ['MENU_OPTION', MENU_OPTION], item: ['ITEM_SLOT', ITEM_SLOT], skill: ['SKILL_SLOT', SKILL_SLOT], title: ['TITLE_GLASS', TITLE_GLASS], window: ['DARK_WINDOW', DARK_WINDOW] };
 /** The color of the glass behind the title of each window, after the painted ones of the campaign. */
 const TITLES = [['Backpack', TITLE_GLASS.tint], ['Character', '#a3202c'], ['Container', '#c98a14'], ['Crafting', '#0f8f8c'], ['Journal', '#3f8a24'], ['Network', '#7d3a94'], ['Shop', '#2f69a8']];
 const isSlot = (group) => group === 'item' || group === 'skill';
@@ -70,6 +73,7 @@ const CONTROLS = {
     Panes: { pane: px('Height of a pane', 24, 120, 62, 2), stretch: percent('Width of a pane', 100, 300, 210), loose: percent('Unevenness', 0, 100, 95), bow: percent('Bend of the lines', 0, 15, 5), relief: percent('Difference in tone', 0, 200) },
     Glass: { lead: percent('Lines between panes', 50, 200), vivid: percent('Color', 0, 150), texture: percent('Texture', 0, 200) },
   } },
+  window: { title: 'Window', sections: { '': { seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true }, lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) } } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
@@ -94,10 +98,13 @@ function orderTitle(v) {
   if (v.lead !== 100) out.lead = +(1.6 * v.lead / 100).toFixed(1);
   return out;
 }
+/** The same for a window with its title. */
+function orderWindow(v) { return { ...DARK_WINDOW, seed: v.seed, ...(v.lead !== 100 && { lead: +(1.9 * v.lead / 100).toFixed(2) }), ...(v.texture !== 100 && { texture: v.texture / 100 }) }; }
 /** What the generator is asked for by the values of a group, leaving out whatever is as usual. */
 function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   if (isSlot(group)) return orderSlot(group, v, seed);
   if (group === 'title') return orderTitle(v);
+  if (group === 'window') return orderWindow(v);
   const { width, height } = v, { usual } = planGlass({ width, height, detail: detail / 100, ...(v.drops === AUTO ? {} : { drops: v.drops }) }), out = { ...PRESETS[group][1], seed }, fields = fieldsOf(group);
   const share = { variety: v.variety, detail, texture: v.texture, field: v.field, fade: v.fade, wash: v.wash };
   for (const [id, value] of Object.entries(share)) if (value !== undefined && value !== fields[id].usual) out[id] = value / 100;
@@ -152,14 +159,16 @@ const optionButton = (title, props = {}) => make('button', { type: 'button', cla
 
 // ---- slots: what stands in them, and a board with every state and color of one kind, once in light glass and once in dark
 const PACK = [['healing_potion', 2], ['iron_sword', 1], ['storm_staff', 1], ['iron_mail', 1], ['gold', 24], ['frost_bomb', 3], ['tinderbox', 1], ['flask_water', 1], ['torch', 1], ['bandage', 2], ['wood', 1], ['stone', 1],
-  ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12], ['dagger', 1]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
-const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c });
+  ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12, { coat: 'fire' }], ['dagger', 1, { coat: 'poison' }]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
+const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c, star: rarityOf({ id, q: 1 }) === TIER.LEGENDARY });
 const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillIcon(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor('physical')) }; };
 const withoutLook = ({ dark, ...options }) => options;
+const slotGlass = (group, v) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) });
 function slotBoard(stage, state, kind) {
   const usual = kind === SLOT.SKILL ? skillLook('firebolt') : itemLook('iron_sword'), extra = kind === SLOT.SKILL ? { key: 1 } : { count: 3 };
   const states = [['Usual', {}], ['Selected', { selected: true }], ['Not available', { off: true }], ...(kind === SLOT.SKILL ? [['Too few AP', { missing: 1 }], ['Cooling down', { wait: 2 }]] : []), ['Empty', { picture: '' }]];
-  const colors = kind === SLOT.SKILL ? Object.entries(ELEMENT_COLOR).map(([id, tint]) => [id, { tint }]) : Object.values(RARITY).map(({ n, c }) => [n, { tint: c }]);
+  const colors = kind === SLOT.SKILL ? Object.entries(ELEMENT_COLOR).map(([id, tint]) => [id, { tint }]) : Object.entries(RARITY).map(([id, { n, c }]) => [n, { tint: c, star: id === TIER.LEGENDARY }]);
+  const coated = kind === SLOT.ITEM ? [Object.values(COAT).map(({ n, c }) => [n, { ...itemLook('dagger'), tint: RARITY[TIER.RARE].c, count: 1, coat: c }])] : [];
   const slots = [];
   let shown = '';
   const clear = () => { for (const { slot } of slots.splice(0)) slot.dispose(); stage.replaceChildren(); };
@@ -170,7 +179,7 @@ function slotBoard(stage, state, kind) {
         clear(); shown = sign;
         for (const dark of [false, true]) {
           if (v.look === (dark ? LOOK.LIGHT : LOOK.DARK)) continue;
-          const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors];
+          const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors, ...coated];
           stage.append(make('div', { className: `slot-board${dark ? ' dark' : ''}` }, ...rows.map((row) => make('div', {}, ...row.map(([title, change, seed]) => {
             const slot = createSlot({ kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
             slots.push({ slot, seed });
@@ -222,27 +231,90 @@ export const ELEMENTS = {
       into.append(make('div', { className: 'states' }, ...states.map(([title, props]) => { const b = optionButton('Continue', props); add(b); return make('div', {}, make('small', { textContent: title }), b); })));
     }),
   },
-  slots: {
-    title: 'Slots in use', kind: 'Stained glass', groups: ['title', 'item', 'skill'], note: 'The backpack has the kinds, search, order and groups of the one in the game. Drag items to swap them. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
+  backpack: {
+    title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'The same backpack in dark glass and in light glass. It has the kinds, search and order of the one in the game. Drag items to swap them. The last pair holds more than four rows and scrolls.',
     mount(stage, state) {
-      const slots = [], owner = { inv: PACK.map(([id, q]) => ({ id, q })), eq: {}, stats: {} };
-      const send = ({ type, from, to }) => { if (type !== 'swap') return false; [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]]; return true; };
-      const glassOf = (group) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, state.values[group])) });
-      const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
-      const pack = createBackpack({ owner, send, closed: () => show(false) }), show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
-      const bars = [true, false].map((dark) => {
-        const bar = make('div', { className: 'bar' }), add = (look) => { const slot = createSlot({ kind: SLOT.SKILL, dark, ...look, pressed: () => { for (const o of slots) if (o.bar === bar) o.slot.update({ selected: o.slot === slot }); } }); slots.push({ bar, slot }); bar.append(slot.element); };
-        BAR.forEach((id, i) => add({ ...skillLook(id), key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 }));
-        add({});
-        return bar;
-      });
-      stage.append(make('div', { className: 'slots-in-use' }, pack.element, open, ...bars));
+      const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
+      const add = (owner, dark, title) => {
+        const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
+        const pack = createBackpack({ owner, dark, closed: () => show(false), send({ type, from, to }) {
+          if (type !== 'swap') return false;
+          [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
+          for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
+          return true;
+        } });
+        const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.glass-close') : open).focus(); };
+        const figure = make('figure', {}, make('figcaption', { textContent: title }), pack.element, open);
+        packs.push({ pack, dark, figure, owner });
+        return figure;
+      };
+      const some = ownerOf(PACK), many = ownerOf([...PACK, ...PACK, ...PACK].slice(0, 58));
+      stage.append(make('div', { className: 'both-looks packs' }, add(some, true, 'Dark glass'), add(some, false, 'Light glass'), add(many, true, 'Dark glass, more than fits'), add(many, false, 'Light glass, more than fits')));
       return {
         update() {
-          pack.update({ slots: glassOf('item'), title: { ...NOTHING, ...order('title', state.values.title) }, size: state.values.item.size });
-          for (const { slot } of slots) { slot.element.style.width = slot.element.style.height = `${state.values.skill.size}px`; slot.update({ glass: glassOf('skill') }); }
+          const { window: frame, item } = state.values, { dark: _, ...glass } = order('window', frame);
+          for (const { pack, dark, figure } of packs) { figure.hidden = item.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ slots: slotGlass('item', item), frame: { ...NOTHING, ...glass }, size: item.size }); }
         },
-        dispose() { pack.dispose(); for (const { slot } of slots) slot.dispose(); },
+        dispose() { for (const { pack } of packs) pack.dispose(); },
+      };
+    },
+  },
+  close: {
+    title: 'Close button', kind: 'Stained glass', groups: ['window'], note: 'The round button on the corner of a window, made of the same glass and lead as its frame. Above in its size, below four times as large.',
+    mount(stage, state) {
+      const parts = [true, false].map((dark) => {
+        const button = createCloseButton({ dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
+        return { dark, button, large, figure };
+      });
+      stage.append(make('div', { className: 'both-looks packs' }, ...parts.map(({ figure }) => figure)));
+      return {
+        update() {
+          const { dark: _, ...glass } = order('window', state.values.window);
+          for (const { dark, button, large } of parts) {
+            button.update({ ...NOTHING, ...glass });
+            const canvas = glassCanvas({ ...glass, dark, close: true, width: 40, height: 40, ratio: 8 });
+            large.replaceChildren(canvas);
+          }
+        },
+        dispose() { for (const { button } of parts) button.dispose(); },
+      };
+    },
+  },
+  controls: {
+    title: 'Controls in a window', kind: 'Stained glass', groups: ['window'], note: 'A field for the search, a list that opens, and a choice of one from several. They are of the glass and lead of the window, and what is chosen, open or typed in glows like a chosen slot.',
+    mount(stage, state) {
+      const parts = [], ORDER = ['Slot order', 'Name', 'Quantity'].map((text) => ({ id: text, text }));
+      const figures = [true, false].map((dark) => {
+        const field = make('div', {}, make('input', { type: 'search', placeholder: 'Search the backpack…', ariaLabel: 'Search' })), kinds = ['All', 'Equipment', 'Materials'].map((textContent, i) => make('button', { type: 'button', textContent, ariaPressed: String(!i) }));
+        const menu = createDropMenu({ dark, label: 'Sort items', icon: '<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>', options: ORDER, value: 'Slot order' });
+        for (const kind of kinds) kind.onclick = () => { for (const one of kinds) one.ariaPressed = String(one === kind); };
+        parts.push(menu, dressField(field, { dark }), ...kinds.map((kind) => dressPlate(kind, { dark })));
+        return make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), make('div', { className: `glass-window controls${dark ? ' dark' : ''}` }, field, menu.element, make('div', { className: 'kinds' }, ...kinds)));
+      });
+      stage.append(make('div', { className: 'both-looks packs' }, ...figures));
+      return { update() { const { dark: _, ...glass } = order('window', state.values.window); for (const part of parts) part.update({ ...NOTHING, ...glass }); }, dispose() { for (const part of parts) part.dispose(); } };
+    },
+  },
+  skillbar: {
+    title: 'Skill bar', kind: 'Stained glass', groups: ['skill'], note: 'The same bar in dark glass and in light glass. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
+    mount(stage, state) {
+      const bars = [true, false].map((dark) => {
+        const slots = [], bar = make('div', { className: 'bar' });
+        const add = (look) => { const slot = createSlot({ kind: SLOT.SKILL, dark, ...look, pressed: () => { for (const other of slots) other.update({ selected: other === slot }); } }); slots.push(slot); bar.append(slot.element); };
+        BAR.forEach((id, i) => add({ ...skillLook(id), key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 }));
+        add({});
+        return { dark, slots, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), bar) };
+      });
+      stage.append(make('div', { className: 'both-looks' }, ...bars.map(({ figure }) => figure)));
+      return {
+        update() {
+          const { skill } = state.values;
+          for (const { dark, slots, figure } of bars) {
+            figure.hidden = skill.look === (dark ? LOOK.LIGHT : LOOK.DARK);
+            for (const slot of slots) { slot.element.style.width = slot.element.style.height = `${skill.size}px`; slot.update({ glass: slotGlass('skill', skill) }); }
+          }
+        },
+        dispose() { for (const { slots } of bars) for (const slot of slots) slot.dispose(); },
       };
     },
   },
@@ -264,7 +336,7 @@ export const ELEMENTS = {
       };
     },
   },
-  item: { title: 'Item slot', kind: 'Stained glass', groups: ['item'], note: 'The glass has the color of the rarity.', mount: (stage, state) => slotBoard(stage, state, SLOT.ITEM) },
+  item: { title: 'Item slot', kind: 'Stained glass', groups: ['item'], note: 'The glass has the color of the rarity. Legendary items have a star, and a coating shines from the lower edge.', mount: (stage, state) => slotBoard(stage, state, SLOT.ITEM) },
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
@@ -361,7 +433,7 @@ export function mountComponents({ list, stage, panel, note }) {
     return box;
   }
   async function save(group) {
-    const v = values[group], { width = v.size, height = v.size, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
+    const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
     const link = make('a', { href: URL.createObjectURL(blob), download: `glass-${group}-${seed}.png` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);

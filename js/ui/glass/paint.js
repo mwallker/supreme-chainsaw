@@ -99,7 +99,7 @@ function directions(points) {
 
 /** Which pane every spot belongs to: fills the space between the lines on a coarse grid. */
 function findPanes(plan) {
-  const { width, height, lines } = plan, s = Math.min(4, Math.max(1, Math.round(700 / Math.min(width, height)))), w = Math.ceil(width * s), h = Math.ceil(height * s);
+  const { width, height, lines } = plan, s = plan.sharp ?? Math.min(4, Math.max(1, Math.round(700 / Math.min(width, height)))), w = Math.ceil(width * s), h = Math.ceil(height * s);
   const ids = new Int32Array(w * h).fill(-1), near = .75;
   for (const { points } of lines) for (let i = 1; i < points.length; i++) {
     const ax = points[i - 1][0] * s, ay = points[i - 1][1] * s, dx = points[i][0] * s - ax, dy = points[i][1] * s - ay, len = dx * dx + dy * dy || 1;
@@ -152,7 +152,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
   const { ids, panes, w: iw, h: ih, s: is } = findPanes(plan);
   if (lastGlass?.seed !== plan.seed) { const rand = mulberry32(plan.seed ^ 0x51a55); lastGlass = { seed: plan.seed, soft: clouds(rand, 4, 4), broad: clouds(rand, 4, 3), dabs: clouds(rand, 20, 2) }; }
   const { soft, broad, dabs } = lastGlass;
-  const unit = l / 7; // the grain of the glass goes with the lead
+  const unit = (plan.grit ?? l) / 7; // the grain of the glass goes with the lead
   for (const p of panes) { // each pane is another piece of glass: its own tint, place and direction
     const u = p.x / width * 9, v = p.y / height * 11;
     p.tint = vnoise(u, v, plan.seed + 5); p.pale = vnoise(u, v, plan.seed + 6);
@@ -174,7 +174,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
 
   const ways = lines.map(({ points }) => directions(points));
   const clear = Math.max(2 / ratio, l * .5), SS = l * ratio < 14 ? 2 : 1, n = TILE * SS, step = 1 / (ratio * SS);
-  const sum = new Float64Array(n * n), own = new Float32Array(n * n), best = new Float32Array(n * n), bestT = new Float32Array(n * n), bestX = new Float32Array(n * n), bestY = new Float32Array(n * n), bestS = new Float32Array(n * n), ownX = new Float32Array(n * n), ownY = new Float32Array(n * n), ownW = new Float32Array(n * n);
+  const sum = new Float64Array(n * n), own = new Float32Array(n * n), best = new Float32Array(n * n), bestT = new Float32Array(n * n), bestX = new Float32Array(n * n), bestY = new Float32Array(n * n), bestS = new Float32Array(n * n), bestL = new Float32Array(n * n), ownX = new Float32Array(n * n), ownY = new Float32Array(n * n), ownW = new Float32Array(n * n);
   const lx = .07, ly = -.997; // the light comes from above, and hardly from the right
   const col = [0, 0, 0, 0];
   const mix = (c, t) => { col[0] += (c[0] - col[0]) * t; col[1] += (c[1] - col[1]) * t; col[2] += (c[2] - col[2]) * t; };
@@ -250,14 +250,14 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
     mix(glint, clamp(.7 * gather * smooth(.6, 1, (dab + dab3) * .62)));
     mix(opalEdge, .5 * Math.exp(-gap / (l * .16)) + .1 * Math.exp(-gap / (l * .7)) * (1 - lit));
   }
-  /** Colour of the lead: `t` runs from its spine, 0, to its edge, 1. Lit from above, with a groove and a lip on the side in the shade. */
-  function came(t, lit, grain) {
+  /** Colour of the lead, `tone` lighter or darker than usual: `t` runs from its spine, 0, to its edge, 1. Lit from above, with a groove and a lip on the side in the shade. */
+  function came(t, lit, grain, tone) {
     const up = lit > 0 ? lit ** .5 : 0, down = lit < 0 ? (-lit) ** .5 : 0; // even upright lead has a lighter side
     let v = .7 + up * .34 * smooth(.02, .3, t) - down * .14 * smooth(0, .3, t);
     v -= (.46 * down + .03) * Math.exp(-(((t - .4) / .13) ** 2));
     v += .16 * down * Math.exp(-(((t - .7) / .11) ** 2));
     v -= (.62 - .12 * up) * smooth(.8, 1, t) * (1 - .6 * smooth(1, 1.4, t)); // past its edge there is only solder
-    from(metal, v + (grain - .5) * .14); col[3] = 1;
+    from(metal, v + tone + (grain - .5) * .14); col[3] = 1;
   }
   /** A line sunk into tinted glass: over what the lead would be lies a groove, dark on the side of the light and with a bright lip on the other. `t` as in came(), `x` and `y` point away from the line. */
   function groove(t, x, y, sunk) {
@@ -298,7 +298,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
     const right = Math.min(TILE, W - ox), bottom = Math.min(TILE, H - oy);
     if (many) { sum.fill(0); best.fill(Infinity); }
     for (const [id, parts] of bin) {
-      const { points, half, sunk = 0 } = lines[id], even = typeof half === 'number', way = ways[id];
+      const { points, half, sunk = 0, tone = 0 } = lines[id], even = typeof half === 'number', way = ways[id];
       own.fill(Infinity); // how far outside of this line
       let ax0 = m, ax1 = -1, ay0 = m, ay1 = -1;
       for (const i of parts) {
@@ -324,7 +324,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
         if (d > far) continue;
         const add = Math.exp(-k * d), first = best[o] === Infinity, solder = first ? 0 : smooth(0, .35, 1 - ownX[o] * bestX[o] - ownY[o] * bestY[o]); // none where both face the same way
         const over = !first && bestS[o] > 0 !== sunk > 0 && (sunk ? best[o] : d) < 0; // lead lies over a groove
-        if (over ? !sunk : d < best[o]) { sum[o] = add + sum[o] * solder; best[o] = d; bestT[o] = 1 + d / ownW[o]; bestX[o] = ownX[o]; bestY[o] = ownY[o]; bestS[o] = sunk; } else sum[o] += add * solder;
+        if (over ? !sunk : d < best[o]) { sum[o] = add + sum[o] * solder; best[o] = d; bestT[o] = 1 + d / ownW[o]; bestX[o] = ownX[o]; bestY[o] = ownY[o]; bestS[o] = sunk; bestL[o] = tone; } else sum[o] += add * solder;
       }
     }
     for (let py = 0; py < bottom; py++) for (let px = 0; px < right; px++) {
@@ -341,7 +341,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
           cr += col[0] * a; cg += col[1] * a; cb += col[2] * a; ca += a;
         }
         if (cover > 0) {
-          came(bestT[o], lit, look(soft, x / unit * 2, y / unit * 2));
+          came(bestT[o], lit, look(soft, x / unit * 2, y / unit * 2), bestL[o]);
           if (sunk) groove(bestT[o], bestX[o], bestY[o], sunk);
           cr += col[0] * cover; cg += col[1] * cover; cb += col[2] * cover; ca += cover;
         }
