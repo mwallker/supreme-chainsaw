@@ -1,0 +1,51 @@
+// The squares of stained glass behind items and skills: js/ui/glass/tile.js and its colors in paint.js.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ITEM_SLOT, SKILL_SLOT } from '../js/ui/glass/glass.js';
+import { depthsOf } from '../js/ui/glass/paint.js';
+import { PANE } from '../js/ui/glass/plan.js';
+import { CUT, edgeOf, planTile } from '../js/ui/glass/tile.js';
+import { perform } from '../js/ui/glass/work.js';
+
+const PRESETS = { item: { ...ITEM_SLOT, width: 50, height: 50 }, skill: { ...SKILL_SLOT, width: 62, height: 62 } };
+const tinted = (plan) => plan.panes.filter((p) => p.kind === PANE.TINT);
+
+test('slots are cut into cells, with the largest pane in the middle for the picture', () => {
+  for (const [name, preset] of Object.entries(PRESETS)) {
+    assert.equal(preset.cut, CUT.CELLS, name);
+    const panes = tinted(planTile(preset)), middle = panes.toSorted((a, b) => Math.hypot(a.x - preset.width / 2, a.y - preset.height / 2) - Math.hypot(b.x - preset.width / 2, b.y - preset.height / 2))[0];
+    assert.ok(panes.length >= 6, `${name} has ${panes.length} panes`);
+    assert.equal(middle.size, Math.max(...panes.map((p) => p.size)), name);
+  }
+});
+
+test('any seed gives whole panes inside of the square, and the same ones at every size', () => {
+  for (const preset of Object.values(PRESETS)) for (const cut of Object.values(CUT)) for (let seed = 1; seed <= 12; seed++) {
+    const plan = planTile({ ...preset, cut, seed }), says = `${cut} ${seed}`;
+    assert.ok(tinted(plan).length > 3, says);
+    for (const { points } of plan.lines) for (const [x, y] of points) assert.ok(x >= 0 && y >= 0 && x <= preset.width && y <= preset.height, says);
+    for (const { tone, size } of tinted(plan)) assert.ok(tone >= 0 && tone <= 1 && size > 0, says);
+    assert.deepEqual(plan, planTile({ ...preset, cut, seed }), says);
+  }
+});
+
+test('the room for the content is known without a plan', () => {
+  for (const preset of Object.values(PRESETS)) assert.deepEqual(edgeOf(preset).content, planTile(preset).content);
+});
+
+test('a color gives five depths from dark to light, darker ones in dark glass', () => {
+  const light = (hex) => [1, 3, 5].reduce((sum, i, k) => sum + parseInt(hex.slice(i, i + 2), 16) * [.21, .72, .07][k], 0);
+  for (const tint of ['#ffffff', '#000000', '#ff7a2e', '#f5e663', '#4aa3df']) {
+    const day = depthsOf(tint, false), night = depthsOf(tint, true);
+    for (const list of [day, night]) { assert.ok(list.every((c) => /^#[0-9a-f]{6}$/.test(c)), tint); assert.deepEqual(list.map(light), list.map(light).toSorted((a, b) => a - b), tint); }
+    day.forEach((c, i) => assert.ok(light(night[i]) < light(c), tint));
+  }
+});
+
+test('a painted slot has no holes', () => {
+  for (const dark of [false, true]) {
+    const { width, height, data } = perform({ ...PRESETS.skill, tint: '#4aa3df', dark }).result;
+    assert.deepEqual([width, height], [62, 62]);
+    for (let y = 2; y < height - 2; y++) for (let x = 2; x < width - 2; x++) { const i = (y * width + x) * 4; assert.ok(data[i + 3] > 250 && data[i] + data[i + 1] + data[i + 2] > 0, `${x}, ${y}`); }
+  }
+});

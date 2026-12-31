@@ -51,7 +51,7 @@ slot.dispose();
 
 | Option | Meaning | Left out |
 |---|---|---|
-| `cut` | `'cells'`: every spot belongs to the nearest of a few points (Voronoi). `'triangles'`: the points are joined (Delaunay) | |
+| `cut` | `'cells'`, the standard for slots: every spot belongs to the nearest of a few points (Voronoi). `'triangles'`: the points are joined (Delaunay) | `'cells'` in both presets |
 | `tint` | Color of the panes. Five depths are worked out from it, and yellow turns to amber in the shade | the color of a common item |
 | `cells`, `heart` | Panes round the middle one, and how large that is | 8, .36 |
 | `slant`, `regular` | How far the panes stretch along the rising diagonal, and how even they are | 1.5, .5 |

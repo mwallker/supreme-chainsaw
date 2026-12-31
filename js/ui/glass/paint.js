@@ -33,7 +33,7 @@ export function depthsOf(tint, dark) {
   const A = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, B = .0259040371 * l + .7827717662 * m - .808675766 * s, { light, color } = dark ? DEPTHS.night : DEPTHS.day;
   const chroma = Math.hypot(A, B), hue = Math.atan2(B, A), yellow = Math.exp(-(((hue - 1.87) / .42) ** 2)), pale = (.2104542553 * l + .793617785 * m - .0040720468 * s - .75) * .3;
   return light.map((usual, i) => {
-    const deep = 1 - i / 4, L = Math.min(.985, usual + pale + yellow * .07 * deep), turned = hue - yellow * (dark ? .65 : .4) * deep; // yellow gets amber in the shade: darker, it would be olive
+    const deep = 1 - i / 4, L = usual + (pale + yellow * .07 * deep) * Math.min(1, (.985 - usual) / .1), turned = hue - yellow * (dark ? .65 : .4) * deep; // yellow gets amber in the shade: darker, it would be olive
     const A = Math.cos(turned) * chroma, B = Math.sin(turned) * chroma;
     const mixed = (part) => { // back to red, green and blue, with `part` of the color
       const x = A * color[i] * part, y = B * color[i] * part, p = (L + .3963377774 * x + .2158037573 * y) ** 3, q = (L - .1055613458 * x - .0638541728 * y) ** 3, t = (L - .0894841775 * x - 1.291485548 * y) ** 3;

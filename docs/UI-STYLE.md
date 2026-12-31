@@ -102,7 +102,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 ![A backpack and a bar of skills, above in pale glass and below in smoked glass.](ui-style/slots.jpg)
 
-- **Slots are glass all over** and hold a picture, never running text. Numbers on them stand on a small plate of the color of the field. Build them with `createSlot()` in
+- **Slots are glass all over**, cut into Voronoi cells, and hold a picture, never running text. Numbers on them stand on a small plate of the color of the field. Build them with `createSlot()` in
   `js/ui/slot.js`. The tint is the rarity (`RARITY`) or the element (`ELEMENT_COLOR`), and all slots of a kind share one seed.
 - **Content must clear the frame.** `dressInGlass()` gives the element `--glass-x` and `--glass-y`, how far the lead reaches in. Use them as its padding, with a fallback
   for the moment before they are set: `padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px)`.
@@ -251,6 +251,7 @@ Add a line whenever the user turns a look down.
 | With few lines, the frame kept the room of the missing ones and stood far from the edge | The rail and the corners draw in as `detail` goes down |
 | Straight and curved lines met with a visible break and a lump of lead | One line goes on in the direction of the other. Only points are sharp |
 | Arches that bend softly into the straight line, as the default | They cross it and sweep on. The soft way is the option `smooth` |
+| Slots cut into triangles (Delaunay), which compete with small pictures | Cells (Voronoi) with one large pane behind the picture. Triangles stay as the option `cut` |
 
 ## Before showing it
 
@@ -268,7 +269,8 @@ Do all of this on `ui-components.html`. The campaign is not started for it.
 
 Ask the user before settling one of these in passing.
 
-- **Slots.** The glass of `ITEM_SLOT` and `SKILL_SLOT` is a first proposal: cells or triangles, and where the light and where the dark one goes. Portraits have no frame yet.
+- **Light or dark slots.** Both exist. Where each of them goes is open, as for the HUD below.
+- **Portraits** have no frame yet.
 - **Coated and dragged items.** The backpack of the campaign also marks coatings, legendary items and what can be combined. The new slots do not yet.
 - **Text fields, check boxes, sliders, tabs, scroll bars** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
