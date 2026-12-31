@@ -6,6 +6,7 @@
 //   createTrees(r, [{ … }, { … }])                           a whole wood as one model
 //   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
 //   createGoods(r, 'chest', { x, z, yaw, seed, trim, … })    a barrel, crate, chest or strongbox that is made to order: choices of goods/plan.js, `wear` and its state
+//   createMasonry(r, { x, z, yaw, seed, kind, … })           a wall or an arcade of dressed stone: choices and options of plans/masonry.js, or a finished `plan`
 //   createCreature(r, 'creature:wolf', { x, z, yaw, … })     a key of CREATURES in creatures.js
 //   createModel(r, 'house:timber', { x, z, … })              any of them by its key in MODELS
 //
@@ -35,6 +36,11 @@ import { species } from '../../plans/tree-species.js';
 import { treeMaterials } from '../trees/textures.js';
 import { plantTrees } from '../trees/tree.js';
 import { detailGoods, isGoods, prepareGoods } from '../goods/goods.js';
+import { MASONRY } from '../../data/enums.js';
+import { masonryPlan, masonryReach } from '../../plans/masonry.js';
+import { masonryMaterials, SURFACE } from '../masonry/materials.js';
+import { buildMasonry } from '../masonry/build.js';
+import { shadeMasonry } from '../masonry/shade.js';
 import { CREATURES } from './creatures.js';
 import { PROPS, STATIC_PROPS } from './objects.js';
 
@@ -48,6 +54,8 @@ const SKINS = { stone: 'Fieldstone', timber: 'Timber frame', plaster: 'Plaster',
 for (const skin of choices.skin) if (skin !== AUTO) MODELS.set(`house:${skin}`, { group: GROUP.HOUSES, name: `Cottage, ${(SKINS[skin] || skin).toLowerCase()}`, handled: true, sample: { seed: 5, storeys: 1, wing: WING.NONE, leanTo: LEAN_TO.NONE, gables: GABLES.PLAIN } });
 for (const id of kinds) MODELS.set(`tree:${id}`, { group: GROUP.TREES, name: species[id].title, handled: true, sample: { seed: 718, shape: SHAPE.BROAD } });
 const FILLED = { lit: true, liquid: BARREL.OIL, herb: ITEM.HEALROOT, tk: ELEMENT.FROST, items: [{ id: ITEM.HEALING_POTION }] };
+MODELS.set(`walls:${MASONRY.WALL}`, { group: GROUP.HOUSES, name: 'Cathedral wall', handled: true, sample: { seed: 5, bays: 2, ruin: 0 } });
+MODELS.set(`walls:${MASONRY.ARCADE}`, { group: GROUP.HOUSES, name: 'Arcade on columns', handled: true, sample: { seed: 5, bays: 2, ruin: 0 } });
 for (const [id, { n }] of Object.entries(OBJECTS)) MODELS.set(`object:${id}`, { group: GROUP.OBJECTS, name: n, handled: !!(PROPS[id] || STATIC_PROPS[id]), sample: FILLED, cliff: [OBJECT.SCAFFOLD, OBJECT.BURNING_SCAFFOLD, OBJECT.LEDGE].includes(id) });
 for (const [id, { n }] of Object.entries(ENEMIES)) MODELS.set(`creature:${id}`, { group: GROUP.CREATURES, name: n, sample: {} });
 MODELS.set('creature:dummy', { group: GROUP.CREATURES, name: 'Training dummy', sample: {} });
@@ -59,7 +67,7 @@ for (const [key, m] of MODELS) m.handled ??= !!CREATURES[key];
 // ------------------------------------------------------------ what each renderer has
 const stores = new WeakMap();
 function storeOf(r) {
-  if (!stores.has(r)) stores.set(r, { records: new Map(), houses: new Set(), woods: new Set(), smokes: [], serial: 0, building: null, wood: null, painted: false, batch: null });
+  if (!stores.has(r)) stores.set(r, { records: new Map(), houses: new Set(), woods: new Set(), walls: new Set(), masonry: null, smokes: [], serial: 0, building: null, wood: null, painted: false, batch: null });
   return stores.get(r);
 }
 const quality = (r) => [r.lowPower, r.lowPower ? 2 : 8];
@@ -169,6 +177,48 @@ export function createHouse(r, { x, z, yaw = 0, plan, distant = false, lift = 0.
   }, () => { smoke.mesh.removeFromParent(); own.smokes.push(smoke); });
   handle.distant = distant;
   handle.ready = raise(r, model, handle).then(() => model.ready).then(() => !handle.gone);
+  return handle;
+}
+
+// ------------------------------------------------------------ walls and arcades
+const PINK_STONE = Object.fromEntries(Object.values(SURFACE).map((surface) => [surface, MISSING]));
+/** The painted stone of walls for a renderer. It takes a moment to paint, so ask for it early; `ready` is a promise for the end. */
+export function prepareMasonry(r, way) {
+  const own = storeOf(r);
+  return (own.masonry ||= masonryMaterials(r, way)).ready;
+}
+/** The ground that a wall or an arcade will take, as a test (x, z) => boolean, with `room` around it. */
+export function masonryFootprint({ x, z, yaw = 0, plan, room = 0.3, ...options }) {
+  const own = plan || masonryPlan(options), { back } = placeAt(x, z, yaw), { x: reach, z0, z1 } = masonryReach(own);
+  return (wx, wz) => { const [u, v] = back(wx, wz); return Math.abs(u) < reach + room && v > z0 - room && v < z1 + room; };
+}
+/**
+ * A wall or an arcade whose middle is at x, z, with its front towards +z turned by `yaw`. It stands on the lowest ground under it, and its
+ * stones reach down into the rest. The handle also has `plan` and `model` (see masonry/build.js).
+ */
+export function createMasonry(r, { x, z, yaw = 0, plan, ...options }) {
+  plan ||= masonryPlan(options);
+  const own = storeOf(r), key = `walls:${plan.kind}`, pink = !isReady(key), stone = (own.masonry ||= masonryMaterials(r)), { out } = placeAt(x, z, yaw);
+  const { x: reach, z0, z1 } = masonryReach(plan);
+  let floor = Infinity;
+  for (let i = 0; i <= 12; i++) for (const v of [z0, 0, z1]) floor = Math.min(floor, r.gy(...out(-reach + 2 * reach * i / 12, v)));
+  const mine = pink ? null : stone.own(), model = buildMasonry(plan, mine ? mine.materials : PINK_STONE), { group } = model;
+  if (mine) {
+    // The shade of its joints comes when it is baked, and goes with the model.
+    let map = null, gone = false;
+    shadeMasonry(model, plan, { x: reach, z0, z1 }, stone.shop).then((baked) => { if (gone) baked?.dispose(); else { map = baked; mine.shade(map); } });
+    const free = model.dispose;
+    model.dispose = () => { gone = true; free(); map?.dispose(); mine.dispose(); };
+  }
+  group.name = `Walls/${MODELS.get(key)?.name || plan.kind}`;
+  group.position.set(x, floor, z);
+  group.rotation.y = yaw;
+  const handle = keep(r, own.walls, { key, plan, model, bounds() { group.updateMatrixWorld(true); return new THREE.Box3().setFromObject(group); } });
+  handle.ready = (async () => {
+    await Promise.all([stone.ready, r.warm(group)]);
+    if (!handle.gone) { show(r, group); handle.stands = true; }
+    return !handle.gone;
+  })();
   return handle;
 }
 
@@ -319,6 +369,7 @@ export function createModel(r, key, options) {
   const [kind, id] = key.split(':');
   if (kind === 'house' && MODELS.has(key)) return createHouse(r, { ...options, skin: id });
   if (kind === 'tree' && MODELS.has(key)) return createTree(r, { ...options, species: id });
+  if (kind === 'walls' && MODELS.has(key)) return createMasonry(r, { ...options, kind: id });
   if (['creature', KIND.NPC, KIND.PLAYER].includes(kind)) return createCreature(r, key, options);
   return createObject(r, kind === KIND.OBJECT ? id : key, options);
 }
@@ -327,7 +378,7 @@ export function createModel(r, key, options) {
 export function clearModels(r) {
   const own = storeOf(r);
   for (const t of own.batch?.trees || []) t.gone = true;
-  for (const model of [...own.houses, ...own.woods]) model.remove();
+  for (const model of [...own.houses, ...own.woods, ...own.walls]) model.remove();
   if (own.records.size) { own.records.clear(); r.lastScan = -Infinity; r.gl.shadowMap.needsUpdate = true; }
 }
 

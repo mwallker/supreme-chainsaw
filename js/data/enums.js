@@ -114,6 +114,15 @@ export const FURNISHING = Object.freeze({
   HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
   CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
 });
+// ---- walls of cathedrals and castles, see plans/masonry.js
+/** What is built: a wall of bays between buttresses, or arches on a row of columns. */
+export const MASONRY = Object.freeze({ WALL: 'wall', ARCADE: 'arcade' });
+/** What a bay of a wall has: nothing, a tall pointed window, or an arch that one can walk through. */
+export const BAY = Object.freeze({ BLANK: 'blank', WINDOW: 'window', ARCH: 'arch' });
+export const COLUMN = Object.freeze({ ROUND: 'round', OCTAGON: 'octagon', CLUSTER: 'cluster' });
+export const GLAZING = Object.freeze({ STAINED: 'stained', EMPTY: 'empty' });
+/** How the hood moulding over an arch ends at its springing: turned out level, on a carved stop, or running on along the wall as a band. */
+export const HOOD_END = Object.freeze({ RETURN: 'return', STOP: 'stop', BAND: 'band' });
 /** The season of the leaves of a tree, see plans/tree-species.js. */
 export const SEASON = Object.freeze({ SPRING: 'spring', SUMMER: 'summer', AUTUMN: 'autumn', LATE: 'late' });
 /** A choice that is left to the seed. */

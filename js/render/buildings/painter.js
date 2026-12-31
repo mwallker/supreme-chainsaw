@@ -15,7 +15,7 @@ import { hewnWood, oak, roundedEdge, sawnBoard } from './wood.js';
 // Pixels are mixed first and then gathered into flat dabs by `gather`, which is what makes it look brushed.
 
 /** A small painting. Coordinates are sheet units; `k` is pixels per unit. */
-class Canvas {
+export class Canvas {
   constructor(w,h,k,wraps=false) {
     Object.assign(this,{w,h,k,wraps,pw:Math.round(w*k),ph:Math.round(h*k)});
     this.d = new Float32Array(this.pw*this.ph*3);
@@ -105,9 +105,9 @@ class Canvas {
   /**
    * Ambient occlusion: how much of the sky each point of the relief sees, looking `reach` units in eight
    * directions. Hidden points fall towards a dark brown, never to black. `soften` rounds the relief first.
-   * `last` stops the rows whose own height is not real.
+   * `last` stops the rows whose own height is not real, and `to` is the colour of the deepest shade.
    */
-  occlude(reach,strength,soften=0,last=this.h) {
+  occlude(reach,strength,soften=0,last=this.h,to=hollow) {
     const {pw,ph,d,wraps} = this, fine = soften ? this.smooth(soften) : this.z, k = this.k/2, w = pw>>1, h = ph>>1;
     // The shade is soft, so half the resolution is enough and four times as fast.
     const z = new Float32Array(w*h), shade = new Float32Array(w*h), rows = Math.min(h,Math.floor(last*k)), looks = [];
@@ -136,7 +136,7 @@ class Canvas {
       for (let q=0;q<pw;q++) {
         const x = clamp((q-.5)/2,0,w-1), x0 = Math.floor(x), x1 = Math.min(w-1,x0+1), u = x-x0, i = (j*pw+q)*3;
         const s = lerp(lerp(shade[y0*w+x0],shade[y0*w+x1],u),lerp(shade[y1*w+x0],shade[y1*w+x1],u),v);
-        d[i] += (hollow[0]-d[i])*s; d[i+1] += (hollow[1]-d[i+1])*s; d[i+2] += (hollow[2]-d[i+2])*s;
+        d[i] += (to[0]-d[i])*s; d[i+1] += (to[1]-d[i+1])*s; d[i+2] += (to[2]-d[i+2])*s;
       }
     }
     return this;
@@ -148,6 +148,8 @@ const stoneBase = [168,143,122], stoneLight = [222,192,158], stoneShade = [112,9
 // The stones of one wall: all pale and warm, and close to each other.
 const rockTones = [[222,183,147],[213,173,141],[226,189,151],[206,170,143],[220,180,146],[210,173,144]], rockGap = [48,35,29];
 const tan = [206,156,108], hollow = [52,39,36], woodGap = [62,48,43], woodShade = [84,66,64];
+/** The colours of a stone: its face, light and shade, and its cracks. Other stones than the brown fieldstone bring their own. */
+export const FIELDSTONE = Object.freeze({base:stoneBase, light:stoneLight, shade:stoneShade, gap:rockGap});
 
 /** Light and shade shift the hue as well: shade goes to violet and light goes to cream. */
 const shaded = (base,v,light,dark) => v>0 ? mix(base,light,Math.min(1,v)) : mix(base,dark,Math.min(1,-v));
@@ -165,9 +167,9 @@ const lighten = (c,k) => { const top = Math.min(k,250/Math.max(...c)); return c.
 const boardTone = ({tone:v,warm},c,k=1) => [v*(1+warm)*k,v*k,v*(1-warm)*k].map((f,i)=>Math.min(250,c[i]*f**(1/2.2)));
 
 /** The look of one stone. */
-function rockPiece(rand,w,h,{base=stoneBase,edge=1,quiet=1}={}) {
-  const seed = Math.floor(rand()*900), warm = rand();
-  const own = mix(mix(base,[186,156,126],warm*.5),stoneShade,rand()<.25 ? .28 : .1*rand());
+export function rockPiece(rand,w,h,{base=stoneBase,edge=1,quiet=1,tones=FIELDSTONE,warmth=[186,156,126]}={}) {
+  const seed = Math.floor(rand()*900), warm = rand(), {light:stoneLight,shade:stoneShade} = tones;
+  const own = mix(mix(base,warmth,warm*.5),stoneShade,rand()<.25 ? .28 : .1*rand());
   // Two broad planes meet along a wandering line.
   const turn = .5+rand()*1.1, c = Math.cos(turn), s = Math.sin(turn), at = (rand()-.35)*h*.6, size = Math.min(w,h);
   return (x,y,depth,gx,gy)=>{
@@ -264,7 +266,8 @@ function rubble(canvas,rand,{rows,wide,gap=5,tall=.12,split=.22,overhang=0,flat=
  * Paint one stone inside four corners, given clockwise from the upper left. Its face is the chimney's stone. Around it
  * runs a worn edge, thin in most places and wider here and there.
  */
-function hewnStone(canvas,rand,corners,gap,base) {
+export function hewnStone(canvas,rand,corners,gap,base,tones=FIELDSTONE,warmth) {
+  const {base:stoneBase,light:stoneLight,shade:stoneShade,gap:rockGap} = tones;
   const {k,pw,ph,d,wraps} = canvas, R = (a,b)=>a+(b-a)*rand(), cx = corners.reduce((s,p)=>s+p[0],0)/4, cy = corners.reduce((s,p)=>s+p[1],0)/4;
   const x0 = Math.min(...corners.map(p=>p[0])), x1 = Math.max(...corners.map(p=>p[0])), y0 = Math.min(...corners.map(p=>p[1])), y1 = Math.max(...corners.map(p=>p[1])), size = Math.min(x1-x0,y1-y0), tall = y1-y0;
   const local = corners.map(p=>[p[0]-cx,p[1]-cy]), sides = [];
@@ -279,7 +282,7 @@ function hewnStone(canvas,rand,corners,gap,base) {
     const q = local[(i+1)%4], o = local[(i+3)%4], to = (a,b,far)=>{ const l = Math.hypot(b[0]-a[0],b[1]-a[1]) || 1; return [a[0]+(b[0]-a[0])/l*far,a[1]+(b[1]-a[1])/l*far]; };
     side(p,q,gap*R(.2,1)); side(to(p,o,cuts[i]*R(.7,1.3)),to(p,q,cuts[i]*R(.7,1.3)),0,true);
   });
-  const seed = Math.floor(rand()*900), z = canvas.z ||= new Float32Array(pw*ph), value = R(1.03,1.2), look = rockPiece(rand,x1-x0,y1-y0,{base:mix(stoneBase,base,.3),edge:.5});
+  const seed = Math.floor(rand()*900), z = canvas.z ||= new Float32Array(pw*ph), value = R(1.03,1.2), look = rockPiece(rand,x1-x0,y1-y0,{base:mix(stoneBase,base,.3),edge:.5,tones,...(warmth ? {warmth} : {})});
   const crack = rand()<.08 && size>75 ? {x:R(-.3,.3)*(x1-x0),long:tall*R(.2,.4),lean:R(-.7,.7)} : null;
   const pits = Array.from({length:Math.floor(rand()*1.35)},()=>[R(-.32,.32)*(x1-x0),R(-.3,.3)*tall,R(3,6),R(1.5,2.6)]);
   for (let j=Math.max(0,Math.floor((y0-4)*k));j<Math.min(ph,(y1+4)*k);j++) for (let q=Math.floor((x0-4)*k);q<(x1+4)*k;q++) {
@@ -325,7 +328,7 @@ function overgrow(p,amount) {
 }
 
 /** The relief for the normal map: the stones with shallow dents. Finer marks make the stone look scaly. */
-function dented(p,deep) {
+export function dented(p,deep) {
   const cols = Math.round(p.w/62);
   const top = p.z.reduce((a,b)=>Math.max(a,b),0);
   p.height = p.smooth(1.5).map(z=>Math.min(1,z/top*1.06)); // steep steps would show as a saw edge
