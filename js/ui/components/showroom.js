@@ -7,6 +7,7 @@ import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { createBackpack, LAYOUT } from '../backpack.js';
+import { createCloseButton } from '../close-button.js';
 import { CURSORS } from '../cursors.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
@@ -241,7 +242,7 @@ export const ELEMENTS = {
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
           return true;
         } });
-        const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
+        const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.glass-close') : open).focus(); };
         const figure = make('figure', {}, make('figcaption', { textContent: title }), pack.element, open);
         packs.push({ pack, dark, figure, owner });
         return figure;
@@ -256,6 +257,27 @@ export const ELEMENTS = {
           for (const { pack, dark, figure } of packs) { figure.hidden = item.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ slots: slotGlass('item', item), frame: { ...NOTHING, ...glass }, size: item.size }); }
         },
         dispose() { for (const { pack } of packs) pack.dispose(); },
+      };
+    },
+  },
+  close: {
+    title: 'Close button', kind: 'Stained glass', groups: ['window'], note: 'The round button on the corner of a window, made of the same glass and lead as its frame. Above in its size, below four times as large.',
+    mount(stage, state) {
+      const parts = [true, false].map((dark) => {
+        const button = createCloseButton({ dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
+        return { dark, button, large, figure };
+      });
+      stage.append(make('div', { className: 'both-looks packs' }, ...parts.map(({ figure }) => figure)));
+      return {
+        update() {
+          const { dark: _, ...glass } = order('window', state.values.window);
+          for (const { dark, button, large } of parts) {
+            button.update({ ...NOTHING, ...glass });
+            const canvas = glassCanvas({ ...glass, dark, close: true, width: 40, height: 40, ratio: 8 });
+            large.replaceChildren(canvas);
+          }
+        },
+        dispose() { for (const { button } of parts) button.dispose(); },
       };
     },
   },

@@ -46,3 +46,19 @@ export function planWindow({ width: W, height: H, seed = 1, lead = LEAD }) {
   const room = windowRoom({ lead });
   return { width: W, height: H, seed, lead, corner: 40, grit: 5, sharp: 3, lines, panes, star, counts: {}, content: { x: room.x, y: room.y, width: W - 2 * room.x, height: H - 2 * room.y } };
 }
+
+/** How the round button for closing stands to its rim: the inner ring, and how far the arms of its cross reach, in shares of its radius. */
+const RING = .8, ARM = .5;
+
+/** The plan of a round button with a cross, from the workshop of planWindow(): the same lead, and opal glass of the same grain. The page cuts off what lies outside of the circle. */
+export function planClose({ width: W, height: H, seed = 1, lead = LEAD, dark = false }) {
+  const e = lead / 2, x = W / 2, y = H / 2, R = Math.min(x, y), lines = [], inner = R * RING;
+  const at = (turn, r) => [x + Math.cos(turn) * r, y + Math.sin(turn) * r];
+  const ring = (r, half) => lines.push({ points: Array.from({ length: 99 }, (_, i) => at(i / 96 * Math.PI * 2, r)), half }); // a little more than once round, so that no seam shows
+  ring(R - e, e); ring(inner, e * .7);
+  for (const turn of [Math.PI / 4, Math.PI * 3 / 4]) { // blades, thin at their tips
+    const n = 12, points = Array.from({ length: n + 1 }, (_, i) => at(turn, R * ARM * (i / n * 2 - 1)));
+    lines.push({ points, half: points.map((_, i) => e * (.7 + .75 * (1 - Math.abs(i / n * 2 - 1)) ** .6)), tone: dark ? .22 : -.62 }); // it has to stand out from the glass
+  }
+  return { width: W, height: H, seed, lead, corner: 40, grit: 5, sharp: 4, lines, panes: [], star: { arm: 0, notch: 0 }, counts: {}, content: { x: 0, y: 0, width: W, height: H } };
+}

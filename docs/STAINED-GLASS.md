@@ -94,6 +94,9 @@ dressInGlass(element, DARK_WINDOW); // or LIGHT_WINDOW
 
 `lead` is the width of the lines, 1.9 px. `windowRoom()` in `window.js` says where the content starts. The styles are in `css/glass-window.css`.
 
+`{ ...DARK_WINDOW, close: true }` is the round button that closes it: two rings and a cross of lead on opal glass, `planClose()` in `window.js`. **Close button** on `ui-components.html` shows it. `createCloseButton()` in `js/ui/close-button.js` builds it.
+A line of a plan can have a `tone`, which makes its lead lighter or darker than the rest.
+
 ## Dark glass
 
 `dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.

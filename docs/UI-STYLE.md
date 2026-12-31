@@ -127,7 +127,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 - Distances are multiples of 4 px: 4 inside a group, 8 between rows, 16 between groups, 24 between blocks.
 - **One grid for a whole window.** Its columns are as wide as a slot. In the backpack the slots fill the window from side to side, and rows of buttons
   above and below them end where they do. Where each part stands is [not decided yet](#not-decided-yet). All buttons are signs in one line style and of one size, without boxes. What is on is marked on the line it stands at.
-- **The cross is a round boss on the upper right corner of the window**, half over its edge. Farther in it does not read as what closes the window.
+- **The cross is a round boss on the upper right corner of the window**, half over its edge, and a piece of the frame: the same opal glass and lead, and the cross of lead too, dark on pale glass. Build it with `createCloseButton()` in `js/ui/close-button.js`. Farther in it does not read as what closes the window.
 - **Buttons that do different things stand apart.** What picks the content and what orders it are in different rows, or on different sides of a gap.
 - Menus are centered. Running text, forms and lists are aligned to the left, with numbers to the right. Lines of running text stay under about 70 characters.
 - Boxes have square corners, as the lead does. Round shapes come from the arches.
@@ -279,6 +279,7 @@ Add a line whenever the user turns a look down.
 | The kinds on a panel that hangs outside at the edge of the window | The same, inside the frame |
 | Blue triangles in the corners of a window, and the gold alone in its lower right corner, or in the title at the left | Pale glass in the corners, blue only in the star; for the gold see [Not decided yet](#not-decided-yet) |
 | The cross inside the window, in line with the other buttons | A round boss on the corner |
+| A cross on a flat round button drawn in CSS | The same in glass and lead, `planClose()` |
 | Kinds of the backpack as signs without names | Signs with names, or words |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 

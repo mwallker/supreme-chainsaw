@@ -2,6 +2,7 @@
 // groups, dragging), on the slots of slot.js. Styles are in css/glass-window.css, css/backpack.css and css/slot.css.
 import { TIER } from '../data/enums.js';
 import { COAT, ITEMS, itemName, RARITY, rarityOf } from '../data/items.js';
+import { createCloseButton } from './close-button.js';
 import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
 import { windowRoom } from './glass/window.js';
 import { Inventory } from './inventory.js';
@@ -15,7 +16,6 @@ const sign = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg
   consumables: sign('<path d="M9.5 4h5M10.5 4v5.5L6 17a2 2 0 0 0 1.8 3h8.4a2 2 0 0 0 1.8-3l-4.5-7.5V4M8 14.5h8"/>'),
   materials: sign('<path d="M8 5h8l4 5-8 9.5L4 10zM4 10h16M8 5l4 14.5L16 5"/>'),
   other: sign('<path d="M12 4l7.5 4v8L12 20l-7.5-4V8zM4.5 8 12 12l7.5-4M12 12v8"/>'),
-  close: sign('<path d="M6 6l12 12M18 6 6 18"/>'),
 };
 
 /** Where the kinds of the backpack stand. SEARCH: with their names under the slots. WORDS: as words over them. */
@@ -29,10 +29,9 @@ const make = (tag, props = {}, ...children) => { const el = Object.assign(docume
  * `gold` says whether the sum stands at the top right; without it the gold is only in its slot. `slots` and `frame` replace options of the glass.
  */
 export function createBackpack({ owner, send = () => false, chosen, closed, dark = true, layout = LAYOUT.WORDS, gold: withGold = true, slots: slotGlass = {}, frame: frameGlass = {}, size = 50 }) {
-  const close = make('button', { type: 'button', className: 'x', ariaLabel: 'Close', onclick: () => closed?.() });
-  close.innerHTML = SIGNS.close;
+  const close = createCloseButton({ dark, closed, frame: frameGlass });
   const body = make('div', { className: 'body' });
-  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body, close);
+  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body, close.element);
   element.dataset.layout = layout;
   element.toggleAttribute('data-gold', withGold); element.toggleAttribute('data-field', layout === LAYOUT.SEARCH || !withGold); // a field for the search that is always there
   element.style.setProperty('--head', `${windowRoom().head}px`);
@@ -71,9 +70,9 @@ export function createBackpack({ owner, send = () => false, chosen, closed, dark
   return {
     element: make('div', { className: 'backpack-place' }, element),
     /** Other glass, or another size of the slots. */
-    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); },
+    update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } glass.update(frame); close.update(frame); },
     /** Shows the stacks as they are now. */
     refresh: () => host.renderPanel(),
-    dispose() { inventory.scrollObserver?.disconnect(); drop(); glass.dispose(); element.remove(); },
+    dispose() { inventory.scrollObserver?.disconnect(); drop(); close.dispose(); glass.dispose(); element.remove(); },
   };
 }
