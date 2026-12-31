@@ -6,7 +6,7 @@ import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
-import { createBackpack } from '../backpack.js';
+import { createBackpack, LAYOUT } from '../backpack.js';
 import { CURSORS } from '../cursors.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
@@ -230,24 +230,25 @@ export const ELEMENTS = {
     }),
   },
   backpack: {
-    title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'The same backpack in dark glass and in light glass. It has the kinds, search, order and groups of the one in the game. Drag items to swap them. Below it holds more than four rows and scrolls.',
+    title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'Three ways to place the parts, each in dark glass and in light glass. All have the kinds, search, order and groups of the one in the game. Drag items to swap them. The last pair holds more than four rows and scrolls.',
     mount(stage, state) {
       const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
-      const add = (owner, dark, state = '') => {
+      const add = (owner, dark, title, layout) => {
         const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
-        const pack = createBackpack({ owner, dark, closed: () => show(false), send({ type, from, to }) {
+        const pack = createBackpack({ owner, dark, layout, closed: () => show(false), send({ type, from, to }) {
           if (type !== 'swap') return false;
           [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
           return true;
         } });
         const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.x') : open).focus(); };
-        const figure = make('figure', {}, make('figcaption', { textContent: `${dark ? 'Dark glass' : 'Light glass'}${state}` }), pack.element, open);
+        const figure = make('figure', {}, make('figcaption', { textContent: title }), pack.element, open);
         packs.push({ pack, dark, figure, owner });
         return figure;
       };
-      const some = ownerOf(PACK), many = ownerOf([...PACK, ...PACK, ...PACK].slice(0, 58)), text = ', more than fits';
-      stage.append(make('div', { className: 'both-looks packs' }, add(some, true), add(some, false), add(many, true, text), add(many, false, text)));
+      const some = ownerOf(PACK), many = ownerOf([...PACK, ...PACK, ...PACK].slice(0, 58));
+      stage.append(make('div', { className: 'both-looks packs' }, ...[[some, 'A. Kinds above, gold and tools below', LAYOUT.TABS], [some, 'B. Search above, kinds with names below', LAYOUT.SEARCH], [some, 'C. Gold under the star, kinds as words', LAYOUT.WORDS],
+        [many, 'More than fits', LAYOUT.TABS]].flatMap(([owner, title, layout]) => [true, false].map((dark) => add(owner, dark, title, layout)))));
       return {
         update() {
           const { window: frame, item } = state.values, { dark: _, ...glass } = order('window', frame);

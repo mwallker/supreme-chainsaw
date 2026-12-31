@@ -1,9 +1,9 @@
-// Where the lead runs in a whole window. It is the main menu made light enough to hold a list: a thin edge that dips to a small star above the name, a curve of opal
-// glass in each corner. The title has no ground of its own: the plain field runs up behind it. Pure numbers, as plan.js and tile.js. Panes that no spot names are opal.
+// Where the lead runs in a whole window. It is the main menu made light enough to hold a list: a thin edge that dips to a small star in its middle, a curve of opal
+// glass in each corner. Pure numbers, as plan.js and tile.js. Panes that no spot names are opal.
 import { PANE } from './plan.js';
 
-/** Width of the lead, of the rail with its inner line, and height of the title, in pixels. */
-const LEAD = 1.9, RAIL = 6, HEAD = 68;
+/** Width of the lead, of the rail with its inner line, and of the room for the star at the top, in pixels. */
+const LEAD = 1.9, RAIL = 6, HEAD = 28;
 
 const bend = (a, b, c, d, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, s = 1 - t; return [0, 1].map((k) => s * s * s * a[k] + 3 * s * s * t * b[k] + 3 * s * t * t * c[k] + t * t * t * d[k]); });
 
@@ -36,7 +36,7 @@ export function planWindow({ width: W, height: H, seed = 1, lead = LEAD }) {
     foot(bend([52, r], [64, r], [74, 4], [84, e]), e * .6); foot(bend(knot, [r, 52], [4, 62], [e, 70]), e * .6);
   };
 
-  // The top edge dips a little towards a small star in its middle. Nothing stands under the name.
+  // The top edge dips a little towards a small star in its middle.
   const s = 8, sy = 11, cusp = [mid, sy + s + 2], knot = [r, 56], apex = [W * .25, r];
   both([...bend(knot, [r, 26], [30, r], apex), ...bend(apex, [mid - 70, r], [mid - 20, 11], cusp).slice(1)], e * .7);
   both(bend([mid - s, sy], [mid - s - 16, sy], [mid - 44, 3], [mid - 70, e]), e * .5); // the arms of the star run up to the edge

@@ -85,14 +85,14 @@ Panes are laid out from the middle, so a wider window shows more of the same gla
 
 ## Windows
 
-A whole window in one picture, after the main menu but lighter: a thin edge that dips to a small star over the name, a curve of opal glass in each corner. The title has no ground of its own, the field runs up behind it.
+A whole window in one picture, after the main menu but lighter: a thin edge that dips to a small star, a curve of opal glass in each corner. It has no title.
 **Backpack** on `ui-components.html` shows it.
 
 ```js
 dressInGlass(element, DARK_WINDOW); // or LIGHT_WINDOW
 ```
 
-`lead` is the width of the lines, 1.9 px. `windowRoom()` in `window.js` says how high the title is. The styles are in `css/glass-window.css`.
+`lead` is the width of the lines, 1.9 px. `windowRoom()` in `window.js` says where the content starts. The styles are in `css/glass-window.css`.
 
 ## Dark glass
 
