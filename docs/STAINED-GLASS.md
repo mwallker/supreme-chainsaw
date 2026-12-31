@@ -98,11 +98,16 @@ dressInGlass(element, DARK_WINDOW); // or LIGHT_WINDOW
 `{ ...DARK_WINDOW, plate: true }` is a plate for a button, a field or a list inside of a window: a thin edge with a curve of opal glass in each corner, `planPlate()`. See **Controls in a window**, `js/ui/glass-plate.js`.
 A line of a plan can have a `tone`, which makes its lead lighter or darker than the rest.
 
+## Progress bars
+
+A task with a `part` of `BAR` in `bar.js` is a piece of a progress bar: `RAIL` is a strip of opal panes, `FILL` the same panes lit in blue, and `GEM` the stone that rides on them. Rail and fill of one seed are cut alike, so the bar lights up
+pane by pane. **Loading screen** on `ui-components.html` shows them. `createDawnScreen()` in `js/ui/dawn-screen.js` builds the screen, and `loadStages()` in `js/ui/load-stages.js` loads and counts. `pane`, `loose` and `slant` are the length of a pane in pixels, how far the lengths stray, and how far the seams lean.
+
 ## Dark glass
 
 `dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
 
 ## Files
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows. Only `glass.js` needs a browser. The styles of a menu are in
+`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows, `bar.js` progress bars. Only `glass.js` needs a browser. The styles of a menu are in
 `css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.

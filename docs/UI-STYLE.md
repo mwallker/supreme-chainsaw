@@ -72,6 +72,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Use | Font | State |
 |---|---|---|
+| Title and words of the loading screen | Bellwake, small capitals. It has the letters A to Z only; other signs come from Crimson Text | in use |
 | Title of the game | Crimson Text 700, 46 px, letter spacing .04em | in use |
 | Title of a window | Crimson Text 700, 28 px | to start from |
 | Heading in a window | Crimson Text 700, 18 px | to start from |
@@ -100,6 +101,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Item slot | `ITEM_SLOT` | | 40 × 40; 50 × 50 is usual |
 | Skill slot | `SKILL_SLOT` | | 44 × 44; 62 × 62 is usual |
 | Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
+| Progress bar | `part` of `BAR` | | 6 high, its gem 20 × 20; see `js/ui/dawn-screen.js` |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
 ![The backpack in dark and in light glass, below with more in it than fits.](ui-style/slots.jpg)
