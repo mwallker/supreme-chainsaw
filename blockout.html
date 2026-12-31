@@ -27,7 +27,7 @@
 // Basic shapes that settle where things stand in a vista, see js/render/blockout/lake-city.js.
 //   wire=1   as a wireframe      bare=1   without the buttons      turn=40 near=.8   gone around the city by degrees, and closer
 import * as THREE from 'three';
-import { createLakeCity, lightLakeCity, framePicture, EYE_AT, CITY_AT } from './js/render/blockout/lake-city.js';
+import { createLakeCity, lightLakeCity, framePicture, EYE_AT, CITY_AT, PITCH } from './js/render/blockout/lake-city.js';
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector('canvas'), wire = document.getElementById('wire');
 document.body.classList.toggle('bare',query.get('bare')==='1');
@@ -42,7 +42,7 @@ let waiting = false;
 function draw() {
   waiting = false;
   camera.position.setFromSpherical(way).add(CITY_AT);
-  camera.rotation.set(way.phi-home.phi,way.theta-home.theta,0,'YXZ');
+  camera.rotation.set(PITCH+way.phi-home.phi,way.theta-home.theta,0,'YXZ');
   gl.render(scene,camera);
   window.blockout = {calls:gl.info.render.calls, triangles:gl.info.render.triangles};
 }
