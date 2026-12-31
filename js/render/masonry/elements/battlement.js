@@ -1,6 +1,6 @@
-// Battlements over a tower: a parapet that stands out on a row of corbels, with merlons at every corner and gaps of the same width
-// between them, each merlon and the parapet between them under a coping. Inside lies the walk on the roof of the tower. A wall has
-// the parapet without merlons, flat on top under its coping: teeth along the top of a wall look unfinished.
+// Battlements over a tower or a wall: a parapet that stands out on a row of corbels, and inside it the walk. By default the parapet is
+// flat on top under its coping, as teeth along the top looked unfinished; merlons, at every corner and with gaps of the same width
+// between them, are an option of the plan.
 import { SURFACE } from '../materials.js';
 import { PIECE } from '../paint/sheet.js';
 import { corners, grown, lengths } from '../../../blueprints/tower.js';

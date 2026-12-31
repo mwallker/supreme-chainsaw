@@ -108,11 +108,11 @@ export function topAt(top, x) {
  * top of the wall in steps, and `walls` for the rules.
  * @param {Record<string, any>} [options]
  */
-export function masonryPlan({ seed = 1, portal = false, ...rest } = {}) {
+export function masonryPlan({ seed = 1, portal = false, merlons = false, ...rest } = {}) {
   const { kind, bay: forced, column, glazing, hood: ends, shape: tower, crown } = Object.fromEntries(Object.keys(choices).map(id => [id, chosen(id, rest[id])]));
   // A tower draws from a stream of its own, so walls and arcades keep their seeds.
-  if (kind === MASONRY.TOWER) return towerPlan({ seed, shape: tower, crown, height: clean('height', rest.height) });
-  if (kind === MASONRY.GATE) return gatePlan({ seed, shape: tower, crown, height: clean('height', rest.height) });
+  if (kind === MASONRY.TOWER) return towerPlan({ seed, shape: tower, crown, height: clean('height', rest.height), merlons: !!merlons });
+  if (kind === MASONRY.GATE) return gatePlan({ seed, shape: tower, crown, height: clean('height', rest.height), merlons: !!merlons });
   const count = Math.round(clean('bays', rest.bays)), height = clean('height', rest.height), ruin = clean('ruin', rest.ruin);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
   const rand = mulberry32(seed >>> 0);

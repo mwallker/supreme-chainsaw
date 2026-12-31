@@ -61,9 +61,10 @@ export const lengths = (sides) => { const c = corners(sides); return c.map((p, i
 /**
  * A tower: `shape` (TOWER_SHAPE or auto), `crown` (CROWN or auto) and `height`, the share of the usual one. The plan has its stages
  * from the foot up, each with its faces as [angle, distance], the faces of the inside, the openings of every face, and its crown.
+ * `merlons` puts teeth on the parapet of battlements; without them it is flat under its coping.
  * `flank` makes it a tower beside a gate (blueprints/gate.js), of that `radius` and `storeys`: it has no door and no belfry, and arrow slits.
  */
-export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1, flank = null }) {
+export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1, flank = null, merlons = false }) {
   const T = TOWER, rand = mulberry32((seed ^ 0x7a3d1c55) >>> 0), draw = (low, high) => low + (high - low) * rand();
   const shape = wanted === AUTO ? [TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND][Math.floor(rand() * 3)] : wanted;
   const pick = rand(), crown = ending === AUTO ? (pick < .4 ? CROWN.SPIRE : pick < .72 ? CROWN.BATTLEMENT : CROWN.DOME) : ending;
@@ -93,7 +94,7 @@ export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO
   const walls = [];
   const foot = corners(grown(list[0].sides, -T.thick / 2)), thick = list[0].sides[0][1] - inside[0][1];
   foot.forEach((p, i) => { const q = foot[(i + 1) % foot.length]; walls.push([p[0], p[1], q[0], q[1], high, thick]); });
-  return { kind: MASONRY.TOWER, seed, shape, crown, high, storeys, round: shape === TOWER_SHAPE.ROUND, stages: list, inside, openings, belfry, spire, sizes: T, walls, thick: T.thick };
+  return { kind: MASONRY.TOWER, seed, shape, crown, high, storeys, round: shape === TOWER_SHAPE.ROUND, stages: list, inside, openings, belfry, spire, merlons, sizes: T, walls, thick: T.thick };
 }
 
 /** How far a tower reaches from its middle, for the ground that it takes: the widest of its foot and its crown. */

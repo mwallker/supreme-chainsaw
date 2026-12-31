@@ -25,14 +25,14 @@ const onCourse = (y) => Math.round(y / COURSE) * COURSE;
  * A gatehouse: `shape` and `crown` are those of its towers (TOWER_SHAPE, CROWN or auto), `height` the share of the usual one. The
  * plan has the block, its passage, the two towers with where they stand, and the curtains.
  */
-export function gatePlan({ seed = 1, shape = AUTO, crown = AUTO, height = 1 }) {
+export function gatePlan({ seed = 1, shape = AUTO, crown = AUTO, height = 1, merlons = false }) {
   const G = GATE, rand = mulberry32((seed ^ 0x3c6ef372) >>> 0), draw = ({ low, high }) => low + (high - low) * rand();
   const wide = draw(G.passage.wide), spring = draw(G.passage.spring) * Math.sqrt(height), lean = rand() < .5 ? 0 : .2, deep = draw(G.deep);
   const high = onCourse(Math.max(spring + archRise(wide, lean) + G.ring + real(2.5), draw(G.high) * height)), radius = draw(G.radius);
   const storeys = Math.max(3, Math.ceil((high + draw(G.above)) / TOWER.storey)), curtains = rand() < .7, long = draw(G.curtain.long), lower = draw(G.curtain.lower);
   // The towers keep clear of the arch and its hood, and the block reaches to their middles.
   const x = wide / 2 + G.ring + G.hood + radius + real(.4), z = deep / 2 - radius * (1 - G.out);
-  const tower = towerPlan({ seed, shape, crown: crown === AUTO ? (rand() < .6 ? CROWN.BATTLEMENT : CROWN.SPIRE) : crown, flank: { radius, storeys } });
+  const tower = towerPlan({ seed, shape, crown: crown === AUTO ? (rand() < .6 ? CROWN.BATTLEMENT : CROWN.SPIRE) : crown, flank: { radius, storeys }, merlons });
   const passage = { mid: 0, wide, sill: 0, spring, rise: archRise(wide, lean), lean };
   const curtain = curtains ? { from: x, to: x + radius + long, high: onCourse(high - lower), thick: G.curtain.thick } : null;
   const walls = [[-x, 0, -wide / 2, 0, high, deep], [wide / 2, 0, x, 0, high, deep]];
@@ -40,7 +40,7 @@ export function gatePlan({ seed = 1, shape = AUTO, crown = AUTO, height = 1 }) {
     for (const [ax, az, bx, bz, h, t] of tower.walls) walls.push([side * x + ax, z + az, side * x + bx, z + bz, h, t]);
     if (curtain) walls.push([side * curtain.from, 0, side * curtain.to, 0, curtain.high, curtain.thick]);
   }
-  return { kind: MASONRY.GATE, seed, high, deep, x, z, passage, tower, curtain, sizes: G, thick: deep, walls };
+  return { kind: MASONRY.GATE, seed, high, deep, x, z, passage, tower, curtain, merlons, sizes: G, thick: deep, walls };
 }
 
 /** How far a gatehouse reaches from its middle, for the ground that it takes. */

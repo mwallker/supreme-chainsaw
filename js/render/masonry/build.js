@@ -107,7 +107,7 @@ function tower(m, plan, rand) {
   // A string course under the belfry, and the cornice or the corbels of the battlements under the crown.
   if (plan.belfry) loop(m, corners(top), outs(top), plan.high - T.storey + T.belfry.sill - T.string.high, PROFILE.string(T.string.high, T.string.out), rand);
   if (plan.crown === CROWN.BATTLEMENT) {
-    battlement(m, { sides: top, y: plan.high, P: T.parapet, round: plan.round });
+    battlement(m, { sides: top, y: plan.high, P: T.parapet, round: plan.round, flat: !plan.merlons });
     if (plan.spire) { const base = grown(top, T.parapet.out - T.parapet.thick - .25); spire(m, { sides: base, y: plan.high, high: plan.spire * base[0][1], round: plan.round }); }
     return;
   }
