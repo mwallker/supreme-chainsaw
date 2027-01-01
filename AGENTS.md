@@ -1,5 +1,12 @@
 # Repository instructions
 
+## Run nothing unless asked
+
+Do not run tests, builds, linters, the game or the playground, screenshots, measurements, or any
+other command that is not needed to read, edit, commit or push files, unless the user explicitly
+asks for it in the current request. Reading and editing code is allowed without asking. A check
+that you think would be useful is a suggestion for your reply, not a reason to run it.
+
 ## Work on the playground and the interface page only
 
 Only the content of the campaign will be rewritten: its map, quests, lines and other data. Its
@@ -16,20 +23,44 @@ still belongs in the shared modules under `js/render/`.
 ## Show interface changes
 
 When changing an interface, show the user how it looked before the agents changed it
-and how it looks afterwards. Capture comparable screenshots when possible, and report
-any reason a before or after view could not be reproduced.
+and how it looks afterwards. When the user asks for this, capture comparable screenshots,
+and report any reason a before or after view could not be reproduced.
 
-## Commit and push on your own
+## Branch names and task numbers
 
-After each iteration that changes repository files, run the relevant checks and
-report the result. When they pass, commit and push without asking first. If a
-check fails, fix it before pushing, or report what is still broken.
+Every task gets a number from the list in `docs/TASKS.md`: T1, T2, T3 and so on. Take the next
+free number, write the task into the list with its branch name, and commit that list together
+with the first change of the task.
+
+A branch for new work is named `<prefix>/T<number>-<short-description>`:
+
+- prefix: `feature` for a feature, `fix` for a fix, `research` for research, `plan` for a plan,
+  or another one-word kind of task the user names;
+- number: the task's number from `docs/TASKS.md`, such as `T27`;
+- description: what the task is, in lowercase words joined by hyphens, at most 50 characters.
+
+Example: `feature/T27-implement-procedural-cursor`.
+
+The harness may fix the branch a session must use. Then keep that branch and name the task in
+the list, instead of creating a new one.
+
+## Commit and push each chunk of work at once
+
+Split the work into chunks that make sense on their own: one finished function, one data
+change, one fix. As soon as a chunk changes repository files, commit it and push it, without
+asking first, before starting the next chunk. Do not leave finished changes uncommitted, and
+do not pile several chunks into one commit at the end.
 
 Push to the working branch, and use origin if it has no upstream. Keep unrelated
-user changes out of the commit. Verify that the remote branch contains the commit
-and include the commit hash and branch in your reply. If a push is blocked,
-preserve the local commit and report the blocker. Never force-push to bypass a
-rejection.
+user changes out of the commit. After each push, verify that the remote branch contains
+the commit, and include the commit hash and branch in your reply. Never force-push to
+bypass a rejection.
+
+If a commit or push cannot be done (a hook refuses it, a push is rejected, access is denied,
+or a network error persists after retries with backoff), stop working at once. Do not make
+further changes, do not keep working without committing, and do not try other ways around
+the problem. Keep the local commit if there is one, and report the blocker to the user in
+your reply: the exact error, the branch, and the local commit hash. Then wait for the user.
 
 ## One renderer for the campaign and the playground
 
@@ -56,8 +87,8 @@ Anything without a proper handler must be drawn with the pink material from
 user rejects in `render-catalog.html` goes into `NOT_READY` in
 `js/render/status.js`, which draws it pink until it is approved.
 
-Run `npm test` after renderer changes: `tests/catalog.test.js` fails when
-something the simulation emits is missing from the catalog.
+When the user asks for tests, run `npm test`. After renderer changes it matters that
+`tests/catalog.test.js` passes: it fails when something the simulation emits is missing from the catalog.
 
 ## Keep the layers of an ability apart
 
@@ -139,8 +170,8 @@ short:
 - Free everything in `dispose()`. Name meshes `Group/thing` with `named()`, so
   that nothing is listed under "Other" in the performance panel (F3).
 
-Measure draw calls and triangles before and after in the showroom, and report both. Compare pictures too: a faster
-scene that looks worse is not done.
+When the user asks for performance work to be measured, measure draw calls and triangles before and after in
+the showroom, and report both. Compare pictures too: a faster scene that looks worse is not done.
 
 ## Tooling and token efficiency
 
