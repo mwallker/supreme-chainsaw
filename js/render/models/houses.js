@@ -1,6 +1,6 @@
-// The houses that stand in the simulation, drawn with the generated ones: sim/houses.js knows where they are and what blocks there.
+// The houses that stand in the simulation, drawn with the generated ones: gameplay/houses.js knows where they are and what blocks there.
 // A house opens towards the camera while the local player is inside, and its door opens for everyone who comes near.
-import { doorway, housePlan, housesOf, indoors } from '../../sim/houses.js';
+import { doorway, housePlan, housesOf, indoors } from '../../gameplay/houses.js';
 import { createHouse } from './world-models.js';
 
 const NEAR = 1.7, SWING = 4; // metres from the doorway at which the door opens, and how many times a second it could

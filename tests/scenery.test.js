@@ -2,15 +2,15 @@
 import assert from 'node:assert/strict';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
-import { species } from '../js/plans/tree-species.js';
-import { choices } from '../js/plans/house.js';
+import { species } from '../js/blueprints/tree-species.js';
+import { choices } from '../js/blueprints/house.js';
 import { ITEMS } from '../js/data/items.js';
-import { generateLevel } from '../js/sim/worldgen.js';
-import { Game } from '../js/sim/game.js';
-import { blastTerrain } from '../js/sim/rules.js';
-import { findPath, wallClearance } from '../js/sim/map.js';
-import { cellsRound, doorway, housePlan, housesOf, houseRect, indoors } from '../js/sim/houses.js';
-import { hx, hz } from '../js/sim/hex.js';
+import { generateLevel } from '../js/gameplay/worldgen.js';
+import { Game } from '../js/gameplay/game.js';
+import { blastTerrain } from '../js/gameplay/rules.js';
+import { findPath, wallClearance } from '../js/gameplay/map.js';
+import { cellsRound, doorway, housePlan, housesOf, houseRect, indoors } from '../js/gameplay/houses.js';
+import { hx, hz } from '../js/gameplay/hex.js';
 
 const warnings = [];
 console.warn = (text) => warnings.push(text);
@@ -22,7 +22,7 @@ const isTree = ({ species: kind, shape, leaves, age }, at) => {
 };
 const once = (ids, what) => assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], `two ${what} are called the same`);
 once(LEVELS.map((l) => l.id), 'locations');
-once(LEVELS.flatMap((l) => l.encounters.flatMap((e) => e.id ?? [])), 'fights'); // sim/worldgen.js looks them up among all levels
+once(LEVELS.flatMap((l) => l.encounters.flatMap((e) => e.id ?? [])), 'fights'); // gameplay/worldgen.js looks them up among all levels
 LEVELS.forEach((def, i) => {
   const { id, woods = {}, trees = [], houses = [] } = def;
   known(def, ['id', 'biome', 'name', 'seed', 'W', 'H', 'light', 'weather', 'blurb', 'terrain', 'palette', 'village', 'supplies', 'encounters', 'woods', 'trees', 'houses'], id);

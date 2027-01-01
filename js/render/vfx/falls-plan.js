@@ -1,7 +1,7 @@
 // Where a waterfall runs on the hill of the playground, and what falls there. No DOM, so tests can import it. waterfalls.js draws it.
 import { FALL, RELIEF } from '../enums.js';
 import { vnoise } from '../../rng.js';
-import { CELL, ROW, hx } from '../../sim/hex.js';
+import { CELL, ROW, hx } from '../../gameplay/hex.js';
 import { biomeWater, hill, hillLevel, stage } from './biome-profiles.js';
 import { HOME } from './relief.js';
 

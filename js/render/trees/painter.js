@@ -3,7 +3,7 @@ import { mulberry32 } from '../../rng.js';
 import { clamp, easel, lerp, mix, noise } from '../buildings/brush.js';
 import { HIGH, LEAF_LONG, LEAF_TOP, LEAVES, LOOSE, SPRAYS, TWIGS, WIDE, layout } from './atlas.js';
 import { CARD, STRIP, boughs } from './bough.js';
-import { species } from '../../plans/tree-species.js';
+import { species } from '../../blueprints/tree-species.js';
 
 // Paints the sheet of a species: sprays of leaves or boughs, bark, fruit, and the herbs, grass and stone at the foot. Runs in a worker, so nothing here may
 // import `three`.

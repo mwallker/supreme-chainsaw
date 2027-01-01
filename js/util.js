@@ -18,7 +18,7 @@ export const shuffle = (a) => {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-import { hx, hz, hexRange, CELL } from './sim/hex.js';
+import { hx, hz, hexRange, CELL } from './gameplay/hex.js';
 /**
  * Distances are real (Euclidean) distances between the world positions of cell centres, in metres.
  * The hex grid only decides where things are; it no longer decides how far apart they are.

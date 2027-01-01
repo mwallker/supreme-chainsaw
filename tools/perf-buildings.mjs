@@ -35,7 +35,7 @@ const RUNS = Math.max(1, +option('runs', 2) || 2), PARTS = option('only', 'load,
 
 /** Functions that are timed, by file. The label names the stage; time inside a nested stage counts only there. */
 const STAGES = {
-  'js/plans/house.js': { cottagePlan: 'plan' },
+  'js/blueprints/house.js': { cottagePlan: 'plan' },
   'js/render/buildings/cottage.js': { buildCottage: 'geometry' },
   'js/render/models/world-models.js': { updateModels: 'house in frame' }, // per frame, what the house itself does on the processor
   'js/render/buildings/joints.js': { bakeJoints: 'shade' },

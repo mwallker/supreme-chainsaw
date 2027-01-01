@@ -102,7 +102,7 @@ let page = null;
 try {
   await loadStages([
     { label:'Loading the letters…', share:5, jobs:() => ["700 16px 'Crimson Text'", '16px Bellwake'].map((font) => () => document.fonts.load(font)) },
-    { label:'Loading items and skills…', share:30, jobs:() => [() => import('./js/data/items.js'), () => import('./js/sim/skills.js')] },
+    { label:'Loading items and skills…', share:30, jobs:() => [() => import('./js/data/items.js'), () => import('./js/gameplay/skills.js')] },
     { label:'Loading the glass workshop…', share:15, jobs:() => [() => import('./js/ui/glass/glass.js')] },
     { label:'Loading the elements…', share:15, jobs:() => [() => import('./js/ui/components/showroom.js').then((module) => { page = module; })] },
     { label:'Loading the pictures…', share:35, jobs:() => page.pictures().map(picture) },

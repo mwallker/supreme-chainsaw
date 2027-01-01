@@ -1,48 +1,48 @@
 // Headless smoke tests for the simulation (node tests/sim.test.js)
 import assert from 'node:assert/strict';
-import { Game } from '../js/sim/game.js';
+import { Game } from '../js/gameplay/game.js';
 // Every level now has weather of its own; the older tests are about other things, so they run under a calm clear sky
 // unless they pin something else with `G.state.wx`.
 { const load = Game.prototype.loadLevel; Game.prototype.loadLevel = function (...a) { const r = load.apply(this, a); this.state.wx = 'clear'; return r; }; }
-import { makeEnemy, speedOf, moveRange } from '../js/sim/entities.js';
-import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect, explosion as explosionFn, burnTrail as burnTrailFn, addStatus as addStatusFn, dealDamage as dealDamageFn, gearMult as gearMultFn } from '../js/sim/rules.js';
-import { armorOf, countItem } from '../js/sim/entities.js';
-import { applyRulesFor, defaultOptions as defaultOptionsFn, runDefault as runDefaultFn, useConsumable as useConsumableFn } from '../js/sim/interact.js';
-import { weaponOf as weaponOfFn } from '../js/sim/entities.js';
+import { makeEnemy, speedOf, moveRange } from '../js/gameplay/entities.js';
+import { surfaceAt, spill, applyArea, tickSurfaces, tickStatuses, damageObject, surfaceName, surfaceEffect, explosion as explosionFn, burnTrail as burnTrailFn, addStatus as addStatusFn, dealDamage as dealDamageFn, gearMult as gearMultFn } from '../js/gameplay/rules.js';
+import { armorOf, countItem } from '../js/gameplay/entities.js';
+import { applyRulesFor, defaultOptions as defaultOptionsFn, runDefault as runDefaultFn, useConsumable as useConsumableFn } from '../js/gameplay/interact.js';
+import { weaponOf as weaponOfFn } from '../js/gameplay/entities.js';
 import { SHOP } from '../js/data/items.js';
 import { barrelVolume, dryRate } from '../js/data/liquids.js';
 import { itemName } from '../js/data/items.js';
-import { addItem } from '../js/sim/entities.js';
-import { craftRecipe } from '../js/sim/crafting.js';
-import { matchCombination } from '../js/sim/crafting.js';
+import { addItem } from '../js/gameplay/entities.js';
+import { craftRecipe } from '../js/gameplay/crafting.js';
+import { matchCombination } from '../js/gameplay/crafting.js';
 
-import { strike as strikeFn } from '../js/sim/rules.js';
-import { ELEMENT_COLOR } from '../js/sim/elements.js';
-import { applyElement, dealDamage, pickStrike, lightningStrike, blastTerrain } from '../js/sim/rules.js';
-import { previewElement, elementOf } from '../js/sim/preview.js';
-import { nearStation } from '../js/sim/crafting.js';
-import { weatherAt, windAt, climate, WX } from '../js/sim/weather.js';
-import { SKILLS } from '../js/sim/skills.js';
+import { strike as strikeFn } from '../js/gameplay/rules.js';
+import { ELEMENT_COLOR } from '../js/gameplay/elements.js';
+import { applyElement, dealDamage, pickStrike, lightningStrike, blastTerrain } from '../js/gameplay/rules.js';
+import { previewElement, elementOf } from '../js/gameplay/preview.js';
+import { nearStation } from '../js/gameplay/crafting.js';
+import { weatherAt, windAt, climate, WX } from '../js/gameplay/weather.js';
+import { SKILLS } from '../js/gameplay/skills.js';
 import { LEVELS } from '../js/data/levels.js';
 import { RECIPES } from '../js/data/recipes.js';
 import { QUESTS } from '../js/data/quests.js';
-import { questJournal, questMarkers, questOptions } from '../js/sim/quests.js';
-import { talks } from '../js/sim/talks.js';
-import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/sim/light.js';
+import { questJournal, questMarkers, questOptions } from '../js/gameplay/quests.js';
+import { talks } from '../js/gameplay/talks.js';
+import { lightAt, hitChance, LIT, DIM, DARK, phaseOf } from '../js/gameplay/light.js';
 import { T, TILES } from '../js/data/tiles.js';
 import { HostSession, ClientSession, HOST_TOKEN } from '../js/net/session.js';
 import { Channel } from '../js/net/channel.js';
 import { HEROES, heroChar, sanitizeChar, characterNameKey } from '../js/data/heroes.js';
 import { Emitter, dist, withinRange, circleTiles, areaRadius } from '../js/util.js';
-import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/sim/map.js';
-import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R, floodNear } from '../js/sim/hex.js';
-import { generateLevel } from '../js/sim/worldgen.js';
-import { defaultOptions as defaultOptionsOf, APPLY_RULES } from '../js/sim/interact.js';
-import { walkable } from '../js/sim/map.js';
-import * as Bots from '../js/sim/bots.js';
-import { knockOutcome } from '../js/sim/tactics.js';
-import { skillError } from '../js/sim/skills.js';
-import { windShotMod } from '../js/sim/light.js';
+import { WorldMap, buildIndex, findPath, truncatePath, los, reachField, reachLeft } from '../js/gameplay/map.js';
+import { hexDist, hexRange, hexLine, neighbors, hx, hz, worldToHex, entPos, CELL, HEX_R, floodNear } from '../js/gameplay/hex.js';
+import { generateLevel } from '../js/gameplay/worldgen.js';
+import { defaultOptions as defaultOptionsOf, APPLY_RULES } from '../js/gameplay/interact.js';
+import { walkable } from '../js/gameplay/map.js';
+import * as Bots from '../js/gameplay/bots.js';
+import { knockOutcome } from '../js/gameplay/tactics.js';
+import { skillError } from '../js/gameplay/skills.js';
+import { windShotMod } from '../js/gameplay/light.js';
 const walkableAt = (G, x, y) => walkable(G.map, G.index, x, y);
 let passed = 0;
 const tests = [];
@@ -562,7 +562,7 @@ test('waygate: sealed until the boss falls, needs the party, then loads the next
 });
 
 test('stun during your own turn ends it (no soft-lock), then Resolute', async () => {
-  const { addStatus } = await import('../js/sim/rules.js');
+  const { addStatus } = await import('../js/gameplay/rules.js');
   const G = new Game({ level: 0 });
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);
@@ -1125,7 +1125,7 @@ test('knockback pushes along the true line away from the attacker', () => {
 });
 
 test('village stairs are walkable ground: the floor changes when the centre crosses the threshold', async () => {
-  const { stairGeom, onFlight } = await import('../js/sim/stairs.js');
+  const { stairGeom, onFlight } = await import('../js/gameplay/stairs.js');
   const G = new Game({ level: 0, headless: true });
   const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
   const b = G.ent(G.addPlayer('b', char('ranger', 'B')).eid);
@@ -1184,7 +1184,7 @@ test('village stairs are walkable ground: the floor changes when the centre cros
 });
 
 test('stairs: clicking upstairs from mid-flight climbs; old saves are migrated to the walkable stairs', async () => {
-  const { stairGeom } = await import('../js/sim/stairs.js');
+  const { stairGeom } = await import('../js/gameplay/stairs.js');
   const G = new Game({ level: 0, headless: true });
   const a = G.ent(G.addPlayer('a', char('sellsword', 'A')).eid);
   const g = stairGeom(G.state.levelInfo);
@@ -2122,7 +2122,7 @@ test('T2: fires and burning trees give off smoke that darkens the ground', () =>
 });
 
 test('C1: beasts will not cross fire and give a lit campfire or torch a wide berth', async () => {
-  const { hazardCost } = await import('../js/sim/bots.js');
+  const { hazardCost } = await import('../js/gameplay/bots.js');
   const { G, cx, cy } = dryGame(41);
   const wolf = G.addEnt(makeEnemy('wolf', cx, cy, 'gm'));
   const bandit = G.addEnt(makeEnemy('bandit', cx + 1, cy, 'gm'));
@@ -2286,7 +2286,7 @@ test('C2/C7: burning enemies set grass alight as they run; imps leave fire, wisp
 });
 
 test('C2: a burning enemy heads for water', async () => {
-  const { botStep } = await import('../js/sim/bots.js');
+  const { botStep } = await import('../js/gameplay/bots.js');
   const { G, cx, cy } = dryGame(59);
   const { eid } = G.addPlayer('a', char('sellsword'));
   const me = G.ent(eid);

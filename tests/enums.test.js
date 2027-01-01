@@ -1,4 +1,4 @@
-// A misspelt member of an enum, such as REGION.CLOHT, is undefined and says nothing. The types catch it in js/data and js/sim; this catches it
+// A misspelt member of an enum, such as REGION.CLOHT, is undefined and says nothing. The types catch it in js/data and js/gameplay; this catches it
 // everywhere. That the enum itself exists and is imported is up to the linter.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const js = new URL('../js/', import.meta.url), enums = new Map(); // the address of a module -> { name: enum }
 const isEnum = (v) => !!v && typeof v === 'object' && Object.isFrozen(v) && Object.keys(v).length > 0
   && Object.entries(v).every(([member, value]) => /^[A-Z][A-Z0-9_]*$/.test(member) && typeof value === 'string');
-for (const file of ['enums.js', 'items.js', 'enemies.js', 'objects.js', 'casts.js', 'classes.js', 'tiles.js'].map((f) => `data/${f}`).concat('sim/enums.js', 'render/enums.js')) {
+for (const file of ['enums.js', 'items.js', 'enemies.js', 'objects.js', 'casts.js', 'classes.js', 'tiles.js'].map((f) => `data/${f}`).concat('gameplay/enums.js', 'render/enums.js')) {
   const url = new URL(file, js).href;
   enums.set(url, Object.fromEntries(Object.entries(await import(url)).filter(([, value]) => isEnum(value))));
   assert.ok(Object.keys(enums.get(url)).length, `${file} has no enum`);

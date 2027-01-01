@@ -3,7 +3,7 @@
 import { BARREL } from '../../data/enums.js';
 import { AUTO, BARREL_SHAPE, BOARDING, BRACE, CHEST_SIZE, CRATE_SHAPE, GOODS_KIND, GOODS_PART, HANDLES, HOOPS, ROLE, TOP, TRIM } from '../enums.js';
 import { mulberry32 } from '../../rng.js';
-import { woodFor, woods } from '../../plans/woods.js';
+import { woodFor, woods } from '../../blueprints/woods.js';
 
 export const kinds = [GOODS_KIND.BARREL,GOODS_KIND.CRATE,GOODS_KIND.CHEST,GOODS_KIND.STRONGBOX];
 /** What can be chosen for each kind. 'auto' follows the seed. */

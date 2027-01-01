@@ -4,7 +4,7 @@
 // and progress() how far along it is. The old surface fades out under the new one.
 
 import { CHANGE } from '../enums.js';
-import { SURFACE } from '../../sim/enums.js';
+import { SURFACE } from '../../gameplay/enums.js';
 
 export const HOP_MS = 85;          // freeze front: time to cross one cell
 export const MAX_SPREAD_MS = 1500; // a big lake never takes longer than this to finish starting

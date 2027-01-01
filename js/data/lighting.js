@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { Lighting } from './types.js' */
 // The light of a location. Every location of levels.js names one of these as its `light`, and keeps it: the time of day does not go on
-// while one plays. The rules (sim/light.js) and the picture (renderer3d.js) read the same row, so what is drawn in the shade is dim in a
+// while one plays. The rules (gameplay/light.js) and the picture (renderer3d.js) read the same row, so what is drawn in the shade is dim in a
 // fight as well. To give a location a light of its own, add a row here and name it there.
 //
 //   open      how light it is where nothing stands between a place and the sky: LIT, DIM or DARK

@@ -1,8 +1,8 @@
-// The playground's talks: the people, lines, quests and window of the campaign (sim/talks.js, ui/hud/talk.js) with a small game of their own
+// The playground's talks: the people, lines, quests and window of the campaign (gameplay/talks.js, ui/hud/talk.js) with a small game of their own
 // behind them, whose map is never drawn. Two heroes come along, and the page can show the talk as either of them sees it.
-import { Game } from '../../sim/game.js';
-import { ACTION, OPTION, TALK } from '../../sim/enums.js';
-import { hx, hz } from '../../sim/hex.js';
+import { Game } from '../../gameplay/game.js';
+import { ACTION, OPTION, TALK } from '../../gameplay/enums.js';
+import { hx, hz } from '../../gameplay/hex.js';
 import { Talk } from '../../ui/hud/talk.js';
 import { createCreature } from '../models/world-models.js';
 

@@ -3,7 +3,7 @@
 //   b  beads: many small drops sit on it and slip in jerks, and others fall from hands, head and hem onto damp ground
 // The water is clear: dark below, a bright edge above, and no light of its own.
 import * as THREE from 'three';
-import { SURFACE } from '../../../sim/enums.js';
+import { SURFACE } from '../../../gameplay/enums.js';
 import { hash } from '../../../rng.js';
 import { DOT, DROP, RIPPLE, STAIN, STREAK } from './sprites.js';
 import { wetRunHead, wetRunColor, wetRunShine, wetBeadHead, wetBeadColor, wetBeadShine } from '../../shaders/status-wet.glsl.js';

@@ -1,4 +1,4 @@
-// The three layers of an ability: rules (sim/skills.js), stages (data/casts.js), effects and motions (render/).
+// The three layers of an ability: rules (gameplay/skills.js), stages (data/casts.js), effects and motions (render/).
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -7,20 +7,20 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
-const { SKILLS } = await import('../js/sim/skills.js');
+const { SKILLS } = await import('../js/gameplay/skills.js');
 const { CASTS, castTiming } = await import('../js/data/casts.js');
 const { EFFECTS, effect, travels } = await import('../js/render/effects.js');
 const { MOTIONS, addMotion, move, pose, windingUp } = await import('../js/render/motions.js');
 const { STAGES, rehearse } = await import('../js/render/stages.js');
 const { FX_HANDLERS, ELEMENT_FX } = await import('../js/render/fx.js');
 const { REACTIONS } = await import('../js/render/catalog.js');
-const { Game } = await import('../js/sim/game.js');
-const { makeEnemy } = await import('../js/sim/entities.js');
-const { surfaceAt } = await import('../js/sim/rules.js');
+const { Game } = await import('../js/gameplay/game.js');
+const { makeEnemy } = await import('../js/gameplay/entities.js');
+const { surfaceAt } = await import('../js/gameplay/rules.js');
 const { T } = await import('../js/data/tiles.js');
 
 // ---- every name leads somewhere
-assert.ok(!/\bfx\(|castFx/.test(readFileSync(new URL('../js/sim/skills.js', import.meta.url), 'utf8')), 'a skill launches an effect itself; name it in data/casts.js');
+assert.ok(!/\bfx\(|castFx/.test(readFileSync(new URL('../js/gameplay/skills.js', import.meta.url), 'utf8')), 'a skill launches an effect itself; name it in data/casts.js');
 for (const id of Object.keys(SKILLS)) assert.ok(CASTS[id], `${id} has no stages in data/casts.js`);
 for (const [id, { n, windup, release = [], flight, impact = [], hurt = 'hit', receive = 'heal' }] of Object.entries(CASTS)) {
   assert.ok(SKILLS[id] || n, `${id} is no skill and has no name`);

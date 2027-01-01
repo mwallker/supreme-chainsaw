@@ -1,4 +1,4 @@
-import { SURFACE } from '../../sim/enums.js';
+import { SURFACE } from '../../gameplay/enums.js';
 import { SPREAD } from '../enums.js';
 import { smokeVolume } from './smoke.js';
 import * as THREE from 'three';
