@@ -32,6 +32,8 @@ import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js
 import { talks } from './talks.js';
 import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
 
+/** @import { AnyEntity, GameState, Player, Runtime } from './types.js' */
+
 const ROUND_MS = 4000;
 const GRAZE = 0.04; // m
 
@@ -53,7 +55,7 @@ export class Game {
     if (opts.save) {
       const s = opts.save;
       this.map = WorldMap.decode(s.W, s.H, s.tiles);
-      this.state = s.state;
+      this.state = /** @type {GameState} */ (s.state);
       this.state.players = {};
       this.state.combat = null;
       this.state.talks = {};
@@ -64,7 +66,7 @@ export class Game {
       this.state.quests ||= {};
       installQuestSites(this, { restoring });
     } else {
-      this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, talks: {}, recipes: [...STARTING_RECIPES], round: 0 };
+      this.state = /** @type {GameState} */ ({ nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, talks: {}, recipes: [...STARTING_RECIPES], round: 0 });
       this.startDice(opts.seed);
       this.loadLevel(opts.level ?? 0);
     }
@@ -209,6 +211,7 @@ export class Game {
     return this._index;
   }
   newId(p) { return p + (this.state.nextId++).toString(36); }
+  /** @param {string} id @returns {AnyEntity} */
   ent(id) { return this.state.entities[id]; }
   addEnt(e) {
     e.id = this.newId(e.kind[0]);
@@ -217,6 +220,7 @@ export class Game {
     return e;
   }
   removeEnt(id) { delete this.state.entities[id]; this.rt.delete(id); this.dirtyIndex = true; }
+  /** @param {string} id @returns {Runtime} */
   rtOf(id) {
     let r = this.rt.get(id);
     if (!r) this.rt.set(id, (r = { path: [], queued: null, next: 0, mt: 0, hold: 0, aiNext: 0, aiSteps: 0 }));
@@ -282,6 +286,7 @@ export class Game {
     this.flushTimers();
     return this.lastRounds || 0;
   }
+  /** @returns {Player[]} */
   players() {
     // cached: player entities only appear via addPlayer/loadLevel (both bump nextId or swap the entity table)
     const S = this.state;
