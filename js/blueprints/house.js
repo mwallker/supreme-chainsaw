@@ -9,7 +9,7 @@ import { mulberry32 } from '../rng.js';
 import { woodFor, woods } from './woods.js';
 
 export const WALL = .3;       // wall thickness
-export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the grid of cells, see wallCloses in sim/map.js
+export const DOOR = 1.2;      // clear opening; narrower gaps can close up on the grid of cells, see wallCloses in gameplay/map.js
 export const DOOR_TOP = 1.46;
 export const PATH = 2.1;       // how far the flags lead away from the door
 export const EAVE = 1.8;      // height of a wall panel

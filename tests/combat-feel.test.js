@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { WALK, PAUSE } from '../js/data/pace.js';
 import { T } from '../js/data/tiles.js';
-import { Game } from '../js/sim/game.js';
-import { makeEnemy, moveRange } from '../js/sim/entities.js';
+import { Game } from '../js/gameplay/game.js';
+import { makeEnemy, moveRange } from '../js/gameplay/entities.js';
 
 import { areaRadius, dist, withinRange } from '../js/util.js';
 import { CameraFollow, whoseView } from '../js/render/camera-follow.js';
@@ -42,7 +42,7 @@ for (const types of [['wolf', 'wolf', 'wolf'], ['bandit', 'bandit_archer', 'ash_
     deeds.length = 0;
     if (e.kind === 'enemy') {
       G.botPlayers.clear();
-      const { botStep } = await import('../js/sim/bots.js');
+      const { botStep } = await import('../js/gameplay/bots.js');
       while (G.state.combat?.active === active && botStep(G, e) != null) G.flushTimers();
       turns++;
       const idle = [];

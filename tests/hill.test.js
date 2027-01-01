@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { biomes, biomeWater, hill, hillLevel, layoutBiome, stage, SIDE } from '../js/render/vfx/biome-profiles.js';
 import { FIRST, HOME, PLOT } from '../js/render/vfx/relief.js';
-import { WorldMap } from '../js/sim/map.js';
-import { CELL, hx, hz, worldToHex } from '../js/sim/hex.js';
+import { WorldMap } from '../js/gameplay/map.js';
+import { CELL, hx, hz, worldToHex } from '../js/gameplay/hex.js';
 import { loadParts } from '../js/render/vfx/biome-parts.js';
 
 await loadParts(['halls']); // the caverns are laid out by their own code

@@ -1,17 +1,17 @@
 import { OBJECT } from '../../data/objects.js';
 import { LEAN_TO, ROOF, SKIN, WING } from '../../data/enums.js';
 import { AUTO, CANOPY, CHIMNEY, FURNISHING, GABLES } from '../enums.js';
-import { hx, hz, worldToHex } from '../../sim/hex.js';
+import { hx, hz, worldToHex } from '../../gameplay/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createHouseParts, houseFootprint, prepareHouses } from '../models/world-models.js';
-import { houseAt } from '../../sim/houses.js';
-import { houseShift } from '../../sim/walking.js';
-import { choices, cottagePlan, options } from '../../plans/house.js';
-import { stains } from '../../plans/woods.js';
+import { houseAt } from '../../gameplay/houses.js';
+import { houseShift } from '../../gameplay/walking.js';
+import { choices, cottagePlan, options } from '../../blueprints/house.js';
+import { stains } from '../../blueprints/woods.js';
 import { layOutElements } from './catalog.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
-/** The menus of the panel under their headings: the title of each choice in plans/house.js and of its values. */
+/** The menus of the panel under their headings: the title of each choice in blueprints/house.js and of its values. */
 const menus = {
   House:{storeys:['Storeys',{1:'One',2:'Two'}], roof:['Roof',{shingle:'Shingles',thatch:'Thatch'}], chimney:['Chimney',{outside:'Outside',inside:'Indoors'}]},
   Extensions:{wing:['Front wing',{none:'None',low:'One storey',tall:'Full height'}], leanTo:['Lean-to',{none:'None',yes:'Yes'}], canopy:['Door canopy',{none:'None',yes:'Yes'}]},

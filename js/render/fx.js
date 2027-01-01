@@ -1,15 +1,15 @@
 // Every one-shot effect the simulation or the showroom can ask for. Handlers run with the renderer as `this`.
 // An effect without a handler here is drawn as a pink marker (see missing.js).
 import * as THREE from 'three';
-import { FX, SURFACE } from '../sim/enums.js';
+import { FX, SURFACE } from '../gameplay/enums.js';
 import { ELEMENT } from '../data/enums.js';
 import { basic } from './materials.js';
 import { explosion } from './vfx/explosion.js';
 import { lightning } from './vfx/lightning.js';
 import { waterSpray } from './vfx/water.js';
 import { dischargePaths } from './vfx/electric-water.js';
-import { surfaceAt } from '../sim/rules.js';
-import { hx, hz } from '../sim/hex.js';
+import { surfaceAt } from '../gameplay/rules.js';
+import { hx, hz } from '../gameplay/hex.js';
 
 /** Dedicated element visuals, keyed [element][fx type or reaction]. Handlers run with the renderer as `this`; returning false falls back to the generic fx. */
 export const ELEMENT_FX = {

@@ -11,7 +11,7 @@ import type { LIGHTING } from './lighting.js';
 import type { OBJECTS } from './objects.js';
 import type { T } from './tiles.js';
 import type { STATUS } from './statuses.js';
-import type { WX } from '../sim/weather.js';
+import type { WX } from '../gameplay/weather.js';
 import type { EFFECTS } from '../render/effects.js';
 import type { MOTIONS } from '../render/motions.js';
 
@@ -181,7 +181,7 @@ export interface Scenery {
 
 // ---- quests.js
 
-/** One test, and `is` what it has to give (true if left out). The tests are in sim/quests.js; these are the ones in use so far. */
+/** One test, and `is` what it has to give (true if left out). The tests are in gameplay/quests.js; these are the ones in use so far. */
 export interface Condition {
   is?: boolean | string;
   all?: Condition[]; any?: Condition[]; not?: Condition;

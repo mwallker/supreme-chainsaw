@@ -3,7 +3,7 @@
 //   b  oil on the shoulders and in long runs, with a pool under the feet
 // Oil is slow and heavy, and it stays dark: all light on it is a reflection.
 import * as THREE from 'three';
-import { SURFACE } from '../../../sim/enums.js';
+import { SURFACE } from '../../../gameplay/enums.js';
 import { hash } from '../../../rng.js';
 import { DROP, STAIN, STRAND } from './sprites.js';
 import { oiledFilmHead, oiledFilmColor, oiledFilmVertex, oiledRunsHead, oiledRunsColor, oiledShine } from '../../shaders/status-oiled.glsl.js';

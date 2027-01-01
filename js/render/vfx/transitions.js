@@ -1,5 +1,5 @@
 import { SPREAD } from '../enums.js';
-import { SURFACE } from '../../sim/enums.js';
+import { SURFACE } from '../../gameplay/enums.js';
 import { mulberry32 } from '../../rng.js';
 
 // Presets select the two states and how the change starts. All tuning is shared.

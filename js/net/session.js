@@ -1,6 +1,6 @@
 // Host & client sessions: host-authoritative state replication via per-entity JSON diffs.
 import { Emitter } from '../util.js';
-import { WorldMap, buildIndex } from '../sim/map.js';
+import { WorldMap, buildIndex } from '../gameplay/map.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 
 export const PROTOCOL = 9; // 9: talks that others listen to. 8: abilities come in stages, as 'cast' and 'impact' events. 7: shared quest state, vulnerable NPCs, dialogue and exploration

@@ -1,9 +1,9 @@
 // How the flat things are drawn: terrain tiles, surfaces lying on the ground and states of the ground itself.
 // A type that is not listed here is drawn pink (see missing.js).
 import * as THREE from 'three';
-import { GROUND_ID } from '../sim/enums.js';
+import { GROUND_ID } from '../gameplay/enums.js';
 import { T, TILES } from '../data/tiles.js';
-import { GROUND } from '../sim/rules.js';
+import { GROUND } from '../gameplay/rules.js';
 import { shadeWater } from './vfx/water.js';
 import { iceMaterial } from './vfx/frost.js';
 import { oilMaterial } from './vfx/oil.js';

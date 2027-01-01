@@ -28,13 +28,13 @@ Measured on `98b21ff`:
 - Tests and `tools/balance.mjs` get repeatable results by replacing the global `Math.random`.
 - **Headless fights already repeat.** With `Math.random` seeded, the first fight of level 1 ended in the same state twice for each of
   seeds 1, 2 and 3. The comparison left out `combat.turnStart`, which is `Date.now()` and which nothing reads.
-- `js/sim` passes its loose type check. With the strict one it has about 2,300 errors, most of them parameters without a type.
+- `js/gameplay` passes its loose type check. With the strict one it has about 2,300 errors, most of them parameters without a type.
 
 ## Part 1: seeded dice
 
 ### Design
 
-A new `js/sim/dice.js`:
+A new `js/gameplay/dice.js`:
 
 ```js
 new Dice(state)          // state: { dice: uint32 }, the game state itself
@@ -63,7 +63,7 @@ dice.cellNear(x, y, r)   // was cellNear
 4. **Move tests and `balance.mjs` over** from replacing `Math.random` to a seed or a fixed `G.dice`. Seeds that tests already pass begin
    to count here; if a test then fails, find out why before choosing another seed.
 5. **Close the door**: remove `ri`, `roll`, `chance` and `cellNear` from `util.js` (and `shuffle`, which nothing imports), and add a test
-   that fails on `Math.random` or `Date.now` in `js/sim`.
+   that fails on `Math.random` or `Date.now` in `js/gameplay`.
 
 ### What this does not promise
 
@@ -78,7 +78,7 @@ dice.cellNear(x, y, r)   // was cellNear
 
 ### Design
 
-A new `js/sim/types.d.ts` beside `js/data/types.d.ts`, whose names (`ItemId`, `StatusId`, `SkillId` …) it uses:
+A new `js/gameplay/types.d.ts` beside `js/data/types.d.ts`, whose names (`ItemId`, `StatusId`, `SkillId` …) it uses:
 
 | Type | What it is |
 |---|---|
@@ -97,7 +97,7 @@ A new `js/sim/types.d.ts` beside `js/data/types.d.ts`, whose names (`ItemId`, `S
 
 Each file gets `// @ts-check`, which holds it to the strict check from then on. Errors now are in brackets.
 
-1. `types.d.ts`, used by `game.js` for `this.state` and by `ent()`, `players()` and `rtOf()`. `js/sim` must still pass the loose check.
+1. `types.d.ts`, used by `game.js` for `this.state` and by `ent()`, `players()` and `rtOf()`. `js/gameplay` must still pass the loose check.
 2. Small files without state: `rng.js` (11), `util.js` (50), `hex.js` (44), `dice.js`.
 3. `entities.js` (77): factories, derived values and the bag.
 4. `map.js` (179): `WorldMap`, `NavGrid`, the index, paths.

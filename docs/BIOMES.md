@@ -10,8 +10,8 @@ One page per level: what the land is, what the rules do there, and what still ne
 | Colours of ground, grass and trees, one palette for each biome | `js/data/palettes.js` |
 | Tile types and base colours | `js/data/tiles.js` (`TILES`) |
 | Renderer colour overrides for wall, mountain, floor, ash, lava | `TILE_COL` in `js/render/renderer3d.js` |
-| Level generation, site types (`grass`, `bog`, `marsh`, `camp`, `ruin`, `crypt`, `icepool`, `ash`, `dune`, `oasis`), placement of set pieces | `js/sim/worldgen.js` |
-| Weather and wind (pure functions of seed, minutes played, the light and the level's list) | `js/sim/weather.js` |
+| Level generation, site types (`grass`, `bog`, `marsh`, `camp`, `ruin`, `crypt`, `icepool`, `ash`, `dune`, `oasis`), placement of set pieces | `js/gameplay/worldgen.js` |
+| Weather and wind (pure functions of seed, minutes played, the light and the level's list) | `js/gameplay/weather.js` |
 | World objects (geyser, fissure, sluice, lantern, hive, ...) | `js/data/objects.js` |
 | Weather overlay (rain, snow, fog, haze) | `js/ui/weather.js` |
 

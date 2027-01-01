@@ -5,9 +5,9 @@
 <title>Emberwake · Карта зависимостей</title>
 <style>
   :root { color-scheme:light; --bg:#fff; --card:#f6f6f4; --ink:#191919; --dim:#666; --line:#d9d9d6;
-    --render:#257de0; --models:#f47230; --shaders:#00b894; --vendor:#f2a600; --ui:#ee7fac; --sim:#008a17; --data:#6a4ce2; --assets:#ec4647 }
+    --render:#257de0; --models:#f47230; --shaders:#00b894; --vendor:#f2a600; --ui:#ee7fac; --gameplay:#008a17; --data:#6a4ce2; --assets:#ec4647 }
   @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --bg:#191919; --card:#232323; --ink:#efefef; --dim:#9c9c9c; --line:#3a3a3a;
-    --render:#338ced; --models:#e76624; --shaders:#00a888; --vendor:#d28e05; --ui:#e24d8b; --sim:#0aac23; --data:#9887ef; --assets:#eb6263 } }
+    --render:#338ced; --models:#e76624; --shaders:#00a888; --vendor:#d28e05; --ui:#e24d8b; --gameplay:#0aac23; --data:#9887ef; --assets:#eb6263 } }
   body { margin:0; padding:16px 20px 40px; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif }
   h1 { font-size:20px; margin:0 0 10px } h2 { font-size:15px; margin:24px 0 8px } h3 { font-size:13px; margin:14px 0 4px }
   p { color:var(--dim); margin:4px 0 8px; max-width:90ch }
@@ -54,8 +54,8 @@
 <script>
 const DATA = /*DATA*/null;
 const { nodes, graphs, unused } = DATA;
-const GROUPS = { render:'отрисовка', models:'процедурные модели', shaders:'шейдеры', vendor:'vendor (three)', ui:'интерфейс, страница, CSS', sim:'симуляция и сеть', data:'данные и база', assets:'картинки и шрифты' };
-const groupOf = (id) => ({ net:'sim', base:'data', css:'ui', page:'ui', external:'vendor' })[nodes[id].layer] || nodes[id].layer;
+const GROUPS = { render:'отрисовка', models:'процедурные модели', shaders:'шейдеры', vendor:'vendor (three)', ui:'интерфейс, страница, CSS', gameplay:'симуляция и сеть', data:'данные и база', assets:'картинки и шрифты' };
+const groupOf = (id) => ({ net:'gameplay', base:'data', css:'ui', page:'ui', external:'vendor' })[nodes[id].layer] || nodes[id].layer;
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + ' МБ' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' КБ';
@@ -140,7 +140,7 @@ function drawTree() {
   mark();
 }
 
-const PLACE = { ui:[30, 50], assets:[30, 210], shaders:[170, 350], render:[330, 210], models:[330, 30], vendor:[640, 30], sim:[640, 210], data:[640, 350] };
+const PLACE = { ui:[30, 50], assets:[30, 210], shaders:[170, 350], render:[330, 210], models:[330, 30], vendor:[640, 30], gameplay:[640, 210], data:[640, 350] };
 function drawGraph() {
   const svg = $('graph'), ns = 'http://www.w3.org/2000/svg', ids = new Set(idsOf().filter((id) => nodes[id].layer !== 'external')), flows = new Map();
   const make = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };

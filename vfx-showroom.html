@@ -5,11 +5,15 @@
 <link rel="icon" href="data:,">
 <script src="js/ui/no-browser-menu.js"></script>
 <title>Emberwake · Elemental effects</title>
+<link rel="stylesheet" href="css/dawn-screen.css">
 <link rel="stylesheet" href="css/settings-menu.css">
 <link rel="stylesheet" href="css/dialogue.css">
 <style>
   html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
+  body.opening {background:#f6f9fc}
+  body.opening:not(:has([data-failed])) > :not(.dawn-screen) {visibility:hidden}
+  body:has(#startup[data-failed]) .dawn-screen {display:none} /* what went wrong is said in #startup */
   #view {position:fixed; inset:0}
   /* the renderer sizes the canvas to its parent, so the parent must have a fixed size or the two chase each other */
   canvas { display:block }
@@ -109,6 +113,7 @@
   #plantColors summary {color:#edd19e}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<body class="opening">
 <div id="game"><div id="view"><canvas></canvas></div></div>
 <canvas id="roadGuide" hidden></canvas>
 <div id="startup" role="status">
@@ -290,42 +295,93 @@
 </div>
 </div>
 <script type="module">
-import { gradeControls, loadEffects, mountEffects, paintControls, roomControls } from './js/render/vfx/settings.js';
-import { EFFECTS, effect as fxNamed, travels } from './js/render/effects.js';
-import { rehearse } from './js/render/stages.js';
-import { CASTS } from './js/data/casts.js';
-import { SKILLS } from './js/sim/skills.js';
-import { transitions } from './js/render/vfx/transitions.js';
-import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { dummyPreview } from './js/render/vfx/dummy-preview.js';
-import { biomes, mountBiomes, hill, stage, layoutBiome, reliefOf, SIDE } from './js/render/vfx/biomes.js';
-import { fallsPlan } from './js/render/vfx/falls-plan.js';
-import { cavePlan } from './js/render/vfx/cave-plan.js';
-import { mountBuilding } from './js/render/buildings/showroom.js';
-import { LIGHT, LIGHTING } from './js/data/lighting.js';
-import { mountTrees } from './js/render/trees/showroom.js';
-import { mountGoods } from './js/render/goods/showroom.js';
-import { planGrove } from './js/render/vfx/groves.js';
-import { onStreet } from './js/render/vfx/city.js';
-import { mountTalks } from './js/render/vfx/dialogue-preview.js';
-import { mountWalking } from './js/render/vfx/walk-preview.js';
-import { mountPointing, targetScene } from './js/render/vfx/pointing-preview.js';
-import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
-import { Renderer } from './js/render/renderer3d.js';
-import { loadBiomes } from './js/render/vfx/biome-parts.js';
-import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
-import { mountSettings } from './js/ui/settings-menu.js';
-import { mountFps } from './js/ui/fps.js';
-import { trackGpuMemory } from './js/render/gpu-cost.js';
-import { OverdrawView } from './js/render/overdraw.js';
-import { MeshView } from './js/render/mesh-view.js';
+// Only what the loading screen needs comes first. All else loads behind it, and the world after that.
+import { createDawnScreen } from './js/ui/dawn-screen.js';
+import { loadStages } from './js/ui/load-stages.js';
 import { mountLoadingScreen } from './js/ui/loading-screen.js';
-import { mountCameraKeys } from './js/ui/camera-keys.js';
-import { WorldMap } from './js/sim/map.js';
-import { makeEnemy } from './js/sim/entities.js';
-import { CELL, ROW, hx, hz, hexDist, worldToHex } from './js/sim/hex.js';
-import { applyElement } from './js/sim/rules.js';
-import { STATUS } from './js/data/statuses.js';
+
+const dawn = createDawnScreen({ title:'Emberwake' });
+document.body.classList.remove('opening');
+/** How much of the bar the code takes. The first biome fills the rest. */
+const CODE = .4, code = [];
+const kept = (load,i) => () => load().then(module => { code[i] = module; });
+await loadStages([
+  { label:'Loading the letters…', share:1, jobs:() => ["700 16px 'Crimson Text'",'16px Bellwake'].map(font => () => document.fonts.load(font)) },
+  { label:'Loading the test room…', share:9, jobs:() => [
+    () => import('./js/render/vfx/settings.js'),
+    () => import('./js/render/effects.js'),
+    () => import('./js/render/stages.js'),
+    () => import('./js/data/casts.js'),
+    () => import('./js/gameplay/skills.js'),
+    () => import('./js/render/vfx/transitions.js'),
+    () => import('./js/render/vfx/transition-preview.js'),
+    () => import('./js/render/vfx/dummy-preview.js'),
+    () => import('./js/render/vfx/biomes.js'),
+    () => import('./js/render/vfx/falls-plan.js'),
+    () => import('./js/render/vfx/cave-plan.js'),
+    () => import('./js/render/buildings/showroom.js'),
+    () => import('./js/data/lighting.js'),
+    () => import('./js/render/trees/showroom.js'),
+    () => import('./js/render/goods/showroom.js'),
+    () => import('./js/render/vfx/groves.js'),
+    () => import('./js/render/vfx/city.js'),
+    () => import('./js/render/vfx/dialogue-preview.js'),
+    () => import('./js/render/vfx/walk-preview.js'),
+    () => import('./js/render/vfx/pointing-preview.js'),
+    () => import('./js/render/vfx/statuses.js'),
+    () => import('./js/render/renderer3d.js'),
+    () => import('./js/render/vfx/biome-parts.js'),
+    () => import('./js/render/models/world-models.js'),
+    () => import('./js/ui/settings-menu.js'),
+    () => import('./js/ui/fps.js'),
+    () => import('./js/render/gpu-cost.js'),
+    () => import('./js/render/overdraw.js'),
+    () => import('./js/render/mesh-view.js'),
+    () => import('./js/ui/camera-keys.js'),
+    () => import('./js/gameplay/map.js'),
+    () => import('./js/gameplay/entities.js'),
+    () => import('./js/gameplay/hex.js'),
+    () => import('./js/gameplay/rules.js'),
+    () => import('./js/data/statuses.js'),
+  ].map(kept) },
+],(share,label) => dawn.show(share*CODE,label));
+const [ // in the order of the list above
+  { gradeControls, loadEffects, mountEffects, paintControls, roomControls }, // settings.js
+  { EFFECTS, effect: fxNamed, travels }, // effects.js
+  { rehearse }, // stages.js
+  { CASTS }, // casts.js
+  { SKILLS }, // skills.js
+  { transitions }, // transitions.js
+  { transitionPreview }, // transition-preview.js
+  { dummyPreview }, // dummy-preview.js
+  { biomes, mountBiomes, hill, stage, layoutBiome, reliefOf, SIDE }, // biomes.js
+  { fallsPlan }, // falls-plan.js
+  { cavePlan }, // cave-plan.js
+  { mountBuilding }, // showroom.js
+  { LIGHT, LIGHTING }, // lighting.js
+  { mountTrees }, // showroom.js
+  { mountGoods }, // showroom.js
+  { planGrove }, // groves.js
+  { onStreet }, // city.js
+  { mountTalks }, // dialogue-preview.js
+  { mountWalking }, // walk-preview.js
+  { mountPointing, targetScene }, // pointing-preview.js
+  { STATUSES, STACKS, nameOf, wear }, // statuses.js
+  { Renderer }, // renderer3d.js
+  { loadBiomes }, // biome-parts.js
+  { createCreature, createTrees, recordsOf }, // world-models.js
+  { mountSettings }, // settings-menu.js
+  { mountFps }, // fps.js
+  { trackGpuMemory }, // gpu-cost.js
+  { OverdrawView }, // overdraw.js
+  { MeshView }, // mesh-view.js
+  { mountCameraKeys }, // camera-keys.js
+  { WorldMap }, // map.js
+  { makeEnemy }, // entities.js
+  { CELL, ROW, hx, hz, hexDist, worldToHex }, // hex.js
+  { applyElement }, // rules.js
+  { STATUS }, // statuses.js
+] = code;
 
 // Showroom areas are discs in world space: a hex-distance disc is a hexagon, which is the lattice showing through.
 const metresApart = (x,y,cx,cy) => Math.hypot(hx(x,y)-hx(cx,cy), hz(x,y)-hz(cx,cy));
@@ -335,9 +391,10 @@ const get = id => document.getElementById(id);
 const map = new WorldMap(SIDE, SIDE, new Uint8Array(SIDE*SIDE));
 const state = { entities:{}, surfaces:{}, time:720 };
 get('stage').textContent = 'Preparing the 3D scene…';
+dawn.show(CODE,'Preparing the 3D scene…');
 await loadBiomes();
 const r = new Renderer(document.querySelector('canvas'), { map, state }, { reduced, tools: { trackGpuMemory, MeshView, OverdrawView } });
-const loader = mountLoadingScreen(r); // a biome loads behind it
+const loader = mountLoadingScreen(r,document.body,{face:dawn,from:CODE}); // a biome loads behind it
 // Rocks and walls stand still: redraw the shadow map only when something can move.
 r.gl.shadowMap.autoUpdate = false;
 function updateShadows() {
@@ -538,7 +595,11 @@ function pickButton(parent,label,onclick) {
 }
 const press = (buttons,active) => { for (const [key,b] of buttons) b.setAttribute('aria-pressed',String(key === active)); };
 // Another biome is built at once: the loading screen comes first, so that the page does not stand still without a word.
-for (const item of biomes) biomeButtons.set(item,pickButton(get('biomes'),item.name,()=>item === biome ? setBiome(item) : loader.cover(()=>setBiome(item))));
+for (const item of biomes) biomeButtons.set(item,pickButton(get('biomes'),item.name,()=>{
+  if (item === biome) { setBiome(item); return; }
+  dawn.title(item.name); dawn.show(0,'Preparing the ground…');
+  loader.cover(()=>setBiome(item));
+}));
 for (const [title,list] of sections) {
   const box = document.createElement('section'), items = document.createElement('div');
   box.className = 'panel';
@@ -766,7 +827,7 @@ function plantGrove() {
   if (list.length) grove = {wood:createTrees(r,list,{clear:.4}), cells:list.flatMap(trunk)};
   if (grove) { grove.list = list; r.loading?.wait(grove.wood.ready,'Growing trees'); } // the loading screen stays until they stand
 }
-// What casts a shadow here is in no simulation, so the map says it to the rules (sim/shade.js).
+// What casts a shadow here is in no simulation, so the map says it to the rules (gameplay/shade.js).
 const none = [];
 let shading = '', saplings = none, shadyGrove = null;
 function castShade() {
@@ -928,4 +989,5 @@ const warmed = r.warm();
 if (effect?.status) r.bodies.prepare(); // begin now: the page opens meanwhile, and the status shows a little later
 warmed.then(()=>draw(last = performance.now())).catch(e=>reportFailure(e.message));
 </script>
+</body>
 </html>

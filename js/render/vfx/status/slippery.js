@@ -4,7 +4,7 @@
 // On ice, and anywhere else, the film is pale and cold; on oil it is dark with a violet sheen.
 import * as THREE from 'three';
 import { STATUS_ID } from '../../../data/enums.js';
-import { SURFACE } from '../../../sim/enums.js';
+import { SURFACE } from '../../../gameplay/enums.js';
 import { hash } from '../../../rng.js';
 import { GLINT, DOT, DROP, STAIN } from './sprites.js';
 import { slipperyFilmVertex, slipperyFilmFragment, slipperySkidVertex, slipperySkidFragment, slipperyGlazeHead, slipperyGlazeColor, slipperyGlazeShine } from '../../shaders/status-slippery.glsl.js';

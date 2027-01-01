@@ -5,12 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { Game } from '../js/sim/game.js';
-import { botPrep } from '../js/sim/bots.js';
-import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from '../js/sim/interact.js';
+import { Game } from '../js/gameplay/game.js';
+import { botPrep } from '../js/gameplay/bots.js';
+import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from '../js/gameplay/interact.js';
 import { ITEMS } from '../js/data/items.js';
 import { KIND } from '../js/data/enums.js';
-import { OPTION } from '../js/sim/enums.js';
+import { OPTION } from '../js/gameplay/enums.js';
 import { LEVELS } from '../js/data/levels.js';
 import { CLASSES } from '../js/data/classes.js';
 

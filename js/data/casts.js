@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { Cast, CastId, EffectId, Flight, SkillId, Windup } from './types.js' */
-// How an ability is carried out: the layer between the rules of combat (sim/skills.js, sim/rules.js), which know
+// How an ability is carried out: the layer between the rules of combat (gameplay/skills.js, gameplay/rules.js), which know
 // nothing of looks, and the renderer, which knows nothing of rules. An entry only names things:
 //
 //   windup   what the body of the caster does (render/motions.js) and for how long, in ms

@@ -2,7 +2,7 @@
 import { BIOME, PLANT, RELIEF, RIVER } from '../enums.js';
 import { WEATHER } from '../../data/enums.js';
 import { mountRoads } from './roads.js';
-import { WX } from '../../sim/weather.js';
+import { WX } from '../../gameplay/weather.js';
 import { LIGHT, LIGHTING } from '../../data/lighting.js';
 import { initWeather } from '../../ui/weather.js';
 

@@ -3,7 +3,7 @@
 //
 // The map has one level of water and no ground below it, so the land rises first, and what is deep is cut down into that.
 import { hash, mulberry32, vnoise } from '../../rng.js';
-import { CELL, ROW } from '../../sim/hex.js';
+import { CELL, ROW } from '../../gameplay/hex.js';
 
 /** Cells of the plot to each side. The map is three plots wide and three deep. */
 export const PLOT = Math.round(40/CELL), SIDE = PLOT*3;

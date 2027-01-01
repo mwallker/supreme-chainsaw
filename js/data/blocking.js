@@ -3,7 +3,7 @@
 // What keeps creatures from walking where it is. Everything on a map is of some kind, and every kind has a row of data with `block`:
 // the ground in tiles.js, the objects of the game in objects.js, and all the rest here. Ask blocks(), and never go by the name of a kind.
 //
-// Two things are no mark of a kind: a step that is too high (CLIMB in sim/map.js), and the body of a creature, which is in the way of all
+// Two things are no mark of a kind: a step that is too high (CLIMB in gameplay/map.js), and the body of a creature, which is in the way of all
 // others but not in its own (`footprint` there).
 import { KIND } from './enums.js';
 import { OBJECTS } from './objects.js';
@@ -16,14 +16,14 @@ const fixtures = /** @satisfies {Record<string, Fixture>} */ ({
   spar: { n: 'Crystal', block: true, from: 0.36 },
   thorn: { n: 'Thorns', block: true, from: 0.36 },
   stalagmite: { n: 'Stalagmite', block: true, from: 0.36 },
-  cliff: { n: 'Cliff', block: true }, // the wall itself, on cells that are tooSteep(), see sim/walking.js
+  cliff: { n: 'Cliff', block: true }, // the wall itself, on cells that are tooSteep(), see gameplay/walking.js
   stone: { n: 'Pebbles', block: false },
   grass: { n: 'Grass', block: false },
   herb: { n: 'Herbs', block: false },
   flower: { n: 'Flowers', block: false },
   lupine: { n: 'Lupines', block: false },
   pad: { n: 'Lily Pads', block: false },
-  // what belongs to a house, see plans/house.js. Chests are objects
+  // what belongs to a house, see blueprints/house.js. Chests are objects
   chimney: { n: 'Chimney', block: true },
   hearth: { n: 'Hearth', block: true },
   bed: { n: 'Bed', block: true },

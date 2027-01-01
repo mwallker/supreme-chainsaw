@@ -3,10 +3,10 @@
 import { CLASSES } from '../../data/classes.js';
 import { ENEMIES } from '../../data/enemies.js';
 import { STATUS } from '../../data/statuses.js';
-import { SKILLS, skillRange } from '../../sim/skills.js';
-import { weaponOf } from '../../sim/entities.js';
-import { CELL } from '../../sim/hex.js';
-import { lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../../sim/light.js';
+import { SKILLS, skillRange } from '../../gameplay/skills.js';
+import { weaponOf } from '../../gameplay/entities.js';
+import { CELL } from '../../gameplay/hex.js';
+import { lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../../gameplay/light.js';
 import { esc } from '../../util.js';
 import { skillIcon } from '../skill-art.js';
 import { $, $$ } from './dom.js';

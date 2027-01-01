@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GROUP, LAYER, PLANT } from '../enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
-import { ELEV } from '../../sim/map.js';
+import { ELEV } from '../../gameplay/map.js';
 import { groundPaint, groundPieces } from '../ground.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';

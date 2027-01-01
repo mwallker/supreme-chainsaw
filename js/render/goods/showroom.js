@@ -1,11 +1,11 @@
 import { BARREL, idsOf } from '../../data/enums.js';
 import { AUTO, GOODS_KIND } from '../enums.js';
-import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, worldToHex } from '../../gameplay/hex.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
 import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
-import { stains } from '../../plans/woods.js';
+import { stains } from '../../blueprints/woods.js';
 
 const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest', strongbox:'Strongbox'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */

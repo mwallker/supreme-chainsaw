@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Dice, randomSeed } from '../js/sim/dice.js';
+import { Dice, randomSeed } from '../js/gameplay/dice.js';
 import { mulberry32 } from '../js/rng.js';
-import { Game } from '../js/sim/game.js';
+import { Game } from '../js/gameplay/game.js';
 import { discTiles } from '../js/util.js';
 
 const dice = (seed) => new Dice({ dice: seed });
@@ -58,7 +58,7 @@ test('a game starts its dice from the seed, and a save goes on where it stopped'
 
 // A draw or a clock that the seed does not know would make two runs differ.
 test('the rules use neither Math.random nor Date.now', () => {
-  const dir = new URL('../js/sim/', import.meta.url);
+  const dir = new URL('../js/gameplay/', import.meta.url);
   const found = fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js')).flatMap((f) =>
     fs.readFileSync(new URL(f, dir), 'utf8').split('\n').flatMap((line, i) => (/Math\.random|Date\.now|\bpick\b.*from '\.\.\/util\.js'|randomCode/.test(line) ? [`${f}:${i + 1}`] : [])));
   assert.deepEqual(found, []);

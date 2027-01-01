@@ -16,7 +16,7 @@
     "stress": "node tools/stress.mjs",
     "deps": "node tools/deps-map.mjs",
     "lint": "oxlint",
-    "typecheck": "tsc && tsc -p tsconfig.sim.json"
+    "typecheck": "tsc && tsc -p tsconfig.gameplay.json"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

@@ -278,7 +278,7 @@ export class Element {
  * hidden one by one, because `show` rebuilds only the list of triangles to draw.
  */
 export class Assembly {
-  /** `stain` is what the colour of all wood is multiplied by, see plans/woods.js, and `wooden(u,v)` says which points of the sheet are wood. */
+  /** `stain` is what the colour of all wood is multiplied by, see blueprints/woods.js, and `wooden(u,v)` says which points of the sheet are wood. */
   constructor({warp,shade,stain,wooden=isWood}={}) { this.wooden = wooden; this.warp = warp; this.shade = shade; this.stain = stain; this.parts = new Map(); this.rims = []; this.softs = []; this.kin = []; this.clan = 0; this.shapes = Object.fromEntries(layers.map(l=>[l,new Shape()])); }
   /**
    * Stamp `element` with its origin at `o` and its axes along X, Y and Z, whose lengths scale it.

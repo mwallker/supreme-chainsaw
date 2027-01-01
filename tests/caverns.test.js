@@ -12,9 +12,9 @@ register('data:text/javascript,' + encodeURIComponent(
 const { biomes, layoutBiome, stage, SIDE } = await import('../js/render/vfx/biome-profiles.js');
 const { ROCK, SOLID, cavePlan } = await import('../js/render/vfx/cave-plan.js');
 const { dripLevel, dripShape, sparShape } = await import('../js/render/vfx/cave-stone.js');
-const { WorldMap } = await import('../js/sim/map.js');
+const { WorldMap } = await import('../js/gameplay/map.js');
 const { TILES } = await import('../js/data/tiles.js');
-const { CELL, hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
+const { CELL, hx, hz, neighbors, worldToHex } = await import('../js/gameplay/hex.js');
 
 const biome = biomes.find((b) => b.id === 'caverns');
 for (let seed = 0; seed < 60; seed++) {
