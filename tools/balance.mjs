@@ -13,7 +13,6 @@ import { Worker, isMainThread } from 'node:worker_threads';
 import { Game } from '../js/sim/game.js';
 import { LEVELS, SIZE_HP } from '../js/data/levels.js';
 import { CLASSES } from '../js/data/classes.js';
-import { mulberry32 } from '../js/rng.js';
 import { botPrep } from '../js/sim/bots.js';
 
 const args = process.argv.slice(2);
@@ -38,10 +37,8 @@ const charFor = (cls, i) => {
 
 /** Plays one campaign. Returns per-encounter records. */
 export function runCampaign({ comp, seed, playerBrain = 'smart', enemyBrain = 'smart', rest = 'checkpoints' }) {
-  const realRandom = Math.random;
-  Math.random = mulberry32(seed);
   let t = 0;
-  const G = new Game({ level: 0, clock: () => t, headless: true, enemyBrain });
+  const G = new Game({ level: 0, seed, clock: () => t, headless: true, enemyBrain });
   G.playerBrain = playerBrain;
   const party = comp.map((cls, i) => {
     const pid = 'bot' + i;
@@ -53,45 +50,43 @@ export function runCampaign({ comp, seed, playerBrain = 'smart', enemyBrain = 's
   const records = [];
   const stalls = [];
   let alive = true;
-  try {
-    for (let L = 0; L < LEVELS.length; L++) {
-      if (L > 0) G.loadLevel(L);
-      fullRest();
-      for (const enc of LEVELS[L].encounters) {
-        if (enc.checkpoint) { fullRest(); continue; }
-        if (rest === 'always') fullRest();
-        const info = G.state.levelInfo.encounters.find((e) => e.id === enc.id);
-        for (const p of party) botPrep(G, p);
-        const potionsBefore = party.reduce((a, p) => a + p.inv.filter((s) => s.id === 'healing_potion').reduce((b, s) => b + s.q, 0), 0);
-        let attempts = 0, firstWin = null, win = false, rounds = 0, downs = 0;
-        while (attempts < 3 && !win) {
-        attempts++;
-        // the party arrives at the edge of the clearing; the fight starts (initiative decides who acts first)
-        for (const p of party) { const [x, y] = G.freeTileNear(info.entry[0] + Math.sign(info.x - info.entry[0]) * 4, info.entry[1]); G.place(p, x, y); }
-        G.startCombat(Object.values(G.state.entities).filter((e) => e.grp === enc.id && !e.dead).map((e) => e.id));
-        const downed = new Set();
-        const onDown = () => { for (const p of party) if (p.downed) downed.add(p.id); };
-        G.events.on('log', onDown);
-        const rounds0 = G.runCombat(40);
-        G.events.off('log', onDown);
-        G.drain();
-        if (rounds0 == null || G.state.combat) { stalls.push(`${enc.id} seed ${seed}`); G.state.combat = null; }
-        win = G.encounterCleared(enc.id) && party.some((p) => !p.downed);
-        if (firstWin === null) { firstWin = win; rounds = G.lastRounds || 0; downs = downed.size; }
-        if (!win) { G.state.combat = null; fullRest(); for (const p of party) botPrep(G, p); }
-        }
-        if (!win) { // give up: clear the fight so later encounters still get samples
-          for (const e of Object.values(G.state.entities)) if (e.grp === enc.id) e.dead = true;
-          alive = false; fullRest();
-        }
-        const hpLeft = party.reduce((a, p) => a + Math.max(0, p.hp), 0) / party.reduce((a, p) => a + p.maxHp, 0);
-        const potionsAfter = party.reduce((a, p) => a + p.inv.filter((s) => s.id === 'healing_potion').reduce((b, s) => b + s.q, 0), 0);
-        records.push({ level: L, enc: enc.id, name: enc.name, win: firstWin, eventual: win, attempts, rounds, hpLeft: firstWin ? hpLeft : 0, downs, potions: Math.max(0, potionsBefore - potionsAfter), size: comp.length });
-        for (const p of party) { if (p.downed) { p.downed = false; p.hp = Math.max(1, Math.floor(p.maxHp * 0.25)); } }
-        for (const p of party) botPrep(G, p);
+  for (let L = 0; L < LEVELS.length; L++) {
+    if (L > 0) G.loadLevel(L);
+    fullRest();
+    for (const enc of LEVELS[L].encounters) {
+      if (enc.checkpoint) { fullRest(); continue; }
+      if (rest === 'always') fullRest();
+      const info = G.state.levelInfo.encounters.find((e) => e.id === enc.id);
+      for (const p of party) botPrep(G, p);
+      const potionsBefore = party.reduce((a, p) => a + p.inv.filter((s) => s.id === 'healing_potion').reduce((b, s) => b + s.q, 0), 0);
+      let attempts = 0, firstWin = null, win = false, rounds = 0, downs = 0;
+      while (attempts < 3 && !win) {
+      attempts++;
+      // the party arrives at the edge of the clearing; the fight starts (initiative decides who acts first)
+      for (const p of party) { const [x, y] = G.freeTileNear(info.entry[0] + Math.sign(info.x - info.entry[0]) * 4, info.entry[1]); G.place(p, x, y); }
+      G.startCombat(Object.values(G.state.entities).filter((e) => e.grp === enc.id && !e.dead).map((e) => e.id));
+      const downed = new Set();
+      const onDown = () => { for (const p of party) if (p.downed) downed.add(p.id); };
+      G.events.on('log', onDown);
+      const rounds0 = G.runCombat(40);
+      G.events.off('log', onDown);
+      G.drain();
+      if (rounds0 == null || G.state.combat) { stalls.push(`${enc.id} seed ${seed}`); G.state.combat = null; }
+      win = G.encounterCleared(enc.id) && party.some((p) => !p.downed);
+      if (firstWin === null) { firstWin = win; rounds = G.lastRounds || 0; downs = downed.size; }
+      if (!win) { G.state.combat = null; fullRest(); for (const p of party) botPrep(G, p); }
       }
+      if (!win) { // give up: clear the fight so later encounters still get samples
+        for (const e of Object.values(G.state.entities)) if (e.grp === enc.id) e.dead = true;
+        alive = false; fullRest();
+      }
+      const hpLeft = party.reduce((a, p) => a + Math.max(0, p.hp), 0) / party.reduce((a, p) => a + p.maxHp, 0);
+      const potionsAfter = party.reduce((a, p) => a + p.inv.filter((s) => s.id === 'healing_potion').reduce((b, s) => b + s.q, 0), 0);
+      records.push({ level: L, enc: enc.id, name: enc.name, win: firstWin, eventual: win, attempts, rounds, hpLeft: firstWin ? hpLeft : 0, downs, potions: Math.max(0, potionsBefore - potionsAfter), size: comp.length });
+      for (const p of party) { if (p.downed) { p.downed = false; p.hp = Math.max(1, Math.floor(p.maxHp * 0.25)); } }
+      for (const p of party) botPrep(G, p);
     }
-  } finally { Math.random = realRandom; }
+  }
   return { records, stalls, completed: alive, levels: party.map((p) => p.level) };
 }
 
