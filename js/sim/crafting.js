@@ -7,6 +7,7 @@ import { RECIPES, RECIPE_BY_ID, STATION_TOOLS } from '../data/recipes.js';
 import { OBJECTS } from '../data/objects.js';
 import { dist } from '../util.js';
 import { countItem, takeItem, addItem, hasToolItem } from './entities.js';
+/** @import { ItemId } from '../data/types.js' */
 
 /** What comes of putting things together. */
 const COMBINE = Object.freeze({ RECIPE: 'recipe', COAT: 'coat' });
@@ -58,7 +59,7 @@ export function matchCombination(stacks) {
 
 export function recipeMissing(state, e, r, checkIngredients = true) {
   const miss = [];
-  if (checkIngredients) for (const [id, q] of Object.entries(r.in)) if (countItem(e, id) < q) miss.push(`${q}× ${ITEMS[id].n}`);
+  if (checkIngredients) for (const [id, q] of /** @type {[ItemId, number][]} */ (Object.entries(r.in))) if (countItem(e, id) < q) miss.push(`${q}× ${ITEMS[id].n}`);
   if (r.tool && !hasTool(state, e, r.tool)) miss.push(`tool: ${toolName(r.tool)}`);
   if (r.station && !nearStation(state, e, r.station)) miss.push(`near a ${r.station === STATION.FORGE || r.station === STATION.CAMPFIRE ? 'lit ' : ''}${OBJECTS[r.station].n}`);
   return miss;
@@ -110,7 +111,7 @@ export function craftRecipe(G, pid, e, rid, apPaid = false) {
   const miss = recipeMissing(G.state, e, r);
   if (miss.length) return G.tell(pid, 'Missing: ' + miss.join(', '));
   if (!apPaid && !G.spendAp(pid, e, 1)) return;
-  for (const [id, q] of Object.entries(r.in)) takeItem(e, id, q);
+  for (const [id, q] of /** @type {[ItemId, number][]} */ (Object.entries(r.in))) takeItem(e, id, q);
   const [oid, oq] = r.out;
   // poison brewed at an alchemy table comes out stronger than a camp-side brew
   // freshly forged gear is hot for a little while: that is the moment to quench it (I7)

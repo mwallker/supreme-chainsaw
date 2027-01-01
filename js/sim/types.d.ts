@@ -13,6 +13,8 @@ export type NpcId = ValueOf<typeof E.NPC>;
 
 // ---- what a creature carries
 
+/** A stack that lies in a bag or on the ground: it has its number. */
+export type BagStack = D.ItemStack & { q: number };
 /** Rounds left of each status that is on a creature. */
 export type Statuses = Partial<Record<D.StatusId, number>>;
 export interface SkillSlot { id: D.SkillId; cd: number }
@@ -49,7 +51,7 @@ export interface Player extends CreatureBase {
   attrs: D.Attrs;
   maxHp: number; ap: number; mp: number;
   level: number; xp: number; pts: number;
-  inv: D.ItemStack[]; eq: Equipment; skills: SkillSlot[]; passive: string | null;
+  inv: BagStack[]; eq: Equipment; skills: SkillSlot[]; passive: string | null;
   online?: boolean;
   /** who plays it now */
   pid?: string;
@@ -70,7 +72,7 @@ export interface EnemyEntity extends CreatureBase {
   dm?: number;
   stationary?: boolean; noticeRange?: number;
   /** what can be looted from the body */
-  items?: D.ItemStack[];
+  items?: BagStack[];
   skinned?: boolean;
   /** what some bosses count: rounds, phases, who a bolt is about to hit, when fire last touched them */
   sc?: number; ph?: number; pending?: string; sear?: number; seared?: number;
@@ -87,7 +89,7 @@ export interface ObjectEntity extends EntityBase {
   hp?: number; uses?: number; life?: number; cd?: number; burn?: number; ql?: number;
   lit?: boolean; locked?: boolean; flinty?: boolean; tapped?: boolean;
   picked?: number; herb?: D.ItemId; liquid?: string;
-  items?: D.ItemStack[];
+  items?: BagStack[];
   /** what a loose rock falls on */
   tx?: number; ty?: number;
   /** what sets off a trap, the end of its item */
