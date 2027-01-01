@@ -1,4 +1,4 @@
-// Pointers of stained glass, one for each kind of target (data/targets.js): an arrow of silver with cream and blue glass, a sign of cut stone on top of it,
+// Pointers of stained glass, one for each kind of target (data/targets.js): an arrow of silver with cream and blue glass, a sign of cut stone under it,
 // and a sword for an enemy. They are painted from shapes and materials (data/pointer-art.js) at whatever size is asked for, into plain pixels, so the
 // same painter runs without a screen. The browser gets them as pictures for CSS `cursor`: the system draws them, and they never lag behind the mouse.
 import { TARGET } from '../data/enums.js';
@@ -12,9 +12,9 @@ const ACROSS = 392, MARGIN = 10;
 export const OUT_OF_REACH = 'out-of-reach';
 /** The size of the pointers in the game, in pixels of CSS. */
 export const POINTER_SIZE = 40;
-/** How far each sign is moved up and to the left from where the reference has it, so that it lies on the arrow and covers part of it. */
-const ON_ARROW = {
-  [TARGET.ALLY]: 36, [TARGET.NPC]: 36, [TARGET.LOOT]: 60, [TARGET.GATHER]: 56, [TARGET.USE]: 42, [TARGET.BREAK]: 40, [TARGET.HAZARD]: 74, [OUT_OF_REACH]: 48,
+/** How far each sign is moved up and to the left from where the reference has it, so that it lies under the arrow, partly covered. */
+const UNDER_ARROW = {
+  [TARGET.ALLY]: 16, [TARGET.NPC]: 14, [TARGET.LOOT]: 46, [TARGET.GATHER]: 46, [TARGET.USE]: 32, [TARGET.BREAK]: 32, [TARGET.HAZARD]: 38, [OUT_OF_REACH]: 34,
 };
 /** The pointers there are: by kind of target, `plain` for all else, and OUT_OF_REACH. */
 export const POINTERS = Object.freeze(Object.keys(POINTER_ART.kinds));
@@ -111,10 +111,9 @@ function finish(steps) { let step = steps.next(); while (!step.done) step = step
 export const paintPointer = (kind, size) => finish(painting(kind, size));
 /** The same in steps, a row at a time, for whoever must not hold up a frame. */
 function* painting(kind, size) {
-  const scale = size / ACROSS, fine = size < 100 ? 4 : size < 200 ? 3 : 2, step = 1 / (scale * fine), wide = size * fine, first = `${POINTER_ART.kinds[kind][0]} ${size}`, begun = arrows.get(first), colors = begun ? begun.slice() : new Float32Array(wide * wide * 4), out = [0, 0, 0], all = { d: 0, nx: 0, ny: 0 };
-  for (const [index, part] of POINTER_ART.kinds[kind].map(ready).entries()) {
-    if (!index && begun) continue;
-    const shift = index ? ON_ARROW[kind] ?? 0 : 0; // the arrow comes first
+  const scale = size / ACROSS, fine = size < 100 ? 4 : size < 200 ? 3 : 2, step = 1 / (scale * fine), wide = size * fine, out = [0, 0, 0], all = { d: 0, nx: 0, ny: 0 };
+  /** Adds a part to `colors`, moved `shift` up and to the left. */
+  function* lay(part, shift, colors) {
     const ink = part.ink > 5 ? Math.max(part.ink, .9 / scale) : part.ink, [x0, y0, x1, y1] = part.box; // the line round a pointer never gets too thin to see
     const from = (v) => Math.max(0, Math.floor((v - ink - shift + MARGIN) / step)), to = (v) => Math.min(wide, Math.ceil((v + ink - shift + MARGIN) / step));
     for (let j = from(y0); j < to(y1); j++) {
@@ -127,11 +126,19 @@ function* painting(kind, size) {
         colors[at] = c[0]; colors[at + 1] = c[1]; colors[at + 2] = c[2]; colors[at + 3] = 1;
       }
     }
-    if (!index) {
-      if (arrows.size > 1) arrows.delete(arrows.keys().next().value);
-      arrows.set(first, colors.slice());
-    }
   }
+  const [head, ...rest] = POINTER_ART.kinds[kind], first = `${head} ${size}`, colors = new Float32Array(wide * wide * 4);
+  let top = arrows.get(first);
+  if (!top) {
+    top = new Float32Array(wide * wide * 4);
+    yield* lay(ready(head), 0, top);
+    if (arrows.size > 1) arrows.delete(arrows.keys().next().value);
+    arrows.set(first, top);
+  }
+  const under = UNDER_ARROW[kind]; // a sign lies under its arrow; a sword has none, and its parts go one over another
+  if (under === undefined) colors.set(top);
+  for (const index of rest) yield* lay(ready(index), under ?? 0, colors);
+  if (under !== undefined) for (let at = 0; at < colors.length; at += 4) if (top[at + 3]) colors.set(top.subarray(at, at + 4), at);
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
