@@ -3,7 +3,7 @@ import { Emitter } from '../util.js';
 import { WorldMap, buildIndex } from '../sim/map.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 
-export const PROTOCOL = 9; // 9: talks that others listen to. 8: abilities come in stages, as 'cast' and 'impact' events. 7: shared quest state, vulnerable NPCs, dialogue and exploration
+export const PROTOCOL = 10; // 10: versioned terrain encoding. 9: talks that others listen to. 8: abilities come in stages.
 export const HOST_PID = 'host';
 export const HOST_TOKEN = 'host'; // the host's own entry in `owners`
 const HEARTBEAT_TIMEOUT = 30000; // generous: slow machines and background tabs stall main threads
