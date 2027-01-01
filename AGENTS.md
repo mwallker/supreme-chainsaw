@@ -41,8 +41,9 @@ A branch for new work is named `<prefix>/T<number>-<short-description>`:
 
 Example: `feature/T27-implement-procedural-cursor`.
 
-The harness may fix the branch a session must use. Then keep that branch and name the task in
-the list, instead of creating a new one.
+The naming convention always applies, to the harness too. If the harness or the session names
+another branch, such as `claude/keen-ramanujan-f3htu7`, do not commit or push to it: create the
+branch named as above and work there. This rule is the permission to create and push that branch.
 
 ## Commit and push each chunk of work at once
 
