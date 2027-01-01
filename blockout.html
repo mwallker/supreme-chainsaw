@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="js/ui/no-browser-menu.js"></script>
+<title>Emberwake · Blockout of the lake city</title>
+<style>
+  html, body { height:100% }
+  body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
+  canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab }
+  nav { position:fixed; left:12px; bottom:12px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; background:#181b20ed; border-radius:10px }
+  button { font:inherit; color:inherit; background:#2a2e35; border:1px solid #4b4a45; border-radius:6px; padding:5px 10px; cursor:pointer }
+  button[aria-pressed=true] { background:#5a4423; border-color:#d97b32 }
+  a { color:#ffd47d }
+  body.bare nav { display:none }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<canvas></canvas>
+<nav>
+  <button id="picture">Picture view</button>
+  <button id="wire" aria-pressed="false">Wireframe</button>
+  <span>Drag to go around the city, wheel to come closer</span>
+  <a href="vfx-showroom.html">Playground</a>
+</nav>
+<script type="module">
+// Basic shapes that settle where things stand in a vista, see js/render/blockout/lake-city.js.
+//   wire=1   as a wireframe      bare=1   without the buttons      turn=40 near=.8   gone around the city by degrees, and closer
+import * as THREE from 'three';
+import { createLakeCity, lightLakeCity, framePicture, EYE_AT, CITY_AT, PITCH } from './js/render/blockout/lake-city.js';
+
+const query = new URLSearchParams(location.search), canvas = document.querySelector('canvas'), wire = document.getElementById('wire');
+document.body.classList.toggle('bare',query.get('bare')==='1');
+const gl = new THREE.WebGLRenderer({canvas,antialias:true}), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40,1,.2,8000);
+const vista = createLakeCity();
+scene.add(vista.group);
+lightLakeCity(scene);
+
+// The camera goes around the city on a ball through the place of the viewer, and looks as it did there, turned along.
+const home = new THREE.Spherical().setFromVector3(EYE_AT.clone().sub(CITY_AT)), way = home.clone();
+let waiting = false;
+function draw() {
+  waiting = false;
+  camera.position.setFromSpherical(way).add(CITY_AT);
+  camera.rotation.set(PITCH+way.phi-home.phi,way.theta-home.theta,0,'YXZ');
+  gl.render(scene,camera);
+  window.blockout = {calls:gl.info.render.calls, triangles:gl.info.render.triangles};
+}
+const redraw = () => { if (!waiting) { waiting = true; requestAnimationFrame(draw); } };
+const go = (theta,phi,radius) => {
+  way.set(THREE.MathUtils.clamp(radius,home.radius*.15,home.radius*3),THREE.MathUtils.clamp(phi,.05,Math.PI/2-.02),theta);
+  redraw();
+};
+function wireframe(on) { vista.wireframe(on); wire.setAttribute('aria-pressed',String(on)); redraw(); }
+function resize() {
+  gl.setPixelRatio(Math.min(2,devicePixelRatio));
+  gl.setSize(innerWidth,innerHeight,false);
+  framePicture(camera,innerWidth,innerHeight);
+  redraw();
+}
+addEventListener('resize',resize);
+canvas.addEventListener('pointerdown',e=>canvas.setPointerCapture(e.pointerId));
+canvas.addEventListener('pointermove',e=>{ if (canvas.hasPointerCapture(e.pointerId)) go(way.theta-e.movementX*.005,way.phi-e.movementY*.004,way.radius); });
+canvas.addEventListener('wheel',e=>{ e.preventDefault(); go(way.theta,way.phi,way.radius*Math.exp(e.deltaY*.001)); },{passive:false});
+document.getElementById('picture').onclick = () => { way.copy(home); redraw(); };
+wire.onclick = () => wireframe(wire.getAttribute('aria-pressed')!=='true');
+
+resize();
+if (query.get('wire')==='1') wireframe(true);
+if (query.has('turn') || query.has('near')) { const turn = Number(query.get('turn') ?? 0); go(home.theta+THREE.MathUtils.degToRad(turn),turn ? 1.15 : home.phi,home.radius*Number(query.get('near') ?? 1)); }
+</script>
+</html>

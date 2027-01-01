@@ -28,6 +28,7 @@ js/
   render/models/houses.js  the houses of the campaign: they open for the player who is inside
   render/models/woods.js  the trees of the campaign, drawn as the simulation says: alive, burning, burnt or felled
   render/models/merge-parts.js  bakes the parts of a finished creature or object into one mesh for each way they are lit, so that a model is one or two draw calls
+  render/blockout/  layouts of scenes in basic shapes, to agree on where things stand before anything is modelled: lake-city.js, shown by /blockout.html
   render/ground.js  the triangles of the ground, few where it is level, and its colours as textures
   render/vfx/biome-parts.js  the code that only some biomes need, loaded when one is named: the game names those of its locations
   render/vfx/cliffs.js  the rock of steep ground: its paint, and the relief that is carved into the mesh

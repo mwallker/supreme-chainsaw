@@ -23,6 +23,7 @@
        grid-template-areas:"biomes biomes biomes" "effects . settings" "play play play";pointer-events:none}
   .panel {background:#181b20ed;border-radius:10px;pointer-events:auto}
   #biomes {grid-area:biomes;justify-self:center;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px}
+  #biomes a {align-self:center;padding:0 6px;color:#ffd47d}
   #effectList {grid-area:effects;width:264px;overflow:auto;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
   body:has(#performance:not([hidden])) #effectList {margin-bottom:191px} /* the list ends above the performance panel */
   #effectList section {padding:10px;flex:none}
@@ -605,6 +606,7 @@ for (const item of biomes) biomeButtons.set(item,pickButton(get('biomes'),item.n
   dawn.title(item.name); dawn.show(0,'Preparing the ground…');
   loader.cover(()=>setBiome(item));
 }));
+get('biomes').insertAdjacentHTML('beforeend','<a href="blockout.html">Lake city (blockout)</a>');
 for (const [title,list] of sections) {
   const box = document.createElement('section'), items = document.createElement('div');
   box.className = 'panel';

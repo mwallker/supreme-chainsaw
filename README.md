@@ -33,6 +33,7 @@ The dev server swaps edited styles in place and reloads the tab on other changes
 | `ui-components.html` | Interface elements one by one |
 | `render-catalog.html` | Everything the renderer draws |
 | `stress-test.html` | Rendering stress test |
+| `blockout.html` | The view of the lake city, laid out in basic shapes |
 
 ## Modules
 
