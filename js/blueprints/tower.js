@@ -5,7 +5,7 @@
 // one, whose faces lie on a circle. Each face is a line [angle of its way out, distance from the middle]; the corners are where the
 // lines of two faces meet, so that a stage set back is the same faces moved in. A face with openings is flat; on a round tower it is
 // twice as wide as the narrow faces between, so that an arch fits on it.
-import { AUTO, CROWN, MASONRY, TOWER_SHAPE } from '../data/enums.js';
+import { AUTO, CROWN, DOME_FORM, MASONRY, TOWER_SHAPE } from '../data/enums.js';
 import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
 import { archRise } from './masonry.js';
@@ -26,7 +26,7 @@ export const TOWER = Object.freeze({
   belfry: { wide: real(1.5), sill: real(.9), spring: real(2.5) },
   parapet: { out: real(.45), thick: real(.5), high: real(1.1), merlon: real(.9), tooth: real(1.1), gap: real(.7), corbel: real(.6) },
   spire: { low: 2.1, high: 3.4 },                // its height, in radii of the face it stands on
-  dome: { low: .85, high: 1.35 },                // the same for a dome
+  dome: { low: .85, high: 1.35 },                // the same for a round dome; a bell rises a third higher
   eaves: real(.2),
 });
 
@@ -61,10 +61,11 @@ export const lengths = (sides) => { const c = corners(sides); return c.map((p, i
 /**
  * A tower: `shape` (TOWER_SHAPE or auto), `crown` (CROWN or auto) and `height`, the share of the usual one. The plan has its stages
  * from the foot up, each with its faces as [angle, distance], the faces of the inside, the openings of every face, and its crown.
+ * `form` is the outline of a dome (DOME_FORM or auto).
  * `merlons` puts teeth on the parapet of battlements; without them it is flat under its coping.
  * `flank` makes it a tower beside a gate (blueprints/gate.js), of that `radius` and `storeys`: it has no door and no belfry, and arrow slits.
  */
-export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1, flank = null, merlons = false }) {
+export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO, height = 1, flank = null, merlons = false, form: outline = AUTO }) {
   const T = TOWER, rand = mulberry32((seed ^ 0x7a3d1c55) >>> 0), draw = (low, high) => low + (high - low) * rand();
   const shape = wanted === AUTO ? [TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND][Math.floor(rand() * 3)] : wanted;
   const pick = rand(), crown = ending === AUTO ? (pick < .4 ? CROWN.SPIRE : pick < .72 ? CROWN.BATTLEMENT : CROWN.DOME) : ending;
@@ -73,6 +74,8 @@ export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO
   const high = storeys * T.storey, belfry = !flank && gone, stages = flank ? Math.min(2, many) : many, back = draw(T.setback.low, T.setback.high);
   const inner = rand() < .45, rise = draw(T.spire.low, T.spire.high), spire = crown === CROWN.SPIRE || (crown === CROWN.BATTLEMENT && inner) ? rise : crown === CROWN.DOME ? T.dome.low + (T.dome.high - T.dome.low) * (rise - T.spire.low) / (T.spire.high - T.spire.low) : 0;
   const pattern = Math.floor(rand() * 3), turn = Math.floor(rand() * 8);
+  // The outline of a dome, from a stream of its own so that the towers keep the rest.
+  const drawn = mulberry32((seed ^ 0x6c8e9cf5) >>> 0)() < .55 ? DOME_FORM.BELL : DOME_FORM.ROUND, form = outline === AUTO ? drawn : outline;
   // Stages: the lower ones are wider by a set-back each, and every stage begins at the floor of a storey.
   const base = facesOf(shape, radius), cuts = [0];
   for (let k = 1; k < stages; k++) cuts.push(Math.max(cuts[k - 1] + 1, Math.round(storeys * k / stages)));
@@ -94,7 +97,7 @@ export function towerPlan({ seed = 1, shape: wanted = AUTO, crown: ending = AUTO
   const walls = [];
   const foot = corners(grown(list[0].sides, -T.thick / 2)), thick = list[0].sides[0][1] - inside[0][1];
   foot.forEach((p, i) => { const q = foot[(i + 1) % foot.length]; walls.push([p[0], p[1], q[0], q[1], high, thick]); });
-  return { kind: MASONRY.TOWER, seed, shape, crown, high, storeys, round: shape === TOWER_SHAPE.ROUND, stages: list, inside, openings, belfry, spire, merlons, sizes: T, walls, thick: T.thick };
+  return { kind: MASONRY.TOWER, seed, shape, crown, high, storeys, round: shape === TOWER_SHAPE.ROUND, stages: list, inside, openings, belfry, spire, form, merlons, sizes: T, walls, thick: T.thick };
 }
 
 /** How far a tower reaches from its middle, for the ground that it takes: the widest of its foot and its crown. */

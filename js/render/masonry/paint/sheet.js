@@ -21,7 +21,7 @@ export const layout = {
   [PIECE.BLOCK]: { ...at(672, 356, BLOCK), paint: paintBlock },
   [PIECE.GLASS + 0]: { ...at(PAD, 780, GLASS), paint: (p, rand) => paintGlass(p, rand, 0), glass: true },
   [PIECE.GLASS + 1]: { ...at(392, 780, GLASS), paint: (p, rand) => paintGlass(p, rand, 1), glass: true },
-  [PIECE.COPPER]: { ...at(776, 780, COPPER), wraps: true, paint: paintCopper, shade: [6, .3, 1] },
+  [PIECE.COPPER]: { ...at(776, 780, COPPER), paint: paintCopper, shade: [6, .3, 1] },
 };
 for (const [id, { x, y, w, h }] of Object.entries(layout)) if (x + w + PAD > SIDE || y + h + PAD > SIDE) throw new Error(`The masonry piece ${id} does not fit`);
 

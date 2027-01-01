@@ -121,6 +121,8 @@ export const MASONRY = Object.freeze({ WALL: 'wall', ARCADE: 'arcade', TOWER: 't
 export const TOWER_SHAPE = Object.freeze({ SQUARE: 'square', OCTAGON: 'octagon', ROUND: 'round' });
 /** What a tower ends in: a stone spire, battlements on corbels, or a dome of copper. */
 export const CROWN = Object.freeze({ SPIRE: 'spire', BATTLEMENT: 'battlement', DOME: 'dome' });
+/** The outline of a copper dome: a round one on a flared skirt, or a bell that swells and narrows again under its lantern. */
+export const DOME_FORM = Object.freeze({ ROUND: 'round', BELL: 'bell' });
 /** What a bay of a wall has: nothing, a tall pointed window, or an arch that one can walk through. */
 export const BAY = Object.freeze({ BLANK: 'blank', WINDOW: 'window', ARCH: 'arch' });
 export const COLUMN = Object.freeze({ ROUND: 'round', OCTAGON: 'octagon', CLUSTER: 'cluster' });

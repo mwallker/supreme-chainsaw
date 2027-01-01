@@ -112,9 +112,10 @@ function tower(m, plan, rand) {
     return;
   }
   loop(m, corners(top), outs(top), plan.high - T.cornice.high, PROFILE.cornice(T.cornice.high, T.cornice.out), rand);
+  // A dome stands on the cornice, a little inside its edge; a spire overhangs it with its eaves.
+  if (plan.crown === CROWN.DOME) { dome(m, { sides: grown(top, T.cornice.out * .55), y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round, form: plan.form }); return; }
   const base = grown(top, T.cornice.out + T.eaves);
-  if (plan.crown === CROWN.DOME) dome(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
-  else spire(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
+  spire(m, { sides: base, y: plan.high, high: plan.spire * top[0][1], wall: top, round: plan.round });
 }
 
 function gate(m, plan, rand) {

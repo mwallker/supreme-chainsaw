@@ -1,6 +1,6 @@
 // The panel of the playground for walls and arcades of dressed stone: the plan's choices and options, and what to show beside the
 // wall to judge it by, a cottage and a bandit.
-import { AUTO, BAY, COLUMN, CROWN, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } from '../../data/enums.js';
+import { AUTO, BAY, COLUMN, CROWN, DOME_FORM, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } from '../../data/enums.js';
 import { hx, hz } from '../../gameplay/hex.js';
 import { placeAt } from '../../util.js';
 import { stage } from '../vfx/biomes.js';
@@ -17,15 +17,16 @@ const menus = {
   hood: ['Hood ends', { [HOOD_END.RETURN]: 'Turned out', [HOOD_END.STOP]: 'Carved stops', [HOOD_END.BAND]: 'Band along the wall' }],
   shape: ['Plan', { [TOWER_SHAPE.SQUARE]: 'Square', [TOWER_SHAPE.OCTAGON]: 'Octagonal', [TOWER_SHAPE.ROUND]: 'Round' }],
   crown: ['Top', { [CROWN.SPIRE]: 'Stone spire', [CROWN.BATTLEMENT]: 'Parapet on corbels', [CROWN.DOME]: 'Copper dome' }],
+  form: ['Dome', { [DOME_FORM.ROUND]: 'Round', [DOME_FORM.BELL]: 'Bell' }],
 };
 /** The menus and sliders that each kind of building has. */
 const SHOWN = {
   [MASONRY.WALL]: ['bay', 'glazing', 'hood', 'portal', 'bays', 'height', 'ruin'],
   [MASONRY.ARCADE]: ['column', 'bays', 'height', 'ruin'],
-  [MASONRY.TOWER]: ['shape', 'crown', 'merlons', 'height'],
+  [MASONRY.TOWER]: ['shape', 'crown', 'form', 'merlons', 'height'],
   [MASONRY.GATE]: ['shape', 'crown', 'merlons', 'height'],
 };
-const MENUS = ['bay', 'column', 'glazing', 'hood', 'shape', 'crown'];
+const MENUS = ['bay', 'column', 'glazing', 'hood', 'shape', 'crown', 'form'];
 const defaults = () => ({ seed: 718, portal: false, merlons: false, ...Object.fromEntries([...Object.entries(choices).map(([id, all]) => [id, all[0]]), ...Object.entries(options).map(([id, o]) => [id, o.initial])]) });
 const middle = { x: hx(stage.x, stage.y), z: hz(stage.x, stage.y) };
 /** The front looks towards the camera of the playground, a little aslant, so that the buttresses and the depth of the arches show. */
@@ -85,11 +86,11 @@ export function mountMasonry(r, panel, rebuild) {
     seed.value = choice.seed;
     for (const [id, s] of Object.entries(selects)) s.value = choice[id];
     const shown = SHOWN[choice.kind];
-    for (const id of MENUS) selects[id].parentElement.hidden = !shown.includes(id);
+    for (const id of MENUS) selects[id].parentElement.hidden = !shown.includes(id) || id === 'form' && plan.crown !== CROWN.DOME;
     for (const { id, label } of sliders) label.hidden = !shown.includes(id);
     portal.checked = choice.portal; portal.parentElement.hidden = !shown.includes('portal');
     merlons.checked = choice.merlons; merlons.parentElement.hidden = !shown.includes('merlons') || plan.kind === MASONRY.TOWER && plan.crown !== CROWN.BATTLEMENT;
-    const auto = plan.kind === MASONRY.ARCADE ? { column: plan.columns[0].shape } : plan.kind === MASONRY.TOWER ? { shape: plan.shape, crown: plan.crown } : plan.kind === MASONRY.GATE ? { shape: plan.tower.shape, crown: plan.tower.crown } : { hood: plan.hood };
+    const auto = plan.kind === MASONRY.ARCADE ? { column: plan.columns[0].shape } : plan.kind === MASONRY.TOWER ? { shape: plan.shape, crown: plan.crown, form: plan.form } : plan.kind === MASONRY.GATE ? { shape: plan.tower.shape, crown: plan.tower.crown } : { hood: plan.hood };
     for (const [id, value] of Object.entries(auto)) if (choice[id] === AUTO) selects[id].options[0].text = 'Auto: ' + menus[id][1][value].toLowerCase(); else selects[id].options[0].text = 'Auto';
     for (const { id, input, whole } of sliders) { input.value = whole ? choice[id] : Math.round(choice[id] * 100); input.oninput(); }
   }
@@ -116,7 +117,7 @@ export function mountMasonry(r, panel, rebuild) {
   decide();
   const api = {
     prepare: () => { prepareMasonry(r); if (beside) prepareHouses(r); },
-    get key() { return JSON.stringify([choice.seed, choice.kind, choice.bays, choice.ruin, choice.height, choice.portal, choice.merlons, choice.shape, choice.crown, beside]); },
+    get key() { return JSON.stringify([choice.seed, choice.kind, choice.bays, choice.ruin, choice.height, choice.portal, choice.merlons, choice.shape, choice.crown, choice.form, beside]); },
     get address() { return [choice.seed, choice.kind, choice.bays, Math.round(choice.height * 100), Math.round(choice.ruin * 100), ...MENUS.filter((id) => choice[id] !== choices[id][0]).map((id) => id + '.' + choice[id]), ...(choice.portal ? ['portal'] : []), ...(choice.merlons ? ['merlons'] : [])].join('-'); },
     built(x, z) { return foot(x, z) || !!houseFoot?.(x, z); },
     show(on) { shown = on; clear(); if (on) build(); stand(); r.gl.shadowMap.needsUpdate = true; },

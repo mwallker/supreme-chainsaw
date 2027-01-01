@@ -4,7 +4,7 @@
 //
 // Local space in units of 1.5 m (see data/scale.js): x along the wall, +z towards its front, y up from the ground.
 // Every size is a real one, written with real(): the references are the aisle walls and cloisters of Gothic churches.
-import { AUTO, BAY, COLUMN, CROWN, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } from '../data/enums.js';
+import { AUTO, BAY, COLUMN, CROWN, DOME_FORM, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } from '../data/enums.js';
 import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
 import { towerPlan, towerReach } from './tower.js';
@@ -53,6 +53,7 @@ export const choices = {
   hood: [AUTO, HOOD_END.RETURN, HOOD_END.STOP, HOOD_END.BAND],
   shape: [AUTO, TOWER_SHAPE.SQUARE, TOWER_SHAPE.OCTAGON, TOWER_SHAPE.ROUND],
   crown: [AUTO, CROWN.SPIRE, CROWN.BATTLEMENT, CROWN.DOME],
+  form: [AUTO, DOME_FORM.ROUND, DOME_FORM.BELL],
 };
 const chosen = (id, value) => choices[id].includes(String(value)) ? String(value) : choices[id][0];
 const clean = (id, value) => { const { initial, min, max } = options[id]; return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : initial; };
@@ -109,9 +110,9 @@ export function topAt(top, x) {
  * @param {Record<string, any>} [options]
  */
 export function masonryPlan({ seed = 1, portal = false, merlons = false, ...rest } = {}) {
-  const { kind, bay: forced, column, glazing, hood: ends, shape: tower, crown } = Object.fromEntries(Object.keys(choices).map(id => [id, chosen(id, rest[id])]));
+  const { kind, bay: forced, column, glazing, hood: ends, shape: tower, crown, form } = Object.fromEntries(Object.keys(choices).map(id => [id, chosen(id, rest[id])]));
   // A tower draws from a stream of its own, so walls and arcades keep their seeds.
-  if (kind === MASONRY.TOWER) return towerPlan({ seed, shape: tower, crown, height: clean('height', rest.height), merlons: !!merlons });
+  if (kind === MASONRY.TOWER) return towerPlan({ seed, shape: tower, crown, height: clean('height', rest.height), merlons: !!merlons, form });
   if (kind === MASONRY.GATE) return gatePlan({ seed, shape: tower, crown, height: clean('height', rest.height), merlons: !!merlons });
   const count = Math.round(clean('bays', rest.bays)), height = clean('height', rest.height), ruin = clean('ruin', rest.ruin);
   // Always draw every choice, in this order, so moving one control keeps the rest of the building.
