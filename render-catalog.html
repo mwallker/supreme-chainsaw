@@ -5,6 +5,7 @@
 <link rel="icon" href="data:,">
 <script src="js/ui/no-browser-menu.js"></script>
 <title>Emberwake · Render catalog</title>
+<link rel="stylesheet" href="css/dawn-screen.css">
 <style>
   body { margin:0; background:#14181a; color:#f1e6cc; font:14px system-ui }
   header { position:sticky; top:0; z-index:2; background:#14181af2; padding:12px 16px; border-bottom:1px solid #3a3a38 }
@@ -43,26 +44,55 @@
 <textarea id="export" readonly aria-label="Contents for js/render/status.js"></textarea>
 <div id="stages"><div><canvas id="campaign"></canvas></div><div><canvas id="playground"></canvas></div></div>
 <script type="module">
-import { Renderer } from './js/render/renderer3d.js';
-import { CATALOG, REACTIONS } from './js/render/catalog.js';
-import { MODELS, clearModels, createCreature, createModel } from './js/render/models/world-models.js';
-import { NOT_READY } from './js/render/status.js';
-import { SURFACES, TERRAIN } from './js/render/surfaces.js';
-import { ELEMENT_FX } from './js/render/fx.js';
-import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { transitions } from './js/render/vfx/transitions.js';
-import { STATUSES, nameOf, wear } from './js/render/vfx/statuses.js';
-import { biomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
-import { fallsPlan } from './js/render/vfx/falls-plan.js';
-import { cavePlan } from './js/render/vfx/cave-plan.js';
-import { GRASSES } from './js/render/vfx/grasses.js';
-import { Game } from './js/gameplay/game.js';
-import { WorldMap } from './js/gameplay/map.js';
-import { makeEnemy } from './js/gameplay/entities.js';
-import { LEVELS } from './js/data/levels.js';
-import { loadBiomes } from './js/render/vfx/biome-parts.js';
-import { T } from './js/data/tiles.js';
-import { CELL, hx, hz, hexDist } from './js/gameplay/hex.js';
+// Only what the loading screen needs comes first. All else loads behind it.
+import { createDawnScreen } from './js/ui/dawn-screen.js';
+
+const screen = createDawnScreen({ title: 'Emberwake' });
+addEventListener('error', () => screen.fail('The page could not be loaded. Check the connection, then try again.', () => location.reload()), { once: true });
+screen.show(0, 'Loading the catalog…');
+const [
+  { Renderer },
+  { CATALOG, REACTIONS },
+  { MODELS, clearModels, createCreature, createModel },
+  { NOT_READY },
+  { SURFACES, TERRAIN },
+  { ELEMENT_FX },
+  { transitionPreview },
+  { transitions },
+  { STATUSES, nameOf, wear },
+  { biomes, stage, layoutBiome },
+  { fallsPlan },
+  { cavePlan },
+  { GRASSES },
+  { Game },
+  { WorldMap },
+  { makeEnemy },
+  { LEVELS },
+  { loadBiomes },
+  { T },
+  { CELL, hx, hz, hexDist },
+] = await Promise.all([
+  import('./js/render/renderer3d.js'),
+  import('./js/render/catalog.js'),
+  import('./js/render/models/world-models.js'),
+  import('./js/render/status.js'),
+  import('./js/render/surfaces.js'),
+  import('./js/render/fx.js'),
+  import('./js/render/vfx/transition-preview.js'),
+  import('./js/render/vfx/transitions.js'),
+  import('./js/render/vfx/statuses.js'),
+  import('./js/render/vfx/biomes.js'),
+  import('./js/render/vfx/falls-plan.js'),
+  import('./js/render/vfx/cave-plan.js'),
+  import('./js/render/vfx/grasses.js'),
+  import('./js/gameplay/game.js'),
+  import('./js/gameplay/map.js'),
+  import('./js/gameplay/entities.js'),
+  import('./js/data/levels.js'),
+  import('./js/render/vfx/biome-parts.js'),
+  import('./js/data/tiles.js'),
+  import('./js/gameplay/hex.js'),
+]);
 
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -397,7 +427,9 @@ syncNotReady(); show();
 window.catalogErrors = [];
 window.catalogShots = shots;
 step(camp, 2); step(play, 2);
+screen.show(.8, 'Preparing the previews…');
 await sleep(1200); // leaf textures
+await screen.leave(); // the previews come one by one, in view of the reader
 let done = 0;
 for (const e of CATALOG) { render(e).then(() => { $('#status').textContent = ++done === CATALOG.length ? `${done} previews ready` : `Rendering previews ${done}/${CATALOG.length}…`; if (done === CATALOG.length) window.catalogDone = true; }); }
 </script>

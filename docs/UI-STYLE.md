@@ -19,7 +19,7 @@ The repository holds three looks. Do not mix them inside one element.
 | Look | Where | What to do |
 |---|---|---|
 | **Opal glass**: white field, pale lead, blue | `js/ui/glass/`, `css/glass-menu.css`, `ui-components.html` | Everything new |
-| Dark plum and bronze | HUD of the campaign (`css/combat-hud.css`), settings window, loading screen | Leave it as it is until the user asks to move an element over |
+| Dark plum and bronze | HUD of the campaign (`css/combat-hud.css`), settings window | Leave it as it is until the user asks to move an element over |
 | Parchment | Older panels in `css/style.css` | The same |
 
 The painted pictures of items and skills belong to every look. [ITEM-ART-STYLE.md](ITEM-ART-STYLE.md) says how to paint them. The 3D world has a guide of its own,
