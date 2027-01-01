@@ -16,6 +16,13 @@ export const POINTER_SIZE = 40;
 const UNDER_ARROW = {
   [TARGET.ALLY]: 16, [TARGET.NPC]: 14, [TARGET.LOOT]: 46, [TARGET.GATHER]: 46, [TARGET.USE]: 32, [TARGET.BREAK]: 32, [TARGET.HAZARD]: 38, [OUT_OF_REACH]: 34,
 };
+/** The signs that go with an arrow. An enemy has a sword and no arrow. */
+export const SIGNS = Object.freeze(Object.keys(UNDER_ARROW));
+/**
+ * How the sign of `kind` lies, by `choices` (ui/pointer-choices.js) and else as usual: over the arrow or under it, moved right by `x` and down by `y`
+ * from where the reference has it, and `size` in percent.
+ */
+export const signOf = (kind, choices = {}) => ({ over: false, x: -UNDER_ARROW[kind], y: -UNDER_ARROW[kind], size: 100, ...choices.signs?.[kind] });
 /** The pointers there are: by kind of target, `plain` for all else, and OUT_OF_REACH. */
 export const POINTERS = Object.freeze(Object.keys(POINTER_ART.kinds));
 
@@ -106,39 +113,46 @@ const arrows = new Map();
 function finish(steps) { let step = steps.next(); while (!step.done) step = steps.next(); return step.value; }
 /**
  * Paints the pointer of `kind` into `size` × `size` pixels, straight RGBA. `spot` is where one points, in pixels.
+ * `choices` changes its layers, places and sizes.
  * @returns {{ pixels: Uint8ClampedArray, spot: [number, number] }}
  */
-export const paintPointer = (kind, size) => finish(painting(kind, size));
+export const paintPointer = (kind, size, choices) => finish(painting(kind, size, choices));
 /** The same in steps, a row at a time, for whoever must not hold up a frame. */
-function* painting(kind, size) {
+function* painting(kind, size, choices = {}) {
   const scale = size / ACROSS, fine = size < 100 ? 4 : size < 200 ? 3 : 2, step = 1 / (scale * fine), wide = size * fine, out = [0, 0, 0], all = { d: 0, nx: 0, ny: 0 };
-  /** Adds a part to `colors`, moved `shift` up and to the left. */
-  function* lay(part, shift, colors) {
-    const ink = part.ink > 5 ? Math.max(part.ink, .9 / scale) : part.ink, [x0, y0, x1, y1] = part.box; // the line round a pointer never gets too thin to see
-    const from = (v) => Math.max(0, Math.floor((v - ink - shift + MARGIN) / step)), to = (v) => Math.min(wide, Math.ceil((v + ink - shift + MARGIN) / step));
-    for (let j = from(y0); j < to(y1); j++) {
+  /** Adds a part to `colors`, made `k` times as large about `cx, cy` and then moved by `dx, dy`. */
+  function* lay(part, colors, { k, dx = 0, dy = 0, cx = 0, cy = 0 }) {
+    const ink = part.ink > 5 ? Math.max(part.ink, .9 / scale / k) : part.ink, [x0, y0, x1, y1] = part.box; // the line round a pointer never gets too thin to see
+    const from = (v, c, d) => Math.max(0, Math.floor((c + (v - ink - c) * k + d + MARGIN) / step)), to = (v, c, d) => Math.min(wide, Math.ceil((c + (v + ink - c) * k + d + MARGIN) / step));
+    for (let j = from(y0, cy, dy); j < to(y1, cy, dy); j++) {
       yield;
-      const y = (j + .5) * step - MARGIN + shift;
-      for (let i = from(x0); i < to(x1); i++) {
-        const x = (i + .5) * step - MARGIN + shift;
+      const y = cy + ((j + .5) * step - MARGIN - dy - cy) / k;
+      for (let i = from(x0, cx, dx); i < to(x1, cx, dx); i++) {
+        const x = cx + ((i + .5) * step - MARGIN - dx - cx) / k;
         if (measure(part.shape, x, y, all).d > ink) continue;
         const c = all.d > 0 ? POINTER_ART.ink : color(part, x, y, out), at = (j * wide + i) * 4;
         colors[at] = c[0]; colors[at + 1] = c[1]; colors[at + 2] = c[2]; colors[at + 3] = 1;
       }
     }
   }
-  const [head, ...rest] = POINTER_ART.kinds[kind], first = `${head} ${size}`, colors = new Float32Array(wide * wide * 4);
+  const [head, ...rest] = POINTER_ART.kinds[kind], arrow = (choices.arrow ?? 100) / 100, first = `${head} ${size} ${arrow}`, colors = new Float32Array(wide * wide * 4);
   let top = arrows.get(first);
   if (!top) {
     top = new Float32Array(wide * wide * 4);
-    yield* lay(ready(head), 0, top);
+    yield* lay(ready(head), top, { k: arrow }); // about the tip
     if (arrows.size > 1) arrows.delete(arrows.keys().next().value);
     arrows.set(first, top);
   }
-  const under = UNDER_ARROW[kind]; // a sign lies under its arrow; a sword has none, and its parts go one over another
-  if (under === undefined) colors.set(top);
-  for (const index of rest) yield* lay(ready(index), under ?? 0, colors);
-  if (under !== undefined) for (let at = 0; at < colors.length; at += 4) if (top[at + 3]) colors.set(top.subarray(at, at + 4), at);
+  const parts = rest.map(ready), sign = SIGNS.includes(kind) ? signOf(kind, choices) : null; // the parts of a sword go one over another
+  let place = { k: 1 }; // a sword fills the picture, so it does not grow with the arrow
+  if (sign) { // a sign grows about its middle
+    const [left, up, right, low] = boxOf(parts.flatMap((part) => part.shape));
+    place = { k: sign.size / 100, dx: sign.x, dy: sign.y, cx: (left + right) / 2, cy: (up + low) / 2 };
+  }
+  const under = sign && !sign.over;
+  if (!under) colors.set(top);
+  for (const part of parts) yield* lay(part, colors, place);
+  if (under) for (let at = 0; at < colors.length; at += 4) if (top[at + 3]) colors.set(top.subarray(at, at + 4), at);
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -161,14 +175,15 @@ const made = new Map();
  * The pointer as pictures for the page: `url` at `size`, `sharp` at twice that for dense screens, and `css(otherwise)`, the value of CSS `cursor` with a
  * keyword for a browser that shows no pictures. Painted once.
  */
-export const pointerPicture = (kind, size) => finish(picturing(kind, size));
+export const pointerPicture = (kind, size, choices) => finish(picturing(kind, size, choices));
 /** The same in steps. */
-export function* picturing(kind, size) {
-  const key = `${kind} ${size}`;
+export function* picturing(kind, size, choices = {}) {
+  const key = `${kind} ${size} ${choices.arrow} ${JSON.stringify(choices.signs?.[kind])}`;
   if (made.has(key)) return made.get(key);
+  if (made.size > 100) made.delete(made.keys().next().value); // many are tried in the editor
   const drawn = [];
   for (const side of [size, size * 2]) {
-    const { pixels, spot } = yield* painting(kind, side), canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+    const { pixels, spot } = yield* painting(kind, side, choices), canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
     canvas.getContext('2d').putImageData(new ImageData(pixels, side, side), 0, 0);
     drawn.push({ url: canvas.toDataURL(), spot });
   }

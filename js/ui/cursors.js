@@ -1,5 +1,6 @@
 // Gives the page its pointers (ui/glass-pointers.js), one for each kind of target (data/targets.js), and says which one a canvas shows.
 import { OUT_OF_REACH, picturing, POINTER_SIZE, POINTERS } from './glass-pointers.js';
+import { readChoices } from './pointer-choices.js';
 
 export { OUT_OF_REACH };
 
@@ -9,9 +10,9 @@ const rest = (go) => (window.requestIdleCallback ? requestIdleCallback(go, { tim
 
 /** Paints the pointers in the pauses between frames, the plain one first, and adds the rule of each when it is ready. */
 function* rules(sheet) {
-  const add = (rule) => sheet.insertRule(rule, sheet.cssRules.length);
+  const add = (rule) => sheet.insertRule(rule, sheet.cssRules.length), choices = readChoices();
   for (const kind of ['plain', ...POINTERS.filter((k) => k !== 'plain')]) {
-    const { css } = yield* picturing(kind, POINTER_SIZE);
+    const { css } = yield* picturing(kind, choices.size ?? POINTER_SIZE, choices);
     if (kind === 'plain') add(`:root { --cursor: ${css('default')}; --cursor-press: ${css('pointer')}; }`);
     else add(`canvas[data-target=${kind}] { cursor: ${css('pointer')}; }`);
   }

@@ -2,14 +2,12 @@
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
 import { TIER } from '../../data/enums.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
-import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
 import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
-import { pointerPicture, POINTERS } from '../glass-pointers.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
@@ -18,6 +16,7 @@ import { mountLoadingScreen } from '../loading-screen.js';
 import { mountSettings } from '../settings-menu.js';
 import { skillIcon } from '../skill-art.js';
 import { createSlot, SLOT } from '../slot.js';
+import { pointerEditor } from './pointer-editor.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
@@ -76,9 +75,6 @@ const CONTROLS = {
   window: { title: 'Window', sections: { '': { seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true }, lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) } } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
-  pointer: { title: 'Pointers', sections: { '': {
-    size: { title: 'Size', usual: 40, list: [32, 40, 48, 64].map((v) => [v, `${v} px`]) },
-  } } },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
 };
 const fieldsOf = (group) => Object.assign({}, ...Object.values(CONTROLS[group].sections));
@@ -355,32 +351,11 @@ export const ELEMENTS = {
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },
   pointers: {
-    title: 'Pointers', kind: 'In the game now', groups: ['pointer'], note: 'Point at a card to try it. Under each picture it stands in its own size. The game has them at 40 px.',
-    mount: (stage, state) => pointerBoard(stage, state),
+    title: 'Pointers', kind: 'In the game now', editor: true, note: 'Point at a card to try it, click it to change its sign.',
+    mount: (stage, state, panel) => pointerEditor(stage, panel),
   },
 };
 let settingsWindow = null;
-
-/** The pointers of stained glass: each large and in its own size. All of the stage has the plain one. */
-function pointerBoard(stage, state) {
-  const board = make('div', { className: 'gallery pointer-board' });
-  stage.append(board);
-  return {
-    update() {
-      const { size } = state.values.pointer;
-      board.replaceChildren(...POINTERS.map((kind) => {
-        const card = make('figure', {},
-          make('img', { src: pointerPicture(kind, 96).sharp, width: 96, height: 96, alt: '' }),
-          make('img', { src: pointerPicture(kind, size).sharp, width: size, height: size, alt: '' }),
-          make('figcaption', { textContent: TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach') }));
-        card.style.cursor = pointerPicture(kind, size).css('auto');
-        return card;
-      }));
-      stage.style.cursor = pointerPicture('plain', size).css('auto');
-    },
-    dispose() { stage.style.cursor = ''; },
-  };
-}
 
 /** The page: `list` gets the selector, `stage` the element, `panel` its controls, `note` a word about it. The address keeps every choice. */
 export function mountComponents({ list, stage, panel, note }) {
@@ -472,8 +447,8 @@ export function mountComponents({ list, stage, panel, note }) {
     for (const [key, button] of Object.entries(buttons)) button.ariaCurrent = String(key === id);
     note.textContent = element.note || '';
     panel.replaceChildren(...groups.map((group) => controls(group, groups.length === 1)));
-    panel.hidden = !groups.length;
-    live = element.mount(stage, state) || null;
+    panel.hidden = !groups.length && !element.editor; // an editor fills the panel itself
+    live = element.mount(stage, state, panel) || null;
     refresh();
   }
   show(Object.hasOwn(ELEMENTS, query.get('show')) ? query.get('show') : 'menu');
