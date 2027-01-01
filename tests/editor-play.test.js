@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { LEVELS } from '../js/data/levels.js';
 import { KIND, NPC } from '../js/data/enums.js';
 import { T } from '../js/data/tiles.js';
-import { Game } from '../js/sim/game.js';
-import { hx, hz } from '../js/sim/hex.js';
-import { documentFromWorld } from '../js/sim/level-document.js';
-import { questJournal } from '../js/sim/quests.js';
-import { talksFor } from '../js/sim/talks.js';
-import { generateLevel } from '../js/sim/worldgen.js';
+import { Game } from '../js/gameplay/game.js';
+import { hx, hz } from '../js/gameplay/hex.js';
+import { documentFromWorld } from '../js/gameplay/level-document.js';
+import { questJournal } from '../js/gameplay/quests.js';
+import { talksFor } from '../js/gameplay/talks.js';
+import { generateLevel } from '../js/gameplay/worldgen.js';
 
 test('a draft starts an isolated simulation with its own quests and dialogue', () => {
   const document = documentFromWorld(LEVELS[0], generateLevel(0));

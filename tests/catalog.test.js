@@ -10,10 +10,10 @@ register('data:text/javascript,' + encodeURIComponent(
 
 const { CATALOG, REACTIONS } = await import('../js/render/catalog.js');
 const { NOT_READY } = await import('../js/render/status.js');
-const { cottagePlan, covers } = await import('../js/plans/house.js');
+const { cottagePlan, covers } = await import('../js/blueprints/house.js');
 const { TILES } = await import('../js/data/tiles.js');
-const { FX, GROUND_ID, SURFACE } = await import('../js/sim/enums.js');
-const { GROUND, SURF, surfaceName } = await import('../js/sim/rules.js');
+const { FX, GROUND_ID, SURFACE } = await import('../js/gameplay/enums.js');
+const { GROUND, SURF, surfaceName } = await import('../js/gameplay/rules.js');
 const { MODELS, createCreature, createModel, createObject, createTree, clearModels, houseFootprint, recordsOf } = await import('../js/render/models/world-models.js');
 const { SURFACES, TERRAIN } = await import('../js/render/surfaces.js');
 const { LEVELS } = await import('../js/data/levels.js');
@@ -69,12 +69,12 @@ const MISSING = ['creature:barrow_king', 'creature:dire_wolf'];
 assert.deepEqual(CATALOG.filter((e) => e.how === 'missing').map((e) => e.key).sort(), MISSING);
 
 // Everything the rules layer emits is in the catalog.
-const sim = fs.readdirSync(new URL('../js/sim/', import.meta.url))
-  .map((f) => fs.readFileSync(new URL(`../js/sim/${f}`, import.meta.url), 'utf8')).join('\n');
-/** What the code names, by the members of the enums in sim/enums.js. Finding nothing means that the pattern no longer fits the code. */
+const sim = fs.readdirSync(new URL('../js/gameplay/', import.meta.url))
+  .map((f) => fs.readFileSync(new URL(`../js/gameplay/${f}`, import.meta.url), 'utf8')).join('\n');
+/** What the code names, by the members of the enums in gameplay/enums.js. Finding nothing means that the pattern no longer fits the code. */
 const emitted = (re) => {
   const found = [...new Set([...sim.matchAll(re)].map((m) => m.slice(1).join('.').toLowerCase()))];
-  assert.ok(found.length > 5, `${re} finds only ${found.length} names in js/sim`);
+  assert.ok(found.length > 5, `${re} finds only ${found.length} names in js/gameplay`);
   return found;
 };
 for (const type of emitted(/fx\(\{ type: FX\.([A-Z_]+)/g)) assert.ok(['react', 'cast', 'impact'].includes(type) || keys.has(`fx:${type}`), `effect "${type}" is not in the catalog`);

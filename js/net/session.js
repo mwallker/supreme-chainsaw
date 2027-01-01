@@ -1,6 +1,6 @@
 // Host & client sessions: host-authoritative state replication via per-entity JSON diffs.
 import { Emitter } from '../util.js';
-import { WorldMap, buildIndex } from '../sim/map.js';
+import { WorldMap, buildIndex } from '../gameplay/map.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 
 export const PROTOCOL = 10; // 10: versioned terrain encoding. 9: talks that others listen to. 8: abilities come in stages.

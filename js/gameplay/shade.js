@@ -5,7 +5,7 @@
 // point lies in the shade if that is above it. render/vfx/sun-shade.js does the same with pictures.
 import { sunWay } from '../data/lighting.js';
 import { KIND } from '../data/enums.js';
-import { covers, roofHeight } from '../plans/house.js';
+import { covers, roofHeight } from '../blueprints/house.js';
 import { placeAt } from '../util.js';
 import { housePlan, housesOf } from './houses.js';
 import { CELL, HEX_R, hx, hz, worldToHex } from './hex.js';

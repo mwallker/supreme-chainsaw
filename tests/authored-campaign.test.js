@@ -4,9 +4,9 @@ import { AUTHORED_LEVELS } from '../js/data/authored-levels.js';
 import { LEVELS } from '../js/data/levels.js';
 import { KIND, NPC } from '../js/data/enums.js';
 import { T } from '../js/data/tiles.js';
-import { hx, hz } from '../js/sim/hex.js';
-import { documentFromWorld } from '../js/sim/level-document.js';
-import { generateLevel } from '../js/sim/worldgen.js';
+import { hx, hz } from '../js/gameplay/hex.js';
+import { documentFromWorld } from '../js/gameplay/level-document.js';
+import { generateLevel } from '../js/gameplay/worldgen.js';
 
 test('a registered level loads its saved world and quest at its campaign position', async () => {
   const document = documentFromWorld(LEVELS[0], generateLevel(0));
@@ -21,9 +21,9 @@ test('a registered level loads its saved world and quest at its campaign positio
   document.dialogues.push({ who: { questId: 'harbor-quest', questSite: 'guide' }, greet: [{ say: 'Welcome.' }], nodes: { start: { replies: [] } } });
   AUTHORED_LEVELS.push(document);
   const index = LEVELS.push(document.definition) - 1;
-  const { Game } = await import('../js/sim/game.js');
-  const { questJournal } = await import('../js/sim/quests.js');
-  const { talksFor } = await import('../js/sim/talks.js');
+  const { Game } = await import('../js/gameplay/game.js');
+  const { questJournal } = await import('../js/gameplay/quests.js');
+  const { talksFor } = await import('../js/gameplay/talks.js');
   const game = new Game({ level: index, headless: true });
   const guides = Object.values(game.state.entities).filter((entity) => entity.questId === 'harbor-quest');
   assert.equal(game.map.tiles[0], T.ASH);

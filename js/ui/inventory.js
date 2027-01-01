@@ -1,6 +1,6 @@
 import { ITEMS, COAT, itemKind, itemName, rarityOf, sellPrice } from '../data/items.js';
-import { countItem, throwAp } from '../sim/entities.js';
-import { matchCombination, describeResult, stackAt } from '../sim/crafting.js';
+import { countItem, throwAp } from '../gameplay/entities.js';
+import { matchCombination, describeResult, stackAt } from '../gameplay/crafting.js';
 import { esc } from '../util.js';
 import { itemIcon } from './item-art.js';
 import { itemTip } from './hud/tips.js';

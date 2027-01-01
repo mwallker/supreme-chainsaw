@@ -1,7 +1,7 @@
 // Weather on screen: a light 2D overlay (rain, snow, fog, heat haze) above the 3D view, and a chip under the minimap
 // that says what the sky is doing and which way the wind blows. It only reads the world state; the sim owns the weather.
-import { weatherAt, windAt, WX } from '../sim/weather.js';
-import { lightingOf } from '../sim/light.js';
+import { weatherAt, windAt, WX } from '../gameplay/weather.js';
+import { lightingOf } from '../gameplay/light.js';
 
 /** Text for the weather chip and its tooltip. */
 export function weatherSummary(state) {

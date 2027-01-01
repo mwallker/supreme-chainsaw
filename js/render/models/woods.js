@@ -1,8 +1,8 @@
-// The trees that stand in the simulation (sim/trees.js), drawn with the generated ones. Every tree is grown in all of these states at once, so that a change only
+// The trees that stand in the simulation (gameplay/trees.js), drawn with the generated ones. Every tree is grown in all of these states at once, so that a change only
 // shows another one of them.
 import { KIND } from '../../data/enums.js';
-import { entPos } from '../../sim/hex.js';
-import { BURNT, isTree, standingTree } from '../../sim/trees.js';
+import { entPos } from '../../gameplay/hex.js';
+import { BURNT, isTree, standingTree } from '../../gameplay/trees.js';
 import { isReady } from '../status.js';
 import { createTrees } from './world-models.js';
 

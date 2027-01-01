@@ -1,7 +1,7 @@
 // @ts-check
 /** @import { ObjectId, TargetId } from './types.js' */
-// What the things on a map are to whoever points at them. The ring round a target (render/target-ring.js) and the pointer
-// (ui/cursors.js) both take their colour from here, so they always agree.
+// What the things on a map are to whoever points at them. The ring round a target (render/target-ring.js) takes
+// its colour from here. The pointers (ui/cursors.js) have the colours of docs/ui-style/pointers.webp.
 import { KIND, TARGET } from './enums.js';
 import { OBJECT, OBJECTS } from './objects.js';
 

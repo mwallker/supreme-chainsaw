@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EditHistory } from '../js/sim/edit-history.js';
+import { EditHistory } from '../js/gameplay/edit-history.js';
 
 test('edits are isolated, reversible and discard redo after a new edit', () => {
   const original = { cells: [0, 0] };

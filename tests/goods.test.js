@@ -13,9 +13,9 @@ const { closest, detailOf, shareOf, GOODS } = await import('../js/render/detail.
 const { at } = await import('../js/render/buildings/atlas.js');
 const { bakeJoints } = await import('../js/render/buildings/joints.js');
 
-const { stains, woods } = await import('../js/plans/woods.js');
+const { stains, woods } = await import('../js/blueprints/woods.js');
 const { isWood } = await import('../js/render/buildings/atlas.js');
-const { cottagePlan } = await import('../js/plans/house.js');
+const { cottagePlan } = await import('../js/blueprints/house.js');
 
 const material = new THREE.MeshBasicMaterial(), seeds = Array.from({ length: 120 }, (_, i) => i * 7919 + 3);
 const shapeOf = (plan) => { const { mesh, levels } = goodsMesh(plan, material); return { ...mesh.geometry.attributes, index: mesh.geometry.index.array, levels, mesh }; };

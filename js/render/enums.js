@@ -1,9 +1,9 @@
 // The names that the modules of js/render have in common. A member is called like its value, in upper case, so REGION.CLOTH is 'cloth'.
-// Names that js/data or js/plans use too are in data/enums.js, and those of the rules in sim/enums.js. This file imports only data/enums.js, which imports nothing, so that every
+// Names that js/data or js/blueprints use too are in data/enums.js, and those of the rules in gameplay/enums.js. This file imports only data/enums.js, which imports nothing, so that every
 // module can use it, in the worker threads as well. The ids of a table are the keys of that table and stay there, as in EFFECTS or MOTIONS.
 
 
-// The names that plans/ uses too live in data/enums.js; the renderer asks for them here, as for its own.
+// The names that blueprints/ uses too live in data/enums.js; the renderer asks for them here, as for its own.
 export { AUTO, BIOME, CANOPY, CHIMNEY, FURNISHING, GABLES, HOUSE_SIDE, OPENING, SEASON } from '../data/enums.js';
 
 // ---- the threads that paint and build

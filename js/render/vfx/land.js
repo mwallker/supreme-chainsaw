@@ -7,7 +7,7 @@ import { dressMeadow } from './meadow.js';
 import { isLoaded, part } from './biome-parts.js';
 import { isReady } from '../status.js';
 import { missingMaterial } from '../missing.js';
-import { housesOf, underHouse } from '../../sim/houses.js';
+import { housesOf, underHouse } from '../../gameplay/houses.js';
 
 /** What dresses a campaign level: the biome that it names. A level that names none that there is has no handler. */
 export function levelScenery(state) {

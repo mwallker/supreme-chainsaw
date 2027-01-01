@@ -1,6 +1,6 @@
 // @ts-check
 // Liquids that spill: how much there is (volume), how potent it is (quality) and where it can flow.
-// Pure data + formulas, shared by the simulation (sim/rules.js), the UI and the tests.
+// Pure data + formulas, shared by the simulation (gameplay/rules.js), the UI and the tests.
 //
 //   volume   1 = one flask. A full barrel is worth VOL.barrel (10) flasks; a half-empty one less.
 //   quality  tiers 1-5. 3 (Standard) is what every flask and puddle was before quality existed.

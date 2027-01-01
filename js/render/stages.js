@@ -1,6 +1,6 @@
 // Plays the stages of an ability (data/casts.js) with the effects of effects.js and the motions of motions.js.
 // The simulation says when an ability begins ('cast') and when it lands ('impact'); this is all it says about looks.
-import { FX } from '../sim/enums.js';
+import { FX } from '../gameplay/enums.js';
 import { MOTION } from '../data/enums.js';
 import { CASTS, castTiming } from '../data/casts.js';
 import { effect } from './effects.js';

@@ -8,11 +8,11 @@
 //        ui      screen overlay, not a 3D renderer
 //        missing no handler: drawn pink
 import { BIOME, GROUP, HOW } from './enums.js';
-import { FX } from '../sim/enums.js';
+import { FX } from '../gameplay/enums.js';
 import { TILES } from '../data/tiles.js';
 import { LEVELS } from '../data/levels.js';
 import { STATUS } from '../data/statuses.js';
-import { GROUND } from '../sim/rules.js';
+import { GROUND } from '../gameplay/rules.js';
 import { MODELS } from './models/world-models.js';
 import { TERRAIN, SURFACES, GROUND_LOOKS } from './surfaces.js';
 import { FX_HANDLERS, ELEMENT_FX } from './fx.js';
@@ -20,7 +20,7 @@ import { STATUS_HANDLED } from './vfx/statuses.js';
 import { biomes } from './vfx/biome-profiles.js';
 import { grassesOf } from './vfx/grasses.js';
 
-/** Element reactions the rules layer raises (see react() in sim/rules.js) and the generic effect each falls back to. */
+/** Element reactions the rules layer raises (see react() in gameplay/rules.js) and the generic effect each falls back to. */
 export const REACTIONS = {
   'fire.steam': FX.PUFF, 'fire.melt': FX.PUFF, 'fire.ignite': FX.FLARE, 'frost.freeze': FX.PUFF, 'frost.melt': FX.BOOM,
   'water.steam': FX.PUFF, 'water.wash': FX.PUFF, 'wind.blow': FX.PUFF, 'earth.smother': FX.PUFF, 'earth.shatter': FX.PUFF,

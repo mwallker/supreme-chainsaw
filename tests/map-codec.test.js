@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { T } from '../js/data/tiles.js';
-import { WorldMap } from '../js/sim/map.js';
+import { WorldMap } from '../js/gameplay/map.js';
 
 test('new map encoding preserves every tile and elevation through JSON', () => {
   const tiles = Uint8Array.from(Object.values(T));

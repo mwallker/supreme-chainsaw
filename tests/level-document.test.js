@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
-import { generateLevel } from '../js/sim/worldgen.js';
-import { documentFromWorld, validateLevelDocument, worldFromDocument } from '../js/sim/level-document.js';
+import { generateLevel } from '../js/gameplay/worldgen.js';
+import { documentFromWorld, validateLevelDocument, worldFromDocument } from '../js/gameplay/level-document.js';
 
 test('a generated level survives JSON and can be loaded independently', () => {
   const world = generateLevel(0);

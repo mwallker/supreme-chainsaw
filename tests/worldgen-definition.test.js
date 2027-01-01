@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { LEVELS } from '../js/data/levels.js';
-import { generateLevel, generateLevelDefinition } from '../js/sim/worldgen.js';
+import { generateLevel, generateLevelDefinition } from '../js/gameplay/worldgen.js';
 
 const hashes = [
   '3c910cbaa1bb853d10d733d915fdd38b20ef67b35c05f364de564b97c41c72ff',

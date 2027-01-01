@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { questEncounter, questJournal, questOptions, setQuestDefinitions, signalQuestEvent } from '../js/sim/quests.js';
-import { setDialogueDefinitions, talks, talksFor } from '../js/sim/talks.js';
+import { questEncounter, questJournal, questOptions, setQuestDefinitions, signalQuestEvent } from '../js/gameplay/quests.js';
+import { setDialogueDefinitions, talks, talksFor } from '../js/gameplay/talks.js';
 
 test('independent simulations can use different quest definitions', () => {
   const state = () => ({ level: 0, quests: {}, entities: {} });

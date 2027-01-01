@@ -7,22 +7,22 @@ register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
 const { Emitter } = await import('../js/util.js');
-const { Game } = await import('../js/sim/game.js');
-const { makeEnemy } = await import('../js/sim/entities.js');
+const { Game } = await import('../js/gameplay/game.js');
+const { makeEnemy } = await import('../js/gameplay/entities.js');
 const { HostSession, ClientSession, HOST_PID, PROTOCOL } = await import('../js/net/session.js');
 const { Channel } = await import('../js/net/channel.js');
 const { T } = await import('../js/data/tiles.js');
 const { Renderer } = await import('../js/render/renderer3d.js');
 const { STAGES } = await import('../js/render/stages.js');
 
-const real = Math.random, sessions = [];
-Math.random = () => 0.5; // everything hits
+const sessions = [], wire = []; // everything the host sends, as text
 const STEP = 100; // the host's timer, as in main.js
 
 /** A host and guests on flat ground, with a clock of their own. Messages go through the real channels, as text. */
 function party(guests = 2) {
   let now = 0;
   const G = new Game({ seed: 9, clock: () => now }), host = new HostSession({ game: G }), transport = new Emitter();
+  G.dice.next = () => 0.5; // everything hits
   host.attach(transport);
   host.setHostChar({ name: 'Hosty', cls: 'sellsword' });
   assert.ok(host.start().eid);
@@ -33,7 +33,7 @@ function party(guests = 2) {
   G.state.surfaces = {};
   const join = (token, name) => {
     let a, b;
-    a = new Channel((s) => b.receive(s), () => b.closed()); b = new Channel((s) => a.receive(s), () => a.closed());
+    a = new Channel((s) => { wire.push(s); b.receive(s); }, () => b.closed()); b = new Channel((s) => a.receive(s), () => a.closed());
     const cs = new ClientSession(b);
     cs.seen = []; cs.told = [];
     // what this guest sees, with the state it has at that very moment
@@ -169,8 +169,10 @@ try {
     r.hurry('me', 10);
     assert.equal(r.due.length, 1, 'the abilities of others go on');
   }
+  // the position of the dice never leaves the host, or a guest could foresee every roll
+  assert.ok(wire.some((s) => s.includes('"welcome"')), 'the messages of the host are listened to');
+  assert.ok(!wire.some((s) => /"dice"\s*:/.test(s)), 'the dice are not sent');
 } finally {
-  Math.random = real;
   for (const cs of sessions) cs.ch.close();
 }
 console.log('Online cast checks passed');

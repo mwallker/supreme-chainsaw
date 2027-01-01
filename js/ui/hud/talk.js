@@ -1,10 +1,10 @@
 // The talks of the campaign on the screen: turns `state.talks` into the window of ui/dialogue.js, sends back what is chosen, tells the others
 // that somebody talks, and points the camera at those who do.
-import { talksFor } from '../../sim/talks.js';
-import { TALK } from '../../sim/enums.js';
+import { talksFor } from '../../gameplay/talks.js';
+import { TALK } from '../../gameplay/enums.js';
 import { ITEMS } from '../../data/items.js';
 import { objName } from '../../data/objects.js';
-import { hx, hz } from '../../sim/hex.js';
+import { hx, hz } from '../../gameplay/hex.js';
 import { esc } from '../../util.js';
 import { mountDialogue } from '../dialogue.js';
 import { $ } from './dom.js';

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { KIND, NPC } from '../js/data/enums.js';
 import { OBJECT } from '../js/data/objects.js';
 import { T } from '../js/data/tiles.js';
-import { checkPlacement, moveEntity, paintTerrain, placeEntity, removeEntity } from '../js/sim/placement.js';
+import { checkPlacement, moveEntity, paintTerrain, placeEntity, removeEntity } from '../js/gameplay/placement.js';
 
 const makeWorld = () => ({ W: 3, H: 2, tiles: [T.GRASS, T.GRASS, T.DEEP, T.GRASS, T.GRASS, T.GRASS], elev: [0, 0, 0, 0, 0, 0], entities: [] });
 

@@ -1,0 +1,27 @@
+/* The loading screen of js/ui/dawn-screen.js. Its sizes follow the space it covers, the page or a part of it. What moves is a transform or opacity. */
+@font-face { font-family: 'Bellwake'; src: url(../vendor/fonts/bellwake.woff2) format('woff2'); font-display: swap; } /* Bellwake Extended: Latin, Cyrillic, figures and signs */
+@font-face { font-family: 'Crimson Text'; src: url(../vendor/fonts/crimson-text-bold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+.dawn-screen { position: fixed; inset: 0; z-index: 900; container-type: size; cursor: progress; user-select: none; color: #112750;
+  background: radial-gradient(ellipse at 50% 44%, #fffefa 15%, #f6f9fc 59%, #dae8f7); transition: opacity .25s; }
+.dawn-screen[hidden] { display: none; }
+.dawn-screen.gone { opacity: 0; pointer-events: none; }
+.dawn-screen .middle { position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: min(26em, 82cqw); transform: translate(-50%, calc(-50% - 1em)); text-align: center;
+  font: clamp(13px, min(1.25cqw, 2.4cqh), 32px) Bellwake, 'Crimson Text', Georgia, serif; }
+.dawn-screen .bird svg { display: block; width: 7.6em; margin: auto; }
+.dawn-screen h1 { margin: .34em 0 .45em; font: small-caps 400 min(2.62em, 9.3cqw)/1.2 Bellwake, 'Crimson Text', Georgia, serif; letter-spacing: .041em; overflow-wrap: anywhere; }
+.dawn-bar { --reached: 0%; position: relative; height: 20px; }
+.dawn-bar[hidden], .dawn-screen button[hidden] { display: none; }
+.dawn-bar canvas { display: block; width: 100%; height: 100%; }
+.dawn-bar .rail, .dawn-bar .reached { position: absolute; left: 0; top: 8.5px; width: 100%; height: 3px; }
+/* The window over the lit panes moves right and the panes as far left, so they stay where they are. */
+.dawn-bar .reached { overflow: hidden; transform: translateX(calc(var(--reached) - 100%)); }
+.dawn-bar .reached canvas { transform: translateX(calc(100% - var(--reached))); }
+.dawn-bar .rider { position: absolute; inset: 0; transform: translateX(var(--reached)); }
+.dawn-bar .rider .gem { position: absolute; left: -8px; top: 2px; width: 16px; height: 16px; filter: drop-shadow(0 1px 2px #3f7df066); }
+.dawn-bar :is(.reached, .reached canvas, .rider) { transition: transform .2s linear; }
+.dawn-screen .said { min-height: 1.4em; margin: 1em 0 0; color: #355378; font: small-caps .98em/1.4 Bellwake, 'Crimson Text', Georgia, serif; letter-spacing: .065em; }
+.dawn-screen button { min-height: 44px; margin-top: 8px; padding: 0 16px; border: 0; background: none; color: #1f45cf; font: 17px/1 Bellwake, 'Crimson Text', Georgia, serif; cursor: var(--cursor-press, pointer); }
+.dawn-screen button:hover { background: #d2e6ff80; }
+.dawn-screen button:active { transform: translateY(1px); }
+.dawn-screen button:focus-visible { outline: 2px solid #1f45cf; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .dawn-screen, .dawn-bar :is(.reached, .reached canvas, .rider) { transition: none; } }

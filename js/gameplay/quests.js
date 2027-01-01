@@ -6,6 +6,7 @@ import { addItem, countItem, makeEnemy, MAX_SLOTS, takeItem } from './entities.j
 import { phaseOf } from './light.js';
 import { dist } from '../util.js';
 import { worldToHex } from './hex.js';
+/** @import { ItemId } from '../data/types.js' */
 
 const ACTION_PREFIX = 'quest:';
 const questBooks = new WeakMap();
@@ -174,7 +175,7 @@ export function performQuestAction(game, pid, actor, target, opt) {
   }
   const progress = state.quests[def.id], before = def.nodes[progress.node];
   const edge = pickEdge(state, def, progress, action, target.questSite, { actor });
-  if (edge.cost && !takeItem(actor, ...edge.cost)) {
+  if (edge.cost && !takeItem(actor, .../** @type {[ItemId, number]} */ (edge.cost))) {
     const [item, amount] = edge.cost;
     game.tell(pid, `You need ${amount} ${ITEMS[item].n.toLowerCase()}.`);
     return null;
@@ -202,7 +203,7 @@ export function signalQuestEvent(game, on, target, /** @type {{ questId?: string
     const progress = game.state.quests?.[def.id];
     if ((questId && questId !== def.id) || def.level !== game.state.level || !progress || !pending(def, progress)) continue;
     const edge = pickEdge(game.state, def, progress, on, target, context);
-    if (!edge || (edge.cost && (!actor || !takeItem(actor, ...edge.cost)))) continue;
+    if (!edge || (edge.cost && (!actor || !takeItem(actor, .../** @type {[ItemId, number]} */ (edge.cost))))) continue;
     applyEdge(game, def, progress, edge, actor);
     settle(game, def, progress, actor);
   }
@@ -228,7 +229,7 @@ function settle(game, def, progress, actor) {
   while (pending(def, progress) && !visited.has(progress.node)) {
     visited.add(progress.node);
     const edge = pickEdge(game.state, def, progress, EVENT.ENTER, undefined, { actor });
-    if (!edge || (edge.cost && (!actor || !takeItem(actor, ...edge.cost)))) return;
+    if (!edge || (edge.cost && (!actor || !takeItem(actor, .../** @type {[ItemId, number]} */ (edge.cost))))) return;
     applyEdge(game, def, progress, edge, actor);
   }
 }

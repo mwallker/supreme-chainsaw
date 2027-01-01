@@ -66,7 +66,7 @@ export function generateLevelDefinition(def, levelIdx = 0) {
       if (d <= r) f(x, y, fidx(x, y), d);
     }
   };
-  const spots = { start: c.path[0], exit: [c.info.exit.x, c.info.exit.y] };
+  const spots = /** @type {Record<string, [number, number]>} */ ({ start: /** @type {[number, number]} */ (c.path[0]), exit: [c.info.exit.x, c.info.exit.y] });
   for (const en of c.info.encounters) spots[en.id] = [en.x, en.y];
   const roadF = new Uint8Array(N), resF = new Uint8Array(N), smoothF = new Uint8Array(N);
   const rnd = (x, y, k) => hash01(x * 1.37 + k * 17.3 + def.seed * 0.013, y * 2.11 + k * 5.9);
@@ -178,7 +178,7 @@ export function generateLevelDefinition(def, levelIdx = 0) {
 }
 
 /** The world position that data/levels.js measures from, or null if there is none of this name. `spots` has their coarse cells. */
-const anchor = (spots, near) => (near ? spots[near] && [hx(...spots[near]), hz(...spots[near])] : [0, 0]);
+const anchor = (/** @type {Record<string, [number, number]>} */ spots, /** @type {string | undefined} */ near) => (near ? spots[near] && [hx(...spots[near]), hz(...spots[near])] : [0, 0]);
 
 /** Puts what the houses of data/levels.js hold along their walls, away from the door. */
 function stock({ tiles, W, houses, entities, id }) {
@@ -626,7 +626,7 @@ function buildVillage(tiles, W, cx, cy, obj, entities, occupied, flat, shapes, o
     if ((Math.abs(x - cx) <= 1 || Math.abs(y - cy) <= 1) && wd(x, y, cx, cy) < 10)
       tiles[idx(x, y)] = T.DIRT;
   }
-  const house = (x0, y0, w, h, door, splitLevel = false) => {
+  const house = (x0, y0, w, h, /** @type {[number, number]} */ door, splitLevel = false) => {
     // walls are free geometry (see buildWalls); here the house only gets its floor
     shapes.push({ type: FORM.RECT, ax: x0 + 0.75, bx: x0 + w - 0.25, az: hz(x0, y0), bz: hz(x0, y0 + h - 1), door: [hx(...door), hz(...door)], rot: 0, splitLevel });
     for (let y = y0 - 1; y <= y0 + h; y++) for (let x = x0 - 1; x <= x0 + w; x++) tiles[idx(x, y)] = T.FLOOR;

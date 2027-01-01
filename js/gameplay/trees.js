@@ -4,7 +4,7 @@ import { LEVELS } from '../data/levels.js';
 import { OBJECT } from '../data/objects.js';
 import { T } from '../data/tiles.js';
 import { WOOD } from '../data/enums.js';
-import { treePlan } from '../plans/tree.js';
+import { treePlan } from '../blueprints/tree.js';
 import { hash } from '../rng.js';
 import { entPos } from './hex.js';
 

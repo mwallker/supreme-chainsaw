@@ -7,7 +7,7 @@ import { ITEM, ITEMS } from '../data/items.js';
 import { OBJECT, OBJECTS, objName } from '../data/objects.js';
 import { blocks } from '../data/blocking.js';
 import { T } from '../data/tiles.js';
-import { ri, chance, dist } from '../util.js';
+import { dist } from '../util.js';
 import { weatherAt } from './weather.js';
 import { canKindle, surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF } from './rules.js';
 import { STATUS } from '../data/statuses.js';
@@ -51,7 +51,7 @@ export const APPLY_RULES = [
     run(G, c) {
       const burnt = c.t.type === OBJECT.BURNT_TREE;
       c.t.uses = (c.t.uses ?? 3) - 1;
-      if (burnt) give(G, c.e, ITEM.CHARCOAL, ri(1, 2)); else { give(G, c.e, ITEM.WOOD, ri(1, 2)); if (chance(0.5)) give(G, c.e, ITEM.STICK, 1); }
+      if (burnt) give(G, c.e, ITEM.CHARCOAL, G.dice.int(1, 2)); else { give(G, c.e, ITEM.WOOD, G.dice.int(1, 2)); if (G.dice.chance(0.5)) give(G, c.e, ITEM.STICK, 1); }
       G.fx({ type: FX.CHIPS, x: c.t.x, y: c.t.y, c: burnt ? '#333' : '#8b5a2b' });
       if (c.t.uses <= 0) { c.t.type = OBJECT.STUMP; delete c.t.uses; G.dirtyIndex = true; }
       return `${c.e.name} chops the ${burnt ? 'charred tree' : 'tree'}.`;
@@ -59,9 +59,9 @@ export const APPLY_RULES = [
   { id: 'mine', label: 'Mine', match: (c) => tools(c.s).includes(TOOL.PICKAXE) && c.t && [OBJECT.ROCK, OBJECT.ORE, OBJECT.SULFUR_ROCK].includes(c.t.type),
     run(G, c) {
       const t = c.t;
-      if (t.type === OBJECT.ROCK) { give(G, c.e, ITEM.STONE, ri(1, 2)); if (chance(t.flinty ? 0.8 : 0.4)) give(G, c.e, ITEM.FLINT, 1); }
-      if (t.type === OBJECT.ORE) give(G, c.e, ITEM.IRON_ORE, ri(1, 2));
-      if (t.type === OBJECT.SULFUR_ROCK) give(G, c.e, ITEM.SULFUR, ri(1, 2));
+      if (t.type === OBJECT.ROCK) { give(G, c.e, ITEM.STONE, G.dice.int(1, 2)); if (G.dice.chance(t.flinty ? 0.8 : 0.4)) give(G, c.e, ITEM.FLINT, 1); }
+      if (t.type === OBJECT.ORE) give(G, c.e, ITEM.IRON_ORE, G.dice.int(1, 2));
+      if (t.type === OBJECT.SULFUR_ROCK) give(G, c.e, ITEM.SULFUR, G.dice.int(1, 2));
       G.fx({ type: FX.CHIPS, x: t.x, y: t.y, c: '#aaa' });
       t.uses = (t.uses ?? 3) - 1;
       if (t.uses <= 0) { G.removeEnt(t.id); }
@@ -70,9 +70,9 @@ export const APPLY_RULES = [
   { id: 'harvest', label: 'Harvest (knife)', match: (c) => tools(c.s).includes(TOOL.KNIFE) && c.t?.type === OBJECT.BUSH && !c.t.picked,
     run(G, c) { give(G, c.e, c.t.herb, 2); c.t.picked = 15; return `${c.e.name} carefully harvests ${ITEMS[c.t.herb].n}.`; } },
   { id: 'tap', label: 'Tap resin (knife)', match: (c) => tools(c.s).includes(TOOL.KNIFE) && c.t?.type === OBJECT.TREE && !c.t.tapped,
-    run(G, c) { c.t.tapped = true; give(G, c.e, ITEM.RESIN, ri(1, 2)); return `${c.e.name} taps the tree for resin.`; } },
+    run(G, c) { c.t.tapped = true; give(G, c.e, ITEM.RESIN, G.dice.int(1, 2)); return `${c.e.name} taps the tree for resin.`; } },
   { id: 'skin', label: 'Skin', match: (c) => tools(c.s).includes(TOOL.KNIFE) && c.t?.dead && c.t.kind === KIND.ENEMY && c.t.type === ENEMY.WOLF && !c.t.skinned,
-    run(G, c) { c.t.skinned = true; give(G, c.e, ITEM.WOLF_PELT, 1); give(G, c.e, ITEM.RAW_MEAT, ri(1, 2)); return `${c.e.name} skins the wolf.`; } },
+    run(G, c) { c.t.skinned = true; give(G, c.e, ITEM.WOLF_PELT, 1); give(G, c.e, ITEM.RAW_MEAT, G.dice.int(1, 2)); return `${c.e.name} skins the wolf.`; } },
   { id: 'fill', label: 'Fill flask', match: (c) => c.s.id === ITEM.EMPTY_FLASK && !!liquidSource(c),
     run(G, c) {
       const liq = liquidSource(c);
@@ -142,7 +142,7 @@ export const APPLY_RULES = [
       if (!forge) return 'It has to be quenched fresh from a lit forge: stay within reach of one.';
       if (G.state.time - c.s.d.hot > HOT_MINUTES) { delete c.s.d.hot; return 'The steel has gone cold: only gear fresh from the forge can be quenched.'; }
       if (c.surf?.type === SURFACE.OIL) { // oil quenches harder, and cracks the steel half the time
-        if (chance(0.5)) { consumeOne(G, c.e, c.s); G.fx({ type: FX.CHIPS, x: c.x, y: c.y, c: '#555' }); return `The ${ITEMS[c.s.id].n.toLowerCase()} cracks in the oil! It is ruined.`; }
+        if (G.dice.chance(0.5)) { consumeOne(G, c.e, c.s); G.fx({ type: FX.CHIPS, x: c.x, y: c.y, c: '#555' }); return `The ${ITEMS[c.s.id].n.toLowerCase()} cracks in the oil! It is ruined.`; }
         c.s.d = { ...c.s.d, temp: 2 }; delete c.s.d.hot;
         return `${c.e.name} quenches the ${ITEMS[c.s.id].n.toLowerCase()} in oil: it comes out oil-hardened (+2).`;
       }
@@ -164,7 +164,7 @@ export const APPLY_RULES = [
     run(G, c) { consumeOne(G, c.e, c.s); unlock(G, c, 'key'); return `${c.e.name} unlocks the chest.`; } },
   { id: 'smash_lock', label: 'Smash the lock', match: (c) => (tools(c.s).includes(TOOL.HAMMER) || ITEMS[c.s.id].weapon?.blunt) && c.t?.type === OBJECT.CHEST && c.t.locked,
     run(G, c) {
-      if (chance(0.5)) { unlock(G, c, 'force'); G.fx({ type: FX.CHIPS, x: c.t.x, y: c.t.y, c: '#c79a5b' }); return `${c.e.name} smashes the lock open!`; }
+      if (G.dice.chance(0.5)) { unlock(G, c, 'force'); G.fx({ type: FX.CHIPS, x: c.t.x, y: c.t.y, c: '#c79a5b' }); return `${c.e.name} smashes the lock open!`; }
       G.float(c.t, 'clang', '#bbb'); return `${c.e.name} bashes the lock. It holds... for now.`;
     } },
   { id: 'heal_ally', label: 'Use on ally', match: (c) => !!ITEMS[c.s.id].use?.heal && c.t?.kind === KIND.PLAYER && c.t !== c.e,
@@ -184,10 +184,10 @@ export function useConsumable(G, target, stack, user) {
   if (!u) return false;
   const owner = user || target;
   consumeOne(G, owner, stack);
-  if (u.heal) heal(G, target, ri(u.heal[0], u.heal[1]), false, owner);
+  if (u.heal) heal(G, target, G.dice.int(u.heal[0], u.heal[1]), false, owner);
   if (u.status) { target.st[u.status[0]] = u.status[1]; G.float(target, STATUS[u.status[0]].n, STATUS[u.status[0]].c); }
   for (const s of u.cure || []) delete target.st[s];
-  if (u.risk && chance(0.35)) { addStatus(G, target, u.risk, 2); G.log(`${target.name} feels sick...`, TONE.BAD); }
+  if (u.risk && G.dice.chance(0.35)) { addStatus(G, target, u.risk, 2); G.log(`${target.name} feels sick...`, TONE.BAD); }
   if (u.returns) give(G, owner, u.returns, 1);
   if (user && user !== target) G.log(`${user.name} uses ${def.n} on ${target.name}.`);
   else G.log(`${target.name} ${u.drink || /Potion|Antidote/.test(def.n) ? 'drinks' : 'uses'} ${def.n}.`);
@@ -265,7 +265,7 @@ export function runDefault(G, pid, e, t, opt) {
       return;
     case OPTION.GATHER_GLASS:
       if (!G.spendAp(pid, e, 1)) return;
-      give(G, e, ITEM.GLASS_SHARD, ri(1, 2)); G.removeEnt(t.id);
+      give(G, e, ITEM.GLASS_SHARD, G.dice.int(1, 2)); G.removeEnt(t.id);
       G.log(`${e.name} gathers shards of lightning glass.`);
       return;
     case OPTION.REPAIR:
