@@ -8,13 +8,17 @@ import { dist } from '../util.js';
 import { worldToHex } from './hex.js';
 
 const ACTION_PREFIX = 'quest:';
+const questBooks = new WeakMap();
+/** Give a simulation its own quest definitions. Other games keep the campaign's quests. */
+export function setQuestDefinitions(state, definitions) { questBooks.set(state, definitions); }
+const questsFor = (state) => state && questBooks.get(state) || QUESTS;
 const statusOf = (def, progress) => def.nodes[progress.node].status || QUEST_STATUS.ACTIVE;
 const pending = (def, progress) => statusOf(def, progress) === QUEST_STATUS.ACTIVE || !!def.nodes[progress.node].handoff;
 const someSite = (state, quest, role, matches) => Object.values(state.entities).some((entity) =>
   entity.questId === quest.id && entity.questSite === role && matches(entity));
 
 export function installQuestSites(game, { restoring = false } = {}) {
-  for (const def of QUESTS) {
+  for (const def of questsFor(game.state)) {
     if (def.level !== game.state.level) continue;
     for (const site of def.sites || []) {
       const { site: role, restoreAt, installOnRestore, wx, wz, ...rest } = site, props = /** @type {any} */ (rest);
@@ -37,8 +41,8 @@ export function installQuestSites(game, { restoring = false } = {}) {
   }
 }
 
-export function questEncounter(level, id) {
-  for (const def of QUESTS) {
+export function questEncounter(level, id, state = null) {
+  for (const def of questsFor(state)) {
     if (def.level !== level) continue;
     const encounter = def.encounters?.find((group) => group.id === id);
     if (encounter) return encounter;
@@ -46,7 +50,7 @@ export function questEncounter(level, id) {
 }
 
 function questStatus(state, id) {
-  const definition = QUESTS.find((quest) => quest.id === id);
+  const definition = questsFor(state).find((quest) => quest.id === id);
   const progress = state.quests?.[id];
   return definition && progress ? statusOf(definition, progress) : undefined;
 }
@@ -129,7 +133,7 @@ const pickEdge = (state, def, progress, on, target, context) => edgesOf(def, pro
 
 export function questOptions(state, actor, target) {
   if (!target.questId || !target.questSite || target.dead) return [];
-  const def = QUESTS.find((quest) => quest.id === target.questId);
+  const def = questsFor(state).find((quest) => quest.id === target.questId);
   if (!def || def.level !== state.level) return [];
   const progress = state.quests?.[def.id];
   if (!progress) {
@@ -158,7 +162,7 @@ export function performQuestAction(game, pid, actor, target, opt) {
     return null;
   }
   const action = opt.slice(ACTION_PREFIX.length);
-  const def = QUESTS.find((quest) => quest.id === target.questId);
+  const def = questsFor(state).find((quest) => quest.id === target.questId);
   if (action === 'accept') {
     const progress = state.quests[def.id] = { node: def.offer.to, flags: {}, history: [], startedAt: state.time };
     record(game, def, progress, def.offer.text);
@@ -184,14 +188,14 @@ export const questTalk = {
   options: questOptions,
   perform: (game, actor, target, id) => performQuestAction(game, actor.pid, actor, target, id),
   holds(state, actor, target, conditions) {
-    const def = QUESTS.find((quest) => quest.id === target.questId) || {};
+    const def = questsFor(state).find((quest) => quest.id === target.questId) || {};
     return matches(state, def, state.quests?.[target.questId] || { node: 'none', flags: {} }, { when: conditions }, { actor });
   },
 };
 
 export function signalQuestEvent(game, on, target, /** @type {{ questId?: string, actor?: any, quantity?: number, data?: any }} */ { questId, actor, quantity, data } = {}) {
   const context = { actor, event: { type: on, target, quantity, data } };
-  for (const def of QUESTS) {
+  for (const def of questsFor(game.state)) {
     const progress = game.state.quests?.[def.id];
     if ((questId && questId !== def.id) || def.level !== game.state.level || !progress || !pending(def, progress)) continue;
     const edge = pickEdge(game.state, def, progress, on, target, context);
@@ -203,7 +207,7 @@ export function signalQuestEvent(game, on, target, /** @type {{ questId?: string
 
 export function visitQuestRegions(game, actor, fromX, fromY) {
   if (actor.kind !== KIND.PLAYER || actor.dead || actor.downed) return;
-  for (const def of QUESTS) {
+  for (const def of questsFor(game.state)) {
     const progress = game.state.quests?.[def.id];
     if (def.level !== game.state.level || !progress || !pending(def, progress)) continue;
     for (const { id, wx, wz, radius } of def.regions || []) {
@@ -259,7 +263,7 @@ function record(game, def, progress, text) {
 }
 
 export function questJournal(state) {
-  return QUESTS.flatMap((def) => {
+  return questsFor(state).flatMap((def) => {
     const progress = state.quests?.[def.id];
     if (!progress) return def.offer && available(state, def)
       ? [{ id: def.id, title: def.title, status: QUEST_STATUS.AVAILABLE, objective: def.offer.objective, hint: def.offer.hint,

@@ -28,7 +28,7 @@ import { hitChance } from './light.js';
 import { START_TIME } from './weather.js';
 import { PAUSE, WALK } from '../data/pace.js';
 import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
-import { talks } from './talks.js';
+import { talksFor } from './talks.js';
 import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
 
 const ROUND_MS = 4000;
@@ -144,7 +144,7 @@ export class Game {
   activateEncounter(grp) {
     const S = this.state;
     if (!grp || S.activated[grp]) return;
-    const def = LEVELS[S.level]?.encounters.find((e) => e.id === grp) || questEncounter(S.level, grp);
+    const def = LEVELS[S.level]?.encounters.find((e) => e.id === grp) || questEncounter(S.level, grp, S);
     if (!def) return;
     S.activated[grp] = true;
     const n = this.partySize();
@@ -965,7 +965,7 @@ export class Game {
     catch (err) { console.error(err); this.tell(pid, 'Error: ' + /** @type {Error} */ (err).message); }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
     this.checkCombatEnd();
-    talks.tidy(this);
+    talksFor(this.state).tidy(this);
   }
   act(pid, e, a) {
     switch (a.type) {
@@ -990,7 +990,7 @@ export class Game {
         return;
       }
       case ACTION.PING: this.fx({ type: FX.PING, x: a.x, y: a.y, c: e.color }); return;
-      case ACTION.TALK: return talks.act(this, e, a);
+      case ACTION.TALK: return talksFor(this.state).act(this, e, a);
     }
     if (e.downed) return this.tell(pid, 'You are down! An ally can revive you with a healing potion or Mend.');
     const r = this.rtOf(e.id);
@@ -1050,7 +1050,7 @@ export class Game {
         if (isQuestAction(opt)) {
           if (this.state.combat) return this.tell(pid, 'Deal with the fight first.');
           if (!this.approach(pid, e, { ...a, opt }, t.x, t.y, 1, 0, true)) return;
-          return talks.tell(this, e, t, performQuestAction(this, pid, e, t, opt));
+          return talksFor(this.state).tell(this, e, t, performQuestAction(this, pid, e, t, opt));
         }
         if (opt === OPTION.ATTACK) return this.attack(pid, e, t, a);
         if (opt === OPTION.SMASH && combat) return this.attack(pid, e, t, a);
@@ -1312,7 +1312,7 @@ export class Game {
       }
     }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
-    talks.tidy(this);
+    talksFor(this.state).tidy(this);
     // real-time rounds outside combat
     if (!this.state.combat && now - this.lastRound > this.ms(ROUND_MS)) {
       this.lastRound = now;
