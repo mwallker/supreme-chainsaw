@@ -296,42 +296,9 @@
 </div>
 </div>
 <script type="module">
-<<<<<<< HEAD
-import { gradeControls, loadEffects, mountEffects, paintControls, roomControls } from './js/render/vfx/settings.js';
-import { EFFECTS, effect as fxNamed, travels } from './js/render/effects.js';
-import { rehearse } from './js/render/stages.js';
-import { CASTS } from './js/data/casts.js';
-import { SKILLS } from './js/gameplay/skills.js';
-import { transitions } from './js/render/vfx/transitions.js';
-import { transitionPreview } from './js/render/vfx/transition-preview.js';
-import { dummyPreview } from './js/render/vfx/dummy-preview.js';
-import { biomes, mountBiomes, hill, stage, layoutBiome, reliefOf, SIDE } from './js/render/vfx/biomes.js';
-import { fallsPlan } from './js/render/vfx/falls-plan.js';
-import { cavePlan } from './js/render/vfx/cave-plan.js';
-import { mountBuilding } from './js/render/buildings/showroom.js';
-import { LIGHT, LIGHTING } from './js/data/lighting.js';
-import { mountTrees } from './js/render/trees/showroom.js';
-import { mountGoods } from './js/render/goods/showroom.js';
-import { mountMasonry } from './js/render/masonry/showroom.js';
-import { planGrove } from './js/render/vfx/groves.js';
-import { onStreet } from './js/render/vfx/city.js';
-import { mountTalks } from './js/render/vfx/dialogue-preview.js';
-import { mountWalking } from './js/render/vfx/walk-preview.js';
-import { mountPointing, targetScene } from './js/render/vfx/pointing-preview.js';
-import { STATUSES, STACKS, nameOf, wear } from './js/render/vfx/statuses.js';
-import { Renderer } from './js/render/renderer3d.js';
-import { loadBiomes } from './js/render/vfx/biome-parts.js';
-import { createCreature, createTrees, recordsOf } from './js/render/models/world-models.js';
-import { mountSettings } from './js/ui/settings-menu.js';
-import { mountFps } from './js/ui/fps.js';
-import { trackGpuMemory } from './js/render/gpu-cost.js';
-import { OverdrawView } from './js/render/overdraw.js';
-import { MeshView } from './js/render/mesh-view.js';
-=======
 // Only what the loading screen needs comes first. All else loads behind it, and the world after that.
 import { createDawnScreen } from './js/ui/dawn-screen.js';
 import { loadStages } from './js/ui/load-stages.js';
->>>>>>> r73
 import { mountLoadingScreen } from './js/ui/loading-screen.js';
 
 const dawn = createDawnScreen({ title:'Emberwake' });
@@ -357,6 +324,7 @@ await loadStages([
     () => import('./js/data/lighting.js'),
     () => import('./js/render/trees/showroom.js'),
     () => import('./js/render/goods/showroom.js'),
+    () => import('./js/render/masonry/showroom.js'),
     () => import('./js/render/vfx/groves.js'),
     () => import('./js/render/vfx/city.js'),
     () => import('./js/render/vfx/dialogue-preview.js'),
@@ -395,6 +363,7 @@ const [ // in the order of the list above
   { LIGHT, LIGHTING }, // lighting.js
   { mountTrees }, // showroom.js
   { mountGoods }, // showroom.js
+  { mountMasonry }, // showroom.js
   { planGrove }, // groves.js
   { onStreet }, // city.js
   { mountTalks }, // dialogue-preview.js
