@@ -5,7 +5,7 @@
 //
 // The rows of a table have their ids in an enum next to the table, made by idsOf(): ITEM in items.js, ENEMY in enemies.js, OBJECT in
 // objects.js, SKILL in casts.js, CLASS in classes.js, TILE_ID in tiles.js. This file imports nothing, so that every table can use it.
-// Names that only the rules use are in sim/enums.js.
+// Names that only the rules use are in gameplay/enums.js.
 
 /** The ids of a table as an enum. @type {<T extends object>(table: T) => { readonly [K in keyof T & string as Uppercase<K>]: K }} */
 export const idsOf = (table) => /** @type {any} */ (Object.freeze(Object.fromEntries(Object.keys(table).map((id) => [id.toUpperCase(), id]))));
@@ -18,7 +18,7 @@ export const DAMAGE = Object.freeze({
 });
 /** What a weapon can be coated with. */
 export const COATING = Object.freeze({ FIRE: 'fire', FROST: 'frost', SHOCK: 'shock', POISON: 'poison', OIL: 'oil' });
-/** What acts on the ground and on those who stand there, see applyElement() in sim/rules.js. The last two are only looks. */
+/** What acts on the ground and on those who stand there, see applyElement() in gameplay/rules.js. The last two are only looks. */
 export const ELEMENT = Object.freeze({
   FIRE: 'fire', FROST: 'frost', SHOCK: 'shock', RESIN: 'resin', SALT: 'salt', WATER: 'water', OIL: 'oil', POISON: 'poison', BLOOD: 'blood',
   SMOKE: 'smoke', WIND: 'wind', EARTH: 'earth', NATURE: 'nature', HOLY: 'holy', EXPLOSION: 'explosion',
@@ -64,7 +64,7 @@ export const TARGET = Object.freeze({
 });
 /** The time of day. It belongs to a location, see lighting.js. */
 export const PHASE = Object.freeze({ DAWN: 'dawn', DAY: 'day', DUSK: 'dusk', NIGHT: 'night' });
-/** The keys of WX in sim/weather.js. @satisfies {{ readonly [K in WeatherId as Uppercase<K>]: K }} */
+/** The keys of WX in gameplay/weather.js. @satisfies {{ readonly [K in WeatherId as Uppercase<K>]: K }} */
 export const WEATHER = Object.freeze({
   CLEAR: 'clear', RAIN: 'rain', STORM: 'storm', SNOW: 'snow', FOG: 'fog', HEAT: 'heat', ASH: 'ash', DUST: 'dust',
 });
@@ -99,7 +99,7 @@ export const ROOF = Object.freeze({ SHINGLE: 'shingle', THATCH: 'thatch' });
 export const WING = Object.freeze({ NONE: 'none', LOW: 'low', TALL: 'tall' });
 export const LEAN_TO = Object.freeze({ NONE: 'none', YES: 'yes' });
 
-// ---- the plans of houses, see plans/house.js
+// ---- the plans of houses, see blueprints/house.js
 export const GABLES = Object.freeze({ PLAIN: 'plain', BOARDS: 'boards' });
 export const CANOPY = Object.freeze({ NONE: 'none', YES: 'yes' });
 export const CHIMNEY = Object.freeze({ OUTSIDE: 'outside', INSIDE: 'inside' });
@@ -114,7 +114,7 @@ export const FURNISHING = Object.freeze({
   HEARTH: 'hearth', BED: 'bed', TABLE: 'table', STOOL: 'stool', SHELF: 'shelf', CHEST: 'chest', RUG: 'rug', MAT: 'mat', BENCH: 'bench',
   CLOAKS: 'cloaks', BARREL: 'barrel', CRATE: 'crate', SACK: 'sack', BOULDER: 'boulder', WOODPILE: 'woodpile', SHRUB: 'shrub', LANTERN: 'lantern',
 });
-// ---- walls of cathedrals and castles, see plans/masonry.js
+// ---- walls of cathedrals and castles, see blueprints/masonry.js
 /** What is built: a wall of bays between buttresses, arches on a row of columns, a tower, or a gatehouse between two towers. */
 export const MASONRY = Object.freeze({ WALL: 'wall', ARCADE: 'arcade', TOWER: 'tower', GATE: 'gate' });
 /** The plan of a tower: four faces, eight, or round. */
@@ -127,7 +127,7 @@ export const COLUMN = Object.freeze({ ROUND: 'round', OCTAGON: 'octagon', CLUSTE
 export const GLAZING = Object.freeze({ STAINED: 'stained', EMPTY: 'empty' });
 /** How the hood moulding over an arch ends at its springing: turned out level, on a carved stop, or running on along the wall as a band. */
 export const HOOD_END = Object.freeze({ RETURN: 'return', STOP: 'stop', BAND: 'band' });
-/** The season of the leaves of a tree, see plans/tree-species.js. */
+/** The season of the leaves of a tree, see blueprints/tree-species.js. */
 export const SEASON = Object.freeze({ SPRING: 'spring', SUMMER: 'summer', AUTUMN: 'autumn', LATE: 'late' });
 /** A choice that is left to the seed. */
 export const AUTO = 'auto';
@@ -136,7 +136,7 @@ export const AUTO = 'auto';
 /** How a quest stands. A stage of a quest names only the last two. */
 export const QUEST_STATUS = Object.freeze({ AVAILABLE: 'available', ACTIVE: 'active', FAILED: 'failed', COMPLETED: 'completed' });
 export const NPC = Object.freeze({ MERCHANT: 'merchant', QUEST_CONTACT: 'quest_contact', QUEST_CAPTIVE: 'quest_captive' });
-/** What the game tells the quests, see signalQuestEvent() in sim/quests.js. */
+/** What the game tells the quests, see signalQuestEvent() in gameplay/quests.js. */
 export const EVENT = Object.freeze({
   ENTER: 'enter', LEAVE_LEVEL: 'leave_level', REGION_ENTERED: 'region_entered', TERRAIN_CLIMBED: 'terrain_climbed',
   ENCOUNTER_ALERTED: 'encounter_alerted', ENCOUNTER_CLEARED: 'encounter_cleared', ENEMY_DEFEATED: 'enemy_defeated', PARTY_WIPED: 'party_wiped',

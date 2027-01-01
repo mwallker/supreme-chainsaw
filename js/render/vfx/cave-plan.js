@@ -2,7 +2,7 @@
 // caverns.js draws them, and goes only by the heights of the map: a level may have any other plan.
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../gameplay/hex.js';
 import { HOME, SIDE, meander } from './relief.js';
 
 /** How many levels the solid rock stands above the lowest floor. What is at least `SOLID` levels high is rock and no floor. */

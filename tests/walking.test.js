@@ -1,16 +1,16 @@
-// The questions of sim/walking.js, asked without a game, a fight or a player.
+// The questions of gameplay/walking.js, asked without a game, a fight or a player.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { T } from '../js/data/tiles.js';
-import { WorldMap, blockedOutline, buildIndex, stampWalls } from '../js/sim/map.js';
-import { alignToGrid, areaEdge, houseShift, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/sim/walking.js';
-import { cellsRound, doorway, houseAt, houseWalls, indoors } from '../js/sim/houses.js';
-import { hx, hz, neighbors, worldToHex } from '../js/sim/hex.js';
+import { WorldMap, blockedOutline, buildIndex, stampWalls } from '../js/gameplay/map.js';
+import { alignToGrid, areaEdge, houseShift, obstacles, outline, tooSteep, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../js/gameplay/walking.js';
+import { cellsRound, doorway, houseAt, houseWalls, indoors } from '../js/gameplay/houses.js';
+import { hx, hz, neighbors, worldToHex } from '../js/gameplay/hex.js';
 import { mulberry32 } from '../js/rng.js';
 import { BEINGS, FIXTURES, blocks } from '../js/data/blocking.js';
 import { OBJECTS } from '../js/data/objects.js';
 import { TILES } from '../js/data/tiles.js';
-import { cottagePlan } from '../js/plans/house.js';
+import { cottagePlan } from '../js/blueprints/house.js';
 import { biomes, layoutBiome, stage, SIDE } from '../js/render/vfx/biome-profiles.js';
 import { WADE, depthAt, fathom } from '../js/render/vfx/water-depth.js';
 import { loadParts } from '../js/render/vfx/biome-parts.js';

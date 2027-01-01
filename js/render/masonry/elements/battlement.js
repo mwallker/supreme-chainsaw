@@ -2,11 +2,11 @@
 // between them, each merlon and the parapet between them under a coping. Inside lies the walk on the roof of the tower.
 import { SURFACE } from '../materials.js';
 import { PIECE } from '../paint/sheet.js';
-import { corners, grown, lengths } from '../../../plans/tower.js';
+import { corners, grown, lengths } from '../../../blueprints/tower.js';
 import { faceFrame } from './tower-body.js';
 
 /**
- * On the faces `sides` of the top of the tower, whose walls end at `y`. `P` are the sizes of the parapet (plans/tower.js). On a `round`
+ * On the faces `sides` of the top of the tower, whose walls end at `y`. `P` are the sizes of the parapet (blueprints/tower.js). On a `round`
  * tower each wide face carries one merlon and each narrow face between them is a gap, as its faces are too short for more.
  */
 export function battlement(m, { sides, y, P, round = false }) {

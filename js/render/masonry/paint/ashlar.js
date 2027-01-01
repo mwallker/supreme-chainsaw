@@ -3,7 +3,7 @@
 // a wall of any length shows no seam. Painted in bands of courses, one band to a worker.
 import { mulberry32 } from '../../../rng.js';
 import { Canvas } from '../../buildings/painter.js';
-import { COURSE } from '../../../plans/masonry.js';
+import { COURSE } from '../../../blueprints/masonry.js';
 import { UNIT, joints, dressedStone } from './limestone.js';
 import { finish } from './finish.js';
 

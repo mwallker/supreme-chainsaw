@@ -1,4 +1,4 @@
-// Reads a plan of plans/masonry.js and places the elements: the body of the wall, arches, buttresses, mouldings, columns and glass.
+// Reads a plan of blueprints/masonry.js and places the elements: the body of the wall, arches, buttresses, mouldings, columns and glass.
 // Everything goes into one Mason, so a whole wall or arcade is one mesh for each material.
 import { BAY, CROWN, GLAZING, HOOD_END, MASONRY } from '../../data/enums.js';
 import { mulberry32 } from '../../rng.js';
@@ -16,8 +16,8 @@ import { spire } from './elements/spire.js';
 import { dome } from './elements/dome.js';
 import { battlement } from './elements/battlement.js';
 import { wallBody } from './elements/wall.js';
-import { topAt } from '../../plans/masonry.js';
-import { corners, grown, lengths } from '../../plans/tower.js';
+import { topAt } from '../../blueprints/masonry.js';
+import { corners, grown, lengths } from '../../blueprints/tower.js';
 
 /** How far below the ground the stones reach, so that the wall stands in it on uneven land. */
 export const DROP = .6;

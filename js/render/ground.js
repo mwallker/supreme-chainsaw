@@ -1,7 +1,7 @@
 // The ground is a regular lattice of heights (`lat` of the renderer: S is its spacing, NX and NZ its points, h their heights).
 // Its paint lies in textures with a texel for each point, so triangles only follow its shape, and level ground takes few.
 import * as THREE from 'three';
-import { neighbors } from '../sim/hex.js';
+import { neighbors } from '../gameplay/hex.js';
 
 const LEVEL = 1e-4; // heights that differ by less are the same
 const CLOSE = .02, BEND = .1; // how far a slope may be from its true shape, in metres, and from its true steepness

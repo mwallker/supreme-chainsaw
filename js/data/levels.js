@@ -42,10 +42,10 @@
 //     roof         shingle or thatch.    storeys  1 or 2, and 2 is taller outside but has no upper floor yet
 //     wing, leanTo, canopy, chimney, gables, and size, wear and ivy from 0 to 1: see docs/BUILDINGS.md
 //     stores       what is kept inside, along the walls: chests and crates with their items as [id, how many]
-// The large hall of the village is not among them. It has two floors to walk on, and is built in sim/worldgen.js.
+// The large hall of the village is not among them. It has two floors to walk on, and is built in gameplay/worldgen.js.
 //
 // What a tree can be told, in both lists: `species` alder, birch, elm or pine. `shape` tall, broad, open, young, leaning, multi or aged; not
-// every species has them all, see plans/tree-species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
+// every species has them all, see blueprints/tree-species.js. `leaves` and `age` run from 0 to 1. A single one also takes `scale`, `seed` for another
 // tree of the same kind, and `yaw` to turn it. What is left out follows the seed. The colours are those of the biome, see palettes.js.
 //
 // The names come from enums.js: SPECIES.PINE, SHAPE.TALL. Items are ITEM.GOLD, chests and crates OBJECT.CHEST and OBJECT.CRATE. An encounter is named in quotes: near: 'g3'.
@@ -55,6 +55,7 @@ import { BARREL, BIOME, CLEARING, FACING, LEAN_TO, NEAR, PROP, ROOF, SHAPE, SKIN
 import { ITEM } from './items.js';
 import { OBJECT } from './objects.js';
 import { TILE_ID } from './tiles.js';
+import { AUTHORED_LEVELS } from './authored-levels.js';
 
 /** @type {Level[]} */
 export const LEVELS = [
@@ -184,5 +185,10 @@ export const LEVELS = [
     ],
   },
 ];
+for (const document of AUTHORED_LEVELS) {
+  const definition = document.definition;
+  if (!definition?.id || LEVELS.some((level) => level.id === definition.id)) throw new Error(`Invalid or duplicate authored level ID: ${definition?.id}`);
+  LEVELS.push(definition);
+}
 /** Enemy health multiplier per party size (index = number of players); damage scales with its square root. */
 export const SIZE_HP = [1, 0.62, 0.96, 1.23, 1.36];

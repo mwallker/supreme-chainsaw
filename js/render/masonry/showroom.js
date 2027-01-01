@@ -1,14 +1,14 @@
 // The panel of the playground for walls and arcades of dressed stone: the plan's choices and options, and what to show beside the
 // wall to judge it by, a cottage and a bandit.
 import { AUTO, BAY, COLUMN, CROWN, GLAZING, HOOD_END, MASONRY, TOWER_SHAPE } from '../../data/enums.js';
-import { hx, hz } from '../../sim/hex.js';
+import { hx, hz } from '../../gameplay/hex.js';
 import { placeAt } from '../../util.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createMasonry, houseFootprint, masonryFootprint, prepareHouses, prepareMasonry } from '../models/world-models.js';
-import { choices, masonryPlan, masonryReach, options } from '../../plans/masonry.js';
+import { choices, masonryPlan, masonryReach, options } from '../../blueprints/masonry.js';
 
 const titles = { bays: 'Bays', height: 'Height', ruin: 'Ruin' };
-/** The menus of the panel: the title of each choice in plans/masonry.js and of its values. */
+/** The menus of the panel: the title of each choice in blueprints/masonry.js and of its values. */
 const menus = {
   kind: ['Build', { [MASONRY.WALL]: 'Wall with buttresses', [MASONRY.ARCADE]: 'Arcade on columns', [MASONRY.TOWER]: 'Tower', [MASONRY.GATE]: 'Gatehouse' }],
   bay: ['Bays', { [BAY.BLANK]: 'Blank', [BAY.WINDOW]: 'Pointed windows', [BAY.ARCH]: 'Open arches' }],

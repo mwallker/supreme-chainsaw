@@ -1,7 +1,7 @@
 // A portal: an open arch whose sides step back in orders, as the doors of Gothic churches. In each face of the wall the outer order is
 // cut, `order` wider on each side than the inner opening and `depth` deep; behind it the wall steps in to the inner opening, which goes
 // through the middle. The arches of both orders are concentric, each with its ring of wedge stones. The opening is that of
-// plans/masonry.js with `order` and `depth`.
+// blueprints/masonry.js with `order` and `depth`.
 import { SURFACE } from '../materials.js';
 import { voussoirs } from './arch.js';
 

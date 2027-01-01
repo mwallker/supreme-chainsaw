@@ -12,8 +12,8 @@ const { FALLS, clearArc, fallsPlan, needed } = await import('../js/render/vfx/fa
 const { dressFalls, fallLevel, shapeFalls } = await import('../js/render/vfx/waterfalls.js');
 const THREE = await import(three);
 const { CATALOG } = await import('../js/render/catalog.js');
-const { WorldMap } = await import('../js/sim/map.js');
-const { CELL, ROW, hx, hz, neighbors, worldToHex } = await import('../js/sim/hex.js');
+const { WorldMap } = await import('../js/gameplay/map.js');
+const { CELL, ROW, hx, hz, neighbors, worldToHex } = await import('../js/gameplay/hex.js');
 const { T } = await import('../js/data/tiles.js');
 
 const SEEDS = [718, 1, 42, 99, 7, 1234];

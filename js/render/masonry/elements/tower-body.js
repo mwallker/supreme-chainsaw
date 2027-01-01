@@ -1,4 +1,4 @@
-// The body of a tower (plans/tower.js): every face of every stage with its openings, the inside of the walls, which shows through
+// The body of a tower (blueprints/tower.js): every face of every stage with its openings, the inside of the walls, which shows through
 // them, the weathering where a stage is set back, and the floor and ceiling inside. Each face is modelled in a frame of its own
 // (Mason.within), as a straight wall, so that arches, hoods and reveals are those of the walls.
 import { SURFACE } from '../materials.js';
@@ -6,7 +6,7 @@ import { TILE } from '../paint/ashlar.js';
 import { unit } from '../mesh.js';
 import { archCurve, hood, voussoirs } from './arch.js';
 import { windowRing } from './wall.js';
-import { corners, lengths } from '../../../plans/tower.js';
+import { corners, lengths } from '../../../blueprints/tower.js';
 
 /** How dark the inside of the walls is: little light gets in through the openings. */
 const INSIDE = .5;

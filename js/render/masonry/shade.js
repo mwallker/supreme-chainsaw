@@ -27,7 +27,7 @@ function packed(group, reach) {
 }
 
 /**
- * Bake the joints of `model` (masonry/build.js) of `plan`, with `reach` of plans/masonry.js, in `shop`. Returns a promise for the texture,
+ * Bake the joints of `model` (masonry/build.js) of `plan`, with `reach` of blueprints/masonry.js, in `shop`. Returns a promise for the texture,
  * or null if it was stopped, and sets the place of every vertex on it.
  */
 export async function shadeMasonry(model, plan, reach, shop) {

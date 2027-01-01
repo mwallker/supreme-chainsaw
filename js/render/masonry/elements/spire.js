@@ -4,10 +4,10 @@ import { SURFACE } from '../materials.js';
 import { TILE } from '../paint/ashlar.js';
 import { PIECE } from '../paint/sheet.js';
 import { unit } from '../mesh.js';
-import { corners, lengths } from '../../../plans/tower.js';
+import { corners, lengths } from '../../../blueprints/tower.js';
 
 /**
- * On the faces `sides` ([angle, distance], see plans/tower.js) at the height `y`, `high` tall. `wall` are the faces of the wall below
+ * On the faces `sides` ([angle, distance], see blueprints/tower.js) at the height `y`, `high` tall. `wall` are the faces of the wall below
  * when the spire stands out over it: the eaves are closed underneath. `round` makes it a cone.
  */
 export function spire(m, { sides, y, high, wall, round }) {

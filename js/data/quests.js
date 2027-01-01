@@ -4,6 +4,8 @@ import { ENEMY } from './enemies.js';
 import { ATTR, EVENT, KIND, NPC, QUEST_STATUS } from './enums.js';
 import { ITEM } from './items.js';
 import { OBJECT } from './objects.js';
+import { AUTHORED_LEVELS } from './authored-levels.js';
+import { LEVELS } from './levels.js';
 
 /** Who and what the quest puts on the map. */
 export const SITE = Object.freeze({
@@ -212,3 +214,11 @@ export const QUESTS = [{
     abandoned: { status: QUEST_STATUS.FAILED, objective: 'The party left Greenwood before reporting to Mara.' },
   },
 }];
+
+for (const document of AUTHORED_LEVELS) {
+  const level = LEVELS.findIndex((definition) => definition.id === document.definition.id);
+  for (const quest of document.quests) {
+    if (!quest.id || QUESTS.some((existing) => existing.id === quest.id)) throw new Error(`Invalid or duplicate quest ID: ${quest.id}`);
+    QUESTS.push({ ...quest, level });
+  }
+}

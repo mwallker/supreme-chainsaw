@@ -19,7 +19,7 @@ function shaft(m, c, radius, high, { sides, facets, turn = 0, rand, broken, part
 }
 
 /**
- * The column `col` of plans/masonry.js standing on `bottom`, with the sizes `s` (ARCADE). `rand` turns its drums. Returns how high the top
+ * The column `col` of blueprints/masonry.js standing on `bottom`, with the sizes `s` (ARCADE). `rand` turns its drums. Returns how high the top
  * of its abacus lies.
  */
 export function column(m, col, s, bottom, rand) {

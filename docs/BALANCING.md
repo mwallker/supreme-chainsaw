@@ -2,7 +2,7 @@
 
 The current numbers are in [BALANCE.md](BALANCE.md), which `tools/balance.mjs` writes.
 
-**Bots for both sides** (`js/sim/bots.js`) share one utility-based brain. For every legal action it estimates expected value from:
+**Bots for both sides** (`js/gameplay/bots.js`) share one utility-based brain. For every legal action it estimates expected value from:
 - hit chance (light included), resistances, armor, crits and kill bonuses;
 - statuses and friendly fire;
 - predicted surface chain reactions: oil fires, poison explosions, electrified pools, freezing, barrel blasts.

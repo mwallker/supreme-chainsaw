@@ -1,13 +1,13 @@
 // 3D renderer (Three.js). Same interface the UI expects from a renderer:
 //   cam {x,y,zoom,yaw,pitch}, screenToTile(), tileToScreen(), hover, overlay, addFx(), frame(), pan(), lookAt(), cv
-// The simulation is a hex grid (see sim/hex.js); tile (x,y) maps to world (hx(x,y), height, hz(x,y)).
+// The simulation is a hex grid (see gameplay/hex.js); tile (x,y) maps to world (hx(x,y), height, hz(x,y)).
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
 import { ITEM } from '../data/items.js';
 import { ELEMENT, KIND } from '../data/enums.js';
 import { BIOME, CHANGE, GROUP } from './enums.js';
-import { FX, REACTION, SURFACE } from '../sim/enums.js';
+import { FX, REACTION, SURFACE } from '../gameplay/enums.js';
 import { PostAA } from './post-aa.js';
 import { PaintFilter } from './paint-filter.js';
 import { STAGE, frameCost } from './measure.js';
@@ -62,14 +62,14 @@ import { OBJECTS, OBJECT } from '../data/objects.js';
 import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
 import { esc, dist, discTiles, workOn } from '../util.js';
-import { lightAt, lightMap, lightingOf } from '../sim/light.js';
+import { lightAt, lightMap, lightingOf } from '../gameplay/light.js';
 import { DARK, DIM, LIGHTING, LIT, SUNLESS, sunWay } from '../data/lighting.js';
-import { weatherAt, windAt } from '../sim/weather.js';
-import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../sim/hex.js';
+import { weatherAt, windAt } from '../gameplay/weather.js';
+import { hx, hz, HEX_R, CELL, ROW, worldToHex, entPos, neighbors } from '../gameplay/hex.js';
 import { diff as diffSurfaces, plan as planTransitions, progress as transitionProgress, MAX_ANIMATED } from './vfx/surface-transitions.js';
-import { ELEV, losPoint, wallClearance, crowded, BODY_R } from '../sim/map.js';
-import { areaEdge } from '../sim/walking.js';
-import { stairGeom, onFlight, rampH } from '../sim/stairs.js';
+import { ELEV, losPoint, wallClearance, crowded, BODY_R } from '../gameplay/map.js';
+import { areaEdge } from '../gameplay/walking.js';
+import { stairGeom, onFlight, rampH } from '../gameplay/stairs.js';
 
 const INNER = 0.5; // decal patches: inner ring (fraction of the hex radius) at full strength, corners fade
 const LATTICE = 0.34; // terrain mesh spacing (world units); unrelated to the hex layout so the grid never shows
@@ -1652,9 +1652,9 @@ export class Renderer {
    * overlay: { range: { x, y, r, los, light }, aoe: { x, y, r }, valid, path, from, reach }
    *   range  a circle of r metres around cell (x, y); shaded by light, dimmed where there is no line of sight
    *   aoe    the circle (radius r metres) an effect would cover
-   *   area   where the creature on cell (x, y) can walk: walkArea() of sim/walking.js, on the map that it names
+   *   area   where the creature on cell (x, y) can walk: walkArea() of gameplay/walking.js, on the map that it names
    *   floor  (x, z) => height of a floor that lies above the ground there, or null; for `area`, `ground` and `path`
-   *   ground what the algorithm takes every cell for: walkGround() of sim/walking.js
+   *   ground what the algorithm takes every cell for: walkGround() of gameplay/walking.js
    *   path   waypoints from `from` (world x, z), drawn as a white line that ends at the light of the pointer
    */
   updateOverlay() {

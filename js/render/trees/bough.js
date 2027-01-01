@@ -1,5 +1,5 @@
 import { mulberry32 } from '../../rng.js';
-import { lerp } from '../../plans/tree-lines.js';
+import { lerp } from '../../blueprints/tree-lines.js';
 
 // How twigs lie on a bough of a pine. Near by grow.js lays a strip of needles along each of them, and for trees further away
 // painter.js paints the same twigs on one card, so that a bough keeps its shape when the level of detail changes.

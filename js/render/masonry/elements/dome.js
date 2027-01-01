@@ -4,14 +4,14 @@
 import { SURFACE } from '../materials.js';
 import { PIECE } from '../paint/sheet.js';
 import { unit } from '../mesh.js';
-import { corners } from '../../../plans/tower.js';
+import { corners } from '../../../blueprints/tower.js';
 
 const ROWS = 7;
 /** How wide a gore of copper sheets is at the foot, in units of the world: a wide face takes several. */
 const GORE = 1.1;
 
 /**
- * On the faces `sides` ([angle, distance], see plans/tower.js) at the height `y`, rising `high` to its crown. `wall` are the faces of
+ * On the faces `sides` ([angle, distance], see blueprints/tower.js) at the height `y`, rising `high` to its crown. `wall` are the faces of
  * the wall below, for the eaves. `round` makes it round in the light.
  */
 export function dome(m, { sides, y, high, wall, round }) {

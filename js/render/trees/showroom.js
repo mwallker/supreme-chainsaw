@@ -1,12 +1,12 @@
 import { idsOf } from '../../data/enums.js';
 import { AUTO } from '../enums.js';
 import { inMetres } from '../../data/scale.js';
-import { hx, hz, worldToHex } from '../../sim/hex.js';
+import { hx, hz, worldToHex } from '../../gameplay/hex.js';
 import { mulberry32 } from '../../rng.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createTrees, prepareTrees } from '../models/world-models.js';
-import { kinds, options, treePlan } from '../../plans/tree.js';
-import { species } from '../../plans/tree-species.js';
+import { kinds, options, treePlan } from '../../blueprints/tree.js';
+import { species } from '../../blueprints/tree-species.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
 const scenes = {one:'One tree', heights:'Eight seeds', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};

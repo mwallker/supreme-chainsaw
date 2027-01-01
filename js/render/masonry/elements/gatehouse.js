@@ -1,13 +1,13 @@
-// The block of a gatehouse (plans/gate.js): a deep wall with the gate passage through it under a ring of voussoirs that runs from the
+// The block of a gatehouse (blueprints/gate.js): a deep wall with the gate passage through it under a ring of voussoirs that runs from the
 // field to the bailey, a hood over it on both faces, battlements on top, and the curtain walls that run on from the towers. The towers
 // themselves are built by build.js as towers.
-import { TOWER } from '../../../plans/tower.js';
+import { TOWER } from '../../../blueprints/tower.js';
 import { battlement } from './battlement.js';
 import { hood, voussoirs } from './arch.js';
 import { PROFILE, lining, outside, run } from './mouldings.js';
 import { wallBody } from './wall.js';
 
-/** A straight block from x0 to x1 and z0 to z1 as the faces of a tower (plans/tower.js), for its battlements. */
+/** A straight block from x0 to x1 and z0 to z1 as the faces of a tower (blueprints/tower.js), for its battlements. */
 const box = (x0, x1, z0, z1) => [[Math.PI / 2, z1], [0, x1], [-Math.PI / 2, -z0], [Math.PI, -x0]];
 
 export function gatehouse(m, plan, bottom, rand) {

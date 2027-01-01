@@ -2,7 +2,7 @@
 // reaches the ground, such as an open arch, is cut from the foot of the faces; a window is a hole in them. Both leave room for the ring
 // of wedge stones round their arch, which arch.js lays.
 import { SURFACE } from '../materials.js';
-import { topAt } from '../../../plans/masonry.js';
+import { topAt } from '../../../blueprints/masonry.js';
 import { archCurve } from './arch.js';
 
 /** The ring of [x, y] round a window, with room for its voussoirs: sill, right jamb, the ring over the arch, left jamb. */
@@ -12,7 +12,7 @@ export function windowRing(open, ring) {
 }
 
 /**
- * A wall from `x0` to `x1`, `thick`, from `bottom` up to the steps `top` ([[x, y], ...], see plans/masonry.js). `ground` lists the
+ * A wall from `x0` to `x1`, `thick`, from `bottom` up to the steps `top` ([[x, y], ...], see blueprints/masonry.js). `ground` lists the
  * openings that reach the ground, `windows` those that do not; `ring` is how deep their voussoirs are.
  */
 export function wallBody(m, { x0, x1, bottom, top, thick, ground = [], windows = [], ring }) {

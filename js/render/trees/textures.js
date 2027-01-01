@@ -6,7 +6,7 @@ import { crownColours, palettes } from '../../data/palettes.js';
 import { breeze } from '../vfx/wind.js';
 import { seesSky } from '../vfx/sky-shade.js';
 import { HIGH, WIDE } from './atlas.js';
-import { GROUND, species } from '../../plans/tree-species.js';
+import { GROUND, species } from '../../blueprints/tree-species.js';
 import { perform } from './work.js';
 import { treeHead, treeSway, leafHead, leafCutOut, leafColours } from '../shaders/trees.glsl.js';
 

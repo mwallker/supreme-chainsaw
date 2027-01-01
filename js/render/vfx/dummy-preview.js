@@ -1,9 +1,9 @@
 import { CLIP } from '../enums.js';
 import { createCreature } from '../models/world-models.js';
-import { hx, hz } from '../../sim/hex.js';
+import { hx, hz } from '../../gameplay/hex.js';
 import { wear } from './statuses.js';
 import { STATUS } from '../../data/statuses.js';
-import { SKILLS } from '../../sim/skills.js';
+import { SKILLS } from '../../gameplay/skills.js';
 import { actions, skills, releaseAt } from './dummy-motion.js';
 import { effect } from '../effects.js';
 import { rehearse } from '../stages.js';

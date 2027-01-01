@@ -1,10 +1,11 @@
 /* A window of dark smoked glass with a metal edge and a pane of tinted glass behind its title. It looks like the panels of the campaign (.panel in style.css), which pages other than
    the campaign cannot load. The glass behind the title is generated: `dressInGlass(header, { ...TITLE_GLASS, tint })`. */
+@font-face { font-family: 'Bellwake'; src: url(../vendor/fonts/bellwake.woff2) format('woff2'); font-display: swap; }
 .smoked-window { --text: #ebdcc5; --dim: #c1ae92; --gold: #f0ca78;
   box-sizing: border-box; overflow: hidden; border: 1px solid #786f67; border-radius: 7px; background: linear-gradient(155deg, #33292b, #211d21 55%, #252024) padding-box;
   box-shadow: inset 0 0 0 2px #121115, inset 0 0 0 3px #8e867580, 0 3px 10px #0008; color: var(--text); font: 14px/1.35 'Segoe UI', system-ui, sans-serif; }
 .smoked-window header { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; min-height: 60px; padding: 10px 52px; display: flex; align-items: center; justify-content: center; gap: 10px;
-  border-bottom: 1px solid #ab835c80; border-radius: 6px 6px 0 0; color: #e4e9ef; font: 700 24px/1.05 'Crimson Text', Georgia, serif; text-shadow: 0 2px #322830, 0 3px 4px #100b10; }
+  border-bottom: 1px solid #ab835c80; border-radius: 6px 6px 0 0; color: #e4e9ef; font: small-caps 27px/1.05 Bellwake, Georgia, serif; text-shadow: 0 2px #322830, 0 3px 4px #100b10; }
 /* The glass itself comes from dressInGlass() with TITLE_GLASS. It is dim, and fades to the left, so that the title is read first. */
 .smoked-window header > .glass { mask-image: linear-gradient(to right, #0006, #000 65%); opacity: .48; }
 .smoked-window header .hic { filter: saturate(.6); }

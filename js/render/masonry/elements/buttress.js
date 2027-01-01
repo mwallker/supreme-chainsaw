@@ -5,7 +5,7 @@ import { PIECE } from '../paint/sheet.js';
 import { unit } from '../mesh.js';
 
 /**
- * At `x` on the face `front` (a z), from `bottom` up to `high`. `sizes` are those of plans/masonry.js. `end` marks one at the end of a
+ * At `x` on the face `front` (a z), from `bottom` up to `high`. `sizes` are those of blueprints/masonry.js. `end` marks one at the end of a
  * wall, whose back shows beside it.
  */
 export function buttress(m, { x, front, bottom, high, top, pinnacle, end }, sizes) {

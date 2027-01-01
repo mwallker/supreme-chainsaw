@@ -2,13 +2,13 @@
 // what the shared modules draw. stress-test.html shows it, tools/stress.mjs measures it.
 import { BIOME } from './enums.js';
 import { ROOF, SKIN } from '../data/enums.js';
-import { WorldMap } from '../sim/map.js';
-import { CELL, ROW } from '../sim/hex.js';
+import { WorldMap } from '../gameplay/map.js';
+import { CELL, ROW } from '../gameplay/hex.js';
 import { T } from '../data/tiles.js';
 import { mulberry32 } from '../rng.js';
 import { biomes } from './vfx/biome-profiles.js';
-import { cottagePlan, PATH } from '../plans/house.js';
-import { kinds, treePlan } from '../plans/tree.js';
+import { cottagePlan, PATH } from '../blueprints/house.js';
+import { kinds, treePlan } from '../blueprints/tree.js';
 import { createHouse, createTrees, houseFootprint, prepareHouses, prepareTrees } from './models/world-models.js';
 
 export const SIDE = 100; // metres

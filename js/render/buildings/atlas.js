@@ -83,7 +83,7 @@ export function at(id,s,t) {
   return [(r.x+s*r.w)/SHEET,(r.y+t*r.h)/TALL];
 }
 
-// ---- which points of the sheet are wood, and so take the stain of plans/woods.js
+// ---- which points of the sheet are wood, and so take the stain of blueprints/woods.js
 const WOODEN = /^(timber|balk)\d+$|^(planks|floor|door|crate|lid|edge)$/, SLACK = 1e-5;
 const rectOf = id => [...at(id,0,0),...at(id,1,1)], rects = Object.keys(layout).filter(id=>WOODEN.test(id)).map(rectOf), cask = [rectOf(REGION.BARREL)];
 const within = (list,u,v) => list.some(([u0,v0,u1,v1])=>u>u0-SLACK && u<u1+SLACK && v>v0-SLACK && v<v1+SLACK);

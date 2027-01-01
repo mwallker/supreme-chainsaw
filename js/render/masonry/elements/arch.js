@@ -1,6 +1,6 @@
 // A pointed arch over an opening: its curve, the ring of wedge stones on both faces of the wall, the soffit below them and the hood
 // moulding over them. The wall itself leaves room for the ring, see wall.js. The opening is {mid, wide, spring, rise, lean}, as
-// plans/masonry.js gives it, and `order` for a portal, whose outer arch is this one grown by `order` (see portal.js).
+// blueprints/masonry.js gives it, and `order` for a portal, whose outer arch is this one grown by `order` (see portal.js).
 import { PIECE } from '../paint/sheet.js';
 import { VOUSSOIRS } from '../paint/voussoirs.js';
 import { UNIT } from '../paint/limestone.js';

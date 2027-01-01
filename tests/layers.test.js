@@ -10,23 +10,23 @@ const LAYERS = [
   ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|(render|ui)\/\w+\/showroom\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
   // Tools for developers: the performance panel and the views of overdraw and of the mesh.
   ['devtools', /^(render\/(draw-list|frame-cost|gpu-cost|overdraw|overdraw-scale|mesh-view)\.js|render\/shaders\/(mesh-view|overdraw)\.glsl\.js|ui\/(fps|frame-table|draw-table)\.js)$/],
-  ['data', /^((data|plans)\/.+|rng\.js)$/],
-  ['sim', /^(sim\/.+|util\.js)$/],
+  ['data', /^((data|blueprints)\/.+|rng\.js)$/],
+  ['gameplay', /^(gameplay\/.+|util\.js)$/],
   ['net', /^net\//],
   ['render', /^render\//],
   ['ui', /^ui\//],
 ];
 const MAY_IMPORT = {
   data: ['data'],
-  sim: ['sim', 'data'],
-  net: ['net', 'sim', 'data'],
-  render: ['render', 'sim', 'data'],
-  ui: ['ui', 'render', 'sim', 'data'],
-  devtools: ['devtools', 'render', 'sim', 'data'],
-  apps: ['apps', 'devtools', 'ui', 'render', 'net', 'sim', 'data'],
+  gameplay: ['gameplay', 'data'],
+  net: ['net', 'gameplay', 'data'],
+  render: ['render', 'gameplay', 'data'],
+  ui: ['ui', 'render', 'gameplay', 'data'],
+  devtools: ['devtools', 'render', 'gameplay', 'data'],
+  apps: ['apps', 'devtools', 'ui', 'render', 'net', 'gameplay', 'data'],
 };
 /** These run in Node as well, so they take nothing from outside js/, such as three. */
-const HEADLESS = new Set(['data', 'sim', 'net']);
+const HEADLESS = new Set(['data', 'gameplay', 'net']);
 
 const KNOWN = [
 ];
