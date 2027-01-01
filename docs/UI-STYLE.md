@@ -183,7 +183,7 @@ says the same.
 
 | Part | Where |
 |---|---|
-| Element | `js/ui/<name>.js`, or a folder if it has parts. It may use `ui`, `render`, `sim` and `data`, but not `net` (`tests/layers.test.js`) |
+| Element | `js/ui/<name>.js`, or a folder if it has parts. It may use `ui`, `render`, `gameplay` and `data`, but not `net` (`tests/layers.test.js`) |
 | Styles | `css/<name>.css`, all under one class or id of the element |
 | Card | An entry in `ELEMENTS` in `js/ui/components/showroom.js`, and the style sheet in the head of `ui-components.html` |
 | Settings | A group in `CONTROLS` in the same file, for whatever can be changed |
