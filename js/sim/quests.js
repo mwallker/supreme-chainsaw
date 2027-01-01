@@ -24,7 +24,7 @@ export function installQuestSites(game, { restoring = false } = {}) {
       const { site: role, restoreAt, installOnRestore, wx, wz, ...rest } = site, props = /** @type {any} */ (rest);
       [props.x, props.y] = worldToHex(wx, wz);
       // An authored level may already contain the site as an editable placement.
-      if (!restoring && game.levelDocument && Object.values(game.state.entities).some((entity) =>
+      if (!restoring && game.currentAuthoredDocument && Object.values(game.state.entities).some((entity) =>
         entity.questId === def.id && entity.questSite === role && entity.x === props.x && entity.y === props.y)) continue;
       if (restoring) {
         if (!restoreAt && !installOnRestore) continue;

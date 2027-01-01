@@ -55,6 +55,7 @@ import { BARREL, BIOME, CLEARING, FACING, LEAN_TO, NEAR, PROP, ROOF, SHAPE, SKIN
 import { ITEM } from './items.js';
 import { OBJECT } from './objects.js';
 import { TILE_ID } from './tiles.js';
+import { AUTHORED_LEVELS } from './authored-levels.js';
 
 /** @type {Level[]} */
 export const LEVELS = [
@@ -184,5 +185,10 @@ export const LEVELS = [
     ],
   },
 ];
+for (const document of AUTHORED_LEVELS) {
+  const definition = document.definition;
+  if (!definition?.id || LEVELS.some((level) => level.id === definition.id)) throw new Error(`Invalid or duplicate authored level ID: ${definition?.id}`);
+  LEVELS.push(definition);
+}
 /** Enemy health multiplier per party size (index = number of players); damage scales with its square root. */
 export const SIZE_HP = [1, 0.62, 0.96, 1.23, 1.36];

@@ -14,7 +14,7 @@ const hashes = [
 const digest = (world) => createHash('sha256').update(JSON.stringify(world)).digest('hex');
 
 test('existing levels keep their generated worlds when supplied explicitly', () => {
-  for (let i = 0; i < LEVELS.length; i++) {
+  for (let i = 0; i < hashes.length; i++) {
     assert.equal(digest(generateLevel(i)), hashes[i]);
     assert.equal(digest(generateLevelDefinition(LEVELS[i], i)), hashes[i]);
   }

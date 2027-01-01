@@ -8,6 +8,8 @@ import { START_TIME } from './weather.js';
 import { mulberry32, fbm } from '../rng.js';
 import { T, TILES } from '../data/tiles.js';
 import { LEVELS } from '../data/levels.js';
+import { AUTHORED_LEVELS } from '../data/authored-levels.js';
+import { worldFromDocument } from './level-document.js';
 import { makeEnemy } from './entities.js';
 import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToHex, CELL, ROW } from './hex.js';
 import { discTiles, dist } from '../util.js';
@@ -34,6 +36,8 @@ const isWaterT = (t) => t === T.DEEP || t === T.SHALLOW || t === T.LAVA;
  * is a circle, never a hexagon of big cells. Rock outcrops with scaffolds and ledges are added last.
  */
 export function generateLevel(levelIdx) {
+  const document = AUTHORED_LEVELS.find((item) => item.definition.id === LEVELS[levelIdx]?.id);
+  if (document) return worldFromDocument(document);
   return generateLevelDefinition(LEVELS[levelIdx], levelIdx);
 }
 

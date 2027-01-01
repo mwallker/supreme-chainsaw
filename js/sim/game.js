@@ -15,6 +15,7 @@ import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, 
 import { generateLevel } from './worldgen.js';
 import { validateLevelDocument, worldFromDocument } from './level-document.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
+import { AUTHORED_LEVELS } from '../data/authored-levels.js';
 import { makeEnemy } from './entities.js';
 import { SKILL, castTiming } from '../data/casts.js';
 import { makePlayer, weaponOf, ammoOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
@@ -107,6 +108,7 @@ export class Game {
   /** Builds level i. Player characters (with gear and levels) travel along; everything else is replaced. */
   loadLevel(i) {
     const def = this.levelDocument?.definition || LEVELS[i];
+    this.currentAuthoredDocument = this.levelDocument || AUTHORED_LEVELS.find((document) => document.definition.id === def.id);
     const w = this.levelDocument ? worldFromDocument(this.levelDocument) : generateLevel(i);
     const S = this.state;
     if (i !== S.level) this.questEvent(EVENT.LEAVE_LEVEL);
@@ -120,7 +122,7 @@ export class Game {
     S.talks = {};
     S.level = i;
     S.seed = def.seed;
-    if (this.levelDocument) S.light = def.light;
+    if (this.levelDocument) { S.light = def.light; S.editorLevelDefinition = def; }
     S.spawn = w.spawn;
     S.levelInfo = w.info;
     S.activated = {};
