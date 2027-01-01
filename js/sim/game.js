@@ -703,7 +703,6 @@ export class Game {
     if (!e.floor && !e.dead && !e.downed) surfaceEffect(this, e, WHEN.TURN);
     const r = this.rtOf(e.id);
     r.aiSteps = 0; r.moved = 0; r.closing = false; r.waitEnd = false; r.botSteps = 0; r.banned = new Set();
-    c.turnStart = Date.now();
     if (e.dead || e.downed) return this.later(600, () => this.endTurn(e.id));
     if (skip) {
       this.log(`${e.name} is ${skip} and loses the turn.`);
