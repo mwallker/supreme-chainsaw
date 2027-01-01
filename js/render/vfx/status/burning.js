@@ -2,7 +2,7 @@
 //   a  fire all round: low in front, higher at the sides and the back, over charcoal with glowing seams; where it walks, small flames die down on scorched ground
 //   b  the back and one side burn, and the fire streams behind when the creature walks
 import * as THREE from 'three';
-import { SURFACE } from '../../../sim/enums.js';
+import { SURFACE } from '../../../gameplay/enums.js';
 import { hash } from '../../../rng.js';
 import { MIST, EMBER, STAIN, STREAK } from './sprites.js';
 import { burningHead, burningColorA, burningShineA, burningHeadB, burningColorB, burningShineB } from '../../shaders/status-burning.glsl.js';

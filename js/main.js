@@ -5,9 +5,9 @@ import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
 import { TILES } from './data/tiles.js';
 import { ENEMIES } from './data/enemies.js';
-import { SKILLS } from './sim/skills.js';
-import { Game } from './sim/game.js';
-import { questMarkers } from './sim/quests.js';
+import { SKILLS } from './gameplay/skills.js';
+import { Game } from './gameplay/game.js';
+import { questMarkers } from './gameplay/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { joinRoom, openRoom } from './net/rooms.js';
 import { Renderer } from './render/renderer3d.js';
@@ -23,7 +23,7 @@ import { STAGE, frameCost } from './render/frame-cost.js';
 import { trackGpuMemory } from './render/gpu-cost.js';
 import { OverdrawView } from './render/overdraw.js';
 import { esc, randomCode, pick, dist } from './util.js';
-import { hx, hz, ROW, CELL } from './sim/hex.js';
+import { hx, hz, ROW, CELL } from './gameplay/hex.js';
 
 // Keep the game and its controls inside the part of a mobile page that is actually visible,
 // including when the browser has zoomed or panned its visual viewport.

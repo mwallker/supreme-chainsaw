@@ -1,4 +1,4 @@
-import { SKILLS } from '../sim/skills.js';
+import { SKILLS } from '../gameplay/skills.js';
 
 /** Where the picture of a skill is. Not every skill has one. */
 export const skillPicture = (id) => `./img/ui/hud/skills/${id}.png`;

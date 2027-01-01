@@ -1,5 +1,5 @@
 // @ts-check
-// What a status is called, its colour and what it says about itself. What it does is in sim/rules.js; its look is in render/vfx/statuses.js.
+// What a status is called, its colour and what it says about itself. What it does is in gameplay/rules.js; its look is in render/vfx/statuses.js.
 // The ids are the keys, also listed as STATUS_ID in enums.js.
 
 export const STATUS = {

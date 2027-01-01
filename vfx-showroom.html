@@ -312,7 +312,7 @@ await loadStages([
     () => import('./js/render/effects.js'),
     () => import('./js/render/stages.js'),
     () => import('./js/data/casts.js'),
-    () => import('./js/sim/skills.js'),
+    () => import('./js/gameplay/skills.js'),
     () => import('./js/render/vfx/transitions.js'),
     () => import('./js/render/vfx/transition-preview.js'),
     () => import('./js/render/vfx/dummy-preview.js'),
@@ -338,10 +338,10 @@ await loadStages([
     () => import('./js/render/overdraw.js'),
     () => import('./js/render/mesh-view.js'),
     () => import('./js/ui/camera-keys.js'),
-    () => import('./js/sim/map.js'),
-    () => import('./js/sim/entities.js'),
-    () => import('./js/sim/hex.js'),
-    () => import('./js/sim/rules.js'),
+    () => import('./js/gameplay/map.js'),
+    () => import('./js/gameplay/entities.js'),
+    () => import('./js/gameplay/hex.js'),
+    () => import('./js/gameplay/rules.js'),
     () => import('./js/data/statuses.js'),
   ].map(kept) },
 ],(share,label) => dawn.show(share*CODE,label));
@@ -827,7 +827,7 @@ function plantGrove() {
   if (list.length) grove = {wood:createTrees(r,list,{clear:.4}), cells:list.flatMap(trunk)};
   if (grove) { grove.list = list; r.loading?.wait(grove.wood.ready,'Growing trees'); } // the loading screen stays until they stand
 }
-// What casts a shadow here is in no simulation, so the map says it to the rules (sim/shade.js).
+// What casts a shadow here is in no simulation, so the map says it to the rules (gameplay/shade.js).
 const none = [];
 let shading = '', saplings = none, shadyGrove = null;
 function castShade() {

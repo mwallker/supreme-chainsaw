@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ROAD_MATERIAL, ROAD_SHAPE } from '../enums.js';
-import { hx, hz } from '../../sim/hex.js';
+import { hx, hz } from '../../gameplay/hex.js';
 import { stage } from './biome-profiles.js';
 
 export const roadCenter = new THREE.Vector2(hx(stage.x,stage.y),hz(stage.x,stage.y));

@@ -1,8 +1,8 @@
 // The one way to put a 3D model into the world: "a house there", "a tree here". The playground, the stress test and the render
 // catalog make their models with these functions. Nothing is modelled here: each function hands over to the module that does it.
 //
-//   createHouse(r, { x, z, yaw, seed, skin, roof, … })      choices and sliders of plans/house.js, or a finished `plan`
-//   createTree(r, { x, z, yaw, scale, seed, species, … })    options of plans/tree.js, or a finished `plan`
+//   createHouse(r, { x, z, yaw, seed, skin, roof, … })      choices and sliders of blueprints/house.js, or a finished `plan`
+//   createTree(r, { x, z, yaw, scale, seed, species, … })    options of blueprints/tree.js, or a finished `plan`
 //   createTrees(r, [{ … }, { … }])                           a whole wood as one model
 //   createObject(r, 'barrel', { x, z, yaw, liquid, … })      data/objects.js, with the fields that such an object has in the game
 //   createGoods(r, 'chest', { x, z, yaw, seed, trim, … })    a barrel, crate, chest or strongbox that is made to order: choices of goods/plan.js, `wear` and its state
@@ -18,7 +18,7 @@ import { BARREL, ELEMENT, KIND, LEAN_TO, NPC, SHAPE, WING } from '../../data/enu
 import { AUTO, GABLES, GROUP, LAYER } from '../enums.js';
 import { hash } from '../../rng.js';
 import { placeAt } from '../../util.js';
-import { hx, hz, worldToHex } from '../../sim/hex.js';
+import { hx, hz, worldToHex } from '../../gameplay/hex.js';
 import { OBJECTS, OBJECT } from '../../data/objects.js';
 import { ENEMIES } from '../../data/enemies.js';
 import { CLASSES } from '../../data/classes.js';
@@ -26,12 +26,12 @@ import { MISSING } from '../missing.js';
 import { isReady } from '../status.js';
 import { isStill } from '../stillness.js';
 import { levelScenery } from '../vfx/land.js';
-import { choices, cottagePlan, covers, PATH } from '../../plans/house.js';
+import { choices, cottagePlan, covers, PATH } from '../../blueprints/house.js';
 import { buildCottage } from '../buildings/cottage.js';
 import { sharedBuilding } from '../buildings/shared.js';
 import { chimneySmoke } from '../buildings/smoke.js';
-import { kinds, treePlan } from '../../plans/tree.js';
-import { species } from '../../plans/tree-species.js';
+import { kinds, treePlan } from '../../blueprints/tree.js';
+import { species } from '../../blueprints/tree-species.js';
 import { treeMaterials } from '../trees/textures.js';
 import { plantTrees } from '../trees/tree.js';
 import { detailGoods, isGoods, prepareGoods } from '../goods/goods.js';

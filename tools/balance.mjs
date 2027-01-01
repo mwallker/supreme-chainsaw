@@ -10,11 +10,11 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { Worker, isMainThread } from 'node:worker_threads';
-import { Game } from '../js/sim/game.js';
+import { Game } from '../js/gameplay/game.js';
 import { LEVELS, SIZE_HP } from '../js/data/levels.js';
 import { CLASSES } from '../js/data/classes.js';
 import { mulberry32 } from '../js/rng.js';
-import { botPrep } from '../js/sim/bots.js';
+import { botPrep } from '../js/gameplay/bots.js';
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : d; };

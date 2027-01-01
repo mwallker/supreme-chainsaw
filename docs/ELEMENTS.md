@@ -1,6 +1,6 @@
 # Nature Elements & Interactions — System Design Base
 
-Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/sim/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2; D: W1–W4; E: H1–H9, M2, R5, I3–I7, L1–L3; F: F2–F5). Section 1.3c states the expected interactions in words; the rest of Part 1 gives numbers. Section 1.10a describes how NPCs use and avoid the elements (added after Phase F).
+Status: **draft for design discussion**. Part 1 describes what the code does today (verified against `js/gameplay/rules.js`, `skills.js`, `interact.js`, `ai.js`, `bots.js`, `light.js`, `data/*.js`). Parts 2–4 are proposals: gaps, an idea catalogue and a suggested order of work. **Phases A to F of Part 4 are implemented** (A: R1, R2, R3, T2, C1, F1; B: T1, T3, T4, M1, M3, C2, C7; C: S1–S10, I1, I2; D: W1–W4; E: H1–H9, M2, R5, I3–I7, L1–L3; F: F2–F5). Section 1.3c states the expected interactions in words; the rest of Part 1 gives numbers. Section 1.10a describes how NPCs use and avoid the elements (added after Phase F).
 
 Numbers below are the current values in code; if you change code, update this file.
 
@@ -304,7 +304,7 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 
 ### 1.7a Weather and wind (Phase D)
 
-`js/sim/weather.js` holds two pure functions, `weatherAt(state)` and `windAt(state)`. Both depend only on `state.seed`, `state.time` (the minutes spent in the level), the light of the location and `state.levelInfo.weather` (the level's list of kinds, which replicates with the other globals), so host and clients agree with nothing extra on the wire. Weather changes every 3 game-hours (a pick from the level's list; its first entry is the sky the level opens with for the first 90 minutes). Wind changes every 2 hours: a direction (8 points) and a strength 0 calm / 1 breeze / 2 gale. Dawn turns clear skies into fog, and heat gives way to clear after dark. Levels: I Greenwood clear, rain, heat, fog; II Marsh rain, storm, fog, clear; III Barrow snow, fog, clear. A chip under the minimap shows the clock, weather and wind (tooltip explains), and `js/ui/weather.js` draws rain, snow, fog and haze over the 3D view.
+`js/gameplay/weather.js` holds two pure functions, `weatherAt(state)` and `windAt(state)`. Both depend only on `state.seed`, `state.time` (the minutes spent in the level), the light of the location and `state.levelInfo.weather` (the level's list of kinds, which replicates with the other globals), so host and clients agree with nothing extra on the wire. Weather changes every 3 game-hours (a pick from the level's list; its first entry is the sky the level opens with for the first 90 minutes). Wind changes every 2 hours: a direction (8 points) and a strength 0 calm / 1 breeze / 2 gale. Dawn turns clear skies into fog, and heat gives way to clear after dark. Levels: I Greenwood clear, rain, heat, fog; II Marsh rain, storm, fog, clear; III Barrow snow, fog, clear. A chip under the minimap shows the clock, weather and wind (tooltip explains), and `js/ui/weather.js` draws rain, snow, fog and haze over the 3D view.
 
 | Weather | Effects (each round, near the party) |
 |---|---|
@@ -348,14 +348,14 @@ Terrain tiles (`TILES`) have only `water`, `pass` and `sight` flags, but terrain
 
 | Piece | Behaviour |
 |---|---|
-| **Environment preview (F2)** | `js/sim/preview.js` (`previewElement`, pure on state, map and the viewer's index). While aiming a skill or a throw, the tile tip lists what it will do: "Oil ignites and spreads ×14", "Water freezes ×6", "Water is electrified", "Swamp gas explodes", "Ice bridge forms", barrels, trees, and creatures (immune, weak, resists, wet and shocked, allies marked ⚠). It is a first-order reading of the rules, not a dry run, so it ignores chains that start from the first reaction. No new art: the text sits in the existing tip. |
+| **Environment preview (F2)** | `js/gameplay/preview.js` (`previewElement`, pure on state, map and the viewer's index). While aiming a skill or a throw, the tile tip lists what it will do: "Oil ignites and spreads ×14", "Water freezes ×6", "Water is electrified", "Swamp gas explodes", "Ice bridge forms", barrels, trees, and creatures (immune, weak, resists, wet and shocked, allies marked ⚠). It is a first-order reading of the rules, not a dry run, so it ignores chains that start from the first reaction. No new art: the text sits in the existing tip. |
 | **Elemental kill bonus (F3)** | A kill whose last blow came from the world (no attacker, a damage-over-time tick, shock on a wet target, a physical blow on a frozen or brittle one) pays half again as much XP (not for bosses) and is counted in `state.envKills` for the level (replicated; reset on each level). The log says "Elemental kill!". |
 | **Persistent scars (F4)** | Scorched ground was already permanent. Now blasts of radius 2+ leave a `crater` in the middle 60% (mires whoever crosses, never fuel), and freezing a shallow pond leaves `rime` after the ice thaws (slippery when bare). `state.ground` is already replicated and is dropped when the level changes. |
 | **Class synergy (F5)** | Rangers ignore the gale penalty on ranged attacks, gain +5 to hit per wind strength shooting downwind and take -5 shooting into a gale. Alchemists carry a field kit: alchemy recipes work anywhere (the strong poison brew still needs a real table). |
 
 ### 1.8 Light
 
-Where a tree, a house, a wall or a cliff keeps the sun out it is one step darker (`js/sim/shade.js`). Light sources include campfires, lanterns of houses, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
+Where a tree, a house, a wall or a cliff keeps the sun out it is one step darker (`js/gameplay/shade.js`). Light sources include campfires, lanterns of houses, forges, fire surfaces, burning trees, glowing creatures (imps, wisps), electrified water and torches. **Steam caps light at dim; smoke makes darkness; fog and storm clouds cap daylight at dim.** Wet puts out torches; dousing fires darkens the area.
 
 ### 1.9 Enemies and elements
 
@@ -380,7 +380,7 @@ Where a tree, a house, a wall or a cliff keeps the sun out it is one step darker
 
 ### 1.10a How NPCs use and avoid the elements
 
-Everything here belongs to the smart brain and is shared with the player bots (so bots also steer clear of their own hazards). It is a first-order reading of the rules, evaluated each turn and never changing the game: the helpers in `js/sim/tactics.js` only read the world. Each decision takes one cheap snapshot of the surfaces, ground and objects (where fire will creep, which gas pockets are hot, which vents are about to burst), and the searches are bounded (flood fills of at most 160 cells, shoves of at most 3 m).
+Everything here belongs to the smart brain and is shared with the player bots (so bots also steer clear of their own hazards). It is a first-order reading of the rules, evaluated each turn and never changing the game: the helpers in `js/gameplay/tactics.js` only read the world. Each decision takes one cheap snapshot of the surfaces, ground and objects (where fire will creep, which gas pockets are hot, which vents are about to burst), and the searches are bounded (flood fills of at most 160 cells, shoves of at most 3 m).
 
 **Using the terrain as a weapon**
 - **Shoves.** Slam (3 m, Ash Husk and Storm Giant; enemies can now target players with it, before this only players could use skills aimed at "an enemy") and Shield Bash are valued by replaying the shove on paper: lava (about 12 fire damage and a kill if that finishes the target), deep water (a soaking and a cold dunk), a ledge (2–3 per level of drop), a wall or body (3), or simply onto worse ground (fire, live current, poison, a vent about to burst, grass in the path of a fire) than the target stands on now. Pushing a foe *out* of a hazard is worth less than a plain shove.
@@ -424,7 +424,7 @@ Audit of every element, surface, reaction, transition, state and world piece abo
 - Showroom names are the entries in `vfx-showroom.html` (the `sections` table; transitions, smoke and fog come from `js/render/vfx/transitions.js`).
 - Surface transitions come in two forms. The showroom demos (`transition-preview.js`, `flameGrowth` hook) are full shader fronts over one disc. In the game, `rebuildSurfaces` diffs the simulation's surfaces against the previous rebuild (`startTransitions`, logic in `vfx/surface-transitions.js`) and runs **per-cell live transitions** for water→ice (front from the freeze reaction's tile, 85 ms per cell, capped at 1.5 s), oil→fire (the rules' own spill delay `h`, flames grow with it via `fireGrow`) and new water without `h` (rain/melt: staggered fade-in). The old surface stays as a ghost and fades out under the new one. Level loads, scene resets and changes of more than 400 cells do not animate. Spills still fade in hop by hop via `fadeSpills`. Every other pair swaps its decal at the next rebuild.
 
-**How fx are keyed.** `applyElement` and the surface transitions in `rules.js` emit `{type:'react', element, reaction, x, y, as}` (reactions: `steam`, `freeze`, `melt`, `ignite`, `explode`, `smother`, `blow`, `grow`, `shatter`, `wash`, `shock`). `addFx` looks up `ELEMENT_FX[element][kind]` (kind = fx type `beam`/`boom`, or the reaction name); anything without an entry falls back to the generic fx named by `as` (`puff` / `boom` / `flare`). Skills emit only the cast fx; its `element` is derived from the skill's `damageType`/`effectType`. `strike()` in `rules.js` (damage + `applyElement` + riders such as Corroded for poison) is the one entry point abilities, weapon coats and throws use; element colours live in `js/sim/elements.js`.
+**How fx are keyed.** `applyElement` and the surface transitions in `rules.js` emit `{type:'react', element, reaction, x, y, as}` (reactions: `steam`, `freeze`, `melt`, `ignite`, `explode`, `smother`, `blow`, `grow`, `shatter`, `wash`, `shock`). `addFx` looks up `ELEMENT_FX[element][kind]` (kind = fx type `beam`/`boom`, or the reaction name); anything without an entry falls back to the generic fx named by `as` (`puff` / `boom` / `flare`). Skills emit only the cast fx; its `element` is derived from the skill's `damageType`/`effectType`. `strike()` in `rules.js` (damage + `applyElement` + riders such as Corroded for poison) is the one entry point abilities, weapon coats and throws use; element colours live in `js/gameplay/elements.js`.
 
 #### Elements and materials (`applyElement`)
 
@@ -764,22 +764,22 @@ See 1.7c. The preview is a first-order reading of the rules, not a dry run. The 
 
 | Concern | File |
 |---|---|
-| Reactions, statuses, surface effects, damage, barrels, blasts, geysers, boss phases | `js/sim/rules.js` |
-| Walkable grid, ice bridges over deep water | `js/sim/map.js` |
-| Skills and casting | `js/sim/skills.js` |
-| Use X on Y rules | `js/sim/interact.js` |
-| Light, steam/smoke darkness | `js/sim/light.js` |
-| Weather and wind (pure), climate factors | `js/sim/weather.js` |
-| Environment preview | `js/sim/preview.js` |
-| Weather effects each round (`weatherTick`), lightning | `js/sim/rules.js` |
+| Reactions, statuses, surface effects, damage, barrels, blasts, geysers, boss phases | `js/gameplay/rules.js` |
+| Walkable grid, ice bridges over deep water | `js/gameplay/map.js` |
+| Skills and casting | `js/gameplay/skills.js` |
+| Use X on Y rules | `js/gameplay/interact.js` |
+| Light, steam/smoke darkness | `js/gameplay/light.js` |
+| Weather and wind (pure), climate factors | `js/gameplay/weather.js` |
+| Environment preview | `js/gameplay/preview.js` |
+| Weather effects each round (`weatherTick`), lightning | `js/gameplay/rules.js` |
 | Weather chip and rain/snow/fog overlay | `js/ui/weather.js` |
-| Basic enemy brain (hazard cost: fire, live water, poison only) | `js/sim/ai.js` |
-| Bot chain prediction, hazard cost, candidate scoring | `js/sim/bots.js` |
-| NPC tactics helpers (environment snapshot, shove replay) | `js/sim/tactics.js` |
+| Basic enemy brain (hazard cost: fire, live water, poison only) | `js/gameplay/ai.js` |
+| Bot chain prediction, hazard cost, candidate scoring | `js/gameplay/bots.js` |
+| NPC tactics helpers (environment snapshot, shove replay) | `js/gameplay/tactics.js` |
 | Terrain tile definitions | `js/data/tiles.js` |
 | Objects | `js/data/objects.js` |
 | Enemies and resistances | `js/data/enemies.js` |
 | Items, pastes, flasks, bombs | `js/data/items.js` |
 | Level themes | `js/data/levels.js` |
-| Knockback, falls, throws, movement | `js/sim/game.js` |
+| Knockback, falls, throws, movement | `js/gameplay/game.js` |
 | Tests | `tests/sim.test.js` |

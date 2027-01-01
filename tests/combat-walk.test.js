@@ -2,8 +2,8 @@
 // While the character walks there is no area, no click counts, and nothing is worked out; where he stops, the area is worked out once.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game } from '../js/sim/game.js';
-import { hx, hz } from '../js/sim/hex.js';
+import { Game } from '../js/gameplay/game.js';
+import { hx, hz } from '../js/gameplay/hex.js';
 
 const element = () => Object.assign(new EventTarget(), { classList: { add() {}, remove() {}, contains: () => true }, dataset: {}, style: {}, remove() {}, appendChild() {} });
 const canvas = element(), page = element();

@@ -3,8 +3,8 @@
 import { TIER } from '../../data/enums.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { mulberry32 } from '../../rng.js';
-import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
-import { SKILLS } from '../../sim/skills.js';
+import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
+import { SKILLS } from '../../gameplay/skills.js';
 import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
 import { BAR_SEED, createDawnScreen } from '../dawn-screen.js';

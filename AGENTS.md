@@ -92,7 +92,7 @@ When the user asks for tests, run `npm test`. After renderer changes it matters 
 
 ## Keep the layers of an ability apart
 
-- **Rules**, `js/sim/skills.js` and `rules.js`: cost, hit, damage, statuses. A skill
+- **Rules**, `js/gameplay/skills.js` and `rules.js`: cost, hit, damage, statuses. A skill
   never launches an effect or a motion.
 - **Stages**, `js/data/casts.js`: wind-up, release, flight and impact of each ability,
   with their times and the names of what they use. The rules apply at the impact.
@@ -105,17 +105,17 @@ ability lands.
 
 ## Talks know nothing of quests
 
-- **Engine**, `js/sim/dialogue.js`: who speaks, listens, votes and gets the word, and what was said.
+- **Engine**, `js/gameplay/dialogue.js`: who speaks, listens, votes and gets the word, and what was said.
 - **Lines**, `js/data/dialogues.js`: what people say. A reply `does` an action of a quest by its id;
   what that costs and changes stays in `js/data/quests.js`. Give a reply a `note` only where it is really needed.
 - **Window**, `js/ui/dialogue.js`: shows the model it is given. `js/ui/hud/talk.js` makes that of the campaign.
 
-`js/sim/talks.js` is the only place that puts engine, lines and quests together.
+`js/gameplay/talks.js` is the only place that puts engine, lines and quests together.
 `tests/dialogue.test.js` checks the rules, and that every line fits a quest.
 
 ## Walking knows nothing of combat
 
-`js/sim/walking.js` says which cells can be walked on, how far a creature gets and
+`js/gameplay/walking.js` says which cells can be walked on, how far a creature gets and
 which way it takes. Turns, movement points and players stay with whoever asks: the
 campaign's HUD and the "Walking grid" panel of the playground. Both hand the answers
 to the renderer as `overlay`.
@@ -132,7 +132,7 @@ the reach must agree with the cells; `tests/walking.test.js` checks that.
 ## Light belongs to the location
 
 `light` in `js/data/levels.js` names a row of `js/data/lighting.js`: sun, sky, and how light it is for the rules. It does not
-change while one plays. What stands still casts a baked shadow (`js/render/vfx/sun-shade.js`), and `js/sim/shade.js` works
+change while one plays. What stands still casts a baked shadow (`js/render/vfx/sun-shade.js`), and `js/gameplay/shade.js` works
 out from the same plans which cells it makes dim. Something new that casts a shadow goes into both.
 
 ## Build things in their real size

@@ -150,7 +150,7 @@ export function grassColours({grass,grasses},id) {
     ear:ear ? [0,.33,.67,1].map(t=>hex(mix(...ear.map(parts),t))) : null};
 }
 /**
- * The colours of a tree in a biome, as {ramp, turned, share}. `own` is its species as in plans/tree-species.js, and `common` the species
+ * The colours of a tree in a biome, as {ramp, turned, share}. `own` is its species as in blueprints/tree-species.js, and `common` the species
  * that the ramp of the biome stands for. Without a palette a tree has the colours of its sheet.
  */
 export function crownColours(own,season,palette,common = own) {

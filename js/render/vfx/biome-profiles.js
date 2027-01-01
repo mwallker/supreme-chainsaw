@@ -2,7 +2,7 @@
 import { BIOME, RELIEF, RIVER } from '../enums.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../gameplay/hex.js';
 import { HOME, SIDE, meander, narrows, reliefPlan } from './relief.js';
 import { palettes } from '../../data/palettes.js';
 import { part } from './biome-parts.js';

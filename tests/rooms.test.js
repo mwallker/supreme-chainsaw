@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Emitter } from '../js/util.js';
-import { Game } from '../js/sim/game.js';
+import { Game } from '../js/gameplay/game.js';
 import { ClientSession, HostSession } from '../js/net/session.js';
 import { Channel } from '../js/net/channel.js';
 import { joinRoom, openRoom } from '../js/net/rooms.js';

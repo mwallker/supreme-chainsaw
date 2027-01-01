@@ -85,7 +85,7 @@ const layerOf = (id) => {
   if (id.endsWith('.css')) return 'css';
   if (id.startsWith('vendor/')) return 'vendor';
   if (id.startsWith('js/data/')) return 'data';
-  if (id.startsWith('js/sim/')) return 'sim';
+  if (id.startsWith('js/gameplay/')) return 'gameplay';
   if (id.startsWith('js/net/')) return 'net';
   if (id.startsWith('js/ui/')) return 'ui';
   if (id.startsWith('js/render/shaders/')) return 'shaders';
