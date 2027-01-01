@@ -72,15 +72,16 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Use | Font | State |
 |---|---|---|
-| Title of the game | Crimson Text 700, 46 px, letter spacing .04em | in use |
-| Title of a window | Crimson Text 700, 28 px | to start from |
-| Heading in a window | Crimson Text 700, 18 px | to start from |
-| Menu option, button | Crimson Text 700, 23 px in a menu, 17 px elsewhere | menu in use |
+| Title and words of the loading screen | Bellwake (`vendor/fonts/bellwake.woff2`), small capitals. It has Latin, Cyrillic, figures and signs | in use |
+| Title of the game | Bellwake, small capitals, 50 px, letter spacing .04em | in use |
+| Title of a window | Bellwake, small capitals, 28 px | to start from |
+| Heading in a window | Bellwake, 19 px | to start from |
+| Menu option, button | Bellwake, 24 px in a menu, 17 px elsewhere | menu in use |
 | Running text, labels, numbers | `14px/1.35 'Segoe UI', system-ui, sans-serif` | in use |
 | Notes, captions | The same at 12 px. Nothing is smaller | in use |
 
-- Always give a fallback: `'Crimson Text', Georgia, serif`. Only the bold weight is in `vendor/fonts/`, so do not ask for another one.
-- The font has western European letters, and no Cyrillic, no Greek, no č, ž, ş, ğ and no →. Names that players type may hold any of them: set those in the system font.
+- Always give a fallback: `Bellwake, Georgia, serif`. It has one weight, 400: do not ask for bold, which the browser would only smear. Crimson Text 700 stays in the older looks, plum and parchment.
+- Bellwake has Latin with the letters of central Europe and Turkey, Cyrillic, figures and arrows, and no Greek. Names that players type may hold anything: set those in the system font.
 - Its digits differ in width. Set numbers that change or stand in columns in the system font with `font-variant-numeric: tabular-nums`.
 - Text is dark on light, so it needs no shadow and no outline.
 
@@ -100,6 +101,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 | Item slot | `ITEM_SLOT` | | 40 × 40; 50 × 50 is usual |
 | Skill slot | `SKILL_SLOT` | | 44 × 44; 62 × 62 is usual |
 | Title of a smoked window | `TITLE_GLASS` | | 240 × 40; 60 high is usual |
+| Progress bar | `part` of `BAR` | | 3 high, its gem 16 × 16; see `js/ui/dawn-screen.js` |
 | Portrait, any other square under 200 px | none | | see [Not decided yet](#not-decided-yet) |
 
 ![The backpack in dark and in light glass, below with more in it than fits.](ui-style/slots.jpg)
@@ -215,10 +217,10 @@ export function askQuestion({ title, text, answers, answered }) {
   padding: calc(var(--glass-y, 40px) + 12px) var(--glass-x, 40px); color: #26345f; font: 14px/1.35 'Segoe UI', system-ui, sans-serif; text-align: center; }
 .question[open] { display: flex; flex-direction: column; justify-content: center; gap: 16px; }
 .question::backdrop { background: #0006; }
-.question h2 { margin: 0; font: 700 28px/1.1 'Crimson Text', Georgia, serif; }
+.question h2 { margin: 0; font: small-caps 28px/1.1 Bellwake, Georgia, serif; }
 .question p { margin: 0; }
 .question .answers { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.question button { min-height: 44px; padding: 0 16px; border: 0; background: none; color: inherit; font: 700 17px/1 'Crimson Text', Georgia, serif; cursor: var(--cursor-press, pointer); }
+.question button { min-height: 44px; padding: 0 16px; border: 0; background: none; color: inherit; font: 17px/1 Bellwake, Georgia, serif; cursor: var(--cursor-press, pointer); }
 .question button:hover { background: #d2e6ff80; }
 .question button:active { transform: translateY(1px); }
 .question button:focus-visible { outline: 2px solid #1f45cf; outline-offset: 2px; }
@@ -284,6 +286,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | A cross on a flat round button drawn in CSS | The same in glass and lead, `planClose()` |
 | A scrolling list cut off by a hard line, which makes the items look sliced | It fades out at an edge beyond which there is more |
 | Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
+| A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 
 ## How the backpack was chosen
@@ -361,4 +364,4 @@ Ask the user before settling one of these in passing.
 - **Check boxes and sliders** in opal glass. The settings window has them in plum and bronze.
 - **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
 - **Sounds.** The game has none yet.
-- **Other languages.** Cyrillic needs another font for headings.
+- **Other languages.** Headings in Bellwake can be Cyrillic. Crimson Text in the older looks cannot.
