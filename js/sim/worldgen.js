@@ -13,6 +13,7 @@ import { hx1 as hx, hz1 as hz, hx as fx, hz as fz, hexRange, neighbors, worldToH
 import { discTiles, dist } from '../util.js';
 import { CLIMB, CLIMB_AID, stampWalls } from './map.js';
 import { cellsRound, doorway, houseAt, houseRect, houseWalls, indoors, storeCells, underHouse } from './houses.js';
+import { checkHousePlacement } from './placement.js';
 
 /** What shapes the ground of a level, one after the other: the `k` of its operations. */
 const OP = Object.freeze({ CAMP: 'camp', VILLAGE: 'village', FLOOR: 'floor', SITE: 'site', RESERVE: 'reserve' });
@@ -112,7 +113,7 @@ export function generateLevelDefinition(def, levelIdx = 0) {
   const wild = Uint8Array.from(tiles), houses = [];
   for (const { near, x, z, stores, ...options } of def.houses || []) {
     const from = anchor(spots, near), house = from && { ...houseAt(from[0] + x, from[1] + z, options), stores };
-    const why = !from ? `there is no "${near}"` : noRoom(house, { inbF, fidx, tiles, roadF, entities: c.entities, shapes: c.shapes, houses });
+    const why = !from ? `there is no "${near}"` : checkHousePlacement(house, { inbF, fidx, tiles, roadF, entities: c.entities, shapes: c.shapes, houses, entityPosition: (e) => [hx(e.x, e.y), hz(e.x, e.y)], isScatter: (e) => SCATTER.has(e.type) });
     if (why) console.warn(`data/levels.js: the house of ${def.id} at ${near ? near + ' ' : ''}${x}, ${z} is left out: ${why}`); else houses.push(house);
   }
   for (const house of houses) {
@@ -174,20 +175,6 @@ export function generateLevelDefinition(def, levelIdx = 0) {
 
 /** The world position that data/levels.js measures from, or null if there is none of this name. `spots` has their coarse cells. */
 const anchor = (spots, near) => (near ? spots[near] && [hx(...spots[near]), hz(...spots[near])] : [0, 0]);
-
-/** Why a house cannot stand where data/levels.js wants it, or nothing if it can. */
-function noRoom(house, { inbF, fidx, tiles, roadF, entities, shapes, houses }) {
-  for (const [x, y, wx, wz] of cellsRound(house)) {
-    if (!underHouse(house, wx, wz, 0.3)) continue;
-    if (!inbF(x, y)) return 'it reaches off the map';
-    const i = fidx(x, y), t = TILES[tiles[i]];
-    if (t.block || t.water) return `there is ${t.n.toLowerCase()} below it`;
-    if (roadF[i]) return 'it stands on the road';
-    if (houses.some((h) => underHouse(h, wx, wz, 0.3)) || shapes.some((s) => s.type === FORM.RECT && wx > s.ax - 0.3 && wx < s.bx + 0.3 && wz > s.az - 0.3 && wz < s.bz + 0.3)) return 'another house stands there';
-  }
-  const e = entities.find((e) => !SCATTER.has(e.type) && underHouse(house, hx(e.x, e.y), hz(e.x, e.y), 0.3));
-  return e && `there is a ${e.type} in the way`;
-}
 
 /** Puts what the houses of data/levels.js hold along their walls, away from the door. */
 function stock({ tiles, W, houses, entities, id }) {
