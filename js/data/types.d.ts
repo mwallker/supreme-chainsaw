@@ -75,7 +75,7 @@ export interface ItemRow {
 /** An item as the game sees it, with what was left out filled in. */
 export interface Item extends ItemRow { id: ItemId; stack: number; tools: Tool[] }
 /** A stack in a bag. */
-export interface ItemStack { id: ItemId; q?: number; d?: { ql?: number; coat?: Coating; ch?: number; temp?: number } }
+export interface ItemStack { id: ItemId; q?: number; d?: { ql?: number; coat?: Coating; ch?: number; temp?: number; hot?: number } }
 
 // ---- classes.js, heroes.js
 

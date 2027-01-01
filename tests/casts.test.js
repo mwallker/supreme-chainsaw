@@ -44,6 +44,7 @@ assert.equal(effect('nothing', { x: 1, y: 1 }).type, 'nothing', 'an unknown effe
 function duel(id, setup = () => {}) {
   let now = 0;
   const G = new Game({ seed: 9, clock: () => now });
+  G.dice.next = () => 0.5; // everything hits, no crit
   const { eid } = G.addPlayer('a', { name: 'Tess', cls: id === 'attack' || id === 'slam' ? 'sellsword' : 'elementalist', color: '#4fa3ff', attrs: { might: 4, finesse: 4, intellect: 6, vigor: 4 } });
   const me = G.ent(eid), near = id === 'attack' || id === 'slam';
   for (const other of Object.values(G.state.entities)) if (other !== me) G.removeEnt(other.id);
@@ -61,10 +62,9 @@ function duel(id, setup = () => {}) {
   const act = () => G.handleAction('a', id === 'attack' ? { type: 'attack', target: foe.id } : { type: 'skill', id, x: foe.x, y: foe.y, target: foe.id });
   return { G, me, foe, go, act };
 }
-const lucky = (fn) => { const was = Math.random; Math.random = () => 0.5; try { fn(); } finally { Math.random = was; } };
 const look = (G, foe) => JSON.stringify([foe.hp, foe.st, foe.x, foe.y, foe.dead, G.state.surfaces]);
 
-for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
+for (const id of ['firebolt', 'attack', 'slam']) {
   const { G, me, foe, go, act } = duel(id, (G, foe) => { if (id === 'firebolt') G.state.surfaces[G.map.idx(foe.x, foe.y)] = { type: 'oil', t: 6 }; });
   const before = look(G, foe), ap = me.ap;
   act();
@@ -82,14 +82,15 @@ for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
   assert.deepEqual([hit.to, hit.id], [foe.id, id === 'attack' ? 'strike' : id], `${id}: the blow names its ability`);
   if (id === 'firebolt') assert.equal(surfaceAt(G.state, G.map, G.map.idx(foe.x, foe.y))?.type, 'fire', 'the oil burns');
   if (id === 'slam') assert.notEqual(foe.x, me.x + 1, 'thrown back');
-});
+}
 // The same for every ability there is: from its beginning until it lands, the world stays as it was.
 {
   const WEAPON = { strike: null, shot: 'short_bow', spark: 'oak_staff', aimed_shot: 'short_bow', flare_shot: 'short_bow' }, THROWN = { throw: 'fire_bomb', toss: 'stone' };
   const waits = [];
-  for (const id of Object.keys(CASTS)) lucky(() => {
+  for (const id of Object.keys(CASTS)) {
     let now = 0;
     const G = new Game({ seed: 9, clock: () => now }), s = SKILLS[id];
+    G.dice.next = () => 0.5;
     const me = G.ent(G.addPlayer('a', { name: 'Tess', cls: 'elementalist', color: '#4fa3ff', attrs: { might: 4, finesse: 4, intellect: 6, vigor: 4 } }).eid);
     for (const other of Object.values(G.state.entities)) if (other !== me) G.removeEnt(other.id);
     for (let y = me.y - 8; y <= me.y + 8; y++) for (let x = me.x - 8; x <= me.x + 14; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = 0; }
@@ -120,11 +121,11 @@ for (const id of ['firebolt', 'attack', 'slam']) lucky(() => {
     until(lands + 1);
     assert.equal(G.outFx.filter((f) => f.type === 'impact' && f.id === id).length, 1, `${id} lands once`);
     assert.ok(world() !== before, `${id} did nothing`);
-  });
+  }
   assert.equal(waits.length, Object.keys(CASTS).length - 1, 'only Dash is immediate');
 }
 // A kill waits too, and so does the end of a turn that was asked for meanwhile.
-lucky(() => {
+{
   const { G, foe, go, act } = duel('firebolt');
   foe.hp = 1;
   act();
@@ -132,17 +133,17 @@ lucky(() => {
   assert.ok(!foe.dead);
   go(1500);
   assert.ok(foe.dead && !G.state.combat, 'dead when it lands');
-});
-lucky(() => {
+}
+{
   const { G, me, go, act } = duel('firebolt');
   act();
   G.handleAction('a', { type: 'endTurn' });
   assert.equal(G.state.combat.active, me.id, 'the turn is not over while the bolt flies');
   go(900);
   assert.notEqual(G.state.combat.active, me.id, 'the order was kept');
-});
+}
 // The places in the bags may shift when an attack lands, so orders that name one are not kept.
-lucky(() => {
+{
   const { G, me, go, act } = duel('firebolt');
   me.inv = [{ id: 'cloth', q: 1 }, { id: 'healing_potion', q: 2 }];
   me.hp = 5;
@@ -152,7 +153,7 @@ lucky(() => {
   assert.match(G.outPriv[0].msg, /Wait/);
   go(900);
   assert.equal(me.inv[1].q, 2, 'the potion was not drunk later');
-});
+}
 { // without a clock everything lands at once
   const G = new Game({ headless: true, seed: 3 });
   let landed = false;

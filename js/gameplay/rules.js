@@ -8,7 +8,7 @@ import { T, TILES } from '../data/tiles.js';
 import { ENEMY, ENEMIES } from '../data/enemies.js';
 import { OBJECT, OBJECTS, objName } from '../data/objects.js';
 import { blocks } from '../data/blocking.js';
-import { ri, chance, circleTiles, withinRange, dist, cellNear } from '../util.js';
+import { circleTiles, withinRange, dist } from '../util.js';
 import { neighbors, hx, hz, CELL, worldToHex, floodNear } from './hex.js';
 import { CLASSES } from '../data/classes.js';
 import { armorOf, armorMat, resistOf, maxHp, addItem } from './entities.js';
@@ -43,7 +43,7 @@ export function addStatus(G, e, s, turns = 2, o = {}) {
       if (st.oiled) {
         delete st.oiled; turns += 1;
         G.log(`${e.name}'s oil flares up!`, TONE.FIRE);
-        dealDamage(G, e, ri(3, 5), DAMAGE.FIRE, null, { noStatus: true });
+        dealDamage(G, e, G.dice.int(3, 5), DAMAGE.FIRE, null, { noStatus: true });
       }
       break;
     case STATUS_ID.WET:
@@ -85,8 +85,8 @@ export function addStatus(G, e, s, turns = 2, o = {}) {
 /** Damage-over-time and duration countdown; called at turn start (combat) or each realtime round. */
 export function tickStatuses(G, e) {
   const st = e.st;
-  if (st.burning) dealDamage(G, e, ri(3, 5), DAMAGE.FIRE, null, { noStatus: true, dot: true });
-  if (st.poisoned && !e.dead && !e.downed) dealDamage(G, e, ri(2, 4) * (e.stp?.poisoned ?? 1), DAMAGE.POISON, null, { noStatus: true, dot: true });
+  if (st.burning) dealDamage(G, e, G.dice.int(3, 5), DAMAGE.FIRE, null, { noStatus: true, dot: true });
+  if (st.poisoned && !e.dead && !e.downed) dealDamage(G, e, G.dice.int(2, 4) * (e.stp?.poisoned ?? 1), DAMAGE.POISON, null, { noStatus: true, dot: true });
   for (const k of Object.keys(st)) {
     if (k === STATUS_ID.CORRODED) continue; // stacks, not turns: lasts until repaired
     st[k]--;
@@ -109,7 +109,7 @@ function addStatic(G, e) {
   e.sta = 0; delete e.st.static;
   G.float(e, 'Discharge!', '#fff59a');
   G.fx({ type: FX.ZAP, tiles: circleTiles(e.x, e.y, 1) });
-  for (const [x, y] of circleTiles(e.x, e.y, 1)) for (const c of G.creaturesAt(x, y)) if (c !== e) dealDamage(G, c, ri(3, 5), DAMAGE.SHOCK, null, { noStatus: true });
+  for (const [x, y] of circleTiles(e.x, e.y, 1)) for (const c of G.creaturesAt(x, y)) if (c !== e) dealDamage(G, c, G.dice.int(3, 5), DAMAGE.SHOCK, null, { noStatus: true });
 }
 export function elementHit(G, e, el, turns = 2) {
   if (el === ELEMENT.SHOCK) addStatic(G, e);
@@ -236,7 +236,7 @@ export function igniteGas(G, x, y, src) {
   const hit = new Set();
   for (const [cx, cy] of cells) {
     applyElement(G, cx, cy, ELEMENT.FIRE, { ignite: true, src });
-    for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); dealDamage(G, c, ri(4, 8), DAMAGE.FIRE, src, {}); }
+    for (const [tx, ty] of circleTiles(cx, cy, 0.5)) for (const c of G.creaturesAt(tx, ty)) if (!hit.has(c.id)) { hit.add(c.id); dealDamage(G, c, G.dice.int(4, 8), DAMAGE.FIRE, src, {}); }
   }
   return true;
 }
@@ -367,7 +367,7 @@ export function applyElement(G, x, y, el, o = {}) {
         if (o.later) o.later.push(land); else land(); // a whole cloud is lifted first and set down after, so it travels as one
       } else if (cur === SURFACE.FIRE) {
         s.t = Math.max(s.t, DUR.fire);
-        if (nk >= 0 && !moved.has(nk) && chance(0.6)) { applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true, src: o.src }); moved.add(nk); } // fanned flames jump downwind
+        if (nk >= 0 && !moved.has(nk) && G.dice.chance(0.6)) { applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true, src: o.src }); moved.add(nk); } // fanned flames jump downwind
       } else if ((cur === SURFACE.WATER || cur === SURFACE.BLOOD) && !s.base && !s.e) {
         s.t -= 2; if (s.t <= 0) delete state.surfaces[k]; // the wind dries puddles
       } else if (cur === SURFACE.POISON && !s.m) s.pw = Math.max(0.25, round((s.pw ?? 1) * 0.8, 2)); // thins gas
@@ -447,7 +447,7 @@ export function applyElement(G, x, y, el, o = {}) {
           delete live.base;
           state.surfaces[kk] = live;
           for (const c of G.creaturesAt(tx, ty)) {
-            dealDamage(G, c, ri(3, 6), DAMAGE.SHOCK, o.src, { noStatus: true });
+            dealDamage(G, c, G.dice.int(3, 6), DAMAGE.SHOCK, o.src, { noStatus: true });
             addStatus(G, c, STATUS_ID.SHOCKED, 1);
           }
         }
@@ -650,7 +650,7 @@ function igniteOil(G, x, y, src, h = 0, fire = null) {
   state.surfaces[k] = c;
   if ((x + y) % 3 === 0) react(G, ELEMENT.FIRE, REACTION.IGNITE, x, y, { as: FX.FLARE, delay: h }); // a puff of sparks every few cells is plenty
   const hit = () => {
-    for (const cr of G.creaturesAt(x, y)) { addStatus(G, cr, STATUS_ID.BURNING, 3); dealDamage(G, cr, ri(3, 6) * pw, DAMAGE.FIRE, src, { noStatus: true }); }
+    for (const cr of G.creaturesAt(x, y)) { addStatus(G, cr, STATUS_ID.BURNING, 3); dealDamage(G, cr, G.dice.int(3, 6) * pw, DAMAGE.FIRE, src, { noStatus: true }); }
     burnObjects(G, x, y, src);
   };
   if (G.creaturesAt(x, y).length || G.objectsAt(x, y).length) { if (h > 0) G.later(h, hit); else hit(); } // only where something stands
@@ -708,7 +708,7 @@ function advanceSpills(G) {
 
 function poisonBlast(G, x, y, pw = 1) {
   G.fx({ type: FX.BOOM, element: ELEMENT.EXPLOSION, variant: ELEMENT.POISON, x, y, r: 1, c: '#a6e34a' });
-  for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(4, 7) * pw, DAMAGE.FIRE, null, {});
+  for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, G.dice.int(4, 7) * pw, DAMAGE.FIRE, null, {});
 }
 
 function burnObjects(G, x, y, source) {
@@ -742,14 +742,14 @@ function spreadGrassFire(G) {
   }
   for (const [k] of fires) { // flames reaching a pocket of swamp gas set it off
     const x = +k % map.W, y = (+k / map.W) | 0;
-    for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny) && groundAt(state, map.idx(nx, ny))?.type === GROUND_ID.GAS && chance(0.6)) igniteGas(G, nx, ny, null);
+    for (const [nx, ny] of neighbors(x, y)) if (map.inb(nx, ny) && groundAt(state, map.idx(nx, ny))?.type === GROUND_ID.GAS && G.dice.chance(0.6)) igniteGas(G, nx, ny, null);
   }
   if (!heat.size) return;
   const safe = fireSafe(G), lit = [];
   for (const [nk, calm] of heat) {
     const x = nk % map.W, y = (nk / map.W) | 0;
     if (safe(x, y)) continue;
-    if (chance(1 - calm)) lit.push([x, y]);
+    if (G.dice.chance(1 - calm)) lit.push([x, y]);
   }
   for (const [x, y] of lit) {
     applyElement(G, x, y, ELEMENT.FIRE, { ignite: true }); // trees, bushes and creatures there catch too
@@ -762,7 +762,7 @@ export function burnTrail(G, x, y) {
   const { state, map } = G;
   const k = map.idx(x, y), s = state.surfaces[k];
   if (s?.type === SURFACE.OIL && !s.c) applyElement(G, x, y, ELEMENT.FIRE, { ignite: true });
-  else if (!s && isFuel(G, k) && !fireSafe(G)(x, y) && chance(0.5)) applyElement(G, x, y, ELEMENT.FIRE, { ignite: true });
+  else if (!s && isFuel(G, k) && !fireSafe(G)(x, y) && G.dice.chance(0.5)) applyElement(G, x, y, ELEMENT.FIRE, { ignite: true });
 }
 /** Heavy creatures break thin ice (ice over shallows) and explosions shatter it (M3). */
 export const isHeavy = (e) => e.kind === KIND.ENEMY ? !!(ENEMIES[e.type].boss || ENEMIES[e.type].armor >= 3) : armorOf(e) >= 3;
@@ -782,11 +782,11 @@ function emitSmoke(G) {
   const puff = (x, y) => {
     const free = neighbors(x, y).filter(([nx, ny]) => map.inb(nx, ny) && map.tilePass(nx, ny) && !surfaceAt(state, map, map.idx(nx, ny)));
     if (!free.length) return;
-    const [nx, ny] = free[ri(0, free.length - 1)];
+    const [nx, ny] = free[G.dice.int(0, free.length - 1)];
     state.surfaces[map.idx(nx, ny)] = { type: SURFACE.SMOKE, t: DUR.smoke };
   };
-  for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.FIRE && chance(SMOKE_FIRE)) puff(+k % map.W, (+k / map.W) | 0);
-  for (const ob of Object.values(state.entities)) if ((ob.type === OBJECT.BURNING_TREE || ob.type === OBJECT.BURNING_SCAFFOLD) && chance(SMOKE_TREE)) puff(ob.x, ob.y);
+  for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.FIRE && G.dice.chance(SMOKE_FIRE)) puff(+k % map.W, (+k / map.W) | 0);
+  for (const ob of Object.values(state.entities)) if ((ob.type === OBJECT.BURNING_TREE || ob.type === OBJECT.BURNING_SCAFFOLD) && G.dice.chance(SMOKE_TREE)) puff(ob.x, ob.y);
 }
 
 // ---------------- traps, bees and other set pieces (Phase E) ----------------
@@ -806,7 +806,7 @@ function hiveBroken(G, ob) {
   const { x, y } = ob;
   const smoky = circleTiles(x, y, 2).some(([a, b]) => G.state.surfaces[G.map.idx(a, b)]?.type === SURFACE.SMOKE);
   G.fx({ type: FX.DEBRIS, x, y });
-  if (smoky) { G.log('The smoke keeps the bees drowsy. You take the honey!', TONE.GOOD); G.dropItems(x, y, [{ id: ITEM.HONEYCOMB, q: ri(1, 2) }]); }
+  if (smoky) { G.log('The smoke keeps the bees drowsy. You take the honey!', TONE.GOOD); G.dropItems(x, y, [{ id: ITEM.HONEYCOMB, q: G.dice.int(1, 2) }]); }
   else { G.log('The hive splits open and an angry swarm pours out!', TONE.BAD); G.addEnt({ kind: KIND.OBJECT, type: OBJECT.BEE_SWARM, x, y, life: 6 }); }
 }
 function swarmTick(G, sw) {
@@ -823,7 +823,7 @@ function swarmTick(G, sw) {
     const next = neighbors(sw.x, sw.y).filter(([a, b]) => map.inb(a, b) && map.tilePass(a, b)).sort((p, q) => dist(p[0], p[1], t.x, t.y) - dist(q[0], q[1], t.x, t.y))[0];
     if (next) { sw.x = next[0]; sw.y = next[1]; G.dirtyIndex = true; }
   }
-  for (const [a, b] of circleTiles(sw.x, sw.y, 1)) for (const c of G.creaturesAt(a, b)) if (c.kind !== KIND.NPC) { dealDamage(G, c, ri(1, 2), DAMAGE.PHYSICAL, null, { noStatus: true }); G.float(c, 'Stung', '#e8b830'); }
+  for (const [a, b] of circleTiles(sw.x, sw.y, 1)) for (const c of G.creaturesAt(a, b)) if (c.kind !== KIND.NPC) { dealDamage(G, c, G.dice.int(1, 2), DAMAGE.PHYSICAL, null, { noStatus: true }); G.float(c, 'Stung', '#e8b830'); }
 }
 /** Loosened rock, frozen waterfalls and the like release their load when they break. */
 function releaseWater(G, x, y, vol, text) {
@@ -841,7 +841,7 @@ function rockfall(G, ob) {
   const tx = ob.tx ?? ob.x, ty = ob.ty ?? ob.y;
   G.fx({ type: FX.DEBRIS, x: ob.x, y: ob.y }); G.fx({ type: FX.BOOM, x: tx, y: ty, r: 1, c: '#a89878' }); G.fx({ type: FX.SHAKE, p: 6 });
   G.log('The loosened boulders crash down!', TONE.BAD);
-  for (const [a, b] of circleTiles(tx, ty, 1.5)) for (const c of G.creaturesAt(a, b)) { dealDamage(G, c, ri(8, 12), DAMAGE.PHYSICAL, null, {}); if (!c.dead && chance(0.4)) addStatus(G, c, STATUS_ID.STUNNED, 1); }
+  for (const [a, b] of circleTiles(tx, ty, 1.5)) for (const c of G.creaturesAt(a, b)) { dealDamage(G, c, G.dice.int(8, 12), DAMAGE.PHYSICAL, null, {}); if (!c.dead && G.dice.chance(0.4)) addStatus(G, c, STATUS_ID.STUNNED, 1); }
   applyArea(G, tx, ty, 1.5, ELEMENT.EARTH);
   const spot = [[tx, ty], ...neighbors(tx, ty)].find(([a, b]) => G.map.inb(a, b) && G.map.tilePass(a, b) && !G.objectsAt(a, b).some(blocks) && !G.creaturesAt(a, b).length);
   if (spot) G.addEnt({ kind: KIND.OBJECT, type: OBJECT.ROCK, x: spot[0], y: spot[1] }); // the rubble stays behind
@@ -874,7 +874,7 @@ export function pickStrike(G) {
   }
   const total = pool.reduce((a, [, w]) => a + w, 0);
   if (!total) return null;
-  let r = Math.random() * total;
+  let r = G.dice.next() * total;
   for (const [e, w] of pool) if ((r -= w) <= 0) return e;
   return pool[pool.length - 1][0];
 }
@@ -909,7 +909,7 @@ function giantTick(G, t) {
   for (const ob of Object.values(G.state.entities)) if (ob.type === OBJECT.LIGHTNING_ROD && dist(ob.x, ob.y, t.x, t.y) <= 16) pool.push([ob, 12]);
   const total = pool.reduce((a, [, w]) => a + w, 0);
   if (!total) return;
-  let roll = Math.random() * total, pick = pool[pool.length - 1][0];
+  let roll = G.dice.next() * total, pick = pool[pool.length - 1][0];
   for (const [e, w] of pool) if ((roll -= w) <= 0) { pick = e; break; }
   t.pending = pick.id;
   G.fx({ type: FX.BOOM, x: pick.x, y: pick.y, r: 1, c: '#d8e6ff' });
@@ -926,7 +926,7 @@ function fissureTick(G, ob) {
     for (const [tx, ty] of circleTiles(ob.x, ob.y, 1.5)) {
       if (!G.map.tilePass(tx, ty)) continue;
       applyElement(G, tx, ty, ELEMENT.FIRE, { ignite: true });
-      for (const c of G.creaturesAt(tx, ty)) if (resistOf(c, DAMAGE.FIRE) < 100 && !c.dead) dealDamage(G, c, ri(3, 5), DAMAGE.FIRE, null, { noStatus: true });
+      for (const c of G.creaturesAt(tx, ty)) if (resistOf(c, DAMAGE.FIRE) < 100 && !c.dead) dealDamage(G, c, G.dice.int(3, 5), DAMAGE.FIRE, null, { noStatus: true });
     }
   }
 }
@@ -943,7 +943,7 @@ function lavaTick(G) {
       const k = map.idx(nx, ny), s = state.surfaces[k];
       if (s?.type === SURFACE.OIL) applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true });
       else if (s?.type === SURFACE.WATER && !s.base && !s.m) state.surfaces[k] = { type: SURFACE.STEAM, t: DUR.steam };
-      else if (!s && isFuel(G, k) && chance(0.01)) applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true });
+      else if (!s && isFuel(G, k) && G.dice.chance(0.01)) applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true });
     }
   }
 }
@@ -952,7 +952,7 @@ function fuseSand(G, x, y) {
   const { map } = G;
   const cells = [[x, y], ...neighbors(x, y)].filter(([a, b]) => map.inb(a, b) && [T.SAND, T.ASH].includes(map.tile(a, b)) && !G.objectsAt(a, b).length);
   if (!cells.length) return;
-  const [a, b] = cells[ri(0, cells.length - 1)];
+  const [a, b] = cells[G.dice.int(0, cells.length - 1)];
   G.addEnt({ kind: KIND.OBJECT, type: OBJECT.FULGURITE, x: a, y: b });
   G.log('The strike fuses the sand into glass.', TONE.SYS);
 }
@@ -968,7 +968,7 @@ function geyserTick(G, ob) {
       const k = G.map.idx(tx, ty), cur = G.state.surfaces[k];
       if (cur?.type === SURFACE.FIRE) delete G.state.surfaces[k];
       G.state.surfaces[k] = { type: SURFACE.STEAM, t: DUR.steam + 1 };
-      for (const c of G.creaturesAt(tx, ty)) { addStatus(G, c, STATUS_ID.WET, 2); if (resistOf(c, DAMAGE.FIRE) < 100) dealDamage(G, c, ri(3, 5), DAMAGE.FIRE, null, { noStatus: true }); }
+      for (const c of G.creaturesAt(tx, ty)) { addStatus(G, c, STATUS_ID.WET, 2); if (resistOf(c, DAMAGE.FIRE) < 100) dealDamage(G, c, G.dice.int(3, 5), DAMAGE.FIRE, null, { noStatus: true }); }
     }
   }
 }
@@ -981,7 +981,7 @@ export function lightningStrike(G, tgt) {
   }
   G.fx({ type: FX.BOLT, fx: x, fy: y, fh: 14, tx: x, ty: y, c: '#e8f0ff' });
   G.log(tgt.kind === KIND.OBJECT ? 'Lightning strikes a tree!' : `Lightning strikes ${tgt.name}!`, TONE.SHOCK);
-  if (tgt.kind !== KIND.OBJECT) dealDamage(G, tgt, ri(6, 11), DAMAGE.SHOCK, null, {});
+  if (tgt.kind !== KIND.OBJECT) dealDamage(G, tgt, G.dice.int(6, 11), DAMAGE.SHOCK, null, {});
   applyElement(G, x, y, ELEMENT.SHOCK, {});
   fuseSand(G, x, y);
   if (!G.state.surfaces[G.map.idx(x, y)] || tgt.kind === KIND.OBJECT) applyElement(G, x, y, ELEMENT.FIRE, { ignite: true }); // trees and dry ground catch
@@ -995,12 +995,12 @@ function weatherTick(G) {
   if (wind.str) {
     const cells = [];
     for (const k in state.surfaces) { const t = state.surfaces[k].type; if (t === SURFACE.SMOKE || t === SURFACE.STEAM) { const x = +k % map.W, y = (+k / map.W) | 0; if (near(x, y)) cells.push([x, y]); } }
-    if (cells.length && (wind.str >= 2 || chance(0.5))) windCells(G, cells, () => [wind.dx, wind.dz], null, true);
-    if (wind.str >= 2) for (const e of G.players()) if (e.eq?.offhand?.id === ITEM.LIT_TORCH && outdoors(G, e) && chance(0.08)) { e.eq.offhand = { id: ITEM.TORCH, q: 1 }; G.log(`The gale blows out ${e.name}'s torch.`); react(G, ELEMENT.WIND, REACTION.BLOW, e.x, e.y); }
+    if (cells.length && (wind.str >= 2 || G.dice.chance(0.5))) windCells(G, cells, () => [wind.dx, wind.dz], null, true);
+    if (wind.str >= 2) for (const e of G.players()) if (e.eq?.offhand?.id === ITEM.LIT_TORCH && outdoors(G, e) && G.dice.chance(0.08)) { e.eq.offhand = { id: ITEM.TORCH, q: 1 }; G.log(`The gale blows out ${e.name}'s torch.`); react(G, ELEMENT.WIND, REACTION.BLOW, e.x, e.y); }
   }
   if (kind === WEATHER.ASH || kind === WEATHER.DUST) { // the air is thick with grit: it blinds anyone out in it, and sand buries puddles
-    for (const e of Object.values(state.entities)) if (isCreature(e) && !e.dead && e.kind !== KIND.NPC && near(e.x, e.y) && outdoors(G, e) && !e.st.blinded && chance(wind.str >= 2 ? 0.3 : 0.15)) { addStatus(G, e, STATUS_ID.BLINDED, 2); if (e.kind === KIND.PLAYER) G.float(e, 'Grit in your eyes', '#bbb'); }
-    if (kind === WEATHER.DUST) for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.WATER && !s.base && map.tiles[k] === T.SAND && chance(0.35)) delete state.surfaces[k];
+    for (const e of Object.values(state.entities)) if (isCreature(e) && !e.dead && e.kind !== KIND.NPC && near(e.x, e.y) && outdoors(G, e) && !e.st.blinded && G.dice.chance(wind.str >= 2 ? 0.3 : 0.15)) { addStatus(G, e, STATUS_ID.BLINDED, 2); if (e.kind === KIND.PLAYER) G.float(e, 'Grit in your eyes', '#bbb'); }
+    if (kind === WEATHER.DUST) for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.WATER && !s.base && map.tiles[k] === T.SAND && G.dice.chance(0.35)) delete state.surfaces[k];
   }
   if (kind === WEATHER.CLEAR || kind === WEATHER.FOG || kind === WEATHER.HEAT || kind === WEATHER.ASH || kind === WEATHER.DUST) { // nothing falls from the sky
     if (kind === WEATHER.HEAT) for (const [k, s] of Object.entries(state.surfaces)) if (s.type === SURFACE.WATER && s.rain) delete state.surfaces[k];
@@ -1009,21 +1009,21 @@ function weatherTick(G) {
   const wet = kind === WEATHER.RAIN || kind === WEATHER.STORM;
   for (const [k, s] of Object.entries(state.surfaces)) {
     const x = +k % map.W, y = (+k / map.W) | 0;
-    if (s.type === SURFACE.FIRE && chance(wet ? 0.35 : 0.1) && map.tiles[k] !== T.FLOOR) { delete state.surfaces[k]; react(G, ELEMENT.WATER, REACTION.WASH, x, y); if (isFuel(G, +k) && !groundAt(state, +k)) setGround(G, +k, GROUND_ID.SCORCH); }
-    else if (kind === WEATHER.SNOW && (s.type === SURFACE.WATER || s.type === SURFACE.BLOOD) && !s.base && !s.e && !s.m && map.tiles[k] !== T.SHALLOW && chance(0.2)) state.surfaces[k] = ice(k); // puddles freeze
+    if (s.type === SURFACE.FIRE && G.dice.chance(wet ? 0.35 : 0.1) && map.tiles[k] !== T.FLOOR) { delete state.surfaces[k]; react(G, ELEMENT.WATER, REACTION.WASH, x, y); if (isFuel(G, +k) && !groundAt(state, +k)) setGround(G, +k, GROUND_ID.SCORCH); }
+    else if (kind === WEATHER.SNOW && (s.type === SURFACE.WATER || s.type === SURFACE.BLOOD) && !s.base && !s.e && !s.m && map.tiles[k] !== T.SHALLOW && G.dice.chance(0.2)) state.surfaces[k] = ice(k); // puddles freeze
   }
-  for (const ob of Object.values(state.entities)) if (ob.type === OBJECT.BURNING_TREE && wet && chance(0.15)) { ob.type = OBJECT.TREE; delete ob.burn; G.dirtyIndex = true; G.log('The rain puts out a burning tree.'); }
+  for (const ob of Object.values(state.entities)) if (ob.type === OBJECT.BURNING_TREE && wet && G.dice.chance(0.15)) { ob.type = OBJECT.TREE; delete ob.burn; G.dirtyIndex = true; G.log('The rain puts out a burning tree.'); }
   for (const e of Object.values(state.entities)) {
     if (!isCreature(e) || e.dead || e.kind === KIND.NPC || !outdoors(G, e)) continue;
     if (wet) {
-      if (chance(0.2)) addStatus(G, e, STATUS_ID.WET, 2);
-      if (e.st.burning && chance(0.25)) { delete e.st.burning; G.float(e, 'Doused', '#9fd8ff'); }
-    } else if (kind === WEATHER.SNOW && e.st.burning && chance(0.1)) { delete e.st.burning; G.float(e, 'Smothered', '#ddd'); }
+      if (G.dice.chance(0.2)) addStatus(G, e, STATUS_ID.WET, 2);
+      if (e.st.burning && G.dice.chance(0.25)) { delete e.st.burning; G.float(e, 'Doused', '#9fd8ff'); }
+    } else if (kind === WEATHER.SNOW && e.st.burning && G.dice.chance(0.1)) { delete e.st.burning; G.float(e, 'Smothered', '#ddd'); }
   }
   if (kind === WEATHER.SNOW) { // snow settles on open ground (and smothers fire there) until it melts (G11)
     const ps = G.players();
     for (let n = 0; n < 6 && ps.length; n++) {
-      const p = ps[ri(0, ps.length - 1)], [x, y] = cellNear(p.x, p.y, 6);
+      const p = ps[G.dice.int(0, ps.length - 1)], [x, y] = G.dice.cellNear(p.x, p.y, 6);
       if (!map.inb(x, y) || !map.tilePass(x, y) || ![T.GRASS, T.FOREST, T.DIRT, T.SAND, T.ROCKY, T.ASH].includes(map.tile(x, y))) continue;
       const k = map.idx(x, y);
       if (!state.surfaces[k] && !groundAt(state, k)) setGround(G, k, GROUND_ID.SNOW, 40);
@@ -1032,19 +1032,19 @@ function weatherTick(G) {
   if (wet) { // the rain fills hollows with puddles (low ground first)
     const ps = G.players();
     for (let n = 0; n < RAIN_PUDDLES && ps.length; n++) {
-      const p = ps[ri(0, ps.length - 1)], [x, y] = cellNear(p.x, p.y, 7);
+      const p = ps[G.dice.int(0, ps.length - 1)], [x, y] = G.dice.cellNear(p.x, p.y, 7);
       if (!map.inb(x, y) || !map.tilePass(x, y) || ![T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y))) continue;
       const k = map.idx(x, y);
       if (state.surfaces[k] || groundAt(state, k)) continue;
       const nb = neighbors(x, y).filter(([a, b]) => map.inb(a, b));
       if (!nb.length || nb.reduce((a, [q, r]) => a + map.elev[map.idx(q, r)], 0) / nb.length < map.elev[k]) continue; // not on a rise: water gathers in hollows and on flats
-      if (chance(kind === WEATHER.STORM ? 0.6 : 0.35)) state.surfaces[k] = { type: SURFACE.WATER, t: 3, rain: 1 };
+      if (G.dice.chance(kind === WEATHER.STORM ? 0.6 : 0.35)) state.surfaces[k] = { type: SURFACE.WATER, t: 3, rain: 1 };
     }
   }
-  if (kind === WEATHER.STORM && chance(0.4)) { // storm water pours into hollows and floods them (H5)
+  if (kind === WEATHER.STORM && G.dice.chance(0.4)) { // storm water pours into hollows and floods them (H5)
     const ps = G.players();
     if (ps.length) {
-      const p = ps[ri(0, ps.length - 1)], [x, y] = cellNear(p.x, p.y, 7);
+      const p = ps[G.dice.int(0, ps.length - 1)], [x, y] = G.dice.cellNear(p.x, p.y, 7);
       if (map.inb(x, y) && map.tilePass(x, y) && [T.GRASS, T.FOREST, T.DIRT, T.SAND].includes(map.tile(x, y)) && !state.surfaces[map.idx(x, y)]) {
         const nb = neighbors(x, y).filter(([a, b]) => map.inb(a, b));
         if (nb.length && nb.reduce((q, [a, b]) => q + map.elev[map.idx(a, b)], 0) / nb.length >= map.elev[map.idx(x, y)] + 0.5) spill(G, x, y, LIQUID.WATER, { r: 1, vol: 1.5 });
@@ -1057,7 +1057,7 @@ function weatherTick(G) {
       delete state.strike;
       const tgt = state.entities[pending];
       if (tgt && !tgt.dead && near(tgt.x, tgt.y)) lightningStrike(G, tgt);
-    } else if (chance(STRIKE)) {
+    } else if (G.dice.chance(STRIKE)) {
       const tgt = pickStrike(G);
       if (tgt) { state.strike = tgt.id; react(G, ELEMENT.SHOCK, REACTION.SHOCK, tgt.x, tgt.y, { as: FX.BOOM, r: 1, c: '#d8e6ff' }); G.log('The air crackles — lightning is about to strike!', TONE.SHOCK); }
     }
@@ -1093,7 +1093,7 @@ export function tickSurfaces(G) {
         if (s.type === SURFACE.FIRE && isFuel(G, k)) setGround(G, k, GROUND_ID.SCORCH); // the grass has burnt
         else if (s.type === SURFACE.WATER && !s.base && !s.m && !s.rain && !groundAt(state, k) && [T.GRASS, T.FOREST, T.DIRT].includes(map.tiles[k])) setGround(G, k, GROUND_ID.MUD, MUD_ROUNDS); // the puddle soaks in
         // the poison fades from a pool: the water is left (shallows are always water)
-        if (s.type === SURFACE.STEAM && chance(0.5) && map.tiles[k] !== T.SHALLOW) state.surfaces[k] = { type: SURFACE.WATER, t: 2 };
+        if (s.type === SURFACE.STEAM && G.dice.chance(0.5) && map.tiles[k] !== T.SHALLOW) state.surfaces[k] = { type: SURFACE.WATER, t: 2 };
         else if (isToxicWater(s) && map.tiles[k] !== T.SHALLOW) state.surfaces[k] = s.e ? { type: SURFACE.WATER, t: 2, e: s.e } : { type: SURFACE.WATER, t: 2 };
         continue;
       }
@@ -1110,14 +1110,14 @@ export function tickSurfaces(G) {
       // spread to neighbours
       for (const [nx, ny] of withinRange(ob.x, ob.y, 1.5)) {
         if (nx === ob.x && ny === ob.y) continue;
-        if (chance(0.14)) for (const n of G.objectsAt(nx, ny)) if (n.type === OBJECT.TREE || n.type === OBJECT.SCAFFOLD) { n.type = n.type === OBJECT.TREE ? OBJECT.BURNING_TREE : OBJECT.BURNING_SCAFFOLD; n.burn = 3; G.dirtyIndex = true; }
-        if (chance(0.05)) applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true });
+        if (G.dice.chance(0.14)) for (const n of G.objectsAt(nx, ny)) if (n.type === OBJECT.TREE || n.type === OBJECT.SCAFFOLD) { n.type = n.type === OBJECT.TREE ? OBJECT.BURNING_TREE : OBJECT.BURNING_SCAFFOLD; n.burn = 3; G.dirtyIndex = true; }
+        if (G.dice.chance(0.05)) applyElement(G, nx, ny, ELEMENT.FIRE, { ignite: true });
       }
       if (--ob.burn <= 0) { ob.type = OBJECT.BURNT_TREE; delete ob.burn; }
     }
-    if (ob.type === OBJECT.OIL_SEEP && chance(0.35)) { // tar pits and oil seeps never run dry (H3)
+    if (ob.type === OBJECT.OIL_SEEP && G.dice.chance(0.35)) { // tar pits and oil seeps never run dry (H3)
       const free = [[ob.x, ob.y], ...neighbors(ob.x, ob.y)].filter(([nx, ny]) => map.inb(nx, ny) && map.tilePass(nx, ny) && !surfaceAt(state, map, map.idx(nx, ny)));
-      if (free.length) { const [nx, ny] = free[ri(0, free.length - 1)]; state.surfaces[map.idx(nx, ny)] = { type: SURFACE.OIL, t: 6 }; }
+      if (free.length) { const [nx, ny] = free[G.dice.int(0, free.length - 1)]; state.surfaces[map.idx(nx, ny)] = { type: SURFACE.OIL, t: 6 }; }
     }
     if (ob.type === OBJECT.GEYSER && nearParty(G, 25)(ob.x, ob.y)) geyserTick(G, ob);
     if (ob.type === OBJECT.FISSURE && nearParty(G, 25)(ob.x, ob.y)) fissureTick(G, ob);
@@ -1147,13 +1147,13 @@ export function plungeCreature(G, e) {
   if (tl === T.LAVA) {
     G.log(`${e.name} plunges into the lava and scrambles out, burning!`, TONE.FIRE);
     G.place(e, spot[0], spot[1]);
-    if (!e.dead && resistOf(e, DAMAGE.FIRE) < 100) { addStatus(G, e, STATUS_ID.BURNING, 2); dealDamage(G, e, ri(10, 14), DAMAGE.FIRE, null, { noStatus: true }); }
+    if (!e.dead && resistOf(e, DAMAGE.FIRE) < 100) { addStatus(G, e, STATUS_ID.BURNING, 2); dealDamage(G, e, G.dice.int(10, 14), DAMAGE.FIRE, null, { noStatus: true }); }
     return true;
   }
   G.log(`${e.name} plunges into the freezing water and scrambles ashore!`, TONE.FROST);
   G.place(e, spot[0], spot[1]);
   addStatus(G, e, STATUS_ID.WET, 2);
-  if (!e.dead) dealDamage(G, e, ri(2, 4), DAMAGE.FROST, null, { noStatus: true });
+  if (!e.dead) dealDamage(G, e, G.dice.int(2, 4), DAMAGE.FROST, null, { noStatus: true });
   return true;
 }
 
@@ -1174,8 +1174,8 @@ export function surfaceEffect(G, e, when) {
   switch (s.type) {
     case SURFACE.WATER: case SURFACE.BLOOD: case SURFACE.STEAM:
       addStatus(G, e, STATUS_ID.WET, 2);
-      if (s.type === SURFACE.STEAM && when === WHEN.TURN && resistOf(e, DAMAGE.FIRE) < 100 && !e.dead && !e.downed) dealDamage(G, e, ri(1, 2), DAMAGE.FIRE, null, { noStatus: true }); // steam scalds (R2)
-      if (s.e) { dealDamage(G, e, ri(3, 5), DAMAGE.SHOCK, null, { noStatus: true }); addStatus(G, e, STATUS_ID.SHOCKED, 1); }
+      if (s.type === SURFACE.STEAM && when === WHEN.TURN && resistOf(e, DAMAGE.FIRE) < 100 && !e.dead && !e.downed) dealDamage(G, e, G.dice.int(1, 2), DAMAGE.FIRE, null, { noStatus: true }); // steam scalds (R2)
+      if (s.e) { dealDamage(G, e, G.dice.int(3, 5), DAMAGE.SHOCK, null, { noStatus: true }); addStatus(G, e, STATUS_ID.SHOCKED, 1); }
       break;
     case SURFACE.ICE:
       if (G.map.tiles[k] === T.SHALLOW && isHeavy(e) && crackIce(G, e.x, e.y)) { G.log(`The ice cracks under ${e.name}!`, TONE.FROST); break; }
@@ -1186,16 +1186,16 @@ export function surfaceEffect(G, e, when) {
     case SURFACE.SMOKE: addStatus(G, e, STATUS_ID.BLINDED, 2); break; // choking smoke (S8)
     case SURFACE.FIRE:
       addStatus(G, e, STATUS_ID.BURNING, 2);
-      if (!e.dead && !e.downed) dealDamage(G, e, ri(2, 4) * (s.pw ?? 1), DAMAGE.FIRE, null, { noStatus: true });
+      if (!e.dead && !e.downed) dealDamage(G, e, G.dice.int(2, 4) * (s.pw ?? 1), DAMAGE.FIRE, null, { noStatus: true });
       break;
     case SURFACE.POISON: {
       const pw = s.pw ?? 1; // quality, thinned out the further it has spread
       if (s.m) { // wading through fouled water
         addStatus(G, e, STATUS_ID.WET, 2);
-        if (s.e) { dealDamage(G, e, ri(3, 5), DAMAGE.SHOCK, null, { noStatus: true }); addStatus(G, e, STATUS_ID.SHOCKED, 1); }
+        if (s.e) { dealDamage(G, e, G.dice.int(3, 5), DAMAGE.SHOCK, null, { noStatus: true }); addStatus(G, e, STATUS_ID.SHOCKED, 1); }
       }
       addStatus(G, e, STATUS_ID.POISONED, poisonTurns(pw), { pw });
-      if (!e.dead && !e.downed) dealDamage(G, e, ri(1, 3) * pw, DAMAGE.POISON, null, { noStatus: true });
+      if (!e.dead && !e.downed) dealDamage(G, e, G.dice.int(1, 3) * pw, DAMAGE.POISON, null, { noStatus: true });
       break;
     }
   }
@@ -1204,7 +1204,7 @@ export function surfaceEffect(G, e, when) {
 // ---------------- damage ----------------
 /** Riders that travel with an element's hit on a creature (the status the element itself brings is handled by elementHit). */
 const RIDERS = {
-  poison(G, c, o) { if ((o.riderChance == null || chance(o.riderChance)) && armorOf(c) > 0) addStatus(G, c, STATUS_ID.CORRODED); }, // acid eats armour
+  poison(G, c, o) { if ((o.riderChance == null || G.dice.chance(o.riderChance)) && armorOf(c) > 0) addStatus(G, c, STATUS_ID.CORRODED); }, // acid eats armour
 };
 
 /** How the gear a creature wears changes the damage it takes (S10): metal conducts lightning and heats up when you burn; leather and wood insulate. */
@@ -1246,7 +1246,7 @@ export function dealDamage(G, t, amount, type, src, o = {}) {
   if (src && src !== t && !o.dot) G.fx({ type: FX.HIT, x: t.x, y: t.y, to: t.id, fx: src.x, fy: src.y, id: G.ability });
   if (t.kind === KIND.ENEMY && (src?.kind === KIND.PLAYER || G.players().some((p) => dist(p.x, p.y, t.x, t.y) <= 12))) G.aggro(t);
   if (!o.noStatus && type !== DAMAGE.PHYSICAL) elementHit(G, t, type);
-  if (type === DAMAGE.PHYSICAL && dmg >= 4 && chance(0.35) && !ENEMIES[t.type]?.res?.poison) {
+  if (type === DAMAGE.PHYSICAL && dmg >= 4 && G.dice.chance(0.35) && !ENEMIES[t.type]?.res?.poison) {
     // bleeding creatures splash blood (which conducts and freezes!)
     const k = G.map.idx(t.x, t.y);
     if (!surfaceAt(G.state, G.map, k)) G.state.surfaces[k] = { type: SURFACE.BLOOD, t: 4 };
@@ -1307,7 +1307,7 @@ function killEnemy(G, t, src, env = false) {
   t.dead = true;
   t.st = {};
   t.items = [];
-  for (const [id, a, b, p] of def.loot) if (chance(p)) { const q = ri(a, b); if (q > 0) t.items.push({ id, q }); }
+  for (const [id, a, b, p] of def.loot) if (G.dice.chance(p)) { const q = G.dice.int(a, b); if (q > 0) t.items.push({ id, q }); }
   G.log(`${t.name} dies.`, TONE.GOOD);
   if (def.deathEl) applyElement(G, t.x, t.y, def.deathEl, { ignite: true });
   // XP to the whole party
@@ -1369,7 +1369,7 @@ export function damageObject(G, ob, amount, type, source) {
           G.fx({ type: FX.BOOM, element: ELEMENT.EXPLOSION, variant: ELEMENT.FIRE, x, y, r: 2, c: '#ff7a2e' });
           applyArea(G, x, y, 2, ELEMENT.OIL);
           applyArea(G, x, y, 2, ELEMENT.FIRE, { ignite: true });
-          for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(5, 9), DAMAGE.FIRE, null);
+          for (const [tx, ty] of circleTiles(x, y, 1)) for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, G.dice.int(5, 9), DAMAGE.FIRE, null);
         } else { spill(G, x, y, LIQUID.OIL, { r: 1, vol: barrelVolume(ob.uses), ql: ob.ql }); G.log('Oil spills everywhere.'); }
         break;
       case BARREL.POWDER:
@@ -1378,7 +1378,7 @@ export function damageObject(G, ob, amount, type, source) {
         G.fx({ type: FX.SHAKE, p: 10 });
         for (const [tx, ty] of circleTiles(x, y, 2)) {
           crackIce(G, tx, ty);
-          for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(10, 16), DAMAGE.PHYSICAL, null);
+          for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, G.dice.int(10, 16), DAMAGE.PHYSICAL, null);
           for (const o2 of G.objectsAt(tx, ty)) if (OBJECTS[o2.type]?.destructible) G.later(150, () => damageObject(G, o2, 99, DAMAGE.FIRE, source));
         }
         applyArea(G, x, y, 1, ELEMENT.FIRE, { ignite: true });
@@ -1418,10 +1418,10 @@ export function blastTerrain(G, x, y, r) {
   for (const [tx, ty] of circleTiles(x, y, r)) {
     for (const ob of G.objectsAt(tx, ty)) {
       if (ob.type === OBJECT.TREE || ob.type === OBJECT.BURNING_TREE || ob.type === OBJECT.BURNT_TREE) {
-        G.dropItems(tx, ty, ob.type === OBJECT.BURNT_TREE ? [{ id: ITEM.CHARCOAL, q: ri(1, 2) }] : [{ id: ITEM.WOOD, q: ri(1, 2) }]);
+        G.dropItems(tx, ty, ob.type === OBJECT.BURNT_TREE ? [{ id: ITEM.CHARCOAL, q: G.dice.int(1, 2) }] : [{ id: ITEM.WOOD, q: G.dice.int(1, 2) }]);
         ob.type = OBJECT.STUMP; delete ob.uses; delete ob.burn; G.dirtyIndex = true; felled++;
       } else if (ob.type === OBJECT.ROCK) {
-        G.dropItems(tx, ty, [{ id: ITEM.STONE, q: ri(1, 2) }]);
+        G.dropItems(tx, ty, [{ id: ITEM.STONE, q: G.dice.int(1, 2) }]);
         G.removeEnt(ob.id); shattered++;
       } else if (ob.type === OBJECT.CHEST && ob.locked) { ob.locked = false; G.log('The blast bursts the lock open.', TONE.GOOD); }
     }
@@ -1448,8 +1448,8 @@ export function explosion(G, x, y, r, dmg, type, src) {
   G.fx({ type: FX.BOOM, element: ELEMENT.EXPLOSION, variant: ELEMENT.FIRE, x, y, r, c: type === DAMAGE.FIRE ? '#ff7a2e' : '#ffcf4a' });
   if (r >= 2) G.fx({ type: FX.SHAKE, p: 8 });
   for (const [tx, ty] of circleTiles(x, y, r)) {
-    for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, ri(dmg[0], dmg[1]), type, src);
-    for (const ob of G.objectsAt(tx, ty)) if (OBJECTS[ob.type]?.destructible) G.later(150, () => damageObject(G, ob, ri(dmg[0], dmg[1]), type === DAMAGE.PHYSICAL ? DAMAGE.FIRE : type, src));
+    for (const c of G.creaturesAt(tx, ty)) dealDamage(G, c, G.dice.int(dmg[0], dmg[1]), type, src);
+    for (const ob of G.objectsAt(tx, ty)) if (OBJECTS[ob.type]?.destructible) G.later(150, () => damageObject(G, ob, G.dice.int(dmg[0], dmg[1]), type === DAMAGE.PHYSICAL ? DAMAGE.FIRE : type, src));
   }
 }
 

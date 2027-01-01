@@ -11,13 +11,10 @@ import { CameraFollow, whoseView } from '../js/render/camera-follow.js';
 import { report, standing, stride } from '../js/render/stride.js';
 import { Input } from '../js/ui/hud/input.js';
 
-const chance = Math.random;
-const seeded = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 /** A fight on an empty field: heroes who do nothing against `types`. Fire lies between them if `fire`. */
 function fight(types, { heroes = 2, fire = false, seed = 1, ...options } = {}) {
-  Math.random = seeded(seed);
-  const G = new Game({ level: 0, ...options }), cx = G.map.W >> 1, cy = G.map.H >> 1;
+  const G = new Game({ level: 0, ...options, seed }), cx = G.map.W >> 1, cy = G.map.H >> 1;
   Object.assign(G.state, { wx: 'clear', time: 720 });
   for (const e of Object.values(G.state.entities)) if (e.kind === 'enemy' || dist(e.x, e.y, cx, cy) < 18) delete G.state.entities[e.id];
   for (const [x, y] of withinRange(cx, cy, 18)) if (G.map.inb(x, y)) { const k = G.map.idx(x, y); G.map.tiles[k] = T.DIRT; G.map.elev[k] = 1; delete G.state.surfaces[k]; delete G.state.ground[k]; }
@@ -89,7 +86,6 @@ assert.ok(turns > 100 && walked > 30, `there was something to see: ${turns} turn
   }
   assert.ok(seen.size >= 2, 'they did walk');
 }
-Math.random = chance;
 
 // ---- figures
 /** Walks a line with a corner, told of it ten times a second with some jitter. Returns the speed in every frame, and the figure. */
