@@ -9,7 +9,7 @@ import { SKILLS } from './skills.js';
 import { weaponOf } from './entities.js';
 import { findPath, truncatePath, los } from './map.js';
 import { surfaceAt } from './rules.js';
-import { dist, chance } from '../util.js';
+import { dist } from '../util.js';
 import { lightMap } from './light.js';
 
 export function aiStep(G, e) {
@@ -41,7 +41,7 @@ export function aiStep(G, e) {
     }
     const t = foes.find((f) => dist(e.x, e.y, f.x, f.y) <= s.range && (!s.los || sees(f)));
     if (!t) continue;
-    if (sk.id === SKILL.RAIN && (t.st.wet || !chance(0.5))) continue;
+    if (sk.id === SKILL.RAIN && (t.st.wet || !G.dice.chance(0.5))) continue;
     if (s.target === AIM.ALLY) continue;
     G.castSkill(e, sk, { x: t.x, y: t.y, target: t });
     return 950;

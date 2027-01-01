@@ -1,7 +1,7 @@
 // Authoritative host simulation: state, movement, combat turns, player actions.
 import { COATING, DAMAGE, EVENT, KIND, NPC, SLOT, STATUS_ID, TRAIL } from '../data/enums.js';
 import { ACTION, AIM, ATTACK, BRAIN, FX, GROUND_ID, OPTION, SURFACE, TONE, WHEN } from './enums.js';
-import { Emitter, dist, circleTiles, discTiles, cellNear, roll, ri, chance, clamp } from '../util.js';
+import { Emitter, dist, circleTiles, discTiles, clamp } from '../util.js';
 import { stepAway, hexDist, hexLine, entPos, hx, hz, worldToHex, CELL } from './hex.js';
 import { T } from '../data/tiles.js';
 import { ITEM, ITEMS, SHOP, sellPrice, itemName } from '../data/items.js';
@@ -23,6 +23,7 @@ import { SKILLS, skillError } from './skills.js';
 import { doCombine, craftRecipe, stackAt } from './crafting.js';
 import { applyRulesFor, makeCtx, defaultOptions, runDefault, useConsumable } from './interact.js';
 import { aiStep } from './ai.js';
+import { Dice, randomSeed } from './dice.js';
 import { botStep } from './bots.js';
 import { hitChance } from './light.js';
 import { START_TIME } from './weather.js';
@@ -58,11 +59,13 @@ export class Game {
       this.state.talks = {};
       for (const e of Object.values(this.state.entities)) if (e.kind === KIND.PLAYER) { e.online = false; delete e.pid; }
       this.migrateStairs();
+      this.startDice(opts.seed); // a save from before the dice were seeded has none
       const restoring = !!this.state.quests;
       this.state.quests ||= {};
       installQuestSites(this, { restoring });
     } else {
       this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, talks: {}, recipes: [...STARTING_RECIPES], round: 0 };
+      this.startDice(opts.seed);
       this.loadLevel(opts.level ?? 0);
     }
     if (this.state.time == null) this.state.time = START_TIME;
@@ -70,6 +73,12 @@ export class Game {
     this.dirtyIndex = true;
     this.lastRound = this.now();
     this.lastWander = 0;
+  }
+
+  /** The dice of the rules, from where the save left them; else from the seed, else from anywhere. */
+  startDice(seed) {
+    this.state.dice ??= (seed ?? randomSeed()) >>> 0;
+    this.dice = new Dice(this.state);
   }
 
   /**
@@ -152,7 +161,7 @@ export class Game {
       const info = S.levelInfo.encounters.find((e) => e.id === grp) ||
         Object.values(S.entities).find((e) => e.kind === KIND.ENEMY && e.grp === grp);
       if (info) for (let k = 1; k < n; k++) for (const type of def.perPlayer) {
-        const [x, y] = this.freeTileNear(...cellNear(info.x, info.y, 2));
+        const [x, y] = this.freeTileNear(...this.dice.cellNear(info.x, info.y, 2));
         this.addEnt(makeEnemy(type, x, y, grp, { enc: grp }));
       }
     }
@@ -601,7 +610,7 @@ export class Game {
   /** Stepping onto ice from firm ground sends you sliding one more metre the way you were going; the heavy come down hard (M1). */
   slip(e, fromX, fromY) {
     if (e.kind === KIND.NPC || e.flying || e.floor) return false;
-    if (e.st.slippery && !e.st.frozen && chance(0.06)) { // a slippery creature may lose its footing (S7)
+    if (e.st.slippery && !e.st.frozen && this.dice.chance(0.06)) { // a slippery creature may lose its footing (S7)
       this.float(e, 'Slipped!', '#cdefff'); dealDamage(this, e, 1, DAMAGE.PHYSICAL, null); e.mp = 0;
       return true;
     }
@@ -609,7 +618,7 @@ export class Game {
     if (here?.type !== SURFACE.ICE || was?.type === SURFACE.ICE || e.st.frozen) return false;
     this.float(e, 'Slip!', '#cdefff');
     this.knockback(e, fromX, fromY, 1, { slide: true });
-    if (!e.dead && !e.downed && isHeavy(e)) { dealDamage(this, e, ri(1, 3), DAMAGE.PHYSICAL, null); e.mp = 0; this.float(e, 'Fell!', '#ffd27f'); }
+    if (!e.dead && !e.downed && isHeavy(e)) { dealDamage(this, e, this.dice.int(1, 3), DAMAGE.PHYSICAL, null); e.mp = 0; this.float(e, 'Fell!', '#ffd27f'); }
     return true;
   }
   /** Shove t n metres straight away from the centre of cell (fx, fy). Ice is slippery: a shove from ice goes a metre further. */
@@ -632,13 +641,13 @@ export class Game {
         break;
       }
       if (!walkable(this.map, this.index, nx, ny) || rise > 1 || crowded(this.map, this.index, nx, ny, t)) {
-        dealDamage(this, t, ri(2, 4), DAMAGE.PHYSICAL, null);
+        dealDamage(this, t, this.dice.int(2, 4), DAMAGE.PHYSICAL, null);
         this.float(t, 'Slammed!', '#ffd27f');
         break;
       }
       this.place(t, nx, ny, px, pz);
       if (rise < -1) { // shoved off a ledge
-        dealDamage(this, t, ri(2, 3) * -rise, DAMAGE.PHYSICAL, null);
+        dealDamage(this, t, this.dice.int(2, 3) * -rise, DAMAGE.PHYSICAL, null);
         this.float(t, 'Fell!', '#ffd27f');
         surfaceEffect(this, t, WHEN.ENTER);
         break;
@@ -671,7 +680,7 @@ export class Game {
       return;
     }
     const parts = [...this.players(), ...newcomers];
-    const init = new Map(parts.map((e) => [e.id, e.id === firstId ? 999 : (e.attrs?.finesse || 3) * 2 + ri(0, 6)]));
+    const init = new Map(parts.map((e) => [e.id, e.id === firstId ? 999 : (e.attrs?.finesse || 3) * 2 + this.dice.int(0, 6)]));
     parts.sort((a, b) => init.get(b.id) - init.get(a.id));
     for (const p of parts) {
       p.ap = 0; p.mp = 0;
@@ -780,7 +789,7 @@ export class Game {
   rollHit(e, t, kind, what) {
     if (!t || !isCreature(t) || t.kind === KIND.NPC) return true;
     const h = hitChance(this.state, this.map, e, t, kind);
-    const r = Math.random() * 100;
+    const r = this.dice.next() * 100;
     if (r < h.chance) return true;
     this.float(t, 'Miss', '#c9c9c9');
     this.log(`${e.name}'s ${what} misses ${t.name} (${h.chance}% to hit${h.light < 2 ? ', target in ' + (h.light ? 'dim light' : 'darkness') : ''}).`, TONE.SYS);
@@ -833,14 +842,14 @@ export class Game {
       if (ammo.q <= 0) e.inv.splice(e.inv.indexOf(ammo), 1);
     }
     if (!this.rollHit(e, t, w.ranged ? ATTACK.RANGED : ATTACK.MELEE, mult > 1 ? 'aimed shot' : w.n || 'attack')) return null;
-    const crit = chance(critChance(e) + (w.crit || 0) / 100);
-    const dmg = Math.round((roll(w.dmg) + (w.stack?.d?.temp || 0)) * statMult(e, w.stat) * mult);
+    const crit = this.dice.chance(critChance(e) + (w.crit || 0) / 100);
+    const dmg = Math.round((this.dice.roll(w.dmg) + (w.stack?.d?.temp || 0)) * statMult(e, w.stat) * mult);
     dealDamage(this, t, dmg, w.type || DAMAGE.PHYSICAL, e, { crit, noStatus: !w.el });
     if (w.el) applyElement(this, t.x, t.y, w.el, { src: e });
     const coat = ammo?.d?.coat || w.stack?.d?.coat;
     if (coat && !t.dead) {
       if (coat === COATING.OIL) { if (isCreature(t)) addStatus(this, t, STATUS_ID.OILED, 2); }
-      else strike(this, e, t.x, t.y, coat, () => ri(2, 4), { targets: [t], riders: false, tile: coat === COATING.POISON ? false : undefined });
+      else strike(this, e, t.x, t.y, coat, () => this.dice.int(2, 4), { targets: [t], riders: false, tile: coat === COATING.POISON ? false : undefined });
       if (!ammo && w.stack?.d) { w.stack.d.ch--; if (w.stack.d.ch <= 0) delete w.stack.d; }
     }
     return null;
@@ -935,19 +944,19 @@ export class Game {
         if (t.explosion) explosion(this, x, y, t.r, t.dmg, t.type, e);
         else if (t.dmg) {
           for (const [ax, ay] of circleTiles(x, y, t.r || 0)) {
-            for (const o of this.objectsAt(ax, ay)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(t.dmg), t.type, e);
+            for (const o of this.objectsAt(ax, ay)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, this.dice.roll(t.dmg), t.type, e);
             // a damaging element-throw (flask of spirits) strikes tile by tile; plain throws only hurt
-            strike(this, e, ax, ay, t.el || t.type, () => roll(t.dmg), { type: t.type, noStatus: !!t.el, riders: false, tile: t.el ? { ignite: true } : false });
+            strike(this, e, ax, ay, t.el || t.type, () => this.dice.roll(t.dmg), { type: t.type, noStatus: !!t.el, riders: false, tile: t.el ? { ignite: true } : false });
           }
         }
         if (t.liquid) spill(this, x, y, t.liquid, { r: t.r, vol: t.vol ?? 1, ql: item.d?.ql, src: e });
         if (t.el && !t.dmg) applyArea(this, x, y, t.r, t.el, { ignite: true, src: e });
-        if (t.heal) for (const [ax, ay] of circleTiles(x, y, t.r)) for (const c of this.creaturesAt(ax, ay)) heal(this, c, roll(t.heal));
-        if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, roll(t.heal), false, e);
+        if (t.heal) for (const [ax, ay] of circleTiles(x, y, t.r)) for (const c of this.creaturesAt(ax, ay)) heal(this, c, this.dice.roll(t.heal));
+        if (t.heal) for (const p of this.players()) if (p.downed && dist(p.x, p.y, x, y) <= t.r) heal(this, p, this.dice.roll(t.heal), false, e);
       } else {
         const c = this.creaturesAt(x, y)[0];
-        if (c) dealDamage(this, c, roll(def.throwDmg || [1, 1]), DAMAGE.PHYSICAL, e);
-        for (const o of this.objectsAt(x, y)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, roll(def.throwDmg || [1, 1]), DAMAGE.PHYSICAL, e);
+        if (c) dealDamage(this, c, this.dice.roll(def.throwDmg || [1, 1]), DAMAGE.PHYSICAL, e);
+        for (const o of this.objectsAt(x, y)) if (OBJECTS[o.type]?.destructible) damageObject(this, o, this.dice.roll(def.throwDmg || [1, 1]), DAMAGE.PHYSICAL, e);
         const [px, py] = walkable(this.map, this.index, x, y) ? [x, y] : [e.x, e.y];
         this.dropItems(px, py, [item]);
       }
@@ -1321,10 +1330,10 @@ export class Game {
     if (now - this.lastWander > this.ms(1500)) {
       this.lastWander = now;
       for (const e of Object.values(this.state.entities)) {
-        if (e.kind !== KIND.ENEMY || e.dead || e.stationary || this.inCombat(e) || !chance(0.2)) continue;
+        if (e.kind !== KIND.ENEMY || e.dead || e.stationary || this.inCombat(e) || !this.dice.chance(0.2)) continue;
         const r = this.rtOf(e.id);
         if (r.path.length) continue;
-        const [tx, ty] = cellNear(e.hx, e.hy, 3);
+        const [tx, ty] = this.dice.cellNear(e.hx, e.hy, 3);
         if (!walkable(this.map, this.index, tx, ty)) continue;
         const p = findPath(this.map, this.index, e.x, e.y, tx, ty, { maxNodes: 200 });
         if (p && p.length && p.steps <= 12) this.startPath(e, p, null);

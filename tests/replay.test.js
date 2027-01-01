@@ -13,7 +13,6 @@ import { KIND } from '../js/data/enums.js';
 import { OPTION } from '../js/sim/enums.js';
 import { LEVELS } from '../js/data/levels.js';
 import { CLASSES } from '../js/data/classes.js';
-import { mulberry32 } from '../js/rng.js';
 
 const FILE = new URL('fixtures/replay.json', import.meta.url);
 const SEEDS = [1, 2, 3];
@@ -21,7 +20,6 @@ const SEEDS = [1, 2, 3];
 const hashOf = (state) => createHash('sha1').update(JSON.stringify(state, (k, v) => (k === 'dice' ? undefined : v))).digest('hex').slice(0, 16);
 
 function start(seed, opts) {
-  Math.random = mulberry32(seed);
   const G = new Game({ seed, ...opts });
   const party = Object.keys(CLASSES).map((cls, i) => {
     const { eid } = G.addPlayer('b' + i, { name: 'Bot' + i, cls, color: '#4fa3ff', attrs: { ...CLASSES[cls].attrs } });
@@ -105,8 +103,8 @@ function wandering(seed) {
 }
 
 test('a seed and the same actions end in the same state', () => {
-  const real = Math.random, now = {};
-  try { for (const seed of SEEDS) Object.assign(now, fights(seed), wandering(seed), handling(seed)); } finally { Math.random = real; }
+  const now = {};
+  for (const seed of SEEDS) Object.assign(now, fights(seed), wandering(seed), handling(seed));
   if (process.env.UPDATE_REPLAY) fs.writeFileSync(FILE, JSON.stringify(now, null, 1) + '\n');
   const was = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   assert.deepEqual(now, was);

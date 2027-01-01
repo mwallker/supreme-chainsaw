@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Dice, randomSeed } from '../js/sim/dice.js';
 import { mulberry32 } from '../js/rng.js';
+import { Game } from '../js/sim/game.js';
 import { discTiles } from '../js/util.js';
 
 const dice = (seed) => new Dice({ dice: seed });
@@ -38,4 +39,18 @@ test('int, roll, chance and cellNear stay within their bounds', () => {
   }
   assert.deepEqual([...seen].sort(), [2, 3, 4, 5]);
   assert.notEqual(randomSeed(), randomSeed());
+});
+
+test('a game starts its dice from the seed, and a save goes on where it stopped', () => {
+  assert.equal(new Game({ seed: 5, level: 0 }).state.dice, 5);
+  assert.notEqual(new Game({ level: 0 }).state.dice, new Game({ level: 0 }).state.dice);
+  const G = new Game({ seed: 5, level: 0 });
+  G.dice.int(1, 6);
+  const text = JSON.stringify(G.serialize()), a = new Game({ save: JSON.parse(text) }), b = new Game({ save: JSON.parse(text), seed: 99 });
+  assert.equal(a.state.dice, G.state.dice);
+  const next = G.dice.next();
+  assert.deepEqual([a.dice.next(), b.dice.next()], [next, next], 'the saved position counts, not a seed given beside it');
+  const old = JSON.parse(text);
+  delete old.state.dice; // a save from before
+  assert.ok(Number.isInteger(new Game({ save: old }).state.dice));
 });

@@ -383,10 +383,10 @@ test('coated weapon applies its element on hit', () => {
   assert.equal(me.eq.weapon.d.coat, 'fire');
   const w = G.addEnt(makeEnemy('wolf', me.x + 1, me.y, 'gq'));
   w.hp = w.maxHp = 200;
-  const rnd = Math.random; Math.random = () => 0.5; // hit, no crit, no blood splash
+  G.dice.next = () => 0.5; // hit, no crit, no blood splash
   G.handleAction('a', { type: 'attack', target: w.id });
   run(G, 500);
-  Math.random = rnd;
+  delete G.dice.next;
   assert.ok(w.st.burning, 'wolf burning');
   assert.equal(me.eq.weapon.d.ch, 3);
 });
@@ -508,11 +508,11 @@ test('a missed firebolt still ignites the oil it lands in', () => {
   const b = G.addEnt(makeEnemy('bandit', me.x + 3, me.y, 'gm'));
   G.state.surfaces[G.map.idx(b.x, b.y)] = { type: 'oil', t: 6 };
   G.startCombat([b.id], me.id);
-  const rnd = Math.random; Math.random = () => 0.995; // force the miss
+  G.dice.next = () => 0.995; // force the miss
   const hp = b.hp;
   G.handleAction('a', { type: 'skill', id: 'firebolt', x: b.x, y: b.y, target: b.id });
   run(G, 800);
-  Math.random = rnd;
+  delete G.dice.next;
   assert.equal(surfaceAt(G.state, G.map, G.map.idx(b.x, b.y)).type, 'fire', 'oil ignited');
   assert.ok(b.st.burning, 'but the fire still catches the bandit');
   assert.ok(b.hp <= hp);
@@ -591,10 +591,8 @@ test('a combatant who dies on their own turn does not stall combat', () => {
 });
 
 test('headless engine: bots on both sides resolve a whole fight instantly and deterministically', async () => {
-  const { mulberry32 } = await import('../js/rng.js');
   const play = () => {
-    const rnd = Math.random; Math.random = mulberry32(99);
-    const G = new Game({ level: 0, headless: true });
+    const G = new Game({ level: 0, headless: true, seed: 99 });
     const ids = ['ranger', 'sellsword'].map((cls, i) => G.addPlayer('b' + i, char(cls, 'Bot' + i)).eid);
     ids.forEach((id) => G.botPlayers.add(id));
     const info = G.state.levelInfo.encounters[0];
@@ -602,7 +600,6 @@ test('headless engine: bots on both sides resolve a whole fight instantly and de
     G.startCombat(Object.values(G.state.entities).filter((e) => e.grp === info.id).map((e) => e.id));
     const t0 = Date.now();
     const rounds = G.runCombat(40);
-    Math.random = rnd;
     return { rounds, over: !G.state.combat, cleared: G.encounterCleared(info.id), ms: Date.now() - t0, hp: ids.map((id) => G.ent(id).hp).join(',') };
   };
   const a = play(), b = play();
@@ -2111,9 +2108,9 @@ test('T2: fires and burning trees give off smoke that darkens the ground', () =>
   const { G, cx, cy } = dryGame();
   for (const [x, y] of withinRange(cx, cy, 1)) G.state.surfaces[G.map.idx(x, y)] = { type: 'fire', t: 50 };
   const tree = G.addEnt({ kind: 'object', type: 'burning_tree', burn: 50, x: cx + 8, y: cy });
-  const rnd = Math.random; Math.random = () => 0; // every chance succeeds
+  G.dice.next = () => 0; // every chance succeeds
   tickSurfaces(G);
-  Math.random = rnd;
+  delete G.dice.next;
   const smoke = Object.entries(G.state.surfaces).filter(([, s]) => s.type === 'smoke');
   assert.ok(smoke.length >= 2, 'fire cells and the tree puff smoke');
   const [k] = smoke[0];
@@ -2143,19 +2140,17 @@ test('C1: beasts will not cross fire and give a lit campfire or torch a wide ber
 });
 
 // ---------------- Phase B: terrain becomes fuel and ground ----------------
-const seeded = (fn, seed = 12345) => { const rnd = Math.random; let a = seed; Math.random = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); try { return fn(); } finally { Math.random = rnd; } };
 const fireCells = (G) => Object.values(G.state.surfaces).filter((s) => s.type === 'fire').length;
 
 test('T1/T4: fire spreads across grass, burns out, and leaves scorched ground that will not burn again', () => {
   let best = null;
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) { // fires are chancy: some fizzle, so look at the best of several
-    seeded(() => {
       const { G, cx, cy } = dryGame(51);
+      G.state.dice = seed;
       applyElement(G, cx, cy, 'fire', { ignite: true });
       let peak = 1;
       for (let i = 0; i < 30; i++) { tickSurfaces(G); peak = Math.max(peak, fireCells(G)); }
       if (!best || peak > best.peak) best = { G, peak, cx, cy };
-    }, seed);
   }
   const { G, peak, cx, cy } = best;
   assert.ok(peak > 10, `a grass fire spreads (peak ${peak} cells)`);
@@ -2171,26 +2166,24 @@ test('T1/T4: fire spreads across grass, burns out, and leaves scorched ground th
 });
 
 test('T1: wet ground, mud, scorch, campfires and the village do not catch', () => {
-  seeded(() => {
-    const { G, cx, cy } = dryGame(52);
-    const near = (dx) => G.map.idx(cx + dx, cy);
-    G.state.surfaces[near(1)] = { type: 'water', t: 50 };
-    G.state.ground[near(-1)] = { type: 'mud', t: 50 };
-    G.state.ground[near(2)] = { type: 'scorch' };
-    for (let i = 0; i < 10; i++) { G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 2 }; tickSurfaces(G); }
-    assert.equal(G.state.surfaces[near(1)]?.type !== 'fire', true, 'a wet cell does not ignite');
-    assert.ok(!G.state.ground[near(-1)] || G.state.ground[near(-1)].type === 'mud');
-    // a campfire keeps flames away
-    const { G: H, cx: hx0, cy: hy0 } = dryGame(53);
-    H.addEnt({ kind: 'object', type: 'campfire', lit: true, x: hx0 + 2, y: hy0 });
-    for (let i = 0; i < 12; i++) { H.state.surfaces[H.map.idx(hx0, hy0)] = { type: 'fire', t: 2 }; tickSurfaces(H); }
-    assert.ok(!H.state.surfaces[H.map.idx(hx0 + 2, hy0)], 'no wildfire at the campfire');
-    // the village hub is fire-safe
-    const { G: V, cx: vx, cy: vy } = dryGame(54);
-    V.state.levelInfo = { safe: [[vx, vy, 5]] };
-    for (let i = 0; i < 12; i++) { V.state.surfaces[V.map.idx(vx + 4, vy)] = { type: 'fire', t: 2 }; tickSurfaces(V); }
-    assert.ok(!V.state.surfaces[V.map.idx(vx + 1, vy)], 'no wildfire inside the safe zone');
-  });
+  const { G, cx, cy } = dryGame(52);
+  const near = (dx) => G.map.idx(cx + dx, cy);
+  G.state.surfaces[near(1)] = { type: 'water', t: 50 };
+  G.state.ground[near(-1)] = { type: 'mud', t: 50 };
+  G.state.ground[near(2)] = { type: 'scorch' };
+  for (let i = 0; i < 10; i++) { G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 2 }; tickSurfaces(G); }
+  assert.equal(G.state.surfaces[near(1)]?.type !== 'fire', true, 'a wet cell does not ignite');
+  assert.ok(!G.state.ground[near(-1)] || G.state.ground[near(-1)].type === 'mud');
+  // a campfire keeps flames away
+  const { G: H, cx: hx0, cy: hy0 } = dryGame(53);
+  H.addEnt({ kind: 'object', type: 'campfire', lit: true, x: hx0 + 2, y: hy0 });
+  for (let i = 0; i < 12; i++) { H.state.surfaces[H.map.idx(hx0, hy0)] = { type: 'fire', t: 2 }; tickSurfaces(H); }
+  assert.ok(!H.state.surfaces[H.map.idx(hx0 + 2, hy0)], 'no wildfire at the campfire');
+  // the village hub is fire-safe
+  const { G: V, cx: vx, cy: vy } = dryGame(54);
+  V.state.levelInfo = { safe: [[vx, vy, 5]] };
+  for (let i = 0; i < 12; i++) { V.state.surfaces[V.map.idx(vx + 4, vy)] = { type: 'fire', t: 2 }; tickSurfaces(V); }
+  assert.ok(!V.state.surfaces[V.map.idx(vx + 1, vy)], 'no wildfire inside the safe zone');
 });
 
 test('T1: level 1 generates a fire-safe village', () => {
@@ -2265,17 +2258,17 @@ test('C2/C7: burning enemies set grass alight as they run; imps leave fire, wisp
   const { G, cx, cy } = dryGame(58);
   const b = G.addEnt(makeEnemy('bandit', cx, cy, 'gm'));
   b.st.burning = 3;
-  const rnd = Math.random; Math.random = () => 0;
+  G.dice.next = () => 0;
   burnTrailFn(G, cx, cy);
-  Math.random = rnd;
+  delete G.dice.next;
   assert.equal(G.state.surfaces[G.map.idx(cx, cy)]?.type, 'fire', 'grass behind a burning runner catches');
   const oil = G.map.idx(cx + 3, cy); G.state.surfaces[oil] = { type: 'oil', t: 6 };
   burnTrailFn(G, cx + 3, cy);
   assert.equal(G.state.surfaces[oil].type, 'fire', 'oil too');
   G.leaveTrail('fire', cx + 6, cy);
-  Math.random = () => 0;
+  G.dice.next = () => 0;
   G.leaveTrail('fire', cx + 6, cy);
-  Math.random = rnd;
+  delete G.dice.next;
   assert.equal(G.state.surfaces[G.map.idx(cx + 6, cy)]?.type, 'fire', 'an imp ignites grass');
   const dirt = G.map.idx(cx + 9, cy); G.map.tiles[dirt] = T.DIRT;
   G.leaveTrail('fire', cx + 9, cy);
@@ -2341,10 +2334,10 @@ test('wind: sweeps smoke and steam downwind, fans fire, dries puddles and blows 
   me.eq.offhand = { id: 'lit_torch', q: 1 };
   applyElement(G, me.x, me.y, 'wind', { dir: [1, 0] });
   assert.equal(me.eq.offhand.id, 'torch', 'the torch goes out');
-  const rnd = Math.random; Math.random = () => 0;
+  G.dice.next = () => 0;
   const f = G.map.idx(cx + 12, cy + 8); G.state.surfaces[f] = { type: 'fire', t: 1 };
   applyElement(G, cx + 12, cy + 8, 'wind', { dir: [1, 0] });
-  Math.random = rnd;
+  delete G.dice.next;
   assert.ok(G.state.surfaces[f].t >= 3, 'fire is fanned (lasts longer)');
   assert.ok(Object.entries(G.state.surfaces).filter(([, s]) => s.type === 'fire').length >= 2, 'and jumps downwind');
 });
@@ -2423,18 +2416,16 @@ test('nature: vines root foes (not friends), burn like tinder, and Regrow restor
 });
 
 test('vines and resin burn far faster than grass', () => {
-  seeded(() => {
-    const spread = (kind) => {
-      const { G, cx, cy } = dryGame(66);
-      if (kind) for (const [x, y] of withinRange(cx, cy, 3)) G.state.ground[G.map.idx(x, y)] = { type: kind, t: 99 };
-      applyElement(G, cx, cy, 'fire', { ignite: true });
-      let peak = 1;
-      for (let i = 0; i < 4; i++) { tickSurfaces(G); peak = Math.max(peak, fireCells(G)); }
-      return peak;
-    };
-    const grass = spread(null), vines = spread('vines'), resin = spread('resin');
-    assert.ok(vines > grass && resin > grass, `tinder outpaces grass (grass ${grass}, vines ${vines}, resin ${resin})`);
-  }, 7);
+  const spread = (kind) => {
+    const { G, cx, cy } = dryGame(66);
+    if (kind) for (const [x, y] of withinRange(cx, cy, 3)) G.state.ground[G.map.idx(x, y)] = { type: kind, t: 99 };
+    applyElement(G, cx, cy, 'fire', { ignite: true });
+    let peak = 1;
+    for (let i = 0; i < 4; i++) { tickSurfaces(G); peak = Math.max(peak, fireCells(G)); }
+    return peak;
+  };
+  const grass = spread(null), vines = spread('vines'), resin = spread('resin');
+  assert.ok(vines > grass && resin > grass, `tinder outpaces grass (grass ${grass}, vines ${vines}, resin ${resin})`);
 });
 
 test('salt melts ice, withers vines, dries mud and stops oil from creeping; resin mires', () => {
@@ -2475,12 +2466,12 @@ test('Singed: when burning ends the next fire hit does 50% more', () => {
   a.st = { burning: 1 };
   tickStatuses(G, a);
   assert.ok(!a.st.burning && a.st.singed, 'the flames die down, leaving the target singed');
-  const rnd = Math.random; Math.random = () => 0.5;
+  G.dice.next = () => 0.5;
   const base = G.addEnt(makeEnemy('bandit', cx + 3, cy, 'gm')); base.hp = base.maxHp = 500;
   dealDamageFn(G, base, 10, 'fire', null, { noStatus: true });
   const plain = 500 - base.hp;
   const h0 = a.hp; dealDamageFn(G, a, 10, 'fire', null, { noStatus: true });
-  Math.random = rnd;
+  delete G.dice.next;
   assert.equal(h0 - a.hp, Math.round(plain * 1.5), 'singed targets take more');
   assert.ok(!a.st.singed, 'and the singe is spent');
 });
@@ -2495,10 +2486,10 @@ test('Slippery and Blinded: ice and oil make you slippery, smoke blinds and spoi
   surfaceEffect(G, me, 'turn');
   assert.ok(me.st.slippery && me.st.oiled, 'oil');
   // a slippery creature can fall while walking
-  me.st = { slippery: 2 }; me.mp = 10; const rnd = Math.random; Math.random = () => 0;
+  me.st = { slippery: 2 }; me.mp = 10; G.dice.next = () => 0;
   const hp = me.hp;
   assert.equal(G.slip(me, cx - 1, cy), true);
-  Math.random = rnd;
+  delete G.dice.next;
   assert.equal(me.mp, 0, 'losing your footing ends your move'); assert.ok(me.hp < hp);
   me.st = {}; G.state.surfaces[G.map.idx(cx, cy)] = { type: 'smoke', t: 4 };
   surfaceEffect(G, me, 'turn');
@@ -2547,9 +2538,9 @@ test('Corroded: acid eats armour until repaired; Cleansing Rain and rest wash it
   assert.ok(!me.st.corroded, 'repaired');
   // acid splash corrodes armoured foes
   const knight = G.addEnt(makeEnemy('skeleton', cx + 3, cy + 5, 'gm'));
-  const rnd = Math.random; Math.random = () => 0;
+  G.dice.next = () => 0;
   cast(G, caster, 'acid_splash', knight.x, knight.y, knight);
-  Math.random = rnd;
+  delete G.dice.next;
 });
 
 test('S10 gear: metal conducts lightning and heat; leather and wood insulate', () => {
@@ -2572,9 +2563,9 @@ test('Rockfall, Stone Wall, Tremor, Cleansing Rain: earth and nature skills', ()
   const { G, cx, cy } = dryGame(74);
   const me = mage(G, cx, cy);
   const foe = G.addEnt(makeEnemy('bandit', cx + 5, cy, 'gm')); const hp = foe.hp;
-  const rnd = Math.random; Math.random = () => 0.5;
+  G.dice.next = () => 0.5;
   cast(G, me, 'rockfall', foe.x, foe.y, foe);
-  Math.random = rnd;
+  delete G.dice.next;
   assert.ok(foe.hp < hp, 'rockfall hurts');
   // stone wall
   const target = [cx + 4, cy + 4];
@@ -2643,7 +2634,7 @@ test('new ground types replicate like the rest', () => {
 // ---------------- Phase D: weather, wind, storms and the time of day ----------------
 const pin = (G, kind, wind, day = false) => { G.state.wx = { kind, wind, day }; };
 const EAST = { dx: 1, dz: 0, str: 2, name: 'Gale', from: 'W' }, WEST = { dx: -1, dz: 0, str: 2, name: 'Gale', from: 'E' };
-const withRandom = (fn, v) => { const r = Math.random; Math.random = typeof v === 'function' ? v : () => v; try { return fn(); } finally { Math.random = r; } };
+const withDice = (G, fn, v) => { G.dice.next = () => v; try { return fn(); } finally { delete G.dice.next; } };
 
 test('W1/W2: weather and wind are pure functions of seed and clock, drawn from each level\'s own list', () => {
   const base = { seed: 2202, time: 600, levelInfo: { weather: ['rain', 'storm', 'fog'] } };
@@ -2680,22 +2671,22 @@ test('W1: rain douses fire and creatures, fills puddles that dry without leaving
   const fires = () => Object.values(G.state.surfaces).filter((s) => s.type === 'fire').length;
   const lay = () => { for (const [x, y] of withinRange(cx + 6, cy, 4)) G.state.surfaces[G.map.idx(x, y)] = { type: 'fire', t: 6 }; };
   lay(); const n0 = fires();
-  withRandom(() => tickSurfaces(G), 0.9); // (a calm sky: the flames only age)
+  withDice(G, () => tickSurfaces(G), 0.9); // (a calm sky: the flames only age)
   assert.equal(fires(), n0, 'under a clear sky nothing puts them out');
   pin(G, 'rain'); G.state.surfaces = {}; lay();
-  const seen = seeded(() => {
-    let puddles = 0;
-    tickSurfaces(G);
-    for (let i = 0; i < 25; i++) { tickSurfaces(G); puddles = Math.max(puddles, Object.values(G.state.surfaces).filter((s) => s.rain).length); }
-    return puddles;
-  }, 7);
+  G.state.dice = 7;
+  let seen = 0;
+  tickSurfaces(G);
+  for (let i = 0; i < 25; i++) { tickSurfaces(G); seen = Math.max(seen, Object.values(G.state.surfaces).filter((s) => s.rain).length); }
   assert.equal(fires(), 0, 'the rain has put the fire out');
   assert.ok(seen > 0, 'rain leaves puddles');
   // creatures get soaked, and a burning one is doused
-  seeded(() => { for (let i = 0; i < 30 && !me.st.wet; i++) tickSurfaces(G); }, 3);
+  G.state.dice = 3;
+  for (let i = 0; i < 30 && !me.st.wet; i++) tickSurfaces(G);
   assert.ok(me.st.wet, 'rain soaks whoever stands in it');
   me.st.burning = 3;
-  seeded(() => { for (let i = 0; i < 40 && me.st.burning; i++) tickSurfaces(G); }, 5);
+  G.state.dice = 5;
+  for (let i = 0; i < 40 && me.st.burning; i++) tickSurfaces(G);
   assert.ok(!me.st.burning, 'and eventually puts them out');
   // a rain puddle that dries leaves no mud (it would have made the whole road a bog)
   G.state.surfaces = {}; G.state.ground = {}; pin(G, 'clear');
@@ -2705,7 +2696,8 @@ test('W1: rain douses fire and creatures, fills puddles that dry without leaving
   // snow freezes puddles
   pin(G, 'snow'); G.state.surfaces = {};
   for (const [x, y] of withinRange(cx - 6, cy, 4)) G.state.surfaces[G.map.idx(x, y)] = { type: 'water', t: 8 };
-  seeded(() => rounds(G, 6), 9);
+  G.state.dice = 9;
+  rounds(G, 6);
   assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'ice'), 'snow freezes the puddles');
 });
 
@@ -2715,26 +2707,26 @@ test('W3: lightning is drawn to metal-clad, wet and tall targets, warns a round 
   knight.eq.armor = { id: 'iron_mail', q: 1 }; plain.eq.armor = { id: 'leather_armor', q: 1 }; wet.eq.armor = { id: 'leather_armor', q: 1 };
   wet.st.wet = 2;
   const tally = new Map();
-  for (let i = 0; i < 300; i++) { const t = withRandom(() => pickStrike(G), (i + 0.5) / 300); tally.set(t.id, (tally.get(t.id) || 0) + 1); }
+  for (let i = 0; i < 300; i++) { const t = withDice(G, () => pickStrike(G), (i + 0.5) / 300); tally.set(t.id, (tally.get(t.id) || 0) + 1); }
   assert.ok(tally.get(knight.id) > tally.get(wet.id) && tally.get(wet.id) > tally.get(plain.id), `metal > wet > plain: ${[...tally.values()]}`);
   // the telegraph: one round a warning, the next the bolt
   pin(G, 'storm', EAST);
   const hp = (e) => e.hp, k0 = hp(knight), p0 = hp(plain), w0 = hp(wet);
-  withRandom(() => tickSurfaces(G), 0);
+  withDice(G, () => tickSurfaces(G), 0);
   assert.ok(G.state.strike, 'a strike is announced');
   assert.equal(hp(knight) + hp(plain) + hp(wet), k0 + p0 + w0, 'but nothing is hurt yet');
   const target = G.state.entities[G.state.strike];
   const before = hp(target);
-  withRandom(() => tickSurfaces(G), 0.99); // nothing else happens; the bolt falls
+  withDice(G, () => tickSurfaces(G), 0.99); // nothing else happens; the bolt falls
   assert.ok(!G.state.strike);
   assert.ok(hp(target) < before, 'and then it comes down on its target');
   // damage reflects the gear: the same bolt hurts the metal-clad more than the leather-clad
-  const dmg = (e) => { e.hp = 100; e.st = {}; withRandom(() => lightningStrike(G, e), 0.5); return 100 - e.hp; };
+  const dmg = (e) => { e.hp = 100; e.st = {}; withDice(G, () => lightningStrike(G, e), 0.5); return 100 - e.hp; };
   const k = dmg(knight), p = dmg(plain);
   assert.ok(k > p, `metal takes more (${k} vs ${p})`);
   // no storm, no strike
   pin(G, 'rain'); delete G.state.strike;
-  withRandom(() => tickSurfaces(G), 0);
+  withDice(G, () => tickSurfaces(G), 0);
   assert.ok(!G.state.strike, 'rain alone brings no lightning');
 });
 
@@ -2744,26 +2736,27 @@ test('W2: the wind drifts smoke and steam, fans fire downwind, and a gale snuffs
   pin(G, 'clear', EAST);
   G.state.surfaces[G.map.idx(cx, cy)] = { type: 'smoke', t: 4 };
   G.state.surfaces[G.map.idx(cx, cy + 3)] = { type: 'steam', t: 3 };
-  withRandom(() => tickSurfaces(G), 0.01);
+  withDice(G, () => tickSurfaces(G), 0.01);
   const xs = (type) => Object.entries(G.state.surfaces).filter(([, s]) => s.type === type).map(([k]) => +k % G.map.W);
   assert.ok(xs('smoke').length && xs('smoke').every((x) => hx(x, cy) > hx(cx, cy)), 'smoke has drifted east');
   assert.ok(xs('steam').length && xs('steam').every((x) => hx(x, cy) > hx(cx, cy)), 'and so has steam');
   me.eq.offhand = { id: 'lit_torch', q: 1 };
-  withRandom(() => tickSurfaces(G), 0);
+  withDice(G, () => tickSurfaces(G), 0);
   assert.equal(me.eq.offhand.id, 'torch', 'a gale blows the torch out');
   me.eq.offhand = { id: 'lit_torch', q: 1 };
   pin(G, 'clear', { dx: 1, dz: 0, str: 1, name: 'Breeze', from: 'W' });
-  withRandom(() => tickSurfaces(G), 0);
+  withDice(G, () => tickSurfaces(G), 0);
   assert.equal(me.eq.offhand.id, 'lit_torch', 'a breeze does not');
   // fire runs downwind
-  const run = (wind, seed) => seeded(() => {
+  const run = (wind, seed) => {
+    G.state.dice = seed;
     G.state.surfaces = {}; G.state.ground = {}; pin(G, 'clear', wind);
     G.state.surfaces[G.map.idx(cx, cy - 4)] = { type: 'fire', t: 3 };
     for (let i = 0; i < 9; i++) tickSurfaces(G);
     let sum = 0, n = 0;
     for (const [k, g] of Object.entries(G.state.ground)) if (g.type === 'scorch') { sum += hx(+k % G.map.W, (+k / G.map.W) | 0) - hx(cx, cy - 4); n++; }
     return [sum, n];
-  }, seed);
+  };
   let east = 0, west = 0;
   for (let s = 1; s <= 12; s++) { east += run(EAST, s * 17)[0]; west += run(WEST, s * 17)[0]; }
   assert.ok(east > west + 5, `the fire front runs with the wind (east ${east.toFixed(1)}, west ${west.toFixed(1)})`);
@@ -2777,7 +2770,7 @@ test('W1/W4: rain and snow slow wildfire, heat and daylight speed it; ice lasts 
   assert.ok(at('night').ice < at('day').ice, 'ice melts slower at night');
   assert.ok(at('day', 'snow').ice < at('day').ice, 'and under snow');
   // a real fire: far more burns in the heat than in the rain
-  const burnt = (kind) => { const { G, cx, cy } = dryGame(87); pin(G, kind); G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 3 }; return seeded(() => { for (let i = 0; i < 40; i++) tickSurfaces(G); return Object.values(G.state.ground).filter((g) => g.type === 'scorch').length; }, 4); };
+  const burnt = (kind) => { const { G, cx, cy } = dryGame(87); pin(G, kind); G.state.surfaces[G.map.idx(cx, cy)] = { type: 'fire', t: 3 }; G.state.dice = 4; for (let i = 0; i < 40; i++) tickSurfaces(G); return Object.values(G.state.ground).filter((g) => g.type === 'scorch').length; };
   let hot = 0, wet = 0;
   for (let i = 0; i < 4; i++) { hot += burnt('heat'); wet += burnt('rain'); }
   assert.ok(hot > wet * 2, `heat spreads fire further (${hot} vs ${wet})`);
@@ -2868,10 +2861,10 @@ test('H2/H3/H7: oil seeps ooze forever, geysers erupt on a schedule, a hanging l
   const me = mage(G, cx + 3, cy, 'sellsword');
   G.addEnt({ kind: 'object', type: 'oil_seep', x: cx - 4, y: cy });
   const oils = () => Object.entries(G.state.surfaces).filter(([, s]) => s.type === 'oil').length;
-  withRandom(() => { tickSurfaces(G); tickSurfaces(G); }, 0);
+  withDice(G, () => { tickSurfaces(G); tickSurfaces(G); }, 0);
   assert.ok(oils() >= 1, 'the seep leaves oil');
   G.state.surfaces = {};
-  withRandom(() => tickSurfaces(G), 0);
+  withDice(G, () => tickSurfaces(G), 0);
   assert.ok(oils() >= 1, 'and more when it is cleared: renewable');
   // geyser: rumble first, then the burst scalds
   const gy = G.addEnt({ kind: 'object', type: 'geyser', x: cx + 4, y: cy });
@@ -2879,7 +2872,7 @@ test('H2/H3/H7: oil seeps ooze forever, geysers erupt on a schedule, a hanging l
   me.hp = me.maxHp; me.st = {};
   tickSurfaces(G);
   assert.equal(me.hp, me.maxHp, 'a rumble, nothing more');
-  withRandom(() => tickSurfaces(G), 0.5);
+  withDice(G, () => tickSurfaces(G), 0.5);
   assert.ok(Object.values(G.state.surfaces).some((s) => s.type === 'steam'), 'steam fills the area');
   assert.ok(me.hp < me.maxHp || me.st.wet, 'whoever stands beside it is scalded or soaked');
   assert.equal(gy.cd, 6, 'it will erupt again in a while');
@@ -2898,7 +2891,7 @@ test('I4: a lightning rod draws the bolt and is harmless; it can be forged and p
   const a = mage(G, cx, cy, 'sellsword'); a.eq.armor = { id: 'iron_mail', q: 1 };
   const rod = G.addEnt({ kind: 'object', type: 'lightning_rod', x: cx + 5, y: cy });
   let picks = 0;
-  for (let i = 0; i < 100; i++) if (withRandom(() => pickStrike(G), (i + 0.5) / 100).id === rod.id) picks++;
+  for (let i = 0; i < 100; i++) if (withDice(G, () => pickStrike(G), (i + 0.5) / 100).id === rod.id) picks++;
   assert.ok(picks > 60, `the rod takes most bolts even from a knight in iron (${picks}%)`);
   const hp = a.hp;
   lightningStrike(G, rod);
@@ -2982,7 +2975,7 @@ test('H1: swamp gas is invisible tinder: a spark, a flame or a burning creature 
   assert.equal(gas(), 0, 'a spark does it too');
   G.state.surfaces = {}; G.state.ground = {}; pocket(0);
   G.state.surfaces[G.map.idx(cx + 3, cy)] = { type: 'fire', t: 3 };
-  withRandom(() => tickSurfaces(G), 0.01);
+  withDice(G, () => tickSurfaces(G), 0.01);
   assert.equal(gas(), 0, 'a fire at its edge catches it');
   G.state.surfaces = {}; pocket(0);
   const imp = mage(G, cx + 1, cy, 'sellsword'); imp.st.burning = 2;
@@ -3066,7 +3059,9 @@ test('H5: storms flood hollows', () => {
   for (let y = cy - 16; y <= cy + 16; y++) for (let x = cx - 16; x <= cx + 16; x++) if (G.map.inb(x, y)) { G.map.tiles[G.map.idx(x, y)] = T.GRASS; G.map.elev[G.map.idx(x, y)] = (x % 2) * 3; }
   G.map.invalidateNav?.();
   pin(G, 'storm', EAST);
-  const flooded = seeded(() => { let n = 0; for (let i = 0; i < 80; i++) { tickSurfaces(G); n = Math.max(n, Object.values(G.state.surfaces).filter((s) => s.type === 'water' && !s.rain).length); } return n; }, 11);
+  G.state.dice = 11;
+  let flooded = 0;
+  for (let i = 0; i < 80; i++) { tickSurfaces(G); flooded = Math.max(flooded, Object.values(G.state.surfaces).filter((s) => s.type === 'water' && !s.rain).length); }
   assert.ok(flooded >= 3, 'water from the storm gathers in the hollows beyond mere puddles (' + flooded + ')');
   assert.ok(me);
 });
@@ -3102,10 +3097,10 @@ test('I5/I7: spirits heal and burn; forged gear can be quenched for a bonus, or 
   const before = armorOf(me); me.eq.armor = mail;
   const a0 = armorOf(me);
   q(mail, { type: 'oil', t: 5 });
-  withRandom(() => q(mail, { type: 'oil', t: 5 }).run(G, { e: me, s: mail, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.9);
+  withDice(G, () => q(mail, { type: 'oil', t: 5 }).run(G, { e: me, s: mail, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.9);
   assert.equal(armorOf(me), a0 + 2, 'oil-hardened mail is +2');
   const sword2 = { id: 'iron_sword', q: 1, d: { hot: G.state.time } }; me.inv.push(sword2);
-  withRandom(() => q(sword2, { type: 'oil', t: 5 }).run(G, { e: me, s: sword2, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.1);
+  withDice(G, () => q(sword2, { type: 'oil', t: 5 }).run(G, { e: me, s: sword2, t: null, x: cx, y: cy + 1, surf: { type: 'oil' } }), 0.1);
   assert.ok(!me.inv.includes(sword2), 'or it cracks and is lost');
   assert.ok(before >= 0 && base);
 });
@@ -3471,7 +3466,7 @@ test('NPC: an Ash Husk slams a player into lava when it can, and the brain prefe
   assert.equal(best.id, 'slam');
   // and it does it: the player ends out of the lava, burnt
   const { G, cx } = burn, me = G.players()[0], hp = me.hp;
-  withRandom(() => { Bots.botStep(G, husks[1]); run(G, 500); }, 0.02);
+  withDice(G, () => { Bots.botStep(G, husks[1]); run(G, 500); }, 0.02);
   assert.notEqual(G.map.tiles[G.map.idx(me.x, me.y)], T.LAVA);
   assert.ok(me.hp <= hp - 12 && me.st.burning, `burnt by the plunge (${hp} -> ${me.hp})`);
   assert.ok(cx);
@@ -3702,7 +3697,7 @@ test('NPC: a bandit archer shoots down a lantern hanging over the party', () => 
   assert.ok(mate && mate2);
   const hp = me.hp;
   G.state.entities[mate.id].dead = true; G.state.entities[mate2.id].dead = true;
-  withRandom(() => { Bots.botStep(G, archer); run(G, 900); }, 0.02);
+  withDice(G, () => { Bots.botStep(G, archer); run(G, 900); }, 0.02);
   run(G, 400);
   assert.ok(lantern.gone || G.state.entities[lantern.id]?.gone || !G.state.entities[lantern.id], 'the lantern came down');
   assert.ok(me.hp < hp || me.st.burning || Object.values(G.state.surfaces).some((s) => s.type === 'fire'), 'its oil caught');
