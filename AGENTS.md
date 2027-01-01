@@ -26,6 +26,24 @@ When changing an interface, show the user how it looked before the agents change
 and how it looks afterwards. When the user asks for this, capture comparable screenshots,
 and report any reason a before or after view could not be reproduced.
 
+## Branch names and task numbers
+
+Every task gets a number from the list in `docs/TASKS.md`: T1, T2, T3 and so on. Take the next
+free number, write the task into the list with its branch name, and commit that list together
+with the first change of the task.
+
+A branch for new work is named `<prefix>/T<number>-<short-description>`:
+
+- prefix: `feature` for a feature, `fix` for a fix, `research` for research, `plan` for a plan,
+  or another one-word kind of task the user names;
+- number: the task's number from `docs/TASKS.md`, such as `T27`;
+- description: what the task is, in lowercase words joined by hyphens, at most 50 characters.
+
+Example: `feature/T27-implement-procedural-cursor`.
+
+The harness may fix the branch a session must use. Then keep that branch and name the task in
+the list, instead of creating a new one.
+
 ## Commit and push each chunk of work at once
 
 Split the work into chunks that make sense on their own: one finished function, one data
