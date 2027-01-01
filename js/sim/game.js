@@ -13,6 +13,7 @@ import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
 import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, isCreature, isDamageableCreature, footprint, crowded, CLIMB, CLIMBERS } from './map.js';
 import { generateLevel } from './worldgen.js';
+import { validateLevelDocument, worldFromDocument } from './level-document.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
 import { makeEnemy } from './entities.js';
 import { SKILL, castTiming } from '../data/casts.js';
@@ -28,14 +29,16 @@ import { hitChance } from './light.js';
 import { START_TIME } from './weather.js';
 import { PAUSE, WALK } from '../data/pace.js';
 import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
-import { talksFor } from './talks.js';
-import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
+import { setDialogueDefinitions, talksFor } from './talks.js';
+import { installQuestSites, isQuestAction, performQuestAction, questEncounter, setQuestDefinitions, signalQuestEvent, visitQuestRegions } from './quests.js';
 
 const ROUND_MS = 4000;
 const GRAZE = 0.04; // m
 
 export class Game {
   constructor(opts = {}) {
+    if (opts.levelDocument && opts.save) throw new Error('A draft cannot be combined with a campaign save');
+    this.levelDocument = opts.levelDocument ? structuredClone(validateLevelDocument(opts.levelDocument)) : null;
     this.events = new Emitter();
     this.rt = new Map();
     this.timers = [];
@@ -63,6 +66,10 @@ export class Game {
       installQuestSites(this, { restoring });
     } else {
       this.state = { nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, talks: {}, recipes: [...STARTING_RECIPES], round: 0 };
+      if (this.levelDocument) {
+        setQuestDefinitions(this.state, this.levelDocument.quests);
+        setDialogueDefinitions(this.state, this.levelDocument.dialogues);
+      }
       this.loadLevel(opts.level ?? 0);
     }
     if (this.state.time == null) this.state.time = START_TIME;
@@ -99,8 +106,8 @@ export class Game {
   // ---------- levels ----------
   /** Builds level i. Player characters (with gear and levels) travel along; everything else is replaced. */
   loadLevel(i) {
-    const def = LEVELS[i];
-    const w = generateLevel(i);
+    const def = this.levelDocument?.definition || LEVELS[i];
+    const w = this.levelDocument ? worldFromDocument(this.levelDocument) : generateLevel(i);
     const S = this.state;
     if (i !== S.level) this.questEvent(EVENT.LEAVE_LEVEL);
     const players = Object.values(S.entities).filter((e) => e.kind === KIND.PLAYER);
@@ -113,6 +120,7 @@ export class Game {
     S.talks = {};
     S.level = i;
     S.seed = def.seed;
+    if (this.levelDocument) S.light = def.light;
     S.spawn = w.spawn;
     S.levelInfo = w.info;
     S.activated = {};
@@ -144,7 +152,7 @@ export class Game {
   activateEncounter(grp) {
     const S = this.state;
     if (!grp || S.activated[grp]) return;
-    const def = LEVELS[S.level]?.encounters.find((e) => e.id === grp) || questEncounter(S.level, grp, S);
+    const def = (this.levelDocument?.definition || LEVELS[S.level])?.encounters.find((e) => e.id === grp) || questEncounter(S.level, grp, S);
     if (!def) return;
     S.activated[grp] = true;
     const n = this.partySize();
@@ -185,6 +193,10 @@ export class Game {
     if (boss && !this.encounterCleared(boss.id)) return this.tell(pid, `The waygate is dark. ${boss.name} still guards it.`);
     const away = this.players().filter((p) => p.online && dist(p.x, p.y, info.exit.x, info.exit.y) > 5);
     if (away.length) return this.tell(pid, `Gather the party first (waiting for ${away.map((p) => p.name).join(', ')}).`);
+    if (this.levelDocument) {
+      if (!S.victory) { S.victory = true; this.log('The level is complete.', TONE.GOOD); this.fx({ type: FX.BANNER, text: 'Level complete' }); }
+      return;
+    }
     if (S.level + 1 >= LEVELS.length) {
       if (!S.victory) { S.victory = true; this.log('✦ The Barrow King is no more. You have completed all three levels of the prototype!', TONE.GOOD); this.fx({ type: FX.BANNER, text: 'Victory' }); }
       return;
@@ -766,7 +778,7 @@ export class Game {
     }
     for (const e of ents) { e.ap = 0; e.mp = 0; }
     this.lastRound = this.now();
-    if (foes.length) this.questEvent(EVENT.PARTY_WIPED, LEVELS[this.state.level].id, { data: { round: c.round } });
+    if (foes.length) this.questEvent(EVENT.PARTY_WIPED, (this.levelDocument?.definition || LEVELS[this.state.level]).id, { data: { round: c.round } });
     return true;
   }
   spendAp(pid, e, n) {
