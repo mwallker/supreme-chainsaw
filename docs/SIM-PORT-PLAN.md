@@ -1,6 +1,13 @@
 # Plan: seeded dice and types for the simulation
 
-Status: **plan only, nothing here is built yet.**
+Status: **built.** Both parts are done; the "later" files of part 2 are not checked strictly yet. Where things differ from the plan:
+
+- The replay (`tests/replay.test.js`) also covers wandering under a storm and a dust wind, and handling objects with every item. Its hashes
+  change with the rules or their data; `UPDATE_REPLAY=1 node tests/replay.test.js` writes them anew.
+- The tests that replaced `Math.random` moved with the rules (step 3), so that every commit passes.
+- `AnyEntity` in `types.d.ts` lets the files that are not yet strict ask any entity for any field without narrowing by `kind`.
+
+"Where things stand" below describes the code before the work.
 
 The game may move to C#/Unity later. Two things make that port safer and are useful in the browser too:
 
