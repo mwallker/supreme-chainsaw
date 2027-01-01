@@ -2,7 +2,6 @@
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
 import { TIER } from '../../data/enums.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
-import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
 import { SKILLS } from '../../sim/skills.js';
@@ -10,7 +9,6 @@ import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
 import { BAR_SEED, createDawnScreen } from '../dawn-screen.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
-import { CURSORS } from '../cursors.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
@@ -19,6 +17,7 @@ import { mountLoadingScreen } from '../loading-screen.js';
 import { mountSettings } from '../settings-menu.js';
 import { skillIcon, skillPicture } from '../skill-art.js';
 import { createSlot, SLOT } from '../slot.js';
+import { pointerEditor } from './pointer-editor.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
@@ -385,12 +384,8 @@ export const ELEMENTS = {
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },
   pointers: {
-    title: 'Pointers', kind: 'In the game now', note: 'Point at a card to try it.',
-    mount: (stage) => gallery(stage, Object.entries(CURSORS).map(([id, svg]) => {
-      const card = tile(html(svg), TARGETS[id] ? id : id.replaceAll('-', ' '));
-      card.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, auto`;
-      return card;
-    })),
+    title: 'Pointers', kind: 'In the game now', editor: true, note: 'Point at a card to try it, click it to change its sign.',
+    mount: (stage, state, panel) => pointerEditor(stage, panel),
   },
 };
 let settingsWindow = null;
@@ -485,8 +480,8 @@ export function mountComponents({ list, stage, panel, note }) {
     for (const [key, button] of Object.entries(buttons)) button.ariaCurrent = String(key === id);
     note.textContent = element.note || '';
     panel.replaceChildren(...groups.map((group) => controls(group, groups.length === 1)));
-    panel.hidden = !groups.length;
-    live = element.mount(stage, state) || null;
+    panel.hidden = !groups.length && !element.editor; // an editor fills the panel itself
+    live = element.mount(stage, state, panel) || null;
     refresh();
   }
   show(Object.hasOwn(ELEMENTS, query.get('show')) ? query.get('show') : 'menu');

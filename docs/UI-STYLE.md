@@ -165,7 +165,7 @@ says the same.
 - **Focus** goes into a window when it opens and back to where it was when it closes. `showModal()` does both.
 - **Keys of the game rest** while a window is open or someone types: stop `keydown` at the window, as `js/ui/settings-menu.js` does.
 - **Touch.** What one taps is at least 44 × 44 px. Nothing may need hovering.
-- **Pointer.** Use `cursor: var(--cursor-press, pointer)` and `var(--cursor, default)`. `js/ui/cursors.js` sets them to the pointers of the game.
+- **Pointer.** Use `cursor: var(--cursor-press, pointer)` and `var(--cursor, default)`. `js/ui/cursors.js` sets them to the pointers of the game, which `js/ui/glass-pointers.js` paints.
 - **The right button** belongs to the game. Every page loads `js/ui/no-browser-menu.js` in its head before the title.
 - **Motion** answers the player and is short: up to .16 s for a state, .25 s for a window. Animate `opacity` and `transform` only. Turn it off under
   `@media (prefers-reduced-motion: reduce)`.
@@ -288,6 +288,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
 | A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
+| Pointers with even triangles of glass, smooth silver and shapes drawn from memory: unlike the reference | Lines traced from `docs/ui-style/pointers.webp`, colors measured in it: `node tools/pointers/fit.mjs` |
 
 ## How the backpack was chosen
 
