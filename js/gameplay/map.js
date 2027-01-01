@@ -85,16 +85,18 @@ export class WorldMap {
   }
   /** Terrain or elevation changed outside the normal object flow (editors, tests): bake again. */
   invalidateNav() { this.nav = null; }
-  /** Tiles and elevation packed into one string (tile + 10 × level per char). */
+  /** Tiles and elevation packed into a versioned string (tile + 16 × level per char). */
   encode() {
-    let s = '';
-    for (let i = 0; i < this.tiles.length; i += 4096) s += String.fromCharCode(...Array.from(this.tiles.subarray(i, i + 4096), (t, j) => 48 + t + 10 * this.elev[i + j]));
+    let s = '\0';
+    for (let i = 0; i < this.tiles.length; i += 4096) s += String.fromCharCode(...Array.from(this.tiles.subarray(i, i + 4096), (t, j) => 48 + t + 16 * this.elev[i + j]));
     return s;
   }
   /** @param {number} W @param {number} H @param {string} s */
   static decode(W, H, s) {
-    const tiles = new Uint8Array(s.length), elev = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) { const v = s.charCodeAt(i) - 48; tiles[i] = v % 10; elev[i] = (v / 10) | 0; }
+    const size = W * H, current = s.length === size + 1 && s[0] === '\0';
+    if (!current && s.length !== size) throw new Error('Invalid encoded map length');
+    const tiles = new Uint8Array(size), elev = new Uint8Array(size), radix = current ? 16 : 10, offset = current ? 1 : 0;
+    for (let i = 0; i < size; i++) { const v = s.charCodeAt(i + offset) - 48; tiles[i] = v % radix; elev[i] = (v / radix) | 0; }
     return new WorldMap(W, H, tiles, elev);
   }
 }

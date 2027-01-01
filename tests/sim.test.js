@@ -24,6 +24,7 @@ import { nearStation } from '../js/gameplay/crafting.js';
 import { weatherAt, windAt, climate, WX } from '../js/gameplay/weather.js';
 import { SKILLS } from '../js/gameplay/skills.js';
 import { LEVELS } from '../js/data/levels.js';
+import { AUTHORED_LEVELS } from '../js/data/authored-levels.js';
 import { RECIPES } from '../js/data/recipes.js';
 import { QUESTS } from '../js/data/quests.js';
 import { questJournal, questMarkers, questOptions } from '../js/gameplay/quests.js';
@@ -115,6 +116,7 @@ test('line of sight is 3D: hills block it, high ground sees over boulders', () =
 
 test('generated levels: hills and some cliffs, but every enemy and the exit are reachable', () => {
   for (let L = 0; L < LEVELS.length; L++) {
+    if (AUTHORED_LEVELS.some((document) => document.definition.id === LEVELS[L].id)) continue;
     const w = generateLevel(L), map = new WorldMap(w.W, w.H, w.tiles, w.elev);
     const levels = new Set(w.elev);
     assert.ok(levels.size >= 6, 'several height levels');

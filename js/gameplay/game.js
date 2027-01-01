@@ -13,7 +13,9 @@ import { sanitizeChar, characterNameKey } from '../data/heroes.js';
 import { STARTING_RECIPES } from '../data/recipes.js';
 import { WorldMap, buildIndex, isBridge, findPath, truncatePath, los, walkable, isCreature, isDamageableCreature, footprint, crowded, CLIMB, CLIMBERS } from './map.js';
 import { generateLevel } from './worldgen.js';
+import { validateLevelDocument, worldFromDocument } from './level-document.js';
 import { LEVELS, SIZE_HP } from '../data/levels.js';
+import { AUTHORED_LEVELS } from '../data/authored-levels.js';
 import { makeEnemy } from './entities.js';
 import { SKILL, castTiming } from '../data/casts.js';
 import { makePlayer, weaponOf, ammoOf, statMult, critChance, moveRange, maxAp, apRegen, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, addItem, takeFromSlot, maxHp } from './entities.js';
@@ -29,8 +31,8 @@ import { hitChance } from './light.js';
 import { START_TIME } from './weather.js';
 import { PAUSE, WALK } from '../data/pace.js';
 import { stairGeom, onFlight, flightFloor, upperCost, isHead } from './stairs.js';
-import { talks } from './talks.js';
-import { installQuestSites, isQuestAction, performQuestAction, questEncounter, signalQuestEvent, visitQuestRegions } from './quests.js';
+import { setDialogueDefinitions, talksFor } from './talks.js';
+import { installQuestSites, isQuestAction, performQuestAction, questEncounter, setQuestDefinitions, signalQuestEvent, visitQuestRegions } from './quests.js';
 
 /** @import { AnyEntity, GameState, Player, Runtime } from './types.js' */
 
@@ -39,6 +41,8 @@ const GRAZE = 0.04; // m
 
 export class Game {
   constructor(opts = {}) {
+    if (opts.levelDocument && opts.save) throw new Error('A draft cannot be combined with a campaign save');
+    this.levelDocument = opts.levelDocument ? structuredClone(validateLevelDocument(opts.levelDocument)) : null;
     this.events = new Emitter();
     this.rt = new Map();
     this.timers = [];
@@ -68,6 +72,10 @@ export class Game {
     } else {
       this.state = /** @type {GameState} */ ({ nextId: 1, entities: {}, surfaces: {}, ground: {}, combat: null, players: {}, quests: {}, talks: {}, recipes: [...STARTING_RECIPES], round: 0 });
       this.startDice(opts.seed);
+      if (this.levelDocument) {
+        setQuestDefinitions(this.state, this.levelDocument.quests);
+        setDialogueDefinitions(this.state, this.levelDocument.dialogues);
+      }
       this.loadLevel(opts.level ?? 0);
     }
     if (this.state.time == null) this.state.time = START_TIME;
@@ -110,8 +118,9 @@ export class Game {
   // ---------- levels ----------
   /** Builds level i. Player characters (with gear and levels) travel along; everything else is replaced. */
   loadLevel(i) {
-    const def = LEVELS[i];
-    const w = generateLevel(i);
+    const def = this.levelDocument?.definition || LEVELS[i];
+    this.currentAuthoredDocument = this.levelDocument || AUTHORED_LEVELS.find((document) => document.definition.id === def.id);
+    const w = this.levelDocument ? worldFromDocument(this.levelDocument) : generateLevel(i);
     const S = this.state;
     if (i !== S.level) this.questEvent(EVENT.LEAVE_LEVEL);
     const players = Object.values(S.entities).filter((e) => e.kind === KIND.PLAYER);
@@ -124,6 +133,7 @@ export class Game {
     S.talks = {};
     S.level = i;
     S.seed = def.seed;
+    if (this.levelDocument) { S.light = def.light; S.editorLevelDefinition = def; }
     S.spawn = w.spawn;
     S.levelInfo = w.info;
     S.activated = {};
@@ -155,7 +165,7 @@ export class Game {
   activateEncounter(grp) {
     const S = this.state;
     if (!grp || S.activated[grp]) return;
-    const def = LEVELS[S.level]?.encounters.find((e) => e.id === grp) || questEncounter(S.level, grp);
+    const def = (this.levelDocument?.definition || LEVELS[S.level])?.encounters.find((e) => e.id === grp) || questEncounter(S.level, grp, S);
     if (!def) return;
     S.activated[grp] = true;
     const n = this.partySize();
@@ -196,6 +206,10 @@ export class Game {
     if (boss && !this.encounterCleared(boss.id)) return this.tell(pid, `The waygate is dark. ${boss.name} still guards it.`);
     const away = this.players().filter((p) => p.online && dist(p.x, p.y, info.exit.x, info.exit.y) > 5);
     if (away.length) return this.tell(pid, `Gather the party first (waiting for ${away.map((p) => p.name).join(', ')}).`);
+    if (this.levelDocument) {
+      if (!S.victory) { S.victory = true; this.log('The level is complete.', TONE.GOOD); this.fx({ type: FX.BANNER, text: 'Level complete' }); }
+      return;
+    }
     if (S.level + 1 >= LEVELS.length) {
       if (!S.victory) { S.victory = true; this.log('✦ The Barrow King is no more. You have completed all three levels of the prototype!', TONE.GOOD); this.fx({ type: FX.BANNER, text: 'Victory' }); }
       return;
@@ -779,7 +793,7 @@ export class Game {
     }
     for (const e of ents) { e.ap = 0; e.mp = 0; }
     this.lastRound = this.now();
-    if (foes.length) this.questEvent(EVENT.PARTY_WIPED, LEVELS[this.state.level].id, { data: { round: c.round } });
+    if (foes.length) this.questEvent(EVENT.PARTY_WIPED, (this.levelDocument?.definition || LEVELS[this.state.level]).id, { data: { round: c.round } });
     return true;
   }
   spendAp(pid, e, n) {
@@ -978,7 +992,7 @@ export class Game {
     catch (err) { console.error(err); this.tell(pid, 'Error: ' + /** @type {Error} */ (err).message); }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
     this.checkCombatEnd();
-    talks.tidy(this);
+    talksFor(this.state).tidy(this);
   }
   act(pid, e, a) {
     switch (a.type) {
@@ -1003,7 +1017,7 @@ export class Game {
         return;
       }
       case ACTION.PING: this.fx({ type: FX.PING, x: a.x, y: a.y, c: e.color }); return;
-      case ACTION.TALK: return talks.act(this, e, a);
+      case ACTION.TALK: return talksFor(this.state).act(this, e, a);
     }
     if (e.downed) return this.tell(pid, 'You are down! An ally can revive you with a healing potion or Mend.');
     const r = this.rtOf(e.id);
@@ -1063,7 +1077,7 @@ export class Game {
         if (isQuestAction(opt)) {
           if (this.state.combat) return this.tell(pid, 'Deal with the fight first.');
           if (!this.approach(pid, e, { ...a, opt }, t.x, t.y, 1, 0, true)) return;
-          return talks.tell(this, e, t, performQuestAction(this, pid, e, t, opt));
+          return talksFor(this.state).tell(this, e, t, performQuestAction(this, pid, e, t, opt));
         }
         if (opt === OPTION.ATTACK) return this.attack(pid, e, t, a);
         if (opt === OPTION.SMASH && combat) return this.attack(pid, e, t, a);
@@ -1325,7 +1339,7 @@ export class Game {
       }
     }
     if (this.pendingAggro.size) { const ids = [...this.pendingAggro]; this.pendingAggro.clear(); this.startCombat(ids); }
-    talks.tidy(this);
+    talksFor(this.state).tidy(this);
     // real-time rounds outside combat
     if (!this.state.combat && now - this.lastRound > this.ms(ROUND_MS)) {
       this.lastRound = now;

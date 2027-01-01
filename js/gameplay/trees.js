@@ -36,6 +36,6 @@ function planOf(options, biome, type) {
 }
 /** The tree of a record as { x, z, yaw, scale, tint, plan(type) }, with a plan for each state. `biome` is that of the level if none is named. */
 export function standingTree(state, map, e, biome) {
-  const level = LEVELS[state.level ?? 0], { scale, yaw, tint, ...options } = treeOf(e, level?.woods, map.tile(e.x, e.y)), [x, z] = entPos(e);
+  const level = state.editorLevelDefinition || LEVELS[state.level ?? 0], { scale, yaw, tint, ...options } = treeOf(e, level?.woods, map.tile(e.x, e.y)), [x, z] = entPos(e);
   return { x, z, yaw: e.yaw ?? yaw, scale, tint, plan: (type) => planOf(options, biome || level?.biome, type) };
 }

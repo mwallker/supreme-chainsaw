@@ -5,3 +5,10 @@ import { Dialogues } from './dialogue.js';
 import { questTalk } from './quests.js';
 
 export const talks = new Dialogues({ dialogues: DIALOGUES, fallback: FALLBACK }, questTalk);
+const dialogueBooks = new WeakMap();
+/** Install a private dialogue book for one simulation. */
+export function setDialogueDefinitions(state, dialogues) {
+  dialogueBooks.set(state, new Dialogues({ dialogues, fallback: FALLBACK }, questTalk));
+}
+/** The campaign book remains the default for existing games and clients. */
+export const talksFor = (state) => state && dialogueBooks.get(state) || talks;

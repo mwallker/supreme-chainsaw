@@ -1,6 +1,6 @@
 // The talks of the campaign on the screen: turns `state.talks` into the window of ui/dialogue.js, sends back what is chosen, tells the others
 // that somebody talks, and points the camera at those who do.
-import { talks } from '../../gameplay/talks.js';
+import { talksFor } from '../../gameplay/talks.js';
 import { TALK } from '../../gameplay/enums.js';
 import { ITEMS } from '../../data/items.js';
 import { objName } from '../../data/objects.js';
@@ -26,7 +26,8 @@ export class Talk extends Part {
     this.game.append(this.invite);
     addEventListener('resize', () => { if (this.S) this.look(this.talk); }); // the window covers another share of the picture
   }
-  get talk() { return talks.talkOf(this.S, this.v.myEid); }
+  get engine() { return talksFor(this.S); }
+  get talk() { return this.engine.talkOf(this.S, this.v.myEid); }
   /** Whether the player speaks: the world waits meanwhile. */
   speaks() { return !!this.S && this.talk?.by === this.v.myEid; }
   act(op, id) { const { talk } = this; if (talk) this.send({ type: 'talk', op, npc: talk.npc, id }); }
@@ -34,8 +35,8 @@ export class Talk extends Part {
     const { talk } = this;
     if (!talk) return;
     if (this.speaks()) return this.act(TALK.SAY, id);
-    const mine = talks.options(this.S, talk, this.v.myEid).find((option) => option.id === id)?.mine;
-    if (mine && !talks.near(this.S, talk, this.v.myEid)) return this.toast('Come closer to join in.');
+    const mine = this.engine.options(this.S, talk, this.v.myEid).find((option) => option.id === id)?.mine;
+    if (mine && !this.engine.near(this.S, talk, this.v.myEid)) return this.toast('Come closer to join in.');
     this.act(mine ? TALK.ASK : TALK.VOTE, id);
   }
 
@@ -56,20 +57,20 @@ export class Talk extends Part {
       name: target ? target.kind === 'object' ? target.name || objName(target) : target.name : '',
       portrait: target?.kind === 'npc' ? PORTRAIT : undefined,
       log: talk.log.map((entry) => ({ ...entry, who: entry.by && { name: entry.name, color: entry.color } })),
-      choices: talks.options(S, talk, my).map((option) => ({
+      choices: this.engine.options(S, talk, my).map((option) => ({
         id: option.id, line: option.line, locked: option.locked,
         tag: option.cost ? `${option.cost[1]} ${ITEMS[option.cost[0]].n.toLowerCase()}` : option.note,
         kind: option.pass ? 'pass' : option.mine ? 'mine' : 'say', person: option.pass ? this.person(option.pass) : option.mine ? this.person(my) : undefined,
         voters: Object.keys(talk.votes).filter((id) => talk.votes[id] === option.id).map((id) => this.person(id)),
         chosen: !speaks && (option.mine ? talk.wants[my] === option.id : talk.votes[my] === option.id),
       })),
-      bye: target?.kind === 'npc' ? talks.bye(target) : 'Done',
-      ask: !speaks && target?.kind === 'npc' && talks.near(S, talk, my) ? { on: my in talk.wants } : undefined,
+      bye: target?.kind === 'npc' ? this.engine.bye(target) : 'Done',
+      ask: !speaks && target?.kind === 'npc' && this.engine.near(S, talk, my) ? { on: my in talk.wants } : undefined,
     };
   }
   /** The camera glides to the two who talk and holds them above the window. Somebody who listens from far away keeps their own view. */
   look(talk) {
-    if (!talk || !talks.near(this.S, talk, this.v.myEid)) { this.r.focus = null; return; }
+    if (!talk || !this.engine.near(this.S, talk, this.v.myEid)) { this.r.focus = null; return; }
     const a = this.S.entities[talk.by], b = this.S.entities[talk.npc];
     this.r.focus = { x: (hx(a.x, a.y) + hx(b.x, b.y)) / 2, z: (hz(a.x, a.y) + hz(b.x, b.y)) / 2, cover: this.window.cover };
   }
