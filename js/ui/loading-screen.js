@@ -1,37 +1,16 @@
 // The loading screen, for the campaign and the playground: it covers the page while the renderer loads a world (`r.loading`, see
 // render/world-loader.js), says what is being done and how far it has got, and keeps the keys and the pointer from the game meanwhile.
 // Mounting it tells the renderer to load new maps in stages. A page that builds its world itself, with `resetWorld()`, gets the screen
-// for its first world and for what it builds inside `cover()`.
+// for its first world and for what it builds inside `cover()`. It looks like dawn-screen.js: the page links css/dawn-screen.css.
 
-const SHEET = new URL('../../css/loading-screen.css', import.meta.url).href;
+import { createDawnScreen } from './dawn-screen.js';
+
 const FREE = /^F\d+$/; // F3 for the performance panel, F5 to reload and F12 for the tools stay free
 const HELD = ['keydown', 'keypress']; // not keyup: a key that was down when the load began must still be let go
 
-/** The usual face of the screen, in plum and bronze. */
-function emberFace(parent) {
-  if (!document.querySelector(`link[href="${SHEET}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: SHEET }));
-  const element = document.createElement('div');
-  element.className = 'loading-screen';
-  element.setAttribute('role', 'progressbar');
-  element.setAttribute('aria-valuemin', '0');
-  element.setAttribute('aria-valuemax', '100');
-  element.innerHTML = '<div class="loading-card"><div class="ember"><i></i></div><h2>Entering the world</h2><div class="what"></div><div class="bar"><b></b></div></div>';
-  parent.append(element);
-  const what = element.querySelector('.what'), bar = element.querySelector('.bar b');
-  return {
-    element,
-    show(share, label) {
-      if (label !== undefined) what.textContent = label;
-      bar.style.transform = `scaleX(${share})`;
-      element.setAttribute('aria-valuenow', String(Math.round(share * 100)));
-    },
-    remove() { element.remove(); },
-  };
-}
-
-/** Shows the screen whenever the renderer `r` loads a world. `holdKeys` keeps the keys from the page meanwhile. `face` is another look, such as that of
- * dawn-screen.js: { element, show(share, label), remove() }. If it is on view already, `from` is how far its bar has got, and the first world fills the rest. Returns { cover(), remove() }. */
-export function mountLoadingScreen(r, parent = document.body, { holdKeys = true, face = emberFace(parent), from = 0 } = {}) {
+/** Shows the screen whenever the renderer `r` loads a world. `holdKeys` keeps the keys from the page meanwhile. `face` is a screen of dawn-screen.js that the page
+ * already has: { element, show(share, label), remove() }. If it is on view already, `from` is how far its bar has got, and the first world fills the rest. Returns { cover(), remove() }. */
+export function mountLoadingScreen(r, parent = document.body, { holdKeys = true, face = createDawnScreen({ title: 'Emberwake', parent }), from = 0 } = {}) {
   r.staged = true;
   const screen = face.element;
   const hold = (e) => { if (!screen.hidden && !screen.classList.contains('gone') && !FREE.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); } };

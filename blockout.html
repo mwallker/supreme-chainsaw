@@ -5,6 +5,7 @@
 <link rel="icon" href="data:,">
 <script src="js/ui/no-browser-menu.js"></script>
 <title>Emberwake · Blockout of the lake city</title>
+<link rel="stylesheet" href="css/dawn-screen.css">
 <style>
   html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
@@ -26,8 +27,15 @@
 <script type="module">
 // Basic shapes that settle where things stand in a vista, see js/render/blockout/lake-city.js.
 //   wire=1   as a wireframe      bare=1   without the buttons      turn=40 near=.8   gone around the city by degrees, and closer
-import * as THREE from 'three';
-import { createLakeCity, lightLakeCity, framePicture, EYE_AT, CITY_AT, PITCH } from './js/render/blockout/lake-city.js';
+import { createDawnScreen } from './js/ui/dawn-screen.js';
+
+// The loading screen comes first. All else loads behind it.
+const screen = createDawnScreen({ title:'Emberwake' });
+addEventListener('error',()=>screen.fail('The page could not be loaded. Check the connection, then try again.',()=>location.reload()),{once:true});
+screen.show(0,'Loading the city…');
+const [THREE,{ createLakeCity, lightLakeCity, framePicture, EYE_AT, CITY_AT, PITCH }] = await Promise.all([import('three'),import('./js/render/blockout/lake-city.js')]);
+screen.show(.6,'Building the city…');
+await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))); // on view before the city is built at once
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector('canvas'), wire = document.getElementById('wire');
 document.body.classList.toggle('bare',query.get('bare')==='1');
@@ -68,5 +76,6 @@ wire.onclick = () => wireframe(wire.getAttribute('aria-pressed')!=='true');
 resize();
 if (query.get('wire')==='1') wireframe(true);
 if (query.has('turn') || query.has('near')) { const turn = Number(query.get('turn') ?? 0); go(home.theta+THREE.MathUtils.degToRad(turn),turn ? 1.15 : home.phi,home.radius*Number(query.get('near') ?? 1)); }
+requestAnimationFrame(()=>screen.leave()); // after the first picture
 </script>
 </html>

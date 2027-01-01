@@ -13,7 +13,6 @@ import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PA
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
 import { itemIcon, itemPicture } from '../item-art.js';
-import { mountLoadingScreen } from '../loading-screen.js';
 import { mountSettings } from '../settings-menu.js';
 import { skillIcon, skillPicture } from '../skill-art.js';
 import { createSlot, SLOT } from '../slot.js';
@@ -84,7 +83,6 @@ const CONTROLS = {
     '': { view: { title: 'Show', usual: DAWN.STILL, list: [[DAWN.STILL, 'Where the slider is'], [DAWN.RUNS, 'From start to end'], [DAWN.FAILED, 'Loading failed']] }, progress: percent('Progress', 0, 100, 40), place: { title: 'Title', usual: 0, list: PLACES.map(([length], i) => [i, length]) } },
     Bar: { bar: { title: 'Seed', usual: BAR_SEED, min: 1, max: 40, step: 1, unit: '' }, pane: px('Length of a pane', 10, 90, 30, 2), loose: percent('Unevenness', 0, 100, 60), slant: percent('Slant of the seams', 0, 300, 110), lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) },
   } },
-  loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
 };
 const fieldsOf = (group) => Object.assign({}, ...Object.values(CONTROLS[group].sections));
 
@@ -240,7 +238,7 @@ export const ELEMENTS = {
     }),
   },
   dawn: {
-    title: 'Loading screen', kind: 'Stained glass', groups: ['dawn'], note: 'This page shows it too while it loads. The rail, the lit panes and the gem of the bar are generated glass.',
+    title: 'Loading screen', kind: 'Stained glass', groups: ['dawn'], note: 'The campaign and the playgrounds show it while they load, and so does this page. The rail, the lit panes and the gem of the bar are generated glass.',
     mount(stage, state) {
       let screen = null, shown = '', frame = 0;
       const says = (share) => (share < .42 ? 'Loading battle artwork…' : share < .85 ? 'Loading the battlefield…' : share < 1 ? 'Placing combatants…' : 'Battle ready');
@@ -373,13 +371,6 @@ export const ELEMENTS = {
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
     mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= mountSettings(); settingsWindow.open(); } })); },
-  },
-  loading: {
-    title: 'Loading screen', kind: 'In the game now', groups: ['loading'],
-    mount(stage, state) {
-      const world = { builtMap: true, loading: { label: 'Growing the trees', progress: 0, done: false } }, screen = mountLoadingScreen(world, stage, { holdKeys: false });
-      return { update() { world.loading.progress = state.values.loading.progress / 100; }, dispose() { screen.remove(); } };
-    },
   },
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },

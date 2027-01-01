@@ -5,6 +5,7 @@
 <link rel="icon" href="data:,">
 <script src="js/ui/no-browser-menu.js"></script>
 <title>Emberwake · Stress test</title>
+<link rel="stylesheet" href="css/dawn-screen.css">
 <style>
   html, body { height:100% }
   body { margin:0; overflow:hidden; background:#172021; color:#ffeabd; font:14px system-ui }
@@ -23,22 +24,36 @@
 //   far=1             the distant models of the houses
 //   lap=30 every=2    seconds for one circle, and between two houses
 //   measure=1         waits for tools/stress.mjs instead of playing
-import { Renderer } from './js/render/renderer3d.js';
-import { mountStress, stressView, MOST } from './js/render/stress-scene.js';
-import { mountFps } from './js/ui/fps.js';
-import { trackGpuMemory } from './js/render/gpu-cost.js';
-import { OverdrawView } from './js/render/overdraw.js';
-import { loadBiomes } from './js/render/vfx/biome-parts.js';
+// Only what the loading screen needs comes first. All else loads behind it.
+import { createDawnScreen } from './js/ui/dawn-screen.js';
 
+const screen = createDawnScreen({ title:'Emberwake' });
+screen.show(0,'Loading the scene…');
 const status = document.getElementById('status'), query = new URLSearchParams(location.search);
-const fail = message => { window.stressError ||= String(message); status.textContent = 'The scene failed: '+window.stressError; };
+const fail = message => { window.stressError ||= String(message); screen.remove(); status.textContent = 'The scene failed: '+window.stressError; };
 addEventListener('error',e=>{ if (!/ResizeObserver loop/.test(e.message)) fail(e.message); });
 addEventListener('unhandledrejection',e=>fail(e.reason?.stack || e.reason));
+const [
+  { Renderer },
+  { mountStress, stressView, MOST },
+  { mountFps },
+  { trackGpuMemory },
+  { OverdrawView },
+  { loadBiomes },
+] = await Promise.all([
+  import('./js/render/renderer3d.js'),
+  import('./js/render/stress-scene.js'),
+  import('./js/ui/fps.js'),
+  import('./js/render/gpu-cost.js'),
+  import('./js/render/overdraw.js'),
+  import('./js/render/vfx/biome-parts.js'),
+]);
 const number = (name,or) => { const v = query.get(name); return v===null || v==='' || !Number.isFinite(+v) ? or : +v; };
 const most = Math.max(0,Math.min(MOST,Math.round(number('houses',MOST))));
 const law = query.get('grass') || '60-120', [full,none] = law.split('-').map(Number);
 if (law!=='game' && !(none>full)) throw new Error('grass= takes two distances such as 60-120, or game');
 
+screen.show(.4,'Preparing the scene…');
 await loadBiomes();
 const r = new Renderer(document.querySelector('canvas'),stressView(number('time',720)),{tools:{trackGpuMemory,OverdrawView}});
 r.gl.debug.onShaderError = (gl,program,vertex,fragment) => fail('shader: '+[gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' '));
@@ -47,6 +62,8 @@ r.wind = {str:1,dx:1,dz:0};
 // Count everything a frame draws, the shadow map and the smoothing as well.
 r.gl.info.autoReset = false;
 const scene = await mountStress(r,{seed:number('seed',718), trees:number('trees',400), biome:query.get('biome') || 'greenwood', grass:law==='game' ? null : {full,none}, far:query.get('far')==='1'});
+
+await screen.leave();
 
 let clock = 1000;
 /** One frame of `dt` seconds. */
