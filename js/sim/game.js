@@ -639,7 +639,7 @@ export class Game {
       const [nx, ny] = worldToHex(px, pz);
       if (nx === t.x && ny === t.y) { this.place(t, nx, ny, px, pz); continue; }
       const rise = this.map.el(nx, ny) - this.map.el(t.x, t.y);
-      const nt = this.map.tile(nx, ny), bridged = isBridge(this.state.surfaces[this.map.idx(nx, ny)] || {}, nt);
+      const nt = this.map.tile(nx, ny), bridged = isBridge(this.state.surfaces[this.map.idx(nx, ny)] || /** @type {import('./types.js').Surface} */ ({}), nt);
       if ((nt === T.LAVA || nt === T.DEEP) && !bridged && !t.flying && Math.abs(rise) <= 1 && !crowded(this.map, this.index, nx, ny, t)) { // shoved into lava or deep water
         this.place(t, nx, ny, px, pz);
         plungeCreature(this, t);

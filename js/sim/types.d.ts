@@ -42,6 +42,8 @@ interface CreatureBase extends EntityBase {
   stp?: Statuses;
   attrs?: D.Attrs;
   dead?: boolean; downed?: boolean;
+  /** asked by the rules, but nothing sets it yet */
+  flying?: boolean;
   /** charge built up by shocks */
   sta?: number;
 }
@@ -159,7 +161,7 @@ export interface LevelInfo {
   walls?: Wall[];
   /** wall cells that were blown open */
   breaches?: number[]; wallRev?: number;
-  buildings?: { splitLevel?: boolean }[];
+  buildings?: { splitLevel?: boolean; house?: object }[];
   stairs?: { x: number; y: number };
 }
 
