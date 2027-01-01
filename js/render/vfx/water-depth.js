@@ -1,7 +1,7 @@
 // How deep open water is: the further from its banks, the deeper. The painter of the water shows this depth, and the maps of the playground
 // follow it, so what looks too deep to wade cannot be waded. No DOM, so tests can import it.
 import { T } from '../../data/tiles.js';
-import { CELL, hexRange, hx, hz } from '../../sim/hex.js';
+import { CELL, hexRange, hx, hz } from '../../gameplay/hex.js';
 
 /** Depth in metres so many metres from the nearest bank. */
 export const depthAt = far => .95*(1-Math.exp(-far/1.05));

@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { Coating, Item, ItemId, ItemRow, ItemStack, Range, Rarity, Weapon } from './types.js' */
-// Item definitions. Everything here is data — behaviour lives in sim/.
+// Item definitions. Everything here is data — behaviour lives in gameplay/.
 // Fields: n name, i glyph, c color, stack max, v value, d description,
 // tools: capabilities the item grants (knife, axe, pickaxe, mortar, hammer, fire)
 // weapon/slot/armor: equipment, use: consumable effect, throw: thrown effect,

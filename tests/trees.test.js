@@ -6,11 +6,11 @@ import { paintRamp } from '../js/render/vfx/paint.js';
 import { closest, detailOf, shareOf } from '../js/render/detail.js';
 import { LEVELS } from '../js/data/levels.js';
 import { inMetres } from '../js/data/scale.js';
-import { DOOR_TOP, EAVE } from '../js/plans/house.js';
+import { DOOR_TOP, EAVE } from '../js/blueprints/house.js';
 import { veilOf } from '../js/render/trees/veil.js';
 import { growTree } from '../js/render/trees/grow.js';
-import { kinds, treePlan } from '../js/plans/tree.js';
-import { species } from '../js/plans/tree-species.js';
+import { kinds, treePlan } from '../js/blueprints/tree.js';
+import { species } from '../js/blueprints/tree-species.js';
 
 const isHex = (c) => /^#[0-9a-f]{6}$/.test(c), each = Object.entries(palettes);
 // ---- palettes

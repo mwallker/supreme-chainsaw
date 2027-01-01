@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import { TARGET } from '../js/data/enums.js';
 import { OBJECTS } from '../js/data/objects.js';
 import { TARGETS, targetOf, topTarget } from '../js/data/targets.js';
-import { CURSORS, OUT_OF_REACH } from '../js/ui/cursors.js';
+import { OUT_OF_REACH, paintPointer, POINTERS } from '../js/ui/glass-pointers.js';
 
 test('every kind of target has a colour and a pointer, and every object says what it is', () => {
   const kinds = Object.values(TARGET);
   assert.deepEqual(Object.keys(TARGETS).sort(), [...kinds].sort());
   assert.equal(new Set(Object.values(TARGETS).map((t) => t.color)).size, kinds.length);
-  for (const kind of [...kinds, 'plain', OUT_OF_REACH]) assert.match(CURSORS[kind], /^<svg [\s\S]*<\/svg>$/);
+  assert.deepEqual([...POINTERS].sort(), [...kinds, 'plain', OUT_OF_REACH].sort());
+  for (const kind of POINTERS) assert.ok(paintPointer(kind, 16).pixels.some((v) => v > 0), kind);
   for (const [id, row] of Object.entries(OBJECTS)) assert.ok(row.target === null || kinds.includes(row.target), id);
 });
 

@@ -1,13 +1,13 @@
-// The playground's switches for the walking grid. The answers come from sim/walking.js, which the campaign asks as well, and the renderer
+// The playground's switches for the walking grid. The answers come from gameplay/walking.js, which the campaign asks as well, and the renderer
 // draws them as it does there. No fight and no turns are needed: there is a figure, and it always has all of its movement.
 import { KIND } from '../../data/enums.js';
-import { SURFACE } from '../../sim/enums.js';
-import { WorldMap, buildIndex, crowded, isBridge, stampWalls, truncatePath, walkable } from '../../sim/map.js';
-import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../../sim/walking.js';
-import { makePlayer } from '../../sim/entities.js';
-import { doorway, houseWalls, indoors } from '../../sim/houses.js';
+import { SURFACE } from '../../gameplay/enums.js';
+import { WorldMap, buildIndex, crowded, isBridge, stampWalls, truncatePath, walkable } from '../../gameplay/map.js';
+import { obstacles, walkArea, walkGround, walkRoute, whyBlocked, APART, BLOCKED, BODY, OPEN } from '../../gameplay/walking.js';
+import { makePlayer } from '../../gameplay/entities.js';
+import { doorway, houseWalls, indoors } from '../../gameplay/houses.js';
 import { recordsOf } from '../models/world-models.js';
-import { CELL, STEPS, entPos, hexRange, hx, hz, worldToHex } from '../../sim/hex.js';
+import { CELL, STEPS, entPos, hexRange, hx, hz, worldToHex } from '../../gameplay/hex.js';
 import { HEROES } from '../../data/heroes.js';
 import { WALK } from '../../data/pace.js';
 import { T, TILES } from '../../data/tiles.js';

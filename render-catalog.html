@@ -56,13 +56,13 @@ import { biomes, stage, layoutBiome } from './js/render/vfx/biomes.js';
 import { fallsPlan } from './js/render/vfx/falls-plan.js';
 import { cavePlan } from './js/render/vfx/cave-plan.js';
 import { GRASSES } from './js/render/vfx/grasses.js';
-import { Game } from './js/sim/game.js';
-import { WorldMap } from './js/sim/map.js';
-import { makeEnemy } from './js/sim/entities.js';
+import { Game } from './js/gameplay/game.js';
+import { WorldMap } from './js/gameplay/map.js';
+import { makeEnemy } from './js/gameplay/entities.js';
 import { LEVELS } from './js/data/levels.js';
 import { loadBiomes } from './js/render/vfx/biome-parts.js';
 import { T } from './js/data/tiles.js';
-import { CELL, hx, hz, hexDist } from './js/sim/hex.js';
+import { CELL, hx, hz, hexDist } from './js/gameplay/hex.js';
 
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

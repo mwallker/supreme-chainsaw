@@ -3,15 +3,15 @@
 import { SHAPE, SPECIES } from '../../data/enums.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
-import { treePlan } from '../../plans/tree.js';
+import { CELL, ROW, hx, hz, worldToHex } from '../../gameplay/hex.js';
+import { treePlan } from '../../blueprints/tree.js';
 import { SIDE, stage } from './biome-profiles.js';
 import { HOME } from './relief.js';
 
 /**
  * `many` trees of these `kinds` on the plot in the middle, and `AROUND` times as many on the land around it, which is eight times as large. Each is grown from one of so many `seeds`: every seed is a tree of its own, and costs up to four draw calls. The
  * trees of one seed are turned and sized differently, within `scale`: at 1 a tree is as high as in reality, see data/scale.js. Colours and lost leaves come from the palette of the biome.
- * What a kind can be told is in plans/tree.js. "Empty" has no trees: it is there to judge things without any scenery.
+ * What a kind can be told is in blueprints/tree.js. "Empty" has no trees: it is there to judge things without any scenery.
  */
 export const groves = {
   greenwood:{many:3, scale:[.8,1.1], kinds:[

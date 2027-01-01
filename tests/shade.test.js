@@ -1,15 +1,15 @@
-// Where it is dim: the shade of real things under the light of the location, see js/sim/shade.js and js/data/lighting.js.
+// Where it is dim: the shade of real things under the light of the location, see js/gameplay/shade.js and js/data/lighting.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DARK, DIM, LIGHT, LIGHTING, LIT, SUNLESS, sunWay } from '../js/data/lighting.js';
 import { LEVELS } from '../js/data/levels.js';
 import { T } from '../js/data/tiles.js';
-import { treePlan } from '../js/plans/tree.js';
-import { houseAt, indoors } from '../js/sim/houses.js';
-import { hx, hz } from '../js/sim/hex.js';
-import { Game } from '../js/sim/game.js';
-import { lightAt, lightMap, lightingOf } from '../js/sim/light.js';
-import { ELEV, WorldMap } from '../js/sim/map.js';
+import { treePlan } from '../js/blueprints/tree.js';
+import { houseAt, indoors } from '../js/gameplay/houses.js';
+import { hx, hz } from '../js/gameplay/hex.js';
+import { Game } from '../js/gameplay/game.js';
+import { lightAt, lightMap, lightingOf } from '../js/gameplay/light.js';
+import { ELEV, WorldMap } from '../js/gameplay/map.js';
 import { placeAt } from '../js/util.js';
 
 const W = 90, H = 90, MID = 45;

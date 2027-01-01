@@ -2,22 +2,22 @@
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
 import { TIER } from '../../data/enums.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
-import { TARGETS } from '../../data/targets.js';
 import { mulberry32 } from '../../rng.js';
-import { ELEMENT_COLOR, elementColor } from '../../sim/elements.js';
-import { SKILLS } from '../../sim/skills.js';
+import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
+import { SKILLS } from '../../gameplay/skills.js';
 import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
+import { BAR_SEED, createDawnScreen } from '../dawn-screen.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
-import { CURSORS } from '../cursors.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
-import { itemIcon } from '../item-art.js';
+import { itemIcon, itemPicture } from '../item-art.js';
 import { mountLoadingScreen } from '../loading-screen.js';
 import { mountSettings } from '../settings-menu.js';
-import { skillIcon } from '../skill-art.js';
+import { skillIcon, skillPicture } from '../skill-art.js';
 import { createSlot, SLOT } from '../slot.js';
+import { pointerEditor } from './pointer-editor.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
@@ -27,6 +27,9 @@ const px = (title, min, max, usual, step = 10) => ({ title, min, max, step, usua
 const percent = (title, min, max, usual = 100, hint = '') => ({ title, min, max, step: 5, usual, unit: '%', hint });
 /** How many of something. The leftmost place leaves it to the amount of lines. */
 const count = (title, max, hint) => ({ title, min: AUTO, max, step: 1, usual: AUTO, unit: '', hint });
+/** Every picture that the elements show, for the page to load ahead. */
+export const pictures = () => [...Object.keys(ITEMS).map(itemPicture).filter(Boolean), ...Object.keys(SKILLS).map(skillPicture)];
+
 const VIEW = { ONE: 0, LINES: 1, SEEDS: 2 };
 const glassControls = (width, height, own) => ({
   '': {
@@ -44,6 +47,7 @@ const glassControls = (width, height, own) => ({
   Proportions: { variety: percent('Variety', 0, 100, 100, 'How far the seed may stray from the reference'), lead: percent('Lead', 50, 200), border: percent('Rail width', 50, 200), corner: percent('Corners', 60, 160) },
   Glass: { texture: percent('Texture', 0, 200), field: percent('Middle: solid', 0, 100), ...own },
 });
+const DAWN = { STILL: 0, RUNS: 1, FAILED: 2 }, PLACES = [['Usual', 'The Sunken Choir'], ['Short', 'Emberwake'], ['Long', 'The road through the drowned forest of the old kings'], ['Cyrillic', 'Затонувший хор, глава 12']];
 const LOOK = { BOTH: 0, LIGHT: 1, DARK: 2 }, CUTS = [CUT.CELLS, CUT.TRIANGLES];
 const slotControls = (size, { seed, cells = 8, heart = .36, relief = 1, tone = 0, sunk = 0, seam = .6, vivid = 1, texture = 1, facets = 0, grain = 0 }, edge, lead = 100) => ({
   '': {
@@ -76,6 +80,10 @@ const CONTROLS = {
   window: { title: 'Window', sections: { '': { seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true }, lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) } } },
   panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
   option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
+  dawn: { title: 'Loading screen', sections: {
+    '': { view: { title: 'Show', usual: DAWN.STILL, list: [[DAWN.STILL, 'Where the slider is'], [DAWN.RUNS, 'From start to end'], [DAWN.FAILED, 'Loading failed']] }, progress: percent('Progress', 0, 100, 40), place: { title: 'Title', usual: 0, list: PLACES.map(([length], i) => [i, length]) } },
+    Bar: { bar: { title: 'Seed', usual: BAR_SEED, min: 1, max: 40, step: 1, unit: '' }, pane: px('Length of a pane', 10, 90, 30, 2), loose: percent('Unevenness', 0, 100, 60), slant: percent('Slant of the seams', 0, 300, 110), lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) },
+  } },
   loading: { title: 'Loading screen', sections: { '': { progress: percent('Progress', 0, 100, 40) } } },
 };
 const fieldsOf = (group) => Object.assign({}, ...Object.values(CONTROLS[group].sections));
@@ -231,6 +239,30 @@ export const ELEMENTS = {
       into.append(make('div', { className: 'states' }, ...states.map(([title, props]) => { const b = optionButton('Continue', props); add(b); return make('div', {}, make('small', { textContent: title }), b); })));
     }),
   },
+  dawn: {
+    title: 'Loading screen', kind: 'Stained glass', groups: ['dawn'], note: 'This page shows it too while it loads. The rail, the lit panes and the gem of the bar are generated glass.',
+    mount(stage, state) {
+      let screen = null, shown = '', frame = 0;
+      const says = (share) => (share < .42 ? 'Loading battle artwork…' : share < .85 ? 'Loading the battlefield…' : share < 1 ? 'Placing combatants…' : 'Battle ready');
+      const clear = () => { cancelAnimationFrame(frame); screen?.remove(); };
+      return {
+        update() {
+          const v = state.values.dawn, sign = `${v.view} ${v.place}`, glass = { seed: v.bar, pane: v.pane, loose: v.loose / 100, slant: v.slant / 100, lead: v.lead === 100 ? undefined : .6 * v.lead / 100, texture: v.texture / 100 };
+          if (sign !== shown) {
+            clear(); shown = sign;
+            screen = createDawnScreen({ title: PLACES[v.place][1], parent: stage, glass });
+            if (v.view === DAWN.FAILED) screen.fail('This could not be loaded. Check the connection, then try again.', () => state.set('dawn', { view: DAWN.RUNS }));
+            if (v.view === DAWN.RUNS) {
+              const start = performance.now(), run = (now) => { const share = (now - start) % 8000 / 7000; screen.show(share, says(share)); frame = requestAnimationFrame(run); };
+              frame = requestAnimationFrame(run);
+            }
+          } else screen.glass(glass);
+          if (v.view === DAWN.STILL) screen.show(v.progress / 100, says(v.progress / 100));
+        },
+        dispose: clear,
+      };
+    },
+  },
   backpack: {
     title: 'Backpack', kind: 'Stained glass', groups: ['window', 'item'], note: 'The same backpack in dark glass and in light glass. It has the kinds, search and order of the one in the game. Drag items to swap them. The last pair holds more than four rows and scrolls.',
     mount(stage, state) {
@@ -352,12 +384,8 @@ export const ELEMENTS = {
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },
   pointers: {
-    title: 'Pointers', kind: 'In the game now', note: 'Point at a card to try it.',
-    mount: (stage) => gallery(stage, Object.entries(CURSORS).map(([id, svg]) => {
-      const card = tile(html(svg), TARGETS[id] ? id : id.replaceAll('-', ' '));
-      card.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, auto`;
-      return card;
-    })),
+    title: 'Pointers', kind: 'In the game now', editor: true, note: 'Point at a card to try it, click it to change its sign.',
+    mount: (stage, state, panel) => pointerEditor(stage, panel),
   },
 };
 let settingsWindow = null;
@@ -452,8 +480,8 @@ export function mountComponents({ list, stage, panel, note }) {
     for (const [key, button] of Object.entries(buttons)) button.ariaCurrent = String(key === id);
     note.textContent = element.note || '';
     panel.replaceChildren(...groups.map((group) => controls(group, groups.length === 1)));
-    panel.hidden = !groups.length;
-    live = element.mount(stage, state) || null;
+    panel.hidden = !groups.length && !element.editor; // an editor fills the panel itself
+    live = element.mount(stage, state, panel) || null;
     refresh();
   }
   show(Object.hasOwn(ELEMENTS, query.get('show')) ? query.get('show') : 'menu');

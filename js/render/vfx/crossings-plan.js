@@ -2,7 +2,7 @@
 // tests can import it. crossings.js draws them, and walk-preview.js lets creatures walk on their cells.
 import { BIOME, CROSSING } from '../enums.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, worldToHex } from '../../sim/hex.js';
+import { CELL, ROW, hx, hz, worldToHex } from '../../gameplay/hex.js';
 
 /** Metres from the middle of a bridge to its side, how much of that can be walked on, and how far it reaches over dry land at each end. */
 export const HALF = 1.35, WALK = .82, REST = 1.3;

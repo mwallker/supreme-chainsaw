@@ -22,7 +22,7 @@ Read the numbered section for your assignment and the matching rows below. If as
 
 **Shared rendering contract.** Inspect `addFx`, `flashAt`, the fire light pool and surface updates in `js/render/renderer3d.js`. Extract the relevant handlers incrementally. Both entry points should call the same effect code with a scene, camera, terrain height sampler, light access and an elapsed-time clock. Keep sample events and playback controls in the showroom entry point. Drive playback from one clock so pausing and replaying work without pending timers. Release active effects on reset and reuse cached textures across replays.
 
-Route `bolt` and `zap` to lightning. Use explicit optional visual tags for Firebolt (`proj`), Frost Ray (`beam`) and elemental `boom` events. Inspect callers in `js/sim/skills.js` and `js/sim/rules.js` before editing. Leave untagged projectiles, beams and blasts on the existing path. Read fire and ice coverage from current surface state. Never advance the simulation RNG for art.
+Route `bolt` and `zap` to lightning. Use explicit optional visual tags for Firebolt (`proj`), Frost Ray (`beam`) and elemental `boom` events. Inspect callers in `js/gameplay/skills.js` and `js/gameplay/rules.js` before editing. Leave untagged projectiles, beams and blasts on the existing path. Read fire and ice coverage from current surface state. Never advance the simulation RNG for art.
 
 ### Match the reference
 
@@ -89,7 +89,7 @@ Review a gameplay clip and a paused frame before producing the remaining texture
 
 ## 3. Separate explosions from sustained fire
 
-Give shared `boom` events an optional visual variant at their sources in `js/sim/rules.js` and `js/sim/skills.js`. Preserve the generic fallback for older events and unrelated hits. Keep poison blasts green and Frost Nova distinct. Use the existing event radius for the footprint.
+Give shared `boom` events an optional visual variant at their sources in `js/gameplay/rules.js` and `js/gameplay/skills.js`. Preserve the generic fallback for older events and unrelated hits. Keep poison blasts green and Frost Nova distinct. Use the existing event radius for the footprint.
 
 - **Explosion** — Paint a short sequence of a compressed star, outward curling lobes and broken smoke shapes. Flash at contact, reach full radius around 150 ms, then let embers rise and smoke clear by 800 ms. Stagger secondary debris during chain reactions while keeping damage cues immediate.
 - **Burn** — Paint a seamless loop with two interleaving flame tongues, dark orange outer planes and a gold base. Vary phase and scale by cell. Cluster tall tongues inside burning patches and keep the perimeter low so feet and safe tiles remain visible. Reuse the fire light pool.

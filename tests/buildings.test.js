@@ -1,8 +1,8 @@
 // Building plans: repeatable from their options, and open enough to walk into on the half-metre cell grid.
-import { wallCloses } from '../js/sim/map.js';
+import { wallCloses } from '../js/gameplay/map.js';
 import assert from 'node:assert/strict';
-import { cottagePlan, covers, roofHeight, options, DOOR, WALL } from '../js/plans/house.js';
-import { CELL, hx, hz, neighbors, worldToHex } from '../js/sim/hex.js';
+import { cottagePlan, covers, roofHeight, options, DOOR, WALL } from '../js/blueprints/house.js';
+import { CELL, hx, hz, neighbors, worldToHex } from '../js/gameplay/hex.js';
 
 assert.deepEqual(cottagePlan({seed:12}),cottagePlan({seed:12}));
 assert.notDeepEqual(cottagePlan({seed:12}),cottagePlan({seed:13}));

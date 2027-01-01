@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { neighbors } from '../../sim/hex.js';
+import { neighbors } from '../../gameplay/hex.js';
 import { electricWaterVertex, electricWaterFragment } from '../shaders/electric-water.glsl.js';
 
 // The flood starts at the strike. Give adjacent branches shared, off-center

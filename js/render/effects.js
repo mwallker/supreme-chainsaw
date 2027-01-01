@@ -1,8 +1,8 @@
 // The library of effects, by name. An effect is a handler of fx.js with its settings, and knows nothing of skills:
 // data/casts.js names the ones an ability uses, and the playground plays each on its own.
 import { ELEMENT } from '../data/enums.js';
-import { FX, REACTION } from '../sim/enums.js';
-import { ELEMENT_COLOR as EC } from '../sim/elements.js';
+import { FX, REACTION } from '../gameplay/enums.js';
+import { ELEMENT_COLOR as EC } from '../gameplay/elements.js';
 
 export const EFFECTS = {
   // ---- from one place to another

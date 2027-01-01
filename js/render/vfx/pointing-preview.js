@@ -1,7 +1,7 @@
 // Pointing at things on the playground: finds what is under the pointer, has the renderer draw a ring round it and gives the mouse its pointer.
 import { KIND } from '../../data/enums.js';
-import { hx, hz, worldToHex } from '../../sim/hex.js';
-import { makeEnemy } from '../../sim/entities.js';
+import { hx, hz, worldToHex } from '../../gameplay/hex.js';
+import { makeEnemy } from '../../gameplay/entities.js';
 import { mountCursors } from '../../ui/cursors.js';
 import { prepareGoods } from '../goods/goods.js';
 import { createCreature } from '../models/world-models.js';

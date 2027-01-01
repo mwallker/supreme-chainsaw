@@ -1,7 +1,7 @@
 // The shadows of all that stands still: cliffs, large stones, houses and trees. None of it moves and neither does the sun (data/lighting.js), so
 // they are baked into one map of the whole land instead of being drawn again whenever the camera moves. The map does not hold the shadow itself
 // but how high that is what keeps the sun out of a place. So everything can look up in it whether it lies in the shade: the ground, the water,
-// grass, houses, trees, and creatures that walk through it. sim/shade.js answers the same for the rules, without a browser.
+// grass, houses, trees, and creatures that walk through it. gameplay/shade.js answers the same for the rules, without a browser.
 //
 // When something is built, felled or burnt down, all of it is drawn anew, in one frame. Creatures, objects and an open house still have live shadows.
 import * as THREE from 'three';

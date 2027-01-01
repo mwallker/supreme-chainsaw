@@ -2,8 +2,9 @@
 /** @import { Dialogue } from './types.js' */
 // What people say. `who` picks the person by the fields of their entity. The first greeting whose conditions hold opens the talk. A reply
 // `does` something of the quest (`quest:` and the id of its action) and is there only while the quest offers that; without `say` the answer
-// is that of the quest. Conditions are those of the quests, see js/sim/quests.js.
+// is that of the quest. Conditions are those of the quests, see js/gameplay/quests.js.
 import { FLAG, NODE, ON, SITE, WARDENS } from './quests.js';
+import { AUTHORED_LEVELS } from './authored-levels.js';
 
 const courier = (/** @type {string} */ questSite) => ({ questId: 'missing_courier', questSite });
 const deed = (/** @type {string} */ action) => 'quest:' + action;
@@ -59,3 +60,4 @@ export const DIALOGUES = [
     ] } },
   },
 ];
+DIALOGUES.push(...AUTHORED_LEVELS.flatMap((document) => document.dialogues));

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DIALOGUES, FALLBACK } from '../js/data/dialogues.js';
 import { QUESTS } from '../js/data/quests.js';
-import { Dialogues } from '../js/sim/dialogue.js';
-import { Game } from '../js/sim/game.js';
-import { talks } from '../js/sim/talks.js';
+import { Dialogues } from '../js/gameplay/dialogue.js';
+import { Game } from '../js/gameplay/game.js';
+import { talks } from '../js/gameplay/talks.js';
 
 const char = (name, cls = 'sellsword') => ({ name, cls, color: '#fff', attrs: {} });
 

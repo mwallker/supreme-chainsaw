@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { SKILLS } from '../js/sim/skills.js';
+import { SKILLS } from '../js/gameplay/skills.js';
 import { STATUS } from '../js/data/statuses.js';
 import { ITEMS } from '../js/data/items.js';
 import { MOTIONS } from '../js/render/motions.js';

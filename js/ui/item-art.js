@@ -6,8 +6,12 @@ const PAINTED_ITEMS = new Set([
   'dagger', 'rusty_sword', 'iron_sword', 'club', 'spear', 'iron_axe', 'pickaxe', 'hammer', 'short_bow', 'oak_staff', 'storm_staff', 'wooden_shield', 'iron_shield', 'padded_tunic', 'leather_armor', 'iron_mail',
 ]);
 
+/** Where the picture of an item is, or an empty string if it has none. */
+export const itemPicture = (id) => (PAINTED_ITEMS.has(id) ? `./img/ui/hud/items/${id}.webp` : '');
+
 /** The picture of an item, or an empty string if it has none. */
 export function itemIcon(id) {
-  if (!PAINTED_ITEMS.has(id)) return '';
-  return `<span class="item-art" aria-hidden="true" style="background: url(./img/ui/hud/items/${id}.webp) center / contain no-repeat"></span>`;
+  const src = itemPicture(id);
+  if (!src) return '';
+  return `<span class="item-art" aria-hidden="true" style="background: url(${src}) center / contain no-repeat"></span>`;
 }

@@ -41,9 +41,9 @@ The dev server swaps edited styles in place and reloads the tab on other changes
 |---|---|
 | `js/main.js` | Start screen, lobby, hosting and joining, main loop |
 | `js/data/` | Content and settings as plain data: levels, items, quests, lines |
-| `js/sim/` | The authoritative simulation, also runs headless |
+| `js/gameplay/` | The authoritative simulation, also runs headless |
 | `js/net/` | State sync, rooms and transports |
-| `js/plans/` | What a seed gives (houses, trees), without drawing it |
+| `js/blueprints/` | What a seed gives (houses, trees), without drawing it |
 | `js/render/` | Three.js drawing, shared by the game and the playground; GLSL is in `shaders/` |
 | `js/ui/` | HUD, windows and the performance panel |
 | `server/` | Multiplayer relay (Cloudflare Worker) |
