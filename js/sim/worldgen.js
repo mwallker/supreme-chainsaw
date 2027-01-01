@@ -33,8 +33,12 @@ const isWaterT = (t) => t === T.DEEP || t === T.SHALLOW || t === T.LAVA;
  * is a circle, never a hexagon of big cells. Rock outcrops with scaffolds and ledges are added last.
  */
 export function generateLevel(levelIdx) {
-  const c = generateCoarse(levelIdx);
-  const def = LEVELS[levelIdx];
+  return generateLevelDefinition(LEVELS[levelIdx], levelIdx);
+}
+
+/** Generate a world from a supplied definition. The index controls level-scaled rewards. */
+export function generateLevelDefinition(def, levelIdx = 0) {
+  const c = generateCoarse(def, levelIdx);
   const W = Math.round(c.W / CELL) + 1, H = Math.round(c.H / CELL), N = W * H;
   const tiles = new Uint8Array(N), elev = new Uint8Array(N), hsF = new Float32Array(N);
   const fidx = (x, y) => x + y * W, inbF = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
@@ -148,7 +152,7 @@ export function generateLevel(levelIdx) {
   const spawn = conv({ ...c.spawn });
   fineElevation({ W, H, tiles, elev, hsF, smoothF, roadF, c, each, houses });
   info.walls = buildWalls(W, H, tiles, [...houses.map((house) => ({ type: FORM.HOUSE, house })), ...c.shapes], roadF, c.entities);
-  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, seed: def.seed, wild, cut, built: (x, y) => houses.some((h) => underHouse(h, fx(x, y), fz(x, y), 0.8)) });
+  addClimbs({ W, H, tiles, elev, roadF, resF, entities: c.entities, info, encounters: def.encounters, seed: def.seed, wild, cut, built: (x, y) => houses.some((h) => underHouse(h, fx(x, y), fz(x, y), 0.8)) });
   stock({ tiles, W, houses, entities: c.entities, id: def.id }); // after the ledges, whose places depend on what stands there already
   // loose boulders (H4) sit on the highest ground near their site and fall onto it when they are knocked loose
   const taken = new Set(c.entities.map((e) => e.x + e.y * W));
@@ -327,7 +331,7 @@ function buildWalls(W, H, tiles, shapes, roadF, entities) {
 }
 const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
-function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild, cut, built }) {
+function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, encounters, seed, wild, cut, built }) {
   const rng = mulberry32(seed + 31), R = () => rng();
   const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const idx = (x, y) => x + y * W;
@@ -373,7 +377,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
   };
   // one outcrop overlooking each encounter site, 4–5.5 m from its centre
   for (const en of info.encounters) {
-    const def = LEVELS.flatMap((l) => l.encounters).find((d) => d.id === en.id);
+    const def = encounters.find((d) => d.id === en.id);
     const type = def && /** @type {string[]} */ ([CLEARING.CAMP, CLEARING.RUIN, CLEARING.CRYPT]).includes(def.clear) ? OBJECT.SCAFFOLD : OBJECT.LEDGE;
     for (let t = 0; t < 120; t++) {
       const a = R() * Math.PI * 2, d = 4 + R() * (1.5 + t / 40);
@@ -400,8 +404,7 @@ function addClimbs({ W, H, tiles, elev, roadF, resF, entities, info, seed, wild,
     }
 }
 
-function generateCoarse(levelIdx) {
-  const def = LEVELS[levelIdx];
+function generateCoarse(def, levelIdx) {
   const { W, H, seed } = def;
   const rng = mulberry32(seed);
   const R = () => rng();
