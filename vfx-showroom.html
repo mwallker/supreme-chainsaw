@@ -240,6 +240,7 @@
 <details id="buildingSettings" class="panel" hidden><summary>House generator</summary><div id="house" class="maker"></div></details>
 <details id="treeSettings" class="panel" hidden><summary>Tree generator</summary><div id="tree" class="maker"></div></details>
 <details id="goodsSettings" class="panel" hidden><summary>Barrel, crate, chest and strongbox generator</summary><div id="goods" class="maker"></div></details>
+<details id="wallSettings" class="panel" hidden><summary>Wall and arcade generator</summary><div id="walls" class="maker"></div></details>
 <details id="biomeSettings" class="panel"><summary>Biome settings</summary>
 <div id="landscape">
   <label>Seed<input id="landSeed" type="number" min="0" max="4294967295" required value="718"></label>
@@ -323,6 +324,7 @@ await loadStages([
     () => import('./js/data/lighting.js'),
     () => import('./js/render/trees/showroom.js'),
     () => import('./js/render/goods/showroom.js'),
+    () => import('./js/render/masonry/showroom.js'),
     () => import('./js/render/vfx/groves.js'),
     () => import('./js/render/vfx/city.js'),
     () => import('./js/render/vfx/dialogue-preview.js'),
@@ -361,6 +363,7 @@ const [ // in the order of the list above
   { LIGHT, LIGHTING }, // lighting.js
   { mountTrees }, // showroom.js
   { mountGoods }, // showroom.js
+  { mountMasonry }, // showroom.js
   { planGrove }, // groves.js
   { onStreet }, // city.js
   { mountTalks }, // dialogue-preview.js
@@ -458,7 +461,8 @@ const lands = mountBiomes(r,get('landscape'),()=>setBiome(biome));
 const house = mountBuilding(r,get('house'),()=>setBiome(biome));
 const trees = mountTrees(r,get('tree'));
 const goods = mountGoods(r,get('goods'));
-trees.changed = goods.changed = remember;
+const walls = mountMasonry(r,get('walls'),()=>setBiome(biome));
+trees.changed = goods.changed = walls.changed = remember;
 
 // ---- effects
 // An effect only puts surfaces, creatures or objects on the stage. It never touches the ground,
@@ -507,6 +511,7 @@ const staged = id => {
 const sections = [
   ['Buildings', {
     cottage: {label:'Cottage', maker:house, zoom:1.1}, // `maker` puts something on the stage and has a panel of its own
+    walls: {label:'Walls and columns', maker:walls, zoom:.85},
   }],
   ['Trees', {
     tree: {label:'Tree', maker:trees, get zoom() { return trees.zoom; }, get focusHeight() { return trees.focusHeight; }},
@@ -710,6 +715,7 @@ function syncPanels() {
   get('buildingSettings').hidden = effect?.maker !== house;
   get('treeSettings').hidden = effect?.maker !== trees;
   get('goodsSettings').hidden = effect?.maker !== goods;
+  get('wallSettings').hidden = effect?.maker !== walls;
   get('effectSettings').hidden = !!effect?.maker;
   get('note').textContent = effect?.status ? `Look: ${nameOf(effect.status)}.` : effect ? 'This effect has no adjustable settings.' : 'Pick an effect to see its settings.';
   get('thaw').hidden = !effect?.thaw;
@@ -724,7 +730,7 @@ function remember() {
   url.searchParams.set('biome',biome.id);
   url.searchParams.set('effect',Object.keys(effects).find(id=>effects[id] === effect) || 'none');
   dummy.remember(url.searchParams,effect === effects.dummy);
-  for (const [name,maker] of [['house',house],['tree',trees],['goods',goods]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
+  for (const [name,maker] of [['house',house],['tree',trees],['goods',goods],['walls',walls]]) if (effect?.maker === maker) url.searchParams.set(name,maker.address); else url.searchParams.delete(name);
   if (get('landGround').value !== 'hill') url.searchParams.set('ground',get('landGround').value); else url.searchParams.delete('ground');
   url.searchParams.set('view',get('place').value);
   walking.remember(url.searchParams);
@@ -800,7 +806,7 @@ function setEffect(next) {
   r.gl.shadowMap.needsUpdate = true;
   preview.select(effect?.transition,hx(stage.x,stage.y),hz(stage.x,stage.y),2.25);
   effect?.apply?.();
-  for (const maker of [house,trees,goods]) maker.show(effect?.maker === maker);
+  for (const maker of [house,trees,goods,walls]) maker.show(effect?.maker === maker);
   visit();
   press(effectButtons,effect);
   syncPanels();
