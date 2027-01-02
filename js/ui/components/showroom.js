@@ -18,7 +18,7 @@ import { nativeOf } from '../../platform/view.js';
 import { skillArt, skillIcon, skillPicture } from '../skill-art.js';
 import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
-import { COMPONENT } from '../enums.js';
+import { COMPONENT, MARK } from '../enums.js';
 import { ACTION } from '../../gameplay/enums.js';
 import { make, delayed } from '../dom.js';
 import { download } from '../tools/download.js';
@@ -205,6 +205,18 @@ function slotBoard(stage, state, kind) {
 
 /** `groups` names the controls of an element. `mount(stage, state)` may return { update(), dispose() }; the stage is emptied afterwards. */
 export const ELEMENTS = {
+  minimap: {
+    title: 'Minimap', kind: 'HUD', note: 'A made-up land with one mark of each kind. A press shows the cell.',
+    mount(stage) {
+      const colors = ['#3f6b3a', '#5a7f3e', '#7d6a48', '#2f5e78'], random = mulberry32(7), land = Array.from({ length: 60 * 60 }, () => colors[Math.floor(random() * colors.length)]);
+      const said = make('figcaption', { textContent: 'Press the map' });
+      const map = createComponent(COMPONENT.MINIMAP, { pressed: ({ x, y }) => { said.textContent = `Cell ${x}, ${y}`; } });
+      map.map({ width: 60, height: 60, row: Math.sqrt(3) / 2, color: (i) => land[i] });
+      map.show({ focus: { x: 30, y: 30 }, camera: { x: 30, y: 30, rx: 8, ry: 9 }, marks: Object.values(MARK).map((kind, i) => ({ x: 20 + (i % 5) * 5, y: 24 + Math.floor(i / 5) * 12, kind, color: kind === MARK.PLAYER || kind === MARK.SELF ? '#4f9dff' : '' })) });
+      stage.append(make('figure', {}, said, make('div', { className: 'mm-show' }, nativeOf(map.view))));
+      return { update() {}, dispose() {} };
+    },
+  },
   menu: {
     title: 'Main menu', kind: 'Stained glass', groups: ['panel', 'option'], note: 'The panel and the frame of the selected option together. Point at an option, or use the arrow keys.',
     mount(stage, state) {

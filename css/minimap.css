@@ -1,0 +1,18 @@
+/* The minimap of js/ui/minimap.js: a round window on a picture of the land, which is moved under it. Marks are placed on the land in percent. */
+.minimap { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; background: #171b20; cursor: var(--cursor-press, pointer); }
+.mm-world { position: absolute; }
+.mm-ground { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.mm-mark, .mm-camera { position: absolute; translate: -50% -50%; pointer-events: none; }
+.mm-mark { aspect-ratio: 1; }
+.mm-camera { border: 1px solid #fff9; border-radius: 50%; box-sizing: border-box; }
+.mm-mark.checkpoint { background: #ffb347; }
+.mm-mark.exit { background: #7fd8ff; }
+.mm-mark.enemy { background: #e04848; }
+.mm-mark.boss { background: #ff2222; }
+.mm-mark.person { background: #ffd86b; }
+.mm-mark.camp { border: 1px solid #e06060; border-radius: 50%; box-sizing: border-box; }
+.mm-mark.lair { border: 2px solid #ff3030; border-radius: 50%; box-sizing: border-box; }
+.mm-mark.quest { background: #87e4c5; outline: 1px solid #183c38; rotate: 45deg; }
+.mm-mark.player, .mm-mark.self { background: var(--mark); border-radius: 50%; }
+.mm-mark.self { outline: 1px solid #fff; }
+.mm-show { width: 200px; aspect-ratio: 1; } /* its size where there is no HUD */
