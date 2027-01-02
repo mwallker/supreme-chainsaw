@@ -7,6 +7,7 @@ import { IRON } from './iron.js';
 import { hang, reliefArea, reliefOf, shareOut } from './painter.js';
 import { workshop } from './workshop.js';
 import { carvedHead, carvedMap, carvedNormal, jointHead, jointShade, levelHead, levelShare, wornFragment, wornNoise, wornVertex } from '../shaders/buildings.glsl.js';
+import { after } from '../../platform/time.js';
 
 // The materials of buildings: their textures, which painter.js paints, and their shaders.
 
@@ -125,7 +126,7 @@ export function buildingMaterials(reduced,anisotropy=8,way,sky=null,sun=null) {
     for (const id of [TEXTURE.IVY,TEXTURE.STRAW,TEXTURE.IRON,TEXTURE.ROUNDING]) textures[id].image.data.set(pieces.get(id).data);
     show();
     // Copying them for a worker takes a moment, and the workers have the shade of the first house to do before.
-    setTimeout(()=>shop.run([{kind:TASK.KEEP, size, textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,t.image.data]))}]),2000);
+    after(2000, ()=>shop.run([{kind:TASK.KEEP, size, textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,t.image.data]))}]));
   };
   const ready = make();
   return {ready, materials:{...materials, jointed, shop, baked:!!sun}, dispose() { shop.dispose(); bare.dispose(); for (const t of [...Object.values(textures),...Object.values(materials),...own]) t.dispose(); }};

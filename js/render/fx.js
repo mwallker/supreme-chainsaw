@@ -10,6 +10,7 @@ import { waterSpray } from './vfx/water.js';
 import { dischargePaths } from './vfx/electric-water.js';
 import { surfaceAt } from '../gameplay/rules.js';
 import { hx, hz } from '../gameplay/hex.js';
+import { after } from '../platform/time.js';
 
 /** Dedicated element visuals, keyed [element][fx type or reaction]. Handlers run with the renderer as `this`; returning false falls back to the generic fx. */
 export const ELEMENT_FX = {
@@ -36,7 +37,7 @@ export const ELEMENT_FX = {
   wind: {
     beam(f, { W, add }) { // a streak of pale gusts blowing from caster to target
       const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, 0.7), n = 22;
-      for (let i = 0; i < n; i++) setTimeout(() => { const p = a.clone().lerp(b, i / n); this.particle(p, i % 2 ? '#ffffff' : '#cfe8ff', 0.5, 0.5, 0.2, 14, 0); }, i * 14);
+      for (let i = 0; i < n; i++) after(i * 14, () => { const p = a.clone().lerp(b, i / n); this.particle(p, i % 2 ? '#ffffff' : '#cfe8ff', 0.5, 0.5, 0.2, 14, 0); });
     },
     boom(f, { W, add }) { // an expanding flat ring and outward swirling streaks; no fireball
       const c = W(f.x, f.y, 0.35), R = f.r + 0.8;
@@ -86,7 +87,7 @@ export const FX_HANDLERS = {
     for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.3), '#f4f7fa', 0.8, 1.4, 0.6, 26);
   },
   flare(f, { W }) {
-    setTimeout(() => { for (let i = 0; i < 6; i++) this.particle(W(f.x, f.y, 0.2), i % 2 ? '#ffb347' : '#ff5a1f', 1.2, 0.7, 1.6, 18); }, f.delay || 0);
+    after(f.delay || 0, () => { for (let i = 0; i < 6; i++) this.particle(W(f.x, f.y, 0.2), i % 2 ? '#ffb347' : '#ff5a1f', 1.2, 0.7, 1.6, 18); });
   },
   chips(f, { W }) {
     for (let i = 0; i < 10; i++) this.particle(W(f.x, f.y, 0.5), f.c, 1.8, 0.6, 1.2, 9, -6);
@@ -101,7 +102,7 @@ export const FX_HANDLERS = {
     for (let i = 0; i < 40; i++) this.particle(W(f.x, f.y, 0.2), '#ffd86b', 1.2, 1.4, 2.2, 10);
   },
   rain(f) {
-    for (let i = 0; i < 90; i++) setTimeout(() => this.particle(new THREE.Vector3(hx(f.x, f.y) + (Math.random() - 0.5) * 5, this.th(f.x, f.y) + 4, hz(f.x, f.y) + (Math.random() - 0.5) * 5), '#9fd0ff', 0.05, 0.6, -6, 7, 0), i * 8);
+    for (let i = 0; i < 90; i++) after(i * 8, () => this.particle(new THREE.Vector3(hx(f.x, f.y) + (Math.random() - 0.5) * 5, this.th(f.x, f.y) + 4, hz(f.x, f.y) + (Math.random() - 0.5) * 5), '#9fd0ff', 0.05, 0.6, -6, 7, 0));
   },
   proj(f, { W, add }) {
     const a = W(f.fx, f.fy, 0.8), b = W(f.tx, f.ty, f.type === FX.THROW ? 0.2 : 0.7);

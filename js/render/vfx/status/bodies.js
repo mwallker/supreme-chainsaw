@@ -21,6 +21,7 @@ import { showLevel } from './detail.js';
 import { addMotion } from '../../motions.js';
 import { SHEETS, SIZE, perform } from './sheets.js';
 import { skinBaseVertex, skinBasePlace, skinBasePlaced, skinBaseFragment, skinBaseColor, skinBaseShine } from '../../shaders/status-skin.glsl.js';
+import { after } from '../../../platform/time.js';
 
 const IDS = Object.keys(STATUSES), KEYS = Object.fromEntries(IDS.map((id) => [id, `status:${id}`]));
 const SIDES = 9, LEVELS = [0, 0.15, 0.42, 0.68, 0.9], STEP = 2 * Math.PI / SIDES;
@@ -207,7 +208,7 @@ class Body {
 const pick = (choose) => IDS.map((id, i) => choose(id, i)).join('');
 const kindOf = (m) => [m.type, m.flatShading, m.side, m.transparent, !!m.map, m.customProgramCacheKey()].join(' ');
 const BUDGET = 4; // milliseconds of a frame for dressing bodies. A shower wets everybody at once, and roots take a while to make.
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms) => new Promise((done) => after(ms, done));
 
 /** The material of a mesh with the statuses in `looks`. What is in `uniforms` can be replaced at any time. */
 function joined(material, looks, uniforms) {
@@ -501,7 +502,7 @@ export class StatusBodies {
       if (!list.length) this.leave(body);
     }
     air.end();
-    if (!this.#begun) setTimeout(() => this.prepare()); // when this first frame has been drawn
+    if (!this.#begun) after(0, () => this.prepare()); // when this first frame has been drawn
   }
 
   /** While the pool of flames is open. `lights` takes [x, y, z, strength]. */

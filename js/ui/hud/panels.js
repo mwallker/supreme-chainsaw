@@ -1,7 +1,7 @@
 // The panels: backpack, crafting, character, journal, container, merchant, party and connection, and the log. They show the
 // state and send actions. What has to be aimed at the world is handed over to input.js.
 import { mountEffects } from '../../render/vfx/settings.js';
-import { createPicture, createView, nativeOf } from '../../platform/view.js';
+import { createPicture, createView } from '../../platform/view.js';
 import { ask, copyText, findById, pageAddress, pageSize, reload } from '../../platform/page.js';
 import { ELEMENT, EVENT } from '../../platform/enums.js';
 import { ITEMS, itemName, SHOP, sellPrice } from '../../data/items.js';
@@ -131,7 +131,7 @@ export class Panels extends Part {
     this.makePanel('character', 'Character', 'l', 400);
     this.makePanel('journal', 'Quest Journal', 'l', 460, '📜');
     this.makePanel('effects', 'Visual effects', 'r', 310);
-    mountEffects(nativeOf(this.panels.effects.body), this.on.effects);
+    mountEffects(this.panels.effects.body, this.on.effects);
     this.makePanel('net', 'Party & Connection', 'c', 380);
     this.makePanel('container', 'Container', 'l', 340);
     this.makePanel('shop', 'Merchant', 'l', 380);

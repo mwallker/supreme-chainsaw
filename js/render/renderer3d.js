@@ -4,6 +4,11 @@
 // The grid itself is never drawn: terrain is one smooth mesh whose hex tops are flat and whose
 // borders slope into the neighbours, with colours blended across tiles. cam.x / cam.y are world x / z.
 import * as THREE from 'three';
+import { ELEMENT as VIEW } from '../platform/enums.js';
+import { createView, nativeOf, wrap } from '../platform/view.js';
+import { coarsePointer, onPageResize, pageSize, pixelRatio } from '../platform/page.js';
+import { paintPixels } from '../platform/canvas.js';
+import { after } from '../platform/time.js';
 import { ITEM } from '../data/items.js';
 import { ELEMENT, KIND } from '../data/enums.js';
 import { BIOME, CHANGE, GROUP } from './enums.js';
@@ -61,7 +66,7 @@ import { ENEMIES } from '../data/enemies.js';
 import { OBJECTS, OBJECT } from '../data/objects.js';
 import { STATUS } from '../data/statuses.js';
 import { hash } from '../rng.js';
-import { esc, dist, discTiles, workOn } from '../util.js';
+import { dist, discTiles, workOn } from '../util.js';
 import { lightAt, lightMap } from '../gameplay/light.js';
 import { lightingOf } from '../gameplay/daytime.js';
 import { DARK, DIM, LIGHTING, LIT, SUNLESS, sunWay } from '../data/lighting.js';
@@ -626,6 +631,8 @@ class FieldLayer {
 export class Renderer {
   constructor(canvas, view, { reduced = false, tools = {} } = {}) {
     this.cv = canvas;
+    this.surface = wrap(canvas);
+    this.holder = wrap(canvas).parent(); // what the world fills, and what says that there is a fight
     this.effects = loadEffects();
     this.view = view;
     this.cam = { x: 0, y: 0, zoom: 1, yaw: Math.PI * 0.25, pitch: 0.92 };
@@ -642,12 +649,13 @@ export class Renderer {
     this.shadowReach = null; // metres to each side of the middle, 26 if null: the showroom takes fewer close up
     this.wind = null; // the showroom sets its own; otherwise that of the world blows
     // phones/tablets: lower resolution, smaller shadow map, less grass
-    this.lowPower = reduced || matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+    const page = pageSize(), narrow = Math.min(page.width, page.height) < 600;
+    this.lowPower = reduced || coarsePointer() || narrow;
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     tools.trackGpuMemory?.(this.gl.getContext()); // before anything is uploaded
-    this.ratio = reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, devicePixelRatio || 1);
+    this.ratio = reduced ? 1 : Math.min(this.lowPower ? 1.5 : 2, pixelRatio());
     this.gl.setPixelRatio(this.ratio);
-    if (Math.min(innerWidth, innerHeight) < 600) this.cam.zoom = 0.8;
+    if (narrow) this.cam.zoom = 0.8;
     this.gl.shadowMap.enabled = !reduced;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -703,9 +711,8 @@ export class Renderer {
     this.initDom();
     this.bindRotate();
     this.resize();
-    addEventListener('resize', () => this.resize());
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(this.cv.parentElement);
+    onPageResize(() => this.resize());
+    this.holder.onResize(() => this.resize());
   }
   get dpr() { return 1; }
   /** How many pixels are drawn, as a part of what the screen has to each side: 1 for all of them. */
@@ -713,22 +720,17 @@ export class Renderer {
     if (this.gl.getPixelRatio() !== this.ratio * part) this.gl.setPixelRatio(this.ratio * part);
   }
   resize() {
-    const width = this.cv.parentElement.clientWidth || innerWidth, height = this.cv.parentElement.clientHeight || innerHeight;
+    const width = this.holder.width || pageSize().width, height = this.holder.height || pageSize().height;
     this.gl.setSize(width, height, true);
     this.size = { width, height }; // asking the page for it after moving a label makes the browser lay out everything again
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
   bindRotate() {
-    let drag = null;
-    this.cv.addEventListener('mousedown', (ev) => { if (ev.button === 1) { ev.preventDefault(); drag = { x: ev.clientX, y: ev.clientY }; } });
-    addEventListener('mousemove', (ev) => {
-      if (!drag) return;
-      this.cam.yaw -= (ev.clientX - drag.x) * 0.006;
-      this.cam.pitch = Math.max(0.45, Math.min(1.4, this.cam.pitch + (ev.clientY - drag.y) * 0.004));
-      drag = { x: ev.clientX, y: ev.clientY };
+    this.surface.onWheelDrag((dx, dy) => {
+      this.cam.yaw -= dx * 0.006;
+      this.cam.pitch = Math.max(0.45, Math.min(1.4, this.cam.pitch + dy * 0.004));
     });
-    addEventListener('mouseup', (ev) => { if (ev.button === 1) drag = null; });
   }
   /** Pan in screen directions (tiles), relative to camera yaw. */
   pan(dx, dy) {
@@ -826,10 +828,9 @@ export class Renderer {
     // hover outline (follows the ground) + active turn ring
     // hover marker: a small glowing point on the ground (or at a creature's feet) with a faint beam of light rising from it
     const glowTex = (w, h, alpha) => {
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d'), img = g.createImageData(w, h);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) img.data.set([255, 255, 255, Math.round(255 * alpha(x / (w - 1), y / (h - 1)))], (y * w + x) * 4);
-      g.putImageData(img, 0, 0);
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set([255, 255, 255, Math.round(255 * alpha(x / (w - 1), y / (h - 1)))], (y * w + x) * 4);
+      const c = nativeOf(paintPixels(createView(VIEW.CANVAS), { width: w, height: h, data }));
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
@@ -910,9 +911,8 @@ export class Renderer {
     this.fallCut.add(this.pts);
   }
   initDom() {
-    const d = document.createElement('div');
-    d.id = 'world-ui';
-    this.cv.parentElement.insertBefore(d, this.cv.nextSibling);
+    const d = createView(VIEW.BOX, { id: 'world-ui' });
+    this.surface.after(d);
     this.dom = d;
     this.plates = new Map();
     this.floats = [];
@@ -1845,7 +1845,7 @@ export class Renderer {
   screenToTile(sx, sy) {
     const map = this.view.map;
     if (!map || !this.terrainBuilt) return [0, 0];
-    const rect = this.cv.getBoundingClientRect();
+    const rect = this.surface.bounds();
     const nd = new THREE.Vector2(((sx - rect.left) / rect.width) * 2 - 1, -((sy - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(nd, this.camera);
     const objs = [...this.pickPools.map((p) => p.mesh), ...[...this.creatures.values()].map((r) => r.g), ...[...this.dyn.values()].map((r) => r.g)];
@@ -1926,7 +1926,7 @@ export class Renderer {
   tileToScreen(x, y, lift = 0.5) {
     const wx = hx(x, y), wz = hz(x, y);
     V.set(wx, (this.walkY(this.myFloor(), wx, wz) ?? this.th(x, y)) + lift, wz).project(this.camera);
-    const rect = this.cv.getBoundingClientRect();
+    const rect = this.surface.bounds();
     return [rect.left + (V.x + 1) / 2 * rect.width, rect.top + (1 - V.y) / 2 * rect.height, V.z < 1];
   }
 
@@ -2054,19 +2054,14 @@ export class Renderer {
     for (const a of [P, Cc, Sz, A]) uploadFirst(a, n);
   }
   addFloat(f) {
-    const d = document.createElement('div');
-    d.className = 'wfloat';
-    d.textContent = f.text;
-    d.style.color = f.c || '#fff';
-    this.dom.appendChild(d);
+    const d = createView(VIEW.BOX, { classes: 'wfloat', text: f.text, style: { color: f.c || '#fff' } });
+    this.dom.add(d);
     this.floats.push({ d, x: hx(f.x, f.y), y: hz(f.x, f.y), t0: performance.now(), jitter: (Math.random() - 0.5) * 0.4 });
   }
   showBanner(text) {
-    const b = document.createElement('div');
-    b.className = 'wbanner ' + (text === 'Victory' ? 'win' : text === 'Defeated' ? 'lose' : '');
-    b.textContent = text;
-    this.dom.appendChild(b);
-    setTimeout(() => b.remove(), 2000);
+    const b = createView(VIEW.BOX, { classes: 'wbanner ' + (text === 'Victory' ? 'win' : text === 'Defeated' ? 'lose' : ''), text });
+    this.dom.add(b);
+    after(2000, () => b.remove());
   }
 
   // ------------------------------------------------------------ DOM nameplates
@@ -2082,17 +2077,18 @@ export class Renderer {
       if (V.z > 1 || Math.abs(V.x) > 1.1 || Math.abs(V.y) > 1.1) continue;
       seen.add(id);
       let pl = this.plates.get(id);
-      if (!pl) { pl = { d: document.createElement('div'), key: '' }; pl.d.className = 'plate'; this.dom.appendChild(pl.d); this.plates.set(id, pl); }
+      if (!pl) { pl = { d: createView(VIEW.BOX, { classes: 'plate' }), key: '' }; this.dom.add(pl.d); this.plates.set(id, pl); }
       const key = [e.hp, e.maxHp, JSON.stringify(e.st || {}), e.downed, e.online, e.name, id === myId].join('|');
       if (key !== pl.key) {
         pl.key = key;
         const isP = e.kind === KIND.PLAYER, npc = e.kind === KIND.NPC;
-        pl.d.className = 'plate ' + (isP ? 'pl' : npc ? 'np' : 'en') + (id === myId ? ' me' : '');
-        pl.d.innerHTML = (isP || npc || ENEMIES[e.type]?.boss ? `<b>${esc(e.name)}${isP && !e.online ? ' (offline)' : ''}${e.downed ? ' — DOWN' : ''}</b>` : '') +
-          (e.maxHp == null ? '' : `<i><s style="width:${(100 * Math.max(0, e.hp)) / e.maxHp}%"></s></i>`) +
-          `<span>${Object.keys(e.st || {}).map((s) => `<em style="background:${STATUS[s]?.c || PINK}"></em>`).join('')}</span>`;
+        pl.d.set({ classes: 'plate ' + (isP ? 'pl' : npc ? 'np' : 'en') + (id === myId ? ' me' : '') });
+        pl.d.clear().add(
+          (isP || npc || ENEMIES[e.type]?.boss) && createView(VIEW.STRONG, { text: `${e.name}${isP && !e.online ? ' (offline)' : ''}${e.downed ? ' — DOWN' : ''}` }),
+          e.maxHp != null && createView(VIEW.MARK, {}, createView(VIEW.STRIKE, { style: { width: `${(100 * Math.max(0, e.hp)) / e.maxHp}%` } })),
+          createView(VIEW.TEXT, {}, ...Object.keys(e.st || {}).map((s) => createView(VIEW.EMPHASIS, { style: { background: STATUS[s]?.c || PINK } }))));
       }
-      pl.d.style.transform = `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -100%)`;
+      pl.d.setStyle('transform', `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -100%)`);
     }
     for (const [id, pl] of this.plates) if (!seen.has(id)) { pl.d.remove(); this.plates.delete(id); }
     const now = performance.now();
@@ -2100,8 +2096,8 @@ export class Renderer {
       const age = (now - f.t0) / 1000;
       if (age > 1.4) { f.d.remove(); return false; }
       V.set(f.x + f.jitter, this.surfAt(f.x, f.y) + 1.4 + age * 0.9, f.y).project(this.camera);
-      f.d.style.transform = `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -50%)`;
-      f.d.style.opacity = Math.min(1, 2 * (1.4 - age));
+      f.d.setStyle('transform', `translate(${((V.x + 1) / 2) * width}px, ${((1 - V.y) / 2) * height}px) translate(-50%, -50%)`);
+      f.d.setStyle('opacity', Math.min(1, 2 * (1.4 - age)));
       return true;
     });
   }
@@ -2140,7 +2136,7 @@ export class Renderer {
     return new Promise(done => {
       const look = () => {
         for (const m of left) if (this.gl.properties.get(m).currentProgram?.isReady() !== false) left.delete(m);
-        if (left.size) setTimeout(look, 10); else done();
+        if (left.size) after(10, look); else done();
       };
       look();
     });
@@ -2222,7 +2218,7 @@ export class Renderer {
     if (box.right !== reach) { Object.assign(box, { left: -reach, right: reach, top: reach, bottom: -reach, far: 100 * off }); box.updateProjectionMatrix(); this.gl.shadowMap.needsUpdate = true; }
     // combat mood
     const inCombat = !!S.combat;
-    this.cv.parentElement.classList.toggle('in-combat', inCombat);
+    this.holder.setClass('in-combat', inCombat);
     const light = air?.deep ? LIGHTING.cave : lightingOf(S), dl = light.day; // underground it is always as dark as its palette says
     const sky = new THREE.Color(light.sky);
     if (inCombat) sky.lerp(C.set('#a39a96'), dl);

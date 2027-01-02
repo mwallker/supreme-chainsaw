@@ -1,4 +1,6 @@
 import { keepJson, readJson } from '../../platform/storage.js';
+import { createView, wrap } from '../../platform/view.js';
+import { ELEMENT, EVENT } from '../../platform/enums.js';
 const campaignKey = 'emberwake.vfx.v1';
 const controls = {
   density: ['Fire density', 62, 10, 140],
@@ -53,34 +55,25 @@ export function loadEffects(key = campaignKey, fields = controls) {
   return values;
 }
 
-export function mountEffects(el, values, key = campaignKey, fields = controls) {
+/** Puts a row for each of `fields` into a view, which writes into `values` as it is turned, and a button that takes them all back. */
+export function mountEffects(view, values, key = campaignKey, fields = controls) {
   function save() {
     keepJson(key, values);
   }
-  const reset = document.createElement('button');
-  reset.textContent = key === campaignKey ? 'Restore defaults' : 'Reset sliders';
-  const defaults = [];
+  const defaults = [], into = wrap(view); // a page may hand in an element of its own
   for (const [id, [title, initial, min, max]] of Object.entries(fields)) {
-    const label = document.createElement('label');
-    label.style.cssText = 'display:grid;grid-template-columns:1fr auto;gap:3px;margin:10px 0';
-    const input = document.createElement('input');
-    const output = document.createElement('output');
-    input.type = 'range';
-    input.name = id;
-    input.min = min;
-    input.max = max;
-    input.value = Math.round(values[id]*100);
-    input.style.cssText = 'grid-column:1/-1;width:100%;margin:0;padding:0;accent-color:#d97b32';
-    output.value = input.value + '%';
-    input.oninput = () => {
+    const input = createView(ELEMENT.RANGE, { name: id, min, max, value: Math.round(values[id]*100), style: { gridColumn: '1/-1', width: '100%', margin: '0', padding: '0', accentColor: '#d97b32' } });
+    const output = createView(ELEMENT.OUTPUT, { value: input.value + '%' });
+    const show = () => {
       values[id] = input.value/100;
-      output.value = input.value + '%';
+      output.set({ value: input.value + '%' });
     };
-    input.onchange = save;
-    defaults.push(() => { input.value = initial; input.oninput(); });
-    label.append(title, output, input);
-    el.append(label);
+    input.listen(EVENT.INPUT, show);
+    input.listen(EVENT.CHANGE, save);
+    defaults.push(() => { input.set({ value: initial }); show(); });
+    into.add(createView(ELEMENT.LABEL, { style: { display: 'grid', gridTemplateColumns: '1fr auto', gap: '3px', margin: '10px 0' } }, title, output, input));
   }
-  reset.onclick = () => { defaults.forEach(fn => fn()); save(); };
-  el.append(reset);
+  const reset = createView(ELEMENT.BUTTON, { text: key === campaignKey ? 'Restore defaults' : 'Reset sliders' });
+  reset.onPress(() => { defaults.forEach(fn => fn()); save(); });
+  into.add(reset);
 }

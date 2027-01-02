@@ -1,4 +1,5 @@
 import { perform } from './work.js';
+import { after } from '../../platform/time.js';
 
 // Does the long work for buildings away from the page, so that the game goes on meanwhile: painting the shared textures
 // (painter.js) and baking the shade between the parts of a house (joints.js). Where workers cannot start or one of them
@@ -8,7 +9,7 @@ import { perform } from './work.js';
 /** More workers than this gain little, and a core each stays free for the page and for the graphics card. */
 const MOST = 6;
 const hands = () => Math.max(1,Math.min(MOST,(globalThis.navigator?.hardwareConcurrency || 2)-2));
-const breath = () => new Promise(done=>setTimeout(done));
+const breath = () => new Promise(done=>after(0, done));
 
 /** `way` can force 'page', or name a number of workers. Others than houses bring their own worker `thread` and what it does, `act`. */
 export function workshop(way,{thread=new URL('./work-thread.js',import.meta.url),act=perform,most=MOST,what='Buildings'}={}) {
@@ -20,7 +21,7 @@ export function workshop(way,{thread=new URL('./work-thread.js',import.meta.url)
     for (let i=0;i<size;i++) {
       const w = new Worker(thread,{type:'module'});
       w.onmessage = ({data:{id,result,error,begun}})=>{
-        if (begun) { idle.push(w); hand(); if (++present===size) setTimeout(begin,5); return; } // sent earlier, or in the last moment before the page gets busy, it would lie there
+        if (begun) { idle.push(w); hand(); if (++present===size) after(5, begin); return; } // sent earlier, or in the last moment before the page gets busy, it would lie there
         if (error) { fail(error); return; }
         const own = busy.get(id);
         busy.delete(id); idle.push(w);
@@ -31,7 +32,7 @@ export function workshop(way,{thread=new URL('./work-thread.js',import.meta.url)
       workers.push(w);
     }
   } catch (e) { fail(e); }
-  setTimeout(begin,onPage ? 0 : 300);
+  after(onPage ? 0 : 300, begin);
 
   /** From now on the page works, also on what the workers had begun. */
   function fail(why) {

@@ -1,12 +1,13 @@
 // Keeps the painted textures in the browser (IndexedDB), about 70 MB, so that only the first visit has to paint them. They
 // are used again only while everything they were made with is unchanged: textures.js and all files it imports except three.
+import { after } from '../../platform/time.js';
 const NAME = 'emberwake.buildings', STORE = 'textures';
 
 const done = ask => new Promise((yes,no)=>{ ask.onsuccess = ()=>yes(ask.result); ask.onerror = ask.onblocked = ()=>no(ask.error || new Error('blocked')); });
 async function open() {
   const ask = indexedDB.open(NAME,1);
   ask.onupgradeneeded = ()=>ask.result.createObjectStore(STORE);
-  return Promise.race([done(ask), new Promise((_,no)=>setTimeout(no,2000,new Error('no answer')))]); // the houses wait for this
+  return Promise.race([done(ask), new Promise((_,no)=>after(2000, () => no(new Error('no answer'))))]); // the houses wait for this
 }
 /**
  * A number for everything that has a part in the painting. `cache` is 'force-cache' when saving: the files as this visit got

@@ -9,7 +9,7 @@ const TAGS = {
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
   [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
-  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li',
+  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li', [ELEMENT.STRIKE]: 's', [ELEMENT.EMPHASIS]: 'em',
 };
 const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
 
@@ -147,6 +147,17 @@ class View {
     node.addEventListener('touchmove', fingers(touchMove), own);
     node.addEventListener('touchend', fingers(touchEnd), own);
     node.addEventListener('touchcancel', () => touchCancel());
+  }
+  /** Calls `run(dx, dy)` while the wheel of the mouse is held down, as it is moved from where it went down on the view, also when it has left it. */
+  onWheelDrag(run) {
+    let from = null;
+    this.native.addEventListener('mousedown', (event) => { if (event.button === 1) { event.preventDefault(); from = { x: event.clientX, y: event.clientY }; } });
+    globalThis.addEventListener('mousemove', (event) => {
+      if (!from) return;
+      run(event.clientX - from.x, event.clientY - from.y);
+      from = { x: event.clientX, y: event.clientY };
+    });
+    globalThis.addEventListener('mouseup', (event) => { if (event.button === 1) from = null; });
   }
   /** Does what a press of it would do. */
   activate() { this.native.click(); }
