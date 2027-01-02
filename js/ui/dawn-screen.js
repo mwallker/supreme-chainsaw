@@ -6,7 +6,11 @@ import { BAR } from './glass/bar.js';
 import { perform } from './glass/work.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
-import { make, setText } from './dom.js';
+import { createDrawing, createView, wrap } from '../platform/view.js';
+import { paintPixels } from '../platform/canvas.js';
+import { pixelRatio, reducedMotion, screenRoot } from '../platform/page.js';
+import { wait } from '../platform/time.js';
+import { ELEMENT } from '../platform/enums.js';
 import { clamp } from '../util.js';
 
 const BIRD = `<svg viewBox="0 0 160 90" aria-hidden="true" fill="#204b9b">
@@ -22,57 +26,53 @@ export const BAR_SEED = 5;
 
 /** The bar alone. `glass` replaces options of planBar() and paintGlass(). */
 function createBar(glass) {
-  const rail = make('canvas'), fill = make('canvas'), gem = make('canvas', { className: 'gem' });
-  const element = make('div', { className: 'dawn-bar', role: 'progressbar', ariaLabel: 'Loading', ariaValueMin: '0', ariaValueMax: '100' },
-    make('div', { className: 'rail' }, rail), make('div', { className: 'reached' }, fill), make('div', { className: 'rider' }, gem));
+  const rail = createView(ELEMENT.CANVAS), fill = createView(ELEMENT.CANVAS), gem = createView(ELEMENT.CANVAS, { classes: 'gem' });
+  const part = (classes, canvas) => createView(ELEMENT.BOX, { classes }, canvas);
+  const view = createView(ELEMENT.BOX, { classes: 'dawn-bar', role: 'progressbar', label: 'Loading', valueMin: 0, valueMax: 100 }, part('rail', rail), part('reached', fill), part('rider', gem));
   let own = { seed: BAR_SEED, ...glass }, painted = '';
   function paint() {
-    const ratio = Math.min(2, devicePixelRatio || 1), sign = JSON.stringify([own, ratio, rail.clientWidth, rail.clientHeight, gem.clientWidth]);
-    if (sign === painted || !rail.clientWidth) return;
+    const ratio = Math.min(2, pixelRatio()), sign = JSON.stringify([own, ratio, rail.width, rail.height, gem.width]);
+    if (sign === painted || !rail.width) return;
     painted = sign;
     for (const [canvas, options] of [[rail, { part: BAR.RAIL }], [fill, { part: BAR.FILL, colors: BAR_BLUE }], [gem, { part: BAR.GEM, field: 0 }]]) {
-      const { width, height, data } = perform({ ...options, ...own, width: canvas.clientWidth, height: canvas.clientHeight, ratio }).result;
-      canvas.width = width; canvas.height = height;
-      canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+      paintPixels(canvas, perform({ ...options, ...own, width: canvas.width, height: canvas.height, ratio }).result);
     }
   }
-  const watch = new ResizeObserver(paint);
-  watch.observe(element);
+  const unwatch = view.onResize(paint);
   return {
-    element,
-    set(percent) { element.style.setProperty('--reached', `${percent}%`); element.ariaValueNow = String(percent); },
+    view,
+    set(percent) { view.setStyle('--reached', `${percent}%`).set({ valueNow: percent }); },
     update(changes) { own = { ...own, ...changes }; paint(); },
-    dispose() { watch.disconnect(); },
+    dispose: unwatch,
   };
 }
 
 /**
- * Covers `parent`, or the page. `title` is where one is going. Returns:
+ * Covers `parent`, an element or a view, or the page. `title` is where one is going. Returns:
  * `show(share, label)`: how far it has got, 0 to 1, and what is being done; `fail(text, retry)`: a sentence and a button in place of the bar; `glass(options)`: another look of the bar;
  * `title(text)`: another place to go to; `leave()`: fills the bar and fades out, a promise for the moment when it is gone; `remove()`: takes it away at once.
  */
-export function createDawnScreen({ title, parent = document.body, glass = {} }) {
-  const bar = createBar(glass), said = make('p', { className: 'said', role: 'status' }), again = make('button', { type: 'button', textContent: 'Try again', hidden: true });
-  const bird = make('div', { className: 'bird' }), name = make('h1', { textContent: title });
-  bird.innerHTML = BIRD;
-  const element = make('div', { className: 'dawn-screen' }, make('div', { className: 'middle' }, bird, name, bar.element, said, again));
-  parent.append(element);
-  let percent = -1;
-  const say = (text) => { if (text !== undefined) setText(said, text); };
-  const wait = (ms) => new Promise((done) => setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
+export function createDawnScreen({ title, parent = screenRoot(), glass = {} }) {
+  const bar = createBar(glass), said = createView(ELEMENT.PARAGRAPH, { classes: 'said', role: 'status' }), again = createView(ELEMENT.BUTTON, { text: 'Try again', hidden: true });
+  const bird = createView(ELEMENT.BOX, { classes: 'bird' }, createDrawing(BIRD)), name = createView(ELEMENT.TITLE, { text: title });
+  const view = createView(ELEMENT.BOX, { classes: 'dawn-screen' }, createView(ELEMENT.BOX, { classes: 'middle' }, bird, name, bar.view, said, again));
+  wrap(parent).add(view);
+  let percent = -1, forget = null;
+  const say = (text) => { if (text !== undefined) said.setText(text); };
+  const pause = (ms) => wait(reducedMotion() ? 0 : ms);
   const screen = {
-    element,
+    view,
     show(share, label) {
       const now = Math.round(clamp(share) * 100);
       if (now !== percent) bar.set(percent = now);
-      again.hidden = true; bar.element.hidden = false;
+      again.set({ hidden: true }); bar.view.set({ hidden: false });
       say(label);
     },
-    fail(text, retry) { bar.element.hidden = true; again.hidden = false; again.onclick = retry; say(text); },
-    title(text) { name.textContent = text; },
+    fail(text, retry) { bar.view.set({ hidden: true }); again.set({ hidden: false }); forget?.(); forget = again.onPress(() => retry?.()); say(text); },
+    title(text) { name.setText(text); },
     glass: bar.update,
-    async leave() { screen.show(1); await wait(MOVE); element.classList.add('gone'); await wait(FADE); screen.remove(); },
-    remove() { bar.dispose(); element.remove(); },
+    async leave() { screen.show(1); await pause(MOVE); view.addClass('gone'); await pause(FADE); screen.remove(); },
+    remove() { bar.dispose(); view.remove(); },
   };
   screen.show(0);
   return screen;
