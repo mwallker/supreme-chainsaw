@@ -95,27 +95,28 @@
 // Only what the loading screen needs comes first. All else loads behind it.
 import { createDawnScreen } from './js/ui/dawn-screen.js';
 import { loadStages, picture } from './js/ui/load-stages.js';
-const get = (id) => document.getElementById(id);
-get('behind').onchange = () => { get('stage').dataset.on = get('behind').value; };
-get('behind').onchange(); // a browser may restore an earlier choice
+import { findById as get, loadFont, reload, screenRoot } from './js/platform/page.js';
+const behind = () => get('stage').setData('on', get('behind').value);
+get('behind').whenChanged(behind);
+behind(); // a browser may restore an earlier choice
 
 const screen = createDawnScreen({ title:'Emberwake' });
 let page = null;
 try {
   await loadStages([
-    { label:'Loading the letters…', share:5, jobs:() => ["700 16px 'Crimson Text'", '16px Bellwake'].map((font) => () => document.fonts.load(font)) },
+    { label:'Loading the letters…', share:5, jobs:() => ["700 16px 'Crimson Text'", '16px Bellwake'].map((font) => () => loadFont(font)) },
     { label:'Loading items and skills…', share:30, jobs:() => [() => import('./js/data/items.js'), () => import('./js/gameplay/skills.js')] },
     { label:'Loading the glass workshop…', share:15, jobs:() => [() => import('./js/ui/glass/glass.js')] },
     { label:'Loading the elements…', share:15, jobs:() => [() => import('./js/ui/components/showroom.js').then((module) => { page = module; })] },
     { label:'Loading the pictures…', share:35, jobs:() => page.pictures().map(picture) },
   ], screen.show);
   page.mountComponents({ list:get('list'), stage:get('stage'), panel:get('panel'), note:get('note') });
-  document.body.classList.remove('opening');
+  screenRoot().setClass('opening', false);
   await screen.leave();
 } catch (error) {
   console.error(error);
-  document.body.classList.add('opening');
-  screen.fail('The page could not be loaded. Check the connection, then try again.', () => location.reload());
+  screenRoot().addClass('opening');
+  screen.fail('The page could not be loaded. Check the connection, then try again.', reload);
 }
 </script>
 </body>
