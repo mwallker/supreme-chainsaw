@@ -7,7 +7,8 @@ const TAGS = {
   [ELEMENT.BOX]: 'div', [ELEMENT.SECTION]: 'section', [ELEMENT.HEADER]: 'header', [ELEMENT.FOOTER]: 'footer', [ELEMENT.DIALOG]: 'dialog',
   [ELEMENT.TITLE]: 'h1', [ELEMENT.SUBTITLE]: 'h2', [ELEMENT.HEADING]: 'h3', [ELEMENT.PARAGRAPH]: 'p', [ELEMENT.TEXT]: 'span', [ELEMENT.NOTE]: 'small',
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
-  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.NUMBER_FIELD]: 'input', [ELEMENT.FILE_FIELD]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
+  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.NUMBER_FIELD]: 'input', [ELEMENT.FILE_FIELD]: 'input', [ELEMENT.TEXT_AREA]: 'textarea', [ELEMENT.DETAILS]: 'details', [ELEMENT.SUMMARY]: 'summary',
+  [ELEMENT.FIGURE]: 'figure', [ELEMENT.CAPTION]: 'figcaption', [ELEMENT.PRE]: 'pre', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
   [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li', [ELEMENT.STRIKE]: 's', [ELEMENT.EMPHASIS]: 'em',
 };
@@ -30,7 +31,7 @@ const PROPS = {
   marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
   alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
-  initial: property('defaultValue'), required: property('required'), forId: property('htmlFor'),
+  open: property('open'), rows: property('rows'), initial: property('defaultValue'), required: property('required'), forId: property('htmlFor'),
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
   css: (node, value) => { node.style.cssText = value; }, // all of the style at once, for the developer tools, which bring no style sheet
   style(node, styles) { for (const [name, value] of Object.entries(styles)) styleOf(node, name, value); },

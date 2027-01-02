@@ -13,14 +13,17 @@ import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { dressInGlass, glassCanvas } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { edgeOf } from '../glass/tile.js';
-import { itemArt, itemIcon, itemPicture } from '../item-art.js';
-import { nativeOf } from '../../platform/view.js';
-import { skillArt, skillIcon, skillPicture } from '../skill-art.js';
+import { itemArt, itemPicture } from '../item-art.js';
+import { createPicture, createView, wrap } from '../../platform/view.js';
+import { ELEMENT, EVENT } from '../../platform/enums.js';
+import { canvasBlob } from '../../platform/canvas.js';
+import { pageAddress, pixelRatio, showAddress } from '../../platform/page.js';
+import { delayed, everyFrame, now } from '../../platform/time.js';
+import { skillArt, skillPicture } from '../skill-art.js';
 import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
 import { COMPONENT, MARK } from '../enums.js';
 import { ACTION } from '../../gameplay/enums.js';
-import { make, delayed } from '../dom.js';
 import { download } from '../tools/download.js';
 
 // ---- controls: a title, then the range, the step and the usual value, and a unit; or a list of choices, or a box to tick. All values are numbers, 1 for a ticked box.
@@ -127,17 +130,26 @@ function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
 }
 
 // ---- elements
-const sized = (el, v) => { el.style.width = `${v.width}px`; el.style.height = `${v.height}px`; return el; };
-const tile = (picture, title) => make('figure', {}, picture, make('figcaption', { textContent: title }));
-const html = (text) => { const el = make('div', { className: 'picture' }); el.innerHTML = text; return el; };
-const gallery = (stage, tiles) => { stage.append(make('div', { className: 'gallery' }, ...tiles)); return {}; };
+/** Short ways to the views of this page. */
+const box = (classes, ...children) => createView(ELEMENT.BOX, { classes }, ...children);
+const heading = (text) => createView(ELEMENT.HEADING, { text });
+const caption = (text) => createView(ELEMENT.CAPTION, { text });
+const figure = (...children) => createView(ELEMENT.FIGURE, {}, ...children);
+function button(text, press, props = {}, ...children) {
+  const view = createView(ELEMENT.BUTTON, { text, ...props }, ...children);
+  if (press) view.onPress(press);
+  return view;
+}
+const sized = (view, v) => view.setStyle('width', `${v.width}px`).setStyle('height', `${v.height}px`);
+const tile = (picture, title) => figure(box('picture', createPicture(picture)), caption(title));
+const gallery = (stage, tiles) => { stage.add(box('gallery', ...tiles)); return {}; };
 /** `update` may not take away an option that a call before has set, so everything that can be left out is named. */
 const NOTHING = Object.fromEntries(['variety', 'detail', 'texture', 'field', 'fade', 'lead', 'border', 'corner', 'fan', 'fanSide', 'ties', 'drops', 'strips', 'arms', 'smooth', 'heart', 'slant', 'regular', 'relief', 'tone', 'seam', 'sunk', 'vivid', 'cells', 'pane', 'stretch', 'loose', 'bow', 'facets', 'grain'].map((id) => [id, undefined]));
 
 /** One kind of frame: by itself as `alone()` builds it, or many small ones to pick from. */
 function frames(stage, group, state, alone) {
   let shown = null, dressed = [];
-  const clear = () => { for (const { frame } of dressed) frame.dispose(); dressed = []; stage.replaceChildren(); };
+  const clear = () => { for (const { frame } of dressed) frame.dispose(); dressed = []; stage.clear(); };
   const api = {
     update() {
       const v = state.values[group];
@@ -147,18 +159,18 @@ function frames(stage, group, state, alone) {
         if (shown === VIEW.ONE) alone(stage, add);
         else {
           const list = shown === VIEW.LINES ? [0, 25, 50, 100, 150, 200].map((detail) => ({ detail })) : Array.from({ length: 8 }, (_, i) => ({ seed: v.seed + i }));
-          stage.append(make('div', { className: `choices ${group}` }, ...list.map((change) => {
-            const el = make('div'), title = change.detail === undefined ? `Seed ${change.seed}` : `${change.detail}%`;
+          stage.add(box(`choices ${group}`, ...list.map((change) => {
+            const el = box(''), title = change.detail === undefined ? `Seed ${change.seed}` : `${change.detail}%`;
             add(el, change);
-            return make('button', { type: 'button', title: `Take ${title.toLowerCase()}`, onclick: () => state.set(group, { ...change, view: VIEW.ONE }) }, make('span', { className: 'shrunk' }, el), title);
+            return button(undefined, () => state.set(group, { ...change, view: VIEW.ONE }), { title: `Take ${title.toLowerCase()}` }, createView(ELEMENT.TEXT, { classes: 'shrunk' }, el), title);
           })));
         }
       }
       for (const one of dressed) {
         const small = shown !== VIEW.ONE, scale = small ? Math.min(1, group === 'panel' ? 210 / v.width : 330 / v.width, 320 / v.height) : 1;
         sized(one.el, v);
-        if (small) { one.el.style.transform = `scale(${scale})`; sized(one.el.parentElement, { width: v.width * scale, height: v.height * scale }); }
-        const options = { ...NOTHING, ...order(group, v, one.change), ratio: small ? scale * Math.min(2, devicePixelRatio) : undefined };
+        if (small) { one.el.setStyle('transform', `scale(${scale})`); sized(one.el.parent(), { width: v.width * scale, height: v.height * scale }); }
+        const options = { ...NOTHING, ...order(group, v, one.change), ratio: small ? scale * Math.min(2, pixelRatio()) : undefined };
         if (one.frame) one.frame.update(options); else one.frame = dressInGlass(one.el, options);
       }
     },
@@ -181,7 +193,7 @@ function slotBoard(stage, state, kind) {
   const coated = kind === SLOT.ITEM ? [Object.values(COAT).map(({ n, c }) => [n, { ...itemLook('dagger'), tint: RARITY[TIER.RARE].c, count: 1, coat: c }])] : [];
   const slots = [];
   let shown = '';
-  const clear = () => { for (const { slot } of slots.splice(0)) slot.dispose(); stage.replaceChildren(); };
+  const clear = () => { for (const { slot } of slots.splice(0)) slot.dispose(); stage.clear(); };
   return {
     update() {
       const v = state.values[kind], sign = `${v.view} ${v.look} ${v.view === VIEW.SEEDS && v.seed}`;
@@ -190,10 +202,10 @@ function slotBoard(stage, state, kind) {
         for (const dark of [false, true]) {
           if (v.look === (dark ? LOOK.LIGHT : LOOK.DARK)) continue;
           const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors, ...coated];
-          stage.append(make('div', { className: `slot-board${dark ? ' dark' : ''}` }, ...rows.map((row) => make('div', {}, ...row.map(([title, change, seed]) => {
+          stage.add(box(`slot-board${dark ? ' dark' : ''}`, ...rows.map((row) => box('', ...row.map(([title, change, seed]) => {
             const slot = createComponent(COMPONENT.SLOT, { kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
             slots.push({ slot, seed });
-            return make('figure', {}, nativeOf(slot.view), make('figcaption', { textContent: title }));
+            return figure(slot.view, caption(title));
           })))));
         }
       }
@@ -209,11 +221,11 @@ export const ELEMENTS = {
     title: 'Minimap', kind: 'HUD', note: 'A made-up land with one mark of each kind. A press shows the cell.',
     mount(stage) {
       const colors = ['#3f6b3a', '#5a7f3e', '#7d6a48', '#2f5e78'], random = mulberry32(7), land = Array.from({ length: 60 * 60 }, () => colors[Math.floor(random() * colors.length)]);
-      const said = make('figcaption', { textContent: 'Press the map' });
-      const map = createComponent(COMPONENT.MINIMAP, { pressed: ({ x, y }) => { said.textContent = `Cell ${x}, ${y}`; } });
+      const said = caption('Press the map');
+      const map = createComponent(COMPONENT.MINIMAP, { pressed: ({ x, y }) => { said.setText(`Cell ${x}, ${y}`); } });
       map.map({ width: 60, height: 60, row: Math.sqrt(3) / 2, color: (i) => land[i] });
       map.show({ focus: { x: 30, y: 30 }, camera: { x: 30, y: 30, rx: 8, ry: 9 }, marks: Object.values(MARK).map((kind, i) => ({ x: 20 + (i % 5) * 5, y: 24 + Math.floor(i / 5) * 12, kind, color: kind === MARK.PLAYER || kind === MARK.SELF ? '#4f9dff' : '' })) });
-      stage.append(make('figure', {}, said, make('div', { className: 'mm-show' }, nativeOf(map.view))));
+      stage.add(figure(said, box('mm-show', map.view)));
       return { update() {}, dispose() {} };
     },
   },
@@ -229,8 +241,8 @@ export const ELEMENTS = {
             join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join' },
             panel: order('panel', panel), option: order('option', option),
           });
-          if (!nativeOf(menu.view).isConnected) stage.append(nativeOf(menu.view));
-          for (const button of menu.buttons) sized(nativeOf(button), option);
+          if (!menu.view.isInPage()) stage.add(menu.view);
+          for (const one of menu.buttons) sized(one, option);
           menu.update({ ...NOTHING, ...order('panel', panel) }, { ...NOTHING, ...order('option', option) });
         },
         dispose() { menu?.dispose(); },
@@ -239,21 +251,21 @@ export const ELEMENTS = {
   },
   panel: {
     title: 'Panel', kind: 'Stained glass', groups: ['panel'], note: 'The background of a menu or a window.',
-    mount: (stage, state) => frames(stage, 'panel', state, (into, add) => { const el = make('div'); into.append(el); add(el); }),
+    mount: (stage, state) => frames(stage, 'panel', state, (into, add) => { const el = box(''); into.add(el); add(el); }),
   },
   option: {
     title: 'Menu option', kind: 'Stained glass', groups: ['option'], note: 'Only the selected option has a frame.',
     mount: (stage, state) => frames(stage, 'option', state, (into, add) => {
       const states = [['Selected', { current: true }], ['Not selected', {}], ['Not available', { disabled: true }]];
-      into.append(make('div', { className: 'states' }, ...states.map(([title, props]) => { const b = nativeOf(optionButton('Continue', props)); add(b); return make('div', {}, make('small', { textContent: title }), b); })));
+      into.add(box('states', ...states.map(([title, props]) => { const b = optionButton('Continue', props); add(b); return box('', createView(ELEMENT.NOTE, { text: title }), b); })));
     }),
   },
   dawn: {
     title: 'Loading screen', kind: 'Stained glass', groups: ['dawn'], note: 'The campaign and the playgrounds show it while they load, and so does this page. The rail, the lit panes and the gem of the bar are generated glass.',
     mount(stage, state) {
-      let screen = null, shown = '', frame = 0;
+      let screen = null, shown = '', stop = null;
       const says = (share) => (share < .42 ? 'Loading battle artwork…' : share < .85 ? 'Loading the battlefield…' : share < 1 ? 'Placing combatants…' : 'Battle ready');
-      const clear = () => { cancelAnimationFrame(frame); screen?.remove(); };
+      const clear = () => { stop?.(); screen?.remove(); };
       return {
         update() {
           const v = state.values.dawn, sign = `${v.view} ${v.place}`, glass = { seed: v.bar, pane: v.pane, loose: v.loose / 100, slant: v.slant / 100, lead: v.lead === 100 ? undefined : .6 * v.lead / 100, texture: v.texture / 100 };
@@ -262,8 +274,8 @@ export const ELEMENTS = {
             screen = createComponent(COMPONENT.LOADING_SCREEN, { title: PLACES[v.place][1], parent: stage, glass });
             if (v.view === DAWN.FAILED) screen.fail('This could not be loaded. Check the connection, then try again.', () => state.set('dawn', { view: DAWN.RUNS }));
             if (v.view === DAWN.RUNS) {
-              const start = performance.now(), run = (now) => { const share = (now - start) % 8000 / 7000; screen.show(share, says(share)); frame = requestAnimationFrame(run); };
-              frame = requestAnimationFrame(run);
+              const start = now();
+              stop = everyFrame((time) => { const share = (time - start) % 8000 / 7000; screen.show(share, says(share)); });
             }
           } else screen.glass(glass);
           if (v.view === DAWN.STILL) screen.show(v.progress / 100, says(v.progress / 100));
@@ -277,25 +289,24 @@ export const ELEMENTS = {
     mount(stage, state) {
       const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
       const add = (owner, dark, title) => {
-        const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
+        const open = button('Open the backpack', () => show(true), { classes: 'glass-reopen', hidden: true });
         const pack = createComponent(COMPONENT.BACKPACK, { owner, dark, closed: () => show(false), send({ type, from, to }) {
           if (type !== ACTION.SWAP) return false;
           [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
           return true;
         } });
-        const packed = () => nativeOf(pack.view);
-        const show = (on) => { packed().hidden = !on; open.hidden = on; (on ? packed().querySelector('.glass-close') : open).focus(); };
-        const figure = make('figure', {}, make('figcaption', { textContent: title }), packed(), open);
-        packs.push({ pack, dark, figure, owner });
-        return figure;
+        const show = (on) => { pack.view.set({ hidden: !on }); open.set({ hidden: on }); (on ? pack.view.firstWithClass('glass-close') : open).focus(); };
+        const own = figure(caption(title), pack.view, open);
+        packs.push({ pack, dark, figure: own, owner });
+        return own;
       };
       const some = ownerOf(PACK), many = ownerOf([...PACK, ...PACK, ...PACK].slice(0, 58));
-      stage.append(make('div', { className: 'both-looks packs' }, add(some, true, 'Dark glass'), add(some, false, 'Light glass'), add(many, true, 'Dark glass, more than fits'), add(many, false, 'Light glass, more than fits')));
+      stage.add(box('both-looks packs', add(some, true, 'Dark glass'), add(some, false, 'Light glass'), add(many, true, 'Dark glass, more than fits'), add(many, false, 'Light glass, more than fits')));
       return {
         update() {
           const { window: frame, item } = state.values, { dark: _, ...glass } = order('window', frame);
-          for (const { pack, dark, figure } of packs) { figure.hidden = item.look === (dark ? LOOK.LIGHT : LOOK.DARK); pack.update({ slots: slotGlass('item', item), frame: { ...NOTHING, ...glass }, size: item.size }); }
+          for (const { pack, dark, figure: own } of packs) { own.set({ hidden: item.look === (dark ? LOOK.LIGHT : LOOK.DARK) }); pack.update({ slots: slotGlass('item', item), frame: { ...NOTHING, ...glass }, size: item.size }); }
         },
         dispose() { for (const { pack } of packs) pack.dispose(); },
       };
@@ -305,20 +316,19 @@ export const ELEMENTS = {
     title: 'Close button', kind: 'Stained glass', groups: ['window'], note: 'The round button on the corner of a window, made of the same glass and lead as its frame. Above in its size, below four times as large.',
     mount(stage, state) {
       const parts = [true, false].map((dark) => {
-        const button = createComponent(COMPONENT.CLOSE_BUTTON, { dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), nativeOf(button.view), large);
-        return { dark, button, large, figure };
+        const close = createComponent(COMPONENT.CLOSE_BUTTON, { dark }), large = box('close-large');
+        return { dark, close, large, figure: figure(caption(dark ? 'Dark glass' : 'Light glass'), close.view, large) };
       });
-      stage.append(make('div', { className: 'both-looks packs' }, ...parts.map(({ figure }) => figure)));
+      stage.add(box('both-looks packs', ...parts.map((part) => part.figure)));
       return {
         update() {
           const { dark: _, ...glass } = order('window', state.values.window);
-          for (const { dark, button, large } of parts) {
-            button.update({ ...NOTHING, ...glass });
-            const canvas = glassCanvas({ ...glass, dark, close: true, width: 40, height: 40, ratio: 8 });
-            large.replaceChildren(nativeOf(canvas));
+          for (const { dark, close, large } of parts) {
+            close.update({ ...NOTHING, ...glass });
+            large.clear().add(glassCanvas({ ...glass, dark, close: true, width: 40, height: 40, ratio: 8 }));
           }
         },
-        dispose() { for (const { button } of parts) button.dispose(); },
+        dispose() { for (const { close } of parts) close.dispose(); },
       };
     },
   },
@@ -327,13 +337,13 @@ export const ELEMENTS = {
     mount(stage, state) {
       const parts = [], ORDER = ['Slot order', 'Name', 'Quantity'].map((text) => ({ id: text, text }));
       const figures = [true, false].map((dark) => {
-        const field = make('div', {}, make('input', { type: 'search', placeholder: 'Search the backpack…', ariaLabel: 'Search' })), kinds = ['All', 'Equipment', 'Materials'].map((textContent, i) => make('button', { type: 'button', textContent, ariaPressed: String(!i) }));
+        const field = box('', createView(ELEMENT.SEARCH_FIELD, { placeholder: 'Search the backpack…', label: 'Search' })), kinds = ['All', 'Equipment', 'Materials'].map((text, i) => button(text, null, { pressed: !i }));
         const menu = createDropMenu({ dark, label: 'Sort items', icon: '<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>', options: ORDER, value: 'Slot order' });
-        for (const kind of kinds) kind.onclick = () => { for (const one of kinds) one.ariaPressed = String(one === kind); };
+        for (const kind of kinds) kind.onPress(() => { for (const one of kinds) one.set({ pressed: one === kind }); });
         parts.push(menu, dressField(field, { dark }), ...kinds.map((kind) => dressPlate(kind, { dark })));
-        return make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), make('div', { className: `glass-window controls${dark ? ' dark' : ''}` }, field, nativeOf(menu.view), make('div', { className: 'kinds' }, ...kinds)));
+        return figure(caption(dark ? 'Dark glass' : 'Light glass'), box(`glass-window controls${dark ? ' dark' : ''}`, field, menu.view, box('kinds', ...kinds)));
       });
-      stage.append(make('div', { className: 'both-looks packs' }, ...figures));
+      stage.add(box('both-looks packs', ...figures));
       return { update() { const { dark: _, ...glass } = order('window', state.values.window); for (const part of parts) part.update({ ...NOTHING, ...glass }); }, dispose() { for (const part of parts) part.dispose(); } };
     },
   },
@@ -345,14 +355,14 @@ export const ELEMENTS = {
         let chosen = 1;
         const show = () => bar.show(BAR.map((id, i) => ({ ...skillLook(id), key: i + 1, selected: i === chosen, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0, pressed: () => { chosen = i; show(); } })));
         show();
-        return { dark, bar, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), nativeOf(bar.view)) };
+        return { dark, bar, figure: figure(caption(dark ? 'Dark glass' : 'Light glass'), bar.view) };
       });
-      stage.append(make('div', { className: 'both-looks' }, ...bars.map(({ figure }) => figure)));
+      stage.add(box('both-looks', ...bars.map((one) => one.figure)));
       return {
         update() {
           const { skill } = state.values;
-          for (const { dark, bar, figure } of bars) {
-            figure.hidden = skill.look === (dark ? LOOK.LIGHT : LOOK.DARK);
+          for (const { dark, bar, figure: own } of bars) {
+            own.set({ hidden: skill.look === (dark ? LOOK.LIGHT : LOOK.DARK) });
             bar.glass(slotGlass('skill', skill), skill.size);
           }
         },
@@ -363,13 +373,13 @@ export const ELEMENTS = {
   title: {
     title: 'Title of a window', kind: 'Stained glass', groups: ['title'], note: 'Above as it stands in a window, dim and fading to the left. Below the glass by itself.',
     mount(stage, state) {
-      const name = make('span'), header = make('header', {}, name), sheet = make('div', { className: 'title-sheet' }), both = [header, sheet];
-      stage.append(make('div', { className: 'title-parts' }, make('section', { className: 'smoked-window' }, header), sheet));
+      const name = createView(ELEMENT.TEXT), header = createView(ELEMENT.HEADER, {}, name), sheet = box('title-sheet'), both = [header, sheet];
+      stage.add(box('title-parts', createView(ELEMENT.SECTION, { classes: 'smoked-window' }, header), sheet));
       let dressed = null;
       return {
         update() {
           const v = state.values.title;
-          name.textContent = TITLES[v.window][0];
+          name.setText(TITLES[v.window][0]);
           for (const el of both) sized(el, v);
           if (dressed) for (const glass of dressed) glass.update({ ...NOTHING, ...orderTitle(v) });
           else dressed = both.map((el) => dressInGlass(el, orderTitle(v)));
@@ -382,10 +392,10 @@ export const ELEMENTS = {
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
-    mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= createComponent(COMPONENT.SETTINGS); settingsWindow.open(); } })); },
+    mount(stage) { stage.add(button('Open the window', () => { settingsWindow ??= createComponent(COMPONENT.SETTINGS); settingsWindow.open(); })); },
   },
-  items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
-  skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },
+  items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemArt(id)).map(([id, item]) => tile(itemArt(id), item.n || id))) },
+  skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(skillArt(id), skill.n || id))) },
   pointers: {
     title: 'Pointers', kind: 'In the game now', editor: true, note: 'Point at a card to try it, click it to change its sign.',
     mount: (stage, state, panel) => pointerEditor(stage, panel),
@@ -394,8 +404,9 @@ export const ELEMENTS = {
 let settingsWindow = null;
 
 /** The page: `list` gets the selector, `stage` the element, `panel` its controls, `note` a word about it. The address keeps every choice. */
-export function mountComponents({ list, stage, panel, note }) {
-  const query = new URLSearchParams(location.search), values = {};
+export function mountComponents(page) {
+  const list = wrap(page.list), stage = wrap(page.stage), panel = wrap(page.panel), note = wrap(page.note);
+  const query = new URL(pageAddress()).searchParams, values = {};
   const usualOf = (group) => Object.fromEntries(Object.entries(fieldsOf(group)).map(([id, f]) => [id, f.usual]));
   const fit = (f, value) => (f.seed ? Math.min(2 ** 32 - 1, value) : f.tick ? +!!value : f.list ? (f.list.some(([v]) => v === value) ? value : f.usual) : Math.min(f.max, Math.max(f.min, value)));
   for (const group of Object.keys(CONTROLS)) { // in the address: `panel=seed7-detail50`, only what is not as usual
@@ -411,78 +422,79 @@ export function mountComponents({ list, stage, panel, note }) {
   const state = { values, set(group, change) { Object.assign(values[group], change); refresh(); } };
 
   function remember() {
-    const url = new URL(location.href);
+    const url = new URL(pageAddress());
     url.searchParams.set('show', current);
     for (const group of Object.keys(CONTROLS)) {
       const words = Object.entries(usualOf(group)).filter(([id, usual]) => values[group][id] !== usual).map(([id]) => id + values[group][id]);
       if (words.length) url.searchParams.set(group, words.join('-')); else url.searchParams.delete(group);
     }
-    history.replaceState(null, '', url);
+    showAddress(url.href);
   }
   function refresh() { soon.cancel(); for (const say of says) say(); live?.update?.(); remember(); }
   const later = () => { for (const say of says) say(); soon.in(60); };
 
   /** One control. Counts also say how many of the lines have found room. */
   function control(group, id, f) {
-    const v = values[group], input = f.list ? make('select', {}, ...f.list.map(([value, title]) => new Option(title, value)))
-      : make('input', f.tick ? { type: 'checkbox' } : f.seed ? { type: 'number', min: 0, max: 2 ** 32 - 1, required: true } : { type: 'range', min: f.min, max: f.max, step: f.step });
-    input.id = `${group}-${id}`;
-    const output = f.list || f.seed || f.tick ? null : make('output', { htmlFor: input.id });
+    const v = values[group], key = `${group}-${id}`;
+    const input = f.list ? createView(ELEMENT.SELECT, { id: key, options: f.list })
+      : f.tick ? createView(ELEMENT.CHECKBOX, { id: key })
+      : f.seed ? createView(ELEMENT.NUMBER_FIELD, { id: key, min: 0, max: 2 ** 32 - 1, required: true })
+      : createView(ELEMENT.RANGE, { id: key, min: f.min, max: f.max, step: f.step });
+    const output = f.list || f.seed || f.tick ? null : createView(ELEMENT.OUTPUT, { forId: key });
     says.push(() => {
-      if (f.tick) input.checked = !!v[id];
-      else if (document.activeElement !== input || !f.seed) input.value = v[id];
+      if (f.tick) input.set({ on: !!v[id] });
+      else if (!input.hasFocus() || !f.seed) input.set({ value: v[id] });
       if (!output) return;
-      if (f.min !== AUTO) { output.value = v[id] + f.unit; return; }
+      if (f.min !== AUTO) { output.set({ value: v[id] + f.unit }); return; }
       const there = planGlass({ width: v.width, height: v.height, ...order(group, v) }).counts[id];
-      output.value = v[id] === AUTO ? `Auto: ${there}` : there < v[id] ? `${v[id]}, room for ${there}` : String(v[id]);
+      output.set({ value: v[id] === AUTO ? `Auto: ${there}` : there < v[id] ? `${v[id]}, room for ${there}` : String(v[id]) });
     });
-    if (f.list) input.onchange = () => { v[id] = +input.value; refresh(); };
-    else if (f.tick) input.onchange = () => { v[id] = +input.checked; refresh(); };
-    else input.oninput = () => { if (input.checkValidity()) { v[id] = input.valueAsNumber; later(); } };
-    return make('label', { title: f.hint || '' }, f.title, ...(output ? [output] : []), input);
+    if (f.list) input.listen(EVENT.CHANGE, () => { v[id] = +input.value; refresh(); });
+    else if (f.tick) input.listen(EVENT.CHANGE, () => { v[id] = +input.on; refresh(); });
+    else input.listen(EVENT.INPUT, () => { if (input.valid) { v[id] = input.number; later(); } });
+    return createView(ELEMENT.LABEL, { title: f.hint || '' }, f.title, output, input);
   }
   function controls(group, alone) {
-    const { title, sections } = CONTROLS[group], box = make('details', { open: alone || group === 'panel' }, make('summary', { textContent: title }));
+    const { title, sections } = CONTROLS[group], sheet = createView(ELEMENT.DETAILS, { open: alone || group === 'panel' }, createView(ELEMENT.SUMMARY, { text: title }));
     for (const [name, fields] of Object.entries(sections)) {
-      if (name) box.append(make('h3', { textContent: name }));
-      for (const [id, f] of Object.entries(fields)) if (alone || id !== 'view') box.append(control(group, id, f));
+      if (name) sheet.add(heading(name));
+      for (const [id, f] of Object.entries(fields)) if (alone || id !== 'view') sheet.add(control(group, id, f));
     }
-    const buttons = make('div', { className: 'buttons' });
+    const buttons = box('buttons');
     if (fieldsOf(group).seed) {
-      buttons.append(make('button', { type: 'button', textContent: 'Another seed', onclick: () => state.set(group, { seed: Math.floor(mulberry32(values[group].seed + 1)() * 1e5) }) }),
-        make('button', { type: 'button', textContent: 'Save as PNG', onclick: () => save(group) }));
+      buttons.add(button('Another seed', () => state.set(group, { seed: Math.floor(mulberry32(values[group].seed + 1)() * 1e5) })), button('Save as PNG', () => save(group)));
     }
-    buttons.append(make('button', { type: 'button', textContent: 'Reset', onclick: () => state.set(group, usualOf(group)) }));
-    box.append(buttons);
+    buttons.add(button('Reset', () => state.set(group, usualOf(group))));
+    sheet.add(buttons);
     if (fieldsOf(group).seed) {
-      const code = make('pre');
+      const code = createView(ELEMENT.PRE);
       says.push(() => {
         const own = Object.entries(order(group, values[group])).filter(([id, value]) => id === 'seed' || value !== PRESETS[group][1][id]).map(([id, value]) => `${id}: ${typeof value === 'string' ? `'${value}'` : value}`);
-        code.textContent = `dressInGlass(element, {\n  ...${PRESETS[group][0]},\n  ${own.join(',\n  ')},\n});`;
+        code.setText(`dressInGlass(element, {\n  ...${PRESETS[group][0]},\n  ${own.join(',\n  ')},\n});`);
       });
-      box.append(make('h3', { textContent: 'In code' }), code);
+      sheet.add(heading('In code'), code);
     }
-    return box;
+    return sheet;
   }
   async function save(group) {
-    const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => nativeOf(glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 })).toBlob(done));
-    download(blob, `glass-${group}-${seed}.png`);
+    const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v;
+    download(await canvasBlob(glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 })), `glass-${group}-${seed}.png`);
   }
 
   const buttons = {};
   for (const kind of new Set(Object.values(ELEMENTS).map((e) => e.kind))) {
-    list.append(make('h2', { textContent: kind }));
-    for (const [id, element] of Object.entries(ELEMENTS)) if (element.kind === kind) list.append(buttons[id] = make('button', { type: 'button', textContent: element.title, onclick: () => show(id) }));
+    list.add(createView(ELEMENT.SUBTITLE, { text: kind }));
+    for (const [id, element] of Object.entries(ELEMENTS)) if (element.kind === kind) list.add(buttons[id] = button(element.title, () => show(id)));
   }
   function show(id) {
     live?.dispose?.();
-    stage.replaceChildren();
+    stage.clear();
     current = id; says = [];
     const element = ELEMENTS[id], groups = element.groups || [];
-    for (const [key, button] of Object.entries(buttons)) button.ariaCurrent = String(key === id);
-    note.textContent = element.note || '';
-    panel.replaceChildren(...groups.map((group) => controls(group, groups.length === 1)));
-    panel.hidden = !groups.length && !element.editor; // an editor fills the panel itself
+    for (const [key, own] of Object.entries(buttons)) own.set({ current: key === id });
+    note.setText(element.note || '');
+    panel.clear().add(...groups.map((group) => controls(group, groups.length === 1)));
+    panel.set({ hidden: !groups.length && !element.editor }); // an editor fills the panel itself
     live = element.mount(stage, state, panel) || null;
     refresh();
   }

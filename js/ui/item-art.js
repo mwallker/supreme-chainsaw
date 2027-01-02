@@ -17,9 +17,3 @@ export const itemArt = (id) => (itemPicture(id) ? { src: itemPicture(id), classe
 /** What a menu shows before an item: its picture, or its sign. */
 export const itemSign = (id) => ({ art: itemArt(id) ?? undefined, glyph: ITEMS[id].i });
 
-/** The same as markup, for what is still written as text. Empty if there is none. */
-export function itemIcon(id) {
-  const src = itemPicture(id);
-  if (!src) return '';
-  return `<span class="item-art" aria-hidden="true" style="background: url(${src}) center / contain no-repeat"></span>`;
-}

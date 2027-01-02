@@ -7,10 +7,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 const ALWAYS = new Set(['ui/no-browser-menu.js']);
 /** The 3D renderer is outside the rule for what three.js needs, but not for the interface it makes itself: those files are listed too. */
 const NOT_MOVED = [
-  'ui/components/pointer-editor.js',
-  'ui/components/showroom.js',
-  'ui/dom.js',
-  'ui/skill-art.js',
 ];
 
 /** These make canvases only to draw textures for three.js on them, which is on the 3D side of the boundary. */

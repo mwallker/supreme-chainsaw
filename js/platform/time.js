@@ -19,6 +19,12 @@ export function everyEvenHidden(ms, run) {
     return () => worker.terminate();
   } catch { return every(ms, run); }
 }
+/** Runs `run` some time after it was last asked for: `in(ms)` asks, anew each time, and `cancel()` takes it back. */
+export function delayed(run) {
+  let stop = null;
+  const cancel = () => stop?.();
+  return { cancel, in(ms) { cancel(); stop = after(ms, run); } };
+}
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** Runs `run(time)` before the next picture is shown. Returns what takes it back. */
 export function nextFrame(run) {

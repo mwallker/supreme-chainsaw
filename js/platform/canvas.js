@@ -52,3 +52,13 @@ export function pixelsOf(picture) {
   pen.drawImage(picture, 0, 0);
   return pen.getImageData(0, 0, width, height);
 }
+/** The picture on a canvas view as a file, for saveFile(). The promise gives a blob. */
+export const canvasBlob = (view) => new Promise((done) => view.native.toBlob(done));
+/** A canvas view with the pictures of `views`, all of `side` × `side` pixels, in a row. */
+export function canvasRow(views, side) {
+  const row = createView(ELEMENT.CANVAS);
+  row.native.width = side * views.length; row.native.height = side;
+  const pen = row.native.getContext('2d');
+  views.forEach((view, i) => pen.drawImage(view.native, i * side, 0));
+  return row;
+}
