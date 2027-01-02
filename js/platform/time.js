@@ -15,7 +15,8 @@ export function nextFrame(run) {
 /** Runs `run(time)` before every picture from the next one on. Returns what stops it; `run` may call that. */
 export function everyFrame(run) {
   let stopped = false, frame = 0;
-  const step = (time) => { run(time); if (!stopped) frame = requestAnimationFrame(step); };
+  // The next one is asked for first, so that an error in `run` does not end it all. Stopping takes that back.
+  const step = (time) => { if (stopped) return; frame = requestAnimationFrame(step); run(time); };
   frame = requestAnimationFrame(step);
   return () => { stopped = true; cancelAnimationFrame(frame); };
 }

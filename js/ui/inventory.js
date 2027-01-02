@@ -30,6 +30,55 @@ export function inventoryCategory(stack) {
   return 'other';
 }
 
+// The kinds of items that one can choose, each with its sign.
+export const CATEGORIES = [ ['', 'All items', '✣'], ['equipment', 'Equipment', '⚔'], ['consumables', 'Consumables', '⚗'], ['materials', 'Materials', '◆'], ['other', 'Other items', '▣'] ];
+
+// What a slot does. `ref` names its stack, and '' an empty place of the backpack. `craft` is the place in the crafting grid and `eslot` that of the
+// equipment, for a slot that is one.
+
+export function pressSlot(host, ref, x, y, { craft } = {}) {
+  if (craft != null) { host.craftSlots[+craft] = null; host.renderPanel('craft'); return; }
+  if (ref === '') return;
+  if (host.picking != null) {
+    const first = host.picking;
+    host.picking = null;
+    if (first !== ref) host.send({ type: 'combine', refs: [first, ref] });
+    host.renderPanel('inventory');
+    return;
+  }
+  host.itemMenu(ref, x, y);
+}
+/** Whether what is dragged would do something here: true or false to mark the slot by, and null to leave it as it is. */
+export function dragOverSlot(host, ref, x, y, { craft, eslot } = {}) {
+  if (host.dragRef == null || host.dragRef === ref) return null;
+  if (craft != null) return true;
+  if (ref === '') return null;
+  const me = host.me();
+  const a = stackAt(me, host.dragRef), b = stackAt(me, ref);
+  if (!a || !b) return eslot ? true : null;
+  const m = matchCombination([a, b]);
+  if (m) host.popups.showTip(`<h4>Combine → ${esc(describeResult(m))}</h4>`, x, y);
+  return !!m;
+}
+export function dropOnSlot(host, src, ref, { craft, eslot } = {}) {
+  if (src === '' || src === ref) return;
+  if (craft != null) { host.setCraftSlot(+craft, src); return; }
+  if (eslot) {
+    const me = host.me();
+    const tgt = stackAt(me, ref), from = stackAt(me, src);
+    if (tgt && from && matchCombination([from, tgt])) host.send({ type: 'combine', refs: [src, ref] });
+    else if (!src.startsWith('eq:')) host.send({ type: 'equip', ref: +src });
+    return;
+  }
+  if (ref === '') return;
+  const me = host.me();
+  const a = stackAt(me, src), b = stackAt(me, ref);
+  const m = a && b && matchCombination([a, b]);
+  if (m) host.send({ type: 'combine', refs: [src, ref] });
+  else if (!src.startsWith('eq:') && !ref.startsWith('eq:')) host.send({ type: 'swap', from: +src, to: +ref });
+  else host.toast("Those don't combine.");
+}
+
 export class Inventory {
   constructor(host) { this.host = host; this.state = { query: '', type: '', sort: 'slot', group: false, searchOpen: false }; }
   // ================================================================ inventory
@@ -50,8 +99,7 @@ export class Inventory {
     const host = this.host, me = host.me(), state = this.state;
     const gold = countItem(me, 'gold'), used = me.inv.filter(Boolean).length;
     const shell = make('div', { className: 'inventory-shell' });
-    const categories = [ ['', 'All items', '✣'], ['equipment', 'Equipment', '⚔'], ['consumables', 'Consumables', '⚗'], ['materials', 'Materials', '◆'], ['other', 'Other items', '▣'] ];
-    shell.innerHTML = `<div class="inventory-layout"><div class="inventory-categories" role="group" aria-label="Item categories">${categories.map(([id,label,glyph]) => `<button type="button" class="inventory-category" data-type="${id}" aria-label="${label}" title="${label}" aria-pressed="${state.type === id}">${glyph}</button>`).join('')}</div>
+    shell.innerHTML = `<div class="inventory-layout"><div class="inventory-categories" role="group" aria-label="Item categories">${CATEGORIES.map(([id,label,glyph]) => `<button type="button" class="inventory-category" data-type="${id}" aria-label="${label}" title="${label}" aria-pressed="${state.type === id}">${glyph}</button>`).join('')}</div>
       <div class="inventory-main"><div class="inventory-toolbar"><span class="inventory-rule"></span>
       <button type="button" class="inventory-search-toggle" aria-label="Search items" title="${state.query.trim() ? 'Search items (filter active)' : 'Search items'}" data-active="${Boolean(state.query.trim())}" aria-expanded="${state.searchOpen}">${SEARCH_ICON}</button>
       <span class="inventory-sort-wrap" title="Sort items">${icon('<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>')}<select class="inventory-sort" aria-label="Sort items"><option value="slot">Slot order</option><option value="name">Name</option><option value="quantity">Quantity</option></select></span>
@@ -120,55 +168,23 @@ export class Inventory {
   wireSlots(root) {
     $$('.slot', root).forEach((el) => {
       const ref = el.dataset.ref;
-      el.onclick = (ev) => {
-        if (el.dataset.craft != null) { this.host.craftSlots[+el.dataset.craft] = null; this.host.renderPanel('craft'); return; }
-        if (ref === '') return;
-        if (this.host.picking != null) {
-          const first = this.host.picking;
-          this.host.picking = null;
-          if (first !== ref) this.host.send({ type: 'combine', refs: [first, ref] });
-          this.host.renderPanel('inventory');
-          return;
-        }
-        this.host.itemMenu(ref, ev.clientX, ev.clientY);
-      };
+      const slot = () => ({ craft: el.dataset.craft, eslot: el.dataset.eslot });
+      el.onclick = (ev) => pressSlot(this.host, ref, ev.clientX, ev.clientY, slot());
       el.oncontextmenu = (ev) => { ev.preventDefault(); if (ref !== '') this.host.itemMenu(ref, ev.clientX, ev.clientY); };
       el.ondragstart = (ev) => { ev.dataTransfer.setData('text/plain', ref); this.host.dragRef = ref; };
       el.ondragend = () => { this.host.dragRef = null; $$('.slot').forEach((s) => s.classList.remove('combo-ok', 'combo-no')); };
       el.ondragover = (ev) => {
         ev.preventDefault();
-        if (this.host.dragRef == null || this.host.dragRef === ref) return;
-        if (el.dataset.craft != null) { el.classList.add('combo-ok'); return; }
-        if (ref === '') return;
-        const me = this.host.me();
-        const a = stackAt(me, this.host.dragRef), b = stackAt(me, ref);
-        if (!a || !b) { if (el.dataset.eslot) el.classList.add('combo-ok'); return; }
-        const m = matchCombination([a, b]);
-        el.classList.toggle('combo-ok', !!m);
-        el.classList.toggle('combo-no', !m);
-        if (m) this.host.popups.showTip(`<h4>Combine → ${esc(describeResult(m))}</h4>`, ev.clientX, ev.clientY);
+        const fits = dragOverSlot(this.host, ref, ev.clientX, ev.clientY, slot());
+        if (fits === null) return;
+        el.classList.toggle('combo-ok', fits);
+        el.classList.toggle('combo-no', !fits);
       };
       el.ondragleave = () => el.classList.remove('combo-ok', 'combo-no');
       el.ondrop = (ev) => {
         ev.preventDefault();
         el.classList.remove('combo-ok', 'combo-no');
-        const src = ev.dataTransfer.getData('text/plain');
-        if (src === '' || src === ref) return;
-        if (el.dataset.craft != null) { this.host.setCraftSlot(+el.dataset.craft, src); return; }
-        if (el.dataset.eslot) {
-          const me = this.host.me();
-          const tgt = stackAt(me, ref), from = stackAt(me, src);
-          if (tgt && from && matchCombination([from, tgt])) this.host.send({ type: 'combine', refs: [src, ref] });
-          else if (!src.startsWith('eq:')) this.host.send({ type: 'equip', ref: +src });
-          return;
-        }
-        if (ref === '') return;
-        const me = this.host.me();
-        const a = stackAt(me, src), b = stackAt(me, ref);
-        const m = a && b && matchCombination([a, b]);
-        if (m) this.host.send({ type: 'combine', refs: [src, ref] });
-        else if (!src.startsWith('eq:') && !ref.startsWith('eq:')) this.host.send({ type: 'swap', from: +src, to: +ref });
-        else this.host.toast("Those don't combine.");
+        dropOnSlot(this.host, ev.dataTransfer.getData('text/plain'), ref, slot());
       };
     });
   }

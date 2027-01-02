@@ -7,10 +7,10 @@ const TAGS = {
   [ELEMENT.BOX]: 'div', [ELEMENT.SECTION]: 'section', [ELEMENT.HEADER]: 'header', [ELEMENT.FOOTER]: 'footer', [ELEMENT.DIALOG]: 'dialog',
   [ELEMENT.TITLE]: 'h1', [ELEMENT.SUBTITLE]: 'h2', [ELEMENT.HEADING]: 'h3', [ELEMENT.PARAGRAPH]: 'p', [ELEMENT.TEXT]: 'span', [ELEMENT.NOTE]: 'small',
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
-  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
+  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
 };
-const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range' };
+const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
 
 /** What set() and createView() take, and what each of them does to an element. */
 const aria = (name) => (node, value) => { node[name] = String(value); };
@@ -22,7 +22,7 @@ const PROPS = {
   min: property('min'), max: property('max'), step: property('step'), value: property('value'), on: property('checked'),
   label: aria('ariaLabel'), blocked: aria('ariaDisabled'), pressed: aria('ariaPressed'), current: aria('ariaCurrent'), expanded: aria('ariaExpanded'),
   marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
-  alt: property('alt'), src: property('src'),
+  alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
   options(node, list) { node.replaceChildren(...list.map(([value, name]) => new Option(name, value))); },
@@ -37,6 +37,9 @@ const HEARD = {
   [EVENT.KEY]: ['keydown', keyOf],
   [EVENT.INPUT]: ['input'],
   [EVENT.CHANGE]: ['change'],
+  [EVENT.SCROLL]: ['scroll'],
+  // the menu of the browser stays away
+  [EVENT.MENU]: ['contextmenu', (event) => { event.preventDefault(); return { x: event.clientX, y: event.clientY }; }],
 };
 
 class View {
@@ -91,6 +94,36 @@ class View {
     node.addEventListener(type, heard, capture);
     return () => node.removeEventListener(type, heard, capture);
   }
+  /**
+   * Dragging and dropping. What is dragged carries the text `data`: `started()` and `ended()` tell of it where it starts, `over({ x, y })` and `left()` where it
+   * is held, and `dropped(data, { x, y })` where it is let go.
+   */
+  onDrag({ data, started, ended, over, left, dropped }) {
+    const node = this.native, at = (event) => ({ x: event.clientX, y: event.clientY });
+    node.addEventListener('dragstart', (event) => { event.dataTransfer.setData('text/plain', data); started?.(); });
+    node.addEventListener('dragend', () => ended?.());
+    node.addEventListener('dragover', (event) => { event.preventDefault(); over?.(at(event)); });
+    node.addEventListener('dragleave', () => left?.());
+    node.addEventListener('drop', (event) => { event.preventDefault(); dropped?.(event.dataTransfer.getData('text/plain'), at(event)); });
+  }
+  /**
+   * Follows the pointer from where it is pressed until it is let go. `start({ y, on })` is called for a press, `on(view)` says whether it was on that
+   * view, and it returns `move(y)`, which is called for the press and for every move after it.
+   */
+  onPointerDrag(start) {
+    const node = this.native;
+    let move = null;
+    node.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      node.setPointerCapture(event.pointerId);
+      move = start({ y: event.clientY, on: (view) => event.target === view.native });
+      move(event.clientY);
+    });
+    node.addEventListener('pointermove', (event) => move?.(event.clientY));
+    for (const type of ['pointerup', 'pointercancel']) node.addEventListener(type, () => { move = null; });
+  }
+  /** Where on the screen its upper edge is, and how tall it is with the border. */
+  bounds() { const { top, height } = this.native.getBoundingClientRect(); return { top, height }; }
   /** Calls `run({ x, y })` for a click, a tap or the keys that press. */
   onPress(run) { return this.listen(EVENT.PRESS, run); }
 

@@ -35,4 +35,8 @@ export const pixelRatio = () => window.devicePixelRatio || 1;
 export const pageAddress = () => location.href;
 /** Goes to another address, or loads the page again. */
 export const goTo = (address) => location.assign(address);
+/** Every view of the page with this class. */
+export const withClass = (name) => Array.from(document.getElementsByClassName(name), wrap);
+/** A screen that is touched, with no pointer that could hover. */
+export const noHover = () => matchMedia('(hover: none)').matches;
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
