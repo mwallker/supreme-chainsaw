@@ -108,9 +108,12 @@ export class Panels extends Part {
     const panel = createView(ELEMENT.BOX, { classes: `panel dock-${dock} hidden`, id: 'panel-' + id, style }, header, body);
     findById('panels').add(panel);
     header.onPointerDrag((press) => {
-      if (press.onButton) return null;
+      if (press.onButton || this.touchMode) return null;
       const from = panel.bounds(), ox = press.x - from.left, oy = press.y - from.top;
-      return ({ x, y }) => panel.setStyle('left', `${x - ox}px`).setStyle('top', `${Math.max(0, y - oy)}px`).setStyle('right', 'auto').setStyle('bottom', 'auto');
+      return ({ x, y }) => {
+        if (x === press.x && y === press.y) return; // only a real movement takes it off its place
+        panel.setStyle('left', `${x - ox}px`).setStyle('top', `${Math.max(0, y - oy)}px`).setStyle('right', 'auto').setStyle('bottom', 'auto');
+      };
     });
     this.panels[id] = { el: panel, body, heading, dock };
     return panel;

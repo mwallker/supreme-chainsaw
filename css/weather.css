@@ -1,7 +1,7 @@
 /* The weather over the scene, js/ui/weather.js: a wash of color and two layers of drops, flakes or grit, each a tile of 400 × 400 that moves by its
    own size and so never seems to end. It is moved by transforms alone, which the browser does without painting anything anew. */
-#wxfx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; opacity: 0; }
-#wxfx[data-kind]:not([data-kind=clear]) { opacity: 1; transition: opacity 2.5s ease-out; }
+#wxfx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; opacity: 0; transition: opacity 2.5s ease-out; }
+#wxfx.on { opacity: 1; }
 #wxfx > div { position: absolute; }
 #wxfx .wx-wash { inset: 0; }
 #wxfx .wx-far, #wxfx .wx-near { inset: -400px -25% -15% -25%; display: none; }
