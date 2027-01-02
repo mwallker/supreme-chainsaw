@@ -9,39 +9,29 @@ npm run build
 npm run preview    # http://localhost:8081
 ```
 
-## Cloudflare Pages
+## Cloudflare
 
-Choose the way before making the project: one made by upload cannot be connected to Git later, a new project is needed for that.
+The page is a Worker with static assets, named `supreme-chainsaw`. `wrangler.jsonc` in the root makes it upload `dist/` and
+nothing else.
 
 ### From GitHub: every push to `main` publishes
 
-1. Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) and select **Create application**.
-2. At the bottom follow the link to Pages, then select **Import an existing Git repository**.
-3. Sign in to GitHub, select this repository and **Begin setup**.
-4. Fill in:
-   - Project name: becomes the address, `<name>.pages.dev`
-   - Production branch: `main`
-   - Framework preset: none
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-5. Select **Save and Deploy**.
+In the dashboard open **Workers & Pages** > `supreme-chainsaw` > **Settings** > **Build**:
 
-Node.js 22, the default there, is what the build was made with. Other branches get a preview address of their own.
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+- Root directory: `/`
+- **Branch control**: production branch `main`, and untick the builds of other branches, so pull requests build nothing.
 
-### By hand, without GitHub
-
-Under **Create application** > **Get started** > **Drag and drop your files**, name the project, drop the folder `dist` and
-deploy. For the next version select **Create a new deployment** in the project. Or from the command line:
+### By hand
 
 ```sh
+npm run build
 npx wrangler login
-npx wrangler pages deploy dist
+npx wrangler deploy
 ```
 
-### Good to know
-
-- `dist/_headers` sets the caching: files in `assets/` are kept for good, because their names change with their content.
-- Cloudflare now recommends Workers with static assets for new projects. Pages still works; these steps are for Pages.
+`dist/_headers` sets the caching: files in `assets/` are kept for good, because their names change with their content.
 
 ## itch.io
 
