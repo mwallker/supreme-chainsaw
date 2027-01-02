@@ -13,7 +13,7 @@
 import { workshop } from '../../render/buildings/workshop.js';
 import { CUT } from './tile.js';
 import { perform, roomIn } from './work.js';
-import { make } from '../dom.js';
+import { make, delayed } from '../dom.js';
 
 /** The background of a menu, and what goes round the option that is selected in it. */
 export const MENU_PANEL = Object.freeze({ seed: 1 });
@@ -79,13 +79,13 @@ export function dressInGlass(element, options = {}) {
     element.style.setProperty('--glass-y', `${content.y.toFixed(1)}px`);
     return paint(task).then((picture) => { if (picture && turn === asked && !gone) draw(canvas, picture); });
   }
-  let wait = 0;
-  const watch = new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(refresh, canvas.dataset.done ? 80 : 0); canvas.dataset.done = 'true'; });
+  const soon = delayed(refresh);
+  const watch = new ResizeObserver(() => { soon.in(canvas.dataset.done ? 80 : 0); canvas.dataset.done = 'true'; });
   watch.observe(element, { box: 'border-box' });
   return {
     canvas,
     /** Changes some of the options. A promise for the moment when the picture is there. */
     update(changes = {}) { own = { ...own, ...changes }; return refresh(); },
-    dispose() { gone = true; clearTimeout(wait); watch.disconnect(); canvas.remove(); for (const name of ['--glass-x', '--glass-y']) element.style.removeProperty(name); },
+    dispose() { gone = true; soon.cancel(); watch.disconnect(); canvas.remove(); for (const name of ['--glass-x', '--glass-y']) element.style.removeProperty(name); },
   };
 }

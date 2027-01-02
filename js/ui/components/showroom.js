@@ -18,7 +18,7 @@ import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
 import { COMPONENT } from '../enums.js';
 import { ACTION } from '../../gameplay/enums.js';
-import { make } from '../dom.js';
+import { make, delayed, download } from '../dom.js';
 
 // ---- controls: a title, then the range, the step and the usual value, and a unit; or a list of choices, or a box to tick. All values are numbers, 1 for a ticked box.
 const AUTO = -1;
@@ -389,7 +389,8 @@ export function mountComponents({ list, stage, panel, note }) {
       if (Object.hasOwn(fields, id)) values[group][id] = fit(fields[id], +value);
     }
   }
-  let current = '', live = null, says = [], wait = 0;
+  let current = '', live = null, says = [];
+  const soon = delayed(() => refresh());
   const state = { values, set(group, change) { Object.assign(values[group], change); refresh(); } };
 
   function remember() {
@@ -401,8 +402,8 @@ export function mountComponents({ list, stage, panel, note }) {
     }
     history.replaceState(null, '', url);
   }
-  function refresh() { clearTimeout(wait); for (const say of says) say(); live?.update?.(); remember(); }
-  const later = () => { for (const say of says) say(); clearTimeout(wait); wait = setTimeout(refresh, 60); };
+  function refresh() { soon.cancel(); for (const say of says) say(); live?.update?.(); remember(); }
+  const later = () => { for (const say of says) say(); soon.in(60); };
 
   /** One control. Counts also say how many of the lines have found room. */
   function control(group, id, f) {
@@ -448,9 +449,7 @@ export function mountComponents({ list, stage, panel, note }) {
   }
   async function save(group) {
     const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
-    const link = make('a', { href: URL.createObjectURL(blob), download: `glass-${group}-${seed}.png` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    download(blob, `glass-${group}-${seed}.png`);
   }
 
   const buttons = {};
