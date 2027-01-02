@@ -13,4 +13,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T3 | `fix/T3-deploy-only-dist-from-main` | Deploy only `dist/` to Cloudflare, and describe building from `main` only | Done |
 | T4 | `feature/T4-rename-emberwake` | Replace the temporary name Emberwake everywhere once the new name is chosen, including the relay Worker `emberwake-relay` and the `RELAY` address that holds it | To do |
 | T5 | `fix/T5-smooth-full-width-main-menu` | Stop the main menu from jumping on pointing, make its changes smooth, and stand its panel at the left edge over the whole height, as on the user's mockup | Done, not tested |
-| T6 | `feature/T6-separate-glass-settings` | Keep the settings of how the stained glass looks apart from the modules that draw it, starting with the main menu | Done, not tested |
+| T6 | `feature/T6-separate-glass-settings` | Keep the settings of how the stained glass looks apart from the modules that draw it, starting with the main menu | Done |
