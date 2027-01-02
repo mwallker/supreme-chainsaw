@@ -1,6 +1,7 @@
 // The round button that closes a window in light glass. It is a piece of the frame: rim, ring and cross are lead over the same opal glass, planned by planClose() in glass/window.js.
 // In a `.glass-window` it stands on the upper right corner. Styles are in css/glass-window.css.
-import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
+import { DARK_WINDOW, LIGHT_WINDOW } from '../data/glass.js';
+import { dressInGlass } from './glass/glass.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
 import { make } from './dom.js';

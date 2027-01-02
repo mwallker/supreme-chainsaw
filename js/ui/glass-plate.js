@@ -1,8 +1,8 @@
 // What one clicks and types in inside of a window of light glass: plates in the glass and lead of its frame, planned by planPlate() in glass/window.js.
 // One that is chosen, open or typed in glows like a chosen slot. Styles are in css/glass-plate.css, the glow is in css/slot.css.
-import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
+import { DARK_WINDOW, LIGHT_WINDOW } from '../data/glass.js';
+import { dressInGlass } from './glass/glass.js';
 import { make, icon, SEARCH_ICON } from './dom.js';
-
 
 /** Makes a plate of `element`. A button glows while it has `aria-pressed`, `aria-checked` or `aria-expanded`. `frame` replaces options of the glass, as for the window itself. */
 export function dressPlate(element, { dark = true, frame = {} } = {}) {

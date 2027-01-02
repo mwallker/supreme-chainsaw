@@ -40,7 +40,7 @@ Which variants of the backpack were shown, turned down and why: [How the backpac
 
 | File | What |
 |---|---|
-| `js/ui/glass/glass.js` | Presets: `ITEM_SLOT`, `BRONZE_GLASS`, `SKILL_SLOT`, `TITLE_GLASS`, `DARK_WINDOW`, `LIGHT_WINDOW` |
+| `js/data/glass.js` | Presets: `ITEM_SLOT`, `BRONZE_GLASS`, `SKILL_SLOT`, `TITLE_GLASS`, `DARK_WINDOW`, `LIGHT_WINDOW` |
 | `js/ui/glass/tile.js`, `paint.js` | Plans of squares (`planTile`) and sheets (`planSheet`), and how they are painted |
 | `js/ui/slot.js`, `css/slot.css` | A slot and its states. The glow of a chosen one is in the CSS |
 | `js/ui/glass-plate.js`, `css/glass-plate.css` | Buttons, search field and the list for the order, with the glow of `css/slot.css` |

@@ -1,7 +1,8 @@
 // The loading screen in stained glass: a bird, where one is going, a bar and what is being done, on a pale morning sky. It shows what it is told and loads nothing itself;
 // load-stages.js does that. The bar is made by the glass generator: rail, fill and gem are the parts of glass/bar.js.
 // It is the first thing a page shows, so it imports the painter alone and not glass.js, which brings the workers. The bar is small enough to paint at once.
-import { BAR, BAR_BLUE } from './glass/bar.js';
+import { BAR_BLUE } from '../data/glass.js';
+import { BAR } from './glass/bar.js';
 import { perform } from './glass/work.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';

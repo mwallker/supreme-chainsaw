@@ -1,6 +1,6 @@
 # Task numbers
 
-Next free number: **T6**
+Next free number: **T7**
 
 Each task takes the next number here, and its branch is named after it (see `AGENTS.md`,
 "Branch names and task numbers"). Numbers are never reused.
@@ -14,3 +14,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T4 | `feature/T4-rename-emberwake` | Replace the temporary name Emberwake everywhere once the new name is chosen, including the relay Worker `emberwake-relay` and the `RELAY` address that holds it | To do |
 | T1 | `feature/T1-use-enums-for-names` | Rules that names are enums and helpers are reused; enums for the HUD components, shared helpers for the interface | Done, not tested |
 | T5 | `fix/T5-smooth-full-width-main-menu` | Stop the main menu from jumping on pointing, make its changes smooth, and stand its panel at the left edge over the whole height, as on the user's mockup | Done, not tested |
+| T6 | `feature/T6-separate-glass-settings` | Keep the settings of how the stained glass looks apart from the modules that draw it, starting with the main menu | Done |

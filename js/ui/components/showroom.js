@@ -1,6 +1,7 @@
 // The elements of the interface one by one, for ui-components.html: what one can choose from, how each is put on the stage, and its controls.
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
-import { DAMAGE, TIER } from '../../data/enums.js';
+import { CUT, DAMAGE, TIER } from '../../data/enums.js';
+import { DARK_WINDOW, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../../data/glass.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
@@ -9,9 +10,9 @@ import { createComponent } from '../components.js';
 import { optionButton } from '../main-menu.js';
 import { BAR_SEED } from '../dawn-screen.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
-import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
+import { dressInGlass, glassCanvas } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
-import { CUT, edgeOf } from '../glass/tile.js';
+import { edgeOf } from '../glass/tile.js';
 import { itemIcon, itemPicture } from '../item-art.js';
 import { skillIcon, skillPicture } from '../skill-art.js';
 import { SLOT } from '../slot.js';
@@ -31,21 +32,23 @@ const count = (title, max, hint) => ({ title, min: AUTO, max, step: 1, usual: AU
 export const pictures = () => [...Object.keys(ITEMS).map(itemPicture).filter(Boolean), ...Object.keys(SKILLS).map(skillPicture)];
 
 const VIEW = { ONE: 0, LINES: 1, SEEDS: 2 };
-const glassControls = (width, height, own) => ({
+/** The sliders start at what js/data/glass.js says, so that the page shows what the game does. */
+const share = (title, min, max, value, hint) => percent(title, min, max, Math.round(value * 100), hint);
+const glassControls = (preset, width, height, own) => ({
   '': {
     view: { title: 'Show', usual: VIEW.ONE, list: [[VIEW.ONE, 'This one'], [VIEW.LINES, 'Six amounts of lines'], [VIEW.SEEDS, 'Eight seeds']] },
-    seed: { title: 'Seed', usual: 1, seed: true }, width, height,
+    seed: { title: 'Seed', usual: preset.seed, seed: true }, width, height,
   },
   Lines: {
-    detail: percent('Amount of lines', 0, 200, 100, '0% is the frame, the arches and the stars alone. The sliders below set one kind of line by itself'),
-    smooth: { title: 'Curves flow into straight lines', usual: 0, tick: true, hint: 'Without it, the arches cross the straight lines at an angle, as in the reference' },
+    detail: share('Amount of lines', 0, 200, preset.detail, '0% is the frame, the arches and the stars alone. The sliders below set one kind of line by itself'),
+    smooth: { title: 'Curves flow into straight lines', usual: +preset.smooth, tick: true, hint: 'Without it, the arches cross the straight lines at an angle, as in the reference' },
     fan: count('Fan, short side', 8, 'Lines from each corner knot to the side with the star'), fanSide: count('Fan, long side', 6, 'Lines from each corner knot to the side without a star'),
     ties: count('Ties', 4, 'Short lines across the cells of a fan'), drops: count('Blue drops', 12, 'Along each of the two long sides'),
     strips: { title: 'Rail', usual: AUTO, list: [[AUTO, 'Auto'], [1, 'One strip'], [2, 'Two strips']] },
     arms: { title: 'Arms of the star', usual: AUTO, list: [[AUTO, 'Auto'], [0, 'Short'], [1, 'Long']] },
   },
-  Proportions: { variety: percent('Variety', 0, 100, 100, 'How far the seed may stray from the reference'), lead: percent('Lead', 50, 200), border: percent('Rail width', 50, 200), corner: percent('Corners', 60, 160) },
-  Glass: { texture: percent('Texture', 0, 200), field: percent('Middle: solid', 0, 100), ...own },
+  Proportions: { variety: share('Variety', 0, 100, preset.variety, 'How far the seed may stray from the reference'), lead: percent('Lead', 50, 200), border: percent('Rail width', 50, 200), corner: percent('Corners', 60, 160) },
+  Glass: { texture: share('Texture', 0, 200, preset.texture), field: share('Middle: solid', 0, 100, preset.field), ...own },
 });
 const DAWN = { STILL: 0, RUNS: 1, FAILED: 2 }, PLACES = [['Usual', 'The Sunken Choir'], ['Short', 'Emberwake'], ['Long', 'The road through the drowned forest of the old kings'], ['Cyrillic', 'Затонувший хор, глава 12']];
 const LOOK = { BOTH: 0, LIGHT: 1, DARK: 2 }, CUTS = [CUT.CELLS, CUT.TRIANGLES];
@@ -78,8 +81,8 @@ const CONTROLS = {
     Glass: { lead: percent('Lines between panes', 50, 200), vivid: percent('Color', 0, 150), texture: percent('Texture', 0, 200) },
   } },
   window: { title: 'Window', sections: { '': { seed: { title: 'Seed', usual: DARK_WINDOW.seed, seed: true }, lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) } } },
-  panel: { title: 'Panel', sections: glassControls(px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: percent('Middle: clear centre', 0, 100, 0) }) },
-  option: { title: 'Menu option', sections: glassControls(px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: percent('Blue from the sides', 0, 100) }) },
+  panel: { title: 'Panel', sections: glassControls(MENU_PANEL, px('Width', 240, 1100, 460), px('Height', 240, 1100, 700), { fade: share('Middle: clear centre', 0, 100, MENU_PANEL.fade) }) },
+  option: { title: 'Menu option', sections: glassControls(MENU_OPTION, px('Width', 160, 700, 330), px('Height', 36, 140, 60, 2), { wash: share('Blue from the sides', 0, 100, MENU_OPTION.wash) }) },
   dawn: { title: 'Loading screen', sections: {
     '': { view: { title: 'Show', usual: DAWN.STILL, list: [[DAWN.STILL, 'Where the slider is'], [DAWN.RUNS, 'From start to end'], [DAWN.FAILED, 'Loading failed']] }, progress: percent('Progress', 0, 100, 40), place: { title: 'Title', usual: 0, list: PLACES.map(([length], i) => [i, length]) } },
     Bar: { bar: { title: 'Seed', usual: BAR_SEED, min: 1, max: 40, step: 1, unit: '' }, pane: px('Length of a pane', 10, 90, 30, 2), loose: percent('Unevenness', 0, 100, 60), slant: percent('Slant of the seams', 0, 300, 110), lead: percent('Lead', 50, 200), texture: percent('Texture', 0, 200) },
@@ -113,12 +116,12 @@ function order(group, v, { seed = v.seed, detail = v.detail } = {}) {
   if (group === 'title') return orderTitle(v);
   if (group === 'window') return orderWindow(v);
   const { width, height } = v, { usual } = planGlass({ width, height, detail: detail / 100, ...(v.drops === AUTO ? {} : { drops: v.drops }) }), out = { ...PRESETS[group][1], seed }, fields = fieldsOf(group);
-  const share = { variety: v.variety, detail, texture: v.texture, field: v.field, fade: v.fade, wash: v.wash };
-  for (const [id, value] of Object.entries(share)) if (value !== undefined && value !== fields[id].usual) out[id] = value / 100;
+  const shares = { variety: v.variety, detail, texture: v.texture, field: v.field, fade: v.fade, wash: v.wash };
+  for (const [id, value] of Object.entries(shares)) if (value !== undefined && value !== fields[id].usual) out[id] = value / 100;
   for (const id of ['lead', 'border', 'corner']) if (v[id] !== 100) out[id] = +(usual[id] * v[id] / 100).toFixed(1);
   for (const id of ['fan', 'fanSide', 'ties', 'drops', 'strips']) if (v[id] !== AUTO) out[id] = v[id];
   if (v.arms !== AUTO) out.arms = !!v.arms;
-  if (v.smooth) out.smooth = true;
+  if (!!v.smooth !== !!fields.smooth.usual) out.smooth = !!v.smooth;
   return out;
 }
 
