@@ -13,7 +13,7 @@ import { ELEMENT } from '../platform/enums.js';
  */
 export function createSkillBar({ element, dark = true, size = 0 } = {}) {
   const view = element ? wrap(element) : createView(ELEMENT.BOX);
-  view.setClass('skill-bar');
+  view.addClass('skill-bar');
   const slots = [];
   let list = [], glass = {}, wide = 0;
   const add = () => {
