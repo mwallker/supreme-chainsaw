@@ -5,25 +5,25 @@ import { TALK } from '../../gameplay/enums.js';
 import { ITEMS } from '../../data/items.js';
 import { objName } from '../../data/objects.js';
 import { hx, hz } from '../../gameplay/hex.js';
-import { esc } from '../../util.js';
 import { mountDialogue } from '../dialogue.js';
-import { $, make } from '../dom.js';
+import { createView, wrap } from '../../platform/view.js';
+import { findById, onPageResize } from '../../platform/page.js';
+import { ELEMENT } from '../../platform/enums.js';
 import { Part } from './part.js';
 
 const PORTRAIT = './img/ui/hud/npc/townsfolk.webp'; // for everybody, until people have faces of their own
 
 export class Talk extends Part {
   /** @param {any} view  @param {import('./popups.js').Popups} popups  @param {any} renderer  @param {() => boolean} busy whether Escape closes something else first
-   *  @param {HTMLElement} page what the window belongs to */
-  constructor(view, popups, renderer, busy, page = $('#game')) {
+   *  @param {any} page what the window belongs to, an element or a view */
+  constructor(view, popups, renderer, busy, page = findById('game')) {
     super(view, popups);
     this.r = renderer;
-    this.game = page;
+    this.game = wrap(page);
     this.window = mountDialogue(this.game, { choose: (id) => this.choose(id), ask: () => this.act(TALK.ASK, ''), leave: () => this.act(TALK.LEAVE), busy });
-    this.invite = make('div', { id: 'talk-invite' });
-    this.invite.onclick = (ev) => { const npc = ev.target.closest('button')?.dataset.npc; if (npc) this.send({ type: 'talk', op: TALK.LISTEN, npc }); };
-    this.game.append(this.invite);
-    addEventListener('resize', () => { if (this.S) this.look(this.talk); }); // the window covers another share of the picture
+    this.invite = createView(ELEMENT.BOX, { id: 'talk-invite' });
+    this.game.add(this.invite);
+    onPageResize(() => { if (this.S) this.look(this.talk); }); // the window covers another share of the picture
   }
   get engine() { return talksFor(this.S); }
   get talk() { return this.engine.talkOf(this.S, this.v.myEid); }
@@ -41,11 +41,18 @@ export class Talk extends Part {
 
   update() {
     const { talk } = this;
-    this.game.classList.toggle('talking', !!talk);
+    this.game.setClass('talking', !!talk);
     this.window.show(talk ? this.model(talk) : null);
     const going = talk ? [] : Object.values(this.S.talks || {}).filter((one) => this.S.entities[one.npc]?.kind === 'npc');
-    const html = going.map((one) => `<div><b>${esc(this.person(one.by).name)}</b> is talking to ${esc(this.S.entities[one.npc].name)} <button type="button" data-npc="${esc(one.npc)}">Listen</button></div>`).join('');
-    if (html !== this.invited) { this.invited = html; this.invite.innerHTML = html; }
+    const said = going.map((one) => [this.person(one.by).name, this.S.entities[one.npc].name, one.npc]), sign = JSON.stringify(said);
+    if (sign !== this.invited) {
+      this.invited = sign;
+      this.invite.clear().add(...said.map(([who, whom, npc]) => {
+        const listen = createView(ELEMENT.BUTTON, { text: 'Listen', data: { npc } });
+        listen.onPress(() => this.send({ type: 'talk', op: TALK.LISTEN, npc }));
+        return createView(ELEMENT.BOX, {}, createView(ELEMENT.STRONG, { text: who }), ` is talking to ${whom} `, listen);
+      }));
+    }
     this.look(talk);
   }
   person(id) { const e = this.S.entities[id]; return { name: e?.name || '?', color: e?.color }; }

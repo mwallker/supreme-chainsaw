@@ -6,7 +6,9 @@
 //   hud/combat-bar.js   party, order of turns, attack and skills, action points, end of the turn
 //   hud/talk.js         talks: the window of ui/dialogue.js, for who speaks and who listens
 //   hud/popups.js       tooltips, context menu and toasts, for all three
-import { $, make } from './dom.js';
+import { createView } from '../platform/view.js';
+import { findById } from '../platform/page.js';
+import { ELEMENT } from '../platform/enums.js';
 import { Part } from './hud/part.js';
 import { Popups } from './hud/popups.js';
 import { CombatBar } from './hud/combat-bar.js';
@@ -57,12 +59,10 @@ export class UI extends Part {
 
   log(text, cls = '') {
     if (text.startsWith('✦ ')) this.toast(text.replace(/^✦ /, '✦ ').split(/[!.]/)[0] + '!', cls || 'info'); // reactions get named on screen too (G15)
-    const l = $('#log');
-    const d = make('div', { className: cls, textContent: text });
-    const atBottom = l.scrollTop + l.clientHeight >= l.scrollHeight - 30;
-    l.appendChild(d);
-    while (l.children.length > 250) l.firstChild.remove();
-    if (atBottom) l.scrollTop = l.scrollHeight;
+    const log = findById('log'), atBottom = log.scroll + log.height >= log.scrollHeight - 30;
+    log.add(createView(ELEMENT.BOX, { classes: cls, text }));
+    while (log.count() > 250) log.removeFirst();
+    if (atBottom) log.scroll = log.scrollHeight;
   }
   /** A message from the host for this player alone: a text, or something to open. */
   priv(msg) {
