@@ -5,18 +5,16 @@ import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
 import { SKILLS } from '../../gameplay/skills.js';
-import { createBackpack } from '../backpack.js';
-import { createCloseButton } from '../close-button.js';
 import { createComponent } from '../components.js';
-import { BAR_SEED, createDawnScreen } from '../dawn-screen.js';
+import { optionButton } from '../main-menu.js';
+import { BAR_SEED } from '../dawn-screen.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { CUT, edgeOf } from '../glass/tile.js';
 import { itemIcon, itemPicture } from '../item-art.js';
-import { mountSettings } from '../settings-menu.js';
 import { skillIcon, skillPicture } from '../skill-art.js';
-import { createSlot, SLOT } from '../slot.js';
+import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
@@ -162,7 +160,6 @@ function frames(stage, group, state, alone) {
   };
   return api;
 }
-const optionButton = (title, props = {}) => make('button', { type: 'button', className: 'glass-option', ...props }, make('span', { textContent: title }));
 
 // ---- slots: what stands in them, and a board with every state and color of one kind, once in light glass and once in dark
 const PACK = [['healing_potion', 2], ['iron_sword', 1], ['storm_staff', 1], ['iron_mail', 1], ['gold', 24], ['frost_bomb', 3], ['tinderbox', 1], ['flask_water', 1], ['torch', 1], ['bandage', 2], ['wood', 1], ['stone', 1],
@@ -188,7 +185,7 @@ function slotBoard(stage, state, kind) {
           if (v.look === (dark ? LOOK.LIGHT : LOOK.DARK)) continue;
           const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors, ...coated];
           stage.append(make('div', { className: `slot-board${dark ? ' dark' : ''}` }, ...rows.map((row) => make('div', {}, ...row.map(([title, change, seed]) => {
-            const slot = createSlot({ kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
+            const slot = createComponent('slot', { kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
             slots.push({ slot, seed });
             return make('figure', {}, slot.element, make('figcaption', { textContent: title }));
           })))));
@@ -205,25 +202,21 @@ export const ELEMENTS = {
   menu: {
     title: 'Main menu', kind: 'Stained glass', groups: ['panel', 'option'], note: 'The panel and the frame of the selected option together. Point at an option, or use the arrow keys.',
     mount(stage, state) {
-      const buttons = ['New campaign', 'Continue', 'Join a friend', 'Settings', 'Credits'].map((title) => optionButton(title));
-      const menu = make('div', { className: 'glass-menu' }, make('h1', { textContent: 'Emberwake' }), make('div', { className: 'options' }, ...buttons));
-      const select = (button) => { for (const b of buttons) b.ariaCurrent = String(b === button); };
-      for (const b of buttons) b.onpointerenter = b.onfocus = b.onclick = () => select(b);
-      menu.onkeydown = (ev) => {
-        const way = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
-        if (way) { ev.preventDefault(); buttons[(buttons.findIndex((b) => b.ariaCurrent === 'true') + way + buttons.length) % buttons.length].focus(); }
-      };
-      select(buttons[0]);
-      stage.append(menu);
-      let dressed = null;
+      let menu = null;
       return {
         update() {
-          const { panel, option } = state.values, all = [[menu, 'panel', panel], ...buttons.map((b) => [b, 'option', option])];
-          for (const [el, , v] of all) sized(el, v);
-          if (dressed) all.forEach(([, group, v], i) => dressed[i].update({ ...NOTHING, ...order(group, v) }));
-          else dressed = all.map(([el, group, v]) => dressInGlass(el, order(group, v)));
+          const { panel, option } = state.values;
+          menu ??= createComponent('main-menu', {
+            options: ['New campaign', 'Continue campaign', 'Settings'].map((title, i) => ({ id: `sample-${i}`, title })),
+            join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join' },
+            panel: order('panel', panel), option: order('option', option),
+          });
+          if (!menu.element.isConnected) stage.append(menu.element);
+          sized(menu.element, panel);
+          for (const button of menu.buttons) sized(button, option);
+          menu.update({ ...NOTHING, ...order('panel', panel) }, { ...NOTHING, ...order('option', option) });
         },
-        dispose() { for (const frame of dressed || []) frame.dispose(); },
+        dispose() { menu?.dispose(); },
       };
     },
   },
@@ -249,7 +242,7 @@ export const ELEMENTS = {
           const v = state.values.dawn, sign = `${v.view} ${v.place}`, glass = { seed: v.bar, pane: v.pane, loose: v.loose / 100, slant: v.slant / 100, lead: v.lead === 100 ? undefined : .6 * v.lead / 100, texture: v.texture / 100 };
           if (sign !== shown) {
             clear(); shown = sign;
-            screen = createDawnScreen({ title: PLACES[v.place][1], parent: stage, glass });
+            screen = createComponent('loading-screen', { title: PLACES[v.place][1], parent: stage, glass });
             if (v.view === DAWN.FAILED) screen.fail('This could not be loaded. Check the connection, then try again.', () => state.set('dawn', { view: DAWN.RUNS }));
             if (v.view === DAWN.RUNS) {
               const start = performance.now(), run = (now) => { const share = (now - start) % 8000 / 7000; screen.show(share, says(share)); frame = requestAnimationFrame(run); };
@@ -268,7 +261,7 @@ export const ELEMENTS = {
       const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
       const add = (owner, dark, title) => {
         const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
-        const pack = createBackpack({ owner, dark, closed: () => show(false), send({ type, from, to }) {
+        const pack = createComponent('backpack', { owner, dark, closed: () => show(false), send({ type, from, to }) {
           if (type !== 'swap') return false;
           [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
@@ -294,7 +287,7 @@ export const ELEMENTS = {
     title: 'Close button', kind: 'Stained glass', groups: ['window'], note: 'The round button on the corner of a window, made of the same glass and lead as its frame. Above in its size, below four times as large.',
     mount(stage, state) {
       const parts = [true, false].map((dark) => {
-        const button = createCloseButton({ dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
+        const button = createComponent('close-button', { dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
         return { dark, button, large, figure };
       });
       stage.append(make('div', { className: 'both-looks packs' }, ...parts.map(({ figure }) => figure)));
@@ -371,7 +364,7 @@ export const ELEMENTS = {
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
-    mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= mountSettings(); settingsWindow.open(); } })); },
+    mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= createComponent('settings'); settingsWindow.open(); } })); },
   },
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },

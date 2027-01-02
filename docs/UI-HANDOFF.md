@@ -1,5 +1,9 @@
 # UI handoff
 
+## The campaign took over the glass, 2027-01-02
+
+The main menu, loading screen, backpack, skill bar, slots and close button are registered components (`js/ui/registry.js`) that the campaign and the interface page share. What the section below says of the campaign is out of date. Nothing of this has been run or looked at in a browser. `tests/inventory-ui.playwright.mjs` and its harness check the old backpack, whose styles are gone.
+
 ## Where we stopped: backpack and slots in stained glass, 2026-12-31
 
 Work began on branch `claude/clever-bohr-795ah7` and goes on in `claude/dazzling-thompson-eyveze`, which holds all of it. There is no pull request. It is on the interface page only, `ui-components.html`: **Backpack** and **Skill bar** show the slots in use, each in dark and in light glass (the user asked for two entries instead of one), **Title of a window**, **Item slot** and

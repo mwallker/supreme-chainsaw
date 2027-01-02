@@ -18,8 +18,8 @@ The repository holds three looks. Do not mix them inside one element.
 
 | Look | Where | What to do |
 |---|---|---|
-| **Opal glass**: white field, pale lead, blue | `js/ui/glass/`, `css/glass-menu.css`, `ui-components.html` | Everything new |
-| Dark plum and bronze | HUD of the campaign (`css/combat-hud.css`), settings window | Leave it as it is until the user asks to move an element over |
+| **Opal glass**: white field, pale lead, blue | `js/ui/glass/`, `css/glass-menu.css`, `ui-components.html`, and in the campaign the main menu, the loading screen, the backpack and the skill bar | Everything new |
+| Dark plum and bronze | The rest of the HUD of the campaign (`css/combat-hud.css`), settings window | Leave it as it is until the user asks to move an element over |
 | Parchment | Older panels in `css/style.css` | The same |
 
 The painted pictures of items and skills belong to every look. [ITEM-ART-STYLE.md](ITEM-ART-STYLE.md) says how to paint them. The 3D world has a guide of its own,
@@ -184,6 +184,7 @@ says the same.
 | Part | Where |
 |---|---|
 | Element | `js/ui/<name>.js`, or a folder if it has parts. It may use `ui`, `render`, `gameplay` and `data`, but not `net` (`tests/layers.test.js`) |
+| Registration | `registerComponent()` of `js/ui/registry.js` at the end of the module, and a line in `js/ui/components.js`. The page and the campaign get it with `createComponent(id, options)` |
 | Styles | `css/<name>.css`, all under one class or id of the element |
 | Card | An entry in `ELEMENTS` in `js/ui/components/showroom.js`, and the style sheet in the head of `ui-components.html` |
 | Settings | A group in `CONTROLS` in the same file, for whatever can be changed |
@@ -363,6 +364,6 @@ Ask the user before settling one of these in passing.
 - **Portraits** have no frame yet.
 - **Marks of items.** Legendary ones have a star in the corner, and a coating shines up from the lower edge inside the glass. The user asked for the marks but has not judged this look yet.
 - **Check boxes and sliders** in opal glass. The settings window has them in plum and bronze.
-- **The HUD in a fight.** A white field is bright beside a dark scene. Whether the HUD moves to opal glass, and how clear its middle then is, is open.
+- **The rest of the HUD.** The skill bar and the backpack are in dark glass (`HUD_DARK` in `js/ui/registry.js`). Portraits, turn order, action points, menu bar and the other panels are as before.
 - **Sounds.** The game has none yet.
 - **Other languages.** Headings in Bellwake can be Cyrillic. Crimson Text in the older looks cannot.

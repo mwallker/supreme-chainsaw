@@ -2,6 +2,7 @@
 import './backpack.js';
 import './close-button.js';
 import './dawn-screen.js';
+import './main-menu.js';
 import './settings-menu.js';
 import './skill-bar.js';
 import './slot.js';

@@ -28,13 +28,6 @@ small { color: var(--dim); }
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20;
   background: radial-gradient(ellipse at 50% 30%, #3a2618 0%, #15120f 60%, #090807 100%); overflow: auto; }
 .card { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 24px 28px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
-.title-card { width: min(560px, 94vw); text-align: center; }
-.title-card h1 { font: bold 56px Georgia, serif; margin: 0; letter-spacing: 2px; background: linear-gradient(#ffd36b, #ff6a1c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 8px rgba(255,100,30,0.35)); }
-.title-card .sub { color: var(--dim); margin: 4px 0 20px; font-style: italic; }
-.menu button small { display: block; font-size: 11px; opacity: 0.8; }
-.menu { display: flex; flex-direction: column; gap: 10px; align-items: stretch; margin-bottom: 16px; }
-.join-row { display: flex; gap: 8px; }
-.join-row input { flex: 1; min-width: 0; text-transform: uppercase; font-size: 16px; letter-spacing: 3px; text-align: center; }
 .netmode { text-align: left; border: 1px solid var(--edge); border-radius: 8px; padding: 8px 12px; }
 .netmode label { display: block; margin: 6px 0; cursor: var(--cursor-press, pointer); }
 .netmode small { display: block; margin-left: 22px; }
@@ -316,10 +309,10 @@ button.glass-slot { border-radius: 0; }
 
 /* full screens: parchment cards over a warm backdrop */
 .screen { background: radial-gradient(ellipse at 50% 25%, #6b4a2c 0%, #2b1e14 55%, #0f0b08 100%); }
-/* title: the menu hangs on the left of the screen, the way a main menu does */
-#title { justify-content: flex-start; padding-left: clamp(24px, 9vw, 160px); }
-.title-card { text-align: left; }
-.title-card .join-row input { text-align: left; }
+/* title: the menu hangs on the left of the screen, the way a main menu does. Its size is that of the glass. */
+#title { justify-content: flex-start; align-items: flex-start; padding-left: clamp(24px, 9vw, 160px); }
+#title .glass-menu { flex: none; width: min(460px, 94vw); min-height: 620px; margin: auto 0; }
+#title .glass-option { width: 300px; max-width: 100%; min-height: 52px; }
 .card {
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
   color: var(--text); background: none; border: 14px solid transparent; border-image: url(../img/ui/panel.png) 14 fill / 14px stretch;
@@ -329,7 +322,6 @@ button.glass-slot { border-radius: 0; }
 .card h2 { color: #4a3626; text-align: center; font-size: 26px; font-weight: 600; }
 .card input, .card textarea { background: #fbf4e8; color: #3d2c1d; border: 1px solid #b89c71; border-radius: 8px; }
 .card input:focus, .card textarea:focus { outline: 2px solid #e8962c; outline-offset: 0; }
-.title-card h1 { background: linear-gradient(#f0a53a, #b4410f); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 0 rgba(255,240,215,0.9)) drop-shadow(0 4px 8px rgba(120,50,10,0.35)); }
 .netmode { border: 12px solid transparent; border-image: url(../img/ui/panel_header.png) 12 fill / 12px stretch; border-radius: 0; padding: 0 6px 2px; }
 .netmode legend { font: 600 14px Georgia, serif; color: #5a4230; padding: 0 4px; float: left; width: 100%; margin-bottom: 2px; }
 .netmode label { clear: both; }
@@ -412,8 +404,6 @@ body.touch .slot:hover { transform: none; filter: none; }
 
 
 /* ---------- new campaign, heroes, lobby ---------- */
-.title-sect { margin: 18px 0 8px; font: 600 14px Georgia, serif; color: var(--dim); letter-spacing: 1px; text-transform: uppercase; }
-.title-card .netmode { margin-top: 10px; }
 .mode-card { width: min(640px, 96vw); }
 .mode-card h2, .lobby-card h2 { margin: 0 0 12px; font-family: Georgia, serif; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
@@ -455,8 +445,8 @@ body.touch .slot:hover { transform: none; filter: none; }
 @media (max-width: 760px), (max-height: 500px) {
   .screen { align-items: flex-start; padding: 12px 0; }
   .card { padding: 16px; border-radius: 10px; }
-  .title-card h1 { font-size: 40px; }
   #title { justify-content: center; padding-left: 0; }
+  #title .glass-menu { min-height: 560px; }
   .create-card { width: calc(100vw - 16px); max-height: none; }
   #cc-classes { grid-template-columns: 1fr 1fr; gap: 8px; }
   .cls { padding: 8px; } .cls p { font-size: 12px; }
@@ -712,10 +702,6 @@ body.touch .slot:hover { transform: none; filter: none; }
   background: #211d21; color: #ebdcc5; border: 1px solid #8e6e49;
 }
 .screen .card input::placeholder { color: #b4a38d; }
-.screen .title-card h1 {
-  background: linear-gradient(#f4d49d, #c18b53); background-clip: text; -webkit-background-clip: text;
-  filter: drop-shadow(0 2px 2px #100b10);
-}
 .screen .card .mode, .screen .card .hero, .screen .card .lb-row {
   border-color: #786351; background: #ffffff08;
 }
