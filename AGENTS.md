@@ -27,6 +27,25 @@ Every component of the HUD and the menus is its own module in `js/ui/`, which kn
 the campaign both get it with `createComponent(id, options)`: never build a second copy for one page, and remove the old one
 when a new component takes its place. This holds over "interface page only" above: a registered component is plugged into both.
 
+## Reuse helpers, or make one
+
+Before writing a helper in the interface, look for one: `js/ui/dom.js` (`make`, `setText`, `$`, `$$`), `js/ui/storage.js` (what is kept in the browser), `js/util.js`
+(`clamp`, `esc`) and the components of `js/ui/components.js`. Use what is there. If nothing fits, add the helper to the module
+where the next one will look for it, not to the file that needs it first. Never copy a helper into a second file: move it to a
+shared module and import it from both.
+
+A helper that the campaign has no use for, such as the rows of a playground panel, is not put into those modules: it gets a
+module of its own in `js/ui/tools/`, which only the pages and developer tools import. `tests/layers.test.js` checks that.
+
+## Names are enums, not strings
+
+A name that code passes around or compares, such as a component, an option, an action or a kind, is a member of a frozen enum,
+never a string written out where it is used: `createComponent(COMPONENT.LOADING_SCREEN)`, not `createComponent('loading-screen')`.
+Enums and their members are written in capitals, and a member is called like its value: `SKILL_BAR: 'skill-bar'`. Use the enum
+that exists, or add it to the `enums.js` of its layer (`js/data/`, `js/gameplay/`, `js/render/`, `js/ui/`), and import it from
+there, so that `tests/enums.test.js` finds a misspelt member. Text that people read, CSS classes and DOM names are not names of
+this kind.
+
 ## Keep settings, drawing and assembly apart
 
 What decides how something looks (colors, seeds, sizes, proportions, presets) never lives in the module that draws it. There are

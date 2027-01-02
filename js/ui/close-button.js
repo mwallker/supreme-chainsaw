@@ -3,12 +3,14 @@
 import { DARK_WINDOW, LIGHT_WINDOW } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
+import { make } from './dom.js';
 
 /** `frame` replaces options of the glass, as for the window itself. */
 export function createCloseButton({ dark = true, closed, frame = {} } = {}) {
-  const element = Object.assign(document.createElement('button'), { type: 'button', className: 'glass-close', ariaLabel: 'Close', title: 'Close', onclick: () => closed?.() });
+  const element = make('button', { type: 'button', className: 'glass-close', ariaLabel: 'Close', title: 'Close', onclick: () => closed?.() });
   const glass = dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), close: true, ...frame });
   return { element, update: glass.update, dispose() { glass.dispose(); element.remove(); } };
 }
 
-registerComponent('close-button', createCloseButton);
+registerComponent(COMPONENT.CLOSE_BUTTON, createCloseButton);

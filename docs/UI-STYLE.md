@@ -182,6 +182,9 @@ says the same.
 
 ## How to build one
 
+Reuse the helpers that exist, and make a new shared one rather than a copy: `js/ui/dom.js` for elements, `js/util.js` for `clamp` and
+`esc`, and the registered components for anything one clicks. See AGENTS.md.
+
 | Part | Where |
 |---|---|
 | Element | `js/ui/<name>.js`, or a folder if it has parts. It may use `ui`, `render`, `gameplay` and `data`, but not `net` (`tests/layers.test.js`) |
@@ -197,7 +200,7 @@ An element is a function that builds itself, tells what happened through callbac
 import { MENU_PANEL } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
 
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
+import { make } from './dom.js';
 
 /** A window with a question. `answers` are { id, title }, and `answered(id)` is called with the one chosen, or with '' after Esc. */
 export function askQuestion({ title, text, answers, answered }) {

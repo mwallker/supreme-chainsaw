@@ -24,6 +24,7 @@ import { trackGpuMemory } from './render/gpu-cost.js';
 import { OverdrawView } from './render/overdraw.js';
 import { esc, randomCode, pick, dist } from './util.js';
 import { hx, hz, ROW, CELL } from './gameplay/hex.js';
+import { COMPONENT, TITLE_OPTION } from './ui/enums.js';
 
 // Keep the game and its controls inside the part of a mobile page that is actually visible,
 // including when the browser has zoomed or panned its visual viewport.
@@ -86,16 +87,16 @@ const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code
 
 // ------------------------------------------------------------------ title: new campaign / continue
 styleCursors();
-const settings = createComponent('settings');
+const settings = createComponent(COMPONENT.SETTINGS);
 function initTitle() {
   $('#menubar [data-act=settings]').onclick = () => settings.open();
   const params = new URLSearchParams(location.hash.slice(1));
   const save = loadSave();
-  const menu = createComponent('main-menu', {
+  const menu = createComponent(COMPONENT.MAIN_MENU, {
     options: [
-      { id: 'new', title: 'New campaign', chosen: () => openNewGame() },
-      { id: 'continue', title: 'Continue campaign', hidden: !save, note: save ? saveLabel(save) : '', chosen: () => continueCampaign() },
-      { id: 'settings', title: 'Settings', chosen: () => settings.open() },
+      { id: TITLE_OPTION.NEW, title: 'New campaign', chosen: () => openNewGame() },
+      { id: TITLE_OPTION.CONTINUE, title: 'Continue campaign', hidden: !save, note: save ? saveLabel(save) : '', chosen: () => continueCampaign() },
+      { id: TITLE_OPTION.SETTINGS, title: 'Settings', chosen: () => settings.open() },
     ],
     join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join', submit: (code) => startClient(code) },
   });

@@ -2,10 +2,7 @@
 // One that is chosen, open or typed in glows like a chosen slot. Styles are in css/glass-plate.css, the glow is in css/slot.css.
 import { DARK_WINDOW, LIGHT_WINDOW } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
-
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
-const sign = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
-const SEARCH = sign('<circle cx="10" cy="10" r="5.5"/><path d="m14 14 5 5"/>');
+import { make, icon, SEARCH_ICON } from './dom.js';
 
 /** Makes a plate of `element`. A button glows while it has `aria-pressed`, `aria-checked` or `aria-expanded`. `frame` replaces options of the glass, as for the window itself. */
 export function dressPlate(element, { dark = true, frame = {} } = {}) {
@@ -15,7 +12,7 @@ export function dressPlate(element, { dark = true, frame = {} } = {}) {
 
 /** Makes a field for the search of `element`, which holds an input. It glows while one types in it. */
 export function dressField(element, look) {
-  element.classList.add('glass-field'); element.insertAdjacentHTML('afterbegin', SEARCH);
+  element.classList.add('glass-field'); element.insertAdjacentHTML('afterbegin', SEARCH_ICON);
   return dressPlate(element, look);
 }
 
@@ -23,8 +20,8 @@ export function dressField(element, look) {
  * A button with a list that opens under it, in place of the `<select>` of the browser. `options` are `{ id, text }`, `value` is the id of the chosen one, and `chosen(id)` is called for another.
  * `icon` is the inside of an SVG of 24 × 24. Arrows, Home and End move in the list, Enter chooses, Esc closes it.
  */
-export function createDropMenu({ label, icon, options, value, chosen, dark = true, frame = {} }) {
-  const button = make('button', { type: 'button', className: 'glass-drop-button', title: label, ariaLabel: label, ariaHasPopup: 'menu', ariaExpanded: 'false', innerHTML: sign(icon) });
+export function createDropMenu({ label, icon: shapes, options, value, chosen, dark = true, frame = {} }) {
+  const button = make('button', { type: 'button', className: 'glass-drop-button', title: label, ariaLabel: label, ariaHasPopup: 'menu', ariaExpanded: 'false', innerHTML: icon(shapes) });
   const items = options.map(({ id, text }) => make('button', { type: 'button', role: 'menuitemradio', textContent: text, tabIndex: -1, onclick: () => { pick(id); show(false); button.focus(); } }));
   const list = make('div', { className: 'glass-drop-list', role: 'menu', ariaLabel: label }, ...items), element = make('div', { className: 'glass-drop' }, button, list);
   const glass = [button, list, ...items].map((one) => dressPlate(one, { dark, frame }));

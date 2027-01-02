@@ -39,11 +39,14 @@ js/
   blueprints/        what a seed gives, without drawing it: house.js (walls, openings, furniture), woods.js (the colours of wood)
   render/buildings/  procedural houses: elements.js (the parts), cottage.js (puts them together), painter.js (their paint), workshop.js (does the slow work in workers)
   render/trees/  procedural trees, from the layout in js/blueprints/tree.js and the species in js/blueprints/tree-species.js: grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
+  ui/dom.js  what builds and finds elements, for the whole interface and the developer tools
+  ui/storage.js  what is kept in the browser
+  ui/tools/  helpers of the pages and developer tools, one module each: styled.js, download.js, panel-rows.js
   ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tsconfig.json   type checking of plain JavaScript (`npm run typecheck`, part of `npm test`); nothing is compiled. A file is checked once it starts with `// @ts-check`, so far all of js/data. js/gameplay is checked by tsconfig.gameplay.json instead, less strictly: names that do not exist are errors, missing types are not
 js/data/types.d.ts   the shapes of the rows in js/data: a new field goes here, new rows and names need no change
-js/data/enums.js   the names that rows of js/data share (damage types, tools, tree species …); the ids of a table are in an enum beside it, such as ITEM in items.js. js/gameplay/enums.js has those that only the rules use, js/render/enums.js those of the drawing code. tests/enums.test.js finds misspelt members
+js/data/enums.js   the names that rows of js/data share (damage types, tools, tree species …); the ids of a table are in an enum beside it, such as ITEM in items.js. js/gameplay/enums.js has those that only the rules use, js/render/enums.js those of the drawing code, js/ui/enums.js those of the interface. tests/enums.test.js finds misspelt members
 tests/sim.test.js   headless simulation tests (npm test)
 tests/buildings.test.js   building plans: repeatable, closed walls, a clear way in
 tests/goods.test.js   barrels, crates and chests: a seed gives the same one, seeds differ, all fit their cell

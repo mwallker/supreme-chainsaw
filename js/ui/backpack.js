@@ -12,11 +12,12 @@ import { itemIcon } from './item-art.js';
 import { createSlot, SLOT } from './slot.js';
 import { itemTip } from './hud/tips.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
+import { make } from './dom.js';
+import { clamp } from '../util.js';
 
 /** How long the fade is, in pixels, at an edge of the list beyond which there is more. */
 const FADE = 32;
-
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
 /** What the inventory asks of the game, handed on to the panels of the campaign. */
 function inGame(game) {
@@ -56,7 +57,7 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
   /** Fades the list at an edge as far as it goes on there, so the fade grows out of nothing while one scrolls. */
   const fade = () => {
     const above = list.scrollTop, below = list.scrollHeight - list.clientHeight - above;
-    for (const [name, rest] of [['--above', above], ['--below', below]]) list.style.setProperty(name, `${Math.max(0, Math.min(FADE, rest))}px`);
+    for (const [name, rest] of [['--above', above], ['--below', below]]) list.style.setProperty(name, `${clamp(rest, 0, FADE)}px`);
   };
   const watch = new ResizeObserver(fade);
   /** Builds the contents anew, and keeps how far the list is scrolled. */
@@ -106,4 +107,4 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
   };
 }
 
-registerComponent('backpack', createBackpack);
+registerComponent(COMPONENT.BACKPACK, createBackpack);

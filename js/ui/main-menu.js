@@ -4,8 +4,8 @@ import { MENU_OPTION, MENU_PANEL } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
 import { dressPlate } from './glass-plate.js';
 import { registerComponent } from './registry.js';
-
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
+import { COMPONENT } from './enums.js';
+import { make } from './dom.js';
 
 export const optionButton = (title, props = {}) => make('button', { type: 'button', className: 'glass-option', ...props }, make('span', { textContent: title }));
 
@@ -61,4 +61,4 @@ export function createMainMenu({ title = 'Emberwake', options, join, panel = MEN
   };
 }
 
-registerComponent('main-menu', createMainMenu);
+registerComponent(COMPONENT.MAIN_MENU, createMainMenu);

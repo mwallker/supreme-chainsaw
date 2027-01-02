@@ -6,9 +6,9 @@
 import { COLORS, DEPTHS, NIGHT } from '../../data/glass.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { PANE } from './plan.js';
+import { clamp } from '../../util.js';
 
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /** The five steps from deep to bright of glass in any color, `#rrggbb`. `lift` brings dark glass that much of the way to the pale kind. Worked out in OKLCH, where equal steps look equal, so that all colors make one set. */

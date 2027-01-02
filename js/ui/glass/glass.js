@@ -13,6 +13,7 @@
 // Options for the shape are those of planGlass() in plan.js, or of planTile() and planSheet() in tile.js for a square and a sheet, and for the looks those of paintGlass() in paint.js.
 import { workshop } from '../../render/buildings/workshop.js';
 import { perform, roomIn } from './work.js';
+import { make, delayed } from '../dom.js';
 
 function draw(canvas, { width, height, data }) {
   canvas.width = width; canvas.height = height;
@@ -21,7 +22,7 @@ function draw(canvas, { width, height, data }) {
 }
 
 /** A canvas with a frame, painted before this returns. For a large one that takes about a second: see dressInGlass() for a way that keeps the page going. */
-export const glassCanvas = (options) => draw(document.createElement('canvas'), perform(options).result);
+export const glassCanvas = (options) => draw(make('canvas'), perform(options).result);
 
 let shop = null;
 /** Small pictures by their options, `KEEP` pixels in all. The options of a menu are mostly of one size, so they share one, and so do slots of one color. */
@@ -48,7 +49,7 @@ function paint(task) {
  */
 export function dressInGlass(element, options = {}) {
   let own = { ...options }, asked = 0, gone = false;
-  const canvas = Object.assign(document.createElement('canvas'), { className: 'glass' });
+  const canvas = make('canvas', { className: 'glass' });
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: '-1', pointerEvents: 'none' });
   element.style.isolation = 'isolate'; // or the canvas would lie behind the background of the page
@@ -64,13 +65,13 @@ export function dressInGlass(element, options = {}) {
     element.style.setProperty('--glass-y', `${content.y.toFixed(1)}px`);
     return paint(task).then((picture) => { if (picture && turn === asked && !gone) draw(canvas, picture); });
   }
-  let wait = 0;
-  const watch = new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(refresh, canvas.dataset.done ? 80 : 0); canvas.dataset.done = 'true'; });
+  const soon = delayed(refresh);
+  const watch = new ResizeObserver(() => { soon.in(canvas.dataset.done ? 80 : 0); canvas.dataset.done = 'true'; });
   watch.observe(element, { box: 'border-box' });
   return {
     canvas,
     /** Changes some of the options. A promise for the moment when the picture is there. */
     update(changes = {}) { own = { ...own, ...changes }; return refresh(); },
-    dispose() { gone = true; clearTimeout(wait); watch.disconnect(); canvas.remove(); for (const name of ['--glass-x', '--glass-y']) element.style.removeProperty(name); },
+    dispose() { gone = true; soon.cancel(); watch.disconnect(); canvas.remove(); for (const name of ['--glass-x', '--glass-y']) element.style.removeProperty(name); },
   };
 }

@@ -9,6 +9,8 @@ import { houseShift } from '../../gameplay/walking.js';
 import { choices, cottagePlan, options } from '../../blueprints/house.js';
 import { stains } from '../../blueprints/woods.js';
 import { layOutElements } from './catalog.js';
+import { make } from '../../ui/dom.js';
+import { panelRows } from '../../ui/tools/panel-rows.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
 /** The menus of the panel under their headings: the title of each choice in blueprints/house.js and of its values. */
@@ -42,17 +44,10 @@ export function mountBuilding(r,panel,rebuild) {
   let plan, footprint, house, visitor, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
-  const row = (title,control,output) => {
-    const label = document.createElement('label');
-    label.append(title,...(output ? [output] : []),control);
-    panel.append(label);
-    return control;
-  };
-  const make = (tag,props) => Object.assign(document.createElement(tag),props);
+  const { row, heading } = panelRows(panel);
   const seed = row('Seed',make('input',{type:'number', id:'houseSeed', min:0, max:2**32-1, required:true}));
   const another = make('button',{textContent:'Another cottage'});
   panel.append(another);
-  const heading = text => panel.append(make('h3',{textContent:text}));
   const selects = {}, names = {};
   for (const [title,list] of Object.entries(menus)) {
     heading(title);

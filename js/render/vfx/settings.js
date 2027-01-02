@@ -1,3 +1,4 @@
+import { keepJson, readJson } from '../../ui/storage.js';
 const campaignKey = 'emberwake.vfx.v1';
 const controls = {
   density: ['Fire density', 62, 10, 140],
@@ -43,8 +44,7 @@ export const gradeControls = {
 };
 
 export function loadEffects(key = campaignKey, fields = controls) {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+  const saved = readJson(key);
   const values = {};
   for (const [id, [, initial, min, max]] of Object.entries(fields)) {
     const v = saved?.[id];
@@ -55,7 +55,7 @@ export function loadEffects(key = campaignKey, fields = controls) {
 
 export function mountEffects(el, values, key = campaignKey, fields = controls) {
   function save() {
-    try { localStorage.setItem(key, JSON.stringify(values)); } catch {}
+    keepJson(key, values);
   }
   const reset = document.createElement('button');
   reset.textContent = key === campaignKey ? 'Restore defaults' : 'Reset sliders';

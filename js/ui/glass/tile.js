@@ -12,10 +12,10 @@
 import { CUT } from '../../data/enums.js';
 import { hash, mulberry32 } from '../../rng.js';
 import { PANE } from './plan.js';
+import { clamp } from '../../util.js';
 
 /** Of so many layouts that a seed gives, the one with the fewest splinters is taken. */
 const TRIES = 16;
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 /** The middle of an area, not of its corners. */
