@@ -98,8 +98,8 @@ function directions(points) {
 }
 
 /** Which pane every spot belongs to: fills the space between the lines on a coarse grid. */
-function findPanes(plan) {
-  const { width, height, lines } = plan, s = plan.sharp ?? Math.min(4, Math.max(1, Math.round(700 / Math.min(width, height)))), w = Math.ceil(width * s), h = Math.ceil(height * s);
+function findPanes(plan, ratio) {
+  const { width, height, lines } = plan, s = plan.sharp ?? Math.min(4, Math.max(Math.ceil(ratio), Math.round(700 / Math.min(width, height)))), w = Math.ceil(width * s), h = Math.ceil(height * s);
   const ids = new Int32Array(w * h).fill(-1), near = .75;
   for (const { points } of lines) for (let i = 1; i < points.length; i++) {
     const ax = points[i - 1][0] * s, ay = points[i - 1][1] * s, dx = points[i][0] * s - ax, dy = points[i][1] * s - ay, len = dx * dx + dy * dy || 1;
@@ -149,7 +149,7 @@ export function paintGlass(plan, { ratio = 1, texture = 1, field = 1, fade = 0, 
   const C = { ...COLORS, ...(dark && NIGHT), tint: depthsOf(tint, dark, vivid, 0, lift), ...colors }, tints = ramp(C.tint), tintEdge = rgb(C.tint[0]).map((v) => v * (dark ? .3 : .62)), metal = ramp(C.lead), blues = ramp(C.blue), gem = ramp(C.star);
   const [opal, sky, lilac, blush, cream, glint, opalEdge, blueEdge, plain, plainShade] = [C.opal, C.sky, C.lilac, C.blush, C.cream, C.glint, C.opalEdge, C.blueEdge, C.field, C.fieldShade].map(rgb);
   const shades = plan.bare ? [[.82, 0], [.42, .04], [.34, .3]].map(([part, turn]) => ramp(depthsOf(tint, dark, vivid * part, turn))) : null; // the color itself, a dull one and one aslant of it
-  const { ids, panes, w: iw, h: ih, s: is } = findPanes(plan);
+  const { ids, panes, w: iw, h: ih, s: is } = findPanes(plan, ratio);
   if (lastGlass?.seed !== plan.seed) { const rand = mulberry32(plan.seed ^ 0x51a55); lastGlass = { seed: plan.seed, soft: clouds(rand, 4, 4), broad: clouds(rand, 4, 3), dabs: clouds(rand, 20, 2) }; }
   const { soft, broad, dabs } = lastGlass;
   const unit = (plan.grit ?? l) / 7; // the grain of the glass goes with the lead

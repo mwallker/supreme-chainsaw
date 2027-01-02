@@ -1,22 +1,21 @@
 /* A menu in stained glass. The frames are canvases that js/ui/glass/glass.js puts behind the panel and its options; an option shows its frame
-   only while it is selected. Nothing that changes on pointing has a `filter`, and neither has the panel around it: or the browser draws the whole
-   menu anew each time, and the text jumps. The shadow and the glow belong to what never changes. */
+   only while it is selected. Pointing changes only the color of a text and the opacity of a frame: no `filter`, and no `transform`, which would
+   resample the picture. The panel has a size of whole steps of 4 px, so that its picture lies on the pixels of the screen. */
 @font-face { font-family: 'Bellwake'; src: url(../vendor/fonts/bellwake.woff2) format('woff2'); font-display: swap; }
-.glass-menu { box-sizing: border-box; width: min(100%, max(340px, min(37%, 70vh))); height: 100%; min-height: 620px; display: flex; flex-direction: column; align-items: center; padding: calc(var(--glass-y, 60px) + 14px) var(--glass-x, 30px);
+.glass-menu { box-sizing: border-box; width: round(down, min(100%, max(340px, min(37%, 70vh))), 4px); height: round(down, 100%, 4px); min-height: 620px; display: flex; flex-direction: column; align-items: center; padding: calc(var(--glass-y, 60px) + 14px) var(--glass-x, 30px);
   color: #26345f; font: 24px/1 Bellwake, Georgia, serif; box-shadow: 0 12px 44px #0008;
   background: linear-gradient(#fefdfe, #fefdfe) center / calc(100% - 4px) calc(100% - 4px) no-repeat; /* until the glass is there */ }
 /* While a window changes its size and the new glass is not yet painted, the old picture is cut to fit, never stretched. */
-.glass-menu > .glass { object-fit: cover; }
+.glass-menu > .glass { object-fit: cover; will-change: transform; } /* a layer of its own: text that changes does not draw it anew */
 @media (max-width: 760px), (max-height: 500px) { .glass-menu { min-height: 560px; } }
 .glass-menu h1 { margin: 0; font: small-caps 50px/1 Bellwake, Georgia, serif; letter-spacing: .04em; }
 .glass-menu .options { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
 .glass-option { box-sizing: border-box; padding: 0 var(--glass-x); background: none; border: 0; border-radius: 0; outline: 0; color: #26345f;
   font: 24px/1 Bellwake, Georgia, serif; cursor: var(--cursor-press, pointer); }
 .glass-option { transition: color .16s; }
-.glass-option .glass { opacity: 0; transform: scale(.96); filter: drop-shadow(0 2px 7px #3f7df066); will-change: opacity, transform;
-  transition: opacity .16s ease-out, transform .16s ease-out; }
+.glass-option .glass { opacity: 0; box-shadow: 0 2px 14px #3f7df066; will-change: opacity; transition: opacity .16s ease-out; }
 .glass-option[aria-current=true] { color: #1f45cf; }
-.glass-option[aria-current=true] .glass { opacity: 1; transform: none; }
+.glass-option[aria-current=true] .glass { opacity: 1; }
 .glass-option:disabled { color: #8d94ab; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .glass-option, .glass-option .glass { transition: none; } }
 .glass-option[hidden] { display: none; }
