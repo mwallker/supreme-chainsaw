@@ -6,7 +6,7 @@
   "workers_dev": true,
   "vars": {
     // Pages that may use it, separated by commas, such as "https://emberwake.pages.dev". Empty: all of them.
-    "ORIGINS": ""
+    "ORIGINS": "https://supreme-chainsaw.vladimir-milanovich.workers.dev"
   },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
