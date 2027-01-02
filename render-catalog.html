@@ -40,15 +40,21 @@
   <div id="filters"></div>
   <div id="status" role="status">Loading…</div>
 </header>
-<main></main>
+<main id="catalog"></main>
 <textarea id="export" readonly aria-label="Contents for js/render/status.js"></textarea>
 <div id="stages"><div><canvas id="campaign"></canvas></div><div><canvas id="playground"></canvas></div></div>
 <script type="module">
 // Only what the loading screen needs comes first. All else loads behind it.
 import { createDawnScreen } from './js/ui/dawn-screen.js';
+import { canvasUrl } from './js/platform/canvas.js';
+import { ELEMENT } from './js/platform/enums.js';
+import { findById, onPageError, reload } from './js/platform/page.js';
+import { keepJson, readJson } from './js/platform/storage.js';
+import { wait as sleep } from './js/platform/time.js';
+import { createView, nativeOf, wrap } from './js/platform/view.js';
 
 const screen = createDawnScreen({ title: 'Emberwake' });
-addEventListener('error', () => screen.fail('The page could not be loaded. Check the connection, then try again.', () => location.reload()), { once: true });
+onPageError(() => screen.fail('The page could not be loaded. Check the connection, then try again.', reload), { once: true });
 screen.show(0, 'Loading the catalog…');
 const [
   { Renderer },
@@ -94,8 +100,6 @@ const [
   import('./js/gameplay/hex.js'),
 ]);
 
-const $ = (s) => document.querySelector(s);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const AT = 40, SEED = 718;
 const disc = (radius, cx = AT, cy = AT) => {
   const out = [];
@@ -107,8 +111,8 @@ const disc = (radius, cx = AT, cy = AT) => {
 const flat = (tile = T.DIRT) => new WorldMap(80, 80, new Uint8Array(6400).fill(tile));
 const game = { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } };
 await loadBiomes();
-const camp = new Renderer($('#campaign'), game);
-const play = new Renderer($('#playground'), { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } });
+const camp = new Renderer(nativeOf(findById('campaign')), game);
+const play = new Renderer(nativeOf(findById('playground')), { map: flat(), state: { entities: {}, surfaces: {}, ground: {}, time: 720 } });
 Object.assign(play.rig, { key: 1.5, fill: .56 });
 play.rig.sun.set(-28, 29, 18);
 camp.liveTransitions = false;
@@ -117,7 +121,7 @@ let clock = 1000;
 function step(r, n = 1, ms = 40) {
   for (let i = 0; i < n; i++) { r.lastScan = -Infinity; r.frame(ms / 1000, clock += ms); }
 }
-function shot(r) { step(r, 1, 1); return r.cv.toDataURL('image/jpeg', 0.82); }
+function shot(r) { step(r, 1, 1); return canvasUrl(wrap(r.cv), 'image/jpeg', 0.82); }
 function aim(r, x, z, zoom, pitch = 0.8) { Object.assign(r.cam, { x, y: z, zoom, pitch, yaw: Math.PI * 0.25 }); r.camH = null; }
 /** Aims so that all of `box` above the ground just fits into the picture, with its middle in the middle. `share` is how much of the picture it takes. */
 function fit(r, box, pitch, share = 0.84) {
@@ -125,7 +129,7 @@ function fit(r, box, pitch, share = 0.84) {
   const yaw = Math.PI * 0.25, sin = Math.sin(pitch), cos = Math.cos(pitch), [sx, sz] = [Math.sin(yaw), Math.cos(yaw)], middle = box.getCenter(box.min.clone());
   // The camera looks at a point a little above the ground. Move that away from it until the line of sight goes through the middle.
   const low = r.surfAt(middle.x, middle.z) * 0.8 + 0.3, back = (middle.y - low) * cos / sin, x = middle.x - sx * back, z = middle.z - sz * back;
-  const high = Math.tan(r.camera.fov * Math.PI / 360) * share, wide = high * r.cv.clientWidth / r.cv.clientHeight;
+  const high = Math.tan(r.camera.fov * Math.PI / 360) * share, wide = high * wrap(r.cv).width / wrap(r.cv).height;
   let away = 17 / 7; // nothing is shown larger than this
   for (let i = 0; i < 8; i++) {
     const dx = (i & 1 ? box.max : box.min).x - x, dy = (i & 2 ? box.max : box.min).y - low, dz = (i & 4 ? box.max : box.min).z - z, along = dx * sx + dz * sz;
@@ -296,8 +300,9 @@ let plumes = null;
 async function playgroundSmoke() {
   await dress('greenwood');
   if (!plumes) {
-    const panel = document.createElement('div'); // the settings form the preview fills in, never shown
-    panel.innerHTML = '<strong></strong><div class="controls"></div><input type="file"><div role="status"></div><button></button>';
+    // the settings form the preview fills in, never shown
+    const panel = createView(ELEMENT.BOX, {}, createView(ELEMENT.STRONG), createView(ELEMENT.BOX, { classes: 'controls' }),
+      createView(ELEMENT.FILE_FIELD), createView(ELEMENT.BOX, { role: 'status' }), createView(ELEMENT.BUTTON));
     plumes = transitionPreview(play, panel, 'emberwake.catalog.smoke');
   }
   const [x, z] = at(0, 40);
@@ -347,8 +352,7 @@ async function capture(entry) {
 
 // ---- page
 const STORE = 'emberwake.catalog.v1';
-let votes = {};
-try { votes = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
+let votes = readJson(STORE) || {};
 for (const key of NOT_READY) votes[key] = 'rejected';
 const shots = new Map(), cards = new Map();
 const HOW = { all: 'All', missing: 'No handler (pink)', split: 'Split', basic: 'Basic', own: 'Own renderer', undecided: 'Undecided', rejected: 'Not ready' };
@@ -360,77 +364,76 @@ function syncNotReady() {
 }
 function show() {
   for (const e of CATALOG) {
-    const card = cards.get(e.key), v = votes[e.key];
-    card.hidden = filter !== 'all' && (filter === 'rejected' ? v !== 'rejected' : filter === 'undecided' ? !!v : e.how !== filter);
-    card.className = v || '';
-    for (const b of card.querySelectorAll('.votes button')) b.setAttribute('aria-pressed', String(b.dataset.vote === v));
+    const { card, buttons } = cards.get(e.key), v = votes[e.key];
+    card.set({ hidden: filter !== 'all' && (filter === 'rejected' ? v !== 'rejected' : filter === 'undecided' ? !!v : e.how !== filter), classes: v || '' });
+    for (const b of buttons) b.set({ pressed: b.data('vote') === v });
   }
-  for (const b of $('#filters').children) b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
-  $('#export').value = `export const NOT_READY = new Set([\n${[...NOT_READY].sort().map((k) => `  '${k}',\n`).join('')}]);`;
+  for (const b of findById('filters').children()) b.set({ pressed: b.data('filter') === filter });
+  findById('export').set({ value: `export const NOT_READY = new Set([\n${[...NOT_READY].sort().map((k) => `  '${k}',\n`).join('')}]);` });
 }
 function paint(entry) {
-  const box = cards.get(entry.key).querySelector('.shots');
+  const { box } = cards.get(entry.key);
   const list = shots.get(entry.key) || [];
-  box.replaceChildren(...(list.length ? list : [['', null]]).map(([label, url]) => {
-    const figure = document.createElement('figure');
-    const view = document.createElement(url ? 'img' : 'div');
-    if (url) { view.src = url; view.alt = `${entry.name} ${label}`; } else view.textContent = entry.how === 'ui' ? 'Screen overlay' : 'Rendering…';
-    figure.append(view);
-    if (label) figure.append(Object.assign(document.createElement('figcaption'), { textContent: label }));
-    return figure;
+  box.clear().add(...(list.length ? list : [['', null]]).map(([label, url]) => {
+    const picture = url
+      ? createView(ELEMENT.IMAGE, { src: url, alt: `${entry.name} ${label}` })
+      : createView(ELEMENT.BOX, { text: entry.how === 'ui' ? 'Screen overlay' : 'Rendering…' });
+    return createView(ELEMENT.FIGURE, {}, picture, label && createView(ELEMENT.CAPTION, { text: label }));
   }));
 }
 // renders share two WebGL contexts, so they run one after another
 let queue = Promise.resolve();
 const render = (entry) => (queue = queue.then(async () => {
   try { shots.set(entry.key, await capture(entry)); }
-  catch (e) { console.error(entry.key, e); window.catalogErrors.push(`${entry.key}: ${e.message}`); }
+  catch (e) { console.error(entry.key, e); globalThis.catalogErrors.push(`${entry.key}: ${e.message}`); }
   paint(entry);
 }));
 
 async function vote(entry, value) {
   const was = votes[entry.key];
   if (was === value) delete votes[entry.key]; else votes[entry.key] = value;
-  try { localStorage.setItem(STORE, JSON.stringify(votes)); } catch {}
+  keepJson(STORE, votes);
   syncNotReady(); show();
   if ((was === 'rejected') !== (votes[entry.key] === 'rejected')) await render(entry); // preview the pink result
 }
 
 for (const [id, label] of Object.entries(HOW)) {
   const n = CATALOG.filter((e) => e.how === id).length;
-  const b = document.createElement('button');
-  b.textContent = ['missing', 'split', 'basic', 'own'].includes(id) ? `${label} ${n}` : label;
-  b.dataset.filter = id;
-  b.onclick = () => { filter = id; show(); };
-  $('#filters').append(b);
+  const text = ['missing', 'split', 'basic', 'own'].includes(id) ? `${label} ${n}` : label;
+  const b = createView(ELEMENT.BUTTON, { text, data: { filter: id } });
+  b.press(() => { filter = id; show(); });
+  findById('filters').add(b);
 }
 let grid, group;
 for (const e of CATALOG) {
   if (e.group !== group) {
     group = e.group;
-    grid = Object.assign(document.createElement('div'), { className: 'grid' });
-    $('main').append(Object.assign(document.createElement('h2'), { textContent: group }), grid);
+    grid = createView(ELEMENT.BOX, { classes: 'grid' });
+    findById('catalog').add(createView(ELEMENT.SUBTITLE, { text: group }), grid);
   }
-  const card = document.createElement('article');
-  card.innerHTML = '<div class="shots"></div><div class="name"><b></b><span class="tag"></span></div><small></small><div class="votes"><button data-vote="approved">Approve</button><button data-vote="rejected">Not ready</button></div>';
-  card.querySelector('b').textContent = e.name;
-  card.querySelector('.tag').textContent = e.how;
-  card.querySelector('.tag').classList.add(e.how);
-  card.querySelector('small').textContent = `${e.key}${e.note ? ' · ' + e.note : ''}`;
-  for (const b of card.querySelectorAll('.votes button')) b.onclick = () => vote(e, b.dataset.vote);
-  cards.set(e.key, card);
-  grid.append(card);
+  const box = createView(ELEMENT.BOX, { classes: 'shots' });
+  const buttons = [['approved', 'Approve'], ['rejected', 'Not ready']].map(([value, text]) => {
+    const b = createView(ELEMENT.BUTTON, { text, data: { vote: value } });
+    b.press(() => vote(e, value));
+    return b;
+  });
+  const card = createView(ELEMENT.CARD, {}, box,
+    createView(ELEMENT.BOX, { classes: 'name' }, createView(ELEMENT.STRONG, { text: e.name }), createView(ELEMENT.TEXT, { classes: `tag ${e.how}`, text: e.how })),
+    createView(ELEMENT.NOTE, { text: `${e.key}${e.note ? ' · ' + e.note : ''}` }),
+    createView(ELEMENT.BOX, { classes: 'votes' }, ...buttons));
+  cards.set(e.key, { card, box, buttons });
+  grid.add(card);
   paint(e);
 }
 syncNotReady(); show();
 
-window.catalogErrors = [];
-window.catalogShots = shots;
+globalThis.catalogErrors = [];
+globalThis.catalogShots = shots;
 step(camp, 2); step(play, 2);
 screen.show(.8, 'Preparing the previews…');
 await sleep(1200); // leaf textures
 await screen.leave(); // the previews come one by one, in view of the reader
 let done = 0;
-for (const e of CATALOG) { render(e).then(() => { $('#status').textContent = ++done === CATALOG.length ? `${done} previews ready` : `Rendering previews ${done}/${CATALOG.length}…`; if (done === CATALOG.length) window.catalogDone = true; }); }
+for (const e of CATALOG) { render(e).then(() => { findById('status').setText(++done === CATALOG.length ? `${done} previews ready` : `Rendering previews ${done}/${CATALOG.length}…`); if (done === CATALOG.length) globalThis.catalogDone = true; }); }
 </script>
 </html>
