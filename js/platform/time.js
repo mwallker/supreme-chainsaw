@@ -6,6 +6,19 @@ export function after(ms, run) {
   const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
 }
+/** Runs `run` every `ms`. Returns what stops it. */
+export function every(ms, run) {
+  const timer = setInterval(run, ms);
+  return () => clearInterval(timer);
+}
+/** The same, and on time also while the page is not looked at, where that can be: a worker keeps the time. */
+export function everyEvenHidden(ms, run) {
+  try {
+    const worker = new Worker(URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${ms})`], { type: 'text/javascript' })));
+    worker.onmessage = () => run();
+    return () => worker.terminate();
+  } catch { return every(ms, run); }
+}
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** Runs `run(time)` before the next picture is shown. Returns what takes it back. */
 export function nextFrame(run) {

@@ -7,7 +7,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 const ALWAYS = new Set(['ui/no-browser-menu.js']);
 /** The 3D renderer is outside the rule for what three.js needs, but not for the interface it makes itself: those files are listed too. */
 const NOT_MOVED = [
-  'main.js',
   'render/buildings/brush.js',
   'render/buildings/keepsake.js',
   'render/buildings/showroom.js',

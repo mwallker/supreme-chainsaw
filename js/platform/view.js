@@ -42,7 +42,7 @@ const HEARD = {
   [EVENT.FOCUS]: ['focus'],
   [EVENT.FOCUS_LEAVE]: ['focusout', (event, node) => (event.relatedTarget && !node.contains(event.relatedTarget) ? {} : null)],
   [EVENT.KEY]: ['keydown', keyOf],
-  [EVENT.INPUT]: ['input'],
+  [EVENT.INPUT]: ['input', (event) => ({ composing: !!event.isComposing })],
   [EVENT.CHANGE]: ['change'],
   [EVENT.SCROLL]: ['scroll'],
   // the menu of the browser stays away

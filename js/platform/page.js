@@ -5,6 +5,21 @@ import { nativeOf, wrap } from './view.js';
 /** What covers everything: views go here that belong to no other. */
 export const screenRoot = () => wrap(document.body);
 
+/** The page itself, for the properties of style that all of it reads. */
+export const pageRoot = () => wrap(document.documentElement);
+/** Calls `run({ left, top, width, height })` with the part of the page that is seen, now and whenever the player zooms or moves it, where that is told. */
+export function onVisiblePart(run) {
+  const part = window.visualViewport;
+  if (!part) return;
+  const tell = () => run({ left: part.offsetLeft, top: part.offsetTop, width: part.width, height: part.height });
+  tell();
+  part.addEventListener('resize', tell);
+  part.addEventListener('scroll', tell);
+}
+/** Shows another address for the page without loading it. */
+export const showAddress = (address) => history.replaceState(null, '', address);
+/** Tells the player something that they have to close. */
+export const tell = (message) => alert(message);
 /** The view of what the page has under this id, or null. */
 export function findById(id) {
   const node = document.getElementById(id);

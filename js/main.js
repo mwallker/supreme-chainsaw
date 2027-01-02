@@ -1,14 +1,15 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
 import { initWeather } from './ui/weather.js';
-import { nativeOf } from './platform/view.js';
+import { createPicture, createView, nativeOf } from './platform/view.js';
+import { ELEMENT, EVENT } from './platform/enums.js';
+import { ask, copyText, findById, onVisiblePart, pageAddress, pageRoot, reload, showAddress, tell, withClass } from './platform/page.js';
+import { every, everyEvenHidden, everyFrame, now, wait } from './platform/time.js';
+import { keepText, readText } from './platform/storage.js';
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
 import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
-import { TILES } from './data/tiles.js';
-import { ENEMIES } from './data/enemies.js';
 import { SKILLS } from './gameplay/skills.js';
 import { Game } from './gameplay/game.js';
-import { questMarkers } from './gameplay/quests.js';
 import { HostSession, ClientSession, HOST_PID } from './net/session.js';
 import { joinRoom, openRoom } from './net/rooms.js';
 import { Renderer } from './render/renderer3d.js';
@@ -17,36 +18,40 @@ import { LEVELS } from './data/levels.js';
 import { UI } from './ui/hud.js';
 import { createComponent } from './ui/components.js';
 import { styleCursors } from './ui/cursors.js';
-import { skillIcon } from './ui/skill-art.js';
+import { skillArt } from './ui/skill-art.js';
+import { mountMinimap } from './ui/hud/minimap.js';
 import { countWork, mountFps } from './ui/fps.js';
 import { mountLoadingScreen } from './ui/loading-screen.js';
 import { STAGE, frameCost } from './render/frame-cost.js';
 import { trackGpuMemory } from './render/gpu-cost.js';
 import { OverdrawView } from './render/overdraw.js';
-import { esc, randomCode, pick, dist } from './util.js';
-import { hx, hz, ROW, CELL } from './gameplay/hex.js';
+import { randomCode, pick } from './util.js';
 import { COMPONENT, TITLE_OPTION } from './ui/enums.js';
 
 // Keep the game and its controls inside the part of a mobile page that is actually visible,
-// including when the browser has zoomed or panned its visual viewport.
-function syncVisibleViewport() {
-  const viewport = window.visualViewport;
-  if (!viewport) return;
-  const style = document.documentElement.style;
-  style.setProperty('--visible-left', `${viewport.offsetLeft}px`);
-  style.setProperty('--visible-top', `${viewport.offsetTop}px`);
-  style.setProperty('--visible-width', `${viewport.width}px`);
-  style.setProperty('--visible-height', `${viewport.height}px`);
-}
-syncVisibleViewport();
-window.visualViewport?.addEventListener('resize', syncVisibleViewport);
-window.visualViewport?.addEventListener('scroll', syncVisibleViewport);
+// including when the browser has zoomed or panned it.
+onVisiblePart((seen) => {
+  for (const [name, value] of Object.entries(seen)) pageRoot().setStyle(`--visible-${name}`, `${value}px`);
+});
 
-const $ = (s) => document.querySelector(s);
 const NAMES = ['Aldric', 'Brenna', 'Corvin', 'Dagny', 'Ember', 'Fenna', 'Garrick', 'Hollis', 'Isolde', 'Jory', 'Kestrel', 'Lirael', 'Maren', 'Niall', 'Orla', 'Pell', 'Quill', 'Rook', 'Sable', 'Tamsin', 'Ulric', 'Vesna', 'Wren', 'Yara'];
 
 const screens = ['title', 'newgame', 'create', 'lobby', 'connecting', 'game'];
-function showScreen(id) { for (const s of screens) $('#' + s).classList.toggle('hidden', s !== id); }
+function showScreen(id) { for (const s of screens) findById(s).setClass('hidden', s !== id); }
+
+// Short ways to the views that the screens are made of.
+const box = (classes, ...children) => createView(ELEMENT.BOX, { classes }, ...children);
+const text = (classes, ...children) => createView(ELEMENT.TEXT, { classes }, ...children);
+const para = (classes, ...children) => createView(ELEMENT.PARAGRAPH, { classes }, ...children);
+const strong = (...children) => createView(ELEMENT.STRONG, {}, ...children);
+const note = (...children) => createView(ELEMENT.NOTE, {}, ...children);
+const br = () => createView(ELEMENT.BREAK);
+function button(label, press, props = {}) {
+  const view = createView(ELEMENT.BUTTON, { text: label, ...props });
+  if (press) view.onPress(press);
+  return view;
+}
+const fill = (id, ...children) => findById(id).clear().add(...children);
 
 // ------------------------------------------------------------------ saves (host only) & player identity
 // One campaign save per browser. It holds the world plus `owners` (player token -> character id),
@@ -56,12 +61,12 @@ const OLD_KEYS = { solo: 'emberwake-save-solo', multi: 'emberwake-save-multi' };
 const LEGACY_KEY = 'emberwake-save-v2';
 function loadSave() {
   try {
-    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const s = JSON.parse(readText(SAVE_KEY));
     if (s?.world) return s;
     // older versions kept a solo and a multiplayer save (or a host-only v2 save): take the newest
     const found = [];
-    for (const kind of Object.keys(OLD_KEYS)) { const o = JSON.parse(localStorage.getItem(OLD_KEYS[kind])); if (o?.world) found.push({ ...o, kind }); }
-    const old = JSON.parse(localStorage.getItem(LEGACY_KEY));
+    for (const kind of Object.keys(OLD_KEYS)) { const o = JSON.parse(readText(OLD_KEYS[kind])); if (o?.world) found.push({ ...o, kind }); }
+    const old = JSON.parse(readText(LEGACY_KEY));
     if (old?.world) {
       const host = Object.values(old.world.state.entities).find((e) => e.kind === 'player' && e.name === old.hostChar?.name);
       found.push({ kind: 'multi', owners: host ? { host: host.id } : {}, world: old.world, at: old.at });
@@ -70,28 +75,26 @@ function loadSave() {
   } catch { return null; }
 }
 function writeSave(kind, data) {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 4, kind, at: Date.now(), ...data })); return true; } catch { return false; }
+  try { return keepText(SAVE_KEY, JSON.stringify({ v: 4, kind, at: Date.now(), ...data })); } catch { return false; }
 }
 /** A random id this browser keeps, so the host recognises a returning player. Per tab when playing from tabs of one browser. */
 function playerToken(perTab) {
   const key = 'emberwake-token';
-  try {
-    const store = perTab ? sessionStorage : localStorage;
-    let t = store.getItem(key);
-    if (!t) { t = randomCode(10) + Date.now().toString(36); store.setItem(key, t); }
-    return t;
-  } catch { return 'anon-' + randomCode(10); }
+  const kept = readText(key, { tab: perTab });
+  if (kept) return kept;
+  const token = randomCode(10) + Date.now().toString(36);
+  return keepText(key, token, { tab: perTab }) ? token : 'anon-' + randomCode(10);
 }
 const partyOf = (save) => Object.values(save.world.state.entities).filter((e) => e.kind === 'player');
 const saveLabel = (save) => `${save.kind === 'solo' ? 'Solo' : 'Multiplayer'}: ${partyOf(save).map((p) => p.name).join(', ')} · ${new Date(save.at).toLocaleString()}`;
-const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code}`;
+const inviteLink = (code) => { const at = new URL(pageAddress()); return `${at.origin}${at.pathname}#join=${code}`; };
 
 // ------------------------------------------------------------------ title: new campaign / continue
 styleCursors();
 const settings = createComponent(COMPONENT.SETTINGS);
 function initTitle() {
-  $('#menubar [data-act=settings]').onclick = () => settings.open();
-  const params = new URLSearchParams(location.hash.slice(1));
+  findById('menubar').children().find((item) => item.data('act') === 'settings').press(() => settings.open());
+  const address = new URL(pageAddress()), params = new URLSearchParams(address.hash.slice(1));
   const save = loadSave();
   const menu = createComponent(COMPONENT.MAIN_MENU, {
     options: [
@@ -101,11 +104,11 @@ function initTitle() {
     ],
     join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join', submit: (code) => startClient(code) },
   });
-  $('#title').append(nativeOf(menu.view));
+  findById('title').add(menu.view);
   if (params.get('join')) { // invite link
     const code = params.get('join').toUpperCase();
     menu.code(code);
-    history.replaceState(null, '', location.pathname + location.search);
+    showAddress(address.pathname + address.search);
     startClient(code);
   }
 }
@@ -113,16 +116,16 @@ function initTitle() {
 // ------------------------------------------------------------------ new campaign: solo or multiplayer
 function openNewGame() {
   const old = loadSave();
-  $('#ng-warn').classList.toggle('hidden', !old);
-  if (old) $('#ng-warn').textContent = `Starting a new campaign replaces your saved one (${saveLabel(old)}).`;
+  findById('ng-warn').setClass('hidden', !old);
+  if (old) findById('ng-warn').setText(`Starting a new campaign replaces your saved one (${saveLabel(old)}).`);
   showScreen('newgame');
 }
 function initNewGame() {
-  $('#ng-back').onclick = () => showScreen('title');
-  document.querySelectorAll('.mode').forEach((el) => (el.onclick = () => {
-    if (el.dataset.m === 'solo') openCreation({ title: 'Solo campaign — choose your character', go: 'Begin adventure', onBack: () => showScreen('newgame'), onDone: (char) => startSolo(char, null) });
+  findById('ng-back').press(() => showScreen('title'));
+  for (const mode of withClass('mode')) mode.press(() => {
+    if (mode.data('m') === 'solo') openCreation({ title: 'Solo campaign — choose your character', go: 'Begin adventure', onBack: () => showScreen('newgame'), onDone: (char) => startSolo(char, null) });
     else openHostLobby();
-  }));
+  });
 }
 
 // ------------------------------------------------------------------ character creation (heroes or custom)
@@ -131,10 +134,10 @@ let ccOpts = null;
 /** opts: { title, go, onDone(char) → (error string | undefined), onBack, taken: hero ids already chosen } */
 function openCreation(opts) {
   ccOpts = { taken: [], ...opts };
-  $('#cc-title').textContent = opts.title || 'Choose your character';
-  $('#cc-go').textContent = opts.go || 'Begin';
-  $('#cc-name').value = cc.name;
-  $('#cc-status').textContent = opts.status || '';
+  findById('cc-title').setText(opts.title || 'Choose your character');
+  findById('cc-go').setText(opts.go || 'Begin');
+  findById('cc-name').set({ value: cc.name });
+  findById('cc-status').setText(opts.status || '');
   ccError(null);
   if (cc.hero && ccOpts.taken.includes(cc.hero)) cc.hero = null;
   renderCreation();
@@ -144,93 +147,100 @@ function openCreation(opts) {
 function creationTaken(taken, status) {
   if (!ccOpts) return;
   ccOpts.taken = taken;
-  if (status != null) $('#cc-status').textContent = status;
-  if (!$('#create').classList.contains('hidden')) renderCreation();
+  if (status != null) findById('cc-status').setText(status);
+  if (!findById('create').hasClass('hidden')) renderCreation();
 }
-function ccError(msg) { $('#cc-error').classList.toggle('hidden', !msg); $('#cc-error').textContent = msg || ''; }
+function ccError(msg) { findById('cc-error').setClass('hidden', !msg).setText(msg || ''); }
+const tabs = () => withClass('cc-tabs')[0].children();
+function heroCard(id, h, taken) {
+  const c = CLASSES[h.cls], gone = taken.has(id) && id !== cc.hero;
+  const card = box(`hero ${id === cc.hero ? 'sel' : ''} ${gone ? 'taken' : ''}`,
+    box('hh', createView(ELEMENT.BOX, { classes: 'por', text: c.glyph, style: { background: h.color } }),
+      box('', createView(ELEMENT.HEADING, { text: h.name }), text('ti', `${h.title} · ${c.n}`))),
+    para('', h.bio),
+    box('st', gone ? createView(ELEMENT.STRONG, { classes: 'need', text: 'Taken by another player' }) : `Keepsake: ${h.keep.map(([it, q]) => (q > 1 ? q + '× ' : '') + ITEMS[it].n).join(', ')}`));
+  card.onPress(() => { if (gone) return; cc.hero = id; renderCreation(); });
+  return card;
+}
 function renderCreation() {
-  document.querySelectorAll('.cc-tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.tab === cc.tab));
-  $('#cc-heroes').classList.toggle('hidden', cc.tab !== 'hero');
-  $('#cc-custom').classList.toggle('hidden', cc.tab !== 'custom');
+  for (const tab of tabs()) tab.setClass('sel', tab.data('tab') === cc.tab);
+  findById('cc-heroes').setClass('hidden', cc.tab !== 'hero');
+  findById('cc-custom').setClass('hidden', cc.tab !== 'custom');
   const taken = new Set(ccOpts?.taken || []);
-  $('#cc-heroes').innerHTML = Object.entries(HEROES).map(([id, h]) => {
-    const c = CLASSES[h.cls];
-    return `<div class="hero ${id === cc.hero ? 'sel' : ''} ${taken.has(id) && id !== cc.hero ? 'taken' : ''}" data-h="${id}">
-      <div class="hh"><div class="por" style="background:${h.color}">${c.glyph}</div><div><h3>${esc(h.name)}</h3><span class="ti">${esc(h.title)} · ${c.n}</span></div></div>
-      <p>${esc(h.bio)}</p>
-      <div class="st">${taken.has(id) && id !== cc.hero ? '<b class="need">Taken by another player</b>' : `Keepsake: ${h.keep.map(([it, q]) => (q > 1 ? q + '× ' : '') + ITEMS[it].n).join(', ')}`}</div>
-    </div>`;
-  }).join('');
-  document.querySelectorAll('.hero').forEach((el) => (el.onclick = () => { if (el.classList.contains('taken')) return; cc.hero = el.dataset.h; renderCreation(); }));
-  $('#cc-go').disabled = cc.tab === 'hero' && (!cc.hero || taken.has(cc.hero));
-  $('#cc-colors').innerHTML = PLAYER_COLORS.map((c) => `<div class="swatch ${c === cc.color ? 'sel' : ''}" style="background:${c}" data-c="${c}"></div>`).join('');
-  document.querySelectorAll('.swatch').forEach((el) => (el.onclick = () => { cc.color = el.dataset.c; renderCreation(); }));
-  $('#cc-classes').innerHTML = Object.entries(CLASSES).map(([id, c]) => `
-    <div class="cls ${id === cc.cls ? 'sel' : ''}" data-c="${id}">
-      <div class="glyph" style="color:${id === cc.cls ? cc.color : '#eadfcb'}">${c.glyph}</div>
-      <h3>${c.n}</h3><p>${esc(c.d)}</p>
-      <div class="sk">${c.skills.map((id) => `<span class="class-skill">${skillIcon(id)}${SKILLS[id].n}</span>`).join('')}</div>
-    </div>`).join('');
-  document.querySelectorAll('.cls').forEach((el) => (el.onclick = () => { cc.cls = el.dataset.c; cc.alloc = { might: 0, finesse: 0, intellect: 0, vigor: 0 }; renderCreation(); }));
+  fill('cc-heroes', ...Object.entries(HEROES).map(([id, h]) => heroCard(id, h, taken)));
+  findById('cc-go').set({ disabled: cc.tab === 'hero' && (!cc.hero || taken.has(cc.hero)) });
+  fill('cc-colors', ...PLAYER_COLORS.map((color) => {
+    const swatch = createView(ELEMENT.BOX, { classes: `swatch ${color === cc.color ? 'sel' : ''}`, style: { background: color } });
+    swatch.onPress(() => { cc.color = color; renderCreation(); });
+    return swatch;
+  }));
+  fill('cc-classes', ...Object.entries(CLASSES).map(([id, c]) => {
+    const card = box(`cls ${id === cc.cls ? 'sel' : ''}`,
+      createView(ELEMENT.BOX, { classes: 'glyph', text: c.glyph, style: { color: id === cc.cls ? cc.color : '#eadfcb' } }),
+      createView(ELEMENT.HEADING, { text: c.n }), para('', c.d),
+      box('sk', ...c.skills.map((skill) => text('class-skill', createPicture(skillArt(skill)), SKILLS[skill].n))));
+    card.onPress(() => { cc.cls = id; cc.alloc = { might: 0, finesse: 0, intellect: 0, vigor: 0 }; renderCreation(); });
+    return card;
+  }));
   const base = CLASSES[cc.cls].attrs;
   const used = Object.values(cc.alloc).reduce((a, b) => a + b, 0);
-  $('#cc-attrs').innerHTML = `<b>Attributes</b> <small>(${FREE_POINTS - used} point${FREE_POINTS - used === 1 ? "" : "s"} left)</small>` + Object.entries(ATTRS).map(([k, a]) => `
-    <div class="attr-row"><span class="an">${a.n}</span><button data-k="${k}" data-d="-1" ${cc.alloc[k] ? '' : 'disabled'}>−</button><span class="av">${base[k] + cc.alloc[k]}</span><button data-k="${k}" data-d="1" ${used < FREE_POINTS ? '' : 'disabled'}>+</button><small>${a.d}</small></div>`).join('');
-  document.querySelectorAll('#cc-attrs button').forEach((b) => (b.onclick = () => { cc.alloc[b.dataset.k] += +b.dataset.d; renderCreation(); }));
+  const step = (k, by, disabled) => button(by < 0 ? '−' : '+', () => { cc.alloc[k] += by; renderCreation(); }, { disabled });
+  fill('cc-attrs', strong('Attributes'), ' ', note(`(${FREE_POINTS - used} point${FREE_POINTS - used === 1 ? '' : 's'} left)`),
+    ...Object.entries(ATTRS).map(([k, a]) => box('attr-row', text('an', a.n), step(k, -1, !cc.alloc[k]), text('av', String(base[k] + cc.alloc[k])), step(k, 1, used >= FREE_POINTS), note(a.d))));
   const attrs = finalAttrs();
   const c = CLASSES[cc.cls];
-  const kit = [...Object.values(c.eq), ...c.inv.map(([id, q]) => (q > 1 ? `${q}× ` : '') + id)].map((x) => { const id = x.replace(/^\d+× /, ''); return x.replace(id, ITEMS[id].n); });
-  $('#cc-summary').innerHTML = `<b>${c.n}</b> · ${18 + attrs.vigor * 4} HP · 3 AP (+3/turn)${c.passive === 'quick_toss' ? ' · <b>Quick Toss</b>: throwing costs 1 AP' : ''}<br><br><b>Starting kit:</b> ${kit.join(', ')}<br><br><small>Everyone shares the village supply chest: axe, pickaxe, hammer, mortar, flasks… Combine, coat and throw everything.</small>`;
+  const kit = [...Object.values(c.eq).map((id) => ITEMS[id].n), ...c.inv.map(([id, q]) => (q > 1 ? `${q}× ` : '') + ITEMS[id].n)];
+  fill('cc-summary', strong(c.n), ` · ${18 + attrs.vigor * 4} HP · 3 AP (+3/turn)`, c.passive === 'quick_toss' && ' · ', c.passive === 'quick_toss' && strong('Quick Toss'), c.passive === 'quick_toss' && ': throwing costs 1 AP',
+    br(), br(), strong('Starting kit:'), ` ${kit.join(', ')}`, br(), br(), note('Everyone shares the village supply chest: axe, pickaxe, hammer, mortar, flasks… Combine, coat and throw everything.'));
 }
 function finalAttrs() { const b = CLASSES[cc.cls].attrs; return Object.fromEntries(Object.keys(b).map((k) => [k, b[k] + cc.alloc[k]])); }
 function currentChar() {
   if (cc.tab === 'hero') return cc.hero ? heroChar(cc.hero) : null;
-  const name = normalizeCustomName($('#cc-name').value) || pick(NAMES);
+  const name = normalizeCustomName(findById('cc-name').value) || pick(NAMES);
   return { name, cls: cc.cls, color: cc.color, attrs: finalAttrs() };
 }
 function initCreation() {
-  document.querySelectorAll('.cc-tabs button').forEach((b) => (b.onclick = () => { cc.tab = b.dataset.tab; ccError(null); renderCreation(); }));
-  $('#cc-random').onclick = () => { cc.name = pick(NAMES); $('#cc-name').value = cc.name; };
-  $('#cc-name').oninput = ({ target, isComposing }) => {
-    if (isComposing) return;
-    cc.name = normalizeCustomName(target.value);
-    if (target.value !== cc.name) target.value = cc.name;
-  };
-  $('#cc-back').onclick = () => ccOpts?.onBack?.();
-  $('#cc-go').onclick = async () => {
+  for (const tab of tabs()) tab.press(() => { cc.tab = tab.data('tab'); ccError(null); renderCreation(); });
+  const name = findById('cc-name');
+  findById('cc-random').press(() => { cc.name = pick(NAMES); name.set({ value: cc.name }); });
+  name.listen(EVENT.INPUT, ({ composing }) => {
+    if (composing) return;
+    cc.name = normalizeCustomName(name.value);
+    if (name.value !== cc.name) name.set({ value: cc.name });
+  });
+  findById('cc-back').press(() => ccOpts?.onBack?.());
+  findById('cc-go').press(async () => {
     const char = currentChar();
     if (!char) return ccError('Pick a hero first.');
     ccError(null);
     const err = await ccOpts.onDone(char);
     if (err) ccError(err);
-  };
+  });
 }
 
 // ------------------------------------------------------------------ connecting screen helpers
-function connScreen(title, html) {
-  $('#conn-title').textContent = title;
-  $('#conn-body').innerHTML = html;
+function connScreen(title, ...body) {
+  findById('conn-title').setText(title);
+  fill('conn-body', ...body);
   showScreen('connecting');
 }
 function connError(msg) {
-  connScreen('Could not connect', `<p class="need">${esc(msg)}</p>`);
-  $('#conn-cancel').textContent = 'Back';
+  connScreen('Could not connect', para('need', msg));
+  findById('conn-cancel').setText('Back');
 }
-$('#conn-cancel').onclick = () => location.reload();
+findById('conn-cancel').press(reload);
 
 // ------------------------------------------------------------------ host: shared
 /** Fixed-rate session ticks on a worker timer (keeps running in background tabs). Lobby pings ride on it too. */
 function startTicker(session) {
   if (session.ticker) return;
-  const step = () => countWork(() => session.step());
-  try {
-    const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' })));
-    w.onmessage = step;
-    session.ticker = w;
-  } catch { session.ticker = setInterval(step, 100); }
+  session.ticker = everyEvenHidden(100, () => countWork(() => session.step()));
 }
-const charLine = (c) => c ? `<b>${esc(c.name)}</b> <span class="subtle">${c.level ? 'Lv ' + c.level + ' ' : ''}${CLASSES[c.cls].n}${c.hero ? ' · ' + esc(HEROES[c.hero].title) : ''}</span>` : '';
-const portrait = (c) => `<div class="por" style="background:${c ? c.color : '#554'}">${c ? CLASSES[c.cls].glyph : '?'}</div>`;
+const charLine = (c) => (c ? [strong(c.name), ' ', text('subtle', `${c.level ? 'Lv ' + c.level + ' ' : ''}${CLASSES[c.cls].n}${c.hero ? ' · ' + HEROES[c.hero].title : ''}`)] : []);
+const portrait = (c) => createView(ELEMENT.BOX, { classes: 'por', text: c ? CLASSES[c.cls].glyph : '?', style: { background: c ? c.color : '#554' } });
+/** A row of the lobby: who a member is, and what can be done about them. */
+const memberRow = (m, who, ...right) => box('lb-row', portrait(m.char),
+  text('nm', `${who} `, text(m.char ? 'lb-tag ok' : 'lb-tag', m.char ? 'ready' : 'creating a character…'), br(), ...charLine(m.char)), ...right);
 
 /**
  * Open the room: one short code, reachable from this browser (other tabs) and over the internet, see net/rooms.js.
@@ -257,7 +267,7 @@ function runHostGame(session, meta, eid, loaded) {
     save() { return writeSave(meta.kind, { owners: session.owners, world: game.serialize() }); },
   };
   const ui = enterGame(view);
-  window.__host = { game, session };
+  globalThis.__host = { game, session };
   game.events.on('log', (m) => ui.log(m.text, m.cls));
   game.events.on('fx', (f) => ui.r.addFx(f));
   session.on('priv', (m) => ui.priv(m));
@@ -271,15 +281,15 @@ function runHostGame(session, meta, eid, loaded) {
   else if (net.code) ui.log(`Room ${net.code} is open: friends can join at any time, and a player who drops out gets their character back.`, 'good');
   startTicker(session);
   view.save();
-  setInterval(() => view.save(), 60000);
+  every(60000, () => view.save());
   ui.update(true);
   if (meta.showCode) ui.toggle('net'); // the invitation popup: room code + party
 }
 
 // ------------------------------------------------------------------ solo
 async function startSolo(char, save) {
-  connScreen(save ? 'Loading campaign…' : 'Creating world…', '<p class="subtle">Raising mountains, planting herbs, hiding bandits…</p>');
-  await new Promise((r) => setTimeout(r, 30));
+  connScreen(save ? 'Loading campaign…' : 'Creating world…', para('subtle', 'Raising mountains, planting herbs, hiding bandits…'));
+  await wait(30);
   const game = new Game(save ? { save: save.world } : {});
   const session = new HostSession({ game, slots: 0, owners: save?.owners });
   if (!save) session.setHostChar(char);
@@ -294,8 +304,8 @@ async function continueCampaign() {
   const save = loadSave();
   if (!save) return;
   if (save.kind === 'solo') return startSolo(null, save);
-  connScreen('Loading campaign…', '<p class="subtle">Waking the world…</p>');
-  await new Promise((r) => setTimeout(r, 30));
+  connScreen('Loading campaign…', para('subtle', 'Waking the world…'));
+  await wait(30);
   const game = new Game({ save: save.world });
   const session = new HostSession({ game, owners: save.owners });
   if (session.hostEid == null) { const p = game.players()[0]; if (p) session.assign(HOST_PID, p.id); }
@@ -311,7 +321,7 @@ function openHostLobby() {
   const session = new HostSession({});
   const net = {};
   const lobby = { session, net };
-  window.__host = { session }; // handy for debugging
+  globalThis.__host = { session }; // handy for debugging
   session.on('lobby', () => renderHostLobby(lobby));
   startTicker(session);
   hostRoom(session, net, () => renderHostLobby(lobby));
@@ -323,26 +333,20 @@ function renderHostLobby(lobby) {
   if (session.phase !== 'lobby') return;
   const info = session.lobbyInfo();
   creationTaken(info.heroesTaken.filter((h) => h !== session.hostChar?.hero));
-  if ($('#lobby').classList.contains('hidden')) return;
-  $('#lb-title').textContent = 'Invite your friends';
-  let h = `<p>Tell your friends this code: <b class="gold code">${net.code}</b> <button id="lb-copy">Copy code</button> <button id="lb-link">Copy invite link</button><br>
-    <span class="subtle">They press “Join a friend’s campaign” on the start screen and enter it. Everyone can pick a character while they wait.</span></p>`;
-  if (net.online === false) h += `<p class="need">No internet connection to the game service. Friends can only join from this browser for now.</p>`;
-  info.members.forEach((m, i) => {
-    h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'You (host)' : `Player ${i + 1}`} ${m.char ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>'}<br>${charLine(m.char)}</span>`;
-    h += m.host ? `<button id="lb-mychar">${m.char ? 'Change character' : 'Choose your character'}</button>` : `<button data-kick="${m.pid}">Remove</button>`;
-    h += '</div>';
-  });
-  if (info.members.length === 1) h += `<div class="lb-row empty">${portrait(null)}<span class="nm">Waiting for friends to join…</span></div>`;
+  if (findById('lobby').hasClass('hidden')) return;
+  findById('lb-title').setText('Invite your friends');
+  const parts = [para('', 'Tell your friends this code: ', createView(ELEMENT.STRONG, { classes: 'gold code', text: net.code }), ' ',
+    button('Copy code', () => copyText(net.code), { id: 'lb-copy' }), ' ', button('Copy invite link', () => copyText(inviteLink(net.code)), { id: 'lb-link' }), br(),
+    text('subtle', 'They press “Join a friend’s campaign” on the start screen and enter it. Everyone can pick a character while they wait.'))];
+  if (net.online === false) parts.push(para('need', 'No internet connection to the game service. Friends can only join from this browser for now.'));
+  info.members.forEach((m, i) => parts.push(memberRow(m, m.host ? 'You (host)' : `Player ${i + 1}`,
+    m.host ? button(m.char ? 'Change character' : 'Choose your character', () => openHostCreation(lobby), { id: 'lb-mychar' }) : button('Remove', () => session.kick(m.pid)))));
+  if (info.members.length === 1) parts.push(box('lb-row empty', portrait(null), text('nm', 'Waiting for friends to join…')));
   const can = session.canStart();
-  h += `<div class="row end"><span class="subtle">${esc(can.error || (info.members.length > 1 ? 'Ready when you are — more players can still join later.' : 'You can start alone: friends can join while you play.'))}</span><button id="lb-leave">Leave</button><button id="lb-start" class="big" ${can.error ? 'disabled' : ''}>Start campaign</button></div>`;
-  $('#lb-body').innerHTML = h;
-  $('#lb-copy').onclick = () => navigator.clipboard?.writeText(net.code);
-  $('#lb-link').onclick = () => navigator.clipboard?.writeText(inviteLink(net.code));
-  document.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => session.kick(b.dataset.kick)));
-  $('#lb-mychar').onclick = () => openHostCreation(lobby);
-  $('#lb-leave').onclick = () => { if (confirm('Close the lobby?')) location.reload(); };
-  $('#lb-start').onclick = () => startHostCampaign(lobby);
+  parts.push(box('row end', text('subtle', can.error || (info.members.length > 1 ? 'Ready when you are — more players can still join later.' : 'You can start alone: friends can join while you play.')),
+    button('Leave', () => { if (ask('Close the lobby?')) reload(); }, { id: 'lb-leave' }),
+    button('Start campaign', () => startHostCampaign(lobby), { id: 'lb-start', classes: 'big', disabled: !!can.error })));
+  fill('lb-body', ...parts);
 }
 function openHostCreation(lobby) {
   const { session } = lobby;
@@ -361,11 +365,11 @@ function openHostCreation(lobby) {
 async function startHostCampaign(lobby) {
   const { session, net } = lobby;
   const can = session.canStart();
-  if (can.error) return alert(can.error);
-  connScreen('Creating world…', '<p class="subtle">Raising mountains, planting herbs, hiding bandits…</p>');
-  await new Promise((r) => setTimeout(r, 30));
+  if (can.error) return tell(can.error);
+  connScreen('Creating world…', para('subtle', 'Raising mountains, planting herbs, hiding bandits…'));
+  await wait(30);
   const r = session.start(new Game({}));
-  if (r.error) { showScreen('lobby'); renderHostLobby(lobby); return alert(r.error); }
+  if (r.error) { showScreen('lobby'); renderHostLobby(lobby); return tell(r.error); }
   runHostGame(session, { kind: 'multi', net }, r.eid, false);
 }
 
@@ -373,13 +377,13 @@ async function startHostCampaign(lobby) {
 async function startClient(code) {
   let ch, perTab;
   try {
-    connScreen('Connecting…', `<p>Looking for room <b>${esc(code)}</b>…</p>`);
+    connScreen('Connecting…', para('', 'Looking for room ', strong(code), '…'));
     const { channel, transport } = await joinRoom(code);
     ch = channel; perTab = transport.scope === 'browser';
   } catch (err) { return connError(err.message); }
-  connScreen('Joining…', '<p>Connected. Asking the host for a seat…</p>');
+  connScreen('Joining…', para('', 'Connected. Asking the host for a seat…'));
   const cs = new ClientSession(ch);
-  window.__client = cs; // handy for debugging
+  globalThis.__client = cs; // handy for debugging
   let ui = null, creating = false;
   const me = () => cs.lobby?.members.find((m) => m.pid === cs.lobby.you);
   const create = () => {
@@ -388,8 +392,8 @@ async function startClient(code) {
     openCreation({
       title: running ? 'Join the campaign — choose your character' : 'Choose your character', go: running ? 'Join the party' : 'Ready',
       taken: cs.lobby.heroesTaken, status: running ? 'The campaign is already under way.' : 'The others are choosing at the same time.',
-      onBack: () => { if (running) location.reload(); else { creating = false; renderClientLobby(cs, create); } },
-      onDone: (char) => { cs.pick(char); $('#cc-status').textContent = 'Sending…'; },
+      onBack: () => { if (running) reload(); else { creating = false; renderClientLobby(cs, create); } },
+      onDone: (char) => { cs.pick(char); findById('cc-status').setText('Sending…'); },
     });
   };
   cs.on('reject', (reason) => connError(reason));
@@ -429,109 +433,40 @@ async function startClient(code) {
 function renderClientLobby(cs, create) {
   const L = cs.lobby, mine = L.members.find((m) => m.pid === L.you);
   showScreen('lobby');
-  $('#lb-title').textContent = 'Lobby — waiting for the host to start';
-  let h = L.error ? `<p class="need">${esc(L.error)}</p>` : '';
-  if (mine?.char?.saved) h += `<p>The host has given you <b>${esc(mine.char.name)}</b> from the saved campaign.</p>${mine.char.hero ? `<p class="bio">${esc(HEROES[mine.char.hero].bio)}</p>` : ''}`;
-  else if (mine?.char) h += `<p>You will play <b>${esc(mine.char.name)}</b>.</p>`;
-  else h += '<p>Create your character while the others do the same.</p>';
-  L.members.forEach((m, i) => {
-    h += `<div class="lb-row">${portrait(m.char)}<span class="nm">${m.host ? 'Host' : m.pid === L.you ? 'You' : `Player ${i + 1}`} ${m.char ? '<span class="lb-tag ok">ready</span>' : '<span class="lb-tag">creating a character…</span>'}<br>${charLine(m.char)}</span></div>`;
-  });
-  h += `<div class="row end"><button id="lb-leave">Leave</button>${mine?.char?.saved ? '' : `<button id="lb-edit" class="big">${mine?.char ? 'Change character' : 'Create character'}</button>`}</div>`;
-  $('#lb-body').innerHTML = h;
-  $('#lb-leave').onclick = () => location.reload();
-  if ($('#lb-edit')) $('#lb-edit').onclick = () => { if (mine?.char) cs.unpick(); create(); };
+  findById('lb-title').setText('Lobby — waiting for the host to start');
+  const parts = [L.error && para('need', L.error)];
+  if (mine?.char?.saved) parts.push(para('', 'The host has given you ', strong(mine.char.name), ' from the saved campaign.'), mine.char.hero && para('bio', HEROES[mine.char.hero].bio));
+  else if (mine?.char) parts.push(para('', 'You will play ', strong(mine.char.name), '.'));
+  else parts.push(para('', 'Create your character while the others do the same.'));
+  L.members.forEach((m, i) => parts.push(memberRow(m, m.host ? 'Host' : m.pid === L.you ? 'You' : `Player ${i + 1}`)));
+  parts.push(box('row end', button('Leave', reload, { id: 'lb-leave' }),
+    !mine?.char?.saved && button(mine?.char ? 'Change character' : 'Create character', () => { if (mine?.char) cs.unpick(); create(); }, { id: 'lb-edit', classes: 'big' })));
+  fill('lb-body', ...parts);
 }
 // ------------------------------------------------------------------ game
 function enterGame(view) {
   showScreen('game');
-  const renderer = new Renderer($('#view'), view, { tools: { trackGpuMemory, OverdrawView } });
+  const renderer = new Renderer(nativeOf(findById('view')), view, { tools: { trackGpuMemory, OverdrawView } });
   mountLoadingScreen(renderer); // a level loads behind it, what is near the player first
   settings.attach(renderer);
   const ui = new UI(view, renderer);
   initWeather(view, renderer);
-  const mm = $('#minimap'), mctx = mm.getContext('2d');
-  let base = null, baseMap = null, sc = 1, scy = 1, mapOffsetX = 0, mapOffsetY = 0;
-  const rebuildBase = () => {
-    const map = view.map;
-    baseMap = map;
-    mm.width = 200; mm.height = 200;
-    sc = Math.max(mm.width / map.W, mm.height / (map.H * ROW)); scy = sc * ROW;
-    base = document.createElement('canvas');
-    base.width = map.W; base.height = map.H;
-    const bctx = base.getContext('2d');
-    const img = bctx.createImageData(map.W, map.H);
-    for (let i = 0; i < map.tiles.length; i++) {
-      const c = parseInt(TILES[map.tiles[i]].c.slice(1), 16);
-      img.data[i * 4] = (c >> 16) & 255; img.data[i * 4 + 1] = (c >> 8) & 255; img.data[i * 4 + 2] = c & 255; img.data[i * 4 + 3] = 255;
-    }
-    bctx.putImageData(img, 0, 0);
-  };
-  mm.onclick = (ev) => {
-    const r = mm.getBoundingClientRect();
-    const tx = Math.round(((ev.clientX - r.left) * mm.width / r.width + mapOffsetX) / sc);
-    const ty = Math.round(((ev.clientY - r.top) * mm.height / r.height + mapOffsetY) / scy);
-    renderer.lookAt(hx(tx, ty), hz(tx, ty));
-  };
-  const drawMini = () => {
-    if (view.map !== baseMap) rebuildBase();
-    const S = view.state, info = S.levelInfo;
-    const player = S.entities[view.myEid];
-    mapOffsetX = Math.max(0, Math.min(view.map.W * sc - mm.width, player.x * sc - mm.width / 2));
-    mapOffsetY = Math.max(0, Math.min(view.map.H * scy - mm.height, player.y * scy - mm.height / 2));
-    mctx.clearRect(0, 0, mm.width, mm.height);
-    mctx.save();
-    mctx.translate(-mapOffsetX, -mapOffsetY);
-    mctx.imageSmoothingEnabled = false;
-    mctx.drawImage(base, 0, 0, view.map.W * sc, view.map.H * scy);
-    const ps = Object.values(S.entities).filter((e) => e.kind === 'player');
-    const alive = new Set(Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp));
-    if (info) {
-      for (const c of info.checkpoints) { mctx.fillStyle = '#ffb347'; mctx.fillRect(c.x * sc - 2, c.y * scy - 2, 4, 4); }
-      for (const en of info.encounters) if (alive.has(en.id)) { mctx.strokeStyle = en.boss ? '#ff3030' : '#e06060'; mctx.lineWidth = en.boss ? 2 : 1.5; mctx.beginPath(); mctx.arc(en.x * sc, en.y * scy, en.boss ? 6 : 4.5, 0, 7); mctx.stroke(); }
-      mctx.fillStyle = '#7fd8ff'; mctx.fillRect(info.exit.x * sc - 2.5, info.exit.y * scy - 2.5, 5, 5);
-    }
-    for (const e of Object.values(S.entities)) {
-      if (e.kind === 'enemy' && !e.dead && ps.some((p) => dist(p.x, p.y, e.x, e.y) < 14)) { mctx.fillStyle = ENEMIES[e.type].boss ? '#ff2222' : '#e04848'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
-      else if (e.kind === 'npc' && !e.questId) { mctx.fillStyle = '#ffd86b'; mctx.fillRect(e.x * sc - 1, e.y * scy - 1, 3, 3); }
-    }
-    for (const e of questMarkers(S)) {
-      const x = e.x * sc, y = e.y * scy;
-      mctx.fillStyle = '#87e4c5';
-      mctx.strokeStyle = '#183c38';
-      mctx.lineWidth = 1;
-      mctx.beginPath();
-      mctx.moveTo(x, y - 5);
-      mctx.lineTo(x + 4, y);
-      mctx.lineTo(x, y + 5);
-      mctx.lineTo(x - 4, y);
-      mctx.closePath();
-      mctx.fill();
-      mctx.stroke();
-    }
-    for (const p of ps) { mctx.fillStyle = p.color; mctx.beginPath(); mctx.arc(p.x * sc, p.y * scy, p.id === view.myEid ? 3.5 : 2.5, 0, 7); mctx.fill(); if (p.id === view.myEid) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; mctx.stroke(); } }
-    const R = 13 / renderer.cam.zoom;
-    mctx.strokeStyle = 'rgba(255,255,255,0.6)'; mctx.lineWidth = 1;
-    mctx.beginPath(); mctx.ellipse((renderer.cam.x / CELL) * sc, (renderer.cam.y / CELL) * scy / ROW, (R / CELL) * sc, (R / CELL) * scy / ROW, 0, 0, 2 * Math.PI); mctx.stroke();
-    mctx.restore();
-  };
+  const drawMinimap = mountMinimap(view, renderer);
   const panel = mountFps(renderer.gl, { overdraw: renderer.overdraw });
-  let last = performance.now(), lastMini = 0;
-  const loop = (now) => {
-    panel.begin(now);
-    const dt = Math.min(0.1, (now - last) / 1000);
-    last = now;
+  let last = now(), lastMini = 0;
+  everyFrame((time) => {
+    panel.begin(time);
+    const dt = Math.min(0.1, (time - last) / 1000);
+    last = time;
     ui.panCamera(dt);
-    renderer.frame(dt, now);
+    renderer.frame(dt, time);
     frameCost.stage(STAGE.INTERFACE);
     ui.frame();
     frameCost.stage(STAGE.MINIMAP);
-    if (now - lastMini > 250) { lastMini = now; drawMini(); }
+    if (time - lastMini > 250) { lastMini = time; drawMinimap(); }
     panel.end();
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
-  window.__game = { view, ui, renderer }; // handy for debugging
+  });
+  globalThis.__game = { view, ui, renderer }; // handy for debugging
   return ui;
 }
 
