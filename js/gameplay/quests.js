@@ -3,7 +3,7 @@ import { TONE } from './enums.js';
 import { ITEMS } from '../data/items.js';
 import { QUESTS } from '../data/quests.js';
 import { addItem, countItem, makeEnemy, MAX_SLOTS, takeItem } from './entities.js';
-import { phaseOf } from './light.js';
+import { phaseOf } from './daytime.js';
 import { dist } from '../util.js';
 import { worldToHex } from './hex.js';
 /** @import { ItemId } from '../data/types.js' */

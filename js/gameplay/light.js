@@ -4,12 +4,12 @@ import { OBJECT } from '../data/objects.js';
 import { ITEM } from '../data/items.js';
 import { CLASS } from '../data/classes.js';
 import { KIND } from '../data/enums.js';
-import { DARK, DIM, LIGHTING, LIT } from '../data/lighting.js';
-import { LEVELS } from '../data/levels.js';
+import { DARK, DIM, LIT } from '../data/lighting.js';
 import { ATTACK, SURFACE } from './enums.js';
 import { ENEMIES } from '../data/enemies.js';
 import { withinRange, dist } from '../util.js';
 import { weatherAt, windAt, darkensDay } from './weather.js';
+import { lightingOf } from './daytime.js';
 import { hx, hz, worldToHex } from './hex.js';
 import { doorway, housesOf, litRooms } from './houses.js';
 import { shadeMap } from './shade.js';
@@ -21,11 +21,6 @@ export const LIGHT_ICONS = ['●', '◐', '☀'];
 export const LIGHT_PENALTY = [-35, -15, 0];
 
 // ---------------- the light of the location ----------------
-/** The row of data/lighting.js that a world has: that of its level, unless `state.light` names another (the playground, tests). It stays while one plays. */
-export const lightingOf = (state) => LIGHTING[state.light ?? LEVELS[state.level]?.light] || LIGHTING.day;
-/** The time of day there, one of PHASE. */
-export const phaseOf = (state) => lightingOf(state).phase;
-
 // ---------------- light sources ----------------
 /** [x, y, brightRadius, dimRadius] for everything that emits light. */
 export function lightSources(state, map) {

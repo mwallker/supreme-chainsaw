@@ -8,7 +8,8 @@ import { treePlan } from '../js/blueprints/tree.js';
 import { houseAt, indoors } from '../js/gameplay/houses.js';
 import { hx, hz } from '../js/gameplay/hex.js';
 import { Game } from '../js/gameplay/game.js';
-import { lightAt, lightMap, lightingOf } from '../js/gameplay/light.js';
+import { lightAt, lightMap } from '../js/gameplay/light.js';
+import { lightingOf } from '../js/gameplay/daytime.js';
 import { ELEV, WorldMap } from '../js/gameplay/map.js';
 import { placeAt } from '../js/util.js';
 
