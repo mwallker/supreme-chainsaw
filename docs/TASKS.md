@@ -1,6 +1,6 @@
 # Task numbers
 
-Next free number: **T3**
+Next free number: **T5**
 
 Each task takes the next number here, and its branch is named after it (see `AGENTS.md`,
 "Branch names and task numbers"). Numbers are never reused.
@@ -9,3 +9,5 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 |------|--------|-------------|--------|
 | T1 | `feature/T1-use-new-loading-screen-everywhere` | Use the stained-glass loading screen in the campaign and all playgrounds, and remove the old one | Done |
 | T2 | `feature/T1-use-new-loading-screen-everywhere` | Make the branch naming convention hold for the harness too | Done |
+| T3 | `fix/T3-deploy-only-dist-from-main` | Deploy only `dist/` to Cloudflare, and describe building from `main` only | Done |
+| T4 | `feature/T4-rename-emberwake` | Replace the temporary name Emberwake everywhere once the new name is chosen, including the relay Worker `emberwake-relay` and the `RELAY` address that holds it | To do |

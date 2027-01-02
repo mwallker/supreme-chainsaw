@@ -26,8 +26,8 @@ const DIST = path.join(ROOT, 'dist'), ASSETS = path.join(DIST, 'assets');
 const THREE = path.join(ROOT, 'vendor/three.module.min.js');
 const TARGET = 'es2022';
 /** The relay for multiplayer, see docs/NETWORK.md. Without it players connect to each other directly. */
-const RELAY = process.env.EMBERWAKE_RELAY?.trim() || '';
-if (RELAY && !/^wss:\/\/[^\s/]+(\/[^\s?#]*)?$/.test(RELAY)) throw new Error(`EMBERWAKE_RELAY must look like wss://emberwake-relay.name.workers.dev, not ${RELAY}`);
+const RELAY = process.env.RELAY?.trim() || '';
+if (RELAY && !/^wss:\/\/[^\s/]+(\/[^\s?#]*)?$/.test(RELAY)) throw new Error(`RELAY must look like wss://emberwake-relay.name.workers.dev, not ${RELAY}`);
 
 /** Images that the HUD finds by the id of an item, skill or hero, so their names stay. PNGs become WebP, and `}.png` in js/ui with them. */
 const BY_ID = ['img/ui/hud/items', 'img/ui/hud/skills', 'img/ui/hud/hero', 'img/ui/hud/npc'];
@@ -141,7 +141,7 @@ async function bundleJs(entry, name, parts) {
   })).outputFiles[0].contents);
   const { outputFiles: [out] } = await esbuild.build({
     ...entry, bundle: true, minify: true, write: false, format: 'esm', target: TARGET, legalComments: 'none',
-    alias: { three: THREE }, define: { 'globalThis.EMBERWAKE_RELAY': JSON.stringify(RELAY), 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [...(parts ? [biomeParts(parts)] : []), moduleFiles],
+    alias: { three: THREE }, define: { 'globalThis.RELAY': JSON.stringify(RELAY), 'globalThis.EMBERWAKE_PAINT': JSON.stringify(paint) }, plugins: [...(parts ? [biomeParts(parts)] : []), moduleFiles],
   });
   check(out.text, name);
   return emit(name, '.js', out.contents);

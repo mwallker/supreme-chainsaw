@@ -56,16 +56,17 @@ npx wrangler login
 npx wrangler deploy      # prints the address, https://emberwake-relay.<account>.workers.dev
 ```
 
-Then give the page its address, with `wss://` in place of `https://`: in the Pages project under **Settings** > **Variables and Secrets** add
-`EMBERWAKE_RELAY` = `wss://emberwake-relay.<account>.workers.dev` and deploy again. For a build by hand:
+Then give the page its address, with `wss://` in place of `https://`: in the page's Worker under **Settings** > **Build** > **Variables and secrets**
+(the build reads it, so a variable of the running Worker does nothing) add `RELAY` = `wss://emberwake-relay.<account>.workers.dev`
+and build again. For a build by hand:
 
 ```sh
-EMBERWAKE_RELAY=wss://emberwake-relay.<account>.workers.dev npm run build
+RELAY=wss://emberwake-relay.<account>.workers.dev npm run build
 ```
 
 Put the address of the page into `ORIGINS` in `server/wrangler.jsonc`, so that other sites cannot use the relay from their pages.
 
-To try it on one computer, run `npx wrangler dev` in `server/` and set `globalThis.EMBERWAKE_RELAY = 'ws://localhost:8787'` before the game's
+To try it on one computer, run `npx wrangler dev` in `server/` and set `globalThis.RELAY = 'ws://localhost:8787'` before the game's
 script starts.
 
 ### What it costs
