@@ -29,6 +29,7 @@
   #top { grid-area:top; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:46px; padding:6px 14px; background:#1c2125; color:#bfc7cc }
   #top label { display:flex; align-items:center; gap:8px; white-space:nowrap; color:#ffeabd }
   #stage { grid-area:stage; position:relative; contain:strict; overflow:auto; display:grid; place-content:safe center; padding:30px } /* `contain` keeps the loading screen, which is fixed, inside */
+  #stage:has(> .glass-menu) { grid-template-columns:minmax(0,1fr); padding-inline:0 } /* the main menu goes across the whole stage */
   #stage[data-on=night] { background:linear-gradient(#24344f,#0f1626) }
   #stage[data-on=meadow] { background:linear-gradient(#8a9a62,#3d5236) }
   #stage[data-on=light] { background:#eceef2 }
