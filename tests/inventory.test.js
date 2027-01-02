@@ -32,15 +32,13 @@ test('item menu keeps use, equip, combine and drop actions on original reference
   assert.deepEqual(sent.at(-1), {type:'equip',ref:1});
 });
 
-test('dragging between visible slots uses the original inventory indices', async () => {
-  const { Inventory } = await import('../js/ui/inventory.js');
-  const sent = [], slot = { dataset:{ ref:'2' }, classList:{ remove() {}, add() {}, toggle() {} } };
-  const host = { me:()=>({inv:[{id:'wood',q:1},{id:'healing_potion',q:1},{id:'stone',q:1}]}), send:a=>sent.push(a), popups:{} };
-  const inventory = new Inventory(host);
-  inventory.wireSlots({ querySelectorAll:()=>[slot] });
-  slot.ondrop({ preventDefault(){}, dataTransfer:{getData:()=> '0'} });
+test('dragging between slots uses the original inventory indices', async () => {
+  const { dropOnSlot, pressSlot } = await import('../js/ui/inventory.js');
+  const sent = [];
+  const host = { me:()=>({inv:[{id:'wood',q:1},{id:'healing_potion',q:1},{id:'stone',q:1}]}), send:a=>sent.push(a), renderPanel:()=>{} };
+  dropOnSlot(host, '0', '2');
   assert.deepEqual(sent, [{type:'swap',from:0,to:2}]);
-  host.picking = '0'; host.renderPanel = () => {};
-  slot.onclick({clientX:0,clientY:0});
+  host.picking = '0';
+  pressSlot(host, '2', 0, 0);
   assert.deepEqual(sent.at(-1), {type:'combine',refs:['0','2']});
 });
