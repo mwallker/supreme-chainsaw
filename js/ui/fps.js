@@ -12,7 +12,7 @@ import { frameGraph, overdrawKey, whyTable } from './frame-table.js';
 import { make } from './dom.js';
 import { DrawList } from '../render/draw-list.js';
 import { drawTable } from './draw-table.js';
-import { keepText, readText } from './storage.js';
+import { keepText, readText } from '../platform/storage.js';
 
 const KEY = 'emberwake.fps.v1', LIST_KEY = 'emberwake.fps.draws.v1', WHY_KEY = 'emberwake.fps.why.v1';
 const WINDOW_MS = 500;

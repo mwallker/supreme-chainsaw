@@ -12,7 +12,7 @@ import { HEROES } from '../../data/heroes.js';
 import { WALK } from '../../data/pace.js';
 import { T, TILES } from '../../data/tiles.js';
 import { COLORS } from '../walk-grid.js';
-import { keepJson, readJson } from '../../ui/storage.js';
+import { keepJson, readJson } from '../../platform/storage.js';
 
 const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way there'], [BLOCKED, 'Blocked'], [BODY, 'Under another creature']];
 const PACE = 1000 / WALK.fight; // metres per second

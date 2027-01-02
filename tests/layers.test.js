@@ -8,8 +8,8 @@ import path from 'node:path';
 const LAYERS = [
   // Pages and what only one page needs: the panels and previews of the playground, the catalog, the stress test.
   ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|render\/\w+\/showroom\.js|ui\/components\/[\w-]+\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
-  // What builds and finds elements, and keeps choices in the browser: for every part of the interface, the developer tools and the drawing code too.
-  ['dom', /^ui\/(dom|storage)\.js$/],
+  // What builds and finds elements, for code that has not moved to the adapter: for every part of the interface, the developer tools and the drawing code too.
+  ['dom', /^ui\/dom\.js$/],
   // The adapter to what shows the interface and runs it, here the browser. It imports nothing but itself.
   ['platform', /^platform\//],
   // Helpers of the pages and tools, one module for each: nothing the campaign's interface or drawing code may import.

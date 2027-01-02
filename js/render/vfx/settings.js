@@ -1,4 +1,4 @@
-import { keepJson, readJson } from '../../ui/storage.js';
+import { keepJson, readJson } from '../../platform/storage.js';
 const campaignKey = 'emberwake.vfx.v1';
 const controls = {
   density: ['Fire density', 62, 10, 140],

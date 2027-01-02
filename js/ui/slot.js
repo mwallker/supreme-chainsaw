@@ -16,7 +16,7 @@ export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
  */
 export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
   const content = createView(ELEMENT.TEXT, { classes: 'content' }), view = createView(ELEMENT.BUTTON, { classes: `glass-slot ${kind}` }, content);
-  const mark = (classes, text) => createView(ELEMENT.TEXT, { classes, text });
+  const mark = (classes, text) => createView(ELEMENT.TEXT, { classes, text: text && String(text) });
   let now = {}, frame = null, blocked = false;
   const api = {
     view,
@@ -24,7 +24,7 @@ export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
       now = { ...now, ...changes };
       const empty = !now.picture, { picture = '', title = '', tint, dark = false, count = 1, key = '', cost = 0, missing = 0, wait = 0, star = false, coat = '', off = false, selected = false, glass = {} } = empty ? { dark: now.dark, glass: now.glass } : now;
       blocked = off || wait > 0 || missing > 0;
-      view.setClass('dark', dark).setClass('empty', empty).setState({
+      view.setClass('dark', dark).setClass('empty', empty).set({
         disabled: empty,
         blocked, // it still takes the focus, so that one can read why
         pressed: selected,

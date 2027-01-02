@@ -1,4 +1,11 @@
 // The names that the adapter of the platform takes. A member is called like its value, in upper case. This file imports nothing.
 
 /** What there is to build an interface of. What each of them is on the screen is up to the adapter, see view.js. */
-export const ELEMENT = Object.freeze({ BOX: 'box', TEXT: 'text', BUTTON: 'button', MARK: 'mark' });
+export const ELEMENT = Object.freeze({
+  BOX: 'box', SECTION: 'section', HEADER: 'header', FOOTER: 'footer', DIALOG: 'dialog',
+  TITLE: 'title', SUBTITLE: 'subtitle', HEADING: 'heading', PARAGRAPH: 'paragraph', TEXT: 'text', NOTE: 'note', STRONG: 'strong', QUOTE: 'quote', KEY: 'key', MARK: 'mark',
+  BUTTON: 'button', LABEL: 'label', TEXT_FIELD: 'text-field', CHECKBOX: 'checkbox', RANGE: 'range', SELECT: 'select', OUTPUT: 'output',
+  IMAGE: 'image', CANVAS: 'canvas',
+});
+/** What a view tells of. */
+export const EVENT = Object.freeze({ PRESS: 'press', POINT: 'point', FOCUS: 'focus', FOCUS_LEAVE: 'focus-leave', KEY: 'key', INPUT: 'input', CHANGE: 'change' });

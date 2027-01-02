@@ -1,7 +1,7 @@
 // What one has chosen for the pointers (ui/glass-pointers.js) in the editor of the interface page. It is kept in the browser, so that the game
 // and the playground show the same pointers. Only what differs from the usual is kept.
 import { POINTER_SIZE, SIGNS, signOf } from './glass-pointers.js';
-import { keepJson, readJson } from './storage.js';
+import { keepJson, readJson } from '../platform/storage.js';
 import { clamp } from '../util.js';
 
 export const KEY = 'emberwake.pointers.v1';

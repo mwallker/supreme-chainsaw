@@ -1,4 +1,4 @@
-// What is kept in the browser. Storage can be shut or full, and what is in it broken: then nothing is kept, and nothing fails. It imports nothing.
+// What is kept in the browser, through the adapter. Storage can be shut or full, and what is in it broken: then nothing is kept, and nothing fails. It imports nothing.
 
 /** The text kept under `key`, or null. */
 export const readText = (key) => { try { return localStorage.getItem(key); } catch { return null; } };

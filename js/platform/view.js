@@ -1,27 +1,67 @@
 // The adapter between the interface and what shows it: here the DOM of the browser. A component builds and changes views and never touches an
-// element, so another technology takes only another file like this one. Nothing else in js/platform/ or above may be asked for an element.
-import { ELEMENT } from './enums.js';
+// element or an event of the browser, so another technology takes only another js/platform/.
+import { ELEMENT, EVENT } from './enums.js';
+import { keyOf } from './keys.js';
 
-const TAGS = { [ELEMENT.BOX]: 'div', [ELEMENT.TEXT]: 'span', [ELEMENT.BUTTON]: 'button', [ELEMENT.MARK]: 'i' };
+const TAGS = {
+  [ELEMENT.BOX]: 'div', [ELEMENT.SECTION]: 'section', [ELEMENT.HEADER]: 'header', [ELEMENT.FOOTER]: 'footer', [ELEMENT.DIALOG]: 'dialog',
+  [ELEMENT.TITLE]: 'h1', [ELEMENT.SUBTITLE]: 'h2', [ELEMENT.HEADING]: 'h3', [ELEMENT.PARAGRAPH]: 'p', [ELEMENT.TEXT]: 'span', [ELEMENT.NOTE]: 'small',
+  [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
+  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
+  [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
+};
+const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range' };
+
+/** What set() and createView() take, and what each of them does to an element. */
+const aria = (name) => (node, value) => { node[name] = String(value); };
+const property = (name) => (node, value) => { node[name] = value; };
+const attribute = (name) => (node, value) => node.setAttribute(name, String(value));
+const PROPS = {
+  classes: property('className'), text: property('textContent'), title: property('title'), id: property('id'), name: property('name'), role: property('role'),
+  hidden: property('hidden'), disabled: property('disabled'), autofocus: property('autofocus'), placeholder: property('placeholder'), maxLength: property('maxLength'),
+  min: property('min'), max: property('max'), step: property('step'), value: property('value'), on: property('checked'),
+  label: aria('ariaLabel'), blocked: aria('ariaDisabled'), pressed: aria('ariaPressed'), current: aria('ariaCurrent'), expanded: aria('ariaExpanded'),
+  marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
+  labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
+  verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
+  options(node, list) { node.replaceChildren(...list.map(([value, name]) => new Option(name, value))); },
+};
+
+/** How each event is heard, and what is told of it. */
+const HEARD = {
+  [EVENT.PRESS]: ['click', (event, node) => ({ x: event.clientX, y: event.clientY, onSelf: event.target === node })],
+  [EVENT.POINT]: ['pointerenter'],
+  [EVENT.FOCUS]: ['focus'],
+  [EVENT.FOCUS_LEAVE]: ['focusout', (event, node) => (event.relatedTarget && !node.contains(event.relatedTarget) ? {} : null)],
+  [EVENT.KEY]: ['keydown', keyOf],
+  [EVENT.INPUT]: ['input'],
+  [EVENT.CHANGE]: ['change'],
+};
 
 class View {
   constructor(node) {
     /** The element itself. Only for the adapter and for code that has not moved to views yet: new code does not read it. */
     this.native = node;
   }
-  /** Puts views after what is inside. */
-  add(...views) { this.native.append(...views.map(nativeOf)); return this; }
-  /** Puts views before what is inside. */
-  prepend(...views) { this.native.prepend(...views.map(nativeOf)); return this; }
+  /** Puts views and texts after what is inside; what is false or empty is left out. */
+  add(...items) { this.native.append(...items.filter(Boolean).map(nativeOf)); return this; }
+  /** The same before what is inside. */
+  prepend(...items) { this.native.prepend(...items.filter(Boolean).map(nativeOf)); return this; }
   /** Takes everything out. */
   clear() { this.native.replaceChildren(); return this; }
   /** Takes this view off the screen for good. */
   remove() { this.native.remove(); }
+  /** Sets what it says and what state it is in, by the names of PROPS. What is `undefined` stays as it is. `disabled` takes no clicks or focus, `blocked` still does. */
+  set(props) {
+    for (const name in props) if (props[name] !== undefined) PROPS[name](this.native, props[name]);
+    return this;
+  }
   setText(text) { const value = String(text); if (this.native.textContent !== value) this.native.textContent = value; return this; }
   /** Gives a class of the style sheet. */
   addClass(name) { this.native.classList.add(name); return this; }
   /** Gives a class if `on`, and takes it if not. */
   setClass(name, on) { this.native.classList.toggle(name, !!on); return this; }
+  hasClass(name) { return this.native.classList.contains(name); }
   /** Sets a property of the style, by its name in JavaScript or as `--variable`. An empty value takes it back. */
   setStyle(name, value) {
     if (name.startsWith('--')) this.native.style.setProperty(name, value); else this.native.style[name] = value;
@@ -32,36 +72,75 @@ class View {
     if (value === undefined || value === null) delete this.native.dataset[name]; else this.native.dataset[name] = value;
     return this;
   }
-  /** Says what state it is in. Only what is named changes. `disabled` takes no clicks or focus, `blocked` still does, so that one can read why. */
-  setState({ disabled, blocked, pressed, label }) {
-    const node = this.native;
-    if (disabled !== undefined) node.disabled = disabled;
-    if (blocked !== undefined) node.ariaDisabled = String(blocked);
-    if (pressed !== undefined) node.ariaPressed = String(pressed);
-    if (label !== undefined) node.ariaLabel = label;
-    return this;
+  data(name) { return this.native.dataset[name]; }
+
+  get hidden() { return this.native.hidden; }
+  /** What stands in a field. */
+  get value() { return this.native.value; }
+  get number() { return this.native.valueAsNumber; }
+  /** Whether a box is ticked. */
+  get on() { return this.native.checked; }
+
+  /** Calls `run(told)` on an event of EVENT. `capture` hears it before what is inside does. Returns what takes it back. */
+  listen(event, run, { capture = false } = {}) {
+    const [type, tell] = HEARD[event], node = this.native;
+    const heard = (happened) => { const told = tell ? tell(happened, node) : {}; if (told) run(told); };
+    node.addEventListener(type, heard, capture);
+    return () => node.removeEventListener(type, heard, capture);
   }
-  /** Calls `run({ x, y })`, where on the screen, for a click, a tap or the keys that press. Returns what takes it back. */
-  onPress(run) {
-    const heard = (event) => run({ x: event.clientX, y: event.clientY });
-    this.native.addEventListener('click', heard);
-    return () => this.native.removeEventListener('click', heard);
+  /** Calls `run({ x, y })` for a click, a tap or the keys that press. */
+  onPress(run) { return this.listen(EVENT.PRESS, run); }
+
+  focus(quietly = false) { this.native.focus({ preventScroll: quietly }); }
+  hasFocus() { return document.activeElement === this.native; }
+  /** Whether the focus is on it or inside of it. */
+  holdsFocus() { return this.native.contains(document.activeElement); }
+  /** Takes the focus away from whatever of it has it. */
+  dropFocus() { if (this.holdsFocus()) document.activeElement.blur(); }
+
+  /** The size of what is inside, without the border, in pixels of the page. */
+  get width() { return this.native.clientWidth; }
+  get height() { return this.native.clientHeight; }
+  /** The size with the border. */
+  outerSize() { return { width: this.native.offsetWidth, height: this.native.offsetHeight }; }
+  /** How far below the upper edge of what holds it. */
+  get top() { return this.native.offsetTop; }
+  get scroll() { return this.native.scrollTop; }
+  set scroll(to) { this.native.scrollTop = to; }
+  get scrollHeight() { return this.native.scrollHeight; }
+  /** Calls `run` whenever its size changes, and once at the start. Returns what stops that. */
+  onResize(run) {
+    const watch = new ResizeObserver(() => run());
+    watch.observe(this.native, { box: 'border-box' });
+    return () => watch.disconnect();
   }
+  /** Whether the style sheet gives it no place of its own, so that what is laid over it would leave it. */
+  isUnplaced() { return getComputedStyle(this.native).position === 'static'; }
+
+  /** For a dialog: shows it above everything, and takes it away. */
+  open() { if (!this.native.open) this.native.showModal(); }
+  close() { this.native.close(); }
 }
 
 /** A view of an element that something else made, such as a page; a view is handed back as it is. */
 export const wrap = (target) => (target instanceof View ? target : new View(target));
-/** The element of a view, and an element as it is: for the code that still needs one. */
+/** The element of a view, and an element or a text as it is: for the code that still needs one. */
 export const nativeOf = (target) => (target instanceof View ? target.native : target);
 
-/** A new view of a kind of ELEMENT. `classes` are those of the style sheet, and `children` are views. */
-export function createView(kind, { classes = '', text } = {}, ...children) {
-  const node = document.createElement(TAGS[kind]);
-  if (kind === ELEMENT.BUTTON) node.type = 'button';
-  if (classes) node.className = classes;
-  if (text !== undefined) node.textContent = text;
-  const view = new View(node);
+/** A new view of a kind of ELEMENT with these PROPS. `children` are views and texts. */
+export function createView(kind, props = {}, ...children) {
+  const view = new View(document.createElement(TAGS[kind]));
+  if (TYPES[kind]) view.native.type = TYPES[kind];
+  const { classes, ...rest } = props;
+  view.set({ classes: classes || undefined, ...rest });
   return children.length ? view.add(...children) : view;
+}
+
+/** A view of a drawing that is written as SVG, such as icon() gives. */
+export function createDrawing(svg) {
+  const box = document.createElement('template');
+  box.innerHTML = svg;
+  return new View(box.content.firstElementChild);
 }
 
 /**
@@ -71,13 +150,10 @@ export function createView(kind, { classes = '', text } = {}, ...children) {
 export function createPicture({ src = '', classes = '', painted = false, glyph = '', glyphClasses = classes }) {
   const sign = () => createView(ELEMENT.TEXT, { classes: glyphClasses, text: glyph });
   if (!src) return sign();
-  if (painted) {
-    const view = createView(ELEMENT.TEXT, { classes }).setStyle('background', `url(${src}) center / contain no-repeat`);
-    view.native.setAttribute('aria-hidden', 'true');
-    return view;
-  }
-  const image = Object.assign(document.createElement('img'), { className: classes, alt: '' });
-  if (glyph) image.onerror = () => image.replaceWith(sign().native);
-  image.src = src;
-  return new View(image);
+  if (painted) return createView(ELEMENT.TEXT, { classes, silent: true }).setStyle('background', `url(${src}) center / contain no-repeat`);
+  const image = createView(ELEMENT.IMAGE, { classes });
+  image.native.alt = '';
+  if (glyph) image.native.onerror = () => image.native.replaceWith(sign().native);
+  image.native.src = src;
+  return image;
 }

@@ -4,7 +4,7 @@ import { setFinest } from '../render/detail.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
 import { make } from './dom.js';
-import { keepJson, readText } from './storage.js';
+import { keepJson, readText } from '../platform/storage.js';
 
 const KEY = 'emberwake.settings.v1';
 /** What there is to choose: yes or no, one of the `options`, or a number in a `range`, where 1 is 100%. `initial` is how the game looks when nobody has chosen anything. */
