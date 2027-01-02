@@ -2,7 +2,8 @@
 import { FALL, RELIEF } from '../enums.js';
 import { vnoise } from '../../rng.js';
 import { CELL, ROW, hx } from '../../gameplay/hex.js';
-import { biomeWater, hill, hillLevel, stage } from './biome-profiles.js';
+import { biomeWater, hill, hillLevel } from './biome-profiles.js';
+import { stage } from './stage.js';
 import { HOME } from './relief.js';
 
 /** What pours over the cliff of each biome. A land with next to no water has sand instead. Biomes without a hill have no fall. */

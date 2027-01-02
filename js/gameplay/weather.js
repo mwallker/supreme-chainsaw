@@ -6,7 +6,7 @@
 import { PHASE, WEATHER } from '../data/enums.js';
 import { SUNLESS } from '../data/lighting.js';
 import { hash } from '../rng.js';
-import { phaseOf } from './light.js';
+import { phaseOf } from './daytime.js';
 
 export const WX = {
   clear: { n: 'Clear', i: '☀', d: 'Fine weather.' },
