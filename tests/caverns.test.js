@@ -9,7 +9,8 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
-const { biomes, layoutBiome, stage, SIDE } = await import('../js/render/vfx/biome-profiles.js');
+const { biomes, layoutBiome, SIDE } = await import('../js/render/vfx/biome-profiles.js');
+const { stage } = await import('../js/render/vfx/stage.js');
 const { ROCK, SOLID, cavePlan } = await import('../js/render/vfx/cave-plan.js');
 const { dripLevel, dripShape, sparShape } = await import('../js/render/vfx/cave-stone.js');
 const { WorldMap } = await import('../js/gameplay/map.js');

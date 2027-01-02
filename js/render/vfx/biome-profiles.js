@@ -2,18 +2,15 @@
 import { BIOME, RELIEF, RIVER } from '../enums.js';
 import { vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
-import { CELL, ROW, hx, hz, neighbors, worldToHex } from '../../gameplay/hex.js';
+import { CELL, ROW, hx, hz, neighbors } from '../../gameplay/hex.js';
 import { HOME, SIDE, meander, narrows, reliefPlan } from './relief.js';
 import { palettes } from '../../data/palettes.js';
 import { part } from './biome-parts.js';
 import { fathom } from './water-depth.js';
 import { KINDS, crossingsPlan } from './crossings-plan.js';
+import { stage } from './stage.js';
 
-// Every effect plays on the same spot in every biome. Keep it flat, dry and clear.
-// It lies in the middle of a plot 40 m wide, and that in the middle of a map of SIDE x SIDE cells, see relief.js.
 export { SIDE };
-const [middleX,middleY] = worldToHex(HOME.x+20.25,HOME.z+17.57);
-export const stage = {x:middleX, y:middleY, radius:4.3};
 
 // The plot was laid out in rows of half-metre cells, and still counts in them: the stage is in row 40. `z` is that on the map.
 const zOf = row => HOME.z+(row*ROW+.5)*.5, rowOf = z => ((z-HOME.z)/.5-.5)/ROW, ROWS = 1/(.5*ROW); // rows in a metre

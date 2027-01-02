@@ -5,7 +5,8 @@ import { hash, mulberry32, vnoise } from '../../rng.js';
 import { T } from '../../data/tiles.js';
 import { CELL, ROW, hx, hz, worldToHex } from '../../gameplay/hex.js';
 import { treePlan } from '../../blueprints/tree.js';
-import { SIDE, stage } from './biome-profiles.js';
+import { SIDE } from './biome-profiles.js';
+import { stage } from './stage.js';
 import { HOME } from './relief.js';
 
 /**

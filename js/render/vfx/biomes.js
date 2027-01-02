@@ -6,7 +6,8 @@ import { WX } from '../../gameplay/weather.js';
 import { LIGHT, LIGHTING } from '../../data/lighting.js';
 import { initWeather } from '../../ui/weather.js';
 
-import { biomes, biomeWater, hill, stage, layoutBiome, reliefOf, SIDE } from './biome-profiles.js';
+import { biomes, biomeWater, hill, layoutBiome, reliefOf, SIDE } from './biome-profiles.js';
+import { stage } from './stage.js';
 import { SPARSE } from './meadow.js';
 import { SkyShade } from './sky-shade.js';
 
