@@ -18,9 +18,11 @@ import { previewElement, elementOf, elementOfThrow } from '../../gameplay/previe
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../gameplay/light.js';
 import { itemSign } from '../item-art.js';
 import { el, pack } from '../rich.js';
-import { ELEMENT } from '../../platform/enums.js';
+import { ELEMENT, EVENT } from '../../platform/enums.js';
+import { createView, wrap } from '../../platform/view.js';
+import { findById, isOnTop, onKeys, onPageLeft, onPointerDown, onPointerMove, onPointerUp, pageSize, screenRoot, vibrate } from '../../platform/page.js';
+import { after, now } from '../../platform/time.js';
 import { OUT_OF_REACH } from '../cursors.js';
-import { $, make } from '../dom.js';
 import { Part } from './part.js';
 import { TIP_DELAY } from './popups.js';
 import { creatureLines } from './tips.js';
@@ -77,10 +79,9 @@ export class Input extends Part {
     this.bar.renderActions();
   }
   setHint(text) {
-    let h = $('.targeting-hint');
-    if (!text) { h?.remove(); return; }
-    if (!h) { h = make('div', { className: 'targeting-hint' }); $('#game').appendChild(h); }
-    h.textContent = text;
+    if (!text) { this.hint?.remove(); this.hint = null; return; }
+    if (!this.hint) findById('game').add(this.hint = createView(ELEMENT.BOX, { classes: 'targeting-hint' }));
+    this.hint.setText(text);
   }
   useSkill(id) {
     const s = SKILLS[id];
@@ -177,21 +178,21 @@ export class Input extends Part {
     if (found) { this.areaJob = null; this.areaOv = found.value; this.ovKey = null; }
   }
   send(action) {
-    if (action.type === 'move') this.leavingUntil = performance.now() + LEAVING;
+    if (action.type === 'move') this.leavingUntil = now() + LEAVING;
     super.send(action);
   }
   /** Also when the player's character is about to set off, and while the drawn figure has yet to catch up with the simulation. */
   walking() {
     if (!this.inCombat()) return false;
     if (super.walking()) { this.leavingUntil = 0; return true; }
-    return performance.now() < this.leavingUntil || this.r.isWalking(this.v.myEid);
+    return now() < this.leavingUntil || this.r.isWalking(this.v.myEid);
   }
   /** Finds out how far the player can walk: in this turn, or in the next one while others have theirs and stand still. */
   updateReach(me) {
     if (this.myTurn()) return this.searchReach(me, me.mp);
-    const now = performance.now(), places = [...this.v.index.creatures.values()].map((c) => c.x + ',' + c.y).sort().join(';');
-    if (places !== this.places) { this.places = places; this.placesAt = now; }
-    if (now - this.placesAt < CALM) return;
+    const time = now(), places = [...this.v.index.creatures.values()].map((c) => c.x + ',' + c.y).sort().join(';');
+    if (places !== this.places) { this.places = places; this.placesAt = time; }
+    if (time - this.placesAt < CALM) return;
     this.searchReach(me, moveRange(me));
     if (!this.areaJob) this.r.prepareArea(this.areaOv);
   }
@@ -219,7 +220,7 @@ export class Input extends Part {
     if (this.inCombat() && !me.dead && !me.downed && (choosing || !this.myTurn())) this.updateReach(me);
     // the pointer may be over a panel or button that sits on top of the canvas: then there is no tile under it. So it is right after a skill
     // has been chosen on the bar, and its reach is shown all the same
-    if (!this.mouse || (!this.touchMode && this.ptr && document.elementFromPoint(this.ptr.x, this.ptr.y) !== this.r.cv)) {
+    if (!this.mouse || (!this.touchMode && this.ptr && !isOnTop(this.r.cv, this.ptr.x, this.ptr.y))) {
       if (spec) this.showAim(spec, null);
       this.pointAt(null);
       this.hideTileTip();
@@ -266,17 +267,17 @@ export class Input extends Part {
       // `true` stands for the words that say how one attacks: they differ by touch
       if (foe) this.targetInfo = [true, ' · ', ...this.hitLine(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')];
     }
-    if (this.touchMode && !this.armed && performance.now() > (this.tipUntil || 0) && this.mouseOnCanvas) {
-      this.mouseOnCanvas = false; this.pointAt(null); $('#tip').classList.add('hidden');
+    if (this.touchMode && !this.armed && now() > (this.tipUntil || 0) && this.mouseOnCanvas) {
+      this.mouseOnCanvas = false; this.pointAt(null); findById('tip').addClass('hidden');
     }
-    if (this.mouseOnCanvas && $('#ctx').classList.contains('hidden')) {
+    if (this.mouseOnCanvas && findById('ctx').hasClass('hidden')) {
       const k = `${x},${y}`;
-      const now = performance.now();
+      const at = now();
       // pointing at a new tile starts the hover clock; the tip appears once the pointer has rested there
       // for TIP_DELAY (touch: at once) and stays where it appeared instead of chasing the cursor
-      if (k !== this.tipKey) { this.hideTileTip(); this.tipKey = k; this.tipSince = now; this.tipAt = 0; this.tipPos = null; }
-      if (now - this.tipSince >= (this.touchMode ? 0 : TIP_DELAY) && now - this.tipAt > 250) {
-        this.tipAt = now;
+      if (k !== this.tipKey) { this.hideTileTip(); this.tipKey = k; this.tipSince = at; this.tipAt = 0; this.tipPos = null; }
+      if (at - this.tipSince >= (this.touchMode ? 0 : TIP_DELAY) && at - this.tipAt > 250) {
+        this.tipAt = at;
         const html = this.tileTip(x, y);
         if (html) {
           this.tipPos ||= { x: this.mouse.x, y: this.mouse.y };
@@ -287,8 +288,8 @@ export class Input extends Part {
     }
   }
   hideTileTip() {
-    const tip = $('#tip');
-    if (this.tileTipHtml && tip.dataset.html === this.tileTipHtml) tip.classList.add('hidden');
+    const tip = this.tileTipHtml && findById('tip');
+    if (tip && tip.data('html') === this.tileTipHtml) tip.addClass('hidden');
     this.tileTipHtml = null;
   }
 
@@ -361,54 +362,53 @@ export class Input extends Part {
   // ================================================================ touch
   /** The limits of the camera in the game: from a good part of the land to a single character. */
   zoomTo(zoom) { this.r.cam.zoom = Math.max(0.3, Math.min(4, zoom)); }
-  bindTouch() {
-    const cv = this.r.cv;
-    let t0 = null, longTimer = null, pinch = null, panned = false;
-    const pt = (t) => ({ x: t.clientX, y: t.clientY });
-    cv.addEventListener('touchstart', (ev) => {
-      ev.preventDefault(); // no emulated mouse events, no page zoom
-      if (!this.touchMode) { this.popups.touchMode = true; document.body.classList.add('touch'); }
-      this.popups.hideCtx();
-      clearTimeout(longTimer);
-      if (ev.touches.length === 1) {
-        const p = pt(ev.touches[0]);
-        t0 = { ...p, last: p };
-        panned = false;
-        longTimer = setTimeout(() => { if (t0 && !panned) { t0.long = true; this.longPress(t0.x, t0.y); } }, 480);
-      } else if (ev.touches.length === 2) {
-        t0 = null;
-        const a = pt(ev.touches[0]), b = pt(ev.touches[1]);
-        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), zoom: this.r.cam.zoom, yaw: this.r.cam.yaw };
-      }
-    }, { passive: false });
-    cv.addEventListener('touchmove', (ev) => {
-      ev.preventDefault();
-      if (ev.touches.length === 2 && pinch) {
-        const a = pt(ev.touches[0]), b = pt(ev.touches[1]);
-        this.zoomTo((pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d);
-        this.r.cam.yaw = pinch.yaw - (Math.atan2(b.y - a.y, b.x - a.x) - pinch.ang);
-        return;
-      }
-      if (ev.touches.length === 1 && t0) {
-        const p = pt(ev.touches[0]);
-        if (!panned && Math.hypot(p.x - t0.x, p.y - t0.y) > 12) { panned = true; clearTimeout(longTimer); }
-        if (panned) {
-          const k = 13 / innerHeight / this.r.cam.zoom;
-          this.r.pan(-(p.x - t0.last.x) * k, -(p.y - t0.last.y) * k);
-          t0.last = p;
+  /** What a finger does on the world: returns the handlers of it for onPointer(). */
+  touchHandlers() {
+    let t0 = null, waiting = null, pinch = null, panned = false;
+    const stopWaiting = () => waiting?.();
+    return {
+      touchStart: (fingers) => {
+        if (!this.touchMode) { this.popups.touchMode = true; screenRoot().addClass('touch'); }
+        this.popups.hideCtx();
+        stopWaiting();
+        if (fingers.length === 1) {
+          const p = fingers[0];
+          t0 = { ...p, last: p };
+          panned = false;
+          waiting = after(480, () => { if (t0 && !panned) { t0.long = true; this.longPress(t0.x, t0.y); } });
+        } else if (fingers.length === 2) {
+          t0 = null;
+          const [a, b] = fingers;
+          pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), zoom: this.r.cam.zoom, yaw: this.r.cam.yaw };
         }
-      }
-    }, { passive: false });
-    cv.addEventListener('touchend', (ev) => {
-      ev.preventDefault();
-      clearTimeout(longTimer);
-      if (!ev.touches.length) pinch = null;
-      if (!t0 || panned || t0.long || ev.touches.length) { if (!ev.touches.length) t0 = null; return; }
-      const { x, y } = t0;
-      t0 = null;
-      this.tap(x, y);
-    }, { passive: false });
-    cv.addEventListener('touchcancel', () => { clearTimeout(longTimer); t0 = null; pinch = null; });
+      },
+      touchMove: (fingers) => {
+        if (fingers.length === 2 && pinch) {
+          const [a, b] = fingers;
+          this.zoomTo((pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d);
+          this.r.cam.yaw = pinch.yaw - (Math.atan2(b.y - a.y, b.x - a.x) - pinch.ang);
+          return;
+        }
+        if (fingers.length === 1 && t0) {
+          const p = fingers[0];
+          if (!panned && Math.hypot(p.x - t0.x, p.y - t0.y) > 12) { panned = true; stopWaiting(); }
+          if (panned) {
+            const k = 13 / pageSize().height / this.r.cam.zoom;
+            this.r.pan(-(p.x - t0.last.x) * k, -(p.y - t0.last.y) * k);
+            t0.last = p;
+          }
+        }
+      },
+      touchEnd: (fingers) => {
+        stopWaiting();
+        if (!fingers.length) pinch = null;
+        if (!t0 || panned || t0.long || fingers.length) { if (!fingers.length) t0 = null; return; }
+        const { x, y } = t0;
+        t0 = null;
+        this.tap(x, y);
+      },
+      touchCancel: () => { stopWaiting(); t0 = null; pinch = null; },
+    };
   }
   /** Tap = click. In combat (your turn) and while targeting, the first tap previews (path, AP, hit %), the second confirms. */
   tap(sx, sy) {
@@ -418,7 +418,7 @@ export class Input extends Part {
     this.mouse = { x: sx, y: sy };
     this.mouseOnCanvas = true;
     this.tipKey = null;
-    this.tipUntil = performance.now() + 2500;
+    this.tipUntil = now() + 2500;
     this.panels.stopPicking();
     const key = `${x},${y}`;
     const needsConfirm = this.targeting ? !this.targetSpec()?.self : (this.inCombat() && this.myTurn());
@@ -431,7 +431,7 @@ export class Input extends Part {
     if (this.talk.speaks()) return;
     this.armed = null;
     if (this.walking()) return;
-    if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* ignore */ }
+    vibrate(15);
     if (this.targeting) { this.cancelTargeting(); this.toast('Targeting cancelled.', 'info'); return; }
     const [x, y] = this.r.screenToTile(sx, sy);
     this.mouse = { x: sx, y: sy };
@@ -440,96 +440,97 @@ export class Input extends Part {
 
   // ================================================================ input
   bindInput() {
-    this.bindTouch();
-    const cv = this.r.cv;
-    document.addEventListener('mousemove', (ev) => { this.ptr = { x: ev.clientX, y: ev.clientY }; }, true); // where the pointer really is, over the canvas or not
-    cv.addEventListener('mousemove', (ev) => { this.mouse = { x: ev.clientX, y: ev.clientY }; this.mouseOnCanvas = true; });
-    cv.addEventListener('mouseleave', () => { this.mouseOnCanvas = false; this.tipKey = null; this.hideTileTip(); $('#tip').classList.add('hidden'); });
-    cv.addEventListener('mousedown', (ev) => {
-      this.popups.hideCtx();
-      this.tipKey = null; // a click dismisses the tip; resting on a tile again brings it back
-      this.hideTileTip();
-      if (this.walking()) return;
-      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
-      if (this.talk.speaks()) return;
-      if (ev.button === 2) {
-        if (this.targeting) { this.cancelTargeting(); return; }
-        this.worldMenu(ev.clientX, ev.clientY, x, y);
-        return;
-      }
-      if (ev.button !== 0) return;
-      this.panels.stopPicking();
-      if (this.targeting) return this.confirmTarget(x, y, ev.clientX, ev.clientY);
-      const object = (this.v.index.at.get(this.v.map.idx(x, y)) || []).find(t => t.kind === 'object' && OBJECTS[t.type]?.movable);
-      if (object) { this.objectDrag = { id: object.id, x: ev.clientX, y: ev.clientY, tileX: x, tileY: y }; this.setHint(`Drag to move · reach ${objectReach(this.me())} m · 1 AP in combat`); return; }
-      this.defaultClick(x, y, ev.clientX, ev.clientY);
+    const surface = wrap(this.r.cv);
+    onPointerMove((at) => { this.ptr = { x: at.x, y: at.y }; }, { capture: true }); // where the pointer really is, over the canvas or not
+    surface.onPointer({
+      ...this.touchHandlers(),
+      move: (at) => { this.mouse = at; this.mouseOnCanvas = true; },
+      leave: () => { this.mouseOnCanvas = false; this.tipKey = null; this.hideTileTip(); findById('tip').addClass('hidden'); },
+      down: (at) => this.pressWorld(at),
+      wheel: (deltaY) => this.zoomTo(this.r.cam.zoom * (deltaY > 0 ? 0.9 : 1.1)),
     });
-    addEventListener('mouseup', (ev) => {
+    onPointerUp((at) => {
       const drag = this.objectDrag;
-      if (!drag || ev.button !== 0) return;
+      if (!drag || !at.primary) return;
       this.objectDrag = null;
       this.setHint('');
       if (this.walking()) return;
-      if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY, ev.clientX, ev.clientY);
-      const rect = cv.getBoundingClientRect();
-      if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return;
-      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
+      if (Math.hypot(at.x - drag.x, at.y - drag.y) < 6) return this.defaultClick(drag.tileX, drag.tileY, at.x, at.y);
+      const rect = surface.bounds();
+      if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) return;
+      const [x, y] = this.r.screenToTile(at.x, at.y);
       this.send({ type: 'dragObject', target: drag.id, x, y });
     });
-    cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
-    cv.addEventListener('wheel', (ev) => {
-      ev.preventDefault();
-      this.zoomTo(this.r.cam.zoom * (ev.deltaY > 0 ? 0.9 : 1.1));
-    }, { passive: false });
-    cv.addEventListener('dragover', (ev) => ev.preventDefault());
-    cv.addEventListener('drop', (ev) => {
-      ev.preventDefault();
-      const ref = ev.dataTransfer.getData('text/plain');
-      if (ref === '' || this.walking()) return;
-      const [x, y] = this.r.screenToTile(ev.clientX, ev.clientY);
-      this.dropOnWorld(ref, x, y, ev.clientX, ev.clientY);
+    surface.listen(EVENT.MENU, () => {});
+    surface.onDrag({
+      dropped: (ref, at) => {
+        if (ref === '' || this.walking()) return;
+        const [x, y] = this.r.screenToTile(at.x, at.y);
+        this.dropOnWorld(ref, x, y, at.x, at.y);
+      },
     });
-    document.addEventListener('mousedown', (ev) => { if (!ev.target.closest('#ctx') && ev.target !== cv) this.popups.hideCtx(); });
+    onPointerDown((at) => { if (!at.within(findById('ctx')) && !at.on(surface)) this.popups.hideCtx(); }, { capture: false });
 
-    const chat = $('#chat');
-    chat.addEventListener('keydown', (ev) => {
-      ev.stopPropagation();
-      if (ev.key === 'Enter') { const t = chat.value.trim(); if (t) this.send({ type: 'chat', text: t }); chat.value = ''; chat.blur(); }
-      if (ev.key === 'Escape') chat.blur();
+    const chat = findById('chat');
+    chat.listen(EVENT.KEY, (key) => {
+      key.stop();
+      if (key.key === 'Enter') { const t = chat.value.trim(); if (t) this.send({ type: 'chat', text: t }); chat.set({ value: '' }); chat.dropFocus(); }
+      if (key.key === 'Escape') chat.dropFocus();
     });
-    addEventListener('keydown', (ev) => {
-      if (!this.me() || ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
-      const k = ev.key.toLowerCase();
-      if (ev.target.tagName === 'BUTTON' && (k === 'enter' || k === ' ')) {
-        if (ev.repeat) ev.preventDefault();
-        return;
-      }
-      this.keys.add(k);
-      if (k === 'enter') { this.panels.setLogOpen(true); chat.focus(); ev.preventDefault(); return; }
-      if (k === 'escape') {
-        if (this.targeting) return this.cancelTargeting();
-        if (!$('#ctx').classList.contains('hidden')) return this.popups.hideCtx();
-        if (this.panels.stopPicking()) return;
-        this.panels.hideLast();
-        return;
-      }
-      if (k === 'i') this.panels.toggle('inventory');
-      else if (k === 'c') this.panels.toggle('craft');
-      else if (k === 'p') this.panels.toggle('character');
-      else if (k === 'j') this.panels.toggle('journal');
-      else if (k === 'n') this.panels.toggle('net');
-      else if (k === 'f') this.lookAt();
-      else if (k === 'l') this.toggleLight();
-      else if (k === ' ') {
-        ev.preventDefault();
-        if (!ev.repeat && this.inCombat() && this.myTurn()) $('#endturn').click();
-      }
-      else if (k === '+' || k === '=') this.zoomTo(this.r.cam.zoom * 1.1);
-      else if (k === '-') this.zoomTo(this.r.cam.zoom / 1.1);
-      else if (/^[1-9]$/.test(k)) this.bar.activateAction(+k - 1);
-    });
-    addEventListener('keyup', (ev) => this.keys.delete(ev.key.toLowerCase()));
-    addEventListener('blur', () => { this.keys.clear(); if (this.objectDrag) { this.objectDrag = null; this.setHint(''); } });
+    onKeys((key) => this.pressKey(key, chat));
+    onKeys((key) => this.keys.delete(key.key.toLowerCase()), { up: true });
+    onPageLeft(() => { this.keys.clear(); if (this.objectDrag) { this.objectDrag = null; this.setHint(''); } });
+  }
+  /** A button of the mouse goes down on the world. */
+  pressWorld({ x: sx, y: sy, primary, secondary }) {
+    this.popups.hideCtx();
+    this.tipKey = null; // a click dismisses the tip; resting on a tile again brings it back
+    this.hideTileTip();
+    if (this.walking()) return;
+    const [x, y] = this.r.screenToTile(sx, sy);
+    if (this.talk.speaks()) return;
+    if (secondary) {
+      if (this.targeting) { this.cancelTargeting(); return; }
+      this.worldMenu(sx, sy, x, y);
+      return;
+    }
+    if (!primary) return;
+    this.panels.stopPicking();
+    if (this.targeting) return this.confirmTarget(x, y, sx, sy);
+    const object = (this.v.index.at.get(this.v.map.idx(x, y)) || []).find(t => t.kind === 'object' && OBJECTS[t.type]?.movable);
+    if (object) { this.objectDrag = { id: object.id, x: sx, y: sy, tileX: x, tileY: y }; this.setHint(`Drag to move · reach ${objectReach(this.me())} m · 1 AP in combat`); return; }
+    this.defaultClick(x, y, sx, sy);
+  }
+  pressKey(key, chat) {
+    if (!this.me() || key.inField) return;
+    const k = key.key.toLowerCase();
+    if (key.onButton && (k === 'enter' || k === ' ')) {
+      if (key.repeat) key.consume();
+      return;
+    }
+    this.keys.add(k);
+    if (k === 'enter') { this.panels.setLogOpen(true); chat.focus(); key.consume(); return; }
+    if (k === 'escape') {
+      if (this.targeting) return this.cancelTargeting();
+      if (!findById('ctx').hasClass('hidden')) return this.popups.hideCtx();
+      if (this.panels.stopPicking()) return;
+      this.panels.hideLast();
+      return;
+    }
+    if (k === 'i') this.panels.toggle('inventory');
+    else if (k === 'c') this.panels.toggle('craft');
+    else if (k === 'p') this.panels.toggle('character');
+    else if (k === 'j') this.panels.toggle('journal');
+    else if (k === 'n') this.panels.toggle('net');
+    else if (k === 'f') this.lookAt();
+    else if (k === 'l') this.toggleLight();
+    else if (k === ' ') {
+      key.consume();
+      if (!key.repeat && this.inCombat() && this.myTurn()) findById('endturn').activate();
+    }
+    else if (k === '+' || k === '=') this.zoomTo(this.r.cam.zoom * 1.1);
+    else if (k === '-') this.zoomTo(this.r.cam.zoom / 1.1);
+    else if (/^[1-9]$/.test(k)) this.bar.activateAction(+k - 1);
   }
   /** Moves the camera to a creature, or back to the player's own. */
   lookAt(e = null) {

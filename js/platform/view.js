@@ -130,6 +130,26 @@ class View {
     node.addEventListener('pointermove', (event) => move?.(at(event)));
     for (const type of ['pointerup', 'pointercancel']) node.addEventListener(type, () => { move = null; });
   }
+  /**
+   * The mouse and fingers on a view that is worked by both, such as the one that shows the world. `move({ x, y })`, `leave()`, `down({ x, y, primary,
+   * secondary })` and `wheel(deltaY)` tell of the mouse; `touchStart`, `touchMove` and `touchEnd` are told the fingers that are down, as a list of
+   * `{ x, y }`, and `touchCancel()` that they were taken away. Fingers neither scroll nor zoom the page here, and send no clicks; the wheel does not scroll.
+   */
+  onPointer({ move, leave, down, wheel, touchStart, touchMove, touchEnd, touchCancel }) {
+    const node = this.native, at = (event) => ({ x: event.clientX, y: event.clientY });
+    const fingers = (run) => (event) => { event.preventDefault(); run(Array.from(event.touches, at)); };
+    const own = { passive: false };
+    node.addEventListener('mousemove', (event) => move(at(event)));
+    node.addEventListener('mouseleave', () => leave());
+    node.addEventListener('mousedown', (event) => down({ ...at(event), primary: event.button === 0, secondary: event.button === 2 }));
+    node.addEventListener('wheel', (event) => { event.preventDefault(); wheel(event.deltaY); }, own);
+    node.addEventListener('touchstart', fingers(touchStart), own);
+    node.addEventListener('touchmove', fingers(touchMove), own);
+    node.addEventListener('touchend', fingers(touchEnd), own);
+    node.addEventListener('touchcancel', () => touchCancel());
+  }
+  /** Does what a press of it would do. */
+  activate() { this.native.click(); }
   /** Where on the screen it is: `{ left, top, right, bottom, width, height }`, with the border. */
   bounds() { const { left, top, right, bottom, width, height } = this.native.getBoundingClientRect(); return { left, top, right, bottom, width, height }; }
   /** Makes `run` the one thing that a press does, in place of what was before: for an element of the page, which outlives who drives it. */

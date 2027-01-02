@@ -183,7 +183,7 @@ for (const fps of [30, 60, 144]) {
 // ---- the reach of an ability
 {
   const { G, players: [me], foes: [foe] } = fight(['bandit'], { headless: true }), sent = [], canvas = {};
-  globalThis.document = { elementFromPoint: () => over, querySelector: () => null };
+  globalThis.document = { elementFromPoint: () => over, querySelector: () => null, getElementById: () => null };
   let over = {}; // the bar
   me.skills = ['firebolt', 'frost_nova', 'rally'].map((id) => ({ id, cd: 0 }));
   const cell = [me.x - 3, me.y], view = { state: G.state, map: G.map, index: G.index, myEid: me.id, send: (a) => sent.push(a) };

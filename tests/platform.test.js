@@ -46,7 +46,6 @@ const NOT_MOVED = [
   'ui/draw-table.js',
   'ui/fps.js',
   'ui/frame-table.js',
-  'ui/hud/input.js',
   'ui/skill-art.js',
   'ui/tools/download.js',
   'ui/tools/panel-rows.js',

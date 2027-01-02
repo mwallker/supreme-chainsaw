@@ -7,7 +7,7 @@ import { hx, hz } from '../js/gameplay/hex.js';
 
 const element = () => Object.assign(new EventTarget(), { classList: { add() {}, remove() {}, contains: () => true }, dataset: {}, style: {}, remove() {}, appendChild() {} });
 const canvas = element(), page = element();
-globalThis.document = Object.assign(page, { querySelector: () => element(), createElement: element, elementFromPoint: () => over, body: element() });
+globalThis.document = Object.assign(page, { querySelector: () => element(), getElementById: () => element(), createElement: element, elementFromPoint: () => over, body: element() });
 globalThis.addEventListener = () => {};
 let over = canvas;
 const { Input } = await import('../js/ui/hud/input.js');

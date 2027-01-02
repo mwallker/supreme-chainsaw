@@ -1,6 +1,6 @@
 // The page as a whole, through the adapter: its keys, its size, its address and what the player's system asks for.
 import { keyOf } from './keys.js';
-import { wrap } from './view.js';
+import { nativeOf, wrap } from './view.js';
 
 /** What covers everything: views go here that belong to no other. */
 export const screenRoot = () => wrap(document.body);
@@ -16,7 +16,7 @@ const listen = (target, type, run, capture = false) => {
   return () => target.removeEventListener(type, run, capture);
 };
 /** Calls `run(key)`, see keys.js, for every key that goes down, or with `up` comes up. `page` stands in for the window in tests. */
-export const onKeys = (run, { up = false, capture = false, page = window } = {}) => listen(page, up ? 'keyup' : 'keydown', (event) => run(keyOf(event)), capture);
+export const onKeys = (run, { up = false, capture = false, page = globalThis } = {}) => listen(page, up ? 'keyup' : 'keydown', (event) => run(keyOf(event)), capture);
 /** Keeps from the rest of the page every key for which `holds(key)` says so, before anyone else hears it. Not those that come up. */
 export function holdKeys(holds) {
   const heard = (event) => { const key = keyOf(event); if (holds(key)) { key.consume(); key.halt(); } };
@@ -24,7 +24,7 @@ export function holdKeys(holds) {
   return () => all.forEach((off) => off());
 }
 /** The page is left: no key will be heard to come up. */
-export const onPageLeft = (run, page = window) => listen(page, 'blur', () => run());
+export const onPageLeft = (run, page = globalThis) => listen(page, 'blur', () => run());
 /** Calls `run` for a pointer that goes down anywhere outside of `view`. */
 export const onPressOutside = (view, run) => listen(document, 'pointerdown', (event) => { if (!view.native.contains(event.target)) run(); }, true);
 export const onPageResize = (run) => listen(window, 'resize', () => run());
@@ -43,16 +43,23 @@ export const noHover = () => matchMedia('(hover: none)').matches;
 const hit = (event, at = event) => ({
   x: at.clientX, y: at.clientY,
   nearest(data) { const node = event.target.closest?.(`[data-${data}]`); return node ? wrap(node) : null; },
-  on: (view) => event.target === view.native,
+  on: (view) => event.target === nativeOf(view),
+  within: (view) => nativeOf(view).contains(event.target),
 });
-export const onPointerMove = (run) => listen(document, 'mousemove', (event) => run(hit(event)));
-/** A button of the pointer goes down anywhere, before anyone else hears of it. */
-export const onPointerDown = (run) => listen(document, 'mousedown', (event) => run(hit(event)), true);
+export const onPointerMove = (run, { capture = false } = {}) => listen(document, 'mousemove', (event) => run(hit(event)), capture);
+/** A button of the pointer comes up, wherever that is. */
+export const onPointerUp = (run) => listen(globalThis, 'mouseup', (event) => run({ x: event.clientX, y: event.clientY, primary: event.button === 0 }));
+/** A button of the pointer goes down anywhere: before anyone else hears of it, unless `capture` is off. */
+export const onPointerDown = (run, { capture = true } = {}) => listen(document, 'mousedown', (event) => run(hit(event)), capture);
 export const onTouchStart = (run) => {
   const heard = (event) => run(hit(event, event.touches[0]));
   document.addEventListener('touchstart', heard, { passive: true });
   return () => document.removeEventListener('touchstart', heard);
 };
+/** Whether `view` is what a pointer at this place would reach, with nothing over it. */
+export const isOnTop = (view, x, y) => document.elementFromPoint(x, y) === nativeOf(view);
+/** A short shake of the device, where it can. */
+export function vibrate(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch { /* not allowed here */ } }
 /** The pointer is a finger. */
 export const coarsePointer = () => matchMedia('(pointer: coarse)').matches;
 /** Asks the player yes or no. */
