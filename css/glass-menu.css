@@ -2,11 +2,13 @@
    only while it is selected. Nothing that changes on pointing has a `filter`, and neither has the panel around it: or the browser draws the whole
    menu anew each time, and the text jumps. The shadow and the glow belong to what never changes. */
 @font-face { font-family: 'Bellwake'; src: url(../vendor/fonts/bellwake.woff2) format('woff2'); font-display: swap; }
-.glass-menu { box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: center; padding: calc(var(--glass-y, 60px) + 14px) var(--glass-x, 30px);
+.glass-menu { box-sizing: border-box; width: min(100%, max(340px, min(37vw, 70vh))); height: 100%; min-height: 620px; display: flex; flex-direction: column; align-items: center; padding: calc(var(--glass-y, 60px) + 14px) var(--glass-x, 30px);
   color: #26345f; font: 24px/1 Bellwake, Georgia, serif; box-shadow: 0 12px 44px #0008;
   background: linear-gradient(#fefdfe, #fefdfe) center / calc(100% - 4px) calc(100% - 4px) no-repeat; /* until the glass is there */ }
 /* While a window changes its size and the new glass is not yet painted, the old picture is cut to fit, never stretched. */
 .glass-menu > .glass { object-fit: cover; }
+@media (max-width: 760px) { .glass-menu { width: 100%; } }
+@media (max-width: 760px), (max-height: 500px) { .glass-menu { min-height: 560px; } }
 .glass-menu h1 { margin: 0; font: small-caps 50px/1 Bellwake, Georgia, serif; letter-spacing: .04em; }
 .glass-menu .options { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
 .glass-option { box-sizing: border-box; padding: 0 var(--glass-x); background: none; border: 0; border-radius: 0; outline: 0; color: #26345f;

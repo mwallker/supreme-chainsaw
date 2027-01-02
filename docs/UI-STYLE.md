@@ -93,7 +93,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Element | Preset | `detail` | Smallest size |
 |---|---|---|---|
-| Main menu, title screen, as wide as the screen | `MENU_PANEL` | 1 | 300 × 440 |
+| Main menu, title screen, at the left edge and as high as the screen | `MENU_PANEL` | 1 | 300 × 440 |
 | Window, dialog | `MENU_PANEL` | .5 | 360 × 260 |
 | Small box, tooltip that stays | `MENU_PANEL` | .25 | 260 × 110 |
 | Selected option, main button | `MENU_OPTION` | 1 in the menu, else .25 | 180 × 44 |
@@ -290,7 +290,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
 | A `filter` on a menu and on its selected option: the whole panel was drawn anew on every pointing, and jumped | A `box-shadow` on the panel, and the glow on the frame of the option alone, which fades and grows in |
-| The panel of the main menu as a narrow column at the left of the screen | Across the whole width, painted at its real size and never stretched |
+| The panel of the main menu as a box that floats at the left, with room above and below | A column at the left edge over the whole height, painted at its real size and never stretched |
 | Pointers with even triangles of glass, smooth silver and shapes drawn from memory: unlike the reference | Lines traced from `docs/ui-style/pointers.webp`, colors measured in it: `node tools/pointers/fit.mjs` |
 
 ## How the backpack was chosen

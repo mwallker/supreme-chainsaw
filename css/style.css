@@ -309,9 +309,9 @@ button.glass-slot { border-radius: 0; }
 
 /* full screens: parchment cards over a warm backdrop */
 .screen { background: radial-gradient(ellipse at 50% 25%, #6b4a2c 0%, #2b1e14 55%, #0f0b08 100%); }
-/* title: the panel of the main menu goes across the whole screen, halfway up. Its width is that of css/glass-menu.css. */
-#title { align-items: flex-start; }
-#title .glass-menu { flex: none; min-height: 620px; margin: auto 0; }
+/* title: the panel of the main menu stands at the left edge, as high as the screen. Its size is that of css/glass-menu.css. */
+#title { justify-content: flex-start; align-items: flex-start; padding: 0; }
+#title .glass-menu { flex: none; }
 #title .glass-option { width: 300px; max-width: 100%; min-height: 52px; }
 .card {
   --text: #3d2c1d; --dim: #7d6850; --good: #2e7d32; --bad: #b0382a; --gold: #8f6408; --accent: #b4601c;
@@ -445,7 +445,6 @@ body.touch .slot:hover { transform: none; filter: none; }
 @media (max-width: 760px), (max-height: 500px) {
   .screen { align-items: flex-start; padding: 12px 0; }
   .card { padding: 16px; border-radius: 10px; }
-  #title .glass-menu { min-height: 560px; }
   .create-card { width: calc(100vw - 16px); max-height: none; }
   #cc-classes { grid-template-columns: 1fr 1fr; gap: 8px; }
   .cls { padding: 8px; } .cls p { font-size: 12px; }

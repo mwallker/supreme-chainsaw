@@ -212,7 +212,6 @@ export const ELEMENTS = {
             panel: order('panel', panel), option: order('option', option),
           });
           if (!menu.element.isConnected) stage.append(menu.element);
-          menu.element.style.height = `${panel.height}px`; // its width is that of the stage
           for (const button of menu.buttons) sized(button, option);
           menu.update({ ...NOTHING, ...order('panel', panel) }, { ...NOTHING, ...order('option', option) });
         },
