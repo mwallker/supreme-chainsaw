@@ -182,6 +182,10 @@ says the same.
 
 ## How to build one
 
+Build it through the adapter in `js/platform/`, never with the DOM or an API of the browser; see "The browser stays behind
+the adapter" in `AGENTS.md`. Styles stay in CSS files, by class. The one drawing that is not behind the adapter besides the
+3D scene is the weather over it, on the 2D context that `painterOf()` gives.
+
 Reuse the helpers that exist, and make a new shared one rather than a copy: `js/ui/dom.js` for elements, `js/util.js` for `clamp` and
 `esc`, and the registered components for anything one clicks. See AGENTS.md.
 

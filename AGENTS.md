@@ -20,6 +20,22 @@ Do not launch the campaign, and do not check, photograph or measure anything in 
 game. This goes before whatever is said about the campaign below and in `docs/`. Drawing code
 still belongs in the shared modules under `js/render/`.
 
+## The browser stays behind the adapter
+
+Components and pages build and drive the interface through `js/platform/` only. They never touch the DOM or an API of the
+browser: no elements, events, selectors, styles, timers, frames, storage or address of the page. The campaign may move to
+another technology, and then only `js/platform/` is to be written anew.
+
+- Views come from `createView()`, `createPicture()` and `createDrawing()` of `js/platform/view.js`, never from markup in a
+  string. Their kinds and events are the enums of `js/platform/enums.js`. Keep a view you need later; do not look it up.
+- The page, time, canvases, styles and storage are in `page.js`, `time.js`, `canvas.js`, `styles.js` and `storage.js`.
+- What is missing is added to the adapter, in words of the interface: it hands out views and plain data, never an element
+  or an event of the browser. `view.native` and `nativeOf()` are for the adapter and for code not moved yet.
+- Outside the rule: the 3D renderer on three.js, what `weather.js` draws on its canvas, the CSS files, and
+  `js/ui/no-browser-menu.js`, which every page loads as a plain script before all else.
+- `tests/platform.test.js` fails on the browser anywhere else. Its list of files not moved yet only gets shorter: never add
+  to it.
+
 ## HUD components are registered modules
 
 Every component of the HUD and the menus is its own module in `js/ui/`, which knows no page. It registers itself with
@@ -29,8 +45,8 @@ when a new component takes its place. This holds over "interface page only" abov
 
 ## Reuse helpers, or make one
 
-Before writing a helper in the interface, look for one: `js/ui/dom.js` (`make`, `setText`, `$`, `$$`), `js/platform/storage.js` (what is kept in the browser), `js/util.js`
-(`clamp`, `esc`) and the components of `js/ui/components.js`. Use what is there. If nothing fits, add the helper to the module
+Before writing a helper in the interface, look for one: the adapter in `js/platform/`, `js/util.js` (`clamp`, `esc`) and the
+components of `js/ui/components.js`. `js/ui/dom.js` (`make`, `$`) is only for code that has not moved to the adapter. Use what is there. If nothing fits, add the helper to the module
 where the next one will look for it, not to the file that needs it first. Never copy a helper into a second file: move it to a
 shared module and import it from both.
 
