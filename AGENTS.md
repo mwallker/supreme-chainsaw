@@ -31,8 +31,9 @@ another technology, and then only `js/platform/` is to be written anew.
 - The page, time, canvases, styles and storage are in `page.js`, `time.js`, `canvas.js`, `styles.js` and `storage.js`.
 - What is missing is added to the adapter, in words of the interface: it hands out views and plain data, never an element
   or an event of the browser. `view.native` and `nativeOf()` are for the adapter and for code not moved yet.
-- Outside the rule: the 3D renderer on three.js, what `weather.js` draws on its canvas, the CSS files, and
-  `js/ui/no-browser-menu.js`, which every page loads as a plain script before all else.
+- Outside the rule: the 3D renderer on three.js, the CSS files, and `js/ui/no-browser-menu.js`, which every page loads as
+  a plain script before all else. The interface draws on no canvas of its own: what moves over the scene is styled views,
+  as in `js/ui/weather.js`.
 - `tests/platform.test.js` fails on the browser anywhere else. Its list of files not moved yet only gets shorter: never add
   to it.
 

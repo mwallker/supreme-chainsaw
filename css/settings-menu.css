@@ -37,4 +37,4 @@
 #settingsMenu header .x::after { transform: rotate(-45deg); }
 #settingsMenu header .x:hover, #settingsMenu header .x:focus-visible { border-color: #c7a371; background: #ffffff19; }
 #settingsMenu :focus-visible { outline: 2px solid #e6b778; outline-offset: 2px; }
-.no-weather #wxfx { visibility: hidden; }
+.no-weather #wxfx { display: none; }

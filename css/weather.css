@@ -1,0 +1,36 @@
+/* The weather over the scene, js/ui/weather.js: a wash of color and two layers of drops, flakes or grit, each a tile of 400 × 400 that moves by its
+   own size and so never seems to end. It is moved by transforms alone, which the browser does without painting anything anew. */
+#wxfx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; opacity: 0; }
+#wxfx[data-kind]:not([data-kind=clear]) { opacity: 1; transition: opacity 2.5s ease-out; }
+#wxfx > div { position: absolute; }
+#wxfx .wx-wash { inset: 0; }
+#wxfx .wx-far, #wxfx .wx-near { inset: -400px -25% -15% -25%; display: none; }
+
+[data-kind=fog] .wx-wash { background: radial-gradient(circle farthest-side, rgba(205, 215, 222, .12) 20%, rgba(205, 215, 222, .5)); }
+[data-kind=heat] .wx-wash { background: rgba(255, 170, 60, .07); }
+[data-kind=storm] .wx-wash { background: rgba(20, 28, 45, .28); }
+[data-kind=ash] .wx-wash { background: rgba(70, 64, 60, .22); }
+[data-kind=dust] .wx-wash { background: rgba(214, 170, 96, .2); }
+
+/* Rain falls along the slant of the wind, which the script gives as `--lean`. */
+:is([data-kind=rain], [data-kind=storm]) :is(.wx-far, .wx-near) { display: block; rotate: var(--lean, 0deg); animation: wx-fall .5s linear infinite; }
+:is([data-kind=rain], [data-kind=storm]) .wx-far { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><path d='M171 141v14M334 199v14M54 118v14M110 18v14M204 367v14M150 276v14M97 71v14M234 226v14M189 331v14M172 311v14M207 31v14M126 69v14' stroke='rgba(190,215,255,0.45)'/></svg>"); }
+:is([data-kind=rain], [data-kind=storm]) .wx-near { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><path d='M74 91v14M214 101v14M42 360v14M387 37v14M121 40v14M226 372v14M102 67v14M49 56v14M310 187v14M308 10v14M364 18v14M65 145v14' stroke='rgba(190,215,255,0.45)'/></svg>"); animation-duration: .33s; }
+[data-kind=storm] .wx-far { animation-duration: .33s; }
+[data-kind=storm] .wx-near { animation-duration: .22s; }
+
+/* Snow sinks and sways. */
+[data-kind=snow] :is(.wx-far, .wx-near) { display: block; animation: wx-fall 6.7s linear infinite, wx-sway 2.8s ease-in-out infinite alternate; }
+[data-kind=snow] .wx-far { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><g fill='rgba(255,255,255,0.8)'><circle cx='162' cy='335' r='2'/><circle cx='90' cy='276' r='2'/><circle cx='66' cy='233' r='2'/><circle cx='246' cy='69' r='2'/><circle cx='313' cy='131' r='2'/><circle cx='231' cy='183' r='2'/><circle cx='343' cy='249' r='2'/><circle cx='49' cy='119' r='2'/><circle cx='212' cy='162' r='2'/><circle cx='103' cy='52' r='2'/><circle cx='147' cy='207' r='2'/><circle cx='147' cy='143' r='2'/><circle cx='141' cy='196' r='2'/><circle cx='167' cy='381' r='2'/></g></svg>"); }
+[data-kind=snow] .wx-near { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><g fill='rgba(255,255,255,0.8)'><circle cx='288' cy='213' r='3'/><circle cx='346' cy='188' r='3'/><circle cx='30' cy='160' r='3'/><circle cx='317' cy='379' r='3'/><circle cx='217' cy='329' r='3'/><circle cx='34' cy='141' r='3'/><circle cx='392' cy='104' r='3'/><circle cx='219' cy='223' r='3'/><circle cx='237' cy='120' r='3'/><circle cx='230' cy='221' r='3'/></g></svg>"); animation-duration: 4.2s, 2.1s; }
+
+/* Ash and dust drift across the whole view: `--drift` is how long a tile takes to go by, and `--way` to which side. */
+:is([data-kind=ash], [data-kind=dust]) :is(.wx-far, .wx-near) { display: block; inset: -400px -400px 0; animation: wx-fall 10s linear infinite, wx-drift var(--drift, 8s) linear infinite var(--way, normal); }
+[data-kind=ash] .wx-far { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><g fill='rgba(200,196,190,0.7)'><rect x='173' y='187' width='2' height='2'/><rect x='7' y='31' width='2' height='2'/><rect x='221' y='238' width='2' height='2'/><rect x='222' y='142' width='2' height='2'/></g></svg>"); }
+[data-kind=ash] .wx-near { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><g fill='rgba(200,196,190,0.7)'><rect x='297' y='127' width='2' height='2'/><rect x='202' y='111' width='2' height='2'/><rect x='18' y='45' width='2' height='2'/></g></svg>"); animation-duration: 7s, calc(var(--drift, 8s) * .8); }
+[data-kind=dust] .wx-far { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><g fill='rgba(235,205,140,0.6)'><rect x='361' y='71' width='3' height='1'/><rect x='243' y='18' width='3' height='1'/><rect x='120' y='182' width='3' height='1'/><rect x='40' y='105' width='3' height='1'/><rect x='39' y='258' width='3' height='1'/></g></svg>"); animation-duration: 13s, var(--drift, 1.3s); }
+[data-kind=dust] .wx-near { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><g fill='rgba(235,205,140,0.6)'><rect x='88' y='97' width='3' height='1'/><rect x='193' y='67' width='3' height='1'/><rect x='364' y='104' width='3' height='1'/><rect x='135' y='342' width='3' height='1'/></g></svg>"); animation-duration: 13s, calc(var(--drift, 1.3s) * .7); }
+
+@keyframes wx-fall { from { transform: translateY(0); } to { transform: translateY(400px); } }
+@keyframes wx-sway { from { translate: -14px 0; } to { translate: 14px 0; } }
+@keyframes wx-drift { from { translate: 0 0; } to { translate: 400px 0; } }
