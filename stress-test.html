@@ -15,7 +15,7 @@
   #status { position:fixed; top:12px; left:50%; transform:translateX(-50%); background:#181b20ed; border-radius:10px; padding:8px 14px; font-variant-numeric:tabular-nums }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<div id="game"><div id="view"><canvas></canvas></div></div>
+<div id="game"><div id="view"><canvas id="scene"></canvas></div></div>
 <div id="status" role="status">Preparing the scene…</div>
 <script type="module">
 // A meadow, a wood and a village that grows to 20 houses while the camera circles. `npm run stress` measures the same scene.
@@ -26,13 +26,16 @@
 //   measure=1         waits for tools/stress.mjs instead of playing
 // Only what the loading screen needs comes first. All else loads behind it.
 import { createDawnScreen } from './js/ui/dawn-screen.js';
+import { findById, onPageError, onUnheardFailure, pageAddress } from './js/platform/page.js';
+import { nextFrame, wait } from './js/platform/time.js';
+import { nativeOf } from './js/platform/view.js';
 
 const screen = createDawnScreen({ title:'Emberwake' });
 screen.show(0,'Loading the scene…');
-const status = document.getElementById('status'), query = new URLSearchParams(location.search);
-const fail = message => { window.stressError ||= String(message); screen.remove(); status.textContent = 'The scene failed: '+window.stressError; };
-addEventListener('error',e=>{ if (!/ResizeObserver loop/.test(e.message)) fail(e.message); });
-addEventListener('unhandledrejection',e=>fail(e.reason?.stack || e.reason));
+const status = findById('status'), query = new URL(pageAddress()).searchParams;
+const fail = message => { globalThis.stressError ||= String(message); screen.remove(); status.setText('The scene failed: '+globalThis.stressError); };
+onPageError(message=>{ if (!/ResizeObserver loop/.test(message)) fail(message); });
+onUnheardFailure(reason=>fail(reason?.stack || reason));
 const [
   { Renderer },
   { mountStress, stressView, MOST },
@@ -55,7 +58,7 @@ if (law!=='game' && !(none>full)) throw new Error('grass= takes two distances su
 
 screen.show(.4,'Preparing the scene…');
 await loadBiomes();
-const r = new Renderer(document.querySelector('canvas'),stressView(number('time',720)),{tools:{trackGpuMemory,OverdrawView}});
+const r = new Renderer(nativeOf(findById('scene')),stressView(number('time',720)),{tools:{trackGpuMemory,OverdrawView}});
 r.gl.debug.onShaderError = (gl,program,vertex,fragment) => fail('shader: '+[gl.getProgramInfoLog(program),gl.getShaderInfoLog(vertex),gl.getShaderInfoLog(fragment)].filter(Boolean).join(' '));
 Object.assign(r.cam,{zoom:number('zoom',.4), pitch:number('pitch',.64)});
 r.wind = {str:1,dx:1,dz:0};
@@ -72,13 +75,13 @@ function draw(dt) {
   r.gl.info.reset();
   r.frame(dt,clock);
 }
-const next = () => new Promise(requestAnimationFrame);
+const next = () => new Promise(nextFrame);
 
 if (query.get('measure')==='1') {
   const gl = r.gl.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), card = gl.getExtension('WEBGL_debug_renderer_info');
   const mean = list => list.length ? list.reduce((a,b)=>a+b,0)/list.length : null;
   const part = (list,share) => list.toSorted((a,b)=>a-b)[Math.min(list.length-1,Math.floor(list.length*share))];
-  window.stress = {
+  globalThis.stress = {
     card:card ? gl.getParameter(card.UNMASKED_RENDERER_WEBGL) : 'unknown', trees:scene.trees, lowPower:r.lowPower,
     async grow(count) { const t = performance.now(); while (scene.houses<count) await scene.build(); return performance.now()-t; },
     /** Turn the camera to a share of the circle and draw until all grass in view has grown. */
@@ -104,7 +107,7 @@ if (query.get('measure')==='1') {
       }
       let gpu = [];
       if (queries.length) {
-        for (let i=0;i<500 && !gl.getQueryParameter(queries.at(-1),gl.QUERY_RESULT_AVAILABLE);i++) await new Promise(done=>setTimeout(done,10));
+        for (let i=0;i<500 && !gl.getQueryParameter(queries.at(-1),gl.QUERY_RESULT_AVAILABLE);i++) await wait(10);
         if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) gpu = queries.filter(q=>gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)).map(q=>gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6);
         for (const q of queries) gl.deleteQuery(q);
       }
@@ -112,24 +115,24 @@ if (query.get('measure')==='1') {
         calls:mean(calls), triangles:mean(triangles), tufts:mean(tufts), geometries:r.gl.info.memory.geometries, textures:r.gl.info.memory.textures};
     },
   };
-  status.hidden = true;
+  status.set({hidden:true});
 } else {
   const lap = Math.max(1,number('lap',30)), every = Math.max(0,number('every',2));
   const panel = mountFps(r.gl, {overdraw:r.overdraw});
   let last = performance.now(), due = last+every*1000, busy = false;
   const loop = now => {
-    if (window.stressError) return;
+    if (globalThis.stressError) return;
     panel.begin(now);
     const dt = Math.min(.1,Math.max(0,(now-last)/1000));
     last = now;
     r.cam.yaw += dt*2*Math.PI/lap;
     if (!busy && scene.houses<most && now>=due) { busy = true; scene.build().then(()=>{ busy = false; due = performance.now()+every*1000; }); }
     draw(dt);
-    status.textContent = `Houses: ${scene.houses} of ${most} · trees: ${scene.trees}`;
+    status.setText(`Houses: ${scene.houses} of ${most} · trees: ${scene.trees}`);
     panel.end();
-    requestAnimationFrame(loop);
+    nextFrame(loop);
   };
-  requestAnimationFrame(loop);
+  nextFrame(loop);
 }
 </script>
 </html>
