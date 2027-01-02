@@ -56,8 +56,9 @@ npx wrangler login
 npx wrangler deploy      # prints the address, https://emberwake-relay.<account>.workers.dev
 ```
 
-Then give the page its address, with `wss://` in place of `https://`: in the Pages project under **Settings** > **Variables and Secrets** add
-`EMBERWAKE_RELAY` = `wss://emberwake-relay.<account>.workers.dev` and deploy again. For a build by hand:
+Then give the page its address, with `wss://` in place of `https://`: in the page's Worker under **Settings** > **Build** > **Variables and secrets**
+(the build reads it, so a variable of the running Worker does nothing) add `EMBERWAKE_RELAY` = `wss://emberwake-relay.<account>.workers.dev`
+and build again. For a build by hand:
 
 ```sh
 EMBERWAKE_RELAY=wss://emberwake-relay.<account>.workers.dev npm run build
