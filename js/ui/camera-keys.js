@@ -1,26 +1,24 @@
 // Moves the camera over the land with WASD, for pages without a character to follow. The game has its own keys in hud/input.js.
 // Keys count by their place on the keyboard, so they also work in layouts that have other letters there.
+import { onKeys, onPageLeft } from '../platform/page.js';
+
 const KEYS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
 const SPEED = 14; // metres in a second at zoom 1, as in the game
-
-/** Text and numbers are typed into these. Sliders, checkboxes and lists have no use for the letters. */
-const typing = (el) => el?.isContentEditable || el?.tagName === 'TEXTAREA'
-  || (el?.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'color'].includes(el.type));
 
 /**
  * Mounts the keys for `cam` ({x, y, yaw, zoom}, where x and y are world x and z) and returns move(dt).
  * Call it once per frame with the seconds since the last one; it tells whether the camera has moved.
  * `bounds` ({left, right, top, bottom}, in metres) is where the camera has to stay.
  */
-export function mountCameraKeys(cam, bounds, page = window) {
+export function mountCameraKeys(cam, bounds, page) {
   const held = new Set();
-  page.addEventListener('keydown', (ev) => {
-    if (!KEYS[ev.code] || ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev.target)) return;
-    ev.preventDefault(); // a list in focus would jump to the entry that starts with the letter
-    held.add(ev.code);
-  });
-  page.addEventListener('keyup', (ev) => held.delete(ev.code));
-  page.addEventListener('blur', () => held.clear());
+  onKeys((key) => {
+    if (!KEYS[key.code] || key.ctrl || key.meta || key.alt || key.inText) return; // sliders, boxes and lists have no use for the letters
+    key.consume(); // a list in focus would jump to the entry that starts with the letter
+    held.add(key.code);
+  }, { page });
+  onKeys((key) => held.delete(key.code), { up: true, page });
+  onPageLeft(() => held.clear(), page);
   return function move(dt) {
     let dx = 0, dy = 0;
     for (const code of held) { dx += KEYS[code][0]; dy += KEYS[code][1]; }

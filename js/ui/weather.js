@@ -2,7 +2,11 @@
 // that says what the sky is doing and which way the wind blows. It only reads the world state; the sim owns the weather.
 import { weatherAt, windAt, WX } from '../gameplay/weather.js';
 import { lightingOf } from '../gameplay/daytime.js';
-import { make } from './dom.js';
+import { createView } from '../platform/view.js';
+import { painterOf, sizeCanvas } from '../platform/canvas.js';
+import { findById, onPageResize, pageSize } from '../platform/page.js';
+import { everyFrame, now as clock } from '../platform/time.js';
+import { ELEMENT } from '../platform/enums.js';
 
 /** Text for the weather chip and its tooltip. */
 export function weatherSummary(state) {
@@ -18,24 +22,23 @@ export function weatherSummary(state) {
 let current = null;
 export function initWeather(view, renderer) {
   current?.destroy(); // entering a game again replaces the old overlay
-  const game = document.getElementById('game');
-  const chip = make('div', { id: 'wxchip' });
-  document.getElementById('topright')?.appendChild(chip);
-  const cv = make('canvas', { id: 'wxfx' });
-  game.insertBefore(cv, document.getElementById('view').nextSibling);
-  const ctx = cv.getContext('2d');
+  const chip = createView(ELEMENT.BOX, { id: 'wxchip' });
+  findById('topright')?.add(chip);
+  const cv = createView(ELEMENT.CANVAS, { id: 'wxfx' });
+  findById('view').after(cv);
+  const ctx = painterOf(cv);
   const drops = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8, p: Math.random() * 6.28 }));
-  let dead = false, last = performance.now(), shown = '', fade = 0, kindNow = 'clear', still = '';
-  const resize = () => { cv.width = innerWidth; cv.height = innerHeight; still = ''; };
-  resize(); addEventListener('resize', resize);
+  let last = clock(), shown = '', fade = 0, kindNow = 'clear', still = '', size = pageSize();
+  const resize = () => { size = pageSize(); sizeCanvas(cv, size); still = ''; };
+  resize();
+  const unsize = onPageResize(resize);
 
   const frame = (now) => {
-    if (dead) return;
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const S = view.state;
     if (S?.levelInfo) {
       const sum = weatherSummary(S);
-      if (sum.chip !== shown) { shown = sum.chip; chip.textContent = sum.chip; chip.dataset.tip = sum.tip; }
+      if (sum.chip !== shown) { shown = sum.chip; chip.setText(sum.chip).setData('tip', sum.tip); }
       kindNow = sum.kind;
       const yaw = renderer.cam?.yaw ?? 0;
       const lean = sum.wind.str * (sum.wind.dx * Math.cos(yaw) - sum.wind.dz * Math.sin(yaw)) * 0.25; // screen-space slant
@@ -43,10 +46,9 @@ export function initWeather(view, renderer) {
       fade += (target - fade) * Math.min(1, dt * 0.8);
       draw(kindNow, lean, sum.wind.str, dt, now);
     }
-    requestAnimationFrame(frame);
   };
   function draw(kind, lean, wstr, dt, now) {
-    const W = cv.width, H = cv.height;
+    const { width: W, height: H } = size;
     // Clear sky, fog and heat do not move. Painting them again would make the browser lay the whole canvas over the 3D view anew every frame.
     const blank = kind === 'clear' || fade < 0.02, picture = blank ? 'blank' : kind === 'fog' || kind === 'heat' ? kind + fade.toFixed(3) : '';
     if (picture && picture === still) return;
@@ -103,6 +105,6 @@ export function initWeather(view, renderer) {
       ctx.fill();
     }
   }
-  requestAnimationFrame(frame);
-  return (current = { destroy() { dead = true; removeEventListener('resize', resize); cv.remove(); chip.remove(); } });
+  const stop = everyFrame(frame);
+  return (current = { destroy() { stop(); unsize(); cv.remove(); chip.remove(); } });
 }

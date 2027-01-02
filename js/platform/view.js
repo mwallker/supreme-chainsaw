@@ -22,6 +22,7 @@ const PROPS = {
   min: property('min'), max: property('max'), step: property('step'), value: property('value'), on: property('checked'),
   label: aria('ariaLabel'), blocked: aria('ariaDisabled'), pressed: aria('ariaPressed'), current: aria('ariaCurrent'), expanded: aria('ariaExpanded'),
   marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
+  alt: property('alt'), src: property('src'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
   options(node, list) { node.replaceChildren(...list.map(([value, name]) => new Option(name, value))); },
@@ -47,6 +48,8 @@ class View {
   add(...items) { this.native.append(...items.filter(Boolean).map(nativeOf)); return this; }
   /** The same before what is inside. */
   prepend(...items) { this.native.prepend(...items.filter(Boolean).map(nativeOf)); return this; }
+  /** Puts a view right after this one. */
+  after(view) { this.native.after(nativeOf(view)); return this; }
   /** Takes everything out. */
   clear() { this.native.replaceChildren(); return this; }
   /** Takes this view off the screen for good. */
@@ -152,7 +155,7 @@ export function createPicture({ src = '', classes = '', painted = false, glyph =
   if (!src) return sign();
   if (painted) return createView(ELEMENT.TEXT, { classes, silent: true }).setStyle('background', `url(${src}) center / contain no-repeat`);
   const image = createView(ELEMENT.IMAGE, { classes });
-  image.native.alt = '';
+  image.set({ alt: '' });
   if (glyph) image.native.onerror = () => image.native.replaceWith(sign().native);
   image.native.src = src;
   return image;

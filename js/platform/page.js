@@ -5,6 +5,12 @@ import { wrap } from './view.js';
 /** What covers everything: views go here that belong to no other. */
 export const screenRoot = () => wrap(document.body);
 
+/** The view of what the page has under this id, or null. */
+export function findById(id) {
+  const node = document.getElementById(id);
+  return node && wrap(node);
+}
+
 const listen = (target, type, run, capture = false) => {
   target.addEventListener(type, run, capture);
   return () => target.removeEventListener(type, run, capture);

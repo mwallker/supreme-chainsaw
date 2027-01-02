@@ -5,7 +5,8 @@ import { TARGET } from '../data/enums.js';
 import { POINTER_ART } from '../data/pointer-art.js';
 import { measure, rings, within } from '../data/vector-path.js';
 import { vnoise } from '../rng.js';
-import { make } from './dom.js';
+import { pixelsUrl } from '../platform/canvas.js';
+import { canStyle } from '../platform/styles.js';
 import { clamp } from '../util.js';
 
 /** A pointer is about 390 units across. */
@@ -184,13 +185,12 @@ export function* picturing(kind, size, choices = {}) {
   if (made.size > 100) made.delete(made.keys().next().value); // many are tried in the editor
   const drawn = [];
   for (const side of [size, size * 2]) {
-    const { pixels, spot } = yield* painting(kind, side, choices), canvas = make('canvas', { width: side, height: side });
-    canvas.getContext('2d').putImageData(new ImageData(pixels, side, side), 0, 0);
-    drawn.push({ url: canvas.toDataURL(), spot });
+    const { pixels, spot } = yield* painting(kind, side, choices);
+    drawn.push({ url: pixelsUrl({ width: side, height: side, data: pixels }), spot });
   }
   const [one, two] = drawn, at = one.spot.join(' '), set = `image-set(url("${one.url}") 1x, url("${two.url}") 2x)`;
   // a browser that knows no image-set in `cursor` takes the plain picture
-  const best = [`url("${one.url}") ${at}`, `-webkit-${set} ${at}`, `${set} ${at}`].findLast((value) => CSS.supports('cursor', `${value}, auto`));
+  const best = [`url("${one.url}") ${at}`, `-webkit-${set} ${at}`, `${set} ${at}`].findLast((value) => canStyle('cursor', `${value}, auto`));
   const picture = { url: one.url, sharp: two.url, css: (otherwise) => `${best}, ${otherwise}` };
   made.set(key, picture);
   return picture;
