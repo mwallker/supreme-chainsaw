@@ -32,7 +32,7 @@ Which options suit which element is in the [interface guide](UI-STYLE.md#frames)
 | `texture` | Strength of the clouds and flecks in the glass | 1 |
 | `field`, `fade` | How solid the middle is, and how much of that it loses towards its centre | 1, 0 |
 | `wash` | Blue that runs into the middle from the short sides | 0, in `MENU_OPTION` 1 |
-| `colors` | Replaces some of `COLORS` in `paint.js` | |
+| `colors` | Replaces some of `COLORS` in `js/data/glass.js` | |
 | `ratio` | Device pixels per CSS pixel | the screen's, at most 2; `glassCanvas` 1 |
 
 ## Squares
@@ -106,7 +106,7 @@ pane by pane. **Loading screen** on `ui-components.html` shows them. `createDawn
 
 ## Dark glass
 
-`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
+`dark: true` takes smoked glass in pewter, `NIGHT` in `js/data/glass.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
 
 ## Files
 

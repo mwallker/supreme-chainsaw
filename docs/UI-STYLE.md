@@ -44,7 +44,7 @@ Contrast is measured against the white field. Text needs at least 4.5, signs and
 
 | Role | Color | Contrast | From |
 |---|---|---|---|
-| Field | `#fefdfe` | | `COLORS.field` in `js/ui/glass/paint.js` |
+| Field | `#fefdfe` | | `COLORS.field` in `js/data/glass.js` |
 | Text, headings | `#26345f` | 11.9; 10.4 on opal glass | `css/glass-menu.css` |
 | Secondary text | `#5d6680` | 5.6 | `ui-components.html` |
 | Selected, links, focus ring | `#1f45cf` | 7.4; 5.9 on the blue wash | `css/glass-menu.css` |
@@ -59,12 +59,12 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Role | Color | Contrast | From |
 |---|---|---|---|
-| Field | `#171b2b` | | `NIGHT.field` in `js/ui/glass/paint.js` |
+| Field | `#171b2b` | | `NIGHT.field` in `js/data/glass.js` |
 | Text | `#e8ecfb` | 14.5 | `css/slot.css` |
 | Selected, focus ring | `#8fb4ff` | 8.3 | `css/slot.css` |
 
 - Light and dark are not mixed inside one window.
-- The colors of glass and lead are `COLORS` in `paint.js`. Change them there or with the option `colors`, not with CSS filters.
+- The colors of glass and lead are `COLORS` in `js/data/glass.js`. Change them there or with the option `colors`, not with CSS filters.
 - Colors of game things have one home each: targets in `js/data/targets.js`, statuses in `js/data/statuses.js`, rarity in `js/data/items.js`. Take them from there. They
   were chosen for dark ground, so on the white field use them for a sign or an edge and not for text.
 - When a second style sheet needs one of these values, move it into a CSS variable that both use. Do not copy it a third time.

@@ -3,28 +3,13 @@
 // The lead is a field of distances: every line adds to it, and the sharp corners between lines fill up as with solder; where lines run on along each other nothing is added. Each spot is lit as part of
 // the line it lies on, so crossing lines stay apart to the eye. The panes are found by filling the space between the lines, so any plan works, and each pane is cut from its own
 // place in the glass.
+import { COLORS, DEPTHS, NIGHT } from '../../data/glass.js';
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { PANE } from './plan.js';
 
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-
-export const COLORS = Object.freeze({
-  lead: ['#4f463d', '#978b7e', '#c6beb5', '#dcd6cf', '#fffdf8'],
-  opal: '#ebeefc', sky: '#d2e6ff', lilac: '#e4def4', blush: '#f8e6ec', cream: '#fff6d8', glint: '#ffffff', opalEdge: '#aaa6bd',
-  blue: ['#2740dc', '#2f62f4', '#4288fb', '#5cb0fe', '#94e2ff'], blueEdge: '#16246e',
-  star: ['#1a2fc0', '#2458e6', '#4a9cfa', '#86dcff', '#d2ffff'],
-  field: '#fefdfe', fieldShade: '#d9d9ea',
-});
-/** The same workshop at night: smoked glass in pewter. Replaces what it names in COLORS. */
-export const NIGHT = Object.freeze({
-  lead: ['#0c0d14', '#33363f', '#62666f', '#8f949c', '#e2e6ea'],
-  opal: '#2c3350', sky: '#3b4a74', lilac: '#3d3557', blush: '#4a3850', cream: '#57506a', glint: '#7f8fb8', opalEdge: '#0d1020',
-  field: '#171b2b', fieldShade: '#0c0f1a',
-});
-/** How light a tinted pane is from its deepest to its brightest, and how much of its color that has. */
-const DEPTHS = { day: { light: [.64, .76, .855, .925, .975], color: [1.05, .95, .7, .42, .18] }, night: { light: [.23, .34, .46, .59, .74], color: [.8, 1.05, 1.15, 1.1, .85] } };
 
 /** The five steps from deep to bright of glass in any color, `#rrggbb`. `lift` brings dark glass that much of the way to the pale kind. Worked out in OKLCH, where equal steps look equal, so that all colors make one set. */
 export function depthsOf(tint, dark, vivid = 1, turn = 0, lift = 0) {
