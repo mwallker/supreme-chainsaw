@@ -289,7 +289,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
 | A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
-| A frame of an option that grows in with `scale` and has a `filter`: its picture is resampled | It only fades in, with a `box-shadow` for its glow |
+| Frames that filled whatever was around their element, so that the whole menu was drawn over on pointing: `dressInGlass()` on an element not yet in the page | The canvas keeps inside its element, and pointing changes only that option |
 | The panel of the main menu as a box that floats at the left, with room above and below | A column at the left edge over the whole height, painted at its real size and never stretched |
 | Pointers with even triangles of glass, smooth silver and shapes drawn from memory: unlike the reference | Lines traced from `docs/ui-style/pointers.webp`, colors measured in it: `node tools/pointers/fit.mjs` |
 
