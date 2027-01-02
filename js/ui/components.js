@@ -1,0 +1,7 @@
+// Every component of the HUD and the menus. A page imports createComponent() from here, so that all of them are registered.
+import './close-button.js';
+import './dawn-screen.js';
+import './settings-menu.js';
+import './slot.js';
+
+export { createComponent, HUD_DARK } from './registry.js';

@@ -3,6 +3,7 @@
 // It is the first thing a page shows, so it imports the painter alone and not glass.js, which brings the workers. The bar is small enough to paint at once.
 import { BAR, BAR_BLUE } from './glass/bar.js';
 import { perform } from './glass/work.js';
+import { registerComponent } from './registry.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const BIRD = `<svg viewBox="0 0 160 90" aria-hidden="true" fill="#204b9b">
@@ -73,3 +74,5 @@ export function createDawnScreen({ title, parent = document.body, glass = {} }) 
   screen.show(0);
   return screen;
 }
+
+registerComponent('loading-screen', createDawnScreen);

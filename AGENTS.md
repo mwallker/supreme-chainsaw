@@ -20,6 +20,13 @@ Do not launch the campaign, and do not check, photograph or measure anything in 
 game. This goes before whatever is said about the campaign below and in `docs/`. Drawing code
 still belongs in the shared modules under `js/render/`.
 
+## HUD components are registered modules
+
+Every component of the HUD and the menus is its own module in `js/ui/`, which knows no page. It registers itself with
+`registerComponent()` of `js/ui/registry.js`, and is listed in `js/ui/components.js`. The preview (`ui-components.html`) and
+the campaign both get it with `createComponent(id, options)`: never build a second copy for one page, and remove the old one
+when a new component takes its place. This holds over "interface page only" above: a registered component is plugged into both.
+
 ## Show interface changes
 
 When changing an interface, show the user how it looked before the agents changed it
