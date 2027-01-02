@@ -9,7 +9,7 @@ import { CELL } from '../../gameplay/hex.js';
 import { lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../../gameplay/light.js';
 import { elementColor } from '../../gameplay/elements.js';
 import { esc, clamp } from '../../util.js';
-import { skillIcon } from '../skill-art.js';
+import { skillArt, skillIcon } from '../skill-art.js';
 import { createComponent, HUD_DARK } from '../components.js';
 import { $, make } from '../dom.js';
 import { Part } from './part.js';
@@ -208,7 +208,7 @@ export class CombatBar extends Part {
       this.skills.show(items.map((it, i) => {
         const type = it.damageType ?? it.effectType ?? SKILL_LOOK.UTILITY;
         return {
-          picture: skillIcon(it.icon), title: it.name, cost: it.ap, key: it.key, type, tint: elementColor(type, elementColor(DAMAGE.PHYSICAL)),
+          picture: skillArt(it.icon), title: it.name, cost: it.ap, key: it.key, type, tint: elementColor(type, elementColor(DAMAGE.PHYSICAL)),
           wait: it.cd || 0, missing: inC && mine ? Math.max(0, it.ap - me.ap) : 0, off: inC && !mine, selected: selected === it.id,
           tip: skillTip(it, esc(type), inC && mine ? me.ap : null), pressed: () => this.activateAction(i),
         };

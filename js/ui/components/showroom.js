@@ -13,8 +13,9 @@ import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { dressInGlass, glassCanvas } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
 import { edgeOf } from '../glass/tile.js';
-import { itemIcon, itemPicture } from '../item-art.js';
-import { skillIcon, skillPicture } from '../skill-art.js';
+import { itemArt, itemIcon, itemPicture } from '../item-art.js';
+import { nativeOf } from '../../platform/view.js';
+import { skillArt, skillIcon, skillPicture } from '../skill-art.js';
 import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
 import { COMPONENT } from '../enums.js';
@@ -169,8 +170,8 @@ function frames(stage, group, state, alone) {
 // ---- slots: what stands in them, and a board with every state and color of one kind, once in light glass and once in dark
 const PACK = [['healing_potion', 2], ['iron_sword', 1], ['storm_staff', 1], ['iron_mail', 1], ['gold', 24], ['frost_bomb', 3], ['tinderbox', 1], ['flask_water', 1], ['torch', 1], ['bandage', 2], ['wood', 1], ['stone', 1],
   ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12, { coat: 'fire' }], ['dagger', 1, { coat: 'poison' }]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
-const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c, star: rarityOf({ id, q: 1 }) === TIER.LEGENDARY });
-const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillIcon(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor(DAMAGE.PHYSICAL)) }; };
+const itemLook = (id) => ({ picture: itemArt(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c, star: rarityOf({ id, q: 1 }) === TIER.LEGENDARY });
+const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillArt(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor(DAMAGE.PHYSICAL)) }; };
 const withoutLook = ({ dark, ...options }) => options;
 const slotGlass = (group, v) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) });
 function slotBoard(stage, state, kind) {
@@ -192,11 +193,11 @@ function slotBoard(stage, state, kind) {
           stage.append(make('div', { className: `slot-board${dark ? ' dark' : ''}` }, ...rows.map((row) => make('div', {}, ...row.map(([title, change, seed]) => {
             const slot = createComponent(COMPONENT.SLOT, { kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
             slots.push({ slot, seed });
-            return make('figure', {}, slot.element, make('figcaption', { textContent: title }));
+            return make('figure', {}, nativeOf(slot.view), make('figcaption', { textContent: title }));
           })))));
         }
       }
-      for (const { slot, seed } of slots) { slot.element.style.width = slot.element.style.height = `${v.size}px`; slot.update({ glass: { ...NOTHING, texture: undefined, ...withoutLook(order(kind, v, { seed })) } }); }
+      for (const { slot, seed } of slots) { slot.view.setStyle('width', `${v.size}px`).setStyle('height', `${v.size}px`); slot.update({ glass: { ...NOTHING, texture: undefined, ...withoutLook(order(kind, v, { seed })) } }); }
     },
     dispose: clear,
   };
@@ -331,7 +332,7 @@ export const ELEMENTS = {
         let chosen = 1;
         const show = () => bar.show(BAR.map((id, i) => ({ ...skillLook(id), key: i + 1, selected: i === chosen, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0, pressed: () => { chosen = i; show(); } })));
         show();
-        return { dark, bar, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), bar.element) };
+        return { dark, bar, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), nativeOf(bar.view)) };
       });
       stage.append(make('div', { className: 'both-looks' }, ...bars.map(({ figure }) => figure)));
       return {

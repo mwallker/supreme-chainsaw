@@ -4,13 +4,13 @@ import { BRONZE_GLASS, EMPTY, EMPTY_DARK, EMPTY_ITEM, ITEM_SLOT, SKILL_SLOT } fr
 import { dressInGlass } from './glass/glass.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
-import { createView } from '../platform/view.js';
+import { createPicture, createView } from '../platform/view.js';
 import { ELEMENT } from '../platform/enums.js';
 
 export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
 
 /**
- * `picture` is HTML from itemIcon() or skillIcon(), and without one the slot is empty. `tint` is the color of the glass, `#rrggbb`, and `dark` takes smoked glass in pewter
+ * `picture` is what createPicture() of the platform takes, such as itemArt() or skillArt() give, and without one the slot is empty. `tint` is the color of the glass, `#rrggbb`, and `dark` takes smoked glass in pewter
  * instead of the pale kind; for items that is lighter, warm and edged in bronze. `count`, `key`, `cost` (gems on the lower edge) and `wait` (turns until it can be used) are left out where they say nothing. `missing` is how many gems of the cost one
  * does not have, `star` puts a star in the corner, `coat` is the color of what an item is coated with, which shines up from the lower edge, `off` that it cannot be used now, and `selected` that it is chosen. `glass` replaces options of the glass, see planTile(), and `pressed()` is called for a click.
  */
@@ -20,8 +20,6 @@ export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
   let now = {}, frame = null, blocked = false;
   const api = {
     view,
-    /** The element, for those who have not moved to views yet. */
-    element: view.native,
     update(changes = {}) {
       now = { ...now, ...changes };
       const empty = !now.picture, { picture = '', title = '', tint, dark = false, count = 1, key = '', cost = 0, missing = 0, wait = 0, star = false, coat = '', off = false, selected = false, glass = {} } = empty ? { dark: now.dark, glass: now.glass } : now;
@@ -32,8 +30,9 @@ export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
         pressed: selected,
         label: empty ? 'Empty slot' : [title, count > 1 && `${count} of them`, cost && `${cost} AP`, wait && `ready in ${wait}`, missing && `${missing} AP missing`].filter(Boolean).join(', '),
       });
-      content.setMarkup(picture);
-      if (coat) content.prepend(mark('coat').setStyle('--coat', coat));
+      content.clear();
+      if (coat) content.add(mark('coat').setStyle('--coat', coat));
+      if (picture) content.add(createPicture(picture));
       if (star) content.add(mark('star'));
       if (count > 1) content.add(mark('count', count));
       if (wait) content.add(mark('wait', wait));

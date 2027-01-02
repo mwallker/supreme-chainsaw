@@ -18,18 +18,18 @@ class View {
   /** Takes this view off the screen for good. */
   remove() { this.native.remove(); }
   setText(text) { const value = String(text); if (this.native.textContent !== value) this.native.textContent = value; return this; }
-  /** Replaces what is inside with rich text that is already written as markup, such as a picture of skillIcon(). The caller escapes it. */
-  setMarkup(markup) { this.native.innerHTML = markup; return this; }
-  /** Gives or takes a class of the style sheet. */
-  setClass(name, on = true) { this.native.classList.toggle(name, !!on); return this; }
+  /** Gives a class of the style sheet. */
+  addClass(name) { this.native.classList.add(name); return this; }
+  /** Gives a class if `on`, and takes it if not. */
+  setClass(name, on) { this.native.classList.toggle(name, !!on); return this; }
   /** Sets a property of the style, by its name in JavaScript or as `--variable`. An empty value takes it back. */
   setStyle(name, value) {
     if (name.startsWith('--')) this.native.style.setProperty(name, value); else this.native.style[name] = value;
     return this;
   }
-  /** Keeps a value on the view, for the style sheet and for whoever looks it up. An empty one takes it away. */
+  /** Keeps a value on the view, for the style sheet and for whoever looks it up. `undefined` or `null` takes it away. */
   setData(name, value) {
-    if (value) this.native.dataset[name] = value; else delete this.native.dataset[name];
+    if (value === undefined || value === null) delete this.native.dataset[name]; else this.native.dataset[name] = value;
     return this;
   }
   /** Says what state it is in. Only what is named changes. `disabled` takes no clicks or focus, `blocked` still does, so that one can read why. */
@@ -41,10 +41,11 @@ class View {
     if (label !== undefined) node.ariaLabel = label;
     return this;
   }
-  /** Calls `run` for a click, a tap or the keys that press. Returns what takes it back. */
+  /** Calls `run({ x, y })`, where on the screen, for a click, a tap or the keys that press. Returns what takes it back. */
   onPress(run) {
-    this.native.addEventListener('click', run);
-    return () => this.native.removeEventListener('click', run);
+    const heard = (event) => run({ x: event.clientX, y: event.clientY });
+    this.native.addEventListener('click', heard);
+    return () => this.native.removeEventListener('click', heard);
   }
 }
 
@@ -61,4 +62,22 @@ export function createView(kind, { classes = '', text } = {}, ...children) {
   if (text !== undefined) node.textContent = text;
   const view = new View(node);
   return children.length ? view.add(...children) : view;
+}
+
+/**
+ * A view of a picture from its data: `src` is where it is, `classes` those of the style sheet, and `painted` draws it behind the view, for a picture
+ * that fills what it is given. `glyph`, a sign with the classes `glyphClasses`, stands in for a picture that there is none of or that does not load.
+ */
+export function createPicture({ src = '', classes = '', painted = false, glyph = '', glyphClasses = classes }) {
+  const sign = () => createView(ELEMENT.TEXT, { classes: glyphClasses, text: glyph });
+  if (!src) return sign();
+  if (painted) {
+    const view = createView(ELEMENT.TEXT, { classes }).setStyle('background', `url(${src}) center / contain no-repeat`);
+    view.native.setAttribute('aria-hidden', 'true');
+    return view;
+  }
+  const image = Object.assign(document.createElement('img'), { className: classes, alt: '' });
+  if (glyph) image.onerror = () => image.replaceWith(sign().native);
+  image.src = src;
+  return new View(image);
 }

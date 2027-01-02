@@ -33,14 +33,12 @@ export function createSkillBar({ element, dark = true, size = 0 } = {}) {
       const side = wide ? `${wide}px` : '';
       slot.view.setStyle('width', side).setStyle('height', side)
         .setClass('skill-slot', !!picture) // the tooltips find a skill by this
-        .setData('actionType', type).setData('tip', tip);
+        .setData('actionType', type || undefined).setData('tip', tip || undefined);
       slot.update({ picture, title, tint, cost, key, wait, missing, off, selected, glass });
     });
   };
   return {
     view,
-    /** The element, for those who have not moved to views yet. */
-    element: view.native,
     show(actions) { list = actions; draw(); },
     glass(options, width = 0) { glass = options; wide = width; draw(); },
     dispose() { for (const slot of slots.splice(0)) slot.dispose(); view.clear(); },

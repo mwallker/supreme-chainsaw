@@ -8,7 +8,8 @@ import { DARK_WINDOW, LIGHT_WINDOW } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
 import { windowRoom } from './glass/window.js';
 import { Inventory } from './inventory.js';
-import { itemIcon } from './item-art.js';
+import { itemArt } from './item-art.js';
+import { nativeOf } from '../platform/view.js';
 import { createSlot, SLOT } from './slot.js';
 import { itemTip } from './hud/tips.js';
 import { registerComponent } from './registry.js';
@@ -52,7 +53,7 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
     parts = [order, dressField(body.querySelector('.inventory-search-row'), look), ...Array.from(body.querySelectorAll('.inventory-category'), (button) => dressPlate(button, look))];
   };
   const undress = () => { for (const part of parts.splice(0)) part.dispose(); };
-  const fit = (slot) => { slot.element.style.width = slot.element.style.height = 'var(--slot)'; };
+  const fit = (slot) => { slot.view.setStyle('width', 'var(--slot)').setStyle('height', 'var(--slot)'); };
   let list = null;
   /** Fades the list at an edge as far as it goes on there, so the fade grows out of nothing while one scrolls. */
   const fade = () => {
@@ -86,11 +87,12 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
       drop();
       for (const place of root.querySelectorAll('[data-place]')) {
         const ref = place.dataset.place, stack = ref === '' ? null : me().inv[+ref];
-        const look = stack ? { picture: itemIcon(stack.id) || `<span class="glyph">${ITEMS[stack.id].i}</span>`, title: itemName(stack), tint: RARITY[rarityOf(stack)].c, count: stack.q, star: rarityOf(stack) === TIER.LEGENDARY, coat: COAT[stack.d?.coat]?.c, selected: ref === (game ? String(game.picking) : picked) } : {};
+        const look = stack ? { picture: itemArt(stack.id) ?? { glyph: ITEMS[stack.id].i, glyphClasses: 'glyph' }, title: itemName(stack), tint: RARITY[rarityOf(stack)].c, count: stack.q, star: rarityOf(stack) === TIER.LEGENDARY, coat: COAT[stack.d?.coat]?.c, selected: ref === (game ? String(game.picking) : picked) } : {};
         const slot = createSlot({ kind: SLOT.ITEM, dark, glass: slotGlass, ...look });
-        slot.element.classList.add('slot'); slot.element.dataset.ref = ref; slot.element.draggable = !!stack;
-        if (game && stack) slot.element.dataset.tip = itemTip(stack); else slot.element.title = look.title ?? ''; // the campaign has a tooltip of its own
-        fit(slot); shown.push({ slot, ref }); place.replaceWith(slot.element);
+        const element = nativeOf(slot.view);
+        element.classList.add('slot'); element.dataset.ref = ref; element.draggable = !!stack;
+        if (game && stack) element.dataset.tip = itemTip(stack); else element.title = look.title ?? ''; // the campaign has a tooltip of its own
+        fit(slot); shown.push({ slot, ref }); place.replaceWith(element);
       }
       inventory.wireSlots(root);
     },

@@ -9,7 +9,10 @@ const PAINTED_ITEMS = new Set([
 /** Where the picture of an item is, or an empty string if it has none. */
 export const itemPicture = (id) => (PAINTED_ITEMS.has(id) ? `./img/ui/hud/items/${id}.webp` : '');
 
-/** The picture of an item, or an empty string if it has none. */
+/** The picture of an item as data, for createPicture() of the platform, or null if it has none. */
+export const itemArt = (id) => (itemPicture(id) ? { src: itemPicture(id), classes: 'item-art', painted: true } : null);
+
+/** The same as markup, for what is still written as text. Empty if there is none. */
 export function itemIcon(id) {
   const src = itemPicture(id);
   if (!src) return '';
