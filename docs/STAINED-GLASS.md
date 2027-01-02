@@ -111,5 +111,5 @@ pane by pane. **Loading screen** on `ui-components.html` shows them. `createDawn
 
 ## Files
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows, `bar.js` progress bars. Only `glass.js` needs a browser. The styles of a menu are in
+`js/data/glass.js` holds the settings of each element and the colors. In `js/ui/glass/`, `plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows, `bar.js` progress bars. Only `glass.js` needs a browser. The styles of a menu are in
 `css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.

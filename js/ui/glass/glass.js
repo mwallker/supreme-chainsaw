@@ -1,7 +1,5 @@
 // Stained-glass frames for the interface. A frame is drawn from numbers alone, and the same options always give the same picture:
 //
-// The settings of each element of the game, such as MENU_PANEL or ITEM_SLOT, are in js/data/glass.js.
-//
 //     const glass = dressInGlass(panel, { ...MENU_PANEL, seed: 7 });   // a frame behind the content of an element, at whatever size that has
 //     glass.update({ seed: 8 });  glass.dispose();
 //     const canvas = glassCanvas({ width: 900, height: 1500, seed: 7 });   // or a picture by itself, at once
@@ -11,6 +9,7 @@
 //     dressInGlass(element, DARK_WINDOW);   // a whole window with its title
 //     dressInGlass(header, { ...TITLE_GLASS, tint: '#1f8f8a' });   // a sheet without a frame, for behind a title
 //
+// The settings of each element of the game, such as MENU_PANEL or ITEM_SLOT, are in js/data/glass.js.
 // Options for the shape are those of planGlass() in plan.js, or of planTile() and planSheet() in tile.js for a square and a sheet, and for the looks those of paintGlass() in paint.js.
 import { workshop } from '../../render/buildings/workshop.js';
 import { perform, roomIn } from './work.js';
