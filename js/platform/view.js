@@ -28,6 +28,7 @@ const PROPS = {
   alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
+  css: (node, value) => { node.style.cssText = value; }, // all of the style at once, for the developer tools, which bring no style sheet
   style(node, styles) { for (const [name, value] of Object.entries(styles)) styleOf(node, name, value); },
   data(node, values) { Object.assign(node.dataset, values); },
   options(node, list) { node.replaceChildren(...list.map(([value, name]) => new Option(name, value))); },
@@ -159,6 +160,16 @@ class View {
     });
     globalThis.addEventListener('mouseup', (event) => { if (event.button === 1) from = null; });
   }
+  /** For a button of a tool: a press of the mouse leaves the keyboard where it is, or the space bar would press the button again. */
+  leavesFocus() { this.native.onmousedown = (event) => event.preventDefault(); return this; }
+  /** Calls `move({ x, y })`, counted from the corner of the view, as the mouse moves over it, and `leave()` when it goes. */
+  onHover(move, leave) {
+    this.native.addEventListener('mousemove', (event) => move({ x: event.offsetX, y: event.offsetY }));
+    this.native.addEventListener('mouseleave', () => leave());
+  }
+  /** Whether the pointer is over it, and whether it is inside of anything yet. */
+  isPointed() { return this.native.matches(':hover'); }
+  hasParent() { return !!this.native.parentNode; }
   /** Does what a press of it would do. */
   activate() { this.native.click(); }
   /** Where on the screen it is: `{ left, top, right, bottom, width, height }`, with the border. */

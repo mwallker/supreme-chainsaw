@@ -20,3 +20,22 @@ export const preloadPicture = (src) => new Promise((done) => {
   image.src = src;
   held.push(image);
 });
+/**
+ * Draws a graph on a canvas view of `width` × `height` units of the page, sharp on any screen: `bars` of `{ x, y, width, height, color }`, and over them
+ * `lines` of `{ color, width, parts }`, where each part is a list of `[x, y]` that is drawn in one stroke.
+ */
+export function drawGraph(view, { width, height, bars = [], lines = [] }) {
+  const canvas = view.native, pen = canvas.getContext?.('2d');
+  if (!pen) return;
+  const scale = globalThis.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(width * scale)) { canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale); }
+  pen.setTransform(scale, 0, 0, scale, 0, 0);
+  pen.clearRect(0, 0, width, height);
+  for (const bar of bars) { pen.fillStyle = bar.color; pen.fillRect(bar.x, bar.y, bar.width, bar.height); }
+  for (const line of lines) {
+    pen.strokeStyle = line.color; pen.lineWidth = line.width;
+    pen.beginPath();
+    for (const points of line.parts) points.forEach(([x, y], i) => { if (i) pen.lineTo(x, y); else pen.moveTo(x, y); });
+    pen.stroke();
+  }
+}

@@ -21,13 +21,7 @@ const NOT_MOVED = [
   'ui/components/pointer-editor.js',
   'ui/components/showroom.js',
   'ui/dom.js',
-  'ui/draw-table.js',
-  'ui/fps.js',
-  'ui/frame-table.js',
   'ui/skill-art.js',
-  'ui/tools/download.js',
-  'ui/tools/panel-rows.js',
-  'ui/tools/styled.js',
 ];
 
 /** These make canvases only to draw textures for three.js on them, which is on the 3D side of the boundary. */

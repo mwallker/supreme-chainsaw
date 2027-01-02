@@ -11,7 +11,7 @@ function fakePage() {
       setAttribute(name, value) { el.attributes[name] = value; }, matches: () => false,
       remove() { const list = el.parentNode?.children; if (list) list.splice(list.indexOf(el), 1); el.parentNode = null; },
       insertBefore(child, next) { child.remove(); el.children.splice(next ? el.children.indexOf(next) : el.children.length, 0, child); child.parentNode = el; },
-      appendChild(child) { el.insertBefore(child, null); } };
+      appendChild(child) { el.insertBefore(child, null); }, append(...children) { for (const child of children) el.appendChild(child); }, addEventListener() {} };
     return el;
   };
   const body = element();

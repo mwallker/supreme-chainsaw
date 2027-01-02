@@ -83,3 +83,22 @@ export const ask = (question) => confirm(question);
 export const copyText = (text) => navigator.clipboard?.writeText(text) ?? new Promise(() => {});
 export const reload = () => location.reload();
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Calls `run` when the page goes out of sight or comes back. */
+export const onVisibilityChange = (run) => document.addEventListener?.('visibilitychange', () => run());
+/** Calls `run(entry)` for every long frame, with what the browser tells of it. Returns what stops that, or null where it is not told. */
+export function watchLongFrames(run) {
+  if (!globalThis.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) return null;
+  const watch = new PerformanceObserver((list) => { for (const entry of list.getEntries()) run(entry); });
+  watch.observe({ type: 'long-animation-frame' });
+  return () => watch.disconnect();
+}
+/** The bytes that scripts hold, or null where that is not told. */
+export const scriptMemory = () => performance.memory?.usedJSHeapSize ?? null;
+/** The size of the screen, which may change when the page moves to another. */
+export const screenSize = () => ({ width: globalThis.screen?.width, height: globalThis.screen?.height });
+/** Saves a blob as a file of this name. */
+export function saveFile(blob, name) {
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

@@ -9,7 +9,10 @@ import { PART_NAMES, Refresh, STAGE, STAGE_NAMES, frameCost, limitOf, part, part
 import { LAYER_COLOURS } from '../render/overdraw-scale.js';
 import { measureWith } from '../render/measure.js';
 import { frameGraph, overdrawKey, whyTable } from './frame-table.js';
-import { make } from './dom.js';
+import { styled } from './tools/styled.js';
+import { ELEMENT } from '../platform/enums.js';
+import { wrap } from '../platform/view.js';
+import { onKeys, onVisibilityChange, screenRoot, screenSize, scriptMemory, watchLongFrames } from '../platform/page.js';
 import { DrawList } from '../render/draw-list.js';
 import { drawTable } from './draw-table.js';
 import { keepText, readText } from '../platform/storage.js';
@@ -30,54 +33,51 @@ function ensureOverlay(parent) {
   visible = readText(KEY) !== 'off';
   try { const kept = JSON.parse(readText(LIST_KEY)); listed = !!kept?.listed; for (const name of kept?.open || []) open.add(name); } catch { /* not ours */ }
   explained = readText(WHY_KEY) === 'open';
-  el = make('div', { id: 'performance' }); // pages make room for it by this name
-  el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;padding:3px 7px;border-radius:4px;' +
+  el = styled(ELEMENT.BOX, 'position:fixed;left:8px;bottom:8px;z-index:9999;padding:3px 7px;border-radius:4px;' +
     'font:11px/1.35 ui-monospace,Consolas,monospace;color:#cfe;background:rgba(0,0,0,.55);' +
-    'pointer-events:none;white-space:pre;user-select:none';
-  el.hidden = !visible;
-  parent.appendChild(el);
+    'pointer-events:none;white-space:pre;user-select:none', null);
+  el.set({ id: 'performance', hidden: !visible }); // pages make room for it by this name
+  parent.add(el);
   // From the top: each list with the line that opens it, and the other numbers. So a line stays where it is when its list opens.
   table = drawTable(el, open, saveList);
   toggle = opener('Draw calls ', 'List where the draw calls come from', () => { listed = !listed; saveList(); });
   why = whyTable(el);
   limit = opener('Limited by ', 'List the stages of a frame, and what happened in slow ones', () => { explained = !explained; keepText(WHY_KEY, explained ? 'open' : 'closed'); });
   graph = frameGraph(el);
-  text = make('div');
-  el.appendChild(text);
+  text = styled(ELEMENT.BOX, '', el);
   expand();
-  addEventListener('keydown', (e) => {
-    if (e.key !== 'F3') return;
-    e.preventDefault();
+  onKeys((key) => {
+    if (key.key !== 'F3') return;
+    key.consume();
     visible = !visible;
-    el.hidden = !visible;
+    el.set({ hidden: !visible });
     keepText(KEY, visible ? 'on' : 'off');
     if (!visible && layersView?.on) { layersView.on = false; expand(); } // or nobody would know how to get the picture back
     listen();
   });
   // Nothing is drawn in a tab that is not looked at. That is no slow frame.
-  document.addEventListener?.('visibilitychange', () => frameCost.stop());
+  onVisibilityChange(() => frameCost.stop());
   listen();
 }
 function opener(name, title, press) {
-  const button = make('button', { type: 'button', title });
-  button.style.cssText = 'display:block;margin:0;padding:0;border:0;background:none;box-shadow:none;min-width:0;min-height:0;font:inherit;color:inherit;text-align:left;cursor:pointer;pointer-events:auto';
-  button.onmousedown = (e) => e.preventDefault(); // or it would keep the keyboard, and the space bar press it again
-  button.onclick = () => { press(); expand(); };
-  button.textContent = name;
-  el.appendChild(button);
+  const button = styled(ELEMENT.BUTTON, 'display:block;margin:0;padding:0;border:0;background:none;box-shadow:none;min-width:0;min-height:0;font:inherit;color:inherit;text-align:left;cursor:pointer;pointer-events:auto', el, name);
+  button.set({ title }).leavesFocus().press(() => { press(); expand(); });
+  button.label = name; // what it reads, with an arrow that says whether its list is open
   return button;
 }
+/** Writes the line of an opener, and keeps it for when only the arrow changes. */
+const say = (button, text, on) => { button.label = text; button.setText(`${text} ${arrow(on)}`); };
 const arrow = (on) => on ? '▾' : '▴';
 function expand() {
-  el.style.background = `rgba(0,0,0,${listed || explained || layersView?.on ? 0.8 : 0.55})`;
+  el.setStyle('background', `rgba(0,0,0,${listed || explained || layersView?.on ? 0.8 : 0.55})`);
   // Side by side they would not fit on the screen.
-  table.el.style.height = `min(${explained ? 24 : 45}vh,280px)`;
-  why.el.style.height = `min(${listed ? 32 : 50}vh,420px)`;
+  table.el.setStyle('height', `min(${explained ? 24 : 45}vh,280px)`);
+  why.el.setStyle('height', `min(${listed ? 32 : 50}vh,420px)`);
   for (const [button, list, on] of [[toggle, table.el, listed], [limit, why.el, explained], [layers, layersKey, !!layersView?.on]]) {
     if (!button) continue;
-    list.hidden = !on;
-    button.setAttribute('aria-expanded', String(on));
-    button.textContent = button.textContent.replace(/[▴▾]$/, '') + arrow(on);
+    list.set({ hidden: !on });
+    button.set({ expanded: on });
+    say(button, button.label.trim(), on);
   }
 }
 function offerLayers(view) {
@@ -89,11 +89,8 @@ function offerLayers(view) {
 }
 /** Have the browser tell what scripts and the layout of the page took in long frames, as long as the panel is there to show it. */
 function listen() {
-  reports?.disconnect();
-  reports = null;
-  if (!visible || !globalThis.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) return;
-  reports = new PerformanceObserver((list) => { for (const entry of list.getEntries()) frameCost.longFrame(entry); });
-  reports.observe({ type: 'long-animation-frame' });
+  reports?.();
+  reports = visible ? watchLongFrames((entry) => frameCost.longFrame(entry)) : null;
 }
 
 /** Run work that happens between frames, such as a step of the simulation, and count it as processor time. */
@@ -113,8 +110,8 @@ const megabytes = (bytes) => `${Math.round(bytes / MB).toLocaleString('en-US')} 
  * Call begin(now) first in every animation frame, with the rAF timestamp, and end() when all is drawn.
  * Between the two nothing else may time the card.
  */
-export function mountFps(renderer, { parent = document.body, overdraw = null } = {}) {
-  ensureOverlay(parent);
+export function mountFps(renderer, { parent = screenRoot(), overdraw = null } = {}) {
+  ensureOverlay(wrap(parent));
   offerLayers(overdraw);
   const gl = renderer.getContext(), work = trackGpuWork(gl), refresh = new Refresh();
   const timer = new GpuTimer(gl, PART_NAMES.length), draws = new DrawList(renderer, work, (count, source) => frameCost.firstUse(count, source));
@@ -132,22 +129,22 @@ export function mountFps(renderer, { parent = document.body, overdraw = null } =
   };
   const show = (span, now) => {
     const fps = frames * 1000 / span, frame = span / frames, card = timer.take(), parts = timer.takeParts(), { calls, shadows, triangles } = draws.total;
-    const heap = performance.memory?.usedJSHeapSize, held = gpuMemory(gl);
+    const heap = scriptMemory(), held = gpuMemory(gl);
     const shown = frameCost.last(), latest = shown.slice(-frames), timed = shown.slice(-frames - 10).filter((r) => r.gpu >= 0);
     const usual = { frame: typical(latest, (r) => r.ms), cpu: typical(latest, (r) => r.cpu), gpu: timed.length ? typical(timed, (r) => r.gpu) : null };
     refresh.learn(shown.map((r) => r.ms));
     const stages = STAGE_NAMES.map((_, i) => mean(latest, (r) => r.stages[i])), pace = typical(shown, (r) => r.ms);
     frameCost.typical = pace;
-    limit.textContent = `Limited by: ${LIMITS[limitOf({ ...usual, refresh: refresh.ms })](stages, parts)} ${arrow(explained)}`;
+    say(limit, `Limited by: ${LIMITS[limitOf({ ...usual, refresh: refresh.ms })](stages, parts)}`, explained);
     graph(shown, frameCost.hitches, refresh.ms, pace);
-    el.style.color = fps >= 50 ? '#cfe' : fps >= 30 ? '#fd8' : '#f99';
-    toggle.textContent = `Draw calls: ${calls} + ${shadows} for shadows ${arrow(listed)}`;
+    el.setStyle('color', fps >= 50 ? '#cfe' : fps >= 30 ? '#fd8' : '#f99');
+    say(toggle, `Draw calls: ${calls} + ${shadows} for shadows`, listed);
     if (layers) {
       const seen = layersView.sample();
-      layers.textContent = `Overdraw${seen ? `: ${seen.mean.toFixed(1)} layers per pixel, up to ${seen.most}` : ''} ${arrow(layersView.on)}`;
+      say(layers, `Overdraw${seen ? `: ${seen.mean.toFixed(1)} layers per pixel, up to ${seen.most}` : ''}`, layersView.on);
     }
     const samples = canvasSamples(gl);
-    text.textContent = [
+    text.setText([
       `Triangles: ${triangles.toLocaleString('en-US')}`,
       `Picture: ${gl.drawingBufferWidth} × ${gl.drawingBufferHeight}, ratio ${+(renderer.getPixelRatio?.() ?? 1).toFixed(2)}${samples === null ? '' : `, ${samples || 'no'} samples`}`,
       `Frames per second: ${fps.toFixed(0)}`,
@@ -157,14 +154,14 @@ export function mountFps(renderer, { parent = document.body, overdraw = null } =
       `GPU: ${!timer.supported ? NONE : card === null ? 'measuring' : cost(card, frame)}`,
       `JavaScript memory: ${heap ? megabytes(heap) : NONE}`,
       `GPU memory: ${held === null ? 'not counted' : `about ${megabytes(held)}`}`,
-    ].join('\n');
+    ].join('\n'));
     if (listed && detailed) table.show(draws.groups());
     if (explained) why.show(stages, parts, timer.supported, frameCost.hitches, now);
   };
   return {
     begin(now) {
       if (!visible) { frameCost.stop(); display = ''; return; }
-      const on = `${globalThis.screen?.width}x${globalThis.screen?.height}`;
+      const size = screenSize(), on = `${size.width}x${size.height}`;
       if (on !== display) { display = on; refresh.reset(); frameCost.stop(); frameCost.forget(); } // perhaps one with another pace
       if (frameCost.open) frames++; else { start = now; frames = 0; }
       frameCost.begin(now);

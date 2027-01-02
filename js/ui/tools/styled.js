@@ -1,10 +1,9 @@
-// For the developer tools, which bring no style sheet: elements styled where they are made.
+// For the developer tools, which bring no style sheet: views styled where they are made.
+import { createView } from '../../platform/view.js';
 
-/** An element with this style. It goes into `parent`, if there is one. */
-export const styled = (tag, style, parent, text) => {
-  const el = document.createElement(tag);
-  el.style.cssText = style;
-  if (text !== undefined) el.textContent = text;
-  parent?.appendChild(el);
-  return el;
+/** A view of a kind of ELEMENT with this style, written as CSS. It goes into `parent`, if there is one. */
+export const styled = (kind, css, parent, text) => {
+  const view = createView(kind, { css, text });
+  parent?.add(view);
+  return view;
 };
