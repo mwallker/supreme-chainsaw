@@ -9,7 +9,7 @@ import { dressInGlass } from './glass/glass.js';
 import { windowRoom } from './glass/window.js';
 import { Inventory } from './inventory.js';
 import { itemArt } from './item-art.js';
-import { nativeOf } from '../platform/view.js';
+import { nativeOf, wrap as viewOf } from '../platform/view.js';
 import { createSlot, SLOT } from './slot.js';
 import { itemTip } from './hud/tips.js';
 import { registerComponent } from './registry.js';
@@ -37,7 +37,7 @@ function inGame(game) {
 export function createBackpack({ game, owner, send = () => false, chosen, closed, dark = true, slots: slotGlass = {}, frame: frameGlass = {}, size = 50 }) {
   const close = createCloseButton({ dark, closed, frame: frameGlass });
   const body = make('div', { className: 'body' });
-  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body, close.element);
+  const element = make('section', { className: `glass-window${dark ? ' dark' : ''} backpack`, ariaLabel: 'Backpack' }, body, nativeOf(close.view));
   element.style.setProperty('--head', `${windowRoom().head}px`);
   const glass = dressInGlass(element, { ...(dark ? DARK_WINDOW : LIGHT_WINDOW), ...frameGlass });
   let shown = [], picked = null, parts = [], drawn = '';
@@ -49,7 +49,7 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
   const dress = () => {
     const look = { dark, frame: frameGlass }, wrap = body.querySelector('.inventory-sort-wrap'), select = wrap.querySelector('select');
     const order = createDropMenu({ ...look, label: wrap.title, icon: wrap.querySelector('svg').innerHTML, options: Array.from(select.options, ({ value: id, text }) => ({ id, text })), value: select.value, chosen(id) { select.value = id; select.onchange(); } });
-    wrap.replaceWith(order.element);
+    wrap.replaceWith(nativeOf(order.view));
     parts = [order, dressField(body.querySelector('.inventory-search-row'), look), ...Array.from(body.querySelectorAll('.inventory-category'), (button) => dressPlate(button, look))];
   };
   const undress = () => { for (const part of parts.splice(0)) part.dispose(); };
@@ -100,7 +100,7 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
   const inventory = new Inventory(host);
   draw();
   return {
-    element: make('div', { className: 'backpack-place' }, element),
+    view: viewOf(make('div', { className: 'backpack-place' }, element)),
     /** Other glass, or another size of the slots. */
     update({ slots = slotGlass, frame = frameGlass, size: wide = size } = {}) { slotGlass = slots; frameGlass = frame; size = wide; element.style.setProperty('--size', `${size}px`); for (const { slot } of shown) { fit(slot); slot.update({ glass: slots }); } for (const one of [glass, close, ...parts]) one.update(frame); },
     /** Shows the stacks as they are now. */

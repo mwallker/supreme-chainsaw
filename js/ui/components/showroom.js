@@ -217,8 +217,8 @@ export const ELEMENTS = {
             join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join' },
             panel: order('panel', panel), option: order('option', option),
           });
-          if (!menu.element.isConnected) stage.append(menu.element);
-          for (const button of menu.buttons) sized(button, option);
+          if (!nativeOf(menu.view).isConnected) stage.append(nativeOf(menu.view));
+          for (const button of menu.buttons) sized(nativeOf(button), option);
           menu.update({ ...NOTHING, ...order('panel', panel) }, { ...NOTHING, ...order('option', option) });
         },
         dispose() { menu?.dispose(); },
@@ -232,8 +232,8 @@ export const ELEMENTS = {
   option: {
     title: 'Menu option', kind: 'Stained glass', groups: ['option'], note: 'Only the selected option has a frame.',
     mount: (stage, state) => frames(stage, 'option', state, (into, add) => {
-      const states = [['Selected', { ariaCurrent: 'true' }], ['Not selected', {}], ['Not available', { disabled: true }]];
-      into.append(make('div', { className: 'states' }, ...states.map(([title, props]) => { const b = optionButton('Continue', props); add(b); return make('div', {}, make('small', { textContent: title }), b); })));
+      const states = [['Selected', { current: true }], ['Not selected', {}], ['Not available', { disabled: true }]];
+      into.append(make('div', { className: 'states' }, ...states.map(([title, props]) => { const b = nativeOf(optionButton('Continue', props)); add(b); return make('div', {}, make('small', { textContent: title }), b); })));
     }),
   },
   dawn: {
@@ -272,8 +272,9 @@ export const ELEMENTS = {
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
           return true;
         } });
-        const show = (on) => { pack.element.hidden = !on; open.hidden = on; (on ? pack.element.querySelector('.glass-close') : open).focus(); };
-        const figure = make('figure', {}, make('figcaption', { textContent: title }), pack.element, open);
+        const packed = () => nativeOf(pack.view);
+        const show = (on) => { packed().hidden = !on; open.hidden = on; (on ? packed().querySelector('.glass-close') : open).focus(); };
+        const figure = make('figure', {}, make('figcaption', { textContent: title }), packed(), open);
         packs.push({ pack, dark, figure, owner });
         return figure;
       };
@@ -292,7 +293,7 @@ export const ELEMENTS = {
     title: 'Close button', kind: 'Stained glass', groups: ['window'], note: 'The round button on the corner of a window, made of the same glass and lead as its frame. Above in its size, below four times as large.',
     mount(stage, state) {
       const parts = [true, false].map((dark) => {
-        const button = createComponent(COMPONENT.CLOSE_BUTTON, { dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
+        const button = createComponent(COMPONENT.CLOSE_BUTTON, { dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), nativeOf(button.view), large);
         return { dark, button, large, figure };
       });
       stage.append(make('div', { className: 'both-looks packs' }, ...parts.map(({ figure }) => figure)));
@@ -302,7 +303,7 @@ export const ELEMENTS = {
           for (const { dark, button, large } of parts) {
             button.update({ ...NOTHING, ...glass });
             const canvas = glassCanvas({ ...glass, dark, close: true, width: 40, height: 40, ratio: 8 });
-            large.replaceChildren(canvas);
+            large.replaceChildren(nativeOf(canvas));
           }
         },
         dispose() { for (const { button } of parts) button.dispose(); },
@@ -318,7 +319,7 @@ export const ELEMENTS = {
         const menu = createDropMenu({ dark, label: 'Sort items', icon: '<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>', options: ORDER, value: 'Slot order' });
         for (const kind of kinds) kind.onclick = () => { for (const one of kinds) one.ariaPressed = String(one === kind); };
         parts.push(menu, dressField(field, { dark }), ...kinds.map((kind) => dressPlate(kind, { dark })));
-        return make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), make('div', { className: `glass-window controls${dark ? ' dark' : ''}` }, field, menu.element, make('div', { className: 'kinds' }, ...kinds)));
+        return make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), make('div', { className: `glass-window controls${dark ? ' dark' : ''}` }, field, nativeOf(menu.view), make('div', { className: 'kinds' }, ...kinds)));
       });
       stage.append(make('div', { className: 'both-looks packs' }, ...figures));
       return { update() { const { dark: _, ...glass } = order('window', state.values.window); for (const part of parts) part.update({ ...NOTHING, ...glass }); }, dispose() { for (const part of parts) part.dispose(); } };
@@ -452,7 +453,7 @@ export function mountComponents({ list, stage, panel, note }) {
     return box;
   }
   async function save(group) {
-    const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
+    const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => nativeOf(glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 })).toBlob(done));
     download(blob, `glass-${group}-${seed}.png`);
   }
 

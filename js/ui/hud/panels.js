@@ -1,6 +1,7 @@
 // The panels: backpack, crafting, character, journal, container, merchant, party and connection, and the log. They show the
 // state and send actions. What has to be aimed at the world is handed over to input.js.
 import { mountEffects } from '../../render/vfx/settings.js';
+import { nativeOf } from '../../platform/view.js';
 import { ITEMS, itemName, SHOP, sellPrice } from '../../data/items.js';
 import { OBJECTS, objName } from '../../data/objects.js';
 import { CLASSES, ATTRS } from '../../data/classes.js';
@@ -188,7 +189,7 @@ export class Panels extends Part {
   renderInventory(body) {
     if (this.backpack) return this.backpack.refresh();
     this.backpack = createComponent(COMPONENT.BACKPACK, { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
-    body.append(this.backpack.element);
+    body.append(nativeOf(this.backpack.view));
   }
   wireSlots(root) { this.inventory.wireSlots(root); }
   itemMenu(...args) { this.inventory.itemMenu(...args); }

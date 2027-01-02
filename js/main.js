@@ -1,5 +1,6 @@
 // Boot: title screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop.
 import { initWeather } from './ui/weather.js';
+import { nativeOf } from './platform/view.js';
 import { CLASSES, ATTRS, FREE_POINTS, PLAYER_COLORS } from './data/classes.js';
 import { HEROES, heroChar, normalizeCustomName } from './data/heroes.js';
 import { ITEMS } from './data/items.js';
@@ -100,7 +101,7 @@ function initTitle() {
     ],
     join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join', submit: (code) => startClient(code) },
   });
-  $('#title').append(menu.element);
+  $('#title').append(nativeOf(menu.view));
   if (params.get('join')) { // invite link
     const code = params.get('join').toUpperCase();
     menu.code(code);

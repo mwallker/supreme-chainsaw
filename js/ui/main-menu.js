@@ -5,59 +5,59 @@ import { dressInGlass } from './glass/glass.js';
 import { dressPlate } from './glass-plate.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
-import { make } from './dom.js';
+import { createView } from '../platform/view.js';
+import { ELEMENT, EVENT } from '../platform/enums.js';
 
-export const optionButton = (title, props = {}) => make('button', { type: 'button', className: 'glass-option', ...props }, make('span', { textContent: title }));
+export const optionButton = (title, props = {}) => createView(ELEMENT.BUTTON, { classes: 'glass-option', ...props }, createView(ELEMENT.TEXT, { text: title }));
 
 /**
  * `options` are { id, title, note, hidden, chosen() }; the button of one has the id `btn-<id>`. `join` is { label, placeholder, button, submit(code) } and adds a field
- * for a code under the options. `panel` and `option` replace options of the glass. Returns { element, buttons, option(id, changes), code(value), update(), dispose() }.
+ * for a code under the options. `panel` and `option` replace options of the glass. Returns { view, buttons, option(id, changes), code(value), update(), dispose() }.
  */
 export function createMainMenu({ title = 'Emberwake', options, join, panel = MENU_PANEL, option = MENU_OPTION }) {
   const byId = new Map(options.map((one) => [one.id, { ...one }]));
-  const buttons = options.map(({ id, title }) => {
-    const button = optionButton(title, { id: `btn-${id}` });
-    button.append(make('small'));
-    return button;
-  });
-  const select = (button) => { for (const b of buttons) b.ariaCurrent = String(b === button); };
+  const notes = options.map(() => createView(ELEMENT.NOTE));
+  const buttons = options.map(({ id, title }, i) => optionButton(title, { id: `btn-${id}` }).add(notes[i]));
+  let current = null;
+  const select = (button) => { current = button; for (const b of buttons) b.set({ current: b === button }); };
   const show = () => buttons.forEach((button, i) => {
     const { note = '', hidden = false } = byId.get(options[i].id);
-    button.hidden = hidden;
-    button.querySelector('small').textContent = note;
+    button.set({ hidden });
+    notes[i].setText(note);
   });
   buttons.forEach((button, i) => {
-    button.onpointerenter = button.onfocus = () => select(button);
-    button.onclick = () => { select(button); byId.get(options[i].id).chosen?.(); };
+    button.listen(EVENT.POINT, () => select(button));
+    button.listen(EVENT.FOCUS, () => select(button));
+    button.onPress(() => { select(button); byId.get(options[i].id).chosen?.(); });
   });
-  const list = make('div', { className: 'options' }, ...buttons);
-  const element = make('div', { className: 'glass-menu' }, make('h1', { textContent: title }), list);
+  const list = createView(ELEMENT.BOX, { classes: 'options' }, ...buttons);
+  const view = createView(ELEMENT.BOX, { classes: 'glass-menu' }, createView(ELEMENT.TITLE, { text: title }), list);
   let input = null, plates = [];
   if (join) {
-    input = make('input', { id: 'join-code', placeholder: join.placeholder, maxLength: 8, autocomplete: 'off', spellcheck: false, ariaLabel: join.label });
-    const field = make('div', { className: 'glass-field' }, input), go = make('button', { type: 'button', id: 'btn-join', textContent: join.button });
+    input = createView(ELEMENT.TEXT_FIELD, { id: 'join-code', placeholder: join.placeholder, maxLength: 8, verbatim: true, label: join.label });
+    const field = createView(ELEMENT.BOX, { classes: 'glass-field' }, input), go = createView(ELEMENT.BUTTON, { id: 'btn-join', text: join.button });
     const submit = () => { const code = input.value.trim().toUpperCase(); if (code) join.submit?.(code); else input.focus(); };
-    go.onclick = submit;
-    input.onkeydown = (ev) => { if (ev.key === 'Enter') submit(); };
-    element.append(make('h2', { textContent: join.label }), make('div', { className: 'join' }, field, go));
+    go.onPress(submit);
+    input.listen(EVENT.KEY, (key) => { if (key.key === 'Enter') submit(); });
+    view.add(createView(ELEMENT.SUBTITLE, { text: join.label }), createView(ELEMENT.BOX, { classes: 'join' }, field, go));
     plates = [dressPlate(field, { dark: false }), dressPlate(go, { dark: false })];
   }
-  list.onkeydown = (ev) => {
-    const way = { ArrowDown: 1, ArrowUp: -1 }[ev.key], seen = buttons.filter((b) => !b.hidden);
-    if (way) { ev.preventDefault(); seen[(seen.findIndex((b) => b.ariaCurrent === 'true') + way + seen.length) % seen.length].focus(); }
-  };
+  list.listen(EVENT.KEY, (key) => {
+    const way = { ArrowDown: 1, ArrowUp: -1 }[key.key], seen = buttons.filter((b) => !b.hidden);
+    if (way) { key.consume(); seen[(seen.indexOf(current) + way + seen.length) % seen.length].focus(); }
+  });
   show();
   select(buttons.find((b) => !b.hidden));
-  const frames = [dressInGlass(element, panel), ...buttons.map((button) => dressInGlass(button, option))];
+  const frames = [dressInGlass(view, panel), ...buttons.map((button) => dressInGlass(button, option))];
   return {
-    element,
+    view,
     buttons,
     /** Changes the title, note, visibility or action of one option. */
     option(id, changes) { Object.assign(byId.get(id), changes); show(); },
-    code(value) { input.value = value; },
+    code(value) { input.set({ value }); },
     /** Other glass for the panel and for the options. */
     update(panelGlass, optionGlass) { frames.forEach((frame, i) => frame.update(i ? optionGlass : panelGlass)); },
-    dispose() { for (const one of [...frames, ...plates]) one.dispose(); element.remove(); },
+    dispose() { for (const one of [...frames, ...plates]) one.dispose(); view.remove(); },
   };
 }
 

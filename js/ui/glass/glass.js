@@ -13,17 +13,14 @@
 // Options for the shape are those of planGlass() in plan.js, or of planTile() and planSheet() in tile.js for a square and a sheet, and for the looks those of paintGlass() in paint.js.
 import { workshop } from '../../render/buildings/workshop.js';
 import { perform, roomIn } from './work.js';
-import { make, delayed } from '../dom.js';
-import { nativeOf } from '../../platform/view.js';
+import { createView, wrap } from '../../platform/view.js';
+import { paintPixels } from '../../platform/canvas.js';
+import { pixelRatio } from '../../platform/page.js';
+import { after } from '../../platform/time.js';
+import { ELEMENT } from '../../platform/enums.js';
 
-function draw(canvas, { width, height, data }) {
-  canvas.width = width; canvas.height = height;
-  canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
-  return canvas;
-}
-
-/** A canvas with a frame, painted before this returns. For a large one that takes about a second: see dressInGlass() for a way that keeps the page going. */
-export const glassCanvas = (options) => draw(make('canvas'), perform(options).result);
+/** A view of a canvas with a frame, painted before this returns. For a large one that takes about a second: see dressInGlass() for a way that keeps the page going. */
+export const glassCanvas = (options) => paintPixels(createView(ELEMENT.CANVAS), perform(options).result);
 
 let shop = null;
 /** Small pictures by their options, `KEEP` pixels in all. The options of a menu are mostly of one size, so they share one, and so do slots of one color. */
@@ -49,31 +46,32 @@ function paint(task) {
  * from its sides and from its top and bottom, for its padding. The canvas has the class `glass`. While a new size is painted, the old picture is stretched.
  */
 export function dressInGlass(target, options = {}) {
-  const element = nativeOf(target); // an element or a view of the adapter
-  let own = { ...options }, asked = 0, gone = false;
-  const canvas = make('canvas', { className: 'glass' });
-  canvas.setAttribute('aria-hidden', 'true');
-  Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: '-1', pointerEvents: 'none' });
-  element.style.isolation = 'isolate'; // or the canvas would lie behind the background of the page
+  const element = wrap(target);
+  let own = { ...options }, asked = 0, gone = false, cancel = null, done = false;
+  const canvas = createView(ELEMENT.CANVAS, { classes: 'glass', silent: true });
+  for (const [name, value] of Object.entries({ position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: '-1', pointerEvents: 'none' })) canvas.setStyle(name, value);
+  element.setStyle('isolation', 'isolate'); // or the canvas would lie behind the background of the page
   element.prepend(canvas);
 
   function refresh() {
-    const width = element.offsetWidth, height = element.offsetHeight;
+    const { width, height } = element.outerSize();
     if (gone || width < 16 || height < 16) return Promise.resolve(); // hidden, or not laid out yet
     // Asked only here: an element that is not in the page yet has no position to read, and the canvas would fill what is around it.
-    if (getComputedStyle(element).position === 'static') element.style.position = 'relative';
-    const task = { ...own, width, height, ratio: own.ratio ?? Math.min(2, devicePixelRatio || 1) }, turn = ++asked, content = roomIn(task);
-    element.style.setProperty('--glass-x', `${content.x.toFixed(1)}px`);
-    element.style.setProperty('--glass-y', `${content.y.toFixed(1)}px`);
-    return paint(task).then((picture) => { if (picture && turn === asked && !gone) draw(canvas, picture); });
+    if (element.isUnplaced()) element.setStyle('position', 'relative');
+    const task = { ...own, width, height, ratio: own.ratio ?? Math.min(2, pixelRatio()) }, turn = ++asked, content = roomIn(task);
+    element.setStyle('--glass-x', `${content.x.toFixed(1)}px`).setStyle('--glass-y', `${content.y.toFixed(1)}px`);
+    return paint(task).then((picture) => { if (picture && turn === asked && !gone) paintPixels(canvas, picture); });
   }
-  const soon = delayed(refresh);
-  const watch = new ResizeObserver(() => { soon.in(canvas.dataset.done ? 80 : 0); canvas.dataset.done = 'true'; });
-  watch.observe(element, { box: 'border-box' });
+  const unwatch = element.onResize(() => {
+    cancel?.();
+    cancel = after(done ? 80 : 0, refresh);
+    done = true;
+    canvas.setData('done', true);
+  });
   return {
     canvas,
     /** Changes some of the options. A promise for the moment when the picture is there. */
     update(changes = {}) { own = { ...own, ...changes }; return refresh(); },
-    dispose() { gone = true; soon.cancel(); watch.disconnect(); canvas.remove(); for (const name of ['--glass-x', '--glass-y']) element.style.removeProperty(name); },
+    dispose() { gone = true; cancel?.(); unwatch(); canvas.remove(); element.setStyle('--glass-x', '').setStyle('--glass-y', ''); },
   };
 }
