@@ -2,6 +2,7 @@
 // and nothing offers it at present.
 import { Emitter } from '../../util.js';
 import { Channel } from '../channel.js';
+import { after } from '../../platform/time.js';
 
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 
@@ -10,8 +11,8 @@ const decSdp = (s) => { const o = JSON.parse(decodeURIComponent(escape(atob(s.tr
 function gathered(pc) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise((res) => {
-    const t = setTimeout(res, 5000);
-    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+    const stop = after(5000, res);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { stop(); res(); } });
   });
 }
 function wrapDc(dc, pc) {

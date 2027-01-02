@@ -3,6 +3,7 @@
 import { peerjs } from './transports/peerjs.js';
 import { relay } from './transports/relay.js';
 import { tabs } from './transports/tabs.js';
+import { wait } from '../platform/time.js';
 
 /**
  * What a player can wait for on the host's side: `start()` opens the room and settles once it is open, `close()` ends it, and it emits
@@ -41,7 +42,7 @@ export async function openRoom(session, code, transports = TRANSPORTS) {
 
 /** Joins the room `code`: the first transport that reaches it wins. Returns the Channel and the transport it came by. */
 export function joinRoom(code, transports = TRANSPORTS) {
-  const list = inUse(transports), errors = new Map(), later = new Promise((go) => setTimeout(go, HEAD_START));
+  const list = inUse(transports), errors = new Map(), later = wait(HEAD_START);
   return new Promise((resolve, reject) => {
     let done = false;
     for (const t of list) t.join(code).then(async (channel) => {

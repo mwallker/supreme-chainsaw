@@ -2,6 +2,7 @@
 // reach each other, and players do not see each other's addresses. The host's browser still runs the game; the relay only passes text on.
 import { Emitter } from '../../util.js';
 import { Channel } from '../channel.js';
+import { after, every, wait } from '../../platform/time.js';
 
 /** Address of the relay, wss://… . The build puts in what the environment variable RELAY says; without it the relay is not used. */
 const address = () => globalThis.RELAY || '';
@@ -19,16 +20,16 @@ function connect(url, heard, gone) {
     const end = (code) => {
       if (over) return;
       over = true;
-      clearTimeout(timer);
+      stop();
       if (ready) gone(); else reject(new Error(REASONS[code] || 'Could not reach the game service. Check your internet connection.'));
     };
-    const timer = setTimeout(() => { end(); ws.close(); }, PATIENCE);
+    const stop = after(PATIENCE, () => { end(); ws.close(); });
     ws.onmessage = ({ data }) => {
       if (over) return;
       if (ready) { heard(data); return; }
       if (data !== 'ready') return;
       ready = true;
-      clearTimeout(timer);
+      stop();
       resolve(ws);
     };
     ws.onclose = (e) => end(e.code);
@@ -56,10 +57,10 @@ class RelayHost extends Emitter {
     if (this.shut) { ws.close(); return; }
     this.ws = ws;
     this.heard = Date.now();
-    this.pulse = setInterval(() => {
+    this.pulse = every(PING, () => {
       if (Date.now() - this.heard > SILENCE) { ws.close(); return; }
       ws.send('ping');
-    }, PING);
+    });
   }
   hear(frame) {
     this.heard = Date.now();
@@ -98,11 +99,11 @@ class RelayHost extends Emitter {
   }
   /** The connection broke. The relay has sent all guests away; they come back with the same code once the room is open again. */
   async lost() {
-    clearInterval(this.pulse);
+    this.pulse?.();
     this.ws = null;
     for (const id of [...this.guests.keys()]) this.leave(id);
-    for (let wait = 1000; !this.shut; wait = Math.min(wait * 2, 30000)) {
-      await new Promise((done) => setTimeout(done, wait));
+    for (let pause = 1000; !this.shut; pause = Math.min(pause * 2, 30000)) {
+      await wait(pause);
       if (this.shut) return;
       try { await this.open(); return; } catch { /* once more, later */ }
     }
@@ -110,7 +111,7 @@ class RelayHost extends Emitter {
   close() {
     this.flush();
     this.shut = true;
-    clearInterval(this.pulse);
+    this.pulse?.();
     this.ws?.close();
   }
 }

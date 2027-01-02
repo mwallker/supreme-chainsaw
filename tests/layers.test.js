@@ -25,7 +25,7 @@ const LAYERS = [
 const MAY_IMPORT = {
   data: ['data'],
   gameplay: ['gameplay', 'data'],
-  net: ['net', 'gameplay', 'data'],
+  net: ['net', 'platform', 'gameplay', 'data'],
   dom: ['dom'],
   platform: ['platform'],
   tools: ['tools', 'dom'],

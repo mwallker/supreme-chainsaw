@@ -1,5 +1,6 @@
 import { perform } from './work.js';
 import { after } from '../../platform/time.js';
+import { processorCount } from '../../platform/page.js';
 
 // Does the long work for buildings away from the page, so that the game goes on meanwhile: painting the shared textures
 // (painter.js) and baking the shade between the parts of a house (joints.js). Where workers cannot start or one of them
@@ -8,7 +9,7 @@ import { after } from '../../platform/time.js';
 
 /** More workers than this gain little, and a core each stays free for the page and for the graphics card. */
 const MOST = 6;
-const hands = () => Math.max(1,Math.min(MOST,(globalThis.navigator?.hardwareConcurrency || 2)-2));
+const hands = () => Math.max(1,Math.min(MOST,(processorCount() || 2)-2));
 const breath = () => new Promise(done=>after(0, done));
 
 /** `way` can force 'page', or name a number of workers. Others than houses bring their own worker `thread` and what it does, `act`. */

@@ -1,20 +1,18 @@
 // Straight from browser to browser over WebRTC. The free public PeerJS broker only introduces them to each other.
 import { Emitter } from '../../util.js';
 import { Channel } from '../channel.js';
+import { loadScript } from '../../platform/page.js';
+import { after } from '../../platform/time.js';
 
 const PREFIX = 'emberwake-';
 
 let peerjsLoading = null;
 function loadPeerJS() {
-  if (window.Peer) return Promise.resolve(window.Peer);
+  if (globalThis.Peer) return Promise.resolve(globalThis.Peer);
   if (!peerjsLoading) {
-    peerjsLoading = new Promise((res, rej) => {
-      const s = document.createElement('script');
-      s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-      s.onload = () => (window.Peer ? res(window.Peer) : rej(new Error('PeerJS failed to load')));
-      s.onerror = () => { peerjsLoading = null; rej(new Error('Could not reach the game service. Check your internet connection.')); };
-      document.head.appendChild(s);
-    });
+    peerjsLoading = loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js').then(
+      () => { if (globalThis.Peer) return globalThis.Peer; throw new Error('PeerJS failed to load'); },
+      () => { peerjsLoading = null; throw new Error('Could not reach the game service. Check your internet connection.'); });
   }
   return peerjsLoading;
 }
@@ -48,9 +46,9 @@ async function peerConnect(code) {
   await new Promise((res, rej) => { peer.on('open', res); peer.on('error', (e) => rej(new Error('PeerJS: ' + (e.type || e.message)))); });
   return new Promise((res, rej) => {
     const dc = peer.connect(PREFIX + code.toLowerCase(), { reliable: true, serialization: 'raw' });
-    const t = setTimeout(() => rej(new Error('No host answered with that code.')), 12000);
-    peer.on('error', (e) => { clearTimeout(t); rej(new Error(e.type === 'peer-unavailable' ? 'No game found with that code.' : 'PeerJS: ' + e.type)); });
-    dc.on('open', () => { clearTimeout(t); const ch = wrapPeerConn(dc); ch.on('close', () => peer.destroy()); res(ch); });
+    const stop = after(12000, () => rej(new Error('No host answered with that code.')));
+    peer.on('error', (e) => { stop(); rej(new Error(e.type === 'peer-unavailable' ? 'No game found with that code.' : 'PeerJS: ' + e.type)); });
+    dc.on('open', () => { stop(); const ch = wrapPeerConn(dc); ch.on('close', () => peer.destroy()); res(ch); });
   });
 }
 

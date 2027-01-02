@@ -2,6 +2,7 @@
 import { Emitter } from '../util.js';
 import { WorldMap, buildIndex } from '../gameplay/map.js';
 import { sanitizeChar, characterNameKey } from '../data/heroes.js';
+import { after, every } from '../platform/time.js';
 
 export const PROTOCOL = 10; // 10: versioned terrain encoding. 9: talks that others listen to. 8: abilities come in stages.
 export const HOST_PID = 'host';
@@ -71,7 +72,7 @@ export class HostSession extends Emitter {
       this.changed();
     });
   }
-  reject(ch, reason) { ch.send({ t: 'reject', reason }); setTimeout(() => ch.close(), 800); }
+  reject(ch, reason) { ch.send({ t: 'reject', reason }); after(800, () => ch.close()); }
   onMsg(ch, m) {
     const g = ch.pid && this.guests.get(ch.pid);
     if (m.t === 'hello') {
@@ -314,8 +315,8 @@ export class ClientSession extends Emitter {
     this.state = null;
     this.lastSeen = Date.now();
     ch.on('msg', (m) => { this.lastSeen = Date.now(); this.onMsg(m); });
-    ch.on('close', () => { clearInterval(this.hb); if (!this.rejected) this.emit('disconnected'); });
-    this.hb = setInterval(() => { if (Date.now() - this.lastSeen > HEARTBEAT_TIMEOUT) ch.close(); }, 2000);
+    ch.on('close', () => { this.hb?.(); if (!this.rejected) this.emit('disconnected'); });
+    this.hb = every(2000, () => { if (Date.now() - this.lastSeen > HEARTBEAT_TIMEOUT) ch.close(); });
   }
   hello(token) { this.ch.send({ t: 'hello', v: PROTOCOL, token }); }
   pick(char) { this.ch.send({ t: 'pick', char }); }

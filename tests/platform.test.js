@@ -1,14 +1,9 @@
-// The browser is reached through js/platform/ only, see "The browser stays behind the adapter" in AGENTS.md. NOT_MOVED is what still does it by
-// itself; it only gets shorter.
+// The browser is reached through js/platform/ only, see "The browser stays behind the adapter" in AGENTS.md.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 /** These keep to the browser for good: a plain script that every page loads before all else. */
 const ALWAYS = new Set(['ui/no-browser-menu.js']);
-/** The 3D renderer is outside the rule for what three.js needs, but not for the interface it makes itself: those files are listed too. */
-const NOT_MOVED = [
-];
-
 /** These make canvases only to draw textures for three.js on them, which is on the 3D side of the boundary. */
 const TEXTURES = new Set([
   'render/buildings/brush.js',
@@ -18,6 +13,8 @@ const TEXTURES = new Set([
   'render/vfx/void.js',
   'render/vfx/water-maps.js',
 ]);
+/** These are the adapters of the network, each to one way the browser has of reaching another: WebRTC, WebSocket and BroadcastChannel. */
+const TRANSPORTS = /^net\/transports\//;
 
 const BROWSER = new RegExp([
   String.raw`\bdocument\.(body|head|documentElement|activeElement|createElement|createElementNS|getElementById|getElementsByClassName|querySelector|querySelectorAll|addEventListener|removeEventListener)\b`,
@@ -30,19 +27,30 @@ const BROWSER = new RegExp([
   String.raw`\bnew (ResizeObserver|MutationObserver|Image|ImageData|Option)\b`,
   String.raw`\blocation\.(href|assign|reload|search|hash)\b`,
   String.raw`\.(textContent|onclick|onchange|oninput|onkeydown|onpointer\w+)\s*=[^=]`,
-  // building and finding elements with dom.js; its icon() is only text
-  String.raw`import \{[^}]*(\bmake\b|\$)[^}]*\} from '[^']*dom\.js'`,
+  // called without saying of what
+  String.raw`(?<![\w.])(addEventListener|removeEventListener|confirm|alert)\(`,
+  String.raw`\bnavigator\.`,
+  String.raw`(?<![\w.])inner(Width|Height)\b`,
+  // not setAttribute, which geometries of three.js have
+  String.raw`\.(appendChild|insertBefore|getBoundingClientRect)\b`,
+  String.raw`\blocation\.(origin|pathname)\b`,
 ].join('|'));
-/** What does not run on a page: the rules, the data and the network have their own limits in layers.test.js. */
-const LOOKED_AT = /^(main\.js|ui\/|render\/)/;
+/** The rules and the data run on no page: they have their own limits in layers.test.js. */
+const LOOKED_AT = /^(main\.js|ui\/|render\/|net\/)/;
 
 const js = new URL('../js/', import.meta.url);
 const found = readdirSync(js, { recursive: true }).map((f) => f.replaceAll('\\', '/'))
-  .filter((f) => f.endsWith('.js') && LOOKED_AT.test(f) && !ALWAYS.has(f) && !TEXTURES.has(f))
+  .filter((f) => f.endsWith('.js') && LOOKED_AT.test(f) && !ALWAYS.has(f) && !TEXTURES.has(f) && !TRANSPORTS.test(f))
   .filter((f) => BROWSER.test(readFileSync(new URL(f, js), 'utf8').replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, '')))
   .sort();
 
-assert.deepEqual(found.filter((f) => !NOT_MOVED.includes(f)), [], 'these reach the browser past js/platform/');
-assert.deepEqual(NOT_MOVED.filter((f) => !found.includes(f)), [], 'these have moved: take them out of NOT_MOVED');
+assert.deepEqual(found, [], 'these reach the browser past js/platform/');
 
-console.log(`Platform checks passed (${NOT_MOVED.length} files still to move)`);
+// The element behind a view is handed out for what is on the 3D side of the boundary only: the canvas that the renderer draws on.
+const NATIVE = new Set(['main.js', 'render/renderer3d.js']);
+const behind = readdirSync(js, { recursive: true }).map((f) => f.replaceAll('\\', '/'))
+  .filter((f) => f.endsWith('.js') && !f.startsWith('platform/') && !NATIVE.has(f))
+  .filter((f) => /\bnativeOf\b|\.native\b/.test(readFileSync(new URL(f, js), 'utf8').replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, '')));
+assert.deepEqual(behind, [], 'these take the element behind a view');
+
+console.log('Platform checks passed');

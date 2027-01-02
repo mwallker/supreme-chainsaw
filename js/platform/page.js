@@ -102,3 +102,12 @@ export function saveFile(blob, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+/** Calls `run` when the page is about to be closed or left for good. */
+export const onPageClosing = (run) => globalThis.addEventListener('beforeunload', () => run());
+/** Brings in a script that is not a module, by its address. */
+export const loadScript = (src) => new Promise((done, fail) => {
+  const script = Object.assign(document.createElement('script'), { src, onload: () => done(), onerror: () => fail(new Error(`Could not load ${src}`)) });
+  document.head.appendChild(script);
+});
+/** How many threads the machine runs at once, or null where that is not told. */
+export const processorCount = () => globalThis.navigator?.hardwareConcurrency ?? null;
