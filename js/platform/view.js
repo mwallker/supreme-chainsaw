@@ -9,7 +9,7 @@ const TAGS = {
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
   [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
-  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr',
+  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li',
 };
 const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
 
@@ -114,19 +114,20 @@ class View {
     node.addEventListener('drop', (event) => { event.preventDefault(); dropped?.(event.dataTransfer.getData('text/plain'), at(event)); });
   }
   /**
-   * Follows the pointer from where it is pressed until it is let go. `start({ y, on })` is called for a press, `on(view)` says whether it was on that
-   * view, and it returns `move(y)`, which is called for the press and for every move after it.
+   * Follows the pointer from where it is pressed until it is let go. `start({ x, y, on, onButton })` is called for a press, where `on(view)` says whether
+   * it was on that view. It returns `move({ x, y })`, which is called for the press and for every move after it, or nothing to leave the press alone.
    */
   onPointerDrag(start) {
-    const node = this.native;
+    const node = this.native, at = (event) => ({ x: event.clientX, y: event.clientY });
     let move = null;
     node.addEventListener('pointerdown', (event) => {
+      move = start({ ...at(event), onButton: !!event.target.closest('button'), on: (view) => event.target === view.native }) || null;
+      if (!move) return;
       event.preventDefault();
       node.setPointerCapture(event.pointerId);
-      move = start({ y: event.clientY, on: (view) => event.target === view.native });
-      move(event.clientY);
+      move(at(event));
     });
-    node.addEventListener('pointermove', (event) => move?.(event.clientY));
+    node.addEventListener('pointermove', (event) => move?.(at(event)));
     for (const type of ['pointerup', 'pointercancel']) node.addEventListener(type, () => { move = null; });
   }
   /** Where on the screen it is: `{ left, top, right, bottom, width, height }`, with the border. */
@@ -134,8 +135,6 @@ class View {
   /** Makes `run` the one thing that a press does, in place of what was before: for an element of the page, which outlives who drives it. */
   press(run) { this.native.onclick = () => run(); }
 
-  /** Replaces what is inside with markup. Only for text that code not moved yet still writes as markup: new code builds views. */
-  setMarkup(markup) { this.native.innerHTML = markup; return this; }
   /** The first view inside that is of a kind of ELEMENT, or has a class, or null. */
   firstOfKind(kind) { const node = this.native.querySelector(TAGS[kind]); return node && new View(node); }
   firstWithClass(name) { const node = this.native.getElementsByClassName(name)[0]; return node ? new View(node) : null; }
@@ -147,6 +146,7 @@ class View {
   /** Whether it has the focus and shows it, as one does who moves by keys. */
   showsFocus() { return this.native.matches(':focus-visible'); }
   count() { return this.native.children.length; }
+  children() { return Array.from(this.native.children, (node) => new View(node)); }
   removeFirst() { this.native.firstElementChild?.remove(); }
   /** Puts a view inside at a place, counted from 0. One that is there already is left alone. */
   insertAt(view, index) { if (this.native.children[index] !== view.native) this.native.insertBefore(view.native, this.native.children[index] ?? null); }

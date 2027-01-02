@@ -16,7 +16,7 @@ import { dist, areaRadius, workOn } from '../../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../../gameplay/hex.js';
 import { previewElement, elementOf, elementOfThrow } from '../../gameplay/preview.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../gameplay/light.js';
-import { itemArt } from '../item-art.js';
+import { itemSign } from '../item-art.js';
 import { el, pack } from '../rich.js';
 import { ELEMENT } from '../../platform/enums.js';
 import { OUT_OF_REACH } from '../cursors.js';
@@ -34,7 +34,6 @@ const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harves
 const span = (classes, ...children) => el(ELEMENT.TEXT, { classes }, ...children);
 const tinted = (kind, color, ...children) => el(kind, { style: { color } }, ...children);
 const heading = (content) => el(ELEMENT.MINOR_HEADING, {}, content);
-const sign = (s) => ({ art: itemArt(s.id) ?? undefined, glyph: ITEMS[s.id].i });
 const whom = (target) => target && (target.kind === 'object' ? objName(target) : target.name);
 
 export class Input extends Part {
@@ -145,7 +144,7 @@ export class Input extends Part {
       for (const tg of [...at.filter((e) => e.kind !== 'npc'), null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
       if (!opts.length) { this.toast(`Using ${itemName(s)} there does nothing.`); return; }
       if (opts.length === 1) this.send({ type: 'apply', ref: t.ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
-      else this.popups.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ...sign(s), text: rule.label, note: whom(tg), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
+      else this.popups.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ...itemSign(s.id), text: rule.label, note: whom(tg), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
     }
     this.cancelTargeting();
   }
@@ -342,12 +341,12 @@ export class Input extends Part {
       for (const { ref, s } of this.usableStacks()) {
         for (const rule of applyRulesFor(this.S, v.map, me, s, t, x, y)) {
           if (n++ > 14) break;
-          o.push({ ...sign(s), color: ITEMS[s.id].c, text: rule.label, note: `with ${itemName(s)}`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
+          o.push({ ...itemSign(s.id), color: ITEMS[s.id].c, text: rule.label, note: `with ${itemName(s)}`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
         }
       }
     }
     const throwables = this.usableStacks().filter(({ ref, s }) => !ref.startsWith('eq:') && s.id !== 'gold' && (ITEMS[s.id].throw || ITEMS[s.id].throwDmg));
-    if (throwables.length) o.push({ glyph: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, text: 'Throw here ▸', fn: () => this.popups.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ...sign(s), color: ITEMS[s.id].c, text: `${itemName(s)}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    if (throwables.length) o.push({ glyph: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, text: 'Throw here ▸', fn: () => this.popups.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ...itemSign(s.id), color: ITEMS[s.id].c, text: `${itemName(s)}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
     const [wx, wz] = entPos(me);
     const jumpSteps = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL;
     const jumpOutOfReach = jumpSteps < 2 - 1e-6 || jumpSteps > 4 + 1e-6;
@@ -583,7 +582,7 @@ export class Input extends Part {
     const opts = [];
     for (const tg of [...at, null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
     if (opts.length === 1) return this.send({ type: 'apply', ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
-    const menu = opts.map(({ rule, tg }) => ({ ...sign(s), text: rule.label, note: whom(tg), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
+    const menu = opts.map(({ rule, tg }) => ({ ...itemSign(s.id), text: rule.label, note: whom(tg), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
     if (!ref.startsWith('eq:') && s.id !== 'gold') menu.push({ glyph: '➚', text: 'Throw it here', fn: () => this.send({ type: 'throw', ref, x, y }) });
     if (!menu.length) return this.toast('Nothing to do with that there.');
     if (!opts.length) return menu[0].fn();

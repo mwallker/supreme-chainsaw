@@ -7,10 +7,10 @@ import { createDropMenu, dressField, dressPlate } from './glass-plate.js';
 import { DARK_WINDOW, LIGHT_WINDOW } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
 import { windowRoom } from './glass/window.js';
-import { CATEGORIES, dragOverSlot, dropOnSlot, inventoryView, pressSlot } from './inventory.js';
+import { CATEGORIES, clearDragMarks, dragOverSlot, dropOnSlot, inventoryView, pressSlot } from './inventory.js';
 import { itemArt } from './item-art.js';
 import { createView } from '../platform/view.js';
-import { noHover, withClass } from '../platform/page.js';
+import { noHover } from '../platform/page.js';
 import { ELEMENT, EVENT } from '../platform/enums.js';
 import { createSlot, SLOT } from './slot.js';
 import { itemTip } from './hud/tips.js';
@@ -86,7 +86,7 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
   bar.onPointerDrag((press) => {
     const { top, height } = bar.bounds(), long = thumb.outerSize().height;
     const grip = press.on(thumb) ? press.y - thumb.bounds().top : long / 2;
-    return (y) => { const travel = height - long; if (travel > 0) list.scroll = (y - top - grip) / travel * (list.scrollHeight - list.height); };
+    return ({ y }) => { const travel = height - long; if (travel > 0) list.scroll = (y - top - grip) / travel * (list.scrollHeight - list.height); };
   });
   const unwatch = [list.onResize(sync), results.onResize(sync)]; // another kind or search makes it shorter
 
@@ -107,7 +107,7 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
     view.onDrag({
       data: ref,
       started() { host.dragRef = ref; },
-      ended() { host.dragRef = null; for (const other of withClass('slot')) unmark(other); },
+      ended() { host.dragRef = null; clearDragMarks(); },
       over({ x, y }) {
         const fits = dragOverSlot(host, ref, x, y);
         if (fits !== null) view.setClass('combo-ok', fits).setClass('combo-no', !fits);

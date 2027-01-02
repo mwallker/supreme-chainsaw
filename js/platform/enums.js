@@ -5,7 +5,7 @@ export const ELEMENT = Object.freeze({
   BOX: 'box', SECTION: 'section', HEADER: 'header', FOOTER: 'footer', DIALOG: 'dialog',
   TITLE: 'title', SUBTITLE: 'subtitle', HEADING: 'heading', PARAGRAPH: 'paragraph', TEXT: 'text', NOTE: 'note', STRONG: 'strong', QUOTE: 'quote', KEY: 'key', MARK: 'mark',
   BUTTON: 'button', LABEL: 'label', TEXT_FIELD: 'text-field', SEARCH_FIELD: 'search-field', CHECKBOX: 'checkbox', RANGE: 'range', SELECT: 'select', OUTPUT: 'output',
-  IMAGE: 'image', PICTURE: 'picture', CANVAS: 'canvas', CARD: 'card', MINOR_HEADING: 'minor-heading', BREAK: 'break', RULE: 'rule',
+  IMAGE: 'image', PICTURE: 'picture', CANVAS: 'canvas', CARD: 'card', MINOR_HEADING: 'minor-heading', BREAK: 'break', RULE: 'rule', LIST: 'list', ITEM: 'item',
 });
 /** What a view tells of. */
 export const EVENT = Object.freeze({ PRESS: 'press', POINT: 'point', FOCUS: 'focus', FOCUS_LEAVE: 'focus-leave', KEY: 'key', INPUT: 'input', CHANGE: 'change', MENU: 'menu', SCROLL: 'scroll', FOCUS_IN: 'focus-in', FOCUS_OUT: 'focus-out' });

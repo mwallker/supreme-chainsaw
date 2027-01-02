@@ -10,10 +10,10 @@ export const TIP_DELAY = 2000; // ms the pointer must rest on something before i
 /** A tooltip of one of these stands beside it, and not where the pointer is. */
 const ANCHORED = ['slot', 'skill-slot', 'party-card', 'party-status-icon'];
 
-/** Fills a view with a tip: the data of rich.js, or markup of the panels that have not moved yet. */
+/** Fills a view with a tip: the data of rich.js, or a plain text. */
 function fill(view, tip) {
   const views = unpack(tip);
-  if (views) view.clear().add(...views); else view.setMarkup(tip);
+  if (views) view.clear().add(...views); else view.setText(tip);
   return view;
 }
 
@@ -118,18 +118,13 @@ export class Popups {
   }
 
   // ================================================================ context menu
-  /**
-   * `opts` are { text, note, art, glyph, color, dis, reason, fn(press) }: `note` stands faint after the text, and `art` is a picture for createPicture().
-   * Code that has not moved yet gives `label` and `ic` as markup instead.
-   */
+  /** `opts` are { text, note, art, glyph, color, dis, reason, fn(press) }: `note` stands faint after the text, and `art` is a picture for createPicture(). */
   showCtx(x, y, title, opts, info) {
     const menu = findById('ctx').clear();
     menu.add(title && createView(ELEMENT.BOX, { classes: 'h', text: title }), info && fill(createView(ELEMENT.BOX, { classes: 'info' }), info), ...opts.map((o) => {
-      const row = createView(ELEMENT.BOX, { classes: `o${o.dis ? ' dis' : ''}`, blocked: o.dis ? true : undefined, title: o.dis ? o.reason || 'Out of reach' : undefined });
-      const sign = createView(ELEMENT.TEXT, { classes: 'ic', style: { color: o.color || '#eadfcb' } });
-      if (o.art) sign.add(createPicture(o.art)); else if (o.ic) sign.setMarkup(o.ic); else sign.setText(o.glyph || '•');
-      if (o.text === undefined) row.setMarkup(' ' + o.label).prepend(sign);
-      else row.add(sign, ' ', o.text, o.note && ' ', o.note && createView(ELEMENT.TEXT, { classes: 'subtle', text: o.note }));
+      const sign = createView(ELEMENT.TEXT, { classes: 'ic', style: { color: o.color || '#eadfcb' } }, o.art ? createPicture(o.art) : o.glyph || '•');
+      const row = createView(ELEMENT.BOX, { classes: `o${o.dis ? ' dis' : ''}`, blocked: o.dis ? true : undefined, title: o.dis ? o.reason || 'Out of reach' : undefined },
+        sign, ' ', o.text, o.note && ' ', o.note && createView(ELEMENT.TEXT, { classes: 'subtle', text: o.note }));
       row.onPress((press) => { if (o.dis) return; this.hideCtx(); o.fn(press); });
       return row;
     }));

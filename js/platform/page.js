@@ -55,4 +55,9 @@ export const onTouchStart = (run) => {
 };
 /** The pointer is a finger. */
 export const coarsePointer = () => matchMedia('(pointer: coarse)').matches;
+/** Asks the player yes or no. */
+export const ask = (question) => confirm(question);
+/** Puts a text where it can be pasted from. The promise is kept once it is there; without the right to do so nothing happens. */
+export const copyText = (text) => navigator.clipboard?.writeText(text) ?? new Promise(() => {});
+export const reload = () => location.reload();
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

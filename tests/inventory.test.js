@@ -23,12 +23,12 @@ test('item menu keeps use, equip, combine and drop actions on original reference
   const host = { me:()=>me, S:{entities:{}}, send:a=>sent.push(a), on:{aim:()=>{}}, popups:{showCtx:(_x,_y,_title,options)=>{menu=options;}}, show:()=>{}, toast:()=>{}, touchMode:false };
   const inventory = new Inventory(host);
   inventory.itemMenu('0', 0, 0);
-  menu.find(x=>x.label === 'Use' || x.label === 'Drink').fn();
-  menu.find(x=>x.label === 'Drop all').fn();
-  menu.find(x=>x.label.startsWith('Combine')).fn();
+  menu.find(x=>x.text === 'Use' || x.text === 'Drink').fn();
+  menu.find(x=>x.text === 'Drop all').fn();
+  menu.find(x=>x.text.startsWith('Combine')).fn();
   assert.deepEqual(sent, [{type:'use',ref:0}, {type:'drop',ref:0,all:true}]);
   assert.equal(host.picking, '0');
-  inventory.itemMenu('1', 0, 0); menu.find(x=>x.label === 'Equip').fn();
+  inventory.itemMenu('1', 0, 0); menu.find(x=>x.text === 'Equip').fn();
   assert.deepEqual(sent.at(-1), {type:'equip',ref:1});
 });
 
