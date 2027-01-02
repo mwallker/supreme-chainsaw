@@ -4,6 +4,8 @@ import { matchCombination, describeResult, stackAt } from '../gameplay/crafting.
 import { esc } from '../util.js';
 import { itemIcon } from './item-art.js';
 import { itemTip } from './hud/tips.js';
+import { el, pack } from './rich.js';
+import { ELEMENT } from '../platform/enums.js';
 import { $$, make, icon, SEARCH_ICON } from './dom.js';
 
 // Keep the original indices so a host can attach actions without sorting its inventory.
@@ -57,7 +59,7 @@ export function dragOverSlot(host, ref, x, y, { craft, eslot } = {}) {
   const a = stackAt(me, host.dragRef), b = stackAt(me, ref);
   if (!a || !b) return eslot ? true : null;
   const m = matchCombination([a, b]);
-  if (m) host.popups.showTip(`<h4>Combine → ${esc(describeResult(m))}</h4>`, x, y);
+  if (m) host.popups.showTip(pack(el(ELEMENT.MINOR_HEADING, {}, `Combine → ${describeResult(m)}`)), x, y);
   return !!m;
 }
 export function dropOnSlot(host, src, ref, { craft, eslot } = {}) {

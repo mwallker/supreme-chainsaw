@@ -12,21 +12,30 @@ import { searchArea, walkRoute } from '../../gameplay/walking.js';
 import { stackAt } from '../../gameplay/crafting.js';
 import { applyRulesFor, defaultOptions } from '../../gameplay/interact.js';
 import { isHead } from '../../gameplay/stairs.js';
-import { esc, dist, areaRadius, workOn } from '../../util.js';
+import { dist, areaRadius, workOn } from '../../util.js';
 import { hx, hz, CELL, entPos, stepAway } from '../../gameplay/hex.js';
 import { previewElement, elementOf, elementOfThrow } from '../../gameplay/preview.js';
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../gameplay/light.js';
-import { itemIcon } from '../item-art.js';
+import { itemArt } from '../item-art.js';
+import { el, pack } from '../rich.js';
+import { ELEMENT } from '../../platform/enums.js';
 import { OUT_OF_REACH } from '../cursors.js';
 import { $, make } from '../dom.js';
 import { Part } from './part.js';
 import { TIP_DELAY } from './popups.js';
-import { creatureTip } from './tips.js';
+import { creatureLines } from './tips.js';
 
 const SLICE = 3; // ms in one frame for the area one can walk to
 const CALM = 200; // ms: longer than a creature takes from one cell to the next, so nobody is on the way any more
 const LEAVING = 400; // ms after an order to walk: the simulation says with its next report that the character is on the way
 const GATHER_RULES = ['chop', 'mine', 'skin', 'fill', 'light', 'unlock', 'harvest'];
+
+// What the lines of a tooltip are made of, and what a menu shows of an item and of whom it is for.
+const span = (classes, ...children) => el(ELEMENT.TEXT, { classes }, ...children);
+const tinted = (kind, color, ...children) => el(kind, { style: { color } }, ...children);
+const heading = (content) => el(ELEMENT.MINOR_HEADING, {}, content);
+const sign = (s) => ({ art: itemArt(s.id) ?? undefined, glyph: ITEMS[s.id].i });
+const whom = (target) => target && (target.kind === 'object' ? objName(target) : target.name);
 
 export class Input extends Part {
   /**
@@ -136,7 +145,7 @@ export class Input extends Part {
       for (const tg of [...at.filter((e) => e.kind !== 'npc'), null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
       if (!opts.length) { this.toast(`Using ${itemName(s)} there does nothing.`); return; }
       if (opts.length === 1) this.send({ type: 'apply', ref: t.ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
-      else this.popups.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
+      else this.popups.showCtx(sx, sy, `Use ${itemName(s)}`, opts.map(({ rule, tg }) => ({ ...sign(s), text: rule.label, note: whom(tg), fn: () => this.send({ type: 'apply', ref: t.ref, target: tg?.id, x, y, rule: rule.id }) })));
     }
     this.cancelTargeting();
   }
@@ -145,10 +154,11 @@ export class Input extends Part {
     const at = this.v.index.at.get(this.v.map.idx(x, y)) || [];
     return at.find((e) => e.kind === 'enemy' && !e.dead);
   }
-  hitHtml(att, tgt, kind) {
+  /** The chance to hit, as parts of a line of a tooltip. */
+  hitLine(att, tgt, kind) {
     const h = hitChance(this.S, this.v.map, att, tgt, kind);
     const col = h.chance >= 75 ? '#6ee07a' : h.chance >= 50 ? '#f2c94c' : '#ff6b6b';
-    return `<b style="color:${col}">${h.chance}% to hit</b> <span class="d">(${esc(describeHit(h)) || 'no modifiers'})</span>`;
+    return [tinted(ELEMENT.STRONG, col, `${h.chance}% to hit`), ' ', span('d', `(${describeHit(h) || 'no modifiers'})`)];
   }
   /**
    * Looks for the ground within `steps` of the player's character, a little in each frame, or the picture would stand still when the turn
@@ -233,8 +243,9 @@ export class Input extends Part {
         const ev = t.kind === 'throw' ? elementOfThrow(stackAt(me, t.ref)) : elementOf(t);
         this.prevLines = ev && !this.ovValid ? previewElement(v.state, v.map, v.index, ex, ey, ev.el, ev.r, me) : [];
       }
-      const prev = this.prevLines?.length ? `${this.ovValid ? '<br>' : ''}<span class="d">${this.prevLines.map(esc).join('<br>')}</span><br>` : '';
-      this.targetInfo = (this.ovValid ? `<span class="need">${this.ovValid}</span>` : '') + prev + (foe ? (this.ovValid ? '<br>' : '') + this.hitHtml(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee') : '');
+      const br = () => el(ELEMENT.BREAK);
+      const prev = this.prevLines?.length ? [this.ovValid && br(), span('d', this.prevLines.flatMap((line, i) => (i ? [br(), line] : [line]))), br()] : [];
+      this.targetInfo = [this.ovValid && span('need', this.ovValid), ...prev, ...(foe ? [this.ovValid && br(), ...this.hitLine(me, foe, t.kind === 'skill' && t.id !== 'aimed_shot' ? 'spell' : weaponOf(me).ranged ? 'ranged' : 'melee')] : [])].filter(Boolean);
     } else if (choosing) {
       // where can I get to? Everything my movement points reach, bending round walls, cliffs and bodies
       const reach = me.mp;
@@ -245,14 +256,16 @@ export class Input extends Part {
         this.r.overlay = { area: this.areaOv, path: path || undefined, from: entPos(me) };
         if (path) {
           const m = (n) => (n * CELL).toFixed(1).replace(/\.0$/, '') + ' m';
-          this.pathPreviewInfo = path.length ? (path.steps > reach + 1e-6 ? `<span class="need">Too far (${m(path.steps)}, can move ${m(reach)})</span>` : `Move ${m(path.steps)}: <b>free</b> (${m(Math.max(0, reach - path.steps))} left)`) : '<span class="need">No path</span>';
+          this.pathPreviewInfo = !path.length ? [span('need', 'No path')] : path.steps > reach + 1e-6 ? [span('need', `Too far (${m(path.steps)}, can move ${m(reach)})`)]
+            : [`Move ${m(path.steps)}: `, el(ELEMENT.STRONG, {}, 'free'), ` (${m(Math.max(0, reach - path.steps))} left)`];
         } else this.pathPreviewInfo = '';
       }
       this.pathInfo = this.pathPreviewInfo;
     }
     if (!spec && this.canAct()) {
       const foe = this.hostileAt(x, y);
-      if (foe) this.targetInfo = `Left-click: attack · ${this.hitHtml(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')}`;
+      // `true` stands for the words that say how one attacks: they differ by touch
+      if (foe) this.targetInfo = [true, ' · ', ...this.hitLine(me, foe, weaponOf(me).ranged ? 'ranged' : 'melee')];
     }
     if (this.touchMode && !this.armed && performance.now() > (this.tipUntil || 0) && this.mouseOnCanvas) {
       this.mouseOnCanvas = false; this.pointAt(null); $('#tip').classList.add('hidden');
@@ -286,21 +299,25 @@ export class Input extends Part {
     const L = [];
     const at = v.index.at.get(v.map.idx(x, y)) || [];
     for (const e of at) {
-      if (isCreature(e) && !e.dead) L.push(creatureTip(e));
-      else if (e.kind === 'enemy' && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>${e.items?.length ? 'Has loot.' : ''}`);
-      else if (e.kind === 'npc' && e.vulnerable && e.dead) L.push(`<h4>${esc(e.name)} (dead)</h4>`);
-      else if (e.kind === 'object') L.push(`<h4>${esc(objName(e))}</h4>${e.type === 'pile' ? e.items.map((s) => esc(itemName(s)) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : `<span class="d">${esc(OBJECTS[e.type].d || '')}</span>`}`);
+      if (isCreature(e) && !e.dead) L.push(creatureLines(e));
+      else if (e.kind === 'enemy' && e.dead) L.push([heading(`${e.name} (dead)`), e.items?.length ? 'Has loot.' : '']);
+      else if (e.kind === 'npc' && e.vulnerable && e.dead) L.push([heading(`${e.name} (dead)`)]);
+      else if (e.kind === 'object') L.push([heading(objName(e)), e.type === 'pile' ? e.items.map((s) => itemName(s) + (s.q > 1 ? ' ×' + s.q : '')).join(', ') : span('d', OBJECTS[e.type].d || '')]);
     }
     const s = surfaceAt(v.state, v.map, v.map.idx(x, y));
-    if (s && !(s.base && !s.e)) L.push(`<b>${surfaceName(s)}</b>${s.pw != null ? ` <span class="d">strength ${Math.round(s.pw * 100)}%</span>` : ''}${s.t > 0 ? ` <span class="d">(${Math.ceil(s.t)} rounds${['water', 'blood', 'oil', 'poison'].includes(s.type) && v.map.el(x, y) >= 4 ? ', drying fast up here' : ''})</span>` : ''}${s.s !== undefined ? ' <span class="d">· spreading</span>' : ''}`);
+    if (s && !(s.base && !s.e)) L.push([el(ELEMENT.STRONG, {}, surfaceName(s)),
+      ...(s.pw != null ? [' ', span('d', `strength ${Math.round(s.pw * 100)}%`)] : []),
+      ...(s.t > 0 ? [' ', span('d', `(${Math.ceil(s.t)} rounds${['water', 'blood', 'oil', 'poison'].includes(s.type) && v.map.el(x, y) >= 4 ? ', drying fast up here' : ''})`)] : []),
+      ...(s.s !== undefined ? [' ', span('d', '· spreading')] : [])]);
     const lv = lightAt(v.state, v.map, x, y);
     const me = this.me(), de = me ? v.map.el(x, y) - v.map.el(me.x, me.y) : 0;
     const elev = `height ${v.map.el(x, y)}${de ? ` (${de > 0 ? '+' : ''}${de})` : ''}`;
-    L.push(`<span class="d">${TILES[v.map.tile(x, y)].n}${s?.base && !s.e ? ' (water)' : ''} · ${elev}</span> · <span style="color:${['#7f8cff', '#c9b98a', '#ffe08a'][lv]}">${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}${lv < 2 ? ` (${LIGHT_PENALTY[lv]}% to hit targets here)` : ''}</span>`);
-    if (this.pathInfo) L.push(this.pathInfo);
-    if (this.targetInfo) L.push(this.targetInfo.replace('Left-click: attack', this.touchMode ? 'Tap again: attack' : 'Left-click: attack'));
-    if (this.touchMode && this.armed === `${x},${y}`) L.push(`<b style="color:#ffd86b">Tap again to ${this.targeting ? 'confirm' : 'do it'} · long-press for options</b>`);
-    return L.join('<hr style="border:0;border-top:1px solid #5b4a36;margin:4px 0">');
+    L.push([span('d', `${TILES[v.map.tile(x, y)].n}${s?.base && !s.e ? ' (water)' : ''} · ${elev}`), ' · ', tinted(ELEMENT.TEXT, ['#7f8cff', '#c9b98a', '#ffe08a'][lv], `${LIGHT_ICONS[lv]} ${LIGHT_NAMES[lv]}${lv < 2 ? ` (${LIGHT_PENALTY[lv]}% to hit targets here)` : ''}`)]);
+    if (this.pathInfo?.length) L.push(this.pathInfo);
+    if (this.targetInfo?.length) L.push(this.targetInfo.map((part) => (part === true ? (this.touchMode ? 'Tap again: attack' : 'Left-click: attack') : part)));
+    if (this.touchMode && this.armed === `${x},${y}`) L.push([tinted(ELEMENT.STRONG, '#ffd86b', `Tap again to ${this.targeting ? 'confirm' : 'do it'} · long-press for options`)]);
+    const line = () => el(ELEMENT.RULE, { style: { border: '0', borderTop: '1px solid #5b4a36', margin: '4px 0' } });
+    return pack(...L.flatMap((parts, i) => (i ? [line(), ...parts] : parts)));
   }
 
   worldMenu(sx, sy, x, y) {
@@ -309,15 +326,15 @@ export class Input extends Part {
     const at = (v.index.at.get(v.map.idx(x, y)) || []).filter((e) => e.id !== me.id);
     const o = [];
     for (const t of at) {
-      for (const d of defaultOptions(this.S, me, t)) o.push({ ic: '◆', label: `${esc(d.label)} <span class="subtle">${esc(t.kind === 'object' ? objName(t) : t.name)}</span>`, fn: () => this.send({ type: 'interact', target: t.id, opt: d.id }) });
+      for (const d of defaultOptions(this.S, me, t)) o.push({ glyph: '◆', text: d.label, note: whom(t), fn: () => this.send({ type: 'interact', target: t.id, opt: d.id }) });
       if (t.kind === 'object' && OBJECTS[t.type]?.movable) {
         const reach = objectReach(me), [px, py] = stepAway(t.x, t.y, me.x, me.y);
         const outOfReach = dist(me.x, me.y, t.x, t.y) > reach;
         const pushOutOfReach = outOfReach || dist(me.x, me.y, px, py) > reach;
-        o.push({ ic: '➜', dis: pushOutOfReach, reason: `Object or destination is beyond ${reach} m reach`, label: `Push ${esc(objName(t))} (1 AP)`, fn: () => this.send({ type: 'pushObject', target: t.id }) });
-        o.push({ ic: '➚', dis: outOfReach, reason: `Object is beyond ${reach} m reach`, label: `Throw ${esc(objName(t))} (${objectThrowAp(me)} AP, ${objectThrowRange(me)} m)…`, fn: () => this.startTargeting({ kind: 'throwObject', target: t.id }) });
+        o.push({ glyph: '➜', dis: pushOutOfReach, reason: `Object or destination is beyond ${reach} m reach`, text: `Push ${objName(t)} (1 AP)`, fn: () => this.send({ type: 'pushObject', target: t.id }) });
+        o.push({ glyph: '➚', dis: outOfReach, reason: `Object is beyond ${reach} m reach`, text: `Throw ${objName(t)} (${objectThrowAp(me)} AP, ${objectThrowRange(me)} m)…`, fn: () => this.startTargeting({ kind: 'throwObject', target: t.id }) });
       }
-      if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ ic: '⚔', label: `Attack ${esc(objName(t))}`, fn: () => this.send({ type: 'attack', target: t.id }) });
+      if (t.kind === 'object' && OBJECTS[t.type]?.destructible && this.inCombat()) o.push({ glyph: '⚔', text: `Attack ${objName(t)}`, fn: () => this.send({ type: 'attack', target: t.id }) });
     }
     let n = 0;
     const tileFree = !at.some(blocks);
@@ -325,19 +342,19 @@ export class Input extends Part {
       for (const { ref, s } of this.usableStacks()) {
         for (const rule of applyRulesFor(this.S, v.map, me, s, t, x, y)) {
           if (n++ > 14) break;
-          o.push({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${rule.label} <span class="subtle">with ${esc(itemName(s))}</span>`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
+          o.push({ ...sign(s), color: ITEMS[s.id].c, text: rule.label, note: `with ${itemName(s)}`, fn: () => this.send({ type: 'apply', ref, target: t?.id, x, y, rule: rule.id }) });
         }
       }
     }
     const throwables = this.usableStacks().filter(({ ref, s }) => !ref.startsWith('eq:') && s.id !== 'gold' && (ITEMS[s.id].throw || ITEMS[s.id].throwDmg));
-    if (throwables.length) o.push({ ic: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, label: 'Throw here ▸', fn: () => this.popups.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
+    if (throwables.length) o.push({ glyph: '➚', dis: this.inCombat() && dist(me.x, me.y, x, y) > throwRange(me), reason: `Beyond ${throwRange(me)} m throw range`, text: 'Throw here ▸', fn: () => this.popups.showCtx(sx, sy, 'Throw what?', throwables.map(({ ref, s }) => ({ ...sign(s), color: ITEMS[s.id].c, text: `${itemName(s)}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.send({ type: 'throw', ref, x, y }) }))) });
     const [wx, wz] = entPos(me);
     const jumpSteps = Math.hypot(hx(x, y) - wx, hz(x, y) - wz) / CELL;
     const jumpOutOfReach = jumpSteps < 2 - 1e-6 || jumpSteps > 4 + 1e-6;
     const jumpOutOfMovement = this.inCombat() && jumpSteps > me.mp + 1e-6;
-    if (walkable(v.map, v.index, x, y)) o.push({ ic: '⬈', dis: jumpOutOfReach || jumpOutOfMovement, reason: jumpOutOfReach ? 'Jump to a spot between 1 and 2 m away' : 'Not enough movement to jump', label: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
-    if (this.canWalk(x, y)) o.push({ ic: '➜', label: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
-    o.push({ ic: '◎', label: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
+    if (walkable(v.map, v.index, x, y)) o.push({ glyph: '⬈', dis: jumpOutOfReach || jumpOutOfMovement, reason: jumpOutOfReach ? 'Jump to a spot between 1 and 2 m away' : 'Not enough movement to jump', text: 'Jump here (uses movement)', fn: () => this.send({ type: 'jump', x, y }) });
+    if (this.canWalk(x, y)) o.push({ glyph: '➜', text: 'Move here', fn: () => this.send({ type: 'move', x, y }) });
+    o.push({ glyph: '◎', text: 'Ping (mark for party)', fn: () => this.send({ type: 'ping', x, y }) });
     const title = at[0] ? (at[0].kind === 'object' ? objName(at[0]) : at[0].name) : TILES[v.map.tile(x, y)].n;
     this.popups.showCtx(sx, sy, title, o, this.touchMode ? this.tileTip(x, y) : null);
   }
@@ -566,8 +583,8 @@ export class Input extends Part {
     const opts = [];
     for (const tg of [...at, null]) for (const rule of applyRulesFor(this.S, v.map, me, s, tg, x, y)) opts.push({ rule, tg });
     if (opts.length === 1) return this.send({ type: 'apply', ref, target: opts[0].tg?.id, x, y, rule: opts[0].rule.id });
-    const menu = opts.map(({ rule, tg }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, label: rule.label + (tg ? ` <span class="subtle">${esc(tg.kind === 'object' ? objName(tg) : tg.name)}</span>` : ''), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
-    if (!ref.startsWith('eq:') && s.id !== 'gold') menu.push({ ic: '➚', label: 'Throw it here', fn: () => this.send({ type: 'throw', ref, x, y }) });
+    const menu = opts.map(({ rule, tg }) => ({ ...sign(s), text: rule.label, note: whom(tg), fn: () => this.send({ type: 'apply', ref, target: tg?.id, x, y, rule: rule.id }) }));
+    if (!ref.startsWith('eq:') && s.id !== 'gold') menu.push({ glyph: '➚', text: 'Throw it here', fn: () => this.send({ type: 'throw', ref, x, y }) });
     if (!menu.length) return this.toast('Nothing to do with that there.');
     if (!opts.length) return menu[0].fn();
     this.popups.showCtx(sx, sy, itemName(s), menu);

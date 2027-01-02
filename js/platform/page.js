@@ -39,4 +39,20 @@ export const goTo = (address) => location.assign(address);
 export const withClass = (name) => Array.from(document.getElementsByClassName(name), wrap);
 /** A screen that is touched, with no pointer that could hover. */
 export const noHover = () => matchMedia('(hover: none)').matches;
+/** What a pointer is over: where it is, the view nearest to it that keeps `data`, and whether it is on a view itself. */
+const hit = (event, at = event) => ({
+  x: at.clientX, y: at.clientY,
+  nearest(data) { const node = event.target.closest?.(`[data-${data}]`); return node ? wrap(node) : null; },
+  on: (view) => event.target === view.native,
+});
+export const onPointerMove = (run) => listen(document, 'mousemove', (event) => run(hit(event)));
+/** A button of the pointer goes down anywhere, before anyone else hears of it. */
+export const onPointerDown = (run) => listen(document, 'mousedown', (event) => run(hit(event)), true);
+export const onTouchStart = (run) => {
+  const heard = (event) => run(hit(event, event.touches[0]));
+  document.addEventListener('touchstart', heard, { passive: true });
+  return () => document.removeEventListener('touchstart', heard);
+};
+/** The pointer is a finger. */
+export const coarsePointer = () => matchMedia('(pointer: coarse)').matches;
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

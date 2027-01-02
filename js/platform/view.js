@@ -9,11 +9,14 @@ const TAGS = {
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
   [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
+  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr',
 };
 const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
 
+const styleOf = (node, name, value) => { if (name.startsWith('--')) node.style.setProperty(name, value); else node.style[name] = value; };
+
 /** What set() and createView() take, and what each of them does to an element. */
-const aria = (name) => (node, value) => { node[name] = String(value); };
+const aria = (name) => (node, value) => { node[name] = value === null ? null : String(value); };
 const property = (name) => (node, value) => { node[name] = value; };
 const attribute = (name) => (node, value) => node.setAttribute(name, String(value));
 const PROPS = {
@@ -25,12 +28,16 @@ const PROPS = {
   alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
+  style(node, styles) { for (const [name, value] of Object.entries(styles)) styleOf(node, name, value); },
+  data(node, values) { Object.assign(node.dataset, values); },
   options(node, list) { node.replaceChildren(...list.map(([value, name]) => new Option(name, value))); },
 };
 
 /** How each event is heard, and what is told of it. */
 const HEARD = {
-  [EVENT.PRESS]: ['click', (event, node) => ({ x: event.clientX, y: event.clientY, onSelf: event.target === node })],
+  [EVENT.PRESS]: ['click', (event, node) => ({ x: event.clientX, y: event.clientY, shiftKey: event.shiftKey, onSelf: event.target === node })],
+  [EVENT.FOCUS_IN]: ['focusin', (event) => ({ target: new View(event.target) })],
+  [EVENT.FOCUS_OUT]: ['focusout'],
   [EVENT.POINT]: ['pointerenter'],
   [EVENT.FOCUS]: ['focus'],
   [EVENT.FOCUS_LEAVE]: ['focusout', (event, node) => (event.relatedTarget && !node.contains(event.relatedTarget) ? {} : null)],
@@ -70,7 +77,7 @@ class View {
   hasClass(name) { return this.native.classList.contains(name); }
   /** Sets a property of the style, by its name in JavaScript or as `--variable`. An empty value takes it back. */
   setStyle(name, value) {
-    if (name.startsWith('--')) this.native.style.setProperty(name, value); else this.native.style[name] = value;
+    styleOf(this.native, name, value);
     return this;
   }
   /** Keeps a value on the view, for the style sheet and for whoever looks it up. `undefined` or `null` takes it away. */
@@ -100,10 +107,10 @@ class View {
    */
   onDrag({ data, started, ended, over, left, dropped }) {
     const node = this.native, at = (event) => ({ x: event.clientX, y: event.clientY });
-    node.addEventListener('dragstart', (event) => { event.dataTransfer.setData('text/plain', data); started?.(); });
+    if (data !== undefined) node.addEventListener('dragstart', (event) => { event.dataTransfer.setData('text/plain', data); started?.(); });
     node.addEventListener('dragend', () => ended?.());
     node.addEventListener('dragover', (event) => { event.preventDefault(); over?.(at(event)); });
-    node.addEventListener('dragleave', () => left?.());
+    node.addEventListener('dragleave', (event) => left?.({ within: node.contains(event.relatedTarget) }));
     node.addEventListener('drop', (event) => { event.preventDefault(); dropped?.(event.dataTransfer.getData('text/plain'), at(event)); });
   }
   /**
@@ -122,8 +129,27 @@ class View {
     node.addEventListener('pointermove', (event) => move?.(event.clientY));
     for (const type of ['pointerup', 'pointercancel']) node.addEventListener(type, () => { move = null; });
   }
-  /** Where on the screen its upper edge is, and how tall it is with the border. */
-  bounds() { const { top, height } = this.native.getBoundingClientRect(); return { top, height }; }
+  /** Where on the screen it is: `{ left, top, right, bottom, width, height }`, with the border. */
+  bounds() { const { left, top, right, bottom, width, height } = this.native.getBoundingClientRect(); return { left, top, right, bottom, width, height }; }
+  /** Makes `run` the one thing that a press does, in place of what was before: for an element of the page, which outlives who drives it. */
+  press(run) { this.native.onclick = () => run(); }
+
+  /** Replaces what is inside with markup. Only for text that code not moved yet still writes as markup: new code builds views. */
+  setMarkup(markup) { this.native.innerHTML = markup; return this; }
+  /** The first view inside that is of a kind of ELEMENT, or has a class, or null. */
+  firstOfKind(kind) { const node = this.native.querySelector(TAGS[kind]); return node && new View(node); }
+  firstWithClass(name) { const node = this.native.getElementsByClassName(name)[0]; return node ? new View(node) : null; }
+  hasAnyClass(names) { return names.some((name) => this.hasClass(name)); }
+  /** Whether both are the same on the screen. */
+  is(other) { return !!other && this.native === other.native; }
+  parent() { return new View(this.native.parentElement); }
+  isInPage() { return this.native.isConnected; }
+  /** Whether it has the focus and shows it, as one does who moves by keys. */
+  showsFocus() { return this.native.matches(':focus-visible'); }
+  count() { return this.native.children.length; }
+  removeFirst() { this.native.firstElementChild?.remove(); }
+  /** Puts a view inside at a place, counted from 0. One that is there already is left alone. */
+  insertAt(view, index) { if (this.native.children[index] !== view.native) this.native.insertBefore(view.native, this.native.children[index] ?? null); }
   /** Calls `run({ x, y })` for a click, a tap or the keys that press. */
   onPress(run) { return this.listen(EVENT.PRESS, run); }
 
@@ -165,6 +191,7 @@ export const nativeOf = (target) => (target instanceof View ? target.native : ta
 
 /** A new view of a kind of ELEMENT with these PROPS. `children` are views and texts. */
 export function createView(kind, props = {}, ...children) {
+  if (kind === ELEMENT.PICTURE) return createPicture(props);
   const view = new View(document.createElement(TAGS[kind]));
   if (TYPES[kind]) view.native.type = TYPES[kind];
   const { classes, ...rest } = props;
