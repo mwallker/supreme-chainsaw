@@ -1,18 +1,10 @@
 // A square of glass with a picture in it, for an item or a skill. It knows nothing of the game: whoever asks for one says what color the glass has and what stands on it.
 // Styles are in css/slot.css, and the glass comes from glass/tile.js.
-import { BRONZE_GLASS, dressInGlass, ITEM_SLOT, SKILL_SLOT } from './glass/glass.js';
+import { BRONZE_GLASS, EMPTY, EMPTY_DARK, EMPTY_ITEM, ITEM_SLOT, SKILL_SLOT } from '../data/glass.js';
+import { dressInGlass } from './glass/glass.js';
 import { registerComponent } from './registry.js';
 
 export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
-/** What an empty slot asks of the glass: quiet panes that are all alike. */
-const EMPTY = Object.freeze({ tint: '#c9ccd8', tone: -.12, relief: .3 });
-
-/** The same for items in light glass: warm, like the glass of common items. */
-const EMPTY_ITEM = Object.freeze({ ...EMPTY, tint: '#d6c9b4' });
-
-/** The same in dark glass: a shade lighter than the field around it. */
-const EMPTY_DARK = Object.freeze({ ...EMPTY, tint: '#d8cdbd', lift: .1, vivid: .7, facets: .7, grain: .7 });
-
 const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 
 /**

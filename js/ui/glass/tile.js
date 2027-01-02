@@ -9,10 +9,9 @@
 //     └──┴────────┴──┘
 //
 // All is worked out in shares of the short side, so a seed gives the same square at every size.
+import { CUT } from '../../data/enums.js';
 import { hash, mulberry32 } from '../../rng.js';
 import { PANE } from './plan.js';
-
-export const CUT = Object.freeze({ CELLS: 'cells', TRIANGLES: 'triangles' });
 
 /** Of so many layouts that a seed gives, the one with the fewest splinters is taken. */
 const TRIES = 16;

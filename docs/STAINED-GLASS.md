@@ -41,7 +41,8 @@ A slot for an item or a skill is glass all over, cut as the painted slots of the
 square. **Backpack**, **Skill bar**, **Item slot** and **Skill slot** on `ui-components.html` show them.
 
 ```js
-import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './js/ui/glass/glass.js';
+import { ITEM_SLOT, SKILL_SLOT } from './js/data/glass.js';
+import { dressInGlass } from './js/ui/glass/glass.js';
 import { createSlot, SLOT } from './js/ui/slot.js';
 
 dressInGlass(element, { ...SKILL_SLOT, tint: '#4aa3df', dark: true }); // the glass alone

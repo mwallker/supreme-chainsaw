@@ -1,7 +1,7 @@
 // The elements of the interface one by one, for ui-components.html: what one can choose from, how each is put on the stage, and its controls.
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
-import { TIER } from '../../data/enums.js';
-import { MENU_OPTION, MENU_PANEL } from '../../data/glass.js';
+import { CUT, TIER } from '../../data/enums.js';
+import { DARK_WINDOW, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../../data/glass.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
@@ -10,9 +10,9 @@ import { createComponent } from '../components.js';
 import { optionButton } from '../main-menu.js';
 import { BAR_SEED } from '../dawn-screen.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
-import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
+import { dressInGlass, glassCanvas } from '../glass/glass.js';
 import { planGlass } from '../glass/plan.js';
-import { CUT, edgeOf } from '../glass/tile.js';
+import { edgeOf } from '../glass/tile.js';
 import { itemIcon, itemPicture } from '../item-art.js';
 import { skillIcon, skillPicture } from '../skill-art.js';
 import { SLOT } from '../slot.js';

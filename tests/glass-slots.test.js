@@ -1,10 +1,11 @@
 // The squares of stained glass behind items and skills: js/ui/glass/tile.js and its colors in paint.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BRONZE_GLASS, ITEM_SLOT, SKILL_SLOT } from '../js/ui/glass/glass.js';
+import { CUT } from '../js/data/enums.js';
+import { BRONZE_GLASS, ITEM_SLOT, SKILL_SLOT } from '../js/data/glass.js';
 import { depthsOf } from '../js/ui/glass/paint.js';
 import { PANE } from '../js/ui/glass/plan.js';
-import { CUT, edgeOf, planTile } from '../js/ui/glass/tile.js';
+import { edgeOf, planTile } from '../js/ui/glass/tile.js';
 import { perform } from '../js/ui/glass/work.js';
 
 const PRESETS = { item: { ...ITEM_SLOT, width: 50, height: 50 }, skill: { ...SKILL_SLOT, width: 62, height: 62 } };
