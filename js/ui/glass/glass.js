@@ -14,6 +14,7 @@
 import { workshop } from '../../render/buildings/workshop.js';
 import { perform, roomIn } from './work.js';
 import { make, delayed } from '../dom.js';
+import { nativeOf } from '../../platform/view.js';
 
 function draw(canvas, { width, height, data }) {
   canvas.width = width; canvas.height = height;
@@ -44,10 +45,11 @@ function paint(task) {
 }
 
 /**
- * Puts a frame behind the content of `element` and keeps it at the size of that. The element gets `--glass-x` and `--glass-y`, how far the lead reaches in
+ * Puts a frame behind the content of `target`, an element or a view, and keeps it at the size of that. The element gets `--glass-x` and `--glass-y`, how far the lead reaches in
  * from its sides and from its top and bottom, for its padding. The canvas has the class `glass`. While a new size is painted, the old picture is stretched.
  */
-export function dressInGlass(element, options = {}) {
+export function dressInGlass(target, options = {}) {
+  const element = nativeOf(target); // an element or a view of the adapter
   let own = { ...options }, asked = 0, gone = false;
   const canvas = make('canvas', { className: 'glass' });
   canvas.setAttribute('aria-hidden', 'true');

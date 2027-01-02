@@ -4,7 +4,8 @@ import { BRONZE_GLASS, EMPTY, EMPTY_DARK, EMPTY_ITEM, ITEM_SLOT, SKILL_SLOT } fr
 import { dressInGlass } from './glass/glass.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
-import { make } from './dom.js';
+import { createView } from '../platform/view.js';
+import { ELEMENT } from '../platform/enums.js';
 
 export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
 
@@ -14,35 +15,37 @@ export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
  * does not have, `star` puts a star in the corner, `coat` is the color of what an item is coated with, which shines up from the lower edge, `off` that it cannot be used now, and `selected` that it is chosen. `glass` replaces options of the glass, see planTile(), and `pressed()` is called for a click.
  */
 export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
-  const element = make('button', { className: `glass-slot ${kind}` }), content = make('span', { className: 'content' });
-  element.type = 'button';
-  element.append(content);
-  let now = {}, frame = null;
+  const content = createView(ELEMENT.TEXT, { classes: 'content' }), view = createView(ELEMENT.BUTTON, { classes: `glass-slot ${kind}` }, content);
+  const mark = (classes, text) => createView(ELEMENT.TEXT, { classes, text });
+  let now = {}, frame = null, blocked = false;
   const api = {
-    element,
+    view,
+    /** The element, for those who have not moved to views yet. */
+    element: view.native,
     update(changes = {}) {
       now = { ...now, ...changes };
-      const empty = !now.picture, { picture = '', title = '', tint, dark = false, count = 1, key = '', cost = 0, missing = 0, wait = 0, star = false, coat = '', off = false, selected = false, glass = {} } = empty ? { dark: now.dark, glass: now.glass } : now, blocked = off || wait > 0 || missing > 0;
-      element.classList.toggle('dark', dark);
-      element.classList.toggle('empty', empty);
-      element.disabled = empty;
-      element.ariaDisabled = String(blocked); // it still takes the focus, so that one can read why
-      element.ariaPressed = String(selected);
-      element.ariaLabel = empty ? 'Empty slot' : [title, count > 1 && `${count} of them`, cost && `${cost} AP`, wait && `ready in ${wait}`, missing && `${missing} AP missing`].filter(Boolean).join(', ');
-      content.innerHTML = picture;
-      if (coat) { const shine = make('span', { className: 'coat' }); shine.style.setProperty('--coat', coat); content.prepend(shine); }
-      if (star) content.append(make('span', { className: 'star' }));
-      if (count > 1) content.append(make('span', { className: 'count', textContent: count }));
-      if (wait) content.append(make('span', { className: 'wait', textContent: wait }));
-      if (key) content.append(make('span', { className: 'key', textContent: key }));
-      if (cost) { const gems = make('span', { className: 'cost' }); for (let i = 0; i < cost; i++) gems.append(make('i', { className: i < cost - missing ? '' : 'out' })); content.append(gems); }
+      const empty = !now.picture, { picture = '', title = '', tint, dark = false, count = 1, key = '', cost = 0, missing = 0, wait = 0, star = false, coat = '', off = false, selected = false, glass = {} } = empty ? { dark: now.dark, glass: now.glass } : now;
+      blocked = off || wait > 0 || missing > 0;
+      view.setClass('dark', dark).setClass('empty', empty).setState({
+        disabled: empty,
+        blocked, // it still takes the focus, so that one can read why
+        pressed: selected,
+        label: empty ? 'Empty slot' : [title, count > 1 && `${count} of them`, cost && `${cost} AP`, wait && `ready in ${wait}`, missing && `${missing} AP missing`].filter(Boolean).join(', '),
+      });
+      content.setMarkup(picture);
+      if (coat) content.prepend(mark('coat').setStyle('--coat', coat));
+      if (star) content.add(mark('star'));
+      if (count > 1) content.add(mark('count', count));
+      if (wait) content.add(mark('wait', wait));
+      if (key) content.add(mark('key', key));
+      if (cost) content.add(createView(ELEMENT.TEXT, { classes: 'cost' }, ...Array.from({ length: cost }, (_, i) => createView(ELEMENT.MARK, { classes: i < cost - missing ? '' : 'out' }))));
       const item = kind === SLOT.ITEM, options = { tone: 0, relief: 1, lift: undefined, vivid: undefined, colors: undefined, ...(item ? ITEM_SLOT : SKILL_SLOT), ...(item && dark && BRONZE_GLASS), dark, tint, lit: selected, ...glass, ...(empty && (!item ? EMPTY : dark ? EMPTY_DARK : EMPTY_ITEM)) };
-      if (frame) frame.update(options); else frame = dressInGlass(element, options);
+      if (frame) frame.update(options); else frame = dressInGlass(view, options);
       return api;
     },
-    dispose() { frame?.dispose(); element.remove(); },
+    dispose() { frame?.dispose(); view.remove(); },
   };
-  element.onclick = () => { if (element.ariaDisabled !== 'true') pressed?.(); };
+  view.onPress(() => { if (!blocked) pressed?.(); });
   return api.update(first);
 }
 
