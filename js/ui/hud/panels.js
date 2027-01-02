@@ -17,6 +17,7 @@ import { $, $$ } from './dom.js';
 import { Part } from './part.js';
 import { itemTip } from './tips.js';
 import { Inventory } from '../inventory.js';
+import { createComponent, HUD_DARK } from '../components.js';
 
 export class Panels extends Part {
   /**
@@ -102,9 +103,17 @@ export class Panels extends Part {
     this.panels[id] = { el: p, body: $('.body', p), dock };
     return p;
   }
+  /** The backpack is a window of stained glass of its own, with the place and the manners of a panel. */
+  makeBackpack() {
+    const el = document.createElement('div');
+    el.className = 'backpack-dock hidden';
+    el.id = 'panel-inventory';
+    $('#panels').appendChild(el);
+    this.panels.inventory = { el, body: el, dock: 'r' };
+  }
   buildPanels() {
     // left: the character-side sheets · right: the backpack · centre: everything else
-    this.makePanel('inventory', 'Backpack', 'r', 512, '🎒');
+    this.makeBackpack();
     this.makePanel('craft', 'Crafting', 'l', 460, '⚒');
     this.makePanel('character', 'Character', 'l', 400);
     this.makePanel('journal', 'Quest Journal', 'l', 460, '📜');
@@ -179,7 +188,11 @@ export class Panels extends Part {
 
   slotHtml(...args) { return this.inventory.slotHtml(...args); }
   iconHtml(...args) { return this.inventory.iconHtml(...args); }
-  renderInventory(body) { this.inventory.renderInventory(body); }
+  renderInventory(body) {
+    if (this.backpack) return this.backpack.refresh();
+    this.backpack = createComponent('backpack', { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
+    body.append(this.backpack.element);
+  }
   wireSlots(root) { this.inventory.wireSlots(root); }
   itemMenu(...args) { this.inventory.itemMenu(...args); }
 

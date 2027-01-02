@@ -1,0 +1,3 @@
+/* The bar of skills of js/ui/skill-bar.js. The slots are those of slot.css. `--skill-size` is set by whoever places the bar. */
+.skill-bar { display: flex; gap: 4px; max-width: 100%; padding: 10px 8px 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.skill-bar .glass-slot.skill { width: var(--skill-size, 62px); height: var(--skill-size, 62px); }

@@ -14,7 +14,7 @@ import { Renderer } from './render/renderer3d.js';
 import { loadBiomes } from './render/vfx/biome-parts.js';
 import { LEVELS } from './data/levels.js';
 import { UI } from './ui/hud.js';
-import { mountSettings } from './ui/settings-menu.js';
+import { createComponent } from './ui/components.js';
 import { styleCursors } from './ui/cursors.js';
 import { skillIcon } from './ui/skill-art.js';
 import { countWork, mountFps } from './ui/fps.js';
@@ -86,24 +86,25 @@ const inviteLink = (code) => `${location.origin}${location.pathname}#join=${code
 
 // ------------------------------------------------------------------ title: new campaign / continue
 styleCursors();
-const settings = mountSettings();
+const settings = createComponent('settings');
 function initTitle() {
-  for (const button of ['#btn-settings', '#menubar [data-act=settings]']) $(button).onclick = () => settings.open(); // on the title and in the game
+  $('#menubar [data-act=settings]').onclick = () => settings.open();
   const params = new URLSearchParams(location.hash.slice(1));
   const save = loadSave();
-  if (save) { $('#btn-continue').classList.remove('hidden'); $('#btn-continue-info').textContent = saveLabel(save); }
-  $('#btn-new').onclick = () => openNewGame();
-  $('#btn-continue').onclick = () => continueCampaign();
-  $('#btn-join').onclick = () => {
-    const code = $('#join-code').value.trim().toUpperCase();
-    if (!code) { $('#join-code').focus(); return; }
-    startClient(code);
-  };
-  $('#join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-join').click(); });
+  const menu = createComponent('main-menu', {
+    options: [
+      { id: 'new', title: 'New campaign', chosen: () => openNewGame() },
+      { id: 'continue', title: 'Continue campaign', hidden: !save, note: save ? saveLabel(save) : '', chosen: () => continueCampaign() },
+      { id: 'settings', title: 'Settings', chosen: () => settings.open() },
+    ],
+    join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join', submit: (code) => startClient(code) },
+  });
+  $('#title').append(menu.element);
   if (params.get('join')) { // invite link
-    $('#join-code').value = params.get('join').toUpperCase();
+    const code = params.get('join').toUpperCase();
+    menu.code(code);
     history.replaceState(null, '', location.pathname + location.search);
-    startClient($('#join-code').value);
+    startClient(code);
   }
 }
 

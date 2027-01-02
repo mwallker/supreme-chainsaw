@@ -57,70 +57,17 @@
   background: url(../img/ui/hud/ap/tray.png) center / contain no-repeat;
   filter: drop-shadow(0 2px 2px #0009);
 }
-.ap-gems i, .skill-cost i {
-  aspect-ratio: 1;
-}
-.ap-gems i { width: 75%; }
-.ap-gems .filled, .skill-cost i {
+.ap-gems i { width: 75%; aspect-ratio: 1; }
+
+.ap-gems .filled {
   background: url(../img/ui/hud/ap/filled.png) center / contain no-repeat;
 }
 
-#actions {
-  display: flex;
-  gap: 0;
-  max-width: 100%;
-  padding: 10px 8px 2px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #98774b #23201e;
-}
-
-.skill-slot, .skill-slot:hover:not(:disabled) {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-rows: var(--skill-size) 9px;
-  justify-items: center;
-  flex: 0 0 var(--skill-size);
-  width: var(--skill-size);
-  padding: 0;
-  border: 0;
-  border-image: none;
-  background: none;
-  color: #311d13;
-}
-.skill-slot[data-action-type]::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: calc(var(--skill-size) * -.34);
-  left: calc(var(--skill-size) * -.34);
-  width: calc(var(--skill-size) * 1.68);
-  aspect-ratio: 1;
-  background: url(../img/ui/hud/skills/active-glow.png) center / contain no-repeat;
-  opacity: 0;
-  pointer-events: none;
-}
-.skill-slot[data-action-type]:hover:not(:disabled, .cooling)::before { opacity: .62; }
-.skill-slot[data-action-type].selected:not(:disabled, .cooling)::before,
-.skill-slot[data-action-type]:focus-visible::before { opacity: 1; }
-#actions .skill-slot:focus-visible { outline: none; }
-
-.skill-face {
-  display: grid;
-  place-items: center;
-  position: relative;
-  width: 100%;
-  border-radius: 6px;
-  filter: drop-shadow(0 2px 2px #0009);
-}
-.skill-slot.empty .skill-face { background: url(../img/ui/hud/skills/empty-smoked.png) center / 100% 100% no-repeat; }
-.skill-slot[data-action-type] .skill-face, .skill-tip-icon {
+.skill-tip-icon {
   position: relative;
   isolation: isolate;
 }
-.skill-slot[data-action-type] .skill-face::before, .skill-tip-icon::before {
+.skill-tip-icon::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -129,78 +76,13 @@
   background: var(--slot-glass) center / 100% 100% no-repeat;
   filter: var(--slot-tint, none);
 }
-.skill-slot[data-action-type] .skill-face::after, .skill-tip-icon::after {
+.skill-tip-icon::after {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 0;
   border: 1px solid transparent;
   border-image: url(../img/ui/hud/skills/martial.png) 16 / 14% stretch;
-}
-.skill-slot:disabled { opacity: 1; filter: grayscale(.8) brightness(.63); }
-.skill-slot .skill-icon {
-  width: 61%;
-  height: 61%;
-  object-fit: contain;
-}
-.skill-slot .key {
-  --key-hex: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-  position: absolute;
-  z-index: 1;
-  top: -1px;
-  left: 1px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 16px;
-  isolation: isolate;
-  background: linear-gradient(150deg, #f4d49d 12%, #b58a53 45%, #6c4a2e 88%);
-  clip-path: var(--key-hex);
-  color: #fff4d8;
-  font: 700 9px/1 system-ui, sans-serif;
-}
-.skill-slot .key::before {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  z-index: -1;
-  background: linear-gradient(#3d2d23, #201713);
-  clip-path: var(--key-hex);
-}
-.skill-cost {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  height: 14px;
-  margin-top: -16px;
-}
-.skill-cost:empty { display: none; }
-.skill-cost i {
-  width: clamp(10px, calc(var(--skill-size) / 5), 12px);
-  border: 1px solid #b9935f;
-  border-radius: 50%;
-  background-color: #241a17;
-  background-size: 75%;
-  box-shadow: 0 1px 2px #000b;
-}
-.skill-slot.cooling .skill-face { filter: saturate(.35) drop-shadow(0 2px 2px #0009); }
-.skill-slot.insufficient-ap .skill-face { filter: saturate(.4) brightness(.65); }
-.skill-slot.insufficient-ap .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
-.skill-slot.cooling .skill-cost i { background-image: url(../img/ui/hud/ap/cooldown.png); }
-.skill-slot .cd {
-  position: absolute;
-  inset: 3px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  background: #17151eb8;
-  color: #fff9eb;
-  font-size: 18px;
-  font-weight: 800;
-  text-shadow: 0 1px 2px #000;
 }
 
 #tip {

@@ -3,14 +3,15 @@
 // Mounting it tells the renderer to load new maps in stages. A page that builds its world itself, with `resetWorld()`, gets the screen
 // for its first world and for what it builds inside `cover()`. It looks like dawn-screen.js: the page links css/dawn-screen.css.
 
-import { createDawnScreen } from './dawn-screen.js';
+import './dawn-screen.js';
+import { createComponent } from './registry.js';
 
 const FREE = /^F\d+$/; // F3 for the performance panel, F5 to reload and F12 for the tools stay free
 const HELD = ['keydown', 'keypress']; // not keyup: a key that was down when the load began must still be let go
 
 /** Shows the screen whenever the renderer `r` loads a world. `holdKeys` keeps the keys from the page meanwhile. `face` is a screen of dawn-screen.js that the page
  * already has: { element, show(share, label), remove() }. If it is on view already, `from` is how far its bar has got, and the first world fills the rest. Returns { cover(), remove() }. */
-export function mountLoadingScreen(r, parent = document.body, { holdKeys = true, face = createDawnScreen({ title: 'Emberwake', parent }), from = 0 } = {}) {
+export function mountLoadingScreen(r, parent = document.body, { holdKeys = true, face = createComponent('loading-screen', { title: 'Emberwake', parent }), from = 0 } = {}) {
   r.staged = true;
   const screen = face.element;
   const hold = (e) => { if (!screen.hidden && !screen.classList.contains('gone') && !FREE.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); } };
