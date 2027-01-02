@@ -10,6 +10,7 @@
 //
 // The seed is spent the same way whatever the size, so a frame keeps its character while it is resized.
 import { mulberry32 } from '../../rng.js';
+import { clamp } from '../../util.js';
 
 export const PANE = Object.freeze({ OPAL: 'opal', BLUE: 'blue', DROP: 'drop', STAR: 'star', FIELD: 'field', TINT: 'tint', GRAIN: 'grain' });
 
@@ -17,7 +18,6 @@ export const PANE = Object.freeze({ OPAL: 'opal', BLUE: 'blue', DROP: 'drop', ST
 const across = 896;
 /** Ornament grows slower than the frame, or the lead of a small one would be thinner than a pixel. */
 const grown = (size, power) => (size / across) ** power;
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /** Points on a cubic curve. */

@@ -13,11 +13,12 @@ import { questJournal } from '../../gameplay/quests.js';
 import { esc, dist } from '../../util.js';
 import { skillIcon } from '../skill-art.js';
 import { itemIcon } from '../item-art.js';
-import { $, $$ } from './dom.js';
+import { $, $$, make } from '../dom.js';
 import { Part } from './part.js';
 import { itemTip } from './tips.js';
 import { Inventory } from '../inventory.js';
 import { createComponent, HUD_DARK } from '../components.js';
+import { COMPONENT } from '../enums.js';
 
 export class Panels extends Part {
   /**
@@ -83,9 +84,7 @@ export class Panels extends Part {
   /** dock: 'l' (left, to the right of the party portraits), 'r' (right edge) or 'c' (floating, centred).
    *  Panels share a dock slot: opening one closes the other panels docked on the same side, like the sheets in Divinity. */
   makePanel(id, title, dock, width, icon = '') {
-    const p = document.createElement('div');
-    p.className = `panel dock-${dock} hidden`;
-    p.id = 'panel-' + id;
+    const p = make('div', { className: `panel dock-${dock} hidden`, id: 'panel-' + id });
     p.style.width = width + 'px';
     if (dock === 'c') Object.assign(p.style, { left: `calc(50% - ${width / 2}px)`, top: '64px' });
     p.innerHTML = `<header>${icon ? `<span class="hic">${icon}</span>` : ''}<span class="t">${title}</span><button class="x" aria-label="Close" title="Close"></button></header><div class="body"></div>`;
@@ -105,9 +104,7 @@ export class Panels extends Part {
   }
   /** The backpack is a window of stained glass of its own, with the place and the manners of a panel. */
   makeBackpack() {
-    const el = document.createElement('div');
-    el.className = 'backpack-dock hidden';
-    el.id = 'panel-inventory';
+    const el = make('div', { className: 'backpack-dock hidden', id: 'panel-inventory' });
     $('#panels').appendChild(el);
     this.panels.inventory = { el, body: el, dock: 'r' };
   }
@@ -190,7 +187,7 @@ export class Panels extends Part {
   iconHtml(...args) { return this.inventory.iconHtml(...args); }
   renderInventory(body) {
     if (this.backpack) return this.backpack.refresh();
-    this.backpack = createComponent('backpack', { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
+    this.backpack = createComponent(COMPONENT.BACKPACK, { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
     body.append(this.backpack.element);
   }
   wireSlots(root) { this.inventory.wireSlots(root); }

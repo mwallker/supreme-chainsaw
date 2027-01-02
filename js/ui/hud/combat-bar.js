@@ -8,12 +8,14 @@ import { weaponOf } from '../../gameplay/entities.js';
 import { CELL } from '../../gameplay/hex.js';
 import { lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../../gameplay/light.js';
 import { elementColor } from '../../gameplay/elements.js';
-import { esc } from '../../util.js';
+import { esc, clamp } from '../../util.js';
 import { skillIcon } from '../skill-art.js';
 import { createComponent, HUD_DARK } from '../components.js';
-import { $ } from './dom.js';
+import { $, make } from '../dom.js';
 import { Part } from './part.js';
 import { creatureTip } from './tips.js';
+import { COMPONENT, SKILL_LOOK } from '../enums.js';
+import { DAMAGE } from '../../data/enums.js';
 
 const HUD_ART = './img/ui/hud';
 const HOTBAR_SLOTS = 15;
@@ -24,7 +26,7 @@ const DAMAGE_NAMES = {
   water: 'Water', air: 'Air', arcane: 'Arcane', necrotic: 'Necrotic',
   shock: 'Lightning', infernal: 'Infernal', holy: 'Holy',
 };
-const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
+const hpPercent = (e) => e.maxHp > 0 ? clamp((100 * e.hp) / e.maxHp, 0, 100) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
 const PARTY_STATUS_ICONS = {
   wet: '≋', burning: '♨', chilled: '❄', frozen: '◇', shocked: 'ϟ',
@@ -68,7 +70,7 @@ export class CombatBar extends Part {
     super(view, popups);
     this.on = on;
     this.sig = {};
-    this.skills = createComponent('skill-bar', { element: $('#actions'), dark: HUD_DARK, size: HOTBAR_SLOTS });
+    this.skills = createComponent(COMPONENT.SKILL_BAR, { element: $('#actions'), dark: HUD_DARK, size: HOTBAR_SLOTS });
     $('#endturn').onclick = () => { if (this.walking()) this.toast(WAIT); else this.send({ type: 'endTurn' }); };
   }
 
@@ -130,8 +132,7 @@ export class CombatBar extends Part {
     });
   }
   createPartyCard(id) {
-    const card = document.createElement('article');
-    card.className = 'party-card';
+    const card = make('article', { className: 'party-card' });
     card.dataset.eid = id;
     card.innerHTML = `<div class="party-face">
       <div class="party-content"></div><button class="party-center" type="button"></button>
@@ -175,7 +176,7 @@ export class CombatBar extends Part {
     const me = this.me();
     const inC = this.inCombat(), mine = this.myTurn();
     const w = weaponOf(me);
-    const weaponType = w.type || 'physical';
+    const weaponType = w.type || DAMAGE.PHYSICAL;
     const end = $('#endturn');
     const endControl = $('#end-turn-control');
     const move = me.mp; // movement left this turn (walking costs no AP)
@@ -191,7 +192,7 @@ export class CombatBar extends Part {
       const s = SKILLS[sk.id];
       items.push({
         key: i < 8 ? String(i + 2) : '', name: s.n, icon: sk.id,
-        damageType: s.damageType === 'weapon' ? weaponType : s.damageType, effectType: s.effectType,
+        damageType: s.damageType === DAMAGE.WEAPON ? weaponType : s.damageType, effectType: s.effectType,
         ap: s.ap, range: skillRange(me, sk.id), cooldown: s.cd, cd: sk.cd, detail: s.d,
         act: () => this.on.skill(sk.id), id: 'skill:' + sk.id,
       });
@@ -205,9 +206,9 @@ export class CombatBar extends Part {
     if (actionSig !== this.sig.hotbar) {
       this.sig.hotbar = actionSig;
       this.skills.show(items.map((it, i) => {
-        const type = it.damageType ?? it.effectType ?? 'utility';
+        const type = it.damageType ?? it.effectType ?? SKILL_LOOK.UTILITY;
         return {
-          picture: skillIcon(it.icon), title: it.name, cost: it.ap, key: it.key, type, tint: elementColor(type, elementColor('physical')),
+          picture: skillIcon(it.icon), title: it.name, cost: it.ap, key: it.key, type, tint: elementColor(type, elementColor(DAMAGE.PHYSICAL)),
           wait: it.cd || 0, missing: inC && mine ? Math.max(0, it.ap - me.ap) : 0, off: inC && !mine, selected: selected === it.id,
           tip: skillTip(it, esc(type), inC && mine ? me.ap : null), pressed: () => this.activateAction(i),
         };

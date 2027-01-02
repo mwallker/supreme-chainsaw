@@ -1,7 +1,7 @@
 // What floats above the rest of the HUD, for all of its parts: tooltips, the context menu and toasts. Knows nothing of the game.
 // It also knows whether the player uses touch, because tooltips behave differently then.
 import { esc } from '../../util.js';
-import { $, $$ } from './dom.js';
+import { $, $$, make } from '../dom.js';
 
 export const TIP_DELAY = 2000; // ms the pointer must rest on something before its info tooltip appears
 
@@ -15,9 +15,7 @@ export class Popups {
   }
 
   toast(text, cls = '') {
-    const d = document.createElement('div');
-    d.className = 'toast ' + cls;
-    d.textContent = text;
+    const d = make('div', { className: 'toast ' + cls, textContent: text });
     $('#toasts').appendChild(d);
     setTimeout(() => d.remove(), 3000);
     while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
@@ -74,18 +72,7 @@ export class Popups {
       tip.innerHTML = html;
       if (!isSkill) {
         const title = tip.querySelector('h4');
-        const header = document.createElement('header');
-        header.className = 'generic-tip-header';
-        if (title) header.appendChild(title);
-        else {
-          const label = document.createElement('h4');
-          label.textContent = 'Information';
-          header.appendChild(label);
-        }
-        const divider = document.createElement('div');
-        divider.className = 'generic-tip-divider';
-        header.appendChild(divider);
-        tip.prepend(header);
+        tip.prepend(make('header', { className: 'generic-tip-header' }, title || make('h4', { textContent: 'Information' }), make('div', { className: 'generic-tip-divider' })));
       }
       tip.insertAdjacentHTML('beforeend', '<i class="arrow"></i>');
       tip.dataset.html = html;

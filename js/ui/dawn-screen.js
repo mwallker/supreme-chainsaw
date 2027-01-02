@@ -4,8 +4,10 @@
 import { BAR, BAR_BLUE } from './glass/bar.js';
 import { perform } from './glass/work.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
+import { make, setText } from './dom.js';
+import { clamp } from '../util.js';
 
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const BIRD = `<svg viewBox="0 0 160 90" aria-hidden="true" fill="#204b9b">
 <path d="M1 82Q40 60 71 52L11 14L64 32L26 0L97 27Q108 32 111 42L119 46Q133 34 144 43L160 45L143 48L121 63Q107 71 82 64L28 88L58 65Z"/>
 <path fill="#438bec" d="M34 5L101 33L77 30ZM18 17L76 35L87 50ZM83 35L108 42L102 54ZM59 61L101 56L88 61L39 81ZM121 48L143 45L109 64Z"/>
@@ -55,12 +57,12 @@ export function createDawnScreen({ title, parent = document.body, glass = {} }) 
   const element = make('div', { className: 'dawn-screen' }, make('div', { className: 'middle' }, bird, name, bar.element, said, again));
   parent.append(element);
   let percent = -1;
-  const say = (text) => { if (text !== undefined && said.textContent !== text) said.textContent = text; };
+  const say = (text) => { if (text !== undefined) setText(said, text); };
   const wait = (ms) => new Promise((done) => setTimeout(done, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
   const screen = {
     element,
     show(share, label) {
-      const now = Math.round(Math.min(1, Math.max(0, share)) * 100);
+      const now = Math.round(clamp(share) * 100);
       if (now !== percent) bar.set(percent = now);
       again.hidden = true; bar.element.hidden = false;
       say(label);
@@ -75,4 +77,4 @@ export function createDawnScreen({ title, parent = document.body, glass = {} }) 
   return screen;
 }
 
-registerComponent('loading-screen', createDawnScreen);
+registerComponent(COMPONENT.LOADING_SCREEN, createDawnScreen);

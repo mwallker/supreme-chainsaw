@@ -4,7 +4,7 @@ import { matchCombination, describeResult, stackAt } from '../gameplay/crafting.
 import { esc } from '../util.js';
 import { itemIcon } from './item-art.js';
 import { itemTip } from './hud/tips.js';
-import { $$ } from './hud/dom.js';
+import { $$, make, icon, SEARCH_ICON } from './dom.js';
 
 // Keep the original indices so a host can attach actions without sorting its inventory.
 export function inventoryView(stacks, { query = '', type = '', sort = 'slot', group = false } = {}) {
@@ -49,12 +49,11 @@ export class Inventory {
     this.scrollObserver?.disconnect();
     const host = this.host, me = host.me(), state = this.state;
     const gold = countItem(me, 'gold'), used = me.inv.filter(Boolean).length;
-    const shell = document.createElement('div'); shell.className = 'inventory-shell';
+    const shell = make('div', { className: 'inventory-shell' });
     const categories = [ ['', 'All items', '✣'], ['equipment', 'Equipment', '⚔'], ['consumables', 'Consumables', '⚗'], ['materials', 'Materials', '◆'], ['other', 'Other items', '▣'] ];
-    const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
     shell.innerHTML = `<div class="inventory-layout"><div class="inventory-categories" role="group" aria-label="Item categories">${categories.map(([id,label,glyph]) => `<button type="button" class="inventory-category" data-type="${id}" aria-label="${label}" title="${label}" aria-pressed="${state.type === id}">${glyph}</button>`).join('')}</div>
       <div class="inventory-main"><div class="inventory-toolbar"><span class="inventory-rule"></span>
-      <button type="button" class="inventory-search-toggle" aria-label="Search items" title="${state.query.trim() ? 'Search items (filter active)' : 'Search items'}" data-active="${Boolean(state.query.trim())}" aria-expanded="${state.searchOpen}">${icon('<circle cx="10" cy="10" r="5.5"/><path d="m14 14 5 5"/>')}</button>
+      <button type="button" class="inventory-search-toggle" aria-label="Search items" title="${state.query.trim() ? 'Search items (filter active)' : 'Search items'}" data-active="${Boolean(state.query.trim())}" aria-expanded="${state.searchOpen}">${SEARCH_ICON}</button>
       <span class="inventory-sort-wrap" title="Sort items">${icon('<path d="M4 6h11M4 10h8M4 14h5M17 7v11m-3-3 3 3 3-3"/>')}<select class="inventory-sort" aria-label="Sort items"><option value="slot">Slot order</option><option value="name">Name</option><option value="quantity">Quantity</option></select></span>
       <button type="button" class="inventory-group-toggle" aria-label="Group by type" title="Group by type" aria-pressed="${state.group}">${icon('<rect x="3.5" y="4.5" width="7" height="7" rx="1"/><rect x="13.5" y="4.5" width="7" height="7" rx="1"/><path d="M4 15h6M4 18.5h6M14 15h6M14 18.5h6"/>')}</button></div>
       <div class="inventory-search-row" ${state.searchOpen ? '' : 'hidden'}><input type="search" aria-label="Search item name" placeholder="Search the backpack…"></div>
@@ -111,9 +110,9 @@ export class Inventory {
     sort.onchange = () => { state.sort = sort.value; scroll.scrollTop = 0; draw(); };
     group.onclick = () => { state.group = !state.group; group.setAttribute('aria-pressed', String(state.group)); scroll.scrollTop = 0; draw(); };
     body.replaceChildren(shell);
-    const foot = document.createElement('div'); foot.className = 'inv-foot';
+    const foot = make('div', { className: 'inv-foot' });
     foot.innerHTML = `<span class="subtle">${used} / 32 slots</span><span class="gold">¤ ${gold}</span>`;
-    const help = document.createElement('p'); help.className = 'subtle';
+    const help = make('p', { className: 'subtle' });
     help.innerHTML = host.touchMode ? 'Tap an item for everything you can do with it: use, equip, throw, <b>combine with another item</b>, use it on something in the world, give it to a friend.' : 'Click an item for actions. <b>Drag an item onto another to combine them</b> — onto the world to use it there, onto a party member to hand it over, onto the character sheet (P) to equip it.';
     body.append(foot, help); draw();
     if (typeof ResizeObserver !== 'undefined') { this.scrollObserver = new ResizeObserver(syncScroll); this.scrollObserver.observe(scroll); this.scrollObserver.observe(contents); }

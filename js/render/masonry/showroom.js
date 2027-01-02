@@ -6,6 +6,8 @@ import { placeAt } from '../../util.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createMasonry, houseFootprint, masonryFootprint, prepareHouses, prepareMasonry } from '../models/world-models.js';
 import { choices, masonryPlan, masonryReach, options } from '../../blueprints/masonry.js';
+import { make } from '../../ui/dom.js';
+import { panelRows } from '../../ui/tools/panel-rows.js';
 
 const titles = { bays: 'Bays', height: 'Height', ruin: 'Ruin' };
 /** The menus of the panel: the title of each choice in blueprints/masonry.js and of its values. */
@@ -46,9 +48,7 @@ export function mountMasonry(r, panel, rebuild) {
   let plan, foot, houseFoot, model, cottage, visitor, shown = false, figure = false, beside = query.get('beside') === '1';
 
   // ---- controls
-  const make = (tag, props) => Object.assign(document.createElement(tag), props);
-  const row = (title, control, output) => { const label = make('label'); label.append(title, ...(output ? [output] : []), control); panel.append(label); return control; };
-  const heading = (text) => panel.append(make('h3', { textContent: text }));
+  const { row, heading } = panelRows(panel);
   const selects = {};
   const menu = (id) => {
     const [title, values] = menus[id], s = selects[id] = row(title, make('select', { id: 'walls-' + id }));

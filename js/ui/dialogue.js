@@ -1,6 +1,7 @@
 // The window of a talk. It shows what it is given and reports what is chosen, and knows nothing of the game: hud/talk.js makes the campaign's
 // talks into its model, dialogue-preview.js those of the playground. Its look is css/dialogue.css.
 import { esc } from '../util.js';
+import { make } from './dom.js';
 
 /**
  * @typedef {{ name: string, color: string }} Person
@@ -18,9 +19,7 @@ const badge = (person) => `<span class="who" style="--c:${tint(person)}">${esc(p
  * @param {{ choose: (id: string) => void, ask: () => void, leave: () => void, busy?: () => boolean }} on `busy` tells that Escape is for something above the window
  */
 export function mountDialogue(parent, on) {
-  const el = document.createElement('section');
-  el.className = 'dialogue';
-  el.hidden = true;
+  const el = make('section', { className: 'dialogue', hidden: true });
   el.setAttribute('aria-label', 'Conversation');
   el.innerHTML = '<img class="face" alt=""><div class="said"><header><h2></h2><div class="crowd"></div></header><div class="log" role="log" tabindex="0" aria-label="What was said"></div></div>'
     + '<div class="replies"><div class="list"></div><footer></footer></div>';

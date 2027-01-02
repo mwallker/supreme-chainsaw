@@ -7,7 +7,7 @@ import { objName } from '../../data/objects.js';
 import { hx, hz } from '../../gameplay/hex.js';
 import { esc } from '../../util.js';
 import { mountDialogue } from '../dialogue.js';
-import { $ } from './dom.js';
+import { $, make } from '../dom.js';
 import { Part } from './part.js';
 
 const PORTRAIT = './img/ui/hud/npc/townsfolk.webp'; // for everybody, until people have faces of their own
@@ -20,8 +20,7 @@ export class Talk extends Part {
     this.r = renderer;
     this.game = page;
     this.window = mountDialogue(this.game, { choose: (id) => this.choose(id), ask: () => this.act(TALK.ASK, ''), leave: () => this.act(TALK.LEAVE), busy });
-    this.invite = document.createElement('div');
-    this.invite.id = 'talk-invite';
+    this.invite = make('div', { id: 'talk-invite' });
     this.invite.onclick = (ev) => { const npc = ev.target.closest('button')?.dataset.npc; if (npc) this.send({ type: 'talk', op: TALK.LISTEN, npc }); };
     this.game.append(this.invite);
     addEventListener('resize', () => { if (this.S) this.look(this.talk); }); // the window covers another share of the picture

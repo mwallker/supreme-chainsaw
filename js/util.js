@@ -1,6 +1,6 @@
 // @ts-check
-/** @param {number} v @param {number} a @param {number} b */
-export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+/** `v` between `a` and `b`, which are 0 and 1 if left out. @param {number} v @param {number} [a] @param {number} [b] */
+export const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 /** From the own coordinates of a thing at x, z that is turned by `yaw` to those of the world, and back. */
 export function placeAt(/** @type {number} */ x, /** @type {number} */ z, yaw = 0) {
   const c = Math.cos(yaw), s = Math.sin(yaw);

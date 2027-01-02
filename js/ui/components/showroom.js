@@ -1,6 +1,6 @@
 // The elements of the interface one by one, for ui-components.html: what one can choose from, how each is put on the stage, and its controls.
 // To add an element, add it to ELEMENTS. If it has numbers to turn, give it a group of CONTROLS.
-import { TIER } from '../../data/enums.js';
+import { DAMAGE, TIER } from '../../data/enums.js';
 import { COAT, ITEMS, RARITY, rarityOf } from '../../data/items.js';
 import { mulberry32 } from '../../rng.js';
 import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
@@ -16,8 +16,10 @@ import { itemIcon, itemPicture } from '../item-art.js';
 import { skillIcon, skillPicture } from '../skill-art.js';
 import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
-
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
+import { COMPONENT } from '../enums.js';
+import { ACTION } from '../../gameplay/enums.js';
+import { make, delayed } from '../dom.js';
+import { download } from '../tools/download.js';
 
 // ---- controls: a title, then the range, the step and the usual value, and a unit; or a list of choices, or a box to tick. All values are numbers, 1 for a ticked box.
 const AUTO = -1;
@@ -165,7 +167,7 @@ function frames(stage, group, state, alone) {
 const PACK = [['healing_potion', 2], ['iron_sword', 1], ['storm_staff', 1], ['iron_mail', 1], ['gold', 24], ['frost_bomb', 3], ['tinderbox', 1], ['flask_water', 1], ['torch', 1], ['bandage', 2], ['wood', 1], ['stone', 1],
   ['iron_ore', 1], ['cloth', 1], ['feather', 1], ['leather', 1], ['raw_meat', 1], ['flask_poison', 1], ['antidote', 1], ['arrows', 12, { coat: 'fire' }], ['dagger', 1, { coat: 'poison' }]], BAR = ['cleave', 'firebolt', 'frost_ray', 'lightning', 'mend', 'acid_splash', 'rain'];
 const itemLook = (id) => ({ picture: itemIcon(id), title: ITEMS[id].n, tint: RARITY[rarityOf({ id, q: 1 })].c, star: rarityOf({ id, q: 1 }) === TIER.LEGENDARY });
-const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillIcon(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor('physical')) }; };
+const skillLook = (id) => { const s = SKILLS[id]; return { picture: skillIcon(id), title: s.n, cost: s.ap, tint: elementColor(s.damageType ?? s.effectType, elementColor(DAMAGE.PHYSICAL)) }; };
 const withoutLook = ({ dark, ...options }) => options;
 const slotGlass = (group, v) => ({ ...NOTHING, texture: undefined, ...withoutLook(order(group, v)) });
 function slotBoard(stage, state, kind) {
@@ -185,7 +187,7 @@ function slotBoard(stage, state, kind) {
           if (v.look === (dark ? LOOK.LIGHT : LOOK.DARK)) continue;
           const rows = v.view === VIEW.SEEDS ? [Array.from({ length: 8 }, (_, i) => [`Seed ${v.seed + i}`, {}, v.seed + i])] : [states, colors, ...coated];
           stage.append(make('div', { className: `slot-board${dark ? ' dark' : ''}` }, ...rows.map((row) => make('div', {}, ...row.map(([title, change, seed]) => {
-            const slot = createComponent('slot', { kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
+            const slot = createComponent(COMPONENT.SLOT, { kind, ...usual, ...extra, dark, ...change, pressed: seed === undefined ? undefined : () => state.set(kind, { seed, view: VIEW.ONE }) });
             slots.push({ slot, seed });
             return make('figure', {}, slot.element, make('figcaption', { textContent: title }));
           })))));
@@ -206,7 +208,7 @@ export const ELEMENTS = {
       return {
         update() {
           const { panel, option } = state.values;
-          menu ??= createComponent('main-menu', {
+          menu ??= createComponent(COMPONENT.MAIN_MENU, {
             options: ['New campaign', 'Continue campaign', 'Settings'].map((title, i) => ({ id: `sample-${i}`, title })),
             join: { label: 'Join a friend’s campaign', placeholder: 'Room code', button: 'Join' },
             panel: order('panel', panel), option: order('option', option),
@@ -241,7 +243,7 @@ export const ELEMENTS = {
           const v = state.values.dawn, sign = `${v.view} ${v.place}`, glass = { seed: v.bar, pane: v.pane, loose: v.loose / 100, slant: v.slant / 100, lead: v.lead === 100 ? undefined : .6 * v.lead / 100, texture: v.texture / 100 };
           if (sign !== shown) {
             clear(); shown = sign;
-            screen = createComponent('loading-screen', { title: PLACES[v.place][1], parent: stage, glass });
+            screen = createComponent(COMPONENT.LOADING_SCREEN, { title: PLACES[v.place][1], parent: stage, glass });
             if (v.view === DAWN.FAILED) screen.fail('This could not be loaded. Check the connection, then try again.', () => state.set('dawn', { view: DAWN.RUNS }));
             if (v.view === DAWN.RUNS) {
               const start = performance.now(), run = (now) => { const share = (now - start) % 8000 / 7000; screen.show(share, says(share)); frame = requestAnimationFrame(run); };
@@ -260,8 +262,8 @@ export const ELEMENTS = {
       const ownerOf = (list) => ({ inv: list.map(([id, q, d]) => ({ id, q, d })), eq: {}, stats: {} }), packs = [];
       const add = (owner, dark, title) => {
         const open = make('button', { type: 'button', className: 'glass-reopen', textContent: 'Open the backpack', hidden: true, onclick: () => show(true) });
-        const pack = createComponent('backpack', { owner, dark, closed: () => show(false), send({ type, from, to }) {
-          if (type !== 'swap') return false;
+        const pack = createComponent(COMPONENT.BACKPACK, { owner, dark, closed: () => show(false), send({ type, from, to }) {
+          if (type !== ACTION.SWAP) return false;
           [owner.inv[from], owner.inv[to]] = [owner.inv[to], owner.inv[from]];
           for (const other of packs) if (other.pack !== pack && other.owner === owner) other.pack.refresh();
           return true;
@@ -286,7 +288,7 @@ export const ELEMENTS = {
     title: 'Close button', kind: 'Stained glass', groups: ['window'], note: 'The round button on the corner of a window, made of the same glass and lead as its frame. Above in its size, below four times as large.',
     mount(stage, state) {
       const parts = [true, false].map((dark) => {
-        const button = createComponent('close-button', { dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
+        const button = createComponent(COMPONENT.CLOSE_BUTTON, { dark }), large = make('div', { className: 'close-large' }), figure = make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), button.element, large);
         return { dark, button, large, figure };
       });
       stage.append(make('div', { className: 'both-looks packs' }, ...parts.map(({ figure }) => figure)));
@@ -322,7 +324,7 @@ export const ELEMENTS = {
     title: 'Skill bar', kind: 'Stained glass', groups: ['skill'], note: 'The same bar in dark glass and in light glass. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
     mount(stage, state) {
       const bars = [true, false].map((dark) => {
-        const bar = createComponent('skill-bar', { dark, size: BAR.length + 1 });
+        const bar = createComponent(COMPONENT.SKILL_BAR, { dark, size: BAR.length + 1 });
         let chosen = 1;
         const show = () => bar.show(BAR.map((id, i) => ({ ...skillLook(id), key: i + 1, selected: i === chosen, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0, pressed: () => { chosen = i; show(); } })));
         show();
@@ -363,7 +365,7 @@ export const ELEMENTS = {
   skill: { title: 'Skill slot', kind: 'Stained glass', groups: ['skill'], note: 'The glass has the color of the element.', mount: (stage, state) => slotBoard(stage, state, SLOT.SKILL) },
   settings: {
     title: 'Settings window', kind: 'In the game now', note: 'This is the real window: what you change in it also counts for the game in this browser.',
-    mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= createComponent('settings'); settingsWindow.open(); } })); },
+    mount(stage) { stage.append(make('button', { type: 'button', textContent: 'Open the window', onclick: () => { settingsWindow ??= createComponent(COMPONENT.SETTINGS); settingsWindow.open(); } })); },
   },
   items: { title: 'Item pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(ITEMS).filter(([id]) => itemIcon(id)).map(([id, item]) => tile(html(itemIcon(id)), item.n || id))) },
   skills: { title: 'Skill pictures', kind: 'In the game now', mount: (stage) => gallery(stage, Object.entries(SKILLS).map(([id, skill]) => tile(html(skillIcon(id)), skill.n || id))) },
@@ -387,7 +389,8 @@ export function mountComponents({ list, stage, panel, note }) {
       if (Object.hasOwn(fields, id)) values[group][id] = fit(fields[id], +value);
     }
   }
-  let current = '', live = null, says = [], wait = 0;
+  let current = '', live = null, says = [];
+  const soon = delayed(() => refresh());
   const state = { values, set(group, change) { Object.assign(values[group], change); refresh(); } };
 
   function remember() {
@@ -399,8 +402,8 @@ export function mountComponents({ list, stage, panel, note }) {
     }
     history.replaceState(null, '', url);
   }
-  function refresh() { clearTimeout(wait); for (const say of says) say(); live?.update?.(); remember(); }
-  const later = () => { for (const say of says) say(); clearTimeout(wait); wait = setTimeout(refresh, 60); };
+  function refresh() { soon.cancel(); for (const say of says) say(); live?.update?.(); remember(); }
+  const later = () => { for (const say of says) say(); soon.in(60); };
 
   /** One control. Counts also say how many of the lines have found room. */
   function control(group, id, f) {
@@ -446,9 +449,7 @@ export function mountComponents({ list, stage, panel, note }) {
   }
   async function save(group) {
     const v = values[group], { width = v.size ?? 558, height = v.size ?? 400, seed } = v, blob = await new Promise((done) => glassCanvas({ ...order(group, values[group]), width, height, ratio: 2 }).toBlob(done));
-    const link = make('a', { href: URL.createObjectURL(blob), download: `glass-${group}-${seed}.png` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    download(blob, `glass-${group}-${seed}.png`);
   }
 
   const buttons = {};
