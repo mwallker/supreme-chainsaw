@@ -104,6 +104,9 @@ small { color: var(--dim); }
 }
 #minimap { display: block; width: 100%; height: 100%; border-radius: 50%; background: #171b20; image-rendering: pixelated; cursor: var(--cursor-press, pointer); }
 #game.right-open #topright { visibility: hidden; } /* the backpack takes this corner */
+.backpack-dock { position: absolute; right: 16px; top: 16px; width: min(520px, calc(100% - 32px)); pointer-events: auto; }
+@media (max-width: 760px), (max-height: 500px) { .backpack-dock { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; } }
+@media (max-height: 500px) { .backpack-dock .glass-window.backpack { --size: 36px !important; } }
 #netinfo { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; font-size: 12px; max-width: 220px; text-align: right; }
 #netinfo b { color: var(--gold); letter-spacing: 2px; user-select: text; }
 
@@ -306,6 +309,8 @@ button:disabled { opacity: 0.5; filter: grayscale(0.4); }
 button:is(.glass-slot, .glass-plate, .glass-close, .glass-option), button:is(.glass-slot, .glass-plate, .glass-close, .glass-option):is(:hover, :disabled) { border: 0; border-image: none; text-shadow: none; }
 button:is(.glass-slot, .glass-close, .glass-option):disabled { opacity: 1; filter: none; }
 button.glass-slot { border-radius: 0; }
+/* A slot of glass is a `.slot` for dragging and tooltips, and takes none of its painted look. */
+.slot.glass-slot, .slot.empty.glass-slot, .slot.glass-slot:not(.empty):hover { background: none; border-radius: 0; filter: none; text-shadow: none; }
 .panel header .x { border: 0; border-image: none; }
 .panel header .x:hover:not(:disabled) { border-image: none; background: url(../img/ui/close.png) center / 100% 100% no-repeat; }
 
@@ -650,7 +655,6 @@ body.touch .slot:hover { transform: none; filter: none; }
 .panel .body button:disabled { opacity: .48; filter: none; cursor: var(--cursor, default); }
 .panel .body .recipe button, .panel .body .list-row button { flex: none; min-width: 60px; }
 .panel .body .attr-row button { min-width: 32px; padding-inline: 5px; }
-#panel-inventory { --panel-header-image: url(../img/ui/hud/items/backpack-glass.png); }
 #panel-craft { --panel-header-image: url(../img/ui/hud/panels/craft.webp); }
 #panel-character { --panel-header-image: url(../img/ui/hud/panels/character.webp); }
 #panel-journal { --panel-header-image: url(../img/ui/hud/panels/help.webp); }
@@ -747,36 +751,3 @@ body.touch .slot:hover { transform: none; filter: none; }
 @media (max-width: 760px), (max-height: 500px) {
   .screen .card { padding: 16px; }
 }
-.inventory-layout { display:flex; gap:9px; align-items:stretch; }
-.inventory-categories { display:flex; flex:0 0 36px; flex-direction:column; justify-content:center; gap:5px; }
-.inventory-main { flex:1; min-width:0; }
-.inventory-toolbar { display:flex; justify-content:flex-end; align-items:center; gap:4px; margin-bottom:8px; }
-.inventory-rule { flex:1; height:1px; margin-right:5px; background:linear-gradient(90deg,transparent,#9a806166); }
-.panel .body .inventory-category, .panel .body .inventory-toolbar button, .inventory-sort-wrap {
-  position:relative; display:grid; place-items:center; flex:none; width:32px; height:32px; min-height:0; padding:0;
-  border:1px solid #786f67; border-radius:4px; background:linear-gradient(155deg,#423639,#292428 65%,#211d21);
-  box-shadow:inset 0 0 0 2px #151216,inset 0 0 0 3px #c7a37135,0 1px 3px #0008; color:#e3d4be; cursor:var(--cursor-press, pointer);
-}
-.panel .body .inventory-category { width:36px; height:36px; font:18px Georgia,serif; }
-.panel .body .inventory-category[aria-pressed=true], .panel .body .inventory-group-toggle[aria-pressed=true], .panel .body .inventory-search-toggle[aria-expanded=true], .panel .body .inventory-search-toggle[data-active=true] {
-  border-color:#d6b27f; color:#f5dcad; background:linear-gradient(145deg,#765747,#352a2a); box-shadow:inset 0 0 0 2px #30241f,0 0 8px #dca15855;
-}
-.panel .body .inventory-category[aria-pressed=true]::before { content:''; position:absolute; left:-4px; top:7px; bottom:7px; width:2px; background:#e6b778; }
-.inventory-toolbar svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
-.inventory-sort-wrap:hover, .inventory-sort-wrap:focus-within { border-color:#dbb987; }
-.inventory-sort-wrap:focus-within { outline:2px solid #e6b778; outline-offset:2px; }
-.inventory-sort-wrap select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:var(--cursor-press, pointer); }
-.inventory-search-row { margin:0 0 8px; }
-.inventory-search-row[hidden] { display:none; }
-.panel .inventory-search-row input { box-sizing:border-box; width:100%; padding:6px 8px; border:1px solid #8e6e49; border-radius:4px; background:#211d21; color:#ebdcc5; user-select:text; }
-.inventory-scroll-wrap { position:relative; padding-right:14px; }
-.inventory-scroll { max-height:250px; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; }
-.inventory-scroll::-webkit-scrollbar { display:none; }
-.inventory-scrollbar { position:absolute; top:0; bottom:0; right:0; width:12px; touch-action:none; cursor:var(--cursor-press, pointer); }
-.inventory-scrollbar[hidden] { display:none; }
-.inventory-scrollbar::before { content:''; position:absolute; left:50%; top:0; bottom:0; width:1px; transform:translateX(-50%); background:linear-gradient(transparent,#9d938880 18%,#9d938880 82%,transparent); }
-.inventory-scroll-thumb { position:absolute; left:50%; width:3px; transform:translateX(-50%); background:linear-gradient(transparent,#c2b5a2 25%,#c2b5a2 75%,transparent); }
-.inventory-scroll:focus-visible, .inventory-scrollbar:focus-visible { outline:2px solid #e6b778; outline-offset:2px; }
-.inventory-results .grid { grid-template-columns:repeat(7,50px); }
-.inventory-group { margin:10px 0 5px; }
-@media (max-width:760px), (max-height:500px) { .inventory-results .grid { grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); } }
