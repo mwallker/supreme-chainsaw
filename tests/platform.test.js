@@ -53,4 +53,12 @@ const behind = readdirSync(js, { recursive: true }).map((f) => f.replaceAll('\\'
   .filter((f) => /\bnativeOf\b|\.native\b/.test(readFileSync(new URL(f, js), 'utf8').replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, '')));
 assert.deepEqual(behind, [], 'these take the element behind a view');
 
+// The code of the pages keeps to the same rule: their module scripts are looked at. Plain scripts are the exceptions: ui/no-browser-menu.js, and the
+// one in vfx-showroom.html that reports failures, which has to work when no module loads. The element behind a view is for the renderer's canvas.
+const root = new URL('../', import.meta.url);
+const pages = readdirSync(root).filter((f) => f.endsWith('.html'))
+  .filter((f) => [...readFileSync(new URL(f, root), 'utf8').matchAll(/<script type="module">([\s\S]*?)<\/script>/g)]
+    .some(([, code]) => BROWSER.test(code.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, ''))));
+assert.deepEqual(pages, [], 'these pages reach the browser past js/platform/');
+
 console.log('Platform checks passed');

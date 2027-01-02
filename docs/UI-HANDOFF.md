@@ -2,7 +2,7 @@
 
 ## The campaign took over the glass, 2027-01-02
 
-The main menu, loading screen, backpack, skill bar, slots and close button are registered components (`js/ui/registry.js`) that the campaign and the interface page share. What the section below says of the campaign is out of date. Nothing of this has been run or looked at in a browser. `tests/inventory-ui.playwright.mjs` and its harness check the old backpack, whose styles are gone.
+The main menu, loading screen, backpack, skill bar, slots and close button are registered components (`js/ui/registry.js`) that the campaign and the interface page share. What the section below says of the campaign is out of date. Nothing of this has been run or looked at in a browser. The old browser test of the backpack (`tests/inventory-ui.playwright.mjs` and its harness) was removed with the old backpack's styles.
 
 ## Where we stopped: backpack and slots in stained glass, 2026-12-31
 

@@ -35,6 +35,8 @@ another technology, and then only `js/platform/` is to be written anew.
   `js/net/transports/`, which are the adapters of the network, and `js/ui/no-browser-menu.js`, which every page loads as
   a plain script before all else. The interface draws on no canvas of its own: what moves over the scene is styled views,
   as in `js/ui/weather.js`. What every JavaScript runtime has, such as `performance.now()` and `URL`, is not the browser.
+- The code of the pages keeps to the rule too. The one other exception is the plain script of `vfx-showroom.html` that reports
+  failures, which has to work when no module loads.
 - `tests/platform.test.js` fails on the browser anywhere else.
 
 ## HUD components are registered modules

@@ -186,7 +186,7 @@ Build it through the adapter in `js/platform/`, never with the DOM or an API of 
 the adapter" in `AGENTS.md`. Styles stay in CSS files, by class. Draw on no canvas: what moves over the scene is views that CSS
 animates with transforms, as `css/weather.css` does for the weather.
 
-Reuse the helpers that exist, and make a new shared one rather than a copy: `js/ui/dom.js` for elements, `js/util.js` for `clamp` and
+Reuse the helpers that exist, and make a new shared one rather than a copy: `js/platform/view.js` for views, `js/util.js` for `clamp` and
 `esc`, and the registered components for anything one clicks. See AGENTS.md.
 
 | Part | Where |
