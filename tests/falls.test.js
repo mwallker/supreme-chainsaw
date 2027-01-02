@@ -6,7 +6,8 @@ const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent(
   `export const resolve = (s, c, next) => s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c);`));
 
-const { biomes, biomeWater, hill, hillLevel, layoutBiome, stage, SIDE } = await import('../js/render/vfx/biome-profiles.js');
+const { biomes, biomeWater, hill, hillLevel, layoutBiome, SIDE } = await import('../js/render/vfx/biome-profiles.js');
+const { stage } = await import('../js/render/vfx/stage.js');
 const { HOME, PLOT } = await import('../js/render/vfx/relief.js');
 const { FALLS, clearArc, fallsPlan, needed } = await import('../js/render/vfx/falls-plan.js');
 const { dressFalls, fallLevel, shapeFalls } = await import('../js/render/vfx/waterfalls.js');

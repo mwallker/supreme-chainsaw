@@ -147,3 +147,7 @@ export const EVENT = Object.freeze({
   ITEM_COLLECTED: 'item_collected', ITEM_CRAFTED: 'item_crafted', ITEM_EQUIPPED: 'item_equipped', ITEM_PURCHASED: 'item_purchased',
   ITEM_TRANSFERRED: 'item_transferred', CONSUMABLE_USED: 'consumable_used', RESTED: 'rested',
 });
+
+// ---- stained glass
+/** How a square of glass is cut into panes, see planTile() in ui/glass/tile.js. */
+export const CUT = Object.freeze({ CELLS: 'cells', TRIANGLES: 'triangles' });

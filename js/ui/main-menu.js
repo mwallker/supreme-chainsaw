@@ -1,6 +1,7 @@
 // The main menu in stained glass: a panel with the name of the game and its options, of which the one pointed at has a frame. It knows nothing
 // of campaigns: whoever makes it says what the options are and what they do. Styles are in css/glass-menu.css.
-import { dressInGlass, MENU_OPTION, MENU_PANEL } from './glass/glass.js';
+import { MENU_OPTION, MENU_PANEL } from '../data/glass.js';
+import { dressInGlass } from './glass/glass.js';
 import { dressPlate } from './glass-plate.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';

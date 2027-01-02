@@ -12,7 +12,7 @@ import { weatherAt } from './weather.js';
 import { canKindle, surfaceAt, applyElement, spill, isToxicWater, addStatus, heal, damageObject, SURF } from './rules.js';
 import { STATUS } from '../data/statuses.js';
 import { tierOfPotency } from '../data/liquids.js';
-import { phaseOf } from './light.js';
+import { phaseOf } from './daytime.js';
 import { addItem, countItem } from './entities.js';
 import { isCreature } from './map.js';
 import { questOptions } from './quests.js';

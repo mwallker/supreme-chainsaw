@@ -1,6 +1,7 @@
 // The hill of the playground: it leaves the stage and the water alone, rises gently on one side and breaks off on the others.
 import assert from 'node:assert/strict';
-import { biomes, biomeWater, hill, hillLevel, layoutBiome, stage, SIDE } from '../js/render/vfx/biome-profiles.js';
+import { biomes, biomeWater, hill, hillLevel, layoutBiome, SIDE } from '../js/render/vfx/biome-profiles.js';
+import { stage } from '../js/render/vfx/stage.js';
 import { FIRST, HOME, PLOT } from '../js/render/vfx/relief.js';
 import { WorldMap } from '../js/gameplay/map.js';
 import { CELL, hx, hz, worldToHex } from '../js/gameplay/hex.js';

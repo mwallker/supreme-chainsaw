@@ -1,0 +1,14 @@
+{
+  "forbidden": [
+    {
+      "name": "no-cycle",
+      "comment": "No module may import itself through others, by import or by import(). A worker started with new URL() is not followed.",
+      "severity": "error",
+      "from": {},
+      "to": { "circular": true }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "^(vendor|node_modules)/" }
+  }
+}

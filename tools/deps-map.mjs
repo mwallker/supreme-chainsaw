@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// What each page pulls in. There is no build: the browser loads every file that the chain of imports reaches, whole.
+// What each page pulls in from the sources: served as they are, the browser loads every file that the chain of imports reaches, whole.
+// What `npm run build` puts into dist/ is not what is measured here.
 //
 //   npm run deps                       -> .perf/deps-map.html, the game, the playground, the catalog and the stress test
 //   npm run deps -- some-page.html     -> only the pages named
@@ -85,6 +86,7 @@ const layerOf = (id) => {
   if (id.endsWith('.css')) return 'css';
   if (id.startsWith('vendor/')) return 'vendor';
   if (id.startsWith('js/data/')) return 'data';
+  if (id.startsWith('js/blueprints/')) return 'blueprints';
   if (id.startsWith('js/gameplay/')) return 'gameplay';
   if (id.startsWith('js/net/')) return 'net';
   if (id.startsWith('js/ui/')) return 'ui';

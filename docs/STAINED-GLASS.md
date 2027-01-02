@@ -4,7 +4,8 @@ Frames for menus, drawn from numbers: opal and blue glass in pale lead, after th
 `ui-components.html`: **Main menu**, **Panel** and **Menu option** are made of them. The address keeps what is changed, and **In code** gives the options to copy.
 
 ```js
-import { dressInGlass, glassCanvas, MENU_OPTION, MENU_PANEL } from './js/ui/glass/glass.js';
+import { MENU_OPTION, MENU_PANEL } from './js/data/glass.js'; // the settings: change the menu's look there
+import { dressInGlass, glassCanvas } from './js/ui/glass/glass.js';
 
 const frame = dressInGlass(panel, { ...MENU_PANEL, seed: 7 }); // behind the content of an element, and always at its size
 frame.update({ seed: 8 });
@@ -31,7 +32,7 @@ Which options suit which element is in the [interface guide](UI-STYLE.md#frames)
 | `texture` | Strength of the clouds and flecks in the glass | 1 |
 | `field`, `fade` | How solid the middle is, and how much of that it loses towards its centre | 1, 0 |
 | `wash` | Blue that runs into the middle from the short sides | 0, in `MENU_OPTION` 1 |
-| `colors` | Replaces some of `COLORS` in `paint.js` | |
+| `colors` | Replaces some of `COLORS` in `js/data/glass.js` | |
 | `ratio` | Device pixels per CSS pixel | the screen's, at most 2; `glassCanvas` 1 |
 
 ## Squares
@@ -40,7 +41,8 @@ A slot for an item or a skill is glass all over, cut as the painted slots of the
 square. **Backpack**, **Skill bar**, **Item slot** and **Skill slot** on `ui-components.html` show them.
 
 ```js
-import { dressInGlass, ITEM_SLOT, SKILL_SLOT } from './js/ui/glass/glass.js';
+import { ITEM_SLOT, SKILL_SLOT } from './js/data/glass.js';
+import { dressInGlass } from './js/ui/glass/glass.js';
 import { createSlot, SLOT } from './js/ui/slot.js';
 
 dressInGlass(element, { ...SKILL_SLOT, tint: '#4aa3df', dark: true }); // the glass alone
@@ -105,9 +107,9 @@ pane by pane. **Loading screen** on `ui-components.html` shows them. `createDawn
 
 ## Dark glass
 
-`dark: true` takes smoked glass in pewter, `NIGHT` in `paint.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
+`dark: true` takes smoked glass in pewter, `NIGHT` in `js/data/glass.js`, for squares and for frames. Blue corners of a frame, and stars, stay as they are.
 
 ## Files
 
-`plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows, `bar.js` progress bars. Only `glass.js` needs a browser. The styles of a menu are in
+`js/data/glass.js` holds the settings of each element and the colors. In `js/ui/glass/`, `plan.js` says where the lead runs, `paint.js` turns that into pixels, and `glass.js` puts them on a page. `tile.js` plans the squares and the sheets, `window.js` whole windows, `bar.js` progress bars. Only `glass.js` needs a browser. The styles of a menu are in
 `css/glass-menu.css`, those of a smoked window in `css/smoked-window.css`.

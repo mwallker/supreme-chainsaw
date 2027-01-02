@@ -34,7 +34,8 @@ The painted pictures of items and skills belong to every look. [ITEM-ART-STYLE.m
 4. The smaller or busier an element, the fewer lines in its frame.
 5. Everything works by mouse, keyboard and touch.
 6. Nothing says something by color alone.
-7. Frames come from `dressInGlass()`. Do not draw glass in CSS, in SVG or as an image file.
+7. Frames come from `dressInGlass()`. Do not draw glass in CSS, in SVG or as an image file. Keep the layers apart: the settings of an element's look are in
+   `js/data/glass.js`, the drawing in `js/ui/glass/`, and the module that puts the element together takes the first and calls the second.
 8. Every element is on `ui-components.html`, with its states and its settings.
 
 ## Color
@@ -43,7 +44,7 @@ Contrast is measured against the white field. Text needs at least 4.5, signs and
 
 | Role | Color | Contrast | From |
 |---|---|---|---|
-| Field | `#fefdfe` | | `COLORS.field` in `js/ui/glass/paint.js` |
+| Field | `#fefdfe` | | `COLORS.field` in `js/data/glass.js` |
 | Text, headings | `#26345f` | 11.9; 10.4 on opal glass | `css/glass-menu.css` |
 | Secondary text | `#5d6680` | 5.6 | `ui-components.html` |
 | Selected, links, focus ring | `#1f45cf` | 7.4; 5.9 on the blue wash | `css/glass-menu.css` |
@@ -58,12 +59,12 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Role | Color | Contrast | From |
 |---|---|---|---|
-| Field | `#171b2b` | | `NIGHT.field` in `js/ui/glass/paint.js` |
+| Field | `#171b2b` | | `NIGHT.field` in `js/data/glass.js` |
 | Text | `#e8ecfb` | 14.5 | `css/slot.css` |
 | Selected, focus ring | `#8fb4ff` | 8.3 | `css/slot.css` |
 
 - Light and dark are not mixed inside one window.
-- The colors of glass and lead are `COLORS` in `paint.js`. Change them there or with the option `colors`, not with CSS filters.
+- The colors of glass and lead are `COLORS` in `js/data/glass.js`. Change them there or with the option `colors`, not with CSS filters.
 - Colors of game things have one home each: targets in `js/data/targets.js`, statuses in `js/data/statuses.js`, rarity in `js/data/items.js`. Take them from there. They
   were chosen for dark ground, so on the white field use them for a sign or an edge and not for text.
 - When a second style sheet needs one of these values, move it into a CSS variable that both use. Do not copy it a third time.
@@ -93,7 +94,7 @@ Dark glass (`dark: true`) has these instead, measured against its own field:
 
 | Element | Preset | `detail` | Smallest size |
 |---|---|---|---|
-| Main menu, title screen | `MENU_PANEL` | 1 | 300 × 440 |
+| Main menu, title screen, at the left edge and as high as the screen | `MENU_PANEL` | 1 | 300 × 440 |
 | Window, dialog | `MENU_PANEL` | .5 | 360 × 260 |
 | Small box, tooltip that stays | `MENU_PANEL` | .25 | 260 × 110 |
 | Selected option, main button | `MENU_OPTION` | 1 in the menu, else .25 | 180 × 44 |
@@ -196,7 +197,8 @@ An element is a function that builds itself, tells what happened through callbac
 
 ```js
 // js/ui/question.js
-import { dressInGlass, MENU_PANEL } from './glass/glass.js';
+import { MENU_PANEL } from '../data/glass.js';
+import { dressInGlass } from './glass/glass.js';
 
 import { make } from './dom.js';
 
@@ -292,6 +294,8 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
 | A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
+| Frames that filled whatever was around their element, so that the whole menu was drawn over on pointing: `dressInGlass()` on an element not yet in the page | The canvas keeps inside its element, and pointing changes only that option |
+| The panel of the main menu as a box that floats at the left, with room above and below | A column at the left edge over the whole height, painted at its real size and never stretched |
 | Pointers with even triangles of glass, smooth silver and shapes drawn from memory: unlike the reference | Lines traced from `docs/ui-style/pointers.webp`, colors measured in it: `node tools/pointers/fit.mjs` |
 
 ## How the backpack was chosen

@@ -15,12 +15,13 @@
     "perf:paint": "node tools/perf-buildings.mjs --only paint",
     "stress": "node tools/stress.mjs",
     "deps": "node tools/deps-map.mjs",
-    "lint": "oxlint",
+    "lint": "oxlint && depcruise js --config .dependency-cruiser.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc && tsc -p tsconfig.gameplay.json"
   },
   "devDependencies": {
+    "dependency-cruiser": "18.9.1",
     "esbuild": "0.28.2",
     "oxlint": "1.99.0",
     "playwright": "1.66.1",
