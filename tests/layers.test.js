@@ -10,6 +10,8 @@ const LAYERS = [
   ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|render\/\w+\/showroom\.js|ui\/components\/[\w-]+\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
   // What builds and finds elements, and keeps choices in the browser: for every part of the interface, the developer tools and the drawing code too.
   ['dom', /^ui\/(dom|storage)\.js$/],
+  // The adapter to what shows the interface and runs it, here the browser. It imports nothing but itself.
+  ['platform', /^platform\//],
   // Helpers of the pages and tools, one module for each: nothing the campaign's interface or drawing code may import.
   ['tools', /^ui\/tools\/[\w-]+\.js$/],
   // Tools for developers: the performance panel and the views of overdraw and of the mesh.
@@ -25,11 +27,12 @@ const MAY_IMPORT = {
   gameplay: ['gameplay', 'data'],
   net: ['net', 'gameplay', 'data'],
   dom: ['dom'],
+  platform: ['platform'],
   tools: ['tools', 'dom'],
-  render: ['render', 'dom', 'gameplay', 'data'],
-  ui: ['ui', 'dom', 'render', 'gameplay', 'data'],
-  devtools: ['devtools', 'tools', 'dom', 'render', 'gameplay', 'data'],
-  apps: ['apps', 'devtools', 'tools', 'ui', 'dom', 'render', 'net', 'gameplay', 'data'],
+  render: ['render', 'platform', 'dom', 'gameplay', 'data'],
+  ui: ['ui', 'platform', 'dom', 'render', 'gameplay', 'data'],
+  devtools: ['devtools', 'tools', 'platform', 'dom', 'render', 'gameplay', 'data'],
+  apps: ['apps', 'devtools', 'tools', 'ui', 'platform', 'dom', 'render', 'net', 'gameplay', 'data'],
 };
 /** These run in Node as well, so they take nothing from outside js/, such as three. */
 const HEADLESS = new Set(['data', 'gameplay', 'net']);
