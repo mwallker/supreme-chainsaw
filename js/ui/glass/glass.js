@@ -1,6 +1,6 @@
 // Stained-glass frames for the interface. A frame is drawn from numbers alone, and the same options always give the same picture:
 //
-//     const glass = dressInGlass(panel, { ...MENU_PANEL, seed: 7 });   // a frame behind the content of an element, at whatever size that has
+//     const glass = dressInGlass(panel, { ...MENU_PANEL, seed: 7 });   // a frame behind the content of an element, at whatever size that has; MENU_PANEL is in js/data/glass.js
 //     glass.update({ seed: 8 });  glass.dispose();
 //     const canvas = glassCanvas({ width: 900, height: 1500, seed: 7 });   // or a picture by itself, at once
 //     dressInGlass(panel, { ...MENU_PANEL, detail: .5 });   // with fewer lines
@@ -14,9 +14,6 @@ import { workshop } from '../../render/buildings/workshop.js';
 import { CUT } from './tile.js';
 import { perform, roomIn } from './work.js';
 
-/** The background of a menu, and what goes round the option that is selected in it. */
-export const MENU_PANEL = Object.freeze({ seed: 1 });
-export const MENU_OPTION = Object.freeze({ seed: 1, wash: 1 });
 /** Squares that hold a picture. The many of a backpack stay behind their small pictures: a thin edge, fine grooves instead of lead, and muted, even glass. A skill has a rail with cut corners. */
 export const ITEM_SLOT = Object.freeze({ cut: CUT.CELLS, seed: 4, cells: 6, heart: .42, sunk: 1, seam: .85, relief: .35, tone: .1, vivid: .7, texture: .35, facets: 1, grain: 1, lead: 1.5, border: 0, corner: 0 });
 /** What dark item slots add to that: glass of middling depth in a thin edge of bronze, so that the slots stand out from the dark field. */

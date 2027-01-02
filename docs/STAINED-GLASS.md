@@ -4,7 +4,8 @@ Frames for menus, drawn from numbers: opal and blue glass in pale lead, after th
 `ui-components.html`: **Main menu**, **Panel** and **Menu option** are made of them. The address keeps what is changed, and **In code** gives the options to copy.
 
 ```js
-import { dressInGlass, glassCanvas, MENU_OPTION, MENU_PANEL } from './js/ui/glass/glass.js';
+import { MENU_OPTION, MENU_PANEL } from './js/data/glass.js'; // the settings: change the menu's look there
+import { dressInGlass, glassCanvas } from './js/ui/glass/glass.js';
 
 const frame = dressInGlass(panel, { ...MENU_PANEL, seed: 7 }); // behind the content of an element, and always at its size
 frame.update({ seed: 8 });

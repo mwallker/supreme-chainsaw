@@ -34,7 +34,8 @@ The painted pictures of items and skills belong to every look. [ITEM-ART-STYLE.m
 4. The smaller or busier an element, the fewer lines in its frame.
 5. Everything works by mouse, keyboard and touch.
 6. Nothing says something by color alone.
-7. Frames come from `dressInGlass()`. Do not draw glass in CSS, in SVG or as an image file.
+7. Frames come from `dressInGlass()`. Do not draw glass in CSS, in SVG or as an image file. Keep the layers apart: the settings of an element's look are in
+   `js/data/glass.js`, the drawing in `js/ui/glass/`, and the module that puts the element together takes the first and calls the second.
 8. Every element is on `ui-components.html`, with its states and its settings.
 
 ## Color
@@ -193,7 +194,8 @@ An element is a function that builds itself, tells what happened through callbac
 
 ```js
 // js/ui/question.js
-import { dressInGlass, MENU_PANEL } from './glass/glass.js';
+import { MENU_PANEL } from '../data/glass.js';
+import { dressInGlass } from './glass/glass.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
