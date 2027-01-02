@@ -9,6 +9,7 @@ import { houseShift } from '../../gameplay/walking.js';
 import { choices, cottagePlan, options } from '../../blueprints/house.js';
 import { stains } from '../../blueprints/woods.js';
 import { layOutElements } from './catalog.js';
+import { make } from '../../ui/dom.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
 /** The menus of the panel under their headings: the title of each choice in blueprints/house.js and of its values. */
@@ -48,7 +49,6 @@ export function mountBuilding(r,panel,rebuild) {
     panel.append(label);
     return control;
   };
-  const make = (tag,props) => Object.assign(document.createElement(tag),props);
   const seed = row('Seed',make('input',{type:'number', id:'houseSeed', min:0, max:2**32-1, required:true}));
   const another = make('button',{textContent:'Another cottage'});
   panel.append(another);

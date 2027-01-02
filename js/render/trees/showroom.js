@@ -7,6 +7,7 @@ import { stage } from '../vfx/biomes.js';
 import { createCreature, createTrees, prepareTrees } from '../models/world-models.js';
 import { kinds, options, treePlan } from '../../blueprints/tree.js';
 import { species } from '../../blueprints/tree-species.js';
+import { make } from '../../ui/dom.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
 const scenes = {one:'One tree', heights:'Eight seeds', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
@@ -27,7 +28,6 @@ export function mountTrees(r,panel) {
   let plan, wood, coming, woodsman, shown = false, figure = false, distant = false, still = false;
 
   // ---- controls
-  const make = (tag,props) => Object.assign(document.createElement(tag),props);
   const row = (title,control,output) => { const label = make('label'); label.append(title,...(output ? [output] : []),control); panel.append(label); return control; };
   const seed = row('Seed',make('input',{type:'number', id:'treeSeed', min:0, max:2**32-1, required:true})), another = make('button',{textContent:'Another tree'});
   panel.append(another);

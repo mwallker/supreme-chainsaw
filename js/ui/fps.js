@@ -9,6 +9,7 @@ import { PART_NAMES, Refresh, STAGE, STAGE_NAMES, frameCost, limitOf, part, part
 import { LAYER_COLOURS } from '../render/overdraw-scale.js';
 import { measureWith } from '../render/measure.js';
 import { frameGraph, overdrawKey, whyTable } from './frame-table.js';
+import { make } from './dom.js';
 import { DrawList } from '../render/draw-list.js';
 import { drawTable } from './draw-table.js';
 
@@ -30,8 +31,7 @@ function ensureOverlay(parent) {
   visible = read(KEY) !== 'off';
   try { const kept = JSON.parse(read(LIST_KEY)); listed = !!kept?.listed; for (const name of kept?.open || []) open.add(name); } catch { /* not ours */ }
   explained = read(WHY_KEY) === 'open';
-  el = document.createElement('div');
-  el.id = 'performance'; // pages make room for it by this name
+  el = make('div', { id: 'performance' }); // pages make room for it by this name
   el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;padding:3px 7px;border-radius:4px;' +
     'font:11px/1.35 ui-monospace,Consolas,monospace;color:#cfe;background:rgba(0,0,0,.55);' +
     'pointer-events:none;white-space:pre;user-select:none';
@@ -43,7 +43,7 @@ function ensureOverlay(parent) {
   why = whyTable(el);
   limit = opener('Limited by ', 'List the stages of a frame, and what happened in slow ones', () => { explained = !explained; save(WHY_KEY, explained ? 'open' : 'closed'); });
   graph = frameGraph(el);
-  text = document.createElement('div');
+  text = make('div');
   el.appendChild(text);
   expand();
   addEventListener('keydown', (e) => {
@@ -60,9 +60,7 @@ function ensureOverlay(parent) {
   listen();
 }
 function opener(name, title, press) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.title = title;
+  const button = make('button', { type: 'button', title });
   button.style.cssText = 'display:block;margin:0;padding:0;border:0;background:none;box-shadow:none;min-width:0;min-height:0;font:inherit;color:inherit;text-align:left;cursor:pointer;pointer-events:auto';
   button.onmousedown = (e) => e.preventDefault(); // or it would keep the keyboard, and the space bar press it again
   button.onclick = () => { press(); expand(); };

@@ -11,7 +11,7 @@ import { elementColor } from '../../gameplay/elements.js';
 import { esc } from '../../util.js';
 import { skillIcon } from '../skill-art.js';
 import { createComponent, HUD_DARK } from '../components.js';
-import { $ } from './dom.js';
+import { $, make } from '../dom.js';
 import { Part } from './part.js';
 import { creatureTip } from './tips.js';
 import { COMPONENT, SKILL_LOOK } from '../enums.js';
@@ -132,8 +132,7 @@ export class CombatBar extends Part {
     });
   }
   createPartyCard(id) {
-    const card = document.createElement('article');
-    card.className = 'party-card';
+    const card = make('article', { className: 'party-card' });
     card.dataset.eid = id;
     card.innerHTML = `<div class="party-face">
       <div class="party-content"></div><button class="party-center" type="button"></button>

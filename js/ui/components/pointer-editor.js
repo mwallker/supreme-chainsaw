@@ -2,8 +2,8 @@
 import { TARGETS } from '../../data/targets.js';
 import { paintPointer, pointerPicture, POINTER_SIZE, POINTERS, SIGNS, signOf } from '../glass-pointers.js';
 import { checkedChoices, keepChoices, LIMITS, readChoices, SIZES } from '../pointer-choices.js';
+import { make } from '../dom.js';
 
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const nameOf = (kind) => TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach');
 const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
 const LARGE = 192;

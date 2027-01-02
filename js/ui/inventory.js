@@ -4,7 +4,7 @@ import { matchCombination, describeResult, stackAt } from '../gameplay/crafting.
 import { esc } from '../util.js';
 import { itemIcon } from './item-art.js';
 import { itemTip } from './hud/tips.js';
-import { $$ } from './hud/dom.js';
+import { $$, make } from './dom.js';
 
 // Keep the original indices so a host can attach actions without sorting its inventory.
 export function inventoryView(stacks, { query = '', type = '', sort = 'slot', group = false } = {}) {
@@ -49,7 +49,7 @@ export class Inventory {
     this.scrollObserver?.disconnect();
     const host = this.host, me = host.me(), state = this.state;
     const gold = countItem(me, 'gold'), used = me.inv.filter(Boolean).length;
-    const shell = document.createElement('div'); shell.className = 'inventory-shell';
+    const shell = make('div', { className: 'inventory-shell' });
     const categories = [ ['', 'All items', '✣'], ['equipment', 'Equipment', '⚔'], ['consumables', 'Consumables', '⚗'], ['materials', 'Materials', '◆'], ['other', 'Other items', '▣'] ];
     const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
     shell.innerHTML = `<div class="inventory-layout"><div class="inventory-categories" role="group" aria-label="Item categories">${categories.map(([id,label,glyph]) => `<button type="button" class="inventory-category" data-type="${id}" aria-label="${label}" title="${label}" aria-pressed="${state.type === id}">${glyph}</button>`).join('')}</div>
@@ -111,9 +111,9 @@ export class Inventory {
     sort.onchange = () => { state.sort = sort.value; scroll.scrollTop = 0; draw(); };
     group.onclick = () => { state.group = !state.group; group.setAttribute('aria-pressed', String(state.group)); scroll.scrollTop = 0; draw(); };
     body.replaceChildren(shell);
-    const foot = document.createElement('div'); foot.className = 'inv-foot';
+    const foot = make('div', { className: 'inv-foot' });
     foot.innerHTML = `<span class="subtle">${used} / 32 slots</span><span class="gold">¤ ${gold}</span>`;
-    const help = document.createElement('p'); help.className = 'subtle';
+    const help = make('p', { className: 'subtle' });
     help.innerHTML = host.touchMode ? 'Tap an item for everything you can do with it: use, equip, throw, <b>combine with another item</b>, use it on something in the world, give it to a friend.' : 'Click an item for actions. <b>Drag an item onto another to combine them</b> — onto the world to use it there, onto a party member to hand it over, onto the character sheet (P) to equip it.';
     body.append(foot, help); draw();
     if (typeof ResizeObserver !== 'undefined') { this.scrollObserver = new ResizeObserver(syncScroll); this.scrollObserver.observe(scroll); this.scrollObserver.observe(contents); }

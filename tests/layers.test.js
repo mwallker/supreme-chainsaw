@@ -8,6 +8,8 @@ import path from 'node:path';
 const LAYERS = [
   // Pages and what only one page needs: the panels and previews of the playground, the catalog, the stress test.
   ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|(render|ui)\/\w+\/showroom\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
+  // What builds and finds elements, and keeps choices in the browser: for every part of the interface, the developer tools and the drawing code too.
+  ['dom', /^ui\/(dom|storage)\.js$/],
   // Tools for developers: the performance panel and the views of overdraw and of the mesh.
   ['devtools', /^(render\/(draw-list|frame-cost|gpu-cost|overdraw|overdraw-scale|mesh-view)\.js|render\/shaders\/(mesh-view|overdraw)\.glsl\.js|ui\/(fps|frame-table|draw-table)\.js)$/],
   ['data', /^((data|blueprints)\/.+|rng\.js)$/],
@@ -20,10 +22,11 @@ const MAY_IMPORT = {
   data: ['data'],
   gameplay: ['gameplay', 'data'],
   net: ['net', 'gameplay', 'data'],
-  render: ['render', 'gameplay', 'data'],
-  ui: ['ui', 'render', 'gameplay', 'data'],
-  devtools: ['devtools', 'render', 'gameplay', 'data'],
-  apps: ['apps', 'devtools', 'ui', 'render', 'net', 'gameplay', 'data'],
+  dom: ['dom'],
+  render: ['render', 'dom', 'gameplay', 'data'],
+  ui: ['ui', 'dom', 'render', 'gameplay', 'data'],
+  devtools: ['devtools', 'dom', 'render', 'gameplay', 'data'],
+  apps: ['apps', 'devtools', 'ui', 'dom', 'render', 'net', 'gameplay', 'data'],
 };
 /** These run in Node as well, so they take nothing from outside js/, such as three. */
 const HEADLESS = new Set(['data', 'gameplay', 'net']);

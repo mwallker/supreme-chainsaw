@@ -3,6 +3,7 @@
 import { setFinest } from '../render/detail.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
+import { make } from './dom.js';
 
 const KEY = 'emberwake.settings.v1';
 /** What there is to choose: yes or no, one of the `options`, or a number in a `range`, where 1 is 100%. `initial` is how the game looks when nobody has chosen anything. */
@@ -43,8 +44,6 @@ function apply(r, values, reduced) {
   r.setResolution(values.resolution);
   if (r.sun.castShadow !== values.shadows) { r.sun.castShadow = values.shadows; r.gl.shadowMap.needsUpdate = true; }
 }
-
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
 /**
  * Builds the window. `initial` replaces initial values for this page, as long as nobody has chosen others. `reduced` says that the page runs with

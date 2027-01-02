@@ -6,6 +6,7 @@ import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
 import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
 import { stains } from '../../blueprints/woods.js';
+import { make } from '../../ui/dom.js';
 
 const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest', strongbox:'Strongbox'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */
@@ -42,7 +43,6 @@ export function mountGoods(r,panel) {
   let things = [], visitor = null, shown = false, figure = false;
 
   // ---- controls
-  const make = (tag,props) => Object.assign(document.createElement(tag),props);
   const row = (title,control,output) => { const label = make('label'); label.append(title,...(output ? [output] : []),control); panel.append(label); return control; };
   const heading = text => panel.append(make('h3',{textContent:text}));
   const menu = (id,title,values,change = ()=>{}) => {

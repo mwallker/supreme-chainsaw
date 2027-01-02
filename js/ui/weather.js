@@ -2,6 +2,7 @@
 // that says what the sky is doing and which way the wind blows. It only reads the world state; the sim owns the weather.
 import { weatherAt, windAt, WX } from '../gameplay/weather.js';
 import { lightingOf } from '../gameplay/light.js';
+import { make } from './dom.js';
 
 /** Text for the weather chip and its tooltip. */
 export function weatherSummary(state) {
@@ -18,11 +19,9 @@ let current = null;
 export function initWeather(view, renderer) {
   current?.destroy(); // entering a game again replaces the old overlay
   const game = document.getElementById('game');
-  const chip = document.createElement('div');
-  chip.id = 'wxchip';
+  const chip = make('div', { id: 'wxchip' });
   document.getElementById('topright')?.appendChild(chip);
-  const cv = document.createElement('canvas');
-  cv.id = 'wxfx';
+  const cv = make('canvas', { id: 'wxfx' });
   game.insertBefore(cv, document.getElementById('view').nextSibling);
   const ctx = cv.getContext('2d');
   const drops = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 0.8, p: Math.random() * 6.28 }));

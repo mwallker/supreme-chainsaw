@@ -18,7 +18,7 @@ import { previewElement, elementOf, elementOfThrow } from '../../gameplay/previe
 import { hitChance, describeHit, lightAt, LIGHT_NAMES, LIGHT_ICONS, LIGHT_PENALTY } from '../../gameplay/light.js';
 import { itemIcon } from '../item-art.js';
 import { OUT_OF_REACH } from '../cursors.js';
-import { $ } from './dom.js';
+import { $, make } from '../dom.js';
 import { Part } from './part.js';
 import { TIP_DELAY } from './popups.js';
 import { creatureTip } from './tips.js';
@@ -71,7 +71,7 @@ export class Input extends Part {
   setHint(text) {
     let h = $('.targeting-hint');
     if (!text) { h?.remove(); return; }
-    if (!h) { h = document.createElement('div'); h.className = 'targeting-hint'; $('#game').appendChild(h); }
+    if (!h) { h = make('div', { className: 'targeting-hint' }); $('#game').appendChild(h); }
     h.textContent = text;
   }
   useSkill(id) {

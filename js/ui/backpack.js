@@ -12,11 +12,10 @@ import { createSlot, SLOT } from './slot.js';
 import { itemTip } from './hud/tips.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
+import { make } from './dom.js';
 
 /** How long the fade is, in pixels, at an edge of the list beyond which there is more. */
 const FADE = 32;
-
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
 /** What the inventory asks of the game, handed on to the panels of the campaign. */
 function inGame(game) {

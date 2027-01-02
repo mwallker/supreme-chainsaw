@@ -5,6 +5,7 @@ import { TARGET } from '../data/enums.js';
 import { POINTER_ART } from '../data/pointer-art.js';
 import { measure, rings, within } from '../data/vector-path.js';
 import { vnoise } from '../rng.js';
+import { make } from './dom.js';
 
 /** A pointer is about 390 units across. */
 const ACROSS = 392, MARGIN = 10;
@@ -183,7 +184,7 @@ export function* picturing(kind, size, choices = {}) {
   if (made.size > 100) made.delete(made.keys().next().value); // many are tried in the editor
   const drawn = [];
   for (const side of [size, size * 2]) {
-    const { pixels, spot } = yield* painting(kind, side, choices), canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+    const { pixels, spot } = yield* painting(kind, side, choices), canvas = make('canvas', { width: side, height: side });
     canvas.getContext('2d').putImageData(new ImageData(pixels, side, side), 0, 0);
     drawn.push({ url: canvas.toDataURL(), spot });
   }

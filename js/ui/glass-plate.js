@@ -1,8 +1,8 @@
 // What one clicks and types in inside of a window of light glass: plates in the glass and lead of its frame, planned by planPlate() in glass/window.js.
 // One that is chosen, open or typed in glows like a chosen slot. Styles are in css/glass-plate.css, the glow is in css/slot.css.
 import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
+import { make } from './dom.js';
 
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const sign = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
 const SEARCH = sign('<circle cx="10" cy="10" r="5.5"/><path d="m14 14 5 5"/>');
 

@@ -13,6 +13,7 @@
 import { workshop } from '../../render/buildings/workshop.js';
 import { CUT } from './tile.js';
 import { perform, roomIn } from './work.js';
+import { make } from '../dom.js';
 
 /** The background of a menu, and what goes round the option that is selected in it. */
 export const MENU_PANEL = Object.freeze({ seed: 1 });
@@ -36,7 +37,7 @@ function draw(canvas, { width, height, data }) {
 }
 
 /** A canvas with a frame, painted before this returns. For a large one that takes about a second: see dressInGlass() for a way that keeps the page going. */
-export const glassCanvas = (options) => draw(document.createElement('canvas'), perform(options).result);
+export const glassCanvas = (options) => draw(make('canvas'), perform(options).result);
 
 let shop = null;
 /** Small pictures by their options, `KEEP` pixels in all. The options of a menu are mostly of one size, so they share one, and so do slots of one color. */
@@ -63,7 +64,7 @@ function paint(task) {
  */
 export function dressInGlass(element, options = {}) {
   let own = { ...options }, asked = 0, gone = false;
-  const canvas = Object.assign(document.createElement('canvas'), { className: 'glass' });
+  const canvas = make('canvas', { className: 'glass' });
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: '-1', pointerEvents: 'none' });
   if (getComputedStyle(element).position === 'static') element.style.position = 'relative';
