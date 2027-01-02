@@ -36,7 +36,7 @@ class BrowserSocket {
   close() { setImmediate(() => { if (this.server.readyState !== 1) return; this.server.readyState = 2; this.room.webSocketClose(this.server); this.readyState = this.server.readyState = 3; this.onclose?.({ code: 1005 }); }); }
 }
 globalThis.WebSocket = BrowserSocket;
-globalThis.EMBERWAKE_RELAY = 'wss://relay.test/';
+globalThis.RELAY = 'wss://relay.test/';
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
 const only = [relay];
 

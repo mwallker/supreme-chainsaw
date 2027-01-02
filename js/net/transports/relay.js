@@ -3,8 +3,8 @@
 import { Emitter } from '../../util.js';
 import { Channel } from '../channel.js';
 
-/** Address of the relay, wss://… . The build puts in what the environment variable EMBERWAKE_RELAY says; without it the relay is not used. */
-const address = () => globalThis.EMBERWAKE_RELAY || '';
+/** Address of the relay, wss://… . The build puts in what the environment variable RELAY says; without it the relay is not used. */
+const address = () => globalThis.RELAY || '';
 
 const CHUNK = 250000; // of a message, well below what the relay takes
 const PATIENCE = 12000; // for the first answer
