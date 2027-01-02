@@ -1,7 +1,9 @@
 // The panels: backpack, crafting, character, journal, container, merchant, party and connection, and the log. They show the
 // state and send actions. What has to be aimed at the world is handed over to input.js.
 import { mountEffects } from '../../render/vfx/settings.js';
-import { nativeOf } from '../../platform/view.js';
+import { createPicture, createView, nativeOf } from '../../platform/view.js';
+import { ask, copyText, findById, pageAddress, pageSize, reload } from '../../platform/page.js';
+import { ELEMENT, EVENT } from '../../platform/enums.js';
 import { ITEMS, itemName, SHOP, sellPrice } from '../../data/items.js';
 import { OBJECTS, objName } from '../../data/objects.js';
 import { CLASSES, ATTRS } from '../../data/classes.js';
@@ -11,15 +13,30 @@ import { SKILLS } from '../../gameplay/skills.js';
 import { weaponOf, speedOf, armorOf, throwRange, throwAp, objectReach, objectThrowRange, objectThrowAp, critChance, countItem, statMult } from '../../gameplay/entities.js';
 import { matchCombination, describeResult, recipeMissing, stackAt, toolName } from '../../gameplay/crafting.js';
 import { questJournal } from '../../gameplay/quests.js';
-import { esc, dist } from '../../util.js';
-import { skillIcon } from '../skill-art.js';
-import { itemIcon } from '../item-art.js';
-import { $, $$, make } from '../dom.js';
+import { dist } from '../../util.js';
+import { skillArt } from '../skill-art.js';
+import { itemSign } from '../item-art.js';
 import { Part } from './part.js';
 import { itemTip } from './tips.js';
-import { Inventory } from '../inventory.js';
+import { createItemIcon, createStackSlot, Inventory } from '../inventory.js';
 import { createComponent, HUD_DARK } from '../components.js';
 import { COMPONENT } from '../enums.js';
+
+// Short ways to the views that the sheets are made of.
+const box = (classes, ...children) => createView(ELEMENT.BOX, { classes }, ...children);
+const text = (classes, ...children) => createView(ELEMENT.TEXT, { classes }, ...children);
+const para = (classes, ...children) => createView(ELEMENT.PARAGRAPH, { classes }, ...children);
+const strong = (...children) => createView(ELEMENT.STRONG, {}, ...children);
+const note = (...children) => createView(ELEMENT.NOTE, {}, ...children);
+const br = () => createView(ELEMENT.BREAK);
+function button(label, press, props = {}) {
+  const view = createView(ELEMENT.BUTTON, { text: label, ...props });
+  view.onPress(press);
+  return view;
+}
+const many = (stack) => (stack.q > 1 ? ' ×' + stack.q : '');
+const bar = (classes, percent) => box(classes, createView(ELEMENT.MARK, { style: { width: `${percent}%` } }));
+const listRow = (tip, ...children) => createView(ELEMENT.BOX, { classes: 'list-row', data: tip ? { tip } : {} }, ...children);
 
 export class Panels extends Part {
   /**
@@ -85,29 +102,24 @@ export class Panels extends Part {
   /** dock: 'l' (left, to the right of the party portraits), 'r' (right edge) or 'c' (floating, centred).
    *  Panels share a dock slot: opening one closes the other panels docked on the same side, like the sheets in Divinity. */
   makePanel(id, title, dock, width, icon = '') {
-    const p = make('div', { className: `panel dock-${dock} hidden`, id: 'panel-' + id });
-    p.style.width = width + 'px';
-    if (dock === 'c') Object.assign(p.style, { left: `calc(50% - ${width / 2}px)`, top: '64px' });
-    p.innerHTML = `<header>${icon ? `<span class="hic">${icon}</span>` : ''}<span class="t">${title}</span><button class="x" aria-label="Close" title="Close"></button></header><div class="body"></div>`;
-    $('#panels').appendChild(p);
-    $('.x', p).onclick = () => this.hide(id);
-    // drag
-    const h = $('header', p);
-    h.onmousedown = (ev) => {
-      if (ev.target.tagName === 'BUTTON') return;
-      const r = p.getBoundingClientRect(), ox = ev.clientX - r.left, oy = ev.clientY - r.top;
-      const mv = (e) => { p.style.left = e.clientX - ox + 'px'; p.style.top = Math.max(0, e.clientY - oy) + 'px'; p.style.right = 'auto'; p.style.bottom = 'auto'; };
-      const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); };
-      addEventListener('mousemove', mv); addEventListener('mouseup', up);
-    };
-    this.panels[id] = { el: p, body: $('.body', p), dock };
-    return p;
+    const style = { width: `${width}px`, ...(dock === 'c' && { left: `calc(50% - ${width / 2}px)`, top: '64px' }) };
+    const heading = text('t', title), body = box('body');
+    const header = createView(ELEMENT.HEADER, {}, icon && text('hic', icon), heading, button(undefined, () => this.hide(id), { classes: 'x', label: 'Close', title: 'Close' }));
+    const panel = createView(ELEMENT.BOX, { classes: `panel dock-${dock} hidden`, id: 'panel-' + id, style }, header, body);
+    findById('panels').add(panel);
+    header.onPointerDrag((press) => {
+      if (press.onButton) return null;
+      const from = panel.bounds(), ox = press.x - from.left, oy = press.y - from.top;
+      return ({ x, y }) => panel.setStyle('left', `${x - ox}px`).setStyle('top', `${Math.max(0, y - oy)}px`).setStyle('right', 'auto').setStyle('bottom', 'auto');
+    });
+    this.panels[id] = { el: panel, body, heading, dock };
+    return panel;
   }
   /** The backpack is a window of stained glass of its own, with the place and the manners of a panel. */
   makeBackpack() {
-    const el = make('div', { className: 'backpack-dock hidden', id: 'panel-inventory' });
-    $('#panels').appendChild(el);
-    this.panels.inventory = { el, body: el, dock: 'r' };
+    const dock = createView(ELEMENT.BOX, { classes: 'backpack-dock hidden', id: 'panel-inventory' });
+    findById('panels').add(dock);
+    this.panels.inventory = { el: dock, body: dock, dock: 'r' };
   }
   buildPanels() {
     // left: the character-side sheets · right: the backpack · centre: everything else
@@ -116,43 +128,42 @@ export class Panels extends Part {
     this.makePanel('character', 'Character', 'l', 400);
     this.makePanel('journal', 'Quest Journal', 'l', 460, '📜');
     this.makePanel('effects', 'Visual effects', 'r', 310);
-    mountEffects(this.panels.effects.body, this.on.effects);
+    mountEffects(nativeOf(this.panels.effects.body), this.on.effects);
     this.makePanel('net', 'Party & Connection', 'c', 380);
     this.makePanel('container', 'Container', 'l', 340);
     this.makePanel('shop', 'Merchant', 'l', 380);
-    $$('#menubar button[data-panel]').forEach((b) => (b.onclick = () => this.toggle(b.dataset.panel)));
-    $('#menubar [data-act=center]').onclick = () => { this.on.lookAt(); };
-    $('#menubar [data-act=log]').onclick = () => this.setLogOpen($('#logbox').classList.contains('hidden'));
-    $('#menubar [data-act=light]').onclick = (ev) => ev.currentTarget.classList.toggle('on', this.on.toggleLight());
+    const act = { center: () => this.on.lookAt(), log: () => this.setLogOpen(findById('logbox').hasClass('hidden')), light: (own) => own.setClass('on', this.on.toggleLight()) };
+    for (const item of findById('menubar').children()) {
+      const panel = item.data('panel'), does = act[item.data('act')];
+      if (panel) item.press(() => this.toggle(panel)); else if (does) item.press(() => does(item));
+    }
   }
-  small() { return innerWidth < 760 || innerHeight < 500; }
+  small() { const page = pageSize(); return page.width < 760 || page.height < 500; }
   show(id) {
     const dock = this.panels[id].dock, small = this.small();
     // bottom sheets (small screens): one at a time; otherwise one panel per docked side
     for (const k of Object.keys(this.panels)) if (k !== id && this.isOpen(k) && (small || (dock !== 'c' && this.panels[k].dock === dock))) this.hide(k);
-    this.panels[id].el.classList.remove('hidden'); this.renderPanel(id); this.syncMenu();
+    this.panels[id].el.setClass('hidden', false); this.renderPanel(id); this.syncMenu();
   }
   hide(id) {
-    this.panels[id].el.classList.add('hidden');
+    this.panels[id].el.addClass('hidden');
     if (id === 'container') this.container = null;
     if (id === 'shop') this.shop = null;
     this.syncMenu();
   }
   toggle(id) { this.isOpen(id) ? this.hide(id) : this.show(id); }
   setLogOpen(open) {
-    $('#logbox').classList.toggle('hidden', !open);
-    const button = $('#menubar [data-act=log]');
-    button.classList.toggle('on', open);
-    button.setAttribute('aria-expanded', String(open));
-    button.setAttribute('aria-label', open ? 'Close chat and log' : 'Open chat and log');
-    if (open) { const log = $('#log'); log.scrollTop = log.scrollHeight; }
-    else if (document.activeElement === $('#chat')) $('#chat').blur();
+    findById('logbox').setClass('hidden', !open);
+    const own = findById('menubar').children().find((item) => item.data('act') === 'log');
+    own.setClass('on', open).set({ expanded: open, label: open ? 'Close chat and log' : 'Open chat and log' });
+    if (open) { const log = findById('log'); log.scroll = log.scrollHeight; }
+    else findById('chat').dropFocus();
   }
-  isOpen(id) { return !this.panels[id].el.classList.contains('hidden'); }
+  isOpen(id) { return !this.panels[id].el.hasClass('hidden'); }
   syncMenu() {
-    $$('#menubar button[data-panel]').forEach((b) => b.classList.toggle('on', this.isOpen(b.dataset.panel)));
+    for (const item of findById('menubar').children()) if (item.data('panel')) item.setClass('on', this.isOpen(item.data('panel')));
     // the minimap and objectives make room for the right-hand panel
-    $('#game').classList.toggle('right-open', !this.small() && Object.keys(this.panels).some((k) => this.panels[k].dock === 'r' && this.isOpen(k)));
+    findById('game').setClass('right-open', !this.small() && Object.keys(this.panels).some((k) => this.panels[k].dock === 'r' && this.isOpen(k)));
   }
   renderPanel(id) {
     if (!this.me()) return;
@@ -162,36 +173,36 @@ export class Panels extends Part {
 
   renderJournal(body) {
     const S = this.S, info = S.levelInfo;
-    if (!info) { body.textContent = 'No active objectives.'; return; }
+    if (!info) { body.clear().add('No active objectives.'); return; }
     const alive = new Set(Object.values(S.entities).filter((e) => e.kind === 'enemy' && !e.dead).map((e) => e.grp));
     const next = info.encounters.find((e) => alive.has(e.id));
     const boss = info.encounters.find((e) => e.boss);
     const open = !boss || !alive.has(boss.id);
     const entries = questJournal(S);
     const labels = { available: 'Available', active: 'In progress', completed: 'Completed', failed: 'Failed' };
-    const quests = entries.length ? '<h4>Quests</h4>' + entries.map((entry) => `
-      <article class="quest-entry">
-        <h4>${esc(entry.title)}</h4><small class="quest-status ${entry.status}">${labels[entry.status]}${entry.pendingHandoff ? ' · Report back' : ''}</small>
-        <p>${esc(entry.objective)}</p>
-        ${entry.hint ? `<p class="subtle">${esc(entry.hint)}</p>` : ''}
-        ${entry.history.length ? `<ol>${entry.history.map((note) => `<li>${esc(note)}</li>`).join('')}</ol>` : ''}
-      </article>`).join('') : '';
-    body.innerHTML = `<div class="journal"><p class="journal-eyebrow">CURRENT CHAPTER</p><h3>${esc(info.name)}</h3><p class="subtle">Follow the road and clear the encounters to reach the Waygate.</p><h4>Objectives</h4>` +
-      info.encounters.map((e) => `<div class="journal-entry ${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}"><span aria-hidden="true">${alive.has(e.id) ? (e.boss ? '☠' : '◇') : '✓'}</span><span>${esc(e.name)}</span><small>${alive.has(e.id) ? (e === next ? 'Next' : 'Ahead') : 'Complete'}</small></div>`).join('') +
-      `<div class="journal-gate">${open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'}</div>` +
-      (S.victory ? '<div class="journal-gate">✦ Campaign complete!</div>' : '') +
-      `<p class="subtle">Elemental kills on this level: <b>${S.envKills || 0}</b>${this.me()?.combos ? ` · reactions you set off: <b>${this.me().combos}</b>` : ''}</p>` +
-      `<p class="subtle">Orange markers show campfires. Teal diamonds mark known quest contacts and clues.</p>` + quests + '</div>';
+    const h4 = (content) => createView(ELEMENT.MINOR_HEADING, { text: content });
+    const quests = entries.map((entry) => createView(ELEMENT.CARD, { classes: 'quest-entry' },
+      h4(entry.title), createView(ELEMENT.NOTE, { classes: `quest-status ${entry.status}`, text: `${labels[entry.status]}${entry.pendingHandoff ? ' · Report back' : ''}` }),
+      para('', entry.objective),
+      entry.hint && para('subtle', entry.hint),
+      entry.history.length && createView(ELEMENT.LIST, {}, ...entry.history.map((line) => createView(ELEMENT.ITEM, { text: line })))));
+    const combos = this.me()?.combos;
+    body.clear().add(box('journal',
+      para('journal-eyebrow', 'CURRENT CHAPTER'), createView(ELEMENT.HEADING, { text: info.name }), para('subtle', 'Follow the road and clear the encounters to reach the Waygate.'), h4('Objectives'),
+      ...info.encounters.map((e) => box(`journal-entry ${alive.has(e.id) ? (e === next ? 'next' : '') : 'done'}`,
+        createView(ELEMENT.TEXT, { silent: true, text: alive.has(e.id) ? (e.boss ? '☠' : '◇') : '✓' }), text('', e.name), note(alive.has(e.id) ? (e === next ? 'Next' : 'Ahead') : 'Complete'))),
+      box('journal-gate', open ? '◈ Waygate open — gather the party there' : '◇ Waygate sealed'),
+      S.victory && box('journal-gate', '✦ Campaign complete!'),
+      para('subtle', 'Elemental kills on this level: ', strong(String(S.envKills || 0)), combos && ' · reactions you set off: ', combos && strong(String(combos))),
+      para('subtle', 'Orange markers show campfires. Teal diamonds mark known quest contacts and clues.'),
+      entries.length && h4('Quests'), ...quests));
   }
 
-  slotHtml(...args) { return this.inventory.slotHtml(...args); }
-  iconHtml(...args) { return this.inventory.iconHtml(...args); }
   renderInventory(body) {
     if (this.backpack) return this.backpack.refresh();
     this.backpack = createComponent(COMPONENT.BACKPACK, { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
-    body.append(nativeOf(this.backpack.view));
+    body.add(this.backpack.view);
   }
-  wireSlots(root) { this.inventory.wireSlots(root); }
   itemMenu(...args) { this.inventory.itemMenu(...args); }
 
   // ================================================================ crafting
@@ -201,6 +212,25 @@ export class Panels extends Part {
     this.craftSlots = this.craftSlots.map((c) => (c && c.ref === ref ? null : c));
     this.craftSlots[i] = { ref, id: s.id };
     this.renderPanel('craft');
+  }
+  /** A press on a place of the crafting grid: empties it, or asks what to put there. */
+  pressCraftSlot(i, x, y) {
+    if (this.craftSlots[i]) { this.craftSlots[i] = null; this.renderPanel('craft'); return; }
+    const used = new Set(this.craftSlots.filter(Boolean).map((c) => c.ref));
+    const opts = this.usableStacks().filter(({ ref }) => !used.has(ref)).map(({ ref, s }) => ({ ...itemSign(s.id), color: ITEMS[s.id].c, text: `${itemName(s)}${many(s)}`, fn: () => this.setCraftSlot(i, ref) }));
+    if (opts.length) this.popups.showCtx(x, y, 'Put in slot', opts);
+  }
+  /** What the crafting grid would make, and whether it can be made. */
+  craftResult(stacks) {
+    const me = this.me(), m = matchCombination(stacks);
+    if (!stacks.some(Boolean)) return { ok: false, says: [text('subtle', `${this.touchMode ? 'Tap a slot to add an ingredient' : 'Drag ingredients here (or click a slot)'} — a weapon + coating works too, and tools like a mortar.`)] };
+    if (!m) return { ok: false, says: [text('need', "These don't combine into anything known to nature.")] };
+    const made = ['→ ', strong(describeResult(m))];
+    if (m.kind === 'coat') return { ok: true, says: made };
+    const miss = recipeMissing(this.S, me, m.recipe, false);
+    if (!this.S.recipes.includes(m.recipe.id)) made.push(' ', text('have', '(new!)'));
+    if (miss.length) made.push(br(), text('need', `Requires ${miss.join(', ')}`));
+    return { ok: !miss.length, says: made };
   }
   renderCraft(body) {
     const me = this.me();
@@ -213,120 +243,90 @@ export class Panels extends Part {
       return i >= 0 ? { ref: String(i), id: c.id } : null;
     });
     const stacks = this.craftSlots.map((c) => c && stackAt(me, c.ref));
-    const m = matchCombination(stacks);
-    let res = `<span class="subtle">${this.touchMode ? 'Tap a slot to add an ingredient' : 'Drag ingredients here (or click a slot)'} — a weapon + coating works too, and tools like a mortar.</span>`;
-    let ok = false;
-    if (stacks.filter(Boolean).length >= 1) {
-      if (!m) res = '<span class="need">These don\'t combine into anything known to nature.</span>';
-      else if (m.kind === 'coat') { res = `→ <b>${esc(describeResult(m))}</b>`; ok = true; }
-      else {
-        const miss = recipeMissing(this.S, me, m.recipe, false);
-        ok = !miss.length;
-        res = `→ <b>${esc(describeResult(m))}</b>${this.S.recipes.includes(m.recipe.id) ? '' : ' <span class="have">(new!)</span>'}${miss.length ? `<br><span class="need">Requires ${esc(miss.join(', '))}</span>` : ''}`;
-      }
-    }
+    const { ok, says } = this.craftResult(stacks);
     const known = RECIPES.filter((r) => this.S.recipes.includes(r.id));
     const unknown = RECIPES.filter((r) => !this.S.recipes.includes(r.id));
-    const rrow = (r) => {
+    const recipe = (r) => {
       const [oid, oq] = r.out, od = ITEMS[oid];
       const miss = recipeMissing(this.S, me, r);
-      const ing = Object.entries(r.in).map(([id, q]) => `<span class="${countItem(me, id) >= q ? 'have' : 'need'}">${q}× ${ITEMS[id].n}</span>`).join(' + ');
-      const req = [r.tool && `tool: ${toolName(r.tool)}`, r.station && `at ${OBJECTS[r.station].n}`].filter(Boolean).join(', ');
-      return `<div class="recipe" data-tip="${esc(itemTip({ id: oid, q: oq }))}">${this.iconHtml(oid, 'ri')}<span class="rt"><b>${oq > 1 ? oq + '× ' : ''}${od.n}</b><br>${ing}${req ? ` <span class="subtle">(${req})</span>` : ''}</span><button data-r="${r.id}" ${miss.length ? 'disabled' : ''}>Craft</button></div>`;
+      const parts = Object.entries(r.in).map(([id, q]) => text(countItem(me, id) >= q ? 'have' : 'need', `${q}× ${ITEMS[id].n}`));
+      const needs = [r.tool && `tool: ${toolName(r.tool)}`, r.station && `at ${OBJECTS[r.station].n}`].filter(Boolean).join(', ');
+      return createView(ELEMENT.BOX, { classes: 'recipe', data: { tip: itemTip({ id: oid, q: oq }) } }, createItemIcon(oid, 'ri'),
+        text('rt', strong(`${oq > 1 ? oq + '× ' : ''}${od.n}`), br(), ...parts.flatMap((part, i) => (i ? [' + ', part] : [part])), needs && ' ', needs && text('subtle', `(${needs})`)),
+        button('Craft', () => this.send({ type: 'craft', recipe: r.id }), { disabled: miss.length > 0 }));
     };
-    body.innerHTML = `
-      <div class="craft-row">
-        ${[0, 1, 2].map((i) => this.slotHtml(stacks[i], this.craftSlots[i]?.ref ?? '', `data-craft="${i}"`)).join('<span class="plus">+</span>')}
-      </div>
-      <div class="craft-row"><div class="result ${ok ? 'ok' : ''}">${res}</div><button id="combine-btn" class="big" ${ok && this.canAct() ? '' : 'disabled'}>Combine</button></div>
-      <div class="tabs"><b style="flex:1">Recipe book</b><span class="subtle">${known.length}/${RECIPES.length} discovered</span></div>
-      <div class="recipes">${known.map(rrow).join('')}
-      ${unknown.map((r) => `<div class="recipe unknown"><span class="ri mini">?</span><span class="rt">??? — <i>${esc(r.hint)}</i></span></div>`).join('')}</div>`;
-    // craft slots: always droppable even when empty
-    $$('[data-craft]', body).forEach((el) => el.setAttribute('data-ref', this.craftSlots[+el.dataset.craft]?.ref ?? ''));
-    this.wireSlots(body);
-    $$('[data-craft]', body).forEach((el) => {
-      el.ondragstart = (ev) => ev.preventDefault();
-      el.onclick = (ev) => {
-        const i = +el.dataset.craft;
-        if (this.craftSlots[i]) { this.craftSlots[i] = null; this.renderPanel('craft'); return; }
-        const used = new Set(this.craftSlots.filter(Boolean).map((c) => c.ref));
-        const opts = this.usableStacks().filter(({ ref }) => !used.has(ref)).map(({ ref, s }) => ({ ic: itemIcon(s.id) || ITEMS[s.id].i, color: ITEMS[s.id].c, label: `${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}`, fn: () => this.setCraftSlot(i, ref) }));
-        if (opts.length) this.popups.showCtx(ev.clientX, ev.clientY, 'Put in slot', opts);
-      };
-    });
-    $('#combine-btn', body).onclick = () => {
+    const slots = [0, 1, 2].map((i) => createStackSlot(this, stacks[i], this.craftSlots[i]?.ref ?? '', { craft: i, press: ({ x, y }) => this.pressCraftSlot(i, x, y) }));
+    const combine = button('Combine', () => {
       const refs = this.craftSlots.filter(Boolean).map((c) => c.ref);
       this.send({ type: 'combine', refs });
       this.craftSlots = [null, null, null];
-    };
-    $$('button[data-r]', body).forEach((b) => (b.onclick = () => this.send({ type: 'craft', recipe: b.dataset.r })));
+    }, { id: 'combine-btn', classes: 'big', disabled: !(ok && this.canAct()) });
+    const title = strong('Recipe book');
+    title.setStyle('flex', '1');
+    body.clear().add(
+      box('craft-row', ...slots.flatMap((slot, i) => (i ? [text('plus', '+'), slot] : [slot]))),
+      box('craft-row', box(`result ${ok ? 'ok' : ''}`, ...says), combine),
+      box('tabs', title, text('subtle', `${known.length}/${RECIPES.length} discovered`)),
+      box('recipes', ...known.map(recipe), ...unknown.map((r) => box('recipe unknown', text('ri mini', '?'), text('rt', '??? — ', createView(ELEMENT.MARK, { text: r.hint }))))));
   }
 
   // ================================================================ character
   renderCharacter(body) {
     const me = this.me();
     const w = weaponOf(me);
-    const eq = (slot, ph, label) => `<div class="doll-slot">${this.slotHtml(me.eq[slot], 'eq:' + slot, `data-eslot="${slot}"`, ph)}<small>${label}</small></div>`;
-    const cls = CLASSES[me.cls];
-    body.innerHTML = `
-      <div class="cs-head">
-        <h2>${esc(me.name)}</h2>
-        <div class="lvl"><span>Level ${me.level} ${cls.n}</span></div>
-      </div>
-      ${me.hero && HEROES[me.hero] ? `<p class="bio"><b>${esc(HEROES[me.hero].title)}.</b> ${esc(HEROES[me.hero].bio)}</p>` : ''}
-      <div class="doll">
-        <div class="doll-col">${eq('armor', '⛊', 'Armor')}</div>
-        <div class="doll-fig" style="--pc:${me.color}">
-          <div class="fig-glyph">${cls.glyph}</div>
-          <div class="fig-base"></div>
-          <div class="fig-hp"><div class="bar"><i style="width:${(100 * me.hp) / me.maxHp}%"></i></div><small>${me.hp} / ${me.maxHp} HP</small></div>
-        </div>
-        <div class="doll-col">${eq('weapon', '⚔', 'Weapon')}${eq('offhand', '⛉', 'Off-hand')}</div>
-      </div>
-      <div class="xp-row"><div class="bar xp"><i style="width:${me.xp / me.level}%"></i></div><small>${me.xp} / ${me.level * 100} XP</small></div>
-      <div class="sect">
-        <h4>Attributes ${me.pts ? `<span class="have">(${me.pts} points to spend)</span>` : ''}</h4>
-        ${Object.entries(ATTRS).map(([k, a]) => `<div class="attr-row"><span class="an">${a.n}</span><span class="av">${me.attrs[k]}</span>${me.pts ? `<button data-a="${k}">+</button>` : ''}<small>${a.d}</small></div>`).join('')}
-      </div>
-      <div class="sect stats">
-        <span>Health <b>${me.hp}/${me.maxHp}</b></span><span>Armor <b>${armorOf(me)}</b></span>
-        <span>AP <b>3 max, +3/turn</b></span><span>Speed <b>${speedOf(me)} m/turn</b></span>
-        <span>Weapon <b>${w.dmg.map((d) => Math.round(d * statMult(me, w.stat))).join('–')}</b> ${w.type || 'physical'}</span><span>Crit <b>${Math.round(critChance(me) * 100)}%</b></span>
-        <span>Item throw <b>${throwRange(me)} m · ${throwAp(me)} AP</b></span><span>Object throw <b>${objectThrowRange(me)} m · ${objectThrowAp(me)} AP</b></span><span>Object reach <b>${objectReach(me)} m</b></span>
-      </div>
-      <div class="sect">
-        <h4>Skills</h4>
-        ${me.skills.map((sk) => { const s = SKILLS[sk.id]; return `<div class="skill-row">${skillIcon(sk.id)}<div><b>${s.n}</b> <span class="subtle">${s.ap} AP · cd ${s.cd}</span><br>${esc(s.d)}</div></div>`; }).join('')}
-        <div class="skill-row"><div><b>Telekinesis</b> <span class="subtle">${me.telekinesis ? 'learned · passive' : 'passive · 1 point'}</span><br>Move and throw objects within 4 m.${!me.telekinesis ? ` <button id="learn-telekinesis" ${me.pts ? '' : 'disabled'}>Learn</button>` : ''}</div></div>
-        ${me.passive === 'quick_toss' ? `<div class="skill-row">${skillIcon('quick_toss')}<div><b>Quick Toss</b> <span class="subtle">passive</span><br>Throwing items costs only 1 AP.</div></div>` : ''}
-      </div>`;
-    this.wireSlots(body);
-    const learn = $('#learn-telekinesis', body);
-    if (learn) learn.onclick = () => this.send({ type: 'learnTelekinesis' });
-    $$('button[data-a]', body).forEach((b) => (b.onclick = () => this.send({ type: 'allocate', attr: b.dataset.a })));
+    const eq = (slot, hint, label) => box('doll-slot', createStackSlot(this, me.eq[slot], 'eq:' + slot, { eslot: slot, hint }), note(label));
+    const cls = CLASSES[me.cls], hero = me.hero && HEROES[me.hero];
+    const doll = box('doll-fig', box('fig-glyph', cls.glyph), box('fig-base'), box('fig-hp', bar('bar', (100 * me.hp) / me.maxHp), note(`${me.hp} / ${me.maxHp} HP`)));
+    doll.setStyle('--pc', me.color);
+    const stat = (name, value, ...after) => text('', `${name} `, strong(value), ...after);
+    const skill = (art, name, about, ...says) => box('skill-row', art && createPicture(art), box('', strong(name), ' ', text('subtle', about), br(), ...says));
+    const h4 = (...children) => createView(ELEMENT.MINOR_HEADING, {}, ...children);
+    body.clear().add(
+      box('cs-head', createView(ELEMENT.SUBTITLE, { text: me.name }), box('lvl', text('', `Level ${me.level} ${cls.n}`))),
+      hero && para('bio', strong(`${hero.title}.`), ` ${hero.bio}`),
+      box('doll', box('doll-col', eq('armor', '⛊', 'Armor')), doll, box('doll-col', eq('weapon', '⚔', 'Weapon'), eq('offhand', '⛉', 'Off-hand'))),
+      box('xp-row', bar('bar xp', me.xp / me.level), note(`${me.xp} / ${me.level * 100} XP`)),
+      box('sect',
+        h4('Attributes ', me.pts && text('have', `(${me.pts} points to spend)`)),
+        ...Object.entries(ATTRS).map(([k, a]) => box('attr-row', text('an', a.n), text('av', String(me.attrs[k])), me.pts && button('+', () => this.send({ type: 'allocate', attr: k })), note(a.d)))),
+      box('sect stats',
+        stat('Health', `${me.hp}/${me.maxHp}`), stat('Armor', String(armorOf(me))),
+        stat('AP', '3 max, +3/turn'), stat('Speed', `${speedOf(me)} m/turn`),
+        stat('Weapon', w.dmg.map((d) => Math.round(d * statMult(me, w.stat))).join('–'), ` ${w.type || 'physical'}`), stat('Crit', `${Math.round(critChance(me) * 100)}%`),
+        stat('Item throw', `${throwRange(me)} m · ${throwAp(me)} AP`), stat('Object throw', `${objectThrowRange(me)} m · ${objectThrowAp(me)} AP`), stat('Object reach', `${objectReach(me)} m`)),
+      box('sect',
+        h4('Skills'),
+        ...me.skills.map((sk) => { const s = SKILLS[sk.id]; return skill(skillArt(sk.id), s.n, `${s.ap} AP · cd ${s.cd}`, s.d); }),
+        skill(null, 'Telekinesis', me.telekinesis ? 'learned · passive' : 'passive · 1 point', 'Move and throw objects within 4 m.',
+          !me.telekinesis && ' ', !me.telekinesis && button('Learn', () => this.send({ type: 'learnTelekinesis' }), { id: 'learn-telekinesis', disabled: !me.pts })),
+        me.passive === 'quick_toss' && skill(skillArt('quick_toss'), 'Quick Toss', 'passive', 'Throwing items costs only 1 AP.')));
   }
 
   // ================================================================ container & shop
   renderContainer(body) {
     const c = this.S.entities[this.container];
     if (!c) return;
-    this.panels.container.el.querySelector('.t').textContent = c.kind === 'enemy' ? `${c.name} (remains)` : objName(c);
+    this.panels.container.heading.setText(c.kind === 'enemy' ? `${c.name} (remains)` : objName(c));
     const items = c.items || [];
-    body.innerHTML = items.length
-      ? items.map((s, i) => `<div class="list-row" data-tip="${esc(itemTip(s))}">${this.iconHtml(s.id)}<span class="nm">${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}</span><button data-i="${i}">Take</button></div>`).join('') + `<div class="row end"><button id="take-all" class="big">Take all</button></div>`
-      : '<p class="subtle">Empty.</p>';
-    $$('button[data-i]', body).forEach((b) => (b.onclick = () => this.send({ type: 'take', from: c.id, idx: +b.dataset.i })));
-    if ($('#take-all', body)) $('#take-all', body).onclick = () => this.send({ type: 'take', from: c.id, all: true });
+    if (!items.length) { body.clear().add(para('subtle', 'Empty.')); return; }
+    body.clear().add(
+      ...items.map((s, i) => listRow(itemTip(s), createItemIcon(s.id), text('nm', `${itemName(s)}${many(s)}`), button('Take', () => this.send({ type: 'take', from: c.id, idx: i })))),
+      box('row end', button('Take all', () => this.send({ type: 'take', from: c.id, all: true }), { id: 'take-all', classes: 'big' })));
   }
   renderShop(body) {
     const me = this.me();
     const gold = countItem(me, 'gold');
-    body.innerHTML = `<p class="subtle">"Flasks, fuses and fixings. Mind the oil." — Gold: <b class="gold">¤ ${gold}</b></p>` +
-      SHOP.map(([id, price]) => { const q = id === 'arrows' ? 10 : 1; return `<div class="list-row" data-tip="${esc(itemTip({ id, q }))}">${this.iconHtml(id)}<span class="nm">${q > 1 ? q + '× ' : ''}${ITEMS[id].n}</span><span class="gold">${price * q}g</span><button data-b="${id}" data-q="${q}" ${gold >= price * q ? '' : 'disabled'}>Buy</button></div>`; }).join('') +
-      `<h4 style="margin:10px 0 4px">Sell</h4>` + (me.inv.map((s, i) => (s.id === 'gold' ? '' : `<div class="list-row">${this.iconHtml(s.id)}<span class="nm">${esc(itemName(s))}${s.q > 1 ? ' ×' + s.q : ''}</span><span class="gold">${sellPrice(s.id)}g</span><button data-s="${i}">Sell</button></div>`)).join('') || '<p class="subtle">Nothing to sell.</p>');
-    $$('button[data-b]', body).forEach((b) => (b.onclick = () => this.send({ type: 'buy', npc: this.shop, id: b.dataset.b, q: +b.dataset.q })));
-    $$('button[data-s]', body).forEach((b) => (b.onclick = () => this.send({ type: 'sell', npc: this.shop, ref: +b.dataset.s })));
+    const heading = createView(ELEMENT.MINOR_HEADING, { text: 'Sell', style: { margin: '10px 0 4px' } });
+    const buys = SHOP.map(([id, price]) => {
+      const q = id === 'arrows' ? 10 : 1;
+      return listRow(itemTip({ id, q }), createItemIcon(id), text('nm', `${q > 1 ? q + '× ' : ''}${ITEMS[id].n}`), text('gold', `${price * q}g`),
+        button('Buy', () => this.send({ type: 'buy', npc: this.shop, id, q }), { disabled: gold < price * q }));
+    });
+    const sells = me.inv.flatMap((s, i) => (s.id === 'gold' ? [] : [listRow('', createItemIcon(s.id), text('nm', `${itemName(s)}${many(s)}`), text('gold', `${sellPrice(s.id)}g`),
+      button('Sell', () => this.send({ type: 'sell', npc: this.shop, ref: i })))]));
+    body.clear().add(
+      para('subtle', '"Flasks, fuses and fixings. Mind the oil." — Gold: ', createView(ELEMENT.STRONG, { classes: 'gold', text: `¤ ${gold}` })),
+      ...buys, heading, ...(sells.length ? sells : [para('subtle', 'Nothing to sell.')]));
   }
 
   // ================================================================ net
@@ -334,43 +334,46 @@ export class Panels extends Part {
     const n = this.v.net || {};
     const players = Object.values(this.S.entities).filter((e) => e.kind === 'player');
     const session = this.v.session;
-    let html = '';
+    const copy = (value, done) => copyText(value).then(() => this.toast(done, 'info'));
+    const parts = [];
     if (this.v.solo) {
-      html += `<p>This is a <b>solo campaign</b>: nobody else can join it. It is saved in this browser (every minute, and with the button below).</p>`;
+      parts.push(para('', 'This is a ', strong('solo campaign'), ': nobody else can join it. It is saved in this browser (every minute, and with the button below).'));
     } else if (this.v.isHost) {
-      html += `<p>You are the <b>host</b>. The world runs in this browser tab — keep it open. Progress is saved here only.</p>`;
-      html += `<p>Room code: <b class="gold" style="font-size:20px;letter-spacing:3px;user-select:text">${n.code}</b> <button id="copy-code">Copy code</button> <button id="copy-link">Copy invite link</button><br><span class="subtle">Friends press “Join a friend’s campaign” and enter it, at any time. Players who drop out get their own character back.</span></p>`;
-      if (n.online === false) html += `<p class="need">No internet connection to the game service: friends can only join from this browser for now.</p>`;
-    } else html += `<p>Connected to the host.</p>`;
+      parts.push(para('', 'You are the ', strong('host'), '. The world runs in this browser tab — keep it open. Progress is saved here only.'));
+      const code = createView(ELEMENT.STRONG, { classes: 'gold', text: n.code, style: { fontSize: '20px', letterSpacing: '3px', userSelect: 'text' } });
+      parts.push(para('', 'Room code: ', code, ' ',
+        button('Copy code', () => copy(n.code, 'Copied!'), { id: 'copy-code' }), ' ',
+        button('Copy invite link', () => { const at = new URL(pageAddress()); copy(`${at.origin}${at.pathname}#join=${n.code}`, 'Invite link copied!'); }, { id: 'copy-link' }), br(),
+        text('subtle', 'Friends press “Join a friend’s campaign” and enter it, at any time. Players who drop out get their own character back.')));
+      if (n.online === false) parts.push(para('need', 'No internet connection to the game service: friends can only join from this browser for now.'));
+    } else parts.push(para('', 'Connected to the host.'));
     if (!this.v.solo) {
       const ctl = session ? session.controllers() : {};
       const guests = session ? [...session.guests.values()].filter((g) => g.inGame) : [];
-      html += `<h4>Party (${Object.keys(this.S.players).length}/${this.S.maxPlayers || 4} online)</h4>` + players.map((p) => {
+      parts.push(createView(ELEMENT.MINOR_HEADING, { text: `Party (${Object.keys(this.S.players).length}/${this.S.maxPlayers || 4} online)` }), ...players.map((p) => {
         const pid = ctl[p.id];
-        let right = p.online ? `<span class="have">${p.id === this.v.myEid ? 'you' : 'online'}</span>` : '<span class="subtle">offline</span>';
+        const right = [p.online ? text('have', p.id === this.v.myEid ? 'you' : 'online') : text('subtle', 'offline')];
         if (session) {
-          if (pid && pid !== 'host') right += ` <button data-kick="${pid}" title="Remove this player from the game">Kick</button>`;
+          if (pid && pid !== 'host') right.push(' ', button('Kick', () => { if (ask('Remove this player from the game?')) session.kick(pid); }, { title: 'Remove this player from the game' }));
           if (!p.online) {
-            const who = [['host', 'me (host)'], ...guests.map((g) => [g.pid, `the player of ${this.S.entities[g.eid]?.name ?? '?'}`])];
-            right += ` <select data-give="${p.id}" title="Who plays this character"><option value="">Give to…</option>${who.map(([pid, nm]) => `<option value="${pid}">${esc(nm)}</option>`).join('')}</select>`;
+            const who = [['', 'Give to…'], ['host', 'me (host)'], ...guests.map((g) => [g.pid, `the player of ${this.S.entities[g.eid]?.name ?? '?'}`])];
+            const give = createView(ELEMENT.SELECT, { options: who, title: 'Who plays this character' });
+            give.listen(EVENT.CHANGE, () => {
+              if (!give.value) return;
+              const r = session.assign(give.value, p.id);
+              if (r.error) this.toast(r.error);
+              this.renderPanel('net');
+            });
+            right.push(' ', give);
           }
         }
-        return `<div class="list-row"><span class="ic" style="color:${p.color}">${CLASSES[p.cls].glyph}</span><span class="nm">${esc(p.name)} <span class="subtle">Lv ${p.level} ${CLASSES[p.cls].n}</span></span>${right}</div>`;
-      }).join('');
-      if (session) html += `<p class="subtle">Returning players are recognised by their browser and get their own character back. "Give to…" moves a player onto an offline character; next session they keep it.</p>`;
+        return box('list-row', createView(ELEMENT.TEXT, { classes: 'ic', text: CLASSES[p.cls].glyph, style: { color: p.color } }),
+          text('nm', p.name, ' ', text('subtle', `Lv ${p.level} ${CLASSES[p.cls].n}`)), ...right);
+      }));
+      if (session) parts.push(para('subtle', 'Returning players are recognised by their browser and get their own character back. "Give to…" moves a player onto an offline character; next session they keep it.'));
     }
-    html += `<div class="row end">${this.v.isHost ? '<button id="save-btn">Save campaign</button>' : ''}<button id="leave-btn">Leave</button></div>`;
-    body.innerHTML = html;
-    if ($('#copy-code', body)) $('#copy-code', body).onclick = () => navigator.clipboard?.writeText(n.code).then(() => this.toast('Copied!', 'info'));
-    if ($('#copy-link', body)) $('#copy-link', body).onclick = () => navigator.clipboard?.writeText(`${location.origin}${location.pathname}#join=${n.code}`).then(() => this.toast('Invite link copied!', 'info'));
-    if ($('#save-btn', body)) $('#save-btn', body).onclick = () => this.toast(this.v.save() ? 'Campaign saved.' : 'Saving is unavailable in this browser (storage blocked).', 'info');
-    $('#leave-btn', body).onclick = () => { if (confirm('Leave the game?')) location.reload(); };
-    body.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => { if (confirm('Remove this player from the game?')) session.kick(b.dataset.kick); }));
-    body.querySelectorAll('[data-give]').forEach((sel) => (sel.onchange = () => {
-      if (!sel.value) return;
-      const r = session.assign(sel.value, sel.dataset.give);
-      if (r.error) this.toast(r.error);
-      this.renderPanel('net');
-    }));
+    const save = () => this.toast(this.v.save() ? 'Campaign saved.' : 'Saving is unavailable in this browser (storage blocked).', 'info');
+    parts.push(box('row end', this.v.isHost && button('Save campaign', save, { id: 'save-btn' }), button('Leave', () => { if (ask('Leave the game?')) reload(); }, { id: 'leave-btn' })));
+    body.clear().add(...parts);
   }
 }
