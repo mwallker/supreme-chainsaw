@@ -1,6 +1,6 @@
 # Task numbers
 
-Next free number: **T5**
+Next free number: **T6**
 
 Each task takes the next number here, and its branch is named after it (see `AGENTS.md`,
 "Branch names and task numbers"). Numbers are never reused.
@@ -12,3 +12,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T1 | `feature/T1-register-hud-components` | Move the stained-glass components into the campaign as registered modules | Done, not tested |
 | T3 | `fix/T3-deploy-only-dist-from-main` | Deploy only `dist/` to Cloudflare, and describe building from `main` only | Done |
 | T4 | `feature/T4-rename-emberwake` | Replace the temporary name Emberwake everywhere once the new name is chosen, including the relay Worker `emberwake-relay` and the `RELAY` address that holds it | To do |
+| T5 | `fix/T5-smooth-full-width-main-menu` | Stop the main menu from jumping on pointing, make its changes smooth, and stretch its panel to the full width | Done, not tested |

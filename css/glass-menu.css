@@ -1,17 +1,20 @@
 /* A menu in stained glass. The frames are canvases that js/ui/glass/glass.js puts behind the panel and its options; an option shows its frame
-   only while it is selected. */
+   only while it is selected. Nothing that changes on pointing has a `filter`, and neither has the panel around it: or the browser draws the whole
+   menu anew each time, and the text jumps. The shadow and the glow belong to what never changes. */
 @font-face { font-family: 'Bellwake'; src: url(../vendor/fonts/bellwake.woff2) format('woff2'); font-display: swap; }
 .glass-menu { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: calc(var(--glass-y, 60px) + 14px) var(--glass-x, 30px);
-  color: #26345f; font: 24px/1 Bellwake, Georgia, serif; filter: drop-shadow(0 12px 28px #0008); }
+  color: #26345f; font: 24px/1 Bellwake, Georgia, serif; box-shadow: 0 12px 44px #0008; }
 .glass-menu h1 { margin: 0; font: small-caps 50px/1 Bellwake, Georgia, serif; letter-spacing: .04em; }
 .glass-menu .options { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
 .glass-option { box-sizing: border-box; padding: 0 var(--glass-x); background: none; border: 0; border-radius: 0; outline: 0; color: #26345f;
   font: 24px/1 Bellwake, Georgia, serif; cursor: var(--cursor-press, pointer); }
-.glass-option .glass { opacity: 0; transition: opacity .16s; }
-.glass-option[aria-current=true] { color: #1f45cf; filter: drop-shadow(0 2px 7px #3f7df066); }
-.glass-option[aria-current=true] .glass { opacity: 1; }
+.glass-option { transition: color .16s; }
+.glass-option .glass { opacity: 0; transform: scale(.96); filter: drop-shadow(0 2px 7px #3f7df066); will-change: opacity, transform;
+  transition: opacity .16s ease-out, transform .16s ease-out; }
+.glass-option[aria-current=true] { color: #1f45cf; }
+.glass-option[aria-current=true] .glass { opacity: 1; transform: none; }
 .glass-option:disabled { color: #8d94ab; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .glass-option .glass { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .glass-option, .glass-option .glass { transition: none; } }
 .glass-option[hidden] { display: none; }
 .glass-option small { display: block; font: 12px/1.3 'Segoe UI', system-ui, sans-serif; color: #5d6680; }
 .glass-option small:empty { display: none; }

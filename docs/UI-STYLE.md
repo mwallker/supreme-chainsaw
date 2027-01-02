@@ -289,6 +289,7 @@ Add a line whenever the user turns a look down. Where several variants were weig
 | Parts of the browser in a window of glass: a line under the chosen kind, a bare field, the `<select>` with its own list, blue outlines | Plates in the glass and lead of the frame, with the glow of a chosen slot: `js/ui/glass-plate.js`. Nothing in a window may look like plain HTML |
 | A bar of the loading screen 6 px high | 3 px, with a gem of 16 |
 | A backpack without its filters, search and order | The whole inventory. A new look keeps everything a window can do |
+| A `filter` on a menu and on its selected option: the whole panel was drawn anew on every pointing, and jumped | A `box-shadow` on the panel, and the glow on the frame of the option alone, which fades and grows in |
 | Pointers with even triangles of glass, smooth silver and shapes drawn from memory: unlike the reference | Lines traced from `docs/ui-style/pointers.webp`, colors measured in it: `node tools/pointers/fit.mjs` |
 
 ## How the backpack was chosen
