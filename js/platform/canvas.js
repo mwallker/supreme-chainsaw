@@ -22,9 +22,10 @@ export const preloadPicture = (src) => new Promise((done) => {
 });
 /**
  * Draws a graph on a canvas view of `width` × `height` units of the page, sharp on any screen: `bars` of `{ x, y, width, height, color }`, and over them
- * `lines` of `{ color, width, parts }`, where each part is a list of `[x, y]` that is drawn in one stroke.
+ * `lines` of `{ color, width, parts }`, where each part is a list of `[x, y]` that is drawn in one stroke,
+ * and `dots` of `{ x, y, radius, color, edge }` on top.
  */
-export function drawGraph(view, { width, height, bars = [], lines = [] }) {
+export function drawGraph(view, { width, height, bars = [], lines = [], dots = [] }) {
   const canvas = view.native, pen = canvas.getContext?.('2d');
   if (!pen) return;
   const scale = globalThis.devicePixelRatio || 1;
@@ -38,4 +39,16 @@ export function drawGraph(view, { width, height, bars = [], lines = [] }) {
     for (const points of line.parts) points.forEach(([x, y], i) => { if (i) pen.lineTo(x, y); else pen.moveTo(x, y); });
     pen.stroke();
   }
+  for (const dot of dots) {
+    pen.beginPath(); pen.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2);
+    pen.fillStyle = dot.color; pen.fill(); pen.strokeStyle = dot.edge; pen.lineWidth = 2; pen.stroke();
+  }
+}
+/** The picture in a file that the player has picked. `close()` lets it go. */
+export const readPicture = (file) => createImageBitmap(file);
+/** The pixels of a picture as `{ width, height, data }`. */
+export function pixelsOf(picture) {
+  const { width, height } = picture, pen = new OffscreenCanvas(width, height).getContext('2d');
+  pen.drawImage(picture, 0, 0);
+  return pen.getImageData(0, 0, width, height);
 }

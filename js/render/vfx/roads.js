@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { ROAD_MATERIAL, ROAD_SHAPE } from '../enums.js';
 import { hx, hz } from '../../gameplay/hex.js';
 import { stage } from './stage.js';
+import { wrap } from '../../platform/view.js';
+import { EVENT } from '../../platform/enums.js';
+import { pageSize } from '../../platform/page.js';
+import { drawGraph } from '../../platform/canvas.js';
 
 export const roadCenter = new THREE.Vector2(hx(stage.x,stage.y),hz(stage.x,stage.y));
 export const roadSpan = 16;
@@ -86,7 +90,7 @@ export function paintRoute(ctx, road, rand, paint) {
 
 export function mountRoads(r,get,rebuild) {
   const shape = get('roadShape'), material = get('roadMaterial');
-  const guide = get('roadGuide'), ctx = guide.getContext('2d');
+  const guide = get('roadGuide'), surface = wrap(r.cv);
   let points = initialPath, draft = null;
   function settings() {
     return {shape:shape.value,material:material.value,points,
@@ -94,36 +98,35 @@ export function mountRoads(r,get,rebuild) {
   }
   function sync() {
     const s = settings();
-    get('roadWidth').parentElement.hidden = s.shape===ROAD_SHAPE.CROSS;
-    get('roadRadius').parentElement.hidden = s.shape!==ROAD_SHAPE.RING;
-    get('roadAngle').parentElement.hidden = s.shape!==ROAD_SHAPE.STRAIGHT;
-    get('pathTools').hidden = s.shape!==ROAD_SHAPE.PATH;
-    get('drawRoad').hidden = !!draft;
-    get('editTools').hidden = guide.hidden = !draft;
-    r.cv.style.cursor = draft ? 'crosshair' : '';
-    get('finishRoad').disabled = !draft || draft.length<2;
-    get('undoRoad').disabled = !draft?.length;
-    get('roadWidthValue').value = s.width+' m';
-    get('roadRadiusValue').value = s.radius+' m';
-    get('roadAngleValue').value = s.angle+'°';
+    get('roadWidth').parent().set({hidden:s.shape===ROAD_SHAPE.CROSS});
+    get('roadRadius').parent().set({hidden:s.shape!==ROAD_SHAPE.RING});
+    get('roadAngle').parent().set({hidden:s.shape!==ROAD_SHAPE.STRAIGHT});
+    get('pathTools').set({hidden:s.shape!==ROAD_SHAPE.PATH});
+    get('drawRoad').set({hidden:!!draft});
+    for (const view of [get('editTools'),guide]) view.set({hidden:!draft});
+    surface.setStyle('cursor', draft ? 'crosshair' : '');
+    get('finishRoad').set({disabled:!draft || draft.length<2});
+    get('undoRoad').set({disabled:!draft?.length});
+    get('roadWidthValue').set({value:s.width+' m'});
+    get('roadRadiusValue').set({value:s.radius+' m'});
+    get('roadAngleValue').set({value:s.angle+'°'});
   }
   function cancel() { draft=null; sync(); }
   for (const id of ['roadShape','roadMaterial','roadWidth','roadRadius','roadAngle']) {
-    get(id).oninput = sync;
-    get(id).onchange = ()=>{ cancel(); rebuild(); };
+    get(id).whenInput(sync).whenChanged(()=>{ cancel(); rebuild(); });
   }
-  get('drawRoad').onclick = ()=>{ draft=[]; sync(); };
-  get('undoRoad').onclick = ()=>{ draft.pop(); sync(); };
-  get('cancelRoad').onclick = cancel;
-  get('finishRoad').onclick = ()=>{
+  get('drawRoad').press(()=>{ draft=[]; sync(); });
+  get('undoRoad').press(()=>{ draft.pop(); sync(); });
+  get('cancelRoad').press(cancel);
+  get('finishRoad').press(()=>{
     points = draft;
     cancel();
     rebuild();
-  };
-  r.cv.addEventListener('click',e=>{
+  });
+  surface.listen(EVENT.PRESS,press=>{
     if (!draft) return;
-    const rect = r.cv.getBoundingClientRect();
-    const pointer = new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
+    const rect = surface.bounds();
+    const pointer = new THREE.Vector2(2*(press.x-rect.left)/rect.width-1,1-2*(press.y-rect.top)/rect.height);
     r.raycaster.setFromCamera(pointer,r.camera);
     const hit = r.raycaster.intersectObject(r.terrain,false)[0];
     if (!hit) return;
@@ -134,26 +137,18 @@ export function mountRoads(r,get,rebuild) {
   });
   function draw() {
     if (!draft) return;
-    if (guide.width!==innerWidth || guide.height!==innerHeight) {
-      guide.width=innerWidth; guide.height=innerHeight;
-    }
-    ctx.clearRect(0,0,guide.width,guide.height);
+    const {width,height} = pageSize();
     const screen = (x,z)=>{
       const p = new THREE.Vector3(x+roadCenter.x,.06,z+roadCenter.y).project(r.camera);
-      return [(p.x+1)*guide.width/2,(1-p.y)*guide.height/2];
+      return [(p.x+1)*width/2,(1-p.y)*height/2];
     };
-    if (draft.length>1) {
-      const curve = route({shape:ROAD_SHAPE.PATH,points:draft});
-      ctx.beginPath();
-      for (const p of curve.getPoints(20*draft.length)) ctx.lineTo(...screen(p.x,p.y));
-      ctx.strokeStyle='#ffde90'; ctx.lineWidth=3; ctx.stroke();
-    }
-    for (const [x,z] of draft) {
-      ctx.beginPath(); ctx.arc(...screen(x,z),5,0,Math.PI*2);
-      ctx.fillStyle='#ffde90'; ctx.fill(); ctx.strokeStyle='#352216'; ctx.lineWidth=2; ctx.stroke();
-    }
+    const curve = draft.length>1 && route({shape:ROAD_SHAPE.PATH,points:draft});
+    drawGraph(guide, { width, height,
+      lines: curve ? [{color:'#ffde90', width:3, parts:[curve.getPoints(20*draft.length).map(p=>screen(p.x,p.y))]}] : [],
+      dots: draft.map(([x,z])=>{ const [px,py] = screen(x,z); return {x:px, y:py, radius:5, color:'#ffde90', edge:'#352216'}; }),
+    });
   }
   return {settings,draw,cancel,reset(){
-    shape.value=ROAD_SHAPE.CROSS; material.value=ROAD_MATERIAL.STONE; points=initialPath; cancel();
+    shape.set({value:ROAD_SHAPE.CROSS}); material.set({value:ROAD_MATERIAL.STONE}); points=initialPath; cancel();
   }};
 }

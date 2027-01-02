@@ -7,6 +7,9 @@ import { SKILLS } from '../../gameplay/skills.js';
 import { actions, skills, releaseAt } from './dummy-motion.js';
 import { effect } from '../effects.js';
 import { rehearse } from '../stages.js';
+import { createView, wrap } from '../../platform/view.js';
+import { ELEMENT } from '../../platform/enums.js';
+import { pageAddress } from '../../platform/page.js';
 
 // Actions that are no ability, and the effect that goes with each.
 const EXTRAS = { hit:'hit', knockback:'hit', craft:'sparkle', drink:'splash', revive:'splash' };
@@ -14,48 +17,43 @@ const EXTRAS = { hit:'hit', knockback:'hit', craft:'sparkle', drink:'splash', re
 // A visual mixer only. Don't apply combat rules here, so even mutually
 // exclusive effects can be inspected together without changing a campaign.
 export function dummyPreview(panel, renderer, stage, effects, refresh) {
-  const action = panel.querySelector('#dummyAction');
-  const timeline = panel.querySelector('#dummyTime');
-  const seconds = panel.querySelector('#dummySeconds');
-  const surface = panel.querySelector('#dummySurface');
-  const buttons = panel.querySelector('#dummyStatuses');
-  const clear = panel.querySelector('#dummyClear');
-  const note = panel.querySelector('#dummyNote');
-  const query = new URLSearchParams(location.search);
+  const box = wrap(panel);
+  const action = box.find('dummyAction');
+  const timeline = box.find('dummyTime');
+  const seconds = box.find('dummySeconds');
+  const surface = box.find('dummySurface');
+  const buttons = box.find('dummyStatuses');
+  const clear = box.find('dummyClear');
+  const note = box.find('dummyNote');
+  const query = new URL(pageAddress()).searchParams;
   const selected = new Set((query.get('status') || '').split(',').filter(k=>Object.hasOwn(STATUS,k)));
   let model, actor;
   for (const [label,entries] of [['Actions',actions],['Skills',skills]]) {
-    const group = document.createElement('optgroup');
-    group.label = label;
-    for (const id of Object.keys(entries)) group.append(new Option(SKILLS[id]?.n || actions[id],id));
-    action.append(group);
+    action.addGroup(label, Object.keys(entries).map(id=>[id, SKILLS[id]?.n || actions[id]]));
   }
   for (const id of ['fire-patch','water','electrified-water','ice-sheet','oil-slick','poison-pool'])
-    surface.add(new Option(effects[id].label,id));
+    surface.addOption(id,effects[id].label);
   for (const [field,key] of [[action,'action'],[surface,'surface']]) {
     const value = query.get(key);
-    if ([...field.options].some(o=>o.value === value)) field.value = value;
-    field.onchange = refresh;
+    if (field.choices().some(o=>o.value === value)) field.set({value});
+    field.whenChanged(refresh);
   }
   for (const step of [-1,1]) {
-    panel.querySelector(step < 0 ? '#dummyPrev' : '#dummyNext').onclick = () => {
-      action.selectedIndex = (action.selectedIndex+step+action.length)%action.length;
+    box.find(step < 0 ? 'dummyPrev' : 'dummyNext').press(() => {
+      const many = action.choices().length;
+      action.chosenIndex = (action.chosenIndex+step+many)%many;
       refresh();
-    };
+    });
   }
   for (const [id,status] of Object.entries(STATUS)) {
-    const b = document.createElement('button');
-    b.value = id;
-    b.textContent = status.n;
-    b.title = status.d;
-    b.style.setProperty('--swatch',status.c);
-    b.onclick = () => {
+    const b = createView(ELEMENT.BUTTON, { value: id, text: status.n, title: status.d, style: { '--swatch': status.c } });
+    b.press(() => {
       if (!selected.delete(id)) selected.add(id);
       refresh();
-    };
-    buttons.append(b);
+    });
+    buttons.add(b);
   }
-  clear.onclick = () => { selected.clear(); refresh(); };
+  clear.press(() => { selected.clear(); refresh(); });
 
   return {
     remove() { model?.remove(); model = null; },
@@ -70,19 +68,19 @@ export function dummyPreview(panel, renderer, stage, effects, refresh) {
       actor = model.record;
       for (const id of selected) wear(actor,id);
       const {st} = actor;
-      for (const b of buttons.children) b.setAttribute('aria-pressed',String(selected.has(b.value)));
-      clear.disabled = !selected.size;
-      note.textContent = st.frozen || st.stunned ? (st.frozen ? 'Frozen' : 'Stunned')+' interrupts the action.'
-        : st.rooted ? 'Rooted keeps the feet planted.' : 'Combine statuses to compare their effects.';
+      for (const b of buttons.children()) b.set({pressed:selected.has(b.value)});
+      clear.set({disabled:!selected.size});
+      note.setText(st.frozen || st.stunned ? (st.frozen ? 'Frozen' : 'Stunned')+' interrupts the action.'
+        : st.rooted ? 'Rooted keeps the feet planted.' : 'Combine statuses to compare their effects.');
       return st.burning ? 'fire' : ground?.controls || (actor.action === CLIP.LIGHTNING ? 'bolt' : null);
     },
     /** `start` is the time on the renderer's clock at which the animation began, in ms. */
     update(age,start) {
       const once = actor.action === CLIP.DOWNED || actor.action === CLIP.REVIVE;
       const phase = once ? Math.min(age,1.999) : age%2;
-      timeline.value = Math.floor(phase*1000);
+      timeline.set({value:Math.floor(phase*1000)});
       const label = phase.toFixed(2)+' s';
-      if (seconds.value !== label) seconds.value = label;
+      if (seconds.value !== label) seconds.set({value:label});
       const prev = actor.age;
       actor.age = age;
       if (actor.st.frozen || actor.st.stunned || (once && age>=2)) return;

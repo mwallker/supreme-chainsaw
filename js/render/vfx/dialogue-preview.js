@@ -5,6 +5,8 @@ import { ACTION, OPTION, TALK } from '../../gameplay/enums.js';
 import { hx, hz } from '../../gameplay/hex.js';
 import { Talk } from '../../ui/hud/talk.js';
 import { createCreature } from '../models/world-models.js';
+import { wrap } from '../../platform/view.js';
+import { pageAddress, screenRoot } from '../../platform/page.js';
 
 const COURIER = 'missing_courier';
 /** Who there is to talk with, and where the quest stands then. */
@@ -13,7 +15,7 @@ const HEROES = [{ pid: 'a', name: 'Ann', cls: 'sellsword', color: '#ff6b6b' }, {
 
 /** `stage` is the cell that the talk is held at, and `begin()` clears it and points the camera there. */
 export function mountTalks(r, panel, stage, begin, changed) {
-  const get = (id) => panel.querySelector('#' + id), who = get('talkWho'), as = get('talkAs'), report = get('talkReport');
+  const box = wrap(panel), get = (id) => box.find(id), who = get('talkWho'), as = get('talkAs'), report = get('talkReport');
   let game = null, figures = [], window = null, people = {};
   const view = {
     get state() { return game?.state; }, get myEid() { return people[as.value]; },
@@ -24,15 +26,15 @@ export function mountTalks(r, panel, stage, begin, changed) {
 
   function told() {
     const last = game.drain().priv.at(-1)?.msg, fight = game.state.combat;
-    if (typeof last === 'string') report.textContent = last;
-    if (Object.keys(game.state.talks).length) window.update(); else end(fight ? `${report.textContent} A fight would begin here.` : report.textContent);
+    if (typeof last === 'string') report.setText(last);
+    if (Object.keys(game.state.talks).length) window.update(); else end(fight ? `${report.text} A fight would begin here.` : report.text);
   }
   function end(text = '') {
     r.focus = null;
     for (const figure of figures) figure.remove();
     figures = [];
     if (game) { game.state.talks = {}; window.update(); game = null; changed(); }
-    report.textContent = text;
+    report.setText(text);
   }
   function start() {
     end();
@@ -52,19 +54,19 @@ export function mountTalks(r, panel, stage, begin, changed) {
     figures.push(createCreature(r, 'npc:townsfolk', { ...place([1, 0]), yaw: -Math.PI / 2, color: npc.color }));
     game.handleAction('a', { type: ACTION.INTERACT, target: npc.id, opt: OPTION.TALK });
     game.handleAction('b', { type: ACTION.TALK, op: TALK.LISTEN, npc: npc.id });
-    window ||= new Talk(view, /** @type {any} */ ({ toast: (text) => { report.textContent = text; } }), camera, () => false, document.body);
+    window ||= new Talk(view, /** @type {any} */ ({ toast: (text) => { report.setText(text); } }), camera, () => false, screenRoot());
     told();
     changed();
   }
 
-  get('talkStart').onclick = start;
-  who.onchange = () => { if (game) start(); };
-  as.onchange = () => { if (game) { window.update(); changed(); } };
-  const query = new URLSearchParams(location.search);
-  if (query.get('as') === 'b') as.value = 'b';
+  get('talkStart').press(start);
+  who.whenChanged(() => { if (game) start(); });
+  as.whenChanged(() => { if (game) { window.update(); changed(); } });
+  const query = new URL(pageAddress()).searchParams;
+  if (query.get('as') === 'b') as.set({ value: 'b' });
   return {
     /** Begins the talk that the address of the page names. */
-    show() { if (Object.hasOwn(PEOPLE, query.get('talk'))) { who.value = query.get('talk'); start(); } },
+    show() { if (Object.hasOwn(PEOPLE, query.get('talk'))) { who.set({ value: query.get('talk') }); start(); } },
     end: () => end(),
     remember(params) {
       if (game) params.set('talk', who.value); else params.delete('talk');

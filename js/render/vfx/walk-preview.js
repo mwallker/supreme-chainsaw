@@ -13,6 +13,9 @@ import { WALK } from '../../data/pace.js';
 import { T, TILES } from '../../data/tiles.js';
 import { COLORS } from '../walk-grid.js';
 import { keepJson, readJson } from '../../platform/storage.js';
+import { createView, wrap } from '../../platform/view.js';
+import { ELEMENT, EVENT } from '../../platform/enums.js';
+import { pageAddress } from '../../platform/page.js';
 
 const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way there'], [BLOCKED, 'Blocked'], [BODY, 'Under another creature']];
 const PACE = 1000 / WALK.fight; // metres per second
@@ -25,46 +28,42 @@ const LOOK = 250; // ms between two looks at what lies on the stage
  * `pointing` has the `cell` under the pointer, see pointing-preview.js.
  * Lava and the rift (`map.pit`) are as impassable as the lava of a level, also where they come down the hill (`streamAt`), but for the bridges over them (`map.crossings`). */
 export function mountWalking(r, panel, stage, scene, pointing, changed) {
-  const get = (id) => panel.querySelector('#' + id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
+  const box = wrap(panel), get = (id) => box.find(id), ground = get('walkGround'), reach = get('walkReach'), speed = get('walkSpeed'), report = get('walkReport');
   const tint = get('walkTint'), opacity = get('walkOpacity'), edge = get('walkEdge'), LOOK_KEY = 'emberwake.showroom.v1.reach';
-  const query = new URLSearchParams(location.search), asked = (query.get('walk') || '').split(',');
-  ground.checked = asked.includes('ground');
-  reach.checked = asked.includes('reach');
-  if (+query.get('steps')) speed.value = +query.get('steps') / STEPS;
+  const query = new URL(pageAddress()).searchParams, asked = (query.get('walk') || '').split(',');
+  ground.set({ on: asked.includes('ground') });
+  reach.set({ on: asked.includes('reach') });
+  if (+query.get('steps')) speed.set({ value: +query.get('steps') / STEPS });
   // The colours of the area start as the game has them, or as they were left here.
   const kept = readJson(LOOK_KEY);
   const usual = r.areaL.look;
   const colour = (own, other) => /^#[0-9a-f]{6}$/.test(own) ? own : other;
   const choose = (look) => {
-    tint.value = colour(look?.color, usual.color);
-    edge.value = colour(look?.edge, usual.edge);
-    opacity.value = Math.round((look?.opacity >= 0 && look.opacity <= 1 ? look.opacity : usual.opacity) * 100);
+    tint.set({ value: colour(look?.color, usual.color) });
+    edge.set({ value: colour(look?.edge, usual.edge) });
+    opacity.set({ value: Math.round((look?.opacity >= 0 && look.opacity <= 1 ? look.opacity : usual.opacity) * 100) });
   };
   const paint = () => {
-    r.areaL.tint({ color: tint.value, opacity: opacity.valueAsNumber / 100, edge: edge.value });
-    get('walkOpacityValue').value = opacity.value + '%';
+    r.areaL.tint({ color: tint.value, opacity: opacity.number / 100, edge: edge.value });
+    get('walkOpacityValue').set({ value: opacity.value + '%' });
   };
   choose(kept);
   paint();
-  get('walkLookReset').onclick = () => {
+  get('walkLookReset').press(() => {
     choose(usual);
     paint();
     keepJson(LOOK_KEY, null);
-  };
+  });
   for (const input of [tint, opacity, edge]) {
-    input.oninput = paint;
-    input.onchange = () => keepJson(LOOK_KEY, r.areaL.look);
+    input.whenInput(paint).whenChanged(() => keepJson(LOOK_KEY, r.areaL.look));
   }
   for (const [kind, text] of LEGEND) {
-    const line = document.createElement('span');
-    line.style.setProperty('--swatch', COLORS[kind]);
-    line.textContent = text;
-    get('walkLegend').append(line);
+    get('walkLegend').add(createView(ELEMENT.TEXT, { text, style: { '--swatch': COLORS[kind] } }));
   }
   const { view } = r, { state } = view, hero = Object.keys(HEROES)[0];
   const me = Object.assign(makePlayer({ ...HEROES[hero], hero, attrs: { might: 3, finesse: 3, intellect: 3, vigor: 3 } }, stage.x, stage.y), { id: 'walker' });
   let map, index, land, seen = '', looked = -Infinity, cell = null, area = null, marks = null, way = null, aimed = '', floor = null, shown = false, bare = null;
-  const on = () => ground.checked || reach.checked;
+  const on = () => ground.on || reach.on;
 
   /** Who and what is there besides the figure, by id. The training dummy is a model of the page, and in no simulation. */
   const others = () => recordsOf(r, state).filter((e) => e !== me);
@@ -101,34 +100,34 @@ export function mountWalking(r, panel, stage, scene, pointing, changed) {
     return JSON.stringify([now.land, now.house, now.floor, now.objects, now.frozen, bodies, bridges]);
   }
   function answer() {
-    marks = ground.checked ? { ...walkGround(map, index, me), bare } : null;
-    area = reach.checked ? walkArea(map, index, me, speed.valueAsNumber * STEPS) : null;
+    marks = ground.on ? { ...walkGround(map, index, me), bare } : null;
+    area = reach.on ? walkArea(map, index, me, speed.number * STEPS) : null;
     aimed = '';
   }
   const metres = (n) => n.toFixed(1).replace(/\.0$/, '') + ' m';
   /** The way to the cell under the pointer, and what the algorithm knows about it. */
   function aim() {
-    const steps = speed.valueAsNumber * STEPS;
+    const steps = speed.number * STEPS;
     let path = null, text = 'Point at the ground.';
     if (cell && map.inb(...cell)) {
       const [x, y] = cell, i = map.idx(x, y), pit = map.tiles[i] === T.LAVA && view.map.pit?.n, why = pit || whyBlocked(map, index, x, y);
       text = `Cell ${x}, ${y}: ${(pit || TILES[map.tiles[i]].n).toLowerCase()}, level ${map.elev[i]}${view.map.depth?.[i] ? `, ${view.map.depth[i].toFixed(1)} m of water` : ''}\n`;
       if (why) text += `Blocked by: ${why.toLowerCase()}`;
       else if (crowded(map, index, x, y)) text += 'Blocked by the body of a creature';
-      else if (!reach.checked) text += !marks || marks.kind[i] === OPEN ? 'Can be walked on' : 'Can be stood on, but no way leads there';
+      else if (!reach.on) text += !marks || marks.kind[i] === OPEN ? 'Can be walked on' : 'Can be stood on, but no way leads there';
       else {
         path = walkRoute(map, index, me, x, y);
         text += !path?.length ? (x === me.x && y === me.y ? 'The figure stands here' : 'No way there')
           : `Way there: ${metres(path.steps * CELL)} of ${metres(steps * CELL)}${path.steps > steps ? ', too far' : ''}`;
       }
     }
-    report.textContent = text;
+    report.setText(text);
     r.overlay = { ground: marks, area, floor, path: path || undefined, from: entPos(me) };
   }
   function off() {
     if (state.entities.walker) { delete state.entities.walker; r.gl.shadowMap.needsUpdate = true; }
     if (r.overlay) r.overlay = r.hover = null;
-    seen = aimed = ''; cell = null; way = null; shown = false; report.textContent = '';
+    seen = aimed = ''; cell = null; way = null; shown = false; report.setText('');
   }
   /** One frame of walking along `way`, a list of points. */
   function walk(dt) {
@@ -143,33 +142,35 @@ export function mountWalking(r, panel, stage, scene, pointing, changed) {
     if (!way.length) { way = null; answer(); }
   }
 
-  for (const input of [ground, reach, speed]) input.oninput = () => {
-    get('walkSpeedValue').value = speed.value + ' m';
-    get('walkTools').hidden = !on();
-    for (const el of [speed.closest('label'), get('walkLook'), get('walkHelp')]) el.hidden = !reach.checked;
-    get('walkLegend').hidden = !ground.checked;
+  /** One of the switches has been turned. */
+  const switched = () => {
+    get('walkSpeedValue').set({ value: speed.value + ' m' });
+    get('walkTools').set({ hidden: !on() });
+    for (const row of [speed.around(ELEMENT.LABEL), get('walkLook'), get('walkHelp')]) row.set({ hidden: !reach.on });
+    get('walkLegend').set({ hidden: !ground.on });
     seen = ''; looked = -Infinity;
     changed();
   };
-  r.cv.addEventListener('click', (e) => {
-    if (!reach.checked || way || !map || scene().busy) return;
-    const [x, y] = r.screenToTile(e.clientX, e.clientY);
-    if (e.shiftKey) { place(x, y); answer(); return; }
+  for (const input of [ground, reach, speed]) input.whenInput(switched);
+  wrap(r.cv).listen(EVENT.PRESS, (press) => {
+    if (!reach.on || way || !map || scene().busy) return;
+    const [x, y] = r.screenToTile(press.x, press.y);
+    if (press.shiftKey) { place(x, y); answer(); return; }
     const path = walkRoute(map, index, me, x, y);
     if (!path?.length) return;
     // As in a fight: as far as the movement goes.
-    way = truncatePath(path, speed.valueAsNumber * STEPS).map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])]);
+    way = truncatePath(path, speed.number * STEPS).map((w) => [w[2] ?? hx(w[0], w[1]), w[3] ?? hz(w[0], w[1])]);
     r.overlay = { ground: marks, floor, path, from: entPos(me) };
   });
 
   return {
     /** For the address of the page. */
     remember(params) {
-      const list = [ground.checked && 'ground', reach.checked && 'reach'].filter(Boolean).join(',');
+      const list = [ground.on && 'ground', reach.on && 'reach'].filter(Boolean).join(',');
       if (list) params.set('walk', list); else params.delete('walk');
-      if (reach.checked && speed.value !== speed.defaultValue) params.set('steps', speed.valueAsNumber * STEPS); else params.delete('steps');
+      if (reach.on && speed.value !== speed.initialValue) params.set('steps', speed.number * STEPS); else params.delete('steps');
     },
-    show() { ground.oninput(); },
+    show() { switched(); },
     me,
     /** Once a frame. Works something out only when the stage, the figure or the pointer has changed. */
     update(dt, now) {
@@ -188,8 +189,8 @@ export function mountWalking(r, panel, stage, scene, pointing, changed) {
           answer();
         }
       }
-      if (reach.checked && state.entities.walker !== me) state.entities.walker = me;
-      else if (!reach.checked && state.entities.walker) delete state.entities.walker;
+      if (reach.on && state.entities.walker !== me) state.entities.walker = me;
+      else if (!reach.on && state.entities.walker) delete state.entities.walker;
       if (way) { walk(dt); return; }
       if (pointing.cell !== cell) r.hover = cell = pointing.cell;
       const target = `${cell}|${me.x},${me.y}`;

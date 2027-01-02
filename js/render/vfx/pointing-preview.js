@@ -5,13 +5,13 @@ import { makeEnemy } from '../../gameplay/entities.js';
 import { mountCursors } from '../../ui/cursors.js';
 import { prepareGoods } from '../goods/goods.js';
 import { createCreature } from '../models/world-models.js';
+import { wrap } from '../../platform/view.js';
 
 /** `busy()` says that the pointer is needed for something else. `cell` of what it returns is the cell under the pointer, a new array each time it is looked for. */
 export function mountPointing(r, busy) {
   const cursor = mountCursors(r.cv), seen = new Float64Array(37);
   let over = false, x = 0, y = 0, again = false, entities = null;
-  r.cv.addEventListener('pointermove', (e) => { over = true; x = e.clientX; y = e.clientY; });
-  r.cv.addEventListener('pointerleave', () => { over = false; });
+  wrap(r.cv).onPointerOver((at) => { over = true; x = at.x; y = at.y; }, () => { over = false; });
   /** Whether the pointer, the camera or anything on the stage is elsewhere than at the last look. */
   function moved() {
     let changed = false, i = 0, things = 0;

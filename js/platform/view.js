@@ -7,11 +7,14 @@ const TAGS = {
   [ELEMENT.BOX]: 'div', [ELEMENT.SECTION]: 'section', [ELEMENT.HEADER]: 'header', [ELEMENT.FOOTER]: 'footer', [ELEMENT.DIALOG]: 'dialog',
   [ELEMENT.TITLE]: 'h1', [ELEMENT.SUBTITLE]: 'h2', [ELEMENT.HEADING]: 'h3', [ELEMENT.PARAGRAPH]: 'p', [ELEMENT.TEXT]: 'span', [ELEMENT.NOTE]: 'small',
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
-  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.NUMBER_FIELD]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
+  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.NUMBER_FIELD]: 'input', [ELEMENT.FILE_FIELD]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
   [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li', [ELEMENT.STRIKE]: 's', [ELEMENT.EMPHASIS]: 'em',
 };
-const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.NUMBER_FIELD]: 'number', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
+const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.NUMBER_FIELD]: 'number', [ELEMENT.FILE_FIELD]: 'file', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
+
+/** What finds the elements of a kind: inputs differ by their type only. */
+const selectorOf = (kind) => (TAGS[kind] === 'input' && TYPES[kind] ? `input[type=${TYPES[kind]}]` : TAGS[kind]);
 
 const styleOf = (node, name, value) => { if (name.startsWith('--')) node.style.setProperty(name, value); else node.style[name] = value; };
 
@@ -27,7 +30,7 @@ const PROPS = {
   marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
   alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
-  required: property('required'), forId: property('htmlFor'),
+  initial: property('defaultValue'), required: property('required'), forId: property('htmlFor'),
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
   css: (node, value) => { node.style.cssText = value; }, // all of the style at once, for the developer tools, which bring no style sheet
   style(node, styles) { for (const [name, value] of Object.entries(styles)) styleOf(node, name, value); },
@@ -173,14 +176,52 @@ class View {
   hasParent() { return !!this.native.parentNode; }
   /** For a list: puts one more choice into it, and changes what the one at `index` reads or whether it can be taken. */
   addOption(value, name) { this.native.add(new Option(name, value)); return this; }
-  setOption(index, { text, disabled }) {
+  setOption(index, { text, disabled, hidden }) {
     const option = this.native.options[index];
     if (!option) return;
     if (text !== undefined) option.text = text;
     if (disabled !== undefined) option.disabled = disabled;
+    if (hidden !== undefined) option.hidden = hidden;
+  }
+  /** The choices of a list as `{ value, hidden }`, which of them is chosen, and more of them under a heading of their own. */
+  choices() { return Array.from(this.native.options, ({ value, hidden }) => ({ value, hidden })); }
+  get chosenIndex() { return this.native.selectedIndex; }
+  set chosenIndex(index) { this.native.selectedIndex = index; }
+  addGroup(label, list) {
+    const group = Object.assign(document.createElement('optgroup'), { label });
+    group.append(...list.map(([value, name]) => new Option(name, value)));
+    this.native.append(group);
+    return this;
   }
   /** Whether what stands in a field is allowed there. What is wrong with it is shown. */
   accepts() { const ok = this.native.checkValidity(); if (!ok) this.native.reportValidity(); return ok; }
+  /** As press(): makes `run` the one thing that is done while a field is typed in or turned, and once what was chosen in it stays. */
+  whenInput(run) { this.native.oninput = () => run(); return this; }
+  whenChanged(run) { this.native.onchange = () => run(); return this; }
+  /** What the field held at first, and what a reset of it brings back. */
+  get initialValue() { return this.native.defaultValue; }
+  get name() { return this.native.name; }
+  get text() { return this.native.textContent; }
+  /** Whether what stands in a field is allowed there, without a word about it. */
+  get valid() { return this.native.checkValidity(); }
+  /** The file that was picked in a file field, if any, and forgetting it. */
+  get chosenFile() { return this.native.files[0]; }
+  forgetFile() { this.native.value = ''; }
+  /** The view inside that has this id, or null. */
+  find(id) { const node = this.native.querySelector(`#${id}`); return node && new View(node); }
+  /** The first view inside with this role, or null. */
+  firstWithRole(role) { const node = this.native.querySelector(`[role=${role}]`); return node && new View(node); }
+  /** The fields inside: of these kinds of ELEMENT, or all that are typed in or turned. */
+  fields(...kinds) { return Array.from(this.native.querySelectorAll(kinds.length ? kinds.map(selectorOf).join() : 'input'), (node) => new View(node)); }
+  /** The nearest view of a kind of ELEMENT that holds this one, or null. */
+  around(kind) { const node = this.native.closest(selectorOf(kind)); return node && new View(node); }
+  /** Whether it takes room on the screen: neither it nor what holds it is taken away. */
+  isShown() { return !!this.native.offsetParent; }
+  /** Calls `move({ x, y })`, in pixels of the page, while a pointer of any kind is over the view, and `leave()` when it goes. */
+  onPointerOver(move, leave) {
+    this.native.addEventListener('pointermove', (event) => move({ x: event.clientX, y: event.clientY }));
+    this.native.addEventListener('pointerleave', () => leave());
+  }
   /** Does what a press of it would do. */
   activate() { this.native.click(); }
   /** Where on the screen it is: `{ left, top, right, bottom, width, height }`, with the border. */
@@ -189,7 +230,7 @@ class View {
   press(run) { this.native.onclick = () => run(); }
 
   /** The first view inside that is of a kind of ELEMENT, or has a class, or null. */
-  firstOfKind(kind) { const node = this.native.querySelector(TAGS[kind]); return node && new View(node); }
+  firstOfKind(kind) { const node = this.native.querySelector(selectorOf(kind)); return node && new View(node); }
   firstWithClass(name) { const node = this.native.getElementsByClassName(name)[0]; return node ? new View(node) : null; }
   hasAnyClass(names) { return names.some((name) => this.hasClass(name)); }
   /** Whether both are the same on the screen. */

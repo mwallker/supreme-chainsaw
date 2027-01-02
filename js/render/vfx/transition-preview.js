@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { bakeArrival, origins, ignitionAt } from './transitions.js';
 import { spreadMask, surfaceMask, revealVertex, revealFragment, rainVertex, rainFragment } from '../shaders/transitions.glsl.js';
 import { keepJson, readJson } from '../../platform/storage.js';
+import { createView, wrap } from '../../platform/view.js';
+import { ELEMENT } from '../../platform/enums.js';
+import { pixelsOf, readPicture } from '../../platform/canvas.js';
 
 // Keep the ice sheet and instanced crystals on the same front. Sample the
 // root of each crystal so a single shard fades in as a whole.
@@ -72,27 +75,22 @@ export function transitionPreview(r, panel, key) {
   const values = {};
   const saved = readJson(key);
   let active, dirty = true;
-  const controls = panel.querySelector('.controls');
+  const box = wrap(panel), controls = box.firstWithClass('controls');
+  const save = () => keepJson(key,values);
   for (const [name,[label,initial,min,max,step,mode]] of Object.entries(fields)) {
-    const row = document.createElement('label');
-    const input = document.createElement('input');
-    const output = document.createElement('output');
-    Object.assign(input,{type:'range',name,min,max,step,value:Number.isFinite(saved?.[name]) ? saved[name] : initial});
-    if (mode) row.dataset.mode = mode;
-    input.oninput = () => {
+    const input = createView(ELEMENT.RANGE, { name, min, max, step, value: Number.isFinite(saved?.[name]) ? saved[name] : initial });
+    const output = createView(ELEMENT.OUTPUT);
+    const show = () => {
       values[name] = +input.value;
-      output.value = input.value;
+      output.set({ value: input.value });
       if (mode && mode !== "volume") dirty = true;
     };
-    input.onchange = () => {
-      keepJson(key,values);
-    };
-    input.oninput();
-    row.append(label,output,input);
-    controls.append(row);
+    input.whenInput(show).whenChanged(save);
+    show();
+    controls.add(createView(ELEMENT.LABEL, mode ? { data: { mode } } : {}, label, output, input));
   }
-  const file = panel.querySelector('[type=file]');
-  const error = panel.querySelector('[role=status]');
+  const file = box.firstOfKind(ELEMENT.FILE_FIELD);
+  const error = box.firstWithRole('status');
   let pixels = noise.image;
   function flameGrowth(wx,wz) {
     const area = u.spreadArea.value;
@@ -104,21 +102,18 @@ export function transitionPreview(r, panel, key) {
   function setNoise(texture) {
     pixels = noise.image;
     if (texture !== noise) {
-      const {width,height} = texture.image;
-      const ctx = new OffscreenCanvas(width,height).getContext('2d');
-      ctx.drawImage(texture.image,0,0);
-      pixels = ctx.getImageData(0,0,width,height);
+      pixels = pixelsOf(texture.image);
     }
     if (u.spreadNoise.value !== noise) u.spreadNoise.value.dispose();
     u.spreadNoise.value = texture;
-    error.textContent = '';
+    error.setText('');
   }
-  file.onchange = async () => {
-    const image = file.files[0];
+  file.whenChanged(async () => {
+    const image = file.chosenFile;
     if (!image) return setNoise(noise);
     try {
-      const bitmap = await createImageBitmap(image);
-      if (image !== file.files[0]) { bitmap.close(); return; }
+      const bitmap = await readPicture(image);
+      if (image !== file.chosenFile) { bitmap.close(); return; }
       const texture = new THREE.Texture(bitmap);
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.minFilter = THREE.LinearFilter;
@@ -127,37 +122,41 @@ export function transitionPreview(r, panel, key) {
       texture.addEventListener('dispose',()=>bitmap.close());
       setNoise(texture);
     } catch {
-      if (image === file.files[0]) {
+      if (image === file.chosenFile) {
         setNoise(noise);
-        error.textContent = 'Could not load image. Using built-in noise.';
+        error.setText('Could not load image. Using built-in noise.');
       }
     }
-  };
-  panel.querySelector('button').onclick = () => {
-    file.value = '';
+  });
+  box.firstOfKind(ELEMENT.BUTTON).press(() => {
+    file.forgetFile();
     setNoise(noise);
-    for (const input of controls.querySelectorAll('input')) {
-      input.value = fields[input.name][1];
-      input.oninput();
+    for (const input of controls.fields()) {
+      const name = input.name;
+      input.set({ value: fields[name][1] });
+      values[name] = +input.value;
+      input.parent().firstOfKind(ELEMENT.OUTPUT).set({ value: input.value });
     }
-    controls.querySelector('input').onchange();
-  };
+    dirty = true;
+    save();
+  });
   return {
     get duration() { return values.duration; },
     select(preset,x,z,radius) {
       active = preset;
       r.liveTransitions = !active; // the demos draw their own front; the game's per-cell one would double it
       clouds.select(active,x,z,radius);
-      panel.querySelector('strong').textContent = active?.volume ? active.label : 'Surface transition';
+      box.firstOfKind(ELEMENT.STRONG).setText(active?.volume ? active.label : 'Surface transition');
       fuel.visible = active?.from === SURFACE.OIL;
       r.flameGrowth = fuel.visible ? flameGrowth : null;
       water.material = active?.to === SURFACE.WATER ? rain : puddle;
-      panel.hidden = !active;
+      box.set({ hidden: !active });
       u.progress.value = active ? 0 : 1;
       if (!active) return;
       u.spreadArea.value.set(x,z,radius);
-      for (const row of controls.querySelectorAll('[data-mode]')) {
-        row.hidden = row.dataset.mode === 'volume' ? !active.volume : row.dataset.mode !== active.spread;
+      for (const row of controls.children()) {
+        const mode = row.data('mode');
+        if (mode) row.set({ hidden: mode === 'volume' ? !active.volume : mode !== active.spread });
       }
       dirty = true;
     },
