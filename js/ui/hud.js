@@ -6,7 +6,7 @@
 //   hud/combat-bar.js   party, order of turns, attack and skills, action points, end of the turn
 //   hud/talk.js         talks: the window of ui/dialogue.js, for who speaks and who listens
 //   hud/popups.js       tooltips, context menu and toasts, for all three
-import { $ } from './hud/dom.js';
+import { $, make } from './dom.js';
 import { Part } from './hud/part.js';
 import { Popups } from './hud/popups.js';
 import { CombatBar } from './hud/combat-bar.js';
@@ -58,9 +58,7 @@ export class UI extends Part {
   log(text, cls = '') {
     if (text.startsWith('✦ ')) this.toast(text.replace(/^✦ /, '✦ ').split(/[!.]/)[0] + '!', cls || 'info'); // reactions get named on screen too (G15)
     const l = $('#log');
-    const d = document.createElement('div');
-    d.className = cls;
-    d.textContent = text;
+    const d = make('div', { className: cls, textContent: text });
     const atBottom = l.scrollTop + l.clientHeight >= l.scrollHeight - 30;
     l.appendChild(d);
     while (l.children.length > 250) l.firstChild.remove();

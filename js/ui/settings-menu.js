@@ -2,6 +2,9 @@
 // kept in this browser. It opens without a renderer too: whoever makes one later hands it to `attach`, which applies what was chosen.
 import { setFinest } from '../render/detail.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
+import { make } from './dom.js';
+import { keepJson, readText } from './storage.js';
 
 const KEY = 'emberwake.settings.v1';
 /** What there is to choose: yes or no, one of the `options`, or a number in a `range`, where 1 is 100%. `initial` is how the game looks when nobody has chosen anything. */
@@ -43,8 +46,6 @@ function apply(r, values, reduced) {
   if (r.sun.castShadow !== values.shadows) { r.sun.castShadow = values.shadows; r.gl.shadowMap.needsUpdate = true; }
 }
 
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
-
 /**
  * Builds the window. `initial` replaces initial values for this page, as long as nobody has chosen others. `reduced` says that the page runs with
  * reduced graphics: the window then says so and offers the way back. `changed(values)` is called after every change, for controls elsewhere that show the same thing.
@@ -52,7 +53,7 @@ const make = (tag, props = {}, ...children) => { const el = Object.assign(docume
 export function mountSettings({ initial = {}, reduced = false, changed = () => {} } = {}) {
   const usual = { ...Object.fromEntries(Object.entries(SETTINGS).map(([id, own]) => [id, own.initial])), ...initial };
   let chosen = {}, renderer = null;
-  try { chosen = readSettings(localStorage.getItem(KEY)); } catch { /* no storage */ }
+  chosen = readSettings(readText(KEY));
   const current = () => ({ ...usual, ...chosen }), inputs = {}, outputs = {};
   const dialog = make('dialog', { id: 'settingsMenu' }), sections = new Map();
   dialog.setAttribute('aria-labelledby', 'settingsTitle');
@@ -69,7 +70,7 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
     changed(values);
   }
   function save() {
-    try { if (Object.keys(chosen).length) localStorage.setItem(KEY, JSON.stringify(chosen)); else localStorage.removeItem(KEY); } catch { /* no storage */ }
+    keepJson(KEY, Object.keys(chosen).length ? chosen : null);
   }
   function set(id, value) {
     if (!fits(id, value)) return;
@@ -115,4 +116,4 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
   };
 }
 
-registerComponent('settings', mountSettings);
+registerComponent(COMPONENT.SETTINGS, mountSettings);

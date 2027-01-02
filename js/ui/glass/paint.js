@@ -5,9 +5,9 @@
 // place in the glass.
 import { hash, mulberry32, vnoise } from '../../rng.js';
 import { PANE } from './plan.js';
+import { clamp } from '../../util.js';
 
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 export const COLORS = Object.freeze({

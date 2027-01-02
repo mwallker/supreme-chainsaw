@@ -1,6 +1,7 @@
 // Gives the page its pointers (ui/glass-pointers.js), one for each kind of target (data/targets.js), and says which one a canvas shows.
 import { OUT_OF_REACH, picturing, POINTER_SIZE, POINTERS } from './glass-pointers.js';
 import { readChoices } from './pointer-choices.js';
+import { make } from './dom.js';
 
 export { OUT_OF_REACH };
 
@@ -23,7 +24,7 @@ let styled = false;
 export function styleCursors() {
   if (styled) return;
   styled = true;
-  const style = document.createElement('style');
+  const style = make('style');
   style.textContent = `:root { cursor: var(--cursor, default); }
 :where(button, select, summary, label, input:is([type=range], [type=checkbox], [type=radio], [type=color])) { cursor: var(--cursor-press, pointer); }`;
   document.head.append(style);

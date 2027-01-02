@@ -2,8 +2,9 @@
 import { TARGETS } from '../../data/targets.js';
 import { paintPointer, pointerPicture, POINTER_SIZE, POINTERS, SIGNS, signOf } from '../glass-pointers.js';
 import { checkedChoices, keepChoices, LIMITS, readChoices, SIZES } from '../pointer-choices.js';
+import { make, delayed } from '../dom.js';
+import { download } from '../tools/download.js';
 
-const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const nameOf = (kind) => TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach');
 const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });
 const LARGE = 192;
@@ -13,17 +14,12 @@ function draw(canvas, kind, side, choices) {
   canvas.getContext('2d').putImageData(new ImageData(paintPointer(kind, side, choices).pixels, side, side), 0, 0);
   return canvas;
 }
-function download(canvas, name) {
-  canvas.toBlob((blob) => {
-    const link = make('a', { href: URL.createObjectURL(blob), download: name });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  });
-}
+const savePicture = (canvas, name) => canvas.toBlob((blob) => download(blob, name));
 
 /** Puts the pointers on `stage` and their controls into `panel`. Every change is kept at once. */
 export function pointerEditor(stage, panel) {
-  let choices = readChoices(), chosen = SIGNS[0], wait = 0;
+  let choices = readChoices(), chosen = SIGNS[0];
+  const soon = delayed(() => show());
   const board = make('div', { className: 'gallery pointer-board' }), large = make('canvas', { className: 'pointer-large', width: LARGE, height: LARGE });
   const cards = POINTERS.map((kind) => {
     const picture = make('img', { alt: '' }), card = make('figure', {}, picture, make('figcaption', { textContent: nameOf(kind) }));
@@ -59,8 +55,8 @@ export function pointerEditor(stage, panel) {
         change({ signs: Object.fromEntries(SIGNS.map((kind) => [kind, { ...signOf(kind, choices), over, size: s }])) });
       }), button('Reset this sign', () => { const signs = { ...choices.signs }; delete signs[chosen]; change({ signs }); }))),
     box('Keep', make('div', { className: 'buttons' },
-      button('Save this as PNG', () => download(draw(make('canvas'), chosen, 256, choices), `pointer-${chosen}.png`)),
-      button('Save all as PNG', () => download(sheet(), 'pointers.png')),
+      button('Save this as PNG', () => savePicture(draw(make('canvas'), chosen, 256, choices), `pointer-${chosen}.png`)),
+      button('Save all as PNG', () => savePicture(sheet(), 'pointers.png')),
       button('Reset all', () => { choices = {}; keepChoices(choices); show(); })),
     make('h3', { textContent: 'Parameters' }), code,
     make('div', { className: 'buttons' }, button('Apply the text', () => {
@@ -79,7 +75,7 @@ export function pointerEditor(stage, panel) {
   function changeSign(part) { change({ signs: { ...choices.signs, [chosen]: { ...signOf(chosen, choices), ...part } } }); }
   function choose(kind) { chosen = kind; show(); }
   /** Painting takes a moment, so a dragged slider is followed once it pauses. */
-  function later() { showControls(); clearTimeout(wait); wait = setTimeout(show, 60); }
+  function later() { showControls(); soon.in(60); }
   function showControls() {
     const own = signOf(chosen, choices);
     size.value = choices.size ?? POINTER_SIZE;
@@ -102,5 +98,5 @@ export function pointerEditor(stage, panel) {
     stage.style.cursor = pointerPicture('plain', px, choices).css('auto');
   }
   show();
-  return { dispose() { clearTimeout(wait); stage.style.cursor = ''; } };
+  return { dispose() { soon.cancel(); stage.style.cursor = ''; } };
 }

@@ -1,30 +1,30 @@
 // The list of the performance panel that says where the draw calls come from: groups that open to show what is in them.
 // Rows are kept and only their numbers change, so that a refresh takes away neither a click nor the place where one was reading.
+import { setText } from './dom.js';
+import { styled } from './tools/styled.js';
 
 const COLUMNS = 'display:grid;grid-template-columns:1fr 38px 50px 62px;gap:0 2px;text-align:right';
-const make = (tag, style, parent) => { const el = document.createElement(tag); el.style.cssText = style; parent?.appendChild(el); return el; };
 const cells = (row, texts) => texts.map((text, i) => {
-  const cell = make('span', i ? '' : 'text-align:left;overflow:hidden;text-overflow:ellipsis', row);
+  const cell = styled('span', i ? '' : 'text-align:left;overflow:hidden;text-overflow:ellipsis', row);
   cell.textContent = text;
   return cell;
 });
-const write = (cell, text) => { if (cell.textContent !== text) cell.textContent = text; };
 
 /** `open` is a set with the names of the open groups; it is kept up to date, and `changed` is called when it was. */
 export function drawTable(parent, open, changed) {
-  const table = make('div', 'height:min(45vh,280px);width:278px;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#cfe6 transparent;padding-right:6px;margin-bottom:4px;border-bottom:1px solid #cfe6', parent);
-  cells(make('div', COLUMNS + ';position:sticky;top:0;background:#111c', table), ['Drawn', 'calls', 'shadows', 'triangles']);
-  const body = make('div', '', table), rows = new Map(), used = new Set();
+  const table = styled('div', 'height:min(45vh,280px);width:278px;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#cfe6 transparent;padding-right:6px;margin-bottom:4px;border-bottom:1px solid #cfe6', parent);
+  cells(styled('div', COLUMNS + ';position:sticky;top:0;background:#111c', table), ['Drawn', 'calls', 'shadows', 'triangles']);
+  const body = styled('div', '', table), rows = new Map(), used = new Set();
   function row(key, tag, style, name) {
     used.add(key);
     if (!rows.has(key)) {
-      const el = make(tag, style + COLUMNS, null);
+      const el = styled(tag, style + COLUMNS, null);
       rows.set(key, { el, cells: cells(el, [name, '', '', '']) });
     }
     return rows.get(key);
   }
   const fill = ({ cells: [, calls, shadows, triangles] }, sum) => {
-    write(calls, String(sum.calls)); write(shadows, String(sum.shadows)); write(triangles, sum.triangles.toLocaleString('en-US'));
+    setText(calls, String(sum.calls)); setText(shadows, String(sum.shadows)); setText(triangles, sum.triangles.toLocaleString('en-US'));
   };
   let last = [];
   const show = (groups) => {
@@ -40,7 +40,7 @@ export function drawTable(parent, open, changed) {
         head.el.onclick = () => { if (!open.delete(g.name)) open.add(g.name); changed(); show(last); };
       }
       head.el.setAttribute('aria-expanded', String(on));
-      write(head.cells[0], `${on ? '▾' : '▸'} ${g.name}`);
+      setText(head.cells[0], `${on ? '▾' : '▸'} ${g.name}`);
       fill(head, g);
       order.push(head.el);
       if (on) for (const thing of g.things) {
