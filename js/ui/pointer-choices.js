@@ -1,6 +1,7 @@
 // What one has chosen for the pointers (ui/glass-pointers.js) in the editor of the interface page. It is kept in the browser, so that the game
 // and the playground show the same pointers. Only what differs from the usual is kept.
 import { POINTER_SIZE, SIGNS, signOf } from './glass-pointers.js';
+import { keepJson, readJson } from './storage.js';
 
 export const KEY = 'emberwake.pointers.v1';
 export const SIZES = [32, 40, 48, 64];
@@ -26,8 +27,8 @@ export function checkedChoices(data) {
   return out;
 }
 export function readChoices() {
-  try { return checkedChoices(JSON.parse(localStorage.getItem(KEY))); } catch { return {}; } // no storage, or nothing of use in it
+  return checkedChoices(readJson(KEY));
 }
 export function keepChoices(choices) {
-  try { if (Object.keys(choices).length) localStorage.setItem(KEY, JSON.stringify(choices)); else localStorage.removeItem(KEY); } catch { /* no storage */ }
+  keepJson(KEY, Object.keys(choices).length ? choices : null);
 }

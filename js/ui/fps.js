@@ -12,6 +12,7 @@ import { frameGraph, overdrawKey, whyTable } from './frame-table.js';
 import { make } from './dom.js';
 import { DrawList } from '../render/draw-list.js';
 import { drawTable } from './draw-table.js';
+import { keepText, readText } from './storage.js';
 
 const KEY = 'emberwake.fps.v1', LIST_KEY = 'emberwake.fps.draws.v1', WHY_KEY = 'emberwake.fps.why.v1';
 const WINDOW_MS = 500;
@@ -22,15 +23,13 @@ let layers = null, layersKey, layersView; // the last line, if the page has a vi
 let toggle, table, limit, why, graph, text, listed = false, explained = false;
 const open = new Set(); // the groups of the list that show what is in them
 
-const read = (key) => { try { return localStorage.getItem(key); } catch { return null; /* storage unavailable */ } };
-const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
-const saveList = () => save(LIST_KEY, JSON.stringify({ listed, open: [...open] }));
+const saveList = () => keepText(LIST_KEY, JSON.stringify({ listed, open: [...open] }));
 
 function ensureOverlay(parent) {
   if (el) return;
-  visible = read(KEY) !== 'off';
-  try { const kept = JSON.parse(read(LIST_KEY)); listed = !!kept?.listed; for (const name of kept?.open || []) open.add(name); } catch { /* not ours */ }
-  explained = read(WHY_KEY) === 'open';
+  visible = readText(KEY) !== 'off';
+  try { const kept = JSON.parse(readText(LIST_KEY)); listed = !!kept?.listed; for (const name of kept?.open || []) open.add(name); } catch { /* not ours */ }
+  explained = readText(WHY_KEY) === 'open';
   el = make('div', { id: 'performance' }); // pages make room for it by this name
   el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;padding:3px 7px;border-radius:4px;' +
     'font:11px/1.35 ui-monospace,Consolas,monospace;color:#cfe;background:rgba(0,0,0,.55);' +
@@ -41,7 +40,7 @@ function ensureOverlay(parent) {
   table = drawTable(el, open, saveList);
   toggle = opener('Draw calls ', 'List where the draw calls come from', () => { listed = !listed; saveList(); });
   why = whyTable(el);
-  limit = opener('Limited by ', 'List the stages of a frame, and what happened in slow ones', () => { explained = !explained; save(WHY_KEY, explained ? 'open' : 'closed'); });
+  limit = opener('Limited by ', 'List the stages of a frame, and what happened in slow ones', () => { explained = !explained; keepText(WHY_KEY, explained ? 'open' : 'closed'); });
   graph = frameGraph(el);
   text = make('div');
   el.appendChild(text);
@@ -51,7 +50,7 @@ function ensureOverlay(parent) {
     e.preventDefault();
     visible = !visible;
     el.hidden = !visible;
-    save(KEY, visible ? 'on' : 'off');
+    keepText(KEY, visible ? 'on' : 'off');
     if (!visible && layersView?.on) { layersView.on = false; expand(); } // or nobody would know how to get the picture back
     listen();
   });

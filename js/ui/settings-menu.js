@@ -4,6 +4,7 @@ import { setFinest } from '../render/detail.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
 import { make } from './dom.js';
+import { keepJson, readText } from './storage.js';
 
 const KEY = 'emberwake.settings.v1';
 /** What there is to choose: yes or no, one of the `options`, or a number in a `range`, where 1 is 100%. `initial` is how the game looks when nobody has chosen anything. */
@@ -52,7 +53,7 @@ function apply(r, values, reduced) {
 export function mountSettings({ initial = {}, reduced = false, changed = () => {} } = {}) {
   const usual = { ...Object.fromEntries(Object.entries(SETTINGS).map(([id, own]) => [id, own.initial])), ...initial };
   let chosen = {}, renderer = null;
-  try { chosen = readSettings(localStorage.getItem(KEY)); } catch { /* no storage */ }
+  chosen = readSettings(readText(KEY));
   const current = () => ({ ...usual, ...chosen }), inputs = {}, outputs = {};
   const dialog = make('dialog', { id: 'settingsMenu' }), sections = new Map();
   dialog.setAttribute('aria-labelledby', 'settingsTitle');
@@ -69,7 +70,7 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
     changed(values);
   }
   function save() {
-    try { if (Object.keys(chosen).length) localStorage.setItem(KEY, JSON.stringify(chosen)); else localStorage.removeItem(KEY); } catch { /* no storage */ }
+    keepJson(KEY, Object.keys(chosen).length ? chosen : null);
   }
   function set(id, value) {
     if (!fits(id, value)) return;

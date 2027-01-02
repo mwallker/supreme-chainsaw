@@ -12,6 +12,7 @@ import { HEROES } from '../../data/heroes.js';
 import { WALK } from '../../data/pace.js';
 import { T, TILES } from '../../data/tiles.js';
 import { COLORS } from '../walk-grid.js';
+import { keepJson, readJson } from '../../ui/storage.js';
 
 const LEGEND = [[OPEN, 'Has a way to it'], [APART, 'Could be stood on, no way there'], [BLOCKED, 'Blocked'], [BODY, 'Under another creature']];
 const PACE = 1000 / WALK.fight; // metres per second
@@ -31,8 +32,7 @@ export function mountWalking(r, panel, stage, scene, pointing, changed) {
   reach.checked = asked.includes('reach');
   if (+query.get('steps')) speed.value = +query.get('steps') / STEPS;
   // The colours of the area start as the game has them, or as they were left here.
-  let kept = null;
-  try { kept = JSON.parse(localStorage.getItem(LOOK_KEY)); } catch { /* nothing kept, or no storage */ }
+  const kept = readJson(LOOK_KEY);
   const usual = r.areaL.look;
   const colour = (own, other) => /^#[0-9a-f]{6}$/.test(own) ? own : other;
   const choose = (look) => {
@@ -49,11 +49,11 @@ export function mountWalking(r, panel, stage, scene, pointing, changed) {
   get('walkLookReset').onclick = () => {
     choose(usual);
     paint();
-    try { localStorage.removeItem(LOOK_KEY); } catch { /* no storage */ }
+    keepJson(LOOK_KEY, null);
   };
   for (const input of [tint, opacity, edge]) {
     input.oninput = paint;
-    input.onchange = () => { try { localStorage.setItem(LOOK_KEY, JSON.stringify(r.areaL.look)); } catch { /* no storage */ } };
+    input.onchange = () => keepJson(LOOK_KEY, r.areaL.look);
   }
   for (const [kind, text] of LEGEND) {
     const line = document.createElement('span');

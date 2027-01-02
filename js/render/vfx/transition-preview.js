@@ -4,6 +4,7 @@ import { smokeVolume } from './smoke.js';
 import * as THREE from 'three';
 import { bakeArrival, origins, ignitionAt } from './transitions.js';
 import { spreadMask, surfaceMask, revealVertex, revealFragment, rainVertex, rainFragment } from '../shaders/transitions.glsl.js';
+import { keepJson, readJson } from '../../ui/storage.js';
 
 // Keep the ice sheet and instanced crystals on the same front. Sample the
 // root of each crystal so a single shard fades in as a whole.
@@ -69,8 +70,8 @@ export function transitionPreview(r, panel, key) {
     seed:['Rain seed',17,1,100,1,SPREAD.SPOTS],
   };
   const values = {};
-  let saved, active, dirty = true;
-  try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+  const saved = readJson(key);
+  let active, dirty = true;
   const controls = panel.querySelector('.controls');
   for (const [name,[label,initial,min,max,step,mode]] of Object.entries(fields)) {
     const row = document.createElement('label');
@@ -84,7 +85,7 @@ export function transitionPreview(r, panel, key) {
       if (mode && mode !== "volume") dirty = true;
     };
     input.onchange = () => {
-      try { localStorage.setItem(key,JSON.stringify(values)); } catch {}
+      keepJson(key,values);
     };
     input.oninput();
     row.append(label,output,input);
