@@ -109,5 +109,11 @@ export const loadScript = (src) => new Promise((done, fail) => {
   const script = Object.assign(document.createElement('script'), { src, onload: () => done(), onerror: () => fail(new Error(`Could not load ${src}`)) });
   document.head.appendChild(script);
 });
+/** Calls `run(message)` for an error that nothing caught. */
+export const onPageError = (run, { once = false } = {}) => globalThis.addEventListener('error', (event) => run(event.message), { once });
+/** Calls `run(reason)` for a promise that failed with nobody to hear of it. */
+export const onUnheardFailure = (run) => globalThis.addEventListener('unhandledrejection', (event) => run(event.reason));
+/** Loads a font, written as the style sheet writes it, such as `16px Bellwake`. */
+export const loadFont = (font) => document.fonts.load(font);
 /** How many threads the machine runs at once, or null where that is not told. */
 export const processorCount = () => globalThis.navigator?.hardwareConcurrency ?? null;

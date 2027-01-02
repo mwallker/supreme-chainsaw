@@ -54,6 +54,8 @@ export function pixelsOf(picture) {
 }
 /** The picture on a canvas view as a file, for saveFile(). The promise gives a blob. */
 export const canvasBlob = (view) => new Promise((done) => view.native.toBlob(done));
+/** The address of the picture on a canvas view as it is now: read it right after drawing on a canvas that does not keep its picture. */
+export const canvasUrl = (view, type, quality) => view.native.toDataURL(type, quality);
 /** A canvas view with the pictures of `views`, all of `side` × `side` pixels, in a row. */
 export function canvasRow(views, side) {
   const row = createView(ELEMENT.CANVAS);

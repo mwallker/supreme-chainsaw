@@ -10,12 +10,15 @@ const TAGS = {
   [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.NUMBER_FIELD]: 'input', [ELEMENT.FILE_FIELD]: 'input', [ELEMENT.TEXT_AREA]: 'textarea', [ELEMENT.DETAILS]: 'details', [ELEMENT.SUMMARY]: 'summary',
   [ELEMENT.FIGURE]: 'figure', [ELEMENT.CAPTION]: 'figcaption', [ELEMENT.PRE]: 'pre', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
-  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li', [ELEMENT.STRIKE]: 's', [ELEMENT.EMPHASIS]: 'em',
+  [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li', [ELEMENT.STRIKE]: 's', [ELEMENT.EMPHASIS]: 'em', [ELEMENT.LINK]: 'a',
 };
 const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.NUMBER_FIELD]: 'number', [ELEMENT.FILE_FIELD]: 'file', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
 
-/** What finds the elements of a kind: inputs differ by their type only. */
-const selectorOf = (kind) => (TAGS[kind] === 'input' && TYPES[kind] ? `input[type=${TYPES[kind]}]` : TAGS[kind]);
+/** What finds the elements of a kind: inputs differ by their type only, and a page may write strong text with either tag. */
+const selectorOf = (kind) => {
+  if (kind === ELEMENT.STRONG) return 'b, strong';
+  return TAGS[kind] === 'input' && TYPES[kind] ? `input[type=${TYPES[kind]}]` : TAGS[kind];
+};
 
 const styleOf = (node, name, value) => { if (name.startsWith('--')) node.style.setProperty(name, value); else node.style[name] = value; };
 
@@ -29,7 +32,7 @@ const PROPS = {
   min: property('min'), max: property('max'), step: property('step'), value: property('value'), on: property('checked'),
   label: aria('ariaLabel'), blocked: aria('ariaDisabled'), pressed: aria('ariaPressed'), current: aria('ariaCurrent'), expanded: aria('ariaExpanded'),
   marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
-  alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
+  alt: property('alt'), src: property('src'), href: property('href'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
   open: property('open'), rows: property('rows'), initial: property('defaultValue'), required: property('required'), forId: property('htmlFor'),
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
@@ -154,6 +157,13 @@ class View {
     node.addEventListener('touchend', fingers(touchEnd), own);
     node.addEventListener('touchcancel', () => touchCancel());
   }
+  /** Calls `run(deltaY)`, in pixels of the page, as the wheel of the mouse turns over the view, which then does not scroll. */
+  onWheel(run) {
+    // some browsers count in lines
+    this.native.addEventListener('wheel', (event) => { event.preventDefault(); run(event.deltaY * (event.deltaMode ? 33 : 1)); }, { passive: false });
+  }
+  /** Puts a value into a field and tells those who listen, as if the player had done it. */
+  enter(value) { this.native.value = value; this.native.dispatchEvent(new Event('input')); }
   /** Calls `run(dx, dy)` while the wheel of the mouse is held down, as it is moved from where it went down on the view, also when it has left it. */
   onWheelDrag(run) {
     let from = null;
