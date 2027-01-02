@@ -6,6 +6,7 @@ import { POINTER_ART } from '../data/pointer-art.js';
 import { measure, rings, within } from '../data/vector-path.js';
 import { vnoise } from '../rng.js';
 import { make } from './dom.js';
+import { clamp } from '../util.js';
 
 /** A pointer is about 390 units across. */
 const ACROSS = 392, MARGIN = 10;
@@ -27,7 +28,6 @@ export const signOf = (kind, choices = {}) => ({ over: false, x: -UNDER_ARROW[ki
 /** The pointers there are: by kind of target, `plain` for all else, and OUT_OF_REACH. */
 export const POINTERS = Object.freeze(Object.keys(POINTER_ART.kinds));
 
-const clamp = (v, to = 1) => (v < 0 ? 0 : v > to ? to : v);
 const bytes = (hex) => Uint8Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
 const boxOf = (shape) => { const xs = shape.flat().map((p) => p[0]), ys = shape.flat().map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 const pairs = (list) => Array.from({ length: list.length / 2 }, (_, i) => [list[i * 2], list[i * 2 + 1]]);
@@ -68,14 +68,14 @@ function glass(pane, x, y, deep, out) {
     if (d < Math.abs(near)) { near = one.ex * dy - one.ey * dx < 0 ? -d : d; along = t; crease = one; }
   }
   if (crease) { // three places along it, seven across it
-    const v = clamp(near + 3, 6), j = Math.min(5, Math.floor(v)), fv = v - j, u = along * 2, i = Math.min(1, Math.floor(u)), fu = u - i, fade = clamp(4 - Math.abs(near)), m = crease.marks;
+    const v = clamp(near + 3, 0, 6), j = Math.min(5, Math.floor(v)), fv = v - j, u = along * 2, i = Math.min(1, Math.floor(u)), fu = u - i, fade = clamp(4 - Math.abs(near)), m = crease.marks;
     for (let c = 0; c < 3; c++) {
       const at = (a, b) => m[(a * 7 + b) * 3 + c] - 128;
       out[c] += 1.6 * fade * ((at(i, j) * (1 - fv) + at(i, j + 1) * fv) * (1 - fu) + (at(i + 1, j) * (1 - fv) + at(i + 1, j + 1) * fv) * fu);
     }
   }
-  const s = clamp(deep, 7), k = Math.min(6, Math.floor(s)), fk = s - k, shade = (pane.rim[k] * (1 - fk) + pane.rim[k + 1] * fk) / 200 * (1 + grain(x, y) * .07);
-  for (let c = 0; c < 3; c++) out[c] = clamp(out[c] * shade, 255);
+  const s = clamp(deep, 0, 7), k = Math.min(6, Math.floor(s)), fk = s - k, shade = (pane.rim[k] * (1 - fk) + pane.rim[k + 1] * fk) / 200 * (1 + grain(x, y) * .07);
+  for (let c = 0; c < 3; c++) out[c] = clamp(out[c] * shade, 0, 255);
   return out;
 }
 

@@ -2,13 +2,14 @@
 // and the playground show the same pointers. Only what differs from the usual is kept.
 import { POINTER_SIZE, SIGNS, signOf } from './glass-pointers.js';
 import { keepJson, readJson } from './storage.js';
+import { clamp } from '../util.js';
 
 export const KEY = 'emberwake.pointers.v1';
 export const SIZES = [32, 40, 48, 64];
 /** The limits of the numbers, each [least, most]. `x` and `y` move a sign right and down from where the reference has it. */
 export const LIMITS = { arrow: [60, 130], x: [-150, 20], y: [-150, 20], size: [50, 130] };
 
-const within = (value, [least, most]) => (Number.isFinite(value) ? Math.round(Math.min(most, Math.max(least, value))) : undefined);
+const within = (value, [least, most]) => (Number.isFinite(value) ? Math.round(clamp(value, least, most)) : undefined);
 /**
  * Choices read from anything, with whatever is unknown, out of bounds or as usual left out.
  * @returns {{ size?: number, arrow?: number, signs?: Record<string, { over?: boolean, x?: number, y?: number, size?: number }> }}

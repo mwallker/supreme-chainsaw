@@ -8,7 +8,7 @@ import { weaponOf } from '../../gameplay/entities.js';
 import { CELL } from '../../gameplay/hex.js';
 import { lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../../gameplay/light.js';
 import { elementColor } from '../../gameplay/elements.js';
-import { esc } from '../../util.js';
+import { esc, clamp } from '../../util.js';
 import { skillIcon } from '../skill-art.js';
 import { createComponent, HUD_DARK } from '../components.js';
 import { $, make } from '../dom.js';
@@ -26,7 +26,7 @@ const DAMAGE_NAMES = {
   water: 'Water', air: 'Air', arcane: 'Arcane', necrotic: 'Necrotic',
   shock: 'Lightning', infernal: 'Infernal', holy: 'Holy',
 };
-const hpPercent = (e) => e.maxHp > 0 ? Math.max(0, Math.min(100, (100 * e.hp) / e.maxHp)) : 0;
+const hpPercent = (e) => e.maxHp > 0 ? clamp((100 * e.hp) / e.maxHp, 0, 100) : 0;
 const portraitFor = (e) => e.hero === 'garrick' ? 'knight' : CLASS_PORTRAITS[e.cls];
 const PARTY_STATUS_ICONS = {
   wet: '≋', burning: '♨', chilled: '❄', frozen: '◇', shocked: 'ϟ',
