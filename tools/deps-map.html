@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Emberwake · Карта зависимостей</title>
+<title>Emberwake · Dependency map</title>
 <style>
   :root { color-scheme:light; --bg:#fff; --card:#f6f6f4; --ink:#191919; --dim:#666; --line:#d9d9d6;
-    --render:#257de0; --models:#f47230; --shaders:#00b894; --vendor:#f2a600; --ui:#ee7fac; --gameplay:#008a17; --data:#6a4ce2; --assets:#ec4647 }
+    --render:#257de0; --models:#f47230; --shaders:#00b894; --vendor:#f2a600; --ui:#ee7fac; --gameplay:#008a17; --data:#6a4ce2; --assets:#ec4647; --blueprints:#a8743f }
   @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --bg:#191919; --card:#232323; --ink:#efefef; --dim:#9c9c9c; --line:#3a3a3a;
-    --render:#338ced; --models:#e76624; --shaders:#00a888; --vendor:#d28e05; --ui:#e24d8b; --gameplay:#0aac23; --data:#9887ef; --assets:#eb6263 } }
+    --render:#338ced; --models:#e76624; --shaders:#00a888; --vendor:#d28e05; --ui:#e24d8b; --gameplay:#0aac23; --data:#9887ef; --assets:#eb6263; --blueprints:#bd8a55 } }
   body { margin:0; padding:16px 20px 40px; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif }
   h1 { font-size:20px; margin:0 0 10px } h2 { font-size:15px; margin:24px 0 8px } h3 { font-size:13px; margin:14px 0 4px }
   p { color:var(--dim); margin:4px 0 8px; max-width:90ch }
@@ -28,37 +28,39 @@
   ul { margin:2px 0; padding-left:16px } .dot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px }
   details { margin-top:8px }
 </style>
-<h1>Что тянет за собой страница</h1>
+<h1>What a page pulls in</h1>
 <div class="bar">
-  <label>Страница <select id="page"></select></label>
-  <label>Размер <select id="measure"><option value="gz">gzip (если сервер сжимает)</option><option value="raw">исходный</option></select></label>
-  <label><input type="checkbox" id="assets"> картинки и шрифты</label>
-  <input id="find" type="search" placeholder="найти файл…">
+  <label>Page <select id="page"></select></label>
+  <label>Size <select id="measure"><option value="gz">gzip (if the server compresses)</option><option value="raw">as written</option></select></label>
+  <label><input type="checkbox" id="assets"> pictures and fonts</label>
+  <input id="find" type="search" placeholder="find a file…">
 </div>
-<p>Сборки и tree-shaking нет: каждый достижимый файл грузится целиком. Картинки и шрифты берутся по требованию, поэтому по умолчанию не показаны.</p>
+<p>These are the sources, not the build in dist/: served as they are, every reachable file is loaded whole. Pictures and fonts are fetched on demand, so they are hidden by default.</p>
 <div class="tiles" id="tiles"></div>
 <div class="bar" id="legend"></div>
 <main>
   <div>
-    <h2>Вес по файлам</h2>
+    <h2>Weight by file</h2>
     <div id="tree"></div>
-    <h2>Кто кого импортирует</h2>
-    <p>Число — сколько импортов идёт из слоя в слой. Стрелка показывает, кто кого тянет. Щёлкните по ней, чтобы увидеть список.</p>
-    <svg id="graph" viewBox="0 0 800 420" width="100%"></svg>
-    <h2>Все файлы страницы</h2>
+    <h2>Which layer imports which</h2>
+    <p>An arrow points at what is pulled in, and the number beside its head counts the imports going that way. A line with two heads means that the layers import each other. Click a line to see the files.</p>
+    <svg id="graph" viewBox="0 0 1110 720" width="100%"></svg>
+    <h2>All files of the page</h2>
     <table id="list"></table>
-    <details><summary id="unusedTitle"></summary><p>Их не достаёт ни одна из страниц карты. Другая страница, инструмент или путь, собранный на ходу, может ими пользоваться.</p><ul id="unused"></ul></details>
+    <details><summary id="unusedTitle"></summary><p>No page of the map reaches them. Another page, a tool or a path put together at run time may still use them.</p><ul id="unused"></ul></details>
   </div>
   <aside id="info"></aside>
 </main>
 <script>
 const DATA = /*DATA*/null;
 const { nodes, graphs, unused } = DATA;
-const GROUPS = { render:'отрисовка', models:'процедурные модели', shaders:'шейдеры', vendor:'vendor (three)', ui:'интерфейс, страница, CSS', gameplay:'симуляция и сеть', data:'данные и база', assets:'картинки и шрифты' };
+const GROUPS = { render:'rendering', models:'procedural models', shaders:'shaders', vendor:'vendor (three)', ui:'interface, page, CSS', gameplay:'simulation and network', data:'data and base', blueprints:'blueprints', assets:'pictures and fonts' };
+// The names that fit a box of the graph.
+const SHORT = { render:'rendering', models:'models', shaders:'shaders', vendor:'vendor', ui:'interface', gameplay:'simulation, net', data:'data, base', blueprints:'blueprints', assets:'pictures, fonts' };
 const groupOf = (id) => ({ net:'gameplay', base:'data', css:'ui', page:'ui', external:'vendor' })[nodes[id].layer] || nodes[id].layer;
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + ' МБ' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' КБ';
+const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
 const off = new Set();
 let page = Object.keys(graphs)[0], measure = 'gz', selected = null;
 
@@ -90,18 +92,18 @@ function select(id) {
   selected = id;
   const info = $('info');
   info.replaceChildren();
-  if (!id || !edges()[id]) { info.append(el('p', 'Щёлкните по файлу, чтобы увидеть, почему он грузится и что уйдёт вместе с ним.')); return mark(); }
+  if (!id || !edges()[id]) { info.append(el('p', 'Click a file to see why it is loaded and what would go with it.')); return mark(); }
   const head = el('h3'); head.append(dot(id), id);
   const node = nodes[id];
-  info.append(head, el('p', node.layer === 'external' ? 'Внешний адрес, размер неизвестен.' : `${GROUPS[groupOf(id)]} · ${kb(node.raw)}, gzip ${kb(node.gz)}`));
+  info.append(head, el('p', node.layer === 'external' ? 'An external address, size unknown.' : `${GROUPS[groupOf(id)]} · ${kb(node.raw)}, gzip ${kb(node.gz)}`));
   const from = reach(), chain = [];
   for (let at = id; at; at = from.get(at)) chain.unshift(at);
-  info.append(listOf('Почему он здесь: кратчайшая цепочка', chain.map((c, i) => [i ? '↳ ' : '', link(c)])));
+  info.append(listOf('Why it is here: the shortest chain', chain.map((c, i) => [i ? '↳ ' : '', link(c)])));
   const kept = reach(id), lost = idsOf().filter((x) => !kept.has(x) && nodes[x].layer !== 'external');
   const code = lost.filter((x) => nodes[x].layer !== 'assets'), pictures = lost.filter((x) => nodes[x].layer === 'assets');
-  info.append(el('h3', 'Если убрать'), el('p', `Уйдёт файлов кода: ${code.length}, ${kb(size(code))}${measure === 'gz' ? ' gzip' : ''}${pictures.length ? `; картинок и шрифтов: ${pictures.length}, ${kb(size(pictures))}` : ''}. Остальное, что он импортирует, тянут и другие.`));
-  info.append(listOf('Его импортируют', importers(id).map(link)));
-  info.append(listOf('Он импортирует', edges()[id].map((e) => [link(e.to), e.kind === 'import' ? '' : ` · ${{ worker:'воркер', template:'путь по шаблону', asset:'ресурс', style:'стиль', script:'скрипт', dynamic:'динамически', fetched:'читается как текст', external:'внешний' }[e.kind]}`])));
+  info.append(el('h3', 'If it were removed'), el('p', `Code files that would go: ${code.length}, ${kb(size(code))}${measure === 'gz' ? ' gzip' : ''}${pictures.length ? `; pictures and fonts: ${pictures.length}, ${kb(size(pictures))}` : ''}. The rest of what it imports is pulled in by others too.`));
+  info.append(listOf('Imported by', importers(id).map(link)));
+  info.append(listOf('Imports', edges()[id].map((e) => [link(e.to), e.kind === 'import' ? '' : ` · ${{ worker:'worker', template:'path by template', asset:'asset', style:'style', script:'script', dynamic:'dynamic', fetched:'read as text', external:'external' }[e.kind]}`])));
   mark();
 }
 const mark = () => document.querySelectorAll('#tree div').forEach((d) => d.classList.toggle('sel', d.dataset.id === selected));
@@ -140,43 +142,60 @@ function drawTree() {
   mark();
 }
 
-const PLACE = { ui:[30, 50], assets:[30, 210], shaders:[170, 350], render:[330, 210], models:[330, 30], vendor:[640, 30], gameplay:[640, 210], data:[640, 350] };
+// Centers of the boxes, found by searching for the fewest crossings and no line or number over a box.
+// As few as there can be stay: one, of blueprints to the simulation over rendering to data, and a second one on the playground,
+// whose models import the simulation. That line is led round the outside.
+const PLACE = { ui:[530, 25], models:[65, 655], data:[970, 655], render:[525, 490], vendor:[440, 265], assets:[615, 395], gameplay:[770, 525], blueprints:[725, 620], shaders:[500, 575] };
+/** Lines that do not run straight, by pair: from the first layer to the second. */
+const ROUTES = { 'gameplay models':'C890 360 1085 540 1080 640 C1075 690 1030 705 930 705 L200 705 Q120 705 70 640' };
+const W = 124, H = 44;
 function drawGraph() {
   const svg = $('graph'), ns = 'http://www.w3.org/2000/svg', ids = new Set(idsOf().filter((id) => nodes[id].layer !== 'external')), flows = new Map();
   const make = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
   for (const from of ids) for (const { to } of edges()[from].filter((e) => ids.has(e.to))) {
     const a = groupOf(from), b = groupOf(to);
-    if (a !== b) flows.set(a + ' ' + b, [...flows.get(a + ' ' + b) || [], [from, to]]);
+    if (a === b) continue;
+    const key = [a, b].sort().join(' ');
+    if (!flows.has(key)) flows.set(key, {});
+    (flows.get(key)[a] ||= []).push([from, to]);
   }
   svg.replaceChildren();
-  const defs = make('defs'), marker = make('marker', { id:'tip', viewBox:'0 0 10 10', refX:9, refY:5, markerWidth:9, markerHeight:9, markerUnits:'userSpaceOnUse', orient:'auto' });
+  const defs = make('defs'), marker = make('marker', { id:'tip', viewBox:'0 0 10 10', refX:10, refY:5, markerWidth:10, markerHeight:10, markerUnits:'userSpaceOnUse', orient:'auto-start-reverse' });
   marker.append(make('path', { d:'M0 0L10 5L0 10z', fill:'context-stroke' })); defs.append(marker); svg.append(defs);
+  // Where a line from the middle of a box towards a point leaves the box.
+  const leave = ([x, y], [tx, ty]) => { const k = Math.min(W / 2 / Math.abs(tx - x || 1e-6), H / 2 / Math.abs(ty - y || 1e-6)); return [x + (tx - x) * k, y + (ty - y) * k]; };
   const labels = [];
-  for (const [key, pairs] of flows) {
-    const [a, b] = key.split(' '), [ax, ay] = PLACE[a], [bx, by] = PLACE[b];
-    const cx = ax + 60, cy = ay + 22, dx = bx + 60, dy = by + 22, len = Math.hypot(dx - cx, dy - cy), nx = -(dy - cy) / len, ny = (dx - cx) / len;
-    // The line stops at the edge of each box, and bends to its own side so that both directions show.
-    const cut = (px, py, tx, ty) => { const k = Math.min(64 / Math.abs(tx - px || 1e-6), 26 / Math.abs(ty - py || 1e-6)); return [px + (tx - px) * k, py + (ty - py) * k]; };
-    const mx = (cx + dx) / 2 + nx * 34, my = (cy + dy) / 2 + ny * 34, [sx, sy] = cut(cx, cy, mx, my), [ex, ey] = cut(dx, dy, mx, my);
-    const path = make('path', { class:'edge', d:`M${sx} ${sy}Q${mx} ${my} ${ex} ${ey}`, 'stroke-width':Math.min(7, 1 + Math.log2(pairs.length)), 'marker-end':'url(#tip)' });
+  for (const [key, by] of flows) {
+    const [a, b] = key.split(' '), route = ROUTES[key];
+    // A led line starts towards its first control point and arrives from its last one.
+    const points = route ? route.match(/-?\d+ -?\d+/g).map((p) => p.split(' ').map(Number)) : [];
+    const [sx, sy] = leave(PLACE[a], route ? points[0] : PLACE[b]);
+    const [ex, ey] = leave(PLACE[b], route ? points.at(-2) : PLACE[a]);
+    const d = route ? `M${sx} ${sy}${route.replace(/-?\d+ -?\d+$/, `${ex} ${ey}`)}` : `M${sx} ${sy}L${ex} ${ey}`;
+    const path = make('path', { class:'edge', d, 'stroke-width':1.5, 'vector-effect':'non-scaling-stroke' });
+    if (by[a]) path.setAttribute('marker-end', 'url(#tip)');
+    if (by[b]) path.setAttribute('marker-start', 'url(#tip)');
     path.onclick = () => {
       selected = null; mark();
       svg.querySelectorAll('.edge').forEach((p) => p.classList.toggle('sel', p === path));
-      const items = pairs.map(([f, t]) => [link(f), ' → ', link(t)]);
-      $('info').replaceChildren(listOf(`${GROUPS[a]} тянет: ${GROUPS[b]}`, items));
+      const lists = [[a, b], [b, a]].filter(([f]) => by[f]).map(([f, t]) => listOf(`${GROUPS[f]} imports ${GROUPS[t]}`, by[f].map(([x, y]) => [link(x), ' → ', link(y)])));
+      $('info').replaceChildren(...lists);
     };
     svg.append(path);
-    const at = (t) => [(1 - t) * (1 - t) * sx + 2 * t * (1 - t) * mx + t * t * ex, (1 - t) * (1 - t) * sy + 2 * t * (1 - t) * my + t * t * ey];
-    const free = ([x, y]) => !Object.values(PLACE).some(([bx, by]) => x > bx - 8 && x < bx + 128 && y > by - 8 && y < by + 52);
-    const [lx, ly] = [.5, .35, .65, .25, .75, .15, .85].map(at).find(free) || at(.5);
-    labels.push(make('text', { x:lx, y:ly + 4, 'text-anchor':'middle', style:'paint-order:stroke;stroke:var(--bg);stroke-width:4' }, pairs.length));
+    // Each number stands beside the head of its direction.
+    const length = path.getTotalLength(), off = Math.min(34, length / 3);
+    for (const [pairs, at] of [[by[a], length - off], [by[b], off]]) {
+      if (!pairs) continue;
+      const { x, y } = path.getPointAtLength(at);
+      labels.push(make('text', { x, y:y + 4, 'text-anchor':'middle', style:'paint-order:stroke;stroke:var(--bg);stroke-width:5' }, pairs.length));
+    }
   }
   for (const [g, [x, y]] of Object.entries(PLACE)) {
     const list = [...ids].filter((id) => groupOf(id) === g);
     if (!list.length) continue;
-    svg.append(make('rect', { class:'node', x, y, width:120, height:44, rx:8, style:`stroke:var(--${g})` }),
-      make('text', { x:x + 60, y:y + 18, 'text-anchor':'middle' }, GROUPS[g].replace(/, страница, CSS| \(three\)/, '').replace('процедурные ', '')),
-      make('text', { x:x + 60, y:y + 35, 'text-anchor':'middle', style:'fill:var(--dim)' }, `${list.length} · ${kb(size(list))}`));
+    svg.append(make('rect', { class:'node', x:x - W / 2, y:y - H / 2, width:W, height:H, rx:8, style:`stroke:var(--${g})` }),
+      make('text', { x, y:y - 4, 'text-anchor':'middle' }, SHORT[g]),
+      make('text', { x, y:y + 13, 'text-anchor':'middle', style:'fill:var(--dim)' }, `${list.length} · ${kb(size(list))}`));
   }
   svg.append(...labels);
 }
@@ -190,19 +209,19 @@ function drawList() {
   rows.sort({ name:(a, b) => a.localeCompare(b), size:(a, b) => nodes[b][measure] - nodes[a][measure], used:(a, b) => (count.get(b) || 0) - (count.get(a) || 0) }[sortBy]);
   table.replaceChildren();
   const head = table.insertRow();
-  for (const [key, title, cls] of [['name', 'файл'], ['size', 'размер', 'n'], ['used', 'импортируют', 'n']]) { const th = el('th', title + (sortBy === key ? ' ▾' : ''), cls); th.onclick = () => { sortBy = key; drawList(); }; head.append(th); }
+  for (const [key, title, cls] of [['name', 'file'], ['size', 'size', 'n'], ['used', 'imported by', 'n']]) { const th = el('th', title + (sortBy === key ? ' ▾' : ''), cls); th.onclick = () => { sortBy = key; drawList(); }; head.append(th); }
   for (const id of rows.slice(0, find ? 400 : 40)) {
     const tr = table.insertRow(), name = tr.insertCell();
     name.append(dot(id), link(id));
     tr.append(el('td', kb(nodes[id][measure]), 'n'), el('td', count.get(id) || 0, 'n'));
   }
-  if (!find && rows.length > 40) { const td = table.insertRow().insertCell(); td.colSpan = 3; td.textContent = `Показаны первые 40 из ${rows.length}. Остальные найдутся поиском.`; }
+  if (!find && rows.length > 40) { const td = table.insertRow().insertCell(); td.colSpan = 3; td.textContent = `The first 40 of ${rows.length} are shown. Search finds the rest.`; }
 }
 
 function draw() {
   const ids = idsOf().filter((id) => nodes[id].layer !== 'external');
   const code = ids.filter((id) => nodes[id].layer !== 'assets'), vendor = code.filter((id) => nodes[id].layer === 'vendor'), assets = ids.filter((id) => nodes[id].layer === 'assets');
-  $('tiles').replaceChildren(...[[code.length, 'файлов кода и CSS'], [kb(size(code)), measure === 'gz' ? 'кода, gzip' : 'кода, исходный'], [Math.round(100 * size(vendor) / size(code)) + '%', 'из них vendor'], [kb(size(assets)), `картинок и шрифтов: ${assets.length}`], [idsOf().filter((id) => nodes[id].layer === 'external').length, 'внешних адресов']]
+  $('tiles').replaceChildren(...[[code.length, 'code and CSS files'], [kb(size(code)), measure === 'gz' ? 'of code, gzip' : 'of code, as written'], [Math.round(100 * size(vendor) / size(code)) + '%', 'of it is vendor'], [kb(size(assets)), `pictures and fonts: ${assets.length}`], [idsOf().filter((id) => nodes[id].layer === 'external').length, 'external addresses']]
     .map(([v, label]) => { const t = el('div', null, 'tile'); t.append(el('b', v), el('span', label)); return t; }));
   $('legend').replaceChildren(...Object.entries(GROUPS).filter(([g]) => g !== 'assets' || $('assets').checked).map(([g, name]) => {
     const k = el('span', null, 'key' + (off.has(g) ? ' off' : '')), i = el('i'), list = ids.filter((id) => groupOf(id) === g);
@@ -219,7 +238,7 @@ $('page').onchange = (e) => { page = e.target.value; draw(); };
 $('measure').onchange = (e) => { measure = e.target.value; draw(); };
 $('assets').onchange = draw;
 $('find').oninput = () => { drawTree(); drawList(); };
-$('unusedTitle').textContent = `Не достижимы ни с одной страницы карты: ${unused.length}`;
+$('unusedTitle').textContent = `Not reached from any page of the map: ${unused.length}`;
 $('unused').append(...unused.map((u) => el('li', `${u.id} · ${kb(u.raw)}`)));
 addEventListener('resize', drawTree);
 draw();
