@@ -66,13 +66,14 @@ export function dressInGlass(element, options = {}) {
   const canvas = Object.assign(document.createElement('canvas'), { className: 'glass' });
   canvas.setAttribute('aria-hidden', 'true');
   Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: '-1', pointerEvents: 'none' });
-  if (getComputedStyle(element).position === 'static') element.style.position = 'relative';
   element.style.isolation = 'isolate'; // or the canvas would lie behind the background of the page
   element.prepend(canvas);
 
   function refresh() {
     const width = element.offsetWidth, height = element.offsetHeight;
     if (gone || width < 16 || height < 16) return Promise.resolve(); // hidden, or not laid out yet
+    // Asked only here: an element that is not in the page yet has no position to read, and the canvas would fill what is around it.
+    if (getComputedStyle(element).position === 'static') element.style.position = 'relative';
     const task = { ...own, width, height, ratio: own.ratio ?? Math.min(2, devicePixelRatio || 1) }, turn = ++asked, content = roomIn(task);
     element.style.setProperty('--glass-x', `${content.x.toFixed(1)}px`);
     element.style.setProperty('--glass-y', `${content.y.toFixed(1)}px`);
