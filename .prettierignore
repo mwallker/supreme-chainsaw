@@ -1,0 +1,7 @@
+# Third-party code, generated files and lock files are not formatted
+vendor/
+dist/
+.wrangler/
+.perf/
+node_modules/
+package-lock.json

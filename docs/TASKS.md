@@ -18,3 +18,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T7 | `fix/T7-clean-up-dependency-map` | Clean up the dependency map: a layer for `js/blueprints/`, English text, arrows of one width, as few crossings as possible | Done, not tested |
 | T8 | `fix/T8-check-import-cycles` | Check import cycles in `npm run lint`, with dependency-cruiser for those through `import()` too, and break the cycles found | Done, not tested |
 | T9 | `fix/T9-type-editor-level-state` | Give `GameState` the two fields of a played draft of the level editor, so that the type check passes | Done |
+| T5 | `feature/T5-add-prettier` | Add Prettier to the project: dev dependency, `format` and `format:check` scripts, `.prettierrc.json` and `.prettierignore`; the code is not reformatted yet | Done |
