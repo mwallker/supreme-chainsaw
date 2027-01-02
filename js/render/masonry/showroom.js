@@ -6,7 +6,8 @@ import { placeAt } from '../../util.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createMasonry, houseFootprint, masonryFootprint, prepareHouses, prepareMasonry } from '../models/world-models.js';
 import { choices, masonryPlan, masonryReach, options } from '../../blueprints/masonry.js';
-import { make, panelRows } from '../../ui/dom.js';
+import { make } from '../../ui/dom.js';
+import { panelRows } from '../../ui/tools/panel-rows.js';
 
 const titles = { bays: 'Bays', height: 'Height', ruin: 'Ruin' };
 /** The menus of the panel: the title of each choice in blueprints/masonry.js and of its values. */

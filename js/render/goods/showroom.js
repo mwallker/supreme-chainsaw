@@ -6,7 +6,8 @@ import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
 import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
 import { stains } from '../../blueprints/woods.js';
-import { make, panelRows } from '../../ui/dom.js';
+import { make } from '../../ui/dom.js';
+import { panelRows } from '../../ui/tools/panel-rows.js';
 
 const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest', strongbox:'Strongbox'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */

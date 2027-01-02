@@ -2,7 +2,8 @@
 import { TARGETS } from '../../data/targets.js';
 import { paintPointer, pointerPicture, POINTER_SIZE, POINTERS, SIGNS, signOf } from '../glass-pointers.js';
 import { checkedChoices, keepChoices, LIMITS, readChoices, SIZES } from '../pointer-choices.js';
-import { make, delayed, download } from '../dom.js';
+import { make, delayed } from '../dom.js';
+import { download } from '../tools/download.js';
 
 const nameOf = (kind) => TARGETS[kind]?.n ?? (kind === 'plain' ? 'All else' : 'Out of reach');
 const button = (textContent, onclick) => make('button', { type: 'button', textContent, onclick });

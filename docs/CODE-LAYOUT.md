@@ -41,6 +41,7 @@ js/
   render/trees/  procedural trees, from the layout in js/blueprints/tree.js and the species in js/blueprints/tree-species.js: grow.js (the mesh), painter.js (their paint), tree.js (puts trees on the ground)
   ui/dom.js  what builds and finds elements, for the whole interface and the developer tools
   ui/storage.js  what is kept in the browser
+  ui/tools/  helpers of the pages and developer tools, one module each: styled.js, download.js, panel-rows.js
   ui/        hud.js connects the parts of the HUD in ui/hud/: input.js (mouse, touch, keys, targeting, tile menu), panels.js (the panels, drag & drop), combat-bar.js (party, turns, skills), popups.js (tooltips, context menu, toasts)
   main.js    start screen, solo/multiplayer setup, character creation, lobby, hosting/joining, main loop
 tsconfig.json   type checking of plain JavaScript (`npm run typecheck`, part of `npm test`); nothing is compiled. A file is checked once it starts with `// @ts-check`, so far all of js/data. js/gameplay is checked by tsconfig.gameplay.json instead, less strictly: names that do not exist are errors, missing types are not

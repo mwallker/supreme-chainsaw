@@ -9,7 +9,8 @@ import { houseShift } from '../../gameplay/walking.js';
 import { choices, cottagePlan, options } from '../../blueprints/house.js';
 import { stains } from '../../blueprints/woods.js';
 import { layOutElements } from './catalog.js';
-import { make, panelRows } from '../../ui/dom.js';
+import { make } from '../../ui/dom.js';
+import { panelRows } from '../../ui/tools/panel-rows.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
 /** The menus of the panel under their headings: the title of each choice in blueprints/house.js and of its values. */

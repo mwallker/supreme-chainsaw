@@ -7,9 +7,11 @@ import path from 'node:path';
 /** The layer of a file is the first one whose pattern matches its path under js/. */
 const LAYERS = [
   // Pages and what only one page needs: the panels and previews of the playground, the catalog, the stress test.
-  ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|(render|ui)\/\w+\/showroom\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
+  ['apps', /^(main\.js|render\/(catalog|stress-scene|buildings\/catalog)\.js|render\/\w+\/showroom\.js|ui\/components\/[\w-]+\.js|render\/vfx\/(biomes|groves|[\w-]+-preview)\.js)$/],
   // What builds and finds elements, and keeps choices in the browser: for every part of the interface, the developer tools and the drawing code too.
   ['dom', /^ui\/(dom|storage)\.js$/],
+  // Helpers of the pages and tools, one module for each: nothing the campaign's interface or drawing code may import.
+  ['tools', /^ui\/tools\/[\w-]+\.js$/],
   // Tools for developers: the performance panel and the views of overdraw and of the mesh.
   ['devtools', /^(render\/(draw-list|frame-cost|gpu-cost|overdraw|overdraw-scale|mesh-view)\.js|render\/shaders\/(mesh-view|overdraw)\.glsl\.js|ui\/(fps|frame-table|draw-table)\.js)$/],
   ['data', /^((data|blueprints)\/.+|rng\.js)$/],
@@ -23,10 +25,11 @@ const MAY_IMPORT = {
   gameplay: ['gameplay', 'data'],
   net: ['net', 'gameplay', 'data'],
   dom: ['dom'],
+  tools: ['tools', 'dom'],
   render: ['render', 'dom', 'gameplay', 'data'],
   ui: ['ui', 'dom', 'render', 'gameplay', 'data'],
-  devtools: ['devtools', 'dom', 'render', 'gameplay', 'data'],
-  apps: ['apps', 'devtools', 'ui', 'dom', 'render', 'net', 'gameplay', 'data'],
+  devtools: ['devtools', 'tools', 'dom', 'render', 'gameplay', 'data'],
+  apps: ['apps', 'devtools', 'tools', 'ui', 'dom', 'render', 'net', 'gameplay', 'data'],
 };
 /** These run in Node as well, so they take nothing from outside js/, such as three. */
 const HEADLESS = new Set(['data', 'gameplay', 'net']);

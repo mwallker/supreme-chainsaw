@@ -1,6 +1,7 @@
 // The list of the performance panel that says where the draw calls come from: groups that open to show what is in them.
 // Rows are kept and only their numbers change, so that a refresh takes away neither a click nor the place where one was reading.
-import { setText, styled } from './dom.js';
+import { setText } from './dom.js';
+import { styled } from './tools/styled.js';
 
 const COLUMNS = 'display:grid;grid-template-columns:1fr 38px 50px 62px;gap:0 2px;text-align:right';
 const cells = (row, texts) => texts.map((text, i) => {

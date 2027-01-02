@@ -18,7 +18,8 @@ import { SLOT } from '../slot.js';
 import { pointerEditor } from './pointer-editor.js';
 import { COMPONENT } from '../enums.js';
 import { ACTION } from '../../gameplay/enums.js';
-import { make, delayed, download } from '../dom.js';
+import { make, delayed } from '../dom.js';
+import { download } from '../tools/download.js';
 
 // ---- controls: a title, then the range, the step and the usual value, and a unit; or a list of choices, or a box to tick. All values are numbers, 1 for a ticked box.
 const AUTO = -1;

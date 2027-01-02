@@ -1,7 +1,8 @@
 // The part of the performance panel that says why frames take their time: a graph of the last frames, and a list with the stages of a
 // frame and with what happened in the slow ones. All numbers come from render/frame-cost.js.
 import { FRAMES, PART_NAMES, STAGE_NAMES, causesOf } from '../render/frame-cost.js';
-import { setText, styled } from './dom.js';
+import { setText } from './dom.js';
+import { styled } from './tools/styled.js';
 
 const WIDE = 278, HIGH = 44;
 const LINES = [['cpu', 'CPU', '#3987e5'], ['gpu', 'GPU', '#d95926']]; // told apart by colour-blind people too, on a dark ground

@@ -7,7 +7,8 @@ import { stage } from '../vfx/biomes.js';
 import { createCreature, createTrees, prepareTrees } from '../models/world-models.js';
 import { kinds, options, treePlan } from '../../blueprints/tree.js';
 import { species } from '../../blueprints/tree-species.js';
-import { make, panelRows } from '../../ui/dom.js';
+import { make } from '../../ui/dom.js';
+import { panelRows } from '../../ui/tools/panel-rows.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
 const scenes = {one:'One tree', heights:'Eight seeds', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};

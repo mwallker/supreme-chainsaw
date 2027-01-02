@@ -29,10 +29,13 @@ when a new component takes its place. This holds over "interface page only" abov
 
 ## Reuse helpers, or make one
 
-Before writing a helper in the interface, look for one: `js/ui/dom.js` (`make`, `styled`, `setText`, `$`, `$$`), `js/ui/storage.js` (what is kept in the browser), `js/util.js`
+Before writing a helper in the interface, look for one: `js/ui/dom.js` (`make`, `setText`, `$`, `$$`), `js/ui/storage.js` (what is kept in the browser), `js/util.js`
 (`clamp`, `esc`) and the components of `js/ui/components.js`. Use what is there. If nothing fits, add the helper to the module
 where the next one will look for it, not to the file that needs it first. Never copy a helper into a second file: move it to a
 shared module and import it from both.
+
+A helper that the campaign has no use for, such as the rows of a playground panel, is not put into those modules: it gets a
+module of its own in `js/ui/tools/`, which only the pages and developer tools import. `tests/layers.test.js` checks that.
 
 ## Names are enums, not strings
 
