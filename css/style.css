@@ -302,6 +302,10 @@ button:hover:not(:disabled) { background: none; border-color: transparent; borde
 button.big { border-image-source: url(../img/ui/slot_legendary.png); padding: 2px 12px; filter: drop-shadow(0 0 6px rgba(255,170,50,0.35)); }
 button.big:hover:not(:disabled) { border-image-source: url(../img/ui/slot_legendary.png); filter: brightness(1.12) drop-shadow(0 0 8px rgba(255,170,50,0.6)); }
 button:disabled { opacity: 0.5; filter: grayscale(0.4); }
+/* The buttons of stained glass draw themselves: none of the sprites above. */
+button:is(.glass-slot, .glass-plate, .glass-close, .glass-option), button:is(.glass-slot, .glass-plate, .glass-close, .glass-option):is(:hover, :disabled) { border: 0; border-image: none; text-shadow: none; }
+button:is(.glass-slot, .glass-close, .glass-option):disabled { opacity: 1; filter: none; }
+button.glass-slot { border-radius: 0; }
 .panel header .x { border: 0; border-image: none; }
 .panel header .x:hover:not(:disabled) { border-image: none; background: url(../img/ui/close.png) center / 100% 100% no-repeat; }
 

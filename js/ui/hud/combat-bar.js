@@ -7,9 +7,11 @@ import { SKILLS, skillRange } from '../../gameplay/skills.js';
 import { weaponOf } from '../../gameplay/entities.js';
 import { CELL } from '../../gameplay/hex.js';
 import { lightAt, LIGHT_NAMES, LIGHT_ICONS } from '../../gameplay/light.js';
+import { elementColor } from '../../gameplay/elements.js';
 import { esc } from '../../util.js';
 import { skillIcon } from '../skill-art.js';
-import { $, $$ } from './dom.js';
+import { createComponent, HUD_DARK } from '../components.js';
+import { $ } from './dom.js';
 import { Part } from './part.js';
 import { creatureTip } from './tips.js';
 
@@ -66,6 +68,7 @@ export class CombatBar extends Part {
     super(view, popups);
     this.on = on;
     this.sig = {};
+    this.skills = createComponent('skill-bar', { element: $('#actions'), dark: HUD_DARK, size: HOTBAR_SLOTS });
     $('#endturn').onclick = () => { if (this.walking()) this.toast(WAIT); else this.send({ type: 'endTurn' }); };
   }
 
@@ -201,26 +204,14 @@ export class CombatBar extends Part {
     const actionSig = JSON.stringify([inC, mine, me.ap, selected, items.map(({ act, ...item }) => item)]);
     if (actionSig !== this.sig.hotbar) {
       this.sig.hotbar = actionSig;
-      const actions = $('#actions');
-      const scrollLeft = actions.scrollLeft;
-      const focused = actions.contains(document.activeElement) ? document.activeElement.dataset.i : undefined;
-      actions.innerHTML = items.map((it, i) => {
-        const cooling = it.cd > 0;
-        const insufficient = inC && mine && it.ap > me.ap;
-        const actionType = esc(it.damageType ?? it.effectType ?? 'utility');
-        const label = `${it.name}, ${it.ap} AP${cooling ? `, cooldown ${it.cd}` : ''}${insufficient ? `, not enough AP (${me.ap} available)` : ''}`;
-        return `<button class="skill-slot ${selected === it.id ? 'selected' : ''} ${cooling ? 'cooling' : ''} ${insufficient ? 'insufficient-ap' : ''}" data-action-type="${actionType}" data-i="${i}" aria-label="${esc(label)}" aria-pressed="${selected === it.id}" data-tip="${esc(skillTip(it, actionType, inC && mine ? me.ap : null))}" ${inC && !mine ? 'disabled' : cooling || insufficient ? 'aria-disabled="true"' : ''}>
-          <span class="skill-face" aria-hidden="true">
-            ${it.key ? `<span class="key">${it.key}</span>` : ''}
-            ${skillIcon(it.icon)}
-            ${cooling ? `<span class="cd">${it.cd}</span>` : ''}
-          </span>
-          <span class="skill-cost" aria-hidden="true">${'<i></i>'.repeat(it.ap)}</span>
-        </button>`;
-      }).join('') + '<span class="skill-slot empty" aria-hidden="true"><span class="skill-face"></span></span>'.repeat(Math.max(0, HOTBAR_SLOTS - items.length));
-      $$('button[data-i]', actions).forEach((b) => (b.onclick = () => this.activateAction(+b.dataset.i)));
-      actions.scrollLeft = scrollLeft;
-      if (focused !== undefined) $(`button[data-i="${focused}"]`, actions)?.focus({ preventScroll: true });
+      this.skills.show(items.map((it, i) => {
+        const type = it.damageType ?? it.effectType ?? 'utility';
+        return {
+          picture: skillIcon(it.icon), title: it.name, cost: it.ap, key: it.key, type, tint: elementColor(type, elementColor('physical')),
+          wait: it.cd || 0, missing: inC && mine ? Math.max(0, it.ap - me.ap) : 0, off: inC && !mine, selected: selected === it.id,
+          tip: skillTip(it, esc(type), inC && mine ? me.ap : null), pressed: () => this.activateAction(i),
+        };
+      }));
     }
     this.actionItems = items;
     // AP bar

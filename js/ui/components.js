@@ -2,6 +2,7 @@
 import './close-button.js';
 import './dawn-screen.js';
 import './settings-menu.js';
+import './skill-bar.js';
 import './slot.js';
 
 export { createComponent, HUD_DARK } from './registry.js';

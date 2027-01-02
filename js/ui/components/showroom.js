@@ -7,6 +7,7 @@ import { ELEMENT_COLOR, elementColor } from '../../gameplay/elements.js';
 import { SKILLS } from '../../gameplay/skills.js';
 import { createBackpack } from '../backpack.js';
 import { createCloseButton } from '../close-button.js';
+import { createComponent } from '../components.js';
 import { BAR_SEED, createDawnScreen } from '../dawn-screen.js';
 import { createDropMenu, dressField, dressPlate } from '../glass-plate.js';
 import { DARK_WINDOW, dressInGlass, glassCanvas, ITEM_SLOT, MENU_OPTION, MENU_PANEL, SKILL_SLOT, TITLE_GLASS } from '../glass/glass.js';
@@ -329,22 +330,22 @@ export const ELEMENTS = {
     title: 'Skill bar', kind: 'Stained glass', groups: ['skill'], note: 'The same bar in dark glass and in light glass. Skill 4 is cooling down, and skill 6 costs more AP than there are.',
     mount(stage, state) {
       const bars = [true, false].map((dark) => {
-        const slots = [], bar = make('div', { className: 'bar' });
-        const add = (look) => { const slot = createSlot({ kind: SLOT.SKILL, dark, ...look, pressed: () => { for (const other of slots) other.update({ selected: other === slot }); } }); slots.push(slot); bar.append(slot.element); };
-        BAR.forEach((id, i) => add({ ...skillLook(id), key: i + 1, selected: i === 1, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0 }));
-        add({});
-        return { dark, slots, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), bar) };
+        const bar = createComponent('skill-bar', { dark, size: BAR.length + 1 });
+        let chosen = 1;
+        const show = () => bar.show(BAR.map((id, i) => ({ ...skillLook(id), key: i + 1, selected: i === chosen, wait: i === 3 ? 2 : 0, missing: i === 5 ? 1 : 0, pressed: () => { chosen = i; show(); } })));
+        show();
+        return { dark, bar, figure: make('figure', {}, make('figcaption', { textContent: dark ? 'Dark glass' : 'Light glass' }), bar.element) };
       });
       stage.append(make('div', { className: 'both-looks' }, ...bars.map(({ figure }) => figure)));
       return {
         update() {
           const { skill } = state.values;
-          for (const { dark, slots, figure } of bars) {
+          for (const { dark, bar, figure } of bars) {
             figure.hidden = skill.look === (dark ? LOOK.LIGHT : LOOK.DARK);
-            for (const slot of slots) { slot.element.style.width = slot.element.style.height = `${skill.size}px`; slot.update({ glass: slotGlass('skill', skill) }); }
+            bar.glass(slotGlass('skill', skill), skill.size);
           }
         },
-        dispose() { for (const { slots } of bars) for (const slot of slots) slot.dispose(); },
+        dispose() { for (const { bar } of bars) bar.dispose(); },
       };
     },
   },
