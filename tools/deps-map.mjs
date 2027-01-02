@@ -89,6 +89,7 @@ const layerOf = (id) => {
   if (id.startsWith('js/blueprints/')) return 'blueprints';
   if (id.startsWith('js/gameplay/')) return 'gameplay';
   if (id.startsWith('js/net/')) return 'net';
+  if (id.startsWith('js/platform/')) return 'platform';
   if (id.startsWith('js/ui/')) return 'ui';
   if (id.startsWith('js/render/shaders/')) return 'shaders';
   if (/^js\/render\/(buildings|trees|goods)\//.test(id)) return 'models';

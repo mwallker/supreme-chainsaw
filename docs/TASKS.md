@@ -18,4 +18,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T7 | `fix/T7-clean-up-dependency-map` | Clean up the dependency map: a layer for `js/blueprints/`, English text, arrows of one width, as few crossings as possible | Done, not tested |
 | T8 | `fix/T8-check-import-cycles` | Check import cycles in `npm run lint`, with dependency-cruiser for those through `import()` too, and break the cycles found | Done, not tested |
 | T9 | `fix/T9-type-editor-level-state` | Give `GameState` the two fields of a played draft of the level editor, so that the type check passes | Done |
-| T10 | `fix/T10-move-dom-work-into-helpers` | Move the work with HTML, elements, styles and classes in the JS code into shared helpers | In progress |
+| T10 | `fix/T10-move-dom-work-into-helpers` | Put the DOM and the browser APIs behind an adapter, `js/platform/`, so that components and pages can move to another technology | In progress |
