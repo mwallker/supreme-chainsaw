@@ -2,6 +2,7 @@
 // In a `.glass-window` it stands on the upper right corner. Styles are in css/glass-window.css.
 import { DARK_WINDOW, dressInGlass, LIGHT_WINDOW } from './glass/glass.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 /** `frame` replaces options of the glass, as for the window itself. */
 export function createCloseButton({ dark = true, closed, frame = {} } = {}) {
@@ -10,4 +11,4 @@ export function createCloseButton({ dark = true, closed, frame = {} } = {}) {
   return { element, update: glass.update, dispose() { glass.dispose(); element.remove(); } };
 }
 
-registerComponent('close-button', createCloseButton);
+registerComponent(COMPONENT.CLOSE_BUTTON, createCloseButton);

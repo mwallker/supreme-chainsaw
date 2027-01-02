@@ -11,6 +11,7 @@ import { itemIcon } from './item-art.js';
 import { createSlot, SLOT } from './slot.js';
 import { itemTip } from './hud/tips.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 /** How long the fade is, in pixels, at an edge of the list beyond which there is more. */
 const FADE = 32;
@@ -105,4 +106,4 @@ export function createBackpack({ game, owner, send = () => false, chosen, closed
   };
 }
 
-registerComponent('backpack', createBackpack);
+registerComponent(COMPONENT.BACKPACK, createBackpack);

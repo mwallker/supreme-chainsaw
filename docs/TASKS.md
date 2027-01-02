@@ -12,3 +12,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T1 | `feature/T1-register-hud-components` | Move the stained-glass components into the campaign as registered modules | Done, not tested |
 | T3 | `fix/T3-deploy-only-dist-from-main` | Deploy only `dist/` to Cloudflare, and describe building from `main` only | Done |
 | T4 | `feature/T4-rename-emberwake` | Replace the temporary name Emberwake everywhere once the new name is chosen, including the relay Worker `emberwake-relay` and the `RELAY` address that holds it | To do |
+| T1 | `feature/T1-use-enums-for-names` | Rule that names are enums, and enums for the names of the HUD components | Done, not tested |

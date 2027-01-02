@@ -3,6 +3,7 @@
 import { dressInGlass, MENU_OPTION, MENU_PANEL } from './glass/glass.js';
 import { dressPlate } from './glass-plate.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 
@@ -60,4 +61,4 @@ export function createMainMenu({ title = 'Emberwake', options, join, panel = MEN
   };
 }
 
-registerComponent('main-menu', createMainMenu);
+registerComponent(COMPONENT.MAIN_MENU, createMainMenu);

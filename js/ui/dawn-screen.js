@@ -4,6 +4,7 @@
 import { BAR, BAR_BLUE } from './glass/bar.js';
 import { perform } from './glass/work.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 const make = (tag, props = {}, ...children) => { const el = Object.assign(document.createElement(tag), props); el.append(...children); return el; };
 const BIRD = `<svg viewBox="0 0 160 90" aria-hidden="true" fill="#204b9b">
@@ -75,4 +76,4 @@ export function createDawnScreen({ title, parent = document.body, glass = {} }) 
   return screen;
 }
 
-registerComponent('loading-screen', createDawnScreen);
+registerComponent(COMPONENT.LOADING_SCREEN, createDawnScreen);

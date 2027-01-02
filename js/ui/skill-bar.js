@@ -2,6 +2,7 @@
 // what stands in it. Styles are in css/skill-bar.css.
 import { createSlot, SLOT } from './slot.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 /**
  * `element` takes the slots, or a new one does. `dark` takes dark glass, and `size` is how many places there are at least.
@@ -42,4 +43,4 @@ export function createSkillBar({ element = document.createElement('div'), dark =
   };
 }
 
-registerComponent('skill-bar', createSkillBar);
+registerComponent(COMPONENT.SKILL_BAR, createSkillBar);

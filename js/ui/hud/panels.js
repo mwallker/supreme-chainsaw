@@ -18,6 +18,7 @@ import { Part } from './part.js';
 import { itemTip } from './tips.js';
 import { Inventory } from '../inventory.js';
 import { createComponent, HUD_DARK } from '../components.js';
+import { COMPONENT } from '../enums.js';
 
 export class Panels extends Part {
   /**
@@ -190,7 +191,7 @@ export class Panels extends Part {
   iconHtml(...args) { return this.inventory.iconHtml(...args); }
   renderInventory(body) {
     if (this.backpack) return this.backpack.refresh();
-    this.backpack = createComponent('backpack', { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
+    this.backpack = createComponent(COMPONENT.BACKPACK, { game: this, dark: HUD_DARK, closed: () => this.hide('inventory') });
     body.append(this.backpack.element);
   }
   wireSlots(root) { this.inventory.wireSlots(root); }

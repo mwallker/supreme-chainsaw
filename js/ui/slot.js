@@ -2,6 +2,7 @@
 // Styles are in css/slot.css, and the glass comes from glass/tile.js.
 import { BRONZE_GLASS, dressInGlass, ITEM_SLOT, SKILL_SLOT } from './glass/glass.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 export const SLOT = Object.freeze({ ITEM: 'item', SKILL: 'skill' });
 /** What an empty slot asks of the glass: quiet panes that are all alike. */
@@ -53,4 +54,4 @@ export function createSlot({ kind = SLOT.ITEM, pressed, ...first }) {
   return api.update(first);
 }
 
-registerComponent('slot', createSlot);
+registerComponent(COMPONENT.SLOT, createSlot);

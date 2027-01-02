@@ -2,6 +2,7 @@
 // kept in this browser. It opens without a renderer too: whoever makes one later hands it to `attach`, which applies what was chosen.
 import { setFinest } from '../render/detail.js';
 import { registerComponent } from './registry.js';
+import { COMPONENT } from './enums.js';
 
 const KEY = 'emberwake.settings.v1';
 /** What there is to choose: yes or no, one of the `options`, or a number in a `range`, where 1 is 100%. `initial` is how the game looks when nobody has chosen anything. */
@@ -115,4 +116,4 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
   };
 }
 
-registerComponent('settings', mountSettings);
+registerComponent(COMPONENT.SETTINGS, mountSettings);
