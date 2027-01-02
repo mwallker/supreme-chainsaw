@@ -28,7 +28,7 @@ const MAY_IMPORT = {
   net: ['net', 'platform', 'gameplay', 'data'],
   dom: ['dom'],
   platform: ['platform'],
-  tools: ['tools', 'dom'],
+  tools: ['tools', 'platform', 'dom'],
   render: ['render', 'platform', 'dom', 'gameplay', 'data'],
   ui: ['ui', 'platform', 'dom', 'render', 'gameplay', 'data'],
   devtools: ['devtools', 'tools', 'platform', 'dom', 'render', 'gameplay', 'data'],

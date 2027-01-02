@@ -1,5 +1,5 @@
 import { ITEMS, COAT, itemKind, itemName, rarityOf, sellPrice } from '../data/items.js';
-import { countItem, throwAp } from '../gameplay/entities.js';
+import { throwAp } from '../gameplay/entities.js';
 import { matchCombination, describeResult, stackAt } from '../gameplay/crafting.js';
 import { itemArt } from './item-art.js';
 import { createPicture, createView } from '../platform/view.js';
