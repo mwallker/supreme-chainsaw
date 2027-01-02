@@ -3,7 +3,9 @@
 import { setFinest } from '../render/detail.js';
 import { registerComponent } from './registry.js';
 import { COMPONENT } from './enums.js';
-import { make } from './dom.js';
+import { createView } from '../platform/view.js';
+import { goTo, pageAddress, screenRoot } from '../platform/page.js';
+import { ELEMENT, EVENT } from '../platform/enums.js';
 import { keepJson, readText } from '../platform/storage.js';
 
 const KEY = 'emberwake.settings.v1';
@@ -36,7 +38,7 @@ export function normalAddress(address) {
 
 function apply(r, values, reduced) {
   setFinest(values.detail);
-  document.body.classList.toggle('no-weather', !values.weather);
+  screenRoot().setClass('no-weather', !values.weather);
   if (!r) return;
   r.paint.enabled = values.cartoon;
   r.paint.gradeShare = values.grading ? values.gradingStrength : 0;
@@ -55,16 +57,15 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
   let chosen = {}, renderer = null;
   chosen = readSettings(readText(KEY));
   const current = () => ({ ...usual, ...chosen }), inputs = {}, outputs = {};
-  const dialog = make('dialog', { id: 'settingsMenu' }), sections = new Map();
-  dialog.setAttribute('aria-labelledby', 'settingsTitle');
+  const dialog = createView(ELEMENT.DIALOG, { id: 'settingsMenu', labelledBy: 'settingsTitle' }), sections = new Map();
 
   function update() {
     const values = current();
     for (const [id, input] of Object.entries(inputs)) {
       const { options, range, needs } = SETTINGS[id];
-      if (options) input.value = String(values[id]);
-      else if (range) { input.value = String(Math.round(values[id] * 100)); outputs[id].value = input.value + '%'; } else input.checked = values[id];
-      if (needs) input.disabled = !values[needs];
+      if (options) input.set({ value: String(values[id]) });
+      else if (range) { const percent = String(Math.round(values[id] * 100)); input.set({ value: percent }); outputs[id].set({ value: percent + '%' }); } else input.set({ on: values[id] });
+      if (needs) input.set({ disabled: !values[needs] });
     }
     apply(renderer, values, reduced);
     changed(values);
@@ -79,38 +80,38 @@ export function mountSettings({ initial = {}, reduced = false, changed = () => {
     update();
   }
   function row(section, label, hint, ...controls) {
-    if (!sections.has(section)) sections.set(section, make('section', {}, make('h3', { textContent: section })));
-    sections.get(section).append(make('label', {}, make('span', {}, label, make('small', { textContent: hint })), ...controls));
+    if (!sections.has(section)) sections.set(section, createView(ELEMENT.SECTION, {}, createView(ELEMENT.HEADING, { text: section })));
+    sections.get(section).add(createView(ELEMENT.LABEL, {}, createView(ELEMENT.TEXT, {}, label, createView(ELEMENT.NOTE, { text: hint })), ...controls));
   }
   for (const [id, { section, label, hint, options, range, standard }] of Object.entries(SETTINGS)) {
-    const input = inputs[id] = options ? make('select', {}, ...options.map(([value, name]) => new Option(name, value)))  : range ? make('input', { type: 'range', min: range[0] * 100, max: range[1] * 100, step: 5 }) : make('input', { type: 'checkbox' });
-    input.name = id;
-    if (range) { outputs[id] = make('output'); input.oninput = () => set(id, input.valueAsNumber / 100); }
-    else input.onchange = () => set(id, options ? Number(input.value) : input.checked);
+    const input = inputs[id] = options ? createView(ELEMENT.SELECT, { options }) : range ? createView(ELEMENT.RANGE, { min: range[0] * 100, max: range[1] * 100, step: 5 }) : createView(ELEMENT.CHECKBOX);
+    input.set({ name: id });
+    if (range) { outputs[id] = createView(ELEMENT.OUTPUT); input.listen(EVENT.INPUT, () => set(id, input.number / 100)); }
+    else input.listen(EVENT.CHANGE, () => set(id, options ? Number(input.value) : input.on));
     const off = reduced && standard;
-    input.disabled = !!off;
+    input.set({ disabled: !!off });
     row(section, label, off ? 'Not with reduced graphics' : hint, ...range ? [outputs[id]] : [], input);
   }
   // Nothing in the game makes a sound yet. The place is shown, but not as if it worked.
-  row('Sound', 'Sound', 'There are no sounds in the game yet', make('input', { type: 'checkbox', disabled: true }));
+  row('Sound', 'Sound', 'There are no sounds in the game yet', createView(ELEMENT.CHECKBOX, { disabled: true }));
 
-  const reset = make('button', { type: 'button', textContent: 'Restore defaults', onclick() { chosen = {}; save(); update(); } });
-  const close = make('button', { type: 'button', className: 'x', title: 'Close', ariaLabel: 'Close', onclick: () => dialog.close() });
-  close.autofocus = true;
+  const button = (props, pressed) => { const view = createView(ELEMENT.BUTTON, props); view.onPress(pressed); return view; };
+  const reset = button({ text: 'Restore defaults' }, () => { chosen = {}; save(); update(); });
+  const close = button({ classes: 'x', title: 'Close', label: 'Close', autofocus: true }, () => dialog.close());
   // The address keeps reduced graphics through every reload, so without this line nobody would know why shadows are missing.
-  const notice = reduced ? [make('div', { className: 'notice' },
-    make('span', {}, 'Reduced graphics is on', make('small', { textContent: 'No live shadows, fewer trees and a lower resolution' })),
-    make('button', { type: 'button', textContent: 'Use normal graphics', title: 'Loads the page again', onclick: () => location.assign(normalAddress(location.href)) }))] : [];
-  dialog.append(make('header', {}, make('h2', { id: 'settingsTitle', textContent: 'Settings' }), close),
-    make('div', { className: 'body' }, ...notice, ...sections.values(), make('footer', {}, reset)));
-  dialog.addEventListener('keydown', (ev) => ev.stopPropagation()); // the keys of the game rest meanwhile
-  dialog.addEventListener('click', (ev) => { if (ev.target === dialog) dialog.close(); }); // beside the window
-  document.body.append(dialog);
+  const notice = reduced ? createView(ELEMENT.BOX, { classes: 'notice' },
+    createView(ELEMENT.TEXT, {}, 'Reduced graphics is on', createView(ELEMENT.NOTE, { text: 'No live shadows, fewer trees and a lower resolution' })),
+    button({ text: 'Use normal graphics', title: 'Loads the page again' }, () => goTo(normalAddress(pageAddress())))) : null;
+  dialog.add(createView(ELEMENT.HEADER, {}, createView(ELEMENT.SUBTITLE, { id: 'settingsTitle', text: 'Settings' }), close),
+    createView(ELEMENT.BOX, { classes: 'body' }, notice, ...sections.values(), createView(ELEMENT.FOOTER, {}, reset)));
+  dialog.listen(EVENT.KEY, (key) => key.stop()); // the keys of the game rest meanwhile
+  dialog.onPress((press) => { if (press.onSelf) dialog.close(); }); // beside the window
+  screenRoot().add(dialog);
   update();
   return {
     set,
     get values() { return current(); },
-    open() { if (!dialog.open) dialog.showModal(); },
+    open() { dialog.open(); },
     /** Applies the settings to a renderer, now and after every change. */
     attach(r) { renderer = r; update(); },
   };
