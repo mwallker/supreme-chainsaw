@@ -27,6 +27,18 @@ Every component of the HUD and the menus is its own module in `js/ui/`, which kn
 the campaign both get it with `createComponent(id, options)`: never build a second copy for one page, and remove the old one
 when a new component takes its place. This holds over "interface page only" above: a registered component is plugged into both.
 
+## Keep settings, drawing and assembly apart
+
+What decides how something looks (colors, seeds, sizes, proportions, presets) never lives in the module that draws it. There are
+three layers, and each does its own part only:
+
+- **Settings:** the values, in a module of data that draws nothing and touches no page. Those of the stained glass are in `js/data/glass.js`.
+- **Drawing:** turns the values it is given into a picture. It holds no presets or palettes of elements; `js/ui/glass/` is the example.
+- **Assembly:** the module that puts an element together takes its settings from the first and calls the second, such as `js/ui/main-menu.js`.
+
+This holds for all new code and for what is moved or rewritten. Some older modules still mix the layers, above all those of `js/render/`:
+change them only when the task asks for it, and point out what you see.
+
 ## Show interface changes
 
 When changing an interface, show the user how it looked before the agents changed it
