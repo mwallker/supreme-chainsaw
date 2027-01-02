@@ -60,5 +60,9 @@ const pages = readdirSync(root).filter((f) => f.endsWith('.html'))
   .filter((f) => [...readFileSync(new URL(f, root), 'utf8').matchAll(/<script type="module">([\s\S]*?)<\/script>/g)]
     .some(([, code]) => BROWSER.test(code.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/.*$/gm, ''))));
 assert.deepEqual(pages, [], 'these pages reach the browser past js/platform/');
+// A page has no other script of its own than a module, or it would not be looked at.
+const plain = readdirSync(root).filter((f) => f.endsWith('.html'))
+  .filter((f) => [...readFileSync(new URL(f, root), 'utf8').matchAll(/<script>/g)].length > (f === 'vfx-showroom.html' ? 1 : 0));
+assert.deepEqual(plain, [], 'these pages have a plain script');
 
 console.log('Platform checks passed');

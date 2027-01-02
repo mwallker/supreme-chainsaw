@@ -30,7 +30,7 @@ another technology, and then only `js/platform/` is to be written anew.
   string. Their kinds and events are the enums of `js/platform/enums.js`. Keep a view you need later; do not look it up.
 - The page, time, canvases, styles and storage are in `page.js`, `time.js`, `canvas.js`, `styles.js` and `storage.js`.
 - What is missing is added to the adapter, in words of the interface: it hands out views and plain data, never an element
-  or an event of the browser. `view.native` and `nativeOf()` are for the adapter and for code not moved yet.
+  or an event of the browser. `view.native` and `nativeOf()` are for the adapter and for handing the renderer its canvas.
 - Outside the rule: the 3D renderer on three.js (with the canvases that it draws textures on), the CSS files,
   `js/net/transports/`, which are the adapters of the network, and `js/ui/no-browser-menu.js`, which every page loads as
   a plain script before all else. The interface draws on no canvas of its own: what moves over the scene is styled views,
@@ -49,7 +49,7 @@ when a new component takes its place. This holds over "interface page only" abov
 ## Reuse helpers, or make one
 
 Before writing a helper in the interface, look for one: the adapter in `js/platform/`, `js/util.js` (`clamp`, `esc`) and the
-components of `js/ui/components.js`. `js/ui/dom.js` (`make`, `$`) is only for code that has not moved to the adapter. Use what is there. If nothing fits, add the helper to the module
+components of `js/ui/components.js`. Use what is there. If nothing fits, add the helper to the module
 where the next one will look for it, not to the file that needs it first. Never copy a helper into a second file: move it to a
 shared module and import it from both.
 

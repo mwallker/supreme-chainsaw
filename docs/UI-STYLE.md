@@ -204,19 +204,24 @@ An element is a function that builds itself, tells what happened through callbac
 import { MENU_PANEL } from '../data/glass.js';
 import { dressInGlass } from './glass/glass.js';
 
-import { make } from './dom.js';
+import { ELEMENT, EVENT } from '../platform/enums.js';
+import { screenRoot } from '../platform/page.js';
+import { createView } from '../platform/view.js';
 
 /** A window with a question. `answers` are { id, title }, and `answered(id)` is called with the one chosen, or with '' after Esc. */
 export function askQuestion({ title, text, answers, answered }) {
-  const dialog = make('dialog', { className: 'question' });
-  dialog.append(make('h2', { textContent: title, id: 'questionTitle' }), make('p', { textContent: text }),
-    make('div', { className: 'answers' }, ...answers.map(({ id, title }) => make('button', { type: 'button', textContent: title, onclick: () => dialog.close(id) }))));
-  dialog.setAttribute('aria-labelledby', 'questionTitle');
-  dialog.addEventListener('keydown', (ev) => ev.stopPropagation()); // the keys of the game rest meanwhile
-  document.body.append(dialog);
-  dialog.showModal();
+  const dialog = createView(ELEMENT.DIALOG, { classes: 'question', labelledBy: 'questionTitle' });
+  const choose = (id) => { frame.dispose(); dialog.close(); dialog.remove(); answered(id); };
+  const button = ({ id, title }) => { const b = createView(ELEMENT.BUTTON, { text: title }); b.onPress(() => choose(id)); return b; };
+  dialog.add(createView(ELEMENT.SUBTITLE, { text: title, id: 'questionTitle' }), createView(ELEMENT.PARAGRAPH, { text }),
+    createView(ELEMENT.BOX, { classes: 'answers' }, ...answers.map(button)));
+  dialog.listen(EVENT.KEY, (key) => {
+    key.stop(); // the keys of the game rest meanwhile
+    if (key.key === 'Escape') { key.consume(); choose(''); }
+  });
+  screenRoot().add(dialog);
+  dialog.open();
   const frame = dressInGlass(dialog, { ...MENU_PANEL, seed: 4, detail: .5 });
-  dialog.addEventListener('close', () => { frame.dispose(); dialog.remove(); answered(dialog.returnValue); });
 }
 ```
 
