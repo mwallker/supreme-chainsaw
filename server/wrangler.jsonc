@@ -4,6 +4,7 @@
   "main": "relay.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
+  "preview_urls": false,
   "vars": {
     // Pages that may use it, separated by commas, such as "https://emberwake.pages.dev". Empty: all of them.
     "ORIGINS": "https://supreme-chainsaw.vladimir-milanovich.workers.dev"
