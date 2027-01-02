@@ -181,6 +181,9 @@ export interface GameState {
   /** rounds that have passed, and the clock of the world in minutes */
   round: number; time: number;
   level: number;
+  /** set while a draft of the level editor is played: its light, and its definition in place of the row of LEVELS */
+  light?: D.LightId;
+  editorLevelDefinition?: D.Level;
   /** of the level's terrain, not of the dice */
   seed: number;
   spawn: { x: number; y: number };
