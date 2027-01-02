@@ -7,8 +7,10 @@ import { stage } from '../vfx/biomes.js';
 import { createCreature, createTrees, prepareTrees } from '../models/world-models.js';
 import { kinds, options, treePlan } from '../../blueprints/tree.js';
 import { species } from '../../blueprints/tree-species.js';
-import { make } from '../../ui/dom.js';
-import { panelRows } from '../../ui/tools/panel-rows.js';
+import { choiceList, numberField, panelRows, pushButton, slider, tickBox } from '../../ui/tools/panel-rows.js';
+import { pageAddress } from '../../platform/page.js';
+import { ELEMENT, EVENT } from '../../platform/enums.js';
+import { createView } from '../../platform/view.js';
 
 const titles = {size:'Size', leaves:'Foliage', age:'Age', burnt:'Burnt'};
 const scenes = {one:'One tree', heights:'Eight seeds', shapes:'All shapes', seasons:'All seasons', fire:'Burning down', grove:'Grove'};
@@ -19,7 +21,7 @@ const all = id => [...new Set(kinds.flatMap(k=>Object.keys(species[k][id])))];
 
 /** The trees on the stage and their controls. */
 export function mountTrees(r,panel) {
-  const choice = defaults(), query = new URLSearchParams(location.search), shapes = all('shapes'), seasons = all('seasons');
+  const choice = defaults(), query = new URL(pageAddress()).searchParams, shapes = all('shapes'), seasons = all('seasons');
   // A shared link keeps the tree: its seed, then the names of what was chosen and the sliders in percent, in any order.
   const saved = query.get('tree')?.split('-') || [], numbers = saved.filter(w=>/^\d{1,10}$/.test(w)).map(Number);
   if (numbers.length && numbers[0]<2**32) choice.seed = numbers[0];
@@ -29,53 +31,42 @@ export function mountTrees(r,panel) {
   let plan, wood, coming, woodsman, shown = false, figure = false, distant = false, still = false;
 
   // ---- controls
-  const { row, heading } = panelRows(panel);
-  const seed = row('Seed',make('input',{type:'number', id:'treeSeed', min:0, max:2**32-1, required:true})), another = make('button',{textContent:'Another tree'});
-  panel.append(another);
-  const selects = {}, select = (id,title,values)=>{
-    const s = selects[id] = row(title,make('select',{id:'tree-'+id}));
-    for (const [value,name] of values) s.add(new Option(name,value));
-    s.onchange = ()=>{ choice[id] = s.value; apply(); };
-  };
+  const { row, heading, add } = panelRows(panel);
+  const seed = row('Seed',numberField('treeSeed',2**32-1));
+  add(pushButton('Another tree',()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); }));
+  const selects = {}, select = (id,title,values)=>{ selects[id] = row(title,choiceList('tree-'+id,values,value=>{ choice[id] = value; apply(); })); };
   heading('Tree');
   select('species','Species',[[AUTO,'Auto'],...kinds.map(k=>[k,species[k].title])]);
   select('shape','Shape',[[AUTO,'Auto']]);
   select('season','Season',[[AUTO,'Auto']]);
   const sliders = Object.entries(titles).map(([id,title])=>{
-    const output = make('output',{htmlFor:'tree-'+id}), input = make('input',{type:'range', id:'tree-'+id, min:0, max:100});
+    const [input,output,show] = slider('tree-'+id,0,100,()=>{ choice[id] = input.number/100; apply(); });
     row(title,input,output);
-    input.oninput = ()=>{ output.value = input.value+'%'; };
-    input.onchange = ()=>{ choice[id] = input.valueAsNumber/100; apply(); };
-    return {id,input};
+    return {id,input,show};
   });
-  const tall = make('output',{id:'treeHeight'}); // in real metres
-  panel.append(tall);
+  const tall = add(createView(ELEMENT.OUTPUT,{id:'treeHeight'})); // in real metres
   heading('View');
   select('scene','Show',Object.entries(scenes));
-  const tick = (title,onchange)=>{ const input = make('input',{type:'checkbox'}); input.onchange = ()=>onchange(input.checked); return row(title,input); };
+  const tick = (title,change)=>{ const input = row(title,tickBox()); input.listen(EVENT.CHANGE,()=>change(input.on)); };
   tick('Show a bandit for scale',on=>{ figure = on; stand(); });
   tick('Show the distant model',on=>{ distant = on; for (const w of [wood,coming]) if (w) w.distant = on; });
   tick('No wind',on=>{ still = on; });
-  const reset = make('button',{textContent:'Reset tree'});
-  panel.append(reset);
-  seed.onchange = ()=>{ if (!seed.checkValidity()) { seed.reportValidity(); return; } choice.seed = seed.valueAsNumber; apply(); };
-  another.onclick = ()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); };
-  reset.onclick = ()=>{ Object.assign(choice,defaults()); apply(); };
+  add(pushButton('Reset tree',()=>{ Object.assign(choice,defaults()); apply(); }));
+  seed.listen(EVENT.CHANGE,()=>{ if (!seed.accepts()) return; choice.seed = seed.number; apply(); });
   /** Fill a menu with what this species has. Its first entry says what the seed has picked. */
   function fill(id,list) {
-    const s = selects[id];
-    s.replaceChildren(new Option(choice[id]===AUTO ? 'Auto: '+list[plan[id]].title.toLowerCase() : 'Auto',AUTO),...Object.entries(list).map(([value,{title}])=>new Option(title,value)));
-    s.value = choice[id];
+    selects[id].set({options:[[AUTO,choice[id]===AUTO ? 'Auto: '+list[plan[id]].title.toLowerCase() : 'Auto'],...Object.entries(list).map(([value,{title}])=>[value,title])]});
+    selects[id].set({value:choice[id]});
   }
   function sync() {
     const own = species[plan.species];
-    seed.value = choice.seed;
-    tall.value = `${inMetres(plan.high).toFixed(0)} m high, crown ${inMetres(plan.reach*2).toFixed(0)} m wide. A person is 1.8 m.`;
-    selects.species.value = choice.species;
-    selects.species.options[0].text = choice.species===AUTO ? 'Auto: '+own.title.toLowerCase() : 'Auto';
+    seed.set({value:choice.seed});
+    tall.set({value:`${inMetres(plan.high).toFixed(0)} m high, crown ${inMetres(plan.reach*2).toFixed(0)} m wide. A person is 1.8 m.`});
+    selects.species.set({value:choice.species});
+    selects.species.setOption(0,{text:choice.species===AUTO ? 'Auto: '+own.title.toLowerCase() : 'Auto'});
     fill('shape',own.shapes); fill('season',own.seasons);
-    selects.scene.value = choice.scene;
-    for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
+    selects.scene.set({value:choice.scene});
+    for (const {id,input,show} of sliders) { input.set({value:Math.round(choice[id]*100)}); show(); }
   }
   function decide() {
     choice.biome = r.scenery?.biome?.id; // the palette of the ground, see data/palettes.js

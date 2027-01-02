@@ -9,8 +9,9 @@ import { houseShift } from '../../gameplay/walking.js';
 import { choices, cottagePlan, options } from '../../blueprints/house.js';
 import { stains } from '../../blueprints/woods.js';
 import { layOutElements } from './catalog.js';
-import { make } from '../../ui/dom.js';
-import { panelRows } from '../../ui/tools/panel-rows.js';
+import { choiceList, numberField, panelRows, pushButton, slider, tickBox } from '../../ui/tools/panel-rows.js';
+import { pageAddress } from '../../platform/page.js';
+import { EVENT } from '../../platform/enums.js';
 
 const titles = {size:'Size', wear:'Wear', ivy:'Ivy'};
 /** The menus of the panel under their headings: the title of each choice in blueprints/house.js and of its values. */
@@ -30,7 +31,7 @@ const middle = {x:hx(stage.x,stage.y), z:hz(stage.x,stage.y)};
 export function mountBuilding(r,panel,rebuild) {
   const choice = defaults();
   // A shared link keeps the house: seed, roof, the sliders in percent, then the storeys and other choices, such as `skin.boards`.
-  const query = new URLSearchParams(location.search), saved = query.get('house')?.split('-');
+  const query = new URL(pageAddress()).searchParams, saved = query.get('house')?.split('-');
   if (saved) {
     if (/^\d{1,10}$/.test(saved[0]) && +saved[0]<2**32) choice.seed = +saved[0];
     if ([AUTO,ROOF.SHINGLE,ROOF.THATCH].includes(saved[1])) choice.roof = saved[1];
@@ -44,57 +45,46 @@ export function mountBuilding(r,panel,rebuild) {
   let plan, footprint, house, visitor, opened = 0, inside = false, figure = false, shown = false, kit = false, distant = false;
 
   // ---- controls
-  const { row, heading } = panelRows(panel);
-  const seed = row('Seed',make('input',{type:'number', id:'houseSeed', min:0, max:2**32-1, required:true}));
-  const another = make('button',{textContent:'Another cottage'});
-  panel.append(another);
+  const { row, heading, add } = panelRows(panel);
+  const seed = row('Seed',numberField('houseSeed',2**32-1));
+  add(pushButton('Another cottage',()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); }));
   const selects = {}, names = {};
   for (const [title,list] of Object.entries(menus)) {
     heading(title);
     for (const [id,[label,values]] of Object.entries(list)) {
-      const select = selects[id] = row(label,make('select',{id:'house-'+id}));
       names[id] = values;
-      select.add(new Option('Auto',AUTO));
-      for (const [value,name] of Object.entries(values)) select.add(new Option(name,value));
-      select.onchange = ()=>{ choice[id] = select.value; apply(); };
+      selects[id] = row(label,choiceList('house-'+id,[[AUTO,'Auto'],...Object.entries(values)],value=>{ choice[id] = value; apply(); }));
     }
   }
   heading('Size and age');
   const sliders = Object.entries(titles).map(([id,title])=>{
-    const output = make('output',{htmlFor:'house-'+id}), input = make('input',{type:'range', id:'house-'+id, min:0, max:100});
+    const [input,output,show] = slider('house-'+id,0,100,()=>{ choice[id] = input.number/100; apply(); });
     row(title,input,output);
-    input.oninput = ()=>{ output.value = input.value+'%'; };
-    input.onchange = ()=>{ choice[id] = input.valueAsNumber/100; apply(); };
-    return {id,input};
+    return {id,input,show};
   });
-  const tick = (title,onchange) => {
-    const input = make('input',{type:'checkbox'});
-    input.onchange = ()=>onchange(input.checked);
-    return row(title,input);
+  const tick = (title,change) => {
+    const input = row(title,tickBox());
+    input.listen(EVENT.CHANGE,()=>change(input.on));
   };
   heading('View');
   tick('Look inside',on=>{ inside = on; });
   tick('Show a bandit for scale',on=>{ figure = on; stand(); });
   tick('Show the distant model',on=>{ distant = on; if (house) house.distant = on; });
   tick('Show the building elements',on=>{ kit = on; clear(); rebuild(); });
-  const reset = make('button',{textContent:'Reset house'});
-  panel.append(reset);
-  seed.onchange = ()=>{ if (!seed.checkValidity()) { seed.reportValidity(); return; } choice.seed = seed.valueAsNumber; apply(); };
-  another.onclick = ()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); };
-  reset.onclick = ()=>{ Object.assign(choice,defaults()); apply(); };
+  add(pushButton('Reset house',()=>{ Object.assign(choice,defaults()); apply(); }));
+  seed.listen(EVENT.CHANGE,()=>{ if (!seed.accepts()) return; choice.seed = seed.number; apply(); });
   function sync() {
-    seed.value = choice.seed;
+    seed.set({value:choice.seed});
     const now = picked(plan);
     for (const [id,select] of Object.entries(selects)) {
-      select.value = choice[id];
-      select.options[0].text = choice[id]===AUTO ? `Auto: ${names[id][now[id]].toLowerCase()}` : 'Auto'; // what the seed has picked
+      select.set({value:choice[id]});
+      select.setOption(0,{text:choice[id]===AUTO ? `Auto: ${names[id][now[id]].toLowerCase()}` : 'Auto'}); // what the seed has picked
     }
     // A choice that this house has no room for.
-    selects.canopy.disabled = !!plan.wing;
-    selects.canopy.title = plan.wing ? 'Only a house without a front wing has a canopy' : '';
-    selects.gables.disabled = plan.skin===SKIN.BOARDS;
-    selects.wing.options[3].disabled = plan.storeys===1;
-    for (const {id,input} of sliders) { input.value = Math.round(choice[id]*100); input.oninput(); }
+    selects.canopy.set({disabled:!!plan.wing, title:plan.wing ? 'Only a house without a front wing has a canopy' : ''});
+    selects.gables.set({disabled:plan.skin===SKIN.BOARDS});
+    selects.wing.setOption(3,{disabled:plan.storeys===1});
+    for (const {id,input,show} of sliders) { input.set({value:Math.round(choice[id]*100)}); show(); }
   }
   function decide() {
     plan = cottagePlan(choice);

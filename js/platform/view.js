@@ -7,11 +7,11 @@ const TAGS = {
   [ELEMENT.BOX]: 'div', [ELEMENT.SECTION]: 'section', [ELEMENT.HEADER]: 'header', [ELEMENT.FOOTER]: 'footer', [ELEMENT.DIALOG]: 'dialog',
   [ELEMENT.TITLE]: 'h1', [ELEMENT.SUBTITLE]: 'h2', [ELEMENT.HEADING]: 'h3', [ELEMENT.PARAGRAPH]: 'p', [ELEMENT.TEXT]: 'span', [ELEMENT.NOTE]: 'small',
   [ELEMENT.STRONG]: 'b', [ELEMENT.QUOTE]: 'q', [ELEMENT.KEY]: 'kbd', [ELEMENT.MARK]: 'i', [ELEMENT.BUTTON]: 'button', [ELEMENT.LABEL]: 'label',
-  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
+  [ELEMENT.TEXT_FIELD]: 'input', [ELEMENT.SEARCH_FIELD]: 'input', [ELEMENT.CHECKBOX]: 'input', [ELEMENT.NUMBER_FIELD]: 'input', [ELEMENT.RANGE]: 'input', [ELEMENT.SELECT]: 'select', [ELEMENT.OUTPUT]: 'output',
   [ELEMENT.IMAGE]: 'img', [ELEMENT.CANVAS]: 'canvas',
   [ELEMENT.CARD]: 'article', [ELEMENT.MINOR_HEADING]: 'h4', [ELEMENT.BREAK]: 'br', [ELEMENT.RULE]: 'hr', [ELEMENT.LIST]: 'ol', [ELEMENT.ITEM]: 'li', [ELEMENT.STRIKE]: 's', [ELEMENT.EMPHASIS]: 'em',
 };
-const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
+const TYPES = { [ELEMENT.BUTTON]: 'button', [ELEMENT.CHECKBOX]: 'checkbox', [ELEMENT.NUMBER_FIELD]: 'number', [ELEMENT.RANGE]: 'range', [ELEMENT.SEARCH_FIELD]: 'search' };
 
 const styleOf = (node, name, value) => { if (name.startsWith('--')) node.style.setProperty(name, value); else node.style[name] = value; };
 
@@ -27,6 +27,7 @@ const PROPS = {
   marked: aria('ariaChecked'), opens: aria('ariaHasPopup'), valueMin: aria('ariaValueMin'), valueMax: aria('ariaValueMax'), valueNow: aria('ariaValueNow'),
   alt: property('alt'), src: property('src'), draggable: property('draggable'), orientation: aria('ariaOrientation'), controls: attribute('aria-controls'),
   labelledBy: attribute('aria-labelledby'), silent: attribute('aria-hidden'), tabStop: (node, value) => { node.tabIndex = value ? 0 : -1; },
+  required: property('required'), forId: property('htmlFor'),
   verbatim(node, value) { if (value) { node.autocomplete = 'off'; node.spellcheck = false; } },
   css: (node, value) => { node.style.cssText = value; }, // all of the style at once, for the developer tools, which bring no style sheet
   style(node, styles) { for (const [name, value] of Object.entries(styles)) styleOf(node, name, value); },
@@ -170,6 +171,16 @@ class View {
   /** Whether the pointer is over it, and whether it is inside of anything yet. */
   isPointed() { return this.native.matches(':hover'); }
   hasParent() { return !!this.native.parentNode; }
+  /** For a list: puts one more choice into it, and changes what the one at `index` reads or whether it can be taken. */
+  addOption(value, name) { this.native.add(new Option(name, value)); return this; }
+  setOption(index, { text, disabled }) {
+    const option = this.native.options[index];
+    if (!option) return;
+    if (text !== undefined) option.text = text;
+    if (disabled !== undefined) option.disabled = disabled;
+  }
+  /** Whether what stands in a field is allowed there. What is wrong with it is shown. */
+  accepts() { const ok = this.native.checkValidity(); if (!ok) this.native.reportValidity(); return ok; }
   /** Does what a press of it would do. */
   activate() { this.native.click(); }
   /** Where on the screen it is: `{ left, top, right, bottom, width, height }`, with the border. */

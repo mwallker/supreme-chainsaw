@@ -6,8 +6,9 @@ import { createCreature, createGoods } from '../models/world-models.js';
 import { prepareGoods } from './goods.js';
 import { choices, goodsPlan, kinds, options, wood as woods } from './plan.js';
 import { stains } from '../../blueprints/woods.js';
-import { make } from '../../ui/dom.js';
-import { panelRows } from '../../ui/tools/panel-rows.js';
+import { choiceList, numberField, panelRows, pushButton, slider, tickBox } from '../../ui/tools/panel-rows.js';
+import { pageAddress } from '../../platform/page.js';
+import { EVENT } from '../../platform/enums.js';
 
 const titles = {barrel:'Barrel', crate:'Crate', chest:'Chest', strongbox:'Strongbox'};
 /** The menus of each kind: the title of each choice in plan.js and of its values. */
@@ -29,7 +30,7 @@ const has = (o,k) => !!o && Object.hasOwn(o,k);
 
 /** Barrels, crates and chests on the stage and their controls. */
 export function mountGoods(r,panel) {
-  const choice = defaults(), query = new URLSearchParams(location.search);
+  const choice = defaults(), query = new URL(pageAddress()).searchParams;
   // A shared link keeps the thing: its kind, seed and wear in percent, then the other choices such as `trim.iron`.
   const saved = query.get('goods')?.split('-') || [];
   if (kinds.includes(saved[0])) choice.kind = saved[0];
@@ -44,49 +45,41 @@ export function mountGoods(r,panel) {
   let things = [], visitor = null, shown = false, figure = false;
 
   // ---- controls
-  const { row, heading } = panelRows(panel);
-  const menu = (id,title,values,change = ()=>{}) => {
-    const s = row(title,make('select',{id:'goods-'+id.replace('.','-')}));
-    for (const [value,name] of Object.entries(values)) s.add(new Option(name,value));
-    s.onchange = ()=>{ choice[id] = s.value; change(); apply(); };
-    return s;
-  };
+  const { row, heading, add } = panelRows(panel);
+  const menu = (id,title,values,change = ()=>{}) => row(title,choiceList('goods-'+id.replace('.','-'),Object.entries(values),value=>{ choice[id] = value; change(); apply(); }));
   const kind = menu('kind','Kind',titles,()=>{ choice.state = AUTO; });
-  const seed = row('Seed',make('input',{type:'number', id:'goodsSeed', min:0, max:2**32-1, required:true})), another = make('button',{textContent:'Another one'});
-  panel.append(another);
+  const seed = row('Seed',numberField('goodsSeed',2**32-1));
+  add(pushButton('Another one',()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); }));
   heading('How it is made');
   const selects = kinds.flatMap(k=>Object.entries(menus[k]).map(([id,[title,values]])=>({k,id,values,select:menu(id+'.'+k,title,{auto:'Auto',...values})})));
   const wood = menu('wood','Wood',{...Object.fromEntries(Object.entries(stains).map(([id,{title}])=>[id,title])),auto:'Auto'});
-  const output = make('output',{htmlFor:'goods-wear'}), wear = row('Wear',make('input',{type:'range', id:'goods-wear', min:0, max:100}),output);
-  wear.oninput = ()=>{ output.value = wear.value+'%'; };
-  wear.onchange = ()=>{ choice.wear = wear.valueAsNumber/100; apply(); };
+  const [wear,output,showWear] = slider('goods-wear',0,100,()=>{ choice.wear = wear.number/100; apply(); });
+  row('Wear',wear,output);
   const state = menu('state','State',{});
   heading('View');
-  const scene = menu('scene','Show',scenes), scale = row('Show a bandit for scale',make('input',{type:'checkbox'})), reset = make('button',{textContent:'Reset'});
-  scale.onchange = ()=>{ figure = scale.checked; stand(); };
-  panel.append(reset);
-  seed.onchange = ()=>{ if (!seed.checkValidity()) { seed.reportValidity(); return; } choice.seed = seed.valueAsNumber; apply(); };
-  another.onclick = ()=>{ choice.seed = Math.floor(Math.random()*1e5); apply(); };
-  reset.onclick = ()=>{ Object.assign(choice,defaults(),{kind:choice.kind}); apply(); };
+  const scene = menu('scene','Show',scenes), scale = row('Show a bandit for scale',tickBox());
+  scale.listen(EVENT.CHANGE,()=>{ figure = scale.on; stand(); });
+  add(pushButton('Reset',()=>{ Object.assign(choice,defaults(),{kind:choice.kind}); apply(); }));
+  seed.listen(EVENT.CHANGE,()=>{ if (!seed.accepts()) return; choice.seed = seed.number; apply(); });
 
   /** What createGoods() takes for a kind: the choices, and the fields that the game would have for a state. */
   const order = (k = choice.kind,own = choice.seed,as = choice.state) => ({seed:own, wear:choice.wear, wood:choice.wood, ...Object.fromEntries(Object.keys(choices[k]).map(id=>[id,choice[id+'.'+k]])),
     ...(k===GOODS_KIND.BARREL ? {liquid:as===AUTO ? STATE.EMPTY : as} : states[k]===lids ? {locked:as===STATE.LOCKED, open:as===STATE.OPEN} : {})});
   function sync() {
     const {look,wood:stain} = goodsPlan({kind:choice.kind,...order()}), own = states[choice.kind];
-    kind.value = choice.kind; seed.value = choice.seed; scene.value = choice.scene; wood.value = choice.wood;
-    wood.options[woods.length-1].text = choice.wood===AUTO ? 'Auto: '+stains[stain].title.toLowerCase() : 'Auto';
-    wear.value = Math.round(choice.wear*100); wear.oninput();
+    kind.set({value:choice.kind}); seed.set({value:choice.seed}); scene.set({value:choice.scene}); wood.set({value:choice.wood});
+    wood.setOption(woods.length-1,{text:choice.wood===AUTO ? 'Auto: '+stains[stain].title.toLowerCase() : 'Auto'});
+    wear.set({value:Math.round(choice.wear*100)}); showWear();
     for (const {k,id,values,select} of selects) {
-      select.parentElement.hidden = k!==choice.kind;
-      select.value = choice[id+'.'+k];
-      if (k===choice.kind) select.options[0].text = select.value===AUTO ? 'Auto: '+values[look[id]].toLowerCase() : 'Auto'; // what the seed has picked
+      select.parent().set({hidden:k!==choice.kind});
+      select.set({value:choice[id+'.'+k]});
+      if (k===choice.kind) select.setOption(0,{text:select.value===AUTO ? 'Auto: '+values[look[id]].toLowerCase() : 'Auto'}); // what the seed has picked
     }
-    state.parentElement.hidden = !own;
-    state.replaceChildren(...Object.entries(own || {}).map(([value,name])=>new Option(name,value)));
-    if (own) state.value = choice.state===AUTO ? Object.keys(own)[0] : choice.state;
-    scene.options[2].disabled = !own;
-    if (!own && choice.scene===SCENE.STATES) scene.value = choice.scene = SCENE.ONE;
+    state.parent().set({hidden:!own});
+    state.set({options:Object.entries(own || {})});
+    if (own) state.set({value:choice.state===AUTO ? Object.keys(own)[0] : choice.state});
+    scene.setOption(2,{disabled:!own});
+    if (!own && choice.scene===SCENE.STATES) scene.set({value:choice.scene = SCENE.ONE});
   }
   function apply() { sync(); if (shown) build(); api.changed?.(); }
 

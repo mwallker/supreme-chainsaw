@@ -6,8 +6,9 @@ import { placeAt } from '../../util.js';
 import { stage } from '../vfx/biomes.js';
 import { createCreature, createHouse, createMasonry, houseFootprint, masonryFootprint, prepareHouses, prepareMasonry } from '../models/world-models.js';
 import { choices, masonryPlan, masonryReach, options } from '../../blueprints/masonry.js';
-import { make } from '../../ui/dom.js';
-import { panelRows } from '../../ui/tools/panel-rows.js';
+import { choiceList, numberField, panelRows, pushButton, slider, tickBox } from '../../ui/tools/panel-rows.js';
+import { pageAddress } from '../../platform/page.js';
+import { EVENT } from '../../platform/enums.js';
 
 const titles = { bays: 'Bays', height: 'Height', ruin: 'Ruin' };
 /** The menus of the panel: the title of each choice in blueprints/masonry.js and of its values. */
@@ -36,7 +37,7 @@ const YAW = Math.PI * .25 - .45;
 
 /** The wall or arcade on the stage and its controls. `rebuild` is called when its outline changes. */
 export function mountMasonry(r, panel, rebuild) {
-  const choice = defaults(), query = new URLSearchParams(location.search);
+  const choice = defaults(), query = new URL(pageAddress()).searchParams;
   // A shared link keeps it: seed, kind, bays, height and ruin in percent, then the other choices, such as `column.cluster`.
   const saved = query.get('walls')?.split('-') || [];
   if (/^\d{1,10}$/.test(saved[0] || '') && +saved[0] < 2 ** 32) choice.seed = +saved[0];
@@ -48,51 +49,48 @@ export function mountMasonry(r, panel, rebuild) {
   let plan, foot, houseFoot, model, cottage, visitor, shown = false, figure = false, beside = query.get('beside') === '1';
 
   // ---- controls
-  const { row, heading } = panelRows(panel);
+  const { row, heading, add } = panelRows(panel);
   const selects = {};
   const menu = (id) => {
-    const [title, values] = menus[id], s = selects[id] = row(title, make('select', { id: 'walls-' + id }));
-    if (choices[id][0] === AUTO) s.add(new Option('Auto', AUTO));
-    for (const [value, name] of Object.entries(values)) s.add(new Option(name, value));
-    s.onchange = () => { choice[id] = s.value; apply(); };
+    const [title, values] = menus[id];
+    selects[id] = row(title, choiceList('walls-' + id, [...(choices[id][0] === AUTO ? [[AUTO, 'Auto']] : []), ...Object.entries(values)], (value) => { choice[id] = value; apply(); }));
   };
   menu('kind');
-  const seed = row('Seed', make('input', { type: 'number', id: 'wallsSeed', min: 0, max: 2 ** 32 - 1, required: true })), another = make('button', { textContent: 'Another one' });
-  panel.append(another);
+  const seed = row('Seed', numberField('wallsSeed', 2 ** 32 - 1));
+  add(pushButton('Another one', () => { choice.seed = Math.floor(Math.random() * 1e5); apply(); }));
   heading('How it is built');
   for (const id of MENUS) menu(id);
   const sliders = Object.entries(titles).map(([id, title]) => {
-    const o = options[id], output = make('output', { htmlFor: 'walls-' + id }), whole = id === 'bays';
-    const input = row(title, make('input', { type: 'range', id: 'walls-' + id, min: whole ? o.min : o.min * 100, max: whole ? o.max : o.max * 100 }), output);
-    input.oninput = () => { output.value = whole ? input.value : input.value + '%'; };
-    input.onchange = () => { choice[id] = whole ? input.valueAsNumber : input.valueAsNumber / 100; apply(); };
-    return { id, input, whole, label: input.parentElement };
+    const o = options[id], whole = id === 'bays';
+    const [input, output, show] = slider('walls-' + id, whole ? o.min : o.min * 100, whole ? o.max : o.max * 100, () => { choice[id] = whole ? input.number : input.number / 100; apply(); }, whole ? '' : '%');
+    row(title, input, output);
+    return { id, input, whole, show, label: input.parent() };
   });
-  const portal = row('Stepped sides of open arches', make('input', { type: 'checkbox', id: 'walls-portal' }));
-  portal.onchange = () => { choice.portal = portal.checked; apply(); };
-  const merlons = row('Merlons on the parapets', make('input', { type: 'checkbox', id: 'walls-merlons' }));
-  merlons.onchange = () => { choice.merlons = merlons.checked; apply(); };
+  const option = (title, id, key) => {
+    const box = row(title, tickBox({ id }));
+    box.listen(EVENT.CHANGE, () => { choice[key] = box.on; apply(); });
+    return box;
+  };
+  const portal = option('Stepped sides of open arches', 'walls-portal', 'portal');
+  const merlons = option('Merlons on the parapets', 'walls-merlons', 'merlons');
   heading('View');
-  const tick = (title, on, change) => { const input = row(title, make('input', { type: 'checkbox', checked: on })); input.onchange = () => change(input.checked); };
+  const tick = (title, on, change) => { const input = row(title, tickBox({ on })); input.listen(EVENT.CHANGE, () => change(input.on)); };
   tick('Show a bandit for scale', figure, (on) => { figure = on; stand(); });
   tick('Show a cottage beside it', beside, (on) => { beside = on; decide(); api.changed?.(); clear(); rebuild(); });
-  const reset = make('button', { textContent: 'Reset' });
-  panel.append(reset);
-  seed.onchange = () => { if (!seed.checkValidity()) { seed.reportValidity(); return; } choice.seed = seed.valueAsNumber; apply(); };
-  another.onclick = () => { choice.seed = Math.floor(Math.random() * 1e5); apply(); };
-  reset.onclick = () => { Object.assign(choice, defaults(), { kind: choice.kind }); apply(); };
+  add(pushButton('Reset', () => { Object.assign(choice, defaults(), { kind: choice.kind }); apply(); }));
+  seed.listen(EVENT.CHANGE, () => { if (!seed.accepts()) return; choice.seed = seed.number; apply(); });
 
   function sync() {
-    seed.value = choice.seed;
-    for (const [id, s] of Object.entries(selects)) s.value = choice[id];
+    seed.set({ value: choice.seed });
+    for (const [id, s] of Object.entries(selects)) s.set({ value: choice[id] });
     const shown = SHOWN[choice.kind];
-    for (const id of MENUS) selects[id].parentElement.hidden = !shown.includes(id) || id === 'form' && plan.crown !== CROWN.DOME;
-    for (const { id, label } of sliders) label.hidden = !shown.includes(id);
-    portal.checked = choice.portal; portal.parentElement.hidden = !shown.includes('portal');
-    merlons.checked = choice.merlons; merlons.parentElement.hidden = !shown.includes('merlons') || plan.kind === MASONRY.TOWER && plan.crown !== CROWN.BATTLEMENT;
+    for (const id of MENUS) selects[id].parent().set({ hidden: !shown.includes(id) || id === 'form' && plan.crown !== CROWN.DOME });
+    for (const { id, label } of sliders) label.set({ hidden: !shown.includes(id) });
+    portal.set({ on: choice.portal }); portal.parent().set({ hidden: !shown.includes('portal') });
+    merlons.set({ on: choice.merlons }); merlons.parent().set({ hidden: !shown.includes('merlons') || plan.kind === MASONRY.TOWER && plan.crown !== CROWN.BATTLEMENT });
     const auto = plan.kind === MASONRY.ARCADE ? { column: plan.columns[0].shape } : plan.kind === MASONRY.TOWER ? { shape: plan.shape, crown: plan.crown, form: plan.form } : plan.kind === MASONRY.GATE ? { shape: plan.tower.shape, crown: plan.tower.crown } : { hood: plan.hood };
-    for (const [id, value] of Object.entries(auto)) if (choice[id] === AUTO) selects[id].options[0].text = 'Auto: ' + menus[id][1][value].toLowerCase(); else selects[id].options[0].text = 'Auto';
-    for (const { id, input, whole } of sliders) { input.value = whole ? choice[id] : Math.round(choice[id] * 100); input.oninput(); }
+    for (const [id, value] of Object.entries(auto)) selects[id].setOption(0, { text: choice[id] === AUTO ? 'Auto: ' + menus[id][1][value].toLowerCase() : 'Auto' });
+    for (const { id, input, whole, show } of sliders) { input.set({ value: whole ? choice[id] : Math.round(choice[id] * 100) }); show(); }
   }
   function decide() {
     plan = masonryPlan(choice);
