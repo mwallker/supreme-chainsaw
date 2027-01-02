@@ -143,8 +143,8 @@ function drawTree() {
 }
 
 // Centers of the boxes, found by searching for the fewest crossings and no line or number over a box.
-// The playground alone keeps one: its models import the simulation, which makes five layers that all import one another, and those
-// cannot be drawn without a crossing. That line is led round the outside.
+// As few as there can be stay: one, of blueprints to the simulation over rendering to data, and a second one on the playground,
+// whose models import the simulation. That line is led round the outside.
 const PLACE = { ui:[530, 25], models:[65, 655], data:[970, 655], render:[525, 490], vendor:[440, 265], assets:[615, 395], gameplay:[770, 525], blueprints:[725, 620], shaders:[500, 575] };
 /** Lines that do not run straight, by pair: from the first layer to the second. */
 const ROUTES = { 'gameplay models':'C890 360 1085 540 1080 640 C1075 690 1030 705 930 705 L200 705 Q120 705 70 640' };
