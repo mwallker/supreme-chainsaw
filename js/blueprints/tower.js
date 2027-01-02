@@ -8,7 +8,7 @@
 import { AUTO, CROWN, DOME_FORM, MASONRY, TOWER_SHAPE } from '../data/enums.js';
 import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
-import { archRise } from './masonry.js';
+import { archRise } from './stonework.js';
 
 export const TOWER = Object.freeze({
   radius: { low: real(3.4), high: real(5.2) },   // from the middle to the front face at the foot, a tower of 7 to 10 m across

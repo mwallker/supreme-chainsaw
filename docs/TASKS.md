@@ -16,4 +16,4 @@ Each task takes the next number here, and its branch is named after it (see `AGE
 | T5 | `fix/T5-smooth-full-width-main-menu` | Stop the main menu from jumping on pointing, make its changes smooth, and stand its panel at the left edge over the whole height, as on the user's mockup | Done, not tested |
 | T6 | `feature/T6-separate-glass-settings` | Keep the settings of how the stained glass looks apart from the modules that draw it, starting with the main menu | Done |
 | T7 | `fix/T7-clean-up-dependency-map` | Clean up the dependency map: a layer for `js/blueprints/`, English text, arrows of one width, as few crossings as possible | Done, not tested |
-| T8 | `fix/T8-check-import-cycles` | Turn on the linter rule against import cycles and see what it reports | Rule on, cycles not broken: `npm run lint` fails |
+| T8 | `fix/T8-check-import-cycles` | Turn on the linter rule against import cycles and break the cycles it reports | Done, not tested |

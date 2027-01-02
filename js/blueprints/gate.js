@@ -4,7 +4,7 @@
 import { AUTO, CROWN, MASONRY } from '../data/enums.js';
 import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
-import { COURSE, archRise } from './masonry.js';
+import { COURSE, archRise } from './stonework.js';
 import { TOWER, towerPlan, towerReach } from './tower.js';
 
 export const GATE = Object.freeze({

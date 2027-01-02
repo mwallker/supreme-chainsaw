@@ -9,9 +9,7 @@ import { real } from '../data/scale.js';
 import { mulberry32 } from '../rng.js';
 import { towerPlan, towerReach } from './tower.js';
 import { gatePlan, gateReach } from './gate.js';
-
-/** The courses of the ashlar: every top and step of a broken wall lies on one of them. */
-export const COURSE = real(.375);
+import { COURSE, archRise } from './stonework.js';
 
 /** A wall of bays between buttresses, as the side of a church. */
 export const WALL = Object.freeze({
@@ -75,13 +73,6 @@ const RHYTHMS = [
 ];
 /** Scales a size between `low` and `high` times by a draw. */
 const span = (r, low, high) => low + (high - low) * r;
-
-/**
- * A pointed arch of two arcs, each with its centre on the springing line: `wide` across, rising from `spring`. `lean` is how far the
- * centres lie inside the opposite side, as a share of the width: 0 makes the equilateral arch, .5 a round one.
- * Returns its height above the springing line.
- */
-export const archRise = (wide, lean = 0) => { const r = wide * (1 - lean); return Math.sqrt(r * r - (r - wide / 2) ** 2); };
 
 /**
  * The top of a broken wall from `x0` to `x1`, in steps that lie on the courses: [[x, y], ...] from left to right, each y holding until the
